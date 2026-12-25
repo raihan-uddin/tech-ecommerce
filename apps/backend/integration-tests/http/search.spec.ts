@@ -12,7 +12,12 @@ import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { meili, meiliConfig, searchIndex, type MeiliConfig } from "../../src/lib/search/meili";
 import importPageContent from "../../src/scripts/import-page-content";
 import { banglaQuery } from "../../src/lib/search/bangla";
-import { reindexSearch } from "../../src/lib/search/sync";
+import { flushSearch, resetSearchGathering } from "../../src/lib/search/gather";
+import {
+  reindexSearch,
+  searchSettingsApplied,
+  wantedSearchSettings,
+} from "../../src/lib/search/sync";
 import { BRAND_MODULE } from "../../src/modules/brand";
 import type BrandModuleService from "../../src/modules/brand/service";
 import { ATTRIBUTE_MODULE } from "../../src/modules/attribute";
@@ -24,6 +29,7 @@ import { staffUser } from "../helpers/staff";
 import { createWorkflow, WorkflowResponse } from "@medusajs/framework/workflows-sdk";
 import { syncSearchStep } from "../../src/workflows/search/sync-search-step";
 import searchReindexJob, { config as searchJobConfig } from "../../src/jobs/search-reindex";
+import searchSettingsJob, { config as settingsJobConfig } from "../../src/jobs/search-settings";
 
 jest.setTimeout(180 * 1000);
 
@@ -185,6 +191,9 @@ medusaIntegrationTestRunner({
           .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
           .createVariantCosts({ variant_id: variantId, cost_amount: 4321, source: "manual" });
 
+        // A write cut off by the clean-up after the test before pauses the next ones for a minute.
+        await flushSearch(container, { force: true });
+        resetSearchGathering();
         await reindexSearch(container);
       });
 
@@ -296,6 +305,220 @@ medusaIntegrationTestRunner({
         for (const q of ["DS-1LN6UU/CCA", "ds-1ln6uu"]) {
           expect([q, (await search(q)).hits[0]?.id]).toEqual([q, cableId]);
         }
+      });
+
+      // Products with a title, a model and one or more SKUs, in the leaf category.
+      async function addProducts(rows: { title: string; model?: string; skus: string[] }[]) {
+        const container = getContainer();
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: rows.map(({ title, model, skus }, i) => ({
+              title,
+              handle: `added-${i}-${skus[0]!.toLowerCase()}`,
+              status: ProductStatus.PUBLISHED,
+              ...(model ? { metadata: { model_number: model } } : {}),
+              category_ids: [leafId],
+              options: [{ title: "Size", values: skus }],
+              sales_channels: [{ id: seeded.salesChannelId }],
+              variants: skus.map((sku) => ({
+                title: sku,
+                sku,
+                options: { Size: sku },
+                manage_inventory: false,
+                prices: [{ currency_code: "bdt", amount: 900 }],
+              })),
+            })),
+          },
+        });
+        await reindexSearch(container);
+        return result.map((p) => p.id);
+      }
+      const firstHit = async (q: string, extra: object = {}) =>
+        (await search(q, extra)).hits[0]?.id;
+
+      it("SKU (issue 2103): every variant's product number finds its product first, in any writing; a model that looks like one keeps its place", async () => {
+        const [two, lookalike] = await addProducts([
+          { title: "Cat 6 Patch Cord", skus: ["SHOP-0188", "SHOP-0301"] },
+          { title: "Fibre Patch Cord", model: "SHOP-0189", skus: ["FPC-77"] },
+        ]);
+        const indexed = (await doc(two!)) as { skus: string[]; skus_compact: string[] };
+        expect([...indexed.skus].sort()).toEqual(["SHOP-0188", "SHOP-0301"]);
+        expect([...indexed.skus_compact].sort()).toEqual(["shop0188", "shop0301"]);
+        for (const q of [
+          "SHOP-0188",
+          "shop-0188",
+          "shop0188",
+          "SHOP 0188",
+          "shop_0188",
+          "SHOP-0301", // the second variant
+          "shop0301",
+          "SHOP-03", // its beginning
+          "shop03",
+        ]) {
+          expect([q, await firstHit(q)]).toEqual([q, two]);
+        }
+        // The product whose model is written like a SKU is still found by it first, and by its
+        // own SKU; the first product of the suite by its SKU too.
+        for (const q of ["SHOP-0189", "shop0189", "FPC-77", "fpc77"]) {
+          expect([q, await firstHit(q)]).toEqual([q, lookalike]);
+        }
+        for (const q of ["UNV-1", "unv1"]) expect([q, await firstHit(q)]).toEqual([q, productId]);
+        // Names, models and brands as before.
+        for (const q of ["ipc3612", "IPC3612LB-AF28K-DL", "uniview", "bullet ip camera"]) {
+          expect([q, await firstHit(q)]).toEqual([q, productId]);
+        }
+        expect(await firstHit("cat 6 patch cord")).toBe(two);
+      });
+
+      it("Bangla spellings (issue 2104): brands and product words written in Bangla find the English names; one unknown word does not empty a search", async () => {
+        const [hik, dahua, sw, ups, bell, dvr, pen] = await addProducts([
+          { title: "Hikvision DS-2CV2Q21 5MP WiFi PT Camera", skus: ["B-1"] },
+          { title: "Dahua Wi-Fi Dome Camera", skus: ["B-2"] },
+          { title: "TP-Link 8 Port PoE Switch", skus: ["B-3"] },
+          { title: "Offline UPS 650VA", skus: ["B-4"] },
+          { title: "Wireless Video Doorbell", skus: ["B-5"] },
+          { title: "8CH Turbo HD DVR", skus: ["B-6"] },
+          { title: "USB Pen Drive 64GB", skus: ["B-7"] },
+        ]);
+        const found = async (q: string, extra: object = {}) =>
+          (await search(banglaQuery(q.normalize("NFC")), extra)).hits.map((h) => h.id);
+        // The searches of the customer test, each with the products it must show first.
+        for (const [q, ...expected] of [
+          ["ওয়াইফাই", hik, dahua],
+          ["ওয়াই-ফাই", hik, dahua],
+          ["ওয়াই ফাই", hik, dahua],
+          ["ও\u09df\u09beইফাই", hik, dahua], // য় as one letter
+          ["ও\u09af\u09bc\u09beইফাই", hik, dahua], // য় as য + dot
+          ["ওয়াইফাই ক্যামেরা", hik, dahua],
+          ["হিকভিশন", hik],
+          ["হিকভিসন", hik],
+          ["হিকভিশন ক্যামেরা", hik],
+          ["দাহুয়া", dahua],
+          ["ডাহুয়া", dahua],
+          ["দাহু\u09dfা", dahua],
+          ["পিওই সুইচ", sw],
+          ["টিপি লিংক", sw],
+          ["টিপি-লিংক", sw],
+          ["টিপিলিংক", sw],
+          ["ইউপিএস", ups],
+          ["ডোরবেল", bell],
+          ["কলিং বেল", bell],
+          // A size and its unit, which names write as one word.
+          ["5 মেগাপিক্সেল ক্যামেরা", hik],
+          ["৮ চ্যানেল ডিভিআর", dvr],
+          ["64 গিগাবাইট পেনড্রাইভ", pen],
+          ["৬৪ জিবি পেনড্রাইভ", pen],
+          // The price words shoppers add are no product word: the rest still answers.
+          ["হিকভিশন ক্যামেরার দাম", hik],
+          ["ইউপিএস প্রাইস", ups],
+          ["doorbell price", bell],
+        ] as [string, ...string[]][]) {
+          const ids = await found(q);
+          expect([q, ids.slice(0, expected.length).sort()]).toEqual([q, [...expected].sort()]);
+        }
+        // One word the shop does not have, in front: Meilisearch's own rule finds nothing, the
+        // storefront's second try (`matchingStrategy: frequency`) finds the rest.
+        for (const [q, id] of [
+          ["অজানাশব্দ ডোরবেল", bell],
+          ["দাম ইউপিএস", ups],
+          ["xyzzy doorbell", bell],
+          ["price doorbell", bell],
+        ] as const) {
+          expect([q, await found(q)]).toEqual([q, []]);
+          expect([q, (await found(q, { matchingStrategy: "frequency" }))[0]]).toEqual([q, id]);
+        }
+        // English searches are not changed by a Bangla spelling.
+        expect(await found("wifi")).toContain(hik);
+        // The category's own Bangla name still finds its products.
+        expect(await found("আইপি ক্যামেরা")).toContain(productId);
+      });
+
+      it("after an update the index gets the new settings and fields by itself; a rebuild that fails is repeated, one that changes nothing is not (issues 2103, 2104)", async () => {
+        const container = getContainer();
+        const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+        const settings = `/indexes/${cfg.index}/settings`;
+        const applied = async () =>
+          searchSettingsApplied(cfg, await wantedSearchSettings(container));
+        const differs = async () => ((await applied()) ? undefined : true);
+        // An index as the version before left it: no SKU in the search, no Bangla spellings.
+        const asBefore = async () => {
+          const now = await meili<{ searchableAttributes: string[] }>(cfg, "GET", settings);
+          await meili(cfg, "PATCH", settings, {
+            searchableAttributes: now.searchableAttributes.filter((a) => !a.startsWith("skus")),
+            synonyms: { সিসিটিভি: ["cctv"] },
+          });
+          await waitFor(differs);
+        };
+        // The search server, with one request that fails once.
+        const realFetch = globalThis.fetch;
+        const failOnce = (method: string, urlPart: string) => {
+          let failed = false;
+          return jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+            if (!failed && (init?.method ?? "GET") === method && String(input).includes(urlPart)) {
+              failed = true;
+              throw new Error("search server not reachable");
+            }
+            return realFetch(input as never, init);
+          });
+        };
+
+        expect(await applied()).toBe(true);
+        await asBefore();
+        await searchSettingsJob(container);
+        expect(await applied()).toBe(true);
+        expect(await firstHit("UNV-1")).toBe(productId);
+        expect(await firstHit("ইউনিভিউ")).toBe(productId);
+
+        // Writing the documents fails once: the settings stay as before, so the next round
+        // repeats the rebuild.
+        await asBefore();
+        const errors = jest.spyOn(logger, "error");
+        let spy = failOnce("POST", "/documents?");
+        await searchSettingsJob(container);
+        spy.mockRestore();
+        expect(errors.mock.calls.map((c) => String(c[0])).join("\n")).toContain(
+          "[search] settings rebuild failed",
+        );
+        expect(await applied()).toBe(false);
+        await searchSettingsJob(container);
+        expect(await applied()).toBe(true);
+        expect(await firstHit("UNV-1")).toBe(productId);
+
+        // Writing the settings fails once: repeated too.
+        await asBefore();
+        spy = failOnce("PATCH", "/settings");
+        await searchSettingsJob(container);
+        spy.mockRestore();
+        expect(await applied()).toBe(false);
+        await searchSettingsJob(container);
+        expect(await applied()).toBe(true);
+        errors.mockRestore();
+
+        // A difference that a rebuild does not remove (the server answers with one synonym
+        // less): rebuilt once, then left alone with a warning.
+        let writes = 0;
+        const warnings = jest.spyOn(logger, "warn");
+        spy = jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+          const method = init?.method ?? "GET";
+          if (method === "POST" && String(input).includes("/documents?")) writes++;
+          const res = await realFetch(input as never, init);
+          if (method !== "GET" || !String(input).endsWith("/settings")) return res;
+          const body = (await res.json()) as { synonyms: Record<string, string[]> };
+          delete body.synonyms["সিসিটিভি"];
+          return Response.json(body);
+        });
+        expect(await applied()).toBe(false);
+        await searchSettingsJob(container);
+        expect(writes).toBe(1);
+        await searchSettingsJob(container);
+        await searchSettingsJob(container);
+        expect(writes).toBe(1);
+        expect(warnings.mock.calls.map((c) => String(c[0])).join("\n")).toContain(
+          "still differ after a rebuild",
+        );
+        spy.mockRestore();
+        warnings.mockRestore();
+        expect(settingsJobConfig.schedule).toBe("*/5 * * * *");
       });
 
       describe("Bangla product names (issue 1714)", () => {
@@ -495,7 +718,8 @@ medusaIntegrationTestRunner({
             cfg,
             "PUT",
             synonymsPath,
-            Object.fromEntries(Object.entries(synonyms).filter(([k]) => !/^[০-৯]+$/.test(k))),
+            // Neither the numbers nor the sizes with a unit ("৪ চ্যানেল", issue 2104).
+            Object.fromEntries(Object.entries(synonyms).filter(([k]) => !/^[০-৯]+( |$)/.test(k))),
           );
           await waitFor(async () =>
             (await titles(banglaQuery(channels))).length ? undefined : true,

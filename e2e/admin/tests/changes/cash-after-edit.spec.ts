@@ -149,4 +149,15 @@ test("nothing to pay any more: paid nothing, and the cash page still lists the o
   await expect(row).toContainText("E2ECASH1");
   await expect(row).toContainText(taka(before));
   await expect(page.getByText("Customer paid less than was to be collected")).toBeVisible();
+  // Part of it comes in later (issue 1965): never more than is missing.
+  await row.getByRole("button", { name: /^Record later money/ }).click();
+  const form = page.getByRole("dialog");
+  const save = form.getByRole("button", { name: "Record later money" });
+  await form.getByLabel("Money received (৳)").fill(String(before + 1));
+  await expect(form.getByRole("alert")).toContainText("ask the Owner");
+  await expect(save).toBeDisabled();
+  await form.getByLabel("Money received (৳)").fill("100");
+  await save.click();
+  await expect(page.getByText("Recorded: ৳100").first()).toBeVisible();
+  await expect(row).toContainText("৳100");
 });

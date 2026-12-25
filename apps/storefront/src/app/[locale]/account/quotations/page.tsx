@@ -45,6 +45,7 @@ const ERRORS = [
   "quotation_cancelled",
   "quotation_accepted",
   "lines_unavailable",
+  "out_of_stock",
 ] as const;
 const money = (v: unknown) => {
   const n = Number(v);

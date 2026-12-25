@@ -2,7 +2,11 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
+
+// Every test here starts shell programs, some of them several: on a busy machine one can take
+// longer than Vitest's 5 s without anything being wrong (issue 2084).
+vi.setConfig({ testTimeout: 30_000 });
 
 // deploy.sh and the way in from the internet (issue 1846, infra/scripts/lib.sh):
 // - check_tunnel, before anything changes: TUNNEL_NET is free on the server, and cloudflared's own

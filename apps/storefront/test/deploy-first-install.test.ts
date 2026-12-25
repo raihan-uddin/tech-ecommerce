@@ -370,8 +370,9 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
       const res = s.run({ DB_RUNS: "3f2a", ...env });
       return { s, res, ups: res.calls.match(/^docker compose .*releases\/v0\/.* up -d.*$/gm) };
     };
-    for (const env of [{ HOME_PAGE: "500" }, { DB_FAILS: "v1" }]) {
-      const { s, res, ups } = failing("postgres:17.12-alpine", env as Record<string, string>);
+    const faults: Record<string, string>[] = [{ HOME_PAGE: "500" }, { DB_FAILS: "v1" }];
+    for (const env of faults) {
+      const { s, res, ups } = failing("postgres:17.12-alpine", env);
       expect(ups).toBeNull();
       expect(res.calls).toMatch(/releases\/v1\/.* stop cloudflared\n/);
       expect(log(s)).toMatch(

@@ -5,6 +5,7 @@ import {
   Modules,
   NotificationStatus,
 } from "@medusajs/framework/utils";
+import { hasExchange, lineTitle, orderEdit } from "./order-edit";
 import { interrupted, OUTDATED_ID, type NotificationRows, type SendMarks } from "./interrupted";
 import { dispatchSides, emailChannelOff, eventForQueuedTemplate } from "../notifications/gate";
 import {
@@ -22,7 +23,8 @@ import {
   type PackLine,
 } from "../courier-api/booking";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
-import { returnedItems, withoutPaymentFee } from "../settings/schemas";
+import { stockShortOf } from "../stock-short";
+import { orderAmounts } from "../settings/schemas";
 import { customerCancelOf } from "../order-cancel";
 import { milestonesOf } from "../order-tracking";
 import { readShipment } from "../shipments";
@@ -69,8 +71,7 @@ const ORDER_FIELDS = [
   "display_id",
   "email",
   "metadata",
-  "subtotal",
-  "item_subtotal",
+  "item_total",
   "shipping_total",
   "item_discount_total",
   "credit_line_total",
@@ -82,11 +83,13 @@ const ORDER_FIELDS = [
   "items.title",
   "items.quantity",
   "items.unit_price",
-  "items.subtotal",
+  "items.original_total",
   "items.total",
   "items.adjustments.amount",
   "items.detail.return_received_quantity",
   "items.detail.return_dismissed_quantity",
+  "items.tax_lines.rate",
+  "items.tax_lines.total",
   "items.metadata",
   "shipping_address.first_name",
   "shipping_address.last_name",
@@ -96,6 +99,8 @@ const ORDER_FIELDS = [
   "shipping_address.province",
   "shipping_address.phone",
   "shipping_methods.shipping_option_id",
+  "shipping_methods.tax_lines.rate",
+  "shipping_methods.tax_lines.total",
   "payment_collections.payment_sessions.provider_id",
   "fulfillments.shipped_at",
   "fulfillments.delivered_at",
@@ -107,7 +112,7 @@ type OrderRow = {
   display_id: number;
   email: string | null;
   metadata: Record<string, unknown> | null;
-  item_subtotal: number;
+  item_total: number;
   shipping_total: number;
   item_discount_total?: number | null;
   credit_line_total?: number | null;
@@ -119,17 +124,21 @@ type OrderRow = {
     title: string;
     quantity: number;
     unit_price: number;
-    subtotal?: number | null;
+    original_total?: number | null;
     total: number;
     adjustments?: { amount?: number | null }[] | null;
     detail?: {
       return_received_quantity?: number | null;
       return_dismissed_quantity?: number | null;
     } | null;
+    tax_lines?: { rate?: number; total?: number }[] | null;
     metadata?: Record<string, unknown> | null;
   }[];
   shipping_address?: Record<string, string | null> | null;
-  shipping_methods?: { shipping_option_id?: string | null }[];
+  shipping_methods?: {
+    shipping_option_id?: string | null;
+    tax_lines?: { rate?: number; total?: number }[] | null;
+  }[];
   payment_collections?: { payment_sessions?: { provider_id: string }[] }[];
   fulfillments?: ({ shipped_at?: unknown; delivered_at?: unknown; canceled_at?: unknown } | null)[];
 };
@@ -137,19 +146,11 @@ type OrderRow = {
 type OrderPromotion = { code?: string | null; is_automatic?: boolean | null };
 
 /**
- * The coupon on an order (issues 912, 1162), read like the storefront's order pages
- * (apps/storefront src/lib/orders.ts `orderDiscount`): what promotions took off the items
- * (`item_discount_total`; a delivery discount is already in `shipping_total`) and the code the
- * shopper typed, if any. Lines and subtotal are shown before it, so the lines add up to the total.
+ * The code the shopper typed for an order's discount (issues 912, 1162), if any: a discount
+ * without one came by itself.
  */
-export function orderCoupon(o: {
-  item_discount_total?: number | null;
-  promotions?: OrderPromotion[] | null;
-}): { discount: number; coupon: string | null } {
-  return {
-    discount: Number(o.item_discount_total ?? 0),
-    coupon: o.promotions?.find((p) => p.code && !p.is_automatic)?.code ?? null,
-  };
+export function orderCoupon(o: { promotions?: OrderPromotion[] | null }): string | null {
+  return o.promotions?.find((p) => p.code && !p.is_automatic)?.code ?? null;
 }
 
 /** Store name (Medusa store, editable in admin) and storefront URL (server env). */
@@ -263,12 +264,7 @@ export async function buildOrderEmailData(
   // The storefront stores the shopper's language on the cart (`metadata.locale`); it is copied
   // to the order when the cart completes.
   const locale: Locale = localeOverride ?? (order.metadata?.locale === "bn" ? "bn" : "en");
-  // The online-payment fee line (issue 494) is a totals line, not a product.
-  const { items, fee, percent } = withoutPaymentFee(
-    order.items.map((i) => ({ ...i, total: Number(i.total) })),
-  );
-  const { discount, coupon } = orderCoupon(order);
-  const back = returnedItems(items);
+  const amounts = orderAmounts(order);
   return {
     locale,
     store: await storeInfo(container, locale),
@@ -291,32 +287,30 @@ export async function buildOrderEmailData(
         : providers.includes(SHOWROOM_PROVIDER)
           ? "showroom"
           : "other",
-      items: back.items.map(({ line: i, returned, remaining, ordered }) => ({
-        title: [
-          i.product_title ?? i.title,
-          i.variant_title && i.variant_title !== "Default" ? i.variant_title : null,
-        ]
-          .filter(Boolean)
-          .join(" · "),
+      items: amounts.items.map(({ line: i, returned, remaining, ordered }) => ({
+        title: lineTitle(i),
         quantity: Number(i.quantity),
         // Before the coupon, like the subtotal: the coupon is its own line.
         total: ordered,
         returned,
         remaining,
       })),
-      subtotal: Number(order.item_subtotal) - fee + back.subtotal,
-      shipping_total: Number(order.shipping_total),
-      payment_fee: fee > 0 ? { amount: fee, percent } : null,
-      discount: discount + back.discount,
-      coupon,
-      returned: back.total,
-      adjustment: 0 - Number(order.credit_line_total ?? 0),
-      total: Number(order.total),
+      subtotal: amounts.subtotal,
+      shipping_total: amounts.delivery,
+      delivery_method: (order.shipping_methods ?? []).length > 0,
+      payment_fee: amounts.fee,
+      discount: amounts.discount,
+      coupon: orderCoupon(order),
+      returned: amounts.returned,
+      adjustment: amounts.adjustment,
+      total: amounts.total,
+      vat: amounts.vat,
       address:
         fulfilment === "delivery"
           ? [a.address_1, a.address_2, a.city, a.province].filter(Boolean).join(", ") || null
           : null,
       customer_cancel: customerCancelOf(order.metadata),
+      stock_short: stockShortOf(order.metadata),
     },
   };
 }
@@ -345,6 +339,8 @@ export type EmailRef = {
   locale: Locale;
   /** Shipped (#624) and parcel status emails (issue 508): the parcel, read at send time. */
   fulfillment_id?: string;
+  /** Order edited (issue 2089): the version of the order that the edit made. */
+  version?: number;
 };
 
 /** A back-in-stock email (#496) stores the stock alert's id instead of an order's. */
@@ -553,6 +549,7 @@ export async function emailDataFor(
   if (!data.order.email && !template.startsWith("staff-")) {
     throw new Error(`Order ${ref.order_id} has no email address`);
   }
+  if (ref.version) return { ...data, edit: await orderEdit(container, ref.order_id, ref.version) };
   if (!ref.fulfillment_id) return data;
   const found = await readShipment(container, ref.fulfillment_id);
   if (!found) throw new Error("Shipment not found");
@@ -582,6 +579,8 @@ async function parcelData(container: MedusaContainer, orderId: string, fulfillme
   });
   const order = data[0] as unknown as BookingOrder;
   const { n, count } = parcelOf(order, { id: fulfillmentId });
-  const cod_amount = parcelCod(order, { id: fulfillmentId });
+  const cod_amount = (await hasExchange(container, orderId))
+    ? null
+    : parcelCod(order, { id: fulfillmentId });
   return { n, count, cod_amount, partial: count === 1 && hasUnpacked(order.items ?? []) };
 }

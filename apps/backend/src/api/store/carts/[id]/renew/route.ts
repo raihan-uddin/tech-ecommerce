@@ -8,7 +8,8 @@ import { refuseCart, renewCart } from "../../../../../lib/cart-owner";
  * 200 `{ cart_id, lines, skipped, total_changed }` (`RenewedCart`, lib/cart-owner.ts). A cart that
  * is already the shopper's comes back with its own id. 409 `cart_paying` while a gateway payment
  * for it is open or taken, `cart_paid` when that payment became an order; 404 when there is no such
- * cart, or it became an order without one.
+ * cart, or it became an order without one; 409 `cart_busy` (type `conflict`) while a checkout of
+ * the cart is still running (issue 2156).
  */
 export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   const renewed = await renewCart(req.scope, req.params.id!, req.auth_context?.actor_id);

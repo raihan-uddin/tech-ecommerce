@@ -15,8 +15,12 @@ export function apiGet<T>(path: string, query?: Query, signal?: AbortSignal): Pr
   return sdk.client.fetch<T>(path, { method: "GET", query: clean(query), signal });
 }
 
-export function apiPost<T>(path: string, body: Record<string, unknown>): Promise<T> {
-  return sdk.client.fetch<T>(path, { method: "POST", body });
+export function apiPost<T>(
+  path: string,
+  body: Record<string, unknown>,
+  headers?: Record<string, string>,
+): Promise<T> {
+  return sdk.client.fetch<T>(path, { method: "POST", body, headers });
 }
 
 export function apiDelete<T>(path: string): Promise<T> {
@@ -45,6 +49,12 @@ export function isRefusal(err: unknown): boolean {
   return err instanceof FetchError && !!err.status && err.status >= 400 && err.status < 500;
 }
 
+/** The guard's answer until two-factor authentication is done (issue 289). */
+const TWO_FACTOR = "Your role requires two-factor authentication.";
+export function isTwoFactorRefusal(err: unknown): boolean {
+  return err instanceof Error && err.message.startsWith(TWO_FACTOR);
+}
+
 const FALLBACK = "Something went wrong. Try again.";
 
 /** The server's readable reason (our guard returns `{message}` on 400/403). */
@@ -54,6 +64,32 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  // workflows/staff/support-access.ts (issue 291)
+  "Support access is for accounts with the Developer role only.":
+    "সাপোর্ট অ্যাক্সেস শুধু ডেভেলপার রোলের অ্যাকাউন্টে দেওয়া যায়।",
+  "This account already has support access: end it first to give a new one.":
+    "এই অ্যাকাউন্টে সাপোর্ট অ্যাক্সেস আগে থেকেই চালু আছে। নতুন করে দিতে আগে সেটি শেষ করুন।",
+  "This account has no support access to end.": "এই অ্যাকাউন্টে এখন কোনো সাপোর্ট অ্যাক্সেস চালু নেই।",
+  // src/lib/quotation-link.ts (issue 1786)
+  "This quotation has no share link.": "এই কোটেশনের কোনো শেয়ার লিংক নেই।",
+  "A cancelled quotation cannot have a new share link.":
+    "বাতিল করা কোটেশনের জন্য নতুন শেয়ার লিংক তৈরি করা যায় না।",
+  "Only a package builder quotation can have a share link.":
+    "শুধু প্যাকেজ বিল্ডারের কোটেশনের শেয়ার লিংক থাকতে পারে।",
+  "This invite is no longer waiting. Reload the page.":
+    "এই আমন্ত্রণ আর অপেক্ষায় নেই। পেজটি আবার লোড করুন।",
+  "You can copy the link of a Sales / Showroom or Warehouse / Stock invite only.":
+    "আপনি শুধু সেলস / শোরুম বা ওয়্যারহাউস / স্টক রোলের আমন্ত্রণের লিংক কপি করতে পারেন।",
+  "The link could not be copied. Try again, or use another browser.":
+    "লিংক কপি করা যায়নি। আবার চেষ্টা করুন, অথবা অন্য ব্রাউজার ব্যবহার করুন।",
+  // src/lib/spec-import.ts (issue 2142)
+  "Could not be saved. Try this line again later.": "সেভ করা যায়নি। পরে এই লাইনটি আবার চেষ্টা করুন।",
+  // src/lib/plain-path.ts (issue 2142)
+  "The text has a character that cannot be saved. Type it again instead of pasting it.":
+    "লেখায় এমন একটি অক্ষর আছে, যা সেভ করা যায় না। পেস্ট না করে লেখাটি আবার টাইপ করুন।",
+  // src/lib/product-import-template.ts (issue 1994)
+  "The template cannot be made yet: your shop has no default currency or sales channel. Set them in Settings → Store.":
+    "টেমপ্লেটটি এখনো তৈরি করা যাচ্ছে না: আপনার দোকানে ডিফল্ট মুদ্রা বা Sales channel ঠিক করা নেই। Settings → Store পেজে ঠিক করুন।",
   // src/lib/plain-path.ts (issue 2031)
   "Someone else, or the shop itself, is working on this right now. Wait a moment and reload the page. Is it already done? Then do not do it again. If not, try again.":
     "এই মুহূর্তে অন্য কেউ বা শপ নিজেই এটি নিয়ে কাজ করছে। একটু অপেক্ষা করে পেজটি রিলোড করুন। কাজটি কি হয়ে গেছে? তাহলে আবার করবেন না। না হয়ে থাকলে আবার চেষ্টা করুন।",
@@ -73,6 +109,7 @@ const KNOWN_BN: Record<string, string> = {
     "শুধু গ্রাহকের চাওয়া রিটার্নেই মেসেজ দেওয়া যায়, সেটি নাকচ বা বাতিল হওয়ার পর।",
   "Only a return with received products can be marked as finished.":
     "যে রিটার্নের পণ্য পাওয়া গেছে, শুধু সেটিই কাজ শেষ বলে মার্ক করা যায়।",
+  "Choose why the rest will never arrive.": "বাকিগুলো কেন আর আসবে না, তা বেছে নিন।",
   "A courier may still have a booking for a parcel of this order. Check the courier portal and cancel it there if needed. Then confirm it here before your own team brings the parcel.":
     "এই অর্ডারের একটি পার্সেলের বুকিং কুরিয়ারের কাছে এখনো থাকতে পারে। আগে কুরিয়ার পোর্টালে দেখুন, দরকার হলে সেখানে বাতিল করুন। তারপর এখানে নিশ্চিত করে নিজেদের টিম দিয়ে পাঠান।",
   "A parcel your own team brings has no tracking number. Leave it out.":
@@ -92,6 +129,21 @@ const KNOWN_BN: Record<string, string> = {
     "কুরিয়ারের কাছ থেকে স্পষ্ট উত্তর পাওয়া যায়নি। পার্সেলটি বাতিল হয়েও থাকতে পারে, নাও হতে পারে: কুরিয়ারের ওয়েবসাইটে দেখে নিন।",
   "This parcel is being booked with a courier right now. Wait two minutes, open the order again, and mark it shipped by hand only if it was not booked.":
     "এই পার্সেলটি এখনই কুরিয়ারে বুক হচ্ছে। দুই মিনিট অপেক্ষা করে অর্ডারটি আবার খুলুন। বুক না হয়ে থাকলে তবেই ট্র্যাকিং নম্বর লিখে “কুরিয়ারে দেওয়া হয়েছে বলে মার্ক করুন” বাটনে ক্লিক করুন।",
+  // Parcel events: lib/parcel-events.ts and the events route (issue 483)
+  "This parcel is cancelled.": "এই পার্সেলটি বাতিল হয়েছে।",
+  "This is a test booking: only a note for staff can be added.":
+    "এটি টেস্ট বুকিং: শুধু স্টাফের জন্য নোট লেখা যাবে।",
+  "This parcel is already delivered: only a note can be added.":
+    "এই পার্সেলটি ডেলিভারি হয়ে গেছে: এখন শুধু নোট লেখা যাবে।",
+  "The courier reports the status of this parcel: only a note can be added.":
+    "এই পার্সেলের স্ট্যাটাস কুরিয়ার থেকে নিজে থেকেই আসে: এখানে শুধু নোট লেখা যাবে।",
+  "Mark the parcel as sent first. Until then only a note can be added.":
+    "আগে পার্সেলটি পাঠানো হয়েছে বলে মার্ক করুন। তার আগে শুধু নোট লেখা যাবে।",
+  "This was already entered for about the same time.": "প্রায় একই সময়ের জন্য এটি আগেই লেখা হয়েছে।",
+  "This form was already saved. Look at the parcel's updates above; if something is missing, enter it again.":
+    "এই ফর্মটি আগেই একবার সেভ হয়েছে। ওপরে পার্সেলের আপডেটগুলো দেখুন; কিছু বাদ পড়ে থাকলে আবার লিখুন।",
+  "The time cannot be in the future.": "ভবিষ্যতের সময় দেওয়া যাবে না।",
+  "The time cannot be before the parcel was packed.": "পার্সেল প্যাক করার আগের সময় দেওয়া যাবে না।",
   "This parcel is already shipped or cancelled.":
     "এই পার্সেলটি আগেই কুরিয়ারে দেওয়া হয়েছে বা বাতিল হয়েছে।",
   "The delivery address has no valid mobile number. Book this parcel by hand.":
@@ -108,12 +160,39 @@ const KNOWN_BN: Record<string, string> = {
   "Your role does not allow this.": "আপনার রোলে এটি করা যায় না।",
   "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",
   "This staff account is switched off. Ask the Owner.": "এই স্টাফ অ্যাকাউন্টটি বন্ধ আছে। মালিককে বলুন।",
+  [`${TWO_FACTOR} Set it up in your profile first.`]:
+    "আপনার রোলে টু-ফ্যাক্টর বাধ্যতামূলক। আগে আপনার প্রোফাইলে সেটআপ করুন।",
+  [`${TWO_FACTOR} Sign in again with a code.`]:
+    "আপনার রোলে টু-ফ্যাক্টর বাধ্যতামূলক। কোড দিয়ে আবার লগইন করুন।",
+  "This cannot be switched on yet: the server is not ready for two-factor authentication. Tell our support.":
+    "এটি এখনো চালু করা যাবে না: সার্ভার টু-ফ্যাক্টরের জন্য তৈরি নয়। আমাদের সাপোর্টকে জানান।",
+  "Set up two-factor authentication for yourself first and sign in with a code. Then you can require it for the Owner role.":
+    "আগে নিজের টু-ফ্যাক্টর সেটআপ করে কোড দিয়ে লগইন করুন। তারপর মালিকের রোলে এটি বাধ্যতামূলক করা যাবে।",
+  'You cannot remove your own two-factor setup here. Use "Disable" in your profile.':
+    'নিজের টু-ফ্যাক্টর সেটআপ এখান থেকে মুছে ফেলা যায় না। আপনার প্রোফাইলে "Disable" চাপুন।',
+  'No new recovery codes were made: they are shown only once, during setup. To get new ones, press "Disable" under "Two-factor authentication" in your profile, type a code from the app, then set up two-factor authentication again. No phone any more? Ask another Owner to remove the setup.':
+    'নতুন রিকভারি কোড তৈরি হয়নি: কোডগুলো শুধু একবার, সেটআপের সময় দেখানো হয়। নতুন কোড পেতে আপনার প্রোফাইলে "Two-factor authentication"-এর নিচে "Disable" চাপুন, অ্যাপের একটি কোড লিখুন, তারপর টু-ফ্যাক্টর আবার সেটআপ করুন। ফোনটি আর নেই? অন্য কোনো মালিককে সেটআপটি মুছে দিতে বলুন।',
+  "This person has not set up two-factor authentication.": "তিনি এখনো টু-ফ্যাক্টর সেটআপ করেননি।",
   "Your session has ended. Sign in again.": "আপনার সেশন শেষ হয়ে গেছে। আবার লগইন করুন।",
   "This account has no role yet. Ask the Owner to assign one.":
     "এই অ্যাকাউন্টে এখনো রোল দেওয়া হয়নি। মালিককে একটি রোল দিতে বলুন।",
   "You cannot switch off your own account.": "নিজের অ্যাকাউন্ট নিজে বন্ধ করা যায় না।",
   "The shop needs an active Owner: give another user the Owner role first.":
     "দোকানে একজন সক্রিয় মালিক থাকতে হবে: আগে অন্য কাউকে মালিকের রোল দিন।",
+  "A default role cannot be changed or deleted. Duplicate it and change the copy.":
+    "ডিফল্ট রোল বদলানো বা মুছে ফেলা যায় না। রোলটি ডুপ্লিকেট করে কপিটি বদলান।",
+  "The Owner and Developer roles cannot be duplicated.": "মালিক ও ডেভেলপার রোল ডুপ্লিকেট করা যায় না।",
+  "Another role already has this name, in English or Bangla. Choose a different name.":
+    "ইংরেজি বা বাংলায় এই নামে আরেকটি রোল আছে। অন্য একটি নাম দিন।",
+  "This name has characters that cannot be used. Type it yourself with ordinary letters or numbers instead of pasting it.":
+    "এই নামে এমন অক্ষর আছে যা ব্যবহার করা যায় না। পেস্ট না করে সাধারণ অক্ষর বা সংখ্যা দিয়ে নামটি নিজে লিখুন।",
+  "A “View” permission is missing. Switch on “View” as well for everything this role may create or change, then save again.":
+    "একটি দেখার অনুমতি বাদ আছে। এই রোল যা যা তৈরি বা পরিবর্তন করতে পারে, সেগুলোর দেখার অনুমতিও চালু করুন, তারপর আবার সেভ করুন।",
+  "Only a default role can be put back to its default.": "শুধু ডিফল্ট রোল ডিফল্টে ফিরিয়ে নেওয়া যায়।",
+  "Someone still has this role. Give them another role first.":
+    "কারও এখনো এই রোল আছে। আগে তাঁকে অন্য রোল দিন।",
+  "An invite with this role is still waiting. Cancel the invite first.":
+    "এই রোলের একটি আমন্ত্রণ এখনো অপেক্ষায় আছে। আগে আমন্ত্রণটি বাতিল করুন।",
   "You can give only the Sales / Showroom or Warehouse / Stock role.":
     "আপনি শুধু সেলস / শোরুম বা ওয়্যারহাউস / স্টক রোল দিতে পারেন।",
   "A metrics refresh is already running.": "একটি মেট্রিক্স রিফ্রেশ ইতিমধ্যে চলছে।",
@@ -168,6 +247,13 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/builder/attribute-rules.ts (issue 606)
   "Your role cannot change the door fields of a product. Ask the Owner if you need it.":
     "আপনার রোলে পণ্যের দরজার ঘরগুলো বদলানো যায় না। দরকার হলে মালিককে বলুন।",
+  // src/lib/rbac/product-write.ts (issue 287)
+  "Nothing was saved: your role cannot change prices, or whether a product is sold by the piece or by the metre. It needs the permission “Change selling prices”. Ask the Owner if you need it.":
+    "কিছু সেভ হয়নি: আপনার রোলে দাম বদলানো যায় না। পণ্য পিস হিসেবে না মিটার হিসেবে বিক্রি হবে, তা-ও বদলানো যায় না। এর জন্য “বিক্রির দাম বদলানো” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
+  "Nothing was saved: your role cannot change stock settings. It needs the permission “Adjust and count stock”. Ask the Owner if you need it.":
+    "কিছু সেভ হয়নি: আপনার রোলে স্টকের সেটিংস বদলানো যায় না। এর জন্য “স্টক সমন্বয় ও গণনা করা” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
+  "Nothing was saved: your role cannot change prices, stock settings, or whether a product is sold by the piece or by the metre. It needs the permissions “Change selling prices” and “Adjust and count stock”. Ask the Owner if you need them.":
+    "কিছু সেভ হয়নি: আপনার রোলে দাম ও স্টকের সেটিংস বদলানো যায় না। পণ্য পিস হিসেবে না মিটার হিসেবে বিক্রি হবে, তা-ও বদলানো যায় না। এর জন্য “বিক্রির দাম বদলানো” ও “স্টক সমন্বয় ও গণনা করা” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
   // src/lib/stock-lock.ts (issue 1622)
   "Someone else is changing this stock right now. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",
@@ -210,6 +296,11 @@ export function stockNow(err: unknown): number | null {
 
 /** Known server messages with a number or name in them (written as the server sends it). */
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
+  // acceptedTooLate in lib/courier-api/booking.ts
+  [
+    /^The courier accepted booking (.+)\. Cancel it there\.$/,
+    (n) => `কুরিয়ার বুকিং ${n} গ্রহণ করেছে। কুরিয়ারের কাছে এটি বাতিল করুন।`,
+  ],
   // The courier's own error comes first, then what to do about it (lib/courier-api/booking.ts).
   [
     /^[\s\S]*The parcel may still have been booked: check the courier portal for reference (.+) before booking again\.$/,
@@ -294,6 +385,9 @@ function knownBn(en: string): string | undefined {
   }
   return undefined;
 }
+
+/** A server message shown as it is, with its বাংলা when we know it. */
+export const knownText = (en: string): Text => ({ en, bn: knownBn(en) ?? en });
 
 /**
  * The error in both languages for `t()`: known server messages and common statuses get বাংলা;

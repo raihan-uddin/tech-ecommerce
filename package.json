@@ -27,18 +27,23 @@
       "glob@>=13.0.5 <=14.0.5": "14.0.6",
       "css-what@<8.1.0": "8.1.0",
       "uuid@<11.1.1": "11.1.1",
-      "happy-dom@<21.0.4": "21.0.4"
+      "happy-dom@<21.0.4": "21.0.4",
+      "png-js@^3.0.0": "3.0.0",
+      "@ungap/structured-clone@^1.0.0": "1.4.0",
+      "lru-cache@^11.0.0": "11.6.0"
     },
     "patchedDependencies": {
       "@medusajs/core-flows@2.23.1": "patches/@medusajs__core-flows@2.23.1.patch",
       "@medusajs/dashboard@2.23.1": "patches/@medusajs__dashboard@2.23.1.patch",
+      "@medusajs/draft-order@2.23.1": "patches/@medusajs__draft-order@2.23.1.patch",
       "@medusajs/medusa@2.23.1": "patches/@medusajs__medusa@2.23.1.patch",
+      "@medusajs/promotion@2.23.1": "patches/@medusajs__promotion@2.23.1.patch",
       "@mikro-orm/core@6.6.17": "patches/@mikro-orm__core@6.6.17.patch"
     }
   },
   "devDependencies": {
     "@technova/config": "workspace:*",
-    "prettier": "3.10.1",
-    "turbo": "2.11.13"
+    "prettier": "3.10.3",
+    "turbo": "2.11.17"
   }
 }

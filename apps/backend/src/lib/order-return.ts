@@ -209,9 +209,12 @@ export async function ownOrderForReturn(
  * - `received`: staff received products from it, all or some.
  * - `declined`: staff cancelled the customer's request instead of confirming it (core deletes it).
  * - `closed`: staff cancelled the customer's return after accepting it, before any product came.
+ * - `refund_noted`: received, and a refund was recorded on the order after that (issue 2098). Medusa
+ *   ties a refund to the order, not to a return, and does not know whether the money was sent.
  * - `finished`: staff marked their work on a received return as finished. Says nothing about money.
  */
-export type ReturnState = "asked" | "accepted" | "received" | "finished" | "declined" | "closed";
+export type ReturnState =
+  "asked" | "accepted" | "received" | "refund_noted" | "finished" | "declined" | "closed";
 
 export type ReturnRow = {
   id: string;
@@ -222,6 +225,9 @@ export type ReturnRow = {
   deleted_at?: unknown;
   exchange_id?: string | null;
   claim_id?: string | null;
+  /** Set once every unit arrived; until then `updated_at` is the last time some did. */
+  received_at?: string | Date | null;
+  updated_at?: string | Date | null;
 };
 
 /** What staff said about a return (`return_notice`). */
@@ -234,12 +240,14 @@ export type ReturnNoticeRow = {
 /**
  * The state of one return, or null when the customer never reads about it. Of a return staff
  * began, only what they confirmed: their drafts and what they cancelled stay inside. The goods
- * coming back in an exchange or a claim are a return row too, but not a return for the customer.
+ * coming back in an exchange or a claim are a return row too, but not a return for the customer
+ * (lib/order-exchange.ts shows those). `lastRefund`: only the customer's answers pass it.
  */
 export function returnState(
   r: ReturnRow,
   customerId: string | null,
   notice?: ReturnNoticeRow,
+  lastRefund?: Date | null,
 ): ReturnState | null {
   if (r.exchange_id || r.claim_id) return null;
   const own = !!customerId && r.created_by === customerId;
@@ -247,7 +255,9 @@ export function returnState(
   if (r.canceled_at) return own ? "closed" : null;
   if (r.status === "requested") return "accepted";
   if (r.status === "received" || r.status === "partially_received") {
-    return notice?.finished_at ? "finished" : "received";
+    if (notice?.finished_at) return "finished";
+    const received = r.received_at ?? r.updated_at;
+    return lastRefund && received && lastRefund >= new Date(received) ? "refund_noted" : "received";
   }
   return r.status === "open" && own ? "asked" : null;
 }
@@ -260,12 +270,13 @@ export function returnList(
   rows: ReturnRow[],
   customerId: string | null,
   notices: ReturnNoticeRow[] = [],
+  lastRefund?: Date | null,
 ) {
   const byReturn = new Map(notices.map((n) => [n.return_id, n]));
   return rows
     .flatMap((r) => {
       const notice = byReturn.get(r.id);
-      const state = returnState(r, customerId, notice);
+      const state = returnState(r, customerId, notice, lastRefund);
       if (!state) return [];
       const refused = state === "declined" || state === "closed";
       return [
@@ -302,20 +313,19 @@ export async function orderReturnList(container: MedusaContainer, order: OrderOf
 }
 
 /**
- * Which of these partly received returns still wait for products. Medusa 2.23 keeps "partially
+ * The units staff confirmed as received, by "return id:line id". Medusa 2.23 keeps "partially
  * received", and the last quantity only, when the units of one line arrive on different days, so
  * this adds up what staff confirmed each time.
  */
-async function stillWaiting(container: MedusaContainer, returnIds: string[]) {
-  const orders = container.resolve(Modules.ORDER);
-  const [returns, changes] = await Promise.all([
-    orders.listReturns({ id: returnIds }, { relations: ["items"], take: null }),
-    orders.listOrderChanges({ return_id: returnIds, status: "confirmed" } as object, {
+export async function receivedUnits(container: MedusaContainer, returnIds: string[]) {
+  const received = new Map<string, number>();
+  if (!returnIds.length) return received;
+  const changes = await container
+    .resolve(Modules.ORDER)
+    .listOrderChanges({ return_id: returnIds, status: "confirmed" } as object, {
       relations: ["actions"],
       take: null,
-    }),
-  ]);
-  const received = new Map<string, number>();
+    });
   for (const change of changes) {
     for (const a of change.actions ?? []) {
       if (!["RECEIVE_RETURN_ITEM", "RECEIVE_DAMAGED_RETURN_ITEM"].includes(a.action)) continue;
@@ -324,6 +334,17 @@ async function stillWaiting(container: MedusaContainer, returnIds: string[]) {
       received.set(line, (received.get(line) ?? 0) + Number(quantity));
     }
   }
+  return received;
+}
+
+/** Which of these partly received returns still wait for products. */
+export async function stillWaiting(container: MedusaContainer, returnIds: string[]) {
+  const [returns, received] = await Promise.all([
+    container
+      .resolve(Modules.ORDER)
+      .listReturns({ id: returnIds }, { relations: ["items"], take: null }),
+    receivedUnits(container, returnIds),
+  ]);
   return new Set(
     returns
       .filter((r) =>
@@ -353,7 +374,31 @@ export async function overReturns(container: MedusaContainer, returnIds: string[
 
 /** `returnStates` of an order, for the tracking answers (signed in and guest). */
 export async function orderReturnStates(container: MedusaContainer, order: OrderOfReturns) {
-  return returnStates(...(await returnsWithNotices(container, order)));
+  const [rows, customerId, notices] = await returnsWithNotices(container, order);
+  const came = rows.some((r) => returnState(r, customerId) === "received");
+  return returnStates(
+    rows,
+    customerId,
+    notices,
+    came ? await lastRefund(container, order.id) : null,
+  );
+}
+
+/** When a refund was last recorded on the order, or null. */
+async function lastRefund(container: MedusaContainer, orderId: string): Promise<Date | null> {
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "order",
+    fields: ["payment_collections.payments.refunds.created_at"],
+    filters: { id: orderId },
+  });
+  const [order] = data as unknown as {
+    payment_collections?: { payments?: { refunds?: { created_at: string | Date }[] }[] }[];
+  }[];
+  const times = (order?.payment_collections ?? [])
+    .flatMap((c) => c.payments ?? [])
+    .flatMap((p) => p.refunds ?? [])
+    .map((r) => new Date(r.created_at).getTime());
+  return times.length ? new Date(Math.max(...times)) : null;
 }
 
 async function returnsWithNotices(
@@ -378,6 +423,8 @@ export const RETURN_ROW_FIELDS = [
   "deleted_at",
   "exchange_id",
   "claim_id",
+  "received_at",
+  "updated_at",
 ];
 
 /**
@@ -392,12 +439,13 @@ const orderReturns = (container: MedusaContainer, orderId: string): Promise<Retu
 
 /** The order's open change, or null: Medusa allows one at a time (edit, return, claim …). */
 export async function openOrderChange(container: MedusaContainer, orderId: string) {
-  const [open] = await container
-    .resolve(Modules.ORDER)
-    .listOrderChanges(
-      { order_id: orderId, status: ["pending", "requested"] },
-      { select: ["id", "change_type", "created_by"], take: 1 },
-    );
+  const [open] = await container.resolve(Modules.ORDER).listOrderChanges(
+    { order_id: orderId, status: ["pending", "requested"] },
+    {
+      select: ["id", "change_type", "created_by", "return_id", "claim_id", "exchange_id"],
+      take: 1,
+    },
+  );
   return open ?? null;
 }
 

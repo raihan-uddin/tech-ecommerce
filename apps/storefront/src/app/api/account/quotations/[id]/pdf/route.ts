@@ -3,6 +3,7 @@ import { backendClientHeaders } from "../../../../../../lib/backend-headers.ts";
 import { backendUrl } from "../../../../../../lib/backend-path.ts";
 import { serverEnv } from "../../../../../../lib/env.ts";
 import { isId } from "../../../../../../lib/id.ts";
+import { withReadLimit } from "../../../../../../lib/read-limit.ts";
 
 // GET /api/account/quotations/:id/pdf (issue 925, F-33 "Download PDF"): the customer's own
 // quotation PDF. The session token is an httpOnly cookie the browser cannot send to the backend,
@@ -22,9 +23,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const env = serverEnv();
   let upstream: Response;
   try {
-    upstream = await fetch(
-      backendUrl(`/store/customers/me/quotations/${encodeURIComponent(id)}/pdf`),
-      {
+    upstream = await withReadLimit(null, () =>
+      fetch(backendUrl(`/store/customers/me/quotations/${encodeURIComponent(id)}/pdf`), {
         headers: {
           ...headers,
           ...(env.MEDUSA_PUBLISHABLE_KEY
@@ -33,7 +33,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         },
         cache: "no-store",
         signal: AbortSignal.timeout(TIMEOUT_MS),
-      },
+      }),
     );
   } catch {
     return new NextResponse(null, { status: 504, headers: NO_STORE });

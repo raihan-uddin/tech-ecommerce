@@ -12,7 +12,8 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   filters spec, ten waiting reviews (made-up customers) for `tests/changes/reviews.spec.ts` and a
   customer deleted from the list, with an order, for `tests/changes/account-deletion.spec.ts`.
 - `tests/sign-in.setup.ts`: the Owner signs in through the login form; the other roles sign in
-  through the API. Each role signs in once (staff sign-in allows 10 a minute per IP).
+  through the API, the Developer after the Owner has given it support access for 24 hours (issue
+  291). Each role signs in once (staff sign-in allows 10 a minute per IP).
 - `tests/roles.spec.ts`: per role, what it may open comes from the backend's RBAC
   (`GET /admin/me/permissions` → `hidden_menu`, from `lib/rbac/menu.ts`). The menu never offers a
   hidden screen, each allowed screen opens, each hidden one shows the "no access" notice. A new
@@ -36,9 +37,13 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   overview's "Distributor's copy" filter and count, and the Bangla labels (issue 303).
   `tests/changes/safety-words.spec.ts`: the warning on safety promises in product and category
   texts, which never stops a save (issue 1881).
+  `tests/changes/promotion-problem.spec.ts`: the notice on a promotion saved in another currency; the
+  server's answer is played in the browser (issue 2051).
   `tests/changes/promotion-subcategories.spec.ts`: a promotion's page names the subcategories its
   condition leaves out and adds them (issue 2048).
   `tests/changes/stop-emails.spec.ts`: the form under the customer list starts with nothing ticked.
+  `tests/changes/support-access.spec.ts`: the Developer's sign-in is refused without support
+  access and works with it (issue 291).
   `tests/changes/shipments.spec.ts`: the Shipments screen (issues 492 and 856) with a parcel sent
   by hand, and booking, areas and price with couriers made up in the browser: none is contacted.
 

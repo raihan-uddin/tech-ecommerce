@@ -317,6 +317,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   const shop = (await currentTheme()).flags;
   const origin = siteUrl();
   const vat = vatNote(storefront?.tax);
+  // "Online" is only said while the shop takes online payment (issue 2106).
+  const online = (storefront?.payment_marks?.length ?? 0) > 0;
   const trail = categoryTrail(p, tree);
   const crumbs = [
     { label: tCommon("home"), href: href("/", locale), path: "/" },
@@ -815,8 +817,15 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                   <span className="text-h2 text-brand-accent-text tabular-nums md:text-fg-primary">
                     {formatPrice(p.price)}
                   </span>
+                  {/* A sale shows what it cost before, as the product cards do (issue 2106). */}
+                  {!out && p.compareAt && p.compareAt > p.price ? (
+                    <s className="text-caption text-fg-muted tabular-nums">
+                      <span className="sr-only">{tProduct("previousPrice")}: </span>
+                      {formatPrice(p.compareAt)}
+                    </s>
+                  ) : null}
                   <span className="text-caption text-fg-secondary md:hidden">
-                    {t("cashOnline")}
+                    {online ? t("cashOnline") : t("cashOnly")}
                   </span>
                   {priceUnit}
                 </p>
@@ -842,7 +851,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 <PriceBoxes
                   cash={p.price}
                   card={p.card}
-                  cashLabel={t("cashPrice")}
+                  cashLabel={online ? t("cashPrice") : t("cashPriceOnly")}
                   cardLabel={t("cardPrice")}
                   cardNote={t("cardNote")}
                   // Out of stock (S-02 235:9629): the same boxes and colours, no former price.

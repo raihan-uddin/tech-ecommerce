@@ -26,6 +26,7 @@ import { apiGet, apiPost, errorText } from "../../lib/sdk";
 import { OWNER_ROLE } from "../../lib/staff";
 import { DeletionRequestsTable } from "./deletion-requests";
 import { LeadsTable } from "./leads";
+import { QuotationsTable } from "./quotations";
 import { TicketsTable } from "./tickets";
 
 type Summary = {
@@ -440,6 +441,7 @@ const DemandPage = () => {
           <Tabs.Trigger value="leads">
             {t({ en: "Builder requests", bn: "বিল্ডার অনুরোধ" })}
           </Tabs.Trigger>
+          <Tabs.Trigger value="quotations">{t({ en: "Quotations", bn: "কোটেশন" })}</Tabs.Trigger>
           {contacts && (
             <Tabs.Trigger value="deletion">
               {t({ en: "Account deletion", bn: "অ্যাকাউন্ট মোছার অনুরোধ" })}
@@ -457,6 +459,9 @@ const DemandPage = () => {
         </Tabs.Content>
         <Tabs.Content value="leads">
           <LeadsTable contacts={contacts} canEdit={can("demand.edit")} />
+        </Tabs.Content>
+        <Tabs.Content value="quotations">
+          <QuotationsTable contacts={contacts} canEdit={can("demand.edit")} />
         </Tabs.Content>
         {contacts && (
           <Tabs.Content value="deletion">

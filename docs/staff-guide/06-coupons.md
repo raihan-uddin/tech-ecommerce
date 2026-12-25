@@ -6,6 +6,8 @@ Where: **Promotions**. Only the Owner can open it. Customers type the code in th
 
 **For now, do not make a coupon with a limit**, neither a limit for everybody together nor one per customer. We tell you when you can. Use an end date and a minimum order instead.
 
+Only one promotion that reduces the delivery charge can be active at a time. This also applies when the two are for different customer groups. For a second one, choose dates that don't overlap.
+
 ## Create a coupon
 
 1. **Promotions → Create**.
@@ -52,7 +54,7 @@ This is how a limit works, for when we tell you that you can use it:
 
 - **Usage Limit** counts all customers together. `100` means: after 100 orders the code stops. `1` means one single order in the whole shop, **not** one per customer.
 - For a limit per customer, choose **Usage** under **Campaign Budget**, type the **Limit**, and choose **Customer** under **Limit usage per**.
-- A limit per customer counts per account, not per phone number. A customer who is not logged in is asked to log in. A guest who already typed an email address at checkout can use the code too, once per email address. So somebody with several email addresses can use it several times.
+- A limit per customer counts per account, not per phone number. A customer who is not logged in is asked to log in.
 - A use counts when the order is placed. A cancelled order still counts as a use.
 
 ## Good habits

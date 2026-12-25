@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { MIN_PASSWORD, Users } from "../src/payload/collections/users.ts";
 import {
@@ -244,5 +245,11 @@ describe("the CMS's queued jobs", () => {
     expect(cmsRunsJobs({ PAYLOAD_ADMIN: "on", PAYLOAD_JOBS: "on" })).toBe(true);
     expect(cmsRunsJobs({ PAYLOAD_ADMIN: "on", PAYLOAD_JOBS: "off" })).toBe(false);
     expect(cmsRunsJobs({})).toBe(false);
+  });
+
+  it("every queue is behind that switch", () => {
+    const config = readFileSync(new URL("../src/payload.config.ts", import.meta.url), "utf8");
+    expect(config).toMatch(/autoRun: cmsRunsJobs\(env\)\s+\? \["default", IMAGE_QUEUE\]\.map/);
+    expect(config.match(/cron:/g)).toHaveLength(1);
   });
 });

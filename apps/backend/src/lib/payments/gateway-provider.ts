@@ -1,3 +1,5 @@
+import { tellRefundNeeded } from "./refund-needed";
+import { SENT_NOT_RECORDED } from "./section-titles";
 import {
   AbstractPaymentProvider,
   MedusaError,
@@ -27,8 +29,10 @@ import type {
 import { container as appContainer } from "@medusajs/framework";
 import { currentAuditActor } from "../audit/actor";
 import { recordAudit } from "../audit/record";
+import { dropKeptDiscounts, keepDiscounts } from "./kept-discount";
 import { gatewayConfig, type GatewayConfig } from "./gateway-config";
 import {
+  approvedWithoutExactAmount,
   hasCapturedPayment,
   markRefund,
   RefundBusy,
@@ -44,7 +48,6 @@ import {
   GatewayNoAnswer,
   money,
   panelReference,
-  sameAmount,
   type GatewaySlug,
 } from "./gateways";
 
@@ -81,24 +84,14 @@ export type RefundAttempt = {
   by_hand: string[];
 };
 
-/**
- * Shown to staff in admin, in both languages (the admin has no translation of server errors).
- * `asks`: the gateway can be asked, so refunding the same amount again looks for it.
- */
-const refundUnknown = (amount: string, reason: string, asks: boolean) =>
+/** The gateway gave no clear answer. Staff close it in one place: the list on the order queue. */
+const refundUnknown = (amount: string, reason: string) =>
   `The gateway did not confirm it (${reason}), so it is not known whether the refund of ${amount} BDT ` +
   `was sent. It is not recorded, and no other refund of this payment is sent until this is clear. ` +
-  `Check the merchant panel first. ` +
-  (asks
-    ? `If it is there, refund exactly ${amount} BDT again: that looks for it and records it, and sends nothing. If it is not there, send it from the panel. If it still cannot be recorded, `
-    : `If it is not there, send it from the panel. Then `) +
-  `switch "Send approved refunds through the gateway" off, refund exactly ${amount} BDT to record it, and switch it on again. / ` +
+  `Check the merchant panel first. Then answer on the order queue page: it was sent, or it was not sent. Do not send or enter another refund before that. / ` +
   `গেটওয়ে নিশ্চিত করেনি (${reason}), তাই ${amount} টাকার রিফান্ড পাঠানো হয়েছে কি না জানা যায়নি। এটি রেকর্ড করা হয়নি, ` +
   `আর বিষয়টি পরিষ্কার না হওয়া পর্যন্ত এই পেমেন্টের অন্য কোনো রিফান্ড পাঠানো হবে না। আগে মার্চেন্ট প্যানেল দেখুন। ` +
-  (asks
-    ? `সেখানে থাকলে ঠিক ${amount} টাকা আবার রিফান্ড করুন: এতে শপ সেটি খুঁজে রেকর্ড করবে, কিছু পাঠাবে না। সেখানে না থাকলে প্যানেল থেকে পাঠান। তারপরও রেকর্ড না হলে `
-    : `সেখানে না থাকলে প্যানেল থেকে পাঠান। তারপর `) +
-  `"অনুমোদিত রিফান্ড গেটওয়ে দিয়ে পাঠান" বন্ধ করে ঠিক ${amount} টাকা রিফান্ড রেকর্ড করুন, এরপর আবার চালু করুন।`;
+  `তারপর অর্ডার কিউ পেজে উত্তর দিন: পাঠানো হয়েছে, নাকি পাঠানো হয়নি। তার আগে আর কোনো রিফান্ড পাঠাবেন না বা লিখবেন না।`;
 const refundNotSent = (reason: string) =>
   `The refund was not sent and is not recorded: ${reason}. Check the merchant panel. Then try ` +
   `again, or send it from the merchant panel and switch "Send approved refunds through the gateway" off. / ` +
@@ -107,17 +100,20 @@ const refundNotSent = (reason: string) =>
 const NOT_APPROVED =
   "Refunds need a staff member's approval: nothing was sent or recorded. / " +
   "রিফান্ডের জন্য স্টাফের অনুমোদন লাগে: কিছু পাঠানো বা রেকর্ড করা হয়নি।";
+const NOT_EXACT =
+  "Enter the exact amount to refund, in taka and whole paisa (for example 100.50). Nothing was sent or recorded. / " +
+  "রিফান্ডের সঠিক অঙ্ক লিখুন, দশমিকের পরে সর্বোচ্চ দুই ঘর (যেমন 100.50)। কিছু পাঠানো বা রেকর্ড করা হয়নি।";
 const refundBlocked = (unknown: string) =>
-  `An earlier refund of ${unknown} BDT on this payment has an unknown outcome, so no other ` +
-  `refund is sent. Check the merchant panel, then refund exactly ${unknown} BDT to settle it. / ` +
-  `এই পেমেন্টে আগের ${unknown} টাকার একটি রিফান্ডের ফলাফল অজানা, তাই অন্য কোনো রিফান্ড পাঠানো হচ্ছে না। ` +
-  `মার্চেন্ট প্যানেল দেখুন, তারপর বিষয়টি মেটাতে ঠিক ${unknown} টাকা রিফান্ড করুন।`;
+  `It is not known whether an earlier refund of ${unknown} BDT on this payment was sent, so nothing was sent or recorded now. ` +
+  `Check the merchant panel, then answer on the order queue page: it was sent, or it was not sent. / ` +
+  `এই পেমেন্টের আগের ${unknown} টাকার একটি রিফান্ড পাঠানো হয়েছে কি না জানা যায়নি, তাই এখন কিছু পাঠানো বা রেকর্ড করা হয়নি। ` +
+  `মার্চেন্ট প্যানেল দেখুন, তারপর অর্ডার কিউ পেজে উত্তর দিন: পাঠানো হয়েছে, নাকি পাঠানো হয়নি।`;
 
 const refundUnrecorded = (sent: string) =>
-  `The gateway already sent an earlier refund of ${sent} BDT on this payment, but the shop could ` +
-  `not record it. Nothing was sent now. First refund exactly ${sent} BDT: that only records it. / ` +
-  `গেটওয়ে এই পেমেন্টে আগের ${sent} টাকার একটি রিফান্ড পাঠিয়েছে, কিন্তু শপ তা রেকর্ড করতে পারেনি। এখন কিছু পাঠানো হয়নি। ` +
-  `আগে ঠিক ${sent} টাকা রিফান্ড করুন: এতে শুধু রেকর্ড হবে, টাকা যাবে না।`;
+  `The gateway already sent an earlier refund of ${sent} BDT on this payment, but the shop could not record it. ` +
+  `Nothing was sent or recorded now. Do not send that refund again: record it on the order queue page under “${SENT_NOT_RECORDED.en}”. / ` +
+  `গেটওয়ে এই পেমেন্টের ${sent} টাকার একটি রিফান্ড আগেই পাঠিয়েছে, কিন্তু শপ তা রেকর্ড করতে পারেনি। ` +
+  `এখন কিছু পাঠানো বা রেকর্ড করা হয়নি। সেই রিফান্ড আবার পাঠাবেন না: অর্ডার কিউ পেজে “${SENT_NOT_RECORDED.bn}” অংশে সেটি রেকর্ড করুন।`;
 
 /** The gateway was asked and what became of it is not known. */
 const isOpen = (g: GatewayRefund | null): g is GatewayRefund =>
@@ -179,6 +175,8 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     const ref = sessionRef(sessionId);
     const amount = money(input.amount);
     const shopper = input.data?.shopper;
+    // Before the gateway is asked: from here on the shopper may pay this amount.
+    await keepDiscounts(appContainer, sessionId);
     try {
       const data = await this.start(cfg, {
         ref,
@@ -189,6 +187,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
       // `shopper` went to the gateway only: it is not kept with the session.
       return { id: sessionId, data: { ...data, ref, amount, shopper: null } };
     } catch (err) {
+      await this.dropDiscounts(ref);
       if (!(err instanceof GatewayError)) throw err;
       this.logger.warn(`[payments] ${this.slug}: could not start a payment: ${err.message}`);
       throw new MedusaError(
@@ -205,6 +204,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     let verdict: Verdict = { state: "pending" };
     /** Kept with an unpaid session: "not paid" and "nobody could tell us" are different things. */
     let no_answer = true;
+    let keep: SessionData = {};
     if (!cfg) {
       this.logger.error(`[payments] ${this.slug}: keys are missing, a payment cannot be checked`);
     } else {
@@ -214,6 +214,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
       } catch (err) {
         if (!(err instanceof GatewayError)) throw err;
         this.logger.warn(`[payments] ${this.slug}: payment check failed: ${err.message}`);
+        keep = err.keep ?? {};
       }
     }
     if (verdict.state === "paid") {
@@ -237,7 +238,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     return {
       status:
         verdict.state === "pending" ? PaymentSessionStatus.PENDING : PaymentSessionStatus.ERROR,
-      data: { ...data, no_answer },
+      data: { ...data, ...keep, no_answer },
     };
   }
 
@@ -290,11 +291,12 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
    *
    * - sent: recorded, with the gateway's reference on the refund;
    * - refused: not recorded, staff see why;
-   * - no answer: not recorded, marked "outcome unknown", and no other refund of this payment
-   *   is sent until that is clear. A refund of the same amount then only asks the gateway
+   * - no answer: not recorded, marked "outcome unknown". Every other refund of this payment, of
+   *   any amount and also by hand, is refused until staff answer on the order queue page whether
+   *   it was sent (`answerUnclearRefund`). Only the same request, resumed, asks the gateway
    *   (`findRefund`); it never sends a second one;
-   * - sent, but Medusa could not write it down: the next refund of the same amount records it
-   *   and sends nothing, and any other amount is refused until then (`recordSent`).
+   * - sent, but Medusa could not write it down: every other refund is refused in the same way
+   *   until staff record that one on the order queue page.
    */
   async refundPayment(input: RefundPaymentInput): Promise<RefundPaymentOutput> {
     const data = input.data ?? {};
@@ -304,23 +306,44 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     const ofThisRequest = (r: { id: string; idempotency_key: string | null }) =>
       r.id === key || r.idempotency_key === key;
     const asked = (await refundRows(ref)).find(ofThisRequest);
+    if (approvedWithoutExactAmount(asked?.payment_id)) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, NOT_EXACT);
+    }
     if (!takeRefundApproval(asked?.payment_id, amount)) {
       await this.refundNeeded(data, amount);
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_APPROVED);
     }
-    if (this.refund && (await this.recordSent(ref, asked!.id, amount))) return { data };
-    const cfg = this.refund ? await gatewayConfig(this.slug) : null;
     const hook = this.refund?.bind(this);
-    if (!hook || !cfg || cfg.values.refund_api !== "on") {
-      if (hook) await this.settleByHand(ref, amount);
+    if (!hook) {
       this.refundByHand(data, amount);
       return { data };
     }
-    return withRefundLock(ref, async () => {
-      const refused = (reason: string) =>
-        this.audit("payment.refund_failed", ref, { amount, reason });
+    return withRefundLock(this.slug, ref, async () => {
+      // Read here: the keys cannot be removed or swapped before this refund has its outcome.
+      const cfg = await gatewayConfig(this.slug);
+      const byApi = cfg?.values.refund_api === "on";
       const rows = await refundRows(ref);
       const mine = rows.find(ofThisRequest);
+      const others = rows.filter((r) => r !== mine);
+      // A colleague may still be looking for it in the merchant panel: nothing else until then.
+      const unclear = (byApi ? others : rows).find((r) => isOpen(r.gateway));
+      if (unclear) {
+        await this.audit("payment.refund_blocked", ref, { amount, unknown: unclear.amount });
+        throw new MedusaError(MedusaError.Types.NOT_ALLOWED, refundBlocked(unclear.amount));
+      }
+      const unrecorded = others.find((r) => r.deleted && r.gateway?.state === "sent");
+      if (unrecorded) {
+        await this.audit("payment.refund_blocked", ref, { amount, unrecorded: unrecorded.amount });
+        throw new MedusaError(MedusaError.Types.NOT_ALLOWED, refundUnrecorded(unrecorded.amount));
+      }
+      // This very request, resumed after the gateway said yes.
+      if (mine?.gateway?.state === "sent") return { data };
+      if (!byApi) {
+        this.refundByHand(data, amount);
+        return { data };
+      }
+      const refused = (reason: string) =>
+        this.audit("payment.refund_failed", ref, { amount, reason });
       if (!mine) {
         await refused("no refund record");
         throw new MedusaError(
@@ -328,36 +351,24 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
           "The refund was not sent: it has no record to keep the gateway's answer on.",
         );
       }
-      const others = rows.filter((r) => r !== mine);
       const byHand = others.filter((r) => !r.gateway && !r.deleted);
       const sent = others.flatMap((r) => (r.gateway?.state === "sent" ? [r.gateway] : []));
-      // An attempt whose outcome nobody knows: this one, resumed, or an earlier one.
-      const open = [mine, ...others].find((r) => isOpen(r.gateway));
-      if (open && !sameAmount(open.amount, amount)) {
-        await this.audit("payment.refund_blocked", ref, { amount, unknown: open.amount });
-        throw new MedusaError(MedusaError.Types.NOT_ALLOWED, refundBlocked(open.amount));
-      }
+      // This very request, resumed: its outcome is not known.
+      const resumed = isOpen(mine.gateway);
       const attempt: RefundAttempt = {
         amount,
-        request_id: open?.gateway?.request_id ?? refundRequestId(key),
+        request_id: mine.gateway?.request_id ?? refundRequestId(key),
         known: sent,
         by_hand: byHand.map((r) => r.amount),
       };
       const base = { request_id: attempt.request_id };
       // Kept before the gateway is asked to send: if the server stops, the next refund sees it.
-      if (!open) await markRefund(mine.id, { ...base, state: "sending" });
+      if (!resumed) await markRefund(mine.id, { ...base, state: "sending" });
       try {
-        const result = open
+        const result = resumed
           ? await this.lookUp(cfg, data, attempt)
           : await hook(cfg, data, attempt);
         await markRefund(mine.id, { ...base, ...result, state: "sent" });
-        if (open && open.id !== mine.id) {
-          await markRefund(open.id, {
-            ...open.gateway!,
-            state: "settled",
-            detail: `recorded as ${mine.id}`,
-          });
-        }
         this.logger.info(
           `[payments] ${this.slug}: refund of ${amount} BDT sent for reference ${this.reference(data)}`,
         );
@@ -365,14 +376,8 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
       } catch (err) {
         if (!(err instanceof GatewayError)) throw err; // stays "sending": treated as unknown
         // Not found is not "not sent": the earlier request may still be carried out.
-        if (err instanceof GatewayNoAnswer || open) {
-          // With an earlier attempt open, that row keeps tracking the request.
-          await markRefund(
-            mine.id,
-            open && open.id !== mine.id
-              ? { ...base, state: "not_sent", detail: `outcome of ${open.id} still unknown` }
-              : { ...base, state: "unknown", detail: err.message },
-          );
+        if (err instanceof GatewayNoAnswer || resumed) {
+          await markRefund(mine.id, { ...base, state: "unknown", detail: err.message });
           this.logger.error(
             `[payments] ${this.slug}: REFUND OUTCOME UNKNOWN for reference ${this.reference(data)} (${amount} BDT): ` +
               `${err.message}. Check the merchant panel before trying again.`,
@@ -380,7 +385,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
           await this.audit("payment.refund_unknown", ref, { amount, reason: err.message });
           throw new MedusaError(
             MedusaError.Types.UNEXPECTED_STATE,
-            refundUnknown(amount, err.message, !!this.findRefund),
+            refundUnknown(amount, err.message),
           );
         }
         // The gateway said no.
@@ -402,47 +407,6 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
   private async lookUp(cfg: GatewayConfig, data: SessionData, attempt: RefundAttempt) {
     if (!this.findRefund) throw new GatewayNoAnswer("the gateway cannot be asked about it");
     return this.findRefund(cfg, data, attempt);
-  }
-
-  /**
-   * True when the gateway sent this very refund before and only our books miss it: its note says
-   * `sent`, and Medusa dropped the row. The row `id` of this request takes the note over.
-   */
-  private recordSent(ref: string, id: string, amount: string): Promise<boolean> {
-    return withRefundLock(ref, async () => {
-      const rows = await refundRows(ref);
-      const missed = rows.filter((r) => r.id !== id && r.deleted && r.gateway?.state === "sent");
-      const same = missed.find((r) => sameAmount(r.amount, amount));
-      if (!same) {
-        if (!missed[0]) return false;
-        await this.audit("payment.refund_blocked", ref, { amount, unrecorded: missed[0].amount });
-        throw new MedusaError(MedusaError.Types.NOT_ALLOWED, refundUnrecorded(missed[0].amount));
-      }
-      await markRefund(id, same.gateway!);
-      // The dropped row, and an unanswered request it answers, are closed by this.
-      for (const r of rows) {
-        if (r.id === id || r.gateway?.request_id !== same.gateway!.request_id) continue;
-        await markRefund(r.id, { ...r.gateway, state: "settled", detail: `recorded as ${id}` });
-      }
-      this.logger.info(
-        `[payments] ${this.slug}: refund of ${amount} BDT was sent before and is recorded now, nothing sent`,
-      );
-      await this.audit("payment.refund_recorded", ref, { amount });
-      return true;
-    });
-  }
-
-  /**
-   * Staff looked in the merchant panel and record a refund whose outcome was unknown by hand:
-   * that attempt is answered for, or it would be counted (and could be sent) a second time.
-   */
-  private async settleByHand(ref: string, amount: string) {
-    await withRefundLock(ref, async () => {
-      for (const { id, gateway, amount: asked } of await refundRows(ref)) {
-        if (!isOpen(gateway) || !sameAmount(asked, amount)) continue;
-        await markRefund(id, { ...gateway, state: "settled", detail: "recorded by hand" });
-      }
-    });
   }
 
   /** An audit entry that never stops a refund: a failure to write it is only logged. */
@@ -467,12 +431,13 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     return panelReference(this.slug, data);
   }
 
-  /** Money the shop holds that no staff member has refunded: told once, in the log and the audit. */
-  private async refundNeeded(data: SessionData, amount: string) {
-    this.refundByHand(data, amount);
-    await this.audit("payment.refund_needed", String(data.ref), {
-      amount,
+  /** Money the shop holds that no staff member has refunded: told once (`tellRefundNeeded`). */
+  private refundNeeded(data: SessionData, amount: string) {
+    return tellRefundNeeded({
+      gateway: this.slug,
+      ref: String(data.ref),
       reference: this.reference(data),
+      amount,
     });
   }
 
@@ -544,8 +509,18 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
             `check the merchant panel (${err instanceof GatewayError ? err.message : "check failed"})`,
         );
       }
+      await this.dropDiscounts(data.ref);
     }
     return { data };
+  }
+
+  /** The coupon of a payment that is over. Never throws: `repairKeptDiscounts` does it later. */
+  private async dropDiscounts(ref: string) {
+    try {
+      await dropKeptDiscounts(appContainer, sessionIdOf(ref));
+    } catch (err) {
+      this.logger.warn(`[payments] ${this.slug}: coupon not freed yet: ${(err as Error).message}`);
+    }
   }
   async retrievePayment(input: RetrievePaymentInput): Promise<RetrievePaymentOutput> {
     return { data: input.data ?? {} };
