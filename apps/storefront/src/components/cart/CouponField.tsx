@@ -19,6 +19,8 @@ export interface CouponLabels {
   /** With `{amount}` where the minimum order goes. */
   minimum: string;
   notApplicable: string;
+  /** A "Buy X Get Y" code, and not all its products are in the cart. */
+  buyGet: string;
   /** Limited per customer: the shopper is not logged in. */
   login: string;
   /** The cart holds only products from an accepted quotation (issue 2054). */
