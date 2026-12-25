@@ -51,7 +51,8 @@ import { paymentFeeOf } from "./settings/schemas";
  * A guest's cart (no customer, or a customer record without an account) is not touched: its id is
  * the only thing a guest has. An order placed from it opens for `CONFIRMATION_HOURS` that way;
  * after that every route only says that there is an order (409 `order_placed`; a read answers
- * `orderedCart`). A completed cart can't change its customer, however old it is.
+ * `orderedCart`). An old cart without an order can still be completed after an online payment.
+ * A completed cart can't change its customer, however old it is.
  */
 
 export const CART_NOT_YOURS = "This cart belongs to another customer.";
@@ -168,6 +169,28 @@ export const isOldGuestOrder = (cart: CartRow, now = Date.now()) =>
   !cart.customer?.has_account &&
   now - new Date(cart.completed_at).getTime() >= CONFIRMATION_HOURS * 3_600_000;
 
+/** Did a shopper start an online payment for this cart? A failed one may still be paid later. */
+const startedOnline = (cart: CartRow) =>
+  (cart.payment_collection?.payment_sessions ?? []).some((s) => s && !OFFLINE.has(s.provider_id));
+
+/** A cart can be marked completed without an order: Medusa marks it before it asks the gateway. */
+async function hasOrder(scope: MedusaContainer, cartId: string) {
+  const query = scope.resolve(ContainerRegistrationKeys.QUERY);
+  const { data: links } = await query.graph({
+    entity: "order_cart",
+    fields: ["order_id"],
+    filters: { cart_id: cartId },
+  });
+  const ids = (links as unknown as { order_id: string }[]).map((l) => l.order_id);
+  if (!ids.length) return false;
+  const { data } = await query.graph({ entity: "order", fields: ["id"], filters: { id: ids } });
+  return data.length > 0;
+}
+
+/** Core answers a payment that is not authorized with the whole cart: keep the error. */
+const withoutCart = (body: unknown) =>
+  (body as { type?: unknown } | null)?.type === "cart" ? { ...(body as object), cart: null } : body;
+
 /** What the storefront needs of such a cart: it is done, and how it was paid. */
 const orderedCart = (cart: CartRow) => ({
   id: cart.id,
@@ -230,6 +253,17 @@ const guard =
       const route = marked.get(req);
       const old = isOldGuestOrder(cart);
       if (old && route === "read") return void res.json({ cart: orderedCart(cart) });
+      // No order after all, and it may be paid: completing it asks the gateway.
+      if (
+        old &&
+        route === "complete" &&
+        startedOnline(cart) &&
+        !(await hasOrder(req.scope, cart.id))
+      ) {
+        const json = res.json.bind(res);
+        res.json = (body: unknown) => json(withoutCart(body));
+        return next();
+      }
       // A completed cart never changes its customer.
       const transfer = route === "customer" && !!cart.completed_at && access === "own";
       if ((old && route !== "renew") || transfer) {
@@ -247,8 +281,7 @@ const guard =
             res.status(409);
             return json({ type: "not_allowed", ...REFUSED.paid });
           }
-          // Core answers a payment that is not authorized with the whole cart: keep the error.
-          return json(b?.type === "cart" ? { ...b, cart: null } : body);
+          return json(withoutCart(body));
         };
         return next();
       }
