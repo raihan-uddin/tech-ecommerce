@@ -24,6 +24,7 @@ import { useLang, type Text as Pair } from "../../lib/i18n";
 import { formatTaka } from "../../lib/money";
 import { dateBounds, NO_COURIER, pagerCount, RANGE_DAYS, ROW_CAP } from "../../lib/order-queue";
 import { courierText, safeTrackingHref, type Courier } from "../../lib/orders";
+import { useReachablePage } from "../../lib/paging";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, errorText } from "../../lib/sdk";
 import {
@@ -209,6 +210,9 @@ const ShipmentsPage = () => {
     enabled: allowed,
     placeholderData: (previous) => previous,
   });
+  const count = q.data?.count ?? 0;
+  const reachable = pagerCount(count, limited);
+  useReachablePage(offset, q.data && reachable, PAGE, turn);
   const couriers = useQuery({
     queryKey: ["couriers"],
     queryFn: () => apiGet<{ couriers: Courier[] }>("/admin/couriers"),
@@ -221,9 +225,7 @@ const ShipmentsPage = () => {
   const active = (couriers.data?.couriers ?? []).filter((c) => c.api);
   const priced = lookupCouriers(active);
   const rows = q.data?.shipments ?? [];
-  const count = q.data?.count ?? 0;
   const cod = q.data?.cod;
-  const reachable = pagerCount(count, limited);
   const chosen = rows.filter((r) => selected.has(r.id));
   const toBook = chosen.filter((r) => r.bookable);
   const toggle = (id: string, on: boolean) => {
@@ -417,7 +419,7 @@ const ShipmentsPage = () => {
             </Table.Body>
           </ScrollTable>
         )}
-        {q.data && rows.length === 0 && (
+        {q.data && reachable === 0 && (
           <div className="px-6 py-4">
             <Help en="No parcels match these filters." bn="এই ফিল্টারে কোনো পার্সেল নেই।" />
           </div>

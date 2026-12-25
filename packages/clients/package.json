@@ -17,6 +17,8 @@
     "./safety-wording": "./src/safety-wording.ts",
     "./sale-unit": "./src/sale-unit.ts",
     "./payment-fee": "./src/payment-fee.ts",
+    "./returned-items": "./src/returned-items.ts",
+    "./private-paths": "./src/private-paths.ts",
     "./robots": "./src/robots.ts",
     "./home-banners": "./src/home-banners.ts",
     "./hero-rules": "./src/hero-rules.ts",
