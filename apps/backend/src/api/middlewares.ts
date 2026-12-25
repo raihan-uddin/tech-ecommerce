@@ -126,6 +126,7 @@ import { checkStockEdit } from "../lib/stock-edit-check";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { packFromReservedLocation } from "../lib/packing-location";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
+import { requireDeliveryPrice } from "../lib/delivery-prices";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import {
   cartIdOwnerGuard,
@@ -2645,7 +2646,16 @@ export default defineMiddlewares({
     {
       matcher: "/admin/shipping-options",
       methods: ["POST"],
-      middlewares: [keepProductsDeliverable("new"), revalidateSettingsAfterWrite],
+      middlewares: [
+        requireDeliveryPrice,
+        keepProductsDeliverable("new"),
+        revalidateSettingsAfterWrite,
+      ],
+    },
+    {
+      matcher: "/admin/shipping-options/:id",
+      methods: ["POST"],
+      middlewares: [requireDeliveryPrice],
     },
     {
       matcher: "/admin/shipping-options/:id",
