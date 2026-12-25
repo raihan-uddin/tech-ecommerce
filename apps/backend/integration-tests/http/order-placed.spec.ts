@@ -118,7 +118,7 @@ medusaIntegrationTestRunner({
         for (const miss of misses) {
           expect([miss.status, miss.data]).toEqual([
             404,
-            { type: "not_found", message: "Order not found" },
+            { type: "not_found", code: "no_placed_order", message: "Order not found" },
           ]);
         }
       });

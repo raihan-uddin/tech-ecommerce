@@ -70,6 +70,14 @@ const storage = s3Storage({
     endpoint: env.PAYLOAD_S3_ENDPOINT,
     region: "auto",
     forcePathStyle: true,
+    // A store that does not answer must not hold a save or a delete, with its open transaction and
+    // database connection, for ever. The client has no limits of its own. These are per attempt,
+    // and it makes three: a silent store holds a delete for about 47 s.
+    requestHandler: {
+      connectionTimeout: 3_000,
+      requestTimeout: 15_000,
+      throwOnRequestTimeout: true,
+    },
     credentials: {
       accessKeyId: env.PAYLOAD_S3_ACCESS_KEY_ID ?? "",
       secretAccessKey: env.PAYLOAD_S3_SECRET_ACCESS_KEY ?? "",

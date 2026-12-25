@@ -99,6 +99,14 @@ never returns), and closes the open payment as "paid nothing" does, with the amo
 `metadata.paid_less`. If the server stops after the credit line, the order owes nothing, and "Paid
 nothing: no refund" does the rest. Not a general way to lower an order.
 
+**An accepted exchange or claim** (#2072): Medusa puts the new product on its balance at once and takes
+the old one off only when it arrives. The goods still on their way count as given back everywhere here
+(`balanceOf` in `lib/courier-api/booking.ts`: price after the discount of the order's present version × units still to come, on lines of an
+exchange's or claim's return that is `requested` or `partially_received`). So an equal price opens no
+payment and closes the collection Medusa left waiting, and a dearer product opens the difference. When the
+goods arrive nothing changes. A plain return keeps the rule above. A dearer product after a first parcel
+that brought cash still says "Check": which parcel the rest belongs to is not known.
+
 **What the server knows.** "Cash out" is the open amount just before the change, if a parcel left, was
 handed over, or may be at a courier (a booking without an answer counts). Not if it was sent out with
 nothing to collect, is coming back, or was a test booking, nor a part without delivery (a service) in an

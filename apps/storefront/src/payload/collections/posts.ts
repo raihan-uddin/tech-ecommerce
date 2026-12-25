@@ -105,9 +105,11 @@ export const Posts: CollectionConfig = {
         ),
       },
       hooks: {
+        // No address yet is no value: only one draft could be saved with an empty text, and
+        // "Create article" stayed blank for the next one (issue 2121).
         beforeValidate: [
           ({ value, data, req }) =>
-            value || (req.locale === "en" ? slugify(String(data?.title ?? "")) : value),
+            value || (req.locale === "en" && slugify(String(data?.title ?? ""))) || null,
         ],
       },
     },
