@@ -29,7 +29,7 @@ vi.mock("../src/lib/data/categories.ts", () => ({ listCategories: async () => []
 vi.mock("../src/lib/data/filter-pages.ts", () => ({ getFilterPages: async () => [] }));
 vi.mock("../src/lib/data/redirects.ts", () => ({ getCachedRedirectRules: async () => [] }));
 vi.mock("../src/lib/data/facets.ts", () => ({
-  listBrands: async () => [],
+  readBrands: async () => [],
   getCategoryMeta: async () => ({}),
 }));
 vi.mock("../src/lib/data/products.ts", () => ({

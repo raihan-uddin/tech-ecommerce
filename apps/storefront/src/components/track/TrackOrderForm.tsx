@@ -5,6 +5,7 @@ import { IconTruck } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { startTransition, useActionState, useState, type FormEvent } from "react";
 import { cancelGuestOrder, lookupOrder, type LookupState } from "../../lib/actions/track.ts";
+import { keepTyped, safeAction } from "../../lib/safe-action.ts";
 import {
   etaDate,
   orderReturns,
@@ -27,14 +28,30 @@ import { Turnstile } from "../Turnstile.tsx";
 // TRACKING_MESSAGE_KEYS, the "returnRequest" ones in RETURN_STATE_MESSAGE_KEYS (lib/orders.ts) and
 // "cancelOrder" (issue 1554) in a NextIntlClientProvider.
 
-export function TrackOrderForm() {
+const link =
+  "rounded-xs font-semibold text-brand-primary-text underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+
+/**
+ * `hotline` (the shop's phone from the business settings) and `contactHref` (the contact page) are
+ * for the return line of a delivered order.
+ */
+export function TrackOrderForm({
+  hotline,
+  contactHref,
+}: {
+  hotline?: string;
+  contactHref: string;
+}) {
   const t = useTranslations("track");
   const tAccount = useTranslations("account");
   const tBot = useTranslations("turnstile");
   const locale = useLocale();
-  const [state, dispatch, pending] = useActionState<LookupState, FormData>(lookupOrder, {
-    status: "idle",
-  });
+  const [state, dispatch, pending] = useActionState<LookupState, FormData>(
+    safeAction(lookupOrder, () => ({ status: "error" }), keepTyped),
+    {
+      status: "idle",
+    },
+  );
   const [local, setLocal] = useState<LookupErrors | null>(null);
   const [by, setBy] = useState<LookupBy>("order");
   const choose = (next: LookupBy) => {
@@ -216,6 +233,26 @@ export function TrackOrderForm() {
                 cancel={cancelGuestOrder.bind(null, found.cancel.order_id, found.cancel.token)}
                 onCancelled={() => setCancelledIn(state)}
               />
+            ) : null}
+            {status === "delivered" ? (
+              <p data-testid="track-return" className="text-body text-fg-secondary">
+                {hotline
+                  ? t.rich("returnCall", {
+                      phone: hotline,
+                      a: (c) => (
+                        <a href={`tel:${hotline.replace(/[^\d+]/g, "")}`} className={link}>
+                          {c}
+                        </a>
+                      ),
+                    })
+                  : t.rich("returnContact", {
+                      a: (c) => (
+                        <a href={contactHref} className={link}>
+                          {c}
+                        </a>
+                      ),
+                    })}
+              </p>
             ) : null}
           </section>
         ) : null}

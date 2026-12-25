@@ -27,6 +27,7 @@ export type CouponProblem =
   | "coupon_expired"
   | "coupon_min_spend"
   | "coupon_not_applicable"
+  | "coupon_quotation"
   | "coupon_login"
   | "coupon_already_applied";
 
@@ -35,6 +36,7 @@ const MESSAGES: Record<CouponProblem, string> = {
   coupon_expired: "This coupon has expired.",
   coupon_min_spend: "The cart is below this coupon's minimum order.",
   coupon_not_applicable: "This coupon cannot be used on this cart.",
+  coupon_quotation: "A coupon cannot be used on products from a quotation.",
   coupon_login: "This coupon is limited per customer. Log in to use it.",
   coupon_already_applied: "The cart already has a coupon. Remove it first.",
 };
@@ -135,11 +137,13 @@ export function minimumSpend(promotion: Promotion): number | null {
 type CartLine = {
   metadata?: Record<string, unknown> | null;
   original_total?: BigNumberInput | null;
+  is_discountable?: boolean | null;
 };
 
 /**
  * Why Medusa left `promotion` off the cart (it computes the rules; it does not say which one
- * failed): the minimum order when the cart's items are under it, else "not for this cart"
+ * failed): the products of an accepted quotation when the cart has nothing else that a promotion
+ * can lower (issue 2054), the minimum order when the cart's items are under it, else "not for this cart"
  * (other rules, products it does not cover, or its usage limit is reached).
  */
 export function couponRefusal(
@@ -148,9 +152,14 @@ export function couponRefusal(
 ): { problem: CouponProblem; minimum?: number } {
   const minimum = minimumSpend(promotion);
   // The items as the rule sees them; the online-payment fee line is gone by now, and never counts.
-  const itemsTotal = items
-    .filter((i) => !paymentFeeOf(i))
-    .reduce((n, i) => n + new BigNumber(i.original_total ?? 0).numeric, 0);
+  const products = items.filter((i) => !paymentFeeOf(i));
+  if (
+    products.some((i) => i.metadata?.quotation_accept) &&
+    products.every((i) => i.is_discountable === false)
+  ) {
+    return { problem: "coupon_quotation" };
+  }
+  const itemsTotal = products.reduce((n, i) => n + new BigNumber(i.original_total ?? 0).numeric, 0);
   return minimum !== null && itemsTotal < minimum
     ? { problem: "coupon_min_spend", minimum }
     : { problem: "coupon_not_applicable" };

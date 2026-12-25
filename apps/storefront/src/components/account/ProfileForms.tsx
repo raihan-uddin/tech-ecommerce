@@ -16,15 +16,18 @@ import {
   changePassword,
   confirmEmail,
   connectGoogleWithPassword,
+  requestAccountDeletion,
   requestEmailChange,
   updateProfile,
   type AddEmailState,
   type ConnectGoogleState,
+  type DeletionRequestState,
   type EmailChangeState,
   type EmailConfirmState,
   type PasswordChangeState,
   type ProfileState,
 } from "../../lib/actions/account.ts";
+import { keepTyped, reloadWithToken, safeAction } from "../../lib/safe-action.ts";
 import { isEmailToken, isStaffEmailToken } from "../../lib/auth.ts";
 import { SendConfirmLink } from "./SendConfirmLink.tsx";
 
@@ -52,7 +55,7 @@ export function ProfileForm({
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
   const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm<ProfileState>(
-    updateProfile,
+    safeAction(updateProfile, () => ({ status: "error" }), keepTyped),
     { status: "idle" },
   );
   return (
@@ -153,7 +156,7 @@ export function ChangePasswordForm({
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
   const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm<PasswordChangeState>(
-    changePassword,
+    safeAction(changePassword, () => ({ status: "error" }), keepTyped),
     { status: "idle" },
   );
   return (
@@ -248,7 +251,7 @@ export function ChangeEmailForm({ locale, email }: { locale: "en" | "bn"; email:
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
   const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm<EmailChangeState>(
-    requestEmailChange,
+    safeAction(requestEmailChange, () => ({ status: "error" }), keepTyped),
     { status: "idle" },
   );
   return (
@@ -402,7 +405,7 @@ export function AddEmailForm({ forgotHref, loginHref }: { forgotHref: string; lo
   const tAuth = useTranslations("auth");
   const token = useLinkToken();
   const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm<AddEmailState>(
-    addEmailWithNumber,
+    safeAction(addEmailWithNumber, () => ({ status: "error" }), reloadWithToken),
     { status: "idle" },
   );
   if (state.status === "done") {
@@ -490,9 +493,12 @@ export function ConfirmEmailForm({ profileHref }: { profileHref: string }) {
   const tAuth = useTranslations("auth");
   const tConfirm = useTranslations("confirmEmail");
   const token = useLinkToken();
-  const [state, action, pending] = useActionState<EmailConfirmState, FormData>(confirmEmail, {
-    status: "idle",
-  });
+  const [state, action, pending] = useActionState<EmailConfirmState, FormData>(
+    safeAction(confirmEmail, () => ({ status: "error" }), reloadWithToken),
+    {
+      status: "idle",
+    },
+  );
 
   const toProfile = <ButtonLink href={profileHref}>{t("backToProfile")}</ButtonLink>;
   if (state.status === "changed" || state.status === "confirmed") {
@@ -578,7 +584,7 @@ export function ConnectGoogleForm({ locale }: { locale: "en" | "bn" }) {
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
   const [state, action, pending] = useActionState<ConnectGoogleState, FormData>(
-    connectGoogleWithPassword,
+    safeAction(connectGoogleWithPassword, () => ({ status: "error" }), keepTyped),
     { status: "idle" },
   );
   return (
@@ -624,6 +630,51 @@ export function ConnectGoogleForm({ locale }: { locale: "en" | "bn" }) {
         className="self-start"
       >
         {t("connectGoogle")}
+      </Button>
+    </form>
+  );
+}
+
+/** "Delete account" on Profile & Security (issue 223): the password, then a request to staff. */
+export function DeleteAccountForm({ locale }: { locale: "en" | "bn" }) {
+  const t = useTranslations("account");
+  const tAuth = useTranslations("auth");
+  const [state, action, pending] = useActionState<DeletionRequestState, FormData>(
+    requestAccountDeletion,
+    { status: "idle" },
+  );
+  return (
+    <form action={action} noValidate className="flex flex-col gap-4">
+      <input type="hidden" name="locale" value={locale} />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Input
+          label={t("currentPassword")}
+          name="current_password"
+          type="password"
+          autoComplete="current-password"
+          required
+          error={
+            state.status === "invalid"
+              ? tAuth("required")
+              : state.status === "wrong"
+                ? t("currentPasswordWrong")
+                : undefined
+          }
+        />
+      </div>
+      {state.status === "rate" || state.status === "error" ? (
+        <Alert variant={state.status === "rate" ? "warning" : "error"} live>
+          {t(state.status === "rate" ? "deletionRate" : "deletionFailed")}
+        </Alert>
+      ) : null}
+      <Button
+        type="submit"
+        variant="secondary"
+        loading={pending}
+        disabled={pending}
+        className="self-start"
+      >
+        {t("deletionSend")}
       </Button>
     </form>
   );

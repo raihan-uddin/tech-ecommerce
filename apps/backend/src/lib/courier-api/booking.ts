@@ -133,7 +133,24 @@ export type PackLine = {
   quantity: number;
   requires_shipping?: boolean | null;
   metadata?: Record<string, unknown> | null;
-  detail?: { fulfilled_quantity?: number | null; written_off_quantity?: number | null } | null;
+  detail?: {
+    fulfilled_quantity?: number | null;
+    written_off_quantity?: number | null;
+    /** Units of accepted returns that have not arrived. */
+    return_requested_quantity?: number | null;
+  } | null;
+  id?: string;
+  unit_price?: unknown;
+  is_tax_inclusive?: boolean | null;
+  /** A line's discount, saved once for every version of the order. */
+  adjustments?: { amount: unknown; version?: number }[] | null;
+  tax_lines?: { rate: unknown }[] | null;
+};
+export type ReturnRow = {
+  status: string;
+  exchange_id?: string | null;
+  claim_id?: string | null;
+  items?: { item_id: string }[] | null;
 };
 export type OrderRow = {
   id: string;
@@ -152,6 +169,9 @@ export type OrderRow = {
       refunds?: { amount: unknown }[] | null;
     }[];
   }[];
+  /** The order's present version: one more after every change. */
+  version?: number;
+  returns?: ReturnRow[] | null;
   /** Medusa's own sum: `pending_difference` is the order total less all money in and out. */
   summary?: { pending_difference?: unknown } | null;
 };
@@ -159,6 +179,7 @@ export type OrderRow = {
 /** What `parcelCod` reads, for query.graph on "order". */
 export const PARCEL_COD_FIELDS = [
   "id",
+  "version",
   "summary.*",
   "fulfillments.id",
   "fulfillments.created_at",
@@ -172,6 +193,17 @@ export const PARCEL_COD_FIELDS = [
   "items.metadata",
   "items.detail.fulfilled_quantity",
   "items.detail.written_off_quantity",
+  "items.detail.return_requested_quantity",
+  "items.id",
+  "items.unit_price",
+  "items.is_tax_inclusive",
+  "items.adjustments.amount",
+  "items.adjustments.version",
+  "items.tax_lines.rate",
+  "returns.status",
+  "returns.exchange_id",
+  "returns.claim_id",
+  "returns.items.item_id",
   "payment_collections.payments.amount",
   "payment_collections.payments.provider_id",
   "payment_collections.payments.captured_at",
@@ -187,8 +219,6 @@ const ORDER_FIELDS = [
   "fulfillments.items.line_item_id",
   "fulfillments.items.quantity",
   "fulfillments.items.title",
-  "items.id",
-  "items.unit_price",
 ];
 
 const invalid = (message: string) => new MedusaError(MedusaError.Types.INVALID_DATA, message);
@@ -240,7 +270,7 @@ export function withBookingLock<T>(
 
 /** Shown in Bangla too: admin/lib/sdk.ts has the same sentences as keys. */
 export const COD_UNSURE =
-  "It is not certain how much cash this parcel must collect: another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, or the order's total or payment changed. Check with the office, then book this parcel by hand with the right amount.";
+  "It is not certain how much cash this parcel must collect: another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, or the order's total or payment changed. Is cash from an earlier parcel in the shop, but not recorded yet? Record it first, then try again. If not, check with the office, then book this parcel by hand with the right amount.";
 export const PARCEL_MAYBE_THERE =
   "An earlier parcel of this order was cancelled here but may still be at the courier. Check the courier portal before booking again.";
 export const MODE_SWITCHED =
@@ -361,7 +391,10 @@ export function parcelOf(order: Pick<OrderRow, "display_id" | "fulfillments">, f
   };
 }
 
-type CodOrder = Pick<OrderRow, "fulfillments" | "payment_collections" | "summary"> & {
+type CodOrder = Pick<
+  OrderRow,
+  "fulfillments" | "payment_collections" | "summary" | "returns" | "version"
+> & {
   items?: PackLine[];
 };
 
@@ -431,6 +464,36 @@ const parcelsOf = (order: CodOrder) =>
   (order.fulfillments ?? []).filter((f) => !f.canceled_at || !!carriedBy(f) || !!pendingOf(f));
 
 /**
+ * What the goods are worth that a customer sends back for an accepted exchange or claim and that have
+ * not arrived. Medusa takes them off its balance only when they arrive, but the customer does not owe
+ * them. Not for a plain return: nothing is sent out for it, and its cash stays as it was.
+ */
+function valueComingBack(order: Pick<CodOrder, "items" | "returns" | "version">): number {
+  const lines = new Set(
+    (order.returns ?? [])
+      .filter((r) => r.exchange_id || r.claim_id)
+      .filter((r) => ["requested", "partially_received"].includes(r.status))
+      .flatMap((r) => (r.items ?? []).map((i) => i.item_id)),
+  );
+  return (order.items ?? [])
+    .filter((i) => lines.has(i.id!))
+    .reduce((sum, i) => {
+      const discount = (i.adjustments ?? [])
+        .filter((a) => a.version === order.version)
+        .reduce((n, a) => n + Number(a.amount), 0);
+      const tax = i.is_tax_inclusive
+        ? 0
+        : (i.tax_lines ?? []).reduce((n, l) => n + Number(l.rate), 0);
+      const unit = (Number(i.unit_price) - discount / Number(i.quantity)) * (1 + tax / 100);
+      return sum + unit * Number(i.detail?.return_requested_quantity ?? 0);
+    }, 0);
+}
+
+/** What the customer still owes; below 0 = paid too much. NaN when the balance was not read. */
+export const balanceOf = (order: Pick<CodOrder, "items" | "returns" | "summary" | "version">) =>
+  Number(order.summary?.pending_difference ?? NaN) - valueComingBack(order);
+
+/**
  * The Cash on Delivery money of an order that is not recorded yet (an advance is taken off), or
  * null when it is not certain. It must agree with the order's balance: after an order edit or a
  * return the two differ and nobody can tell from here what the customer owes. Medusa writes a
@@ -454,7 +517,7 @@ function openCod(order: CodOrder): { due: number | null; advance: boolean } {
   const cod = payments.filter((p) => p.cod);
   const due = Math.max(0, sum("open", cod));
   const advance = due > 0 && sum("got", cod) > 0;
-  const balance = Math.round(Number(order.summary?.pending_difference ?? NaN));
+  const balance = Math.round(balanceOf(order));
   if (sum("back") > 0 && (due > 0 || sum("back") >= sum("got"))) return { due: null, advance };
   if (balance <= 0 && sum("open") === 0) return { due: 0, advance }; // all paid, or overpaid
   // Also when the balance was not read (NaN).
@@ -701,20 +764,26 @@ export async function bookFulfilment(
   if (missing.length) {
     throw invalid(`This courier needs the parcel's ${missing.join(", ")} in its own names.`);
   }
-  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "order",
-    fields: ORDER_FIELDS,
-    filters: { id: input.orderId },
-  });
-  const found = data[0] as unknown as OrderRow | undefined;
-  const saved = found?.fulfillments?.find((x) => x.id === input.fulfillmentId);
-  if (!found || !saved) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Fulfilment not found");
-  if (saved.shipped_at || saved.canceled_at) throw invalid(ALREADY_GONE);
-  const f = withoutCancelled(saved);
-  const order: OrderRow = {
-    ...found,
-    fulfillments: found.fulfillments!.map((x) => (x.id === f.id ? f : x)),
+  const read = async () => {
+    const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "order",
+      fields: ORDER_FIELDS,
+      filters: { id: input.orderId },
+    });
+    const found = data[0] as unknown as OrderRow | undefined;
+    const saved = found?.fulfillments?.find((x) => x.id === input.fulfillmentId);
+    if (!found || !saved) {
+      throw new MedusaError(MedusaError.Types.NOT_FOUND, "Fulfilment not found");
+    }
+    if (saved.shipped_at || saved.canceled_at) throw invalid(ALREADY_GONE);
+    const f = withoutCancelled(saved);
+    const order: OrderRow = {
+      ...found,
+      fulfillments: found.fulfillments!.map((x) => (x.id === f.id ? f : x)),
+    };
+    return { order, f };
   };
+  const { order, f } = await read();
 
   const fulfillments = container.resolve(Modules.FULFILLMENT);
   /** Inside the order's lock: it may have been shipped by hand or cancelled since it was read. */
@@ -769,9 +838,13 @@ export async function bookFulfilment(
       at: new Date().toISOString(),
     };
     // Under the lock that shipping by hand takes: a parcel that left meanwhile is not booked too,
-    // and shipping by hand is refused while this booking runs (`refuseHandShipping`).
+    // and shipping by hand is refused while this booking runs (`refuseHandShipping`). The cash is
+    // read again: an advance or an edit may have changed it. After the marker an advance is refused.
     await withOrderMetadataLock(container, order.id, async () => {
-      await refuseGone();
+      const now = await read();
+      const cod_amount = parcelCod(now.order, now.f, provider.sandbox);
+      if (cod_amount === null) throw invalid(COD_UNSURE);
+      parcel.cod_amount = cod_amount;
       await fulfillments.updateFulfillment(f.id, {
         metadata: { ...metadata, courier_booking_pending: marker },
       });

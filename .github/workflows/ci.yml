@@ -522,6 +522,11 @@ jobs:
             pnpm exec vitest run test/cms-media-storage.test.ts --reporter=verbose | tee cms-media.log
             grep -Eq "Tests +[0-9]+ passed \([0-9]+\)" cms-media.log
           done
+          # A store that accepts and never answers: takes most of a minute.
+          PGPASSWORD=payload psql -h localhost -U payload -d payload -c "CREATE DATABASE payload_timeout"
+          export PAYLOAD_TIMEOUT_DATABASE_URL="postgres://payload:payload@localhost:5432/payload_timeout"
+          pnpm exec vitest run test/cms-storage-timeout.test.ts --reporter=verbose | tee cms-timeout.log
+          grep -Eq "Tests +[0-9]+ passed \([0-9]+\)" cms-timeout.log
 
   e2e:
     # Playwright (desktop 1440 + mobile 390) against the storefront PRODUCTION build and the mock
@@ -727,6 +732,7 @@ jobs:
           failed=0 settings=
           if [[ " $PARTS " == *" settings "* ]]; then
             E2E_BASE_URL=http://127.0.0.1:3004 MEDUSA_BACKEND_URL=http://127.0.0.1:9103 \
+              E2E_SERVER_LOG=$PWD/storefront-settings.log \
               part settings > settings.log 2>&1 & settings=$!
           fi
           for p in $PARTS; do [ "$p" = settings ] || part "$p" || failed=1; done

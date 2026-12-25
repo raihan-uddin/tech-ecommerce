@@ -10,11 +10,15 @@ import {
   updateLine,
   type LineState,
 } from "../../lib/actions/cart.ts";
+import { safeAction } from "../../lib/safe-action.ts";
 import { publishCart } from "../../lib/cart-summary.ts";
 import type { CartLineView, CartView } from "../../lib/cart-view.ts";
 import { lineChangeEvent } from "../../lib/analytics.ts";
 import { track } from "../analytics/track.ts";
 import { useCartPending } from "./CartPending.tsx";
+
+/** `at` puts the stepper back on the quantity the cart has. */
+const lineFailed = (): LineState => ({ status: "error", at: Date.now() });
 
 export interface CartLineLabels {
   quantity: string;
@@ -81,12 +85,18 @@ export function CartLineControls({
   /** Whether to render the trash button beside the stepper (false when it sits in its own column). */
   showRemove?: boolean;
 }) {
-  const [updated, update, updating] = useActionState<LineState, FormData>(updateLine, {
-    status: "idle",
-  });
-  const [removed, remove, removing] = useActionState<LineState, FormData>(removeLine, {
-    status: "idle",
-  });
+  const [updated, update, updating] = useActionState<LineState, FormData>(
+    safeAction(updateLine, lineFailed),
+    {
+      status: "idle",
+    },
+  );
+  const [removed, remove, removing] = useActionState<LineState, FormData>(
+    safeAction(removeLine, lineFailed),
+    {
+      status: "idle",
+    },
+  );
   // Checkout waits while this line is saving (#758).
   useCartPending(updating || removing);
   // The line's last saved quantity, for GA4's difference: the server's, then each change's answer
@@ -182,9 +192,12 @@ export function CartLineRemove({
   variant?: "icon" | "link";
   onCart?: (cart: CartView) => void;
 }) {
-  const [removed, remove, removing] = useActionState<LineState, FormData>(removeLine, {
-    status: "idle",
-  });
+  const [removed, remove, removing] = useActionState<LineState, FormData>(
+    safeAction(removeLine, lineFailed),
+    {
+      status: "idle",
+    },
+  );
   useCartPending(removing);
   useEffect(() => {
     if (removed.cart) {
@@ -225,9 +238,12 @@ export function CartLineRemove({
 
 /** "Clear Cart" action under the cart table (T-06 198:6825; #908). */
 export function ClearCartButton({ label, error }: { label: string; error: string }) {
-  const [cleared, clear, clearing] = useActionState<LineState, FormData>(clearCart, {
-    status: "idle",
-  });
+  const [cleared, clear, clearing] = useActionState<LineState, FormData>(
+    safeAction(clearCart, lineFailed),
+    {
+      status: "idle",
+    },
+  );
   useCartPending(clearing);
   useEffect(() => {
     if (cleared.cart) publishCart(cleared.cart);
@@ -259,9 +275,12 @@ export function RemovePackageButton({
   error: string;
   onCart?: (cart: CartView) => void;
 }) {
-  const [removed, remove, removing] = useActionState<LineState, FormData>(removePackage, {
-    status: "idle",
-  });
+  const [removed, remove, removing] = useActionState<LineState, FormData>(
+    safeAction(removePackage, lineFailed),
+    {
+      status: "idle",
+    },
+  );
   useCartPending(removing);
   useEffect(() => {
     if (removed.cart) {

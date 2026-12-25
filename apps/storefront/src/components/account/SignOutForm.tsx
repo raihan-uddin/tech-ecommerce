@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { signOut } from "../../lib/actions/auth.ts";
 import { clearRecentSearches } from "../../lib/recent-searches.ts";
+import { ActionForm } from "../ActionForm.tsx";
 
 /** Sign out: the server ends the session and its cookies; the recent searches are only here. */
 export function SignOutForm({
@@ -15,9 +16,9 @@ export function SignOutForm({
   children: ReactNode;
 }) {
   return (
-    <form action={signOut} onSubmit={clearRecentSearches} className={className}>
+    <ActionForm action={signOut} onSubmit={clearRecentSearches} className={className}>
       <input type="hidden" name="next" value={next} />
       {children}
-    </form>
+    </ActionForm>
   );
 }

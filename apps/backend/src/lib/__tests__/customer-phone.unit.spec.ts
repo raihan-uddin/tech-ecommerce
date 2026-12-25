@@ -15,12 +15,21 @@ describe("phoneSearchTerm (#333)", () => {
     expect(phoneSearchTerm(q)).toBe(expected);
   });
 
-  it.each(["Amina", "amina@example.test", "0171", "12", "+44 20 7946 0000", ""])(
-    "leaves %j alone",
-    (q) => {
-      expect(phoneSearchTerm(q)).toBe(q);
-    },
-  );
+  it.each([
+    "Amina",
+    "amina@example.test",
+    "0171",
+    "12",
+    "+44 20 7946 0000",
+    "",
+    // Order numbers
+    "8801",
+    "8805",
+    "88050",
+    "880123",
+  ])("leaves %j alone", (q) => {
+    expect(phoneSearchTerm(q)).toBe(q);
+  });
 });
 
 describe("normaliseCustomerPhoneBody", () => {

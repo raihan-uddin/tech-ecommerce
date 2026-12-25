@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
@@ -108,10 +109,12 @@ medusaIntegrationTestRunner({
         quantity: number,
         headers = owner,
         note?: string,
+        transfer_id: string = randomUUID(),
       ) =>
         api.post(
           "/admin/stock-transfers",
           {
+            transfer_id,
             variant_id: variants[sku],
             from_location_id: from,
             to_location_id: to,
@@ -156,6 +159,7 @@ medusaIntegrationTestRunner({
           from: { location_id: own, stocked_quantity: 6 },
           to: { location_id: other, stocked_quantity: 9 },
           note: "For the weekend sale",
+          repeated: false,
         });
         expect(await stock("TRF-A")).toEqual({ [own]: 6, [other]: 9 });
 
@@ -210,12 +214,15 @@ medusaIntegrationTestRunner({
         const post = (body: unknown) =>
           api.post("/admin/stock-transfers", body, { headers: owner, ...ok });
         const good = {
+          transfer_id: randomUUID(),
           variant_id: variants["TRF-A"],
           from_location_id: own,
           to_location_id: other,
           quantity: 1,
         };
         for (const body of [
+          { ...good, transfer_id: undefined },
+          { ...good, transfer_id: "again" },
           { ...good, quantity: 0 },
           { ...good, quantity: -1 },
           { ...good, quantity: 1.5 },
@@ -231,6 +238,9 @@ medusaIntegrationTestRunner({
         ]) {
           expect([body, (await post(body)).status]).toEqual([body, 400]);
         }
+        // A page from before transfers had an id: the server's own words, in both languages.
+        const old = await post({ ...good, transfer_id: undefined });
+        expect(old.data.message).toMatch(/^This page is out of date\. .* \/ পেজটি পুরোনো/);
         const unknown = await post({ ...good, variant_id: "variant_nope" });
         expect(unknown.status).toBe(404);
         const untracked = await transfer("TRF-D", own, other, 1);
@@ -263,7 +273,13 @@ medusaIntegrationTestRunner({
         const post = (body: Record<string, unknown>) =>
           api.post(
             "/admin/stock-transfers",
-            { variant_id: variants["TRF-A"], to_location_id: other, quantity: 1, ...body },
+            {
+              transfer_id: randomUUID(),
+              variant_id: variants["TRF-A"],
+              to_location_id: other,
+              quantity: 1,
+              ...body,
+            },
             { headers: scoped, ...ok },
           );
 
@@ -339,33 +355,33 @@ medusaIntegrationTestRunner({
         });
       });
 
-      it("a failure after the stock was written puts both levels back (compensation)", async () => {
-        const log = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
-        const spy = jest.spyOn(log, "createAuditEntries").mockRejectedValue(new Error("db down"));
-        try {
-          // To a location with a level (two updates) and to one without (an update and a create).
-          expect((await transfer("TRF-A", own, other, 4)).status).toBe(500);
-          expect((await transfer("TRF-A", own, third, 4)).status).toBe(500);
-          expect(spy).toHaveBeenCalledTimes(2);
-        } finally {
-          spy.mockRestore();
-        }
-        expect(await stock("TRF-A")).toEqual({ [own]: 10, [other]: 5 });
-        expect(await audit()).toHaveLength(0);
-      });
+      it("the same transfer sent twice at once, and once more: the units move once", async () => {
+        const id = randomUUID();
+        const send = (quantity = 4) =>
+          transfer("TRF-A", own, other, quantity, owner, "See https://shop.test/a?b=1", id);
+        const both = await Promise.all([send(), send()]);
+        const again = await send();
+        expect([...both, again].map((r) => r.status)).toEqual([200, 200, 200]);
+        // One of the three moved the units, the others say that they did not.
+        const moved = { ...again.data.transfer, repeated: expect.any(Boolean) };
+        for (const res of both) expect(res.data.transfer).toMatchObject(moved);
+        expect([...both, again].map((r) => r.data.transfer.repeated).sort()).toEqual([
+          false,
+          true,
+          true,
+        ]);
+        expect(await stock("TRF-A")).toEqual({ [own]: 6, [other]: 9 });
+        expect(await audit()).toHaveLength(1);
 
-      it("a failure while the stock is written leaves both levels as they were", async () => {
-        const inventory = getContainer().resolve(Modules.INVENTORY);
-        const spy = jest
-          .spyOn(inventory, "createInventoryLevels")
-          .mockRejectedValue(new Error("destination down"));
-        try {
-          expect((await transfer("TRF-A", own, third, 4)).status).toBe(500);
-        } finally {
-          spy.mockRestore();
-        }
-        expect(await stock("TRF-A")).toEqual({ [own]: 10, [other]: 5 });
-        expect(await audit()).toHaveLength(0);
+        // Other values under the same id: refused, so nobody believes that they were moved.
+        const changed = await send(2);
+        expect(changed.status).toBe(400);
+        expect(changed.data.message).toMatch(/^An earlier try .* Nothing was moved now\. Reload/);
+        inBangla(changed.data.message);
+        // A new transfer of the same units is a new one.
+        expect((await transfer("TRF-A", own, other, 4)).status).toBe(200);
+        expect(await stock("TRF-A")).toEqual({ [own]: 2, [other]: 13 });
+        expect(await audit()).toHaveLength(2);
       });
 
       it("transfers of one product at once never take more than the source has", async () => {

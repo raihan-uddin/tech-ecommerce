@@ -94,6 +94,31 @@ describe("order email templates (#487)", () => {
     expect(renderEmail("order-placed", base).text).not.toContain("Coupon");
   });
 
+  it("shows the lines as ordered, and what came back before delivery (issue 2047)", () => {
+    const [item] = base.order.items;
+    const order = {
+      ...base.order,
+      items: [{ ...item!, quantity: 2, total: 5000, returned: 1, remaining: 1 }],
+      subtotal: 5000,
+      returned: 2500,
+    };
+    const en = renderEmail("order-placed", { ...base, order }).text;
+    expect(en).toContain(`${item!.title} × 2 (Returned: 1 · Kept: 1): ৳5,000`);
+    expect(en).toMatch(/Subtotal: ৳5,000\nReturned items: − ৳2,500\nDelivery charge/);
+    const bn = renderEmail("order-placed", { ...base, locale: "bn", order }).text;
+    expect(bn).toContain("(ফেরত দিয়েছেন: 1 · রেখেছেন: 1)");
+    expect(bn).toContain("ফেরত দেওয়া পণ্য: − ৳2,500");
+    expect(renderEmail("order-placed", base).text).not.toContain("Returned");
+
+    // The delivery charge given back too, or an amount added to the total: right before it.
+    const adjusted = (adjustment: number, locale: "en" | "bn" = "en") =>
+      renderEmail("order-placed", { ...base, locale, order: { ...order, adjustment } }).text;
+    expect(adjusted(-60)).toMatch(/\nAdjustment: − ৳60\nTotal/);
+    expect(adjusted(1000)).toMatch(/\nAdjustment: ৳1,000\nTotal/);
+    expect(adjusted(-60, "bn")).toMatch(/\nসমন্বয়: − ৳60\nমোট/);
+    expect(adjusted(0)).not.toContain("Adjustment");
+  });
+
   it("names the coupon code, between the items and delivery (issue 1162)", () => {
     const withCode: OrderEmailData = {
       ...base,
@@ -329,6 +354,17 @@ describe("order email templates (#487)", () => {
     expect(m.subject).toBe("New order #1042: ৳1,25,060, COD");
     expect(m.text).toContain("01700000000");
     expect(m.text).toContain("call the customer to confirm");
+  });
+
+  it("staff emails read well without the customer's email, and after an erase (issue 2135)", () => {
+    for (const t of TEMPLATES.filter((x) => x.startsWith("staff-"))) {
+      const m = renderEmail(t, { ...base, order: { ...base.order, email: null } });
+      expect(m.text).toMatch(/^Customer: Test Shopper · 01700000000$/m);
+      expect(m.subject).not.toContain("Test Shopper");
+      expect(m.html + m.text).not.toContain("null");
+      const erased = { ...base.order, email: null, customer_name: null, phone: null };
+      expect(renderEmail(t, { ...base, order: erased }).text).not.toContain("Customer:");
+    }
   });
 
   it("staff customer-cancel alert (issue 1554): English, the reason, and a paid-online request", () => {
