@@ -82,7 +82,6 @@ export async function checkCartPrices(
       signal: AbortSignal.timeout(PRICES_TIMEOUT_MS),
     });
     if (res.ok) return { status: "ok", answer: null };
-    if (res.status === 404) return { status: "empty" };
     const body = (await res.json()) as {
       type?: string;
       code?: string;
@@ -95,6 +94,8 @@ export async function checkCartPrices(
       return { status: "unavailable", products: (body.lines ?? []).map((l) => l.title) };
     }
     if (body.code === "cart_paying") return { status: "paying" };
+    // Not every 404: a backend that does not have this route yet says nothing about the cart.
+    if (body.code === "no_open_cart") return { status: "empty" };
     // Medusa's answer while another request holds the cart.
     if (body.type === "conflict") return { status: "busy" };
     console.error("place order: price check refused", res.status, body.code);

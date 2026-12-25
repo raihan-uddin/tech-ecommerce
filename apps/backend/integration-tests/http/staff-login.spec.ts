@@ -620,7 +620,25 @@ medusaIntegrationTestRunner({
         expect(listed.status).toBe(200);
         expect(listed.data.count).toBe(all.filter((e) => e.user_id === user.id).length);
         expect(listed.data.entries[0]).toMatchObject({ detail: "locked", user_id: user.id });
+        // Without a staff account: nothing of what was typed, not even the hash (issue 1922).
+        const strangers = await read(owner.headers, "?user_id=none");
+        expect(strangers.data.count).toBe(1);
+        expect(strangers.data.entries[0]).toMatchObject({
+          user_id: null,
+          action: "auth.login_failed",
+        });
+        expect(JSON.stringify(strangers.data)).not.toMatch(/nobody-log|email_hash/);
+        expect((await read(manager.headers, "?user_id=none")).status).toBe(403);
         expect((await read(owner.headers, "?limit=500")).status).toBe(400);
+        // The number of left-out entries belongs to nobody: not under the strangers.
+        await pg()("staff_sign_in_log").insert({
+          id: "ssil_left_out",
+          action: LEFT_OUT,
+          detail: "auth.login_failed 3",
+        });
+        expect((await read(owner.headers, "?user_id=none")).data.count).toBe(1);
+        expect((await read(owner.headers, `?action=${LEFT_OUT}`)).data.count).toBe(1);
+        await pg()("staff_sign_in_log").where({ id: "ssil_left_out" }).del();
 
         const day = 24 * 3600_000;
         const before = (await pg()("staff_sign_in_log").count("id as n").first()) as { n: string };
@@ -633,6 +651,24 @@ medusaIntegrationTestRunner({
         expect(left).toHaveLength(Number(before.n) + 1);
         expect(left.map((r: { id: string }) => r.id)).toContain("ssil_recent");
         expect(left.map((r: { id: string }) => r.id)).not.toContain("ssil_old");
+      });
+
+      it("the right password of a switched-off account is logged as such, also after it is on again", async () => {
+        const user = await staffLogin("log-off@shop.test");
+        const owner = await staffUser(getContainer(), "owner");
+        const turn = async (to: "enable" | "disable") =>
+          expect(
+            (await api.post(`/admin/users/${user.id}/${to}`, {}, { headers: owner.headers, ...ok }))
+              .status,
+          ).toBe(200);
+        await turn("disable");
+        await login("log-off@shop.test", RIGHT);
+        await turn("enable");
+        await login("log-off@shop.test", RIGHT);
+        expect(await signIns("auth.login")).toMatchObject([
+          { user_id: user.id, detail: "switched_off" },
+          { user_id: user.id, detail: null },
+        ]);
       });
 
       it("a two-factor code is logged when it works and when it is refused; never the code", async () => {
@@ -693,6 +729,46 @@ medusaIntegrationTestRunner({
         for (const secret of [code, wrong]) {
           expect(kept.flatMap((r) => Object.values(r))).not.toContain(secret);
         }
+      });
+
+      it("a two-factor account that gets the Developer role is switched off: neither step is logged as a sign-in", async () => {
+        const email = "log-dev@shop.test";
+        const user = await staffLogin(email);
+        const post = (path: string, body: object, headers: object) =>
+          api.post(path, body, {
+            headers: { "x-forwarded-for": from("192.0.2"), ...headers },
+            ...ok,
+          }) as Promise<Answer>;
+        const first = bearerOf(await login(email, RIGHT));
+        const started = await post("/auth/mfa/factors", { provider: "totp" }, first);
+        const code = () => totp(String(started.data.secret));
+        const { id } = started.data.mfa_factor as { id: string };
+        const verified = await post(`/auth/mfa/factors/${id}/verify`, { code: code() }, first);
+        expect(verified.status).toBe(200);
+
+        const owner = await staffUser(getContainer(), "owner");
+        const given = await post(
+          `/admin/users/${user.id}/role`,
+          { role: "developer" },
+          owner.headers,
+        );
+        expect(given.status).toBe(200);
+
+        // The two-factor setup is kept, so the second step still comes.
+        const pending = await login(email, RIGHT);
+        expect(pending.data).toMatchObject({ mfa_required: true });
+        const { id: challenge } = pending.data.mfa_challenge as { id: string };
+        const answer = await post(
+          `/auth/mfa/challenges/${challenge}/verify`,
+          { method: "totp", code: code() },
+          bearerOf(pending),
+        );
+        expect(answer.status).toBe(200);
+        expect((await signIns("auth.login")).map((e) => e.detail)).toEqual([
+          null,
+          "switched_off",
+          "switched_off",
+        ]);
       });
 
       it("a flood of failed sign-ins and reset requests is capped by the hour, and leaves a trace", async () => {

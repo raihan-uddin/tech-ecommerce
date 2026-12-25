@@ -277,7 +277,8 @@ test("a buyer writes a review: refused before delivery, waiting after sending, s
   // Not delivered yet: the shop says who can review, and offers no form.
   let panel = await openTab(page, /^Reviews/);
   await panel.getByRole("button", { name: "Write a Review" }).click();
-  await expect(panel).toContainText("Only customers who received this product");
+  await expect(panel).toContainText("once an order placed from this account has been delivered");
+  await expect(panel).toContainText("Orders placed without signing in are not in your account");
   await expect(panel.getByTestId("review-form")).toHaveCount(0);
 
   await hook(request, "reviews/delivered", { product_id: product }, token);

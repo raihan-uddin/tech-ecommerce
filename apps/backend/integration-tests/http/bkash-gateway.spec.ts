@@ -636,6 +636,23 @@ medusaIntegrationTestRunner({
           },
         );
 
+        it("recorded by hand, but it is not on the order: the next try finishes it and makes no other", async () => {
+          await switchOn();
+          const { orderId, payment } = await paidOrder();
+          const broken = jest
+            .spyOn(container.resolve(Modules.ORDER), "addOrderTransactions")
+            .mockRejectedValueOnce(new Error("database gone"));
+          expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
+          broken.mockRestore();
+          expect(await offOrder(orderId)).toEqual([]);
+          expect((await refund(payment.id, 500)).data.code).toBe("refund_finished");
+          expect((await refund(payment.id, 500)).data.code).toBe("refund_repeated");
+          expect(await offOrder(orderId)).toEqual(["-500.00"]);
+          expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(1);
+          // Staff were told once to send the money.
+          expect(logged().split("REFUND NEEDED BY HAND")).toHaveLength(2);
+        });
+
         it("the payment's id written another way in the address is the same payment", async () => {
           await switchOn({ refund_api: "on" });
           const { payment } = await paidOrder();

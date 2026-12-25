@@ -680,6 +680,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
   // Which payments of an order staff refund from the gateway's merchant panel (issue 491).
   { methods: ["GET"], path: "/admin/orders/:id/refunds-by-hand", need: key("orders.view") },
+  // Whether the checkout finished this order (issue 1976).
+  { methods: ["GET"], path: "/admin/orders/:id/unfinished", need: key("orders.view") },
   // What the customer reads about the returns (issue 1835): the same key as declining one.
   { methods: ["GET"], path: "/admin/orders/:id/return-notices", need: key("orders.view") },
   { methods: ["POST"], path: "/admin/returns/:id/notice", need: key("refunds.create") },
