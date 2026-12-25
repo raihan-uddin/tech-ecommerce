@@ -195,6 +195,60 @@ medusaIntegrationTestRunner({
         expect(await audits()).toHaveLength(1);
       });
 
+      it("the cash in hand, the difference and why are in the activity log (#2088)", async () => {
+        const send = (rows: CodCashRow[], cash: object) =>
+          api.post(
+            "/admin/cod-cash",
+            { orders: rows.map(({ order_id, amount }) => ({ order_id, amount })), cash },
+            opts(accounts),
+          );
+        for (const id of ["PATHAO-1", "PATHAO-2", "PATHAO-3"]) await delivered("Pathao", id);
+        const [one, two, three] = (await list()) as [CodCashRow, CodCashRow, CodCashRow];
+        const expected = one.amount! + two.amount!;
+
+        const reason = "The courier took its charge";
+        for (const bad of [
+          { in_hand: expected - 493 },
+          { in_hand: expected - 493, reason: "  a " },
+          { in_hand: expected + 1, reason: "x".repeat(201) },
+          { in_hand: -1, reason },
+          { in_hand: 10.5, reason },
+          { reason },
+        ]) {
+          expect((await send([one, two], bad)).status).toBe(400);
+        }
+        expect(await list()).toHaveLength(3);
+        expect(await audits()).toEqual([]);
+
+        const short = { in_hand: expected - 493, reason: ` ${reason} ` };
+        expect(resultsOf(await send([one, two], short))).toEqual(["recorded", "recorded"]);
+        // Paid in full as before: nothing less is recorded, and nothing is refunded.
+        for (const r of [one, two]) {
+          expect(await recorded(r.order_id)).toEqual({
+            captures: [r.amount],
+            transactions: [r.amount],
+          });
+        }
+        expect(resultsOf(await send([three], { in_hand: three.amount! }))).toEqual(["recorded"]);
+        const after = (await audits()).map((e) => e.after as { orders: unknown });
+        expect(after).toHaveLength(2);
+        expect(after).toContainEqual({
+          total: expected,
+          expected,
+          in_hand: expected - 493,
+          difference: -493,
+          reason,
+          orders: [one, two].map((r) => ({ order: r.display_id, amount: r.amount })),
+        });
+        expect(after).toContainEqual({
+          total: three.amount,
+          expected: three.amount,
+          in_hand: three.amount,
+          difference: 0,
+          orders: [{ order: three.display_id, amount: three.amount }],
+        });
+      });
+
       it("two people at the same time, or the order page's own button, record it once", async () => {
         const a = await delivered();
         const b = await delivered();

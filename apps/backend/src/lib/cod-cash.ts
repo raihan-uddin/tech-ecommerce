@@ -209,14 +209,22 @@ async function receiveOne(
   }
 }
 
+/** What staff counted for the confirmed orders, and why it is more or less than their total. */
+export type CashInHand = { in_hand: number; reason?: string };
+export const expectedCash = (orders: { amount: number }[]) =>
+  orders.reduce((sum, o) => sum + o.amount, 0);
+
 /**
  * Records the cash of several orders, one after the other, and one audit entry for all of them
- * (`capture` keeps who and when per order). An order that fails does not stop the others.
+ * (`capture` keeps who and when per order). An order that fails does not stop the others. `cash`: what
+ * staff counted, kept in that entry with the difference to the confirmed orders and why (issue 2088);
+ * the orders are recorded in full all the same.
  */
 export async function receiveCodCash(
   container: MedusaContainer,
   orders: { order_id: string; amount: number }[],
   actor: AuditActor,
+  cash?: CashInHand,
 ): Promise<CodCashResult[]> {
   const results: CodCashResult[] = [];
   for (const order of orders) results.push(await receiveOne(container, order, actor.user_id));
@@ -225,12 +233,19 @@ export async function receiveCodCash(
   if (recorded.length || failed.length) {
     // The money is recorded by now, so a failing log must not turn the answer into an error.
     const total = recorded.reduce((sum, r) => sum + r.amount, 0);
+    const expected = expectedCash(orders);
     const stored = await recordAuditWithRetry(container, {
       actor,
       action: "payment.cash_received",
       entity_type: "payment",
       after: {
         total,
+        ...(cash && {
+          expected,
+          in_hand: cash.in_hand,
+          difference: cash.in_hand - expected,
+          ...(cash.reason && { reason: cash.reason }),
+        }),
         orders: recorded.map((r) => ({ order: r.display_id, amount: r.amount })),
         ...(failed.length && { failed: failed.map((r) => r.display_id ?? r.order_id) }),
       },

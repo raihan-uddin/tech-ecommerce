@@ -67,15 +67,26 @@ test("records the cash of several delivered orders at once", async ({ page }) =>
   await page.getByRole("checkbox", { name: "Select all" }).click();
   await page.getByLabel("Cash in hand (৳)").fill(String(total - 100));
   await expect(page.getByText("৳100 less than the ticked orders")).toBeVisible();
+  // A difference needs a reason; none is asked for when the cash matches.
+  await expect(confirm).toBeDisabled();
+  const reason = page.getByLabel("Why does it differ?");
+  await reason.fill("Courier's charge");
+  await expect(confirm).toBeEnabled();
   await page.getByLabel("Cash in hand (৳)").fill(String(total));
   await expect(page.getByText("The cash matches the total.")).toBeVisible();
+  await expect(reason).toHaveCount(0);
+  await page.getByLabel("Cash in hand (৳)").fill(String(total - 100));
+  await expect(reason).toHaveValue("Courier's charge");
 
   await confirm.click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("for 2 orders?");
+  await expect(dialog).toContainText("are saved in the activity log");
   await dialog.getByRole("button", { name: "Cash received" }).click();
 
-  await expect(page.getByText(/^Cash recorded: 2 orders/).first()).toBeVisible();
+  await expect(
+    page.getByText(/^Cash recorded: 2 orders.*was ৳100 less than the ticked orders/).first(),
+  ).toBeVisible();
   for (const o of orders) {
     await expect(page.getByRole("checkbox", { name: `Select order ${o.display_id}` })).toHaveCount(
       0,

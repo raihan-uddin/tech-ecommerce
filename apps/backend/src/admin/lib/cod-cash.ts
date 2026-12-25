@@ -70,6 +70,10 @@ export function takaTyped(text: string): number | null {
   return /^\d{1,9}$/.test(digits) ? Number(digits) : null;
 }
 
+/** As the server asks for a reason (src/api/admin/cod-cash/validators.ts). */
+export const MIN_REASON = 3;
+export const MAX_REASON = 200;
+
 /** Why an order was not recorded. */
 export const NOT_RECORDED: Record<Exclude<CodCashResult["result"], "recorded">, Text> = {
   nothing_open: {
