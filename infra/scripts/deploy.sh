@@ -69,7 +69,7 @@ log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$LOG" || true; }
 
 # After every stop: one line that says what runs now and what to do (issue 1948). `state` is what
 # this run did: nothing -> data (only Postgres, Redis, Meilisearch) -> switch -> live, or after
-# `rollback`: data-back, back, back-failed, no-way-back. Whether the shop itself ran before is not
+# `rollback`: data-back, back, back-failed, no-way-back, other-postgres. Whether the shop itself ran before is not
 # known here, so before the switch it only says that the shop was not touched.
 state=nothing
 say_state() { # <exit code>
@@ -86,6 +86,7 @@ say_state() { # <exit code>
     back) say="The shop runs $PREVIOUS again. $cause" ;;
     live) say="The shop runs $VERSION. Look at the lines above" ;;
     no-way-back) say="⚠⚠⚠ THE SHOP MAY BE OFF. Run this now: $current   Does it fail again? See docs/runbooks/rollback.md" ;;
+    other-postgres) say="⚠⚠⚠ THE SHOP IS CLOSED. $PREVIOUS cannot open the shop's data. Repair the cause (the lines above), then run: $SCRIPTS/deploy.sh $ENV_DIR $VERSION   See docs/runbooks/postgres-upgrade.md" ;;
     *) say="⚠⚠⚠ THE SHOP MAY BE OFF. Run this now: $current" ;;
   esac
   if [ "$FIRST_INSTALL" = true ] && [ -z "${PREVIOUS:-}" ]; then
@@ -388,6 +389,18 @@ rollback() {
   # The shop may be down: nothing about the logs may stop or hold up the way back.
   keep_logs 20 2>/dev/null || true
   state=no-way-back
+  # current-release may still name the release from before upgrade-postgres.sh, when that was cut off
+  # just after it marked the new volume. That release has a Postgres volume of its own, with the old
+  # data: every order since would be hidden. check_data_versions saw that $VERSION's has the shop's.
+  local old new
+  { old=$(postgres_major "$(compose_postgres_image "$(release_dir "$PREVIOUS")/infra/compose.prod.yaml")") || old=""
+    new=$(postgres_major "$(compose_postgres_image "$(release_dir "$VERSION")/infra/compose.prod.yaml")") || new=""; } 2>/dev/null
+  if [ -n "$old" ] && [ -n "$new" ] && [ "$old" != "$new" ]; then
+    state=other-postgres
+    log "✖ $PREVIOUS is not started: it uses Postgres $old, and the shop's data is in Postgres $new. The shop stays closed"
+    compose "$VERSION" stop cloudflared || log "  ⚠ the tunnel could not be stopped: visitors may reach $VERSION"
+    exit 1
+  fi
   if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
     log "starting previous release $PREVIOUS again"
     clear_half_made

@@ -358,6 +358,36 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     );
   });
 
+  // upgrade-postgres.sh marked the new volume, but was cut off before it wrote current-release.
+  it("never goes back to a release with another Postgres: the shop stays closed", () => {
+    const failing = (previousImage: string, env: Record<string, string>) => {
+      const s = withReleases("v0", "v0");
+      const file = join(s.dir, "releases/v0/infra/compose.prod.yaml");
+      const compose = readFileSync(file, "utf8");
+      const image = /image: postgres:\S+/;
+      expect(compose).toMatch(image);
+      writeFileSync(file, compose.replace(image, `image: ${previousImage}`));
+      const res = s.run({ DB_RUNS: "3f2a", ...env });
+      return { s, res, ups: res.calls.match(/^docker compose .*releases\/v0\/.* up -d.*$/gm) };
+    };
+    for (const env of [{ HOME_PAGE: "500" }, { DB_FAILS: "v1" }]) {
+      const { s, res, ups } = failing("postgres:17.12-alpine", env as Record<string, string>);
+      expect(ups).toBeNull();
+      expect(res.calls).toMatch(/releases\/v1\/.* stop cloudflared\n/);
+      expect(log(s)).toMatch(
+        /✖ v0 is not started: it uses Postgres 17, and the shop's data is in Postgres 18\. The shop stays closed/,
+      );
+      expect(lastLine(s, res)).toBe(
+        "⚠⚠⚠ THE SHOP IS CLOSED. v0 cannot open the shop's data. Repair the cause (the lines above), then run: SCRIPTS/deploy.sh DIR v1   See docs/runbooks/postgres-upgrade.md",
+      );
+    }
+    // Another version of the same Postgres: back as always, and the tunnel is left alone.
+    const { s, res, ups } = failing("postgres:18.1-alpine", { HOME_PAGE: "500" });
+    expect(ups).toHaveLength(1);
+    expect(res.calls).not.toContain("stop cloudflared");
+    expect(lastLine(s, res)).toBe(`The shop runs v0 again. ${CAUSE}`);
+  });
+
   it("explains the lock of a migration that was stopped earlier, and leaves it alone", () => {
     const HINT = 'docs/runbooks/deploy.md, "Failed to acquire lock"';
     const locked = shop(KEYS).run({

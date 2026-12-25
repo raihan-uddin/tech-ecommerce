@@ -76,7 +76,9 @@ docker rm -f $P-postgres-upgrade   # "No such container" is fine
 ~/tech-ecommerce/infra/scripts/deploy.sh $DIR "$(cat $DIR/current-release)"
 ```
 
-If `deploy.sh` stops and says that the data is in Postgres 18, the opening had begun: deploy the new version instead.
+If `deploy.sh` stops and says that the data is in Postgres 18, the opening had begun: deploy the new version instead. If that one fails, the shop stays closed: the old version is not started on the old data. Repair the cause and deploy the new version again.
+
+If it stops with `Failed to acquire lock for key "migration-scripts-running"`, the server went down during the migrations: Medusa's lock stays in Redis for up to 60 minutes. What to check and how to delete it: [deploy.md](deploy.md), the entry with that message.
 
 ## Afterwards
 

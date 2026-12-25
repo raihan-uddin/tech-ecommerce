@@ -53,7 +53,9 @@ sql() { # <container> <database> <query>
   docker exec -e PGOPTIONS="-c search_path=pg_catalog" "$1" psql -U postgres -d "$2" -v ON_ERROR_STOP=1 -AtqX -c "$3"
 }
 set_state() { # <volume, without the project> <state>
-  # Written beside it and renamed: a full disk must not leave an empty mark. One at a time, by name.
+  # Written beside it and renamed: a full disk must not leave an empty mark. One at a time, by name; one
+  # that a crash left behind goes first.
+  docker rm -f "$P-postgres-mark" > /dev/null 2>&1 || true
   docker run --rm --name "$P-postgres-mark" --network none -v "${P}_$1:/files" --entrypoint sh "$IMAGE" \
     -c 'echo "$1" > /files/upgrade-state.new && mv /files/upgrade-state.new /files/upgrade-state' sh "$2"
 }
