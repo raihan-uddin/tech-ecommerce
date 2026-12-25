@@ -88,6 +88,7 @@ import { refuseBeforeDelivery } from "../lib/cash-advance";
 import { keepCashOpenAfter, refuseMoreThanCollected } from "../lib/cash-payment";
 import { isOwnDelivery } from "../lib/couriers";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
+import { refuseQueuePackOfRefunded } from "../lib/order-queue";
 import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput, TRACKING_NUMBER, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
@@ -146,6 +147,7 @@ import type {
 import { auditCoreWrites } from "../lib/audit/core-writes";
 import { bindAuditActor } from "../lib/audit/actor";
 import {
+  adminAccountEmailGuard,
   adminPhonepassPhoneGuard,
   customerPhoneGuard,
   identifierKey,
@@ -184,6 +186,10 @@ import {
   refuseCancelWithCapturedMoney,
   refuseRefundOfCancelledOrder,
 } from "../lib/payments/gateway-refunds";
+import { refuseRefundOfUnsettled } from "../lib/payments/unsettled-payments";
+import { RefundSentBody } from "./admin/unsettled-payments/[id]/refund-sent/route";
+import { UnclearRefundBody } from "./admin/unsettled-payments/[id]/refunds/[refund_id]/answer/route";
+import { SettleNoteBody } from "./admin/unsettled-payments/notes/[id]/settle/route";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
 import { handleError, plainPathOnly, validPathOnly } from "../lib/plain-path";
@@ -988,9 +994,25 @@ export default defineMiddlewares({
         ...nextOrderStep(orderOfPayment),
         refuseOpenChange,
         refuseRefundOfCancelledOrder,
+        refuseRefundOfUnsettled,
         // Last: the handler, and nothing else, runs with this staff member's approval.
         approveRefund,
       ],
+    },
+    {
+      matcher: "/admin/unsettled-payments/:id/refund-sent",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(RefundSentBody)],
+    },
+    {
+      matcher: "/admin/unsettled-payments/:id/refunds/:refund_id/answer",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UnclearRefundBody)],
+    },
+    {
+      matcher: "/admin/unsettled-payments/notes/:id/settle",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SettleNoteBody)],
     },
     {
       matcher: "/admin/orders/:id/credit-lines",
@@ -1074,7 +1096,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/customers/:id",
       methods: ["POST"],
-      middlewares: [normaliseCustomerPhoneBody, adminPhonepassPhoneGuard],
+      middlewares: [normaliseCustomerPhoneBody, adminAccountEmailGuard, adminPhonepassPhoneGuard],
     },
     {
       matcher: "/admin/customers/:id/erase",
@@ -1388,7 +1410,12 @@ export default defineMiddlewares({
       // Staff cannot create a fulfilment between a customer cancel's check and its cancel (L1).
       matcher: "/admin/orders/:id/fulfillments",
       methods: ["POST"],
-      middlewares: [dropServerParcelKeys, ...nextOrderStep(orderInPath), refuseOpenChange],
+      middlewares: [
+        dropServerParcelKeys,
+        ...nextOrderStep(orderInPath),
+        refuseOpenChange,
+        refuseQueuePackOfRefunded,
+      ],
     },
     {
       matcher: "/admin/fulfillments",
@@ -2167,11 +2194,24 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [
         customerOnly,
+        // Every attempt, whatever its answer: a cap on bursts.
         rateLimit({
           name: "customer-email-change",
           windowSec: 900,
           perIp: 10,
+          perIdentifier: 10,
+          identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+        }),
+        // Emails sent: 3 per customer in 15 minutes. Only a 200 counts, which is a link sent or,
+        // with the same answer, the note to a taken address (issue 1557). A mistake that sends
+        // nothing (the same address, a wrong password) does not use them up (issue 2113); wrong
+        // passwords have their own limit below.
+        rateLimit({
+          name: "customer-email-change-sent",
+          windowSec: 900,
+          perIp: 10,
           perIdentifier: 3,
+          countStatuses: [200],
           identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
         }),
         ...wrongPasswordLimit,
@@ -2356,6 +2396,18 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [
         authenticate("customer", ["session", "bearer"], { allowUnregistered: true }),
+        // Limit on POST /store/customers (issue 2164): every request counts, per login and per
+        // address, whatever the answer. The address number is the register call's.
+        rateLimit({
+          name: "customer-create",
+          windowSec: 900,
+          perIp: 20,
+          perIdentifier: 10,
+          identifiers: (req) => [
+            (req as { auth_context?: { auth_identity_id?: string } }).auth_context
+              ?.auth_identity_id,
+          ],
+        }),
         refuseGoogleSelfCreate,
         customerPhoneGuard,
       ],
@@ -2412,7 +2464,8 @@ export default defineMiddlewares({
       methods: ["POST", "DELETE"],
       middlewares: [keepProductsDeliverable("type")],
     },
-    // Deleting one of these deletes its delivery options too (issue 1876).
+    // Deleting one of these deletes its delivery options too (issue 1876). A stock location with
+    // delivery options is refused by its own route (issue 2027).
     {
       matcher: "/admin/fulfillment-sets/:id/service-zones/:zone_id",
       methods: ["DELETE"],
@@ -2422,11 +2475,6 @@ export default defineMiddlewares({
       matcher: "/admin/fulfillment-sets/:id",
       methods: ["DELETE"],
       middlewares: [keepProductsDeliverable("set")],
-    },
-    {
-      matcher: "/admin/stock-locations/:id",
-      methods: ["DELETE"],
-      middlewares: [keepProductsDeliverable("location")],
     },
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking",

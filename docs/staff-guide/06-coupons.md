@@ -54,7 +54,7 @@ This is how a limit works, for when we tell you that you can use it:
 
 - **Usage Limit** counts all customers together. `100` means: after 100 orders the code stops. `1` means one single order in the whole shop, **not** one per customer.
 - For a limit per customer, choose **Usage** under **Campaign Budget**, type the **Limit**, and choose **Customer** under **Limit usage per**.
-- A limit per customer counts per account, not per phone number. A customer who is not logged in is asked to log in. A guest who already typed an email address at checkout can use the code too, once per email address. So somebody with several email addresses can use it several times.
+- A limit per customer counts per account, not per phone number. A customer who is not logged in is asked to log in.
 - A use counts when the order is placed. A cancelled order still counts as a use.
 
 ## Good habits
