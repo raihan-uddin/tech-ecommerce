@@ -4,7 +4,7 @@ import { IconCheck, IconMapPin, IconPhone } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import type { ReactNode } from "react";
+import { cache, type ReactNode } from "react";
 import { currentCustomer } from "../../../lib/account.ts";
 import { storedAddressText } from "../../../lib/addresses.ts";
 import { areaName } from "../../../lib/area-names.ts";
@@ -29,10 +29,21 @@ export const dynamic = "force-dynamic";
 
 type Props = PageProps<"/[locale]/order-confirmed">;
 
+/** One read of the order for the tab's title and the page. */
+const placedOrder = cache(getPlacedOrder);
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
-  const t = await getTranslations({ locale: locale as Locale, namespace: "order" });
-  return { title: t("title"), robots: { index: false, follow: false } };
+  const [t, placed] = await Promise.all([
+    getTranslations({ locale: locale as Locale, namespace: "order" }),
+    // The tab's title follows the page (issue 2106). Without an answer it stays as it was.
+    placedOrder().catch(() => null),
+  ]);
+  const order = placed ? placed.order : null;
+  return {
+    title: order?.status === "canceled" ? t("cancelledPageTitle") : t("title"),
+    robots: { index: false, follow: false },
+  };
 }
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -51,7 +62,7 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
     getTranslations({ locale, namespace: "order" }),
     getTranslations({ locale, namespace: "account" }),
     getTranslations({ locale, namespace: "days" }),
-    getPlacedOrder(),
+    placedOrder(),
     getBusinessSettings(),
     // The account lookup only decides the invoice link: if it fails, the shopper is treated as
     // a guest and the confirmation of a placed order is still shown.
@@ -86,6 +97,20 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
   const hours = settings?.opening_hours ?? [];
   const hotline = settings?.hotline;
   const address = a ? storedAddressText(a, locale, areaName) : "";
+  // Cancelled since it was placed (issue 2106): the page no longer says "confirmed".
+  if (order.status === "canceled") {
+    return (
+      <main id="main" className="mx-auto max-w-page px-gutter py-8">
+        <EmptyState
+          className="rounded-card border border-line-default bg-surface-card"
+          headingLevel={1}
+          title={t("cancelledTitle", { number: String(order.display_id) })}
+          description={tAccount("cancelledNotice")}
+          action={<ButtonLink href={href("/", locale)}>{t("continue")}</ButtonLink>}
+        />
+      </main>
+    );
+  }
   // Just placed: nothing is shipped, ready or delivered yet.
   const steps = timeline(
     {
@@ -197,7 +222,9 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
 
         <p className="max-w-prose text-body text-fg-secondary">
           {pickup ? t("pickupCall", { phone }) : t("codCall", { phone })}
-          {order.email ? <> {t("emailSent", { email: order.email })}</> : null}
+          {order.email ? (
+            <> {t(pickup ? "emailSentPickup" : "emailSent", { email: order.email })}</>
+          ) : null}
         </p>
 
         <div className="mt-2 flex w-full flex-col items-center justify-center gap-3 md:w-auto md:flex-row">

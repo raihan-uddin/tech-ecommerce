@@ -31,6 +31,7 @@ const messages = (locale: "en" | "bn") => {
     track: m.track,
     turnstile: m.turnstile,
     cancelOrder: m.cancelOrder,
+    exchange: m.exchange,
     // What the page passes: only the listed "account" messages.
     account: Object.fromEntries(TRACKING_MESSAGE_KEYS.map((k) => [k, m.account[k]])),
     returnRequest: Object.fromEntries(

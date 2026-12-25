@@ -120,6 +120,7 @@ jobs:
           -f infra/compose.prod.yaml --env-file infra/production.env.example config --quiet
 
       - run: pnpm install --frozen-lockfile
+      - run: node tools/guardrails/check-patches.mjs
 
       # Known vulnerabilities (high or critical) in what ships to production. An advisory that
       # does not apply is allow-listed by id in package.json (pnpm.auditConfig.ignoreGhsas) with
@@ -225,6 +226,7 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+      - run: node tools/guardrails/check-patches.mjs
 
       # The shards together must list exactly the full suite: no spec missing, none twice. And every
       # spec file must be one that Jest runs, as an integration or a unit test: a file in the wrong
@@ -314,6 +316,7 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+      - run: node tools/guardrails/check-patches.mjs
 
       - name: Every admin spec file is run
         env:

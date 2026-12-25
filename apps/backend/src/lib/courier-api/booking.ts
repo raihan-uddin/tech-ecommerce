@@ -400,7 +400,7 @@ export function parcelOf(order: Pick<OrderRow, "display_id" | "fulfillments">, f
   };
 }
 
-type CodOrder = Pick<
+export type CodOrder = Pick<
   OrderRow,
   "fulfillments" | "payment_collections" | "summary" | "returns" | "version"
 > & {
