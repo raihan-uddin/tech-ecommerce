@@ -1,6 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
-import { packageOf } from "./builder/cart-package";
+import { packageOf } from "./builder/cart-line";
 import { stockShortages, type StockLine } from "./cart-stock";
 import { getStockState } from "./stock-state";
 

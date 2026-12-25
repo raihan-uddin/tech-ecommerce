@@ -171,6 +171,35 @@ medusaIntegrationTestRunner({
         expect(sent).toEqual([]);
       });
 
+      it("a purchase is sent for an order of the last 7 days, and not for an older one", async () => {
+        const container = getContainer();
+        await configure(container, { pixel_id: PIXEL, access_token: TOKEN });
+        const { order, seeded } = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+        });
+        const store = { "x-publishable-api-key": seeded.publishableKey };
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        const placedAgo = async (hours: number) => {
+          const placed = new Date(Date.now() - hours * 3600 * 1000);
+          await pg("order").where({ id: order.id }).update({ created_at: placed });
+          const res = await post(store, {
+            ...base(),
+            event_name: "Purchase",
+            event_id: purchaseEventId(order.display_id),
+            order_id: order.id,
+          });
+          expect(res.status).toBe(204);
+          return Math.floor(placed.getTime() / 1000);
+        };
+        // Meta refuses a whole request with an event older than 7 days.
+        await placedAgo(7 * 24 + 1);
+        expect(sent).toEqual([]);
+        // The same order one hour inside the limit, under the time it was placed.
+        const placed = await placedAgo(7 * 24 - 1);
+        expect(events().map((e) => e.event_time)).toEqual([placed]);
+      });
+
       it("fails closed: no consent, a caller's own purchase amounts, or no shop address send nothing", async () => {
         const container = getContainer();
         await configure(container, { pixel_id: PIXEL, access_token: TOKEN });

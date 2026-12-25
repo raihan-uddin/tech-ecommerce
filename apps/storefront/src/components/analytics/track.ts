@@ -8,6 +8,8 @@
 // a short queue for that same page; GoogleAnalytics flushes it right after its setup, so the
 // landing page's view_item is not lost. The queue never outlives the page it was made on.
 
+import { trackMeta } from "./meta.ts";
+
 type GtagWindow = Window & {
   gtag?: (...args: unknown[]) => void;
   __tnGaReady?: boolean;
@@ -53,6 +55,8 @@ function send(w: GtagWindow, e: Queued) {
  */
 export function track(name: string, params: Record<string, unknown>, once?: string) {
   if (typeof window === "undefined") return;
+  // The Meta Pixel's copy (issue 558): its own consent, queue and once-list (meta.ts).
+  trackMeta(name, params, once);
   const w = window as GtagWindow;
   const e: Queued = { name, params, once, path: window.location.pathname };
   if (w.__tnGaReady && w.gtag) {

@@ -59,6 +59,23 @@ describe("contentSecurityPolicy", () => {
     expect(directive(csp, "connect-src")).toContain("https://*.google-analytics.com");
   });
 
+  it("allows Meta's two hosts only for a shop with a pixel id (558), and nothing else changes", () => {
+    expect(csp).not.toMatch(/facebook/);
+    const meta = contentSecurityPolicy(["shop.test"], false, true);
+    const added = (name: string) =>
+      directive(meta, name)
+        .split(" ")
+        .filter((s) => !directive(csp, name).split(" ").includes(s));
+    expect(added("script-src")).toEqual(["https://connect.facebook.net"]);
+    expect(added("img-src")).toEqual(["https://www.facebook.com"]);
+    expect(added("connect-src")).toEqual(["https://www.facebook.com"]);
+    expect(
+      meta
+        .replaceAll(" https://connect.facebook.net", "")
+        .replaceAll(" https://www.facebook.com", ""),
+    ).toBe(csp);
+  });
+
   it("allows eval() in development only", () => {
     expect(csp).not.toContain("unsafe-eval");
     expect(directive(contentSecurityPolicy(["shop.test"], true), "script-src")).toContain(

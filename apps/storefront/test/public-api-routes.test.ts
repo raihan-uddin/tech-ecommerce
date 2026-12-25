@@ -35,6 +35,8 @@ const PUBLIC = [
   "/api/email-opt-out",
   // The uptime check: `ok` or `unavailable`, nothing else (issue 1872).
   "/api/status",
+  // The Meta Conversions API relay (issue 558): the browser's copy of a pixel event.
+  "/api/meta/events",
 ];
 /**
  * Called over the Docker network only (the backend) or inside the container (the healthcheck):
