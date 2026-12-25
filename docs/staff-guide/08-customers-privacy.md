@@ -72,7 +72,7 @@ Does the customer also want a copy? Make and send it first.
 1. Write down the customer's phone number and email address. The shop does not have them any more afterwards.
 2. Open the customer and read the card **Personal data**. Is an order still open? Finish or cancel it first. The button stays grey until then.
 3. Read the notes on the orders. They are deleted too, so first settle what you still need them for.
-4. Does the card list open returns, amounts or products under warranty? Settle what you can. Then tick **I have read these points and want to erase anyway.**
+4. Does the card say **These stay after the erase**? Tell our support first. Tick **I have told support about the entries that stay, and support has saved the list.** only after support has said that the list is saved. Does the card list open returns, amounts or products under warranty? Settle what you can. Then tick **I have read these points and want to erase anyway.**
 5. Press **Erase customer**. Does the window say that no email will be sent, and have you not told the customer yet? Then press **Cancel**, tell them, and press **Erase customer** again.
 6. Is this the right customer? Type `ERASE` and press **Erase**. **This cannot be undone.**
 7. Did the customer send a message through the contact form or the builder? A copy is in the shop's inbox. Delete that email by hand.
@@ -80,14 +80,19 @@ Does the customer also want a copy? Make and send it first.
    - It belongs to somebody else, for example a family member with the same number: leave it alone.
    - It belongs to this person: open its customer and do the steps for that record too.
    - It belongs to this person, but the order has no customer (ordered without an account and without an email): you cannot erase it yourself. Tell our support the order number.
-9. Tell the customer that the data is deleted. If they asked in their own account, the shop sends the email itself: the card says whether it was sent. If not, tell them yourself.
-10. Delete your note from step 1.
+9. Tell the customer that the data of their account is deleted. If they asked in their own account, the shop sends the email itself: the card says whether it was sent. If not, tell them yourself. Is something from step 4 or step 8 still with our support? The email does not say that. Tell the customer yourself that we are still checking some data, but not what it is: it may belong to somebody else.
+10. Delete your note from step 1. Is our support still checking something? Then delete it when that is done and the customer knows.
 
 **Say what stays:** orders and amounts for the accounts, the text of reviews without the name, the records of the payment company, notes on refunds, and old backups until they expire.
 
 **The admin refuses?** Then nothing was deleted. Read the message. Mostly it is enough to wait: a minute while the customer is ordering or an email is being sent, an hour after an online payment was started. Does it say that the customer paid, but no order was made? Tell our support.
 
 **Erase remaining data:** a customer who was erased before has this button. The shop now deletes more than it used to. Press it once for every customer you erased before this button was there. You do not need to know who they are: they were all erased once already.
+
+1. Open **Settings → Activity log** and type `customer` in **Record type**.
+2. Look for the lines with `customer.erase`. Press **Details**, then **Open customer**. Does it say **Open an order of this customer**? Press that: the card **Personal data** is on the page of the order.
+3. Is the button **Erase remaining data** there? Does the card list open points or entries that stay? Do step 4 above first. Then press the button, type `ERASE` and press **Erase**. The button stays there afterwards. Once for each customer is enough.
+4. Is there no link? Tell our support.
 
 Exports and deletions are written in the Activity log, without personal details.
 

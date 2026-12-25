@@ -24,6 +24,8 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   as the Owner, on a desktop and on a phone (390 px); serious and critical violations fail.
 - `tests/gateway-test-mode.spec.ts`: the test mode warning on a payment gateway's card follows the
   saved values, not what is picked (issue 503); the server's answers are played in the browser.
+- `tests/product-import.spec.ts`: the dialog with the reasons why a product CSV file was refused,
+  on a desktop and on a phone, EN and বাংলা (issue 1964); the answers are played in the browser.
 - `tests/last-page.spec.ts`: when the last page of the order queue or the shipments gets empty, the
   screen goes back to the page before (issue 2066); the server's answers are played in the browser.
 - `tests/changes/product-seo.spec.ts`: the product SEO widget's counters, colours and search

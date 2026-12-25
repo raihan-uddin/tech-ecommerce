@@ -517,17 +517,28 @@ medusaIntegrationTestRunner({
 
           // A guest: no email yet, as in the shop's cart.
           expect([code, await tryCode(await cart(store), code)]).toEqual([code, "coupon_login"]);
-          // A guest whose cart has an email already: one use per email.
-          const mail = `guest-${code.toLowerCase()}@example.test`;
-          const guest = await cart(store, mail);
-          expect([code, await tryCode(guest, code)]).toEqual([code, "applied"]);
-          await chooseDelivery(guest);
-          expect((await placeCod(guest)).discount_total).toBe(500);
-          expect([code, await tryCode(await cart(store, mail), code)]).toEqual([
-            code,
-            "coupon_not_applicable",
-          ]);
         }
+
+        // A guest whose cart has an email already. A limit per customer counts per account, so they
+        // are asked to log in; a limit per email counts the address, whoever has it.
+        const mail = "guest@example.test";
+        expect(await tryCode(await cart(store, mail), "ONCEID")).toBe("coupon_login");
+        const guest = await cart(store, mail);
+        expect(await tryCode(guest, "ONCEMAIL")).toBe("applied");
+        await chooseDelivery(guest);
+        expect((await placeCod(guest)).discount_total).toBe(500);
+        expect(await tryCode(await cart(store, mail), "ONCEMAIL")).toBe("coupon_not_applicable");
+
+        // The same person with an account.
+        const { headers } = await newCustomer(api, store, mail);
+        expect(await tryCode(await cart(headers), "ONCEMAIL", headers)).toBe(
+          "coupon_not_applicable",
+        );
+        const theirs = await cart(headers);
+        expect(await tryCode(theirs, "ONCEID", headers)).toBe("applied");
+        await chooseDelivery(theirs, headers);
+        expect((await placeCod(theirs, headers)).discount_total).toBe(500);
+        expect(await tryCode(await cart(headers), "ONCEID", headers)).toBe("coupon_not_applicable");
       });
 
       it("the design's two sample coupons, WINTER500 and LAPTOP2K, up to the placed order (issue 351)", async () => {
