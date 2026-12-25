@@ -97,7 +97,7 @@ Owner, Manager or Accounts:
 
    **Your own people bring the parcel?** Choose **Own delivery** instead of a courier. There is no tracking number to type. You can write who brings it; only staff see that name. Press **Mark as sent**. The customer reads that your own team brings the order.
 
-   **What happened to the parcel?** Under **Parcel updates**, choose what happened: at the delivery branch, out for delivery, or a failed attempt. The customer sees it on the website, and gets an email when it goes out for delivery or an attempt fails. You can add a branch and a note. A note is for staff only, unless you tick **The customer sees this note**: then do not write a phone number, address or name. Wrong entry? Press **Remove** and enter it again. For a parcel booked from here with a courier, the status comes by itself and you can only add notes.
+   **What happened to the parcel?** Under **Parcel updates**, choose what happened: at the delivery branch, out for delivery, or a failed attempt. The customer sees it on the website, and gets an email when it goes out for delivery or an attempt fails. You can add a branch and a note. The customer sees the branch too, so write only its name. A note is for staff only, unless you tick **The customer sees this note**: then do not write a phone number, address or name. Then press **Save**. Wrong entry? Press **Remove** and enter it again. For a parcel booked from here with a courier, the status comes by itself and you can only add notes. Before the parcel is marked as sent, you can also only add notes.
 
 ## Where is a parcel?
 
@@ -168,7 +168,7 @@ Sales / Showroom can do steps 2 and 3, but not press the buttons in steps 4 and 
 
 The box **Delivery timeline** on the order page is what the customer sees on **Track order**.
 
-1. Mark the parcel as sent, then choose **Out for delivery** under **Parcel updates**. The customer gets an email.
+1. Mark the parcel as sent, then choose **Out for delivery** under **Parcel updates** and press **Save**. The customer gets an email.
 2. You know the day: choose the **Estimated delivery date** and press **Save**.
 
 Once the order is delivered or cancelled, the box cannot be changed any more.
