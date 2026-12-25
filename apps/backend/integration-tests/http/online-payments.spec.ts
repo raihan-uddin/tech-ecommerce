@@ -1667,6 +1667,12 @@ medusaIntegrationTestRunner({
           const [payment] = await container
             .resolve(Modules.PAYMENT)
             .listPayments({ payment_session_id: id } as never);
+          // Staff can record a refund once no late notification can place the order any more.
+          await container
+            .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+            .raw(`update payment set captured_at = now() - interval '1 hour' where id = ?`, [
+              payment!.id,
+            ]);
           const sentBack = (amount: number, refund_reference: string) =>
             api.post(
               `/admin/unsettled-payments/${payment!.id}/refund-sent`,
