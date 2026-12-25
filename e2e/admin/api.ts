@@ -1,4 +1,4 @@
-import { expect, request, type APIRequestContext, type APIResponse } from "@playwright/test";
+import { expect, request, test, type APIRequestContext, type APIResponse } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { staffEmail, staffState } from "./staff.ts";
 
@@ -242,4 +242,23 @@ export async function placeOrder(
   );
   expect(done.type, JSON.stringify(done)).toBe("order");
   return done.order;
+}
+
+/**
+ * A sign-in request; over the per-minute limit (a retried or repeated run) it waits as long as
+ * the server's Retry-After says, then tries once more. The hourly limit is not worth waiting for:
+ * it fails and says so. Both sign-in routes have their own limit.
+ */
+export async function signInPost(
+  request: APIRequestContext,
+  path: string,
+  options: Parameters<APIRequestContext["post"]>[1],
+) {
+  const res = await request.post(path, options);
+  if (res.status() !== 429) return res;
+  const wait = Number(res.headers()["retry-after"] ?? 60);
+  expect(wait, "staff sign-in hourly limit reached: restart the backend").toBeLessThanOrEqual(90);
+  test.setTimeout(test.info().timeout + (wait + 1) * 1000);
+  await new Promise((r) => setTimeout(r, (wait + 1) * 1000));
+  return request.post(path, options);
 }
