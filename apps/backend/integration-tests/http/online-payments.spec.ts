@@ -1124,16 +1124,63 @@ medusaIntegrationTestRunner({
             it("cash instead while the coupon is good: the normal code, counted by Medusa", async () => {
               await makeCoupon();
               const p = await start(await withCoupon(await openCart()));
-              // A refused change leaves the payment's price as it is.
-              await expect(withCoupon(p.cart)).rejects.toMatchObject({ response: { status: 409 } });
-              expect(await marked()).toBe(1);
-              // "Cancel payment" in the shop frees the coupon.
-              expect(await p.cart.cancel()).toBe("cancelled");
-              expect(await marked()).toBe(0);
+              await dropPayment(p.cart);
               expect((await p.cart.startPayment(COD_PROVIDER)).status).toBe(200);
+              expect(await marked()).toBe(0);
               expect((await p.cart.complete()).type).toBe("order");
               expect(await used()).toBe(1);
             });
+
+            it('"Cancel payment" in the shop: the coupon is free for another customer', async () => {
+              await makeCoupon();
+              const p = await start(await withCoupon(await openCart()));
+              // A refused change leaves the payment and its price as they are.
+              await expect(withCoupon(p.cart)).rejects.toMatchObject({ response: { status: 409 } });
+              expect(await marked()).toBe(1);
+
+              expect(await p.cart.cancel()).toBe("cancelled");
+              expect(await marked()).toBe(0);
+              expect(await used()).toBe(0);
+              const other = await start(await withCoupon(await openCart()));
+              expect(await marked()).toBe(1);
+              paid(other);
+              expect((await other.cart.complete()).type).toBe("order");
+              expect(await used()).toBe(1);
+              expect(await keptEntries()).toHaveLength(0);
+            });
+
+            it.each(["no answer", "paid just before"])(
+              '"Cancel payment", and the gateway says: %s. The coupon stays with that payment',
+              async (says) => {
+                await makeCoupon();
+                const p = await start(await withCoupon(await openCart()));
+                const other = await withCoupon(await openCart());
+                if (says === "no answer") {
+                  gw.down = true;
+                  expect(await p.cart.cancel()).toBe("unknown");
+                  gw.down = false;
+                } else {
+                  paid(p);
+                  expect(await p.cart.cancel()).toBe("paid");
+                }
+                expect(await marked()).toBe(1);
+                await repairKeptDiscounts(container);
+                expect(await marked()).toBe(1);
+                // The last use is still held: nobody else pays with it.
+                const res = await other.startPayment(SSL_PROVIDER);
+                expect([res.status, res.data]).toMatchObject([
+                  409,
+                  { code: "price_changed", coupon_removed: "PAYING10" },
+                ]);
+
+                // The money arrives after all: the order has the price that was paid.
+                paid(p);
+                const done = await p.cart.complete();
+                expect(done.type).toBe("order");
+                expect(await marked()).toBe(0);
+                expect(await used()).toBe(1);
+              },
+            );
 
             it("a failed payment keeps its price but holds no use; a dropped one frees the coupon", async () => {
               await makeCoupon();
