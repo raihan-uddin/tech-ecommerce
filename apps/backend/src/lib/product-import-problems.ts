@@ -37,8 +37,11 @@ export type ImportProblem =
       value: string;
     } & VariantName)
   | ({ kind: "true_false"; row: number; column: string; value: string } & VariantName)
-  /** One name: that column is there twice. More: they all have prices in `currency`. */
-  | { kind: "columns"; columns: string[]; currency?: string }
+  /** One name: that column is there twice. */
+  | { kind: "columns"; columns: string[]; currency?: undefined }
+  /** They all have prices in `currency`; the `wrong` ones can go. */
+  | { kind: "columns"; columns: string[]; wrong: string[]; currency: string }
+  | ({ kind: "region_price"; row: number; column: string; currency: string } & VariantName)
   | { kind: "variants"; variants: VariantName[]; more: number }
   | ({ kind: "price"; row?: number; prices: LostPrice[] } & VariantName)
   | { kind: "price_column"; column: string; products: PricedProduct[]; count: number }
@@ -156,17 +159,26 @@ export function importProblemText(p: ImportProblem): Pair {
         bn: `${rowBn(p)}${nameOf(p)}: "${p.column}" কলামের "${p.value}" দোকান নিতে পারছে না। হ্যাঁ হলে TRUE, না হলে FALSE লিখুন।`,
       };
     case "columns": {
-      const names = p.columns.map((name) => `"${name}"`).join(", ");
+      const quoted = (columns: string[]) => columns.map((name) => `"${name}"`).join(", ");
+      const names = quoted(p.columns);
       if (!p.currency) {
         return {
-          en: `The column ${names} is in the file more than once, and the shop would use only the last one. Keep the right one and delete the other.`,
-          bn: `ফাইলে ${names} কলামটি একাধিকবার আছে, আর দোকান শুধু শেষেরটি ব্যবহার করত। ঠিক কলামটি রেখে অন্যটি মুছে দিন।`,
+          en: `The column ${names} is in the file more than once. Keep the one with the right data and delete the others: the shop can use only one.`,
+          bn: `ফাইলে ${names} কলামটি একাধিকবার আছে। যেটিতে সঠিক তথ্য আছে, সেটি রেখে বাকিগুলো মুছে দিন: দোকান শুধু একটিই ব্যবহার করতে পারে।`,
         };
       }
       const currency = p.currency.toUpperCase();
+      const wrong = quoted(p.wrong);
       return {
-        en: `The file has more than one column with prices in ${currency}: ${names}. Then it is not clear which price customers pay. Type the prices only under "Variant Price ${currency}" and delete the other column.`,
-        bn: `ফাইলে ${currency}-এর দামের জন্য একাধিক কলাম আছে: ${names}। তাই গ্রাহক কোন দাম দেবেন, তা স্পষ্ট নয়। দাম শুধু "Variant Price ${currency}" কলামে লিখুন এবং অন্য কলামটি মুছে দিন।`,
+        en: `The file has more than one column with prices in ${currency}: ${names}. Type these prices under "Variant Price ${currency}" and delete ${wrong}. Otherwise it is not clear which price customers pay.`,
+        bn: `ফাইলে ${currency}-এর দামের জন্য একাধিক কলাম আছে: ${names}। এই দামগুলো "Variant Price ${currency}" কলামে লিখুন এবং ${wrong} মুছে দিন। না হলে গ্রাহক কোন দাম দেবেন, তা স্পষ্ট থাকে না।`,
+      };
+    }
+    case "region_price": {
+      const normal = `Variant Price ${p.currency.toUpperCase()}`;
+      return {
+        en: `${rowEn(p)}${nameOf(p)}: this product has no price under "${p.column}" in the shop, and the import would add one that some customers then pay. Empty this cell, and type the price under "${normal}".`,
+        bn: `${rowBn(p)}${nameOf(p)}: দোকানে এই পণ্যের "${p.column}" কলামের কোনো দাম নেই, আর ইমপোর্ট করলে একটি নতুন দাম যোগ হতো, যা কিছু গ্রাহককে দিতে হতো। এই ঘরটি খালি করুন, আর দাম "${normal}" কলামে লিখুন।`,
       };
     }
     case "variants": {

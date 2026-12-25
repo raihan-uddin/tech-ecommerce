@@ -69,6 +69,9 @@ export type FileRows = {
     handle?: string;
     title?: string;
     variantId?: string;
+    sku?: string;
+    /** The price columns in which it has a price, in lower case. */
+    prices: string[];
     /** The numbers of its "Variant Option <n>" columns. */
     options: number[];
   }[];
@@ -311,31 +314,55 @@ function priceColumn(name: string) {
 
 /**
  * Columns that are in the file twice, where only the last one would count, and two columns with
- * prices in one currency. The price of a region beside the normal one is fine when the shop has it
- * already (`inShop`), as in Medusa's export: a new one would replace the normal price for customers.
+ * prices in one currency. The price of a region beside the normal one is fine when that variant has it
+ * in the shop already, as in Medusa's export: a new one would replace the normal price for customers.
  */
-function doubleColumns(read: FileRows, inShop: ShopPrice[]): ImportProblem[] {
+function doubleColumns(read: FileRows, inShop: Map<string, ShopPrice[]>): ImportProblem[] {
   const written = (key: string) => read.header.find((h) => h.toLowerCase() === key) ?? key;
   const again = twice(read.header.map((h) => h.toLowerCase()));
-  const regions = new Set(
-    inShop.map(({ column }) => priceColumn(column)).map((c) => `${c.currency}|${c.region}`),
+  const keyOf = (name: string) => {
+    const { currency, region } = priceColumn(name);
+    return `${currency}|${region}`;
+  };
+  const regions = new Map(
+    [...inShop].map(([id, prices]) => [id, new Set(prices.map((p) => keyOf(p.column)))]),
   );
+  const known = new Set([...regions.values()].flatMap((keys) => [...keys]));
   const currencies = unique(read.priceColumns.map((name) => priceColumn(name).currency));
   return [
     ...again.map((key) => ({ kind: "columns" as const, columns: [written(key)] })),
-    ...currencies.flatMap((currency) => {
-      const names = read.priceColumns.filter((name) => priceColumn(name).currency === currency);
+    ...currencies.flatMap((currency): ImportProblem[] => {
+      const normal = `variant price ${currency}`;
+      const names = read.priceColumns
+        .filter((name) => priceColumn(name).currency === currency)
+        .sort((a, b) => Number(b === normal) - Number(a === normal));
+      if (names.length < 2) return [];
       const seen = new Set<string>();
       const wrong = names.filter((name) => {
-        const { region } = priceColumn(name);
-        const key = `${currency}|${region}`;
-        const bad = seen.has(key) || (!!region && !regions.has(key));
+        const key = keyOf(name);
+        const bad = seen.has(key) || (!!priceColumn(name).region && !known.has(key));
         seen.add(key);
         return bad;
       });
-      return names.length > 1 && wrong.length
-        ? [{ kind: "columns" as const, columns: names.map(written), currency }]
-        : [];
+      if (wrong.length) {
+        const columns = names.map(written);
+        return [{ kind: "columns" as const, columns, wrong: wrong.map(written), currency }];
+      }
+      // Right for another product of the file, so only the cell is wrong.
+      return names
+        .filter((name) => priceColumn(name).region)
+        .flatMap((name) =>
+          read.rows
+            .filter((r) => r.prices.includes(name) && !regions.get(r.variantId!)?.has(keyOf(name)))
+            .map((r) => ({
+              kind: "region_price" as const,
+              row: r.row,
+              product: r.title ?? r.handle ?? r.id ?? "",
+              ...(r.sku && { sku: r.sku }),
+              column: written(name),
+              currency,
+            })),
+        );
     }),
   ];
 }
@@ -389,7 +416,7 @@ async function lost(
   }
   const { shown, more } = capped(gone);
   return [
-    ...(read ? doubleColumns(read, [...priced.values()].flat()) : []),
+    ...(read ? doubleColumns(read, priced) : []),
     ...(gone.length ? [{ kind: "variants" as const, variants: shown, more }] : []),
     ...[...columns].map(([column, products]) => ({
       kind: "price_column" as const,

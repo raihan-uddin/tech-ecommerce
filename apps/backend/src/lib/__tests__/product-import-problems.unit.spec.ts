@@ -91,10 +91,26 @@ const cases: [ImportProblem, string[]][] = [
   [
     {
       kind: "columns",
-      columns: ["Variant Price BDT", "Variant Price Dhaka [BDT]"],
+      columns: ["Variant Price BDT", "Variant Price Dhaka [BDT]", "Variant Price old BDT"],
+      wrong: ["Variant Price old BDT"],
       currency: "bdt",
     },
-    ['"Variant Price BDT", "Variant Price Dhaka [BDT]"', "BDT"],
+    [
+      '"Variant Price BDT", "Variant Price Dhaka [BDT]", "Variant Price old BDT"',
+      "BDT",
+      // Only this one is to go.
+      '"Variant Price old BDT"',
+    ],
+  ],
+  [
+    {
+      kind: "region_price",
+      row: 3,
+      product: "Dome",
+      column: "Variant Price Dhaka [BDT]",
+      currency: "bdt",
+    },
+    ["3", "Dome", '"Variant Price Dhaka [BDT]"', '"Variant Price BDT"'],
   ],
   [unknown("variant", "variant_1"), ["3", "Dome", "variant_1", "Variant Id"]],
   [

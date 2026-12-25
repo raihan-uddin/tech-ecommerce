@@ -118,9 +118,14 @@ const { proccess } = CSVNormalizer.prototype;
 CSVNormalizer.preProcess = function (this: unknown, raw, rowNumber) {
   const read = reading.getStore();
   if (!read) return preProcess.call(CSVNormalizer, raw, rowNumber);
+  // Medusa exports each detail of a variant as "Variant Metadata.sold_by" and then refuses that name.
+  // Left out, the shop keeps what it has.
+  const known = Object.fromEntries(
+    Object.entries(raw).filter(([name]) => !/^\s*variant metadata\./i.test(name)),
+  ) as typeof raw;
   // As a spreadsheet counts them, for Medusa's own messages too: the header is row 1.
   const row = rowNumber + 1;
-  const cells = preProcess.call(CSVNormalizer, raw, row) as Record<string, string | undefined>;
+  const cells = preProcess.call(CSVNormalizer, known, row) as Record<string, string | undefined>;
   read.count++;
   // Medusa stops at the id of a variant without its product, before the problems can be listed.
   if (!cells["product id"]) cells["variant id"] = "";
@@ -132,6 +137,10 @@ CSVNormalizer.preProcess = function (this: unknown, raw, rowNumber) {
       handle: cells["product handle"],
       title: cells["product title"],
       variantId: cells["variant id"],
+      sku: cells["variant sku"],
+      prices: Object.keys(cells).filter(
+        (key) => key.startsWith(PRICE) && isPrice(cells[key] ?? ""),
+      ),
       options: Object.keys(cells).flatMap((key) => {
         const n = /^variant option (\d+) name$/.exec(key)?.[1];
         return n && cells[key] ? [Number(n)] : [];

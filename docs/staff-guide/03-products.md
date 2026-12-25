@@ -189,7 +189,7 @@ For products that are already in the shop:
    - New products: leave the columns with **Id** in the name empty.
    - Products of the shop: do not change or empty the columns with **Id** in the name.
 5. Type prices only under **Variant Price BDT**. Do not add a price column for another currency: the shop saves it, and then every later file with these products needs that column too.
-   - Leave **Variant Metadata** as it is. What you type there replaces everything the shop keeps in it, for example that a cable is sold by the metre.
+   - Leave **Variant Metadata** as it is. If you type something there, the shop loses what it kept there for this variant, for example that a cable is sold by the metre. Changes in columns that start with **Variant Metadata.** (with a point), such as **Variant Metadata.sold_by**, are ignored: the shop keeps what it has.
 6. Save as **CSV UTF-8**, not as plain **CSV** and not as `.xlsx`. Do you see strange signs such as `â€“`, or a barcode such as `8.9E+12`? Do not import the file: start again from the copy.
 7. **Products → Import**. Choose the file, but do not press **Import** yet. Wait until you see how many products will be created and how many updated. In a file with new products, **"Updated" must be 0**. In a file with products of the shop, **"Created" must be 0**. Is a number wrong? Press **Cancel**. Is everything right? Press **Import**: the import then starts at once, without another question.
 8. Wait for the message under the bell. Then check a few products and their prices. New products: enter the stock too (see "The first stock of a new product").
@@ -202,7 +202,7 @@ The shop refuses a file that:
 - has new products and products of the shop together
 - has a price with a comma, letters or a currency sign, a price of 0 or less, or one with more than two digits after the point
 - has a SKU, barcode or **Handle** that Excel shortened, such as `8.80E+12`, or a title or description with damaged letters, such as `???` or `à¦•`
-- has the same column twice, or two columns with prices in taka
+- has the same column twice, or a second column with prices in taka that is not in the file from **Products → Export**
 - has something other than TRUE or FALSE under a column such as **Variant Manage Inventory**
 - has a **Variant Id** twice, or one that the product does not have
 - would remove a price, a variant or an option of a product
