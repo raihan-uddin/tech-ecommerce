@@ -176,7 +176,7 @@ const startedOnline = (cart: CartRow) =>
   (cart.payment_collection?.payment_sessions ?? []).some((s) => s && !OFFLINE.has(s.provider_id));
 
 /** A cart can be marked completed without an order: Medusa marks it before it asks the gateway. */
-async function hasOrder(scope: MedusaContainer, cartId: string) {
+export async function hasOrder(scope: MedusaContainer, cartId: string) {
   const query = scope.resolve(ContainerRegistrationKeys.QUERY);
   const { data: links } = await query.graph({
     entity: "order_cart",

@@ -737,6 +737,18 @@ medusaIntegrationTestRunner({
             expect(await orders()).toEqual([id]);
           });
 
+          it("no order, and staff decide about the payment: refused, and it stays in their list", async () => {
+            const cart = await withoutOrder(SSL_PROVIDER);
+            const { ref, amount } = (await cart.session()).data as { ref: string; amount: string };
+            gw.sslRows.set(ref, [{ status: "VALID", amount }]);
+            const needed = { gateway: "sslcommerz" as const, ref, reference: ref, amount };
+            expect(await tellRefundNeeded(needed)).toBe(true);
+            expect((await press(cart)).status).not.toBe(200);
+            expect(await orders()).toEqual([]);
+            const { data } = await api.get("/admin/unsettled-payments", { headers: owner });
+            expect(data.notes).toMatchObject([{ kind: "payment_not_saved", reference: ref }]);
+          });
+
           it("no order, and not paid: still no order, and nothing of the cart is shown", async () => {
             const cart = await withoutOrder(SSL_PROVIDER);
             const { data } = await press(cart);
@@ -1629,6 +1641,45 @@ medusaIntegrationTestRunner({
           expect([res.status, res.data.code]).toEqual([409, "cart_paying"]);
           expect(await refundNeeded()).toHaveLength(1);
           expect(logged().filter((l) => l.includes("REFUND NEEDED BY HAND"))).toHaveLength(1);
+        });
+
+        it("the order fails after the money was taken: no other payment until all of it is sent back", async () => {
+          await switchOn("sslcommerz", SSL_KEYS);
+          const cart = await openCart();
+          await cart.startPayment(SSL_PROVIDER);
+          const { id, data } = await cart.session();
+          gw.sslRows.set(data.ref!, [{ status: "VALID", amount: data.amount! }]);
+          jest
+            .spyOn(container.resolve(Modules.ORDER), "addOrderTransactions")
+            .mockRejectedValueOnce(new Error("order could not be saved"));
+          expect((await cart.complete()).type).toBe("refused");
+          const entries = await refundNeeded();
+          expect(entries).toMatchObject([{ entity_id: id }]);
+
+          const blocked = async () => {
+            for (const provider of [SSL_PROVIDER, COD_PROVIDER]) {
+              const res = await cart.startPayment(provider);
+              expect([res.status, res.data.code]).toEqual([409, "cart_paying"]);
+            }
+            expect((await cart.complete()).type).toBe("refused");
+          };
+          await blocked();
+          const [payment] = await container
+            .resolve(Modules.PAYMENT)
+            .listPayments({ payment_session_id: id } as never);
+          const sentBack = (amount: number, refund_reference: string) =>
+            api.post(
+              `/admin/unsettled-payments/${payment!.id}/refund-sent`,
+              { amount, refund_reference },
+              { headers: owner, validateStatus: () => true },
+            );
+          const total = Number(data.amount);
+          expect((await sentBack(100, "PART-1")).status).toBe(200);
+          await blocked();
+          expect((await sentBack(total - 100, "REST-1")).status).toBe(200);
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          expect((await cart.complete()).type).toBe("order");
+          expect(await refundNeeded()).toHaveLength(1);
         });
 
         /** The last piece, and a payment of it: the cart's own order holds the stock. */

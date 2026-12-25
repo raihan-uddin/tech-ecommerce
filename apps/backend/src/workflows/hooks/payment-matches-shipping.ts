@@ -1,7 +1,7 @@
 import { completeCartWorkflow } from "@medusajs/medusa/core-flows";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { assertNotCallForPrice } from "../../lib/call-for-price";
-import { justCopied } from "../../lib/cart-owner";
+import { hasOrder, justCopied } from "../../lib/cart-owner";
 import {
   assertCartStock,
   busyAsRefusal,
@@ -21,6 +21,7 @@ import {
   ruleBlocks,
 } from "../../lib/payment-rule";
 import { paymentStanding } from "../../lib/payments/gateway-events";
+import { refundOpen } from "../../lib/payments/refund-needed";
 import { sessionRef } from "../../lib/payments/gateway-provider";
 import { isGatewayProvider, money, sameAmount } from "../../lib/payments/gateways";
 import { settleDiscounts, showOrderCodesOf } from "../../lib/payments/kept-discount";
@@ -191,13 +192,17 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
   }
 
   // This money was sent back, or staff were told to send it back (issue 518): it cannot pay for an
-  // order any more. They record that under the cart's lock, which this workflow holds too. An
-  // order placed before is only read again.
-  for (const s of row?.completed_at ? [] : (row?.payment_collection?.payment_sessions ?? [])) {
-    if (
-      isGatewayProvider(s.provider_id) &&
-      (await paymentStanding(sessionRef(s.id))) === "returned"
-    ) {
+  // order any more, and while they decide the cart takes no other payment. They record that under
+  // the cart's lock, which this workflow holds too. An order placed before is only read again; the
+  // cart's mark alone does not say that there is one.
+  if (!row?.completed_at || !(await hasOrder(container, cart.id))) {
+    let returned = await refundOpen(cart.id);
+    for (const s of row?.payment_collection?.payment_sessions ?? []) {
+      returned ||=
+        isGatewayProvider(s.provider_id) &&
+        (await paymentStanding(sessionRef(s.id))) === "returned";
+    }
+    if (returned) {
       throw new MedusaError(
         MedusaError.Types.NOT_ALLOWED,
         "This payment was refunded, or our team is refunding it. No order can be placed with it.",

@@ -25,28 +25,39 @@ export type RefundNeeded = {
 
 /**
  * Staff still have to decide about a payment of this cart (`tellRefundNeeded`): they place the
- * order by hand or send the money back. Until they settle the entry, or record the whole refund of
- * a saved payment, the shopper must not pay for the cart again, in cash neither. A payment that the
- * shopper gave up (its session is gone) does not count: they chose to order in another way.
+ * order by hand or send the money back. Until they settle the entry, or the money is recorded as
+ * sent back, the shopper must not pay for the cart again, in cash neither. `id`: the cart's, or its
+ * payment collection's.
+ *
+ * A payment the shop saved counts while a part of its money is here, also when Medusa has replaced
+ * its session. Any other counts while its session is on the cart: without one the shopper gave it
+ * up, and chose to order in another way.
  */
-export async function refundOpen(collectionId: string): Promise<boolean> {
+export async function refundOpen(id: string): Promise<boolean> {
   const pg = appContainer.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Knex;
   const { rows } = await pg.raw(
-    `select 1 from payment_session ps
-       join audit_entry e on e.entity_type = 'payment' and e.entity_id = ps.id
-                         and e.action = 'payment.refund_needed'
-      where ps.payment_collection_id = ? and ps.deleted_at is null
+    `select 1 from cart_payment_collection cpc
+       join audit_entry e on e.entity_type = 'payment' and e.action = 'payment.refund_needed'
+                         and e.after ->> 'cart_id' = cpc.cart_id
+       left join lateral (
+         select sum(c.amount) as taken,
+                (select coalesce(sum(r.amount), 0) from refund r
+                  where r.payment_id = p.id and r.deleted_at is null) as returned
+           from payment p
+           join capture c on c.payment_id = p.id and c.deleted_at is null
+          where p.payment_session_id = e.entity_id and p.deleted_at is null
+          group by p.id
+       ) money on true
+      where (cpc.cart_id = ? or cpc.payment_collection_id = ?) and cpc.deleted_at is null
         and not exists (
           select 1 from audit_entry s
            where s.entity_type = e.entity_type and s.entity_id = e.entity_id
              and s.action = 'payment.refund_needed_settled' and s.created_at >= e.created_at)
-        and not exists (
-          select 1 from payment p
-           where p.payment_session_id = e.entity_id and p.deleted_at is null
-             and p.amount <= (select coalesce(sum(r.amount), 0) from refund r
-                               where r.payment_id = p.id and r.deleted_at is null))
+        and case when money.taken is not null then money.taken > money.returned
+                 else exists (select 1 from payment_session ps
+                               where ps.id = e.entity_id and ps.deleted_at is null) end
       limit 1`,
-    [collectionId],
+    [id, id],
   );
   return !!rows.length;
 }
