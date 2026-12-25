@@ -39,7 +39,7 @@ medusaIntegrationTestRunner({
           ["/admin/customers", staff, { email: "r@example.test", metadata: { deep: ["\0"] } }],
           ["/auth/customer/emailpass/register", {}, secret],
           ["/auth/user/emailpass/register", {}, { ...secret, email: "nul\0@example.test" }],
-          ["/auth/user/emailpass", {}, { ...secret, email: "nul\0@example.test" }],
+          ["/auth/user/emailpass", {}, secret],
         ] as const) {
           const res = await api.post(path, body, { headers, ...ok });
           expect([path, res.status, res.data]).toEqual([

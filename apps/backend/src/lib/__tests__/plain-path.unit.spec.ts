@@ -2,7 +2,7 @@ import { MedusaError } from "@medusajs/framework/utils";
 import { ConnectorBusyError } from "../connector-lock";
 import { StockChangedError } from "../stock-edit-check";
 import { StockBusyError } from "../stock-lock";
-import { ALREADY_WORKING, handleError, hasNul, hasValidPath } from "../plain-path";
+import { ALREADY_WORKING, handleError, hasNul, hasValidPath, noNulCharacter } from "../plain-path";
 
 const valid = (originalUrl: string) => hasValidPath({ originalUrl, url: originalUrl } as never);
 
@@ -67,6 +67,34 @@ describe("texts in a body", () => {
     for (const body of [undefined, null, {}, "", { a: 1, b: [true, "\\u0000", "%00"] }, deep]) {
       expect(hasNul(body)).toBe(false);
     }
+  });
+});
+
+describe("fields with their own rule (issue 2142)", () => {
+  const passes = (originalUrl: string, body: unknown) => {
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const next = jest.fn();
+    noNulCharacter({ originalUrl, url: originalUrl, body } as never, res as never, next);
+    expect(res.status.mock.calls).toEqual(next.mock.calls.length ? [] : [[400]]);
+    return next.mock.calls.length === 1;
+  };
+
+  it.each([
+    ["/store/products/prod_1/reviews", "text"],
+    ["/store/products/prod_1/reviews", "title"],
+    ["/store/products/prod_1/questions?x=1", "question"],
+    ["/admin/reviews/rev_1", "reply"],
+    ["/admin/questions/q_1", "answer"],
+    ["/admin/returns/return_1/notice", "message"],
+    ["/store/orders/lookup", "tracking_number"],
+    ["/store/orders/lookup/", "phone"],
+    ["/store/payment-collections/pay_1/payment-sessions", "data"],
+    ["/auth/user/emailpass", "email"],
+    ["/auth/user/emailpass/reset-password", "identifier"],
+  ])("%s: %s is left to the route, every other field is checked", (path, field) => {
+    expect(passes(path, { [field]: "a\0b" })).toBe(true);
+    expect(passes(path, { [field]: "a", other: "a\0b" })).toBe(false);
+    expect(passes("/store/contact", { [field]: "a\0b" })).toBe(false);
   });
 });
 

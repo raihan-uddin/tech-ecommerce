@@ -70,15 +70,40 @@ export function hasNul(body: unknown): boolean {
   return false;
 }
 
+/** Fields whose own route takes the character out, or answers it like any other unknown value. */
+const OWN_RULE: { path: RegExp; fields: string[] }[] = [
+  // lib/reviews.ts, plainText
+  { path: /^\/store\/products\/[^/]+\/reviews\/?$/i, fields: ["title", "text"] },
+  { path: /^\/store\/products\/[^/]+\/questions\/?$/i, fields: ["question"] },
+  { path: /^\/admin\/reviews\/[^/]+\/?$/i, fields: ["reply"] },
+  { path: /^\/admin\/questions\/[^/]+\/?$/i, fields: ["answer"] },
+  // lib/return-notice.ts
+  { path: /^\/admin\/returns\/[^/]+\/notice\/?$/i, fields: ["message"] },
+  // lib/order-tracking.ts, lookupInput: one 404 for whatever cannot match
+  { path: /^\/store\/orders\/lookup\/?$/i, fields: ["display_id", "tracking_number", "phone"] },
+  // lib/payments/session-data.ts
+  { path: /^\/store\/payment-collections\/[^/]+\/payment-sessions\/?$/i, fields: ["data"] },
+  // lib/staff/login-lockout.ts, lookupAddress
+  { path: /^\/auth\/user\/emailpass\/?$/i, fields: ["email"] },
+  { path: /^\/auth\/user\/emailpass\/reset-password\/?$/i, fields: ["identifier"] },
+];
+
+/** The body without the fields that its route looks at itself. */
+function toCheck(path: string, body: unknown): unknown {
+  const own = OWN_RULE.find((rule) => rule.path.test(path));
+  if (!own || !body || typeof body !== "object") return body;
+  return Object.fromEntries(Object.entries(body).filter(([key]) => !own.fields.includes(key)));
+}
+
 /**
  * Every route: no NUL character in the query or the body, because the database takes none. Medusa
- * has parsed the body before this runs. Callbacks (`/hooks`) are left as they came: each checks
- * its own sender, some over the raw body.
+ * has parsed the body before this runs. Fields with their own rule keep it (`OWN_RULE`). Callbacks
+ * (`/hooks`) are left as they came: each checks its own sender, some over the raw body.
  */
 export function noNulCharacter(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const [path, ...query] = (req.originalUrl ?? req.url).split("?");
   if (/^\/hooks\//i.test(path!)) return next();
-  if (!query.join("?").includes("%00") && !hasNul(req.body)) return next();
+  if (!query.join("?").includes("%00") && !hasNul(toCheck(path!, req.body))) return next();
   res.status(400).json({ type: "invalid_data", message: UNREADABLE_TEXT });
 }
 

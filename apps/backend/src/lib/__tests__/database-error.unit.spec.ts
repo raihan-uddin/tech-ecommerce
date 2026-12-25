@@ -1,4 +1,4 @@
-import { databaseErrorForLog } from "../database-error";
+import { databaseErrorForLog, safeForLog } from "../database-error";
 
 const failed = (statement: string, reason: string, fields: object = {}) =>
   Object.assign(new Error(`${statement} - ${reason}`), fields);
@@ -27,6 +27,41 @@ describe("an error of the database, as the log has it", () => {
     expect(databaseErrorForLog(new Error("The step failed", { cause }))?.message).toBe(
       "Database error 23514, table cart",
     );
+  });
+
+  it("knows the plain object that a workflow makes of an error", () => {
+    const { message, stack } = failed(`insert into "cart" ("name") values ('Rahim')`, "refused");
+    const logged = databaseErrorForLog({ name: "CheckError", message, stack, ...pg })!;
+    expect(logged).toBeInstanceOf(Error);
+    expect([logged.name, logged.message]).toEqual([
+      "CheckError",
+      "Database error 23514, table cart",
+    ]);
+    expect(logged.stack).not.toMatch(/Rahim/);
+  });
+
+  it.each([
+    [
+      `[seo] failed: insert into "cart" ("n") values ('Rahim: a - b') - refused\n - detail: (Rahim)`,
+    ],
+    [`Subscriber error: Error: update "cart" set "n" = 'Rahim' - refused`],
+    [`select "n" from "cart" where "n" = 'Rahim' - refused`],
+  ])("takes it out of a line of text: %s", (line) => {
+    expect(safeForLog(line)).toMatch(
+      /^(\[seo\] failed: |Subscriber error: Error: )?Database error, table cart$/,
+    );
+  });
+
+  it("other lines and entries stay as they are", () => {
+    const err = new Error("Something - else");
+    for (const entry of [
+      "[seo] failed: update the key - see the guide",
+      "3 sent - 1 left",
+      err,
+      7,
+    ]) {
+      expect(safeForLog(entry)).toBe(entry);
+    }
   });
 
   it("leaves every other error alone", () => {

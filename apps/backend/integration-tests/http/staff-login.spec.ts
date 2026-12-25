@@ -1247,22 +1247,26 @@ medusaIntegrationTestRunner({
         ]);
       });
 
-      it("an address with a NUL character is refused, whether or not it has an account", async () => {
-        await staffLogin("nul@shop.test");
-        const network = { headers: { "x-forwarded-for": from("192.0.2") }, ...ok };
-        for (const typed of ["nul\0@shop.test", "nul@shop.test\0", "\0"]) {
-          const refused = await login(typed, RIGHT);
-          expect(refused.status).toBe(400);
-          expect(shape(refused)).toEqual(shape(await login(`nobody${typed}`, WRONG)));
-          const reset = await api.post(
+      it("an address with a NUL character is answered like an unknown one", async () => {
+        const user = await staffLogin("nul@shop.test");
+        const ask = (identifier: string) =>
+          api.post(
             "/auth/user/emailpass/reset-password",
-            { identifier: typed },
-            network,
-          );
-          expect(reset.status).toBe(400);
+            { identifier },
+            { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
+          ) as Promise<Answer>;
+        for (const typed of ["nul\0@shop.test", "nul@shop.test\0", "\0"]) {
+          const unknown = await login("nobody-nul@shop.test", WRONG);
+          expect(unknown.status).toBe(401);
+          expect(shape(await login(typed, RIGHT))).toEqual(shape(unknown));
+          expect((await ask(typed)).status).toBe(201);
         }
-        expect(await signIns("auth.login_failed")).toEqual([]);
-        expect(await signIns("auth.password_reset_requested")).toEqual([]);
+        const rows = [
+          ...(await signIns("auth.login_failed")),
+          ...(await signIns("auth.password_reset_requested")),
+        ];
+        expect(rows).toHaveLength(9);
+        expect(rows.filter((r) => r.user_id === user.id)).toEqual([]);
       });
 
       it("rows that are always written do not use up the waiting room of the others", async () => {

@@ -1,5 +1,5 @@
 import { logger } from "@medusajs/framework/logger";
-import { databaseErrorForLog } from "./src/lib/database-error";
+import { safeForLog } from "./src/lib/database-error";
 import { reportError } from "./src/lib/error-tracking";
 
 /**
@@ -13,10 +13,11 @@ import { reportError } from "./src/lib/error-tracking";
 export function register() {
   const tags = { app: "backend", mode: process.env.MEDUSA_WORKER_MODE ?? "shared" };
   const logError = logger.error.bind(logger);
-  const safe = <T>(e: T) => databaseErrorForLog(e) ?? e;
+  const logWarning = logger.warn.bind(logger);
+  logger.warn = (message: string) => logWarning(safeForLog(message) as string);
   logger.error = (messageOrError: string | Error, error?: Error) => {
-    messageOrError = safe(messageOrError);
-    error = safe(error);
+    messageOrError = safeForLog(messageOrError);
+    error = safeForLog(error) as Error | undefined;
     void reportError(error ?? messageOrError, tags);
     logError(messageOrError, error);
   };
