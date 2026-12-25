@@ -26,7 +26,7 @@ IDs and tokens are entered in the admin only. **Never put them in the code, an i
 - GA4 never gets a name, phone, email or address. The browser pixel does not either.
 - Full list of what goes where: [privacy-data-map.md](../privacy-data-map.md) section 8.
 
-**Before you save a Meta pixel ID:** check that the shop's published Privacy Policy names Meta, in English and বাংলা. Both shops' texts in the code do.
+**Before you save a Meta pixel ID:** check that the shop's published Privacy Policy names Meta and says that Meta also learns that a visitor sent a request or made an account, in English and বাংলা. Both shops' texts in the code do.
 
 ## 1. Google Analytics 4
 
@@ -96,7 +96,7 @@ To switch Meta off, remove the pixel ID: the banner goes back to its earlier tex
 | `CompleteRegistration` | account created | yes | no |
 | `Purchase` | order confirmed, once per order | yes | yes, with hashed email and mobile |
 
-**Not sent, on purpose:** Meta gets the page's address with every event, so the pixel does not run on search, account, checkout, order tracking or shared package pages, nor on an address with a parameter the shop does not know as harmless (the package builder with a saved package, `?p=`, for example). So there is no `Search`, `InitiateCheckout` or `AddPaymentInfo`, and a `Lead` or `CompleteRegistration` made on such a page is not sent either.
+**Not sent, on purpose:** Meta gets the page's address with every event, so the pixel does not run on search, account, checkout, order tracking or shared package pages, nor on an address with a parameter the shop does not know as harmless (the package builder with a saved package, `?p=`, for example). So there is no `Search`, `InitiateCheckout` or `AddPaymentInfo`, and a `Lead` or `CompleteRegistration` made on such a page is not sent either. A purchase on `/order-confirmed?payment=late` is not sent.
 
 **Naming campaigns:** use plain Latin letters, digits, spaces, `-`, `_`, `.`, `,`, `|` and `+` in campaign, ad set and ad names, up to 60 characters. The names travel in the landing address (`utm_campaign=…`), and Meta gets that address. A name in Bangla, with another sign, or with a number that looks like a mobile number (10 digits starting with 13 to 19 are enough) switches the pixel off for that landing page.
 
