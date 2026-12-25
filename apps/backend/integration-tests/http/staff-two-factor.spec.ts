@@ -296,6 +296,13 @@ medusaIntegrationTestRunner({
         expect(await make(boss.headers)).toEqual(refused); // nothing switched on: no codes
         const anew = await setUp(boss.headers);
         expect(anew.recovery).toHaveLength(10);
+        // Removing the old setup again asks for no code and changes nothing.
+        const current = await stored();
+        expect(current).toHaveLength(10);
+        const old = await call("delete", `/auth/mfa/factors/${boss.factor}`, boss.headers, {});
+        expect(old.status).toBe(200);
+        expect(await stored()).toEqual(current);
+        expect(await make(boss.headers)).toEqual(refused);
         expect((await call("get", "/admin/products", boss.headers)).status).toBe(200);
 
         // Without codes, 10 minutes after it was switched on.

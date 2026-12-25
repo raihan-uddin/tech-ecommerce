@@ -67,7 +67,8 @@ export async function firstRecoveryCodesOnly(
 
 /**
  * `DELETE /auth/mfa/factors/:id`: core leaves the recovery codes there, and they would work again
- * after a new set-up whose window was closed before its last step.
+ * after a new set-up whose window was closed before its last step. The codes stay while a setup is
+ * switched on: core also answers 200, without asking for a code, for one that is off already.
  */
 export function oldRecoveryCodesOut(
   req: MedusaRequest,
@@ -78,7 +79,10 @@ export function oldRecoveryCodesOut(
     if (res.statusCode === 200) {
       await pgOf(req.scope).raw(
         `update auth_mfa_recovery_code set deleted_at = now()
-          where auth_identity_id = ? and deleted_at is null`,
+          where auth_identity_id = ? and deleted_at is null
+            and not exists (select 1 from auth_mfa_factor f
+              where f.auth_identity_id = auth_mfa_recovery_code.auth_identity_id
+                and f.status = 'enabled' and f.deleted_at is null)`,
         [(req as AuthenticatedMedusaRequest).auth_context.auth_identity_id],
       );
     }
