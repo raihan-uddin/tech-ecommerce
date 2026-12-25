@@ -16,6 +16,7 @@ import { Migration20261224233500 } from "../../src/modules/staff-rbac/migrations
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import staffUserDeleted from "../../src/subscribers/staff-user-deleted";
 import { staffHeaders, staffUser } from "../helpers/staff";
+import { totp } from "../helpers/totp";
 
 jest.setTimeout(300 * 1000);
 
@@ -24,6 +25,8 @@ const HOUR = 3600_000;
 const REASON = "Import of the new price list fails";
 // Built at run time: a throwaway login for the throwaway test database, never a real secret.
 const PW = "support-pw-" + randomUUID();
+// Encrypts the two-factor secrets; read when medusa-config.ts loads, so set before the runner.
+process.env.AUTH_MFA_ENCRYPTION_KEY = randomUUID() + randomUUID();
 
 // Support access (issue 291): a Developer account works only while the Owner gives it access.
 // The clock is `staffClock`: no test waits for an end time.
@@ -79,6 +82,18 @@ medusaIntegrationTestRunner({
       ).toBe(200);
       return user.id;
     }
+    /** Gives the account a login with the password `PW`; returns its email. */
+    async function withPassword(id: string) {
+      const [{ email }] = await getContainer().resolve(Modules.USER).listUsers({ id });
+      const reg = await api.post("/auth/user/emailpass/register", { email, password: PW }, ok);
+      const claims = JSON.parse(
+        Buffer.from(String(reg.data.token).split(".")[1]!, "base64url").toString(),
+      ) as { auth_identity_id: string };
+      await getContainer()
+        .resolve(Modules.AUTH)
+        .updateAuthIdentities({ id: claims.auth_identity_id, app_metadata: { user_id: id } });
+      return email;
+    }
     const entries = (action: string) =>
       audit.listAuditEntries({ action }, { order: { created_at: "ASC" } });
     const rowOf = async (id: string) => (await rbac.listStaffSecurities({ user_id: id }))[0]!;
@@ -117,14 +132,7 @@ medusaIntegrationTestRunner({
 
     it("a real sign-in works only while support access runs", async () => {
       const id = await supportAccount();
-      const [{ email }] = await getContainer().resolve(Modules.USER).listUsers({ id });
-      const reg = await api.post("/auth/user/emailpass/register", { email, password: PW }, ok);
-      const claims = JSON.parse(
-        Buffer.from(String(reg.data.token).split(".")[1]!, "base64url").toString(),
-      ) as { auth_identity_id: string };
-      await getContainer()
-        .resolve(Modules.AUTH)
-        .updateAuthIdentities({ id: claims.auth_identity_id, app_metadata: { user_id: id } });
+      const email = await withPassword(id);
       const session = async () => {
         await nextSecond();
         const res = await api.post("/auth/user/emailpass", { email, password: PW }, ok);
@@ -153,6 +161,60 @@ medusaIntegrationTestRunner({
       expect((await get("/admin/products", cookie)).status).not.toBe(200);
       expect((await session()).status).toBe(401);
       expect(await reachable()).toEqual(OFF);
+    });
+
+    it("the sign-in log shows a support sign-in as switched off, except while support access runs", async () => {
+      const id = await supportAccount();
+      const email = await withPassword(id);
+      const signInNow = async () => {
+        resetRateLimits();
+        await nextSecond();
+        return api.post("/auth/user/emailpass", { email, password: PW }, ok);
+      };
+      const bearer = (res: { data: { token?: string } }) => ({
+        authorization: `Bearer ${res.data.token}`,
+      });
+      /** The details of the sign-ins since the last call, oldest first. */
+      let seen = 0;
+      const logged = async () => {
+        await signInLogWritten();
+        const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        const rows = (await pg("staff_sign_in_log")
+          .where({ action: "auth.login", user_id: id })
+          .orderBy("created_at")
+          .select("detail")) as { detail: string | null }[];
+        const fresh = rows.slice(seen).map((r) => r.detail);
+        seen = rows.length;
+        return fresh;
+      };
+
+      await signInNow();
+      expect(await logged()).toEqual(["switched_off"]);
+      // The stored switch alone does not make it a normal sign-in.
+      await rbac.setUserDisabled(id, false);
+      await signInNow();
+      expect(await logged()).toEqual(["switched_off"]);
+
+      expect((await give(id)).status).toBe(200);
+      const first = bearer(await signInNow());
+      expect(await logged()).toEqual([null]);
+
+      const started = await post("/auth/mfa/factors", { provider: "totp" }, first);
+      expect(started.status).toBe(200);
+      const code = () => totp(String(started.data.secret));
+      const factor = `/auth/mfa/factors/${started.data.mfa_factor.id}/verify`;
+      expect((await post(factor, { code: code() }, first)).status).toBe(200);
+      const bothSteps = async () => {
+        const pending = await signInNow();
+        expect(pending.data).toMatchObject({ mfa_required: true });
+        const path = `/auth/mfa/challenges/${pending.data.mfa_challenge.id}/verify`;
+        const answer = await post(path, { method: "totp", code: code() }, bearer(pending));
+        expect(answer.status).toBe(200);
+        return logged();
+      };
+      expect(await bothSteps()).toEqual(["two_factor_pending", "two_factor"]);
+      expect((await end(id)).status).toBe(200);
+      expect(await bothSteps()).toEqual(["switched_off", "switched_off"]);
     });
 
     it("the stored switch stays off during support access, so the account is off without the columns", async () => {
