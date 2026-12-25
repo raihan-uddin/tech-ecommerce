@@ -4,6 +4,8 @@ import { auditActor } from "../../../../lib/audit/actor";
 import { can, staffAccess } from "../../../../lib/rbac/guard";
 import { locationScopeProblem } from "../../../../lib/rbac/location-scope";
 import { LIMITED_INVITE_ROLES, OWNER_ROLE } from "../../../../lib/rbac/matrix";
+import { inviteEmailReady } from "../../../../lib/staff/invite-email";
+import { inviteLinkProblem } from "../../../../lib/staff/invite-link";
 import { STAFF_INVITE_MODULE } from "../../../../modules/staff-invite";
 import type StaffInviteModuleService from "../../../../modules/staff-invite/service";
 import { STAFF_RBAC_MODULE } from "../../../../modules/staff-rbac";
@@ -64,13 +66,24 @@ export async function POST(
  * GET /admin/staff/invites (`staff.manage` or `staff.invite_limited`): the role each waiting
  * invite gives, `{ roles: { [invite_id]: role_key } }`, for the Roles & staff page (core
  * GET /admin/invites has no role: it is kept on our side, never in the invite's metadata).
+ * `email_ready`: whether an invite goes out by email now, or staff have to copy its link.
+ * `link_ids`: the invites whose link the caller may copy.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const rows = await req.scope
     .resolve<StaffInviteModuleService>(STAFF_INVITE_MODULE)
     .listStaffInviteRoles(
       { accepted_user_id: null },
-      { select: ["invite_id", "role_key"], take: 500 },
+      { select: ["invite_id", "role_key", "location_id"], take: 500 },
     );
-  res.json({ roles: Object.fromEntries(rows.map((r) => [r.invite_id, r.role_key])) });
+  const access = staffAccess(req);
+  const link_ids: string[] = [];
+  for (const r of rows) {
+    if (!(await inviteLinkProblem(req.scope, access, r))) link_ids.push(r.invite_id);
+  }
+  res.json({
+    roles: Object.fromEntries(rows.map((r) => [r.invite_id, r.role_key])),
+    email_ready: await inviteEmailReady(req.scope),
+    link_ids,
+  });
 }

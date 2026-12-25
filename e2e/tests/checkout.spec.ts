@@ -881,3 +881,69 @@ for (const locale of [
     }
   });
 }
+
+// Staff left both price boxes of a delivery option empty (issue 2021): never ৳0, never a dead end.
+const clearPrices = async (page: Page, codes: string[]) => {
+  const id = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+  await page.request.post(`${MOCK}/__mock/carts/${id}/no-price`, { data: { codes } });
+};
+const withoutPrice = async (page: Page, isMobile: boolean, codes: string[]) => {
+  await addFromProductPage(page, PRODUCT, isMobile);
+  await clearPrices(page, codes);
+  await page.goto("/checkout");
+};
+
+test("no price outside Dhaka: Dhaka still orders, another district reads what to do", async ({
+  page,
+  isMobile,
+}) => {
+  await withoutPrice(page, isMobile, ["delivery-outside-dhaka"]);
+  const home = page.getByRole("radio", { name: /Home delivery/ });
+  await expect(home).toBeChecked();
+  await expect(page.getByText(/outside$/)).toHaveCount(0);
+  const refusal = page.getByText("We cannot deliver to this district right now.");
+  await contact(page, newPhone());
+  await address(page, "gazipur");
+  await expect(refusal).toBeVisible();
+  await page.getByLabel(/I agree/).check();
+  await placeOrder(page);
+  await expect(refusal).toHaveCount(1);
+  await expect(page).toHaveURL(/\/checkout$/);
+
+  await address(page, "dhaka");
+  await expect(refusal).toHaveCount(0);
+  await placeOrder(page);
+  await expect(page).toHaveURL(/\/order-confirmed$/);
+});
+
+test("no option has a price: checkout says what to do, in English and Bangla", async ({
+  page,
+  isMobile,
+}) => {
+  const all = ["delivery-dhaka", "delivery-outside-dhaka", "store-pickup"];
+  await withoutPrice(page, isMobile, all);
+  await expect(
+    page.getByText("Sorry, ordering on our website is not possible right now."),
+  ).toBeVisible();
+  await expect(page.locator('input[name="method"]')).toHaveCount(0);
+  await page.goto("/bn/checkout");
+  await expect(page.getByText("দুঃখিত, এই মুহূর্তে ওয়েবসাইটে অর্ডার নেওয়া যাচ্ছে না।")).toBeVisible();
+});
+
+test("the price is cleared while checkout is open: no order, and the text goes with store pickup", async ({
+  page,
+  isMobile,
+}) => {
+  await toCheckout(page, isMobile);
+  await contact(page, newPhone());
+  await address(page, "gazipur");
+  await page.getByLabel(/I agree/).check();
+  await clearPrices(page, ["delivery-outside-dhaka"]);
+  await placeOrder(page);
+  const refusal = page.getByText("We cannot deliver to this district right now.");
+  await expect(refusal).toHaveCount(1);
+  await expect(page).toHaveURL(/\/checkout$/);
+
+  await page.getByRole("radio", { name: /Store Pickup/ }).check();
+  await expect(refusal).toHaveCount(0);
+});

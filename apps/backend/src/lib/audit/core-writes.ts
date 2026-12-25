@@ -217,6 +217,8 @@ export const SELF_AUDITED = [
   "/admin/users/:id/role",
   "/admin/users/:id/disable",
   "/admin/users/:id/enable",
+  "/admin/users/:id/support-access", // breakglass.start in its workflow (issue 291)
+  "/admin/users/:id/support-access/end", // breakglass.end
   "/admin/users/:id/unlock", // user.unlock in its workflow (issue 288)
   "/admin/variants/:id/cost",
   "/admin/integrations/:slug", // names-only entry from update-integration-connector (#432)
@@ -235,6 +237,8 @@ export const SELF_AUDITED = [
   "/admin/demand/tickets/:id", // demand.ticket.update in its workflow
   "/admin/quotations", // quotation.create in createStaffQuotation (issue 607)
   "/admin/quotations/:id/cancel", // quotation.cancel in cancelQuotation
+  "/admin/quotations/:id/share-link", // quotation.share_link.create in newQuotationLink
+  "/admin/quotations/:id/share-link/withdraw", // quotation.share_link.withdraw (issue 1786)
   "/admin/reviews/:id", // review.moderate in its workflow (issue 903)
   "/admin/questions/:id", // question.answer in its workflow
   "/admin/reviews/bulk/approve", // review.moderate per review (issue 326)
@@ -243,6 +247,8 @@ export const SELF_AUDITED = [
   "/admin/orders/:id/cod-call",
   "/admin/payments/:id/refund", // payment.refund, saved with the order's entry (issue 2118)
   "/admin/orders/:id/cash-collected", // payment.cash_received in recordCollected (issue 1845)
+  "/admin/draft-orders/:id/payment-method", // the choice, in the route (issue 1934)
+  "/admin/draft-orders/:id/convert-to-order", // the choice and the amount, in the route
   "/admin/orders/:id/advance", // payment.advance_received in recordAdvance (issue 1921)
   "/admin/orders/:id/notes", // order.note in its workflow (#755)
   "/admin/cod-cash", // payment.cash_received, one entry per batch (issue 499)
@@ -253,6 +259,7 @@ export const SELF_AUDITED = [
   "/admin/courier-bookings", // courier.book per parcel
   "/admin/integrations/:slug/test", // integration.test, slug and result only
   "/admin/staff/invites",
+  "/admin/staff/invites/:id/link", // staff.invite_link in the route
   "/admin/brands",
   "/admin/brands/:id",
   "/admin/brands/:id/content", // brand.content.update in its workflow (#164)

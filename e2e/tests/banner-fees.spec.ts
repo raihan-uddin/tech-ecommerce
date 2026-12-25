@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { clientHasContent } from "./helpers.ts";
 
 // Home banner copy that names the delivery fees (issue 1544): a slide saved in admin with
 // {{delivery.insideDhaka}} / {{delivery.outsideDhaka}} shows the fees from the storefront settings,
@@ -99,5 +100,21 @@ test("without the fees the sentence is left out, never a raw placeholder", async
     const text = await hero.innerText();
     expect(text).not.toContain("{{");
     expect(text).not.toMatch(/inside Dhaka|ঢাকার ভেতরে/);
+  }
+});
+
+test("the delivery and FAQ pages never say ৳0 for a fee that is not set (issue 2021)", async ({
+  page,
+  request,
+}) => {
+  await setFees(request, { inside_dhaka: null, outside_dhaka: null });
+  for (const slug of ["delivery", "faq"]) {
+    for (const locale of ["en", "bn"] as const) {
+      if (!clientHasContent(slug, locale)) continue;
+      await page.goto(`${locale === "bn" ? "/bn" : ""}/${slug}`);
+      const text = await page.locator("main").innerText();
+      expect(text).not.toContain("{{");
+      expect(text).not.toMatch(/৳0(?!\d|,)/);
+    }
   }
 });

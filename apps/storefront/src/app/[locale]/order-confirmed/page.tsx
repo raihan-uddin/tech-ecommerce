@@ -1,4 +1,4 @@
-import { withoutPaymentFee } from "@technova/clients/payment-fee";
+import { orderAmounts } from "@technova/clients/order-amounts";
 import { Alert, ButtonLink, cx, EmptyState, formatPrice, OrderSummary } from "@technova/ui";
 import { IconCheck, IconMapPin, IconPhone } from "@technova/ui/icons";
 import type { Metadata } from "next";
@@ -91,11 +91,9 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
   const paid = !!gateway;
   const a = order.shipping_address;
   const phone = a?.phone ?? "";
-  const shipping = order.shipping_total ?? 0;
-  // The online-payment fee (issue 494): a totals line, not a product.
-  const { items: productLines, fee: payFee, percent: feePercent } = withoutPaymentFee(order.items);
-  // The coupon (issue 917): `item_total` is after it, so the subtotal adds it back.
-  const { discount, coupon } = orderDiscount(order);
+  // As on the invoice and in the emails (issue 2122); the payment fee is a totals line, not a product.
+  const amounts = orderAmounts(order);
+  const { coupon } = orderDiscount(order);
   const showroom = settings ? addressLine(settings, locale) : undefined;
   const hours = settings?.opening_hours ?? [];
   const hotline = settings?.hotline;
@@ -128,7 +126,11 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
   );
   const current = steps.findLastIndex((s) => s.done);
   const ownOrder = !!customer && order.customer_id === customer.id;
-  const purchase = purchaseParams(order, { coupon, items: productLines, fee: payFee });
+  const purchase = purchaseParams(order, {
+    coupon,
+    items: amounts.items.map((i) => i.line),
+    fee: amounts.fee?.amount ?? 0,
+  });
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-6 pb-12">
@@ -289,33 +291,46 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
         <OrderSummary
           title={t("summary")}
           lines={[
-            {
-              label: t("subtotal"),
-              amount: (order.item_total ?? order.total - shipping - payFee) - payFee + discount,
-            },
-            ...(discount > 0
+            { label: t("subtotal"), amount: amounts.subtotal },
+            ...(amounts.discount > 0
               ? [
                   {
                     label: coupon ? t("couponLine", { code: coupon }) : t("discount"),
-                    amount: -discount,
+                    amount: -amounts.discount,
                   },
                 ]
               : []),
-            shipping
-              ? { label: t("delivery"), amount: shipping }
+            amounts.delivery
+              ? { label: t("delivery"), amount: amounts.delivery }
               : {
                   label: t("delivery"),
                   display: (
                     <span className="font-semibold text-status-success-text">{t("free")}</span>
                   ),
                 },
-            ...(payFee > 0
-              ? [{ label: t("paymentFee", { percent: feePercent }), amount: payFee }]
+            ...(amounts.fee
+              ? [
+                  {
+                    label: t("paymentFee", { percent: amounts.fee.percent }),
+                    amount: amounts.fee.amount,
+                  },
+                ]
               : []),
           ]}
           totalLabel={t("total")}
-          total={order.total}
-        />
+          total={amounts.total}
+        >
+          {/* Part of the total, not added to it. */}
+          {amounts.vat.map((v) => (
+            <p
+              key={v.rate_pct}
+              className="flex justify-between gap-3 text-caption text-fg-secondary"
+            >
+              <span>{t("vatIncluded", { rate: v.rate_pct })}</span>
+              <span className="tabular-nums">{formatPrice(v.amount)}</span>
+            </p>
+          ))}
+        </OrderSummary>
       </div>
 
       {showroom ? (

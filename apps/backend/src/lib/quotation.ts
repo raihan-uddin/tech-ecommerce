@@ -42,6 +42,15 @@ export function quotationExpiry(quotedAt: Date): Date {
   return new Date(endOfDay - DHAKA_OFFSET_MS);
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * When a quotation's own share link ends (issue 1786): `days` after the quotation expires, or
+ * after the link was made when that is later (a new link on an old quotation works too).
+ */
+export const linkEndsAt = (expiresAt: Date | string, linkMade: Date | string, days: number) =>
+  new Date(Math.max(new Date(expiresAt).getTime(), new Date(linkMade).getTime()) + days * DAY_MS);
+
 export type ShownStatus = "quoted" | "accepted" | "cancelled" | "expired";
 
 /** What the customer sees: `quoted` past its expiry is `expired` (never stored). */

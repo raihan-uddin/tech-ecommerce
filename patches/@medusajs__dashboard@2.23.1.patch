@@ -307,9 +307,75 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15
            }
            if (preview.order_change) {
 diff --git a/dist/chunk-6WUEHMV3.mjs b/dist/chunk-6WUEHMV3.mjs
-index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..4911e2ee8320c68fcb7c3f889350081b1203b382 100644
+index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..055c36da3a1c5273c481578f15c4de3adc2b1755 100644
 --- a/dist/chunk-6WUEHMV3.mjs
 +++ b/dist/chunk-6WUEHMV3.mjs
+@@ -16134,11 +16134,11 @@ var en_default = {
+     alreadyHaveAccount: "Already have an account? - <0>Log in</0>",
+     emailTooltip: "Your email cannot be changed. If you would like to use another email, a new invite must be sent.",
+     invalidInvite: "The invite is invalid or has expired.",
+-    successTitle: "Your account has been registered",
+-    successHint: "Get started with Medusa Admin right away.",
+-    successAction: "Start Medusa Admin",
+-    invalidTokenTitle: "Your invite token is invalid",
+-    invalidTokenHint: "Try requesting a new invite link.",
++    successTitle: "Your account is ready. / আপনার অ্যাকাউন্ট তৈরি হয়েছে।",
++    successHint: "Sign in now. / এখন লগইন করুন।",
++    successAction: "Sign in · লগইন",
++    invalidTokenTitle: "This invite link does not work. / এই আমন্ত্রণ লিংকটি কাজ করছে না।",
++    invalidTokenHint: "It may be incomplete. Open the link in the newest invite email, or ask the person who invited you for a new invite. / হয়তো লিংকটি সম্পূর্ণ নয়। সবচেয়ে নতুন আমন্ত্রণ ইমেইলের লিংকটি খুলুন, অথবা যিনি আমন্ত্রণ পাঠিয়েছেন তাঁর কাছে নতুন আমন্ত্রণ চান।",
+     passwordMismatch: "Passwords do not match",
+     signedInTitle: "You're already signed in",
+     signedInHint: "You're signed in as {{email}}. Sign out to accept this invite.",
+@@ -16164,11 +16164,11 @@ var en_default = {
+     tokenExpiresIn: "Token expires in <0>{{time}}</0> minutes",
+     successfulRequestTitle: "Successfully sent you an email",
+     successfulRequest: "We've sent you an email which you can use to reset your password. Check your spam folder if you haven't received it after a few minutes.",
+-    successfulResetTitle: "Password reset successful",
+-    successfulReset: "Please login in on the login page.",
++    successfulResetTitle: "Your password was changed. / আপনার পাসওয়ার্ড বদলানো হয়েছে।",
++    successfulReset: "Sign in now. / এখন লগইন করুন।",
+     passwordMismatch: "Passwords do no match",
+-    invalidLinkTitle: "Your reset link is invalid",
+-    invalidLinkHint: "Try resetting your password again."
++    invalidLinkTitle: "This reset link does not work. / এই রিসেট লিংকটি কাজ করছে না।",
++    invalidLinkHint: "It may have expired, been used already or be incomplete. Ask for a new one on the sign-in page. / হয়তো এর মেয়াদ শেষ, এটি আগেই ব্যবহার হয়েছে, অথবা লিংকটি সম্পূর্ণ নয়। লগইন পেজ থেকে নতুন লিংক নিন।"
+   },
+   workflowExecutions: {
+     domain: "Workflows",
+@@ -20243,11 +20243,11 @@ var enGB_default = {
+     alreadyHaveAccount: "Already have an account? - <0>Log in</0>",
+     emailTooltip: "Your email cannot be changed. If you would like to use another email, a new invite must be sent.",
+     invalidInvite: "The invite is invalid or has expired.",
+-    successTitle: "Your account has been registered",
+-    successHint: "Get started with Medusa Admin right away.",
+-    successAction: "Start Medusa Admin",
+-    invalidTokenTitle: "Your invite token is invalid",
+-    invalidTokenHint: "Try requesting a new invite link.",
++    successTitle: "Your account is ready. / আপনার অ্যাকাউন্ট তৈরি হয়েছে।",
++    successHint: "Sign in now. / এখন লগইন করুন।",
++    successAction: "Sign in · লগইন",
++    invalidTokenTitle: "This invite link does not work. / এই আমন্ত্রণ লিংকটি কাজ করছে না।",
++    invalidTokenHint: "It may be incomplete. Open the link in the newest invite email, or ask the person who invited you for a new invite. / হয়তো লিংকটি সম্পূর্ণ নয়। সবচেয়ে নতুন আমন্ত্রণ ইমেইলের লিংকটি খুলুন, অথবা যিনি আমন্ত্রণ পাঠিয়েছেন তাঁর কাছে নতুন আমন্ত্রণ চান।",
+     passwordMismatch: "Passwords do not match",
+     signedInTitle: "You're already signed in",
+     signedInHint: "You're signed in as {{email}}. Sign out to accept this invite.",
+@@ -20273,11 +20273,11 @@ var enGB_default = {
+     tokenExpiresIn: "Token expires in <0>{{time}}</0> minutes",
+     successfulRequestTitle: "Successfully sent you an email",
+     successfulRequest: "We've sent you an email which you can use to reset your password. Check your spam folder if you haven't received it after a few minutes.",
+-    successfulResetTitle: "Password reset successful",
+-    successfulReset: "Please log in on the login page.",
++    successfulResetTitle: "Your password was changed. / আপনার পাসওয়ার্ড বদলানো হয়েছে।",
++    successfulReset: "Sign in now. / এখন লগইন করুন।",
+     passwordMismatch: "Passwords do not match",
+-    invalidLinkTitle: "Your reset link is invalid",
+-    invalidLinkHint: "Try resetting your password again."
++    invalidLinkTitle: "This reset link does not work. / এই রিসেট লিংকটি কাজ করছে না।",
++    invalidLinkHint: "It may have expired, been used already or be incomplete. Ask for a new one on the sign-in page. / হয়তো এর মেয়াদ শেষ, এটি আগেই ব্যবহার হয়েছে, অথবা লিংকটি সম্পূর্ণ নয়। লগইন পেজ থেকে নতুন লিংক নিন।"
+   },
+   workflowExecutions: {
+     domain: "Workflows",
 @@ -145357,12 +145357,7 @@ var useGlobalShortcuts = () => {
    const { hasPermission } = usePermissions();
    const { mutateAsync } = useLogout();
@@ -352,6 +418,90 @@ index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..4911e2ee8320c68fcb7c3f889350081b
    };
    return /* @__PURE__ */ jsx16(DropdownMenu3.Item, { onClick: handleLogout, children: /* @__PURE__ */ jsxs9("div", { className: "flex items-center gap-x-2", children: [
      /* @__PURE__ */ jsx16(OpenRectArrowOut2, { className: "text-ui-fg-subtle" }),
+diff --git a/dist/invite-DQMS6NL2.mjs b/dist/invite-DQMS6NL2.mjs
+index 5430892fdae6e42b0d7326b9044e72241dbe8cba..089fb356e40d6560f0be7088945768f1ba6627f0 100644
+--- a/dist/invite-DQMS6NL2.mjs
++++ b/dist/invite-DQMS6NL2.mjs
+@@ -23,6 +23,9 @@ import {
+   queryClient
+ } from "./chunk-56JWEPQ5.mjs";
+ import "./chunk-NFEK63OE.mjs";
++import {
++  useExtension
++} from "./chunk-5SZFF255.mjs"; // technova patch (issue 2137): the shop's sign-in widget, the reason of a refusal
+ import "./chunk-QZ7TP4HQ.mjs";
+ 
+ // src/routes/invite/invite.tsx
+@@ -53,6 +56,7 @@ var CreateAccountSchema = z.object({
+   }
+ });
+ var Invite = () => {
++  const { getWidgets } = useExtension();
+   const [searchParams] = useSearchParams();
+   const [success, setSuccess] = useState(false);
+   const token = searchParams.get("token");
+@@ -63,7 +67,7 @@ var Invite = () => {
+     return null;
+   }
+   return /* @__PURE__ */ jsx("div", { className: "relative flex min-h-dvh w-dvw items-center justify-center bg-ui-bg-subtle p-4", children: /* @__PURE__ */ jsxs("div", { className: "flex w-full max-w-[360px] flex-col items-center", children: [
+-    /* @__PURE__ */ jsx(AvatarBox, { checked: success }),
++    /* @__PURE__ */ jsx("div", { className: "mb-4 w-full", children: getWidgets("login.before").map((Component, i) => /* @__PURE__ */ jsx(Component, {}, i)) }),
+     /* @__PURE__ */ jsx("div", { className: "max-h-[557px] w-full will-change-contents", children: user ? /* @__PURE__ */ jsx(SignedInView, { email: user.email }) : isValidInvite ? /* @__PURE__ */ jsx(AnimatePresence, { children: !success ? /* @__PURE__ */ jsx(
+       motion.div,
+       {
+@@ -154,7 +158,7 @@ var InvalidView = () => {
+   const { t } = useTranslation();
+   return /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-center", children: [
+     /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-center gap-y-1", children: [
+-      /* @__PURE__ */ jsx(Heading, { children: t("invite.invalidTokenTitle") }),
++      /* @__PURE__ */ jsx(Heading, { className: "text-center", children: t("invite.invalidTokenTitle") }),
+       /* @__PURE__ */ jsx(Text, { size: "small", className: "text-center text-ui-fg-subtle", children: t("invite.invalidTokenHint") })
+     ] }),
+     /* @__PURE__ */ jsx(LoginLink, {})
+@@ -206,7 +210,8 @@ var CreateView = ({
+     try {
+       return await signUpEmailPass({
+         email,
+-        password
++        password,
++        ...isFirstRun ? {} : { invite_token: token }
+       });
+     } catch (error) {
+       if (isFetchError(error) && error.status === 401 && error.message === "Identity with email already exists") {
+@@ -239,12 +244,11 @@ var CreateView = ({
+       toast.success(t("invite.toast.accepted"));
+       onSuccess();
+     } catch (error) {
+-      if (isFetchError(error) && error.status === 400) {
++      if (isFetchError(error) && (error.status === 400 || error.status === 429)) {
+         form.setError("root", {
+           type: "manual",
+-          message: t("invite.invalidInvite")
++          message: error.message
+         });
+-        setInvalid(true);
+         return;
+       }
+       form.setError("root", {
+@@ -256,10 +260,6 @@ var CreateView = ({
+   const serverError = form.formState.errors.root?.message;
+   const validationError = form.formState.errors.email?.message || form.formState.errors.password?.message || form.formState.errors.repeat_password?.message || form.formState.errors.first_name?.message || form.formState.errors.last_name?.message;
+   return /* @__PURE__ */ jsxs("div", { className: "flex w-full flex-col items-center", children: [
+-    /* @__PURE__ */ jsxs("div", { className: "mb-4 flex flex-col items-center", children: [
+-      /* @__PURE__ */ jsx(Heading, { children: t("invite.title") }),
+-      /* @__PURE__ */ jsx(Text, { size: "small", className: "text-center text-ui-fg-subtle", children: t("invite.hint") })
+-    ] }),
+     /* @__PURE__ */ jsx(Form, { ...form, children: /* @__PURE__ */ jsxs("form", { onSubmit: handleSubmit, className: "flex w-full flex-col gap-y-6", children: [
+       /* @__PURE__ */ jsxs("div", { className: "flex flex-col gap-y-2", children: [
+         /* @__PURE__ */ jsx(
+@@ -273,6 +273,7 @@ var CreateView = ({
+                 {
+                   autoComplete: "off",
+                   ...field,
++                  readOnly: !isFirstRun && !!invite.email,
+                   className: "bg-ui-bg-field-component",
+                   placeholder: t("fields.email")
+                 }
 diff --git a/dist/order-create-claim-GS7GV3OS.mjs b/dist/order-create-claim-GS7GV3OS.mjs
 index b07b6ba3de7c2a2af2ad495f5fd81f46f953da77..7a3965eb62492981a930e5ed5a1104780645f05a 100644
 --- a/dist/order-create-claim-GS7GV3OS.mjs
@@ -637,3 +787,82 @@ index 01545d447729ea6447ce5862e286215711acdd31..6b0f6dc6dcdc6cc1907dc5ea07e582fd
          return;
        }
        if (preview.order_change) {
+diff --git a/dist/reset-password-27EAKK7M.mjs b/dist/reset-password-27EAKK7M.mjs
+index ed9817cf98202e333a36bb4a75c03ea98e485d51..d8858a9b1ad88c3f7a8099bfce5cb6414f341943 100644
+--- a/dist/reset-password-27EAKK7M.mjs
++++ b/dist/reset-password-27EAKK7M.mjs
+@@ -12,7 +12,9 @@ import {
+   useResetPasswordForEmailPass,
+   useUpdateProviderForEmailPass
+ } from "./chunk-2C33I7TD.mjs";
+-import "./chunk-5SZFF255.mjs";
++import {
++  useExtension
++} from "./chunk-5SZFF255.mjs"; // technova patch (issue 2137): the shop's sign-in widget
+ import "./chunk-NFEK63OE.mjs";
+ import "./chunk-QZ7TP4HQ.mjs";
+ 
+@@ -134,12 +136,13 @@ var validateDecodedResetPasswordToken = (decoded) => {
+   return ResetPasswordTokenSchema.safeParse(decoded).success;
+ };
+ var InvalidResetToken = () => {
++  const { getWidgets } = useExtension();
+   const { t } = useTranslation();
+   const navigate = useNavigate();
+   return /* @__PURE__ */ jsx2("div", { className: "flex min-h-dvh w-dvw items-center justify-center bg-ui-bg-base", children: /* @__PURE__ */ jsxs2("div", { className: "m-4 flex w-full max-w-[300px] flex-col items-center", children: [
+-    /* @__PURE__ */ jsx2(LogoBox, { className: "mb-4" }),
++    /* @__PURE__ */ jsx2("div", { className: "mb-4 w-full", children: getWidgets("login.before").map((Component, i) => /* @__PURE__ */ jsx2(Component, {}, i)) }),
+     /* @__PURE__ */ jsxs2("div", { className: "mb-6 flex flex-col items-center", children: [
+-      /* @__PURE__ */ jsx2(Heading, { children: t("resetPassword.invalidLinkTitle") }),
++      /* @__PURE__ */ jsx2(Heading, { className: "text-center", children: t("resetPassword.invalidLinkTitle") }),
+       /* @__PURE__ */ jsx2(Text, { size: "small", className: "text-center text-ui-fg-subtle", children: t("resetPassword.invalidLinkHint") })
+     ] }),
+     /* @__PURE__ */ jsx2("div", { className: "flex w-full flex-col gap-y-3", children: /* @__PURE__ */ jsx2(
+@@ -170,6 +173,7 @@ var InvalidResetToken = () => {
+   ] }) });
+ };
+ var ChooseNewPassword = ({ token }) => {
++  const { getWidgets } = useExtension();
+   const { t } = useTranslation();
+   const [showAlert, setShowAlert] = useState(false);
+   const invite = token ? decodeToken(token) : null;
+@@ -206,7 +210,7 @@ var ChooseNewPassword = ({ token }) => {
+     return /* @__PURE__ */ jsx2(InvalidResetToken, {});
+   }
+   return /* @__PURE__ */ jsx2("div", { className: "flex min-h-dvh w-dvw items-center justify-center bg-ui-bg-subtle", children: /* @__PURE__ */ jsxs2("div", { className: "m-4 flex w-full max-w-[280px] flex-col items-center", children: [
+-    /* @__PURE__ */ jsx2(LogoBox, { className: "mb-4" }),
++    /* @__PURE__ */ jsx2("div", { className: "mb-4 w-full", children: getWidgets("login.before").map((Component, i) => /* @__PURE__ */ jsx2(Component, {}, i)) }),
+     /* @__PURE__ */ jsxs2("div", { className: "mb-6 flex flex-col items-center", children: [
+       /* @__PURE__ */ jsx2(Heading, { children: t("resetPassword.resetPassword") }),
+       /* @__PURE__ */ jsx2(Text, { size: "small", className: "text-center text-ui-fg-subtle", children: t("resetPassword.newPasswordHint") })
+@@ -289,6 +293,7 @@ var ChooseNewPassword = ({ token }) => {
+   ] }) });
+ };
+ var ResetPassword = () => {
++  const { getWidgets } = useExtension();
+   const { t } = useTranslation();
+   const [searchParams] = useSearchParams();
+   const [showAlert, setShowAlert] = useState(false);
+@@ -320,7 +325,7 @@ var ResetPassword = () => {
+     return /* @__PURE__ */ jsx2(ChooseNewPassword, { token });
+   }
+   return /* @__PURE__ */ jsx2("div", { className: "flex min-h-dvh w-dvw items-center justify-center bg-ui-bg-base", children: /* @__PURE__ */ jsxs2("div", { className: "m-4 flex w-full max-w-[300px] flex-col items-center", children: [
+-    /* @__PURE__ */ jsx2(LogoBox, { className: "mb-4" }),
++    /* @__PURE__ */ jsx2("div", { className: "mb-4 w-full", children: getWidgets("login.before").map((Component, i) => /* @__PURE__ */ jsx2(Component, {}, i)) }),
+     /* @__PURE__ */ jsxs2("div", { className: "mb-4 flex flex-col items-center", children: [
+       /* @__PURE__ */ jsx2(Heading, { children: t("resetPassword.resetPassword") }),
+       /* @__PURE__ */ jsx2(Text, { size: "small", className: "text-center text-ui-fg-subtle", children: t("resetPassword.hint") })
+diff --git a/dist/user-invite-ZWVI4D7H.mjs b/dist/user-invite-ZWVI4D7H.mjs
+index f268d3609c9338d0faaab57b65f0e9234296eff8..7ea1109d448b7355576a29ee1bdcfa456b1660a7 100644
+--- a/dist/user-invite-ZWVI4D7H.mjs
++++ b/dist/user-invite-ZWVI4D7H.mjs
+@@ -329,7 +329,8 @@ var InviteActions = ({ invite }) => {
+       ]
+     });
+   }
+-  if (invite.token) {
++  // technova patch (issue 2137): "Copy link" on Roles & staff does this, with an activity log entry.
++  if (false) {
+     groups.push({
+       actions: [
+         {

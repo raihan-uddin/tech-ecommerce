@@ -52,6 +52,7 @@ own_failures() {
     s/.*\[staff login\] prune of [^ ]+ failed.*/prune-staff-login-locks/p
     s/.*\[stock\] reorder point cleanup failed:.*/reorder-report: points of deleted variants/p
     s/.*\[stock\] reorder list failed.*/reorder-report: the list/p
+    s/.*\[support access\] end for user=[^ ]+ failed.*/end-support-access: a support access was not closed/p
     s/.*\[payments\] coupon repair failed.*/repair-kept-discounts/p
     s/.*\[payments\] order [^ ]+: the use of a coupon is not counted yet.*/repair-kept-discounts: a coupon is not counted yet/p
     s/.*\[search\] nightly reindex failed.*/search-reindex/p

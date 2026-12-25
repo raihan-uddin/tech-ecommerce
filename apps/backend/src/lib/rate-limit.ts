@@ -31,6 +31,8 @@ export type RateLimit = {
    * private.
    */
   skipPrivateNetwork?: boolean;
+  /** What the 429 says; the default names no time. */
+  message?: string;
 };
 
 const PRIVATE = new BlockList();
@@ -196,9 +198,10 @@ export function rateLimit(opts: RateLimit) {
       if ((await hit(key, opts.windowSec)) > limit) {
         if (statuses) for (const k of counted) void unhit(k);
         res.setHeader("Retry-After", String(opts.windowSec));
-        res
-          .status(429)
-          .json({ type: "too_many_requests", message: "Too many requests. Try later." });
+        res.status(429).json({
+          type: "too_many_requests",
+          message: opts.message ?? "Too many requests. Try later.",
+        });
         return;
       }
     }

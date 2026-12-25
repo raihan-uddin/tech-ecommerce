@@ -468,7 +468,12 @@ medusaIntegrationTestRunner({
         await setColumns(DELIVERY_OUTSIDE, null, 130);
         const { data } = await api.get("/admin/settings/delivery", opts(owner.headers));
         expect(data.unequal_prices).toEqual([
-          { name: "Delivery inside Dhaka", plain: 500, region: 70 },
+          {
+            id: await optionId(DELIVERY_DHAKA),
+            name: "Delivery inside Dhaka",
+            plain: 500,
+            region: 70,
+          },
         ]);
       });
 

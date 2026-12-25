@@ -138,6 +138,20 @@ Medusa's handler, and puts it right after it, before the answer is sent:
 4. When the open amount changed: `payment.cash_due_changed` in the activity log, with owed and open
    before and after, and who.
 
+**Recorded once.** Medusa saves the money on the payment first and then in the order's own balance.
+`lib/capture-cash.ts` keeps the two equal, under the order's lock: before cash is recorded and again after
+it, a capture by hand that the balance does not have yet is added there. So an error between the two is
+put right in the same press, or else at the next one or at the next change of the order
+(`payment.balance_corrected` in the activity log); until then the parcel says "Check" and the log has
+`[jobs] ALERT recorded cash not in the order's balance: ids=<order>`. This covers an advance, "Cash
+received", the "Cash on delivery" page, and Medusa's "Capture" and "Mark as paid". Only a single, last
+missing capture is added. Any other may be the same money twice, so people look first
+(`docs/runbooks/half-cancelled-orders.md`, section 6): until then nothing is recorded (`look_first`).
+
+An advance and "Cash received" also send the open amount that the page showed. When that is not what is
+open now, nothing is recorded (`cash_changed`), so a second press changes nothing. Medusa's own "Capture"
+records only all that is open on the payment, never a part of it.
+
 The lock is new on these routes: before, only _beginning_ a change took it, so a capture or a parcel
 marked shipped could land in the middle of the confirm.
 

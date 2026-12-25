@@ -235,7 +235,10 @@ medusaIntegrationTestRunner({
           const before = queries();
           const body = ssl.ipn(ref, "VALID");
           for (let i = 0; i < 3; i++) expect((await postIpn(body)).status).toBe(200);
-          for (let i = 0; i < 40 && (await events(ref))[0]?.deliveries !== 3; i++) await sleep(500);
+          // The outcome is written after the count: wait for both.
+          const done = ([kept]: Awaited<ReturnType<typeof events>>) =>
+            kept?.deliveries === 3 && kept.outcome !== null;
+          for (let i = 0; i < 40 && !done(await events(ref)); i++) await sleep(500);
 
           const kept = await events(ref);
           expect(kept).toHaveLength(1);
