@@ -75,7 +75,8 @@ describe("a Bangla query with a number", () => {
     }));
     const { searchProducts } = await import("../src/lib/search.ts");
     const filters = { brands: ["dahua"], attrs: {} };
-    await searchProducts("ডাহুয়া 4 মেগাপিক্সেল ডোম", DEFAULT_STATE, filters);
+    const result = await searchProducts("ডাহুয়া 4 মেগাপিক্সেল ডোম", DEFAULT_STATE, filters);
+    expect(result).toMatchObject({ indexed: false, indexDown: true }); // issue 1996
     const asked = bodies[0]!.queries.map((q) => q.q);
     expect(asked.length).toBeGreaterThan(1);
     expect(new Set(asked)).toEqual(new Set(["ডাহুয়া ৪ মেগাপিক্সেল ডোম"]));
@@ -83,6 +84,16 @@ describe("a Bangla query with a number", () => {
     expect(bodies).toHaveLength(1); // a failed index is not asked again
     await searchProducts("8 port switch", DEFAULT_STATE);
     expect(bodies[1]!.queries[0]!.q).toBe("8 port switch");
+  });
+
+  it("a shop without an index is not one whose index is away (issue 1996)", async () => {
+    vi.stubEnv("MEILISEARCH_HOST", "");
+    vi.doMock("../src/lib/data/products.ts", () => ({
+      searchProductsByText: async () => [],
+      listProducts: vi.fn(),
+    }));
+    const { searchProducts } = await import("../src/lib/search.ts");
+    expect((await searchProducts("cable", DEFAULT_STATE)).indexDown).toBe(false);
   });
 
   // An index that answers `totals[q]` products; returns the queries it was asked.

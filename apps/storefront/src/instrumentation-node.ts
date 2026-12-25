@@ -3,8 +3,11 @@ import { getHeapStatistics } from "node:v8";
 import { startReturnWatch } from "./lib/data/backend-return.ts";
 import { startCatalogMemory } from "./lib/data/catalog-memory.ts";
 import { loadDroppedTags } from "./lib/data/dropped-tags.ts";
+import { storeGet } from "./lib/data/store.ts";
 import { walkProductsForSitemap } from "./lib/data/products.ts";
+import { serverEnv } from "./lib/env.ts";
 import { assertSiteUrl } from "./lib/hosts.ts";
+import { startReadLimit } from "./lib/read-limit.ts";
 import { site, siteUrl } from "./lib/site.ts";
 import { cmsAdminEnabled, cmsStorageProblem } from "./payload/enabled.ts";
 
@@ -80,6 +83,9 @@ setInterval(() => {
 // lib/data/catalog-memory.ts). Not while `next build` prerenders: the release build has no backend.
 if (process.env.NEXT_PHASE !== "phase-production-build") {
   loadDroppedTags();
+  startReadLimit(serverEnv().MEDUSA_BACKEND_URL, () =>
+    storeGet("/store/regions", { query: { limit: 1 }, noStore: true }),
+  );
   startCatalogMemory(walkProductsForSitemap);
   startReturnWatch();
 }

@@ -622,6 +622,7 @@ jobs:
           special E2E_BULK load-more-hybrid
           special E2E_COLD_BASE_URL cold-start
           special E2E_RESTART restart
+          special E2E_INDEX_AWAY index-away
 
       - id: pw
         run: echo "version=$(node -p "require('./e2e/package.json').devDependencies['@playwright/test']")" >> "$GITHUB_OUTPUT"
@@ -760,6 +761,14 @@ jobs:
           IMAGE_AVIF: "on"
         # home.spec, not home: the filter matches the whole path, and runners work under /home.
         run: pnpm test:e2e facets facet-chips card-actions quick-view search-tabs price-list image-formats home.spec
+
+      # Issue 1996: this one switches the mock index off, so it runs alone.
+      - name: e2e with the search index away
+        if: contains(matrix.parts, 'desktop')
+        env:
+          E2E_BASE_URL: http://127.0.0.1:3001
+          E2E_INDEX_AWAY: "1"
+        run: pnpm test:e2e index-away --project=desktop
 
       - name: e2e hybrid Load more (mock with extra products)
         if: contains(matrix.parts, 'desktop')

@@ -741,7 +741,9 @@
     "request": "Request this product",
     "allCategories": "All",
     "category": "Category",
-    "bestMatch": "Best match"
+    "bestMatch": "Best match",
+    "awayTitle": "Search is not available right now",
+    "awayText": "Please try again in a few minutes, or browse the categories."
   },
   "cart": {
     "title": "Shopping Cart",
@@ -1137,7 +1139,8 @@
     "reset": "Reset",
     "showMore": "+ Show {n} more",
     "showLess": "Show less",
-    "matches": "{n} of {total} match “{q}”"
+    "matches": "{n} of {total} match “{q}”",
+    "away": "Some filters are not available right now, so this list is not filtered by them."
   },
   "consent": {
     "label": "Cookie consent",

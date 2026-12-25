@@ -26,7 +26,7 @@ const PAGES = [
   "/stores",
 ].flatMap((p) => [p, p === "/" ? "/bn" : `/bn${p}`]);
 
-const away = (request: APIRequestContext, state: "on" | "off") =>
+const away = (request: APIRequestContext, state: "on" | "hang" | "off") =>
   request.post(`${MOCK}/__mock/away?state=${state}`);
 const stock = (request: APIRequestContext, id: string, state = "") =>
   request.post(`${MOCK}/__mock/stock?product=${id}${state && `&state=${state}`}`);
@@ -94,6 +94,79 @@ test("every page stays as it was, on the first visit and the next", async ({ req
   await away(request, "on");
   expect(await all(request)).toEqual(before);
   expect(await all(request)).toEqual(before);
+  // The edge gives up such a copy soon: nothing purges it at the return.
+  for (const path of ["/cctv-camera", PRODUCT, "/brand/hikvision"]) {
+    const res = await request.get(path, { headers: { accept: "text/html" } });
+    expect(res.headers()["cache-control"], path).toBe("public, s-maxage=10");
+  }
+});
+
+test("a sitemap or feed is the full one or a 503, never an empty list", async ({ request }) => {
+  test.setTimeout(120_000);
+  const files = [
+    ...["pages", "categories", "brands", "price-lists", "products", "bn"].map(
+      (name) => `/sitemaps/${name}.xml`,
+    ),
+    "/feeds/google.xml",
+    "/feeds/meta.csv",
+  ];
+  const entries = async (path: string) => {
+    const res = await request.get(path);
+    const found = (await res.text()).match(/<loc>|<item>|^[^,\n]+,/gm) ?? [];
+    return { status: res.status(), entries: found.length, retry: res.headers()["retry-after"] };
+  };
+  await away(request, "off");
+  await drop(request);
+  const before = new Map<string, number>();
+  for (const path of files) {
+    const file = await entries(path);
+    expect(file.status, path).toBe(200);
+    before.set(path, file.entries);
+  }
+  expect(before.get("/sitemaps/categories.xml")).toBeGreaterThan(0);
+  await drop(request);
+  await away(request, "on");
+  for (const path of files) {
+    const file = await entries(path);
+    if (file.status === 503) expect(file.retry, path).toBe("600");
+    else expect(file, path).toMatchObject({ status: 200, entries: before.get(path) });
+  }
+  await away(request, "off");
+  await drop(request);
+  for (const path of files) {
+    expect(await entries(path), path).toMatchObject({ status: 200, entries: before.get(path) });
+  }
+});
+
+test("a backend that never answers holds the visitor for one time limit, not for minutes", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await away(request, "off");
+  await drop(request);
+  const before = await all(request);
+  await drop(request);
+  await away(request, "hang");
+  const timed = async (path: string) => {
+    const began = Date.now();
+    const res = await request.get(path);
+    return { status: res.status(), ms: Date.now() - began };
+  };
+  // Two reads over the limit and the server knows: a page with many reads is quick again.
+  const first = await timed("/cctv-camera");
+  expect(first.status).toBe(200);
+  expect(first.ms).toBeLessThan(30_000);
+  expect(await all(request)).toEqual(before);
+  const next = await timed("/price-list/cctv-camera");
+  expect(next.status).toBe(200);
+  expect(next.ms).toBeLessThan(8_000);
+  // Nothing kept: the outage page.
+  const res = await page.goto("/dahua-nvr4130-16p");
+  expect(res!.status()).toBe(500);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "The shop is temporarily unavailable",
+  );
 });
 
 test("no good page: the visitor reads that the shop is unavailable, with an error status", async ({
@@ -115,17 +188,21 @@ test("no good page: the visitor reads that the shop is unavailable, with an erro
 test("in a longer outage a page made from old answers stays stored until the return", async ({
   request,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(150_000);
   // The server's own log, where the run has it: one line at the return.
   const log = process.env.E2E_SERVER_LOG;
-  const returns = () => (log ? readFileSync(log, "utf8").split("backend back after").length : 1);
+  const lines = (text: string) => (log ? readFileSync(log, "utf8").split(text).length : 1);
+  const returns = () => lines("backend back after");
   const cached = async (path: string) => {
     const res = await request.get(path);
     expect(res.status(), path).toBe(200);
     return res.headers()["x-nextjs-cache"];
   };
   await away(request, "off");
-  await wait(12);
+  // The outage of the tests before must be over for the server too: a look that began while the
+  // backend hung ends after 15 s, and the return is two looks later.
+  await wait(30);
+  expect(returns()).toBe(lines("backend away: "));
   await drop(request);
   for (const path of [PRODUCT, "/about"]) await cached(path);
   await drop(request);

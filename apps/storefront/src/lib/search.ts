@@ -48,6 +48,11 @@ export interface ListingResult extends IndexResult {
    * only; a category listing has brand and price (`listCategory`), never the spec facets.
    */
   indexed: boolean;
+  /**
+   * The index is set up but gives no answer now (issue 1996). The fallback finds less than it does
+   * and leaves filters out, so the page says so instead of "no products".
+   */
+  indexDown?: boolean;
 }
 
 export interface SearchResult extends ListingResult {
@@ -65,6 +70,12 @@ export function parseQuery(raw: string | string[] | undefined): string {
 }
 
 let warnedNoIndex = false;
+
+/** Whether the shop has an index: then a missing answer means it is away. */
+const hasIndex = () => {
+  const { MEILISEARCH_HOST: host, MEILISEARCH_SEARCH_KEY: key } = serverEnv();
+  return !!host && !!key;
+};
 
 /**
  * One index query, or null when Meilisearch is not configured or fails (logged). `cached`: the
@@ -226,6 +237,7 @@ export async function searchProducts(
     facets: {},
     priceBounds: null,
     indexed: false,
+    indexDown: hasIndex(),
     categoryIds: [...new Set(shown.flatMap((p) => (p.categories ?? []).map((c) => c.id)))],
   };
 }
@@ -355,6 +367,7 @@ export async function listCategory(input: {
       mode,
     ),
     indexed: false,
+    indexDown: hasIndex(),
   };
 }
 
@@ -394,5 +407,6 @@ export async function listBrand(
     facets: {},
     priceBounds: null,
     indexed: false,
+    indexDown: hasIndex(),
   };
 }

@@ -7,6 +7,7 @@ import { serverEnv } from "../../../../../../lib/env.ts";
 import { isId } from "../../../../../../lib/id.ts";
 import { localePath } from "../../../../../../i18n/alternates.ts";
 import { routes } from "../../../../../../lib/routes.ts";
+import { SLOW_READ_LIMIT_MS, withReadLimit } from "../../../../../../lib/read-limit.ts";
 
 // GET /api/account/orders/:id/invoice?locale=en|bn (issue 789): the customer's own invoice PDF.
 // The session token is an httpOnly cookie the browser cannot send to the backend, so this route
@@ -63,9 +64,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!headers.authorization) return failed(401);
 
   const env = serverEnv();
-  const upstream = await fetch(
-    backendUrl(`/store/orders/${encodeURIComponent(id)}/invoice.pdf?locale=${locale}`),
-    {
+  const upstream = await withReadLimit(SLOW_READ_LIMIT_MS, () =>
+    fetch(backendUrl(`/store/orders/${encodeURIComponent(id)}/invoice.pdf?locale=${locale}`), {
       headers: {
         ...headers,
         ...(env.MEDUSA_PUBLISHABLE_KEY
@@ -73,7 +73,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           : {}),
       },
       cache: "no-store",
-    },
+    }),
   ).catch(() => null);
   if (!upstream?.ok || !upstream.body) {
     return failed(upstream?.status);
