@@ -138,7 +138,7 @@ test.describe("Builder rules", () => {
   });
 
   // Builder insights (issue 569): the panel reads the last 30 days from the shop's own counter
-  // and records. The seeded shop has had no builder visitors, so it says so instead of zeros.
+  // and records. A shop without builder visitors and orders says so instead of zeros.
   test("Owner: the insights panel shows the last 30 days, or says there is no data yet", async ({
     page,
   }) => {
@@ -152,11 +152,14 @@ test.describe("Builder rules", () => {
       from: string;
       to: string;
       cctv: { started: number; steps: unknown[]; drop_off_step: number | null };
+      orders?: { total: number };
     };
     expect(data.cctv.steps).toHaveLength(7);
     await expect(panel.getByLabel("From")).toHaveValue(data.from);
     await expect(panel.getByLabel("To")).toHaveValue(data.to);
-    if (data.cctv.started === 0) {
+    // An order placed without the builder is a number to show too (hasInsights), and the seeded shop
+    // may hold one (seed-staff.cjs).
+    if (data.cctv.started === 0 && !data.orders?.total) {
       await expect(panel.getByTestId("builder-insights-empty")).toHaveText(
         "No data yet for these days. Numbers appear after customers use the builder.",
       );

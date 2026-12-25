@@ -8,6 +8,7 @@ import { askWhoAgain, usePermissions } from "../../../lib/permissions";
 import { apiGet } from "../../../lib/sdk";
 import {
   checkedLine,
+  NO_ALERT_ADDRESS,
   noticeLines,
   partBadge,
   partLines,
@@ -120,6 +121,11 @@ export default function SystemStatusPage() {
           </ul>
           <div className="px-6 py-4">
             <Heading level="h2">{t({ en: "Emails", bn: "ইমেইল" })}</Heading>
+            {data.order_alerts === false && (
+              <Text size="small" className="text-ui-fg-error">
+                {t(NO_ALERT_ADDRESS)}
+              </Text>
+            )}
             {!emails && (
               <Help
                 en="The email numbers could not be read just now."
@@ -137,7 +143,7 @@ export default function SystemStatusPage() {
             label={{ en: "Emails waiting", bn: "অপেক্ষায় থাকা ইমেইল" }}
             help={{
               en: "The shop sends these again by itself, for up to 12 hours. If the number keeps growing, check Settings → Business & legal → Integrations → Transactional email (Brevo).",
-              bn: "এই ইমেইলগুলো নিজে থেকেই আবার পাঠানো হবে, সর্বোচ্চ 12 ঘণ্টা পর্যন্ত। সংখ্যা বাড়তে থাকলে সেটিংস → ব্যবসা ও আইনি তথ্য → ইন্টিগ্রেশন → Transactional email (Brevo) দেখুন।",
+              bn: "এই ইমেইলগুলো নিজে থেকেই আবার পাঠানো হবে, সর্বোচ্চ 12 ঘণ্টা পর্যন্ত। সংখ্যা বাড়তে থাকলে Settings → Business & legal → ইন্টিগ্রেশন ট্যাবে Transactional email (Brevo) দেখুন।",
             }}
           />
           <Count

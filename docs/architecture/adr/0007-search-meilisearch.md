@@ -70,8 +70,8 @@ flowchart LR
 ### 4. Who queries it
 | Caller | How | Key |
 |---|---|---|
-| Autocomplete (#162), browser | `POST https://<domain>/search/multi-search` → Caddy forwards **only** `POST /multi-search` and `POST /indexes/products/search` to Meilisearch | search-only key limited to index `products`, sent by the browser (public by design) |
-| Search results page `/search?q=` (#163), server-rendered, `noindex` | storefront server → Meilisearch over the internal Docker network | same search key, server env |
+| Autocomplete (#162), browser | `GET /api/search/suggest` on the shop's own host → storefront server → Meilisearch over the internal Docker network. The browser never talks to Meilisearch, and Caddy has no path to it | search-only key limited to index `products`, server env |
+| Search results page `/search?q=` (#163), server-rendered, `noindex` | storefront server → Meilisearch over the internal Docker network | same |
 | Category listing pages and facets (#155) | storefront server → Meilisearch with `filter: category_handles = "<handle>"`, facets from that category's `category_attribute` set | same |
 | Indexer | worker → Meilisearch | admin key (server only) |
 

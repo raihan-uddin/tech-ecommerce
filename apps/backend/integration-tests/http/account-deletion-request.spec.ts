@@ -1,6 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/framework/utils";
+import { removeCustomerAccountWorkflow } from "@medusajs/medusa/core-flows";
 import { requestDeletion } from "../../src/lib/account-deletion-request";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -372,6 +373,7 @@ medusaIntegrationTestRunner({
         expect(emails()[0]).toMatchObject({
           to: "rahim@example.test",
           subject: "Your account was deleted",
+          text: expect.stringContaining("Did you also order or write to us without signing in?"),
         });
         expect((await requests()).map((r) => r.customer_id)).toEqual([other.id]);
         expect(await audit("customer.erase")).toEqual([
@@ -495,6 +497,11 @@ medusaIntegrationTestRunner({
         const guest = await container
           .resolve(Modules.CUSTOMER)
           .createCustomers({ email: "guest@example.test", phone: `+88${phone as string}` });
+        // And one that was deleted from the list before (issue 2010).
+        const gone = await container
+          .resolve(Modules.CUSTOMER)
+          .createCustomers({ email: "RAHIM@example.test" });
+        await container.resolve(Modules.CUSTOMER).softDeleteCustomers([gone.id]);
 
         const points = await pointsOf(rahim.id);
         const paid = await rows(
@@ -511,7 +518,10 @@ medusaIntegrationTestRunner({
           unpaid: [{ order: number, amount: due }],
           owed: [],
           warranty: [{ order: number, title: order.items[0].title }],
-          other_records: [{ id: guest.id, has_account: false }],
+          other_records: [
+            { id: guest.id, has_account: false, deleted: false, order_id: null },
+            { id: gone.id, has_account: false, deleted: true, order_id: null },
+          ],
         });
         const days = (Date.parse(points.warranty[0].until) - Date.now()) / 86_400_000;
         expect(days).toBeGreaterThan(363);
@@ -548,7 +558,10 @@ medusaIntegrationTestRunner({
         const admin = { headers: owner.headers, ...ok };
         const data = (await api.get(`/admin/customers/${rahim.id}/personal-data`, admin)).data;
         expect(data.deletion_request).toEqual([{ locale: "en", created_at: expect.any(String) }]);
-        expect((await api.delete(`/admin/customers/${rahim.id}`, admin)).status).toBe(200);
+        // Refused in the admin (issue 2010); code can still do it.
+        expect((await api.delete(`/admin/customers/${rahim.id}`, admin)).status).toBe(403);
+        expect(await requests()).toHaveLength(1);
+        await removeCustomerAccountWorkflow(container).run({ input: { customerId: rahim.id } });
         expect(await requests()).toHaveLength(0);
       });
     });

@@ -163,6 +163,8 @@ export async function recordAuditInTransaction(
   trx: { raw(sql: string, bindings: unknown[]): Promise<unknown> },
   input: AuditInput,
   email: string | null = null,
+  /** A fixed id makes the change it records happen once: the second entry is refused. */
+  id = generateEntityId(undefined, "audit"),
 ) {
   const e = entryOf(input, email);
   await trx.raw(
@@ -170,7 +172,7 @@ export async function recordAuditInTransaction(
        entity_type, entity_id, before, after, source)
      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?)`,
     [
-      generateEntityId(undefined, "audit"),
+      id,
       e.actor_user_id,
       e.actor_email,
       e.actor_role,

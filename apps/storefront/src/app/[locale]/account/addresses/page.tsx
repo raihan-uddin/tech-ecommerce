@@ -13,6 +13,7 @@ import { areaName } from "../../../../lib/area-names.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { withQuery } from "../../../../lib/auth.ts";
 import { routes } from "../../../../lib/routes.ts";
+import { ActionForm } from "../../../../components/ActionForm.tsx";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
 export const dynamic = "force-dynamic";
@@ -100,7 +101,7 @@ export default async function AddressesPage({ params, searchParams }: Props) {
                 >
                   {t("edit")}
                 </a>
-                <form action={deleteAddress}>
+                <ActionForm action={deleteAddress}>
                   <input type="hidden" name="locale" value={locale} />
                   <input type="hidden" name="id" value={a.id} />
                   <button
@@ -110,9 +111,9 @@ export default async function AddressesPage({ params, searchParams }: Props) {
                   >
                     {t("delete")}
                   </button>
-                </form>
+                </ActionForm>
                 {a.isDefault ? null : (
-                  <form action={setDefaultAddress}>
+                  <ActionForm action={setDefaultAddress}>
                     <input type="hidden" name="locale" value={locale} />
                     <input type="hidden" name="id" value={a.id} />
                     <button
@@ -122,7 +123,7 @@ export default async function AddressesPage({ params, searchParams }: Props) {
                     >
                       {t("setDefault")}
                     </button>
-                  </form>
+                  </ActionForm>
                 )}
               </div>
             </li>

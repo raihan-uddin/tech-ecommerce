@@ -19,6 +19,8 @@ Then check the shop and the admin by hand, and tell the team which version is li
 
 **The shop answers on the server but not from outside** (Cloudflare error 502 or 1033): look at the tunnel first. In Cloudflare → Zero Trust → Networks → Tunnels → Public hostnames, every hostname must go to `http://caddy:8080`, the only container the tunnel reaches (issue 1846). `dc logs cloudflared` says whether it is connected. A roll back to a release from before that network needs nothing extra: `TUNNEL_NET` in the env file is then not used, and the empty network that stays behind does no harm.
 
+**The shop goes offline after a server restart, weeks after a release** (cloudflared 2026.12 and newer): at every start, not only at a deploy, it looks up in DNS whether to fetch settings from `https://api.cftunnel.com` first. Cloudflare has this off (24 Dec 2026). If they switch it on and the server cannot reach that address, `dc logs cloudflared` shows it trying again and again, and `deploy.sh` is not running, so nothing rolls back by itself. Allow outgoing HTTPS to that address, or deploy a release that has cloudflared 2026.11.2. From 2026.12 on it also needs TLS 1.3 to Cloudflare: a firewall that opens or limits TLS must let that through.
+
 ## If the bad release changed the database schema
 The older code now runs against a newer schema. Often that works (new columns are ignored). If it does not:
 1. Stay on the old version.

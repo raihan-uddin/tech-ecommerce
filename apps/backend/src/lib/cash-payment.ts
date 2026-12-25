@@ -15,11 +15,13 @@ import { type AuditActor, recordAuditWithRetry } from "./audit/record";
 import { cashOut, cashOutOf, hasSavedOut, nextToRecord } from "./cash-out";
 import { openAmount, type PaymentWithCash } from "./open-amount";
 import {
+  balanceOf,
   cashMayBeOut,
   cashParcels,
   type FulfilmentRow,
   PARCEL_COD_FIELDS,
   type PackLine,
+  type ReturnRow,
   sentCod,
 } from "./courier-api/booking";
 import { JOB_ALERT } from "./job-alerts";
@@ -94,6 +96,7 @@ type Payment = PaymentWithCash & {
   currency_code: string;
   captured_at?: unknown;
   canceled_at?: unknown;
+  refunds?: { amount: unknown }[] | null;
 };
 
 type Row = {
@@ -104,6 +107,8 @@ type Row = {
   summary?: { pending_difference?: unknown } | null;
   fulfillments?: FulfilmentRow[];
   items?: PackLine[];
+  returns?: ReturnRow[] | null;
+  version?: number;
   payment_collections?: { id: string; status: string; amount: unknown; payments?: Payment[] }[];
 };
 
@@ -118,16 +123,24 @@ const FIELDS = [
   "payment_collections.status",
   "payment_collections.payments.*",
   "payment_collections.payments.payment_session.metadata",
+  "payment_collections.payments.captures.created_at",
+  "payment_collections.payments.refunds.created_at",
 ];
 
-/** The money of an order paid by hand; null for any other (also paid in two ways, or no payment). */
-async function readCash(container: MedusaContainer, orderId: string) {
+/**
+ * The money of an order paid by hand; null for any other (also paid in two ways, or no payment).
+ * `besideOthers`: with a cash on delivery payment that is not cancelled, also when payments of another
+ * method stand beside it. `open` is then the cash on delivery part only, and `mixed` is true.
+ */
+export async function readCash(container: MedusaContainer, orderId: string, besideOthers = false) {
   const { data } = await container
     .resolve(ContainerRegistrationKeys.QUERY)
     .graph({ entity: "order", fields: FIELDS, filters: { id: orderId } });
   const order = data[0] as unknown as Row | undefined;
   if (!order || order.is_draft_order || order.status === "canceled") return null;
-  const payments = (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
+  const all = (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
+  const cod = all.filter((p) => p.provider_id === COD_PROVIDER);
+  const payments = besideOthers && cod.some((p) => !p.canceled_at) ? cod : all;
   const [provider, other] = new Set(payments.map((p) => p.provider_id));
   if (!provider || other || !BY_HAND.includes(provider)) return null;
   const open = payments.filter((p) => !p.canceled_at && !p.captured_at);
@@ -136,10 +149,11 @@ async function readCash(container: MedusaContainer, orderId: string) {
     provider,
     open,
     openTotal: open.reduce((sum, p) => sum + openAmount(p), 0),
-    owed: Math.max(0, Number(order.summary?.pending_difference)),
+    owed: Math.max(0, balanceOf(order)),
+    mixed: payments.length < all.length,
   };
 }
-type Cash = NonNullable<Awaited<ReturnType<typeof readCash>>>;
+export type Cash = NonNullable<Awaited<ReturnType<typeof readCash>>>;
 
 const same = (a: number, b: number) => Math.round(a) === Math.round(b);
 
@@ -155,7 +169,7 @@ const wentDown = (cash: Cash) => Math.round(cash.openTotal) > Math.round(cash.ow
  * the order changes: Medusa then lowers or raises what is owed, but the courier was told the amount
  * of before. null = our records do not say.
  */
-function cashOutBefore(cash: Cash): number | null {
+export function cashOutBefore(cash: Cash): number | null {
   const parcels = cash.order.fulfillments ?? [];
   if (!cashMayBeOut(cash.order)) return 0;
   const saved = cash.open.map((p) => cashOut(cash.order, p));
@@ -211,7 +225,7 @@ const waitingOf = (order: Row) =>
  * one before it closes the old one, so a failure never leaves the order without both. Reads the order
  * again, so a second try goes on where the first one stopped. Never captures and never refunds.
  */
-async function openExactly(
+export async function openExactly(
   container: MedusaContainer,
   orderId: string,
   out: number,
@@ -221,14 +235,22 @@ async function openExactly(
   if (!cash) return null;
   const { order, provider, open, owed } = cash;
   const target = Math.max(owed, out);
-  if (same(cash.openTotal, target) && open.length === (Math.round(target) > 0 ? 1 : 0)) return cash;
+  const due = Math.round(target) > 0;
+  // Nothing due: a collection that Medusa left to be paid is closed, or "Mark as paid" would offer it.
+  if (
+    same(cash.openTotal, target) &&
+    open.length === (due ? 1 : 0) &&
+    (due || !waitingOf(order).length)
+  ) {
+    return cash;
+  }
 
   const payments = container.resolve(Modules.PAYMENT);
   const saved = cashMayBeOut(order) ? out : null;
   // Opened by an earlier try that could not close the old one.
   const ready = open.find((p) => same(openAmount(p), target) && cashOut(order, p) === saved);
   let collectionId = waitingOf(order)[0]?.id;
-  if (Math.round(target) > 0 && !ready) {
+  if (due && !ready) {
     if (!collectionId) {
       const { result } = await createOrderPaymentCollectionWorkflow(container).run({
         input: { order_id: orderId, amount: target },
@@ -275,9 +297,10 @@ const TRIES = 3;
  * After a change of the order: its open payment is what is still owed, or the cash a parcel already
  * left to collect when that is more (issue 1845). `before` = `readCash` before the change. Never
  * throws: Medusa's change is saved and cannot be undone from here. When it fails the owner gets an
- * email (infra/scripts/log-alerts.sh) and the order shows "Check".
+ * email (infra/scripts/log-alerts.sh) and the order shows "Check". Inside a route, `keepCashOpenAfter`
+ * calls it; other code calls it itself, under the order's lock (`withOrderMetadataLock`).
  */
-async function keepCashOpen(
+export async function keepCashOpen(
   container: MedusaContainer,
   orderId: string,
   before: Cash,
@@ -330,6 +353,11 @@ export async function keepCashOpenAfter(
   }) as typeof res.json;
   next();
 }
+
+/** The page showed other amounts than there are now. */
+export const CASH_CHANGED =
+  "Nothing was recorded. The amounts of this order have changed, or the money is already recorded. Load this page again. / " +
+  "কিছু রেকর্ড হয়নি। এই অর্ডারের টাকার অঙ্ক বদলেছে, অথবা টাকা আগেই রেকর্ড হয়েছে। পেজটি আবার লোড করুন।";
 
 const refuse = (res: MedusaResponse, code: string, message: string) =>
   void res.status(409).json({ type: "not_allowed", code, message });
