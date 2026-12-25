@@ -386,14 +386,14 @@ medusaIntegrationTestRunner({
       });
       const paymentOf = async (id: string) => (await trace(id)).payments[0]!.id as string;
 
-      /** The runbook's first two queries, as staff paste them; the third is in refund-once.spec.ts. */
+      /** The runbook's first two queries, as staff paste them; the others have their own specs. */
       const halfDone = async () => {
         const doc = readFileSync(
           join(__dirname, "../../../../docs/runbooks/half-cancelled-orders.md"),
           "utf8",
         );
         const queries = [...doc.matchAll(/```sql\n([\s\S]*?)```/g)].map((q) => q[1]!);
-        expect(queries).toHaveLength(3);
+        expect(queries).toHaveLength(4);
         const [refunds, payments] = [await sql(queries[0]!), await sql(queries[1]!)];
         const ids = (rows: Record<string, unknown>[]) => rows.map((r) => Number(r.display_id));
         return { refunds: ids(refunds), payments: ids(payments) };
