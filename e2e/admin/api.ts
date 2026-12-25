@@ -1,6 +1,6 @@
 import { expect, request, type APIRequestContext, type APIResponse } from "@playwright/test";
 import { randomBytes } from "node:crypto";
-import { staffState } from "./staff.ts";
+import { staffEmail, staffState } from "./staff.ts";
 
 /** The admin URL, as in playwright.config.ts. */
 export const ADMIN_URL = process.env.E2E_ADMIN_URL ?? "http://localhost:9000";
@@ -26,6 +26,24 @@ export async function ok<T = Record<string, unknown>>(res: APIResponse): Promise
   expect(res.ok(), `${res.url()} → ${res.status()} ${await res.text()}`).toBe(true);
   return (await res.json()) as T;
 }
+
+/** The seeded Developer, and the support access it has now (null: none, so it cannot sign in). */
+export async function supportAccount(owner: APIRequestContext) {
+  const { staff } = await ok<{ staff: { id: string; email: string; support: object | null }[] }>(
+    await owner.get("/admin/staff"),
+  );
+  const developer = staff.find((s) => s.email === staffEmail("developer"));
+  expect(developer, "the seeded Developer").toBeTruthy();
+  return developer!;
+}
+
+/** Switches the Developer account on, for longer than any run of this suite takes. */
+export const giveSupportAccess = async (owner: APIRequestContext, id: string) =>
+  ok(
+    await owner.post(`/admin/users/${id}/support-access`, {
+      data: { duration: "24h", reason: "Automated admin tests" },
+    }),
+  );
 
 /** The sales channel the shop sells on: the one its (first) stock location serves. */
 export async function shopChannel(owner: APIRequestContext): Promise<string> {
@@ -107,9 +125,47 @@ export async function createLocation(owner: APIRequestContext, name: string) {
 export async function deleteLocations() {
   if (!madeLocations.length) return;
   const owner = await staffApi("owner");
-  for (const id of madeLocations.splice(0)) {
-    await ok(await owner.delete(`/admin/stock-locations/${id}`));
+  for (const id of madeLocations.splice(0)) await deleteLocation(owner, id);
+}
+
+/**
+ * Empties a location and deletes it: the admin refuses while something still needs it (issue
+ * 2027). It stops selling first. `orders`: those with a parcel packed there that is not shipped.
+ */
+export async function deleteLocation(
+  owner: APIRequestContext,
+  id: string,
+  orders: string[] = [],
+): Promise<void> {
+  await ok(
+    await owner.post(`/admin/stock-locations/${id}/sales-channels`, {
+      data: { remove: [await shopChannel(owner)] },
+    }),
+  );
+  for (const order of orders) {
+    const { order: found } = await ok<{
+      order: { fulfillments: { id: string; location_id: string; canceled_at: string | null }[] };
+    }>(await owner.get(`/admin/orders/${order}?fields=*fulfillments`));
+    for (const f of found.fulfillments) {
+      if (f.location_id !== id || f.canceled_at) continue;
+      await ok(await owner.post(`/admin/orders/${order}/fulfillments/${f.id}/cancel`));
+    }
   }
+  const { reservations } = await ok<{ reservations: { id: string }[] }>(
+    await owner.get(`/admin/reservations?limit=100&location_id[]=${id}`),
+  );
+  for (const r of reservations) await ok(await owner.delete(`/admin/reservations/${r.id}`));
+  const { inventory_items } = await ok<{ inventory_items: { id: string }[] }>(
+    await owner.get(`/admin/inventory-items?limit=100&location_levels[location_id]=${id}`),
+  );
+  for (const item of inventory_items) {
+    await ok(
+      await owner.post(`/admin/inventory-items/${item.id}/location-levels/${id}`, {
+        data: { stocked_quantity: 0 },
+      }),
+    );
+  }
+  await ok(await owner.delete(`/admin/stock-locations/${id}`));
 }
 
 /** Sets a product's stock at a location (creates the level). Returns the inventory item id. */

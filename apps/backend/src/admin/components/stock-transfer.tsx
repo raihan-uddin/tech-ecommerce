@@ -1,8 +1,9 @@
 import { Button, Drawer, Input, Label, Select, Text, Textarea, toast } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useLang } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
+import { pressOnce } from "../lib/press-once";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 import {
   changeTransfer,
@@ -30,6 +31,7 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
   const [open, setOpen] = useState(false);
   const [from, setFrom] = useState("");
   const [form, setForm] = useState(newTransfer);
+  const sending = useRef(false);
   const { id, to, text, note } = form;
   const change = (part: TransferChange) => setForm((f) => changeTransfer(f, part));
   // Every location is a possible destination, also those this staff member is not shown.
@@ -192,7 +194,7 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
           <Button
             disabled={!to || quantity === null}
             isLoading={move.isPending}
-            onClick={() => move.mutate()}
+            onClick={() => pressOnce(sending, () => move.mutateAsync())}
           >
             {t({ en: "Transfer stock", bn: "স্টক স্থানান্তর করুন" })}
           </Button>

@@ -6,6 +6,8 @@ export type MyPermissions = {
   permissions: string[];
   /** Menu links this role cannot open; missing from a server older than this screen. */
   hidden_menu?: string[];
+  /** When the support access of a Developer account ends (issue 291); null for everyone else. */
+  support_ends_at?: string | null;
 };
 
 /** True when every key is granted. Hiding only: the server enforces every route (#284). */
@@ -68,6 +70,15 @@ export function settingsRedirect(pathname: string, hidden: string[] | undefined)
   if (path !== "/settings" && path !== "/settings/store") return null;
   return settingsLanding(hidden);
 }
+
+/**
+ * "Edit prices" of a product and of a variant (Medusa's own pages): only for a role that may save
+ * prices. A direct load goes to the product or variant instead.
+ */
+export const EDIT_PRICES_CSS = 'a[href^="/app/products/"][href$="/prices"]{display:none!important}';
+const EDIT_PRICES = /^(\/products\/[^/]+(?:\/variants\/[^/]+)?)\/prices\/*$/;
+export const editPricesRedirect = (pathname: string): string | null =>
+  EDIT_PRICES.exec(pathname)?.[1] ?? null;
 
 /**
  * Menu links nobody on a self-hosted installation can use: "Announcements" belongs to Medusa

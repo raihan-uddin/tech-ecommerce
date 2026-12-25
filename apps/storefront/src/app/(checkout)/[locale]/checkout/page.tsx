@@ -188,7 +188,7 @@ export default async function CheckoutPage({ params }: Props) {
           subtotal={cart.subtotal}
           discount={cart.discount}
           coupon={cart.coupon}
-          delivery={inside && outside ? { inside, outside } : undefined}
+          delivery={inside || outside ? { inside, outside } : undefined}
           charged={
             cart.shippingOption && cart.shipping !== null
               ? { option: cart.shippingOption, amount: cart.shipping }
@@ -207,6 +207,7 @@ export default async function CheckoutPage({ params }: Props) {
             pickup: pickupOn ? paymentOptions(payment.by_shipping.pickup) : [],
           }}
           paymentFailed={failed}
+          signedIn={account.signedIn}
           installationPhone={tBuilder("installationPhone")}
           packageInstallations={installations}
           // After a refused payment what the shopper typed for this cart comes first (it is

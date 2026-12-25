@@ -11,6 +11,7 @@ import { normalizeBdMobile } from "../bd-mobile";
 import { COURIERS, isOwnDelivery, parcelBooking } from "../couriers";
 import { isFailedAttempt, queueParcelStatusEmail } from "../email/delivery-status-emails";
 import { COD_PROVIDER } from "../seed-store";
+import { endEmptyChange } from "../order-empty-change";
 import { withOrderMetadataLock } from "../order-metadata";
 import { paymentFeeOf } from "../settings/schemas";
 import { ecourierProvider } from "./ecourier";
@@ -28,6 +29,7 @@ import {
 } from "./provider";
 import { redxProvider, redxWebhook } from "./redx";
 import { steadfastProvider } from "./steadfast";
+import { refuseUnsettled, unsettledOf } from "../payments/unsettled-payments";
 
 /** Couriers with an API provider, by courier code (= integrations connector slug). */
 export const COURIER_PROVIDERS: Record<string, ProviderFactory> = {
@@ -391,7 +393,7 @@ export function parcelOf(order: Pick<OrderRow, "display_id" | "fulfillments">, f
   };
 }
 
-type CodOrder = Pick<
+export type CodOrder = Pick<
   OrderRow,
   "fulfillments" | "payment_collections" | "summary" | "returns" | "version"
 > & {
@@ -764,6 +766,8 @@ export async function bookFulfilment(
   if (missing.length) {
     throw invalid(`This courier needs the parcel's ${missing.join(", ")} in its own names.`);
   }
+  // Read before the order: once it is settled, the order read after it says what is due.
+  const readUnsettled = async () => (await unsettledOf([input.orderId])).get(input.orderId);
   const read = async () => {
     const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "order",
@@ -783,6 +787,7 @@ export async function bookFulfilment(
     };
     return { order, f };
   };
+  const unsettled = await readUnsettled();
   const { order, f } = await read();
 
   const fulfillments = container.resolve(Modules.FULFILLMENT);
@@ -801,6 +806,7 @@ export async function bookFulfilment(
   if (booking && !!booking.sandbox !== provider.sandbox) throw invalid(OTHER_MODE);
   const isNew = !booking;
   if (!booking) {
+    refuseUnsettled(unsettled);
     // Medusa merges metadata on update, so the marker is cleared with null, not by leaving it out.
     const metadata = { ...(f.metadata ?? {}), courier_booking_pending: null };
     const pending = pendingOf(f);
@@ -841,6 +847,7 @@ export async function bookFulfilment(
     // and shipping by hand is refused while this booking runs (`refuseHandShipping`). The cash is
     // read again: an advance or an edit may have changed it. After the marker an advance is refused.
     await withOrderMetadataLock(container, order.id, async () => {
+      refuseUnsettled(await readUnsettled());
       const now = await read();
       const cod_amount = parcelCod(now.order, now.f, provider.sandbox);
       if (cod_amount === null) throw invalid(COD_UNSURE);
@@ -901,6 +908,7 @@ export async function bookFulfilment(
   await withOrderMetadataLock(container, order.id, async () => {
     await refuseGone();
     if (!isNew) await audit();
+    await endEmptyChange(container, order.id, input.actor);
     await createOrderShipmentWorkflow(container).run({
       input: {
         order_id: order.id,
@@ -1014,8 +1022,12 @@ export async function refreshStatus(
         );
     }
     if (next === "delivered" && f.order?.id && !f.delivered_at) {
+      const orderId = f.order.id;
+      await withOrderMetadataLock(container, orderId, () =>
+        endEmptyChange(container, orderId, { user_id: null, role: null }),
+      );
       await markOrderFulfillmentAsDeliveredWorkflow(container).run({
-        input: { orderId: f.order.id, fulfillmentId: f.id },
+        input: { orderId, fulfillmentId: f.id },
       });
       await recordAuditWithRetry(container, {
         actor: { user_id: null, role: null },

@@ -41,6 +41,8 @@ const ERRORS = [
   "gone",
   "unavailable",
   "not_ready",
+  "package_deleted",
+  "package_changed",
   "limit",
   "busy",
   "cart",
