@@ -45,6 +45,8 @@ export type OrderEmailData = {
     }[];
     subtotal: number;
     shipping_total: number;
+    /** The order has a delivery method: only then does a delivery charge of 0 read "Free". */
+    delivery_method?: boolean;
     /** The online-payment fee (issue 494); null when the order has none. */
     payment_fee?: { amount: number; percent: number } | null;
     /** What a coupon took off the items (issue 912); 0 or absent when the order has none. */
@@ -55,6 +57,8 @@ export type OrderEmailData = {
     returned?: number;
     /** Taken off (below 0) or added to the total beyond that; as `InvoiceData.adjustment`. */
     adjustment?: number;
+    /** The VAT inside the total, as `InvoiceData.vat`. */
+    vat?: { rate_pct: number; amount: number }[];
     total: number;
     address: string | null; // delivery address, one line
     /** Cancelled or asked to be cancelled by the customer (issue 1554), staff email only. */
@@ -149,7 +153,9 @@ const T = {
     remaining: "Kept",
     returnedItems: "Returned items",
     adjustment: "Adjustment",
+    vatIncluded: (pct: number) => `VAT (${pct}%, included in prices)`,
     deliveryCharge: "Delivery charge",
+    free: "Free",
     paymentFee: "Payment fee",
     total: "Total",
     deliveryMethod: "Delivery method",
@@ -307,7 +313,9 @@ const T = {
     remaining: "রেখেছেন",
     returnedItems: "ফেরত দেওয়া পণ্য",
     adjustment: "সমন্বয়",
+    vatIncluded: (pct: number) => `ভ্যাট (${pct}%, দামে অন্তর্ভুক্ত)`,
     deliveryCharge: "ডেলিভারি চার্জ",
+    free: "ফ্রি",
     paymentFee: "পেমেন্ট ফি",
     total: "মোট",
     deliveryMethod: "ডেলিভারি পদ্ধতি",
@@ -476,9 +484,16 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
     ...(o.returned
       ? ([[t.returnedItems, `− ${formatPrice(o.returned)}`]] as [string, string][])
       : []),
-    ...(o.fulfilment === "delivery"
-      ? ([[t.deliveryCharge, formatPrice(o.shipping_total)]] as [string, string][])
-      : []),
+    // Free delivery reads "Free", as on the confirmation page (issue 2106), not ৳0: only for an
+    // order with a delivery method whose charge is exactly 0. Any other amount that is not a
+    // charge has no line.
+    ...(o.fulfilment !== "delivery"
+      ? []
+      : o.shipping_total > 0
+        ? ([[t.deliveryCharge, formatPrice(o.shipping_total)]] as [string, string][])
+        : o.shipping_total === 0 && o.delivery_method
+          ? ([[t.deliveryCharge, t.free]] as [string, string][])
+          : []),
     ...(o.payment_fee
       ? ([[`${t.paymentFee} (${o.payment_fee.percent}%)`, formatPrice(o.payment_fee.amount)]] as [
           string,
@@ -491,6 +506,11 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
         ] as [string, string][])
       : []),
     [t.total, formatPrice(o.total)],
+    // Under the total: it is part of it, not added to it (issue 2122).
+    ...(o.vat ?? []).map((v): [string, string] => [
+      t.vatIncluded(v.rate_pct),
+      formatPrice(v.amount),
+    ]),
   ];
   const method: [string, string][] = [
     [t.deliveryMethod, o.fulfilment === "pickup" ? t.storePickup : t.homeDelivery],

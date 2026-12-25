@@ -60,10 +60,8 @@ export function stopsPaymentChecks(
   });
 }
 
-/** "25 Dec 2026, 14:06" in Dhaka time, rounded up to the minute (বাংলা in src/admin/lib/sdk.ts). */
-export function openPaymentMessage(until: Date): string {
-  const minute = 60_000;
-  const at = new Date(Math.ceil(until.getTime() / minute) * minute);
+/** "25 Dec 2026, 14:06" in Dhaka time. */
+export function dhakaTime(at: Date): string {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", {
       timeZone: "Asia/Dhaka",
@@ -77,5 +75,12 @@ export function openPaymentMessage(until: Date): string {
       .formatToParts(at)
       .map((x) => [x.type, x.value]),
   );
-  return `A customer may still be paying. Try again after ${p.day} ${p.month} ${p.year}, ${p.hour}:${p.minute}.`;
+  return `${p.day} ${p.month} ${p.year}, ${p.hour}:${p.minute}`;
+}
+
+/** The time is rounded up to the minute (বাংলা in src/admin/lib/sdk.ts). */
+export function openPaymentMessage(until: Date): string {
+  const minute = 60_000;
+  const at = new Date(Math.ceil(until.getTime() / minute) * minute);
+  return `A customer may still be paying. Try again after ${dhakaTime(at)}.`;
 }

@@ -29,6 +29,8 @@ export async function POST(req: MedusaRequest<z.infer<typeof AdvanceBody>>, res:
     type: "not_allowed",
     ...(done === "changed"
       ? { code: "cash_changed", message: CASH_CHANGED }
-      : { code: "parcel_sent", message: done.sent }),
+      : "look" in done
+        ? { code: "look_first", message: done.look }
+        : { code: "parcel_sent", message: done.sent }),
   });
 }

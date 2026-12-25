@@ -293,10 +293,19 @@ export function paymentRules(saved: PaymentsSettings | null | undefined): Paymen
   return [...listed, ...missing];
 }
 
-export const taxSettingsSchema = z.strictObject({
-  vat_rate_pct: z.number().min(0).max(100),
-  prices_include_tax: z.boolean(),
-});
+/** Said by the server and, in English and বাংলা, by the VAT form (issue 2122). */
+export const VAT_ON_TOP_REFUSED =
+  "VAT on top of the prices is not supported. Turn on “Prices already include VAT”, or set the rate to 0.";
+
+export const taxSettingsSchema = z
+  .strictObject({
+    vat_rate_pct: z.number().min(0).max(100),
+    prices_include_tax: z.boolean(),
+  })
+  .refine((t) => t.vat_rate_pct === 0 || t.prices_include_tax, {
+    path: ["prices_include_tax"],
+    message: VAT_ON_TOP_REFUSED,
+  });
 
 /**
  * Free home delivery (issue 964): a cart whose items total at least `free_over` whole taka pays

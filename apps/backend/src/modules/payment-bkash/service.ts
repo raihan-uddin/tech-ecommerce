@@ -1,11 +1,11 @@
 import { PaymentActions } from "@medusajs/framework/utils";
 import type { WebhookActionResult } from "@medusajs/framework/types";
 import {
+  bkashConfig,
   createPayment,
   findRefund,
   refundPayment,
   settlePayment,
-  type BkashConfig,
   type BkashRefund,
 } from "../../lib/payments/bkash";
 import type { GatewayConfig } from "../../lib/payments/gateway-config";
@@ -17,14 +17,6 @@ import {
   type Verdict,
 } from "../../lib/payments/gateway-provider";
 import { GatewayError, storefrontUrl, whole } from "../../lib/payments/gateways";
-
-const bkashConfig = (cfg: GatewayConfig): BkashConfig => ({
-  mode: cfg.mode,
-  username: cfg.values.username!,
-  password: cfg.values.password!,
-  app_key: cfg.values.app_key!,
-  app_secret: cfg.values.app_secret!,
-});
 
 /**
  * bKash tokenised checkout (#500), registered as `pp_bkash_default`. bKash's payment id is

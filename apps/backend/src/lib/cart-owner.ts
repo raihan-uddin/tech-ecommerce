@@ -57,6 +57,7 @@ import { paymentFeeOf } from "./settings/schemas";
 export const CART_NOT_YOURS = "This cart belongs to another customer.";
 export const CART_PAYING = "A payment for this cart is in progress.";
 export const ORDER_PLACED = "An order was placed from this cart.";
+export const CART_BUSY = "This cart is already being completed by another request.";
 export const CART_PAID = "The payment for this cart was received.";
 
 /** How long after a payment was started somebody may still be paying it, or coming back from it. */
@@ -64,6 +65,8 @@ export const RETURN_MS = 60 * 60 * 1000;
 
 /** How long a renewal waits for the gateway and the order: somebody is adding to a cart. */
 const SETTLE_MS = 6_000;
+/** How long a renewal waits for a checkout that holds the cart, in seconds. */
+const CHECKOUT_WAIT_S = 5;
 
 /** The money is there. */
 const TAKEN = new Set(["authorized", "captured"]);
@@ -202,8 +205,16 @@ const REFUSED = {
   paid: { code: "cart_paid", message: CART_PAID },
 };
 
-export function refuseCart(res: MedusaResponse, id: string, access: Exclude<CartAccess, "own">) {
+export function refuseCart(
+  res: MedusaResponse,
+  id: string,
+  access: Exclude<CartAccess, "own"> | "busy",
+) {
   if (access === "gone") return void res.status(404).json(notFound(id));
+  // Worded as Medusa does when it completes a cart twice: the storefront knows it.
+  if (access === "busy") {
+    return void res.status(409).json({ type: "conflict", code: "cart_busy", message: CART_BUSY });
+  }
   res.status(409).json({ type: "not_allowed", ...REFUSED[access] });
 }
 
@@ -285,6 +296,13 @@ export type RenewedCart = {
 const RECENT_MS = 60_000;
 const RECENT_MAX = 1_000;
 const recent = new Map<string, { at: number; renewed: RenewedCart }>();
+
+/**
+ * A copy of this cart was just made (issue 2156). An order request sent before that, which reaches
+ * the cart only now, must not become a second order. Not for good: it is still its customer's cart.
+ */
+export const justCopied = (id: string, now = Date.now()) =>
+  [...recent].some(([key, { at }]) => key.startsWith(`${id}|`) && at > now - RECENT_MS);
 
 /** What the workflow engine tells about a cart's completion. */
 type Completed = {
@@ -390,12 +408,16 @@ async function settlePayment(
  * addresses, notes, any other line metadata, the coupon (a code may be personal), the delivery or
  * pickup choice (it goes with the address), the payment and its fee line. The old cart is not
  * changed. A cart that is the shopper's own, or a guest's, is returned as it is.
+ *
+ * It is read and copied under the lock a checkout holds (issue 2156): an order that is being placed
+ * from it is there afterwards, and then there is no copy. `busy`: the checkout did not end in time.
+ * `settlePayment` completes the cart, which takes that lock, so it runs without it.
  */
 export async function renewCart(
   scope: MedusaContainer,
   id: string,
   actor: string | undefined,
-): Promise<RenewedCart | Exclude<CartAccess, "own" | "other">> {
+): Promise<RenewedCart | Exclude<CartAccess, "own" | "other"> | "busy"> {
   return scope.resolve(Modules.LOCKING).execute(
     `cart-renew:${id}`,
     async () => {
@@ -414,29 +436,69 @@ export async function renewCart(
       const key = `${id}|${actor ?? ""}`;
       const hit = recent.get(key);
       if (hit && hit.at > Date.now() - RECENT_MS) return hit.renewed;
-      const old = await read();
-      if (!old) return "gone";
-      const { access } = cartAccess(old, actor);
+      const copy = async (cart: CartRow) => {
+        const renewed = await copyLines(scope, cart, actor);
+        if (recent.size >= RECENT_MAX) recent.clear();
+        recent.set(key, { at: Date.now(), renewed });
+        return renewed;
+      };
+
+      // A cart that is not copied needs no lock.
+      const seen = await read();
+      if (!seen) return "gone";
+      const { access } = cartAccess(seen, actor);
       if (access === "own") {
         return { cart_id: id, lines: {}, skipped: 0, total_changed: false };
       }
       if (access !== "other") return access;
 
-      if (gatewayPayments(old).length) {
-        const settled = await settlePayment(scope, old);
-        if (settled === "busy" || settled === "unplaced") return "paying";
-        const now = settled === "done" ? await read() : old;
-        const after = now ? cartAccess(now, actor).access : "gone";
-        if (after !== "other") return after === "own" ? "gone" : after;
-      }
-      const renewed = await copyLines(scope, old, actor);
-      if (recent.size >= RECENT_MAX) recent.clear();
-      recent.set(key, { at: Date.now(), renewed });
-      return renewed;
+      /** `next` with the cart as it is once no checkout runs, or why there is no copy. */
+      const settledCart = <T>(next: (cart: CartRow) => Promise<T>) =>
+        whenFree(scope, id, async () => {
+          const cart = await read();
+          const now = cart ? cartAccess(cart, actor).access : "gone";
+          if (now === "other") return next(cart!);
+          return now === "own" ? "gone" : now;
+        });
+
+      const first = await settledCart(async (cart) =>
+        gatewayPayments(cart).length ? { ask: cart } : copy(cart),
+      );
+      if (typeof first === "string" || !("ask" in first)) return first;
+
+      const settled = await settlePayment(scope, first.ask);
+      if (settled === "busy" || settled === "unplaced") return "paying";
+      // Our own question to the gateway still holds the cart, and it must not be read (see there).
+      if (settled === "late") return copy(first.ask);
+      return settledCart(copy);
     },
-    // Longer than SETTLE_MS and the copy: the second of two calls waits for the first one's answer.
-    { timeout: 20 },
+    // Longer than both waits, SETTLE_MS and the copy: the second of two calls waits for the first
+    // one's answer.
+    { timeout: 30 },
   );
+}
+
+/** Runs `work` while no checkout holds the cart; "busy" when one does not let go in time. */
+async function whenFree<T>(
+  scope: MedusaContainer,
+  cartId: string,
+  work: () => Promise<T>,
+): Promise<T | "busy"> {
+  let free = false;
+  try {
+    return await scope.resolve(Modules.LOCKING).execute(
+      cartId,
+      () => {
+        free = true;
+        return work();
+      },
+      { timeout: CHECKOUT_WAIT_S },
+    );
+  } catch (err) {
+    // Each lock provider has its own error for this; only the words are the same.
+    if (!free && /timed-out acquiring lock/i.test((err as Error).message)) return "busy";
+    throw err;
+  }
 }
 
 async function copyLines(
