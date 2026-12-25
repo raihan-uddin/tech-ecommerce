@@ -339,6 +339,8 @@ Other keys: `stock {in_stock_min, out_of_stock_listing?}` (`last` | `natural` | 
 
 Their `notification.idempotency_key` (unique in Medusa) is `<template>:<fulfillment id>`, so each parcel gets each of these emails once; `notification.data` holds ids and the language only (`order_id`, `fulfillment_id`, `locale`).
 
+`order_edited` (issue 2089, `order-edited`; `customer_name`, `order_no`, `total`, `store_name`) is about one confirmed order edit: key `order-edited:<order id>:<order version>`, data `order_id`, `locale`, `version`.
+
 Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overwrites a key that exists; the admin edits it. `GET /store/settings/storefront` adds the delivery fees from the shipping options.
 
 ### 2.9 `rbac`: roles and permissions (#281–#291) · LAUNCH (minimal)

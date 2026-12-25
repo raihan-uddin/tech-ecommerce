@@ -237,7 +237,7 @@ medusaIntegrationTestRunner({
           subject: `অর্ডার #${n} ডেলিভারি দিতে বের হয়েছে`,
         });
         expect(out!.text).toContain("ফোন চালু রাখুন");
-        expect(out!.text).toContain("পণ্য হাতে পাওয়ার পর ক্যাশে পেমেন্ট করবেন।");
+        expect(out!.text).toMatch(/এই পার্সেলের জন্য ৳[\d,]+ ক্যাশ প্রস্তুত রাখুন।/);
         expect(out!.text).toContain("কুরিয়ার: Pathao");
 
         // The job again: nothing more.
@@ -314,7 +314,7 @@ medusaIntegrationTestRunner({
         expect(entered.status).toBe(200);
         const out = await waitFor(() => subjects("out for delivery")[0]);
         expect(out!.subject).toBe(`Order #${n} is out for delivery`);
-        expect(out!.text).toContain("Pay cash when it is delivered.");
+        expect(out!.text).toMatch(/Please keep ৳[\d,]+ in cash ready for this parcel\./);
         expect((await rows("order-out-for-delivery"))[0]).toMatchObject({
           idempotency_key: `order-out-for-delivery:${parcel}`,
           data: { order_id: o.order.id, locale: "en" },
@@ -743,7 +743,7 @@ medusaIntegrationTestRunner({
           `Parcel 2 of 2 of order #${n} is out for delivery`,
         ]);
         const [one, two] = subjects("out for delivery");
-        expect(one!.text).toContain("Pay cash when it is delivered.");
+        expect(one!.text).toMatch(/Please keep ৳[\d,]+ in cash ready for this parcel\./);
         expect(two!.text).not.toMatch(/cash|৳0/i);
 
         expect((await o.markDelivered(first)).status).toBe(200);

@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { axeViolations, lowContrast } from "./helpers.ts";
+import { axeViolations, lowContrast, newCustomer, signIn } from "./helpers.ts";
 
 // Guest order lookup on /track-order (#710) on the mock Store API (E2E_MOCK=1): order number +
 // the mobile number given when ordering, no account. The mock follows the backend's
@@ -471,3 +471,65 @@ for (const prefix of ["", "/bn"] as const) {
     expect(await lowContrast(page, "[data-testid=return-states]")).toEqual([]);
   });
 }
+
+// Issue 2112: a delivered order says how to ask for a return (the shop's phone from the business
+// settings), and the sign-in hint under the form is for visitors who are not signed in.
+for (const prefix of ["", "/bn"] as const) {
+  test(`${prefix || "/en"}: a delivered order says how to ask for a return`, async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    const order = await guestOrder(request, phone);
+    const main = page.locator("main");
+    const line = main.getByTestId("track-return");
+    const look = async () => {
+      await page.goto(`${prefix}/track-order`);
+      const fields = main.getByRole("textbox");
+      await fields.nth(0).fill(String(order.display_id));
+      await fields.nth(1).fill(phone);
+      await main.locator('button[type="submit"]').click();
+      await expect(main.getByTestId("track-result")).toContainText(`#${order.display_id}`);
+    };
+    await look();
+    await expect(line).toHaveCount(0);
+    await request.post(`${MOCK}/__mock/orders/${order.id}`, {
+      data: {
+        shipments: [
+          {
+            courier: "Pathao",
+            tracking_number: "PX-2112",
+            tracking_url: null,
+            shipped_at: "2026-12-04T06:00:00.000Z",
+            delivered_at: "2026-12-05T06:00:00.000Z",
+          },
+        ],
+      },
+    });
+    await look();
+    await expect(line).toContainText(
+      prefix ? "এই অর্ডারের কোনো পণ্য রিটার্ন করতে চান?" : "Want to return something from this order?",
+    );
+    await expect(line.getByRole("link", { name: "01700-000000" })).toHaveAttribute(
+      "href",
+      "tel:01700000000",
+    );
+    expect(await axeViolations(page)).toEqual([]);
+    expect(await lowContrast(page, "[data-testid=track-return]")).toEqual([]);
+  });
+}
+
+test("the sign-in hint under the form is not shown to a signed-in customer", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/track-order");
+  const hint = page.getByTestId("track-sign-in");
+  await expect(hint).toContainText("Sign in to see every order");
+  const phone = newPhone();
+  await newCustomer(request, phone);
+  await signIn(page, phone, "/account");
+  await page.goto("/track-order");
+  await expect(page.locator("main").getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(hint).toHaveCount(0);
+});
