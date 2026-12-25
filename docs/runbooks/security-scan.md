@@ -19,6 +19,12 @@ No advisory is allow-listed at the moment (`pnpm.auditConfig.ignoreGhsas` is abs
 
 Transitive fixes use `pnpm.overrides` in the root `package.json`, scoped to the affected range so unaffected old majors stay (12 Dec 2026: dompurify, ajv 8, glob 13/14, css-what, uuid; this also moved minimatch 10.2.6 to 11.0.10 through glob 14.0.6). Drop an override once its parent ships a patched dependency itself.
 
+Some overrides only hold back a version that was under a week old when we upgraded. They fix nothing; drop them from the date given, at the next upgrade:
+
+| Override | Held at | Newer version, published | Drop from |
+|---|---|---|---|
+| `lru-cache@^11.0.0` | 11.6.0 | 11.6.6, 22 Dec 2026 | 29 Dec 2026 |
+
 Fixed on 4 Dec 2026 instead of allow-listed: `mysql2` (GHSA-3f6p-5ww8-9rcr) in `packages/catalogue-import`, raised to a patched version.
 
 Moderate advisories do not fail CI. Look at them with `pnpm audit --prod` when upgrading.
