@@ -1,6 +1,7 @@
 import { formatPrice } from "./format";
 import type { EmailMessage } from "./brevo";
 import type { MissingProduct } from "../stock-short";
+import type { LineChange, OrderEdit } from "./order-edit";
 
 /**
  * Order email templates, EN + বাংলা (#487). Words follow docs/l10n/glossary.md §4; digits are
@@ -26,7 +27,8 @@ export type OrderEmailData = {
   order: {
     id: string;
     display_id: number;
-    email: string;
+    /** null: the customer gave none (issue 2135). */
+    email: string | null;
     customer_name: string | null;
     phone: string | null;
     fulfilment: "delivery" | "pickup";
@@ -34,15 +36,30 @@ export type OrderEmailData = {
     /** A parcel is on its way or delivered, or the pickup is ready or collected. */
     moved_on?: boolean;
     payment: "cod" | "showroom" | "other";
-    items: { title: string; quantity: number; total: number }[];
+    /** `quantity` and `total` as ordered; `returned` of them came back (issue 2047). */
+    items: {
+      title: string;
+      quantity: number;
+      total: number;
+      returned?: number;
+      remaining?: number;
+    }[];
     subtotal: number;
     shipping_total: number;
+    /** The order has a delivery method: only then does a delivery charge of 0 read "Free". */
+    delivery_method?: boolean;
     /** The online-payment fee (issue 494); null when the order has none. */
     payment_fee?: { amount: number; percent: number } | null;
     /** What a coupon took off the items (issue 912); 0 or absent when the order has none. */
     discount?: number;
     /** The code the shopper typed (issue 1162): the line reads "Coupon (CODE)", else "Discount". */
     coupon?: string | null;
+    /** What the returned items took off the order (issue 2047); 0 or absent without a return. */
+    returned?: number;
+    /** Taken off (below 0) or added to the total beyond that; as `InvoiceData.adjustment`. */
+    adjustment?: number;
+    /** The VAT inside the total, as `InvoiceData.vat`. */
+    vat?: { rate_pct: number; amount: number }[];
     total: number;
     address: string | null; // delivery address, one line
     /** Missing when the paid order was placed (issue 1820); the customer's emails name no product. */
@@ -55,14 +72,17 @@ export type OrderEmailData = {
   own_delivery?: boolean;
   /**
    * Parcel status emails (issue 508): parcel `n` of `count`, and the cash it collects (0 =
-   * nothing, null = not certain: neither is ever written). `partial`: it is the only parcel so far and other units of the order are not packed yet.
+   * nothing, null = not certain: the email names no amount). `partial`: it is the only parcel so far and other units of the order are not packed yet.
    */
   parcel?: PartOf & { cod_amount: number | null };
+  /** Order edited (issue 2089). */
+  edit?: OrderEdit;
 };
 type PartOf = { n: number; count: number; partial?: boolean };
 
 export const TEMPLATES = [
   "order-placed",
+  "order-edited",
   "order-shipped",
   "order-out-for-delivery",
   "order-delivered",
@@ -84,6 +104,21 @@ const T = {
     tellWhenReady: "We'll tell you when your order is ready to collect at our showroom.",
     checkingStock: "We are checking the stock for part of your order and will contact you.",
     payCod: "Pay cash when it is delivered.",
+    payParcel: (amount: string) => `Please keep ${amount} in cash ready for this parcel.`,
+    editedSubject: (n: number) => `Your order #${n} was changed`,
+    editedHeading: "Your order was changed",
+    editedBody:
+      "We changed your order as shown below. If you did not agree to this, please contact us.",
+    editAdded: (n: number) => `added, quantity ${n}`,
+    editRemoved: "removed",
+    editQuantity: (before: number, after: number) => `quantity now ${after} (was ${before})`,
+    editPrice: (before: string, after: string) => `price now ${after} (was ${before})`,
+    newTotal: "New total",
+    stillToPay: "Still to pay",
+    nothingToPay: "Nothing more to pay.",
+    askAboutPayment: "Please contact us about your payment.",
+    payPerParcel:
+      "Your order comes in more than one parcel. If you have to pay cash for a parcel, the email about it says how much.",
     payShowroom: "Pay at the showroom when you collect it.",
     shippedSubject: (n: number) => `Order #${n} is on its way`,
     ownShippedSubject: (n: number) => `Order #${n} is on its way`,
@@ -119,7 +154,13 @@ const T = {
     subtotal: "Subtotal",
     discount: "Discount",
     coupon: (code: string) => `Coupon (${code})`,
+    returned: "Returned",
+    remaining: "Kept",
+    returnedItems: "Returned items",
+    adjustment: "Adjustment",
+    vatIncluded: (pct: number) => `VAT (${pct}%, included in prices)`,
     deliveryCharge: "Delivery charge",
+    free: "Free",
     paymentFee: "Payment fee",
     total: "Total",
     deliveryMethod: "Delivery method",
@@ -170,6 +211,20 @@ const T = {
     loginAddedHeading: "Google sign-in was added",
     loginAddedBody:
       "Google sign-in was connected to your account. If you did not do this, change your password and disconnect Google on Profile & Security, or contact us right away.",
+    deletionReceivedSubject: "We received your request to delete your account",
+    deletionReceivedHeading: "Your request was received",
+    deletionReceivedBody:
+      "You asked us to delete your account. Nothing has been deleted yet. Our staff check your orders, returns and payments first. Any open order is finished first, and then your personal data is deleted. Once deleted, it cannot be brought back, so download your invoices for warranty now. We email you when it is done.",
+    deletionReceivedNotYou:
+      "Changed your mind? Withdraw the request on Profile & Security. Not you? Change your password right away and withdraw the request, or contact us.",
+    deletionDoneSubject: "Your account was deleted",
+    deletionDoneHeading: "The personal data of your account was deleted",
+    deletionDoneBody:
+      "As you asked, we deleted the name, phone number, email, addresses, sign-in, wishlist, saved packages and quotations of this account. You can no longer sign in to it.",
+    deletionDoneKept:
+      "For our accounts we keep the order and invoice records of this account (products, amounts, payments and returns), but without your name and mobile number. The text of your reviews and questions also stays, without your name. Keep your invoices for warranty.",
+    deletionDoneOther:
+      "Did you also order or write to us without signing in? Some of that may still be stored. Contact us and we will check it with you.",
     backSubject: (title: string) => `Back in stock: ${title}`,
     backHeading: "It's back in stock",
     backBody: (title: string) => `${title} is available to order again.`,
@@ -209,6 +264,21 @@ const T = {
     tellWhenReady: "অর্ডারটি শোরুম থেকে নেওয়ার জন্য প্রস্তুত হলে আমরা আপনাকে জানাব।",
     checkingStock: "আপনার অর্ডারের কিছু পণ্যের স্টক আমরা যাচাই করছি এবং আপনার সাথে যোগাযোগ করব।",
     payCod: "পণ্য হাতে পাওয়ার পর ক্যাশে পেমেন্ট করবেন।",
+    payParcel: (amount: string) => `এই পার্সেলের জন্য ${amount} ক্যাশ প্রস্তুত রাখুন।`,
+    editedSubject: (n: number) => `অর্ডার #${n}-এ পরিবর্তন করা হয়েছে`,
+    editedHeading: "আপনার অর্ডারে পরিবর্তন করা হয়েছে",
+    editedBody:
+      "আমরা আপনার অর্ডারে নিচের পরিবর্তনগুলো করেছি। আপনি এতে রাজি না থাকলে আমাদের সাথে যোগাযোগ করুন।",
+    editAdded: (n: number) => `যোগ করা হয়েছে, পরিমাণ ${n}`,
+    editRemoved: "বাদ দেওয়া হয়েছে",
+    editQuantity: (before: number, after: number) => `পরিমাণ এখন ${after} (আগে ছিল ${before})`,
+    editPrice: (before: string, after: string) => `দাম এখন ${after} (আগে ছিল ${before})`,
+    newTotal: "নতুন মোট",
+    stillToPay: "দেওয়া বাকি",
+    nothingToPay: "আর কোনো টাকা দিতে হবে না।",
+    askAboutPayment: "পেমেন্টের বিষয়ে আমাদের সাথে যোগাযোগ করুন।",
+    payPerParcel:
+      "আপনার অর্ডারটি একাধিক পার্সেলে আসবে। কোনো পার্সেলের জন্য ক্যাশ দিতে হলে কত টাকা, তা সেই পার্সেলের ইমেইলে লেখা থাকবে।",
     payShowroom: "নেওয়ার সময় শোরুমে পেমেন্ট করবেন।",
     shippedSubject: (n: number) => `অর্ডার #${n} কুরিয়ারে দেওয়া হয়েছে`,
     shippedHeading: "আপনার অর্ডারটি কুরিয়ারে দেওয়া হয়েছে",
@@ -245,7 +315,13 @@ const T = {
     subtotal: "সাবটোটাল",
     discount: "ছাড়",
     coupon: (code: string) => `কুপন (${code})`,
+    returned: "ফেরত দিয়েছেন",
+    remaining: "রেখেছেন",
+    returnedItems: "ফেরত দেওয়া পণ্য",
+    adjustment: "সমন্বয়",
+    vatIncluded: (pct: number) => `ভ্যাট (${pct}%, দামে অন্তর্ভুক্ত)`,
     deliveryCharge: "ডেলিভারি চার্জ",
+    free: "ফ্রি",
     paymentFee: "পেমেন্ট ফি",
     total: "মোট",
     deliveryMethod: "ডেলিভারি পদ্ধতি",
@@ -296,6 +372,20 @@ const T = {
     loginAddedHeading: "Google লগইন যোগ হয়েছে",
     loginAddedBody:
       "আপনার অ্যাকাউন্টে Google লগইন যুক্ত করা হয়েছে। এটি আপনি না করে থাকলে পাসওয়ার্ড বদলান এবং প্রোফাইল ও নিরাপত্তা থেকে Google বিচ্ছিন্ন করুন, অথবা এখনই আমাদের সাথে যোগাযোগ করুন।",
+    deletionReceivedSubject: "অ্যাকাউন্ট মুছে ফেলার অনুরোধ আমরা পেয়েছি",
+    deletionReceivedHeading: "আপনার অনুরোধ পেয়েছি",
+    deletionReceivedBody:
+      "আপনি আপনার অ্যাকাউন্ট মুছে ফেলতে বলেছেন। এখনো কিছু মোছা হয়নি। আমাদের স্টাফ আগে আপনার অর্ডার, রিটার্ন ও পেমেন্ট দেখবেন। চলমান অর্ডার থাকলে আগে সেটি শেষ হবে, তারপর আপনার ব্যক্তিগত তথ্য মোছা হবে। একবার মোছা হলে আর ফেরানো যাবে না, তাই ওয়ারেন্টির জন্য ইনভয়েসগুলো আগেই ডাউনলোড করে রাখুন। কাজ শেষ হলে আমরা ইমেইলে জানাব।",
+    deletionReceivedNotYou:
+      'মত বদলেছেন? আপনার অ্যাকাউন্টের "প্রোফাইল ও নিরাপত্তা" পেজ থেকে অনুরোধটি ফিরিয়ে নিন। অনুরোধটি আপনি করেননি? তাহলে সেখান থেকে এটি ফিরিয়ে নিন এবং এখনই পাসওয়ার্ড বদলান, অথবা আমাদের সাথে যোগাযোগ করুন।',
+    deletionDoneSubject: "আপনার অ্যাকাউন্ট মুছে ফেলা হয়েছে",
+    deletionDoneHeading: "আপনার অ্যাকাউন্টের ব্যক্তিগত তথ্য মুছে ফেলা হয়েছে",
+    deletionDoneBody:
+      "আপনার অনুরোধে আমরা এই অ্যাকাউন্টের নাম, মোবাইল নম্বর, ইমেইল, ঠিকানা, লগইন, উইশলিস্ট, সেভ করা প্যাকেজ ও কোটেশন মুছে দিয়েছি। এই অ্যাকাউন্টে আর লগইন করা যাবে না।",
+    deletionDoneKept:
+      "হিসাবের জন্য এই অ্যাকাউন্টের অর্ডার ও ইনভয়েসের তথ্য (পণ্য, টাকার অঙ্ক, পেমেন্ট ও রিটার্ন) আমরা রাখি, তবে আপনার নাম ও মোবাইল নম্বর ছাড়া। আপনার রিভিউ ও প্রশ্নের লেখাও নাম ছাড়া থাকে। ওয়ারেন্টির জন্য আপনার ইনভয়েসগুলো রেখে দিন।",
+    deletionDoneOther:
+      "লগইন না করেও কি আপনি কখনো অর্ডার করেছেন বা আমাদের মেসেজ পাঠিয়েছেন? সেসব তথ্যের কিছু এখনো আমাদের কাছে থাকতে পারে। আমাদের সাথে যোগাযোগ করুন, আমরা আপনার সাথে মিলিয়ে দেখব।",
     backSubject: (title: string) => `স্টকে এসেছে: ${title}`,
     backHeading: "পণ্যটি আবার স্টকে এসেছে",
     backBody: (title: string) => `${title} এখন আবার অর্ডার করা যাবে।`,
@@ -377,9 +467,16 @@ function render(locale: Locale, subject: string, blocks: Block[], store: OrderEm
   };
 }
 
+/** Staff emails: who ordered, with what the order has; no line when it has nothing (erased). */
+function customerRow(o: OrderEmailData["order"]): [string, string][] {
+  const who = [o.customer_name, o.phone, o.email].filter(Boolean).join(" · ");
+  return who ? [["Customer", who]] : [];
+}
+
 function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
   const items: [string, string][] = o.items.map((i) => [
-    `${i.title} × ${i.quantity}`,
+    `${i.title} × ${i.quantity}` +
+      (i.returned ? ` (${t.returned}: ${i.returned} · ${t.remaining}: ${i.remaining})` : ""),
     formatPrice(i.total),
   ]);
   const totals: [string, string][] = [
@@ -390,16 +487,36 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
           string,
         ][])
       : []),
-    ...(o.fulfilment === "delivery"
-      ? ([[t.deliveryCharge, formatPrice(o.shipping_total)]] as [string, string][])
+    ...(o.returned
+      ? ([[t.returnedItems, `− ${formatPrice(o.returned)}`]] as [string, string][])
       : []),
+    // Free delivery reads "Free", as on the confirmation page (issue 2106), not ৳0: only for an
+    // order with a delivery method whose charge is exactly 0. Any other amount that is not a
+    // charge has no line.
+    ...(o.fulfilment !== "delivery"
+      ? []
+      : o.shipping_total > 0
+        ? ([[t.deliveryCharge, formatPrice(o.shipping_total)]] as [string, string][])
+        : o.shipping_total === 0 && o.delivery_method
+          ? ([[t.deliveryCharge, t.free]] as [string, string][])
+          : []),
     ...(o.payment_fee
       ? ([[`${t.paymentFee} (${o.payment_fee.percent}%)`, formatPrice(o.payment_fee.amount)]] as [
           string,
           string,
         ][])
       : []),
+    ...(o.adjustment
+      ? ([
+          [t.adjustment, `${o.adjustment < 0 ? "− " : ""}${formatPrice(Math.abs(o.adjustment))}`],
+        ] as [string, string][])
+      : []),
     [t.total, formatPrice(o.total)],
+    // Under the total: it is part of it, not added to it (issue 2122).
+    ...(o.vat ?? []).map((v): [string, string] => [
+      t.vatIncluded(v.rate_pct),
+      formatPrice(v.amount),
+    ]),
   ];
   const method: [string, string][] = [
     [t.deliveryMethod, o.fulfilment === "pickup" ? t.storePickup : t.homeDelivery],
@@ -449,14 +566,39 @@ function parcel(t: Strings, data: OrderEmailData): Block[] {
   ];
 }
 
+/** One changed line: the product, and what is different now. */
+function changeRow(t: Strings, c: LineChange): [string, string] {
+  const { before, after } = c.quantity;
+  if (after === null) return [c.title, t.editRemoved];
+  if (before === null) return [c.title, t.editAdded(after)];
+  return [
+    c.title,
+    [
+      before !== after && t.editQuantity(before, after),
+      c.price && t.editPrice(formatPrice(c.price.before), formatPrice(c.price.after)),
+    ]
+      .filter(Boolean)
+      .join(", "),
+  ];
+}
+
+/** The sentence about paying. Not certain, or paid more than the total: the customer asks us. */
+function editPayment(t: Strings, data: OrderEmailData): string | null {
+  const { to_pay, parcels } = data.edit!;
+  if (to_pay === null || to_pay < 0) return t.askAboutPayment;
+  if (to_pay === 0) return t.nothingToPay;
+  return data.order.payment === "cod" && parcels > 1 ? t.payPerParcel : null;
+}
+
 /**
- * The cash sentence of "out for delivery": only for the parcel that collects it. Left out when this
- * parcel collects nothing (0) and when the store is not certain (null).
+ * The cash sentence of "shipped" and "out for delivery": the amount for the parcel that collects it,
+ * nothing for one that collects nothing (0), and "contact us" when the store is not certain (null).
  */
 function parcelCash(t: Strings, data: OrderEmailData): string | null {
   const p = data.parcel;
-  if (data.order.payment !== "cod" || (p && !p.cod_amount)) return null;
-  return t.payCod;
+  if (data.order.payment !== "cod" || !p || p.cod_amount === 0) return null;
+  if (p.cod_amount === null) return t.askAboutPayment;
+  return t.payParcel(formatPrice(p.cod_amount));
 }
 
 /** Subject, HTML and text for one template. Staff alerts are always in English. */
@@ -498,15 +640,46 @@ export function renderEmail(
         ],
         data.store,
       );
-    case "order-shipped":
+    case "order-edited": {
+      if (!data.edit) throw new Error("Email has no order edit");
+      const { changes, to_pay } = data.edit;
+      const pay = editPayment(t, data);
+      return render(
+        locale,
+        t.editedSubject(o.display_id),
+        [
+          { h: t.editedHeading },
+          { p: t.editedBody },
+          ...(changes.length ? [{ rows: changes.map((c) => changeRow(t, c)) }] : []),
+          {
+            rows: [
+              [t.newTotal, formatPrice(o.total)],
+              ...(to_pay !== null && to_pay > 0
+                ? ([[t.stillToPay, formatPrice(to_pay)]] as [string, string][])
+                : []),
+            ],
+          },
+          ...(pay ? [{ p: pay }] : []),
+          ...contact(t, data.store, false),
+        ],
+        data.store,
+      );
+    }
+    case "order-shipped": {
+      const cash = parcelCash(t, data);
       return render(
         locale,
         data.own_delivery ? t.ownShippedSubject(o.display_id) : t.shippedSubject(o.display_id),
         data.own_delivery
-          ? [{ h: t.ownShippedHeading }, { p: t.ownShippedBody }, ...parcel(t, data)]
-          : [{ h: t.shippedHeading }, ...parcel(t, data)],
+          ? [
+              { h: t.ownShippedHeading },
+              { p: [t.ownShippedBody, cash].filter(Boolean).join(" ") },
+              ...parcel(t, data),
+            ]
+          : [{ h: t.shippedHeading }, ...(cash ? [{ p: cash }] : []), ...parcel(t, data)],
         data.store,
       );
+    }
     // Parcel status emails (issue 508): the same rows as the shipped email, then the hotline.
     case "order-out-for-delivery":
       return render(
@@ -581,7 +754,7 @@ export function renderEmail(
                 : "Store pickup: prepare the order and tell the customer when it is ready.",
           },
           {
-            rows: [["Customer", [o.customer_name, o.phone, o.email].filter(Boolean).join(" · ")]],
+            rows: customerRow(o),
           },
           ...summary(t, o),
         ],
@@ -606,10 +779,7 @@ export function renderEmail(
               : "Cancelled from the order page before it was packed. Its stock is back on sale; do not pack or send it.",
           },
           {
-            rows: [
-              ["Reason", o.customer_cancel?.reason ?? "None given"],
-              ["Customer", [o.customer_name, o.phone, o.email].filter(Boolean).join(" · ")],
-            ],
+            rows: [["Reason", o.customer_cancel?.reason ?? "None given"], ...customerRow(o)],
           },
           ...summary(t, o),
         ],
@@ -649,7 +819,7 @@ export function renderEmail(
             p: 'Nothing was confirmed or refunded. Open the order in the admin: under "Return initiated", choose Continue to see the items, the reason and the customer\'s note. Confirm the return to accept it, or cancel it and tell the customer. Until then no other change can be made to the order.',
           },
           {
-            rows: [["Customer", [o.customer_name, o.phone, o.email].filter(Boolean).join(" · ")]],
+            rows: customerRow(o),
           },
           ...summary(t, o),
         ],
@@ -776,6 +946,140 @@ export function renderLoginAddedNotice(
   );
 }
 
+/** To the customer who asked for their account to be deleted (issue 223): nothing is deleted yet. */
+export function renderDeletionReceived(
+  locale: Locale,
+  data: { store: OrderEmailData["store"] },
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const l: Locale = locale === "bn" ? "bn" : "en";
+  const t = T[l];
+  return render(
+    l,
+    t.deletionReceivedSubject,
+    [
+      { h: t.deletionReceivedHeading },
+      { p: t.deletionReceivedBody },
+      { p: t.deletionReceivedNotYou },
+      ...contact(t, data.store, false),
+    ],
+    data.store,
+  );
+}
+
+/**
+ * To the same customer after the Owner erased their account: what is gone and what is kept. That
+ * something sent without an account may still be stored is always said, whether or not it is so.
+ */
+export function renderDeletionDone(
+  locale: Locale,
+  data: { store: OrderEmailData["store"] },
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const l: Locale = locale === "bn" ? "bn" : "en";
+  const t = T[l];
+  return render(
+    l,
+    t.deletionDoneSubject,
+    [
+      { h: t.deletionDoneHeading },
+      { p: t.deletionDoneBody },
+      { p: t.deletionDoneKept },
+      { p: t.deletionDoneOther },
+      ...contact(t, data.store, false),
+    ],
+    data.store,
+  );
+}
+
+/** To the order-alert recipients (English, like every staff alert): no name, phone or email. */
+export function renderStaffDeletionRequest(data: {
+  store: OrderEmailData["store"];
+  url: string | null;
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  return render(
+    "en",
+    "A customer asks to delete their account",
+    [
+      { h: "A customer asks to delete their account" },
+      {
+        p: "Nothing was deleted. The request is in the admin under Demand, Account deletion. The Owner checks the open orders, returns and amounts, and then erases the data on the customer's page.",
+      },
+      ...(data.url ? [{ link: { label: "Open the customer in the admin", href: data.url } }] : []),
+    ],
+    data.store,
+  );
+}
+
+/** Staff emails about a contact message, a builder request and new product requests (issue 1831). */
+export const STAFF_CONTACT_MESSAGE = "staff-contact-message";
+export const STAFF_BUILDER_LEAD = "staff-builder-lead";
+export const STAFF_PRODUCT_REQUESTS = "staff-product-requests";
+/** Orders that were not finished at the checkout (issue 1976). */
+export const STAFF_UNFINISHED_ORDERS = "staff-unfinished-orders";
+
+/** New product requests: how many, and which products. Never who asked (English: staff read it). */
+export function renderProductRequests(data: {
+  store: OrderEmailData["store"];
+  count: number;
+  products: { title: string; quantity: number }[];
+  url: string | null;
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const { count, products, url } = data;
+  const subject = count === 1 ? "New product request" : `${count} new product requests`;
+  const more = count - products.length;
+  return render(
+    "en",
+    subject,
+    [
+      { h: subject },
+      {
+        p:
+          count === 1
+            ? "A customer asks for a product. Call them: the name and number are in the admin."
+            : `Customers ask for ${count} products. Call them: the names and numbers are in the admin.`,
+      },
+      {
+        rows: [
+          ...products.map((p): [string, string] => [p.title, `Quantity: ${p.quantity}`]),
+          ...(more > 0 ? [[`and ${more} more`, ""] as [string, string]] : []),
+        ],
+      },
+      ...(url ? [{ link: { label: "Open the Demand page", href: url } }] : []),
+    ],
+    data.store,
+  );
+}
+
+/** Unfinished orders by number, never the customer (English: staff read it). */
+export function renderUnfinishedOrders(data: {
+  store: OrderEmailData["store"];
+  count: number;
+  orders: { number: string; placed: string; url: string | null }[];
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const { count, orders } = data;
+  const subject = count === 1 ? "1 order was not finished" : `${count} orders were not finished`;
+  const more = count - orders.length;
+  return render(
+    "en",
+    subject,
+    [
+      { h: subject },
+      {
+        p: "Something went wrong while the customer was ordering, so there is no payment record. Call the customer before you pack: they may think that the order failed, or have ordered again.",
+      },
+      {
+        rows: [
+          ...orders.map((o): [string, string] => [o.number, o.placed]),
+          ...(more > 0 ? [[`and ${more} more`, ""] as [string, string]] : []),
+        ],
+      },
+      ...orders.flatMap((o) =>
+        o.url ? [{ link: { label: `Open order ${o.number}`, href: o.url } }] : [],
+      ),
+    ],
+    data.store,
+  );
+}
+
 /** The queued back-in-stock email of a "notify me" sign-up (#496). Not an order template. */
 export const BACK_IN_STOCK = "back-in-stock";
 
@@ -875,7 +1179,13 @@ export const REVIEW_REQUEST = "review-request";
  * be sent" in Settings → System status as soon as it fails.
  */
 export const RETRIED: readonly (readonly string[])[] = [
-  TEMPLATES,
+  [
+    ...TEMPLATES,
+    STAFF_CONTACT_MESSAGE,
+    STAFF_BUILDER_LEAD,
+    STAFF_PRODUCT_REQUESTS,
+    STAFF_UNFINISHED_ORDERS,
+  ],
   [BACK_IN_STOCK, PRICE_DROP],
   [REVIEW_REQUEST],
 ];
@@ -1021,6 +1331,42 @@ export function renderStaffPasswordReset(data: {
         p: `The link works once, for ${data.ttl_minutes} minutes. The admin first asks you to sign in with this email address and a one-time code.`,
       },
       { p: "Did not ask for this? Ignore this email: your password stays as it is." },
+    ],
+    data.store,
+  );
+}
+
+const OWNER_NOTICES = {
+  "owner-added": {
+    subject: (store: string) => `A new Owner was added to the ${store} admin`,
+    text: (account: string) => `The account ${account} now has the Owner role.`,
+  },
+  "account-off": {
+    subject: (store: string) => `A staff account of the ${store} admin was switched off`,
+    text: (account: string) =>
+      `The account ${account} is switched off. It is signed out everywhere and cannot sign in any more.`,
+  },
+};
+export type OwnerNotice = keyof typeof OWNER_NOTICES;
+
+/** To the other Owners: what a script on the server did with a staff account (English). */
+export function renderOwnerNotice(data: {
+  store: OrderEmailData["store"];
+  notice: OwnerNotice;
+  account: string;
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const { subject: subjectOf, text } = OWNER_NOTICES[data.notice];
+  const subject = subjectOf(data.store.name);
+  return render(
+    "en",
+    subject,
+    [
+      { h: subject },
+      { p: `${text(data.account)} This was done on the server.` },
+      { p: "Did you ask for this, or were you told about it? Then you need to do nothing." },
+      {
+        p: "If not, tell your lead developer at once. You can see and change the staff accounts in the admin, under Settings, Roles & staff.",
+      },
     ],
     data.store,
   );

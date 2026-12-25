@@ -5,6 +5,8 @@ import { offeredGateways } from "../gateway-config";
 import {
   GATEWAYS,
   GatewayError,
+  gatewayJson,
+  GatewayNoAnswer,
   money,
   sameAmount,
   storefrontUrl,
@@ -100,6 +102,30 @@ describe("amounts and URLs", () => {
     delete process.env.BACKEND_PUBLIC_URL;
     expect(webhookUrl("pp_sslcommerz_default")).toBeUndefined();
     process.env = env;
+  });
+});
+
+describe("a gateway's answer", () => {
+  it("is read up to 256 KB; a longer one, or a redirect, is no answer", async () => {
+    let read = 0;
+    const answer = (chunks: number) =>
+      new Response(
+        new ReadableStream({
+          pull(c) {
+            if (read === chunks) return c.close();
+            const first = read++ === 0;
+            c.enqueue(new TextEncoder().encode((first ? "{}" : "").padEnd(1024)));
+          },
+        }),
+      );
+    const fetched = jest.spyOn(global, "fetch").mockResolvedValue(answer(200));
+    expect(await gatewayJson("X", "https://gateway.test", {})).toEqual({});
+    expect(fetched.mock.calls[0]![1]).toMatchObject({ redirect: "error" });
+
+    read = 0;
+    fetched.mockResolvedValue(answer(10_000));
+    await expect(gatewayJson("X", "https://gateway.test", {})).rejects.toThrow(GatewayNoAnswer);
+    expect(read).toBeLessThan(300);
   });
 });
 

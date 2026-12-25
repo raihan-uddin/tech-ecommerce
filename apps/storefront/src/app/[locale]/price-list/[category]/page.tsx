@@ -88,6 +88,7 @@ const loadPriceList = cache(async (locale: Locale, key: string) => {
     locale,
     page: state.page,
     filters,
+    filtersAway: !!listing.indexDown && Object.keys(attrs).length > 0,
     definitions,
     brands,
     pricesUpdatedAt,
@@ -183,6 +184,7 @@ export default async function PriceListPage({ params, searchParams }: Props) {
     parent,
     page,
     filters,
+    filtersAway,
     definitions,
     brands,
     pricesUpdatedAt,
@@ -373,6 +375,11 @@ export default async function PriceListPage({ params, searchParams }: Props) {
             ))}
           </ul>
         </nav>
+      ) : null}
+
+      {filtersAway ? (
+        // The fallback cannot filter by spec (issue 1996).
+        <p className="text-body text-fg-secondary">{tFilters("away")}</p>
       ) : null}
 
       {listing.items.length ? (

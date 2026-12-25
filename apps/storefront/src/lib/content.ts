@@ -1,11 +1,9 @@
 import "server-only";
-import { formatPrice } from "@technova/ui";
-import { marked } from "marked";
 import type { Locale } from "next-intl";
 import { getTranslations } from "next-intl/server";
+import { bannerValues } from "./banner-copy.ts";
 import {
   fillMarkdown,
-  pageMarked,
   parseFaq,
   type ContentDoc,
   type ContentSet,
@@ -19,6 +17,8 @@ import {
   type BusinessSettings,
   type Weekday,
 } from "./data/settings.ts";
+import { pageMarked } from "./markdown.ts";
+import { shopReadsCms } from "../payload/enabled.ts";
 import { routes } from "./routes.ts";
 import { site, siteUrl } from "./site.ts";
 
@@ -52,7 +52,21 @@ export const contentPaths = {
 
 export type ContentSlug = keyof typeof contentPaths;
 
+/**
+ * While the shop does not read the CMS, deploy.sh names the pages that staff unpublished there
+ * (issue 1893): the release's text of those stays away, so page, menus and sitemap leave them out.
+ * /track-order keeps its text, as with the CMS on.
+ */
+export function deployedUnpublished(): readonly string[] {
+  if (shopReadsCms()) return [];
+  return (process.env.CMS_UNPUBLISHED_PAGES ?? "")
+    .split(",")
+    .filter((slug) => slug && slug !== "track-order");
+}
+
+/** The release's own text of the page. */
 export function getContentDoc(slug: ContentSlug, locale: Locale): ContentDoc | undefined {
+  if (deployedUnpublished().includes(slug)) return undefined;
   return content[slug]?.[locale];
 }
 
@@ -81,7 +95,6 @@ export async function contentValues(
     getTranslations({ locale, namespace: "days" }),
     getTranslations({ locale, namespace: "footer" }),
   ]);
-  const fee = (n: number | undefined) => (n === undefined ? undefined : formatPrice(n));
   const map = s?.address?.maps_url;
   return {
     settings: s,
@@ -103,17 +116,38 @@ export async function contentValues(
       "legal.tin": s?.legal?.tin,
       "legal.bin": s?.legal?.bin,
       "legal.dbid": s?.legal?.dbid,
-      "delivery.insideDhaka": fee(storefront?.delivery?.inside_dhaka),
-      "delivery.outsideDhaka": fee(storefront?.delivery?.outside_dhaka),
+      ...bannerValues(storefront?.delivery),
       "site.url": new URL(siteUrl()).host,
     },
   };
 }
 
-/** The FAQ page (#527): intro and, per topic, each question with its answer as HTML. */
-export function renderFaq(doc: ContentDoc, values: Placeholders) {
+/** A link in a text to one of these pages keeps its words only: the page answers 404 (issue 1981). */
+function pageHtml(md: string, hidden: readonly string[]): string {
+  const paths = new Set<string>(hidden.map((slug) => contentPaths[slug as ContentSlug]));
+  const origin = new URL(siteUrl()).origin;
+  const hiddenPage = (href: string) => {
+    const url = URL.canParse(href, origin) ? new URL(href, origin) : null;
+    if (url?.origin !== origin || href.startsWith("#")) return false;
+    const path = url.pathname.replace(/^\/bn(?=\/)/, "").replace(/\/$/, "");
+    return paths.has(path);
+  };
+  return pageMarked.parse(md, {
+    async: false,
+    // Without an address the renderer (markdown.ts) writes the words alone.
+    walkTokens: (token) => {
+      if (token.type === "link" && hiddenPage(token.href)) token.href = "";
+    },
+  });
+}
+
+/**
+ * The FAQ page (#527): intro and, per topic, each question with its answer as HTML.
+ * `hidden`: the pages that staff unpublished (`unpublishedPages`).
+ */
+export function renderFaq(doc: ContentDoc, values: Placeholders, hidden: readonly string[]) {
   const { intro, groups } = parseFaq(fillMarkdown(doc.body, values));
-  const html = (md: string) => marked.parse(md, { async: false });
+  const html = (md: string) => pageHtml(md, hidden);
   return {
     introHtml: html(intro),
     groups: groups.map((g) => ({
@@ -123,7 +157,11 @@ export function renderFaq(doc: ContentDoc, values: Placeholders) {
   };
 }
 
-/** HTML of the page body. The Markdown is ours (repo); setting values are escaped when filled. */
-export function renderContent(doc: ContentDoc, values: Placeholders): string {
-  return pageMarked.parse(fillMarkdown(doc.body, values), { async: false });
+/** HTML of the page body. Plain Markdown only (markdown.ts); setting values are escaped when filled. */
+export function renderContent(
+  doc: ContentDoc,
+  values: Placeholders,
+  hidden: readonly string[],
+): string {
+  return pageHtml(fillMarkdown(doc.body, values), hidden);
 }

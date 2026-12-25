@@ -1,5 +1,5 @@
 diff --git a/dist/app.js b/dist/app.js
-index 64b45e9f496c4075631a8670211189aaf7d29bce..a532694cded9d5d2e866ae59fc2c7147ef801806 100644
+index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15a170048e 100644
 --- a/dist/app.js
 +++ b/dist/app.js
 @@ -151299,12 +151299,7 @@ var init_hooks = __esm({
@@ -44,6 +44,268 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a532694cded9d5d2e866ae59fc2c7147
        };
        return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(import_ui23.DropdownMenu.Item, { onClick: handleLogout, children: /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "flex items-center gap-x-2", children: [
          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(import_icons16.OpenRectArrowOut, { className: "text-ui-fg-subtle" }),
+@@ -196021,7 +196006,8 @@ var init_order_summary_section = __esm({
+             }
+           )),
+           showAllocateButton && /* @__PURE__ */ (0, import_jsx_runtime308.jsx)(import_ui207.Button, { asChild: true, variant: "secondary", size: "small", children: /* @__PURE__ */ (0, import_jsx_runtime308.jsx)(import_react_router_dom94.Link, { to: "allocate-items", children: t5("orders.allocateItems.action") }) }),
+-          showPayment && /* @__PURE__ */ (0, import_jsx_runtime308.jsx)(
++          // technova patch (issue 2097): no "Copy payment link". The shop has no page for that link.
++          false && /* @__PURE__ */ (0, import_jsx_runtime308.jsx)(
+             CopyPaymentLink,
+             {
+               paymentCollection: unpaidPaymentCollection,
+@@ -197206,7 +197192,7 @@ function OrderCreateFulfillmentForm({
+         },
+         {}
+       ),
+-      send_notification: !order.no_notification
++      send_notification: false // technova patch (issue 2089): no email goes out for this
+     },
+     resolver: (0, import_zod32.zodResolver)(CreateFulfillmentSchema)
+   });
+@@ -197433,7 +197419,7 @@ function OrderCreateFulfillmentForm({
+               }
+             )
+           ] }),
+-          /* @__PURE__ */ (0, import_jsx_runtime311.jsx)("div", { className: "mt-8 pt-8", children: /* @__PURE__ */ (0, import_jsx_runtime311.jsx)(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ (0, import_jsx_runtime311.jsx)("div", { className: "mt-8 pt-8", children: /* @__PURE__ */ (0, import_jsx_runtime311.jsx)(
+             Form.Field,
+             {
+               control: form.control,
+@@ -197772,6 +197758,8 @@ function OrderReceiveReturnForm({
+   const handleSubmit = form.handleSubmit(async (data) => {
+     try {
+       await confirmReturnReceive({ no_notification: !data.send_notification });
++      // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++      CHANGE_ENDED = true;
+       handleSuccess(`/orders/${order.id}`);
+       import_ui211.toast.success(t5("general.success"), {
+         description: t5("orders.returns.receive.toast.success")
+@@ -197824,8 +197812,12 @@ function OrderReceiveReturnForm({
+     }
+   };
+   const onFormClose = async (isSubmitSuccessful) => {
++    // technova patch (issue 1941): "unsaved changes?" comes first. Medusa calls this again, with false, when staff leave.
++    if (isSubmitSuccessful === undefined && form.formState.isDirty) return;
+     try {
+       if (!isSubmitSuccessful) {
++        // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++        CHANGE_ENDED = true;
+         await cancelReceiveReturn();
+       }
+     } catch (e) {
+@@ -197940,7 +197932,7 @@ function OrderReceiveReturnForm({
+             ] })
+           ] }),
+           /* @__PURE__ */ (0, import_jsx_runtime314.jsx)(import_ui211.Alert, { className: "rounded-xl", variant: "warning", children: t5("orders.returns.receive.inventoryWarning") }),
+-          /* @__PURE__ */ (0, import_jsx_runtime314.jsx)("div", { className: "my-2 rounded-xl bg-ui-bg-subtle p-3 shadow-elevation-card-rest", children: /* @__PURE__ */ (0, import_jsx_runtime314.jsx)(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ (0, import_jsx_runtime314.jsx)("div", { className: "my-2 rounded-xl bg-ui-bg-subtle p-3 shadow-elevation-card-rest", children: /* @__PURE__ */ (0, import_jsx_runtime314.jsx)(
+             Form.Field,
+             {
+               control: form.control,
+@@ -198027,10 +198019,13 @@ function OrderReceiveReturn() {
+     return_id ?? "",
+     id2 ?? ""
+   );
++  (0, import_react216.useEffect)(() => {
++    CHANGE_ENDED = false;
++  }, []);
+   (0, import_react216.useEffect)(() => {
+     ;
+     (async function() {
+-      if (IS_REQUEST_RUNNING || !preview) {
++      if (CHANGE_ENDED || IS_REQUEST_RUNNING || !preview) {
+         return;
+       }
+       if (preview.order_change) {
+@@ -198073,7 +198068,7 @@ function OrderReceiveReturn() {
+     )
+   ] });
+ }
+-var import_react_router_dom97, import_react_i18next219, import_ui212, import_react216, import_jsx_runtime315, IS_REQUEST_RUNNING;
++var import_react_router_dom97, import_react_i18next219, import_ui212, import_react216, import_jsx_runtime315, IS_REQUEST_RUNNING, CHANGE_ENDED;
+ var init_order_receive_return = __esm({
+   "src/routes/orders/order-receive-return/order-receive-return.tsx"() {
+     "use strict";
+@@ -199894,6 +199889,8 @@ var init_return_create_form = __esm({
+             return;
+           }
+           await confirmReturnRequest({ no_notification: !data.send_notification });
++          // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++          CHANGE_ENDED2 = true;
+           handleSuccess();
+         } catch (e) {
+           import_ui218.toast.error(t5("general.error"), {
+@@ -199997,7 +199994,11 @@ var init_return_create_form = __esm({
+         {
+           form,
+           onClose: (isSubmitSuccessful) => {
++            // technova patch (issue 1941): "unsaved changes?" comes first. Medusa calls this again, with false, when staff leave.
++            if (isSubmitSuccessful === undefined && form.formState.isDirty) return;
+             if (!isSubmitSuccessful) {
++              // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++              CHANGE_ENDED2 = true;
+               cancelReturnRequest();
+             }
+           },
+@@ -200248,7 +200249,7 @@ var init_return_create_form = __esm({
+                   /* @__PURE__ */ (0, import_jsx_runtime325.jsx)("span", { className: "txt-small font-medium", children: getStylizedAmount(estimatedDifference, order.currency_code) })
+                 ] })
+               ] }),
+-              /* @__PURE__ */ (0, import_jsx_runtime325.jsx)("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ (0, import_jsx_runtime325.jsx)(
++              /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ (0, import_jsx_runtime325.jsx)("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ (0, import_jsx_runtime325.jsx)(
+                 Form.Field,
+                 {
+                   control: form.control,
+@@ -200308,7 +200309,7 @@ var init_return_create_form2 = __esm({
+ });
+ 
+ // src/routes/orders/order-create-return/return-create.tsx
+-var import_react_router_dom101, import_react222, import_react_i18next229, import_ui219, import_jsx_runtime326, IS_REQUEST_RUNNING2, ReturnCreate;
++var import_react_router_dom101, import_react222, import_react_i18next229, import_ui219, import_jsx_runtime326, IS_REQUEST_RUNNING2, CHANGE_ENDED2, ReturnCreate;
+ var init_return_create = __esm({
+   "src/routes/orders/order-create-return/return-create.tsx"() {
+     "use strict";
+@@ -200336,9 +200337,12 @@ var init_return_create = __esm({
+       const { return: activeReturn } = useReturn(activeReturnId ?? "", void 0, {
+         enabled: !!activeReturnId
+       });
++      (0, import_react222.useEffect)(() => {
++        CHANGE_ENDED2 = false;
++      }, []);
+       (0, import_react222.useEffect)(() => {
+         async function run() {
+-          if (IS_REQUEST_RUNNING2 || !preview || !order) {
++          if (CHANGE_ENDED2 || IS_REQUEST_RUNNING2 || !preview || !order) {
+             return;
+           }
+           if (preview.order_change) {
+@@ -202012,6 +202016,8 @@ var init_claim_create_form = __esm({
+           {
+             onSuccess: () => {
+               import_ui225.toast.success(t5("orders.claims.toast.confirmedSuccessfully"));
++              // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++              CHANGE_ENDED3 = true;
+               handleSuccess();
+             },
+             onError: (error) => {
+@@ -202542,7 +202548,7 @@ var init_claim_create_form = __esm({
+               }
+             }
+           ) }),
+-          /* @__PURE__ */ (0, import_jsx_runtime335.jsx)("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ (0, import_jsx_runtime335.jsx)(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ (0, import_jsx_runtime335.jsx)("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ (0, import_jsx_runtime335.jsx)(
+             Form.Field,
+             {
+               control: form.control,
+@@ -202609,7 +202615,7 @@ var init_claim_create_form2 = __esm({
+ });
+ 
+ // src/routes/orders/order-create-claim/claim-create.tsx
+-var import_ui226, import_react229, import_react_i18next240, import_react_router_dom102, import_jsx_runtime336, IS_REQUEST_RUNNING3, ClaimCreate;
++var import_ui226, import_react229, import_react_i18next240, import_react_router_dom102, import_jsx_runtime336, IS_REQUEST_RUNNING3, CHANGE_ENDED3, ClaimCreate;
+ var init_claim_create = __esm({
+   "src/routes/orders/order-create-claim/claim-create.tsx"() {
+     "use strict";
+@@ -202641,9 +202647,12 @@ var init_claim_create = __esm({
+       const { return: orderReturn } = useReturn(claim?.return_id, void 0, {
+         enabled: !!claim?.return_id
+       });
++      (0, import_react229.useEffect)(() => {
++        CHANGE_ENDED3 = false;
++      }, []);
+       (0, import_react229.useEffect)(() => {
+         async function run() {
+-          if (IS_REQUEST_RUNNING3 || !preview) {
++          if (CHANGE_ENDED3 || IS_REQUEST_RUNNING3 || !preview) {
+             return;
+           }
+           if (preview.order_change) {
+@@ -204469,6 +204478,8 @@ var init_exchange_create_form = __esm({
+             return;
+           }
+           await confirmExchangeRequest({ no_notification: !data.send_notification });
++          // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++          CHANGE_ENDED4 = true;
+           handleSuccess();
+         } catch (e) {
+           import_ui233.toast.error(t5("general.error"), {
+@@ -204731,7 +204742,7 @@ var init_exchange_create_form = __esm({
+               }
+             }
+           ) }),
+-          /* @__PURE__ */ (0, import_jsx_runtime345.jsx)("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ (0, import_jsx_runtime345.jsx)(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ (0, import_jsx_runtime345.jsx)("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ (0, import_jsx_runtime345.jsx)(
+             Form.Field,
+             {
+               control: form.control,
+@@ -204798,7 +204809,7 @@ var init_exchange_create_form2 = __esm({
+ });
+ 
+ // src/routes/orders/order-create-exchange/exchange-create.tsx
+-var import_ui234, import_react237, import_react_i18next252, import_react_router_dom103, import_jsx_runtime346, IS_REQUEST_RUNNING4, ExchangeCreate;
++var import_ui234, import_react237, import_react_i18next252, import_react_router_dom103, import_jsx_runtime346, IS_REQUEST_RUNNING4, CHANGE_ENDED4, ExchangeCreate;
+ var init_exchange_create = __esm({
+   "src/routes/orders/order-create-exchange/exchange-create.tsx"() {
+     "use strict";
+@@ -204830,9 +204841,12 @@ var init_exchange_create = __esm({
+       const { return: orderReturn } = useReturn(exchange?.return_id, void 0, {
+         enabled: !!exchange?.return_id
+       });
++      (0, import_react237.useEffect)(() => {
++        CHANGE_ENDED4 = false;
++      }, []);
+       (0, import_react237.useEffect)(() => {
+         async function run() {
+-          if (IS_REQUEST_RUNNING4 || !preview) {
++          if (CHANGE_ENDED4 || IS_REQUEST_RUNNING4 || !preview) {
+             return;
+           }
+           if (preview.order_change) {
+@@ -205489,6 +205503,8 @@ var init_order_edit_create_form = __esm({
+             await updateOrderChange({ internal_note: data.note });
+           }
+           await requestOrderEdit({ no_notification: !data.send_notification });
++          // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++          CHANGE_ENDED5 = true;
+           import_ui238.toast.success(t5("orders.edits.createSuccessToast"));
+           handleSuccess();
+         } catch (e) {
+@@ -205502,7 +205518,11 @@ var init_order_edit_create_form = __esm({
+         {
+           form,
+           onClose: (isSubmitSuccessful) => {
++            // technova patch (issue 1941): "unsaved changes?" comes first. Medusa calls this again, with false, when staff leave.
++            if (isSubmitSuccessful === undefined && form.formState.isDirty) return;
+             if (!isSubmitSuccessful) {
++              // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++              CHANGE_ENDED5 = true;
+               cancelOrderEditRequest(void 0, {
+                 onSuccess: () => {
+                   import_ui238.toast.success(t5("orders.edits.cancelSuccessToast"));
+@@ -205612,7 +205632,7 @@ var init_order_edit_create_form2 = __esm({
+ });
+ 
+ // src/routes/orders/order-create-edit/order-edit-create.tsx
+-var import_ui239, import_react242, import_react_i18next259, import_react_router_dom104, import_jsx_runtime352, IS_REQUEST_RUNNING5, OrderEditCreate;
++var import_ui239, import_react242, import_react_i18next259, import_react_router_dom104, import_jsx_runtime352, IS_REQUEST_RUNNING5, CHANGE_ENDED5, OrderEditCreate;
+ var init_order_edit_create = __esm({
+   "src/routes/orders/order-create-edit/order-edit-create.tsx"() {
+     "use strict";
+@@ -205636,9 +205656,12 @@ var init_order_edit_create = __esm({
+       });
+       const { order: preview } = useOrderPreview(id2);
+       const { mutateAsync: createOrderEdit } = useCreateOrderEdit(order?.id ?? "");
++      (0, import_react242.useEffect)(() => {
++        CHANGE_ENDED5 = false;
++      }, []);
+       (0, import_react242.useEffect)(() => {
+         async function run() {
+-          if (IS_REQUEST_RUNNING5 || !preview) {
++          if (CHANGE_ENDED5 || IS_REQUEST_RUNNING5 || !preview) {
+             return;
+           }
+           if (preview.order_change) {
 diff --git a/dist/chunk-6WUEHMV3.mjs b/dist/chunk-6WUEHMV3.mjs
 index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..4911e2ee8320c68fcb7c3f889350081b1203b382 100644
 --- a/dist/chunk-6WUEHMV3.mjs
@@ -90,3 +352,288 @@ index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..4911e2ee8320c68fcb7c3f889350081b
    };
    return /* @__PURE__ */ jsx16(DropdownMenu3.Item, { onClick: handleLogout, children: /* @__PURE__ */ jsxs9("div", { className: "flex items-center gap-x-2", children: [
      /* @__PURE__ */ jsx16(OpenRectArrowOut2, { className: "text-ui-fg-subtle" }),
+diff --git a/dist/order-create-claim-GS7GV3OS.mjs b/dist/order-create-claim-GS7GV3OS.mjs
+index b07b6ba3de7c2a2af2ad495f5fd81f46f953da77..7a3965eb62492981a930e5ed5a1104780645f05a 100644
+--- a/dist/order-create-claim-GS7GV3OS.mjs
++++ b/dist/order-create-claim-GS7GV3OS.mjs
+@@ -1582,6 +1582,8 @@ var ClaimCreateForm = ({
+       {
+         onSuccess: () => {
+           toast2.success(t("orders.claims.toast.confirmedSuccessfully"));
++          // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++          CHANGE_ENDED = true;
+           handleSuccess();
+         },
+         onError: (error) => {
+@@ -2112,7 +2114,7 @@ var ClaimCreateForm = ({
+           }
+         }
+       ) }),
+-      /* @__PURE__ */ jsx8("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ jsx8(
++      /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ jsx8("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ jsx8(
+         Form.Field,
+         {
+           control: form.control,
+@@ -2171,6 +2173,7 @@ var ClaimCreateForm = ({
+ // src/routes/orders/order-create-claim/claim-create.tsx
+ import { jsx as jsx9 } from "react/jsx-runtime";
+ var IS_REQUEST_RUNNING = false;
++var CHANGE_ENDED = false;
+ var ClaimCreate = () => {
+   const { id } = useParams();
+   const navigate = useNavigate();
+@@ -2187,9 +2190,12 @@ var ClaimCreate = () => {
+   const { return: orderReturn } = useReturn(claim?.return_id, void 0, {
+     enabled: !!claim?.return_id
+   });
++  useEffect3(() => {
++    CHANGE_ENDED = false;
++  }, []);
+   useEffect3(() => {
+     async function run() {
+-      if (IS_REQUEST_RUNNING || !preview) {
++      if (CHANGE_ENDED || IS_REQUEST_RUNNING || !preview) {
+         return;
+       }
+       if (preview.order_change) {
+diff --git a/dist/order-create-edit-6KGBZOAV.mjs b/dist/order-create-edit-6KGBZOAV.mjs
+index 06482f9c8abbb0847d54c3a04dc922301076cdf3..6830946850eb9bef718a30b689992b11be722893 100644
+--- a/dist/order-create-edit-6KGBZOAV.mjs
++++ b/dist/order-create-edit-6KGBZOAV.mjs
+@@ -653,6 +653,8 @@ var OrderEditCreateForm = ({
+         await updateOrderChange({ internal_note: data.note });
+       }
+       await requestOrderEdit({ no_notification: !data.send_notification });
++      // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++      CHANGE_ENDED = true;
+       toast3.success(t("orders.edits.createSuccessToast"));
+       handleSuccess();
+     } catch (e) {
+@@ -666,7 +668,11 @@ var OrderEditCreateForm = ({
+     {
+       form,
+       onClose: (isSubmitSuccessful) => {
++        // technova patch (issue 1941): "unsaved changes?" comes first. Medusa calls this again, with false, when staff leave.
++        if (isSubmitSuccessful === undefined && form.formState.isDirty) return;
+         if (!isSubmitSuccessful) {
++          // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++          CHANGE_ENDED = true;
+           cancelOrderEditRequest(void 0, {
+             onSuccess: () => {
+               toast3.success(t("orders.edits.cancelSuccessToast"));
+@@ -768,6 +774,7 @@ var OrderEditCreateForm = ({
+ // src/routes/orders/order-create-edit/order-edit-create.tsx
+ import { jsx as jsx6 } from "react/jsx-runtime";
+ var IS_REQUEST_RUNNING = false;
++var CHANGE_ENDED = false;
+ var OrderEditCreate = () => {
+   const { id } = useParams();
+   const navigate = useNavigate();
+@@ -777,9 +784,12 @@ var OrderEditCreate = () => {
+   });
+   const { order: preview } = useOrderPreview(id);
+   const { mutateAsync: createOrderEdit } = useCreateOrderEdit(order?.id ?? "");
++  useEffect(() => {
++    CHANGE_ENDED = false;
++  }, []);
+   useEffect(() => {
+     async function run() {
+-      if (IS_REQUEST_RUNNING || !preview) {
++      if (CHANGE_ENDED || IS_REQUEST_RUNNING || !preview) {
+         return;
+       }
+       if (preview.order_change) {
+diff --git a/dist/order-create-exchange-DH74MY6C.mjs b/dist/order-create-exchange-DH74MY6C.mjs
+index a88f27f17e2d2076f3af9e142d55f3f592546d63..42d13438a7799886574480f75599d9573c77e402 100644
+--- a/dist/order-create-exchange-DH74MY6C.mjs
++++ b/dist/order-create-exchange-DH74MY6C.mjs
+@@ -1795,6 +1795,8 @@ var ExchangeCreateForm = ({
+         return;
+       }
+       await confirmExchangeRequest({ no_notification: !data.send_notification });
++      // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++      CHANGE_ENDED = true;
+       handleSuccess();
+     } catch (e) {
+       toast3.error(t("general.error"), {
+@@ -2057,7 +2059,7 @@ var ExchangeCreateForm = ({
+           }
+         }
+       ) }),
+-      /* @__PURE__ */ jsx9("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ jsx9(
++      /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ jsx9("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ jsx9(
+         Form.Field,
+         {
+           control: form.control,
+@@ -2116,6 +2118,7 @@ var ExchangeCreateForm = ({
+ // src/routes/orders/order-create-exchange/exchange-create.tsx
+ import { jsx as jsx10 } from "react/jsx-runtime";
+ var IS_REQUEST_RUNNING = false;
++var CHANGE_ENDED = false;
+ var ExchangeCreate = () => {
+   const { id } = useParams();
+   const navigate = useNavigate();
+@@ -2132,9 +2135,12 @@ var ExchangeCreate = () => {
+   const { return: orderReturn } = useReturn(exchange?.return_id, void 0, {
+     enabled: !!exchange?.return_id
+   });
++  useEffect4(() => {
++    CHANGE_ENDED = false;
++  }, []);
+   useEffect4(() => {
+     async function run() {
+-      if (IS_REQUEST_RUNNING || !preview) {
++      if (CHANGE_ENDED || IS_REQUEST_RUNNING || !preview) {
+         return;
+       }
+       if (preview.order_change) {
+diff --git a/dist/order-create-fulfillment-5AJW533P.mjs b/dist/order-create-fulfillment-5AJW533P.mjs
+index 6f5991a5854f300b5160f89c4598189a6be6f568..0aad8b290cf3d78bc7b4cbfcc51de4847c3b4e9e 100644
+--- a/dist/order-create-fulfillment-5AJW533P.mjs
++++ b/dist/order-create-fulfillment-5AJW533P.mjs
+@@ -323,7 +323,7 @@ function OrderCreateFulfillmentForm({
+         },
+         {}
+       ),
+-      send_notification: !order.no_notification
++      send_notification: false // technova patch (issue 2089): no email goes out for this
+     },
+     resolver: zodResolver(CreateFulfillmentSchema)
+   });
+@@ -550,7 +550,7 @@ function OrderCreateFulfillmentForm({
+               }
+             )
+           ] }),
+-          /* @__PURE__ */ jsx2("div", { className: "mt-8 pt-8", children: /* @__PURE__ */ jsx2(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ jsx2("div", { className: "mt-8 pt-8", children: /* @__PURE__ */ jsx2(
+             Form.Field,
+             {
+               control: form.control,
+diff --git a/dist/order-create-return-RWZLRVKI.mjs b/dist/order-create-return-RWZLRVKI.mjs
+index 677c81d45cf0475e073b1e0f08cad5511177b760..7ce311cc7648c1484302ab1d6158010bff2d3533 100644
+--- a/dist/order-create-return-RWZLRVKI.mjs
++++ b/dist/order-create-return-RWZLRVKI.mjs
+@@ -848,6 +848,8 @@ var ReturnCreateForm = ({
+         return;
+       }
+       await confirmReturnRequest({ no_notification: !data.send_notification });
++      // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++      CHANGE_ENDED = true;
+       handleSuccess();
+     } catch (e) {
+       toast.error(t("general.error"), {
+@@ -951,7 +953,11 @@ var ReturnCreateForm = ({
+     {
+       form,
+       onClose: (isSubmitSuccessful) => {
++        // technova patch (issue 1941): "unsaved changes?" comes first. Medusa calls this again, with false, when staff leave.
++        if (isSubmitSuccessful === undefined && form.formState.isDirty) return;
+         if (!isSubmitSuccessful) {
++          // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++          CHANGE_ENDED = true;
+           cancelReturnRequest();
+         }
+       },
+@@ -1202,7 +1208,7 @@ var ReturnCreateForm = ({
+               /* @__PURE__ */ jsx4("span", { className: "txt-small font-medium", children: getStylizedAmount(estimatedDifference, order.currency_code) })
+             ] })
+           ] }),
+-          /* @__PURE__ */ jsx4("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ jsx4(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ jsx4("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ jsx4(
+             Form.Field,
+             {
+               control: form.control,
+@@ -1254,6 +1260,7 @@ var ReturnCreateForm = ({
+ // src/routes/orders/order-create-return/return-create.tsx
+ import { jsx as jsx5 } from "react/jsx-runtime";
+ var IS_REQUEST_RUNNING = false;
++var CHANGE_ENDED = false;
+ var ReturnCreate = () => {
+   const { id } = useParams();
+   const navigate = useNavigate();
+@@ -1267,9 +1274,12 @@ var ReturnCreate = () => {
+   const { return: activeReturn } = useReturn(activeReturnId ?? "", void 0, {
+     enabled: !!activeReturnId
+   });
++  useEffect2(() => {
++    CHANGE_ENDED = false;
++  }, []);
+   useEffect2(() => {
+     async function run() {
+-      if (IS_REQUEST_RUNNING || !preview || !order) {
++      if (CHANGE_ENDED || IS_REQUEST_RUNNING || !preview || !order) {
+         return;
+       }
+       if (preview.order_change) {
+diff --git a/dist/order-detail-QF6QVJSO.mjs b/dist/order-detail-QF6QVJSO.mjs
+index af19f60ff68ee271509befea54ca44db54f7fb18..0091f6430333c32cf12edf84d61ee25023ea2793 100644
+--- a/dist/order-detail-QF6QVJSO.mjs
++++ b/dist/order-detail-QF6QVJSO.mjs
+@@ -3121,7 +3121,8 @@ var OrderSummarySection = ({
+         }
+       )),
+       showAllocateButton && /* @__PURE__ */ jsx17(Button9, { asChild: true, variant: "secondary", size: "small", children: /* @__PURE__ */ jsx17(Link3, { to: "allocate-items", children: t("orders.allocateItems.action") }) }),
+-      showPayment && /* @__PURE__ */ jsx17(
++      // technova patch (issue 2097): no "Copy payment link". The shop has no page for that link.
++      false && /* @__PURE__ */ jsx17(
+         CopyPaymentLink,
+         {
+           paymentCollection: unpaidPaymentCollection,
+diff --git a/dist/order-receive-return-Q6I2BXZ2.mjs b/dist/order-receive-return-Q6I2BXZ2.mjs
+index 01545d447729ea6447ce5862e286215711acdd31..6b0f6dc6dcdc6cc1907dc5ea07e582fdc1870612 100644
+--- a/dist/order-receive-return-Q6I2BXZ2.mjs
++++ b/dist/order-receive-return-Q6I2BXZ2.mjs
+@@ -298,6 +298,8 @@ function OrderReceiveReturnForm({
+   const handleSubmit = form.handleSubmit(async (data) => {
+     try {
+       await confirmReturnReceive({ no_notification: !data.send_notification });
++      // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++      CHANGE_ENDED = true;
+       handleSuccess(`/orders/${order.id}`);
+       toast2.success(t("general.success"), {
+         description: t("orders.returns.receive.toast.success")
+@@ -350,8 +352,12 @@ function OrderReceiveReturnForm({
+     }
+   };
+   const onFormClose = async (isSubmitSuccessful) => {
++    // technova patch (issue 1941): "unsaved changes?" comes first. Medusa calls this again, with false, when staff leave.
++    if (isSubmitSuccessful === undefined && form.formState.isDirty) return;
+     try {
+       if (!isSubmitSuccessful) {
++        // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++        CHANGE_ENDED = true;
+         await cancelReceiveReturn();
+       }
+     } catch (e) {
+@@ -466,7 +472,7 @@ function OrderReceiveReturnForm({
+             ] })
+           ] }),
+           /* @__PURE__ */ jsx2(Alert, { className: "rounded-xl", variant: "warning", children: t("orders.returns.receive.inventoryWarning") }),
+-          /* @__PURE__ */ jsx2("div", { className: "my-2 rounded-xl bg-ui-bg-subtle p-3 shadow-elevation-card-rest", children: /* @__PURE__ */ jsx2(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ jsx2("div", { className: "my-2 rounded-xl bg-ui-bg-subtle p-3 shadow-elevation-card-rest", children: /* @__PURE__ */ jsx2(
+             Form.Field,
+             {
+               control: form.control,
+@@ -507,6 +513,7 @@ function OrderReceiveReturnForm({
+ // src/routes/orders/order-receive-return/order-receive-return.tsx
+ import { jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
+ var IS_REQUEST_RUNNING = false;
++var CHANGE_ENDED = false;
+ function OrderReceiveReturn() {
+   const { id, return_id } = useParams();
+   const { t } = useTranslation3();
+@@ -524,10 +531,13 @@ function OrderReceiveReturn() {
+     return_id ?? "",
+     id ?? ""
+   );
++  useEffect2(() => {
++    CHANGE_ENDED = false;
++  }, []);
+   useEffect2(() => {
+     ;
+     (async function() {
+-      if (IS_REQUEST_RUNNING || !preview) {
++      if (CHANGE_ENDED || IS_REQUEST_RUNNING || !preview) {
+         return;
+       }
+       if (preview.order_change) {

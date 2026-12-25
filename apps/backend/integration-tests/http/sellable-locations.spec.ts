@@ -7,6 +7,7 @@ import {
   createProductsWorkflow,
   createSalesChannelsWorkflow,
   createStockLocationsWorkflow,
+  deleteStockLocationsWorkflow,
   linkSalesChannelsToApiKeyWorkflow,
   revokeApiKeysWorkflow,
 } from "@medusajs/medusa/core-flows";
@@ -18,6 +19,7 @@ import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-stor
 import { flushRevalidation } from "../../src/lib/storefront-revalidate";
 import { sellableLocations } from "../../src/lib/stock-state";
 import { availableQuantities } from "../../src/workflows/demand/back-in-stock";
+import { deleteLocationWorkflow } from "../../src/workflows/stock/delete-location";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 
@@ -230,9 +232,8 @@ medusaIntegrationTestRunner({
         await stock(camera.item, branch, 2);
         await channels(branch, { add: [seeded.salesChannelId] });
         expect(await shownUnits(camera)).toBe(2);
-        const res = await api.delete(`/admin/stock-locations/${branch}`, { headers: admin, ...ok });
-        expect(res.status).toBe(200);
-        // Medusa leaves the stock level behind.
+        // The admin refuses this while stock is there (issue 2027); Medusa's own leaves the stock level.
+        await deleteStockLocationsWorkflow(getContainer()).run({ input: { ids: [branch] } });
         const left = await getContainer()
           .resolve(Modules.INVENTORY)
           .listInventoryLevels({ location_id: branch });
@@ -280,6 +281,76 @@ medusaIntegrationTestRunner({
           .listReservationItems({ inventory_item_id: set.parts });
         expect(taken.map((r) => r.location_id)).toEqual([branch, branch]);
         expect(await shownUnits(set)).toBe(1);
+      });
+
+      it("public answers carry only the stock state", async () => {
+        await stock(camera.item, main, 57);
+        const item = (await checkout(camera.variant, 2)).data.order.items[0];
+        expect(item.quantity).toBe(2);
+        const cart = (await newCart(camera.variant, 1)).data.cart.id as string;
+        const levels = "inventory_items.inventory.location_levels";
+        const variantFields = (at: string) => [
+          `*${at}${levels}`,
+          `*${at}inventory`,
+          `+${at}inventory.stocked_quantity`,
+          `+${at}inventory_quantity`,
+        ];
+        const get = (path: string, params: object) =>
+          api.get(path, { headers: store, params, ...ok });
+        for (const [path, at] of [
+          ["/store/products", "variants."],
+          [`/store/products/${camera.product}`, "variants."],
+          ["/store/product-variants", ""],
+          [`/store/product-variants/${camera.variant}`, ""],
+          [`/store/carts/${cart}`, "items.variant."],
+        ] as const) {
+          for (const fields of variantFields(at)) {
+            const res = await get(path, { fields });
+            expect([path, fields, res.status]).toEqual([path, fields, 200]);
+            expect(JSON.stringify(res.data)).not.toMatch(
+              /"(raw_)?(inventory|reservation|location_level|(stocked|reserved|incoming|available)_quantity")/,
+            );
+          }
+        }
+        const { products } = (
+          await get("/store/products", { fields: "+variants.inventory_quantity" })
+        ).data;
+        const shown = products.find((p: { id: string }) => p.id === camera.product);
+        expect(shown).toMatchObject({ stock_state: "in", variants: [{ stock_state: "in" }] });
+
+        for (const params of [
+          { order: "variants.inventory_quantity" },
+          { order: `-variants.${levels}` },
+          { order: "variants.inventory.stocked_quantity" },
+          { "order[inventory_quantity]": "ASC" },
+          { "variants[inventory_quantity][$gt]": 5 },
+        ]) {
+          expect([params, (await get("/store/products", params)).status]).toEqual([params, 400]);
+        }
+        const res = await get("/store/products", { order: "-created_at" });
+        expect([res.status, res.data.products.length]).toEqual([200, 2]);
+      });
+
+      it("an order opened with its token carries no stock numbers either", async () => {
+        await stock(camera.item, main, 57);
+        const { order, order_token } = (await checkout(camera.variant, 2)).data;
+        const at = "items.variant.";
+        for (const fields of [
+          `*${at}inventory_items.inventory.location_levels`,
+          `*${at}inventory`,
+          `+${at}inventory.stocked_quantity`,
+          `+${at}inventory_quantity`,
+        ]) {
+          const res = await api.get(`/store/orders/${order.id}`, {
+            headers: { ...store, "x-order-token": order_token },
+            params: { fields },
+            ...ok,
+          });
+          expect([fields, res.status, res.data.order?.id]).toEqual([fields, 200, order.id]);
+          expect(JSON.stringify(res.data)).not.toMatch(
+            /"(raw_)?(inventory|reservation|location_level|(stocked|reserved|incoming|available)_quantity")/,
+          );
+        }
       });
 
       async function checkout(variant: string, quantity: number) {
@@ -387,7 +458,7 @@ medusaIntegrationTestRunner({
         await refreshed("out", () => channels(branch, { remove: [seeded.salesChannelId] }));
         await refreshed("in", () => channels(branch, { add: [seeded.salesChannelId] }));
         await refreshed("out", () =>
-          api.delete(`/admin/stock-locations/${branch}`, { headers: admin }),
+          deleteLocationWorkflow(getContainer()).run({ input: { location_id: branch } }),
         );
       });
     });

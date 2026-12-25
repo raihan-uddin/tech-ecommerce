@@ -2,7 +2,7 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { getStoreStatus, type StoreStatus } from "../../src/lib/order-status";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
-import { placeOrder } from "../helpers/checkout";
+import { placeOrder, recordAdvance } from "../helpers/checkout";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
@@ -46,17 +46,11 @@ medusaIntegrationTestRunner({
         expect(placed.order.payment_status).not.toBe("captured");
         expect(placed.status).toBe("new");
 
-        // 2. Payment captured ("mark as paid").
-        const payment = placed.order.payment_collections[0].payments[0];
+        // 2. The customer pays in advance.
         // Marking cash received is Accounts' job (payments.mark_paid), not the Order manager's.
-        expect((await post(`/admin/payments/${payment.id}/capture`)).status).toBe(403);
+        expect((await recordAdvance(api, order.id, manager)).status).toBe(403);
         const accounts = await staffUser(container, "accounts");
-        const captured = await api.post(
-          `/admin/payments/${payment.id}/capture`,
-          {},
-          { headers: accounts.headers, ...ok },
-        );
-        expect(captured.status).toBe(200);
+        expect((await recordAdvance(api, order.id, accounts)).status).toBe(200);
         const paid = await statusOf(order.id, manager.headers);
         expect(paid.order.payment_status).toBe("captured");
         expect(paid.status).toBe("paid");

@@ -294,14 +294,12 @@ medusaIntegrationTestRunner({
           orders: [{ order: good.display_id, amount: before[1]!.amount }],
         });
 
-        // Staff settle the edited order on its own page; then it leaves the list.
-        const [order] = await graph<{ payment_collections: { id: string; status: string }[] }>(
-          "order",
-          ["payment_collections.id", "payment_collections.status"],
-          { id: edited.id },
-        );
-        const unpaid = order!.payment_collections.find((c) => c.status === "not_paid")!;
-        await post(`/admin/payment-collections/${unpaid.id}/mark-as-paid`, { order_id: edited.id });
+        // Staff settle the edited order on its own page: what the courier collected, then the rest
+        // (issue 1845). Then it leaves the list.
+        const received = `/admin/orders/${edited.id}/cash-collected`;
+        await post(received, { amount: before[0]!.amount, open: 10080 });
+        expect((await list()).map((r) => r.order_id)).toEqual([edited.id]);
+        await post(received, { amount: 5000, open: 5000 });
         expect(await list()).toEqual([]);
       });
 

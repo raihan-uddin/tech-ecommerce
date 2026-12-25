@@ -29,16 +29,21 @@ import { STAFF_INVITE_MODULE } from "../../modules/staff-invite";
 import type StaffInviteModuleService from "../../modules/staff-invite/service";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
+import { storedSupport } from "../../modules/staff-rbac/service";
 
 // Role and account switches for staff (#282). Changes that could leave the shop without an
 // active Owner are refused; the check and the write run under one lock. Each ends with the
 // audit entry (#294): if it cannot be written, the change is compensated (fail-closed).
+
+/** For the activity log: "system" when a script on the server asked for it (src/scripts). */
+type Source = AuditInput["source"];
 
 type AssignInput = {
   user_id: string;
   role: string;
   location_id?: string | null;
   actor: AuditActor;
+  source?: Source;
 };
 
 /**
@@ -78,8 +83,15 @@ const assignRoleStep = createStep(
     const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
     const { previous, previousLocation, wasDisabled } = await withOwnerLock(container, async () => {
       if (role !== OWNER_ROLE) await assertNotLastActiveOwner(container, user_id);
-      // Developer / our support accounts start switched off; the Owner enables them when
-      // needed. Switch off first, so no failure can leave an active Developer (#659 P1).
+      const [security] = await rbac.listStaffSecurities({ user_id });
+      if (storedSupport(security)) {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          "This account has support access now: end it before you change the role.",
+        );
+      }
+      // Developer / our support accounts start switched off; the Owner gives support access when
+      // it is needed (issue 291). Switch off first, so no failure can leave an active Developer (#659 P1).
       // This ends the account's sessions (sessions_revoked_at) but is not the offboarding
       // action of #290: invites they sent and their two-factor setup are left as they are.
       const current = await rbac.getAccess(user_id);
@@ -137,6 +149,7 @@ export const assignStaffRoleWorkflow = createWorkflow("assign-staff-role", (inpu
   recordAuditStep(
     transform({ input, result }, ({ input, result }) => ({
       actor: input.actor,
+      source: input.source,
       action: "role.change",
       entity_type: "user",
       entity_id: result.user_id,
@@ -154,18 +167,31 @@ export const assignStaffRoleWorkflow = createWorkflow("assign-staff-role", (inpu
   return new WorkflowResponse(result);
 });
 
-type DisableInput = { user_id: string; disabled: boolean; actor: AuditActor };
+type DisableInput = { user_id: string; disabled: boolean; actor: AuditActor; source?: Source };
 
 const setDisabledStep = createStep(
   "set-staff-disabled",
   async ({ user_id, disabled }: DisableInput, { container }) => {
     await container.resolve(Modules.USER).retrieveUser(user_id);
     const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
-    const previous = await withOwnerLock(container, async () => {
+    const { previous, wasOff, support } = await withOwnerLock(container, async () => {
       if (disabled) await assertNotLastActiveOwner(container, user_id);
-      return rbac.setUserDisabled(user_id, disabled);
+      else if ((await rbac.getAccess(user_id)).role === DEVELOPER_ROLE) {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          "A Developer account is switched on by giving support access, with a reason and an end time.",
+        );
+      }
+      const [security] = await rbac.listStaffSecurities({ user_id });
+      const { disabled: wasOff } = await rbac.getAccess(user_id);
+      return {
+        support: !!storedSupport(security),
+        wasOff,
+        previous: await rbac.setUserDisabled(user_id, disabled),
+      };
     });
-    return new StepResponse({ user_id, disabled, previous }, { user_id, previous });
+    // Undoing a switch-off never gives support access back: a Developer without one stays off.
+    return new StepResponse({ user_id, disabled, wasOff, support }, { user_id, previous });
   },
   async (undo, { container }) => {
     if (!undo) return;
@@ -281,9 +307,19 @@ export const setStaffDisabledWorkflow = createWorkflow(
             action: result.disabled ? "user.disable" : "user.enable",
             entity_type: "user",
             entity_id: result.user_id,
-            before: { disabled: result.previous },
+            before: { disabled: result.wasOff },
             after: { disabled: result.disabled },
           },
+          ...(result.support
+            ? [
+                {
+                  action: "breakglass.end",
+                  entity_type: "user",
+                  entity_id: result.user_id,
+                  after: { ended: "account_off" },
+                },
+              ]
+            : []),
           // Never the invite's token, an MFA secret or a recovery code: ids and a count only.
           ...invites.map((invite) => ({
             action: "staff.invite.revoke",
@@ -303,7 +339,7 @@ export const setStaffDisabledWorkflow = createWorkflow(
                 },
               ]
             : []),
-        ],
+        ].map((entry) => ({ ...entry, source: input.source })),
       })),
     );
     return new WorkflowResponse(result);

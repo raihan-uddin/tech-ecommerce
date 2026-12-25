@@ -55,6 +55,18 @@ html[data-consent] [data-consent-banner][data-consent-pending] {
   display: none;
 }
 
+/* A row that would move while the rest of the page is still arriving waits until it is complete
+   (WholeEnd.tsx, issue 1913). If the rest never comes, it shows as it is after 3 seconds. */
+[data-whole]:not(:has(> [data-whole-end])) {
+  visibility: hidden;
+  animation: whole-late 0s 3s forwards;
+}
+@keyframes whole-late {
+  to {
+    visibility: visible;
+  }
+}
+
 /* Printing the compare page (issue 193): only the comparison. The header, footer and menus are
    taken out of the flow, and fixed overlays (cookie banner, chat button) are hidden. */
 @media print {

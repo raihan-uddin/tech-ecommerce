@@ -210,9 +210,15 @@ export const SNAPSHOTS: Snapshot[] = [
 
 /** Our routes audit inside their workflows (fail-closed); the middleware skips them. */
 export const SELF_AUDITED = [
+  "/admin/unsettled-payments/:id/count", // payment.counted_for_order (issue 518)
+  "/admin/unsettled-payments/:id/refund-sent", // payment.refund_sent_by_hand
+  "/admin/unsettled-payments/:id/refunds/:refund_id/answer", // the same, or payment.refund_not_sent
+  "/admin/unsettled-payments/notes/:id/settle", // the entry's own action with _settled
   "/admin/users/:id/role",
   "/admin/users/:id/disable",
   "/admin/users/:id/enable",
+  "/admin/users/:id/support-access", // breakglass.start in its workflow (issue 291)
+  "/admin/users/:id/support-access/end", // breakglass.end
   "/admin/users/:id/unlock", // user.unlock in its workflow (issue 288)
   "/admin/variants/:id/cost",
   "/admin/integrations/:slug", // names-only entry from update-integration-connector (#432)
@@ -227,6 +233,7 @@ export const SELF_AUDITED = [
   "/admin/demand/alerts/:id",
   "/admin/demand/requests/:id",
   "/admin/demand/leads/:id", // demand.lead.update in its workflow (issue 610)
+  "/admin/demand/deletion-requests/:id", // customer.deletion_request.close (issue 223)
   "/admin/demand/tickets/:id", // demand.ticket.update in its workflow
   "/admin/quotations", // quotation.create in createStaffQuotation (issue 607)
   "/admin/quotations/:id/cancel", // quotation.cancel in cancelQuotation
@@ -236,11 +243,15 @@ export const SELF_AUDITED = [
   "/admin/review-blocks", // review_block.create in its workflow
   "/admin/review-blocks/:id", // review_block.delete in its workflow
   "/admin/orders/:id/cod-call",
+  "/admin/payments/:id/refund", // payment.refund, saved with the order's entry (issue 2118)
+  "/admin/orders/:id/cash-collected", // payment.cash_received in recordCollected (issue 1845)
+  "/admin/orders/:id/advance", // payment.advance_received in recordAdvance (issue 1921)
   "/admin/orders/:id/notes", // order.note in its workflow (#755)
   "/admin/cod-cash", // payment.cash_received, one entry per batch (issue 499)
   "/admin/orders/:id/tracking", // order.tracking in its workflow, milestones only (issue 789)
   "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking", // courier.book, ids only
   "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel", // courier.cancel
+  "/admin/returns/:id/notice", // order.return_notice in lib/return-notice, never the text (#1835)
   "/admin/courier-bookings", // courier.book per parcel
   "/admin/integrations/:slug/test", // integration.test, slug and result only
   "/admin/staff/invites",
@@ -287,7 +298,7 @@ export const SELF_AUDITED = [
   "/admin/expected-restocks/:id",
   "/admin/expected-restocks/:id/cancel",
   "/admin/expected-restocks/:id/receive",
-  "/admin/customers/:id/erase", // customer.erase in the route, before anything changes
+  "/admin/customers/:id/erase", // customer.erase in lib/personal-data.ts, with the erase
 ];
 
 /**

@@ -20,7 +20,8 @@ import {
   completeCartWorkflowId,
   createCartWorkflow,
 } from "@medusajs/medusa/core-flows";
-import { packageOf } from "./builder/cart-package";
+import { CONFIRMATION_HOURS } from "./order-access";
+import { packageOf, quotationLine, quotationOf } from "./builder/cart-package";
 import { itemsTotalWithoutFee } from "./payment-rule";
 import { askGateway, inTime } from "./payments/ask-gateway";
 import { sessionRef } from "./payments/gateway-provider";
@@ -50,11 +51,16 @@ import { stopIfRedisLost } from "./redis-outage";
  *   `RETURN_MS` of the payment's start.
  *
  * A guest's cart (no customer, or a customer record without an account) is not touched: its id is
- * the only thing a guest has.
+ * the only thing a guest has. An order placed from it opens for `CONFIRMATION_HOURS` that way;
+ * after that every route only says that there is an order (409 `order_placed`; a read answers
+ * `orderedCart`). An old cart without an order can still be completed after an online payment.
+ * A completed cart can't change its customer, however old it is.
  */
 
 export const CART_NOT_YOURS = "This cart belongs to another customer.";
 export const CART_PAYING = "A payment for this cart is in progress.";
+export const ORDER_PLACED = "An order was placed from this cart.";
+export const CART_BUSY = "This cart is already being completed by another request.";
 export const CART_PAID = "The payment for this cart was received.";
 
 /** How long after a payment was started somebody may still be paying it, or coming back from it. */
@@ -62,6 +68,8 @@ export const RETURN_MS = 60 * 60 * 1000;
 
 /** How long a renewal waits for the gateway and the order: somebody is adding to a cart. */
 const SETTLE_MS = 6_000;
+/** How long a renewal waits for a checkout that holds the cart, in seconds. */
+const CHECKOUT_WAIT_S = 5;
 
 /** The money is there. */
 const TAKEN = new Set(["authorized", "captured"]);
@@ -70,11 +78,9 @@ const IN_PROGRESS = new Set(["pending", "requires_more", "pending_authorization"
 /** Methods without a gateway: their session is "pending" from the start and holds no money. */
 const OFFLINE = new Set(["pp_system_default", "pp_showroom_default"]);
 
-type Session = {
+type PaymentState = { provider_id: string; status: string; created_at: string | Date };
+type Session = PaymentState & {
   id: string;
-  provider_id: string;
-  status: string;
-  created_at: string | Date;
   data?: Record<string, unknown> | null;
 };
 type Line = {
@@ -82,6 +88,7 @@ type Line = {
   variant_id?: string | null;
   quantity: BigNumberInput;
   metadata?: Record<string, unknown> | null;
+  is_discountable?: boolean | null;
   total?: BigNumberInput | null;
 };
 type CartRow = {
@@ -115,11 +122,22 @@ async function readCart(scope: MedusaContainer, id: string, more: string[] = [])
   return data[0] as unknown as CartRow | undefined;
 }
 
+const atGateway = (s: PaymentState) => IN_PROGRESS.has(s.status) && !OFFLINE.has(s.provider_id);
+
 /** Payments at a gateway that are open or taken. */
 const gatewayPayments = (cart: CartRow) =>
   (cart.payment_collection?.payment_sessions ?? []).filter(
-    (s): s is Session => !!s && IN_PROGRESS.has(s.status) && !OFFLINE.has(s.provider_id),
+    (s): s is Session => !!s && atGateway(s),
   );
+
+/** `taken`: the money is there. `recent`: started within RETURN_MS, somebody may be paying. */
+export function paymentsHeld(sessions: PaymentState[], now = Date.now()) {
+  const payments = sessions.filter(atGateway);
+  return {
+    taken: payments.some((s) => TAKEN.has(s.status)),
+    recent: payments.some((s) => now - new Date(s.created_at).getTime() < RETURN_MS),
+  };
+}
 
 /** `own`: also a guest's cart. `paid`, `gone`: an order was placed from it (`paid` at a gateway). */
 export type CartAccess = "own" | "other" | "paying" | "paid" | "gone";
@@ -137,9 +155,8 @@ export function cartAccess(
     return { access: "own", mayComplete: true, showOrder: true };
   }
   const payments = gatewayPayments(cart);
-  const recent = payments.some((s) => now - new Date(s.created_at).getTime() < RETURN_MS);
+  const { recent, taken } = paymentsHeld(payments, now);
   const showOrder = !actor && recent;
-  const taken = payments.some((s) => TAKEN.has(s.status));
   if (cart.completed_at) {
     const access = showOrder ? "paying" : taken ? "paid" : "gone";
     return { access, mayComplete: showOrder, showOrder };
@@ -148,16 +165,59 @@ export function cartAccess(
   return { access: held ? "paying" : "other", mayComplete: payments.length > 0, showOrder };
 }
 
-/** The two routes another shopper may still use, marked by their own matchers in middlewares.ts. */
-type CartRoute = "renew" | "complete";
+/** A guest's cart that became an order more than `CONFIRMATION_HOURS` ago. */
+export const isOldGuestOrder = (cart: CartRow, now = Date.now()) =>
+  !!cart.completed_at &&
+  !cart.customer?.has_account &&
+  now - new Date(cart.completed_at).getTime() >= CONFIRMATION_HOURS * 3_600_000;
+
+/** Did a shopper start an online payment for this cart? A failed one may still be paid later. */
+const startedOnline = (cart: CartRow) =>
+  (cart.payment_collection?.payment_sessions ?? []).some((s) => s && !OFFLINE.has(s.provider_id));
+
+/** A cart can be marked completed without an order: Medusa marks it before it asks the gateway. */
+export async function hasOrder(scope: MedusaContainer, cartId: string) {
+  const query = scope.resolve(ContainerRegistrationKeys.QUERY);
+  const { data: links } = await query.graph({
+    entity: "order_cart",
+    fields: ["order_id"],
+    filters: { cart_id: cartId },
+  });
+  const ids = (links as unknown as { order_id: string }[]).map((l) => l.order_id);
+  if (!ids.length) return false;
+  const { data } = await query.graph({ entity: "order", fields: ["id"], filters: { id: ids } });
+  return data.length > 0;
+}
+
+/** Core answers a payment that is not authorized with the whole cart: keep the error. */
+const withoutCart = (body: unknown) =>
+  (body as { type?: unknown } | null)?.type === "cart" ? { ...(body as object), cart: null } : body;
+
+/** What the storefront needs of such a cart: it is done, and how it was paid. */
+const orderedCart = (cart: CartRow) => ({
+  id: cart.id,
+  completed_at: cart.completed_at,
+  items: [],
+  payment_collection: {
+    payment_sessions: (cart.payment_collection?.payment_sessions ?? []).flatMap((s) =>
+      s ? [{ provider_id: s.provider_id, status: s.status }] : [],
+    ),
+  },
+});
+
+/** Routes with a rule of their own, marked by their own matchers in middlewares.ts. */
+type CartRoute = "read" | "renew" | "complete" | "customer";
 const marked = new WeakMap<object, CartRoute>();
 const mark =
-  (route: CartRoute) => (req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) => {
-    if (req.method === "POST") marked.set(req, route);
+  (route: CartRoute, method = "POST") =>
+  (req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) => {
+    if (req.method === method) marked.set(req, route);
     next();
   };
+export const markCartRead = mark("read", "GET");
 export const markCartRenew = mark("renew");
 export const markCartComplete = mark("complete");
+export const markCartCustomer = mark("customer");
 
 const actorOf = (req: MedusaRequest) =>
   (req as AuthenticatedMedusaRequest).auth_context?.actor_id || undefined;
@@ -170,8 +230,16 @@ const REFUSED = {
   paid: { code: "cart_paid", message: CART_PAID },
 };
 
-export function refuseCart(res: MedusaResponse, id: string, access: Exclude<CartAccess, "own">) {
+export function refuseCart(
+  res: MedusaResponse,
+  id: string,
+  access: Exclude<CartAccess, "own"> | "busy",
+) {
   if (access === "gone") return void res.status(404).json(notFound(id));
+  // Worded as Medusa does when it completes a cart twice: the storefront knows it.
+  if (access === "busy") {
+    return void res.status(409).json({ type: "conflict", code: "cart_busy", message: CART_BUSY });
+  }
   res.status(409).json({ type: "not_allowed", ...REFUSED[access] });
 }
 
@@ -185,6 +253,25 @@ const guard =
       if (!cart) return next();
       const { access, mayComplete, showOrder } = cartAccess(cart, actorOf(req));
       const route = marked.get(req);
+      const old = isOldGuestOrder(cart);
+      if (old && route === "read") return void res.json({ cart: orderedCart(cart) });
+      // No order after all, and it may be paid: completing it asks the gateway.
+      if (
+        old &&
+        route === "complete" &&
+        startedOnline(cart) &&
+        !(await hasOrder(req.scope, cart.id))
+      ) {
+        const json = res.json.bind(res);
+        res.json = (body: unknown) => json(withoutCart(body));
+        return next();
+      }
+      // A completed cart never changes its customer.
+      const transfer = route === "customer" && !!cart.completed_at && access === "own";
+      if ((old && route !== "renew") || transfer) {
+        const placed = { type: "not_allowed", code: "order_placed", message: ORDER_PLACED };
+        return void res.status(409).json(placed);
+      }
       if (access === "own" || route === "renew") return next();
       if (route === "complete" && mayComplete) {
         const json = res.json.bind(res);
@@ -196,8 +283,7 @@ const guard =
             res.status(409);
             return json({ type: "not_allowed", ...REFUSED.paid });
           }
-          // Core answers a payment that is not authorized with the whole cart: keep the error.
-          return json(b?.type === "cart" ? { ...b, cart: null } : body);
+          return json(withoutCart(body));
         };
         return next();
       }
@@ -245,6 +331,13 @@ export type RenewedCart = {
 const RECENT_MS = 60_000;
 const RECENT_MAX = 1_000;
 const recent = new Map<string, { at: number; renewed: RenewedCart }>();
+
+/**
+ * A copy of this cart was just made (issue 2156). An order request sent before that, which reaches
+ * the cart only now, must not become a second order. Not for good: it is still its customer's cart.
+ */
+export const justCopied = (id: string, now = Date.now()) =>
+  [...recent].some(([key, { at }]) => key.startsWith(`${id}|`) && at > now - RECENT_MS);
 
 /** What the workflow engine tells about a cart's completion. */
 type Completed = {
@@ -347,17 +440,22 @@ async function settlePayment(
 
 /**
  * A new cart for `actor` (or a guest) with the products of a cart that is not theirs. Copied:
- * products, quantities, and which lines make up a builder package. Worked out again by Medusa:
+ * products, quantities, which lines make up a builder package, and which come from an accepted
+ * quotation (no discount comes on those, issue 2054). Worked out again by Medusa:
  * prices (for this shopper), automatic promotions, taxes, stock. Left behind: the customer, email,
  * addresses, notes, any other line metadata, the coupon (a code may be personal), the delivery or
  * pickup choice (it goes with the address), the payment and its fee line. The old cart is not
  * changed. A cart that is the shopper's own, or a guest's, is returned as it is.
+ *
+ * It is read and copied under the lock a checkout holds (issue 2156): an order that is being placed
+ * from it is there afterwards, and then there is no copy. `busy`: the checkout did not end in time.
+ * `settlePayment` completes the cart, which takes that lock, so it runs without it.
  */
 export async function renewCart(
   scope: MedusaContainer,
   id: string,
   actor: string | undefined,
-): Promise<RenewedCart | Exclude<CartAccess, "own" | "other">> {
+): Promise<RenewedCart | Exclude<CartAccess, "own" | "other"> | "busy"> {
   return scope.resolve(Modules.LOCKING).execute(
     `cart-renew:${id}`,
     async () => {
@@ -370,34 +468,75 @@ export async function renewCart(
           "items.variant_id",
           "items.quantity",
           "items.metadata",
+          "items.is_discountable",
           "items.total",
         ]);
       const key = `${id}|${actor ?? ""}`;
       const hit = recent.get(key);
       if (hit && hit.at > Date.now() - RECENT_MS) return hit.renewed;
-      const old = await read();
-      if (!old) return "gone";
-      const { access } = cartAccess(old, actor);
+      const copy = async (cart: CartRow) => {
+        const renewed = await copyLines(scope, cart, actor);
+        if (recent.size >= RECENT_MAX) recent.clear();
+        recent.set(key, { at: Date.now(), renewed });
+        return renewed;
+      };
+
+      // A cart that is not copied needs no lock.
+      const seen = await read();
+      if (!seen) return "gone";
+      const { access } = cartAccess(seen, actor);
       if (access === "own") {
         return { cart_id: id, lines: {}, skipped: 0, total_changed: false };
       }
       if (access !== "other") return access;
 
-      if (gatewayPayments(old).length) {
-        const settled = await settlePayment(scope, old);
-        if (settled === "busy" || settled === "unplaced") return "paying";
-        const now = settled === "done" ? await read() : old;
-        const after = now ? cartAccess(now, actor).access : "gone";
-        if (after !== "other") return after === "own" ? "gone" : after;
-      }
-      const renewed = await copyLines(scope, old, actor);
-      if (recent.size >= RECENT_MAX) recent.clear();
-      recent.set(key, { at: Date.now(), renewed });
-      return renewed;
+      /** `next` with the cart as it is once no checkout runs, or why there is no copy. */
+      const settledCart = <T>(next: (cart: CartRow) => Promise<T>) =>
+        whenFree(scope, id, async () => {
+          const cart = await read();
+          const now = cart ? cartAccess(cart, actor).access : "gone";
+          if (now === "other") return next(cart!);
+          return now === "own" ? "gone" : now;
+        });
+
+      const first = await settledCart(async (cart) =>
+        gatewayPayments(cart).length ? { ask: cart } : copy(cart),
+      );
+      if (typeof first === "string" || !("ask" in first)) return first;
+
+      const settled = await settlePayment(scope, first.ask);
+      if (settled === "busy" || settled === "unplaced") return "paying";
+      // Our own question to the gateway still holds the cart, and it must not be read (see there).
+      if (settled === "late") return copy(first.ask);
+      return settledCart(copy);
     },
-    // Longer than SETTLE_MS and the copy: the second of two calls waits for the first one's answer.
-    { timeout: 20 },
+    // Longer than both waits, SETTLE_MS and the copy: the second of two calls waits for the first
+    // one's answer.
+    { timeout: 30 },
   );
+}
+
+/** Runs `work` while no checkout holds the cart; "busy" when one does not let go in time. */
+async function whenFree<T>(
+  scope: MedusaContainer,
+  cartId: string,
+  work: () => Promise<T>,
+): Promise<T | "busy"> {
+  let free = false;
+  try {
+    return await scope.resolve(Modules.LOCKING).execute(
+      cartId,
+      () => {
+        free = true;
+        return work();
+      },
+      { timeout: CHECKOUT_WAIT_S },
+    );
+  } catch (err) {
+    // Each lock provider has its own error for this; only the words are the same.
+    if (!free && /timed-out acquiring lock/i.test((err as Error).message)) return "busy";
+    throw err;
+  }
 }
 
 async function copyLines(
@@ -408,10 +547,13 @@ async function copyLines(
   const lines = (old.items ?? []).filter((l) => l.variant_id && !paymentFeeOf(l));
   const item = (l: Line) => {
     const pkg = packageOf(l);
+    const attempt = quotationOf(l);
+    const quoted = attempt ? quotationLine(attempt) : undefined;
     return {
       variant_id: l.variant_id!,
       quantity: new BigNumber(l.quantity).numeric,
-      ...(pkg && { metadata: { package: pkg } }),
+      ...quoted,
+      ...((pkg || quoted) && { metadata: { ...quoted?.metadata, ...(pkg && { package: pkg }) } }),
     };
   };
   const create = async (items: ReturnType<typeof item>[]) =>
@@ -455,10 +597,18 @@ async function copyLines(
 
   const made = await scope
     .resolve<ICartModuleService>(Modules.CART)
-    .listLineItems({ cart_id: cartId }, { select: ["id", "variant_id", "metadata"] });
+    .listLineItems(
+      { cart_id: cartId },
+      { select: ["id", "variant_id", "metadata", "is_discountable"] },
+    );
   const sameLine = (l: Line, m: { variant_id?: string | null; metadata?: unknown }) => {
     const [a, b] = [packageOf(l), packageOf(m as Line)];
-    return l.variant_id === m.variant_id && a?.id === b?.id && a?.role === b?.role;
+    return (
+      l.variant_id === m.variant_id &&
+      a?.id === b?.id &&
+      a?.role === b?.role &&
+      quotationOf(l) === quotationOf(m as Line)
+    );
   };
   const free = new Set(made);
   const map: Record<string, string> = {};

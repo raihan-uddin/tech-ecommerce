@@ -1,6 +1,9 @@
 import type { ICartModuleService, MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
+import type { BuilderSettings } from "@technova/clients/builder" with {
+  "resolution-mode": "import",
+};
 import type { EngineContext, Part } from "@technova/clients/builder-parts" with {
   "resolution-mode": "import",
 };
@@ -31,7 +34,7 @@ import { PLACES, SeenPricesBody } from "./validators";
 const engineSpecifier: string = "@technova/clients/builder-security-engine";
 const contractSpecifier: string = "@technova/clients/builder-security";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { evaluateSecurity } = require(engineSpecifier) as {
+export const { evaluateSecurity } = require(engineSpecifier) as {
   evaluateSecurity(
     req: SecurityEvaluateRequest,
     catalogue: Part[],
@@ -80,7 +83,22 @@ export const SecurityEvaluateBody = z.strictObject({
     .optional(),
   seen_prices: SeenPricesBody.optional(),
 });
-type SecurityEvaluateBody = z.infer<typeof SecurityEvaluateBody>;
+export type SecurityEvaluateBody = z.infer<typeof SecurityEvaluateBody>;
+
+/** Answers as they go into a link or a view that opens the package again: the door question is not
+ * answered beforehand there. */
+export const withoutDoorAnswer = (answers: object): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(answers).filter(([key]) => key !== "escape_door"));
+
+/** POST /store/builder/security/share: the answers and the terminal (never prices). */
+export const SecurityShareBody = z.strictObject({ request: SecurityEvaluateBody });
+/** POST /store/builder/security/quote: the same, with the PDF's language. */
+export const SecurityQuoteBody = z.strictObject({
+  request: SecurityEvaluateBody,
+  locale: z.enum(["en", "bn"]),
+});
+
+export type SecurityQuoteBody = z.infer<typeof SecurityQuoteBody>;
 
 /** Who to call about a requested lock. */
 export const RequestContactBody = z.strictObject({
@@ -90,12 +108,16 @@ export const RequestContactBody = z.strictObject({
 });
 export type RequestContact = z.infer<typeof RequestContactBody>;
 
-/** The package for these answers, from today's catalogue, prices and stock. */
+/**
+ * The package for these answers, from today's catalogue, prices and stock. `draft`: the rules of
+ * an admin "Test a build" instead of the saved ones.
+ */
 export async function evaluateSecurityPackage(
   container: MedusaContainer,
   body: SecurityEvaluateBody,
+  draft?: BuilderSettings,
 ): Promise<SecurityResult> {
-  const { catalogue, ctx } = await engineInput(container);
+  const { catalogue, ctx } = await engineInput(container, draft);
   const result = evaluateSecurity(body, catalogue, ctx);
   logUncosted(container.resolve(ContainerRegistrationKeys.LOGGER), result, catalogue);
   return result;

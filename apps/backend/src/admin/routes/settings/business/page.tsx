@@ -4,6 +4,7 @@ import {
   Badge,
   Button,
   Container,
+  InlineTip,
   Input,
   Label,
   Select,
@@ -54,6 +55,8 @@ import {
   PRICING_DEFAULT,
   type PricingSettings,
   taxErrors,
+  vatOnTopSaved,
+  testModeAtCheckout,
   thresholdHelp,
   TIME_ERROR,
   timeInputValue,
@@ -466,6 +469,7 @@ function BusinessForm(props: {
                 {t(DAY_NAMES[h.day]!)}
               </Text>
               <Switch
+                className="shrink-0"
                 checked={!h.closed}
                 disabled={!canEdit}
                 onCheckedChange={(open) => set({ closed: !open })}
@@ -694,10 +698,10 @@ function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
   return (
     <Container className="divide-y p-0">
       <PageHeader
-        title={{ en: "New-order alerts", bn: "নতুন অর্ডারের অ্যালার্ট" }}
+        title={{ en: "Order alerts", bn: "অর্ডার অ্যালার্ট" }}
         help={{
-          en: "Staff emails that get a message for every new order (one per line, up to 10).",
-          bn: "প্রতিটি নতুন অর্ডারে যে স্টাফদের ইমেইল যাবে (প্রতি লাইনে একটি, সর্বোচ্চ 10টি)।",
+          en: "These addresses get an email about new orders, cancellations and return requests from customers, contact form messages (Tickets), product requests and builder requests. One per line, up to 10.",
+          bn: "নতুন অর্ডার, গ্রাহকের অর্ডার বাতিল ও রিটার্নের অনুরোধ, যোগাযোগ ফর্মের মেসেজ (টিকিট), পণ্যের অনুরোধ ও বিল্ডার অনুরোধ এলে এই ঠিকানাগুলোতে ইমেইল যায়। প্রতি লাইনে একটি, সর্বোচ্চ 10টি।",
         }}
         langSwitch={false}
         level="h2"
@@ -706,6 +710,14 @@ function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
         <div className="flex flex-col gap-y-2 px-6 py-4">
+          {q.data?.value.emails.length === 0 && (
+            <Text size="small" className="text-ui-fg-error">
+              {t({
+                en: "No address is set. Nobody in the shop gets an email about new orders, cancellations or requests. Add at least one address.",
+                bn: "কোনো ঠিকানা সেট করা নেই। নতুন অর্ডার, অর্ডার বাতিল বা অনুরোধ এলে শপের কেউ ইমেইল পাচ্ছেন না। অন্তত একটি ঠিকানা যোগ করুন।",
+              })}
+            </Text>
+          )}
           <Textarea
             aria-label={t({ en: "Order alert emails", bn: "অর্ডার অ্যালার্টের ইমেইল" })}
             rows={4}
@@ -760,8 +772,8 @@ function TaxSection() {
       <PageHeader
         title={{ en: "VAT (Owner only)", bn: "ভ্যাট (শুধু মালিক)" }}
         help={{
-          en: "Ask your accountant before changing. Applies to new orders.",
-          bn: "বদলানোর আগে হিসাবরক্ষকের সাথে কথা বলুন। শুধু নতুন অর্ডারে প্রযোজ্য।",
+          en: "Ask your accountant before changing. Orders already placed do not change.",
+          bn: "বদলানোর আগে হিসাবরক্ষকের সাথে কথা বলুন। আগের অর্ডারগুলো বদলায় না।",
         }}
         langSwitch={false}
         level="h2"
@@ -769,40 +781,62 @@ function TaxSection() {
       {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
-        <div className="flex flex-wrap items-end gap-4 px-6 py-4">
-          <div className="flex flex-col gap-y-1">
-            <Label htmlFor="vat">{t({ en: "VAT rate (%)", bn: "ভ্যাটের হার (%)" })}</Label>
-            <Input
-              id="vat"
-              type="number"
-              className="w-32"
-              value={String(tax.vat_rate_pct)}
-              onChange={(e) => setTax({ ...tax, vat_rate_pct: Number(e.target.value) })}
-            />
-            {errors.vat_rate_pct && (
-              <Text size="xsmall" className="text-ui-fg-error">
-                {t(errors.vat_rate_pct)}
-              </Text>
-            )}
+        <div className="flex flex-col gap-y-4 px-6 py-4">
+          {vatOnTopSaved(q.data?.value) && (
+            <InlineTip variant="warning" label={t({ en: "VAT", bn: "ভ্যাট" })}>
+              {t({
+                en: "A VAT rate is saved, but “Prices already include VAT” is off. Nothing was changed: the shop still adds VAT on top of the prices. Turn on “Prices already include VAT”, or set the rate to 0, and save. After that, customers pay your prices without VAT added on top.",
+                bn: "ভ্যাটের হার সেভ করা আছে, কিন্তু “দামের মধ্যে ভ্যাট ধরা আছে” বন্ধ। কিছু বদলানো হয়নি: শপ এখনো দামের সাথে আলাদা করে ভ্যাট যোগ করছে। “দামের মধ্যে ভ্যাট ধরা আছে” চালু করুন, অথবা হার 0 দিন, তারপর সেভ করুন। এরপর গ্রাহকরা শুধু আপনার দেওয়া দামই দেবেন, আলাদা ভ্যাট যোগ হবে না।",
+              })}
+            </InlineTip>
+          )}
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="flex flex-col gap-y-1">
+              <Label htmlFor="vat">{t({ en: "VAT rate (%)", bn: "ভ্যাটের হার (%)" })}</Label>
+              <Input
+                id="vat"
+                type="number"
+                className="w-32"
+                value={String(tax.vat_rate_pct)}
+                onChange={(e) => setTax({ ...tax, vat_rate_pct: Number(e.target.value) })}
+              />
+              {errors.vat_rate_pct && (
+                <Text size="xsmall" className="text-ui-fg-error">
+                  {t(errors.vat_rate_pct)}
+                </Text>
+              )}
+            </div>
+            <div className="flex items-center gap-x-2">
+              <Switch
+                className="shrink-0"
+                id="incl"
+                checked={tax.prices_include_tax}
+                onCheckedChange={(v) => setTax({ ...tax, prices_include_tax: v })}
+              />
+              <Label htmlFor="incl">
+                {t({ en: "Prices already include VAT", bn: "দামের মধ্যে ভ্যাট ধরা আছে" })}
+              </Label>
+            </div>
+            <Button
+              size="small"
+              disabled={Object.keys(errors).length > 0}
+              isLoading={save.isPending}
+              onClick={() => save.mutate()}
+            >
+              {t({ en: "Save VAT", bn: "ভ্যাট সেভ করুন" })}
+            </Button>
           </div>
-          <div className="flex items-center gap-x-2">
-            <Switch
-              id="incl"
-              checked={tax.prices_include_tax}
-              onCheckedChange={(v) => setTax({ ...tax, prices_include_tax: v })}
-            />
-            <Label htmlFor="incl">
-              {t({ en: "Prices already include VAT", bn: "দামের মধ্যে ভ্যাট ধরা আছে" })}
-            </Label>
-          </div>
-          <Button
-            size="small"
-            disabled={Object.keys(errors).length > 0}
-            isLoading={save.isPending}
-            onClick={() => save.mutate()}
-          >
-            {t({ en: "Save VAT", bn: "ভ্যাট সেভ করুন" })}
-          </Button>
+          {errors.prices_include_tax && (
+            <Text size="xsmall" className="text-ui-fg-error">
+              {t(errors.prices_include_tax)}
+            </Text>
+          )}
+          <Text size="small" className="text-ui-fg-subtle">
+            {t({
+              en: "A saved rate counts for new carts at once. An order from a cart that was already open can still have the old VAT, or none, on its invoice. After saving, place a test order with a new cart and check the VAT on its invoice.",
+              bn: "হার সেভ করলে সাথে সাথে সব নতুন কার্টে তা ধরা হয়। আগে থেকে খোলা থাকা কার্ট থেকে অর্ডার হলে তার ইনভয়েসে আগের হারের ভ্যাট থাকতে পারে, বা ভ্যাট না-ও থাকতে পারে। সেভ করার পরে নতুন কার্ট দিয়ে একটি টেস্ট অর্ডার দিন এবং ইনভয়েসে ভ্যাট ঠিক আছে কি না দেখুন।",
+            })}
+          </Text>
         </div>
       )}
     </Container>
@@ -818,7 +852,11 @@ function DeliverySection({ canEdit }: { canEdit: boolean }) {
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ["settings", "delivery"],
-    queryFn: () => apiGet<{ value: DeliverySettings | null }>("/admin/settings/delivery"),
+    queryFn: () =>
+      apiGet<{
+        value: DeliverySettings | null;
+        unequal_prices: { id: string; name: string; plain: number; region: number }[];
+      }>("/admin/settings/delivery"),
   });
   const saved = q.data?.value ?? { free_over: null };
   const [text, setText] = useState("");
@@ -852,6 +890,18 @@ function DeliverySection({ canEdit }: { canEdit: boolean }) {
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
         <div className="flex flex-col gap-y-3 px-6 py-4">
+          {q.data?.unequal_prices.map((p) => (
+            <InlineTip
+              key={p.id}
+              variant="warning"
+              label={t({ en: "Two different prices", bn: "দুটি আলাদা দাম" })}
+            >
+              {t({
+                en: `“${p.name}”: “Price BDT” is ৳${p.plain}, “Price Bangladesh” is ৳${p.region}. The website and checkout use “Price Bangladesh”. Set both to the same amount under Settings → Locations & Shipping.`,
+                bn: `“${p.name}”: “Price BDT” ৳${p.plain}, কিন্তু “Price Bangladesh” ৳${p.region}। ওয়েবসাইট ও চেকআউটে “Price Bangladesh” ব্যবহার হয়। Settings → Locations & Shipping-এ দুটিতে একই পরিমাণ লিখুন।`,
+              })}
+            </InlineTip>
+          ))}
           <div className="flex flex-wrap items-end gap-4">
             <div className="flex flex-col gap-y-1">
               <Label htmlFor="free_over">
@@ -1204,6 +1254,7 @@ function StockSection({ canEdit }: { canEdit: boolean }) {
                   <Help {...x.help} />
                 </div>
                 <Switch
+                  className="shrink-0"
                   id={x.key}
                   checked={demand[x.key]}
                   disabled={!canEdit}
@@ -1225,6 +1276,7 @@ function StockSection({ canEdit }: { canEdit: boolean }) {
                 />
               </div>
               <Switch
+                className="shrink-0"
                 id="waiting_count"
                 checked={demand.waiting_count === true}
                 disabled={!canEdit || !demand.notify_me}
@@ -1636,6 +1688,14 @@ function IntegrationCard({
           </div>
         ))}
       </div>
+      {testModeAtCheckout(item) && (
+        <Text size="small" className="text-ui-fg-error">
+          {t({
+            en: "Test mode is on at checkout: orders look paid, but no real money arrives. Before customers order, set “Mode” to “Live” and enter the live keys, or switch “Show at checkout” off.",
+            bn: "চেকআউটে টেস্ট মোড চালু আছে: অর্ডার পেইড দেখাবে, কিন্তু আসল টাকা আসবে না। গ্রাহক অর্ডার করার আগে “মোড” ঘরে “লাইভ” বেছে নিন এবং লাইভ কী দিন, অথবা “চেকআউটে দেখান” বন্ধ করুন।",
+          })}
+        </Text>
+      )}
       {canEdit && item.category === "payments" && (
         <Text size="small" className="text-ui-fg-subtle">
           {t({

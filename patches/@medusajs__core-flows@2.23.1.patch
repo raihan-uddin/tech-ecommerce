@@ -1,0 +1,59 @@
+diff --git a/dist/cart/workflows/list-shipping-options-for-cart-with-pricing.js b/dist/cart/workflows/list-shipping-options-for-cart-with-pricing.js
+--- a/dist/cart/workflows/list-shipping-options-for-cart-with-pricing.js
++++ b/dist/cart/workflows/list-shipping-options-for-cart-with-pricing.js
+@@ -186,9 +186,10 @@
+     const { fulfillmentSetIds, fulfillmentSetLocationMap } = (0, workflows_sdk_1.transform)({ scFulfillmentSets }, ({ scFulfillmentSets }) => {
+         const fulfillmentSetIds = new Set();
+         const fulfillmentSetLocationMap = {};
+-        scFulfillmentSets.stock_locations.forEach((stockLocation) => {
++        // patched (#2027): skip a link to a deleted location or a deleted fulfillment set
++        scFulfillmentSets.stock_locations.filter(Boolean).forEach((stockLocation) => {
+             const { fulfillment_sets, ...location } = stockLocation;
+-            fulfillment_sets.forEach((fulfillmentSet) => {
++            fulfillment_sets.filter(Boolean).forEach((fulfillmentSet) => {
+                 fulfillmentSetLocationMap[fulfillmentSet.id] = location;
+                 fulfillmentSetIds.add(fulfillmentSet.id);
+             });
+diff --git a/dist/cart/workflows/list-shipping-options-for-cart.js b/dist/cart/workflows/list-shipping-options-for-cart.js
+--- a/dist/cart/workflows/list-shipping-options-for-cart.js
++++ b/dist/cart/workflows/list-shipping-options-for-cart.js
+@@ -153,8 +153,9 @@
+     const scFulfillmentSets = (0, workflows_sdk_1.transform)({ scFulfillmentSetQuery }, ({ scFulfillmentSetQuery }) => scFulfillmentSetQuery.data[0]);
+     const { fulfillmentSetIds } = (0, workflows_sdk_1.transform)({ scFulfillmentSets }, ({ scFulfillmentSets }) => {
+         const fulfillmentSetIds = new Set();
+-        scFulfillmentSets.stock_locations.forEach((stockLocation) => {
+-            stockLocation.fulfillment_sets.forEach((fulfillmentSet) => {
++        // patched (#2027): skip a link to a deleted location or a deleted fulfillment set
++        scFulfillmentSets.stock_locations.filter(Boolean).forEach((stockLocation) => {
++            stockLocation.fulfillment_sets.filter(Boolean).forEach((fulfillmentSet) => {
+                 fulfillmentSetIds.add(fulfillmentSet.id);
+             });
+         });
+diff --git a/dist/order/workflows/list-shipping-options-for-order.js b/dist/order/workflows/list-shipping-options-for-order.js
+--- a/dist/order/workflows/list-shipping-options-for-order.js
++++ b/dist/order/workflows/list-shipping-options-for-order.js
+@@ -72,8 +72,9 @@
+     const scFulfillmentSets = (0, workflows_sdk_1.transform)({ scFulfillmentSetQuery }, ({ scFulfillmentSetQuery }) => scFulfillmentSetQuery.data[0]);
+     const { fulfillmentSetIds } = (0, workflows_sdk_1.transform)({ scFulfillmentSets }, ({ scFulfillmentSets }) => {
+         const fulfillmentSetIds = new Set();
+-        scFulfillmentSets.stock_locations.forEach((stockLocation) => {
+-            stockLocation.fulfillment_sets.forEach((fulfillmentSet) => {
++        // patched (#2027): skip a link to a deleted location or a deleted fulfillment set
++        scFulfillmentSets.stock_locations.filter(Boolean).forEach((stockLocation) => {
++            stockLocation.fulfillment_sets.filter(Boolean).forEach((fulfillmentSet) => {
+                 fulfillmentSetIds.add(fulfillmentSet.id);
+             });
+         });
+diff --git a/dist/pricing/steps/update-price-sets.js b/dist/pricing/steps/update-price-sets.js
+index 965f165..a679545 100644
+--- a/dist/pricing/steps/update-price-sets.js
++++ b/dist/pricing/steps/update-price-sets.js
+@@ -30,6 +30,8 @@ exports.updatePriceSetsStep = (0, workflows_sdk_1.createStep)(exports.updatePric
+         }
+         const prevData = await pricingModule.listPriceSets({
+             id: data.price_sets.map((p) => p.id),
++        }, {
++            relations: ["prices", "prices.price_rules"],
+         });
+         const priceSets = await pricingModule.upsertPriceSets(data.price_sets);
+         return new workflows_sdk_1.StepResponse(priceSets, prevData);

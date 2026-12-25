@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - name: Files in this PR (design exports, size, secrets)
         run: |
@@ -20,8 +20,8 @@ jobs:
           [ -s changed.txt ] || exit 0
           tr '\n' '\0' < changed.txt | xargs -0 bash tools/guardrails/check-files.sh
       # Stand-in df, docker and curl: nothing is measured and nothing is sent (issues 31, 25).
-      - name: Server alert scripts (disk-alert.sh, log-alerts.sh)
-        run: bash infra/scripts/test-disk-alert.sh && bash infra/scripts/test-log-alerts.sh
+      - name: Server alert scripts (disk-alert.sh, log-alerts.sh, keep-logs.sh)
+        run: bash infra/scripts/test-disk-alert.sh && bash infra/scripts/test-log-alerts.sh && bash infra/scripts/test-keep-logs.sh
       # Stand-in curl and openssl: nothing is asked over the network (issue 1872).
       - name: Uptime check script (check.sh)
         run: bash tools/uptime/test-check.sh
@@ -33,6 +33,8 @@ jobs:
       # (issue 27), and the release-time image check against deliberately bad images (issue 124).
       - name: Infra script self-tests
         run: bash infra/scripts/test-alerts.sh && bash tools/guardrails/test-check-image-secrets.sh
+      - name: Issue milestone rules (tools/issues/milestone.py)
+        run: python3 tools/issues/milestone.py --self-test
       - name: Secret scan (gitleaks CLI, free and open source)
         run: |
           curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz | tar -xz gitleaks

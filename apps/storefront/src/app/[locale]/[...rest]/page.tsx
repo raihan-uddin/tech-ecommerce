@@ -42,6 +42,7 @@ import {
   filterPagePath,
   filterPageSlug,
   filterPageText,
+  filterPageValue,
   findLandingPage,
   resolveFilterPages,
   type FilterPage,
@@ -59,7 +60,7 @@ import {
 } from "../../../lib/catalog/listing.ts";
 import { NO_FILTERS } from "../../../lib/catalog/meili.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
-import { getCategoryMeta, listBrands } from "../../../lib/data/facets.ts";
+import { getCategoryMeta, listBrands, readBrands } from "../../../lib/data/facets.ts";
 import { getFilterPages } from "../../../lib/data/filter-pages.ts";
 import { getCachedRedirectRules } from "../../../lib/data/redirects.ts";
 import { isCleanQuery } from "../../../lib/query-route.ts";
@@ -136,13 +137,6 @@ function resolveLanding(
   return base && page ? { ...base, page } : null;
 }
 
-function valueLabel(page: FilterPage | ResolvedFilterPage, locale: Locale): string {
-  const label = page.attribute?.value_label;
-  if (!label) return page.attribute?.value ?? "";
-  const text = locale === "bn" ? label.bn.trim() || label.en.trim() : label.en.trim();
-  return text || page.attribute?.value || "";
-}
-
 // One load per request: generateMetadata and the page share the result, so the index (cached for
 // the clean URL only) is queried once instead of twice (issue 750). cache() compares arguments by
 // identity, hence the string key.
@@ -166,7 +160,7 @@ const loadListing = cache(async (locale: Locale, key: string) => {
   const matched = landingAt?.page;
   // A brand page's brand must be an active brand (its name is the heading).
   const brand = matched?.brand
-    ? (await listBrands()).find((b) => b.handle === matched.brand)
+    ? (await readBrands()).find((b) => b.handle === matched.brand)
     : undefined;
   if (matched?.brand && !brand) notFound();
   if (matched && !brand && !matched.attribute) notFound();
@@ -176,7 +170,7 @@ const loadListing = cache(async (locale: Locale, key: string) => {
       ? {
           brand,
           attribute: matched.attribute ?? null,
-          label: brand ? brand.name : valueLabel(matched, locale),
+          label: brand ? brand.name : filterPageValue(matched, locale),
           path: filterPagePath(node.path, slug),
           intro: matched.intro[locale === "bn" ? "bn" : "en"],
           published: matched.published !== false,
@@ -753,6 +747,10 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
             />
           </div>
           {filterChips}
+          {listing.indexDown && Object.keys(extra.attrs).length ? (
+            // The fallback cannot filter by spec (issue 1996).
+            <p className="text-body text-fg-secondary">{tFilters("away")}</p>
+          ) : null}
 
           {listing.items.length ? (
             <ListingBusy>

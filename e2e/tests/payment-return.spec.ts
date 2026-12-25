@@ -120,7 +120,8 @@ async function toGateway(page: Page, isMobile: boolean, provider: Provider = "ss
   await addFromProductPage(page, PRODUCT, isMobile);
   const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
   const gateway = (
-    state: "unpaid" | "paid" | "failed" | "problem" | "sold_out" | "busy" | "received",
+    state:
+      "unpaid" | "paid" | "failed" | "problem" | "sold_out" | "busy" | "received" | "yesterday",
   ) =>
     page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, {
       data: { state, gateways: [provider] },
@@ -481,6 +482,73 @@ for (const [base, text, link] of [
   });
 }
 
+test("back more than 24 hours after the order: to order tracking, with an empty cart", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway, orders } = await toGateway(page, isMobile);
+  // The gateway told the shop; the shopper never came back that day.
+  await gateway("paid");
+  const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+  await page.request.post(`${MOCK}/store/carts/${cartId}/complete`);
+  expect(await orders()).toBe(1);
+  await gateway("yesterday");
+  await page.goto("/bn/checkout/payment/return");
+  await expect(page).toHaveURL(/\/bn\/track-order$/);
+  expect((await page.context().cookies()).some((c) => c.name === "tn_cart")).toBe(false);
+  expect(await orders()).toBe(1);
+});
+
+// The two answers the shopper can get besides "failed" (its own test above), in বাংলা (issue 515).
+// "Received" is in the test of the ended session below.
+test.describe("/bn: the payment is not settled yet", () => {
+  test("waiting: no order, check again, and a warning before going back", async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const { gateway, orders } = await toGateway(page, isMobile);
+    await page.goto("/bn/checkout/payment/return?status=success");
+    await expect(page.getByRole("heading", { name: "পেমেন্ট নিশ্চিত করা হচ্ছে" })).toBeVisible();
+    // While the shop is still asking (three times, 3 seconds apart).
+    await expect(
+      page.getByText("আপনার পেমেন্ট নিশ্চিত করা হচ্ছে। একটু অপেক্ষা করুন, পেজটি খোলা রাখুন।"),
+    ).toBeVisible();
+    await expect(page.getByText(/আমরা এখনো আপনার পেমেন্ট পাইনি।/)).toBeVisible({ timeout: 20_000 });
+    expect(await orders()).toBe(0);
+    await page.getByRole("button", { name: "চেকআউটে ফিরে যান" }).click();
+    await expect(page.getByText(/নইলে দুইবার টাকা কাটা হবে।/)).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "আমি পেমেন্ট করিনি, চেকআউটে ফিরে যান" }),
+    ).toHaveAttribute("href", "/bn/checkout");
+    expect(await axeViolations(page)).toEqual([]);
+
+    await gateway("paid");
+    await page.getByRole("button", { name: "আবার যাচাই করুন" }).click();
+    await expect(page).toHaveURL(/\/bn\/order-confirmed$/);
+    expect(await orders()).toBe(1);
+  });
+
+  test("paid, but the order could not be placed: the money is safe, with the phone number", async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const { gateway, orders } = await toGateway(page, isMobile);
+    await gateway("problem");
+    await page.goto("/bn/checkout/payment/return");
+    await expect(
+      page.getByText(/আপনার টাকা নিরাপদ আছে, তবে অর্ডারটি নিজে থেকে করা যায়নি।/),
+    ).toBeVisible();
+    await expect(page.getByText(/চাইলে আমাদের কল করুন: 01700-000000/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "আবার যাচাই করুন" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /চেকআউটে ফিরে যান/ })).toHaveCount(0);
+    expect(await axeViolations(page)).toEqual([]);
+    expect(await orders()).toBe(0);
+  });
+});
+
 test("the session ended after paying: the shopper is told, and goes on with an empty cart", async ({
   page,
   request,
@@ -518,11 +586,19 @@ test("the session ended after paying: the shopper is told, and goes on with an e
   await expect(page.getByText(/The payment for this cart was received/)).toBeVisible();
   await expect.poll(cart).toBeNull();
 
+  // The same message in বাংলা (issue 515).
+  const cartBack = () =>
+    page.context().addCookies([{ name: "tn_cart", value: paid!, url: new URL(page.url()).origin }]);
+  await cartBack();
+  await page.goto("/bn/checkout/payment/return");
+  await expect(page.getByRole("heading", { name: "পেমেন্ট পাওয়া গেছে" })).toBeVisible();
+  await expect(page.getByText(/এই কার্টের পেমেন্ট পাওয়া গেছে এবং অর্ডার করা হয়েছে।/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "কার্ট দেখুন" })).toBeVisible();
+  await expect.poll(cart).toBeNull();
+
   // Back to the first case, and on with a new cart by choice.
   await gateway("problem");
-  await page
-    .context()
-    .addCookies([{ name: "tn_cart", value: paid!, url: new URL(page.url()).origin }]);
+  await cartBack();
   await page.goto("/checkout/payment/return");
   await page.getByRole("button", { name: "View Cart" }).click();
   await page.waitForURL((u) => u.pathname === "/cart");

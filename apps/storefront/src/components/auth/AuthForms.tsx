@@ -16,6 +16,7 @@ import {
   type RegisterState,
   type ResetState,
 } from "../../lib/actions/auth.ts";
+import { keepTyped, safeAction } from "../../lib/safe-action.ts";
 import {
   parseForgot,
   parseLogin,
@@ -29,6 +30,9 @@ import { Turnstile } from "../Turnstile.tsx";
 // Sign-in forms (#214-#216; F-21c 252:47619, F-22c 252:48073, F-24c 252:48953, M13 135:508,
 // M15 135:586). Need the "auth" messages in a NextIntlClientProvider.
 
+/** Every form here has this state. */
+const FAILED = { status: "error" };
+
 type Parse = (f: FormData) => { ok: true } | { ok: false; errors: Record<string, FieldError> };
 
 /**
@@ -41,7 +45,10 @@ function useAuthForm<S extends { status: string }>(
   initial: S,
   parse: Parse,
 ) {
-  const [state, dispatch, pending] = useActionState<S, FormData>(action, initial as Awaited<S>);
+  const [state, dispatch, pending] = useActionState<S, FormData>(
+    safeAction(action, () => FAILED as unknown as S, keepTyped),
+    initial as Awaited<S>,
+  );
   const [local, setLocal] = useState<Record<string, FieldError> | null>(null);
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -234,7 +241,14 @@ export function LoginForm({ next, phone }: { next: string; phone?: string | unde
   );
 }
 
-export function RegisterForm({ next }: { next: string }) {
+export function RegisterForm({
+  next,
+  legalLinks,
+}: {
+  next: string;
+  /** Whether the shop has the page to link to; without it the words stand alone (issue 1981). */
+  legalLinks: { terms: boolean; privacy: boolean };
+}) {
   const t = useTranslations("auth");
   const locale = useLocale();
   const err = useErrorText();
@@ -242,13 +256,15 @@ export function RegisterForm({ next }: { next: string }) {
   const [showPassword, setShowPassword] = useState(false);
   const f = useAuthForm<RegisterState>(register, { status: "idle" }, parseRegister);
   const tBot = useTranslations("turnstile");
-  const taken = f.state.status === "taken" ? f.state.phone : null;
+  // While a retry runs the last answer is not shown: it would say that the retry failed too.
+  const state: RegisterState = f.pending ? { status: "idle" } : f.state;
+  const taken = state.status === "taken" ? state.phone : null;
   const failure =
-    f.state.status === "rate"
-      ? t("rate", { minutes: String(f.state.minutes) })
-      : f.state.status === "error"
+    state.status === "rate"
+      ? t("rate", { minutes: String(state.minutes) })
+      : state.status === "error"
         ? t("error")
-        : f.state.status === "bot"
+        : state.status === "bot"
           ? tBot("failed")
           : null;
   return (
@@ -301,6 +317,24 @@ export function RegisterForm({ next }: { next: string }) {
         helper={t("emailHelp")}
         error={err(f.errors.email, "email")}
       />
+      {state.status === "emailTaken" ? (
+        <Alert
+          variant="error"
+          live
+          action={
+            <span className="flex flex-wrap gap-x-4">
+              <Link href={{ pathname: routes.login, query: { next } }} className={linkClass}>
+                {t("signIn")} <span aria-hidden>→</span>
+              </Link>
+              <Link href={routes.forgotPassword} className={linkClass}>
+                {t("forgot")}
+              </Link>
+            </span>
+          }
+        >
+          {t("emailTaken")}
+        </Alert>
+      ) : null}
       <Input
         size="lg"
         label={t("password")}
@@ -328,16 +362,22 @@ export function RegisterForm({ next }: { next: string }) {
           aria-invalid={f.errors.terms ? true : undefined}
           label={t.rich("terms", {
             // New tab: reading the terms must not lose the filled-in form.
-            terms: (c) => (
-              <Link href={routes.terms} target="_blank" className="underline">
-                {c}
-              </Link>
-            ),
-            privacy: (c) => (
-              <Link href={routes.privacy} target="_blank" className="underline">
-                {c}
-              </Link>
-            ),
+            terms: (c) =>
+              legalLinks.terms ? (
+                <Link href={routes.terms} target="_blank" className="underline">
+                  {c}
+                </Link>
+              ) : (
+                c
+              ),
+            privacy: (c) =>
+              legalLinks.privacy ? (
+                <Link href={routes.privacy} target="_blank" className="underline">
+                  {c}
+                </Link>
+              ) : (
+                c
+              ),
           })}
         />
         {f.errors.terms ? (

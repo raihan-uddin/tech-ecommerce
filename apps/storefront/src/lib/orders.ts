@@ -170,13 +170,15 @@ export function pageOrders(
   const counts = Object.fromEntries(ORDER_TABS.map((t) => [t, 0])) as Record<OrderTab, number>;
   counts.all = all.length;
   for (const o of all) counts[tabOf(o.status)]++;
-  const needle = q.toLowerCase();
+  // An order number typed in Bangla digits finds the order too (issue 2113).
+  const plain = (s: string) => toLatinDigits(s).toLowerCase();
+  const needle = plain(q);
   const hits = all.filter(
     (o) =>
       (tab === "all" || tabOf(o.status) === tab) &&
       (!needle ||
         String(o.displayId).includes(needle) ||
-        o.titles.some((t) => t.toLowerCase().includes(needle))),
+        o.titles.some((t) => plain(t).includes(needle))),
   );
   const totalPages = Math.max(1, Math.ceil(hits.length / ORDERS_PER_PAGE));
   const current = Math.min(Math.max(1, Math.trunc(page) || 1), totalPages);
@@ -260,14 +262,69 @@ export interface Tracking {
   can_cancel?: boolean;
   /** How its returns stand, newest first (issue 230). */
   returns?: OrderReturn[];
+  /** Its accepted exchanges, newest first (issue 2098). */
+  exchanges?: Exchange[];
+  /** With an exchange, when the shop's records are certain; never for a guest. */
+  money?: ExchangeMoney | null;
 }
 
-const RETURN_STATES = ["asked", "accepted", "received", "declined", "closed"] as const;
+/** What is paid and still to pay; `to_return`: products in the total that are to come back. */
+export interface ExchangeMoney {
+  to_return: number;
+  paid: number;
+  due: number;
+}
+
+/** One exchange of an order; `item_id` and `title` only for the signed-in customer. */
+export interface Exchange {
+  /** A claim: the shop replaces a faulty product. */
+  type: "exchange" | "claim";
+  begun_at: string;
+  replacement: { item_id?: string; title?: string; quantity: number }[];
+  to_return: { item_id?: string; title?: string; quantity: number; received: number }[];
+  /** The replacement's parcels on their way, delivered or collected. */
+  parcels: Shipment[];
+  /** Units that are in none of them yet. */
+  waiting: number;
+  pickup: boolean;
+  pickup_ready: boolean;
+}
+
+/** The text of a replacement's parcel, as a key under `exchange.parcel`. */
+export const parcelText = (p: Shipment) =>
+  p.delivered_at
+    ? p.shipped_at
+      ? "delivered"
+      : "collected"
+    : p.own_delivery
+      ? "ownDelivery"
+      : "courier";
+
+/** What an order line is in the order's exchanges: a replacement, or with units still to return. */
+export const lineInExchanges = (id: string, exchanges: Exchange[] = []) => ({
+  replacement: exchanges.some((e) => e.replacement.some((i) => i.item_id === id)),
+  toReturn: exchanges
+    .flatMap((e) => e.to_return)
+    .filter((i) => i.item_id === id)
+    .reduce((n, i) => n + Math.max(0, i.quantity - i.received), 0),
+});
+
+const RETURN_STATES = [
+  "asked",
+  "accepted",
+  "received",
+  "refund_noted",
+  "finished",
+  "declined",
+  "closed",
+] as const;
 
 /** One return of an order: its state and the day it was begun (docs/architecture/tracking-feed.md). */
 export interface OrderReturn {
   state: (typeof RETURN_STATES)[number];
   begun_at: string;
+  /** Why staff declined or closed it, in their words (issue 1835). */
+  message?: string;
 }
 
 /** The returns to show; a state this build has no text for is left out. */
@@ -275,7 +332,7 @@ export const orderReturns = (t: Pick<Tracking, "returns">): OrderReturn[] =>
   (t.returns ?? []).filter((r) => RETURN_STATES.includes(r.state));
 
 /** The "returnRequest" messages ReturnStates needs. */
-export const RETURN_STATE_MESSAGE_KEYS = ["begun", "state"] as const;
+export const RETURN_STATE_MESSAGE_KEYS = ["begun", "state", "message"] as const;
 
 /**
  * The badge, tab and progress status. Packed is still being prepared and out for delivery is on
@@ -360,7 +417,8 @@ export function timeline(
       // "Handed to courier" only once a courier has it: the shop's own people may bring it.
       key: t.shipments.some((s) => !s.own_delivery) ? "shipped" : "sent",
       at: first(t.shipments.map((s) => s.shipped_at)),
-      done: t.shipments.length > 0 || !!out,
+      // Marked delivered without a parcel (issue 2106): it was sent all the same.
+      done: t.shipments.length > 0 || !!out || delivered,
     },
     ...(out ? [{ key: "out_for_delivery", at: out, done: true } as const] : []),
     { key: "delivered", at: t.delivered_at, done: delivered },

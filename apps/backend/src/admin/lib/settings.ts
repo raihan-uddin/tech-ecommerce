@@ -11,6 +11,7 @@ import {
   stockSettingsSchema,
   demandSettingsSchema,
   taxSettingsSchema,
+  VAT_ON_TOP_REFUSED,
   type BusinessSettings,
   type DeliverySettings,
   type ShopSettings,
@@ -122,6 +123,10 @@ const SCHEMA_MESSAGES: Record<string, Text> = {
     en: "Only online payment methods can carry a fee",
     bn: "শুধু অনলাইন পেমেন্টে ফি রাখা যায়",
   },
+  [VAT_ON_TOP_REFUSED]: {
+    en: VAT_ON_TOP_REFUSED,
+    bn: "দামের সাথে আলাদা করে ভ্যাট যোগ করা যায় না। “দামের মধ্যে ভ্যাট ধরা আছে” চালু করুন, অথবা হার 0 দিন।",
+  },
 };
 
 export const CLOSES_BEFORE_OPENS: Text = {
@@ -204,6 +209,10 @@ export function taxErrors(t: TaxSettings): Record<string, Text> {
   const r = taxSettingsSchema.safeParse(t);
   return r.success ? {} : issuesByPath(r.error.issues);
 }
+
+/** A saved rate with prices without VAT: refused since issue 2122, but a shop may still have it. */
+export const vatOnTopSaved = (saved: TaxSettings | undefined) =>
+  !!saved && saved.vat_rate_pct > 0 && !saved.prices_include_tax;
 
 export function stockErrors(s: StockSettings): Record<string, Text> {
   const r = stockSettingsSchema.safeParse(s);
@@ -403,6 +412,24 @@ export function clearingText(
     },
     description: stopsText(item.category),
   };
+}
+
+/**
+ * Whether shoppers are offered this gateway in its test mode now. Read from the saved card, never
+ * from what is picked and not saved yet: checkout follows what is saved.
+ */
+export function testModeAtCheckout(item: {
+  category?: string;
+  configured: boolean;
+  fields: IntegrationField[];
+}): boolean {
+  const saved = (key: string) => item.fields.find((f) => f.key === key)?.value;
+  return (
+    item.category === "payments" &&
+    item.configured &&
+    saved("enabled") === "on" &&
+    saved("mode") === "sandbox"
+  );
 }
 
 /** The confirm box for removing a key: which key, what stops working, and what to do outside. */

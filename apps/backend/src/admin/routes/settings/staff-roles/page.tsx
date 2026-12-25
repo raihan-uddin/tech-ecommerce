@@ -18,8 +18,10 @@ import {
 } from "@medusajs/ui";
 import { EllipsisHorizontal } from "@medusajs/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { ApiPending, Help, NoAccess, PageHeader } from "../../../components/notices";
+import { SupportCell } from "../../../components/support-access";
 import { ScrollTable } from "../../../components/scroll-table";
 import { shortDay } from "../../../lib/dates";
 import { useLang } from "../../../lib/i18n";
@@ -28,6 +30,7 @@ import { apiDelete, apiGet, apiPost, errorText, isApiMissing } from "../../../li
 import {
   assignableRoles,
   canCant,
+  DEVELOPER_ROLE,
   displayName,
   inviteRoles,
   needsLocation,
@@ -281,10 +284,10 @@ function ChangeRoleDrawer(props: {
           </Drawer.Title>
         </Drawer.Header>
         <Drawer.Body className="flex flex-col gap-y-4 overflow-y-auto">
-          {roleKey === "developer" && (
+          {roleKey === DEVELOPER_ROLE && (
             <Help
-              en="Developer accounts start switched off. Switch one on only for a support session."
-              bn="ডেভেলপার অ্যাকাউন্ট শুরুতে বন্ধ থাকে। শুধু সাপোর্টের সময় চালু করুন।"
+              en="Developer accounts are off. They work only while you give them support access, for a set time."
+              bn="ডেভেলপার অ্যাকাউন্ট বন্ধ থাকে। আপনি নির্দিষ্ট সময়ের জন্য সাপোর্ট অ্যাক্সেস দিলেই শুধু কাজ করে।"
             />
           )}
           <RoleSelect roles={props.roles} value={roleKey} onChange={setRoleKey} />
@@ -333,6 +336,12 @@ function StaffTableRow(props: {
   const qc = useQueryClient();
   const prompt = usePrompt();
   const [editing, setEditing] = useState(false);
+  // The sign-in log links to one person's row.
+  const linked = useLocation().hash === `#${row.id}`;
+  const line = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    if (linked) line.current?.scrollIntoView({ block: "center" });
+  }, [linked]);
   const actions = rowActions(row, props.staff, me, current?.user.id);
   const role = props.roles.find((r) => r.key === row.role);
   const location = row.location_id
@@ -381,7 +390,7 @@ function StaffTableRow(props: {
   }
 
   return (
-    <Table.Row>
+    <Table.Row ref={line} className={linked ? "bg-ui-bg-highlight" : undefined}>
       <Table.Cell>
         <div className="flex flex-col">
           <Text size="small" weight="plus">
@@ -420,6 +429,8 @@ function StaffTableRow(props: {
       <Table.Cell>
         {row.disabled === undefined ? (
           "—"
+        ) : row.role === DEVELOPER_ROLE ? (
+          <SupportCell row={row} action={actions.support} />
         ) : actions.toggleActive ? (
           <Switch
             checked={!row.disabled}

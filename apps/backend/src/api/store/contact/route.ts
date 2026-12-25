@@ -1,12 +1,9 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import {
-  checkContactAttachment,
-  deleteContactAttachment,
-  storeContactAttachment,
-} from "../../../lib/contact-attachment";
+import { checkContactAttachment, storeContactAttachment } from "../../../lib/contact-attachment";
 import { sendContactMessage } from "../../../lib/contact-message";
 import { saveContactTicket } from "../../../lib/contact-ticket";
+import { dropPrivateFile } from "../../../lib/private-files";
 import type { ContactMessageBody } from "./validators";
 
 /**
@@ -41,20 +38,16 @@ export async function POST(req: MedusaRequest<ContactMessageBody>, res: MedusaRe
     }
   }
 
-  let ticketNumber: string;
+  let ticket: Awaited<ReturnType<typeof saveContactTicket>>;
   try {
-    ticketNumber = (await saveContactTicket(req.scope, body, attachment)).ticket_number;
+    ticket = await saveContactTicket(req.scope, body, attachment);
   } catch (e) {
-    if (attachment) await deleteContactAttachment(req.scope, attachment.key);
+    if (attachment) await dropPrivateFile(req.scope, attachment.key);
     logger.error(`contact form: ticket store failed: ${(e as Error).name}`);
     res.status(503).json({ type: "unavailable", message: "Messages cannot be taken online." });
     return;
   }
 
-  try {
-    await sendContactMessage(req.scope, body, ticketNumber);
-  } catch (e) {
-    logger.error(`contact form: send failed: ${(e as Error).message}`);
-  }
-  res.status(201).json({ ok: true, ticket_number: ticketNumber });
+  await sendContactMessage(req.scope, ticket.id);
+  res.status(201).json({ ok: true, ticket_number: ticket.ticket_number });
 }
