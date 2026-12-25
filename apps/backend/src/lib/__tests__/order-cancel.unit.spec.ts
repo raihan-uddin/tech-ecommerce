@@ -8,7 +8,7 @@ const row = (over: Partial<CancelRow> = {}): CancelRow => ({
   status: "pending",
   metadata: null,
   fulfillments: [],
-  payment_collections: [{ payments: [{ captured_at: null, canceled_at: null }] }],
+  payment_collections: [{ payments: [{ captured_at: null }] }],
   ...over,
 });
 
@@ -35,31 +35,20 @@ describe("cancelBlock", () => {
 
   it("already cancelled, and a captured (online) payment", () => {
     expect(cancelBlock(row({ status: "canceled" }))).toBe("canceled");
-    expect(
-      cancelBlock(
-        row({ payment_collections: [{ payments: [{ captured_at: T, canceled_at: null }] }] }),
-      ),
-    ).toBe("paid_online");
-    // A partial capture leaves captured_at empty (security review M1).
-    expect(
-      cancelBlock(
-        row({
-          payment_collections: [
-            { payments: [{ captured_at: null, canceled_at: null, captures: [{ id: "capt_1" }] }] },
-          ],
-        }),
-      ),
-    ).toBe("paid_online");
-    // A cancelled payment does not count.
+    expect(cancelBlock(row({ payment_collections: [{ payments: [{ captured_at: T }] }] }))).toBe(
+      "paid_online",
+    );
+    // A partial capture leaves captured_at empty (security review M1); also on a payment that an
+    // order edit cancelled after the advance came in (issue 1845).
     expect(
       cancelBlock(
         row({
           payment_collections: [
-            { payments: [{ captured_at: null, canceled_at: T, captures: [{ id: "capt_1" }] }] },
+            { payments: [{ captured_at: null, captures: [{ id: "capt_1" }] }] },
           ],
         }),
       ),
-    ).toBeNull();
+    ).toBe("paid_online");
     // Packed wins over paid: the customer is told it is too late.
     expect(
       cancelBlock(

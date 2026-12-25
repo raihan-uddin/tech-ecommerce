@@ -6,7 +6,9 @@ import { connectorDef } from "../modules/integrations/catalog";
 import { allValues, isConfigured, type Values } from "../modules/integrations/service";
 import { lastPurge, purgeConfigured } from "./cloudflare-purge";
 import { brevoAccepts, type BrevoConfig } from "./email/brevo";
+import { orderAlertRecipients } from "./email/order-emails";
 import { emailOutbox } from "./email/outbox";
+import { privateFilesWaiting } from "./private-files";
 import { checkPostgres, checkRedis, withTimeout, type Check } from "./redis-check";
 import { meili, meiliConfig } from "./search/meili";
 
@@ -27,8 +29,12 @@ export type SystemStatus = {
   email_test_mode: boolean;
   /** The saved key cannot be decrypted with the key the server has now: no email goes out. */
   email_key_unreadable: boolean;
+  /** Someone in the shop gets the emails about new orders (issue 2135); null: could not be read. */
+  order_alerts: boolean | null;
   /** null: the numbers could not be read. */
   emails: Awaited<ReturnType<typeof emailOutbox>> | null;
+  /** Files that wait for more than a day to be deleted; null: could not be read. */
+  private_files: number | null;
 };
 
 /** Whatever goes wrong is "down": the reason can hold an address and is not for this page. */
@@ -93,15 +99,21 @@ function checkStorage(scope: MedusaContainer): Promise<Check> | Check {
 
 async function look(scope: MedusaContainer): Promise<SystemStatus> {
   const none = { at: null, failed_at: null };
-  const [database, redis, search, email, storage, purge, emails] = await Promise.all([
-    checkPostgres(scope.resolve(ContainerRegistrationKeys.PG_CONNECTION)),
-    checkRedis(),
-    checkSearch(),
-    checkEmail(scope),
-    checkStorage(scope),
-    purgeConfigured() ? withTimeout(lastPurge(), CHECK_MS).catch(() => none) : null,
-    withTimeout(emailOutbox(scope), CHECK_MS).catch(() => null),
-  ]);
+  const [database, redis, search, email, storage, purge, order_alerts, emails, private_files] =
+    await Promise.all([
+      checkPostgres(scope.resolve(ContainerRegistrationKeys.PG_CONNECTION)),
+      checkRedis(),
+      checkSearch(),
+      checkEmail(scope),
+      checkStorage(scope),
+      purgeConfigured() ? withTimeout(lastPurge(), CHECK_MS).catch(() => none) : null,
+      withTimeout(orderAlertRecipients(scope), CHECK_MS).then(
+        (to) => to.length > 0,
+        () => null,
+      ),
+      withTimeout(emailOutbox(scope), CHECK_MS).catch(() => null),
+      withTimeout(privateFilesWaiting(scope), CHECK_MS).catch(() => null),
+    ]);
   return {
     checked_at: new Date().toISOString(),
     parts: {
@@ -121,7 +133,9 @@ async function look(scope: MedusaContainer): Promise<SystemStatus> {
     purge: { last_at: purge?.at ?? null, last_failed_at: purge?.failed_at ?? null },
     email_test_mode: email.testMode,
     email_key_unreadable: email.keyUnreadable,
+    order_alerts,
     emails,
+    private_files,
   };
 }
 

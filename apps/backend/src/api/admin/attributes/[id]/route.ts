@@ -2,6 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../lib/audit/actor";
+import { can, staffAccess } from "../../../../lib/rbac/guard";
 import { revalidateStorefront } from "../../../../lib/settings/revalidate";
 import { updateAttributeWorkflow } from "../../../../workflows/attribute/update-attribute";
 
@@ -70,6 +71,7 @@ export const UpdateAttributeBody = z
  * never change; an option products still use cannot be removed (400 with the counts). A spec group
  * (issue 1500) with a changed label or rank is changed on every attribute in that group. Audited as
  * `attribute.update` (one entry per attribute changed); category listings are refreshed so the filter labels follow.
+ * A door attribute (issue 606) also needs `builder.edit`, else 403.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof UpdateAttributeBody>>,
@@ -85,6 +87,7 @@ export async function POST(
       ...(options ? { options } : {}),
       ...(spec_group !== undefined ? { spec_group } : {}),
       actor: auditActor(req),
+      may_edit_door_facts: can(staffAccess(req), "builder.edit"),
     },
   });
   void revalidateStorefront(["listing"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));

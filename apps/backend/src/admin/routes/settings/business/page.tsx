@@ -468,6 +468,7 @@ function BusinessForm(props: {
                 {t(DAY_NAMES[h.day]!)}
               </Text>
               <Switch
+                className="shrink-0"
                 checked={!h.closed}
                 disabled={!canEdit}
                 onCheckedChange={(open) => set({ closed: !open })}
@@ -708,6 +709,14 @@ function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
         <div className="flex flex-col gap-y-2 px-6 py-4">
+          {q.data?.value.emails.length === 0 && (
+            <Text size="small" className="text-ui-fg-error">
+              {t({
+                en: "No address is set. Nobody in the shop gets an email about new orders, cancellations or requests. Add at least one address.",
+                bn: "কোনো ঠিকানা সেট করা নেই। নতুন অর্ডার, অর্ডার বাতিল বা অনুরোধ এলে শপের কেউ ইমেইল পাচ্ছেন না। অন্তত একটি ঠিকানা যোগ করুন।",
+              })}
+            </Text>
+          )}
           <Textarea
             aria-label={t({ en: "Order alert emails", bn: "অর্ডার অ্যালার্টের ইমেইল" })}
             rows={4}
@@ -789,6 +798,7 @@ function TaxSection() {
           </div>
           <div className="flex items-center gap-x-2">
             <Switch
+              className="shrink-0"
               id="incl"
               checked={tax.prices_include_tax}
               onCheckedChange={(v) => setTax({ ...tax, prices_include_tax: v })}
@@ -1222,6 +1232,7 @@ function StockSection({ canEdit }: { canEdit: boolean }) {
                   <Help {...x.help} />
                 </div>
                 <Switch
+                  className="shrink-0"
                   id={x.key}
                   checked={demand[x.key]}
                   disabled={!canEdit}
@@ -1243,6 +1254,7 @@ function StockSection({ canEdit }: { canEdit: boolean }) {
                 />
               </div>
               <Switch
+                className="shrink-0"
                 id="waiting_count"
                 checked={demand.waiting_count === true}
                 disabled={!canEdit || !demand.notify_me}

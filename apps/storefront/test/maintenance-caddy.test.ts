@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { request } from "node:http";
 import { createServer } from "node:net";
 import { join } from "node:path";
+import { maskAddress } from "@technova/clients/private-paths";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { canRunCaddy } from "./docker";
 
@@ -320,6 +321,18 @@ describe.skipIf(!canRun)("maintenance mode in Caddy", () => {
       for (const line of lines) expect(line).not.toContain("Stop-Token_1");
     }, 30_000);
 
+    it("has no search path on the API host", async () => {
+      const host = "api.shop.test";
+      for (const path of ["/multi-search", "/indexes/products/search", "/indexes", "/keys"])
+        for (const method of ["GET", "POST", "OPTIONS"])
+          expect([method, path, (await send(method, path, { host })).status]).toEqual([
+            method,
+            path,
+            404,
+          ]);
+      expect((await send("GET", "/store/products", { host })).status).toBe(502); // handed on
+    }, 30_000);
+
     // Run against a stand-in storefront that sends what Next.js sends (internal headers) next to
     // what the browser, Cloudflare and crawlers need.
     it("strips internal response headers, and nothing else", async () => {
@@ -383,7 +396,9 @@ describe.skipIf(!canRun)("maintenance mode in Caddy", () => {
         );
         const res = await send("GET", "/some/page", headers);
         stopUpstream();
-        expect([res.status, res.headers["cache-control"]]).toEqual([status, cacheControl]);
+        // No cache keeps an error page (issue 1940).
+        const kept = status >= 500 ? "no-store" : cacheControl;
+        expect([res.status, res.headers["cache-control"]]).toEqual([status, kept]);
         return res.headers["cloudflare-cdn-cache-control"];
       };
       const shared = "public, s-maxage=60";
@@ -404,11 +419,41 @@ describe("maintenance bypass in the repo files", () => {
   it("masks the uri the same way on the access log and on every other line", () => {
     const caddyfile = readFileSync(join(root, "infra/caddy/Caddyfile"), "utf8");
     const masks = caddyfile.match(/^\s*request>uri regexp .*$/gm)?.map((l) => l.trim());
-    expect(masks).toEqual(Array(2).fill("request>uri regexp (\\?|^/_staff/|^(/bn)?/b/).*$ ${1}…"));
+    expect(masks).toEqual(
+      Array(2).fill(
+        "request>uri regexp (?i)(\\?|^/_staff/|^(/[a-z]{2})?/b/|^/store/(builder/cctv/share|carts)/).*$ ${1}…",
+      ),
+    );
     const global = /^\{\n[\s\S]*?\n\}\n/.exec(caddyfile.replace(/^(#.*\n)+/, ""))?.[0] ?? "";
     expect(global).toMatch(/\tlog \{\n\t\tformat filter \{\n\t\t\trequest>uri regexp /);
     expect(global).toContain("request>headers>Referer delete");
     expect(caddyfile).toContain('{http.request.orig_uri}.startsWith("/_staff/")');
+  });
+
+  // The backend's request log and the storefront's error texts use the shared list instead.
+  it("hides the same addresses as packages/clients/src/private-paths.ts", () => {
+    const caddyfile = readFileSync(join(root, "infra/caddy/Caddyfile"), "utf8");
+    const rules = [...caddyfile.matchAll(/request>uri regexp \(\?i\)(\S+) /g)].map(
+      (m) => new RegExp(m[1]!, "i"),
+    );
+    expect(rules).toHaveLength(2);
+    const secret = "Code_1";
+    const hidden = [
+      `/b/${secret}`,
+      `/bn/b/${secret}`,
+      `/en/b/${secret}`,
+      `/B/${secret}`,
+      `/BN/b/${secret}?x=1`,
+      `/store/builder/cctv/share/${secret}`,
+      `/Store/builder/cctv/share/${secret}?locale=bn`,
+      `/store/carts/${secret}/line-items`,
+      `/cart?token=${secret}`,
+    ];
+    const shown = [`/brand/${secret}`, `/x/y/b/${secret}`, `/store/orders/${secret}`, "/b"];
+    for (const mask of [...rules.map((r) => (uri: string) => uri.replace(r, "$1…")), maskAddress]) {
+      expect(hidden.map(mask).filter((uri) => uri.includes(secret))).toEqual([]);
+      expect(shown.map(mask)).toEqual(shown);
+    }
   });
 
   it("never commits a secret: the env example leaves it empty", () => {
