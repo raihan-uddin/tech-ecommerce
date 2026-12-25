@@ -1324,6 +1324,9 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: "*", path: "/admin/users/:id/roles/*", need: OWNER }, // Medusa Enterprise RBAC
   ...resource("/admin/users", key("staff.manage"), key("staff.manage")),
 
+  // Our copy of Medusa's route (issue 2073), as the other promotion routes below.
+  { methods: ["POST"], path: "/admin/campaigns/:id/promotions", need: OWNER },
+
   // Everything else (api-keys, promotions, campaigns, workflows-executions, index, search,
   // layout writes, search reindex, audit-logs of Medusa Enterprise …) falls through: Owner only.
 ];
