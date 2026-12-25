@@ -393,16 +393,20 @@ medusaIntegrationTestRunner({
       });
 
       describe("somebody holds the product's stock lock, from right after the reservation", () => {
-        const hold = (ms: number) => {
+        const hold = (ms: number, camerasAt?: string) => {
           const locking = getContainer().resolve(Modules.LOCKING);
           const service = inventory();
           const list = service.listReservationItems.bind(service);
           let held: Promise<unknown> | undefined;
           // The first to read reservations is our own check, once Medusa has given its lock back.
           jest.spyOn(service, "listReservationItems").mockImplementation(async (...args) => {
-            held ??= locking.acquire(item, { ownerId: "staff", expire: 60 }).then(() => {
+            held ??= (async () => {
+              for (const { id } of camerasAt ? await list({ inventory_item_id: item }) : []) {
+                await service.updateReservationItems([{ id, location_id: camerasAt! }]);
+              }
+              await locking.acquire(item, { ownerId: "staff", expire: 60 });
               setTimeout(() => void locking.release(item, { ownerId: "staff" }), ms);
-            });
+            })();
             await held;
             return list(...args);
           });
@@ -436,13 +440,15 @@ medusaIntegrationTestRunner({
           await twoLocations([2, 0], [2, 1]);
           const cart = await cartOf([{ variant_id: set, quantity: 1 }]);
           const complete = await checkout(cart);
-          const held = hold(4_500);
+          // Medusa may take the cameras from either location: here from the one without the cable.
+          const held = hold(6_000, seeded.locationIds[0]!);
           const res = await complete();
           expect(held()).toBeDefined();
           expect([res.status, res.data.code]).toEqual([503, "try_again"]);
           expect(await getContainer().resolve(Modules.ORDER).listOrders({})).toHaveLength(0);
           jest.restoreAllMocks();
           expect(await inventory().listReservationItems({})).toHaveLength(0);
+          await getContainer().resolve(Modules.LOCKING).release(item, { ownerId: "staff" });
           expect((await complete()).data.type).toBe("order");
         });
       });
