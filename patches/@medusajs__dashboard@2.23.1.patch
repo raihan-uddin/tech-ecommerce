@@ -1,5 +1,5 @@
 diff --git a/dist/app.js b/dist/app.js
-index 64b45e9f496c4075631a8670211189aaf7d29bce..69b6a012e596b47d9f9e6f5b211e33e8636845bf 100644
+index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15a170048e 100644
 --- a/dist/app.js
 +++ b/dist/app.js
 @@ -151299,12 +151299,7 @@ var init_hooks = __esm({
@@ -54,6 +54,15 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..69b6a012e596b47d9f9e6f5b211e33e8
              CopyPaymentLink,
              {
                paymentCollection: unpaidPaymentCollection,
+@@ -197206,7 +197192,7 @@ function OrderCreateFulfillmentForm({
+         },
+         {}
+       ),
+-      send_notification: !order.no_notification
++      send_notification: false // technova patch (issue 2089): no email goes out for this
+     },
+     resolver: (0, import_zod32.zodResolver)(CreateFulfillmentSchema)
+   });
 @@ -197433,7 +197419,7 @@ function OrderCreateFulfillmentForm({
                }
              )
@@ -479,9 +488,18 @@ index a88f27f17e2d2076f3af9e142d55f3f592546d63..42d13438a7799886574480f75599d957
        }
        if (preview.order_change) {
 diff --git a/dist/order-create-fulfillment-5AJW533P.mjs b/dist/order-create-fulfillment-5AJW533P.mjs
-index 6f5991a5854f300b5160f89c4598189a6be6f568..7ef949c8a3ff0273b14551d35d123f21b81cd9de 100644
+index 6f5991a5854f300b5160f89c4598189a6be6f568..0aad8b290cf3d78bc7b4cbfcc51de4847c3b4e9e 100644
 --- a/dist/order-create-fulfillment-5AJW533P.mjs
 +++ b/dist/order-create-fulfillment-5AJW533P.mjs
+@@ -323,7 +323,7 @@ function OrderCreateFulfillmentForm({
+         },
+         {}
+       ),
+-      send_notification: !order.no_notification
++      send_notification: false // technova patch (issue 2089): no email goes out for this
+     },
+     resolver: zodResolver(CreateFulfillmentSchema)
+   });
 @@ -550,7 +550,7 @@ function OrderCreateFulfillmentForm({
                }
              )

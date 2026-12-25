@@ -109,6 +109,15 @@ describe('"Send notification" shows only where an email goes out (issue 2089)', 
     expect(hidden(read(file!))).toEqual([hide]);
   });
 
+  it("packing says so to the server too; it began at the order's setting", () => {
+    const starts = /send_notification: (.*?)(?:,|$)/gm;
+    const page = files.find((f) => f.startsWith("order-create-fulfillment-") && f.endsWith(".mjs"));
+    const off = "false // technova patch (issue 2089): no email goes out for this";
+    const own = (code: string) => [...code.matchAll(starts)].map((m) => m[1]);
+    expect(own(read(page!))).toContain(off);
+    expect(own(app).filter((v) => v === off)).toHaveLength(1);
+  });
+
   it("the same in the one-file copy", () => {
     const all = hidden(app);
     expect(all).toHaveLength(7);
