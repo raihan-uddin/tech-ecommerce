@@ -676,13 +676,23 @@ medusaIntegrationTestRunner({
         };
         const id = await raised();
         const { payment_id, recorded } = await lessRow(id);
-        expect((await capture(id, 5000)).status).toBe(200);
+        expect((await collected(id, 5000)).status).toBe(200);
         const body = { payment_id, amount: 5000, missing: 10000, recorded };
         const refused = await send(`/admin/orders/${id}/late-cash`, body);
         expect([refused.status, refused.data.code]).toEqual([409, "cash_changed"]);
         expect((await money(id)).recorded).toBe(10080);
         // The page loaded again: more of it may really have come in.
         expect((await later(id, 5000, 10000)).status).toBe(200);
+
+        // The other way round: "Cash received" from a page that was open before the later money.
+        const other = await raised();
+        expect((await later(other, 4000, 10000)).status).toBe(200);
+        expect(await money(other)).toMatchObject({ open: [1000], recorded: 9080 });
+        for (const amount of [5000, 1000]) {
+          const late = await send(`/admin/orders/${other}/cash-collected`, { amount, open: 5000 });
+          expect([late.status, late.data.code]).toEqual([409, "cash_changed"]);
+        }
+        expect((await money(other)).recorded).toBe(9080);
       });
 
       it("later money: only with payments.mark_paid, a whole amount, and only for a recorded choice", async () => {

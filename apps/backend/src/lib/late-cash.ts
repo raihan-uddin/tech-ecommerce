@@ -2,7 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules, PaymentCollectionStatus } from "@medusajs/framework/utils";
 import { createOrderPaymentCollectionWorkflow } from "@medusajs/medusa/core-flows";
 import { type AuditActor, recordAuditWithRetry } from "./audit/record";
-import { bookCaptures, captureCash } from "./capture-cash";
+import { bookCaptures, captureCash, LookFirstError } from "./capture-cash";
 import {
   BY_HAND,
   closePayments,
@@ -104,6 +104,7 @@ export async function recordLateCash(
       const status = PaymentCollectionStatus.CANCELED;
       await payments.updatePaymentCollections(collection, { status });
     }
+    if (err instanceof LookFirstError) return "look_first";
     throw err;
   }
   await recordAuditWithRetry(container, {

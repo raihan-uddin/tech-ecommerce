@@ -153,7 +153,10 @@ medusaIntegrationTestRunner({
         await deliver();
         const credit = { amount: 5000, reference: "test", reference_id: "test" };
         expect((await send(`/admin/orders/${id}/credit-lines`, credit)).status).toBe(200);
-        const less = await send(`/admin/orders/${id}/cash-collected`, { amount: 5080 });
+        const less = await send(`/admin/orders/${id}/cash-collected`, {
+          amount: 5080,
+          open: 10080,
+        });
         expect(less.status).toBe(200);
         const { data } = await api.get("/admin/cod-cash", { headers });
         const { payment_id } = data.paid_less[0];
