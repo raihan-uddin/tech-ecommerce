@@ -18,7 +18,7 @@ import {
 import { removePaymentFee } from "../../../../../lib/payments/payment-fee";
 
 type CartRow = {
-  customer_id?: string | null;
+  customer?: { has_account?: boolean } | null;
   email?: string | null;
   completed_at?: string | Date | null;
   promotions?: ({ code?: string | null; is_automatic?: boolean } | null)[] | null;
@@ -31,7 +31,7 @@ async function openCart(req: MedusaRequest) {
     entity: "cart",
     fields: [
       "completed_at",
-      "customer_id",
+      "customer.has_account",
       "email",
       "promotions.code",
       "promotions.is_automatic",
@@ -54,7 +54,7 @@ async function openCart(req: MedusaRequest) {
   const codes = (cart.promotions ?? []).flatMap((p) =>
     p?.code && !p.is_automatic ? [p.code] : [],
   );
-  return { codes, items: cart.items ?? [], customer_id: cart.customer_id, email: cart.email };
+  return { codes, items: cart.items ?? [], customer: cart.customer, email: cart.email };
 }
 
 /**
@@ -74,7 +74,7 @@ const oneAtATime = <T>(req: MedusaRequest, fn: () => Promise<T>) =>
  * live), `coupon_expired`, `coupon_min_spend` (+ `minimum` in taka), `coupon_not_applicable`,
  * `coupon_quotation` (only products of an accepted quotation, issue 2054), `coupon_buy_get` (a
  * "Buy X Get Y" code, and not all its products are in the cart), `coupon_login` (limited per
- * customer, and the cart is a guest's), `coupon_already_applied`.
+ * customer and the cart is a guest's, or per email and it has none), `coupon_already_applied`.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof ApplyCouponBody>>,
