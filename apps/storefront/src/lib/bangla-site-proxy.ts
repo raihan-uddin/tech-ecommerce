@@ -1,4 +1,5 @@
 import { serverEnv } from "./env.ts";
+import { metaPixelId } from "./meta-pixel.ts";
 import { waitAtMost } from "./wait-at-most.ts";
 
 // The published Bangla site switch for the proxy (issue 1435): while it is off, /bn/… answers 302
@@ -6,6 +7,7 @@ import { waitAtMost } from "./wait-at-most.ts";
 // (lib/top-categories.ts); a theme publish drops it (api/revalidate), so the next request waits
 // (at most WAIT_MS) for the new value. If the backend cannot answer, the last value stays; with
 // none, the Bangla site is on (the client's build decides, today's behaviour).
+// The same answer says whether the shop has a Meta pixel id (issue 558), for the proxy's CSP.
 
 const TTL_MS = 60_000;
 const TIMEOUT_MS = 2000;
@@ -15,7 +17,7 @@ const WAIT_MS = 300;
 // revalidate route must be able to drop the proxy's copy (`forgetBanglaSite`).
 const store = ((globalThis as { __tnBanglaSite?: State }).__tnBanglaSite ??= {});
 interface State {
-  cached?: { at: number; on: boolean };
+  cached?: { at: number; on: boolean; pixel: boolean };
   loading?: Promise<void>;
   forgotten?: boolean;
 }
@@ -60,15 +62,26 @@ async function load(): Promise<void> {
       },
     );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    store.cached = { at: Date.now(), on: banglaSiteFlag(await res.json()) };
+    const body = (await res.json()) as {
+      storefront?: { analytics?: { meta_pixel_id?: string | null } };
+    } | null;
+    store.cached = {
+      at: Date.now(),
+      on: banglaSiteFlag(body),
+      pixel: metaPixelId(body?.storefront?.analytics) !== null,
+    };
   } catch (err) {
     console.error("bangla site: could not load the switch", err);
-    store.cached = { at: Date.now(), on: store.cached?.on ?? true };
+    store.cached = {
+      at: Date.now(),
+      on: store.cached?.on ?? true,
+      pixel: store.cached?.pixel ?? false,
+    };
   }
 }
 
-/** The published switch. Only the first request (or the first after a publish) waits. */
-export async function banglaSiteLive(): Promise<boolean> {
+/** Only the first request (or the first after a publish) waits. */
+async function current(): Promise<State["cached"]> {
   const { cached } = store;
   if (!cached || store.forgotten || Date.now() - cached.at >= TTL_MS) {
     const wait = !cached || store.forgotten;
@@ -78,7 +91,17 @@ export async function banglaSiteLive(): Promise<boolean> {
     });
     if (wait) await waitAtMost(store.loading, WAIT_MS);
   }
-  return store.cached?.on ?? true;
+  return store.cached;
+}
+
+/** The published switch. */
+export async function banglaSiteLive(): Promise<boolean> {
+  return (await current())?.on ?? true;
+}
+
+/** Whether a Meta pixel id is saved: a fact of the shop, the same for every visitor (ADR 0006). */
+export async function metaPixelSaved(): Promise<boolean> {
+  return (await current())?.pixel ?? false;
 }
 
 /** Drops the value after a theme publish (api/revalidate `settings` or `theme`). */

@@ -3,13 +3,13 @@ const { createRequire } = require("node:module");
 // Jest's own Node environment, which only Jest depends on.
 const { TestEnvironment } = createRequire(require.resolve("jest"))("jest-environment-node");
 
-const LIMIT_MS = Number(process.env.SPEC_FILE_LIMIT_MS ?? 5 * 60 * 1000);
+const LIMIT_MS = Number(process.env.SPEC_FILE_LIMIT_MS ?? 8 * 60 * 1000);
 
 /**
  * Jest has time limits for each test, but none for a file. A spec that hangs (also while it cleans
  * up) used to hold its CI job until the job's own limit, without its name in the log. In CI a file
- * now stops after five minutes and is named; the slowest one takes two. Not on a developer's
- * machine, which can be much slower.
+ * now stops after eight minutes and is named; the slowest one (online-payments) takes four to
+ * five. Not on a developer's machine, which can be much slower.
  */
 module.exports = class FileTimeLimit extends TestEnvironment {
   constructor(config, context) {

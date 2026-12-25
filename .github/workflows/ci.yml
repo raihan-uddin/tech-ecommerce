@@ -9,6 +9,8 @@ name: CI
 # run for backend, shared packages, client config, e2e/admin or anything unrecognised; e2e and the CMS smoke run for storefront,
 # UI, tokens, shared packages, client config, e2e or anything unrecognised. A push to main
 # runs everything it has.
+# apps/admin (the B · Modern admin) starts neither suite: its own Playwright smoke runs in the lint
+# job, also for UI, tokens, shared packages, client config, the lockfile or anything unrecognised.
 #
 # A draft pull request runs only the lint/typecheck/test/build job (and the guardrails workflow).
 # Its heavy jobs are skipped and both gate jobs fail, so a draft never looks tested. "Ready for
@@ -45,24 +47,26 @@ jobs:
       backend: ${{ steps.diff.outputs.backend }}
       storefront: ${{ steps.diff.outputs.storefront }}
       visual: ${{ steps.diff.outputs.visual }}
+      admin: ${{ steps.diff.outputs.admin }}
     steps:
       - id: diff
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          code=true backend=true storefront=true visual=true
+          code=true backend=true storefront=true visual=true admin=true
           if [ -n "$PR" ] && files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)'); then
             echo "$files"
-            code=false backend=false storefront=false visual=false
+            code=false backend=false storefront=false visual=false admin=false
             while IFS= read -r f; do
               [ -z "$f" ] && continue
               case "$f" in
                 # Before *.md: clients/<id>/content/*.md is the text of the shop's own pages.
-                clients/*) code=true backend=true storefront=true visual=true ;;
+                clients/*) code=true backend=true storefront=true visual=true admin=true ;;
                 docs/staff-guide/11-menu-by-role.md) code=true ;; # read by a backend unit test
                 docs/* | *.md) ;;
                 apps/backend/*) code=true backend=true ;;
+                apps/admin/*) code=true admin=true ;;
                 # The per-palette screenshots (issue 364) only for what can change the look.
                 # The admin suite (issue 853) runs with the backend jobs.
                 e2e/admin/*) code=true backend=true ;;
@@ -72,21 +76,22 @@ jobs:
                 # helpers beside them; the cms-* tests need the CMS job's database.
                 apps/storefront/test/cms-*) code=true storefront=true ;;
                 apps/storefront/test/*.test.ts | apps/storefront/test/*.test.tsx) code=true ;;
-                apps/storefront/* | packages/ui/* | packages/tokens/*) code=true storefront=true visual=true ;;
+                packages/ui/* | packages/tokens/*) code=true storefront=true visual=true admin=true ;;
+                apps/storefront/*) code=true storefront=true visual=true ;;
                 # Run by cms-shop-role.test.ts in the CMS smoke job (issue 586).
                 infra/postgres/payload-shop.sql) code=true storefront=true ;;
                 # An integration spec runs the SQL in infra/postgres (audit-db-role.spec.ts). The
                 # rest of infra/ and the other workflows are read by unit tests and the Compose
                 # check only, so lint and build are enough.
                 infra/postgres/*) code=true backend=true ;;
-                .github/workflows/ci.yml) code=true backend=true storefront=true visual=true ;;
+                .github/workflows/ci.yml) code=true backend=true storefront=true visual=true admin=true ;;
                 infra/* | .github/workflows/*) code=true ;;
                 # Shared code, client config and anything else (lockfile, scripts): all.
-                *) code=true backend=true storefront=true visual=true ;;
+                *) code=true backend=true storefront=true visual=true admin=true ;;
               esac
             done <<< "$files"
           fi
-          { echo "code=$code"; echo "backend=$backend"; echo "storefront=$storefront"; echo "visual=$visual"; } | tee -a "$GITHUB_OUTPUT"
+          { echo "code=$code"; echo "backend=$backend"; echo "storefront=$storefront"; echo "visual=$visual"; echo "admin=$admin"; } | tee -a "$GITHUB_OUTPUT"
 
   check:
     name: lint · typecheck · test · build (every client)
@@ -94,7 +99,8 @@ jobs:
     # Runs unless detection succeeded AND found docs only (a failed detection still runs CI).
     if: ${{ !cancelled() && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 20: the admin Playwright smoke installs a browser on top of the two client builds.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -170,6 +176,14 @@ jobs:
             echo "::endgroup::"
           done
 
+      # The B · Modern app's sign-in smoke (issue 375). The build above leaves the last
+      # client's output, which this start uses. Skipped when nothing the app is built from changed.
+      - name: Admin Playwright smoke
+        if: needs.changes.outputs.admin != 'false'
+        run: |
+          pnpm --filter @technova/admin exec playwright install --with-deps chromium
+          pnpm --filter @technova/admin test:smoke
+
       # Storybook (#44) must keep building; tokens without CLIENT = every theme for the toolbar.
       - name: Storybook builds
         run: pnpm --filter @technova/tokens build && pnpm --filter @technova/ui build-storybook
@@ -184,7 +198,7 @@ jobs:
     if: ${{ !cancelled() && needs.check.result == 'success' && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
     name: backend integration tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
-    # The whole suite took about 49 min of tests on 24 Dec: 8 to 9 min in each of six shards, plus
+    # The whole suite took about 99 min of tests on 25 Dec: 12 to 13 min in each of eight shards, plus
     # 1 min of setup. apps/backend/integration-tests/shard-by-time.js splits it by the times in
     # spec-seconds.json. When a shard nears 18 min, add a number to the matrix (and to
     # docs/WORKFLOW.md), or refresh the times if one shard is much longer than the others.
@@ -192,7 +206,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     services:
       postgres:
         image: postgres:17.12-alpine
