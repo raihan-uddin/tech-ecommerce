@@ -19,6 +19,7 @@ import { expirePickupHoldWorkflow } from "../../src/workflows/orders/expire-pick
 import { loadAllClients } from "../helpers/clients";
 import { recordAdvance } from "../helpers/checkout";
 import { gatewayCart, orderPayments } from "../helpers/gateway-cart";
+import { openEdit } from "../helpers/order-edit";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
@@ -472,20 +473,14 @@ medusaIntegrationTestRunner({
         it("a change open on the order: refused before bKash is asked, then refunded once", async () => {
           await switchOn({ refund_api: "on" });
           const { orderId, payment } = await paidOrder();
-          const edit = await api.post(
-            "/admin/order-edits",
-            { order_id: orderId },
-            { headers: owner },
-          );
+          await openEdit(api, owner, orderId);
           for (let i = 0; i < 2; i++) {
             const res = await refund(payment.id, 500);
             expect(res.status).toBe(409);
             expect(res.data.code).toBe("order_change_open");
           }
           expect(sentToBkash()).toHaveLength(0);
-          await api.delete(`/admin/order-edits/${edit.data.order_change.order_id}`, {
-            headers: owner,
-          });
+          await api.delete(`/admin/order-edits/${orderId}`, { headers: owner });
           expect((await refund(payment.id, 500)).status).toBe(200);
           expect(sentToBkash()).toHaveLength(1);
           expect(await offOrder(orderId)).toEqual(["-500.00"]);
@@ -635,6 +630,23 @@ medusaIntegrationTestRunner({
             expect(await offOrder(orderId)).toEqual(["-500.00"]);
           },
         );
+
+        it("recorded by hand, but it is not on the order: the next try finishes it and makes no other", async () => {
+          await switchOn();
+          const { orderId, payment } = await paidOrder();
+          const broken = jest
+            .spyOn(container.resolve(Modules.ORDER), "addOrderTransactions")
+            .mockRejectedValueOnce(new Error("database gone"));
+          expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
+          broken.mockRestore();
+          expect(await offOrder(orderId)).toEqual([]);
+          expect((await refund(payment.id, 500)).data.code).toBe("refund_finished");
+          expect((await refund(payment.id, 500)).data.code).toBe("refund_repeated");
+          expect(await offOrder(orderId)).toEqual(["-500.00"]);
+          expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(1);
+          // Staff were told once to send the money.
+          expect(logged().split("REFUND NEEDED BY HAND")).toHaveLength(2);
+        });
 
         it("the payment's id written another way in the address is the same payment", async () => {
           await switchOn({ refund_api: "on" });

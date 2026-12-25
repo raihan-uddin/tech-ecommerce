@@ -198,9 +198,38 @@ There is **no automatic refund**. The policy (owner, 18 Dec 2026) is the one on 
 - The product is **unscratched**, with its **box intact**, all accessories and the invoice. Otherwise it is not replaced.
 - Our technicians check it at the showroom and confirm the fault. It is replaced with the same product.
 
+**What the replacement parcel collects.** Once an exchange or a claim is accepted, the old product counts as given back, also while it is still on its way. So the customer pays only the difference between the two products:
+
+- **Same price:** collect nothing.
+- **New product cheaper:** collect nothing. The Owner decides about the difference.
+- **New product dearer:** collect only the difference, plus the delivery charge if you added one for this parcel.
+
+**The label of the replacement parcel says "Check with the office"?** Then the shop cannot work out the amount by itself. This happens when the first parcel brought cash. Do not send the parcel yet:
+
+1. Is the cash of the first parcel recorded? If not, and the money is in the shop, record it now with **Cash received** (see "When the parcel is delivered" above). The money is not in the shop yet? Wait until it is.
+2. Load the order page again. Does it now show an amount, or **Collect no cash**? Then print the label again and send the parcel as usual.
+3. Does it still say **check with the office**? With a dearer product that is normal. Work out the difference yourself, and write it in a note on the order.
+4. Book the parcel on the courier's own website or app with that amount, not from our admin. Your own people bring it? Tell them the amount.
+5. **Cash received** may already ask for the difference. Press it only when the replacement parcel has brought that money to the shop.
+
+Example: the customer paid ৳5,080 for the first parcel: ৳5,000 for the camera and ৳80 for delivery. The new camera costs ৳7,000. First record the ৳5,080. Then collect ৳2,000 with the replacement parcel (৳7,000 less ৳5,000). The ৳80 was for the first delivery and is not taken off.
+
+Not sure about the amount? Ask the Owner before the parcel leaves.
+
 **Collection.** A wrong item is collected at no cost. If the customer asks us to collect a faulty product, the delivery charge applies (inside or outside Dhaka, as at checkout).
 
 **Refund.** Only when a faulty product cannot be replaced, within 3 to 10 working days. **The Owner approves it** (the `refunds.create` permission). The customer is paid back by the method the Owner chooses, recorded in the order's notes. The payment service's refund fee is deducted for online payments only.
+
+**A refund ended with an error, or you are not sure that it was saved?** Do not press **Refund** again yet.
+
+1. Open **Settings → Activity log** and choose **Payments and refunds** under **What changed**, or ask the Owner if you cannot open that page.
+2. Look for a line with exactly `payment.refund` at that time, and press **Details** to compare the amount. Is it there? Then the refund is recorded: do not press again. Lines such as `payment.refund_failed` do not count. (Lines from before version 0.36.0 show the amount of the payment, not of the refund.)
+3. Is it not there? Reload the order and press **Refund** with the same amount. If one of these messages comes, no new refund was made:
+   - **No new refund was made. An earlier refund … has been added now.** Your first try is on the order now. Make sure the customer really got this money, and only once.
+   - **Another refund of this payment was just made.** Reload the order and check it.
+   - **Nothing was refunded now. An earlier refund has not finished.** Wait 10 minutes and begin again with step 1.
+
+The order page can also list a refund that has not finished. So trust the activity log, not the order page.
 
 **Not covered.**
 
