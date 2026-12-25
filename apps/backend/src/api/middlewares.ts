@@ -132,6 +132,8 @@ import {
   cartOwnerGuard,
   collectionOwnerGuard,
   markCartComplete,
+  markCartCustomer,
+  markCartRead,
   markCartRenew,
 } from "../lib/cart-owner";
 import { cartPriceGuard, CartPricesBody, priceRefusalStatus } from "../lib/cart-price";
@@ -2630,10 +2632,11 @@ export default defineMiddlewares({
     { matcher: "/store/carts*", middlewares: [hideMark] },
     { matcher: "/store/payment-collections*", middlewares: [hideMark] },
     { matcher: "/admin/promotions*", methods: ["POST"], middlewares: [refuseMarkedCode] },
-    // The two marks must stay above "/store/carts/:id/*", and "/store/carts/:id" needs its
+    // The marks must stay above "/store/carts/:id/*", and "/store/carts/:id" needs its
     // `methods`: without them it would also match, and run before, everything below it.
     { matcher: "/store/carts/:id/renew", middlewares: [markCartRenew] },
     { matcher: "/store/carts/:id/complete", middlewares: [markCartComplete] },
+    { matcher: "/store/carts/:id/customer", middlewares: [markCartCustomer] },
     { matcher: "/store/carts/:id/*", middlewares: [cartOwnerGuard] },
     {
       matcher: "/store/carts/:id/complete",
@@ -2643,7 +2646,7 @@ export default defineMiddlewares({
     {
       matcher: "/store/carts/:id",
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
-      middlewares: [cartOwnerGuard],
+      middlewares: [markCartRead, cartOwnerGuard],
     },
     {
       matcher: "/store/carts/:id/renew",
