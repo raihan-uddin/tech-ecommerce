@@ -55,6 +55,7 @@ import { UpdateAttributeBody } from "./admin/attributes/[id]/route";
 import { SpecImportBody } from "./admin/spec-import/route";
 import { CreateStaffInviteBody } from "./admin/staff/invites/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
+import { SupportAccessBody } from "./admin/users/[id]/support-access/route";
 import { EraseCustomerBody } from "./admin/customers/[id]/erase/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
 import { SetFlashDealBody } from "./admin/price-lists/[id]/flash-deal/route";
@@ -1184,6 +1185,11 @@ export default defineMiddlewares({
       matcher: "/admin/product-categories/:id",
       methods: ["POST"],
       middlewares: [categoryHandleGuard],
+    },
+    {
+      matcher: "/admin/users/:id/support-access",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SupportAccessBody)],
     },
     {
       matcher: "/admin/brands",

@@ -22,6 +22,15 @@ export const MATRIX: Matrix = JSON.parse(readFileSync(require.resolve(specifier)
 
 export const OWNER_ROLE = "owner";
 export const DEVELOPER_ROLE = "developer";
+/**
+ * What the Owner may add to one support access (issue 291); never part of the Developer role
+ * itself, and gone when the access ends. Refunds are not on this list and never will be.
+ */
+export const SUPPORT_EXTRAS = [
+  "integrations.keys.edit",
+  "settings.edit",
+  "customers.export",
+] as const;
 /** Roles a user with `staff.invite_limited` (Manager) may assign (matrix: Sales, Warehouse only). */
 export const LIMITED_INVITE_ROLES = ["sales_showroom", "warehouse_stock"];
 /** Roles scoped to a showroom / warehouse location (#752). */

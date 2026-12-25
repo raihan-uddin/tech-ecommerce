@@ -217,6 +217,8 @@ export const SELF_AUDITED = [
   "/admin/users/:id/role",
   "/admin/users/:id/disable",
   "/admin/users/:id/enable",
+  "/admin/users/:id/support-access", // breakglass.start in its workflow (issue 291)
+  "/admin/users/:id/support-access/end", // breakglass.end
   "/admin/users/:id/unlock", // user.unlock in its workflow (issue 288)
   "/admin/variants/:id/cost",
   "/admin/integrations/:slug", // names-only entry from update-integration-connector (#432)

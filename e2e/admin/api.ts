@@ -1,6 +1,6 @@
 import { expect, request, type APIRequestContext, type APIResponse } from "@playwright/test";
 import { randomBytes } from "node:crypto";
-import { staffState } from "./staff.ts";
+import { staffEmail, staffState } from "./staff.ts";
 
 /** The admin URL, as in playwright.config.ts. */
 export const ADMIN_URL = process.env.E2E_ADMIN_URL ?? "http://localhost:9000";
@@ -26,6 +26,24 @@ export async function ok<T = Record<string, unknown>>(res: APIResponse): Promise
   expect(res.ok(), `${res.url()} → ${res.status()} ${await res.text()}`).toBe(true);
   return (await res.json()) as T;
 }
+
+/** The seeded Developer, and the support access it has now (null: none, so it cannot sign in). */
+export async function supportAccount(owner: APIRequestContext) {
+  const { staff } = await ok<{ staff: { id: string; email: string; support: object | null }[] }>(
+    await owner.get("/admin/staff"),
+  );
+  const developer = staff.find((s) => s.email === staffEmail("developer"));
+  expect(developer, "the seeded Developer").toBeTruthy();
+  return developer!;
+}
+
+/** Switches the Developer account on, for longer than any run of this suite takes. */
+export const giveSupportAccess = async (owner: APIRequestContext, id: string) =>
+  ok(
+    await owner.post(`/admin/users/${id}/support-access`, {
+      data: { duration: "24h", reason: "Automated admin tests" },
+    }),
+  );
 
 /** The sales channel the shop sells on: the one its (first) stock location serves. */
 export async function shopChannel(owner: APIRequestContext): Promise<string> {

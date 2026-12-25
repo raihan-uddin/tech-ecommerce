@@ -6,6 +6,8 @@ export type MyPermissions = {
   permissions: string[];
   /** Menu links this role cannot open; missing from a server older than this screen. */
   hidden_menu?: string[];
+  /** When the support access of a Developer account ends (issue 291); null for everyone else. */
+  support_ends_at?: string | null;
 };
 
 /** True when every key is granted. Hiding only: the server enforces every route (#284). */
