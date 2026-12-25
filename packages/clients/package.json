@@ -18,6 +18,7 @@
     "./sale-unit": "./src/sale-unit.ts",
     "./payment-fee": "./src/payment-fee.ts",
     "./returned-items": "./src/returned-items.ts",
+    "./order-amounts": "./src/order-amounts.ts",
     "./private-paths": "./src/private-paths.ts",
     "./robots": "./src/robots.ts",
     "./home-banners": "./src/home-banners.ts",

@@ -78,6 +78,26 @@ export function twoFactorRedirect(pathname: string, me: MyPermissions | undefine
   return me?.two_factor && !pathname.startsWith(PROFILE_PAGE) ? PROFILE_PAGE : null;
 }
 
+/** The menu's main pages, in its order: where a role that may not see Orders starts. */
+const START_PAGES = [
+  "/products",
+  "/inventory",
+  "/customers",
+  "/promotions",
+  "/price-lists",
+  "/demand",
+  "/reviews",
+];
+
+/**
+ * The dashboard starts everybody on Orders, which answers "Access Denied" for a role that cannot
+ * read them (issue 2137): the first page of the menu this role can open instead, or null.
+ */
+export function startRedirect(pathname: string, hidden: string[] | undefined): string | null {
+  if (pathname.replace(/\/+$/, "") !== "/orders" || !hidden?.includes("/orders")) return null;
+  return START_PAGES.find((p) => !hidden.includes(p)) ?? PROFILE_PAGE;
+}
+
 /**
  * "Edit prices" of a product and of a variant (Medusa's own pages): only for a role that may save
  * prices. A direct load goes to the product or variant instead.

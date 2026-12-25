@@ -16,13 +16,14 @@ Mostly for the Owner and the Manager. Where: **Settings**. Only the Owner can ch
 | Order alerts | The email addresses that get an email about new orders, cancellations and return requests, contact messages, product requests and builder requests (one per line, up to 10) |
 | Stock | When "Low stock" shows, the Notify me and Request switches, where sold out products show ([chapter 2](02-stock.md)) |
 | Pricing | The minimum margin. Staff who may see the cost price get a warning when a price goes below it. They can still save |
-| VAT | The VAT rate, and whether prices already include it. Ask your accountant first. It counts for new orders |
+| Quotations | How many days after a quotation expires its share link still opens. Empty = links do not end by themselves |
+| VAT | The VAT rate, and whether prices already include it. Ask your accountant first. Orders already placed do not change. A saved rate counts for new carts; an order from a cart that was already open can still have the old VAT, or none, on its invoice. So save a rate at a quiet hour, and check the invoice of a test order from a new cart |
 | Delivery | Free delivery above an amount (empty = off) |
 | Payments | The order and the names of the payment methods, from and up to which amount each one shows, for which districts, and the customer fee for online payment (percent). You can also let unpaid pickup orders be cancelled after some hours (empty = never) |
 | Couriers | The tracking link of each courier |
 | Integrations | Email sending (Brevo key, sender and **live** mode), Google Analytics, payment companies, couriers and Cloudflare Access |
 
-**Delivery charges** (inside and outside Dhaka) are not here. They are under **Settings → Locations & Shipping**: open your showroom, find the delivery option and press **Edit prices** in its menu. There are two columns, **Price BDT** and **Price Bangladesh**. Type the same number in both and press **Save**. If they differ, the website and checkout both use **Price Bangladesh**, and **Settings → Business & legal**, tab **Delivery**, tells you so. **Never leave a box empty.**
+**Delivery charges** (inside and outside Dhaka) are not here. They are under **Settings → Locations & Shipping**: open your showroom, find the delivery option and press **Edit prices** in its menu. There are two columns, **Price BDT** and **Price Bangladesh**. Type the same number in both and press **Save**. If they differ, the website and checkout both use **Price Bangladesh**, and **Settings → Business & legal**, tab **Delivery**, tells you so. **Never leave a box empty**: without a price customers cannot choose that delivery. Do not add a price that depends on the order amount here: the website cannot show it. For free delivery use the tab **Delivery** only.
 
 Bangla address fields start empty: until you fill them the Bangla shop shows the English address.
 
@@ -56,7 +57,7 @@ Not happy? In the list of versions, choose an older one and press **Roll back**.
 4. Sales / Showroom and Warehouse / Stock also need a showroom or warehouse.
 5. Press **Send invite**.
 
-The email has a link that works once, for one day. **Waiting invites** lower on the page shows who has not accepted yet: **Resend** sends a new link, **Cancel invite** stops it. If no email arrives, Settings → Users → Invite → … → *Copy invite link* and send it yourself.
+The email has a link that works once, for one day. **Waiting invites** lower on the page shows who has not accepted yet: **Resend** sends a new link, **Cancel invite** stops it. If no email arrives, press **Copy link** under **Waiting invites** and send it yourself, only to that person. You see this button for the invites whose role and location you may give yourself.
 
 **Cloudflare Access** (the email code before the admin login): once *Integrations → Cloudflare Access (staff sync)* is saved (only the Owner can change it), inviting someone lets their email through automatically. Without the sync, add the email by hand (`docs/runbooks/cloudflare-access.md`).
 

@@ -70,6 +70,41 @@ describe("after a confirmed or cancelled change the page may not begin another o
   });
 });
 
+/** Only in the files the admin is built from: app.js is not used for these pages. */
+describe("the invite and reset pages show the shop, not Medusa (issue 2137)", () => {
+  const page = (name: string) =>
+    read(files.find((f) => f.startsWith(`${name}-`) && f.endsWith(".mjs"))!);
+
+  it("the invite page draws the sign-in widget, sends its token and says the server's reason", () => {
+    const code = page("invite");
+    expect(code.match(/getWidgets\("login\.before"\)/g)).toHaveLength(1);
+    expect(code).not.toContain('t("invite.title")');
+    expect(code).toContain("{ invite_token: token }");
+    expect(code).toMatch(
+      /error\.status === 400 \|\| error\.status === 429\)\) \{[\s\S]{0,90}message: error\.message/,
+    );
+    expect(code).toContain("readOnly: !isFirstRun && !!invite.email");
+  });
+
+  it("the reset page draws it in all its three views", () => {
+    expect(page("reset-password").match(/getWidgets\("login\.before"\)/g)).toHaveLength(3);
+  });
+
+  it("Medusa's own copy of the invite link is gone: the one on Roles & staff is logged", () => {
+    expect(page("user-invite")).toMatch(
+      /if \(false\) \{\s*groups\.push\(\{\s*actions: \[[\s\S]{0,120}users\.copyInviteLink/,
+    );
+  });
+
+  it("the English texts do not name Medusa and have the Bangla next to them", () => {
+    const texts = files.filter((f) => f.endsWith(".mjs")).map(read);
+    const all = (text: string) => texts.reduce((n, code) => n + code.split(text).length - 1, 0);
+    expect(all("Get started with Medusa Admin right away.")).toBe(0);
+    expect(all('successAction: "Sign in · লগইন"')).toBe(2); // en and en-GB
+    expect(all('successfulReset: "Sign in now. / ')).toBe(2);
+  });
+});
+
 it("logging out goes to the sign-in page (medusajs/medusa#17285)", () => {
   const patched =
     /await (?:logoutMutation|mutateAsync)\(void 0\); \/\* patched: medusajs\/medusa#17285/g;

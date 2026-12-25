@@ -17,7 +17,13 @@ import {
   usePrompt,
 } from "@medusajs/ui";
 import { EllipsisHorizontal } from "@medusajs/icons";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { ApiPending, Help, NoAccess, PageHeader } from "../../../components/notices";
@@ -25,7 +31,7 @@ import { RolesCard } from "../../../components/roles-card";
 import { SupportCell } from "../../../components/support-access";
 import { ScrollTable } from "../../../components/scroll-table";
 import { shortDay } from "../../../lib/dates";
-import { useLang } from "../../../lib/i18n";
+import { useLang, type Text as Words } from "../../../lib/i18n";
 import { hasAll, usePermissions } from "../../../lib/permissions";
 import { apiDelete, apiGet, apiPost, errorText, isApiMissing } from "../../../lib/sdk";
 import {
@@ -73,6 +79,44 @@ async function sendInvite(email: string, role: string, locationId?: string) {
     if (!isApiMissing(err)) throw err;
     return apiPost("/admin/invites", { email, metadata: { role } });
   }
+}
+
+/** The role of each waiting invite, whether an invite goes out by email now, and `link_ids`: the
+ * invites whose link this person may copy. */
+const invitesInfo = queryOptions({
+  queryKey: ["invites", "roles"],
+  queryFn: () =>
+    apiGet<{ roles: Record<string, string>; email_ready: boolean; link_ids: string[] }>(
+      "/admin/staff/invites",
+    ),
+});
+
+const NO_EMAIL: Words = {
+  en: "No email was sent. Copy the link under “Waiting invites” and send it yourself. Email isn't set up or is switched off.",
+  bn: "ইমেইল যায়নি। “অপেক্ষায় থাকা আমন্ত্রণ” অংশ থেকে লিংক কপি করে নিজে পাঠান। ইমেইল সেট করা নেই বা বন্ধ আছে।",
+};
+
+const NO_EMAIL_ASK: Words = {
+  en: "No email was sent: email isn't set up or is switched off. Only the Owner can copy the link of this invite.",
+  bn: "ইমেইল যায়নি: ইমেইল সেট করা নেই বা বন্ধ আছে। এই আমন্ত্রণের লিংক শুধু মালিক কপি করতে পারবেন।",
+};
+
+/** Asks the server after an invite was sent: did it go out by email? No answer: `sent`.
+ * `mayCopy`: whether this person has a "Copy link" for it. */
+async function toastSent(
+  qc: QueryClient,
+  t: (words: Words) => string,
+  sent: Words,
+  mayCopy: (linkIds: string[]) => boolean = () => true,
+) {
+  const info = await qc.fetchQuery({ ...invitesInfo, staleTime: 0 }).catch(() => null);
+  // At the top: in the usual corner it lies over the "Copy link" it speaks of.
+  if (info?.email_ready === false)
+    toast.warning(t(mayCopy(info.link_ids) ? NO_EMAIL : NO_EMAIL_ASK), {
+      duration: 15_000,
+      position: "top-center",
+    });
+  else toast.success(t(sent));
 }
 
 function RolePreview({ role }: { role: RoleInfo }) {
@@ -192,7 +236,10 @@ function InviteDrawer({ roles, locations }: { roles: RoleInfo[]; locations: Loca
   const invite = useMutation({
     mutationFn: () => sendInvite(email.trim(), roleKey, requiresLocation ? locationId : undefined),
     onSuccess: () => {
-      toast.success(t({ en: `Invite sent to ${email}`, bn: `${email}-এ আমন্ত্রণ পাঠানো হয়েছে` }));
+      void toastSent(qc, t, {
+        en: `Invite sent to ${email}`,
+        bn: `${email}-এ আমন্ত্রণ পাঠানো হয়েছে`,
+      });
       qc.invalidateQueries({ queryKey: ["invites"] });
       setOpen(false);
       setEmail("");
@@ -562,10 +609,10 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
     queryFn: () => apiGet<{ invites: Invite[] }>("/admin/invites", { limit: 100 }),
   });
   // The role each invite gives is kept on our side (not in the invite's metadata).
-  const { data: inviteRoles } = useQuery({
-    queryKey: ["invites", "roles"],
-    queryFn: () => apiGet<{ roles: Record<string, string> }>("/admin/staff/invites"),
-  });
+  const { data: inviteRoles } = useQuery(invitesInfo);
+  const { canAny } = usePermissions();
+  const mayCopy = (id: string, linkIds = inviteRoles?.link_ids) =>
+    canAny("staff.manage") || !!linkIds?.includes(id);
   const pending = (data?.invites ?? []).filter((i) => !i.accepted);
   const act = useMutation({
     mutationFn: ({ id, kind }: { id: string; kind: "resend" | "revoke" }) =>
@@ -573,13 +620,41 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
         ? apiPost(`/admin/invites/${id}/resend`, {})
         : apiDelete(`/admin/invites/${id}`),
     onSuccess: (_d, v) => {
-      toast.success(
-        v.kind === "resend"
-          ? t({ en: "Invite sent again", bn: "আমন্ত্রণ আবার পাঠানো হয়েছে" })
-          : t({ en: "Invite cancelled", bn: "আমন্ত্রণ বাতিল হয়েছে" }),
-      );
+      if (v.kind === "resend") {
+        void toastSent(
+          qc,
+          t,
+          { en: "Invite sent again", bn: "আমন্ত্রণ আবার পাঠানো হয়েছে" },
+          (linkIds) => mayCopy(v.id, linkIds),
+        );
+      } else {
+        toast.success(t({ en: "Invite cancelled", bn: "আমন্ত্রণ বাতিল হয়েছে" }));
+      }
       qc.invalidateQueries({ queryKey: ["invites"] });
     },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const copy = useMutation({
+    mutationFn: async (id: string) => {
+      const link = apiPost<{ token: string }>(`/admin/staff/invites/${id}/link`, {}).then(
+        ({ token }) => `${window.location.origin}/app/invite?token=${encodeURIComponent(token)}`,
+      );
+      // The promise goes in as it is: Safari copies only inside the click itself.
+      const text = link.then((url) => new Blob([url], { type: "text/plain" }));
+      await navigator.clipboard
+        .write([new ClipboardItem({ "text/plain": text })])
+        .catch(async () => {
+          await link; // a refusal of the server says why itself
+          throw new Error("The link could not be copied. Try again, or use another browser.");
+        });
+    },
+    onSuccess: () =>
+      toast.success(
+        t({
+          en: "Link copied. Send it only to this person: it works once.",
+          bn: "লিংক কপি হয়েছে। শুধু এই ব্যক্তিকে পাঠান: এটি একবারই কাজ করে।",
+        }),
+      ),
     onError: (e) => toast.error(t(errorText(e))),
   });
   if (!pending.length) return null;
@@ -615,6 +690,11 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
                 <Table.Cell className="text-right">
                   {canManage && (
                     <div className="flex justify-end gap-x-2">
+                      {!expired && mayCopy(i.id) && (
+                        <Button size="small" variant="secondary" onClick={() => copy.mutate(i.id)}>
+                          {t({ en: "Copy link", bn: "লিংক কপি করুন" })}
+                        </Button>
+                      )}
                       <Button
                         size="small"
                         variant="secondary"

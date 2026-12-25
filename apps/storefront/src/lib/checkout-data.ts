@@ -29,19 +29,28 @@ type RawOption = {
   service_zone?: { fulfillment_set?: { type?: string } | null } | null;
 };
 
-/** `GET /store/shipping-options?cart_id=` (core): delivery inside / outside Dhaka and pickup. */
+/**
+ * `GET /store/shipping-options?cart_id=` (core): delivery inside / outside Dhaka and pickup. An
+ * option without a price is left out: Medusa lists it, but refuses it on the cart.
+ */
 export async function listShippingChoices(cartId: string): Promise<ShippingChoice[]> {
   const { shipping_options } = (await medusa().store.fulfillment.listCartOptions(
     { cart_id: cartId },
     await backendClientHeaders(),
   )) as unknown as { shipping_options: RawOption[] };
-  return shipping_options.map((o) => ({
-    id: o.id,
-    name: o.name,
-    code: o.type?.code,
-    pickup: o.service_zone?.fulfillment_set?.type === "pickup",
-    amount: o.calculated_price?.calculated_amount ?? o.amount ?? 0,
-  }));
+  return shipping_options.flatMap((o) => {
+    const amount = o.calculated_price?.calculated_amount ?? o.amount;
+    if (typeof amount !== "number") return [];
+    return [
+      {
+        id: o.id,
+        name: o.name,
+        code: o.type?.code,
+        pickup: o.service_zone?.fulfillment_set?.type === "pickup",
+        amount,
+      },
+    ];
+  });
 }
 
 /** Longer than the backend waits for another request about the same cart (10 s). */

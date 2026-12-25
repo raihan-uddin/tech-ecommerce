@@ -10,6 +10,7 @@ import {
   NEVER_OFFERED_MENU,
   settingsLanding,
   settingsRedirect,
+  startRedirect,
   twoFactorRedirect,
   usePermissions,
 } from "../lib/permissions";
@@ -58,10 +59,12 @@ const MenuGuard = () => {
   }, [landing, navigate]);
   // A direct load of Settings (hard reload, bookmark) never meets the click listener above: send
   // it to the same page, replacing the history entry so Back does not return to "Access Denied".
+  // The same for Orders, where the dashboard starts everybody after sign-in.
   const { pathname } = useLocation();
   const redirect =
     twoFactorRedirect(pathname, me) ??
     settingsRedirect(pathname, me?.hidden_menu) ??
+    startRedirect(pathname, me?.hidden_menu) ??
     (noPrices ? editPricesRedirect(pathname) : null);
   useEffect(() => {
     if (redirect) navigate(redirect, { replace: true });

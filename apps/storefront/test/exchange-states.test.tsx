@@ -72,6 +72,23 @@ describe("ExchangeStates", () => {
     expect(p({ shipped_at: null, delivered_at: T })).toBe("collected");
   });
 
+  it("what our team entered about the replacement's parcel (issue 483)", () => {
+    const parcel = {
+      courier: null,
+      tracking_number: null,
+      tracking_url: null,
+      own_delivery: true,
+      shipped_at: T,
+      delivered_at: null,
+      events: [{ status: "out_for_delivery", at: T, branch: null, note: "Call first" }],
+    };
+    const html = render("en", { parcels: [parcel], waiting: 0 });
+    expect(html).toContain("Updates from our team");
+    expect(html).toContain("Call first");
+    expect(render("bn", { parcels: [parcel], waiting: 0 })).toContain("আমাদের টিমের দেওয়া আপডেট");
+    expect(render("en", { parcels: [{ ...parcel, events: [] }] })).not.toContain("parcel-events");
+  });
+
   it("marks the order's lines; an answer without exchanges marks none", () => {
     const e = exchange({
       replacement: [{ item_id: "new", quantity: 1 }],

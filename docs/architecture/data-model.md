@@ -93,7 +93,7 @@ Anything that is filtered, sorted, faceted or used by the builder is **not** met
 - **Readers.** The storefront product page (`productContent`, `withPageText`), the search document (`title_bn` only, ADR 0007) and the admin's products overview.
 - **The one filter on metadata.** `GET /admin/products-overview` gives every product a computed `content_status` (`missing` without a description, `unique` only when marked, otherwise `distributor_copy`; `missing` is never stored) and filters and counts its `unique_content` and `distributor_copy` tabs. This is an in-memory filter over the rows the overview already loads for its other tabs, not a database query on `metadata`, so the rule above stands for the Store API, search and facets. If the mark ever has to be filtered in the database or in search, it becomes a column or a search document field first.
 
-Fulfilment (parcel) `metadata.cod_amount` (#495): the cash, in whole taka, the parcel's courier was sent out to collect (0 = nothing). The server writes it once, when the parcel is booked by API or marked shipped, and never changes it; a value in a request body is dropped. Absent = the parcel has not left, the amount was not certain, or it left before this key existed: never read that as 0. Read it only through `parcelCod` (`apps/backend/src/lib/courier-api/booking.ts`), which also decides the amount of parcels that have not left. `canHoldCash` in the same file says which parcels can have it: in an order with something to deliver, not a part packed without delivery (`requires_shipping` false), unless it left with an amount. A product without a shipping profile has that flag too, so in an order without anything to deliver every parcel can.
+Fulfilment (parcel) `metadata.cod_amount` (#495): the cash, in whole taka, the parcel's courier was sent out to collect (0 = nothing). The server writes it once, when the parcel is booked by API, marked shipped, or marked delivered without either (#1890, Cash on Delivery orders only), and never changes it; a value in a request body is dropped. Absent = the parcel has not left, the amount was not certain, or it left before this key existed: never read that as 0. Read it only through `parcelCod` (`apps/backend/src/lib/courier-api/booking.ts`), which also decides the amount of parcels that have not left. `canHoldCash` in the same file says which parcels can have it: in an order with something to deliver, not a part packed without delivery (`requires_shipping` false), unless it left with an amount. A product without a shipping profile has that flag too, so in an order without anything to deliver every parcel can.
 
 Own delivery (#483): `metadata.courier` = `own_delivery` when the shop's own people bring the parcel; it has no label row. `metadata.carried_by` (text, at most 60) is who carries it, if staff typed a name: staff only, never in a store answer, an email or on the parcel label. A courier booking (`metadata.courier_booking`) that was cancelled before the parcel left stays on it but no longer counts for its emails, tracking page and review request (`parcelBooking` in `lib/couriers.ts`, issue 1882).
 
@@ -328,7 +328,7 @@ The `business` value (#367), returned as `{ "business": … }` by `GET /store/se
   support:{hours, return_policy_summary{en,bn}},
   highlights:[{en,bn}] (up to 4 short claims, e.g. "Official warranty"; Owner or Content & SEO) }
 ```
-Other keys: `stock {in_stock_min, out_of_stock_listing?}` (`last` | `natural` | `hide`, issue 817; absent = `last`), `demand {notify_me, product_requests, waiting_count?, waiting_count_min?}` (issue 817: the public waiting count, off by default, shown from `waiting_count_min` people, at least 2, default 3), `tax {vat_rate_pct, prices_include_tax}` (Owner only; synced to Medusa's `vat` tax rate and the BDT currency and region price preferences in the same workflow; core `/admin/tax-rates` writes are blocked), `order_alerts {emails[]}`, `couriers {tracking_url_templates{<courier_slug>: "https://…{tracking_number}…"}}` (`settings.edit`; seeded empty; read by #624), `payments {methods[{code, name{en,bn}, min_order, max_order, districts[], fee_percent}]}` (#494; Admin → Settings → Business & legal → Payments; list order = checkout order; null limits and no districts = always offered; `fee_percent` 0–10 with 2 decimals on SSLCOMMERZ and bKash only, 0 by default and for rules saved before it existed: the customer's online-payment fee, charged as a server-written cart line item `metadata.payment_fee {code, percent}` when the gateway session is created; a method missing from the list follows with its defaults; seeded with the built-in names and no limits; applied by `GET /store/carts/:id/payment-methods` and again when the cart completes). Two optional keys beside `methods` hold the pickup hold time (issue 524): `pickup_hold_hours` (whole hours, 1–720; null or absent = never, the default), after which an unpaid "Pay at showroom" pickup order is cancelled and its stock released, and `pickup_hold_since` (ISO time the hold was last switched on, written by the server on save, whatever the request holds; a change of hours keeps it): orders placed before it count from that time.
+Other keys: `stock {in_stock_min, out_of_stock_listing?}` (`last` | `natural` | `hide`, issue 817; absent = `last`), `demand {notify_me, product_requests, waiting_count?, waiting_count_min?}` (issue 817: the public waiting count, off by default, shown from `waiting_count_min` people, at least 2, default 3), `tax {vat_rate_pct, prices_include_tax}` (Owner only; a rate above 0 needs `prices_include_tax`, issue 2122; synced to Medusa's `vat` tax rate and the BDT currency and region price preferences in the same workflow; core `/admin/tax-rates` writes are blocked), `order_alerts {emails[]}`, `couriers {tracking_url_templates{<courier_slug>: "https://…{tracking_number}…"}}` (`settings.edit`; seeded empty; read by #624), `payments {methods[{code, name{en,bn}, min_order, max_order, districts[], fee_percent}]}` (#494; Admin → Settings → Business & legal → Payments; list order = checkout order; null limits and no districts = always offered; `fee_percent` 0–10 with 2 decimals on SSLCOMMERZ and bKash only, 0 by default and for rules saved before it existed: the customer's online-payment fee, charged as a server-written cart line item `metadata.payment_fee {code, percent}` when the gateway session is created; a method missing from the list follows with its defaults; seeded with the built-in names and no limits; applied by `GET /store/carts/:id/payment-methods` and again when the cart completes). Two optional keys beside `methods` hold the pickup hold time (issue 524): `pickup_hold_hours` (whole hours, 1–720; null or absent = never, the default), after which an unpaid "Pay at showroom" pickup order is cancelled and its stock released, and `pickup_hold_since` (ISO time the hold was last switched on, written by the server on save, whatever the request holds; a change of hours keeps it): orders placed before it count from that time.
 
 `notifications {templates{<event>: {email?, sms?, push?}}, review_request_days?, review_request_since?}` (issue 368; shape in `packages/clients/src/notifications.ts`) holds the message texts staff edit; an event or channel that is not in it uses the built-in email, and sends no SMS or push. Issue 508 added three events for one parcel's status:
 
@@ -505,23 +505,11 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 ### 2.13 `shipping`: courier shipments (#465, #486, #489, #499) · POST-LAUNCH
 | Model | Field | Type | Notes |
 |---|---|---|---|
-| `shipment` | order_id | text | linked to `order` (one order, many parcels) |
-| | fulfillment_id | text | linked to Medusa `fulfillment` |
-| | parcel_no | int | "Parcel 1 of 2" |
-| | courier | text | connector slug |
-| | consignment_id | text | indexed |
-| | service, weight_g | | |
-| | cod_amount | int | |
-| | store_status | enum | Packed, Handed to courier, In transit, At hub, Out for delivery, Delivered, Failed attempt, Returning, Returned, Cancelled |
-| | raw_status | text | |
-| | rider | json, null | name, phone, vehicle |
-| | last_location | json, null | lat, lng, at |
-| | eta_from, eta_to | timestamptz, null | |
-| | delivery_code | text, null | |
-| | proof | json, null | photo/signature URL, receiver |
-| | attempts | int | |
-| `shipment_event` | shipment_id | fk | |
-| | at, location, text, raw | | courier event log for `/track/{order}` |
+| `shipment_event` | id | text | built (#483): `shev_` + sha-256 of the parcel and the form's key, so a form sent twice is one row |
+| | fulfillment_id | text | the parcel **is** the Medusa `fulfillment` (no `shipment` table); indexed with `happened_at` |
+| | status | text, null | `at_hub`, `out_for_delivery`, `failed_attempt`; null = only a note. A new one needs a migration |
+| | branch, note, note_public | text, text, bool | at most 80 and 500 characters; a note is for staff unless `note_public` |
+| | happened_at, created_by | timestamptz, text | when it happened (not when it was typed); staff user id. `deleted_at` = withdrawn |
 | `courier_status_map` | courier | text | |
 | | raw_status | text | |
 | | store_status | enum | defaults seeded per provider |
@@ -529,7 +517,7 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 | | conditions | json | district, weight, COD amount |
 | | courier | text | fallback = next rule |
 | `cod_settlement` | courier, reference, amount, settled_at | | COD reconciliation (#499) |
-| `cod_settlement_line` | settlement_id, shipment_id, amount, fee | | |
+| `cod_settlement_line` | settlement_id, fulfillment_id, amount, fee | | |
 
 ### 2.14 `identity`: phone-unique customers (#213, #217) · LAUNCH
 | Model | Field | Type | Notes |
@@ -563,6 +551,10 @@ The module's tables are described in its models (`apps/backend/src/modules/build
 | `quotation` | share_code | text, null; indexed (where not deleted) | `shared_package.code` of the link the quotation's PDF opens; plain text, no foreign key; null = the PDF opens the builder. Quotations older than the column got theirs in the same migration where a link matched |
 
 A link not used for 12 months is deleted, except one a stored quotation points at (whatever its status) and one whose package a customer has saved.
+
+**A quotation's own link (issue 1786, no new column).** A shopper's link has a `fingerprint` made from the package and its prices, so the same package gives the same code. A quotation's link has `quotation:{number}` instead, so it is never shared with another quotation or shopper. Withdrawing soft-deletes the row, sets its fingerprint to `withdrawn:{id}` and clears `quotation.share_code`; the next link of the same package or quotation is a new row with a new random code. Links of quotations made before this change stay one per package.
+
+`shop_setting` key `quotations {link_days}` (1 to 365, null = off, the default): a quotation's own link stops opening that many days after `quotation.expires_at`, or after the link was made when that is later. Worked out on each request, never stored.
 
 ### 2.17 `return_notice`: what staff tell the customer about a return (issue 1835)
 | Model | Field | Type | Notes |

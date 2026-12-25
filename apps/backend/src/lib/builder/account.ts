@@ -100,6 +100,8 @@ type QuotationRow = {
   expires_at: Date | string;
   accepted_at: Date | string | null;
   pdf_file_id: string | null;
+  share_code: string | null;
+  created_at: Date | string;
 };
 
 const name = z.string().trim().min(1).max(80);
@@ -405,6 +407,22 @@ const sameOffer = (a: Offer, b: Offer) =>
   lineChanges(a.lines as StoredLine[], b.lines as StoredLine[]).length === 0;
 
 /**
+ * Whether the link on the quotation's PDF still opens: not when staff withdrew it, also not after
+ * they made a new one, which is not on that PDF (issue 1786).
+ */
+async function linkOnPdfWorks(
+  db: ReturnType<typeof pgOf> | Trx,
+  q: Pick<QuotationRow, "share_code" | "created_at">,
+) {
+  if (!q.share_code) return false;
+  const link = (await db("shared_package")
+    .where({ code: q.share_code })
+    .whereNull("deleted_at")
+    .first("created_at")) as { created_at: Date } | undefined;
+  return !!link && link.created_at <= new Date(q.created_at);
+}
+
+/**
  * Stores the quotation and its audit entry in one transaction that holds the package's row, after a
  * last look at it: nothing is stored when the package was deleted or edited, or a "yes" to the door
  * question came, while the PDF was being made, and two requests at once store one. Answers the id,
@@ -439,14 +457,18 @@ async function storeQuotation(
       .whereNull("deleted_at")
       .where("expires_at", ">", new Date())
       .orderBy("quoted_at", "desc")
-      .first("id", "request", "total", "requested", "lines")) as
-      (Offer & { id: string }) | undefined;
-    if (latest && sameOffer(latest, data)) return { id: latest.id, reused: true };
+      .first("id", "request", "total", "requested", "lines", "share_code", "created_at")) as
+      (Offer & Pick<QuotationRow, "id" | "share_code" | "created_at">) | undefined;
+    if (latest && sameOffer(latest, data) && (await linkOnPdfWorks(trx, latest))) {
+      return { id: latest.id, reused: true };
+    }
     const id = generateEntityId(undefined, "quo");
     const json = (value: unknown) => (value === null ? null : JSON.stringify(value));
     await trx("quotation").insert({
       ...data,
       id,
+      // The clock that dated the link on its PDF, never the database's (`linkOnPdfWorks`).
+      created_at: new Date(),
       request: json(data.request),
       requested: json(data.requested),
       lines: json(data.lines),
@@ -521,7 +543,11 @@ export async function createQuotation(
   )) as unknown as QuotationRow[];
   const { total } = result.totals;
   const lines = storedLines(result.lines);
-  if (latest && sameOffer(latest, { request, total, requested, lines })) {
+  if (
+    latest &&
+    sameOffer(latest, { request, total, requested, lines }) &&
+    (await linkOnPdfWorks(pgOf(scope), latest))
+  ) {
     return { row: latest, reused: true };
   }
   const [, made] = await svc.listAndCountQuotations(
