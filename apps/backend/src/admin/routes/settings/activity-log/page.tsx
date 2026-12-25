@@ -3,6 +3,8 @@ import { History } from "@medusajs/icons";
 import { Badge, Button, Container, Input, Label, Select, Table, Text } from "@medusajs/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
+import { Link } from "react-router-dom";
+import type { OpenPoints } from "../../../components/personal-data-card";
 import { NoAccess, PageHeader } from "../../../components/notices";
 import { ScrollTable } from "../../../components/scroll-table";
 import {
@@ -19,6 +21,7 @@ import { shortDate } from "../../../lib/dates";
 import { useLang } from "../../../lib/i18n";
 import { usePermissions } from "../../../lib/permissions";
 import { apiGet, errorText } from "../../../lib/sdk";
+import { OWNER_ROLE } from "../../../lib/staff";
 
 type Entry = {
   id: string;
@@ -42,7 +45,7 @@ function Filters(props: { value: AuditFilters; onChange: (f: AuditFilters) => vo
   const { t } = useLang();
   const set = (patch: Partial<AuditFilters>) => onChange({ ...f, ...patch });
   return (
-    <div className="grid grid-cols-1 gap-3 px-6 py-4 md:grid-cols-3 xl:grid-cols-6">
+    <div className="grid grid-cols-1 gap-3 px-6 py-4 md:grid-cols-3 xl:grid-cols-4">
       <div className="flex flex-col gap-y-1">
         <Label>{t({ en: "What changed", bn: "কী বদলেছে" })}</Label>
         <Select value={f.action || ALL} onValueChange={(v) => set({ action: v === ALL ? "" : v })}>
@@ -99,6 +102,26 @@ function Filters(props: { value: AuditFilters; onChange: (f: AuditFilters) => vo
         </Select>
       </div>
       <div className="flex flex-col gap-y-1">
+        <Label>{t({ en: "Support access", bn: "সাপোর্ট অ্যাক্সেস" })}</Label>
+        <Select
+          value={f.support || ALL}
+          onValueChange={(v) => set({ support: (v === ALL ? "" : v) as AuditFilters["support"] })}
+        >
+          <Select.Trigger aria-label={t({ en: "Support access", bn: "সাপোর্ট অ্যাক্সেস" })}>
+            <Select.Value />
+          </Select.Trigger>
+          <Select.Content>
+            <Select.Item value={ALL}>{t({ en: "Everything", bn: "সব" })}</Select.Item>
+            <Select.Item value="true">
+              {t({ en: "Support access only", bn: "শুধু সাপোর্ট অ্যাক্সেস" })}
+            </Select.Item>
+            <Select.Item value="false">
+              {t({ en: "Without support access", bn: "সাপোর্ট অ্যাক্সেস ছাড়া" })}
+            </Select.Item>
+          </Select.Content>
+        </Select>
+      </div>
+      <div className="flex flex-col gap-y-1">
         <Label htmlFor="a-from">{t({ en: "From", bn: "থেকে" })}</Label>
         <Input
           id="a-from"
@@ -119,6 +142,32 @@ function Filters(props: { value: AuditFilters; onChange: (f: AuditFilters) => vo
         />
       </div>
     </div>
+  );
+}
+
+/**
+ * To the page with the card "Personal data" (issue 2010): an erased customer has no name to search
+ * for. A customer whose record was deleted has no page, so the link goes to one of their orders.
+ */
+function ErasedCustomerLink({ id }: { id: string }) {
+  const { t } = useLang();
+  const { me } = usePermissions();
+  const q = useQuery({
+    queryKey: ["customer-open-points", id],
+    queryFn: () => apiGet<{ open_points: OpenPoints }>(`/admin/customers/${id}/open-points`),
+    enabled: me?.role === OWNER_ROLE,
+  });
+  const points = q.data?.open_points;
+  if (!points || (points.deleted && !points.last_order_id)) return null;
+  return (
+    <Link
+      className="txt-compact-small text-ui-fg-interactive"
+      to={points.deleted ? `/orders/${points.last_order_id}` : `/customers/${id}`}
+    >
+      {points.deleted
+        ? t({ en: "Open an order of this customer", bn: "এই গ্রাহকের একটি অর্ডার খুলুন" })
+        : t({ en: "Open customer", bn: "গ্রাহকের পেজ খুলুন" })}
+    </Link>
   );
 }
 
@@ -157,6 +206,9 @@ function Detail({ entry }: { entry: Entry }) {
         <Text size="xsmall" className="text-ui-fg-muted mt-2">
           {entry.entity_type} · {entry.entity_id}
         </Text>
+      )}
+      {entry.action === "customer.erase" && entry.entity_id && (
+        <ErasedCustomerLink id={entry.entity_id} />
       )}
     </div>
   );

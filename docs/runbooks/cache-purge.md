@@ -6,7 +6,7 @@ Use it when staff say a new price, stock state or setting does not show on the s
 
 1. **Wait a minute and reload** with the cache bypassed (a private window). Prices in the cart and checkout are always current, whatever the page shows.
 2. **Is the change saved?** Open the product in the admin. If the admin shows the old value, it is not a cache problem.
-3. **Did the storefront revalidate?** `dc logs --since 15m medusa-worker medusa-server | grep -E 'revalidate|purge'`. Lines starting `[revalidate]` mean the storefront call failed (check `REVALIDATE_SECRET` is the same for backend and storefront, and that the `storefront` container is healthy). Lines starting `[purge]` mean Cloudflare refused or was unreachable: `403` = wrong token or zone, `429` = rate limit (wait a minute). Each failed purge was already sent twice: 2 s apart, or after a `429` as long as Cloudflare asked for (at most 60 s).
+3. **Did the storefront revalidate?** `dc logs --since 15m medusa-worker medusa-server | grep -E 'revalidate|purge'`. Lines starting `[revalidate]` mean the storefront call failed (check `REVALIDATE_SECRET` is the same for backend and storefront, and that the `storefront` container is healthy). Lines starting `[purge]` mean Cloudflare refused or was unreachable: `403` = wrong token or zone, `429` = rate limit (wait a minute). Each failed purge was already sent twice: 2 s apart, or after a `429` as long as Cloudflare asked for (at most 60 s). **After a restart** of the `storefront` container only a change sent while it was down is missed: save the product again, or wait 10 minutes.
 4. **Is the purge configured?** `CF_ZONE_ID` and `CF_PURGE_TOKEN` set in `/srv/<project>/.env`? Without them nothing is purged and pages refresh within the 60 s Edge TTL only. If they are set and the log shows no error, run "Does the purge work?" below: Cloudflare can answer success and remove nothing.
 5. **Still stale after 2 minutes:** Cloudflare dashboard → the zone → Caching → Configuration → **Purge Cache → Custom Purge → Hostname** `<DOMAIN>`. Check the catalogue Cache Rule's Edge TTL is 60 s (ADR 0006 §2) and not longer.
 6. **After an outage of the backend** (`dc logs storefront | grep 'backend back'`): pages made meanwhile show the last known prices, and the shop makes them again by itself, but nothing purges Cloudflare. It gives such a copy up after 60 s, or after about 6 minutes for page types in `EDGE_STALE_PAGES`. If that setting is on, purge the hostname (step 5) once the log says `backend back`. A page that took more than about 10 s to make at that moment can stay old for up to 10 minutes.
@@ -22,7 +22,8 @@ Publishing, unpublishing or deleting a guide, an info/policy page or the menus i
 
 | | A visitor can see the old text for |
 |---|---|
-| Normally | up to 60 s (Cloudflare's Edge TTL) |
+| Info and policy pages, menus | up to 60 s (Cloudflare's Edge TTL) |
+| Guides and author pages (`/guides`, `/author`) | up to 10 minutes: they are sent with `s-maxage=600` |
 | Several saves in a row | up to 20 s more: signals go at most every 20 s, and the last save is always sent |
 | Header and footer menus on page types in `EDGE_STALE_PAGES` | up to about 6 minutes ("Old copy while refreshing" below) |
 | More than about 20 minutes of publishing without a break | up to 10 minutes: the CMS sends up to 3 signals a minute, but the shop takes 60 an hour and then refuses them for a while |

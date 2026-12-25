@@ -4,8 +4,8 @@ import { asValue } from "@medusajs/framework/awilix";
 import { Modules } from "@medusajs/framework/utils";
 import { BREVO_API } from "../../src/lib/email/brevo";
 import { cancelOrderWorkflow } from "@medusajs/medusa/core-flows";
-import { updateOrderTrackingWorkflow } from "../../src/workflows/orders/update-tracking";
 import pickupReadyEmail from "../../src/subscribers/pickup-ready-email";
+import { emailDataFor } from "../../src/lib/email/order-emails";
 import { retryFailedEmails } from "../../src/jobs/retry-failed-emails";
 import {
   COD_PROVIDER,
@@ -171,6 +171,57 @@ medusaIntegrationTestRunner({
         expect(sent).toHaveLength(2);
       });
 
+      it("order without an email: the staff alert to every address, once; nothing to the customer", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        const noEmail = () =>
+          placeOrder(api, container, {
+            option: DELIVERY_DHAKA,
+            provider: COD_PROVIDER,
+            email: null,
+          });
+
+        // No alert address: no email at all.
+        await noEmail();
+        expect(await waitForNotifications(container, 0)).toEqual([]);
+
+        alertEmails = ["one@example.test"];
+        const { order } = await noEmail();
+        await waitForNotifications(container, 1);
+        expect(sent.map((s) => s.to)).toEqual(["one@example.test"]);
+        expect(sent[0]!.subject).toContain(`New order #${order.display_id}`);
+        expect(sent[0]!.text).toMatch(/^Customer: Test Shopper · 01700000000$/m);
+
+        sent = [];
+        alertEmails = ["one@example.test", "two@example.test"];
+        const { order: second } = await noEmail();
+        const rows = await waitForNotifications(container, 3);
+        expect(rows.map((r) => [r.template, r.status])).toEqual(
+          Array(3).fill(["staff-new-order", "success"]),
+        );
+        expect(sent.map((s) => s.to).sort()).toEqual(alertEmails);
+
+        // The same event again sends nothing twice.
+        const again = orderEmailsSent(container);
+        await container
+          .resolve(Modules.EVENT_BUS)
+          .emit({ name: "order.placed", data: { id: second.id } });
+        await again;
+        expect(sent).toHaveLength(2);
+
+        // The other staff emails can be built; a customer email never is.
+        for (const template of ["staff-customer-cancel", "staff-return-request"]) {
+          const data = await emailDataFor(container, { order_id: second.id }, template);
+          expect(data.order).toMatchObject({ email: null, phone: "01700000000" });
+        }
+        await expect(
+          emailDataFor(container, { order_id: second.id }, "order-shipped"),
+        ).rejects.toThrow("has no email address");
+        await cancelOrderWorkflow(container).run({ input: { order_id: second.id } });
+        await new Promise((r) => setTimeout(r, 1000));
+        expect(sent).toHaveLength(2);
+      });
+
       it("real seeded settings: hotline, and the English address when the বাংলা one is empty", async () => {
         const container = getContainer();
         container.register("shop_settings", asValue(realSettings));
@@ -272,18 +323,14 @@ medusaIntegrationTestRunner({
         await ready(true);
         expect(readyEmails()).toHaveLength(1);
 
-        // A delivery that staff ticked "out for delivery" meanwhile.
+        // A delivery from before issue 483 that staff had marked "out for delivery" as an order.
         brevoDown = true;
         const { order: delivery } = await placeOrder(api, container, {
           option: DELIVERY_DHAKA,
           provider: COD_PROVIDER,
         });
-        await updateOrderTrackingWorkflow(container).run({
-          input: {
-            order_id: delivery.id,
-            actor: { user_id: null, role: null },
-            out_for_delivery: true,
-          },
+        await container.resolve(Modules.ORDER).updateOrders(delivery.id, {
+          metadata: { tracking: { out_for_delivery_at: new Date().toISOString() } },
         });
         brevoDown = false;
         await retryFailedEmails(container, inMinutes(10));

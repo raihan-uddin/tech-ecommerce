@@ -50,12 +50,24 @@ Access is a door **in front of** the admin's own login. It decides who may see t
 ## First login: every other staff member
 
 1. The Owner opens **Settings → Roles & staff**, invites the person with **their own** email address and picks one role (staff guide chapter 9). A **Manager** can do this too, but only for the Sales / Showroom and Warehouse / Stock roles. Nobody can be invited as Owner: invite with another role, then the Owner changes it. No shared mailboxes and no shared logins: the audit log and the Access log record the person.
-2. The person gets an invite email with a link that works once. No email: the Owner uses *Resend*, or Settings → Users → Invite → … → *Copy invite link* and sends it another way.
+2. The person gets an invite email with a link that works once. So set up email first (the Owner's own steps above). No email: *Resend*, or *Copy link* under *Waiting invites* on the same page and send it another way; copying is in the activity log.
 3. The person opens the link, sets their password, and signs in at `https://admin.<domain>/app`. With Access on, they first type their email and the code Cloudflare sends.
 4. They enrol two-factor sign-in in their profile.
 5. Content writers also need a CMS account, made by the Owner in `/cms`. The two admins have separate accounts.
 
-Our own support account has the Developer role and stays switched off. The Owner switches it on for a support session and off afterwards.
+Our own support account has the Developer role and works only while the Owner gives it support access: a reason and 1, 24 or 72 hours. It ends by itself, or earlier when the Owner ends it. **It covers the shop admin only:** `/cms` has its own accounts, so a CMS account for our support is made and removed there by the Owner.
+
+- **Rolling back to a release without support access (#291):** the older release keeps the support account off, also while a support access is stored. Once it is live, undo the schema change as well. Use the **newer** version's image: the older one does not have this migration.
+  ```sh
+  # P and dc: see README.md. dc uses the version in V.
+  V=<newer version>                             # the release you rolled back from
+  dc run --rm --no-deps medusa-server medusa db:rollback staff_rbac
+  V=$(cat /srv/$P/current-release)              # back to the live version
+  ```
+  It undoes only the module's newest migration: the output must name `Migration20261224233500`. Take a backup first; the command has not been tried on a server yet.
+- **Rolled back without that:** *Enable* on the support account ends in a database error while a support access is stored. That is on purpose: leave the account off, or run the command above.
+- **On the older release the Developer still lacks two rights** (`settings.edit`, `integrations.keys.edit`): the step that took them away stays done. The Owner makes such changes until the newer release is back.
+- **The Owner pressed *Disable* on the older release, without the command:** once the new release is back, end the support access by hand. Otherwise it runs again until its end time.
 
 ## Password reset
 
@@ -74,7 +86,7 @@ Staff never see or set another person's password. A reset link issued before an 
 
 ## The Owner cannot sign in any more
 
-Issue 1979. For the only Owner who lost the phone **and** the recovery codes, or who has no working email and no open session. It needs somebody with access to the server, and the release that holds `grant-owner` (issue 1979; later than v0.35.2).
+Issue 1979. For the only Owner who lost the phone **and** the recovery codes, or who has no working email and no open session. It needs somebody with access to the server, and the release that holds `grant-owner` (issue 1979) and `disable-staff` (issue 2041), later than v0.35.2.
 
 How it works: the last active Owner cannot be switched off, so the shop gets a second Owner first. The Owner signs in with that helper account, puts their own account in order, and switches the helper account off again.
 
@@ -89,7 +101,7 @@ Do nothing on the server before all of this is done.
 
 ### 2. Add the helper account (on the server)
 
-**Do steps 2 to 4 in one sitting, with the Owner on the call.** Until step 4 the helper account is an Owner with a password you know, and nobody else can switch it off. When the call has to stop before step 4, the Owner first sets up two-factor sign-in on the helper account, and a time to finish goes in the register.
+**Do steps 2 to 4 in one sitting, with the Owner on the call.** Until step 4 the helper account is an Owner with a password you know, and nobody else can switch it off. When the call has to stop before step 4, the Owner first sets up two-factor sign-in on the helper account, and a time to finish goes in the register. If not even that is possible: [switch the helper account off](#when-it-goes-wrong-switch-the-helper-account-off).
 
 Set `P`, `V` and `dc` as in [README.md](README.md). `H` is an address of the Owner that **works** and has no account in the admin, now or before. Type it in lower case, as sign-in expects it. Never use an account that somebody already works with: it would be Owner at once, in every open session.
 
@@ -156,14 +168,46 @@ The Owner does this, not we. First, in every case: sign in at `https://admin.<do
 
 So that it is not needed again: a second Owner at the client, and the recovery codes in the vault.
 
-Run from start to finish on a local shop with made-up accounts on 25 Dec 2026 (phone and codes lost), the admin's steps through its API. **Unverified**: the other two cases, and all of it on a server.
+### When it goes wrong: switch the helper account off
+
+The call breaks off before step 4 and the Owner did not set up two-factor sign-in, or it turns out that the caller is not the Owner: switch the helper account off at once, on the server. In a new shell set `P`, `V`, `dc` and `H` again.
+
+First look, without writing:
+
+```sh
+dc run --rm --no-deps medusa-server medusa exec ./src/scripts/disable-staff.js "$H"
+```
+
+The first line must show the **helper's** address. *Active Owners after this* must name the real Owner. Anything else: stop.
+
+```sh
+dc run --rm --no-deps medusa-server medusa exec ./src/scripts/disable-staff.js "$H" apply
+```
+
+It ends with `… is switched off and signed out everywhere.` After an error, run the first command again: `switched off already` means it worked.
+
+- It does what switching off in Roles & staff does: the account is signed out everywhere, and its two-factor setup and waiting invites are removed. The activity log shows `user.disable` with the source *system*, and the other active Owners get an email.
+- It refuses the last active Owner, so it does not work when the real Owner's account is switched off already: see below.
+- It works for any staff account, with its address in place of `$H`.
+
+**The caller was not the Owner.** Tell the lead and the client's recovery contact at once. When the helper account is off, read in Settings → Activity log what it did, with the real Owner. Look for `role.change`, `user.enable` and new staff accounts (`staff.invite`): switch every other account that it made or raised off too.
+
+**The false caller has already switched the real Owner off.** The helper account is then the last active Owner, and the script refuses it:
+
+1. Make sure who the real Owner is, as in [step 1](#1-make-sure-it-is-the-owner).
+2. Do [step 2](#2-add-the-helper-account-on-the-server) with a **new** address of the real Owner. This makes them an active Owner again.
+3. Switch the false caller's helper account off with the two commands above, with **its** address as `H`. *Active Owners after this* now names the real Owner's new address.
+4. The real Owner signs in with the new address and switches their old account **on** again. Then go on with steps 3 and 4, and read the activity log as above.
+
+Run from start to finish on a local shop with made-up accounts on 25 Dec 2026 (phone and codes lost), the admin's steps through its API. **Unverified**: the other two cases, this part ("When it goes wrong"; its script has tests), and all of it on a server.
 
 ## Staff sign-in log
 
 Sign-ins, wrong passwords, locks, reset links and ended sessions, kept for 180 days. The Owner reads it (`GET /admin/sign-in-log`).
 
-- During a flood of attempts it stops at 100 rows an hour for addresses that are not staff, and at 100 failed sign-ins and 100 reset requests for staff accounts. A row "entries left out" says how many more there were. Staff sign-ins, locks, used reset links and ended sessions are always written.
+- During a flood of attempts it stops at 100 rows an hour for addresses that are not staff, and at 100 failed sign-ins for each staff account and 100 reset requests for staff accounts together. A row "entries left out" says how many more there were. Staff sign-ins, locks, used reset links and ended sessions are always written.
 - Rows are written just after the answer, so that nobody waits for the log. A normal stop or restart (a deploy) writes the waiting rows and the "left out" numbers first, for at most 5 seconds. **Only a hard stop (a crash, a kill, a power cut) loses them**: after one, do not read a gap of a few seconds as "nothing happened".
+- "Forgot password" answers at once and does its work after the answer. `password reset request failed` in the backend log = no link was made; the person asks again.
 - `[staff login]` errors in the backend log: `rows are waiting` = the database is too slow to keep up; `sign-in log write failed` = that row is missing, with the error code. Sign-in itself keeps working in both cases.
 
 ## When someone leaves

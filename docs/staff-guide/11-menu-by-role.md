@@ -1,12 +1,14 @@
 # 11. The admin menu: what each entry is for and who sees it (মেনু ও রোল)
 
+[এই পেজটি বাংলায় পড়ুন](bn/11-menu-by-role.md)
+
 Every entry of the admin menu, what it is for, and which roles see it. Use it when you choose a role for a new staff member, or when someone asks "why can't I see that page?".
 
 - The menu shows a staff member only the entries their role can open. The rest are hidden, so nobody is offered a page that can only say "no access".
 - **Hiding is not the lock.** The server checks every request against the role. A person who types the address of a hidden page gets the page frame and a "no access" answer, never the data.
 - Seeing an entry does not mean being able to change things on it. Many roles can look and not edit. What each role can and cannot do is shown in **Settings → Roles & staff** when you pick a role.
 - The table lists the ten roles. In the admin you give a person one of them; no screen changes what a role may do or makes a new one.
-- **Developer / our support** is our support account. It stays switched off until you switch it on for a support session.
+- **Developer / our support** is our support account. It works only while you give it support access (**Settings → Roles & staff**), for a set time.
 
 This chapter is checked by an automatic test against the menu rules in the code (`apps/backend/src/lib/rbac/menu.ts`). If the menu, a permission or a default role changes, the test fails until the tables below are updated, so this chapter cannot go out of date.
 
@@ -32,7 +34,7 @@ The roles: Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, A
 | Brands | `/brands` | Brand names, logos and brand pages. | All roles |
 | Collections | `/collections` | Hand-picked groups of products. | All roles |
 | Categories | `/categories` | The category tree customers browse. | All roles |
-| Comparisons | `/comparisons` | Side-by-side comparison pages for two or more products. | All roles |
+| Comparisons | `/comparisons` | Side-by-side comparison pages for two products. | All roles |
 | Media library | `/media` | Every uploaded photo and file, to reuse or replace. | All roles |
 
 ## Stock
@@ -77,12 +79,13 @@ The roles: Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, A
 | Menu entry | Address | What it is for | Who sees it |
 |---|---|---|---|
 | Store | `/settings/store` | Shop name, default currency and sales channel. | Owner, Manager, Accounts, Developer / our support |
-| Business & legal | `/settings/business` | Shop address, phones, VAT, delivery fees, payment and courier settings, integrations. | Owner, Manager, Accounts, Content & SEO, Developer / our support |
+| Business & legal | `/settings/business` | Shop address, phones, VAT, free delivery, payment and courier settings, integrations. | Owner, Manager, Accounts, Content & SEO, Developer / our support |
 | Notifications | `/settings/notifications` | The texts of emails and messages the shop sends. | Owner, Manager, Accounts, Developer / our support |
 | Theme & layout | `/settings/theme` | Colours and home page layout of the shop. | Owner, Manager, Content & SEO, Support (read-only), Developer / our support |
 | Roles & staff | `/settings/staff-roles` | Invite staff, give each one a role, switch an account off. | Owner, Manager |
 | Users | `/settings/users` | Medusa's own list of staff accounts and pending invites. | Owner, Manager |
 | Activity log | `/settings/activity-log` | Who changed what, and when. | Owner, Manager, Accounts, Developer / our support |
+| Sign-in log | `/settings/sign-in-log` | Who signed in to the admin, and who tried. | Owner |
 | System status | `/settings/system-status` | Whether the parts of the shop are working, how many emails wait to be sent, how many could not be sent, and how many private files still wait to be deleted. | Owner, Manager, Accounts, Developer / our support |
 | Tax Regions | `/settings/tax-regions` | Medusa's tax page. VAT is set in Business & legal. | Owner, Manager, Accounts, Developer / our support |
 | Return Reasons | `/settings/return-reasons` | The reasons staff pick when a product comes back. | Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, Accounts, Support (read-only), Developer / our support |
@@ -90,7 +93,7 @@ The roles: Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, A
 | Sales Channels | `/settings/sales-channels` | Where products are sold (the web shop). | All roles |
 | Product Types | `/settings/product-types` | Types used to group products. | All roles |
 | Product Tags | `/settings/product-tags` | Tags used to group products. | All roles |
-| Locations & Shipping | `/settings/locations` | Showrooms and warehouses, and the delivery options of each. | Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, Accounts, Content & SEO, Support (read-only), Developer / our support |
+| Locations & Shipping | `/settings/locations` | Showrooms and warehouses, and the delivery options and charges of each. | Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, Accounts, Content & SEO, Support (read-only), Developer / our support |
 | Publishable API Keys | `/settings/publishable-api-keys` | The key the shop website uses. Technical. | Owner |
 | Secret API Keys | `/settings/secret-api-keys` | Keys for other systems. Technical. | Owner |
 | Workflows | `/settings/workflows` | A technical log of background jobs. | Owner |

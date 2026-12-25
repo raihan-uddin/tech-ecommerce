@@ -15,8 +15,12 @@ export function apiGet<T>(path: string, query?: Query, signal?: AbortSignal): Pr
   return sdk.client.fetch<T>(path, { method: "GET", query: clean(query), signal });
 }
 
-export function apiPost<T>(path: string, body: Record<string, unknown>): Promise<T> {
-  return sdk.client.fetch<T>(path, { method: "POST", body });
+export function apiPost<T>(
+  path: string,
+  body: Record<string, unknown>,
+  headers?: Record<string, string>,
+): Promise<T> {
+  return sdk.client.fetch<T>(path, { method: "POST", body, headers });
 }
 
 export function apiDelete<T>(path: string): Promise<T> {
@@ -54,6 +58,30 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  // workflows/staff/support-access.ts (issue 291)
+  "Support access is for accounts with the Developer role only.":
+    "সাপোর্ট অ্যাক্সেস শুধু ডেভেলপার রোলের অ্যাকাউন্টে দেওয়া যায়।",
+  "This account already has support access: end it first to give a new one.":
+    "এই অ্যাকাউন্টে সাপোর্ট অ্যাক্সেস আগে থেকেই চালু আছে। নতুন করে দিতে আগে সেটি শেষ করুন।",
+  "This account has no support access to end.": "এই অ্যাকাউন্টে এখন কোনো সাপোর্ট অ্যাক্সেস চালু নেই।",
+  // src/lib/quotation-link.ts (issue 1786)
+  "This quotation has no share link.": "এই কোটেশনের কোনো শেয়ার লিংক নেই।",
+  "A cancelled quotation cannot have a new share link.":
+    "বাতিল করা কোটেশনের জন্য নতুন শেয়ার লিংক তৈরি করা যায় না।",
+  "Only a package builder quotation can have a share link.":
+    "শুধু প্যাকেজ বিল্ডারের কোটেশনের শেয়ার লিংক থাকতে পারে।",
+  "This invite is no longer waiting. Reload the page.":
+    "এই আমন্ত্রণ আর অপেক্ষায় নেই। পেজটি আবার লোড করুন।",
+  "You can copy the link of a Sales / Showroom or Warehouse / Stock invite only.":
+    "আপনি শুধু সেলস / শোরুম বা ওয়্যারহাউস / স্টক রোলের আমন্ত্রণের লিংক কপি করতে পারেন।",
+  "The link could not be copied. Try again, or use another browser.":
+    "লিংক কপি করা যায়নি। আবার চেষ্টা করুন, অথবা অন্য ব্রাউজার ব্যবহার করুন।",
+  // src/lib/product-import-template.ts (issue 1994)
+  "The template cannot be made yet: your shop has no default currency or sales channel. Set them in Settings → Store.":
+    "টেমপ্লেটটি এখনো তৈরি করা যাচ্ছে না: আপনার দোকানে ডিফল্ট মুদ্রা বা Sales channel ঠিক করা নেই। Settings → Store পেজে ঠিক করুন।",
+  // src/lib/plain-path.ts (issue 2031)
+  "Someone else, or the shop itself, is working on this right now. Wait a moment and reload the page. Is it already done? Then do not do it again. If not, try again.":
+    "এই মুহূর্তে অন্য কেউ বা শপ নিজেই এটি নিয়ে কাজ করছে। একটু অপেক্ষা করে পেজটি রিলোড করুন। কাজটি কি হয়ে গেছে? তাহলে আবার করবেন না। না হয়ে থাকলে আবার চেষ্টা করুন।",
   "An email is being sent, try again in a minute.":
     "একটি ইমেইল পাঠানো হচ্ছে, এক মিনিট পরে আবার চেষ্টা করুন।",
   "Nothing was erased. This customer started a payment less than an hour ago, and it may still go through. Try again in an hour.":
@@ -75,8 +103,8 @@ const KNOWN_BN: Record<string, string> = {
   "A parcel your own team brings has no tracking number. Leave it out.":
     "নিজেদের টিম যে পার্সেল নিয়ে যায় তার কোনো ট্র্যাকিং নম্বর নেই। ঘরটি ফাঁকা রাখুন।",
   // The courier messages of lib/courier-api/booking.ts (COD_UNSURE and the ones after it).
-  "It is not certain how much cash this parcel must collect: another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, or the order's total or payment changed. Check with the office, then book this parcel by hand with the right amount.":
-    "এই পার্সেলে কত টাকা ক্যাশ নিতে হবে তা নিশ্চিত নয়: এই অর্ডারের আরেকটি পার্সেল বাতিল হয়েছে, ফেরত এসেছে, টেস্ট মোডে বুক হয়েছে বা সেটি নিয়ে কুরিয়ারের স্পষ্ট উত্তর পাওয়া যায়নি, অথবা অর্ডারের মোট টাকা বা পেমেন্ট বদলেছে। অফিসে জেনে নিয়ে সঠিক টাকার অঙ্ক দিয়ে পার্সেলটি কুরিয়ারের ওয়েবসাইটে বুক করুন।",
+  "It is not certain how much cash this parcel must collect: another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, or the order's total or payment changed. Is cash from an earlier parcel in the shop, but not recorded yet? Record it first, then try again. If not, check with the office, then book this parcel by hand with the right amount.":
+    "এই পার্সেলে কত টাকা ক্যাশ নিতে হবে তা নিশ্চিত নয়: এই অর্ডারের আরেকটি পার্সেল বাতিল হয়েছে, ফেরত এসেছে, টেস্ট মোডে বুক হয়েছে বা সেটি নিয়ে কুরিয়ারের স্পষ্ট উত্তর পাওয়া যায়নি, অথবা অর্ডারের মোট টাকা বা পেমেন্ট বদলেছে। আগের কোনো পার্সেলের টাকা দোকানে এসেছে, কিন্তু এখনো রেকর্ড হয়নি? আগে সেটি রেকর্ড করুন, তারপর আবার চেষ্টা করুন। তা না হলে অফিসের সাথে কথা বলে নিন, তারপর সঠিক টাকার অঙ্ক দিয়ে পার্সেলটি নিজে বুক করুন।",
   "An earlier parcel of this order was cancelled here but may still be at the courier. Check the courier portal before booking again.":
     "এই অর্ডারের আগের একটি পার্সেল এখানে বাতিল করা হয়েছে, কিন্তু কুরিয়ারের কাছে এখনো থাকতে পারে। আবার বুক করার আগে কুরিয়ার পোর্টালে দেখে নিন।",
   "This parcel has a test booking that was not finished. Click the courier's Book button to finish it, or cancel this parcel here and pack it again.":
@@ -89,6 +117,21 @@ const KNOWN_BN: Record<string, string> = {
     "কুরিয়ারের কাছ থেকে স্পষ্ট উত্তর পাওয়া যায়নি। পার্সেলটি বাতিল হয়েও থাকতে পারে, নাও হতে পারে: কুরিয়ারের ওয়েবসাইটে দেখে নিন।",
   "This parcel is being booked with a courier right now. Wait two minutes, open the order again, and mark it shipped by hand only if it was not booked.":
     "এই পার্সেলটি এখনই কুরিয়ারে বুক হচ্ছে। দুই মিনিট অপেক্ষা করে অর্ডারটি আবার খুলুন। বুক না হয়ে থাকলে তবেই ট্র্যাকিং নম্বর লিখে “কুরিয়ারে দেওয়া হয়েছে বলে মার্ক করুন” বাটনে ক্লিক করুন।",
+  // Parcel events: lib/parcel-events.ts and the events route (issue 483)
+  "This parcel is cancelled.": "এই পার্সেলটি বাতিল হয়েছে।",
+  "This is a test booking: only a note for staff can be added.":
+    "এটি টেস্ট বুকিং: শুধু স্টাফের জন্য নোট লেখা যাবে।",
+  "This parcel is already delivered: only a note can be added.":
+    "এই পার্সেলটি ডেলিভারি হয়ে গেছে: এখন শুধু নোট লেখা যাবে।",
+  "The courier reports the status of this parcel: only a note can be added.":
+    "এই পার্সেলের স্ট্যাটাস কুরিয়ার থেকে নিজে থেকেই আসে: এখানে শুধু নোট লেখা যাবে।",
+  "Mark the parcel as sent first. Until then only a note can be added.":
+    "আগে পার্সেলটি পাঠানো হয়েছে বলে মার্ক করুন। তার আগে শুধু নোট লেখা যাবে।",
+  "This was already entered for about the same time.": "প্রায় একই সময়ের জন্য এটি আগেই লেখা হয়েছে।",
+  "This form was already saved. Look at the parcel's updates above; if something is missing, enter it again.":
+    "এই ফর্মটি আগেই একবার সেভ হয়েছে। ওপরে পার্সেলের আপডেটগুলো দেখুন; কিছু বাদ পড়ে থাকলে আবার লিখুন।",
+  "The time cannot be in the future.": "ভবিষ্যতের সময় দেওয়া যাবে না।",
+  "The time cannot be before the parcel was packed.": "পার্সেল প্যাক করার আগের সময় দেওয়া যাবে না।",
   "This parcel is already shipped or cancelled.":
     "এই পার্সেলটি আগেই কুরিয়ারে দেওয়া হয়েছে বা বাতিল হয়েছে।",
   "The delivery address has no valid mobile number. Book this parcel by hand.":
@@ -207,6 +250,11 @@ export function stockNow(err: unknown): number | null {
 
 /** Known server messages with a number or name in them (written as the server sends it). */
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
+  // acceptedTooLate in lib/courier-api/booking.ts
+  [
+    /^The courier accepted booking (.+)\. Cancel it there\.$/,
+    (n) => `কুরিয়ার বুকিং ${n} গ্রহণ করেছে। কুরিয়ারের কাছে এটি বাতিল করুন।`,
+  ],
   // The courier's own error comes first, then what to do about it (lib/courier-api/booking.ts).
   [
     /^[\s\S]*The parcel may still have been booked: check the courier portal for reference (.+) before booking again\.$/,
@@ -291,6 +339,9 @@ function knownBn(en: string): string | undefined {
   }
   return undefined;
 }
+
+/** A server message shown as it is, with its বাংলা when we know it. */
+export const knownText = (en: string): Text => ({ en, bn: knownBn(en) ?? en });
 
 /**
  * The error in both languages for `t()`: known server messages and common statuses get বাংলা;

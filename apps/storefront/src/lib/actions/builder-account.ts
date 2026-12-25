@@ -129,7 +129,9 @@ export async function quotePackage(form: FormData): Promise<void> {
   // 409: blocked or incomplete; 429: 20 new quotations a day; 503: the PDF renderer is busy.
   const error =
     answer.status === 409
-      ? "not_ready"
+      ? answer.body.code === "package_deleted" || answer.body.code === "package_changed"
+        ? answer.body.code
+        : "not_ready"
       : answer.status === 429
         ? "limit"
         : answer.status === 503

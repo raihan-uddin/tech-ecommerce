@@ -171,6 +171,18 @@ export type CheckoutField =
  */
 export const PICKUP_OFF = /store pickup is not available/i;
 
+/** After these an order may exist: a later press must not say that there is none. */
+const MAY_EXIST = ["noAnswer", "unsure", "unfinished"] as const;
+export type AnswerLost = (typeof MAY_EXIST)[number];
+
+/**
+ * What is known of an earlier Place Order that may have made the order; undefined when none may.
+ * `lost` keeps it known while the shopper corrects a field or answers a price question (issues
+ * 1847, 1976).
+ */
+export const answerLost = (state: { status: string; lost?: AnswerLost }): AnswerLost | undefined =>
+  MAY_EXIST.find((s) => s === state.status) ?? state.lost;
+
 export type CheckoutErrors = Partial<Record<CheckoutField, "required" | "invalid">>;
 
 export interface CheckoutInput {

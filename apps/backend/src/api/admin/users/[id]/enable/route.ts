@@ -3,7 +3,10 @@ import { auditActor } from "../../../../../lib/audit/actor";
 import { queueAccessSync } from "../../../../../lib/staff/cf-access";
 import { setStaffDisabledWorkflow } from "../../../../../workflows/staff/staff-access";
 
-/** POST /admin/users/:id/enable: switches a staff account back on (e.g. Developer for support). */
+/**
+ * POST /admin/users/:id/enable: switches a staff account back on. Not a Developer account: that
+ * one is on only while the Owner gives it support access (issue 291).
+ */
 export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   const userId = req.params.id!;
   const { result } = await setStaffDisabledWorkflow(req.scope).run({

@@ -4,9 +4,12 @@ import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusaj
 import { getAuthContextFromJwtToken } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ResetPasswordRequest } from "@medusajs/medusa/api/auth/validators";
+import { generateResetPasswordTokenWorkflow } from "@medusajs/medusa/core-flows";
 import { digest } from "../rate-limit";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
+import { accountOff } from "../../modules/staff-rbac/service";
 import common from "./common-passwords.json";
 import {
   accountKey,
@@ -17,8 +20,8 @@ import {
   staffUserOf,
   storedLoginOf,
 } from "./login-lockout";
-import { beforeAnswer, staffLoginSettings } from "./login-settings";
-import { recordSignIn } from "./sign-in-log";
+import { beforeAnswer, staffClock, staffLoginSettings } from "./login-settings";
+import { afterAnswer, recordSignIn } from "./sign-in-log";
 
 /**
  * Staff password rules (issue 288): at least `password_min_length` (12) characters, not one of
@@ -29,16 +32,31 @@ import { recordSignIn } from "./sign-in-log";
  * keep working until they are changed.
  */
 
+const USED_BEFORE =
+  "You used this password recently. Choose another. / এই পাসওয়ার্ড সম্প্রতি ব্যবহার করেছেন। অন্য একটি দিন।";
+/** Said for every reset link core refuses (401): it does not tell why. */
+export const RESET_LINK_INVALID =
+  "This reset link does not work. It may have expired, been used already or be incomplete. Ask for a new one on the sign-in page. / এই রিসেট লিংকটি কাজ করছে না। হয়তো এর মেয়াদ শেষ, এটি আগেই ব্যবহার হয়েছে, অথবা লিংকটি সম্পূর্ণ নয়। লগইন পেজ থেকে নতুন লিংক নিন।";
+
 /** Upper bound so a huge body cannot make scrypt work for nothing (same cap as customers). */
 export const PASSWORD_MAX = 128;
 const COMMON = new Set<string>(common);
 
-/** Why `password` cannot be a staff password, or null when it can. */
+/**
+ * Why `password` cannot be a staff password, or null when it can. English and Bangla, as on the
+ * sign-in page: a password is set before sign-in, when the person's language is unknown.
+ */
 export function passwordProblem(password: string, minLength: number): string | null {
   const length = [...password].length;
-  if (length < minLength) return `Use at least ${minLength} characters.`;
-  if (length > PASSWORD_MAX) return `Use at most ${PASSWORD_MAX} characters.`;
-  if (COMMON.has(password.toLowerCase())) return "This password is too common. Choose another.";
+  if (length < minLength) {
+    return `Use at least ${minLength} characters. / অন্তত ${minLength} অক্ষর দিন।`;
+  }
+  if (length > PASSWORD_MAX) {
+    return `Use at most ${PASSWORD_MAX} characters. / সর্বোচ্চ ${PASSWORD_MAX} অক্ষর দিন।`;
+  }
+  if (COMMON.has(password.toLowerCase())) {
+    return "This password is too common. Choose another. / এই পাসওয়ার্ড খুব প্রচলিত। অন্য একটি দিন।";
+  }
   return null;
 }
 
@@ -133,12 +151,9 @@ export async function prunePasswordHistory(scope: MedusaContainer, now = Date.no
   const users = await scope
     .resolve(Modules.USER)
     .listUsers({}, { select: ["id", "email"], take: null });
-  const off = await rbacOf(scope).listStaffSecurities(
-    { disabled: true },
-    { select: ["user_id"], take: null },
-  );
+  const off = await rbacOf(scope).listStaffSecurities({ disabled: true }, { take: null });
   if (!users || !off) return 0;
-  const left = new Set(off.map((s) => s.user_id));
+  const left = new Set(off.filter((s) => accountOff(s)).map((s) => s.user_id));
   const current = users.filter((u) => u.email && !left.has(u.id)).map((u) => loginKey(u.email));
   if (!current.length) return 0;
   const { rows } = await pgOf(scope).raw(
@@ -164,27 +179,60 @@ function resetLinkEmail(req: MedusaRequest): string | null {
 }
 
 /**
- * POST /auth/user/emailpass/reset-password ("Forgot password"): written to the sign-in log
- * for any address, without waiting for the row; the answer says nothing about the address. The
- * user id, else the keyed hash; never the link.
+ * POST /auth/user/emailpass/reset-password ("Forgot password"), in place of core's route: every
+ * address gets the same 201 at once, and the work follows it, so neither the answer nor its time
+ * says anything about the address. The work: a row in the sign-in log (the user id, else the
+ * keyed hash; never the link), then core's own workflow, which emails the link to an account. A
+ * server that stops finishes this work first.
  */
-export async function staffResetRequested(
+export function staffResetRequested(
   req: MedusaRequest,
-  _res: MedusaResponse,
+  res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
-  const body = req.body as { identifier?: unknown } | undefined;
-  if (body && typeof body.identifier === "string" && body.identifier) {
-    const email = lookupAddress(body.identifier);
-    // Core makes a link only for the stored spelling of a login.
-    body.identifier = (await storedLoginOf(req.scope, email)) ?? email;
-    const userId = (await staffUserOf(req.scope, email))?.id ?? null;
-    recordSignIn(req, "auth.password_reset_requested", {
+  const body = ResetPasswordRequest.safeParse(req.body);
+  // Core refuses it, before it looks at any account.
+  if (!body.success) return next();
+  const { metadata } = body.data;
+  const identifier = lookupAddress(body.data.identifier);
+  const { scope } = req;
+  const agent = req.get("user-agent");
+  const at = staffClock.now();
+  // Read now: the connection may be closed when the work runs.
+  const from = { scope, ip: req.ip, get: () => agent } as unknown as MedusaRequest;
+  res.sendStatus(201);
+  const work = async () => {
+    if (!identifier) return;
+    const userId = (await staffUserOf(scope, identifier))?.id ?? null;
+    recordSignIn(from, "auth.password_reset_requested", {
       userId,
-      emailHash: accountKey(email),
+      emailHash: accountKey(identifier),
+      at,
     });
-  }
-  next();
+    const { http } = scope.resolve(ContainerRegistrationKeys.CONFIG_MODULE).projectConfig;
+    const { errors } = await generateResetPasswordTokenWorkflow(scope).run({
+      input: {
+        // Core makes a link only for the stored spelling of a login.
+        entityId: (await storedLoginOf(scope, identifier)) ?? identifier,
+        actorType: "user",
+        provider: "emailpass",
+        secret: http.jwtSecret as string,
+        jwtOptions: http.jwtOptions,
+        metadata,
+      },
+      throwOnError: false,
+    });
+    // The first error is the cause. An address without a login is `invalid_data`: nothing to report.
+    const cause = errors[0]?.error as { type?: unknown } | undefined;
+    if (cause && cause.type !== "invalid_data") throw cause;
+  };
+  const done = work().catch((err: Error & { code?: unknown }) => {
+    // No values: the message can hold the address.
+    scope
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .error(`[staff login] password reset request failed: ${err?.name} ${err?.code ?? "-"}`);
+  });
+  afterAnswer(done);
 }
 
 /**
@@ -215,8 +263,17 @@ export const staffPasswordRules =
     const body = (req.body ?? {}) as Record<string, unknown>;
     const password = body.password;
     const email = route === "update" ? resetLinkEmail(req) : body.email;
+    if (route === "update") {
+      beforeAnswer(res, async (answer) =>
+        res.statusCode === 401 ? { type: "unauthorized", message: RESET_LINK_INVALID } : answer,
+      );
+    }
     // Core refuses these itself (no password, no email, no valid reset link).
     if (typeof password !== "string" || typeof email !== "string" || !email) return next();
+    if (email.includes("\0")) {
+      res.status(400).json({ type: "invalid_data", message: "Enter a valid email address" });
+      return;
+    }
     const settings = await staffLoginSettings(req.scope);
     let problem = passwordProblem(password, settings.password_min_length);
     if (
@@ -224,7 +281,7 @@ export const staffPasswordRules =
       route === "update" &&
       (await usedBefore(req.scope, email, password, settings.password_history))
     ) {
-      problem = "You have used this password before. Choose another.";
+      problem = USED_BEFORE;
     }
     if (problem) {
       res.status(400).json({ type: "invalid_data", message: problem });

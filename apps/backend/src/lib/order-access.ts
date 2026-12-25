@@ -6,6 +6,7 @@ import type {
   MedusaResponse,
 } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { orderProgress } from "./unfinished-orders";
 
 // Core GET /store/orders/:id shows the whole order (name, phone, address, email) to anyone who
 // has its id (security review L3). It now answers only the signed-in customer the order belongs
@@ -72,14 +73,25 @@ export function validOrderCancelToken(
 /**
  * POST /store/carts/:id/complete: adds `order_token` next to the order (also when a completed
  * cart is completed again, which returns the same order). Whoever can complete the cart could
- * already read the order in that answer.
+ * already read the order in that answer. `order_progress` comes with an order that has no payment
+ * record: the shop must not show it as placed (issue 1976).
  */
-export function addOrderToken(_req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
+export function addOrderToken(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const json = res.json.bind(res);
   res.json = (body: unknown) => {
     const b = body as { type?: unknown; order?: { id?: unknown } } | null;
+    // The cart points to an order that does not exist (issue 2119): nothing was placed.
+    if (b?.type === "order" && typeof b.order?.id !== "string") {
+      return json({ ...b, order_progress: "unfinished" });
+    }
     if (b?.type === "order" && typeof b.order?.id === "string") {
-      return json({ ...b, order_token: orderToken(b.order.id) });
+      const answer = { ...b, order_token: orderToken(b.order.id) };
+      void orderProgress(req.scope, b.order.id).then(
+        (p) => json(p === "finished" ? answer : { ...answer, order_progress: p }),
+        // The order is there; only this look at it failed.
+        () => json(answer),
+      );
+      return res;
     }
     return json(body);
   };

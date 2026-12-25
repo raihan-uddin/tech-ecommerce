@@ -38,6 +38,12 @@ describe("orderStatus", () => {
     expect(orderStatus({ status: "pending", fulfillment_status: "fulfilled" })).toBe("processing");
     expect(orderStatus({})).toBe("processing");
   });
+
+  it("a cancelled parcel is not a cancelled order (issue 2086)", () => {
+    // Medusa says `canceled` when staff cancelled every parcel to pack the order again.
+    expect(orderStatus({ status: "pending", fulfillment_status: "canceled" })).toBe("processing");
+    expect(orderStatus({ status: "canceled", fulfillment_status: "canceled" })).toBe("cancelled");
+  });
 });
 
 const row = (displayId: number, status: OrderRow["status"], title = "IP Camera"): OrderRow => ({
@@ -71,6 +77,11 @@ describe("pageOrders", () => {
     expect([p1.rows.length, p1.totalPages, p1.matches]).toEqual([10, 2, 12]);
     const p2 = pageOrders(all, { tab: "processing", q: "", page: 2 });
     expect(p2.rows.map((r) => r.displayId)).toEqual([1011, 1012]);
+  });
+
+  it("finds an order number typed in Bangla digits (issue 2113)", () => {
+    const found = pageOrders(all, { tab: "all", q: "১০১৩", page: 1 });
+    expect(found.rows.map((r) => r.displayId)).toEqual([1013]);
   });
 
   it("clamps a page that does not exist", () => {
@@ -150,6 +161,14 @@ describe("timeline", () => {
     // First hand-over and last delivery when an order ships in parts.
     expect(timeline(two, PLACED, null).slice(1)).toEqual([
       { key: "shipped", at: "2026-12-02T00:00:00.000Z", done: true },
+      { key: "delivered", at: "2026-12-04T00:00:00.000Z", done: true },
+    ]);
+  });
+
+  it("delivered without a parcel on record: sent is done too, never 'not yet' above 'delivered'", () => {
+    const done = tracking({ status: "delivered", delivered_at: "2026-12-04T00:00:00.000Z" });
+    expect(timeline(done, PLACED, null).slice(1)).toEqual([
+      { key: "sent", at: null, done: true },
       { key: "delivered", at: "2026-12-04T00:00:00.000Z", done: true },
     ]);
   });

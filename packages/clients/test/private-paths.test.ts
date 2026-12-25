@@ -20,6 +20,7 @@ describe("private addresses", () => {
 
   it.each([
     [`/store/builder/cctv/share/${CODE}`, "/store/builder/cctv/share/…"],
+    [`/store/builder/share/${CODE}`, "/store/builder/share/…"],
     [`/store/builder/cctv/share/${CODE}?locale=bn`, "/store/builder/cctv/share/…?…"],
     ["/store/carts/cart_1/line-items", "/store/carts/…/line-items"],
     ["/STORE/carts/cart_1", "/STORE/carts/…"],

@@ -12,7 +12,7 @@ export type DeliveryPrice = {
   code: string | null;
   /** "shipping" (home delivery) or "pickup". */
   kind: string | null;
-  /** null = no price, so checkout does not offer it. */
+  /** Whole taka, 0 = free. null = no price: Medusa still lists the option, but cannot charge it. */
   amount: number | null;
 };
 
@@ -57,13 +57,14 @@ export async function deliveryPrices(
 }
 
 /** Options whose two admin columns differ: `plain` is "Price BDT", `region` what checkout charges. */
-export type UnequalPrice = { name: string; plain: number; region: number };
+export type UnequalPrice = { id: string; name: string; plain: number; region: number };
 
 export async function unequalDeliveryPrices(container: MedusaContainer): Promise<UnequalPrice[]> {
   const regionId = (await pricingContext(container))?.region_id;
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "shipping_option",
     fields: [
+      "id",
       "name",
       "prices.amount",
       "prices.currency_code",
@@ -73,6 +74,7 @@ export async function unequalDeliveryPrices(container: MedusaContainer): Promise
   });
   return (
     data as unknown as {
+      id: string;
       name: string;
       prices?: {
         amount: unknown;
@@ -80,7 +82,7 @@ export async function unequalDeliveryPrices(container: MedusaContainer): Promise
         price_rules?: { attribute: string; value: string }[] | null;
       }[];
     }[]
-  ).flatMap(({ name, prices = [] }) => {
+  ).flatMap(({ id, name, prices = [] }) => {
     const taka = prices.filter((p) => p.currency_code === CURRENCY);
     const plain = taka.find((p) => !p.price_rules?.length);
     const region = taka.find(
@@ -88,7 +90,7 @@ export async function unequalDeliveryPrices(container: MedusaContainer): Promise
         r?.length === 1 && r[0]!.attribute === "region_id" && r[0]!.value === regionId,
     );
     return plain && region && Number(plain.amount) !== Number(region.amount)
-      ? [{ name, plain: Number(plain.amount), region: Number(region.amount) }]
+      ? [{ id, name, plain: Number(plain.amount), region: Number(region.amount) }]
       : [];
   });
 }

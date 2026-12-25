@@ -1,5 +1,4 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { readShipment } from "../shipments";
 import { buildOrderEmailData, queueEmail } from "./order-emails";
 import { orderEmailOutdated } from "./outdated";
@@ -19,12 +18,9 @@ const TEMPLATES = {
   failed_attempt: "order-delivery-failed",
 } as const;
 
-/** Staff ticked "out for delivery" on an order (`update-order-tracking` workflow). */
-export const ORDER_OUT_FOR_DELIVERY = "order.out_for_delivery";
-
 /**
  * A parcel reached `status` (a store status of COURIER_STATUSES): from the courier status job,
- * from "mark as delivered" and from the staff milestone below. Statuses without an email do
+ * from "mark as delivered" and from what staff enter (lib/parcel-events.ts). Statuses without an email do
  * nothing, and neither does a parcel booked in a courier's test mode.
  */
 export async function queueParcelStatusEmail(
@@ -40,7 +36,7 @@ export async function queueParcelStatusEmail(
   const parcel = { order_id: found.orderId, fulfillment_id: fulfillmentId };
   if (await orderEmailOutdated(container, template, parcel)) return;
   const email = await buildOrderEmailData(container, found.orderId);
-  if (!email || email.order.fulfilment === "pickup") return;
+  if (!email?.order.email || email.order.fulfilment === "pickup") return;
   await queueEmail(container, {
     to: email.order.email,
     template,
@@ -52,36 +48,4 @@ export async function queueParcelStatusEmail(
     idempotency_key: `${template}:${fulfillmentId}`,
     trigger,
   });
-}
-
-/**
- * Staff set the order's "out for delivery" milestone, which belongs to the order, not a parcel.
- * It is sent for each of the order's parcels on their way (handed to a courier and not
- * delivered; when none was handed over, the packed ones), under the parcel's own key, so the
- * courier reporting the same status sends nothing more. An order without a parcel yet gets none.
- */
-export async function queueOutForDeliveryEmail(
-  container: MedusaContainer,
-  orderId: string,
-  trigger: string,
-) {
-  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "order",
-    fields: [
-      "fulfillments.id",
-      "fulfillments.shipped_at",
-      "fulfillments.delivered_at",
-      "fulfillments.canceled_at",
-    ],
-    filters: { id: orderId },
-  });
-  type Parcel = { id: string; shipped_at?: unknown; delivered_at?: unknown; canceled_at?: unknown };
-  const order = data[0] as unknown as { fulfillments?: (Parcel | null)[] } | undefined;
-  const open = (order?.fulfillments ?? []).filter(
-    (f): f is Parcel => !!f && !f.delivered_at && !f.canceled_at,
-  );
-  const shipped = open.filter((f) => f.shipped_at);
-  for (const parcel of shipped.length ? shipped : open) {
-    await queueParcelStatusEmail(container, parcel.id, "out_for_delivery", trigger);
-  }
 }

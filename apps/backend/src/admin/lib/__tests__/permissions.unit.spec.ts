@@ -1,10 +1,12 @@
 import {
+  editPricesRedirect,
   hasAll,
   hasAny,
   menuCss,
   NEVER_OFFERED_MENU,
   settingsLanding,
   settingsRedirect,
+  startRedirect,
 } from "../permissions";
 
 const accounts = { role: "accounts", permissions: ["cost.view", "audit.view", "orders.view"] };
@@ -34,6 +36,14 @@ describe("permission helpers", () => {
     );
     expect(settingsLanding(["/settings/store", ...ours])).toBe("/settings/profile");
   });
+  it("a direct load of Edit prices goes to its product or variant, other pages stay put", () => {
+    expect(editPricesRedirect("/products/prod_1/prices")).toBe("/products/prod_1");
+    expect(editPricesRedirect("/products/prod_1/variants/variant_1/prices/")).toBe(
+      "/products/prod_1/variants/variant_1",
+    );
+    expect(editPricesRedirect("/products/prod_1/edit")).toBeNull();
+    expect(editPricesRedirect("/price-lists/plist_1/prices")).toBeNull();
+  });
   it("a direct load of Settings or its Store page follows the landing, other pages stay put (#854)", () => {
     const noStore = ["/settings/store", "/settings/staff-roles"];
     expect(settingsRedirect("/settings", noStore)).toBe("/settings/business");
@@ -44,6 +54,17 @@ describe("permission helpers", () => {
     expect(settingsRedirect("/orders", noStore)).toBeNull();
     expect(settingsRedirect("/settings/store", ["/promotions"])).toBeNull(); // may read it
     expect(settingsRedirect("/settings/store", undefined)).toBeNull(); // not loaded yet
+  });
+  it("a role that may not see Orders starts on the first page it can open (issue 2137)", () => {
+    expect(startRedirect("/orders", undefined)).toBeNull(); // not loaded yet
+    expect(startRedirect("/orders", ["/promotions"])).toBeNull();
+    expect(startRedirect("/orders", ["/orders"])).toBe("/products");
+    expect(startRedirect("/orders/", ["/orders", "/products", "/inventory"])).toBe("/customers");
+    expect(startRedirect("/orders/order_1", ["/orders"])).toBeNull(); // a deliberate choice
+    const all = ["/products", "/inventory", "/customers", "/promotions", "/price-lists"];
+    expect(startRedirect("/orders", ["/orders", ...all, "/demand", "/reviews"])).toBe(
+      "/settings/profile",
+    );
   });
   it("Medusa Cloud's Announcements link is hidden for every role", () => {
     expect(menuCss(NEVER_OFFERED_MENU)).toContain('a[href="/app/settings/announcements"]');

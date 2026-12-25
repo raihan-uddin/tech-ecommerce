@@ -28,6 +28,7 @@ import {
   deliveryErrors,
   freeOverValue,
   taxErrors,
+  vatOnTopSaved,
   testModeAtCheckout,
   thresholdHelp,
   timeInputValue,
@@ -196,6 +197,17 @@ describe("form helpers", () => {
       "vat_rate_pct",
     );
   });
+  it("VAT on top of the prices: refused with a rate, warned about when it is already saved (#2122)", () => {
+    const refused = taxErrors({ vat_rate_pct: 7.5, prices_include_tax: false });
+    expect(Object.keys(refused)).toEqual(["prices_include_tax"]);
+    expect(refused.prices_include_tax!.en).toMatch(/^VAT on top of the prices is not supported/);
+    expect(refused.prices_include_tax!.bn).toContain("ভ্যাট");
+    expect(taxErrors({ vat_rate_pct: 0, prices_include_tax: false })).toEqual({});
+    const saved = (vat_rate_pct: number, prices_include_tax: boolean) =>
+      vatOnTopSaved({ vat_rate_pct, prices_include_tax });
+    expect([saved(7.5, false), saved(0, false), saved(7.5, true)]).toEqual([true, false, false]);
+    expect(vatOnTopSaved(undefined)).toBe(false);
+  });
   it("low-stock threshold: a whole number from 1, explained in both languages (#314)", () => {
     expect(stockErrors({ in_stock_min: 4 })).toEqual({});
     for (const bad of [0, 2.5, NaN, 1001]) {
@@ -225,7 +237,7 @@ describe("form helpers", () => {
 });
 
 describe("settingsAccess", () => {
-  it("tax is Owner only; Developer can edit settings and keys but not tax", () => {
+  it("tax is Owner only; a Developer given settings and keys for a support access still cannot edit tax", () => {
     const dev = {
       role: "developer",
       permissions: [

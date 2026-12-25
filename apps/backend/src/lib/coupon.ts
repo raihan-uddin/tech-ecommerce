@@ -27,6 +27,8 @@ export type CouponProblem =
   | "coupon_expired"
   | "coupon_min_spend"
   | "coupon_not_applicable"
+  | "coupon_buy_get"
+  | "coupon_quotation"
   | "coupon_login"
   | "coupon_already_applied";
 
@@ -35,6 +37,8 @@ const MESSAGES: Record<CouponProblem, string> = {
   coupon_expired: "This coupon has expired.",
   coupon_min_spend: "The cart is below this coupon's minimum order.",
   coupon_not_applicable: "This coupon cannot be used on this cart.",
+  coupon_buy_get: "Not all products of this offer are in the cart.",
+  coupon_quotation: "A coupon cannot be used on products from a quotation.",
   coupon_login: "This coupon is limited per customer. Log in to use it.",
   coupon_already_applied: "The cart already has a coupon. Remove it first.",
 };
@@ -47,9 +51,14 @@ export const couponProblem = (code: CouponProblem, minimum?: number) => ({
   ...(minimum !== undefined && { minimum }),
 });
 
+type Rule = { attribute?: string; operator?: string; values?: { value?: string }[] };
+
 type Promotion = {
   id: string;
   code: string;
+  type?: string;
+  limit?: number | null;
+  used?: number | null;
   status?: string;
   is_automatic?: boolean;
   campaign?: {
@@ -57,8 +66,14 @@ type Promotion = {
     ends_at?: string | Date | null;
     budget?: { type?: string; attribute?: string | null } | null;
   } | null;
-  application_method?: { target_type?: string } | null;
-  rules?: { attribute?: string; operator?: string; values?: { value?: string }[] }[];
+  application_method?: {
+    target_type?: string;
+    buy_rules_min_quantity?: number | null;
+    apply_to_quantity?: number | null;
+    buy_rules?: Rule[] | null;
+    target_rules?: Rule[] | null;
+  } | null;
+  rules?: Rule[];
 };
 
 /**
@@ -74,6 +89,9 @@ export async function findCoupon(
     fields: [
       "id",
       "code",
+      "type",
+      "limit",
+      "used",
       "status",
       "is_automatic",
       "campaign.starts_at",
@@ -81,6 +99,14 @@ export async function findCoupon(
       "campaign.budget.type",
       "campaign.budget.attribute",
       "application_method.target_type",
+      "application_method.buy_rules_min_quantity",
+      "application_method.apply_to_quantity",
+      "application_method.buy_rules.attribute",
+      "application_method.buy_rules.operator",
+      "application_method.buy_rules.values.value",
+      "application_method.target_rules.attribute",
+      "application_method.target_rules.operator",
+      "application_method.target_rules.values.value",
       "rules.attribute",
       "rules.operator",
       "rules.values.value",
@@ -113,14 +139,16 @@ export function couponBlock(promotion: Promotion | null, now = new Date()): Coup
 /**
  * A limit per customer (or per email) needs to know who is buying: Medusa stops with an error on a
  * cart without that value, and a guest gives an email at checkout only, after the coupon field.
+ * A limit per customer counts per account: a guest with an email has a customer record too, but
+ * another one than the account they may have.
  */
 export function couponNeedsCustomer(
   promotion: Promotion,
-  cart: { customer_id?: string | null; email?: string | null },
+  cart: { email?: string | null; customer?: { has_account?: boolean } | null },
 ): boolean {
   const { type, attribute } = promotion.campaign?.budget ?? {};
   if (type !== "use_by_attribute" && type !== "spend_by_attribute") return false;
-  return !(attribute === "customer_id" ? cart.customer_id : cart.email);
+  return !(attribute === "customer_id" ? cart.customer?.has_account : cart.email);
 }
 
 /** The promotion's minimum order in taka (its `original_item_total ≥ n` rule), or null. */
@@ -135,11 +163,60 @@ export function minimumSpend(promotion: Promotion): number | null {
 type CartLine = {
   metadata?: Record<string, unknown> | null;
   original_total?: BigNumberInput | null;
+  quantity?: BigNumberInput | null;
+  product?: Record<string, unknown> | null;
+  is_discountable?: boolean | null;
 };
+
+/** Every value at `path` of a cart line, e.g. `product.categories.id`. */
+const valuesAt = (line: CartLine, path: string): string[] =>
+  path
+    .split(".")
+    .reduce<unknown[]>(
+      (found, key) => found.flatMap((v) => (v as Record<string, unknown> | null)?.[key] ?? []),
+      [line],
+    )
+    .map(String);
+
+/** Whether a line meets a promotion's product conditions, compared as Medusa does. */
+const meets = (line: CartLine, rules: Rule[]) =>
+  rules.every((rule) => {
+    const wanted = (rule.values ?? []).map((v) => v.value);
+    const has = valuesAt(line, (rule.attribute ?? "").replace(/^items\./, ""));
+    if (rule.operator === "ne") return has.every((v) => !wanted.includes(v));
+    if (rule.operator === "eq") return has.length > 0 && has.every((v) => wanted.includes(v));
+    return has.some((v) => wanted.includes(v));
+  });
+
+/**
+ * A "Buy X Get Y" code whose products are not all in the cart (issue 2051): Medusa never adds the
+ * free product itself. Not said when something else can be the reason (used up, or a condition
+ * such as a customer group): adding a product would not help then.
+ */
+function buyGetIncomplete(promotion: Promotion, items: CartLine[]): boolean {
+  const { type, limit, used, rules, campaign, application_method: method } = promotion;
+  if (type !== "buyget" || !method || campaign?.budget) return false;
+  if (limit != null && (used ?? 0) >= limit) return false;
+  if (rules?.some((r) => r.attribute !== MIN_SPEND_ATTRIBUTE)) return false;
+  const count = (...sets: (Rule[] | null | undefined)[]) =>
+    items
+      .filter((i) => sets.some((set) => meets(i, set ?? [])))
+      .reduce((n, i) => n + new BigNumber(i.quantity ?? 0).numeric, 0);
+  const buy = method.buy_rules_min_quantity ?? 0;
+  const get = method.apply_to_quantity ?? 0;
+  // One piece cannot be both the bought and the free one.
+  return (
+    count(method.buy_rules) < buy ||
+    count(method.target_rules) < get ||
+    count(method.buy_rules, method.target_rules) < buy + get
+  );
+}
 
 /**
  * Why Medusa left `promotion` off the cart (it computes the rules; it does not say which one
- * failed): the minimum order when the cart's items are under it, else "not for this cart"
+ * failed): the products of an accepted quotation when the cart has nothing else that a promotion
+ * can lower (issue 2054), the minimum order when the cart's items are under it, products a
+ * "Buy X Get Y" offer still needs, else "not for this cart"
  * (other rules, products it does not cover, or its usage limit is reached).
  */
 export function couponRefusal(
@@ -148,12 +225,18 @@ export function couponRefusal(
 ): { problem: CouponProblem; minimum?: number } {
   const minimum = minimumSpend(promotion);
   // The items as the rule sees them; the online-payment fee line is gone by now, and never counts.
-  const itemsTotal = items
-    .filter((i) => !paymentFeeOf(i))
-    .reduce((n, i) => n + new BigNumber(i.original_total ?? 0).numeric, 0);
-  return minimum !== null && itemsTotal < minimum
-    ? { problem: "coupon_min_spend", minimum }
-    : { problem: "coupon_not_applicable" };
+  const products = items.filter((i) => !paymentFeeOf(i));
+  if (
+    products.some((i) => i.metadata?.quotation_accept) &&
+    products.every((i) => i.is_discountable === false)
+  ) {
+    return { problem: "coupon_quotation" };
+  }
+  const itemsTotal = products.reduce((n, i) => n + new BigNumber(i.original_total ?? 0).numeric, 0);
+  if (minimum !== null && itemsTotal < minimum) return { problem: "coupon_min_spend", minimum };
+  return {
+    problem: buyGetIncomplete(promotion, products) ? "coupon_buy_get" : "coupon_not_applicable",
+  };
 }
 
 /**

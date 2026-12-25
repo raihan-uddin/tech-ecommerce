@@ -120,6 +120,7 @@ jobs:
           -f infra/compose.prod.yaml --env-file infra/production.env.example config --quiet
 
       - run: pnpm install --frozen-lockfile
+      - run: node tools/guardrails/check-patches.mjs
 
       # Known vulnerabilities (high or critical) in what ships to production. An advisory that
       # does not apply is allow-listed by id in package.json (pnpm.auditConfig.ignoreGhsas) with
@@ -142,6 +143,19 @@ jobs:
               '+refs/heads/*:refs/remotes/origin/*'
           }
           tips || { sleep 5; tips; }
+
+      # The Caddy tests start the image pinned in compose.prod.yaml. Docker Hub sometimes answers
+      # 502 for a moment, which failed a test in the middle (issue 2084): pulled here first, with
+      # three tries. The name and digest come from the Compose file, so they stay pinned there.
+      - name: Pull the image the Caddy tests start
+        run: |
+          image=$(sed -nE 's/^[[:space:]]*image:[[:space:]]*(caddy:[^[:space:]]+).*/\1/p' infra/compose.prod.yaml | head -n 1)
+          test -n "$image"
+          for wait in 10 30 0; do
+            docker pull --quiet "$image" && exit 0
+            sleep "$wait"
+          done
+          echo "::error::could not pull $image"; exit 1
 
       - run: pnpm test
 
@@ -225,6 +239,7 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+      - run: node tools/guardrails/check-patches.mjs
 
       # The shards together must list exactly the full suite: no spec missing, none twice. And every
       # spec file must be one that Jest runs, as an integration or a unit test: a file in the wrong
@@ -314,6 +329,7 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+      - run: node tools/guardrails/check-patches.mjs
 
       - name: Every admin spec file is run
         env:
@@ -522,6 +538,11 @@ jobs:
             pnpm exec vitest run test/cms-media-storage.test.ts --reporter=verbose | tee cms-media.log
             grep -Eq "Tests +[0-9]+ passed \([0-9]+\)" cms-media.log
           done
+          # A store that answers 500, or never: takes over a minute.
+          PGPASSWORD=payload psql -h localhost -U payload -d payload -c "CREATE DATABASE payload_timeout"
+          export PAYLOAD_TIMEOUT_DATABASE_URL="postgres://payload:payload@localhost:5432/payload_timeout"
+          pnpm exec vitest run test/cms-storage-errors.test.ts --reporter=verbose | tee cms-errors.log
+          grep -Eq "Tests +[0-9]+ passed \([0-9]+\)" cms-errors.log
 
   e2e:
     # Playwright (desktop 1440 + mobile 390) against the storefront PRODUCTION build and the mock
@@ -616,6 +637,7 @@ jobs:
           special E2E_MEILI facets
           special E2E_BULK load-more-hybrid
           special E2E_COLD_BASE_URL cold-start
+          special E2E_RESTART restart
           special E2E_INDEX_AWAY index-away
 
       - id: pw
@@ -691,6 +713,7 @@ jobs:
           nohup node e2e/mock/store-api.ts 9100 > mock.log 2>&1 &
           pnpm turbo run build --filter "@technova/storefront..."
           [[ " $PARTS " != *" settings "* ]] || { mkdir settings-shop && cp -a apps/storefront settings-shop/storefront; }
+          [[ " $PARTS " != *" desktop "* ]] || { mkdir restart-shop && cp -a apps/storefront restart-shop/storefront; }
           nohup pnpm --filter @technova/storefront start > storefront.log 2>&1 &
           ports=3000
           if [[ " $PARTS " == *" desktop "* ]]; then
@@ -785,6 +808,14 @@ jobs:
             curl -sS -o /dev/null --max-time 5 http://127.0.0.1:3003/robots.txt && break; sleep 1
           done
           pnpm test:e2e cold-start
+
+      # Issue 2057: the spec stops and starts a storefront of its own (port 3005) on its own copy of
+      # the build: ports 3000-3003 still run on the first one.
+      - name: e2e restart of the shop (dropped pages stay dropped)
+        if: contains(matrix.parts, 'desktop')
+        env:
+          E2E_RESTART: restart-shop/storefront
+        run: pnpm test:e2e restart --project=desktop
 
       - name: Report on failure
         if: failure()

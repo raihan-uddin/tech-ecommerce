@@ -12,7 +12,7 @@ Rules are checked top to bottom; the first that applies wins.
 
 | #   | Store status               | When                            | Medusa fields                                                                 | What staff do to get there                                   |
 | --- | -------------------------- | ------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| 1   | **Cancelled**              | The order is cancelled          | `status = canceled` (or `fulfillment_status = canceled`)                      | Order, Cancel (only while nothing is fulfilled or captured)  |
+| 1   | **Cancelled**              | The order is cancelled          | `status = canceled`, or `canceled_at` set (if archived)                       | Order, Cancel (only while nothing is fulfilled or captured)  |
 | 2   | **Returns**                | At least one return is open     | a return with `status` open, requested or partially_received, not cancelled   | Order, Create return                                         |
 | 3   | **Delivered**              | Parcel delivered or picked up   | `fulfillment_status` delivered or partially_delivered                         | Fulfilment, Mark as delivered (courier webhook after area D) |
 | 4   | **Shipped** (with courier) | Handed to the courier           | `fulfillment_status` shipped or partially_shipped                             | Fulfilment, Create shipment (courier and tracking number)    |
@@ -26,11 +26,18 @@ Notes:
   delivered before that, and then shows Packed, Shipped or Delivered: the furthest step wins.
   Whether the cash is in is a payment question; read `payment_status` for it.
 - **Partial states** (partly fulfilled, shipped, delivered, captured) count as their step.
+- **A cancelled parcel is not a cancelled order** (issue 2086). Staff cancel a parcel to pack it
+  again; the order goes back to the step before it (Paid or New, or the step of its other
+  parcels) and its lines can be packed again. Medusa's `fulfillment_status = canceled` only says
+  that every parcel was cancelled. One exception for packing: when all the money went back and
+  nothing is packed or sent, the queue offers no lines and its "Mark packed" is refused (409
+  `order_refunded`); the order page can still pack.
 - A return is open until it is received or cancelled. A `partially_received` one is also over when
   every product arrived in parts (Medusa keeps the status then) or staff marked it as finished; the
   order queue checks that (`overReturns` in `apps/backend/src/lib/order-return.ts`). Launch has no refund button flow; a faulty
   product is replaced after a showroom check and a refund is given only when it cannot be replaced
-  (owner policy, 18 Dec), so Returns is rarely used at launch.
+  (owner policy, 18 Dec). Customers can ask for a return on the website (issue 230); staff find
+  these orders in the queue's Returns tab.
 - Store pickup orders are never shipped: staff mark them delivered when collected (#796).
 
 ## Who uses it

@@ -20,6 +20,7 @@ import {
   installFakeCourier,
 } from "../../src/lib/courier-api/__tests__/fake-connector";
 import { CourierError } from "../../src/lib/courier-api/provider";
+import { advanceState, recordAdvance as writeAdvance } from "../../src/lib/cash-advance";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { withOrderMetadataLock } from "../../src/lib/order-metadata";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
@@ -32,7 +33,7 @@ import { prepareValues } from "../../src/modules/integrations/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
-import { placeOrder } from "../helpers/checkout";
+import { placeOrder, recordAdvance } from "../helpers/checkout";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
@@ -660,17 +661,8 @@ medusaIntegrationTestRunner({
         const o = await twoParcels();
         await configure(o.container, FAKE_VALUES);
         const headers = opts(o.manager.headers);
-        const { data } = await o.container.resolve(ContainerRegistrationKeys.QUERY).graph({
-          entity: "order",
-          fields: ["payment_collections.payments.id"],
-          filters: { id: o.order.id },
-        });
-        const paid = data[0] as unknown as {
-          payment_collections: { payments: { id: string }[] }[];
-        };
         const owner = await staffUser(o.container, "owner");
-        const capture = `/admin/payments/${paid.payment_collections[0]!.payments[0]!.id}/capture`;
-        expect((await api.post(capture, {}, opts(owner.headers))).status).toBe(200);
+        expect((await recordAdvance(api, o.order.id, owner)).status).toBe(200);
 
         courier.state.fail = new CourierError("Test courier did not answer.");
         expect((await o.book(o.a)).status).toBe(422);
@@ -866,6 +858,24 @@ medusaIntegrationTestRunner({
         );
       });
 
+      it("an advance in the moment a parcel is booked: the courier collects the rest only", async () => {
+        const o = await packedOrder();
+        await configure(o.container, FAKE_VALUES);
+        const actor = { user_id: null, role: null };
+        const { open } = (await advanceState(o.container, o.order.id))!;
+        const [book] = await withOrderMetadataLock(o.container, o.order.id, async () => {
+          const started = api.post(o.base, { courier: FAKE_COURIER }, opts(o.manager.headers));
+          await new Promise((r) => setTimeout(r, 1500)); // it has read the order and waits
+          expect(courier.calls).toEqual([]);
+          expect(await writeAdvance(o.container, o.order.id, { amount: 1000, open }, actor)).toBe(
+            "recorded",
+          );
+          return [started];
+        });
+        expect((await book!).status).toBe(200);
+        expect((await o.fulfilment()).metadata?.cod_amount).toBe(open - 1000);
+      });
+
       it("a saved booking that left meanwhile is not finished and not logged as booked", async () => {
         const o = await packedOrder();
         await configure(o.container, FAKE_VALUES);
@@ -893,6 +903,37 @@ medusaIntegrationTestRunner({
         expect((await finish!).status).toBe(400);
         const audit = o.container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
         expect(await audit.listAuditEntries({ action: "courier.book" })).toEqual([]);
+      });
+
+      it("the courier says yes after the parcel left with our own people: staff are told and can cancel it", async () => {
+        const o = await packedOrder();
+        await configure(o.container, FAKE_VALUES);
+        const parcels = o.container.resolve(Modules.FULFILLMENT);
+        courier.state.bookMs = 1500;
+        const booking = api.post(o.base, { courier: FAKE_COURIER }, opts(o.manager.headers));
+        await new Promise((r) => setTimeout(r, 700));
+        await parcels.updateFulfillment(o.id, {
+          shipped_at: new Date(),
+          metadata: { courier: "own_delivery", courier_booking_pending: null },
+        });
+        const late = await booking;
+        const number = `TC1-${o.order.display_id}`;
+        expect([late.status, late.data.message]).toEqual([
+          400,
+          `The courier accepted booking ${number}. Cancel it there.`,
+        ]);
+        // It stays our own delivery for every reader, and the booking can be cancelled from here.
+        expect((await o.fulfilment()).metadata).toMatchObject({ courier: "own_delivery" });
+        const cancelled = await api.post(
+          `${o.base}/cancel`,
+          { reason: "late" },
+          opts(o.manager.headers),
+        );
+        expect(cancelled.status).toBe(200);
+        expect(courier.calls).toContain(`cancel ${number} late`);
+        expect((await o.fulfilment()).metadata?.courier_booking).toMatchObject({
+          status: "cancelled",
+        });
       });
 
       it("a test booking that never finished is not shipped by hand with any number", async () => {

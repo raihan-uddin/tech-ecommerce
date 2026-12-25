@@ -1,7 +1,8 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import type { BuildResult } from "@technova/clients/builder" with { "resolution-mode": "import" };
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { loadClient } from "../client";
+import type { PackageResult } from "./kinds";
+import type { SecurityQuoteBody } from "./security";
 import { createShare, shareLink } from "./share";
 import {
   inRenderSlot,
@@ -75,12 +76,13 @@ async function render(
  */
 export async function quotePdf(
   container: MedusaContainer,
-  result: BuildResult,
-  body: QuoteBody,
+  result: PackageResult,
+  body: QuoteBody | SecurityQuoteBody,
   stored?: { number: string; expires_at: Date },
 ) {
-  // The QR code opens the read-only shared link (issue 600); if it cannot be stored, the builder.
-  const code = await createShare(container, body.request, result).then(
+  // The QR code opens the read-only shared link (issue 600), a stored quotation its own link that
+  // staff can withdraw (issue 1786); if it cannot be stored, the builder.
+  const code = await createShare(container, body.request, result, stored?.number).then(
     (s) => s.code,
     (e: Error) => {
       container

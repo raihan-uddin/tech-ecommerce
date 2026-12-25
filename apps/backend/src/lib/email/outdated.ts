@@ -1,10 +1,12 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import type { CourierStatus } from "../courier-api/provider";
 import { parcelBooking } from "../couriers";
 import { customerCancelOf } from "../order-cancel";
 import { openOrderChange } from "../order-return";
 import { milestonesOf } from "../order-tracking";
 import { emailChannelOff, eventForQueuedTemplate } from "../notifications/gate";
+import { currentEventsOf, parcelStatus, type CurrentEvents } from "../parcel-status";
 import type { EmailRef } from "./order-emails";
 import type { TemplateId } from "./templates";
 
@@ -16,6 +18,8 @@ type OrderNow = {
   /** Read for `staff-return-request` only. */
   open_change?: { change_type?: string | null; created_by?: string | null } | null;
   metadata?: Record<string, unknown> | null;
+  /** What staff entered last about the email's parcel (issue 483). */
+  events: CurrentEvents;
   fulfillments?: ({
     id: string;
     shipped_at?: unknown;
@@ -48,25 +52,28 @@ type Outdated = boolean | TemplateId;
 /**
  * The parcel was delivered, cancelled, is on its way back or only a test booking, so the email
  * would be wrong; or one of the `newer` emails is about what happened after it. A parcel on hold
- * sends no email, so a hold replaces nothing.
+ * sends no email, so a hold replaces nothing. Without an API booking the status is what staff
+ * entered (issue 483), and an email about a `status` is wrong once that was withdrawn or overtaken.
  */
 const parcelPast =
-  (...newer: TemplateId[]) =>
+  (status: CourierStatus | null, ...newer: TemplateId[]) =>
   (o: OrderNow, ref: Partial<EmailRef>): Outdated => {
     const f = parcelOf(o, ref);
     const booking = parcelBooking(f);
     const over = !f || !!f.delivered_at || OVER.includes(booking?.status ?? "");
     if (cancelled(o) || over || testParcel(o, ref)) return true;
+    const current = booking ? booking.status : o.events.get(f.id)?.status;
     const now: TemplateId | null =
-      booking?.status === "out_for_delivery"
+      current === "out_for_delivery"
         ? "order-out-for-delivery"
-        : booking?.status === "failed_attempt" && isFailedAttempt(booking.raw_status)
+        : current === "failed_attempt" && (!booking || isFailedAttempt(booking.raw_status))
           ? "order-delivery-failed"
           : null;
-    return !!now && newer.includes(now) && now;
+    if (now && newer.includes(now)) return now;
+    return !booking && !!status && parcelStatus(o, f, o.events)?.status !== status;
   };
-const pastShipped = parcelPast("order-out-for-delivery", "order-delivery-failed");
-/** Staff ticked "out for delivery" after this parcel was handed over. */
+const pastShipped = parcelPast(null, "order-out-for-delivery", "order-delivery-failed");
+/** Staff ticked "out for delivery" on the order (before issue 483) after this parcel left. */
 const tickedOut = (o: OrderNow, ref: Partial<EmailRef>) => {
   const shipped = parcelOf(o, ref)?.shipped_at;
   const out = milestonesOf(o.metadata).out_for_delivery_at;
@@ -85,10 +92,12 @@ const OUTDATED: Record<
   // The customer's receipt until the order is cancelled; `moved_on` leaves out its next steps.
   "order-placed": cancelled,
   "staff-new-order": cancelled,
+  // Each edit has its own email, with the amounts of the moment it is sent.
+  "order-edited": cancelled,
   "order-shipped": (o, ref) =>
     pastShipped(o, ref) || (tickedOut(o, ref) && "order-out-for-delivery"),
-  "order-out-for-delivery": parcelPast("order-delivery-failed"),
-  "order-delivery-failed": parcelPast("order-out-for-delivery"),
+  "order-out-for-delivery": parcelPast("out_for_delivery", "order-delivery-failed"),
+  "order-delivery-failed": parcelPast("failed_attempt", "order-out-for-delivery"),
   "order-delivered": testParcel,
   // Collected, or staff took the "ready" mark off again (`queueEmail` sends it if they set it anew).
   "order-ready-for-pickup": (o) =>
@@ -127,10 +136,12 @@ export async function orderEmailOutdated(
     filters: { id: ref.order_id },
   });
   const order = data[0] as unknown as OrderNow | undefined;
-  if (order && template === "staff-return-request") {
+  if (!order) return false;
+  order.events = await currentEventsOf(container, ref.fulfillment_id ? [ref.fulfillment_id] : []);
+  if (template === "staff-return-request") {
     order.open_change = await openOrderChange(container, ref.order_id);
   }
-  const answer = !!order && outdated(order, ref);
+  const answer = outdated(order, ref);
   if (typeof answer === "boolean") return answer;
   const event = eventForQueuedTemplate(answer);
   return !event || !(await emailChannelOff(container, event));
