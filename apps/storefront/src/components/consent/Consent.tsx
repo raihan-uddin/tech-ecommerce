@@ -23,6 +23,7 @@ import { aiReferralSource } from "../../lib/ai-referral.ts";
 import { flushTracked } from "../analytics/track.ts";
 import { TrackAuth } from "../analytics/TrackAuth.tsx";
 import { WebVitals } from "../analytics/WebVitals.tsx";
+import { WholeEnd } from "../shell/WholeEnd.tsx";
 import { clearRecentCookie } from "../../lib/recently-viewed.ts";
 import { siteBrowser as site } from "../../lib/site-browser.ts";
 
@@ -138,7 +139,8 @@ export function Consent({
   labels,
 }: {
   measurementId: string | null;
-  privacyHref: string;
+  /** Absent while the shop has no privacy page to open (issue 1981). */
+  privacyHref?: string | undefined;
   labels: ConsentLabels;
 }) {
   const choice = useChoice();
@@ -191,6 +193,7 @@ export function Consent({
         <section
           aria-label={labels.label}
           data-consent-banner
+          data-whole
           data-consent-pending={pending ? "" : undefined}
           className={cx(
             "fixed inset-x-0 bottom-16 z-50 pb-2 md:bottom-0 lg:pb-4",
@@ -218,12 +221,14 @@ export function Consent({
               <p className="flex-1 text-body text-fg-secondary">
                 <span className="max-md:hidden">{labels.text} </span>
                 <span className="md:hidden">{labels.textShort}</span>
-                <a
-                  href={privacyHref}
-                  className="font-medium text-brand-primary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring max-md:block max-md:w-fit"
-                >
-                  {labels.privacy}
-                </a>
+                {privacyHref ? (
+                  <a
+                    href={privacyHref}
+                    className="font-medium text-brand-primary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring max-md:block max-md:w-fit"
+                  >
+                    {labels.privacy}
+                  </a>
+                ) : null}
               </p>
               <div className="flex shrink-0 gap-2.5">
                 <Button variant="secondary" className="flex-1" onClick={() => decide("denied")}>
@@ -235,6 +240,7 @@ export function Consent({
               </div>
             </div>
           </div>
+          <WholeEnd />
         </section>
       ) : null}
     </>

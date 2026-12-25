@@ -7,13 +7,19 @@ import {
   transform,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
-import { batchInventoryItemLevelsWorkflow } from "@medusajs/medusa/core-flows";
-import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import {
+  actorEmail,
+  recordAuditInTransaction,
+  recordAuditStep,
+  type AuditActor,
+} from "../../lib/audit/record";
 import { withStockLock } from "../../lib/stock-lock";
+import { inStockTransaction, lockLevels, setStocked } from "../../lib/stock-transaction";
 import { EXPECTED_RESTOCK_MODULE } from "../../modules/expected-restock";
 import type { ExpectedRestockStatus } from "../../modules/expected-restock/models/expected-restock";
 import type ExpectedRestockModuleService from "../../modules/expected-restock/service";
 import { syncSearchStep } from "../search/sync-search-step";
+import { stockChanged } from "./stock-changed";
 
 // Expected restock records (issue 319, `stock.edit`). Every write is audited (fail-closed: the
 // audit step is after the write, so a failed audit undoes it), then the product's search entry
@@ -64,25 +70,14 @@ type Variant = {
   manage_inventory?: boolean | null;
   inventory_items?: {
     inventory_item_id: string;
-    inventory?: {
-      location_levels?: { id: string; location_id: string; stocked_quantity?: unknown }[] | null;
-    } | null;
   }[];
 };
 
-/** The variant with its stock levels; refused when its stock is not tracked. */
+/** The variant with its inventory item; refused when its stock is not tracked. */
 async function trackedVariant(container: MedusaContainer, variantId: string): Promise<Variant> {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product_variant",
-    fields: [
-      "id",
-      "sku",
-      "manage_inventory",
-      "inventory_items.inventory_item_id",
-      "inventory_items.inventory.location_levels.id",
-      "inventory_items.inventory.location_levels.location_id",
-      "inventory_items.inventory.location_levels.stocked_quantity",
-    ],
+    fields: ["id", "sku", "manage_inventory", "inventory_items.inventory_item_id"],
     filters: { id: variantId },
   });
   const variant = (data as Variant[])[0];
@@ -229,92 +224,67 @@ type ReceiveInput = {
   actor: AuditActor;
 };
 
-type ReceivePlan = {
-  quantity: number;
-  sku: string | null;
-  inventory_item_id: string;
-  level_id: string | null;
-  from: number;
-  to: number;
-};
-
-/** What receiving will write. Reads only. */
-const planReceiveStep = createStep(
-  "plan-expected-restock-receive",
-  async ({ id, location_id, quantity }: ReceiveInput, { container }) => {
-    const record = await openRecord(container, id);
+/** Adds the units, closes the record and writes the activity entry: all of it, or nothing. */
+const receiveStep = createStep(
+  "receive-expected-restock-stock",
+  async ({ id, location_id, quantity, actor }: ReceiveInput, { container }) => {
+    const before = await openRecord(container, id);
     const [location] = await container
       .resolve(Modules.STOCK_LOCATION)
       .listStockLocations({ id: location_id }, { select: ["id"], take: 1 });
     if (!location) throw invalid("Stock location not found.");
-    const variant = await trackedVariant(container, record.variant_id);
-    const item = variant.inventory_items![0]!;
-    const level = item.inventory?.location_levels?.find((l) => l.location_id === location_id);
-    const from = Number(level?.stocked_quantity ?? 0);
-    const received = quantity ?? record.quantity;
-    const plan: ReceivePlan = {
-      quantity: received,
-      sku: variant.sku ?? null,
-      inventory_item_id: item.inventory_item_id,
-      level_id: level?.id ?? null,
-      from,
-      to: from + received,
+    const variant = await trackedVariant(container, before.variant_id);
+    const { inventory_item_id } = variant.inventory_items![0]!;
+    const received = quantity ?? before.quantity;
+    const after: ExpectedRestockRow = {
+      ...before,
+      status: "received",
+      received_quantity: received,
     };
-    return new StepResponse(plan);
+    const email = await actorEmail(container, actor.user_id);
+    const stocked_quantity = await inStockTransaction(container, async (trx) => {
+      const [level] = await lockLevels(trx, inventory_item_id, [location_id]);
+      const units = level!.stocked + received;
+      await setStocked(trx, level!, units);
+      const { rows } = await trx.raw(
+        `update expected_restock set status = 'received', received_quantity = ?, updated_at = now()
+          where id = ? and status = 'open' and deleted_at is null returning id`,
+        [received, id],
+      );
+      if (!rows.length) throw invalid("This record was changed meanwhile. Reload the page.");
+      await recordAuditInTransaction(
+        trx,
+        {
+          actor,
+          action: "expected_restock.receive",
+          entity_type: "expected_restock",
+          entity_id: id,
+          before: { ...before, stocked_quantity: level!.stocked },
+          after: {
+            ...after,
+            stocked_quantity: units,
+            sku: variant.sku ?? null,
+            location_id,
+            inventory_item_id,
+          },
+        },
+        email,
+      );
+      return units;
+    });
+    return new StepResponse({ expected_restock: after, stocked_quantity });
   },
 );
 
 /**
- * Closes a record as received: the arrived units are added to the stock of one location (through
- * Medusa's inventory workflow, so the back-in-stock notices, the search index and the storefront
- * follow), the record is closed, and one audit entry holds both the record and the stock change.
+ * Closes a record as received: the arrived units are added to the stock of one location and the
+ * record is closed in one database transaction, with one audit entry for both (issue 2019). The
+ * events follow it (the back-in-stock notices, the search index and the storefront).
  */
 export const receiveExpectedRestockWorkflow = createWorkflow(
   "receive-expected-restock",
   (input: ReceiveInput) => {
-    const plan = planReceiveStep(input);
-    const change = changeStep(
-      transform({ input, plan }, ({ input, plan }) => ({
-        id: input.id,
-        patch: { status: "received", received_quantity: plan.quantity },
-      })),
-    );
-    batchInventoryItemLevelsWorkflow.runAsStep({
-      input: transform({ input, plan }, ({ input, plan }) => {
-        const level = {
-          inventory_item_id: plan.inventory_item_id,
-          location_id: input.location_id,
-          stocked_quantity: plan.to,
-        };
-        return {
-          create: plan.level_id ? [] : [level],
-          update: plan.level_id ? [{ id: plan.level_id, ...level }] : [],
-          delete: [],
-        };
-      }),
-    });
-    recordAuditStep(
-      transform({ input, plan, change }, ({ input, plan, change }) => ({
-        actor: input.actor,
-        action: "expected_restock.receive",
-        entity_type: "expected_restock",
-        entity_id: input.id,
-        before: { ...change.before, stocked_quantity: plan.from },
-        after: {
-          ...change.after,
-          stocked_quantity: plan.to,
-          sku: plan.sku,
-          location_id: input.location_id,
-          inventory_item_id: plan.inventory_item_id,
-        },
-      })),
-    );
-    return new WorkflowResponse(
-      transform({ plan, change }, ({ plan, change }) => ({
-        expected_restock: change.after,
-        stocked_quantity: plan.to,
-      })),
-    );
+    return new WorkflowResponse(receiveStep(input));
   },
 );
 
@@ -322,11 +292,20 @@ export const receiveExpectedRestockWorkflow = createWorkflow(
  * Receives a record under its own lock, then the stock lock of its product (issue 1622: the one
  * every stock write takes), so the level the workflow reads is still the level it adds to.
  */
-export const receiveExpectedRestock = (container: MedusaContainer, input: ReceiveInput) =>
-  withExpectedRestockLock(container, input.id, async () => {
-    const record = await openRecord(container, input.id);
-    const variant = await trackedVariant(container, record.variant_id);
-    return withStockLock(container, [variant.inventory_items![0]!.inventory_item_id], () =>
-      receiveExpectedRestockWorkflow(container).run({ input }),
-    );
-  });
+export async function receiveExpectedRestock(container: MedusaContainer, input: ReceiveInput) {
+  const { inventory_item_id, done } = await withExpectedRestockLock(
+    container,
+    input.id,
+    async () => {
+      const record = await openRecord(container, input.id);
+      const variant = await trackedVariant(container, record.variant_id);
+      const { inventory_item_id } = variant.inventory_items![0]!;
+      const done = await withStockLock(container, [inventory_item_id], () =>
+        receiveExpectedRestockWorkflow(container).run({ input }),
+      );
+      return { inventory_item_id, done };
+    },
+  );
+  await stockChanged(container, { inventory_item_id, location_id: [input.location_id] });
+  return done;
+}

@@ -187,6 +187,7 @@ function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () =>
               {t({ en: "Show on the website", bn: "ওয়েবসাইটে দেখান" })}
             </Label>
             <Switch
+              className="shrink-0"
               id="b-active"
               checked={d.is_active}
               onCheckedChange={(v) => setD({ ...d, is_active: v })}

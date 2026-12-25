@@ -178,6 +178,54 @@ describe("an email already on an account (issue 920: never linked by email)", ()
   });
 });
 
+describe("a request to delete an account without a password (issue 223)", () => {
+  const PATH = "/store/customers/me/deletion-request";
+  const at = (outcome: string) => `/bn/account/profile?deletion=${outcome}#delete-account`;
+  const deleting = JSON.stringify({ state: STATE, next: "/bn/account/profile", mode: "delete" });
+  beforeEach(() => {
+    incoming.cookies.set("tn_auth", "session-token");
+    incoming.cookies.set("tn_google", deleting);
+  });
+
+  it("start needs a signed-in customer and keeps the mode", async () => {
+    expect(await startGoogle("/bn/account/profile", "delete")).toBe(GOOGLE);
+    expect(JSON.parse(setCookies.get("tn_google")!)).toEqual(JSON.parse(deleting));
+    incoming.cookies.delete("tn_auth");
+    expect(await startGoogle("/bn/account/profile", "delete")).toMatch(/login\?google=failed/);
+  });
+
+  it("finish sends Google's answer with the customer's session; no new session", async () => {
+    answers[PATH] = [201, { deletion_request: { created_at: "2026-12-24T10:00:00Z" } }];
+    expect(await finishGoogle(callback({ code: "c", state: STATE }))).toBe(at("sent"));
+    expect(calls.map((c) => c.url)).toEqual([PATH]);
+    expect(calls[0]!.headers.authorization).toBe("Bearer session-token");
+    expect(JSON.parse(String(calls[0]!.body))).toEqual({
+      google: { code: "c", state: STATE },
+      locale: "bn",
+    });
+    expect(setCookies.has("tn_auth")).toBe(false);
+  });
+
+  it.each([
+    [403, "wrong_google", at("wrong_google")],
+    [401, "not_google", at("failed")],
+    [429, undefined, at("rate")],
+    [500, undefined, at("failed")],
+    [401, undefined, "/bn/account/login?google=failed&next=%2Fbn%2Faccount%2Fprofile"],
+  ])("a refusal %s %s goes back with the reason", async (status, code, to) => {
+    answers[PATH] = [status, { code }];
+    expect(await finishGoogle(callback({ code: "c", state: STATE }))).toBe(to);
+  });
+
+  it("cancelled at Google, or another browser's state: nothing is sent", async () => {
+    expect(await finishGoogle(callback({ error: "access_denied" }))).toBe(at("cancelled"));
+    expect(await finishGoogle(callback({ code: "c", state: "b".repeat(64) }))).toMatch(
+      /login\?google=failed/,
+    );
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("Connect Google from Profile", () => {
   const GRANT = "grant-body.grant-sig";
   const connecting = (next = "/account/profile", grant: string | undefined = GRANT) =>

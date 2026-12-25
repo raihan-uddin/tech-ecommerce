@@ -60,9 +60,14 @@ export function CartDrawerLazy({ freeOver }: { freeOver: number | null }) {
     };
     let newest = 0;
     let dismiss: (() => void) | undefined;
+    let drop: (() => void) | undefined;
     let late: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = subscribeAdds((next) => {
-      if (!next) return dismiss?.();
+      // Refused: "added" may not stand beside the error, nor appear after it.
+      if (!next) {
+        drop?.();
+        return dismiss?.();
+      }
       // An answer that arrives out of order is ignored.
       if (next.at <= newest) return;
       newest = next.at;
@@ -73,6 +78,7 @@ export function CartDrawerLazy({ freeOver }: { freeOver: number | null }) {
       clearTimeout(late);
       if (loaded) return setAdded(next);
       let told = false;
+      drop = () => (told = true);
       const tell = () => {
         if (told || next.at !== newest) return;
         told = true;

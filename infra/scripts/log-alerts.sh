@@ -44,6 +44,7 @@ own_failures() {
     s/.*\[flash-deal\] refresh of [^ ]+ failed.*/flash-deal-boundaries: pages of a deal/p
     s/.*\[demand\] product request email failed.*/staff-request-alerts: the email about new product requests/p
     s/.*\[email change\] prune failed.*/prune-email-change-tokens/p
+    s/.*\[private files\] the run failed.*/delete-private-files/p
     s/.*\[404 log\] prune failed.*/prune-not-found-log/p
     s/.*\[shared packages\] prune failed.*/prune-shared-packages/p
     s/.*\[staff login\] prune of [^ ]+ failed.*/prune-staff-login-locks/p
@@ -52,6 +53,7 @@ own_failures() {
     s/.*\[search\] nightly reindex failed.*/search-reindex/p
     s/.*\[seo\] issues report failed.*/seo-issues/p
     s/.*\[seo\] metrics refresh failed.*/seo-metrics/p
+    s/.*\[unfinished orders\] run failed.*/unfinished-orders/p
   '
 }
 

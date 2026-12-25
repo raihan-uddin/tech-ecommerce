@@ -2,6 +2,7 @@ import { ButtonLink } from "@technova/ui";
 import type { Locale } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { href } from "../../lib/catalog/categories.ts";
+import { linkablePages } from "../../lib/data/cms-pages.ts";
 import { routes } from "../../lib/routes.ts";
 
 // "Continue with Google" (#920, Figma social 252:48140) at the top of the sign-in and
@@ -47,11 +48,15 @@ export async function GoogleSignIn({
   next: string;
 }) {
   const t = await getTranslations({ locale, namespace: "auth" });
-  const link = (path: string) => (c: React.ReactNode) => (
-    <a href={href(path, locale)} target="_blank" className="underline">
-      {c}
-    </a>
-  );
+  const linkable = await linkablePages(locale);
+  const link = (slug: "terms" | "privacy") => (c: React.ReactNode) =>
+    linkable(slug) ? (
+      <a href={href(routes[slug], locale)} target="_blank" className="underline">
+        {c}
+      </a>
+    ) : (
+      c
+    );
   return (
     <div className="flex flex-col gap-3">
       <ButtonLink
@@ -65,7 +70,7 @@ export async function GoogleSignIn({
         {t("continueWithGoogle")}
       </ButtonLink>
       <p className="text-caption text-fg-secondary">
-        {t.rich("googleTerms", { terms: link(routes.terms), privacy: link(routes.privacy) })}
+        {t.rich("googleTerms", { terms: link("terms"), privacy: link("privacy") })}
       </p>
       {/* "or", then the mobile-number form below. */}
       <div className="flex items-center gap-3 text-caption text-fg-muted">

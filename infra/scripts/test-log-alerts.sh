@@ -161,10 +161,10 @@ own_lines() {
     my $l = $2; $l =~ s/\$\{(?:[^{}]|\{[^{}]*\})*\}/someone\@example.test/g; print "$l\n" }' \
     "$HERE"/../../apps/backend/src/jobs/*.ts
 }
-# Expected in normal life, no email: the next run does the work.
-EXPECTED='\[pickup hold\] order .* skipped: staff have a change open|\[demand\] .* claimed but never queued'
+# Expected in normal life, no email: the next run does the work, or staff get their own email.
+EXPECTED='\[pickup hold\] order .* skipped: staff have a change open|\[demand\] .* claimed but never queued|\[unfinished orders\] .* not finished: staff are told'
 own_lines | grep -E "$EXPECTED" > "$FAKE_LOG"
-[ "$(wc -l < "$FAKE_LOG")" = 2 ] || fail "the expected lines are not in the jobs any more: $(cat "$FAKE_LOG")"
+[ "$(wc -l < "$FAKE_LOG")" = 3 ] || fail "the expected lines are not in the jobs any more: $(cat "$FAKE_LOG")"
 run 9 "lines that are expected in normal life: quiet"
 own_lines | grep -vE "$EXPECTED" > "$T/own"
 [ "$(wc -l < "$T/own")" -ge 15 ] || fail "the jobs' own error lines were not found"

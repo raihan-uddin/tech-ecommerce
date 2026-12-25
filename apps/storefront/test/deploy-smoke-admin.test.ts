@@ -159,6 +159,7 @@ describe("cms_switched_off_note (deploy.sh, rolling back by itself)", () => {
     try {
       bash(
         `log() { echo "LOG $*" >> "$TRACE"; }
+        clear_half_made() { :; }
         ${keepLogs}
         eval "$(sed -n -e '/^release_dir() {/p' -e '/^compose() {$/,/^}$/p' -e '/^rollback() {$/,/^}$/p' "${deploy}")"
         VERSION=v2 PREVIOUS=v1 ENV_DIR=/srv/shop ENV_FILE=/srv/shop/.env COMPOSE_PROJECT_NAME=shop

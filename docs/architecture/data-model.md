@@ -246,6 +246,9 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 | | locale | enum `en` \| `bn` | |
 | | status | enum `open` \| `called` \| `fulfilled` \| `closed` | |
 | | staff_note | text, null | call-back notes |
+| `account_deletion_request` | customer_id | text, **unique** | an open request to delete the account (issue 223); plain id, no link. Open requests only: withdrawing, closing and the erase delete the row, the audit log keeps the history. No contact details |
+| `private_file_deletion` | file_key | text, **unique** | a private file that still has to be deleted (issue 1927): a contact ticket's attachment or a quotation's PDF, also of the `builder-account` module. Written with the change that takes the file off its record, deleted for good once the file is gone; the hourly job `delete-private-files` tries again. One file, one record: a copy of a quotation stores its own file. No contact details |
+| | locale | enum `en` \| `bn` | language of the emails about it |
 
 Unique active alert per `(variant_id, email)` for guests and per `(variant_id, customer_id)` for signed-in customers (partial unique indexes, issue 1095); guest rows are never attached to an account by email. One back-in-stock email goes to each address per variant. All of it is PII: only admin routes with `demand.view` return it.
 
@@ -281,7 +284,7 @@ Only signed-in customers write either. A review needs a delivered (or completed)
 | | alt, tags | json, null | alt `{en, bn}`; tags list |
 | | uploaded_by | text, null | staff user id; null for synced |
 
-A product's PDF downloads are `product.metadata.documents`: an ordered list of `{media_id, url, title: {en, bn?}, size_bytes}` set by `POST /admin/products/:id/documents` (at most 10; address and size copied from the library row; the storefront lists them under "Downloads"). "Where used" is computed live from products (images, thumbnail, documents), brand logos and the banner settings, never stored; a file used anywhere cannot be deleted (409). Uploads travel as base64 JSON (`POST /admin/media`), up to 5 MB each.
+A product's PDF downloads are `product.metadata.documents`: an ordered list of `{media_id, url, title: {en, bn?}, size_bytes}` set by `POST /admin/products/:id/documents` (at most 10; address and size copied from the library row; the storefront lists them under "Downloads"). "Where used" is computed live from every place in `apps/backend/src/lib/media-places.ts` (product, category and brand pages, banners, theme logos, payment method logos; issue 1970), never stored; a test fails when a field that holds a file's address is missing there; a file used anywhere cannot be deleted (409). Uploads travel as base64 JSON (`POST /admin/media`), up to 5 MB each.
 
 ### 2.7 `installation`: package-value bands (#336, #337) · POST-LAUNCH
 | Model | Field | Type | Notes |
@@ -324,7 +327,7 @@ The `business` value (#367), returned as `{ "business": … }` by `GET /store/se
   support:{hours, return_policy_summary{en,bn}},
   highlights:[{en,bn}] (up to 4 short claims, e.g. "Official warranty"; Owner or Content & SEO) }
 ```
-Other keys: `stock {in_stock_min, out_of_stock_listing?}` (`last` | `natural` | `hide`, issue 817; absent = `last`), `demand {notify_me, product_requests, waiting_count?, waiting_count_min?}` (issue 817: the public waiting count, off by default, shown from `waiting_count_min` people, at least 2, default 3), `checkout {cod_confirm_note{en,bn}}`, `tax {vat_rate_pct, prices_include_tax}` (Owner only; synced to Medusa's `vat` tax rate and the BDT currency and region price preferences in the same workflow; core `/admin/tax-rates` writes are blocked), `order_alerts {emails[]}`, `couriers {tracking_url_templates{<courier_slug>: "https://…{tracking_number}…"}}` (`settings.edit`; seeded empty; read by #624), `payments {methods[{code, name{en,bn}, min_order, max_order, districts[], fee_percent}]}` (#494; Admin → Settings → Business & legal → Payments; list order = checkout order; null limits and no districts = always offered; `fee_percent` 0–10 with 2 decimals on SSLCOMMERZ and bKash only, 0 by default and for rules saved before it existed: the customer's online-payment fee, charged as a server-written cart line item `metadata.payment_fee {code, percent}` when the gateway session is created; a method missing from the list follows with its defaults; seeded with the built-in names and no limits; applied by `GET /store/carts/:id/payment-methods` and again when the cart completes). Two optional keys beside `methods` hold the pickup hold time (issue 524): `pickup_hold_hours` (whole hours, 1–720; null or absent = never, the default), after which an unpaid "Pay at showroom" pickup order is cancelled and its stock released, and `pickup_hold_since` (ISO time the hold was last switched on, written by the server on save, whatever the request holds; a change of hours keeps it): orders placed before it count from that time.
+Other keys: `stock {in_stock_min, out_of_stock_listing?}` (`last` | `natural` | `hide`, issue 817; absent = `last`), `demand {notify_me, product_requests, waiting_count?, waiting_count_min?}` (issue 817: the public waiting count, off by default, shown from `waiting_count_min` people, at least 2, default 3), `tax {vat_rate_pct, prices_include_tax}` (Owner only; synced to Medusa's `vat` tax rate and the BDT currency and region price preferences in the same workflow; core `/admin/tax-rates` writes are blocked), `order_alerts {emails[]}`, `couriers {tracking_url_templates{<courier_slug>: "https://…{tracking_number}…"}}` (`settings.edit`; seeded empty; read by #624), `payments {methods[{code, name{en,bn}, min_order, max_order, districts[], fee_percent}]}` (#494; Admin → Settings → Business & legal → Payments; list order = checkout order; null limits and no districts = always offered; `fee_percent` 0–10 with 2 decimals on SSLCOMMERZ and bKash only, 0 by default and for rules saved before it existed: the customer's online-payment fee, charged as a server-written cart line item `metadata.payment_fee {code, percent}` when the gateway session is created; a method missing from the list follows with its defaults; seeded with the built-in names and no limits; applied by `GET /store/carts/:id/payment-methods` and again when the cart completes). Two optional keys beside `methods` hold the pickup hold time (issue 524): `pickup_hold_hours` (whole hours, 1–720; null or absent = never, the default), after which an unpaid "Pay at showroom" pickup order is cancelled and its stock released, and `pickup_hold_since` (ISO time the hold was last switched on, written by the server on save, whatever the request holds; a change of hours keeps it): orders placed before it count from that time.
 
 `notifications {templates{<event>: {email?, sms?, push?}}, review_request_days?, review_request_since?}` (issue 368; shape in `packages/clients/src/notifications.ts`) holds the message texts staff edit; an event or channel that is not in it uses the built-in email, and sends no SMS or push. Issue 508 added three events for one parcel's status:
 
@@ -336,6 +339,8 @@ Other keys: `stock {in_stock_min, out_of_stock_listing?}` (`last` | `natural` | 
 
 Their `notification.idempotency_key` (unique in Medusa) is `<template>:<fulfillment id>`, so each parcel gets each of these emails once; `notification.data` holds ids and the language only (`order_id`, `fulfillment_id`, `locale`).
 
+`order_edited` (issue 2089, `order-edited`; `customer_name`, `order_no`, `total`, `store_name`) is about one confirmed order edit: key `order-edited:<order id>:<order version>`, data `order_id`, `locale`, `version`.
+
 Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overwrites a key that exists; the admin edits it. `GET /store/settings/storefront` adds the delivery fees from the shipping options.
 
 ### 2.9 `rbac`: roles and permissions (#281–#291) · LAUNCH (minimal)
@@ -343,7 +348,7 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 |---|---|---|---|
 | `role` | key | text, unique | `owner`, `manager`, `sales`, … or `custom_<n>` |
 | | name, description | json `{en,bn}` | |
-| | is_default | bool | default roles are updated by the seed; custom ones never |
+| | is_default | bool | default roles are written by the seed, and changed in an installed shop only by a step (below); custom ones never |
 | | base_role_key | text, null | for duplicated roles |
 | | refund_limit | int, null | post-launch (Manager's refund limit when refunds ship) |
 | `role_permission` | role_id | fk | |
@@ -369,7 +374,7 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | | ended_at, end_reason | timestamptz, text, null | `idle`, `absolute`, `signed_out` or `revoked` (sessions ended by a switch-off, a switch-on or a password reset); rows are pruned by the daily job once the sign-in is more than two days ago (so within three days) |
 | `staff_sign_in_log` (#288) | action | text | `auth.login`, `auth.login_failed`, `auth.lockout`, `auth.password_reset_requested`, `auth.password_reset_completed`, `auth.session_expired`. Its own table, not `audit_entry` (append-only, kept for ever): deleted after 180 days. At most 100 rows an hour, for the whole shop, on each of three counters: every row without a staff user whatever its action (`no_staff_user`), and `auth.login_failed` and `auth.password_reset_requested` of staff accounts; the rest of that hour is one row `auth.entries_left_out` per counter (`detail`: which and how many). Other rows of staff accounts are always written. `GET /admin/sign-in-log` (`staff.manage`: Owner only) |
 | | user_id, email_hash | text, null | the staff user; for an address that is no staff account only the keyed hash |
-| | detail | text, null | `wrong_password`, `locked`, `network`, `account`, `idle`, `absolute`, `two_factor_pending` (password right, code still to come), `two_factor` (the code worked or was refused) |
+| | detail | text, null | `wrong_password`, `locked`, `network`, `account`, `idle`, `absolute`, `two_factor_pending` (password right, code still to come), `two_factor` (the code worked or was refused), `switched_off` (`auth.login`: password or code right, but the account is switched off) |
 | | ip, user_agent | text, null | of whoever submitted the form |
 | `breakglass_grant` (post-launch) | granted_by | text (Owner) | |
 | | grantee_user_id | text | |
@@ -378,7 +383,7 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 
 Staff 2FA uses **Medusa core MFA** (TOTP, built in since 2.15.5), so there are no TOTP columns here. At launch, Cloudflare Access is the required second factor in front of the admin (owner decision).
 
-Permission keys are code, not data: the list and the default matrix live in `packages/permissions/default-matrix.json` (#281). The DB stores which keys each role has; the seed writes the defaults.
+Permission keys are code, not data: the list and the default matrix live in `packages/permissions/default-matrix.json` (#281). The DB stores which keys each role has; the seed writes the defaults. The seed runs once, at the install. A later change to a default role reaches an installed shop through a step in `apps/backend/src/migration-scripts` (issue 2023): `medusa db:migrate` runs each step once per shop (Medusa's own `script_migrations` list), it adds or removes only the rights that changed, and writes `role.defaults_update` to the activity log. A test fails when the matrix changes without a step.
 
 **Launch enforcement (minimal, lead decision 3 Dec):**
 - a route table `METHOD /admin/path → permission key` covering every core and custom `/admin/*` route; unmapped routes → Owner only (deny by default)

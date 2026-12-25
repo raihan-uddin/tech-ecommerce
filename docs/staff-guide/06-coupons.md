@@ -14,7 +14,10 @@ Where: **Promotions**. Only the Owner can open it. Customers type the code in th
 4. **Status**: leave it on **Draft** until everything is ready.
 5. **Code**: short and easy to read aloud on the phone, for example `WELCOME10`.
 6. Only for **Amount off order**: next to **Currency Code**, choose **Bangladeshi Taka**. The form shows dollars until you do.
-7. Type the discount under **Promotion Value**. Leave **Usage Limit** empty. Press **Continue**. `[screenshot]`
+7. Type the discount under **Promotion Value**. Leave **Usage Limit** empty. Press **Continue**.
+
+   ![The coupon form with Bangladeshi Taka, the discount, and an empty Usage Limit](img/06-coupon.webp)
+
 8. Choose **New Campaign**. Fill in **Name** and **Identifier** (a short name such as `eid-2027`), and the **Start date** and **End date**. The month comes first: 12/31/2026 is 31 December. Check the time beside the end date too: the coupon stops at that minute. Leave **Limit** empty.
 9. Press **Save**. The page of the coupon opens.
 
@@ -43,13 +46,11 @@ In the card **Offers page**, switch on **Publish this code on the Offers & Deals
 
 In step 2 you can also choose other kinds. Test each one as described above.
 
-- **Free shipping**: set **Method** to **Automatic** here. A code for free shipping does not work yet. Every customer then gets free delivery without a code, so give it an end date. Do you want free delivery only from a certain amount? Then fill in **Free delivery on orders from (৳)** in **Settings → Business & legal → Delivery** instead.
+- **Free shipping**: set **Method** to **Automatic** here. The admin refuses free shipping with a code. Every customer then gets free delivery without a code, so give it an end date. Do you want free delivery only from a certain amount? Then fill in **Free delivery on orders from (৳)** in **Settings → Business & legal → Delivery** instead.
 - **Amount off products** and **Percentage off product**: **Maximum Quantity** starts at 1. Then only one piece gets the discount, also when the customer buys three. Type a higher number yourself.
 - **Buy X Get Y**: the free product is not added by itself. Tell customers to put it in the cart too. Does a customer return the product they bought? Before you approve the refund, check whether the free product came back too. The admin does not check this: it shows the full price as the refund, also when the customer keeps the free product.
 
-**A condition with Product Category**, in any promotion or coupon: products of its subcategories get no discount. Choose each subcategory too.
-
-An item that you add later to a placed order gets no discount.
+**A condition with Product Category**, in any promotion or coupon: products that are only in one of its subcategories do not count. After you save, the page of the promotion names the subcategories that are missing. Press **Add subcategories** there.
 
 ## Stop a coupon
 

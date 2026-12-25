@@ -165,6 +165,7 @@ const PriceListFlashDealWidget = ({ data: list }: DetailWidgetProps<AdminPriceLi
                 />
               </div>
               <Switch
+                className="shrink-0"
                 id="flash_deal"
                 checked={enabled}
                 disabled={!canEdit}

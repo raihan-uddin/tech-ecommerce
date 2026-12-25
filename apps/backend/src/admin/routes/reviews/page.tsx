@@ -597,6 +597,7 @@ function QuestionRow(props: {
           </div>
           <div className="flex items-center gap-2">
             <Switch
+              className="shrink-0"
               id={`faq-${r.id}`}
               checked={r.show_in_faq}
               disabled={props.saving || !published}
