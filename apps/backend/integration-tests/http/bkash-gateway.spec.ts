@@ -8,6 +8,7 @@ import { cancelOrderWorkflow, cancelOrderWorkflowId } from "@medusajs/medusa/cor
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { resetBkashTokens } from "../../src/lib/payments/bkash";
+import { whileNoRefundIsOpen } from "../../src/lib/payments/gateway-refunds";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
@@ -108,6 +109,22 @@ medusaIntegrationTestRunner({
           { amount },
           { headers: owner, validateStatus: () => true },
         );
+
+      /** Staff say on the order queue page what became of the payment's unclear refund. */
+      const answerUnclear = async (
+        paymentId: string,
+        body: Record<string, unknown>,
+        headers: object = owner,
+      ) => {
+        const { data } = await api.get("/admin/unsettled-payments", { headers: owner });
+        const open = data.unclear_refunds.find(
+          (r: { payment_id: string }) => r.payment_id === paymentId,
+        );
+        return api.post(`/admin/unsettled-payments/${paymentId}/refunds/${open?.id}/answer`, body, {
+          headers,
+          validateStatus: () => true,
+        });
+      };
 
       it("is off until switched on with every key: hidden, and no payment can start", async () => {
         await seedStore(container, client!);
@@ -418,13 +435,14 @@ medusaIntegrationTestRunner({
             (await api.get(`/admin/orders/${orderId}/refunds-by-hand`, { headers: owner })).data;
           expect(await byHand()).toEqual({
             payments: [{ gateway: "bKash", reference: payment.data.ref }],
+            unsettled: 0,
           });
           const res = await refund(payment.id, 500);
           expect(res.status).toBe(200);
           expect(logged()).toContain("REFUND NEEDED BY HAND: send 500.00 BDT");
           expect(bk.sent("/refund/payment/transaction")).toHaveLength(0);
           await save({ refund_api: "on" });
-          expect(await byHand()).toEqual({ payments: [] });
+          expect(await byHand()).toEqual({ payments: [], unsettled: 0 });
         });
 
         it("through bKash: partial refunds reach bKash and keep its reference; never above the payment", async () => {
@@ -493,7 +511,7 @@ medusaIntegrationTestRunner({
           );
         });
 
-        it("no answer and nothing sent: however often it is tried again, bKash is only asked; staff settle it from the panel", async () => {
+        it("no answer and nothing sent: however often it is tried again, nothing is sent; staff settle it from the panel", async () => {
           await switchOn({ refund_api: "on" });
           const { orderId, payment } = await paidOrder();
           bk.state.failNext.set("/refund/payment/transaction", "drop");
@@ -509,18 +527,21 @@ medusaIntegrationTestRunner({
           expect(sendCalls()).toBe(1);
           expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
 
-          // Staff send it from the panel; bKash lists it, so it is recorded.
-          bk.only().refunds.push({
-            refundTrxId: "PANEL9",
-            refundAmount: "500.00",
-            completedTime: "2026-12-24T10:00:00:000",
-          });
-          expect((await refund(payment.id, 500)).status).toBe(200);
+          // Staff send it from the panel and say so.
+          expect(
+            (
+              await answerUnclear(payment.id, {
+                sent: true,
+                refund_reference: "PANEL9",
+                unlisted: true,
+              })
+            ).status,
+          ).toBe(200);
           expect(sendCalls()).toBe(1);
           expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(1);
         });
 
-        it("answer lost and Refund Status down: outcome unknown, other refunds blocked, the retry adopts bKash's refund and never pays twice", async () => {
+        it("answer lost and Refund Status down: outcome unknown, every other refund refused until staff answer, and never paid twice", async () => {
           await switchOn({ refund_api: "on" });
           const { orderId, payment } = await paidOrder();
           bk.state.failNext.set("/refund/payment/transaction", "lost");
@@ -532,9 +553,9 @@ medusaIntegrationTestRunner({
           expect(told).toContain("it is not known whether the refund of 500.00 BDT was sent");
           expect(told).toContain("Check the merchant panel first");
           expect(told).toContain("আগে মার্চেন্ট প্যানেল দেখুন");
-          expect(told).toContain("that looks for it and records it, and sends nothing");
-          expect(told).toContain("কিছু পাঠাবে না");
-          expect(told).not.toContain("was not sent");
+          expect(told).toContain("Do not send or enter another refund before that");
+          expect(told).toContain("তার আগে আর কোনো রিফান্ড পাঠাবেন না");
+          expect(told).not.toMatch(/refund exactly|আবার রিফান্ড করুন/i);
           expect(logged()).toContain("REFUND OUTCOME UNKNOWN");
           // bKash did send it; admin does not show it yet.
           expect(bk.only().refunds).toHaveLength(1);
@@ -543,31 +564,28 @@ medusaIntegrationTestRunner({
           // Any other refund of this payment is refused without asking bKash for money.
           const other = await refund(payment.id, 300);
           expect(other.status).toBeGreaterThanOrEqual(400);
-          expect(JSON.stringify(other.data)).toContain("An earlier refund of 500.00 BDT");
-          // The same refund while Refund Status is still down: still unknown, still nothing sent.
-          bk.state.failNext.set("/refund/payment/status", "drop");
-          expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
+          expect(JSON.stringify(other.data)).toContain(
+            "It is not known whether an earlier refund of 500.00 BDT",
+          );
+          // The same amount too, also when bKash could say by now that it sent it.
+          expect(JSON.stringify((await refund(payment.id, 500)).data)).toContain(
+            "It is not known whether an earlier refund of 500.00 BDT",
+          );
           expect(bk.sent("/refund/payment/transaction")).toHaveLength(1);
 
-          // Refund Status answers: the refund bKash sent is recorded, and no second one goes out.
-          expect((await refund(payment.id, 500)).status).toBe(200);
+          // Staff find it in the panel: recorded, and no second one goes out.
+          const reference = bk.only().refunds[0]!.refundTrxId;
+          expect(
+            (await answerUnclear(payment.id, { sent: true, refund_reference: reference })).status,
+          ).toBe(200);
           expect(bk.sent("/refund/payment/transaction")).toHaveLength(1);
-          expect(bk.only().refunds).toHaveLength(1);
-          const [after] = await orderPayments(container, orderId);
-          expect(after.refunds).toHaveLength(1);
-          expect(after.refunds[0].metadata.gateway.refund_trx_id).toBe(
-            bk.only().refunds[0]!.refundTrxId,
-          );
+          expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(1);
           // Settled: other refunds go through again.
           expect((await refund(payment.id, 300)).status).toBe(200);
           expect(bk.only().refunds).toHaveLength(2);
 
           expect(await audited(payment)).toEqual(
-            expect.arrayContaining([
-              "payment.refund_unknown",
-              "payment.refund_blocked",
-              "payment.refund_unknown",
-            ]),
+            expect.arrayContaining(["payment.refund_unknown", "payment.refund_blocked"]),
           );
         });
 
@@ -577,11 +595,175 @@ medusaIntegrationTestRunner({
           bk.state.failNext.set("/refund/payment/transaction", "lost");
           bk.state.statusDownAfterRefund = true;
           expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
-          await save({ refund_api: "off" });
-          expect((await refund(payment.id, 500)).status).toBe(200);
-          await save({ refund_api: "on" });
+          expect(
+            (
+              await answerUnclear(payment.id, {
+                sent: true,
+                refund_reference: "PANEL9",
+                unlisted: true,
+              })
+            ).status,
+          ).toBe(200);
           expect((await refund(payment.id, 300)).status).toBe(200);
           expect(bk.only().refunds.map((r) => r.refundAmount)).toEqual(["500.00", "300.00"]);
+        });
+
+        it("the typed reference is not in bKash's list: a warning first, and saved only when staff are sure", async () => {
+          await switchOn({ refund_api: "on" });
+          const { orderId, payment } = await paidOrder();
+          bk.state.failNext.set("/refund/payment/transaction", "lost");
+          bk.state.statusDownAfterRefund = true;
+          expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
+          const saved = async () => (await orderPayments(container, orderId))[0].refunds.length;
+          const yes = { sent: true, refund_reference: "TYPO1" };
+
+          const warned = await answerUnclear(payment.id, yes);
+          expect([warned.status, warned.data]).toEqual([200, { ok: false, warning: "not_listed" }]);
+          expect(await saved()).toBe(0);
+          expect(await audited(payment)).toEqual(["payment.refund_unknown"]);
+          // The one it lists needs no second question, whatever its letters' case.
+          const listed = bk.only().refunds[0]!.refundTrxId.toLowerCase();
+          const right = await answerUnclear(payment.id, { ...yes, refund_reference: listed });
+          expect([right.status, right.data]).toEqual([200, { ok: true }]);
+          expect(await saved()).toBe(1);
+
+          // A refund sent from the panel, on an order that was cancelled: the same.
+          await sql(`update "order" set status = 'canceled' where id = ?`, [orderId]);
+          await sql(`update payment set captured_at = now() - interval '1 hour' where id = ?`, [
+            payment.id,
+          ]);
+          const byHand = (more: object = {}) =>
+            api.post(
+              `/admin/unsettled-payments/${payment.id}/refund-sent`,
+              { amount: 100, refund_reference: "TYPO2", ...more },
+              { headers: owner, validateStatus: () => true },
+            );
+          // Not in the list, or there with another amount.
+          for (const refund_reference of ["TYPO2", listed]) {
+            expect((await byHand({ refund_reference })).data).toEqual({
+              ok: false,
+              warning: "not_listed",
+            });
+          }
+          expect(await saved()).toBe(1);
+          expect((await byHand({ unlisted: true })).data).toEqual({ ok: true });
+          expect(await saved()).toBe(2);
+          // bKash cannot say: no warning, staff looked in the panel.
+          bk.state.failNext.set("/refund/payment/status", "drop");
+          expect((await byHand({ refund_reference: "TYPO3" })).data).toEqual({ ok: true });
+          expect(bk.sent("/refund/payment/transaction")).toHaveLength(1);
+        });
+
+        it("an unknown refund stops recording any refund by hand too, until it is settled", async () => {
+          await switchOn({ refund_api: "on" });
+          const { orderId, payment } = await paidOrder();
+          bk.state.failNext.set("/refund/payment/transaction", "drop");
+          expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
+          await save({ refund_api: "off" });
+          const total = Number(payment.amount);
+          const asked = bk.requests.length;
+          for (const amount of [total, 500]) {
+            const res = await refund(payment.id, amount);
+            expect(res.status).toBeGreaterThanOrEqual(400);
+            expect(res.data.message).toContain(
+              "It is not known whether an earlier refund of 500.00 BDT",
+            );
+            expect(res.data.message).toContain("তাই এখন কিছু পাঠানো বা রেকর্ড করা হয়নি");
+          }
+          expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
+          // Staff answer for it, then record the rest.
+          expect(
+            (
+              await answerUnclear(payment.id, {
+                sent: true,
+                refund_reference: "PANEL9",
+                unlisted: true,
+              })
+            ).status,
+          ).toBe(200);
+          expect((await refund(payment.id, total - 500)).status).toBe(200);
+          expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(2);
+          expect(bk.requests).toHaveLength(asked);
+        });
+
+        it("the gateway's keys stay while a refund is unknown, and a refund and a key change wait for each other", async () => {
+          await switchOn({ refund_api: "on" });
+          const { orderId, payment } = await paidOrder();
+          const change = jest.fn(async () => "changed");
+          const keys = (slug = "bkash") => whileNoRefundIsOpen(slug, change);
+          expect(await keys()).toBe("changed");
+
+          // A refund that is being sent: the change waits, and is allowed once it is recorded.
+          const real = global.fetch;
+          let answer!: () => void;
+          let asked!: () => void;
+          const answering = new Promise<void>((resolve) => (answer = resolve));
+          const asking = new Promise<void>((resolve) => (asked = resolve));
+          global.fetch = async (url, init) => {
+            if (String(url).endsWith("/refund/payment/transaction")) {
+              asked();
+              await answering;
+            }
+            return real(url, init);
+          };
+          const running = refund(payment.id, 300);
+          await asking;
+          const waiting = keys();
+          await new Promise((r) => setTimeout(r, 1000));
+          expect(change).toHaveBeenCalledTimes(1);
+          answer();
+          expect((await running).status).toBe(200);
+          expect(await waiting).toBe("changed");
+          global.fetch = real;
+
+          // A change that is being saved: the refund waits for it.
+          let saved!: () => void;
+          let holding!: () => void;
+          const held = new Promise<void>((resolve) => (holding = resolve));
+          const slow = whileNoRefundIsOpen("bkash", () => {
+            holding();
+            return new Promise<void>((resolve) => (saved = resolve));
+          });
+          await held;
+          const sent = bk.requests.length;
+          bk.state.failNext.set("/refund/payment/transaction", "drop");
+          const late = refund(payment.id, 500);
+          await new Promise((r) => setTimeout(r, 1000));
+          expect(bk.requests).toHaveLength(sent);
+          saved();
+          await slow;
+          expect((await late).status).toBeGreaterThanOrEqual(400);
+
+          // That one is unknown now (its row is soft-deleted): no change to bKash's keys.
+          change.mockClear();
+          const { rows } = await (
+            container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+              raw: (q: string, b: string[]) => Promise<{ rows: { display_id: number }[] }>;
+            }
+          ).raw(`select display_id from "order" where id = ?`, [orderId]);
+          await expect(keys()).rejects.toThrow(
+            `It is not known whether a refund of 500.00 BDT on order #${rows[0]!.display_id} was sent`,
+          );
+          expect(change).not.toHaveBeenCalled();
+          expect(await keys("sslcommerz")).toBe("changed");
+
+          // The same on the connection's card: no key goes, a new one can still be saved.
+          await save({ enabled: "off" });
+          const quiet = { headers: owner, validateStatus: () => true };
+          const removeKey = () => api.delete("/admin/integrations/bkash/secrets/app_secret", quiet);
+          const clear = () =>
+            api.post("/admin/integrations/bkash", { values: { mode: "live" } }, quiet);
+          for (const res of [await removeKey(), await clear()]) {
+            expect(res.status).toBe(400);
+            expect(res.data.message).toContain("It is not known whether a refund of 500.00 BDT");
+            expect(res.data.message).toContain(`অর্ডার #${rows[0]!.display_id}-এর 500.00 টাকার`);
+          }
+          expect((await save({ app_secret: "another" })).status).toBe(200);
+          expect((await answerUnclear(payment.id, { sent: false, note: "Not there" })).status).toBe(
+            200,
+          );
+          expect(await keys()).toBe("changed");
+          expect((await removeKey()).status).toBe(200);
         });
 
         it("a refund bKash holds and the shop does not know stops another amount; staff are told in both languages", async () => {
@@ -718,7 +900,7 @@ medusaIntegrationTestRunner({
         });
 
         it.each([["on"], ["off"]])(
-          "sent by bKash, but Medusa could not save it: the same refund again only records it (switch %s by then)",
+          "sent by bKash, but Medusa could not save it: only staff close it, on the order queue page, once (switch %s by then)",
           async (refund_api) => {
             await switchOn({ refund_api: "on" });
             const { orderId, payment } = await paidOrder();
@@ -734,11 +916,49 @@ medusaIntegrationTestRunner({
             expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
 
             if (refund_api === "off") await save({ refund_api });
-            const other = await refund(payment.id, 300);
-            expect(other.status).toBe(400);
-            expect(other.data.message).toContain("already sent an earlier refund of 500.00 BDT");
-            expect(other.data.message).toContain("আগে ঠিক 500.00 টাকা রিফান্ড করুন");
-            expect((await refund(payment.id, 500)).status).toBe(200);
+            const second = (await staffUser(container, "owner")).headers;
+            const seen = bk.only().refunds[0]!.refundTrxId;
+            const { data } = await api.get("/admin/unsettled-payments", { headers: second });
+            expect(data.unclear_refunds).toMatchObject([
+              { payment_id: payment.id, amount: 500, refund_reference: seen },
+            ]);
+            // Two staff members try the refund again, at once and more than a minute later.
+            for (const seconds of [0, 70]) {
+              await ageRefunds(payment.id, seconds);
+              for (const headers of [owner, second]) {
+                for (const amount of [300, 500]) {
+                  const res = await api.post(
+                    `/admin/payments/${payment.id}/refund`,
+                    { amount },
+                    { headers, validateStatus: () => true },
+                  );
+                  expect(res.status).toBe(400);
+                  expect(res.data.message).toContain(
+                    "already sent an earlier refund of 500.00 BDT",
+                  );
+                  expect(res.data.message).toContain("সেই রিফান্ড আবার পাঠাবেন না");
+                  expect(res.data.message).not.toContain("First refund exactly");
+                }
+              }
+            }
+            // bKash said yes: "it was not sent" is no answer.
+            const no = await answerUnclear(payment.id, { sent: false, note: "Not there" });
+            expect([no.status, no.data.code]).toEqual([409, "already_sent"]);
+            // Both record it: once, with bKash's own reference.
+            const id = data.unclear_refunds[0].id;
+            const both = await Promise.all(
+              [owner, second].map((headers) =>
+                api.post(
+                  `/admin/unsettled-payments/${payment.id}/refunds/${id}/answer`,
+                  { sent: true, refund_reference: "typed" },
+                  { headers, validateStatus: () => true },
+                ),
+              ),
+            );
+            expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+            expect(
+              (await api.get("/admin/unsettled-payments", { headers: owner })).data.unclear_refunds,
+            ).toEqual([]);
             expect(logged()).not.toContain("REFUND NEEDED BY HAND");
             expect(sentToBkash()).toHaveLength(1);
             const [after] = await orderPayments(container, orderId);
@@ -748,14 +968,15 @@ medusaIntegrationTestRunner({
               refund_trx_id: bk.only().refunds[0]!.refundTrxId,
             });
             expect(await offOrder(orderId)).toEqual(["-500.00"]);
+            // One entry for each of the eight tries above, and one for the answer.
             expect(await audited(payment)).toEqual([
-              "payment.refund_blocked",
+              ...Array(8).fill("payment.refund_blocked"),
               "payment.refund_recorded",
             ]);
           },
         );
 
-        it("sent by bKash, but it is not on the order: the same refund again only records it", async () => {
+        it("sent by bKash, but it is not on the order: refused until staff record it, then on the order once", async () => {
           await switchOn({ refund_api: "on" });
           const { orderId, payment } = await paidOrder();
           const broken = jest
@@ -766,8 +987,13 @@ medusaIntegrationTestRunner({
           // At once it is taken for a double click, whatever the amount.
           expect((await refund(payment.id, 300)).data.code).toBe("refund_repeated");
           await ageRefunds(payment.id, 70);
-          expect((await refund(payment.id, 300)).data.message).toContain("could not record it");
-          expect((await refund(payment.id, 500)).status).toBe(200);
+          for (const amount of [300, 500]) {
+            expect((await refund(payment.id, amount)).data.message).toContain(
+              "could not record it",
+            );
+          }
+          const seen = { sent: true, refund_reference: "RF-1" };
+          expect((await answerUnclear(payment.id, seen)).status).toBe(200);
           expect(sentToBkash()).toHaveLength(1);
           expect(await offOrder(orderId)).toEqual(["-500.00"]);
           expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(1);
@@ -806,18 +1032,26 @@ medusaIntegrationTestRunner({
             await ageRefunds(payment.id, 3600);
             const other = await refund(payment.id, 300);
             expect(other.status).toBeGreaterThanOrEqual(400);
-            expect(other.data.message).toContain("An earlier refund of 500.00 BDT");
-            if (!sent) {
-              for (let i = 0; i < 3; i++) {
-                const told = await refund(payment.id, 500);
-                expect(told.status).toBeGreaterThanOrEqual(400);
-                expect(JSON.stringify(told.data)).toContain("Check the merchant panel first");
-                expect(JSON.stringify(told.data)).toContain("আগে মার্চেন্ট প্যানেল দেখুন");
-              }
-              // Staff send it from the panel and record it by hand.
-              await save({ refund_api: "off" });
+            expect(other.data.message).toContain(
+              "It is not known whether an earlier refund of 500.00 BDT",
+            );
+            for (let i = 0; i < 2; i++) {
+              const told = await refund(payment.id, 500);
+              expect(told.status).toBeGreaterThanOrEqual(400);
+              expect(JSON.stringify(told.data)).toContain("Check the merchant panel");
+              expect(JSON.stringify(told.data)).toContain("মার্চেন্ট প্যানেল দেখুন");
             }
-            expect((await refund(payment.id, 500)).status).toBe(200);
+            // Staff find it in the panel, or send it from there.
+            const seen = { sent: true, refund_reference: "RFDCUT" };
+            const first = await answerUnclear(payment.id, seen);
+            expect(first.status).toBe(200);
+            if (!sent) {
+              // Not in bKash's list: nothing is saved until staff say it was sent all the same.
+              expect(first.data).toEqual({ ok: false, warning: "not_listed" });
+              expect(await offOrder(orderId)).toEqual([]);
+              const anyway = await answerUnclear(payment.id, { ...seen, unlisted: true });
+              expect(anyway.data).toEqual({ ok: true });
+            }
             expect(sentToBkash()).toHaveLength(0);
             expect(await offOrder(orderId)).toEqual(["-500.00"]);
           },
@@ -902,6 +1136,24 @@ medusaIntegrationTestRunner({
           expect(sent()).toBe(1);
         });
 
+        it("no amount, or one that is not whole paisa: staff are told so, nothing is sent or recorded", async () => {
+          await switchOn({ refund_api: "on" });
+          const { orderId, payment } = await paidOrder();
+          const asked = bk.requests.length;
+          for (const body of [{ amount: 100.005 }, {}]) {
+            const res = await api.post(`/admin/payments/${payment.id}/refund`, body, {
+              headers: owner,
+              validateStatus: () => true,
+            });
+            expect(res.status).toBe(400);
+            expect(res.data.message).toContain("Enter the exact amount to refund");
+          }
+          expect(bk.requests).toHaveLength(asked);
+          expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
+          expect(await audited(payment)).toEqual([]);
+          expect((await refund(payment.id, 100.5)).status).toBe(200);
+        });
+
         it("staff without refunds.create, and API keys, refund nothing", async () => {
           await switchOn({ refund_api: "on" });
           const { payment } = await paidOrder();
@@ -933,22 +1185,23 @@ medusaIntegrationTestRunner({
           expect(await audited(payment)).toEqual(["payment.refund_failed"]);
         });
 
-        it("bKash does not list the refund at first: it stays unknown, and is settled once bKash does", async () => {
+        it('bKash does not list the refund at first: it stays unknown, never "not sent"', async () => {
           await switchOn({ refund_api: "on" });
           const { orderId, payment } = await paidOrder();
           bk.state.failNext.set("/refund/payment/transaction", "lost");
           bk.state.refundsNotListedYet = true;
-          for (let i = 0; i < 2; i++) {
-            const res = await refund(payment.id, 500);
-            expect(res.status).toBeGreaterThanOrEqual(400);
-            expect(JSON.stringify(res.data)).toContain("it is not known whether the refund");
-          }
+          const res = await refund(payment.id, 500);
+          expect(res.status).toBeGreaterThanOrEqual(400);
+          expect(JSON.stringify(res.data)).toContain("it is not known whether the refund");
           expect(logged()).not.toContain("REFUND NOT SENT");
           expect(JSON.stringify((await refund(payment.id, 300)).data)).toContain(
-            "An earlier refund of 500.00 BDT",
+            "It is not known whether an earlier refund of 500.00 BDT",
           );
           bk.state.refundsNotListedYet = false;
-          expect((await refund(payment.id, 500)).status).toBe(200);
+          const reference = bk.only().refunds[0]!.refundTrxId;
+          expect(
+            (await answerUnclear(payment.id, { sent: true, refund_reference: reference })).status,
+          ).toBe(200);
           expect(bk.only().refunds).toHaveLength(1);
           expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(1);
         });
@@ -1008,7 +1261,12 @@ medusaIntegrationTestRunner({
             expect(audit.rows).toEqual([
               {
                 action: "payment.refund_needed",
-                after: { gateway: "bkash", reference: ref, amount: total },
+                after: {
+                  gateway: "bkash",
+                  reference: ref,
+                  amount: total,
+                  cart_id: expect.any(String),
+                },
               },
             ]);
             // The books still show the money as taken and not given back.
@@ -1077,7 +1335,16 @@ medusaIntegrationTestRunner({
           bk.state.statusDownAfterRefund = true;
           expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
           await refused();
-          expect((await refund(payment.id, 500)).status).toBe(200);
+          // Only the staff list closes the unknown one: bKash's panel shows that it was sent.
+          expect(
+            (
+              await answerUnclear(payment.id, {
+                sent: true,
+                refund_reference: "PANEL5",
+                unlisted: true,
+              })
+            ).status,
+          ).toBe(200);
           await refused();
           expect((await refund(payment.id, Number(cart.total) - 500)).status).toBe(200);
           // Nor is one that is still being sent.

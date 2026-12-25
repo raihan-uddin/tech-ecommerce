@@ -181,6 +181,10 @@ import {
   refuseCancelWithCapturedMoney,
   refuseRefundOfCancelledOrder,
 } from "../lib/payments/gateway-refunds";
+import { refuseRefundOfUnsettled } from "../lib/payments/unsettled-payments";
+import { RefundSentBody } from "./admin/unsettled-payments/[id]/refund-sent/route";
+import { UnclearRefundBody } from "./admin/unsettled-payments/[id]/refunds/[refund_id]/answer/route";
+import { SettleNoteBody } from "./admin/unsettled-payments/notes/[id]/settle/route";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
 import { handleError, plainPathOnly, validPathOnly } from "../lib/plain-path";
@@ -989,9 +993,25 @@ export default defineMiddlewares({
         holdOrderLock(orderOfPayment),
         refuseOpenChange,
         refuseRefundOfCancelledOrder,
+        refuseRefundOfUnsettled,
         // Last: the handler, and nothing else, runs with this staff member's approval.
         approveRefund,
       ],
+    },
+    {
+      matcher: "/admin/unsettled-payments/:id/refund-sent",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(RefundSentBody)],
+    },
+    {
+      matcher: "/admin/unsettled-payments/:id/refunds/:refund_id/answer",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UnclearRefundBody)],
+    },
+    {
+      matcher: "/admin/unsettled-payments/notes/:id/settle",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SettleNoteBody)],
     },
     {
       matcher: "/admin/orders/:id/credit-lines",

@@ -1,3 +1,4 @@
+import type { GatewayConfig } from "./gateway-config";
 import { createHash } from "node:crypto";
 import Redis from "ioredis";
 import { decryptJson, encryptJson } from "../secrets/encryption";
@@ -21,6 +22,15 @@ export type BkashConfig = {
   app_key: string;
   app_secret: string;
 };
+
+/** The saved keys, as this file's calls take them. */
+export const bkashConfig = (cfg: GatewayConfig): BkashConfig => ({
+  mode: cfg.mode,
+  username: cfg.values.username!,
+  password: cfg.values.password!,
+  app_key: cfg.values.app_key!,
+  app_secret: cfg.values.app_secret!,
+});
 
 // --- Grant token -------------------------------------------------------------------------
 // bKash blocks an app for an hour when it asks for more than two tokens in an hour, so the token
