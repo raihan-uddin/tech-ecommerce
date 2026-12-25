@@ -106,6 +106,15 @@ admin_off_problem() { # <cms users> <no mfa>
   return 0
 }
 
+# AUTH_MFA_ENCRYPTION_KEY empty (issue 2138): staff cannot set up two-factor sign-in. deploy.sh says
+# so in every deploy and goes on: a shop that already runs must stay deployable. Only
+# ADMIN_ACCESS=off is refused without the key (admin_off_problem). Never prints the key.
+warn_mfa_key() { # <env file>
+  [ -z "${AUTH_MFA_ENCRYPTION_KEY:-}" ] || return 0
+  log "  ⚠⚠⚠ AUTH_MFA_ENCRYPTION_KEY is empty: staff cannot set up two-factor sign-in"
+  log "  ⚠⚠⚠ Put a new key in the vault and in $1 (infra/README.md §2 step 4), then deploy this version again"
+}
+
 # Reminder after deploy.sh started the previous release again (docs/runbooks/rollback.md, issue 1741):
 # a release from before the CMS account switch does not know it. Prints nothing for "0", or when
 # there is no count (no CMS, or its database has no such column yet).

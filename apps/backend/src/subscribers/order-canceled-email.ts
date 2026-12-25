@@ -12,7 +12,7 @@ export default async function orderCanceledEmail({
   container,
 }: SubscriberArgs<{ id: string }>) {
   const email = await buildOrderEmailData(container, data.id);
-  if (!email) return;
+  if (!email?.order.email) return;
   const ref = { order_id: data.id, locale: email.locale };
   if (await orderEmailOutdated(container, "order-canceled", ref).catch(() => false)) return;
   await queueEmail(container, {

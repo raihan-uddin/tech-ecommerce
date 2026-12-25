@@ -732,6 +732,7 @@ jobs:
           failed=0 settings=
           if [[ " $PARTS " == *" settings "* ]]; then
             E2E_BASE_URL=http://127.0.0.1:3004 MEDUSA_BACKEND_URL=http://127.0.0.1:9103 \
+              E2E_SERVER_LOG=$PWD/storefront-settings.log \
               part settings > settings.log 2>&1 & settings=$!
           fi
           for p in $PARTS; do [ "$p" = settings ] || part "$p" || failed=1; done

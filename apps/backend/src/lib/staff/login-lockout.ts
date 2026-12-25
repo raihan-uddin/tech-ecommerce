@@ -6,6 +6,7 @@ import { ContainerRegistrationKeys, generateEntityId } from "@medusajs/framework
 import { digest, networkKey } from "../rate-limit";
 import { beforeAnswer, staffClock, staffLoginSettings } from "./login-settings";
 import { recordSignIn, type SignInAction } from "./sign-in-log";
+import { isSwitchedOff } from "./switched-off";
 
 /**
  * Staff sign-in lockout (issue 288; owner decision 24 Dec 2026).
@@ -425,10 +426,12 @@ export async function staffLoginLockout(
       if (user) await clearFailures(pg, account, network);
       else await giveBack(pg, attempt.rows);
       const pending = !!(body as { mfa_required?: unknown } | null)?.mfa_required;
+      const off = !!user && (await isSwitchedOff(scope, user.id));
       recordSignIn(req, "auth.login", {
         userId: user?.id ?? null,
         emailHash: account,
-        detail: pending ? "two_factor_pending" : null,
+        // As it is now: the account can be switched on again later.
+        detail: off ? "switched_off" : pending ? "two_factor_pending" : null,
       });
       return body;
     }

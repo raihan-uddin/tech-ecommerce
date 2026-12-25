@@ -12,7 +12,7 @@ exports[`admin route table (#284) core Medusa admin routes: mapped requirement o
   "DELETE /admin/claims/:id/request": "refunds.create",
   "DELETE /admin/collections/:id": "catalogue.edit",
   "DELETE /admin/customer-groups/:id": "OWNER",
-  "DELETE /admin/customers/:id": "OWNER",
+  "DELETE /admin/customers/:id": "BLOCKED",
   "DELETE /admin/customers/:id/addresses/:address_id": "orders.create",
   "DELETE /admin/draft-orders/:id": "checked per request",
   "DELETE /admin/draft-orders/:id/edit": "checked per request",

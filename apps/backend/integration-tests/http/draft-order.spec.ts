@@ -4,6 +4,7 @@ import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { DELIVERY_DHAKA, seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
+import { isUnfinished } from "../../src/lib/unfinished-orders";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { loadAllClients } from "../helpers/clients";
@@ -202,6 +203,9 @@ medusaIntegrationTestRunner({
           .order.payment_collections;
         expect(collections).toHaveLength(1);
         expect(collections[0]).toMatchObject({ status: "not_paid", amount: 2 * PRICE + delivery });
+        // Unpaid, but not an order the checkout left unfinished (issue 1976).
+        const later = new Date(Date.now() + 60 * 60_000);
+        expect(await isUnfinished(container, id, later)).toBe(false);
         const markPaid = `/admin/payment-collections/${collections[0].id}/mark-as-paid`;
         expect((await post(markPaid, { order_id: id })).status).toBe(403);
         const manager = await staffUser(container, "manager");
