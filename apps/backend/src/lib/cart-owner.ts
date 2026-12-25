@@ -30,6 +30,7 @@ import { askGateway, gatewayStatus, inTime } from "./payments/ask-gateway";
 import { executeMayBeSent } from "./payments/execute-note";
 import { tellIfPaidAndShort } from "./payments/paid-without-order";
 import { sessionRef } from "./payments/gateway-provider";
+import { refundOpen } from "./payments/refund-needed";
 import { GATEWAYS, panelReference } from "./payments/gateways";
 import { refreshPaymentCollectionInCartLock, removePaymentFee } from "./payments/payment-fee";
 import { paymentFeeOf } from "./settings/schemas";
@@ -754,6 +755,8 @@ export async function openPaymentState(
       return "settled";
     }
   }
+  // The shop still holds the money of an earlier payment for this cart: no second one.
+  if (await refundOpen(id)) return "settled";
   return "open";
 }
 
@@ -785,6 +788,8 @@ export async function cancelOpenPayment(
           taken = cart!.payment_collection!.id;
           return "paid";
         }
+        // Not this one, but the shop still holds the money of an earlier payment for this cart.
+        if (status === "pending" && (await refundOpen(id))) return "paid";
       }
       stopIfRedisLost();
       // Written first: afterwards the shop has nothing left of these payments.

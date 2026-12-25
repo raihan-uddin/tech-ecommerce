@@ -2119,7 +2119,7 @@ medusaIntegrationTestRunner({
             expect((await cart.complete()).type).toBe("refused");
             // The storefront is led to the page that says so and offers a new cart: this payment
             // is not shown to be paid (again), and not given up.
-            expect(await cart.session()).toMatchObject({ id, status: "captured" });
+            // Medusa has opened a new one for the cart by now.
             expect([await cart.ask(), await cart.cancel()]).toEqual(["settled", "paid"]);
           };
           await blocked();
@@ -2142,6 +2142,8 @@ medusaIntegrationTestRunner({
           expect((await sentBack(100, "PART-1")).status).toBe(200);
           await blocked();
           expect((await sentBack(total - 100, "REST-1")).status).toBe(200);
+          // Only the unpaid payment Medusa opened is left: pay that one, or cancel it.
+          expect([await cart.ask(), await cart.cancel()]).toEqual(["open", "cancelled"]);
           expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
           expect((await cart.complete()).type).toBe("order");
           expect(await refundNeeded()).toHaveLength(1);
@@ -2405,6 +2407,7 @@ medusaIntegrationTestRunner({
 
         it("cash on delivery is refused as before", async () => {
           const cart = await startSsl();
+          expect(await cart.cancel()).toBe("cancelled");
           expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
           expect((await cart.complete()).type).toBe("refused");
           expect(await orders()).toHaveLength(0);
@@ -2440,6 +2443,7 @@ medusaIntegrationTestRunner({
 
         it("bKash, two lines of the last piece: refused before the money is taken too", async () => {
           const cart = await startBkash();
+          expect(await cart.cancel()).toBe("cancelled");
           await cart.setStock(1);
           await api.post(
             `/store/carts/${cart.cartId}/line-items`,
@@ -2559,6 +2563,10 @@ medusaIntegrationTestRunner({
           });
           expect(await note()).toBe(first);
           gw.down = gw.downAtExecute = false;
+          // Never a second execute: bKash is only asked, until it says that the first one arrived.
+          expect((await cart.complete()).type).toBe("refused");
+          expect(cart.payment.executed).toBe(0);
+          cart.payment.executed = 1;
           expect((await cart.complete()).type).toBe("order");
           // The time of the first one.
           expect(await note()).toBe(first);
@@ -2568,6 +2576,14 @@ medusaIntegrationTestRunner({
           const cart = await startBkash();
           await noteExecute(cart.data.ref!);
           await cart.setStock(1);
+          // It may still be paid: no other payment, until its bKash id is past its life.
+          expect((await cart.startPayment(BKASH_PROVIDER)).status).toBe(409);
+          expect(await cart.cancel()).toBe("unknown");
+          const dayAgo = new Date(Date.now() - 25 * 3600_000).toISOString();
+          await raw(
+            `update payment_session set data = data || jsonb_build_object('created_at', '${dayAgo}')`,
+          );
+          expect(await cart.cancel()).toBe("cancelled");
           expect((await cart.startPayment(BKASH_PROVIDER)).status).toBe(200);
           const { rows } = await raw(
             "select data->>'execute_sent_at' as note from payment_session where deleted_at is null",
