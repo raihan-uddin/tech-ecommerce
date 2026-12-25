@@ -2,13 +2,13 @@ import { Button, Container, Input, Label, Text, toast, usePrompt } from "@medusa
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { OWNER_ROLE } from "../../lib/rbac/matrix";
 import { SENT_NOT_RECORDED } from "../../lib/payments/section-titles";
 import { shortDate } from "../lib/dates";
 import { useLang } from "../lib/i18n";
 import { formatTakaExact } from "../lib/money";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
+import { OWNER_ROLE } from "../lib/staff";
 import { Help, PageHeader } from "./notices";
 
 type Payment = {
