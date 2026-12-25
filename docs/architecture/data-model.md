@@ -55,12 +55,13 @@ Launch payments use Medusa core only: COD = `pp_system_default`; "pay at showroo
 | Translation | translations for product, category and custom models | Not used for product or category text: Bangla product titles and descriptions and category names are product and category `metadata` keys (ADR 0008 §6, amended 24 Dec 2026; "Product text keys" below). |
 | File | (provider only) | R2 through the S3 file provider (#22). |
 
-Refund `metadata.gateway` (#491) is what a payment gateway's refund API answered, on the `refund` row it belongs to: Medusa has no column for it, and a failed attempt keeps its (soft-deleted) row, so no table of ours is needed. Written by `lib/payments/gateway-refunds.ts` only, under the payment's lock; absent on a refund staff sent from the merchant panel. No refund is made without a staff member's approval, so a payment with a capture and no refund row is money the shop still holds.
+Refund `metadata.gateway` (#491) is what a payment gateway's refund API answered, on the `refund` row it belongs to: Medusa has no column for it, and a failed attempt keeps its (soft-deleted) row, so no table of ours is needed. Written by `lib/payments/gateway-refunds.ts` only, under the payment's lock; absent on a refund staff sent from the merchant panel (for a payment that no order counts, #518, `refund.note` is the reference the panel gave). No refund is made without a staff member's approval, so a payment with a capture and no refund row is money the shop still holds.
 ```
 metadata.gateway: {
   state: "sending" | "sent" | "unknown" | "not_sent" | "settled",
   request_id: "R…",                                  // ours, sent to the gateway; the same on a retry
   detail?: "why it is unknown, refused or settled",
+  answered_at?: "ISO time staff answered that it was not sent",
   refund_trx_id?: "…",                               // bKash's reference of a sent refund
   refund_ref_id?: "…"                                // SSLCOMMERZ's
 }
@@ -339,6 +340,8 @@ Other keys: `stock {in_stock_min, out_of_stock_listing?}` (`last` | `natural` | 
 
 Their `notification.idempotency_key` (unique in Medusa) is `<template>:<fulfillment id>`, so each parcel gets each of these emails once; `notification.data` holds ids and the language only (`order_id`, `fulfillment_id`, `locale`).
 
+`order_edited` (issue 2089, `order-edited`; `customer_name`, `order_no`, `total`, `store_name`) is about one confirmed order edit: key `order-edited:<order id>:<order version>`, data `order_id`, `locale`, `version`.
+
 Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overwrites a key that exists; the admin edits it. `GET /store/settings/storefront` adds the delivery fees from the shipping options.
 
 ### 2.9 `rbac`: roles and permissions (#281–#291) · LAUNCH (minimal)
@@ -386,6 +389,7 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 **Launch enforcement (minimal, lead decision 3 Dec):**
 - a route table `METHOD /admin/path → permission key` covering every core and custom `/admin/*` route; unmapped routes → Owner only (deny by default)
 - cost and margin stripped from every response, export and search document for roles without `cost.view`
+- a list answers only with data the role may view (`apps/backend/src/lib/rbac/answer-fields.ts`: a permission for each type; a new module, link or route needs its line there before anyone but the Owner sees it). `GET /ready` answers 503 with `staff_lists: "down"` when that check cannot work
 - 10 roles seeded; one role per user
 - Developer accounts are created **disabled**. The Owner enables one when support is needed (audited). This manual step stands in for the break-glass flow until after launch.
 

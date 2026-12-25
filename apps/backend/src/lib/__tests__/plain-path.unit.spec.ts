@@ -212,6 +212,21 @@ describe("database errors in an answer", () => {
     }
   });
 
+  it("our own text stays when a database error caused it; the log has the cause", () => {
+    const cause = Object.assign(new Error(`${sql} - canceling statement`), { code: "57014" });
+    for (const [type, status] of [
+      [MedusaError.Types.UNEXPECTED_STATE, 500],
+      [MedusaError.Types.NOT_ALLOWED, 400],
+    ] as const) {
+      const err = Object.assign(new MedusaError(type, "The package could not be priced."), {
+        cause,
+      });
+      const r = answer(err);
+      expect([r.status, r.body!.message]).toEqual([status, "The package could not be priced."]);
+      expect(r.logs).toBe("Database error 57014, table provider_identity: canceling statement");
+    }
+  });
+
   it("other errors keep Medusa's answer", () => {
     const text = "Select a date from the list - it is needed";
     const stock = 'Update "Main" stock - location not found';

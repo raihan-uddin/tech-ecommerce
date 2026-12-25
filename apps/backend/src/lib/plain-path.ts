@@ -116,7 +116,7 @@ const coreErrorHandler = errorHandler();
 /**
  * A database error never goes out as it is: its message holds the statement and its values. A text
  * the database cannot store is the caller's mistake (400). Any other error keeps the answer core
- * has for it (a duplicate, a missing row, a conflict), else it is ours (500). The log gets the
+ * has for it (our own text, a duplicate, a missing row, a conflict), else a general one (500). The log gets the
  * code, the table and the reason. Returns whether it answered.
  */
 function answerDatabaseError(err: unknown, req: MedusaRequest, res: MedusaResponse): boolean {
@@ -130,8 +130,10 @@ function answerDatabaseError(err: unknown, req: MedusaRequest, res: MedusaRespon
   const logged = databaseErrorForLog(err);
   if (!logged) return false;
   const { statusCode, body } = getHttpResponseFromError(err as Error);
-  if (statusCode < 500 && safeForLog(body.message) === body.message) {
-    logger.info(logged.message);
+  // Our own text of a refusal stays, whatever caused it.
+  if (safeForLog(body.message) === body.message && !/ - detail: /.test(body.message ?? "")) {
+    if (statusCode < 500) logger.info(logged.message);
+    else logger.error(logged);
     res.status(statusCode).json(body);
     return true;
   }

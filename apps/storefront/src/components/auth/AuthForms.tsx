@@ -256,13 +256,15 @@ export function RegisterForm({
   const [showPassword, setShowPassword] = useState(false);
   const f = useAuthForm<RegisterState>(register, { status: "idle" }, parseRegister);
   const tBot = useTranslations("turnstile");
-  const taken = f.state.status === "taken" ? f.state.phone : null;
+  // While a retry runs the last answer is not shown: it would say that the retry failed too.
+  const state: RegisterState = f.pending ? { status: "idle" } : f.state;
+  const taken = state.status === "taken" ? state.phone : null;
   const failure =
-    f.state.status === "rate"
-      ? t("rate", { minutes: String(f.state.minutes) })
-      : f.state.status === "error"
+    state.status === "rate"
+      ? t("rate", { minutes: String(state.minutes) })
+      : state.status === "error"
         ? t("error")
-        : f.state.status === "bot"
+        : state.status === "bot"
           ? tBot("failed")
           : null;
   return (
@@ -315,6 +317,24 @@ export function RegisterForm({
         helper={t("emailHelp")}
         error={err(f.errors.email, "email")}
       />
+      {state.status === "emailTaken" ? (
+        <Alert
+          variant="error"
+          live
+          action={
+            <span className="flex flex-wrap gap-x-4">
+              <Link href={{ pathname: routes.login, query: { next } }} className={linkClass}>
+                {t("signIn")} <span aria-hidden>→</span>
+              </Link>
+              <Link href={routes.forgotPassword} className={linkClass}>
+                {t("forgot")}
+              </Link>
+            </span>
+          }
+        >
+          {t("emailTaken")}
+        </Alert>
+      ) : null}
       <Input
         size="lg"
         label={t("password")}

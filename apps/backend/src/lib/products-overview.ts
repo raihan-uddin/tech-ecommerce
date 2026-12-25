@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { listChecks, type CheckView, type Twin } from "./product-check-store";
 import { findDuplicateGroups, twinsOf } from "./product-checks";
 import { needsPhoto } from "./search/documents";
+import { CURRENCY } from "./seed-store";
 import { getStockState, type StockState } from "./stock-state";
 
 /**
@@ -18,6 +19,10 @@ import { getStockState, type StockState } from "./stock-state";
  * - `noindex`: flagged `seo_noindex`;
  * - `needs_check`: staff flagged it for a data check and it is still open (module product-check);
  * - `possible_duplicates`: another product has the same model code or title (lib/product-checks);
+ * - `no_price`: a variant without a normal price that nobody marked as call for price, or no variant;
+ * - `no_category`: in no category, so a shopper finds it only by search or a link;
+ * - `stock_not_counted`: a variant with "Managed inventory" off: it never runs out and no stock list
+ *   has it;
  * - `low_stock` / `out_of_stock`: the stock state of lib/stock-state (the same as the shop).
  *
  * The whole catalogue is read and filtered in memory: there is no index on metadata, and the stock
@@ -31,6 +36,9 @@ export const OVERVIEW_TABS = [
   "draft",
   "low_stock",
   "out_of_stock",
+  "stock_not_counted",
+  "no_price",
+  "no_category",
   "missing_seo",
   "missing_content",
   "unique_content",
@@ -44,6 +52,11 @@ export type OverviewTab = (typeof OVERVIEW_TABS)[number];
 /** Tabs that show stock: only for roles with `stock.view`. */
 export const STOCK_TABS: readonly OverviewTab[] = ["low_stock", "out_of_stock"];
 
+/** What is easily forgotten on a product made by hand or by an import (issue 2139). */
+const GAPS = ["no_price", "no_category", "stock_not_counted"] as const;
+export type Gaps = Record<(typeof GAPS)[number], boolean>;
+const NO_GAPS: Gaps = { no_price: false, no_category: false, stock_not_counted: false };
+
 export type OverviewProduct = {
   id: string;
   title: string;
@@ -55,7 +68,7 @@ export type OverviewProduct = {
   variants?: { sku?: string | null }[] | null;
 };
 
-export type OverviewRow = {
+export type OverviewRow = Gaps & {
   id: string;
   title: string;
   handle: string;
@@ -84,7 +97,11 @@ const written = (v: unknown) => typeof v === "string" && v.trim() !== "";
 export function overviewRow(
   p: OverviewProduct,
   stock?: { stock_state: StockState; low_stock_qty?: number },
-  extra: { check?: CheckView | undefined; twins?: Twin[] | undefined } = {},
+  extra: {
+    check?: CheckView | undefined;
+    twins?: Twin[] | undefined;
+    gaps?: Gaps | undefined;
+  } = {},
 ): OverviewRow {
   const check = extra.check?.status === "open" ? extra.check : undefined;
   const twins = extra.twins?.length ? extra.twins : undefined;
@@ -96,6 +113,8 @@ export function overviewRow(
     status: p.status,
     thumbnail: p.thumbnail || null,
     skus: (p.variants ?? []).flatMap((v) => (v.sku ? [v.sku] : [])),
+    ...NO_GAPS,
+    ...extra.gaps,
     missing_seo: !written(meta.seo_title) || !written(meta.seo_description),
     missing_content: !written(p.description),
     content_status: !written(p.description)
@@ -165,18 +184,55 @@ export type OverviewQuery = {
 
 /**
  * One page of the overview plus the tab counts, from all rows. The search and the extra
- * filters narrow every count, so a tab count is what that tab would show right now.
+ * filters narrow every count, so a tab count is what that tab would show right now. The tabs of
+ * forgotten things show published products first: those are in the shop already.
  */
 export function queryOverview(rows: OverviewRow[], query: OverviewQuery) {
   const narrowed = rows.filter(
     (r) => matchesSearch(r, query.q) && query.also.every((f) => inTab(r, f)),
   );
   const matching = narrowed.filter((r) => inTab(r, query.tab));
+  if (GAPS.some((gap) => gap === query.tab)) {
+    matching.sort((a, b) => Number(b.status === "published") - Number(a.status === "published"));
+  }
   return {
     products: matching.slice(query.offset, query.offset + query.limit),
     count: matching.length,
     counts: tabCounts(narrowed, query.tabs),
   };
+}
+
+/** The forgotten things per product. A price list's price is not the normal price. */
+async function loadGaps(container: MedusaContainer): Promise<Map<string, Gaps>> {
+  const { rows } = (await container.resolve(ContainerRegistrationKeys.PG_CONNECTION).raw(
+    `select p.id,
+            coalesce(v.no_price, true) as no_price,
+            coalesce(v.stock_not_counted, false) as stock_not_counted,
+            not exists (select 1 from product_category_product pc
+                          join product_category c on c.id = pc.product_category_id
+                         where pc.product_id = p.id and c.deleted_at is null) as no_category
+       from product p
+       left join (
+         select pv.product_id,
+                bool_or(not pv.manage_inventory) as stock_not_counted,
+                bool_or(priced.variant_id is null and asked.variant_id is null) as no_price
+           from product_variant pv
+           left join (
+             select distinct link.variant_id from product_variant_price_set link
+               join price pr on pr.price_set_id = link.price_set_id
+              where link.deleted_at is null and pr.deleted_at is null
+                and pr.price_list_id is null and pr.currency_code = '${CURRENCY}'
+           ) priced on priced.variant_id = pv.id
+           left join (
+             select distinct variant_id from variant_price_info
+              where call_for_price and deleted_at is null
+           ) asked on asked.variant_id = pv.id
+          where pv.deleted_at is null
+          group by pv.product_id
+       ) v on v.product_id = p.id
+      where p.deleted_at is null`,
+  )) as { rows: ({ id: string } & Gaps)[] };
+  return new Map(rows.map(({ id, ...gaps }) => [id, gaps]));
 }
 
 /** Every product as an overview row, by name. Stock only when `withStock` (`stock.view`). */
@@ -198,7 +254,7 @@ export async function loadOverview(
     ],
   });
   const products = data as OverviewProduct[];
-  const checks = await listChecks(container);
+  const [checks, gaps] = await Promise.all([listChecks(container), loadGaps(container)]);
   const byId = new Map(products.map((p) => [p.id, p]));
   const twins = new Map<string, Twin[]>(
     [...twinsOf(findDuplicateGroups(products))].map(([id, others]) => [
@@ -214,7 +270,13 @@ export async function loadOverview(
       )
     : {};
   return products
-    .map((p) => overviewRow(p, stock[p.id], { check: checkOf.get(p.id), twins: twins.get(p.id) }))
+    .map((p) =>
+      overviewRow(p, stock[p.id], {
+        check: checkOf.get(p.id),
+        twins: twins.get(p.id),
+        gaps: gaps.get(p.id),
+      }),
+    )
     .sort((a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" }));
 }
 
@@ -222,7 +284,7 @@ export async function loadOverview(
  * A cheap fingerprint of everything an overview row is built from (issue 1076): per table, the
  * live row count and the latest `updated_at` (a soft delete changes the count, any edit the
  * date). Products (title, handle, status, photo, description, metadata), variants (SKUs, stock
- * tracking), the variant ↔ inventory links, stock levels (stocked and reserved quantities), the
+ * tracking), prices and call for price, categories, the variant ↔ inventory links, stock levels (stocked and reserved quantities), the
  * open checks, the shop settings (the stock threshold) and the locations the shop sells from. One round trip of a few milliseconds,
  * read by the server process itself, so it is right whichever process (server or worker) made
  * the change: no event has to reach this process. null when it cannot be read: no caching.
@@ -236,6 +298,11 @@ const STAMP_TABLES = [
   "inventory_level",
   "product_check",
   "shop_setting",
+  // Prices and categories (issue 2139).
+  "product_variant_price_set",
+  "price",
+  "variant_price_info",
+  "product_category",
   // The locations the shop sells from (issue 1761).
   "store",
   "stock_location",
@@ -250,6 +317,10 @@ export async function overviewStamp(container: MedusaContainer): Promise<string 
         // The sum of all dates also catches an edit that does not raise the latest one (an
         // import with a future date, clock skew, a raw SQL write). The scan is the count's anyway.
         `(select count(*) filter (where deleted_at is null) || ':' || coalesce(max(updated_at)::text, '') || ':' || coalesce(sum(extract(epoch from updated_at))::text, '') from ${t})`,
+    );
+    // The products of a category: a table without dates.
+    parts.push(
+      `(select count(*) || ':' || coalesce(sum(hashtext(product_id || product_category_id)), 0) from product_category_product)`,
     );
     const { rows } = (await pg.raw(`select concat_ws('|', ${parts.join(", ")}) as stamp`)) as {
       rows: { stamp: string }[];
