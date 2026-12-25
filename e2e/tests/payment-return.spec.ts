@@ -399,6 +399,39 @@ test("Place Order pressed before the scripts are ready: checkout with the way to
   await plain.close();
 });
 
+test("bKash, just started and left: cart and checkout offer that payment's page, no second payment", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway, orders } = await toGateway(page, isMobile, "bkash");
+  const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+  const sessions = async () => {
+    const res = await page.request.get(`${MOCK}/store/carts/${cartId}`);
+    const { cart } = (await res.json()) as {
+      cart: {
+        payment_collection: { payment_sessions: { data: { redirect_url: string } }[] };
+      };
+    };
+    return cart.payment_collection.payment_sessions.map((s) => s.data.redirect_url);
+  };
+  const [link, ...more] = await sessions();
+  expect(more).toEqual([]);
+  for (const path of ["/checkout", "/cart"]) {
+    await page.goto(path);
+    await expect(
+      openPayment(page).getByRole("link", { name: "I have not paid yet: continue to payment" }),
+    ).toHaveAttribute("href", link!);
+    await expect(page.getByRole("button", { name: "Place Order" })).toHaveCount(0);
+  }
+  expect(await sessions()).toEqual([link]);
+  expect(await orders()).toBe(0);
+  await gateway("paid");
+  await page.goto("/checkout/payment/return");
+  await expect(page).toHaveURL(/\/order-confirmed$/);
+  expect(await orders()).toBe(1);
+});
+
 test("a payment is open: the cart is locked, and the shopper cancels it, changes the cart and pays cash", async ({
   page,
   isMobile,

@@ -280,6 +280,38 @@ test("a delivery promotion known to the cart is on the page at once; its end is 
   expect(await c.orders()).toMatchObject([{ total: 3260 }]);
 });
 
+test("phones: a price question leaves the address fields open, with what was typed", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "only phones fold the address");
+  const c = await filledCheckout(page, isMobile);
+  const line = page.locator("[name='address.line']");
+  // Each question loads the page's amounts again, now from a cart that has the address.
+  for (const [price, total] of [
+    [3500, "৳3,560"],
+    [3600, "৳3,660"],
+  ] as const) {
+    await c.prices({ today: { [c.variant]: price } });
+    if (price === 3500) await c.place();
+    else
+      await notice(page)
+        .getByRole("button", { name: /Order at/ })
+        .click();
+    await expect(notice(page).getByRole("button", { name: `Order at ${total}` })).toBeVisible();
+    await expect(page.getByTestId("deliver-to-card")).toHaveCount(0);
+    await expect(line).toBeVisible();
+    await expect(page.getByLabel("Full name")).toHaveValue("Rahim Ahmed");
+    await noSideScroll(page);
+  }
+  await line.fill("House 99, Road 4, Section 10");
+  await notice(page).getByRole("button", { name: "Order at ৳3,660" }).click();
+  await expect(page.getByRole("heading", { name: LABELS.en.confirmed })).toBeVisible();
+  expect(await c.orders()).toMatchObject([
+    { total: 3660, shipping_address: { address_1: "House 99, Road 4, Section 10" } },
+  ]);
+});
+
 test("another tab still shows the old price: it is asked too", async ({ page, isMobile }) => {
   const c = await filledCheckout(page, isMobile);
   // The other tab orders nothing, but its check puts today's price on the shared cart.

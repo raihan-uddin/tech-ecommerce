@@ -514,8 +514,8 @@ test("lost answer, online payment: pressing again shows the open payment, and on
   // Who approved a bKash payment may think that it is paid: the way to check it is right there.
   const check = page.getByRole("link", { name: "I have paid: check my payment" });
   const [a, b] = [(await pay.boundingBox())!, (await check.boundingBox())!];
-  expect(b.height).toBe(a.height);
-  if (!isMobile) expect(b.y).toBe(a.y);
+  if (isMobile) expect(b.y - (a.y + a.height)).toBeLessThan(20);
+  else expect([b.y, b.height]).toEqual([a.y, a.height]);
   await pay.click();
   await expect(page.getByRole("heading", { name: "Pay here" })).toBeVisible();
   expect(await orders(page, phone)).toBe(0);

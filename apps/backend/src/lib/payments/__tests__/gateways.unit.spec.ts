@@ -351,16 +351,42 @@ describe("bKash", () => {
       const kept = { executed: true };
       await expect(settlePayment(BKASH, ID, "5060.00", false, kept)).rejects.toThrow(GatewayError);
       jest.restoreAllMocks();
-      bkash({ externalCode: "2056" }, initiated);
+      const again = bkash({ externalCode: "2056" }, initiated);
       await expect(settlePayment(BKASH, ID, "5060.00", true, kept)).rejects.toThrow(GatewayError);
+      expect(again.some((c) => c.url.endsWith("/payment/execute"))).toBe(false);
       // It ends when bKash says Completed, or when nobody can pay with the id any more.
       const past = { ...kept, past: true };
       expect((await settlePayment(BKASH, ID, "5060.00", false, past)).state).toBe("failed");
+      expect((await settlePayment(BKASH, ID, "5060.00", true, past)).state).toBe("failed");
       jest.restoreAllMocks();
       bkash(execute, completed);
       expect((await settlePayment(BKASH, ID, "5060.00", false, kept)).state).toBe("paid");
     },
   );
+
+  it("only asked and Initiated: can still be paid while the id lives, over after it", async () => {
+    const calls = bkash("down", initiated);
+    const ask = (past: boolean) => settlePayment(BKASH, ID, "5060.00", false, { past });
+    expect((await ask(false)).state).toBe("pending");
+    expect((await ask(true)).state).toBe("failed");
+    expect(calls.some((c) => c.url.endsWith("/payment/execute"))).toBe(false);
+    // Past its life it is over only when bKash says so, and paid when it was paid.
+    jest.restoreAllMocks();
+    bkash("down", "down");
+    await expect(ask(true)).rejects.toThrow(GatewayError);
+    jest.restoreAllMocks();
+    bkash("down", completed);
+    expect((await ask(true)).state).toBe("paid");
+  });
+
+  it("no token: nothing was sent, so the next check may still confirm the payment", async () => {
+    resetBkashTokens();
+    const calls = mockFetch(() => "down");
+    const err = await settlePayment(BKASH, ID, "5060.00").catch((e) => e);
+    expect(err).toBeInstanceOf(GatewayError);
+    expect(err.keep).toBeUndefined();
+    expect(calls.every((c) => c.url.endsWith("/auth/grant-token"))).toBe(true);
+  });
 
   it("an executed payment bKash does not know stays open, however old", async () => {
     const unknown = { externalCode: "2002" };
@@ -459,7 +485,7 @@ describe("bKash", () => {
     jest.restoreAllMocks();
     const later = bkash(completed, initiated);
     // Not executed by us, not completed there: no money moved.
-    expect((await settlePayment(BKASH, ID, "5060.00", false)).state).toBe("failed");
+    expect((await settlePayment(BKASH, ID, "5060.00", false)).state).toBe("pending");
     expect([...calls, ...later].some((c) => c.url.endsWith("/payment/execute"))).toBe(false);
   });
 });

@@ -234,9 +234,11 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
   // Without JavaScript the page is rendered anew with the answer: the fields start with what was
   // typed. With it they never left the screen, so only the first render reads this.
   const [asked] = useState(state.status === "price_changed" ? state.values : null);
-  const defaults: CheckoutDefaults | undefined = asked
-    ? { email: "", ...asked, payment: asked.payment as PaymentCode }
-    : p.defaults;
+  // Later answers bring the address that is on the cart by then: it must not fold the fields the
+  // shopper is using (phones).
+  const [defaults] = useState<CheckoutDefaults | undefined>(
+    asked ? { email: "", ...asked, payment: asked.payment as PaymentCode } : p.defaults,
+  );
   const [clientErrors, setClientErrors] = useState<CheckoutErrors | null>(null);
   // Home delivery is chosen from the start when the shop offers it (issue 1283), so its address
   // fields are on screen and nothing opens above the control the shopper uses.

@@ -51,7 +51,8 @@ class BkashPaymentProvider extends GatewayPaymentProvider {
         input.ref.slice(0, 20),
       ),
     });
-    return { ...payment, ...madeWith(bkash) };
+    // A session that is started again must not keep the note of the payment before it.
+    return { ...payment, ...madeWith(bkash), executed: false };
   }
 
   /** Settling executes the payment (takes the money); looking only queries it. */

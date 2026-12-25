@@ -61,6 +61,7 @@ bKash also sends a **test wallet number, OTP and PIN** for the sandbox, and asks
 - [ ] Pay, then close the browser before coming back: **no money is taken** (bKash takes it only when the shop confirms). The test wallet's balance is unchanged.
 - [ ] Open `/checkout/payment/return?paymentID=x&status=success` by hand without paying: no order.
 - [ ] Wait more than an hour between two payments: the second still works (the login to bKash is renewed).
+- [ ] **Unverified, needed before going live:** what Query Payment answers after an execute that timed out. Pay with the test wallet and cut the connection to bKash while the shop confirms (we help with this), then ask Query Payment at once, after 1 minute, after an hour and after 24 hours. Write `transactionStatus` or the error code here, for both cases: the execute reached bKash, and it did not. The shop never confirms such a payment a second time. It counts on `Completed` when the money was taken, and on `Initiated` 24 hours after the start when it was not.
 - [ ] Backend log has no `[payments] bkash` error line, and none of the four keys appears anywhere in the log.
 - [ ] **Refund by hand (default):** refund part of a test order in admin. The log says `REFUND NEEDED BY HAND`; send it from the merchant panel.
 - [ ] **Refund through bKash:** set "Send approved refunds through bKash" to On. Refund part of a test order, then the rest: both reach the test wallet, and each refund in admin holds bKash's refund id (`metadata.gateway.refund_trx_id`, in the order's JSON). A third refund is refused in admin.

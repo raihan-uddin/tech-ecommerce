@@ -879,7 +879,7 @@ medusaIntegrationTestRunner({
           expect((await cart.complete()).type).toBe("order");
         });
 
-        it("bKash not answering: the payment stays open and is confirmed on the next check", async () => {
+        it("bKash not answering: the payment stays open, and only bKash's own answer ends it", async () => {
           const cart = await openCart();
           await cart.startPayment(BKASH_PROVIDER);
           const [paymentId] = [...gw.bkash.keys()];
@@ -890,6 +890,9 @@ medusaIntegrationTestRunner({
           expect((await cart.session()).status).toBe("pending");
 
           gw.down = false;
+          expect((await cart.complete()).type).toBe("refused");
+          expect(gw.bkash.get(paymentId!)!.executed).toBe(0);
+          gw.bkash.get(paymentId!)!.executed = 1; // the confirmation got through after all
           expect((await cart.complete()).type).toBe("order");
         });
       });

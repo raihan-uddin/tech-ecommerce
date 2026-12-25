@@ -19,6 +19,8 @@ import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { packageForCart } from "./builder.ts";
 import { customerFor } from "./auth.ts";
+// The backend's own answer for a payment that was just started (bkash-gateway.spec.ts checks it).
+import started from "./open-payment-started.json" with { type: "json" };
 import { products, region, saleUnitOf, settings, storefront, type SaleUnit } from "./fixtures.ts";
 import { paymentFee } from "../../packages/clients/src/payment-fee.ts";
 import { paymentRules, type PaymentMethodRule } from "../../packages/clients/src/settings.ts";
@@ -1051,8 +1053,9 @@ export function handleCarts(
     return (json(res, 409, PAYMENT_OPEN), true);
   }
   if (sub === "open-payment" && method === "GET") {
-    const said = { unpaid: "open", silent: "unknown" } as Record<string, string>;
-    return (json(res, 200, { status: (held && said[c.gateway ?? ""]) || "settled" }), true);
+    if (held && c.gateway === "unpaid") return (json(res, 200, started), true);
+    const status = held && c.gateway === "silent" ? "unknown" : "settled";
+    return (json(res, 200, { status }), true);
   }
   if (sub === "cancel-payment" && method === "POST") {
     const status = c.completed_order_id

@@ -101,7 +101,9 @@ export function PaymentReturn({
       ) : (
         <Alert variant={VARIANT[status]} live className="self-stretch">
           {t(TEXT[status])}
-          {status === "problem" && phone ? <> {t("payProblemCall", { phone })}</> : null}
+          {(status === "problem" || status === "pending") && phone ? (
+            <> {t("payProblemCall", { phone })}</>
+          ) : null}
         </Alert>
       )}
       {status === "pending" || status === "problem" ? (
