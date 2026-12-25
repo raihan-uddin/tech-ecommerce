@@ -60,6 +60,15 @@ medusaIntegrationTestRunner({
         expect(error).not.toHaveBeenCalled();
       });
 
+      it("a route with its own rule for a field: any other field still gives 400", async () => {
+        const typed = { tracking_number: "PA12\u000034", phone: "01712345678" };
+        const lookup = (body: object) =>
+          api.post("/store/orders/lookup", body, { headers: store, ...ok });
+        expect((await lookup(typed)).status).toBe(404);
+        const res = await lookup({ ...typed, a_new_field: "a\0b" });
+        expect([res.status, res.data.message]).toEqual([400, UNREADABLE_TEXT]);
+      });
+
       it("callbacks are not looked at", async () => {
         const res = await api.post("/hooks/couriers/steadfast", { note: "a\0b" }, ok);
         expect(res.data.message).not.toBe(UNREADABLE_TEXT);
