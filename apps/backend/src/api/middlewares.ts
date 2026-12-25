@@ -1427,13 +1427,6 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(DraftPaymentMethodBody), holdOrderLock(orderInPath)],
     },
-    // Two clicks make one order, and its delivery cannot change between the check and the
-    // conversion (issue 1934).
-    ...["convert-to-order", "edit/confirm"].map((action) => ({
-      matcher: `/admin/draft-orders/:id/${action}`,
-      methods: ["POST" as const],
-      middlewares: [holdOrderLock(orderInPath)],
-    })),
     {
       // A capture must not land between the customer's or the pickup hold's last check and the
       // cancel: money taken then would be on a cancelled order.
@@ -1483,6 +1476,8 @@ export default defineMiddlewares({
     },
     {
       // Takes the order's lock: no second `holdOrderLock` on this path or on `edit/confirm` below.
+      // Two clicks make one order, and its delivery cannot change between the check and the
+      // conversion (issue 1934).
       matcher: "/admin/draft-orders/:id/convert-to-order",
       methods: ["POST"],
       middlewares: [...nextOrderStep(orderInPath), refuseOpenChange],

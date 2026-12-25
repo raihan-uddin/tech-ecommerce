@@ -250,6 +250,7 @@ medusaIntegrationTestRunner({
           sales_channel_id: seeded.salesChannelId,
           email: "phone.buyer@example.test",
           shipping_address: address,
+          metadata: { payment_method: "cod" },
         });
         const id = created.data.draft_order.id as string;
         const edit = `/admin/draft-orders/${id}/edit`;
@@ -260,6 +261,8 @@ medusaIntegrationTestRunner({
         expect((await post(edit)).status).toBe(200);
         const line = { items: [{ variant_id: variantId, quantity: 1 }] };
         expect((await post(`${edit}/items`, line)).status).toBe(200);
+        const delivery = { shipping_option_id: deliveryOptionId };
+        expect((await post(`${edit}/shipping-methods`, delivery)).status).toBe(200);
         const refused = await convert();
         expect([refused.status, refused.data.code]).toEqual([409, "order_change_open"]);
         expect(refused.data.message).toMatch(
@@ -304,6 +307,7 @@ medusaIntegrationTestRunner({
             sales_channel_id: seeded.salesChannelId,
             email: "phone.buyer@example.test",
             shipping_address: address,
+            metadata: { payment_method: "cod" },
           });
           const id = created.data.draft_order.id as string;
           const edit = `/admin/draft-orders/${id}/edit`;
