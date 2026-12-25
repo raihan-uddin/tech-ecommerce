@@ -129,7 +129,7 @@ describe("the backend says: try again in a moment", () => {
     ).toEqual({ status: "error" });
     expect(createLineItem).toHaveBeenCalledTimes(1);
     const again = buyAgain(form({ variant_id: ["v1", "v2"], quantity: ["1", "1"] }));
-    await expect(again).rejects.toMatchObject({ to: expect.stringContaining("again=failed") });
+    await expect(again).rejects.toMatchObject({ to: expect.stringContaining("again=error") });
     expect(createLineItem).toHaveBeenCalledTimes(2);
   });
 
