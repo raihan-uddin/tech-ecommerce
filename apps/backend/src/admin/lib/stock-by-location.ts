@@ -15,7 +15,7 @@ export type StockRow = {
   inventory_item_id: string | null;
   levels: Record<string, LocationQty>;
   available: number;
-  /** The shop's stock state: what customers can buy, all locations together. */
+  /** The shop's stock state: what one order line can have, from one location (issue 1775). */
   status: "in" | "low" | "out";
   /** Reorder point over all locations (issue 316); null when none is set. */
   reorder_at: number | null;

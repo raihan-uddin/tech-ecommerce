@@ -231,6 +231,7 @@ if (!realUrl) {
             call("delete", `${cart.path}/line-items/${cart.lineId}`),
             call("post", `${cart.path}/shipping-methods`, { option_id: cart.optionId }),
             call("post", `${cart.path}/coupon`, { code: "SAVE10" }),
+            call("post", `${cart.path}/prices`, {}),
             call("post", "/store/payment-collections", { cart_id: "cart_other" }),
             call("post", `/store/payment-collections/${cart.collectionId}/payment-sessions`, {
               provider_id: COD_PROVIDER,
@@ -443,7 +444,9 @@ if (!realUrl) {
                   GatewayPageURL: `${origin}/EasyCheckOut/test`,
                 },
           }));
-          const error = jest.spyOn(container.resolve(ContainerRegistrationKeys.LOGGER), "error");
+          const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+          const error = jest.spyOn(logger, "error");
+          const warn = jest.spyOn(logger, "warn");
           const alarms = () => error.mock.calls.map(String).filter((l) => l.includes("[payments]"));
           try {
             await seedRoles(container);
@@ -472,6 +475,9 @@ if (!realUrl) {
             once(Modules.ORDER, "createOrders", "after", proxy.down);
             refused(await call("post", `${cart.path}/renew`));
             expect(alarms()).toEqual([]);
+            const [session] = await container.resolve(Modules.PAYMENT).listPaymentSessions({});
+            const note = warn.mock.calls.map(String).filter((l) => l.includes("not settled"));
+            expect(note).toEqual([expect.stringContaining(String(session!.data!.ref))]);
             await back();
             await sleep(3000);
             expect(await state()).toEqual(NOTHING);

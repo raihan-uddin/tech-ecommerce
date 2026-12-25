@@ -1,4 +1,5 @@
 import { model } from "@medusajs/framework/utils";
+import { BUILDERS } from "../builders";
 
 /**
  * A read-only shared builder package (issue 600; Figma P-11 244:14114), opened at `/b/{code}`.
@@ -16,7 +17,7 @@ export const SharedPackage = model.define("shared_package", {
   id: model.id({ prefix: "shpkg" }).primaryKey(),
   code: model.text().unique(),
   fingerprint: model.text().unique(),
-  builder: model.enum(["cctv"]).default("cctv"),
+  builder: model.enum([...BUILDERS]).default("cctv"),
   request: model.json(),
   total_at_share: model.number(),
   lines_at_share: model.json(),

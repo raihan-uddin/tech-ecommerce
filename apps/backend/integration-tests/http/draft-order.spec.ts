@@ -240,6 +240,80 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify(all)).not.toMatch(/Karim|01811111111|House 9|phone\.buyer/);
       });
 
+      it("a product on two lines counts once for all its lines; backorder and untracked stay free (issue 1796)", async () => {
+        const staff = await staffUser(container, "sales_showroom");
+        const { post, get } = as(staff);
+        const draftOf = async (items: object[]) => {
+          const created = await post("/admin/draft-orders", {
+            region_id: seeded.regionId,
+            sales_channel_id: seeded.salesChannelId,
+            email: "walkin@example.test",
+          });
+          const id = created.data.draft_order.id as string;
+          const edit = `/admin/draft-orders/${id}/edit`;
+          await post(edit);
+          // Each line alone fits in the 5 there are, so core takes them.
+          expect((await post(`${edit}/items`, { items })).status).toBe(200);
+          expect((await post(`${edit}/confirm`)).status).toBe(200);
+          return id;
+        };
+        const convert = (id: string) => post(`/admin/draft-orders/${id}/convert-to-order`);
+        const three = { variant_id: variantId, quantity: 3 };
+
+        const id = await draftOf([three, three]);
+        const res = await convert(id);
+        expect(res.status).toBe(400);
+        expect(res.data.message).toMatch(
+          /^Not enough stock\. Showroom camera: 1 short\. .* \/ যথেষ্ট স্টক নেই। Showroom camera: 1টি কম। /,
+        );
+        // Shown in the language of the staff member's admin.
+        const shown = async (cookie: string) =>
+          (
+            await api.post(
+              `/admin/draft-orders/${id}/convert-to-order`,
+              {},
+              { headers: { ...staff.headers, cookie }, validateStatus: () => true },
+            )
+          ).data.message;
+        expect(await shown("a=1; lng=bn")).toMatch(/^যথেষ্ট স্টক নেই। [^/]*$/);
+        expect(await shown("lng=en")).toMatch(/^Not enough stock\. [^/]*$/);
+        expect((await get(`/admin/draft-orders/${id}?fields=id,status`)).data.draft_order).toEqual(
+          expect.objectContaining({ status: "draft" }),
+        );
+        expect(await level()).toEqual({ stocked: 5, reserved: 0 });
+
+        // Two staff at the same moment, 3 of the 5 each: the second is checked after the first.
+        const both = [];
+        for (let i = 0; i < 2; i++) {
+          both.push(
+            await draftOf([
+              { ...three, quantity: 2 },
+              { ...three, quantity: 1 },
+            ]),
+          );
+        }
+        const statuses = (await Promise.all(both.map(convert))).map((r) => r.status);
+        expect(statuses.sort()).toEqual([200, 400]);
+        expect(await level()).toEqual({ stocked: 5, reserved: 3 });
+        await container.resolve(Modules.INVENTORY).updateInventoryLevels([
+          {
+            inventory_item_id: inventoryItemId,
+            location_id: seeded.locationIds[0]!,
+            stocked_quantity: 8,
+          },
+        ]);
+
+        // A line staff let through on backorder does not count.
+        const onBackorder = await draftOf([three, { ...three, allow_backorder: true }]);
+        expect((await convert(onBackorder)).status).toBe(200);
+
+        // Nor does a product whose stock is not tracked.
+        await container
+          .resolve(Modules.PRODUCT)
+          .updateProductVariants(variantId, { manage_inventory: false });
+        expect((await convert(id)).status).toBe(200);
+      });
+
       it("a draft becomes an order with no open edit: an empty one is ended, a real one is refused (issue 2087)", async () => {
         const { post, get } = as(await staffUser(container, "sales_showroom"));
         const created = await post("/admin/draft-orders", {

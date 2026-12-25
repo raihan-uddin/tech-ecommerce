@@ -94,11 +94,12 @@ medusaIntegrationTestRunner({
         return { cart, ref, id: payment!.id, total: Number(amount) };
       };
       /**
-       * Paid online, no order (say, out of stock); the shopper changes the cart, which makes Medusa
-       * forget the payment, and orders it with cash on delivery.
+       * Paid online, no order, and ordered with cash on delivery. The shop itself prevents this since
+       * issue 1887, so the payment is taken off the cart by hand: older carts can still be like it.
        */
       const paidTwice = async ({ paid = 1, ordered = 1 } = {}) => {
         const first = await taken(20, paid);
+        await container.resolve(Modules.PAYMENT).deletePaymentSession(`payses_${first.ref}`);
         await setQuantity(first.cart.cartId, 3);
         await setQuantity(first.cart.cartId, ordered);
         const cod = await first.cart.startPayment(COD_PROVIDER);
@@ -277,12 +278,15 @@ medusaIntegrationTestRunner({
 
       it("once refunded, neither a notification nor the shopper's return places an order", async () => {
         const { cart, ref, id, total } = await taken();
-        expect((await sent(id, total)).status).toBe(200);
+        // A part of it does not free the cart.
+        expect((await sent(id, 100, owner, "RF-1")).status).toBe(200);
+        expect((await cart.startPayment(COD_PROVIDER)).data.code).toBe("cart_payment_open");
+        expect((await sent(id, total - 100, owner, "RF-2")).status).toBe(200);
         expect((await notify(ref)).status).toBe(200);
         expect((await cart.complete()).type).toBe("refused");
         await sleep(8_000);
         expect(await orderOf(cart.cartId)).toBeUndefined();
-        expect(await refunds(id)).toHaveLength(1);
+        expect(await refunds(id)).toHaveLength(2);
         // The shopper can still order the cart in another way.
         expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
         expect((await cart.complete()).type).toBe("order");

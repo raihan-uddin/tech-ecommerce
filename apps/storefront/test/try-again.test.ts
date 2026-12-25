@@ -40,6 +40,8 @@ const busy = async () => {
 const createLineItem = vi.fn();
 const complete = vi.fn(busy);
 const update = vi.fn();
+const startPayment = vi.fn(async () => ({ payment_collection: {} }));
+let method = { code: "showroom", provider_id: "pp_system_default" };
 vi.mock("../src/lib/medusa.ts", () => ({
   medusa: () => ({
     store: {
@@ -50,7 +52,7 @@ vi.mock("../src/lib/medusa.ts", () => ({
         createLineItem,
         complete,
       },
-      payment: { initiatePaymentSession: async () => ({ payment_collection: {} }) },
+      payment: { initiatePaymentSession: () => startPayment() },
     },
   }),
 }));
@@ -58,11 +60,12 @@ vi.mock("../src/lib/cart.ts", async (original) => ({
   ...(await original<object>()),
   getCart: async () => cart(),
 }));
+const checkCartPrices = vi.fn();
 vi.mock("../src/lib/checkout-data.ts", () => ({
-  checkCartPrices: async () => ({ status: "ok", answer: null }),
+  checkCartPrices,
   listShippingChoices: async () => [{ id: "so_pickup", pickup: true, code: "PICKUP" }],
   getPaymentMethods: async () => ({
-    payment_methods: [{ code: "showroom", provider_id: "pp_system_default" }],
+    payment_methods: [method],
   }),
 }));
 
@@ -84,7 +87,9 @@ beforeEach(() => {
   jar.set("tn_cart", "cart_1");
   createLineItem.mockReset().mockImplementation(busy);
   update.mockReset().mockResolvedValue({ cart: cart() });
-  complete.mockClear();
+  complete.mockReset().mockImplementation(busy);
+  method = { code: "showroom", provider_id: "pp_system_default" };
+  checkCartPrices.mockReset().mockResolvedValue({ status: "ok", answer: null });
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
@@ -95,8 +100,22 @@ describe("the backend says: try again in a moment", () => {
     update.mockImplementation(busy);
     expect(await placeOrder({ status: "idle" }, order())).toEqual({ status: "tryAgain" });
     expect(complete).toHaveBeenCalledTimes(1);
+    checkCartPrices.mockResolvedValue({ status: "tryAgain" });
+    expect(await placeOrder({ status: "idle" }, order())).toEqual({ status: "tryAgain" });
+    expect(update).toHaveBeenCalledTimes(2);
     expect(jar.get("tn_cart")).toBe("cart_1");
   });
+
+  it.each(["noAnswer", "unsure", "unfinished"] as const)(
+    "after %s an order may exist: nobody says that it was not placed",
+    async (status) => {
+      expect(await placeOrder({ status }, order())).toEqual({ status });
+      update.mockImplementation(busy);
+      expect(await placeOrder({ status }, order())).toEqual({ status });
+      checkCartPrices.mockResolvedValue({ status: "tryAgain" });
+      expect(await placeOrder({ status }, order())).toEqual({ status });
+    },
+  );
 
   it("back from the payment page: still being confirmed, not a problem", async () => {
     provider = "pp_bkash_default";
@@ -122,5 +141,46 @@ describe("the backend says: try again in a moment", () => {
     );
     expect(state).toMatchObject({ status: "added", skipped: 2 });
     expect(createLineItem).toHaveBeenCalledTimes(2);
+  });
+});
+
+// Issue 1795: the shopper paid, came back without the return page and presses "Place order" again.
+describe("ordering again with an open payment, and the products are sold out", () => {
+  const SHORT = "Some variant does not have the required inventory";
+  beforeEach(() => {
+    provider = "pp_bkash_default";
+    method = { code: "bkash", provider_id: "pp_bkash_default" };
+    complete.mockRejectedValue(new FetchError(SHORT, "Bad Request", 400));
+  });
+
+  it("paid: to the page that says the payment is safe; staff get the line", async () => {
+    startPayment.mockRejectedValueOnce(
+      new FetchError("A payment for this cart is in progress.", "Conflict", 409),
+    );
+    expect(await placeOrder({ status: "idle" }, order())).toEqual({
+      status: "redirect",
+      url: "/checkout/payment/return",
+    });
+    expect(console.error).toHaveBeenCalledWith(
+      `[payments] cart cart_1: paid at gateway? completion failed: ${SHORT}`,
+    );
+  });
+
+  it("cash on delivery while staff decide about the payment: the same page, no order", async () => {
+    method = { code: "showroom", provider_id: "pp_system_default" };
+    startPayment.mockRejectedValueOnce(
+      new FetchError("A payment for this cart is in progress.", "Conflict", 409),
+    );
+    const before = complete.mock.calls.length;
+    expect(await placeOrder({ status: "idle" }, order())).toEqual({
+      status: "redirect",
+      url: "/checkout/payment/return",
+    });
+    expect(complete.mock.calls.length - before).toBeLessThanOrEqual(1); // the open payment, first
+  });
+
+  it("not paid: the stock message", async () => {
+    startPayment.mockRejectedValueOnce(new FetchError(SHORT, "Bad Request", 400));
+    expect(await placeOrder({ status: "idle" }, order())).toEqual({ status: "stock" });
   });
 });

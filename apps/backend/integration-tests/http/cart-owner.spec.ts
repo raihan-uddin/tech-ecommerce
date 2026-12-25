@@ -179,6 +179,7 @@ medusaIntegrationTestRunner({
           ["post", `${cart}/taxes`],
           ["post", `${cart}/complete`],
           ["get", `${cart}/payment-methods`],
+          ["get", `${cart}/stock`],
           ["post", `${cart}/coupon`, { code: "X" }],
           ["delete", `${cart}/coupon`],
           ["delete", `${cart}/packages/pkg_0123456789abcdef`],

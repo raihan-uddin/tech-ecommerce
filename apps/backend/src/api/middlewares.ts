@@ -25,6 +25,7 @@ import { FlagBody, ResolveBody } from "../lib/product-checks";
 import { QuoteBody } from "../lib/builder/quote";
 import { ShareBody } from "../lib/builder/share";
 import {
+  anyBuilderOn,
   builderOn,
   EvaluateBody,
   packageBuilderOn,
@@ -32,7 +33,11 @@ import {
   QuickQuotesBody,
   securityBuilderOn,
 } from "../lib/builder/validators";
-import { SecurityEvaluateBody } from "../lib/builder/security";
+import {
+  SecurityEvaluateBody,
+  SecurityQuoteBody,
+  SecurityShareBody,
+} from "../lib/builder/security";
 import { requireThemeFlag } from "../lib/theme-flags";
 import {
   AddPackageBody,
@@ -124,6 +129,7 @@ import {
   markCartComplete,
   markCartQuestion,
   markCartRenew,
+  refuseCart,
 } from "../lib/cart-owner";
 import { cartPriceGuard, CartPricesBody, priceRefusalStatus } from "../lib/cart-price";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
@@ -131,6 +137,11 @@ import { refuseDeadPromotion } from "../lib/promotion-settings";
 import { refuseTwoDeliveryDiscounts } from "../lib/draft-delivery-discounts";
 import { normalEmailBody } from "../lib/normal-email";
 import { addGuestCustomer } from "../lib/guest-customer";
+import {
+  assertDraftOrderStock,
+  assertStockBeforePayment,
+  stockBusyStatus,
+} from "../lib/cart-stock";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
 import { StoreContactMessage } from "./store/contact/validators";
 import { StoreBuilderLead } from "../lib/builder-lead";
@@ -180,13 +191,15 @@ import { DeletionRequestBody } from "./store/customers/me/deletion-request/route
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
 import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
 import { gatewayConfig } from "../lib/payments/gateway-config";
-import { GATEWAY_UNAVAILABLE, GATEWAYS } from "../lib/payments/gateways";
+import { GATEWAY_UNAVAILABLE, GATEWAYS, isGatewayProvider } from "../lib/payments/gateways";
 import {
   approveRefund,
   oneRefundAtATime,
   refuseCancelWithCapturedMoney,
   refuseRefundOfCancelledOrder,
 } from "../lib/payments/gateway-refunds";
+import { paidWithoutOrder } from "../lib/payments/paid-without-order";
+import { refundOpen } from "../lib/payments/refund-needed";
 import { refuseRefundOfUnsettled } from "../lib/payments/unsettled-payments";
 import { RefundSentBody } from "./admin/unsettled-payments/[id]/refund-sent/route";
 import { UnclearRefundBody } from "./admin/unsettled-payments/[id]/refunds/[refund_id]/answer/route";
@@ -429,9 +442,12 @@ maskRequestLog();
 const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
 
 type Contact = { email?: string; phone?: string };
-/** The contact a Security package sends with a requested lock (issue 606). */
-const packageContact = (body: unknown) =>
-  (body as { source?: { contact?: Contact } } | undefined)?.source?.contact;
+/** The contact sent with a requested lock: a Security package into the cart (issue 606), or its
+ * quotation accepted (issue 609). */
+const packageContact = (body: unknown) => {
+  const b = body as { source?: { contact?: Contact }; contact?: Contact } | undefined;
+  return b?.source?.contact ?? b?.contact;
+};
 /** Product requests, from their own form and from a Security package: counted together. */
 const demandRequestLimit = rateLimit({
   name: "demand-request",
@@ -585,6 +601,69 @@ function gatewaySessionGuard(req: MedusaRequest, res: MedusaResponse, next: Medu
         : next(new MedusaError(MedusaError.Types.NOT_ALLOWED, GATEWAY_UNAVAILABLE)),
     );
   });
+}
+
+/** A draft order becomes an order only when there is stock for all its lines (issue 1796). */
+async function draftOrderStockGuard(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  try {
+    // The admin keeps its language in this cookie, on the backend's own address.
+    const lang = /(?:^|;\s*)lng=(en|bn)\b/.exec(req.headers.cookie ?? "")?.[1];
+    await assertDraftOrderStock(req.scope, req.params.id!, lang as "en" | "bn" | undefined);
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * No new payment of any kind, cash on delivery included, while staff decide about money the shop
+ * already holds for this cart: they may place its order by hand, or the shopper would pay twice.
+ */
+async function refundOpenGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
+  const id = req.params.id!;
+  try {
+    if (await refundOpen(id)) refuseCart(res, id, "paying");
+    else next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * An online payment never starts for a cart there is too little stock for (issue 1795). Has the
+ * shopper paid for this cart before, they are not told "sold out" but that the payment is safe.
+ */
+async function gatewayStockGuard(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
+  if (!isGatewayProvider(provider)) return next();
+  const id = req.params.id!;
+  try {
+    await assertStockBeforePayment(req.scope, id);
+    next();
+  } catch (err) {
+    const short = (err as { code?: unknown }).code === MedusaError.Codes.INSUFFICIENT_INVENTORY;
+    const paid =
+      short &&
+      (await paidWithoutOrder(req.scope, id).catch((failed: Error) => {
+        // Not the message: a database error can hold customer data.
+        req.scope
+          .resolve(ContainerRegistrationKeys.LOGGER)
+          .error(
+            `[payments] too little stock, and the earlier payments of ${id} could not be read: ${failed.name}`,
+          );
+        return false;
+      }));
+    if (paid) refuseCart(res, id, "paying");
+    else next(err);
+  }
 }
 
 /**
@@ -944,6 +1023,35 @@ export default defineMiddlewares({
         builderLimit,
         validateAndTransformBody(SecurityEvaluateBody),
       ],
+    },
+    // Its PDF quote and shared link (issue 609): the same caps as the CCTV ones.
+    {
+      matcher: "/store/builder/security/quote",
+      methods: ["POST"],
+      middlewares: [
+        securityBuilderOn,
+        builderBurst,
+        builderLimit,
+        quoteLimit,
+        validateAndTransformBody(SecurityQuoteBody),
+      ],
+    },
+    {
+      matcher: "/store/builder/security/share",
+      methods: ["POST"],
+      middlewares: [
+        securityBuilderOn,
+        builderBurst,
+        builderLimit,
+        shareLimit,
+        validateAndTransformBody(SecurityShareBody),
+      ],
+    },
+    // A shared link of any builder; the route answers 404 for one that is switched off.
+    {
+      matcher: "/store/builder/share/:code",
+      methods: ["GET"],
+      middlewares: [anyBuilderOn, builderBurst, builderLimit],
     },
     // "Book site survey" / "Talk to an engineer" (issue 610): a guest form like the contact form.
     {
@@ -1476,6 +1584,13 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(AdvanceBody), holdOrderLock(orderInPath)],
     },
     {
+      matcher: "/admin/draft-orders/:id/convert-to-order",
+      methods: ["POST"],
+      // One conversion at a time, so the second is checked after the first has reserved. A key of
+      // its own: Medusa takes the products' stock locks itself behind this, once per request.
+      middlewares: [holdOrderLock(() => "draft-order-conversion"), draftOrderStockGuard],
+    },
+    {
       // Several orders at once (issue 499): the route takes each order's lock itself, in turn.
       matcher: "/admin/cod-cash",
       methods: ["POST"],
@@ -1587,7 +1702,11 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: nextOrderStep(orderInPath),
     },
-    { matcher: "/store/carts/:id/complete", methods: ["POST"], middlewares: [addOrderToken] },
+    {
+      matcher: "/store/carts/:id/complete",
+      methods: ["POST"],
+      middlewares: [addOrderToken, stockBusyStatus],
+    },
     {
       matcher: "/store/carts/:id/complete",
       methods: ["POST"],
@@ -1758,9 +1877,11 @@ export default defineMiddlewares({
       middlewares: [
         showroomSessionGuard,
         gatewaySessionGuard,
+        refundOpenGuard,
         sessionStartData,
         priceRefusalStatus,
         cartPriceGuard,
+        gatewayStockGuard,
         paymentFeeOnSession,
       ],
     },
@@ -1918,13 +2039,13 @@ export default defineMiddlewares({
     },
     // Saved packages and quotations (issues 607, 225): signed in only; every route reads and
     // changes only the session customer's rows (another customer's id: 404). Packages are part
-    // of the builder (404 while it is off) and every call prices them, so the builder limits
-    // apply. Quotations stay readable while the builder is off; Accept checks the switch itself.
+    // of the builders (404 while all are off, and per package while its own is) and every call
+    // prices them, so the builder limits apply. Quotations stay readable while the builder is off; Accept checks the switch itself.
     {
       matcher: "/store/customers/me/packages",
       methods: ["GET"],
       middlewares: [
-        builderOn,
+        anyBuilderOn,
         authenticate("customer", ["session", "bearer"]),
         builderBurst,
         builderLimit,
@@ -1934,7 +2055,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/packages",
       methods: ["POST"],
       middlewares: [
-        builderOn,
+        anyBuilderOn,
         authenticate("customer", ["session", "bearer"]),
         validateAndTransformBody(SavePackageBody),
         builderBurst,
@@ -1946,7 +2067,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/packages/:id",
       methods: ["GET"],
       middlewares: [
-        builderOn,
+        anyBuilderOn,
         authenticate("customer", ["session", "bearer"]),
         builderBurst,
         builderLimit,
@@ -1956,7 +2077,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/packages/:id",
       methods: ["POST"],
       middlewares: [
-        builderOn,
+        anyBuilderOn,
         authenticate("customer", ["session", "bearer"]),
         validateAndTransformBody(UpdatePackageBody),
         builderBurst,
@@ -1968,7 +2089,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/packages/:id",
       methods: ["DELETE"],
       middlewares: [
-        builderOn,
+        anyBuilderOn,
         authenticate("customer", ["session", "bearer"]),
         rateLimit(wishlistLimit("saved-package-write")),
       ],
@@ -1977,7 +2098,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/packages/:id/quote",
       methods: ["POST"],
       middlewares: [
-        builderOn,
+        anyBuilderOn,
         authenticate("customer", ["session", "bearer"]),
         validateAndTransformBody(QuotePackageBody),
         builderBurst,
@@ -2013,8 +2134,11 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [
         authenticate("customer", ["session", "bearer"]),
+        withContact(demandIpGuard),
+        withContact(turnstile),
         validateAndTransformBody(AcceptQuotationBody),
         cartIdOwnerGuard,
+        withContact(demandRequestLimit),
         builderBurst,
         rateLimit(wishlistLimit("quotation-accept")),
       ],

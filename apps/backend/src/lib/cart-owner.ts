@@ -26,6 +26,7 @@ import { recordAudit } from "./audit/record";
 import { packageOf, quotationLine, quotationOf } from "./builder/cart-package";
 import { itemsTotalWithoutFee } from "./payment-rule";
 import { askGateway, gatewayStatus, inTime } from "./payments/ask-gateway";
+import { tellIfPaidAndShort } from "./payments/paid-without-order";
 import { sessionRef } from "./payments/gateway-provider";
 import { GATEWAYS, panelReference } from "./payments/gateways";
 import { refreshPaymentCollectionInCartLock, removePaymentFee } from "./payments/payment-fee";
@@ -103,7 +104,7 @@ type CartRow = {
   region_id?: string | null;
   sales_channel_id?: string | null;
   customer?: { id: string; has_account?: boolean } | null;
-  payment_collection?: { payment_sessions?: (Session | null)[] | null } | null;
+  payment_collection?: { id?: string; payment_sessions?: (Session | null)[] | null } | null;
   item_total?: BigNumberInput | null;
   items?: Line[] | null;
 };
@@ -113,6 +114,7 @@ const ACCESS_FIELDS = [
   "completed_at",
   "customer.id",
   "customer.has_account",
+  "payment_collection.id",
   "payment_collection.payment_sessions.id",
   "payment_collection.payment_sessions.provider_id",
   "payment_collection.payment_sessions.status",
@@ -301,8 +303,12 @@ export const justCopied = (id: string, now = Date.now()) =>
 /** What the workflow engine tells about a cart's completion. */
 type Completed = {
   transaction: { hasFinished(): boolean };
-  errors?: { error?: { message?: string } }[];
+  errors?: { action?: string; handlerType?: string; error?: Failure }[];
 };
+type Failure = { message?: string; name?: string; type?: string; code?: string };
+
+/** What went wrong, for the log. Never the message: a database error can hold customer data. */
+const kindOf = (e?: Failure) => e?.type ?? e?.code ?? e?.name ?? "unknown";
 
 /** Medusa's answer when the gateway was asked and has not said "paid". */
 const NOT_AUTHORIZED = /not authorized with the provider/i;
@@ -321,13 +327,17 @@ async function settlePayment(
   cart: CartRow,
 ): Promise<"done" | "late" | "busy" | "unplaced"> {
   const refs = gatewayPayments(cart).map((s) => s.id);
+  let failed: string[] = [];
   const run = await inTime<{ result: Completed | null }>(
     scope
       .resolve(Modules.WORKFLOW_ENGINE)
       .run(completeCartWorkflowId, { input: { id: cart.id }, throwOnError: false })
       .then(
         (result: Completed) => ({ result }),
-        () => ({ result: null }),
+        (err: Failure) => {
+          failed = [`not started (${kindOf(err)})`];
+          return { result: null };
+        },
       ),
     SETTLE_MS,
   );
@@ -338,12 +348,30 @@ async function settlePayment(
     if (!result.transaction.hasFinished()) return "busy";
     if (!result.errors?.length) return "done";
     asked = NOT_AUTHORIZED.test(String(result.errors[0]?.error?.message));
+    const undo = result.errors.filter((e) => e.handlerType === "compensate");
+    // "Not paid" with everything undone is the normal case and needs no line.
+    if (!asked || undo.length) {
+      failed = result.errors.map(
+        (e) => `${undo.includes(e) ? "undo of " : ""}${e.action} (${kindOf(e.error)})`,
+      );
+    }
     const after = await readCart(scope, cart.id, ["payment_collection.payment_sessions.data"]);
     sessions = after?.payment_collection?.payment_sessions ?? [];
   }
   // Lost while the order was made: nothing is wrong with it, and the shopper's next try places it.
-  stopIfRedisLost();
   const logger = scope.resolve(ContainerRegistrationKeys.LOGGER);
+  stopIfRedisLost(() =>
+    logger.warn(
+      `[payments] not settled, Redis was lost, checked again on the next try, reference ` +
+        refs.map(sessionRef).join(", "),
+    ),
+  );
+  if (failed.length) {
+    logger.warn(
+      `[payments] old cart not placed as an order, reference ${refs.map(sessionRef).join(", ")}, ` +
+        `failed: ${failed.join(", ")}`,
+    );
+  }
   let unplaced = false;
   for (const id of refs) {
     const session = sessions.find((s) => s?.id === id);
@@ -563,12 +591,14 @@ async function copyLines(
 /**
  * What the shopper's "Cancel payment" came to.
  * - `cancelled`: nothing is open any more and the cart can be changed (also when nothing was).
+ * - `cancelled_paid`: the same, but the shop received money for that payment: another amount, or at
+ *   that very moment. No order can use it; staff have the entry (`tellRefundNeeded`).
  * - `paid`: the money was taken. Nothing was changed; completing the cart places or returns the
  *   order.
  * - `ordered`: the cart became an order with another payment method meanwhile (another tab).
  * - `unknown`: the gateway did not say. Nothing was changed; the activity log keeps the reference.
  */
-export type CancelledPayment = "cancelled" | "paid" | "ordered" | "unknown";
+export type CancelledPayment = "cancelled" | "cancelled_paid" | "paid" | "ordered" | "unknown";
 
 /** How long a cancel waits for the shopper's return or a notification that is placing the order. */
 const CANCEL_LOCK_S = 20;
@@ -637,7 +667,10 @@ export async function openPaymentState(
       await noteUnanswered(scope, id, session);
       return "unknown";
     }
-    if (status !== "pending") return "settled";
+    if (status !== "pending") {
+      if (TAKEN.has(status)) await tellIfPaidAndShort(scope, cart!.payment_collection!.id!);
+      return "settled";
+    }
   }
   return "open";
 }
@@ -652,7 +685,8 @@ export async function cancelOpenPayment(
   scope: MedusaContainer,
   id: string,
 ): Promise<CancelledPayment> {
-  return scope.resolve(Modules.LOCKING).execute(
+  let taken: string | undefined;
+  const result = await scope.resolve(Modules.LOCKING).execute<CancelledPayment>(
     id,
     async () => {
       const cart = await readCart(scope, id, ["payment_collection.payment_sessions.data"]);
@@ -662,23 +696,110 @@ export async function cancelOpenPayment(
       for (const session of open) {
         const said = await askGateway(scope, session, SETTLE_MS);
         if (said === "unknown") await noteUnanswered(scope, id, session);
+        if (said === "paid") taken = cart!.payment_collection!.id;
         if (said !== "not_paid") return said;
       }
       stopIfRedisLost();
-      const payments = scope.resolve(Modules.PAYMENT);
+      // Written first: afterwards the shop has nothing left of these payments.
       for (const session of open) {
-        // Written first: afterwards the shop has nothing left of this payment.
         await notePayment(scope, id, session, "payment.cancelled_by_shopper");
-        // Asks the gateway once more, and tells staff if the money arrived just now.
-        await payments.deletePaymentSession(session.id);
       }
-      // The fee of that payment method (issue 494) is not on the cart without its payment, nor in
-      // what the next payment asks for.
-      if (await removePaymentFee(scope, id)) {
-        await refreshPaymentCollectionInCartLock(scope).run({ input: { cart_id: id } });
-      }
-      return "cancelled";
+      await closePayments(scope, id, open);
+      const received = await scope
+        .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+        .listAuditEntries(
+          { entity_id: open.map((s) => s.id), action: "payment.refund_needed" },
+          { take: 1 },
+        );
+      return received.length ? "cancelled_paid" : "cancelled";
     },
     { timeout: CANCEL_LOCK_S },
   );
+  // Without the lock: it asks the gateway again, and the order may be on its way.
+  if (taken) await tellIfPaidAndShort(scope, taken);
+  return result;
+}
+
+/** Takes open payments off a cart. The caller holds the cart's lock. */
+async function closePayments(scope: MedusaContainer, cartId: string, sessions: Session[]) {
+  const payments = scope.resolve(Modules.PAYMENT);
+  for (const { id } of sessions) {
+    // Asks the gateway once more, and tells staff if the money arrived just now.
+    await payments.deletePaymentSession(id);
+  }
+  // The fee of that payment method (issue 494) is not on the cart without its payment, nor in what
+  // the next payment asks for.
+  if (await removePaymentFee(scope, cartId)) {
+    await refreshPaymentCollectionInCartLock(scope).run({ input: { cart_id: cartId } });
+  }
+}
+
+/**
+ * Staff have dealt with money that no order used: they settled its `payment.refund_needed` entry,
+ * or recorded the whole refund of a saved payment. That payment no longer holds its cart, so the
+ * shopper can order again (issue 1795). The shopper's own cancel could never do this: the gateway
+ * goes on saying "paid". Never throws: what staff did is saved already.
+ */
+export async function releaseCartOf(
+  scope: MedusaContainer,
+  dealtWith: { entryId: string } | { paymentId: string },
+) {
+  try {
+    const found =
+      "entryId" in dealtWith
+        ? await sessionOfEntry(scope, dealtWith.entryId)
+        : await sessionOfRefunded(scope, dealtWith.paymentId);
+    if (!found?.sessionId || !found.cartId) return;
+    const { sessionId, cartId } = found;
+    await scope.resolve(Modules.LOCKING).execute(
+      cartId,
+      async () => {
+        const cart = await readCart(scope, cartId);
+        const held = cart && !cart.completed_at ? gatewayPayments(cart) : [];
+        const done = held.filter((s) => s.id === sessionId);
+        if (done.length) await closePayments(scope, cartId, done);
+      },
+      { timeout: CANCEL_LOCK_S },
+    );
+  } catch (err) {
+    // Not the message: a database error can hold customer data.
+    scope
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .error(
+        `[payments] ${Object.values(dealtWith)[0]} is dealt with, but its cart is not free: ` +
+          (err as Error).name,
+      );
+  }
+}
+
+async function sessionOfEntry(scope: MedusaContainer, id: string) {
+  const [entry] = await scope
+    .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+    .listAuditEntries({ id, action: "payment.refund_needed" }, { take: 1 });
+  const { cart_id } = (entry?.after ?? {}) as { cart_id?: string };
+  return entry && { sessionId: entry.entity_id, cartId: cart_id };
+}
+
+/** Nothing while a part of the payment is not refunded. */
+async function sessionOfRefunded(scope: MedusaContainer, id: string) {
+  const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "payment",
+    fields: ["amount", "refunds.amount", "payment_session.id", "payment_collection.cart.id"],
+    filters: { id },
+  });
+  const payment = data[0] as unknown as
+    | {
+        amount: BigNumberInput;
+        refunds?: ({ amount: BigNumberInput } | null)[] | null;
+        payment_session?: { id: string } | null;
+        payment_collection?: { cart?: { id: string } | null } | null;
+      }
+    | undefined;
+  if (!payment) return undefined;
+  const back = (payment.refunds ?? []).reduce(
+    (sum, r) => sum + new BigNumber(r?.amount ?? 0).numeric,
+    0,
+  );
+  if (back < new BigNumber(payment.amount).numeric) return undefined;
+  return { sessionId: payment.payment_session?.id, cartId: payment.payment_collection?.cart?.id };
 }

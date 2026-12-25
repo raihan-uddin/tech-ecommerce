@@ -1,6 +1,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
+import { releaseCartOf } from "../../../../../lib/cart-owner";
 import {
   refundSentByHand,
   type RefundSentResult,
@@ -61,6 +62,7 @@ export async function POST(
     return;
   }
   if (result === "recorded") {
+    await releaseCartOf(req.scope, { paymentId: req.params.id! });
     res.json({ ok: true });
     return;
   }

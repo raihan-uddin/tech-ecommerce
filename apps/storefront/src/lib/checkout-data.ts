@@ -56,12 +56,12 @@ export type CartPrices =
   | { status: "paying" }
   /** An online payment for this cart is open: nothing changes the cart. */
   | { status: "open" }
-  /** The backend cannot change carts for a moment. */
-  | { status: "tryAgain" }
   /** No open cart. */
   | { status: "empty" }
   /** Another request holds the cart: the order may be on its way. */
   | { status: "busy" }
+  /** The backend cannot take cart changes for a moment (503, issue 1797): nothing was changed. */
+  | { status: "tryAgain" }
   /** Not known: no order at an unchecked price. */
   | { status: "error" };
 

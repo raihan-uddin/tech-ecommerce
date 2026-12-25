@@ -127,7 +127,8 @@ async function toGateway(page: Page, isMobile: boolean, provider: Provider = "ss
   await addFromProductPage(page, PRODUCT, isMobile);
   const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
   const gateway = (
-    state: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received" | "silent",
+    state:
+      "unpaid" | "paid" | "failed" | "problem" | "busy" | "received" | "silent" | "other_amount",
   ) =>
     page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, {
       data: { state, gateways: [provider] },
@@ -301,6 +302,32 @@ test("a failed payment can be tried again with the same gateway, in বাংল
   await expect(page).toHaveURL(/\/order-confirmed$/);
   await expect(page.getByText("Paid online")).toBeVisible();
   expect(await orders()).toBe(1);
+});
+
+// Issue 1795: the shopper must not pay for something that is gone.
+test("sold out before a new payment: not sent to the gateway, told to look at the cart", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway, orders } = await toGateway(page, isMobile, "sslcommerz");
+  await gateway("failed");
+  await page.getByText("Fail", { exact: true }).click();
+  const card = await failedCard(page);
+  const id = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+  const { cart } = (await (await page.request.get(`${MOCK}/store/carts/${id}`)).json()) as {
+    cart: { items: { variant_id: string }[] };
+  };
+  await page.request.post(`${MOCK}/__mock/carts/${id}/sold-out`, {
+    data: { variants: cart.items.map((i) => i.variant_id) },
+  });
+  await page.getByLabel(/I agree to the/).check();
+  await card.getByRole("button", { name: "Retry Payment" }).click();
+  await expect(
+    page.getByText("Some items are no longer available in that quantity. Please review your cart."),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/checkout$/);
+  expect(await orders()).toBe(0);
 });
 
 test("tablet (834): the failed card, the details and the refused method; retry pays", async ({
@@ -497,6 +524,26 @@ test("a payment is open: the cart is locked, and the shopper cancels it, changes
   await expect(page).toHaveURL(/\/order-confirmed$/);
   await expect(page.getByText("Paid online")).toHaveCount(0);
   expect(await orders()).toBe(1);
+});
+
+test("cancelled, but the shop received money: says that it is safe, and the cart is free", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway } = await toGateway(page, isMobile);
+  await gateway("other_amount");
+  await page.goto("/cart");
+  await openPayment(page)
+    .getByRole("button", { name: "Cancel payment and change the cart" })
+    .click();
+  const told = page.getByRole("alert").filter({ hasText: "Your money is safe" });
+  await expect(told).toBeFocused();
+  await expect(told).toContainText("You can also call us on");
+  await expect(page).toHaveURL(/\/cart$/);
+  const line = page.getByTestId("cart-line");
+  await line.getByRole("button", { name: "Increase quantity" }).click();
+  await expect(line.getByRole("spinbutton")).toHaveAttribute("aria-valuenow", "2");
 });
 
 test("signing in while a payment is open: signed in, the cart stays as it is, the paid order is confirmed", async ({

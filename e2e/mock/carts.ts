@@ -41,7 +41,8 @@ type Cart = {
   shipping_option_id?: string;
   provider_id?: string;
   /** Set by the test hook: the gateway is on for this cart, and what it says about the payment. */
-  gateway?: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received" | "silent";
+  gateway?:
+    "unpaid" | "paid" | "failed" | "problem" | "busy" | "received" | "silent" | "other_amount";
   /** Which gateways the hook switched on for this cart (codes); SSLCOMMERZ when not said. */
   gateways?: string[];
   /** Completing takes this long (ms; test hook), and holds the cart meanwhile. */
@@ -610,6 +611,10 @@ export function handleCarts(
   pricePackage: (source: unknown) => ReturnType<typeof packageForCart> = () => null,
   /** The published theme's `store_pickup` switch (issue 1434); off = no pickup, like the backend. */
   pickupOn = true,
+  /** The test's stock override of a product (`/__mock/stock`). */
+  stockNow: (
+    productId: string,
+  ) => { stock_state?: string; low_stock_qty?: number } | undefined = () => undefined,
 ): boolean {
   const path = url.pathname;
   const method = req.method ?? "GET";
@@ -632,7 +637,8 @@ export function handleCarts(
   // payment ("failed" = declined or cancelled on the gateway's page);
   // "problem" = the cart cannot be completed for a reason that is not the payment;
   // "received" = paid long ago, seen by somebody who is not its customer;
-  // "silent" = the gateway does not say whether it was paid.
+  // "silent" = the gateway does not say whether it was paid;
+  // "other_amount" = the shop received money, but not the amount of the order.
   // {gateways: ["sslcommerz", "bkash"]} chooses which are on (SSLCOMMERZ when left out).
   const gateway = /^\/__mock\/carts\/([^/]+)\/gateway$/.exec(path);
   if (gateway && method === "POST") {
@@ -640,7 +646,7 @@ export function handleCarts(
       const c = carts.get(gateway[1]!);
       if (!c) return json(res, 404, { type: "not_found", message: "cart" });
       c.gateway =
-        (["paid", "failed", "problem", "busy", "received", "silent"] as const).find(
+        (["paid", "failed", "problem", "busy", "received", "silent", "other_amount"] as const).find(
           (s) => s === body.state,
         ) ?? "unpaid";
       if (Array.isArray(body.gateways)) c.gateways = body.gateways.map(String);
@@ -747,6 +753,13 @@ export function handleCarts(
           return json(res, 400, {
             type: "not_allowed",
             message: "This payment method is not available.",
+          });
+        }
+        // Like the backend (issue 1795): never to the gateway without the stock.
+        if (c.items.some((l) => c.sold_out?.includes(l.variant_id))) {
+          return json(res, 400, {
+            type: "not_allowed",
+            message: "Some variant does not have the required inventory",
           });
         }
         c.provider_id = providerId;
@@ -873,7 +886,9 @@ export function handleCarts(
       const view: Json = { ...tracking(o) };
       // A guest reads no product names (issue 2098).
       const unnamed = (units: unknown) =>
-        (units as Json[]).map(({ item_id: _id, title: _title, ...rest }) => rest);
+        (units as Json[]).map(({ quantity, received }) =>
+          received === undefined ? { quantity } : { quantity, received },
+        );
       view.exchanges = (o._exchanges ?? []).map((e) => ({
         ...e,
         replacement: unnamed(e.replacement),
@@ -1021,7 +1036,7 @@ export function handleCarts(
   }
 
   const m =
-    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|complete|customer|coupon|renew|cancel-payment|open-payment|prices)(?:\/([^/]+))?)?$/.exec(
+    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|stock|complete|customer|coupon|renew|cancel-payment|open-payment|prices)(?:\/([^/]+))?)?$/.exec(
       path,
     );
   if (!m) return false;
@@ -1084,8 +1099,10 @@ export function handleCarts(
         ? "cancelled"
         : c.gateway === "silent"
           ? "unknown"
-          : "paid";
-    if (status === "cancelled") {
+          : c.gateway === "other_amount"
+            ? "cancelled_paid"
+            : "paid";
+    if (status.startsWith("cancelled")) {
       c.provider_id = undefined;
       c.fee = undefined;
     }
@@ -1322,6 +1339,43 @@ export function handleCarts(
     if (!customer) return (json(res, 401, { type: "unauthorized", message: "Unauthorized" }), true);
     c.customer_id = customer.id;
     return (json(res, 200, { cart: serialize(c) }), true);
+  }
+
+  // Like the backend (issue 1775): the lines there is too little stock for, packages first.
+  if (sub === "stock" && method === "GET") {
+    const inPackage = (l: Line) => !!l.metadata?.package;
+    const taken = new Map<string, number>();
+    const lines = [...c.items]
+      .sort((a, b) => Number(inPackage(b)) - Number(inPackage(a)))
+      .flatMap((l) => {
+        const found = stockOf(l.variant_id)!;
+        const now = stockNow(found.p.id);
+        const all =
+          now?.stock_state === "out"
+            ? 0
+            : now?.stock_state === "low"
+              ? (now.low_stock_qty ?? 1)
+              : found.stock;
+        const max = Math.max(0, all - (taken.get(l.variant_id) ?? 0));
+        taken.set(l.variant_id, (taken.get(l.variant_id) ?? 0) + Math.min(max, l.quantity));
+        if (all === 0) return [{ id: l.id, state: "out" }];
+        if (l.quantity <= max) return [];
+        const shared = max < Math.min(all, l.quantity);
+        return [
+          {
+            id: l.id,
+            state: "short",
+            ...(all < 4 && { left: all, max }),
+            ...(shared && {
+              shared:
+                !inPackage(l) && c.items.some((x) => inPackage(x) && x.variant_id === l.variant_id)
+                  ? "package"
+                  : "cart",
+            }),
+          },
+        ];
+      });
+    return (json(res, 200, { lines }), true);
   }
 
   if (sub === "payment-methods" && method === "GET") {
