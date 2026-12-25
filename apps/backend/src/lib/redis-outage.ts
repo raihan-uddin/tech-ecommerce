@@ -196,9 +196,9 @@ export async function cartNeedsRedis(
     const end = Date.now() + 3 * 60_000;
     while (Date.now() < end) {
       await sleep(POLL_MS);
-      if (answered) return;
+      if (answered || res.headersSent) return;
       const down = (await checkRedis()) === "down";
-      if (answered) return;
+      if (answered || res.headersSent) return;
       if (down && !shopper.lost) {
         shopper.lost = true;
         lose();
@@ -212,6 +212,6 @@ export async function cartNeedsRedis(
       }
     }
   };
-  void watch();
+  watch().catch((err: Error) => logger.warn(`Redis watch of a cart request: ${err.name}`));
   requests.run(shopper, () => next());
 }

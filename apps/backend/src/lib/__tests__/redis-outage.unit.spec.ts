@@ -47,6 +47,24 @@ it("lost: a missing lock or an error is 'try again', a real refusal is shown as 
   expect(await answer(true, 409, PAID)).toEqual([409, PAID]);
 });
 
+it("answered in another way than res.json: the watch stops, no second answer", async () => {
+  jest.useFakeTimers();
+  try {
+    redis.mockResolvedValue("ok");
+    const json = jest.fn();
+    const res = { headersSent: false, status: () => res, json };
+    const req = { method: "POST", scope: { resolve: () => ({ warn: () => undefined }) } };
+    await cartNeedsRedis(req as never, res as never, () => undefined);
+    res.headersSent = true;
+    redis.mockClear().mockResolvedValue("down");
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(json).not.toHaveBeenCalled();
+    expect(redis).not.toHaveBeenCalled();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 it("not lost: every answer is passed on", async () => {
   expect(await answer(false, 409, NO_LOCK)).toEqual([409, NO_LOCK]);
   expect(await answer(false, 409, PAID)).toEqual([409, PAID]);
