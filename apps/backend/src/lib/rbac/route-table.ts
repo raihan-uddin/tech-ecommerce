@@ -674,6 +674,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
   // Which payments of an order staff refund from the gateway's merchant panel (issue 491).
   { methods: ["GET"], path: "/admin/orders/:id/refunds-by-hand", need: key("orders.view") },
+  // Whether the checkout finished this order (issue 1976).
+  { methods: ["GET"], path: "/admin/orders/:id/unfinished", need: key("orders.view") },
   // What the customer reads about the returns (issue 1835): the same key as declining one.
   { methods: ["GET"], path: "/admin/orders/:id/return-notices", need: key("orders.view") },
   { methods: ["POST"], path: "/admin/returns/:id/notice", need: key("refunds.create") },
@@ -689,6 +691,29 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/shipments", need: key("orders.view") },
   // Order queue (#342). The CSV holds customers' names, phones and addresses: export key too.
   { methods: ["GET"], path: "/admin/order-queue", need: key("orders.view") },
+  // Online money that no order counts (issue 518): seen by whoever sees orders; staff count it
+  // for the order (the same as marking it paid) or record the refund they sent.
+  { methods: ["GET"], path: "/admin/unsettled-payments", need: key("orders.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/unsettled-payments/:id/count",
+    need: key("payments.mark_paid"),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/unsettled-payments/:id/refund-sent",
+    need: key("refunds.create"),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/unsettled-payments/:id/refunds/:refund_id/answer",
+    need: key("refunds.create"),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/unsettled-payments/notes/:id/settle",
+    need: key("payments.mark_paid"),
+  },
   {
     methods: ["GET"],
     path: "/admin/order-queue/export",
@@ -1022,6 +1047,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/products/batch", need: key("catalogue.edit") },
   { methods: ["POST"], path: "/admin/products/import", need: key("catalogue.edit") },
   { methods: ["POST"], path: "/admin/products/imports", need: key("catalogue.edit") },
+  // The file to start an import from: the same permission as the import above.
+  { methods: ["GET"], path: "/admin/products/import-template", need: key("catalogue.edit") },
   { methods: ["POST"], path: "/admin/products/:id", need: productUpdate },
   {
     methods: ["POST"],
@@ -1138,6 +1165,8 @@ export const ROUTE_TABLE: Rule[] = [
     need: stockAt(key("stock.edit"), located(reservation, "id", true)),
   },
   ...resource("/admin/reservations", key("stock.view"), key("stock.edit")),
+  // Our own route instead of Medusa's: refused while the location is in use (issue 2027).
+  { methods: ["DELETE"], path: "/admin/stock-locations/:id", need: key("settings.edit") },
   ...resource("/admin/stock-locations", key("stock.view"), key("settings.edit")),
 
   // --- Orders, fulfilment, payments (no refunds at launch: refunds.create is Owner only) ---

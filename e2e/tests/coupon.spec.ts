@@ -190,6 +190,10 @@ test("cart: a wrong, an expired and an under-the-minimum code each say why; noth
   await page.getByTestId("cart-line").getByRole("button", { name: "Decrease quantity" }).click();
   await expect(page.getByText("Subtotal (1 item)")).toBeVisible();
   await expect(coupon.getByLabel("Coupon code")).toBeVisible();
+  // And the cart says so (issue 2106), until a code is typed again.
+  await expect(coupon.getByTestId("coupon-dropped")).toHaveText(
+    "Coupon BIG500 no longer fits this cart and was removed.",
+  );
   expect(taka(await cartTotal(page, isMobile).textContent())).toBe(3200);
 });
 

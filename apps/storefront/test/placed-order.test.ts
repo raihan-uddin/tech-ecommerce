@@ -40,6 +40,11 @@ beforeEach(() => {
         status,
         headers: { "content-type": "application/json" },
       });
+    if (url.pathname === "/store/orders/placed" && answer.body === "<html>")
+      return new Response("<html>", {
+        status: answer.status,
+        headers: { "content-type": "text/html" },
+      });
     if (url.pathname === "/store/orders/placed") return json(answer.body, answer.status);
     if (url.pathname === "/store/carts/cart_1")
       return json({ cart: { id: "cart_1", completed_at: "2026-12-24T00:00:00Z", items: [{}] } });
@@ -51,8 +56,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+import type { PlaceOrderState } from "../src/lib/actions/checkout.ts";
 const { placeOrder } = await import("../src/lib/actions/checkout.ts");
-const press = (locale = "en") => {
+const press = (locale = "en", prev: PlaceOrderState = { status: "idle" }) => {
   const form = new FormData();
   const fields = {
     name: "Rahim Ahmed",
@@ -66,7 +72,7 @@ const press = (locale = "en") => {
     "address.line": "House 12, Road 4",
   };
   for (const [k, v] of Object.entries(fields)) form.set(k, v);
-  return placeOrder({ status: "idle" }, form).catch((e: { to?: string }) => e.to);
+  return placeOrder(prev, form).catch((e: { to?: string }) => e.to);
 };
 
 it("opens the confirmation of that order; nothing is placed or paid again", async () => {
@@ -81,13 +87,50 @@ it("opens the confirmation of that order; nothing is placed or paid again", asyn
   expect(calls.some((c) => /complete|payment/.test(c.path))).toBe(false);
 });
 
-it.each([404, 429])("%i: nothing to show, and nothing is remembered", async (status) => {
-  answer = { status, body: { type: "x", message: "x" } };
+it("no order: nothing to show, and nothing is remembered", async () => {
+  answer = { status: 404, body: { type: "not_found", code: "no_placed_order", message: "x" } };
   expect(await press()).toEqual({ status: "empty" });
   expect(jar.has("tn_order")).toBe(false);
 });
 
-it("the backend does not answer: the order may exist, never 'could not place'", async () => {
+// The backend did not say whether there is an order: call us, whatever the page said before.
+it.each([
+  ["401", 401, { message: "x" }],
+  ["403", 403, { message: "x" }],
+  ["404 of a backend without this route", 404, "<html>"],
+  ["404 without the code", 404, { type: "not_found", message: "Order not found" }],
+  ["429, asked too often", 429, { message: "x" }],
+  ["500", 500, { message: "x" }],
+  ["503", 503, { message: "down" }],
+  ["an empty answer", 200, {}],
+  ["null", 200, null],
+  ["an unknown state", 200, { status: "x" }],
+  ["text instead of JSON", 200, "<html>"],
+])("no clear answer (%s): the order may exist, call us", async (_name, status, body) => {
+  answer = { status, body };
+  for (const prev of ["idle", "noAnswer"] as const)
+    expect(await press("en", { status: prev })).toEqual({ status: "unsure" });
+  expect(jar.has("tn_order")).toBe(false);
+});
+
+// Issue 1976: an order without its payment record is not shown as placed.
+it.each([
+  ["running", "noAnswer"],
+  ["unfinished", "unfinished"],
+])("the order is %s: %s, and nothing is remembered", async (status, shown) => {
+  answer = { status: 200, body: { status } };
+  expect(await press()).toEqual({ status: shown });
+  expect(jar.has("tn_order")).toBe(false);
+  expect(jar.has("tn_cart")).toBe(true);
+});
+
+it("'press again' is followed by 'call us' only when the backend really could not answer", async () => {
+  const lost: PlaceOrderState = { status: "noAnswer" };
+  answer = { status: 200, body: { status: "running" } };
+  expect(await press("en", lost)).toEqual(lost);
+  answer = { status: 200, body: { order_id: "order_1", order_token: TOKEN, pickup: false } };
+  expect(await press("en", lost)).toBe("/order-confirmed");
+  jar.set("tn_cart", "cart_1");
   answer = { status: 503, body: { message: "down" } };
-  expect(await press()).toEqual({ status: "noAnswer" });
+  expect(await press("en", lost)).toEqual({ status: "unsure" });
 });

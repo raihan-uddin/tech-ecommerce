@@ -1,6 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { exchangeMoneyOf, exchangeViews, orderExchanges } from "../../src/lib/order-exchange";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -162,6 +163,15 @@ medusaIntegrationTestRunner({
           credits: o.credit_lines.map((c) => [Number(c.amount), c.reference, c.reference_id]),
         };
       };
+      /** What the customer's order page reads about it. */
+      const customerReads = async (id: string) => {
+        const exchanges = await orderExchanges(container, [id]);
+        const [view] = await exchangeViews(container, { metadata: null }, exchanges, false);
+        return {
+          to_return: view!.to_return,
+          money: (await exchangeMoneyOf(container, exchanges)).get(id),
+        };
+      };
       const parcels = async (id: string) =>
         (
           (await get(`/admin/orders/${id}/parcel-cash`)).parcels as { cod_amount: number | null }[]
@@ -229,6 +239,7 @@ medusaIntegrationTestRunner({
           expect((await close({ owed: 4999 })).data.code).toBe("return_changed");
           expect(await inReturns(o.id)).toBe(true);
 
+          expect((await customerReads(o.id)).to_return).toEqual([{ quantity: 1, received: 0 }]);
           // The old product counts as given back while it may still come: nothing to collect.
           expect(await state(o.id)).toMatchObject({ open: [], credits: [] });
           // Two staff at once: one closes it.
@@ -255,6 +266,11 @@ medusaIntegrationTestRunner({
             recorded: 5080,
             refunds: 0,
             credits: [],
+          });
+          // Not asked for any more, and not "received" either.
+          expect(await customerReads(o.id)).toEqual({
+            to_return: [],
+            money: { to_return: 0, paid: 5080, due: 5000 },
           });
           // No parcel asks for more than before.
           for (const [i, amount] of (await parcels(o.id)).entries()) {
@@ -291,6 +307,10 @@ medusaIntegrationTestRunner({
             recorded: 5080,
             refunds: 0,
             credits: [[5000, "return", o.returnId]],
+          });
+          expect(await customerReads(o.id)).toEqual({
+            to_return: [],
+            money: { to_return: 0, paid: 5080, due: 0 },
           });
           expect(await replacements(o.id)).toEqual([]);
           expect((await audits("order.return_not_charged", o.id)).map((e) => e.after)).toEqual([
@@ -395,6 +415,8 @@ medusaIntegrationTestRunner({
         });
         await post(`/admin/returns/${o.returnId}/receive/confirm`);
         expect(await replacements(o.id)).toMatchObject([{ state: "part" }]);
+        const waiting = await customerReads(o.id);
+        expect(waiting.to_return).toEqual([{ quantity: 2, received: 1 }]);
         const before = [await stock(), await state(o.id)];
         const notice = (body: object) => send(`/admin/returns/${o.returnId}/notice`, body);
         expect((await notice({ finished: true })).status).toBe(400);
@@ -402,10 +424,16 @@ medusaIntegrationTestRunner({
         expect((await notice({ finished: true, reason: "customer_keeps" })).status).toBe(200);
         expect(await inReturns(o.id)).toBe(false);
         expect(await replacements(o.id)).toMatchObject([{ state: "part_finished" }]);
+        // Only what came, and no amount: nobody recorded who pays for the one that did not.
+        expect(await customerReads(o.id)).toEqual({
+          to_return: [{ quantity: 1, received: 1 }],
+          money: null,
+        });
         expect([await stock(), await state(o.id)]).toEqual(before);
         const [entry] = await audits("order.return_notice", o.id);
         expect(entry!.after).toMatchObject({ finished: true, reason: "customer_keeps" });
         expect((await notice({ finished: false })).status).toBe(200);
+        expect(await customerReads(o.id)).toEqual(waiting);
         expect(await inReturns(o.id)).toBe(true);
       });
 

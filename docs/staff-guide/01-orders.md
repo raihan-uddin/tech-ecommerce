@@ -50,6 +50,8 @@ Do not use a refund to undo it. The order does not go back to "unpaid" after a r
 3. Is **Mark as paid** on the order? Owner, Manager or Accounts press it only when the money is in the shop.
 4. Is it not there? Write in a note how much money came in and tell the Owner.
 
+There is no payment link to send to the customer: the shop's website has no page where a customer pays an order that staff made. The customer pays the way you agreed on the phone, for example cash on delivery or in the showroom, and you record it with the steps above.
+
 An advance cannot be recorded on these orders: write it in the note.
 
 ## The customer pays an advance
@@ -219,6 +221,17 @@ Not sure about the amount? Ask the Owner before the parcel leaves.
 **Collection.** A wrong item is collected at no cost. If the customer asks us to collect a faulty product, the delivery charge applies (inside or outside Dhaka, as at checkout).
 
 **Refund.** Only when a faulty product cannot be replaced, within 3 to 10 working days. **The Owner approves it** (the `refunds.create` permission). The customer is paid back by the method the Owner chooses, recorded in the order's notes. The payment service's refund fee is deducted for online payments only.
+
+**A refund ended with an error, or you are not sure that it was saved?** Do not press **Refund** again yet.
+
+1. Open **Settings → Activity log** and choose **Payments and refunds** under **What changed**, or ask the Owner if you cannot open that page.
+2. Look for a line with exactly `payment.refund` at that time, and press **Details** to compare the amount. Is it there? Then the refund is recorded: do not press again. Lines such as `payment.refund_failed` do not count. (Lines from before version 0.36.0 show the amount of the payment, not of the refund.)
+3. Is it not there? Reload the order and press **Refund** with the same amount. If one of these messages comes, no new refund was made:
+   - **No new refund was made. An earlier refund … has been added now.** Your first try is on the order now. Make sure the customer really got this money, and only once.
+   - **Another refund of this payment was just made.** Reload the order and check it.
+   - **Nothing was refunded now. An earlier refund has not finished.** Wait 10 minutes and begin again with step 1.
+
+The order page can also list a refund that has not finished. So trust the activity log, not the order page.
 
 **Not covered.**
 

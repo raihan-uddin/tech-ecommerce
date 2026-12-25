@@ -210,6 +210,10 @@ export const SNAPSHOTS: Snapshot[] = [
 
 /** Our routes audit inside their workflows (fail-closed); the middleware skips them. */
 export const SELF_AUDITED = [
+  "/admin/unsettled-payments/:id/count", // payment.counted_for_order (issue 518)
+  "/admin/unsettled-payments/:id/refund-sent", // payment.refund_sent_by_hand
+  "/admin/unsettled-payments/:id/refunds/:refund_id/answer", // the same, or payment.refund_not_sent
+  "/admin/unsettled-payments/notes/:id/settle", // the entry's own action with _settled
   "/admin/users/:id/role",
   "/admin/users/:id/disable",
   "/admin/users/:id/enable",
@@ -237,6 +241,7 @@ export const SELF_AUDITED = [
   "/admin/review-blocks", // review_block.create in its workflow
   "/admin/review-blocks/:id", // review_block.delete in its workflow
   "/admin/orders/:id/cod-call",
+  "/admin/payments/:id/refund", // payment.refund, saved with the order's entry (issue 2118)
   "/admin/orders/:id/cash-collected", // payment.cash_received in recordCollected (issue 1845)
   "/admin/orders/:id/advance", // payment.advance_received in recordAdvance (issue 1921)
   "/admin/orders/:id/notes", // order.note in its workflow (#755)
