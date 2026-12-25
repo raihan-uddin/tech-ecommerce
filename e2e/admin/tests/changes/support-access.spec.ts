@@ -1,5 +1,12 @@
 import { expect, request, test, type APIRequestContext } from "@playwright/test";
-import { ADMIN_URL, giveSupportAccess, ok, staffApi, supportAccount } from "../../api.ts";
+import {
+  ADMIN_URL,
+  giveSupportAccess,
+  ok,
+  signInPost,
+  staffApi,
+  supportAccount,
+} from "../../api.ts";
 import { loaded, openScreen, staffEmail, staffPassword, staffState } from "../../staff.ts";
 
 // Support access (issue 291): the Developer signs in only while the Owner has given access. The
@@ -8,13 +15,13 @@ import { loaded, openScreen, staffEmail, staffPassword, staffState } from "../..
 const signInAsDeveloper = async (browser: APIRequestContext) => {
   // Sessions end by the second: a sign-in in that same second would count as an old one.
   await new Promise((r) => setTimeout(r, 1100));
-  const res = await browser.post("/auth/user/emailpass", {
+  const res = await signInPost(browser, "/auth/user/emailpass", {
     data: { email: staffEmail("developer"), password: staffPassword() },
   });
   if (!res.ok()) return res.status();
   const { token } = (await res.json()) as { token: string };
   const headers = { authorization: `Bearer ${token}` };
-  return (await browser.post("/auth/session", { headers })).status();
+  return (await signInPost(browser, "/auth/session", { headers })).status();
 };
 const newBrowser = () =>
   request.newContext({ baseURL: ADMIN_URL, extraHTTPHeaders: { "x-forwarded-proto": "https" } });

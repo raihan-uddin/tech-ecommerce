@@ -1,4 +1,5 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { publicRole } from "../../../lib/rbac/public-role";
 import { STAFF_RBAC_MODULE } from "../../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../../modules/staff-rbac/service";
 
@@ -8,13 +9,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
     .listRoles({}, { relations: ["permissions"], order: { created_at: "ASC" } });
   res.json({
-    roles: roles.map((r) => ({
-      key: r.key,
-      name: r.name,
-      description: r.description,
-      is_default: r.is_default,
-      base_role_key: r.base_role_key,
-      permissions: r.permissions.map((p) => p.permission_key).sort(),
-    })),
+    roles: roles.map((r) =>
+      publicRole({ ...r, permissions: r.permissions.map((p) => p.permission_key).sort() }),
+    ),
   });
 }

@@ -49,6 +49,12 @@ export function isRefusal(err: unknown): boolean {
   return err instanceof FetchError && !!err.status && err.status >= 400 && err.status < 500;
 }
 
+/** The guard's answer until two-factor authentication is done (issue 289). */
+const TWO_FACTOR = "Your role requires two-factor authentication.";
+export function isTwoFactorRefusal(err: unknown): boolean {
+  return err instanceof Error && err.message.startsWith(TWO_FACTOR);
+}
+
 const FALLBACK = "Something went wrong. Try again.";
 
 /** The server's readable reason (our guard returns `{message}` on 400/403). */
@@ -154,12 +160,39 @@ const KNOWN_BN: Record<string, string> = {
   "Your role does not allow this.": "আপনার রোলে এটি করা যায় না।",
   "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",
   "This staff account is switched off. Ask the Owner.": "এই স্টাফ অ্যাকাউন্টটি বন্ধ আছে। মালিককে বলুন।",
+  [`${TWO_FACTOR} Set it up in your profile first.`]:
+    "আপনার রোলে টু-ফ্যাক্টর বাধ্যতামূলক। আগে আপনার প্রোফাইলে সেটআপ করুন।",
+  [`${TWO_FACTOR} Sign in again with a code.`]:
+    "আপনার রোলে টু-ফ্যাক্টর বাধ্যতামূলক। কোড দিয়ে আবার লগইন করুন।",
+  "This cannot be switched on yet: the server is not ready for two-factor authentication. Tell our support.":
+    "এটি এখনো চালু করা যাবে না: সার্ভার টু-ফ্যাক্টরের জন্য তৈরি নয়। আমাদের সাপোর্টকে জানান।",
+  "Set up two-factor authentication for yourself first and sign in with a code. Then you can require it for the Owner role.":
+    "আগে নিজের টু-ফ্যাক্টর সেটআপ করে কোড দিয়ে লগইন করুন। তারপর মালিকের রোলে এটি বাধ্যতামূলক করা যাবে।",
+  'You cannot remove your own two-factor setup here. Use "Disable" in your profile.':
+    'নিজের টু-ফ্যাক্টর সেটআপ এখান থেকে মুছে ফেলা যায় না। আপনার প্রোফাইলে "Disable" চাপুন।',
+  'No new recovery codes were made: they are shown only once, during setup. To get new ones, press "Disable" under "Two-factor authentication" in your profile, type a code from the app, then set up two-factor authentication again. No phone any more? Ask another Owner to remove the setup.':
+    'নতুন রিকভারি কোড তৈরি হয়নি: কোডগুলো শুধু একবার, সেটআপের সময় দেখানো হয়। নতুন কোড পেতে আপনার প্রোফাইলে "Two-factor authentication"-এর নিচে "Disable" চাপুন, অ্যাপের একটি কোড লিখুন, তারপর টু-ফ্যাক্টর আবার সেটআপ করুন। ফোনটি আর নেই? অন্য কোনো মালিককে সেটআপটি মুছে দিতে বলুন।',
+  "This person has not set up two-factor authentication.": "তিনি এখনো টু-ফ্যাক্টর সেটআপ করেননি।",
   "Your session has ended. Sign in again.": "আপনার সেশন শেষ হয়ে গেছে। আবার লগইন করুন।",
   "This account has no role yet. Ask the Owner to assign one.":
     "এই অ্যাকাউন্টে এখনো রোল দেওয়া হয়নি। মালিককে একটি রোল দিতে বলুন।",
   "You cannot switch off your own account.": "নিজের অ্যাকাউন্ট নিজে বন্ধ করা যায় না।",
   "The shop needs an active Owner: give another user the Owner role first.":
     "দোকানে একজন সক্রিয় মালিক থাকতে হবে: আগে অন্য কাউকে মালিকের রোল দিন।",
+  "A default role cannot be changed or deleted. Duplicate it and change the copy.":
+    "ডিফল্ট রোল বদলানো বা মুছে ফেলা যায় না। রোলটি ডুপ্লিকেট করে কপিটি বদলান।",
+  "The Owner and Developer roles cannot be duplicated.": "মালিক ও ডেভেলপার রোল ডুপ্লিকেট করা যায় না।",
+  "Another role already has this name, in English or Bangla. Choose a different name.":
+    "ইংরেজি বা বাংলায় এই নামে আরেকটি রোল আছে। অন্য একটি নাম দিন।",
+  "This name has characters that cannot be used. Type it yourself with ordinary letters or numbers instead of pasting it.":
+    "এই নামে এমন অক্ষর আছে যা ব্যবহার করা যায় না। পেস্ট না করে সাধারণ অক্ষর বা সংখ্যা দিয়ে নামটি নিজে লিখুন।",
+  "A “View” permission is missing. Switch on “View” as well for everything this role may create or change, then save again.":
+    "একটি দেখার অনুমতি বাদ আছে। এই রোল যা যা তৈরি বা পরিবর্তন করতে পারে, সেগুলোর দেখার অনুমতিও চালু করুন, তারপর আবার সেভ করুন।",
+  "Only a default role can be put back to its default.": "শুধু ডিফল্ট রোল ডিফল্টে ফিরিয়ে নেওয়া যায়।",
+  "Someone still has this role. Give them another role first.":
+    "কারও এখনো এই রোল আছে। আগে তাঁকে অন্য রোল দিন।",
+  "An invite with this role is still waiting. Cancel the invite first.":
+    "এই রোলের একটি আমন্ত্রণ এখনো অপেক্ষায় আছে। আগে আমন্ত্রণটি বাতিল করুন।",
   "You can give only the Sales / Showroom or Warehouse / Stock role.":
     "আপনি শুধু সেলস / শোরুম বা ওয়্যারহাউস / স্টক রোল দিতে পারেন।",
   "A metrics refresh is already running.": "একটি মেট্রিক্স রিফ্রেশ ইতিমধ্যে চলছে।",
@@ -214,6 +247,13 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/builder/attribute-rules.ts (issue 606)
   "Your role cannot change the door fields of a product. Ask the Owner if you need it.":
     "আপনার রোলে পণ্যের দরজার ঘরগুলো বদলানো যায় না। দরকার হলে মালিককে বলুন।",
+  // src/lib/rbac/product-write.ts (issue 287)
+  "Nothing was saved: your role cannot change prices, or whether a product is sold by the piece or by the metre. It needs the permission “Change selling prices”. Ask the Owner if you need it.":
+    "কিছু সেভ হয়নি: আপনার রোলে দাম বদলানো যায় না। পণ্য পিস হিসেবে না মিটার হিসেবে বিক্রি হবে, তা-ও বদলানো যায় না। এর জন্য “বিক্রির দাম বদলানো” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
+  "Nothing was saved: your role cannot change stock settings. It needs the permission “Adjust and count stock”. Ask the Owner if you need it.":
+    "কিছু সেভ হয়নি: আপনার রোলে স্টকের সেটিংস বদলানো যায় না। এর জন্য “স্টক সমন্বয় ও গণনা করা” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
+  "Nothing was saved: your role cannot change prices, stock settings, or whether a product is sold by the piece or by the metre. It needs the permissions “Change selling prices” and “Adjust and count stock”. Ask the Owner if you need them.":
+    "কিছু সেভ হয়নি: আপনার রোলে দাম ও স্টকের সেটিংস বদলানো যায় না। পণ্য পিস হিসেবে না মিটার হিসেবে বিক্রি হবে, তা-ও বদলানো যায় না। এর জন্য “বিক্রির দাম বদলানো” ও “স্টক সমন্বয় ও গণনা করা” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
   // src/lib/stock-lock.ts (issue 1622)
   "Someone else is changing this stock right now. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",

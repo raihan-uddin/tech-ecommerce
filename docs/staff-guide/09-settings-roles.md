@@ -67,24 +67,28 @@ The email has a link that works once, for one day. **Waiting invites** lower on 
 - **Forgot password:** they press **Reset** on the sign-in page and get an email that works once, for 15 minutes.
 - Passwords need at least 12 characters. Common passwords and the last 5 are refused.
 
-### An authenticator app
+### Two-factor authentication
 
-Every person can add a second step to their own sign-in: open your profile, find **Two-factor authentication**, and press **Enable**.
+With two-factor authentication you sign in with your password and a code from an app on your phone. Everyone can set it up: open your profile, find **Two-factor authentication**, and press **Enable**.
 
 1. Scan the picture with an authenticator app on your phone.
 2. Type the 6 numbers from the app and press **Confirm**.
-3. You now see ten **recovery codes**. Keep them in a safe place, not on the same phone. Then press **Complete**. Did the window close before you saved the codes? Switch the second step off with the app and set it up again.
+3. You now see ten **recovery codes**. Keep them in a safe place, not on the same phone. Then press **Complete**. Did the window close before you saved the codes? Press **Disable**, type a code from the app, and set it up again.
 
-From now on the admin asks for the 6 numbers after your password. We advise this for the Owner.
+From now on the admin asks for a code after your password. We advise this for the Owner.
 
-Phone lost? Press **Use a recovery code** at sign-in and type one of the ten codes. **Each code works once, and you cannot make new ones without the app.** So do not stop there:
+**Require it for a role** (Owner only): in the *Roles* list, switch on **Two-factor required** for the roles that must sign in with a code. It is off for every role at first. Tell the people first: at their next click they are taken to their profile to set it up, and unsaved work may be lost. Remind them to keep the recovery codes. For the Owner role you can switch it on only after you have set it up yourself.
 
-1. The same day, ask the Owner to switch your account off and on again. That removes the second step. It also signs you out and cancels the invites you sent that are still waiting.
-2. Sign in and set up the app on the new phone.
+**Phone lost?** Press **Use a recovery code** at sign-in and type one of the ten codes. **Each code works once, and you cannot make new ones without the app.** So do not stop there:
+
+1. The same day, ask the Owner to remove your two-factor setup. You are signed out everywhere.
+2. Sign in with your password and set it up again on the new phone.
 
 No codes either? The Owner does the same for you.
 
-**You are the only Owner?** Nobody in the shop can switch your account off and on. Tell the lead developer at once, before you run out of codes. Tell them also if you have no codes left. It is better to have a second Owner, see below.
+**For the Owner:** first speak to the person yourself, by phone or face to face. Then press the button with the three dots beside their name, and **Remove two-factor setup**.
+
+**You are the only Owner?** Nobody in the shop can remove your setup. Tell the lead developer at once, before you run out of codes. Tell them also if you have no codes left. It is better to have a second Owner, see below.
 
 ### Change a role, or switch an account off
 
@@ -93,11 +97,12 @@ No codes either? The Owner does the same for you.
 - Answers they gave to customer questions under their own name keep showing that name on the product pages (and to Google). To take the name off: *Reviews & questions → Questions*, type their name in the search box, and choose **Answer as: The shop** on each answer.
 - The last active Owner cannot be switched off or demoted.
 - **Have two Owners.** The second one can press **Unlock** for you and help when your phone is lost. Nobody can be invited as Owner: invite the person with another role first, then use **Change role**.
+- **Roles made by the shop** (the *Roles* list lower on the page): … → *Duplicate* copies a role under a new name; then … → *Change permissions* switches each permission on or off. When you save, it counts at once for everyone with that role. The Owner and Developer roles cannot be duplicated. These can never be given to a role made by the shop: refunds, cost price changes, customer and activity log exports, managing staff accounts and roles, inviting staff, and changing the Builder rules. A role that may edit products changes a price only with *Change selling prices*, and the stock settings of a product (whether stock is counted, orders without stock, the linked stock item) only with *Adjust and count stock*. *Change selling prices* is also needed to switch between *Metre* and *Piece* in the card *Sold by*. The same rules apply to a product import; how to import is in [chapter 3](03-products.md#add-or-change-many-products-with-a-csv-file). Two roles cannot have the same name. A copy of Sales / Showroom or Warehouse / Stock still needs a showroom or warehouse for each person. A role can be deleted when nobody has it and no invite with it is waiting. The default roles cannot be changed or deleted; *Reset to default* gives one its default name and permissions again.
 - **Our own support account** (Developer role) is off. When you want our help, press **Give support access** next to it, choose 1, 24 or 72 hours and write the reason (no customer names, phone numbers or addresses). It ends by itself. To end it at once, press **End now** in the same place and confirm.
   - Support can see orders, customers and cost prices, and change products, prices, stock, orders and pages. It can never give refunds or manage staff accounts.
   - Extra rights (integration keys, shop settings, exporting customers) are off. Tick one only when the problem needs it. It ends with the access.
   - What support changes in the admin is marked **Support access** in the activity log. Choose *Support access only* there to see it. Changes to pages are not in the log yet.
-- The **door fields** of a product (locks, exit buttons, terminals) can be changed only by roles that may change the Builder rules: the Owner and our support. Everyone else sees them but cannot change them, also not with a CSV file. The same goes for the names and options of these fields on the **Spec attributes** page.
+- The **door fields** of a product (locks, exit buttons, terminals) can be changed only by roles that may change the Builder rules: the Owner and our support. Everyone else sees them but cannot change them, also not with a CSV file. The same goes for the names and options of these fields on the **Spec attributes** page. A role made by the shop can never have this right.
 
 ## Activity log
 

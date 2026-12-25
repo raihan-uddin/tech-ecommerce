@@ -216,16 +216,13 @@ export const assignStaffRoleWorkflow = createWorkflow("assign-staff-role", (inpu
 });
 
 type DisableInput = { user_id: string; disabled: boolean; actor: AuditActor; source?: Source };
-/** For the steps after the switch: its mark, so their undo asks the same question first. */
-type AfterSwitch = DisableInput & { left: SavedMark | null };
-
 /**
  * Runs `restore` only while the switch-off these steps belong to is still the last save of the
  * account's switch; the question and the restoring are under one Owner lock.
  */
 const whileSwitchAsLeft = (
   container: MedusaContainer,
-  left: SavedMark | null,
+  left: SavedMark | null | undefined,
   restore: () => Promise<unknown>,
 ) =>
   withOwnerLock(container, async () => {
@@ -334,15 +331,25 @@ const MFA_TABLES = [
 ] as const;
 
 /**
- * Removes the leaver's two-factor setup (#290): Medusa's MFA factors and recovery codes of every
+ * Removes someone's two-factor setup (#290, issue 289): Medusa's MFA factors and recovery codes of every
  * login of that user. The Auth Module has no delete for them, so the rows are soft-deleted here,
- * as the module itself would. They enrol again after the account is switched back on.
+ * as the module itself would. They enrol again afterwards. With `only_if_set_up`, someone without
+ * one is refused. `left` is the mark of the switch-off it belongs to, so that its undo asks whether
+ * that is still the last save. A removal of its own has none: leave it out (never null, which
+ * means "changed since"), and a failed one is always put back.
  */
+type ClearMfaInput = {
+  user_id: string;
+  clear: boolean;
+  only_if_set_up?: boolean;
+  left?: SavedMark | null;
+};
 const clearMfaStep = createStep(
   "clear-staff-mfa",
-  async ({ user_id, disabled, left }: AfterSwitch, { container }) => {
+  async (input: ClearMfaInput, { container }) => {
+    const { left } = input;
     const removed: Record<string, string[]> = {};
-    if (!disabled) return new StepResponse({ factors: 0 }, { removed, left });
+    if (!input.clear) return new StepResponse({ factors: 0 }, { removed, left });
     const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
     await pg.transaction(async (trx) => {
       for (const table of MFA_TABLES) {
@@ -352,9 +359,15 @@ const clearMfaStep = createStep(
               select id from auth_identity
                where app_metadata->>'user_id' = ? and deleted_at is null)
             returning id`,
-          [user_id],
+          [input.user_id],
         );
         removed[table] = rows.map((r) => r.id);
+      }
+      if (input.only_if_set_up && !removed.auth_mfa_factor!.length) {
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          "This person has not set up two-factor authentication.",
+        );
       }
     });
     return new StepResponse({ factors: removed.auth_mfa_factor!.length }, { removed, left });
@@ -413,7 +426,11 @@ export const setStaffDisabledWorkflow = createWorkflow(
       })),
     );
     const mfa = clearMfaStep(
-      transform({ input, result }, ({ input, result }) => ({ ...input, left: result.left })),
+      transform({ input, result }, ({ input, result }) => ({
+        user_id: input.user_id,
+        clear: input.disabled,
+        left: result.left,
+      })),
     );
     recordAuditsStep(
       transform({ input, result, invites, mfa }, ({ input, result, invites, mfa }) => ({
@@ -461,6 +478,39 @@ export const setStaffDisabledWorkflow = createWorkflow(
     return new WorkflowResponse(result);
   },
 );
+
+type MfaResetInput = { user_id: string; actor: AuditActor };
+
+/** After the setup is gone, so no session made without a code stays. Not undone: they sign in again. */
+const endSessionsStep = createStep(
+  "end-staff-sessions",
+  async ({ user_id }: MfaResetInput, { container }) => {
+    await container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE).revokeSessions(user_id);
+  },
+);
+
+/** Lost phone, no recovery codes left (issue 289): the setup goes, and every session ends. */
+export const resetStaffMfaWorkflow = createWorkflow("reset-staff-mfa", (input: MfaResetInput) => {
+  const mfa = clearMfaStep(
+    transform({ input }, ({ input }) => ({
+      user_id: input.user_id,
+      clear: true,
+      only_if_set_up: true,
+    })),
+  );
+  endSessionsStep(input);
+  recordAuditStep(
+    transform({ input, mfa }, ({ input, mfa }) => ({
+      actor: input.actor,
+      action: "user.mfa_reset",
+      entity_type: "user",
+      entity_id: input.user_id,
+      before: { factors: mfa.factors },
+      after: { factors: 0, reason: "reset" },
+    })),
+  );
+  return new WorkflowResponse(mfa);
+});
 
 type UnlockInput = { user_id: string; actor: AuditActor };
 

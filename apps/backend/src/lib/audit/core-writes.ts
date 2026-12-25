@@ -215,8 +215,14 @@ export const SELF_AUDITED = [
   "/admin/unsettled-payments/:id/refunds/:refund_id/answer", // the same, or payment.refund_not_sent
   "/admin/unsettled-payments/notes/:id/settle", // the entry's own action with _settled
   "/admin/users/:id/role",
+  "/admin/roles/:key", // role.* in their workflows (#287)
+  "/admin/roles/:key/duplicate",
+  "/admin/roles/:key/mfa",
+  "/admin/roles/:key/permissions",
+  "/admin/roles/:key/reset",
   "/admin/users/:id/disable",
   "/admin/users/:id/enable",
+  "/admin/users/:id/mfa/reset", // user.mfa_reset in its workflow (issue 289)
   "/admin/users/:id/support-access", // breakglass.start in its workflow (issue 291)
   "/admin/users/:id/support-access/end", // breakglass.end
   "/admin/users/:id/unlock", // user.unlock in its workflow (issue 288)

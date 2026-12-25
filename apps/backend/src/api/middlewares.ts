@@ -54,6 +54,9 @@ import { SetProductAttributesBody } from "./admin/products/[id]/attributes/route
 import { UpdateAttributeBody } from "./admin/attributes/[id]/route";
 import { SpecImportBody } from "./admin/spec-import/route";
 import { CreateStaffInviteBody } from "./admin/staff/invites/route";
+import { DuplicateRoleBody } from "./admin/roles/[key]/duplicate/route";
+import { RoleMfaBody } from "./admin/roles/[key]/mfa/route";
+import { RolePermissionsBody } from "./admin/roles/[key]/permissions/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import { SupportAccessBody } from "./admin/users/[id]/support-access/route";
 import { EraseCustomerBody } from "./admin/customers/[id]/erase/route";
@@ -195,6 +198,7 @@ import { authenticatorName } from "../lib/staff/authenticator-name";
 import { staffRegisterLimit } from "../lib/staff/invite-limit";
 import { hideInviteToken } from "../lib/staff/invite-link";
 import { staffTwoFactorLog } from "../lib/staff/sign-in-log";
+import { firstRecoveryCodesOnly, oldRecoveryCodesOut } from "../lib/staff/two-factor";
 import {
   attachLoginPhone,
   loginPhoneOf,
@@ -245,6 +249,7 @@ import { container } from "@medusajs/framework";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { stripSuccessorKeys } from "../lib/discontinued";
 import { checkProductText } from "../lib/product-text-guard";
+import { productImportRights } from "../lib/rbac/product-import";
 import { staffPricesIncludeVat } from "../lib/staff-prices";
 import { answerImportProblems, recheckImport } from "../workflows/hooks/product-import-check";
 import { auditImportStrips } from "../workflows/hooks/product-import-metadata";
@@ -1259,22 +1264,22 @@ export default defineMiddlewares({
     {
       matcher: "/admin/products/import",
       methods: ["POST"],
-      middlewares: [auditImportStrips, answerImportProblems],
+      middlewares: [productImportRights, auditImportStrips, answerImportProblems],
     },
     {
       matcher: "/admin/products/imports",
       methods: ["POST"],
-      middlewares: [auditImportStrips, answerImportProblems],
+      middlewares: [productImportRights, auditImportStrips, answerImportProblems],
     },
     {
       matcher: "/admin/products/import/:transaction_id/confirm",
       methods: ["POST"],
-      middlewares: [recheckImport],
+      middlewares: [productImportRights, recheckImport],
     },
     {
       matcher: "/admin/products/imports/:transaction_id/confirm",
       methods: ["POST"],
-      middlewares: [recheckImport],
+      middlewares: [productImportRights, recheckImport],
     },
     {
       matcher: "/admin/users/:id/role",
@@ -1291,6 +1296,21 @@ export default defineMiddlewares({
       matcher: "/admin/product-categories/:id",
       methods: ["POST"],
       middlewares: [categoryHandleGuard],
+    },
+    {
+      matcher: "/admin/roles/:key/duplicate",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(DuplicateRoleBody)],
+    },
+    {
+      matcher: "/admin/roles/:key/mfa",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(RoleMfaBody)],
+    },
+    {
+      matcher: "/admin/roles/:key/permissions",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(RolePermissionsBody)],
     },
     {
       matcher: "/admin/users/:id/support-access",
@@ -2575,8 +2595,18 @@ export default defineMiddlewares({
       middlewares: [staffResetUpdateLimit, staffPasswordRules("update")],
     },
     // Two-factor enrolment and sign-in (Medusa 2.23 core MFA; Caddy passes them on admin. only).
-    { matcher: "/auth/mfa/*", methods: ["POST"], middlewares: staffMfaLimits },
+    { matcher: "/auth/mfa/*", methods: ["POST", "DELETE"], middlewares: staffMfaLimits },
     { matcher: "/auth/mfa/factors", methods: ["POST"], middlewares: [authenticatorName] },
+    {
+      matcher: "/auth/mfa/recovery-codes",
+      methods: ["POST"],
+      middlewares: [firstRecoveryCodesOnly],
+    },
+    {
+      matcher: "/auth/mfa/factors/:id",
+      methods: ["DELETE"],
+      middlewares: [oldRecoveryCodesOut],
+    },
     {
       matcher: "/auth/mfa/challenges/:id/verify",
       methods: ["POST"],

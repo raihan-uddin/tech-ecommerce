@@ -238,7 +238,7 @@ medusaIntegrationTestRunner({
       expect((await me(again)).status).toBe(200);
     });
 
-    it("last seen is written at most once a minute; the admin's notification polling does not keep a session alive", async () => {
+    it("last seen is written at most once a minute; what the admin asks by itself does not keep a session alive", async () => {
       await staffLogin("s3@shop.test", "owner");
       later(0); // the clock stands still from here
       const bearer = await signIn("s3@shop.test");
@@ -257,8 +257,9 @@ medusaIntegrationTestRunner({
       expect(moved).toBe(start + 61_000);
 
       later(20 * MINUTE);
-      const poll = await call("get", "/admin/notifications?limit=1&offset=0", cookie);
-      expect(poll.status).toBe(200);
+      for (const path of ["/admin/notifications?limit=1&offset=0", "/admin/me/permissions"]) {
+        expect((await call("get", path, cookie)).status).toBe(200);
+      }
       expect(await seen()).toBe(moved);
       later(10 * MINUTE);
       await expectEnded(cookie);
