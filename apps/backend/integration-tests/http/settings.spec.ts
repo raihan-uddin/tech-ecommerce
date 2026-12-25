@@ -423,15 +423,21 @@ medusaIntegrationTestRunner({
         expect(cart.tax_total).toBeCloseTo(75, 0);
       });
 
-      it("tax: prices_include_tax=false adds 7.5 % on top (region and currency preferences follow)", async () => {
+      it("tax: a rate with prices without VAT is refused; without a rate it can be saved (#2122)", async () => {
         const container = getContainer();
         const owner = await staffUser(container, "owner");
-        const res = await postSetting(
-          "tax",
-          { vat_rate_pct: 7.5, prices_include_tax: false },
-          owner.headers,
-        );
-        expect(res.status).toBe(200);
+        const save = (vat_rate_pct: number, prices_include_tax: boolean) =>
+          postSetting("tax", { vat_rate_pct, prices_include_tax }, owner.headers);
+        const refused = await save(7.5, false);
+        expect(refused.status).toBe(400);
+        expect(refused.data.message).toContain("VAT on top of the prices is not supported");
+        expect(await settings.getSetting("tax")).toEqual({
+          vat_rate_pct: 0,
+          prices_include_tax: true,
+        });
+
+        // The region and currency preferences follow, and no amount changes without a rate.
+        expect((await save(0, false)).status).toBe(200);
         const prefs = await container
           .resolve(Modules.PRICING)
           .listPricePreferences({ attribute: ["region_id", "currency_code"] });
@@ -440,8 +446,12 @@ medusaIntegrationTestRunner({
           expect.objectContaining({ is_tax_inclusive: false }),
         ]);
         const cart = await cartWithItem(1000);
-        expect(cart.total).toBe(1075);
-        expect(cart.tax_total).toBeCloseTo(75, 0);
+        expect([cart.total, cart.tax_total]).toEqual([1000, 0]);
+
+        // Such a shop can save everything else, and go on to prices with VAT included.
+        const alerts = await postSetting("order_alerts", { emails: [] }, owner.headers);
+        expect(alerts.status).toBe(200);
+        expect((await save(7.5, true)).status).toBe(200);
       });
 
       it("fail-closed: if the audit entry cannot be written, the setting and the VAT rate stay", async () => {

@@ -46,7 +46,6 @@ const T = {
     adjustment: "Adjustment",
     deliveryCharge: "Delivery charge",
     paymentFee: (pct: number) => `Payment fee (${pct}%)`,
-    vat: (pct: number) => `VAT (${pct}%)`,
     vatIncluded: (pct: number) => `VAT (${pct}%, included in prices)`,
     hotline: "Hotline",
     tradeLicence: "Trade licence",
@@ -83,7 +82,6 @@ const T = {
     adjustment: "সমন্বয়",
     deliveryCharge: "ডেলিভারি চার্জ",
     paymentFee: (pct: number) => `পেমেন্ট ফি (${pct}%)`,
-    vat: (pct: number) => `ভ্যাট (${pct}%)`,
     vatIncluded: (pct: number) => `ভ্যাট (${pct}%, দামে অন্তর্ভুক্ত)`,
     hotline: "হটলাইন",
     tradeLicence: "ট্রেড লাইসেন্স",
@@ -189,12 +187,10 @@ export function invoiceTotals(inv: InvoiceData, locale: Locale): [string, number
   if (inv.payment_fee) {
     totals.push([t.paymentFee(inv.payment_fee.percent), inv.payment_fee.amount, false]);
   }
-  if (inv.vat) {
-    const label = inv.vat.included ? t.vatIncluded : t.vat;
-    totals.push([label(inv.vat.rate_pct), inv.vat.amount, false]);
-  }
   if (inv.adjustment) totals.push([t.adjustment, inv.adjustment, false]);
   totals.push([t.total, inv.total, true]);
+  // Under the total: it is part of it, not added to it (issue 2122).
+  for (const v of inv.vat) totals.push([t.vatIncluded(v.rate_pct), v.amount, false]);
   if (inv.money) {
     if (inv.money.to_return > 0) totals.push([t.toReturnValue, -inv.money.to_return, false]);
     totals.push([t.paid, inv.money.paid, false], [t.due, inv.money.due, true]);

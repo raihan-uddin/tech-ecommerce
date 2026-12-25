@@ -219,6 +219,7 @@ import { container } from "@medusajs/framework";
 import { MedusaError } from "@medusajs/framework/utils";
 import { stripSuccessorKeys } from "../lib/discontinued";
 import { checkProductText } from "../lib/product-text-guard";
+import { staffPricesIncludeVat } from "../lib/staff-prices";
 import { answerImportProblems, recheckImport } from "../workflows/hooks/product-import-check";
 import { auditImportStrips } from "../workflows/hooks/product-import-metadata";
 
@@ -1095,6 +1096,12 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [refuseTwoDeliveryDiscounts],
     },
+    // An item staff type in themselves, such as "Installation", has the VAT in its price (issue 2122).
+    ...["/admin/draft-orders", "/admin/draft-orders/:id/edit/items"].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [staffPricesIncludeVat],
+    })),
     // The email of a staff order in small letters (issue 2050); on create: hooks/normal-email.ts.
     { matcher: "/admin/draft-orders/:id", methods: ["POST"], middlewares: [normalEmailBody] },
     // Customer phone numbers: search by local or +880 form (orders and drafts too, #2058), and save
