@@ -117,18 +117,54 @@ export interface AxeViolation {
   nodes: string[];
 }
 
+/** Every text of the shop as `namespace.key`: what next-intl shows when a text is missing. */
+const messageKeys: string[] = [];
+const collectKeys = (tree: object, prefix = "") => {
+  for (const [key, value] of Object.entries(tree)) {
+    if (typeof value === "string") messageKeys.push(prefix + key);
+    else collectKeys(value as object, `${prefix}${key}.`);
+  }
+};
+collectKeys(
+  JSON.parse(
+    readFileSync(new URL("../../apps/storefront/messages/en.json", import.meta.url), "utf8"),
+  ) as object,
+);
+
+/**
+ * Keys on the current page where a text should be, seen or read aloud: a client component whose
+ * texts its page does not send to the browser shows "checkout.openTitle" (issue 1887).
+ */
+export const rawMessageKeys = (page: Page): Promise<string[]> =>
+  page.evaluate((keys) => {
+    const known = new Set(keys);
+    const texts: string[] = [];
+    for (const el of document.body.querySelectorAll("*")) {
+      if (el.matches("script, style, noscript, template")) continue;
+      for (const node of el.childNodes) if (node instanceof Text) texts.push(node.data);
+      for (const name of ["aria-label", "alt", "title", "placeholder"]) {
+        texts.push(el.getAttribute(name) ?? "");
+      }
+    }
+    return [...new Set(texts.flatMap((text) => text.match(/\w+(?:\.\w+)+/g) ?? []))].filter(
+      (word) => known.has(word),
+    );
+  }, messageKeys);
+
 /**
  * axe violations on the current page: WCAG 2 A/AA and best practice (issue 799).
  * The colour-contrast rule alone is off: the shop carries Figma's exact muted, success and
  * danger colours, which are below AA (owner, 4 Dec 2026, issue 933). The tokens build reports
- * those pairs as advisory.
+ * those pairs as advisory. A message key instead of its text is a violation here too, so every
+ * page that is scanned is also checked for that.
  */
 export async function axeViolations(page: Page): Promise<AxeViolation[]> {
   // Metadata is streamed: after a server action re-renders the page, the title can be absent for
   // a moment (seen on CI). Scan the settled page.
   await page.waitForFunction(() => document.title !== "");
+  const keys = await rawMessageKeys(page);
   await page.evaluate(axeSource);
-  return page.evaluate(async () => {
+  const violations = await page.evaluate(async () => {
     type Result = { id: string; impact: string | null; nodes: { target: unknown[] }[] };
     const axe = (
       window as unknown as {
@@ -148,6 +184,9 @@ export async function axeViolations(page: Page): Promise<AxeViolation[]> {
       nodes: v.nodes.slice(0, 5).map((n) => n.target.join(" ")),
     }));
   });
+  return keys.length
+    ? [...violations, { id: "message-key-instead-of-text", impact: "critical", nodes: keys }]
+    : violations;
 }
 
 /**

@@ -20,6 +20,7 @@ import { orderDiscount, timeline } from "../../../lib/orders.ts";
 import { withReadLimit } from "../../../lib/read-limit.ts";
 import { routes } from "../../../lib/routes.ts";
 import { purchaseOnceKey, purchaseParams } from "../../../lib/analytics.ts";
+import { FocusedAlert } from "../../../components/FocusedAlert.tsx";
 import { TrackEvent } from "../../../components/analytics/TrackEvent.tsx";
 import { PlacedOrderRefresh } from "../../../components/checkout/PlacedOrderRefresh.tsx";
 import { DropQueryParam } from "../../../components/DropQueryParam.tsx";
@@ -64,6 +65,8 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 export default async function OrderConfirmedPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
+  // The shopper had cancelled this payment, but it was already taken (issue 1887).
+  const late = (await searchParams).payment === "late";
   setRequestLocale(locale);
   const [t, tAccount, tDays, placed, settings, customer] = await Promise.all([
     getTranslations({ locale, namespace: "order" }),
@@ -180,6 +183,16 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
         once={purchaseOnceKey(purchase.transaction_id)}
         params={purchase}
       />
+      {late && paid ? (
+        <FocusedAlert variant="info">
+          {hotline
+            ? t.rich("latePaidCall", {
+                phone: hotline,
+                tel: (number) => <span className="whitespace-nowrap">{number}</span>,
+              })
+            : t("latePaid")}
+        </FocusedAlert>
+      ) : null}
       <section
         data-testid="order-hero"
         className="flex flex-col items-center gap-4 rounded-card border border-line-default bg-surface-card px-4 py-8 text-center md:min-h-112.5 md:justify-center md:px-6 md:pt-12 md:pb-10"

@@ -1,6 +1,7 @@
 import { container as appContainer } from "@medusajs/framework";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { recordAudit, type AuditActor } from "../audit/record";
+import { freeCartOf } from "../cart-owner";
 import { GATEWAYS } from "./gateways";
 import { newerOrder } from "./unsettled-payments";
 
@@ -50,6 +51,7 @@ type Row = {
     gateway?: string;
     reference?: string;
     amount?: string;
+    cart_id?: string;
     products?: { title: string; short: number }[];
   } | null;
   order_id: string | null;
@@ -117,8 +119,30 @@ export const staffNotes = async (): Promise<StaffNote[]> =>
 /**
  * Closes the entry with what staff did about it. `gone`: it is not open (any more). `no_right`: a
  * payment the shop could not save is a customer's money, so closing it needs `mayRefund` as well.
+ *
+ * A payment that holds a cart lets go of it, all in one hold of the cart's lock (`freeCartOf`).
  */
 export async function settleNote(
+  id: string,
+  note: string,
+  actor: AuditActor,
+  mayRefund: boolean,
+): Promise<"settled" | "gone" | "no_right"> {
+  const [found] = await rows(id);
+  const cartId = found?.action === "payment.refund_needed" ? found.after?.cart_id : undefined;
+  if (!found || !cartId) return settle(id, note, actor, mayRefund);
+  return appContainer.resolve(Modules.LOCKING).execute(
+    cartId,
+    async () => {
+      const result = await settle(id, note, actor, mayRefund);
+      if (result === "settled") await freeCartOf(appContainer, cartId, found.entity_id);
+      return result;
+    },
+    { timeout: 30 },
+  );
+}
+
+async function settle(
   id: string,
   note: string,
   actor: AuditActor,

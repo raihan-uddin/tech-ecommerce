@@ -49,10 +49,9 @@ export const onlinePaymentCode = (providerId: string): OnlinePaymentCode | undef
 
 /**
  * Where a cart's gateway payment stands, from the backend's own sessions (never from a return
- * address): "pending" while a session is still open at the gateway or its money was taken, "failed"
- * once none is (declined, cancelled or expired: the cart is kept), null when the cart never went to
- * a gateway.
- * The same rule the return page has always used; it now also decides the notice on checkout.
+ * address): "pending" while a session is still open at the gateway or paid, "failed" once none is
+ * (declined, cancelled or expired: the cart is kept), null when the cart never went to a gateway.
+ * While it is "pending" the backend refuses every change of the cart (issue 1887).
  */
 export function gatewayPayment(cart: {
   completed_at?: unknown;
@@ -64,8 +63,22 @@ export function gatewayPayment(cart: {
     onlinePaymentCode(s.provider_id),
   );
   if (!sessions.length) return null;
-  const open = ["pending", "authorized", "captured"];
-  return cart.completed_at || sessions.some((s) => open.includes(s.status)) ? "pending" : "failed";
+  return cart.completed_at || sessions.some((s) => !["error", "canceled"].includes(s.status))
+    ? "pending"
+    : "failed";
+}
+
+/** The gateway's own page of the payment that is open for this cart, if the shop has it. */
+export function openPaymentUrl(cart: {
+  payment_collection?: {
+    payment_sessions?:
+      { provider_id: string; status: string; data?: Record<string, unknown> | null }[] | null;
+  } | null;
+}): string | undefined {
+  const url = cart.payment_collection?.payment_sessions?.find(
+    (s) => s.status === "pending" && onlinePaymentCode(s.provider_id),
+  )?.data?.redirect_url;
+  return isGatewayPage(url) ? url : undefined;
 }
 
 /**

@@ -7,6 +7,9 @@ import { GATEWAYS, isGatewayProvider } from "./gateways";
 
 const slugOf = (providerId: string) => GATEWAYS.find((g) => g.provider_id === providerId)?.slug;
 
+/** Its paid cart becomes an order also without stock. Another gateway: not decided yet. */
+export const ordersWithoutStock = (slug?: string) => slug === "sslcommerz" || slug === "bkash";
+
 /** The storefront knows this text (its lib/actions/checkout.ts SOLD_OUT): the SDK drops the code. */
 export const SOLD_OUT_NOT_CHARGED =
   "Sold out before the payment was confirmed. No money was taken.";
@@ -46,7 +49,7 @@ export async function refuseShortOrder(
   }
   for (const session of sessions) {
     const gateway = slugOf(session.provider_id);
-    if (gateway !== "sslcommerz" && gateway !== "bkash") return notEnoughStock();
+    if (!ordersWithoutStock(gateway)) return notEnoughStock();
     if (session.status !== "pending") continue;
     if (gateway === "bkash" && !(await executeMayBeSent(session.id))) {
       return new MedusaError(

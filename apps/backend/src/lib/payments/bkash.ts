@@ -193,10 +193,39 @@ export async function createPayment(cfg: BkashConfig, p: BkashPayment) {
   return { payment_id: res.paymentId, redirect_url: url };
 }
 
+/** The bKash account and mode a payment belongs to, without showing the key. */
+const account = (cfg: BkashConfig) =>
+  createHash("sha256").update(`${cfg.mode}:${cfg.app_key}`).digest("hex").slice(0, 16);
+
+/** Kept with a payment as it is created, for `pastLife`. */
+export const madeWith = (cfg: BkashConfig) => ({
+  created_at: new Date().toISOString(),
+  account: account(cfg),
+});
+
+/** "Valid for 24 hours from creation": https://developer.bka.sh/docs/execute-payment-4 */
+const PAYMENT_ID_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Whether nobody can pay with this payment's id any more: bKash documents that an id lives 24
+ * hours. Known only for a payment of this same account and mode, whose creation time we kept.
+ */
+export function pastLife(cfg: BkashConfig, data: Record<string, unknown>, now = Date.now()) {
+  return data.account === account(cfg) && now - Date.parse(String(data.created_at)) > PAYMENT_ID_MS;
+}
+
+/**
+ * Execute's answers that say it was done before, so the money may have been taken: "The payment has
+ * already been completed", "Transaction has already been completed", "The payment execution has
+ * already been completed", "The authorized payment has already been processed"
+ * (https://developer.bka.sh/docs/payment-error-codes).
+ */
+const DONE_BEFORE = new Set(["2062", "2068", "2117", "2119"]);
+
 const NOT_PAID = new Set(["initiated", "expired", "declined", "cancelled", "canceled", "failed"]);
 
 export type BkashVerdict =
-  { state: "paid"; data: Record<string, unknown> } | { state: "mismatch" | "failed" };
+  { state: "paid"; data: Record<string, unknown> } | { state: "mismatch" | "failed" | "pending" };
 
 /**
  * Executes the payment, then asks Query Payment what really happened (bKash's own advice when
@@ -213,38 +242,65 @@ export async function settlePayment(
    * (a session being thrown away must never take the shopper's money).
    */
   beforeExecute: (() => Promise<unknown>) | null,
+  /** `executed`: kept from an earlier check that ended without knowing (`keep`). */
+  { executed = false, past = false }: { executed?: boolean; past?: boolean } = {},
 ): Promise<BkashVerdict> {
-  const execute = !!beforeExecute;
   /** What execute itself said: undefined when it did not answer (it may still go through). */
-  let executed: Record<string, unknown> | undefined;
-  if (beforeExecute) {
+  let answer: Record<string, unknown> | undefined;
+  /** Kept with the payment when this check does not end: the money may have been taken. */
+  let keep: { executed: true } | undefined;
+  // Never a second execute after one without a clear answer: from then on bKash is only asked.
+  const send = !!beforeExecute && !executed;
+  if (send) {
+    // Without a token nothing is sent, so there is nothing to keep or to note.
+    await idToken(cfg);
     await beforeExecute();
     try {
-      executed = await call(cfg, "/payment/execute", { paymentId });
+      answer = await call(cfg, "/payment/execute", { paymentId });
+      // Only a refusal that does not say "already" is certain to have taken nothing.
+      const code = String(answer.externalCode ?? "");
+      if (!code || DONE_BEFORE.has(code)) keep = { executed: true };
     } catch (err) {
       if (!(err instanceof GatewayError)) throw err;
+      if (err instanceof GatewayNoAnswer) keep = { executed: true };
     }
   }
-  const q = await call(cfg, "/query/payment", { paymentId });
+  const q = await call(cfg, "/query/payment", { paymentId }).catch((err: unknown) => {
+    if (err instanceof GatewayError) err.keep = keep;
+    throw err;
+  });
   if (q.paymentId === paymentId && q.transactionStatus === "Completed") {
     if (q.currency !== "BDT" || !sameAmount(q.amount, amount)) return { state: "mismatch" };
     return { state: "paid", data: { trx_id: q.trxId, paid_amount: q.amount } };
   }
-  // Not completed after execute refused: the payment was cancelled or failed, its id cannot be
-  // used again, and the shopper starts a new one. Only then is it safe to call it failed: when
-  // execute did not answer, or said Completed, the money may have moved, so we ask again later.
+  // Not completed. That is final, and the shopper may start a new payment, only while no execute can
+  // still go through:
+  // - execute refused just now, or we only look; and
+  // - no execute is open from an earlier check. bKash's answer to that one never came, so "Initiated"
+  //   may become "Completed": the payment stays open, and every later check (the shopper's return,
+  //   a cancel) asks again, until the id is past its life. On purpose stricter than bKash's page
+  //   "Execute Payment", which lets a shop start again as soon as the query says "Initiated" 30
+  //   seconds after an execute without an answer: we cannot see whether that execute is still on
+  //   its way, and being wrong takes the shopper's money twice, or for a cart that has changed.
   // bKash's documents name only "Initiated" here; the other words are final states its other
   // products use, accepted in case this API reports them. An unknown status stays open.
-  // When only looking, nothing was executed here, so a not-completed payment took no money.
-  if (
-    q.paymentId === paymentId &&
-    NOT_PAID.has(String(q.transactionStatus).toLowerCase()) &&
-    (!execute || (executed && executed.transactionStatus !== "Completed"))
-  ) {
+  const unpaid =
+    q.paymentId === paymentId && NOT_PAID.has(String(q.transactionStatus).toLowerCase());
+  // "Invalid Payment ID" also comes for other keys or the other mode, so it counts only for an id
+  // that is past its life. bKash documents that an executed one can still be queried.
+  const gone = q.externalCode === "2002" && past && !executed;
+  if (((unpaid && (!executed || past)) || gone) && (!send || answer) && !keep) {
+    // Only asked, and the id still lives: the shopper can pay it. Past its life this answer came
+    // after the end, so it is final.
+    const started = String(q.transactionStatus).toLowerCase() === "initiated";
+    if (!beforeExecute && started && !past) return { state: "pending" };
     return { state: "failed" };
   }
-  throw new GatewayError(
-    `bKash could not report the payment (code ${String(q.externalCode).slice(0, 10)})`,
+  throw Object.assign(
+    new GatewayError(
+      `bKash could not report the payment (code ${String(q.externalCode).slice(0, 10)})`,
+    ),
+    { keep },
   );
 }
 

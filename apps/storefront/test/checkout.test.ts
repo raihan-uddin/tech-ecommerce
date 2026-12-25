@@ -9,6 +9,7 @@ import {
   gatewayPayment,
   groupPayments,
   isGatewayPage,
+  openPaymentUrl,
   isPaymentCode,
   nameError,
   ONLINE_PAYMENTS,
@@ -84,6 +85,31 @@ const delivery = {
   "address.line": "House 12, Road 4",
   terms: "on",
 };
+
+describe("openPaymentUrl", () => {
+  const cart = (url: unknown, status = "pending", provider_id = "pp_nagad_default") => ({
+    payment_collection: {
+      payment_sessions: [{ provider_id, status, data: { redirect_url: url } }],
+    },
+  });
+
+  it("the page the shopper was sent to first, Nagad's test system included", () => {
+    for (const url of [
+      "https://pay.example.test/x",
+      "http://sandbox.mynagad.com:10060/check-out/REF",
+    ]) {
+      expect(openPaymentUrl(cart(url))).toBe(url);
+    }
+  });
+
+  it("no page: another address, a finished payment, cash on delivery, no payment", () => {
+    const url = "https://pay.example.test/x";
+    expect(openPaymentUrl(cart("http://pay.example.test/x"))).toBeUndefined();
+    expect(openPaymentUrl(cart(url, "canceled"))).toBeUndefined();
+    expect(openPaymentUrl(cart(url, "pending", "pp_system_default"))).toBeUndefined();
+    expect(openPaymentUrl({})).toBeUndefined();
+  });
+});
 
 describe("parseCheckout", () => {
   it("home delivery: trims, normalises the mobile, keeps the locale", () => {
@@ -250,6 +276,7 @@ describe("gatewayPayment", () => {
       expect(gatewayPayment(cart([[provider, "pending"]]))).toBe("pending");
       // The money is there: never "failed", which offers to pay again.
       expect(gatewayPayment(cart([[provider, "authorized"]]))).toBe("pending");
+      // Paid, but the order is not placed yet: the backend still holds the cart.
       expect(gatewayPayment(cart([[provider, "captured"]]))).toBe("pending");
       expect(gatewayPayment(cart([[provider, "error"]]))).toBe("failed");
       expect(gatewayPayment(cart([[provider, "canceled"]]))).toBe("failed");

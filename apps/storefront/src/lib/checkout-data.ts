@@ -63,6 +63,8 @@ export type CartPrices =
   | { status: "unavailable"; products: string[] }
   /** The money for this cart is already taken. */
   | { status: "paying" }
+  /** An online payment for this cart is open: nothing changes the cart. */
+  | { status: "open" }
   /** No open cart. */
   | { status: "empty" }
   /** Another request holds the cart: the order may be on its way. */
@@ -105,16 +107,42 @@ export async function checkCartPrices(
       return { status: "unavailable", products: (body.lines ?? []).map((l) => l.title) };
     }
     if (body.code === "cart_paying") return { status: "paying" };
+    if (body.code === "cart_payment_open") return { status: "open" };
+    if (res.status === 503) return { status: "tryAgain" };
     // Not every 404: a backend that does not have this route yet says nothing about the cart.
     if (body.code === "no_open_cart") return { status: "empty" };
     // Medusa's answer while another request holds the cart.
     if (body.type === "conflict") return { status: "busy" };
-    if (body.code === "try_again") return { status: "tryAgain" };
     console.error("place order: price check refused", res.status, body.code);
   } catch (err) {
     console.error("place order: price check failed", err);
   }
   return { status: "error" };
+}
+
+/** Longer than the backend waits for the gateway (6 s). */
+const OPEN_PAYMENT_TIMEOUT_MS = 10_000;
+
+/**
+ * What the gateway says about the payment that is open for this cart, asked before the shopper is
+ * offered to pay it (issue 1887): "open" = not paid, "settled" = paid or over, "unknown" = nobody
+ * could say.
+ */
+export async function askOpenPayment(cartId: string): Promise<"open" | "settled" | "unknown"> {
+  try {
+    const { status } = await medusa().client.fetch<{ status?: unknown }>(
+      `/store/carts/${encodeURIComponent(cartId)}/open-payment`,
+      {
+        headers: await backendClientHeaders(),
+        cache: "no-store",
+        signal: AbortSignal.timeout(OPEN_PAYMENT_TIMEOUT_MS),
+      },
+    );
+    return status === "open" || status === "settled" ? status : "unknown";
+  } catch (err) {
+    console.error("open payment: could not ask the gateway", err);
+    return "unknown";
+  }
 }
 
 export type { PaymentCode };

@@ -400,6 +400,48 @@ describe("Place Order", () => {
     expect(copies).toBe(1);
   });
 
+  describe("a payment is open, and the way back from the gateway was lost (issue 1887)", () => {
+    const post = vi.fn();
+    beforeEach(() => {
+      post.mockReset();
+      const session = { provider_id: "pp_bkash_default", status: "pending" };
+      answers[`GET ${CART}`] = () =>
+        json({
+          cart: {
+            id: "cart_1",
+            items: [{ id: "line_1", quantity: 1 }],
+            payment_collection: { id: "pay_1", payment_sessions: [session] },
+          },
+        });
+      answers["POST /store/payment-collections/pay_1/payment-sessions"] = () => (post(), json({}));
+    });
+
+    it("paid at the gateway: the order is shown, and no second payment starts", async () => {
+      for (const before of ["idle", "noAnswer", "unsure"] as const) {
+        jar.set("tn_cart", "cart_1");
+        expect(await press(before)).toBe("/order-confirmed");
+        expect(jar.has("tn_cart")).toBe(false);
+      }
+      expect(post).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["not paid, or the gateway does not answer", () => json({ type: "cart", cart: {} })],
+      ["the shop itself does not answer", lost],
+      ["the order cannot be placed", refused],
+    ])("%s: checkout, which asks the gateway before it offers to pay", async (_name, answer) => {
+      answers[`POST ${CART}/complete`] = answer;
+      expect(await press("idle")).toBe("/checkout");
+      expect(post).not.toHaveBeenCalled();
+    });
+
+    it("the order is being placed now: the page that waits for it", async () => {
+      answers[`POST ${CART}/complete`] = conflict;
+      expect(await press("idle")).toBe("/checkout/payment/return");
+      expect(post).not.toHaveBeenCalled();
+    });
+  });
+
   it("the session ended while an order of this cart is being placed: no answer yet", async () => {
     answers[`GET ${CART}`] = () =>
       json({ type: "conflict", message: "This cart belongs to another customer." }, 409);
@@ -408,6 +450,17 @@ describe("Place Order", () => {
     answers[`POST ${CART}/renew`] = () =>
       json({ type: "conflict", code: "cart_busy", message }, 409);
     expect(await press("idle")).toBe("noAnswer");
+  });
+
+  it("the session ended just after another tab ordered this cart: that order is shown", async () => {
+    answers[`GET ${CART}`] = () =>
+      json({ type: "conflict", message: "This cart belongs to another customer." }, 409);
+    // As apps/backend src/lib/cart-owner.ts says it, when the cart became an order.
+    answers[`POST ${CART}/renew`] = () =>
+      json({ type: "not_found", message: "Cart with id: cart_1 not found" }, 404);
+    expect(await press("idle")).toBe("empty");
+    answers[PLACED] = found;
+    expect(await press("idle")).toBe("/order-confirmed");
   });
 
   it("the backend refuses the order: there is none", async () => {

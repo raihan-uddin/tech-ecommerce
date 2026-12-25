@@ -56,7 +56,10 @@ export const GATEWAY_TIMEOUT_MS = 30_000;
  * The gateway could not be reached or answered nonsense. The message never holds a URL, key or
  * response body (SSLCOMMERZ takes the store password in the query string).
  */
-export class GatewayError extends Error {}
+export class GatewayError extends Error {
+  /** What to keep with the payment although the check did not end (gateway-provider.ts `verify`). */
+  keep?: Record<string, unknown>;
+}
 /**
  * The gateway did not answer, or not readably: what was asked may or may not have happened.
  * For a call that moves money this is "outcome unknown", never "not done".

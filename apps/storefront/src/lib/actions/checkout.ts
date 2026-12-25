@@ -2,13 +2,20 @@
 
 import { FetchError } from "@medusajs/js-sdk";
 import { refresh } from "next/cache";
-import { cookies } from "next/headers";
+import { cookies, headers as requestHeaders } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { currentCustomer } from "../account.ts";
 import { endSession } from "../auth-session.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "../backend-headers.ts";
-import { CART_COOKIE, cartId as cartInBrowser, cartRefusal, getCart, hasPayment } from "../cart.ts";
+import {
+  CART_COOKIE,
+  cartGone,
+  cartId as cartInBrowser,
+  cartRefusal,
+  getCart,
+  hasPayment,
+} from "../cart.ts";
 import { renewCart } from "../cart-session.ts";
 import { toCartView } from "../cart-view.ts";
 import { checkCartPrices, getPaymentMethods, listShippingChoices } from "../checkout-data.ts";
@@ -83,9 +90,7 @@ export type PlaceOrderState =
   /** The backend says that the order was not finished (issue 1976). */
   | { status: "unfinished" }
   /** The payment provider could not start the payment: nothing was charged. */
-  | { status: "gateway" }
-  /** Send the browser to the payment provider's page, or to our own return page. */
-  | { status: "redirect"; url: string };
+  | { status: "gateway" };
 
 /** Medusa's "… does not have the required inventory" (add, update or complete). */
 const STOCK = /inventory|stock/i;
@@ -126,7 +131,13 @@ const placed = (result: { order: { id: string } }): Placed => {
 };
 
 /** The cart is done: remember the order for the confirmation page and go there. */
-async function finish(order: Placed, pickup: boolean, locale: "en" | "bn"): Promise<never> {
+async function finish(
+  order: Placed,
+  pickup: boolean,
+  locale: "en" | "bn",
+  /** The shopper cancelled this payment, but it had been taken: the confirmation page says so. */
+  late = false,
+): Promise<never> {
   const jar = await cookies();
   // Tied to the session only while there is one: a customer whose session ended at the gateway
   // still gets this confirmation, as a guest does. The dead session goes now, so that clearing it
@@ -148,7 +159,7 @@ async function finish(order: Placed, pickup: boolean, locale: "en" | "bn"): Prom
     // A customer's order without their session is on this browser for an hour, not a week.
     cookieOptions(order.guestReturn ? 60 * 60 : 60 * 60 * 24 * 7),
   );
-  redirect(localePath(routes.orderConfirmed, locale));
+  redirect(`${localePath(routes.orderConfirmed, locale)}${late ? "?payment=late" : ""}`);
 }
 
 type Completion =
@@ -284,13 +295,6 @@ async function earlierOrder(
   return finish(found.order, found.pickup, v.locale);
 }
 
-const hasPendingGatewayPayment = (cart: {
-  payment_collection?: { payment_sessions?: { provider_id: string; status: string }[] } | null;
-}) =>
-  (cart.payment_collection?.payment_sessions ?? []).some(
-    (s) => s.status === "pending" && onlinePaymentCode(s.provider_id),
-  );
-
 /**
  * Not "the gateway has not confirmed": the shopper may have paid and still has no order. Staff
  * find this line and the payment in the merchant panel (docs/runbooks/online-payments.md).
@@ -326,9 +330,10 @@ async function tryOrder(
   // This press made no order; an earlier one still may have.
   const failed: PlaceOrderState = { status: lost ?? "error" };
 
-  // Back from a gateway and ordering again: the first payment may have gone through without
-  // being confirmed (closed tab, slow gateway). Ask once more before anything replaces that
-  // payment, so nobody pays twice for one cart.
+  // A payment is open (another tab, or the way back from the gateway was lost): the gateway is asked
+  // first, and one that was paid becomes its order. Otherwise nothing replaces it here, so nobody
+  // pays twice for one cart: checkout asks once more and shows what to do (issue 1887).
+  let open = false;
   let paid: Placed | undefined;
   let busy = false;
   let closed = false;
@@ -336,21 +341,26 @@ async function tryOrder(
   try {
     const cart = await getCart();
     closed = !cart;
-    if (cart && hasPendingGatewayPayment(cart)) {
-      const completion = await completeGatewayCart(cart.id);
+    open = !!cart && gatewayPayment(cart) === "pending";
+    if (open) {
+      const completion = await completeGatewayCart(cart!.id);
       if ("orderId" in completion) paid = completion;
-      busy = "busy" in completion;
-      if ("problem" in completion) logUnplaced(cart.id, completion.problem);
+      // Sold out before the money was taken: the return page says so and cancels the payment.
+      busy = "busy" in completion || "received" in completion || "soldOut" in completion;
+      if ("problem" in completion) logUnplaced(cart!.id, completion.problem);
       if ("unfinished" in completion) return { status: "unfinished" };
     }
   } catch (err) {
     refused = cartRefusal(err);
-    if (!refused) console.error("place order: could not re-check a pending payment", err);
+    if (!refused) console.error("place order: could not check for an open payment", err);
   }
-  // The first payment is being confirmed right now: wait for it on the return page instead of
-  // opening a second payment.
+  if (paid) {
+    const pickup = (await cookies()).get(PAY_COOKIE)?.value === "pickup";
+    return finish(paid, pickup, v.locale);
+  }
   if (busy || (refused && refused !== "other"))
     redirect(localePath(routes.paymentReturn, v.locale));
+  if (open) redirect(localePath(routes.checkout, v.locale));
   if (refused) {
     // An earlier press may still make an order of this cart: a copy of it could be a second one.
     if (lost) return { status: "unsure" };
@@ -365,20 +375,19 @@ async function tryOrder(
       console.error("place order: could not renew the cart", err);
       // An order of this cart is being placed now, by another tab or an earlier press.
       if (err instanceof FetchError && BUSY.test(err.message)) return { status: "noAnswer" };
+      // Another tab ordered it just before.
+      if (cartGone(err)) return earlierOrder(v, "empty");
       return failed;
     }
     // Never an order for another total than the page showed.
     if (review) redirect(localePath(routes.checkout, v.locale));
   }
-  if (paid) {
-    const pickup = (await cookies()).get(PAY_COOKIE)?.value === "pickup";
-    return finish(paid, pickup, v.locale);
-  }
 
   // Ordered already: pressed again after a lost answer, or in another tab.
   if (closed) return earlierOrder(v, "empty");
 
-  let done: { order: Placed; pickup: boolean };
+  /** The placed order, or the payment provider's page where the shopper pays first. */
+  let done: { order: Placed; pickup: boolean } | string;
   let completing = false;
   // Not after an earlier press without an answer: that one may have placed the order.
   const tryAgain: PlaceOrderState = { status: lost ?? "tryAgain" };
@@ -401,6 +410,8 @@ async function tryOrder(
     if (prices.status === "error") return failed;
     if (prices.status === "unavailable") return { ...prices, lost };
     if (prices.status === "paying") redirect(localePath(routes.paymentReturn, v.locale));
+    // A payment was opened in another tab just now.
+    if (prices.status === "open") redirect(localePath(routes.checkout, v.locale));
 
     const choices = await listShippingChoices(cart.id);
     const option =
@@ -493,15 +504,13 @@ async function tryOrder(
       } catch (err) {
         // An earlier payment for this cart was received, but it can't become an order now: the
         // return page says so, and that nobody should pay again (issue 1795).
-        if (hasPayment(err)) {
-          return { status: "redirect", url: localePath(routes.paymentReturn, v.locale) };
-        }
+        if (hasPayment(err)) redirect(localePath(routes.paymentReturn, v.locale));
         // Too little stock: no new payment was started.
         if (isStockError(err)) return { status: "stock" };
         if (isTryAgain(err)) return tryAgain;
         // Or the cart became an order meanwhile, in another tab: below, that order is shown.
-        if (isPriceRefusal(err) || (err instanceof FetchError && COMPLETED.test(err.message)))
-          throw err;
+        const ordered = err instanceof FetchError && COMPLETED.test(err.message);
+        if (cartRefusal(err) === "open" || isPriceRefusal(err) || ordered) throw err;
         console.error("payment gateway refused", err);
         return { status: "gateway" };
       }
@@ -511,26 +520,26 @@ async function tryOrder(
         option.pickup ? "pickup" : "delivery",
         cookieOptions(86400),
       );
-      return { status: "redirect", url };
+      done = url;
+    } else {
+      await sdk.store.payment.initiatePaymentSession(
+        fresh,
+        { provider_id: method.provider_id },
+        {},
+        headers,
+      );
+      completing = true;
+      const result = await sdk.store.cart.complete(cart.id, {}, headers);
+      if (result.type !== "order") {
+        if (STOCK.test(result.error?.message ?? "")) return { status: "stock" };
+        console.error("cart complete refused", result.error);
+        return earlierOrder(v, "error");
+      }
+      // The cart belongs to an earlier order that has no payment record.
+      const progress = progressOf(result);
+      if (progress) return { status: progress === "running" ? "noAnswer" : "unfinished" };
+      done = { order: placed(result), pickup: option.pickup };
     }
-
-    await sdk.store.payment.initiatePaymentSession(
-      fresh,
-      { provider_id: method.provider_id },
-      {},
-      headers,
-    );
-    completing = true;
-    const result = await sdk.store.cart.complete(cart.id, {}, headers);
-    if (result.type !== "order") {
-      if (STOCK.test(result.error?.message ?? "")) return { status: "stock" };
-      console.error("cart complete refused", result.error);
-      return earlierOrder(v, "error");
-    }
-    // The cart belongs to an earlier order that has no payment record.
-    const progress = progressOf(result);
-    if (progress) return { status: progress === "running" ? "noAnswer" : "unfinished" };
-    done = { order: placed(result), pickup: option.pickup };
   } catch (err) {
     unstable_rethrow(err); // a redirect
     if (isPriceRefusal(err) && !again) return tryOrder(prev, form, { coupon });
@@ -538,11 +547,11 @@ async function tryOrder(
     // An earlier press became the order while this one was on its way: show that order.
     if (err === ORDERED || says(COMPLETED)) return earlierOrder(v, "empty");
     // Staff are deciding about an earlier payment for this cart: no order in cash next to it.
-    if (hasPayment(err)) {
-      return { status: "redirect", url: localePath(routes.paymentReturn, v.locale) };
-    }
+    if (hasPayment(err)) redirect(localePath(routes.paymentReturn, v.locale));
     if (isStockError(err)) return { status: "stock" };
     if (isTryAgain(err)) return tryAgain;
+    // A payment was opened in another tab just now.
+    if (cartRefusal(err) === "open") redirect(localePath(routes.checkout, v.locale));
     // Refused at the last step: then there certainly is no order.
     if (err instanceof FetchError && PICKUP_OFF.test(err.message))
       return { status: "pickupOff", lost: completing ? undefined : lost };
@@ -557,6 +566,14 @@ async function tryOrder(
     return earlierOrder(v, "noAnswer");
   }
 
+  // Not left to the form: saving the cookie renders checkout again, which now shows the open payment
+  // in the form's place.
+  if (typeof done === "string") {
+    // Pressed before the scripts were ready, it is a plain form post, and our own `form-action`
+    // policy stops one that leads to another site: checkout has the link to the payment page.
+    const byScript = (await requestHeaders()).has("next-action");
+    redirect(byScript ? done : localePath(routes.checkout, v.locale));
+  }
   return finish(done.order, done.pickup, v.locale);
 }
 
@@ -637,6 +654,8 @@ async function confirm(locale: "en" | "bn"): Promise<ConfirmPaymentState> {
     redirect(localePath(routes.trackOrder, locale));
   }
   if ("problem" in completion) {
+    // Cancelled in another tab at this moment: there is no payment any more.
+    if (!(await waiting())) return { status: "none" };
     logUnplaced(cartId, completion.problem);
     return { status: "problem", ...(foreign ? { canLeave: true as const } : {}) };
   }
@@ -657,4 +676,53 @@ export async function leavePaidCart(): Promise<void> {
   const jar = await cookies();
   jar.delete(CART_COOKIE);
   jar.delete(PAY_COOKIE);
+}
+
+/** "unknown": the gateway or the shop did not answer; nothing was changed. */
+export type CancelPaymentState = { status: "idle" | "unknown" };
+
+/**
+ * "Cancel payment and change the cart" (issue 1887). The backend asks the gateway first: a payment
+ * that was taken after all places the order, and the confirmation page says why.
+ */
+export async function cancelPayment(
+  _prev: CancelPaymentState,
+  form: FormData,
+): Promise<CancelPaymentState> {
+  const locale = form.get("locale") === "bn" ? "bn" : "en";
+  const cart = localePath(routes.cart, locale);
+  const cartId = await cartInBrowser();
+  if (!cartId) redirect(cart);
+  const headers = await backendClientHeaders();
+  let status: "cancelled" | "cancelled_paid" | "paid" | "ordered" | "unknown";
+  try {
+    ({ status } = await medusa().client.fetch<{ status: typeof status }>(
+      `/store/carts/${encodeURIComponent(cartId)}/cancel-payment`,
+      { method: "POST", headers },
+    ));
+  } catch (err) {
+    // Another customer's cart by now, or gone: the cart page knows the way on.
+    if (cartRefusal(err) || (err instanceof FetchError && err.status === 404)) redirect(cart);
+    console.error("cancel payment failed", err);
+    return { status: "unknown" };
+  }
+  if (status === "unknown") return { status };
+  const jar = await cookies();
+  if (status === "cancelled" || status === "cancelled_paid") {
+    jar.delete(PAY_COOKIE);
+    // Signed in while the payment was open: the cart could not become theirs then.
+    if (jar.has(AUTH_COOKIE)) {
+      await medusa()
+        .store.cart.transferCart(cartId, {}, headers)
+        .catch((err: unknown) => console.warn("cart not linked to the customer", err));
+    }
+    redirect(`${cart}?payment=${status}`);
+  }
+  const completion = await completeGatewayCart(cartId).catch((err: unknown) => {
+    console.error("cancel payment: paid, but the order is not placed yet", err);
+    return null;
+  });
+  // Not placed yet: the return page asks again and says what is going on.
+  if (!completion || !("orderId" in completion)) redirect(localePath(routes.paymentReturn, locale));
+  return finish(completion, jar.get(PAY_COOKIE)?.value === "pickup", locale, status === "paid");
 }

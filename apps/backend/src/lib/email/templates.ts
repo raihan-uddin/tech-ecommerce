@@ -803,7 +803,7 @@ export function renderEmail(
               ]
             : []),
           {
-            rows: [["Customer", [o.customer_name, o.phone, o.email].filter(Boolean).join(" · ")]],
+            rows: customerRow(o),
           },
           ...summary(t, o),
         ],
