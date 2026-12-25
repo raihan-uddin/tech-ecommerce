@@ -8,12 +8,14 @@ import { site } from "../src/lib/site.ts";
 const HOST = site.domains[0]!;
 let settings: object | null;
 let jar: Record<string, string>;
+/** Does the backend answer when the order is read? */
+let read = true;
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: (n: string) => (jar[n] ? { value: jar[n] } : undefined) }),
 }));
 vi.mock("../src/lib/data/settings.ts", () => ({ getStorefrontSettings: async () => settings }));
 vi.mock("../src/lib/order.ts", () => ({
-  getPlacedOrder: async () => ({ order: { id: "order_01ABC", display_id: 1042 } }),
+  getPlacedOrder: async () => ({ order: read ? { id: "order_01ABC", display_id: 1042 } : null }),
 }));
 const { POST } = await import("../src/app/api/meta/events/route.ts");
 
@@ -21,6 +23,7 @@ let sent: Record<string, unknown>[];
 beforeEach(() => {
   sent = [];
   jar = {};
+  read = true;
   settings = { analytics: { meta_pixel_id: "123456789012345", meta_server_events: true } };
   vi.stubEnv("MEDUSA_PUBLISHABLE_KEY", "pk_test");
   vi.stubGlobal(
@@ -74,6 +77,10 @@ describe("the Meta relay", () => {
   });
 
   it("purchase: the order from the cookie, and no amounts; another order's id is dropped", async () => {
+    read = false;
+    await post(relayBody(event("purchase", { transaction_id: "1042" }), "/order-confirmed"));
+    expect(sent).toEqual([]);
+    read = true;
     await post(
       relayBody(event("purchase", { transaction_id: "1042", value: 1 }), "/order-confirmed"),
     );

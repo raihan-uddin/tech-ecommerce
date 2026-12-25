@@ -25,9 +25,8 @@ function sameOrigin(request: Request, host: string | null): boolean {
 
 /**
  * A purchase is the order found through the httpOnly order cookie, never one the browser names:
- * its id, or null when there is no such order, it could not be read, or the event id
- * is not that order's. The backend
- * reads the value and the products from that order itself.
+ * its id, or null when there is no such order, it could not be read or the event id is not that
+ * order's. The backend reads the value and the products from that order itself.
  */
 async function purchaseOrderId(body: RelayBody): Promise<string | null> {
   const placed = await getPlacedOrder();
