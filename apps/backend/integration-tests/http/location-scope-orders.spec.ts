@@ -420,8 +420,9 @@ medusaIntegrationTestRunner({
         // Their own location passes the guard (Medusa then answers for the return's state).
         const mine = await returnAt((await order()).id, own);
         for (const c of [
-          ["", "post", `/admin/returns/${mine}/receive`],
           ["", "post", `/admin/returns/${mine}`, { location_id: own }],
+          // Last: this return holds nothing, so the next step on its order ends it (issue 2087).
+          ["", "post", `/admin/returns/${mine}/receive`],
           ["", "post", `/admin/claims/${claim}/inbound/items`, { location_id: own, items: [] }],
         ] as Call[]) {
           expect([c[2], (await call(scoped, c)).status]).not.toEqual([c[2], 403]);

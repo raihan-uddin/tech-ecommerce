@@ -392,12 +392,13 @@ const orderReturns = (container: MedusaContainer, orderId: string): Promise<Retu
 
 /** The order's open change, or null: Medusa allows one at a time (edit, return, claim …). */
 export async function openOrderChange(container: MedusaContainer, orderId: string) {
-  const [open] = await container
-    .resolve(Modules.ORDER)
-    .listOrderChanges(
-      { order_id: orderId, status: ["pending", "requested"] },
-      { select: ["id", "change_type", "created_by"], take: 1 },
-    );
+  const [open] = await container.resolve(Modules.ORDER).listOrderChanges(
+    { order_id: orderId, status: ["pending", "requested"] },
+    {
+      select: ["id", "change_type", "created_by", "return_id", "claim_id", "exchange_id"],
+      take: 1,
+    },
+  );
   return open ?? null;
 }
 

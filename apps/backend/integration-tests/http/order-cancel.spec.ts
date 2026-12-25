@@ -25,6 +25,7 @@ import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { placeOrder, recordAdvance } from "../helpers/checkout";
 import { loadAllClients } from "../helpers/clients";
+import { openEdit } from "../helpers/order-edit";
 import { staffUser } from "../helpers/staff";
 import {
   blockFromError,
@@ -776,7 +777,7 @@ medusaIntegrationTestRunner({
         const staff = (await staffUser(getContainer(), "owner")).headers;
         const post = (p: string, body: object = {}) => api.post(p, body, opts(staff));
         const cancelIt = () => post(`/admin/orders/${order.id}/cancel`);
-        expect((await post("/admin/order-edits", { order_id: order.id })).status).toBe(200);
+        await openEdit(api, staff, order.id);
 
         for (const paid of [false, true]) {
           if (paid) {
@@ -815,9 +816,7 @@ medusaIntegrationTestRunner({
       it("a customer's cancel of a cash-on-delivery order with a change open: 'please call us', payment kept", async () => {
         const { order, owner, cancel, reserved } = await setup();
         const staff = (await staffUser(getContainer(), "owner")).headers;
-        expect(
-          (await api.post("/admin/order-edits", { order_id: order.id }, opts(staff))).status,
-        ).toBe(200);
+        await openEdit(api, staff, order.id);
         const before = await trace(order.id);
         expect(before.payments).toEqual([expect.objectContaining({ canceled_at: null })]);
 
@@ -846,9 +845,7 @@ medusaIntegrationTestRunner({
             { email: "guest@example.test" },
             opts(staff),
           );
-        expect(
-          (await api.post("/admin/order-edits", { order_id: order.id }, opts(staff))).status,
-        ).toBe(200);
+        await openEdit(api, staff, order.id);
         const before = await trace(order.id);
         const res = await transfer();
         expect(res.status).toBe(409);
@@ -877,7 +874,8 @@ medusaIntegrationTestRunner({
             const open = now.changes.filter((c) => c.status === "pending").length;
             expect([200, 409]).toContain(cancelled!.status);
             if (cancelled!.status === 200) {
-              expect(edit!.status).toBe(400);
+              // Staff's own cancel ends an edit nobody filled in (issue 2087).
+              expect(by === "staff" ? [200, 400] : [400]).toContain(edit!.status);
               expect(now.order[0]).toMatchObject({ status: "canceled" });
               expect(open).toBe(0);
             } else {
