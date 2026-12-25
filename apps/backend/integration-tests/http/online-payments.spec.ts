@@ -1528,6 +1528,20 @@ medusaIntegrationTestRunner({
           await cart.setStock(1);
           expect((await cart.complete()).type).toBe("refused");
           expect(await cart.session()).toMatchObject({ id, status: "pending" });
+          // And no second payment next to the money the shop holds: not online, not in cash.
+          for (const res of [await cart.again(), await cart.startPayment(COD_PROVIDER)]) {
+            expect([res.status, res.data.code]).toEqual([409, "cart_paying"]);
+          }
+          expect(starts()).toBe(before);
+          expect(await cart.session()).toMatchObject({ id, status: "pending" });
+          // Staff sent the money back and said so: the shopper can order again.
+          const list = "/admin/unsettled-payments";
+          const { notes } = (await api.get(list, { headers: owner })).data;
+          expect(notes).toMatchObject([{ kind: "payment_not_saved", reference: data.ref }]);
+          const done = { note: "Sent back" };
+          await api.post(`${list}/notes/${notes[0].id}/settle`, done, { headers: owner });
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          expect((await cart.complete()).type).toBe("order");
         });
 
         it("paid, and staff were told of the payment before: no second entry", async () => {

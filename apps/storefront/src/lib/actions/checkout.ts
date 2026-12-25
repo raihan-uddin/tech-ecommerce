@@ -512,6 +512,10 @@ async function tryOrder(
     const says = (text: RegExp) => err instanceof FetchError && text.test(err.message);
     // An earlier press became the order while this one was on its way: show that order.
     if (err === ORDERED || says(COMPLETED)) return earlierOrder(v, "empty");
+    // Staff are deciding about an earlier payment for this cart: no order in cash next to it.
+    if (hasPayment(err)) {
+      return { status: "redirect", url: localePath(routes.paymentReturn, v.locale) };
+    }
     if (isStockError(err)) return { status: "stock" };
     if (isTryAgain(err)) return tryAgain;
     // Refused at the last step: then there certainly is no order.

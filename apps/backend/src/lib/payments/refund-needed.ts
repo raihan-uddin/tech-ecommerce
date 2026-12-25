@@ -24,6 +24,33 @@ export type RefundNeeded = {
 };
 
 /**
+ * Staff still have to decide about a payment of this cart (`tellRefundNeeded`): they place the
+ * order by hand or send the money back. Until they settle the entry, or record the whole refund of
+ * a saved payment, the shopper must not pay for the cart again, in cash neither.
+ */
+export async function refundOpen(collectionId: string): Promise<boolean> {
+  const pg = appContainer.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Knex;
+  const { rows } = await pg.raw(
+    `select 1 from audit_entry e
+       join cart_payment_collection cpc on cpc.cart_id = e.after ->> 'cart_id'
+      where cpc.payment_collection_id = ? and cpc.deleted_at is null
+        and e.entity_type = 'payment' and e.action = 'payment.refund_needed'
+        and not exists (
+          select 1 from audit_entry s
+           where s.entity_type = e.entity_type and s.entity_id = e.entity_id
+             and s.action = 'payment.refund_needed_settled' and s.created_at >= e.created_at)
+        and not exists (
+          select 1 from payment p
+           where p.payment_session_id = e.entity_id and p.deleted_at is null
+             and p.amount <= (select coalesce(sum(r.amount), 0) from refund r
+                               where r.payment_id = p.id and r.deleted_at is null))
+      limit 1`,
+    [collectionId],
+  );
+  return !!rows.length;
+}
+
+/**
  * The shop holds money that no staff member has refunded and that no order will use: staff are
  * told in the log and the activity log, once per payment reference however often this is called.
  * From then on the payment is theirs (`paymentStanding`). The staff list on the order queue shows

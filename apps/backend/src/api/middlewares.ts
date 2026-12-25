@@ -197,6 +197,7 @@ import {
   refuseRefundOfCancelledOrder,
 } from "../lib/payments/gateway-refunds";
 import { paidWithoutOrder } from "../lib/payments/paid-without-order";
+import { refundOpen } from "../lib/payments/refund-needed";
 import { refuseRefundOfUnsettled } from "../lib/payments/unsettled-payments";
 import { RefundSentBody } from "./admin/unsettled-payments/[id]/refund-sent/route";
 import { UnclearRefundBody } from "./admin/unsettled-payments/[id]/refunds/[refund_id]/answer/route";
@@ -609,6 +610,20 @@ async function draftOrderStockGuard(
 }
 
 /**
+ * No new payment of any kind, cash on delivery included, while staff decide about money the shop
+ * already holds for this cart: they may place its order by hand, or the shopper would pay twice.
+ */
+async function refundOpenGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
+  const id = req.params.id!;
+  try {
+    if (await refundOpen(id)) refuseCart(res, id, "paying");
+    else next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
  * An online payment never starts for a cart there is too little stock for (issue 1795). Has the
  * shopper paid for this cart before, they are not told "sold out" but that the payment is safe.
  */
@@ -625,7 +640,17 @@ async function gatewayStockGuard(
     next();
   } catch (err) {
     const short = (err as { code?: unknown }).code === MedusaError.Codes.INSUFFICIENT_INVENTORY;
-    const paid = short && (await paidWithoutOrder(req.scope, id).catch(() => false));
+    const paid =
+      short &&
+      (await paidWithoutOrder(req.scope, id).catch((failed: Error) => {
+        // Not the message: a database error can hold customer data.
+        req.scope
+          .resolve(ContainerRegistrationKeys.LOGGER)
+          .error(
+            `[payments] too little stock, and the earlier payments of ${id} could not be read: ${failed.name}`,
+          );
+        return false;
+      }));
     if (paid) refuseCart(res, id, "paying");
     else next(err);
   }
@@ -1842,6 +1867,7 @@ export default defineMiddlewares({
       middlewares: [
         showroomSessionGuard,
         gatewaySessionGuard,
+        refundOpenGuard,
         sessionStartData,
         priceRefusalStatus,
         cartPriceGuard,

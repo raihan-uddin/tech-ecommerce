@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { askGateway } from "./ask-gateway";
 import { sessionRef } from "./gateway-provider";
 import { GATEWAYS, isGatewayProvider, panelReference } from "./gateways";
@@ -14,16 +14,23 @@ const MAKING_MS = 10 * 60 * 1000;
  * nothing: staff must hear of that payment.
  */
 async function isOrdered(scope: MedusaContainer, collectionId: string) {
-  const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "payment_collection",
-    fields: ["cart.completed_at", "cart.order.id"],
-    filters: { id: collectionId },
-  });
-  const cart = (data[0] as unknown as { cart?: CartState | null } | undefined)?.cart;
+  const cart = await cartOf(scope, collectionId);
   if (cart?.order?.id) return true;
   return !!cart?.completed_at && Date.now() - +new Date(cart.completed_at) < MAKING_MS;
 }
-type CartState = { completed_at?: string | Date | null; order?: { id: string } | null };
+async function cartOf(scope: MedusaContainer, collectionId: string) {
+  const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "payment_collection",
+    fields: ["cart.id", "cart.completed_at", "cart.order.id"],
+    filters: { id: collectionId },
+  });
+  return (data[0] as unknown as { cart?: CartState | null } | undefined)?.cart;
+}
+type CartState = {
+  id: string;
+  completed_at?: string | Date | null;
+  order?: { id: string } | null;
+};
 
 /**
  * The cart cannot become an order (too little stock), but the shopper may have paid for it before
@@ -43,12 +50,24 @@ export async function paidWithoutOrder(scope: MedusaContainer, collectionId: str
   const logger = scope.resolve(ContainerRegistrationKeys.LOGGER);
   let found = false;
   for (const session of data.filter((s) => isGatewayProvider(s.provider_id))) {
-    const said = await askGateway(scope, session);
-    if (await isOrdered(scope, collectionId)) return true;
-    if (said === "not_paid") continue;
     const { slug } = GATEWAYS.find((g) => g.provider_id === session.provider_id)!;
     const details = (session.data ?? {}) as Record<string, unknown>;
     const reference = panelReference(slug, details);
+    /** Not the message: a database error can hold customer data. */
+    const failed = (err: unknown) =>
+      logger.error(
+        `[payments] ${slug}: too little stock for a cart with an open payment, and a check ` +
+          `failed (${(err as Error).name}), reference ${reference}: check the merchant panel`,
+      );
+    let said: Awaited<ReturnType<typeof askGateway>>;
+    try {
+      said = await askGateway(scope, session);
+      if (await isOrdered(scope, collectionId)) return true;
+    } catch (err) {
+      failed(err);
+      continue;
+    }
+    if (said === "not_paid") continue;
     if (said === "unknown") {
       logger.error(
         `[payments] ${slug}: too little stock for a cart with an open payment that could not be ` +
@@ -57,13 +76,26 @@ export async function paidWithoutOrder(scope: MedusaContainer, collectionId: str
       continue;
     }
     found = true;
-    // The shopper is told that the payment is safe, also when the entry cannot be written now.
-    await tellRefundNeeded({
-      gateway: slug,
-      ref: sessionRef(session.id),
-      reference,
-      amount: String(details.amount),
-    });
+    // Under the cart's lock, which Medusa holds while it makes an order: never both an order and
+    // this entry. The shopper is told that the payment is safe, also when neither is there yet.
+    const cart = await cartOf(scope, collectionId);
+    if (!cart) continue;
+    await scope
+      .resolve(Modules.LOCKING)
+      .execute(
+        cart.id,
+        async () => {
+          if (await isOrdered(scope, collectionId)) return;
+          await tellRefundNeeded({
+            gateway: slug,
+            ref: sessionRef(session.id),
+            reference,
+            amount: String(details.amount),
+          });
+        },
+        { timeout: 5 },
+      )
+      .catch(failed);
   }
   return found;
 }

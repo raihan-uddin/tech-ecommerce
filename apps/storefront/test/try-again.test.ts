@@ -166,6 +166,19 @@ describe("ordering again with an open payment, and the products are sold out", (
     );
   });
 
+  it("cash on delivery while staff decide about the payment: the same page, no order", async () => {
+    method = { code: "showroom", provider_id: "pp_system_default" };
+    startPayment.mockRejectedValueOnce(
+      new FetchError("A payment for this cart is in progress.", "Conflict", 409),
+    );
+    const before = complete.mock.calls.length;
+    expect(await placeOrder({ status: "idle" }, order())).toEqual({
+      status: "redirect",
+      url: "/checkout/payment/return",
+    });
+    expect(complete.mock.calls.length - before).toBeLessThanOrEqual(1); // the open payment, first
+  });
+
   it("not paid: the stock message", async () => {
     startPayment.mockRejectedValueOnce(new FetchError(SHORT, "Bad Request", 400));
     expect(await placeOrder({ status: "idle" }, order())).toEqual({ status: "stock" });
