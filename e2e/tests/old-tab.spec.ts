@@ -513,11 +513,19 @@ test("checkout: details kept for a reload are gone once another page opens, or w
   const kept = () => page.evaluate(() => sessionStorage.getItem("tn-checkout-unsent"));
   const name = page.locator("[name=name]");
 
+  // Opened by a link or the address bar: deleted and not shown (issue 2106). The details are
+  // also written when the shopper leaves for another website, so only a page that the browser
+  // says was loaded again may show them.
   await page.goto("/checkout?kept=0");
+  await expect.poll(kept).toBeNull();
+  await expect(name).toHaveValue("");
+  // Loaded again, as an old page does by itself: shown, once.
+  await page.reload();
   await expect(name).toHaveValue("Rahim Ahmed");
   expect(await kept()).toBeNull();
 
   await page.goto(`/checkout?kept=${3 * 60_000}`);
+  await page.reload();
   await expect.poll(kept).toBeNull();
   await expect(name).toHaveValue("");
 
