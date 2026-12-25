@@ -63,7 +63,7 @@ medusaIntegrationTestRunner({
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "stock.location_denied" });
 
-      /** A custom role with the order and stock keys, scoped to `location` or not. */
+      /** A role with the order and stock keys, scoped to `location` or not. */
       let roles = 0;
       const staffAt = async (location: string | null) => {
         const container = getContainer();
@@ -74,6 +74,7 @@ medusaIntegrationTestRunner({
           name: { en: key, bn: key },
           description: { en: "", bn: "" },
           base_role_key: "support_readonly",
+          is_default: true, // the shop's own roles never have the refund right (#287)
         });
         for (const permission_key of KEYS) {
           await rbac.createRolePermissions({ role_id: role.id, permission_key });
