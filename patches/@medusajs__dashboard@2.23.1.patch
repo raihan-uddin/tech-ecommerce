@@ -243,25 +243,27 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1
            }
            if (preview.order_change) {
 diff --git a/dist/chunk-6WUEHMV3.mjs b/dist/chunk-6WUEHMV3.mjs
-index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..4ee1e7e6d1f139d846fea9a7f5655714047fc59e 100644
+index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..055c36da3a1c5273c481578f15c4de3adc2b1755 100644
 --- a/dist/chunk-6WUEHMV3.mjs
 +++ b/dist/chunk-6WUEHMV3.mjs
-@@ -16134,9 +16134,9 @@ var en_default = {
+@@ -16134,11 +16134,11 @@ var en_default = {
      alreadyHaveAccount: "Already have an account? - <0>Log in</0>",
      emailTooltip: "Your email cannot be changed. If you would like to use another email, a new invite must be sent.",
      invalidInvite: "The invite is invalid or has expired.",
 -    successTitle: "Your account has been registered",
 -    successHint: "Get started with Medusa Admin right away.",
 -    successAction: "Start Medusa Admin",
+-    invalidTokenTitle: "Your invite token is invalid",
+-    invalidTokenHint: "Try requesting a new invite link.",
 +    successTitle: "Your account is ready. / আপনার অ্যাকাউন্ট তৈরি হয়েছে।",
 +    successHint: "Sign in now. / এখন লগইন করুন।",
 +    successAction: "Sign in · লগইন",
--    invalidTokenTitle: "Your invite token is invalid",
--    invalidTokenHint: "Try requesting a new invite link.",
 +    invalidTokenTitle: "This invite link does not work. / এই আমন্ত্রণ লিংকটি কাজ করছে না।",
-+    invalidTokenHint: "It has expired, was used already or was replaced by a newer one. Open the link in the newest invite email, or ask the person who invited you for a new invite. / এর মেয়াদ শেষ, এটি আগেই ব্যবহার হয়েছে, অথবা এর বদলে নতুন লিংক পাঠানো হয়েছে। সবচেয়ে নতুন আমন্ত্রণ ইমেইলের লিংকটি খুলুন, অথবা যিনি আমন্ত্রণ পাঠিয়েছেন তাঁর কাছে নতুন আমন্ত্রণ চান।",
++    invalidTokenHint: "It may be incomplete. Open the link in the newest invite email, or ask the person who invited you for a new invite. / হয়তো লিংকটি সম্পূর্ণ নয়। সবচেয়ে নতুন আমন্ত্রণ ইমেইলের লিংকটি খুলুন, অথবা যিনি আমন্ত্রণ পাঠিয়েছেন তাঁর কাছে নতুন আমন্ত্রণ চান।",
      passwordMismatch: "Passwords do not match",
-@@ -16164,8 +16164,8 @@ var en_default = {
+     signedInTitle: "You're already signed in",
+     signedInHint: "You're signed in as {{email}}. Sign out to accept this invite.",
+@@ -16164,11 +16164,11 @@ var en_default = {
      tokenExpiresIn: "Token expires in <0>{{time}}</0> minutes",
      successfulRequestTitle: "Successfully sent you an email",
      successfulRequest: "We've sent you an email which you can use to reset your password. Check your spam folder if you haven't received it after a few minutes.",
@@ -274,22 +276,27 @@ index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..4ee1e7e6d1f139d846fea9a7f5655714
 -    invalidLinkHint: "Try resetting your password again."
 +    invalidLinkTitle: "This reset link does not work. / এই রিসেট লিংকটি কাজ করছে না।",
 +    invalidLinkHint: "It may have expired, been used already or be incomplete. Ask for a new one on the sign-in page. / হয়তো এর মেয়াদ শেষ, এটি আগেই ব্যবহার হয়েছে, অথবা লিংকটি সম্পূর্ণ নয়। লগইন পেজ থেকে নতুন লিংক নিন।"
-@@ -20243,9 +20243,9 @@ var enGB_default = {
+   },
+   workflowExecutions: {
+     domain: "Workflows",
+@@ -20243,11 +20243,11 @@ var enGB_default = {
      alreadyHaveAccount: "Already have an account? - <0>Log in</0>",
      emailTooltip: "Your email cannot be changed. If you would like to use another email, a new invite must be sent.",
      invalidInvite: "The invite is invalid or has expired.",
 -    successTitle: "Your account has been registered",
 -    successHint: "Get started with Medusa Admin right away.",
 -    successAction: "Start Medusa Admin",
+-    invalidTokenTitle: "Your invite token is invalid",
+-    invalidTokenHint: "Try requesting a new invite link.",
 +    successTitle: "Your account is ready. / আপনার অ্যাকাউন্ট তৈরি হয়েছে।",
 +    successHint: "Sign in now. / এখন লগইন করুন।",
 +    successAction: "Sign in · লগইন",
--    invalidTokenTitle: "Your invite token is invalid",
--    invalidTokenHint: "Try requesting a new invite link.",
 +    invalidTokenTitle: "This invite link does not work. / এই আমন্ত্রণ লিংকটি কাজ করছে না।",
-+    invalidTokenHint: "It has expired, was used already or was replaced by a newer one. Open the link in the newest invite email, or ask the person who invited you for a new invite. / এর মেয়াদ শেষ, এটি আগেই ব্যবহার হয়েছে, অথবা এর বদলে নতুন লিংক পাঠানো হয়েছে। সবচেয়ে নতুন আমন্ত্রণ ইমেইলের লিংকটি খুলুন, অথবা যিনি আমন্ত্রণ পাঠিয়েছেন তাঁর কাছে নতুন আমন্ত্রণ চান।",
++    invalidTokenHint: "It may be incomplete. Open the link in the newest invite email, or ask the person who invited you for a new invite. / হয়তো লিংকটি সম্পূর্ণ নয়। সবচেয়ে নতুন আমন্ত্রণ ইমেইলের লিংকটি খুলুন, অথবা যিনি আমন্ত্রণ পাঠিয়েছেন তাঁর কাছে নতুন আমন্ত্রণ চান।",
      passwordMismatch: "Passwords do not match",
-@@ -20273,8 +20273,8 @@ var enGB_default = {
+     signedInTitle: "You're already signed in",
+     signedInHint: "You're signed in as {{email}}. Sign out to accept this invite.",
+@@ -20273,11 +20273,11 @@ var enGB_default = {
      tokenExpiresIn: "Token expires in <0>{{time}}</0> minutes",
      successfulRequestTitle: "Successfully sent you an email",
      successfulRequest: "We've sent you an email which you can use to reset your password. Check your spam folder if you haven't received it after a few minutes.",
@@ -302,6 +309,9 @@ index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..4ee1e7e6d1f139d846fea9a7f5655714
 -    invalidLinkHint: "Try resetting your password again."
 +    invalidLinkTitle: "This reset link does not work. / এই রিসেট লিংকটি কাজ করছে না।",
 +    invalidLinkHint: "It may have expired, been used already or be incomplete. Ask for a new one on the sign-in page. / হয়তো এর মেয়াদ শেষ, এটি আগেই ব্যবহার হয়েছে, অথবা লিংকটি সম্পূর্ণ নয়। লগইন পেজ থেকে নতুন লিংক নিন।"
+   },
+   workflowExecutions: {
+     domain: "Workflows",
 @@ -145357,12 +145357,7 @@ var useGlobalShortcuts = () => {
    const { hasPermission } = usePermissions();
    const { mutateAsync } = useLogout();
@@ -345,7 +355,7 @@ index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..4ee1e7e6d1f139d846fea9a7f5655714
    return /* @__PURE__ */ jsx16(DropdownMenu3.Item, { onClick: handleLogout, children: /* @__PURE__ */ jsxs9("div", { className: "flex items-center gap-x-2", children: [
      /* @__PURE__ */ jsx16(OpenRectArrowOut2, { className: "text-ui-fg-subtle" }),
 diff --git a/dist/invite-DQMS6NL2.mjs b/dist/invite-DQMS6NL2.mjs
-index 5430892fdae6e42b0d7326b9044e72241dbe8cba..0e12f165b258152b77adc1f996367b9941f1624e 100644
+index 5430892fdae6e42b0d7326b9044e72241dbe8cba..089fb356e40d6560f0be7088945768f1ba6627f0 100644
 --- a/dist/invite-DQMS6NL2.mjs
 +++ b/dist/invite-DQMS6NL2.mjs
 @@ -23,6 +23,9 @@ import {
@@ -375,6 +385,15 @@ index 5430892fdae6e42b0d7326b9044e72241dbe8cba..0e12f165b258152b77adc1f996367b99
      /* @__PURE__ */ jsx("div", { className: "max-h-[557px] w-full will-change-contents", children: user ? /* @__PURE__ */ jsx(SignedInView, { email: user.email }) : isValidInvite ? /* @__PURE__ */ jsx(AnimatePresence, { children: !success ? /* @__PURE__ */ jsx(
        motion.div,
        {
+@@ -154,7 +158,7 @@ var InvalidView = () => {
+   const { t } = useTranslation();
+   return /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-center", children: [
+     /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-center gap-y-1", children: [
+-      /* @__PURE__ */ jsx(Heading, { children: t("invite.invalidTokenTitle") }),
++      /* @__PURE__ */ jsx(Heading, { className: "text-center", children: t("invite.invalidTokenTitle") }),
+       /* @__PURE__ */ jsx(Text, { size: "small", className: "text-center text-ui-fg-subtle", children: t("invite.invalidTokenHint") })
+     ] }),
+     /* @__PURE__ */ jsx(LoginLink, {})
 @@ -206,7 +210,8 @@ var CreateView = ({
      try {
        return await signUpEmailPass({
@@ -633,7 +652,7 @@ index 01545d447729ea6447ce5862e286215711acdd31..76f41dd1571cbf494a318be0c56bb297
        }
        if (preview.order_change) {
 diff --git a/dist/reset-password-27EAKK7M.mjs b/dist/reset-password-27EAKK7M.mjs
-index ed9817cf98202e333a36bb4a75c03ea98e485d51..fff7776d0f30284a89a2ed4868ada54837aae15c 100644
+index ed9817cf98202e333a36bb4a75c03ea98e485d51..d8858a9b1ad88c3f7a8099bfce5cb6414f341943 100644
 --- a/dist/reset-password-27EAKK7M.mjs
 +++ b/dist/reset-password-27EAKK7M.mjs
 @@ -12,7 +12,9 @@ import {
@@ -647,7 +666,7 @@ index ed9817cf98202e333a36bb4a75c03ea98e485d51..fff7776d0f30284a89a2ed4868ada548
  import "./chunk-NFEK63OE.mjs";
  import "./chunk-QZ7TP4HQ.mjs";
  
-@@ -134,10 +136,11 @@ var validateDecodedResetPasswordToken = (decoded) => {
+@@ -134,12 +136,13 @@ var validateDecodedResetPasswordToken = (decoded) => {
    return ResetPasswordTokenSchema.safeParse(decoded).success;
  };
  var InvalidResetToken = () => {
@@ -658,8 +677,11 @@ index ed9817cf98202e333a36bb4a75c03ea98e485d51..fff7776d0f30284a89a2ed4868ada548
 -    /* @__PURE__ */ jsx2(LogoBox, { className: "mb-4" }),
 +    /* @__PURE__ */ jsx2("div", { className: "mb-4 w-full", children: getWidgets("login.before").map((Component, i) => /* @__PURE__ */ jsx2(Component, {}, i)) }),
      /* @__PURE__ */ jsxs2("div", { className: "mb-6 flex flex-col items-center", children: [
-       /* @__PURE__ */ jsx2(Heading, { children: t("resetPassword.invalidLinkTitle") }),
+-      /* @__PURE__ */ jsx2(Heading, { children: t("resetPassword.invalidLinkTitle") }),
++      /* @__PURE__ */ jsx2(Heading, { className: "text-center", children: t("resetPassword.invalidLinkTitle") }),
        /* @__PURE__ */ jsx2(Text, { size: "small", className: "text-center text-ui-fg-subtle", children: t("resetPassword.invalidLinkHint") })
+     ] }),
+     /* @__PURE__ */ jsx2("div", { className: "flex w-full flex-col gap-y-3", children: /* @__PURE__ */ jsx2(
 @@ -170,6 +173,7 @@ var InvalidResetToken = () => {
    ] }) });
  };

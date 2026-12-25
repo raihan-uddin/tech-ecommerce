@@ -44,10 +44,8 @@ test("the invite page: shop, invited email, rule, and why a password is refused"
   await expect(create).toBeEnabled(); // another password can be tried at once
 });
 
-test("a link that has expired is explained, in both languages", async ({ page }) => {
-  await page.goto(
-    `/app/invite?token=${token({ id: "i", jti: "j", email: "a@b.invalid", exp: 1 })}`,
-  );
+test("a damaged link is explained, in both languages", async ({ page }) => {
+  await page.goto("/app/invite?token=x");
   await expect(page.getByText(/This invite link does not work\. \/ /)).toBeVisible();
   await page.goto("/app/reset-password?token=x");
   await expect(page.getByText(/This reset link does not work\. \/ /)).toBeVisible();
