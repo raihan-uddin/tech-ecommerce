@@ -1,4 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { WorkflowManager } from "@medusajs/framework/orchestration";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { retryFailedEmails } from "../../src/jobs/retry-failed-emails";
@@ -734,6 +735,9 @@ medusaIntegrationTestRunner({
           );
           expect(hook.status).toBe(202);
           await waitFor(() => subjects("out for delivery")[0]);
+          // Asked once, by the callback. The shop's own status job, every quarter of an hour, would
+          // ask too; the test app starts without schedules (issue 2084, helpers/no-schedules.ts).
+          expect(WorkflowManager.getWorkflow("job-courier-status")).toBeUndefined();
           expect(fake.calls.filter((c) => c.startsWith("track "))).toHaveLength(1);
 
           // The job asks the courier again: nothing new, no second email.
