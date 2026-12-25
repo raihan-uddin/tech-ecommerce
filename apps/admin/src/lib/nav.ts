@@ -11,6 +11,8 @@ export type RailItem = {
  * The floating rail (B01). Items with `menu` follow GET /admin/me/permissions
  * hidden_menu, which is the launch admin's menu table. The rest are visible
  * to every signed-in person until those modules have a route of their own.
+ * Hiding is not a check: each real screen asks for its own right (readStaff),
+ * and the API refuses what a role may not do.
  */
 export const RAIL: readonly RailItem[] = [
   { id: "home", label: "Home", href: "/" },
@@ -31,8 +33,8 @@ export function visibleRail(hidden: readonly string[]): RailItem[] {
   return RAIL.filter((item) => !item.menu || !blocked.has(item.menu));
 }
 
-/** Payload lives on the storefront until the site editor is in this app. */
+/** Payload's admin is served on admin.<domain> only (infra/caddy/Caddyfile), never on the shop's address. */
 export function siteEditorHref(storeHost: string): string | null {
   if (!/^[a-z0-9.-]+$/.test(storeHost)) return null;
-  return `https://${storeHost}/cms`;
+  return `https://admin.${storeHost}/cms`;
 }

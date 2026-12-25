@@ -1,6 +1,8 @@
 import { LoginForm } from "../../components/login-form.tsx";
 import { signInError } from "../../lib/messages.ts";
 
+export const metadata = { title: "Sign in" };
+
 export default async function LoginPage({
   searchParams,
 }: {

@@ -20,10 +20,16 @@ export function Shell({
   );
   return (
     <div className="flex min-h-dvh items-start gap-3 bg-surface-page p-3 md:gap-4 md:p-4">
+      <a
+        href="#content"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-surface-card focus:p-2 focus:text-fg-primary"
+      >
+        Skip to content
+      </a>
       <Rail items={items} mark={mark} />
       <div className="flex min-w-0 flex-1 flex-col gap-4">
         <TopBar storeHost={storeHost} />
-        {children}
+        <div id="content">{children}</div>
       </div>
     </div>
   );

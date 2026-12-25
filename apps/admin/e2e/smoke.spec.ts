@@ -38,6 +38,40 @@ test("the rail stays on screen at tablet width", async ({ page }) => {
   await expect(page.getByRole("link", { name: "SEO & growth" })).toBeVisible();
 });
 
+test("the keyboard passes the rail in one step, and the site editor says where it opens", async ({
+  page,
+}) => {
+  await page.goto("/login");
+  await expect(page).toHaveTitle("Sign in · Admin");
+  await signIn(page, "staff@example.com", "right-password");
+  await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
+  const editor = page.getByRole("link", { name: "Site editor (opens in a new tab)" });
+  await expect(editor).toHaveAttribute("href", /^https:\/\/admin\.[a-z0-9.-]+\/cms$/);
+
+  await page.goto("/orders");
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await expect(skip).toBeFocused();
+  await skip.press("Enter");
+  await expect(page).toHaveURL(/#content$/);
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeEnabled();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeFocused();
+});
+
+test("a page asks the API for the staff member once", async ({ page }) => {
+  await page.goto("/login");
+  await signIn(page, "staff@example.com", "right-password");
+  await expect(page.getByText("Permissions 1")).toBeVisible();
+  await reset();
+  // The HTML only: the page's own script asks /api/me once more.
+  expect((await page.request.get("/")).status()).toBe(200);
+  expect((await log()).filter((line) => line === "GET /admin/me/permissions")).toHaveLength(1);
+});
+
 test("the login page is usable on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/login");
@@ -62,11 +96,13 @@ test("staff can sign in, see their permissions, and sign out", async ({ page }) 
   await expect(page.getByText("Role")).toContainText("sales");
   await expect(page.getByText("Permissions 1")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Admin" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Search" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Copilot" })).toBeVisible();
+  await expect(page).toHaveTitle("Home · Admin");
+  // Nothing is offered before it works: Search is #377, Copilot a later issue.
+  await expect(page.getByRole("button")).toHaveText(["Sign out"]);
   await expect(page.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: "Orders" }).click();
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await expect(page).toHaveTitle("Orders · Admin");
   await expect(page.getByRole("link", { name: "Orders" })).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: "Home" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();

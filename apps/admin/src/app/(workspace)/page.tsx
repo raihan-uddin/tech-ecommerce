@@ -4,6 +4,7 @@ import { SignOut } from "../../components/sign-out.tsx";
 import { SIGN_IN_ERRORS } from "../../lib/messages.ts";
 import { readStaff } from "../../lib/staff.ts";
 
+export const metadata = { title: "Home" };
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {

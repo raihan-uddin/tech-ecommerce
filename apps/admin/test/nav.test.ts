@@ -16,8 +16,8 @@ describe("visibleRail", () => {
 });
 
 describe("siteEditorHref", () => {
-  it("points at the storefront editor and rejects a bad host", () => {
-    expect(siteEditorHref("shop.example")).toBe("https://shop.example/cms");
+  it("points at the CMS on the admin address and rejects a bad host", () => {
+    expect(siteEditorHref("shop.example")).toBe("https://admin.shop.example/cms");
     expect(siteEditorHref("shop.example/cms")).toBeNull();
     expect(siteEditorHref("")).toBeNull();
   });

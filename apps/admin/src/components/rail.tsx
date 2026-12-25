@@ -37,7 +37,7 @@ export function Rail({ items, mark }: { items: RailItem[]; mark: string }) {
   return (
     <nav
       aria-label="Admin"
-      className="flex max-h-dvh w-16 shrink-0 flex-col items-center gap-1 overflow-y-auto rounded-tile bg-surface-dark px-1 py-3 text-fg-inverse md:w-20 md:px-2 md:py-4"
+      className="flex max-h-dvh w-16 shrink-0 flex-col items-center gap-1 overflow-y-auto rounded-tile bg-surface-dark px-1 py-3 text-fg-inverse focus-inverse md:w-20 md:px-2 md:py-4"
     >
       <span className="mb-2 flex size-10 items-center justify-center rounded-lg bg-brand-primary font-bold text-brand-on-primary">
         {mark || "A"}
@@ -63,7 +63,10 @@ export function Rail({ items, mark }: { items: RailItem[]; mark: string }) {
             }
           >
             <Icon size={20} />
-            <span className="text-caption">{item.label}</span>
+            <span className="text-caption">
+              {item.label}
+              {item.external ? <span className="sr-only"> (opens in a new tab)</span> : null}
+            </span>
           </a>
         );
       })}

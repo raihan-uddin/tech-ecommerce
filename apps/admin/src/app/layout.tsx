@@ -3,7 +3,7 @@ import { Providers } from "../components/providers.tsx";
 import { loadAdminTheme } from "../lib/theme.ts";
 import "./globals.css";
 
-export const metadata = { title: "Admin" };
+export const metadata = { title: { default: "Admin", template: "%s · Admin" } };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   const theme = loadAdminTheme();
