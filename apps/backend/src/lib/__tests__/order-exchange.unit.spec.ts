@@ -41,6 +41,7 @@ const exchange = (over: Partial<OrderExchange> = {}): OrderExchange => ({
   begun_at: "2026-12-23T04:00:00.000Z",
   replacement: [{ item_id: "new", title: "New camera", quantity: 2 }],
   to_return: [{ item_id: "old", title: "Old camera", quantity: 2, received: 1 }],
+  missing: false,
   shipping_methods: [],
   ...over,
 });

@@ -338,7 +338,7 @@ export async function receivedUnits(container: MedusaContainer, returnIds: strin
 }
 
 /** Which of these partly received returns still wait for products. */
-async function stillWaiting(container: MedusaContainer, returnIds: string[]) {
+export async function stillWaiting(container: MedusaContainer, returnIds: string[]) {
   const [returns, received] = await Promise.all([
     container
       .resolve(Modules.ORDER)

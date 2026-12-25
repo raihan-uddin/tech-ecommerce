@@ -86,6 +86,8 @@ Each entry of `exchanges` (`lib/order-exchange.ts`) is an exchange staff confirm
 with another product (`type`: `exchange` or `claim`); drafts and cancelled ones are left out. It has
 `begun_at`, `replacement` (`quantity`), `to_return` (`quantity`, `received`), `parcels` (as `shipments`; the
 ones that left, and a pickup handed over), `waiting` (units in none of them), `pickup` and `pickup_ready`.
+`to_return` leaves out what staff said will never come (issue 2003): empty for a closed return, only the
+received units for one finished in part.
 Signed in, each product also has `item_id` and `title`. The guest answer has neither: an order number and
 a phone number are not enough to read what somebody bought. A parcel with replacements only is not in
 `shipments`, and does not change `status`, `out_for_delivery_at` or `delivered_at`; its `events` (issue 483)
@@ -94,7 +96,7 @@ are on its entry in `parcels`.
 Signed in, an order with an exchange also has `money`: `paid` (recorded, less recorded refunds), `due` and
 `to_return` (the value of products still to come back, which the order's total has but the customer does not
 owe). It is null when our records are not certain: staff read "Check" for a parcel, or a delivered parcel's cash
-is not recorded. The guest answer never has it. The invoice shows the same amounts.
+is not recorded, or staff finished a return of which a part never came. The guest answer never has it. The invoice shows the same amounts.
 
 Each shipment:
 

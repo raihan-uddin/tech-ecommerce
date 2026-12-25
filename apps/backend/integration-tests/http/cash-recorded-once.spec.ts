@@ -170,6 +170,36 @@ medusaIntegrationTestRunner({
           });
       };
 
+      it("money that comes in later, and the look after its failed booking fails too: recorded (#1965)", async () => {
+        const late = await paidLess();
+        const orders = getContainer().resolve(Modules.ORDER);
+        const look = jest.spyOn(orders, "listOrderTransactions");
+        const booking = jest.spyOn(orders, "addOrderTransactions").mockImplementationOnce(() => {
+          look.mockRejectedValueOnce(new Error("test failure"));
+          throw new Error("test failure");
+        });
+        const looked = new Set<unknown>();
+        look.mockClear();
+        expect((await late(1000, 5000)).status).toBe(200);
+        for (const r of await Promise.allSettled(look.mock.results.map((x) => x.value))) {
+          looked.add(r.status);
+        }
+        expect(looked).toContain("rejected");
+        booking.mockRestore();
+        look.mockRestore();
+        expect(await money()).toEqual({ payments: 6080, balance: 6080, owed: -1000 });
+        expect(await logged("payment.late_cash_received")).toBe(1);
+        const collection = (await order()).payment_collections.find((c) =>
+          c.payments.some((p) => sum(p.captures) === 1000),
+        )!;
+        const [kept] = await getContainer()
+          .resolve(Modules.PAYMENT)
+          .listPaymentCollections({ id: collection.id });
+        expect(kept!.status).toBe("completed");
+        expect((await late(1000, 5000)).status).toBe(409);
+        expect((await late(4000, 4000)).status).toBe(200);
+      });
+
       // Once: put right at the same press. Five times: at the next one.
       describe.each([1, 5])("the order's booking fails %i times", (times) => {
         const pressTwice = async (press: () => Promise<{ status: number }>) => {
