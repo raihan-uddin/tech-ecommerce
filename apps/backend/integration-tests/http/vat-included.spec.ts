@@ -111,13 +111,16 @@ medusaIntegrationTestRunner({
         ).cart.id as string;
       const withCoupon = async (cartId: string, code: string) =>
         good(`/store/carts/${cartId}/coupon`, { code });
-      const deliver = async (cartId: string) => {
-        const option = (
+      const deliveryOption = async () =>
+        (
           await container
             .resolve(Modules.FULFILLMENT)
             .listShippingOptions({}, { relations: ["type"] })
-        ).find((o) => o.type.code === DELIVERY_DHAKA)!;
-        await good(`/store/carts/${cartId}/shipping-methods`, { option_id: option.id });
+        ).find((o) => o.type.code === DELIVERY_DHAKA)!.id;
+      const deliver = async (cartId: string) => {
+        await good(`/store/carts/${cartId}/shipping-methods`, {
+          option_id: await deliveryOption(),
+        });
       };
       const pay = async (cartId: string) => {
         const { payment_collection } = await good("/store/payment-collections", {
@@ -350,6 +353,9 @@ medusaIntegrationTestRunner({
           sales_channel_id: seeded.salesChannelId,
           email: "shopper@example.test",
           shipping_address: { first_name: "Test", address_1: "Road 1", country_code: "bd" },
+          shipping_methods: [
+            { shipping_option_id: await deliveryOption(), name: "Delivery", amount: 0 },
+          ],
           items: [installation, { variant_id: camera, unit_price: 4000, quantity: 1 }],
         });
         const edit = `/admin/draft-orders/${draft_order.id}/edit`;
@@ -362,6 +368,9 @@ medusaIntegrationTestRunner({
           ],
         });
         await admin(`${edit}/confirm`);
+        await admin(`/admin/draft-orders/${draft_order.id}/payment-method`, {
+          payment_method: "cod",
+        });
         await admin(`/admin/draft-orders/${draft_order.id}/convert-to-order`);
 
         const [invoice] = await buildInvoices(container, [draft_order.id], "en");

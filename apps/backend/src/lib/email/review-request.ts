@@ -63,6 +63,8 @@ const ORDER_FIELDS = [
   "fulfillments.canceled_at",
   "fulfillments.metadata",
   "returns.canceled_at",
+  "returns.exchange.canceled_at",
+  "returns.claim.canceled_at",
   "payment_collections.payments.refunds.id",
 ];
 
@@ -85,7 +87,11 @@ export type ReviewOrder = {
     canceled_at?: unknown;
     metadata?: Record<string, unknown> | null;
   } | null)[];
-  returns?: ({ canceled_at?: unknown } | null)[];
+  returns?: ({
+    canceled_at?: unknown;
+    exchange?: { canceled_at?: unknown } | null;
+    claim?: { canceled_at?: unknown } | null;
+  } | null)[];
   payment_collections?: ({
     payments?: ({ refunds?: ({ id: string } | null)[] | null } | null)[] | null;
   } | null)[];
@@ -101,7 +107,15 @@ const RETURN_STATUSES = ["returning", "returned"];
  */
 export function orderDeliveredAt(order: ReviewOrder): Date | null {
   if (order.status === "canceled") return null;
-  if ((order.returns ?? []).some((r) => r && !r.canceled_at)) return null;
+  // Also a return that staff closed because the old product never came (issue 2003): its exchange or
+  // claim went ahead.
+  const wentAhead = (x?: { canceled_at?: unknown } | null) => !!x && !x.canceled_at;
+  if (
+    (order.returns ?? []).some(
+      (r) => r && (!r.canceled_at || wentAhead(r.exchange) || wentAhead(r.claim)),
+    )
+  )
+    return null;
   const payments = (order.payment_collections ?? []).flatMap((c) => c?.payments ?? []);
   if (payments.some((p) => p?.refunds?.length)) return null;
   const parcels = (order.fulfillments ?? []).filter((f) => f && !f.canceled_at);

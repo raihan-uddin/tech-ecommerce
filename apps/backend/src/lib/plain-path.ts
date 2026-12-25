@@ -6,6 +6,12 @@ import {
   type MedusaResponse,
 } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import {
+  databaseErrorForLog,
+  isInternalText,
+  isUnstorableText,
+  safeForLog,
+} from "./database-error";
 
 /**
  * Auth and webhook paths must be plain: every segment is a fixed word, a provider name or a
@@ -48,65 +54,110 @@ export function validPathOnly(req: MedusaRequest, res: MedusaResponse, next: Med
   else refuse(res);
 }
 
-const coreErrorHandler = errorHandler();
+/** Shown to staff too (বাংলা: admin/lib/sdk.ts). */
+export const UNREADABLE_TEXT =
+  "The text has a character that cannot be saved. Type it again instead of pasting it.";
 
-/** PostgreSQL's words for a text it cannot store: a NUL character, or half a pair in JSON. */
-const UNSTORABLE =
-  /invalid byte sequence for encoding|unsupported Unicode escape sequence|invalid message format|Unicode (low|high) surrogate/i;
+/** Whether a text or a key in the parsed body has a NUL character. Not recursive: bodies nest. */
+export function hasNul(body: unknown): boolean {
+  const open = [body];
+  while (open.length) {
+    const value = open.pop();
+    if (typeof value === "string") {
+      if (value.includes("\0")) return true;
+    } else if (value && typeof value === "object") {
+      for (const [key, inner] of Object.entries(value)) {
+        if (key.includes("\0")) return true;
+        open.push(inner);
+      }
+    }
+  }
+  return false;
+}
 
-/** A database error starts with the statement, its names quoted: `select "p"."id" from … - why`. */
-const isStatement = (message: string, code = "") =>
-  /^\s*(select|insert into|update|delete from|with)\s/i.test(message) &&
-  // Our own SQL has no quoted names; the database's error code tells it from a normal message.
-  // Core has its own answers for 23… (a duplicate, a missing row) and 40….
-  (/\s(from|into|set)\s+"/i.test(message) || /^(?!23|40)[0-9A-Z]{5}$/.test(code)) &&
-  message.includes(" - ");
+/** Fields whose own route takes the character out, or answers it like any other unknown value. */
+const OWN_RULE: { path: RegExp; fields: string[] }[] = [
+  // lib/reviews.ts, plainText
+  { path: /^\/store\/products\/[^/]+\/reviews\/?$/i, fields: ["title", "text"] },
+  { path: /^\/store\/products\/[^/]+\/questions\/?$/i, fields: ["question"] },
+  { path: /^\/admin\/reviews\/[^/]+\/?$/i, fields: ["reply"] },
+  { path: /^\/admin\/questions\/[^/]+\/?$/i, fields: ["answer"] },
+  // lib/return-notice.ts
+  { path: /^\/admin\/returns\/[^/]+\/notice\/?$/i, fields: ["message"] },
+  // lib/order-tracking.ts, lookupInput: one 404 for whatever cannot match
+  { path: /^\/store\/orders\/lookup\/?$/i, fields: ["display_id", "tracking_number", "phone"] },
+  // lib/payments/session-data.ts
+  { path: /^\/store\/payment-collections\/[^/]+\/payment-sessions\/?$/i, fields: ["data"] },
+  // lib/staff/login-lockout.ts, lookupAddress
+  { path: /^\/auth\/user\/emailpass\/?$/i, fields: ["email"] },
+  { path: /^\/auth\/user\/emailpass\/reset-password\/?$/i, fields: ["identifier"] },
+  // lib/staff/password-policy.ts, staffPasswordRules: its own 400
+  { path: /^\/auth\/user\/emailpass\/register\/?$/i, fields: ["email"] },
+  // lib/phonepass.ts, findAccount
+  { path: /^\/auth\/customer\/phonepass(?:\/reset-password)?\/?$/i, fields: ["identifier"] },
+];
 
-/**
- * Why it failed, for the log: without the values in the statement, the statement itself, and the
- * database's "- detail:", which can hold a whole row.
- */
-function reasonOf(message: string): string {
-  const text = message.replace(/'(?:[^']|'')*'/g, "''").replace(/\s- (detail|hint):[^]*$/i, "");
-  const start = text.lastIndexOf(" - ");
-  if (start < 0) return "";
-  // `invalid input syntax for type uuid: "…"` ends with the value that was sent.
-  return text
-    .slice(start + 3)
-    .replace(/: "[^]*$/, ': "…"')
-    .slice(0, 200);
+/** The body without the fields that its route looks at itself. */
+function toCheck(path: string, body: unknown): unknown {
+  const own = OWN_RULE.find((rule) => rule.path.test(path));
+  if (!own || !body || typeof body !== "object") return body;
+  return Object.fromEntries(Object.entries(body).filter(([key]) => !own.fields.includes(key)));
 }
 
 /**
- * A database error never goes out as it is: its message holds the statement and its values. A
- * text the database cannot store is the caller's mistake (400), anything else ours (500). The
- * log gets the reason only (`reasonOf`). Returns whether it answered.
+ * Every route: no NUL character in the query or the body, because the database takes none. Medusa
+ * has parsed the body before this runs. Fields with their own rule keep it (`OWN_RULE`). Callbacks
+ * (`/hooks`) are left as they came: each checks its own sender, some over the raw body.
+ */
+export function noNulCharacter(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
+  const [path, ...query] = (req.originalUrl ?? req.url).split("?");
+  if (/^\/hooks\//i.test(path!)) return next();
+  if (!query.join("?").includes("%00") && !hasNul(toCheck(path!, req.body))) return next();
+  res.status(400).json({ type: "invalid_data", message: UNREADABLE_TEXT });
+}
+
+const coreErrorHandler = errorHandler();
+
+const GENERAL = {
+  code: "unknown_error",
+  type: "unknown_error",
+  message: "An unknown error occurred.",
+};
+
+/**
+ * A database error never goes out as it is: its message holds the statement and its values, or
+ * names our servers. A text the database cannot store is the caller's mistake (400). Any other
+ * error keeps the answer core has for it (our own text, a duplicate, a missing row, a conflict),
+ * else a general one (500). The log gets the code, the table and the reason. Returns whether it
+ * answered.
  */
 function answerDatabaseError(err: unknown, req: MedusaRequest, res: MedusaResponse): boolean {
-  const {
-    message = "",
-    code,
-    detail = "",
-  } = (err ?? {}) as { message?: string; code?: string; detail?: string };
-  const unstorable =
-    code === "22021" || code === "22P05" || UNSTORABLE.test(`${message} ${detail}`);
-  if (!unstorable && !isStatement(message, code)) return false;
   const logger = req.scope?.resolve(ContainerRegistrationKeys.LOGGER) ?? console;
-  const route = `${req.method} ${(req.originalUrl ?? req.url).split("?")[0]}`;
-  if (unstorable) {
+  if (isUnstorableText(err)) {
+    const route = `${req.method} ${(req.originalUrl ?? req.url).split("?")[0]}`;
     logger.info(`[http] text that cannot be stored at ${route}`);
-    res
-      .status(400)
-      .json({ type: "invalid_data", message: "The request has a character that is not allowed" });
-  } else {
-    logger.error(`[http] database error at ${route}: ${code ?? "-"} ${reasonOf(message)}`);
-    res.status(500).json({
-      code: "unknown_error",
-      type: "unknown_error",
-      message: "An unknown error occurred.",
-    });
+    res.status(400).json({ type: "invalid_data", message: UNREADABLE_TEXT });
+    return true;
   }
+  const { statusCode, body } = getHttpResponseFromError(err as Error);
+  const internal = isInternalText(body.message);
+  const logged = databaseErrorForLog(err) ?? (internal ? (safeForLog(err) as Error) : null);
+  if (!logged) return false;
+  if (statusCode < 500 && !internal) logger.info(logged.message);
+  else logger.error(logged);
+  if (internal) res.status(500).json(GENERAL);
+  else res.status(statusCode).json(body);
   return true;
+}
+
+/**
+ * Why something was refused, in words for the person who asked: our own refusals and core's. Null
+ * for a failure on our side (the database, a bug): that belongs in the log.
+ */
+export function refusalText(err: unknown): string | null {
+  if (!err || typeof err !== "object" || databaseErrorForLog(err)) return null;
+  const { statusCode, body } = getHttpResponseFromError(err as Error);
+  return statusCode < 500 && body.message && !isInternalText(body.message) ? body.message : null;
 }
 
 /**
@@ -135,14 +186,15 @@ export function handleError(
   req: MedusaRequest,
   res: MedusaResponse,
   next: MedusaNextFunction,
-) {
+): void {
   if (!hasValidPath(req)) return refuse(res);
   if (/^\/admin\//.test(req.originalUrl ?? req.url)) {
     const { statusCode, body } = getHttpResponseFromError(err);
     if (statusCode === 409 && body.code === GENERAL_TEXT) {
+      const { message } = databaseErrorForLog(err) ?? (err as Error);
       req.scope
         ?.resolve(ContainerRegistrationKeys.LOGGER)
-        .info(`Error 409 at ${req.path}: ${(err as Error).message}`);
+        .info(`Error 409 at ${req.path}: ${safeForLog(message)}`);
       res.status(409).json({ ...body, message: ALREADY_WORKING });
       return;
     }

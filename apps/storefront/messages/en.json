@@ -1125,6 +1125,9 @@
     "directions": "Get directions",
     "call": "Call {phone}",
     "continue": "Continue Shopping",
+    "placedTitle": "We received your order",
+    "placedText": "The details of your order are taking longer than usual to load and will show here by themselves. You do not need to order it again.",
+    "placedShow": "Show order details",
     "missingTitle": "No recent order found",
     "missingText": "If you placed an order, check your email or call us with your mobile number."
   },
@@ -1277,7 +1280,7 @@
     "byOrder": "Order ID",
     "byTracking": "Tracking number",
     "trackingNumber": "Tracking number",
-    "trackingNumberHelp": "The courier's number for your parcel. It is in the message we sent when your order shipped.",
+    "trackingNumberHelp": "The courier's number for your parcel. It is in the message we sent when your order shipped. If our own team delivers, there is no number: use your order number.",
     "trackingNumberInvalid": "Please enter the full tracking number (at least 6 characters).",
     "phone": "Phone number",
     "phonePlaceholder": "01XXXXXXXXX",
@@ -1481,6 +1484,12 @@
       "returning": "Being returned to the shop",
       "returned": "Returned to the shop",
       "cancelled": "Cancelled"
+    },
+    "teamUpdates": "Updates from our team",
+    "parcelEvent": {
+      "at_hub": "At the delivery branch",
+      "out_for_delivery": "Out for delivery",
+      "failed_attempt": "Delivery attempt failed"
     },
     "newTab": "opens in a new tab",
     "noShipmentYet": "Delivery details appear here when your order is sent. If it goes by courier, the tracking number is shown too.",
@@ -2332,7 +2341,11 @@
     "addAll": "Add all to cart",
     "openInBuilder": "Open & change in builder",
     "askWhatsapp": "Ask on WhatsApp",
-    "whatsappText": "About this shared CCTV package:"
+    "whatsappText": "About this shared CCTV package:",
+    "deadTitle": "This package link does not work any more",
+    "deadText": "The link may have ended, or it was not copied completely. Please call us and we will help you with the package. If you saved the quotation in your account, you can still find it there.",
+    "deadBuild": "Make a package",
+    "deadQuotations": "My quotations"
   },
   "emailStop": {
     "title": "Emails from us",

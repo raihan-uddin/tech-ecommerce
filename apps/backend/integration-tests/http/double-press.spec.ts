@@ -111,7 +111,7 @@ medusaIntegrationTestRunner({
         expect(await money(order.id)).toHaveLength(1);
       });
 
-      it("a phone order marked as paid, and its parcel cancelled: each happens once", async () => {
+      it("a phone order's parcel cancelled, and the order marked as paid: each happens once", async () => {
         const container = getContainer();
         const seeded = await seedStore(container, client!);
         const fulfillment = container.resolve(Modules.FULFILLMENT);
@@ -184,16 +184,8 @@ medusaIntegrationTestRunner({
             country_code: "bd",
           },
         });
+        await done(`/admin/draft-orders/${id}/payment-method`, { payment_method: "cod" });
         await done(`/admin/draft-orders/${id}/convert-to-order`);
-
-        // Marked as paid.
-        const [due] = (await read(id)).payment_collections;
-        const paid = await twice(`/admin/payment-collections/${due!.id}/mark-as-paid`, {
-          order_id: id,
-        });
-        expect(paid[0]).toBe(200);
-        expect(paid[1]).not.toBe(500);
-        expect(await money(id)).toHaveLength(1);
 
         // Packed, then the parcel cancelled: the two units come back once.
         const base = `/admin/orders/${id}/fulfillments`;
@@ -203,6 +195,22 @@ medusaIntegrationTestRunner({
         expect(cancelled[0]).toBe(200);
         expect(cancelled[1]).not.toBe(500);
         expect(await stocked()).toBe(5);
+
+        // Packed again and delivered, then marked as paid: "Mark as paid" is for an order without an
+        // open payment, as earlier phone orders are.
+        await done(base, { items: [{ id: (await read(id)).items[0]!.id, quantity: 2 }] });
+        const parcel = (await read(id)).fulfillments.find((f) => !f.canceled_at)!;
+        await done(`${base}/${parcel.id}/mark-as-delivered`);
+        const [due] = (await read(id)).payment_collections;
+        const payments = container.resolve(Modules.PAYMENT);
+        await payments.cancelPayment(due!.payments![0]!.id);
+        await payments.updatePaymentCollections(due!.id, { status: "not_paid" as never });
+        const paid = await twice(`/admin/payment-collections/${due!.id}/mark-as-paid`, {
+          order_id: id,
+        });
+        expect(paid[0]).toBe(200);
+        expect(paid[1]).not.toBe(500);
+        expect(await money(id)).toHaveLength(1);
       });
     });
   },

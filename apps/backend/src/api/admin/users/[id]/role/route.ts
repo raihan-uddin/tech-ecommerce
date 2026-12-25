@@ -2,8 +2,8 @@ import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/frame
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
 import { can, staffAccess } from "../../../../../lib/rbac/guard";
-import { locationScopeProblem } from "../../../../../lib/rbac/location-scope";
-import { LIMITED_INVITE_ROLES, LOCATION_SCOPED_ROLES } from "../../../../../lib/rbac/matrix";
+import { locationScopeProblem, roleIsScoped } from "../../../../../lib/rbac/location-scope";
+import { LIMITED_INVITE_ROLES } from "../../../../../lib/rbac/matrix";
 import { STAFF_RBAC_MODULE } from "../../../../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../../../../modules/staff-rbac/service";
 import { assignStaffRoleWorkflow } from "../../../../../workflows/staff/staff-access";
@@ -59,7 +59,7 @@ export async function POST(
   const sent = req.validatedBody.location_id;
   const location_id =
     sent === undefined
-      ? LOCATION_SCOPED_ROLES.includes(role) && current && LOCATION_SCOPED_ROLES.includes(current)
+      ? current && (await roleIsScoped(req.scope, role)) && (await roleIsScoped(req.scope, current))
         ? target.location_id
         : undefined
       : sent;

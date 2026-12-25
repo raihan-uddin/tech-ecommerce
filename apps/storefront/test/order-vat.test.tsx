@@ -24,6 +24,7 @@ vi.mock("next-intl/server", () => ({
 }));
 vi.mock("../src/lib/order.ts", async () => ({
   getPlacedOrder: async () => ({ order: state.order, pickup: false }),
+  PLACED_READ_LIMIT_MS: 5000,
   onlinePayment: () => undefined,
   paidOnline: () => false,
 }));

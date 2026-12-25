@@ -144,6 +144,19 @@ jobs:
           }
           tips || { sleep 5; tips; }
 
+      # The Caddy tests start the image pinned in compose.prod.yaml. Docker Hub sometimes answers
+      # 502 for a moment, which failed a test in the middle (issue 2084): pulled here first, with
+      # three tries. The name and digest come from the Compose file, so they stay pinned there.
+      - name: Pull the image the Caddy tests start
+        run: |
+          image=$(sed -nE 's/^[[:space:]]*image:[[:space:]]*(caddy:[^[:space:]]+).*/\1/p' infra/compose.prod.yaml | head -n 1)
+          test -n "$image"
+          for wait in 10 30 0; do
+            docker pull --quiet "$image" && exit 0
+            sleep "$wait"
+          done
+          echo "::error::could not pull $image"; exit 1
+
       - run: pnpm test
 
       # One install, then one build per client folder (tmebd, arvex). CLIENT is a Turborepo
@@ -301,7 +314,7 @@ jobs:
     if: ${{ !cancelled() && needs.check.result == 'success' && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
     name: admin e2e (built backend + Postgres)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       CLIENT: tmebd
       E2E_ADMIN_URL: http://localhost:9000

@@ -17,6 +17,7 @@ vi.mock("next/dist/server/app-render/action-async-storage.external", async () =>
 
 // Node's real fetch against a server that takes the connection and never answers (issue 1996).
 let hangs = false;
+let stalls = false;
 let closed = 0;
 let delay = 0;
 let backend: Server;
@@ -32,6 +33,8 @@ let otherUrl = "";
 beforeAll(async () => {
   backend = createServer((req, res) => {
     if (hangs || req.url!.startsWith("/stuck")) return void res.on("close", () => closed++);
+    // The answer begins and never ends (issue 2109).
+    if (stalls) return void res.writeHead(200, { "content-type": "text/plain" }).flushHeaders();
     setTimeout(() => res.end("ok"), delay);
   });
   other = createServer((_, res) => void setTimeout(() => res.end("ok"), 2500));
@@ -45,7 +48,7 @@ afterAll(() => {
   }
 });
 beforeEach(async () => {
-  hangs = false;
+  hangs = stalls = false;
   delay = 0;
   await fetch(url);
   closed = 0;
@@ -54,7 +57,7 @@ beforeEach(async () => {
 /** How long a read waited before it failed. */
 async function waited(path = "/") {
   const began = performance.now();
-  await expect(fetch(url + path)).rejects.toBeInstanceOf(TypeError);
+  await expect(fetch(url + path).then((res) => res.text())).rejects.toBeInstanceOf(TypeError);
   return performance.now() - began;
 }
 const FULL = 1400;
@@ -74,6 +77,22 @@ describe("the time limit of reads at the backend", { timeout: 30_000 }, () => {
     hangs = false;
     await new Promise((done) => setTimeout(done, 3500));
     hangs = true;
+    expect(await waited("/a")).toBeGreaterThan(FULL);
+  });
+
+  it("an answer that begins and never ends counts as a backend that hangs, until one is whole", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stalls = true;
+    for (const ms of await Promise.all([waited("/a"), waited("/b")])) {
+      expect(ms).toBeGreaterThan(FULL);
+      expect(ms).toBeLessThan(5000);
+    }
+    expect(await waited("/c")).toBeLessThan(FULL);
+    expect(await waited("/a")).toBeLessThan(FULL);
+    // The timer notices the return, without a visitor.
+    stalls = false;
+    await new Promise((done) => setTimeout(done, 3500));
+    stalls = true;
     expect(await waited("/a")).toBeGreaterThan(FULL);
   });
 

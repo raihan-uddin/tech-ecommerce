@@ -93,7 +93,7 @@ Anything that is filtered, sorted, faceted or used by the builder is **not** met
 - **Readers.** The storefront product page (`productContent`, `withPageText`), the search document (`title_bn` only, ADR 0007) and the admin's products overview.
 - **The one filter on metadata.** `GET /admin/products-overview` gives every product a computed `content_status` (`missing` without a description, `unique` only when marked, otherwise `distributor_copy`; `missing` is never stored) and filters and counts its `unique_content` and `distributor_copy` tabs. This is an in-memory filter over the rows the overview already loads for its other tabs, not a database query on `metadata`, so the rule above stands for the Store API, search and facets. If the mark ever has to be filtered in the database or in search, it becomes a column or a search document field first.
 
-Fulfilment (parcel) `metadata.cod_amount` (#495): the cash, in whole taka, the parcel's courier was sent out to collect (0 = nothing). The server writes it once, when the parcel is booked by API or marked shipped, and never changes it; a value in a request body is dropped. Absent = the parcel has not left, the amount was not certain, or it left before this key existed: never read that as 0. Read it only through `parcelCod` (`apps/backend/src/lib/courier-api/booking.ts`), which also decides the amount of parcels that have not left. `canHoldCash` in the same file says which parcels can have it: in an order with something to deliver, not a part packed without delivery (`requires_shipping` false), unless it left with an amount. A product without a shipping profile has that flag too, so in an order without anything to deliver every parcel can.
+Fulfilment (parcel) `metadata.cod_amount` (#495): the cash, in whole taka, the parcel's courier was sent out to collect (0 = nothing). The server writes it once, when the parcel is booked by API, marked shipped, or marked delivered without either (#1890, Cash on Delivery orders only), and never changes it; a value in a request body is dropped. Absent = the parcel has not left, the amount was not certain, or it left before this key existed: never read that as 0. Read it only through `parcelCod` (`apps/backend/src/lib/courier-api/booking.ts`), which also decides the amount of parcels that have not left. `canHoldCash` in the same file says which parcels can have it: in an order with something to deliver, not a part packed without delivery (`requires_shipping` false), unless it left with an amount. A product without a shipping profile has that flag too, so in an order without anything to deliver every parcel can.
 
 Own delivery (#483): `metadata.courier` = `own_delivery` when the shop's own people bring the parcel; it has no label row. `metadata.carried_by` (text, at most 60) is who carries it, if staff typed a name: staff only, never in a store answer, an email or on the parcel label. A courier booking (`metadata.courier_booking`) that was cancelled before the parcel left stays on it but no longer counts for its emails, tracking page and review request (`parcelBooking` in `lib/couriers.ts`, issue 1882).
 
@@ -351,6 +351,7 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | | name, description | json `{en,bn}` | |
 | | is_default | bool | default roles are written by the seed, and changed in an installed shop only by a step (below); custom ones never |
 | | base_role_key | text, null | for duplicated roles |
+| | mfa_required | bool, default false | everyone with the role must sign in with two-factor authentication (#289); a copy takes it over, the seed and "Reset to default" leave it |
 | | refund_limit | int, null | post-launch (Manager's refund limit when refunds ship) |
 | `role_permission` | role_id | fk | |
 | | permission_key | text | from `packages/permissions` |
@@ -382,7 +383,7 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | | detail | text, null | `wrong_password`, `locked`, `network`, `account`, `idle`, `absolute`, `two_factor_pending` (password right, code still to come), `two_factor` (the code worked or was refused), `switched_off` (`auth.login`: password or code right, but the account is switched off) |
 | | ip, user_agent | text, null | of whoever submitted the form |
 
-Staff 2FA uses **Medusa core MFA** (TOTP, built in since 2.15.5), so there are no TOTP columns here. At launch, Cloudflare Access is the required second factor in front of the admin (owner decision).
+Staff 2FA uses **Medusa core MFA** (TOTP, built in since 2.15.5), so there are no TOTP columns here. A role can require it (`role.mfa_required`, #289): the admin guard then asks for an enabled `auth_mfa_factor` of the login and a sign-in completed with a code. At launch, Cloudflare Access is the required second factor in front of the admin (owner decision).
 
 Permission keys are code, not data: the list and the default matrix live in `packages/permissions/default-matrix.json` (#281). The DB stores which keys each role has; the seed writes the defaults. The seed runs once, at the install. A later change to a default role reaches an installed shop through a step in `apps/backend/src/migration-scripts` (issue 2023): `medusa db:migrate` runs each step once per shop (Medusa's own `script_migrations` list), it adds or removes only the rights that changed, and writes `role.defaults_update` to the activity log. A test fails when the matrix changes without a step.
 
@@ -438,6 +439,8 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 \* **Developer / our support**: works only during support access given by the Owner (#291). The Owner can add `integrations.keys.edit`, `settings.edit` and `customers.export` to one support access; they are gone when it ends. It never gets `cost.edit`, `refunds.create`, `staff.manage` or `audit.export`. The admin access (Cloudflare Access), email, payment and courier connectors are Owner only: changing them needs `staff.manage` as well as `integrations.keys.edit`.
 
 `reviews.moderate` without `customers.view` (Content & SEO): in the reviews and questions lists, an author name that is an email address, a phone number or an account id is not returned; the screen shows "Customer" / "ক্রেতা". With `customers.view` it is returned as saved, with a note. Other names show to both (lead decision, 24 Dec 2026).
+
+**The shop's own roles (#287)** are copies of a default role (not of Owner or Developer) made and changed by the Owner only. They never get the keys in `custom_role_denied` of `default-matrix.json`: `audit.export`, `builder.edit` (it also covers the door facts of the Security builder), `cost.edit`, `customers.export`, `refunds.create`, `staff.invite_limited`, `staff.manage`. The seed takes such a key away from an own role that has it (a later release can add to the list), audited `role.permissions`; a key this release does not know stays stored, gives nothing and goes at the next save. `needs` in the same file lists what a key must come with: a role that may change something may view it. A product or variant write or product import that changes a price needs `prices.edit` as well as `catalogue.edit`, and one that changes `manage_inventory`, `allow_backorder` or a stock item link needs `stock.edit` (`src/lib/rbac/product-write.ts`; the same value as stored is not a change). A copy of Sales / Showroom or Warehouse / Stock is for one location, like the original. They give no content (Payload) account.
 
 Owner answers (3 Dec 2026): Accounts sees cost price and margin; **no refund feature at launch** (`refunds.create` Owner only, no Manager limit yet); Order manager has no refunds; Writer edits product text and Payload content; Content & SEO publishes directly.
 
@@ -502,23 +505,11 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 ### 2.13 `shipping`: courier shipments (#465, #486, #489, #499) · POST-LAUNCH
 | Model | Field | Type | Notes |
 |---|---|---|---|
-| `shipment` | order_id | text | linked to `order` (one order, many parcels) |
-| | fulfillment_id | text | linked to Medusa `fulfillment` |
-| | parcel_no | int | "Parcel 1 of 2" |
-| | courier | text | connector slug |
-| | consignment_id | text | indexed |
-| | service, weight_g | | |
-| | cod_amount | int | |
-| | store_status | enum | Packed, Handed to courier, In transit, At hub, Out for delivery, Delivered, Failed attempt, Returning, Returned, Cancelled |
-| | raw_status | text | |
-| | rider | json, null | name, phone, vehicle |
-| | last_location | json, null | lat, lng, at |
-| | eta_from, eta_to | timestamptz, null | |
-| | delivery_code | text, null | |
-| | proof | json, null | photo/signature URL, receiver |
-| | attempts | int | |
-| `shipment_event` | shipment_id | fk | |
-| | at, location, text, raw | | courier event log for `/track/{order}` |
+| `shipment_event` | id | text | built (#483): `shev_` + sha-256 of the parcel and the form's key, so a form sent twice is one row |
+| | fulfillment_id | text | the parcel **is** the Medusa `fulfillment` (no `shipment` table); indexed with `happened_at` |
+| | status | text, null | `at_hub`, `out_for_delivery`, `failed_attempt`; null = only a note. A new one needs a migration |
+| | branch, note, note_public | text, text, bool | at most 80 and 500 characters; a note is for staff unless `note_public` |
+| | happened_at, created_by | timestamptz, text | when it happened (not when it was typed); staff user id. `deleted_at` = withdrawn |
 | `courier_status_map` | courier | text | |
 | | raw_status | text | |
 | | store_status | enum | defaults seeded per provider |
@@ -526,7 +517,7 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 | | conditions | json | district, weight, COD amount |
 | | courier | text | fallback = next rule |
 | `cod_settlement` | courier, reference, amount, settled_at | | COD reconciliation (#499) |
-| `cod_settlement_line` | settlement_id, shipment_id, amount, fee | | |
+| `cod_settlement_line` | settlement_id, fulfillment_id, amount, fee | | |
 
 ### 2.14 `identity`: phone-unique customers (#213, #217) · LAUNCH
 | Model | Field | Type | Notes |
@@ -560,6 +551,10 @@ The module's tables are described in its models (`apps/backend/src/modules/build
 | `quotation` | share_code | text, null; indexed (where not deleted) | `shared_package.code` of the link the quotation's PDF opens; plain text, no foreign key; null = the PDF opens the builder. Quotations older than the column got theirs in the same migration where a link matched |
 
 A link not used for 12 months is deleted, except one a stored quotation points at (whatever its status) and one whose package a customer has saved.
+
+**A quotation's own link (issue 1786, no new column).** A shopper's link has a `fingerprint` made from the package and its prices, so the same package gives the same code. A quotation's link has `quotation:{number}` instead, so it is never shared with another quotation or shopper. Withdrawing soft-deletes the row, sets its fingerprint to `withdrawn:{id}` and clears `quotation.share_code`; the next link of the same package or quotation is a new row with a new random code. Links of quotations made before this change stay one per package.
+
+`shop_setting` key `quotations {link_days}` (1 to 365, null = off, the default): a quotation's own link stops opening that many days after `quotation.expires_at`, or after the link was made when that is later. Worked out on each request, never stored.
 
 ### 2.17 `return_notice`: what staff tell the customer about a return (issue 1835)
 | Model | Field | Type | Notes |
