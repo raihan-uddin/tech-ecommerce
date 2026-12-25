@@ -49,9 +49,12 @@ export default async function WarrantyPage({ params, searchParams }: Props) {
   ]);
   const now = new Date();
   // A claim goes through the contact form: no button while the shop has no such page.
-  const claim = (await linkablePages(locale))("contact")
-    ? `${href(routes.contact, locale)}#contact-form-title`
-    : null;
+  // The form opens on the warranty topic, and a product's own button names its order and the
+  // product too (issue 2113).
+  const contact = (await linkablePages(locale))("contact") ? href(routes.contact, locale) : null;
+  const claimFor = (about: Record<string, string> = {}) =>
+    `${contact}?${new URLSearchParams({ topic: "warranty", ...about })}#contact-form-title`;
+  const claim = contact ? claimFor() : null;
 
   return (
     <AccountShell locale={locale} customer={customer} active="warranty">
@@ -140,7 +143,7 @@ export default async function WarrantyPage({ params, searchParams }: Props) {
                   </p>
                   {state.kind === "expired" || !claim ? null : (
                     <ButtonLink
-                      href={claim}
+                      href={claimFor({ order: String(row.displayId), product: row.title })}
                       variant="ghost"
                       aria-label={t("warrantyClaimFor", { product: row.title })}
                     >

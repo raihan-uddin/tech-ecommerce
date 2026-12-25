@@ -8,6 +8,8 @@ import { accountKey, equaliser, pgOf } from "../../src/lib/staff/login-lockout";
 import { staffClock } from "../../src/lib/staff/login-settings";
 import { sendStaffPasswordReset } from "../../src/lib/staff/password-reset-email";
 import {
+  afterAnswer,
+  answeredWorkDone,
   LEFT_OUT,
   pruneSignInLog,
   recordSignIn,
@@ -102,6 +104,7 @@ medusaIntegrationTestRunner({
     };
     /** Rows of the staff sign-in log (its own table, kept 180 days), oldest first. */
     const signIns = async (action: string) => {
+      await answeredWorkDone();
       await signInLogWritten(); // the routes do not wait for their row
       return (await pg()("staff_sign_in_log")
         .where({ action })
@@ -125,7 +128,18 @@ medusaIntegrationTestRunner({
       await seedRoles(getContainer());
       realNow = staffClock.now;
     });
+    // What a test holds up on purpose, let go again here too: a test that runs into its time limit
+    // never reaches its `finally`, and everything after it would wait for ever.
+    const letGo: (() => unknown)[] = [];
+    /** A transaction for locking tables, rolled back at the latest when the test is over. */
+    const lockingTrx = async () => {
+      const trx = await pg().transaction();
+      letGo.push(() => trx.isCompleted() || trx.rollback());
+      return trx;
+    };
     afterEach(async () => {
+      for (const end of letGo.splice(0)) await end();
+      await answeredWorkDone();
       await signInLogWritten();
       staffClock.now = realNow;
       jest.restoreAllMocks();
@@ -884,7 +898,7 @@ medusaIntegrationTestRunner({
         expect((await signIns("auth.login")).filter((r) => r.user_id === user.id)).toHaveLength(1);
 
         // The log table is locked: every route still answers, for staff and unknown alike.
-        const trx = await pg().transaction();
+        const trx = await lockingTrx();
         try {
           await trx.raw("lock table staff_sign_in_log in access exclusive mode");
           for (const email of ["flooded@shop.test", "nobody-flood@shop.test"]) {
@@ -902,6 +916,61 @@ medusaIntegrationTestRunner({
         expect(await signIns("auth.password_reset_requested")).toMatchObject([
           { user_id: user.id },
         ]);
+      });
+
+      it("failed sign-ins of one account do not use up the rows of another", async () => {
+        const scope = getContainer();
+        const req = { scope, ip: "198.51.100.7", get: () => "TestBrowser/1.0" } as never;
+        const at = Date.parse("2026-12-24T21:10:00Z");
+        staffClock.now = () => at;
+        for (let i = 0; i < SIGN_IN_LOG_HOURLY_CAP + 6; i++) {
+          recordSignIn(req, "auth.login_failed", { userId: "user_target" });
+        }
+        recordSignIn(req, "auth.login_failed", { userId: "user_other" });
+        const failed = await signIns("auth.login_failed");
+        expect(failed.filter((r) => r.user_id === "user_target")).toHaveLength(
+          SIGN_IN_LOG_HOURLY_CAP,
+        );
+        expect(failed.filter((r) => r.user_id === "user_other")).toHaveLength(1);
+        expect(await signIns(LEFT_OUT)).toMatchObject([
+          { user_id: "user_target", detail: "auth.login_failed 6" },
+        ]);
+      });
+
+      it("Forgot password answers before its work: the same for every address, nothing for a bad request", async () => {
+        const user = await staffLogin("later@shop.test");
+        const ask = (body: object) =>
+          api.post("/auth/user/emailpass/reset-password", body, {
+            headers: { "x-forwarded-for": from("192.0.2") },
+            ...ok,
+          }) as Promise<Answer>;
+        // Neither the lookup nor the token can be done while these are locked.
+        const trx = await lockingTrx();
+        let known: Answer, unknown: Answer;
+        try {
+          await trx.raw(
+            `lock table provider_identity, auth_password_reset_token in access exclusive mode`,
+          );
+          known = await ask({ identifier: "later@shop.test" });
+          unknown = await ask({ identifier: "nobody-later@shop.test" });
+        } finally {
+          await trx.rollback();
+        }
+        expect(known.status).toBe(201);
+        expect(shape(unknown)).toEqual(shape(known));
+        const rows = await signIns("auth.password_reset_requested");
+        expect(rows.map((r) => r.user_id)).toEqual([user.id, null]);
+        for (const r of rows) {
+          expect(r.ip).toMatch(/^192\.0\.2\./);
+          expect(r.user_agent).toBeTruthy();
+        }
+        // The work went on to the end: a link for the account, none for the other address.
+        expect(
+          (await pg()("auth_password_reset_token").select("entity_id")).map((r) => r.entity_id),
+        ).toEqual(["later@shop.test"]);
+
+        for (const body of [{}, { identifier: 7 }]) expect((await ask(body)).status).toBe(400);
+        expect(await signIns("auth.password_reset_requested")).toHaveLength(2);
       });
 
       it("a log that cannot keep up: rows with a counter are only counted, the others kept; each has its own time", async () => {
@@ -923,7 +992,7 @@ medusaIntegrationTestRunner({
           "auth.password_reset_completed",
           "auth.session_expired",
         ] as const;
-        const trx = await pg().transaction();
+        const trx = await lockingTrx();
         try {
           await trx.raw("lock table staff_sign_in_log in access exclusive mode");
           for (let i = 0; i < SIGN_IN_LOG_MAX_WAITING + 500; i++) {
@@ -1009,6 +1078,7 @@ medusaIntegrationTestRunner({
           { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
         );
         expect(asked.status).toBe(201);
+        await answeredWorkDone();
         await signInLogWritten();
         staffClock.now = now;
         expect(await signIns("auth.login_failed")).toMatchObject([
@@ -1020,10 +1090,12 @@ medusaIntegrationTestRunner({
         ]);
 
         // The link asked for is one for this login, whatever spelling was typed.
-        const links = async () =>
-          (await pg()("auth_password_reset_token").whereNull("deleted_at").select("entity_id")).map(
-            (r) => r.entity_id,
-          );
+        const links = async () => {
+          await answeredWorkDone();
+          return (
+            await pg()("auth_password_reset_token").whereNull("deleted_at").select("entity_id")
+          ).map((r) => r.entity_id);
+        };
         expect(await links()).toEqual([email]);
         await pg()("auth_password_reset_token").del();
         const small = await api.post(
@@ -1171,6 +1243,7 @@ medusaIntegrationTestRunner({
               { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
             );
             expect(asked.status).toBe(201);
+            await answeredWorkDone();
             const links = pg()("auth_password_reset_token").whereNull("deleted_at");
             expect((await links.select("entity_id")).map((r) => r.entity_id)).toEqual([email]);
           }
@@ -1261,6 +1334,25 @@ medusaIntegrationTestRunner({
           expect(shape(await login(typed, RIGHT))).toEqual(shape(unknown));
           expect((await ask(typed)).status).toBe(201);
         }
+        // A login is not made for one either.
+        const reg = await api.post(
+          "/auth/user/emailpass/register",
+          { email: "new\0nul@shop.test", password: RIGHT },
+          { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
+        );
+        expect(reg.status).toBe(400);
+        expect(reg.data.message).toBe("Enter a valid email address");
+        // The customer sign-in: the same answer as for an address nobody has.
+        const customer = (identifier: string) =>
+          api.post(
+            "/auth/customer/phonepass",
+            { identifier, password: WRONG },
+            { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
+          ) as Promise<Answer>;
+        const nobody = await customer("nobody-nul@shop.test");
+        expect(nobody.status).toBe(401);
+        expect(shape(await customer("nobody\0nul@shop.test"))).toEqual(shape(nobody));
+
         const rows = [
           ...(await signIns("auth.login_failed")),
           ...(await signIns("auth.password_reset_requested")),
@@ -1279,7 +1371,7 @@ medusaIntegrationTestRunner({
               : container.resolve(key),
         };
         const req = { scope, ip: "198.51.100.7", get: () => "TestBrowser/1.0" } as never;
-        const trx = await pg().transaction();
+        const trx = await lockingTrx();
         try {
           await trx.raw("lock table staff_sign_in_log in access exclusive mode");
           for (let i = 0; i < SIGN_IN_LOG_MAX_WAITING + 1; i++) {
@@ -1300,19 +1392,31 @@ medusaIntegrationTestRunner({
         const at = Date.parse("2026-12-24T19:10:00Z");
         staffClock.now = () => at;
         const req = { scope: container, ip: "198.51.100.7", get: () => "TestBrowser/1.0" } as never;
-        for (let i = 0; i < SIGN_IN_LOG_HOURLY_CAP + 4; i++) {
-          recordSignIn(req, "auth.login_failed", { userId: null, emailHash: "0".repeat(32) });
-        }
+        const outsiders = (n: number) => {
+          for (let i = 0; i < n; i++) {
+            recordSignIn(req, "auth.login_failed", { userId: null, emailHash: "0".repeat(32) });
+          }
+        };
+        outsiders(SIGN_IN_LOG_HOURLY_CAP);
+        await signInLogWritten();
+        outsiders(4);
+        // A reset link that is still being made: its rows come after its answer.
+        afterAnswer(
+          new Promise((done) => setTimeout(done, 200)).then(() =>
+            recordSignIn(req, "auth.password_reset_requested", { userId: "user_last" }),
+          ),
+        );
         recordSignIn(req, "auth.login", { userId: "user_last" });
         // What core calls on every module when the server is asked to stop.
         const { __hooks } = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
         await __hooks.onApplicationPrepareShutdown();
         const rows = await pg()("staff_sign_in_log").select("action", "detail");
-        expect(rows).toHaveLength(SIGN_IN_LOG_HOURLY_CAP + 2);
+        expect(rows).toHaveLength(SIGN_IN_LOG_HOURLY_CAP + 3);
+        expect(rows).toContainEqual({ action: "auth.password_reset_requested", detail: null });
         expect(rows).toContainEqual({ action: "auth.login", detail: null });
         expect(rows).toContainEqual({ action: LEFT_OUT, detail: "no_staff_user 4" });
 
-        const trx = await pg().transaction();
+        const trx = await lockingTrx();
         try {
           await trx.raw("lock table staff_sign_in_log in access exclusive mode");
           recordSignIn(req, "auth.login", { userId: "user_last" });
@@ -1321,6 +1425,25 @@ medusaIntegrationTestRunner({
           await trx.rollback();
         }
         expect(await signIns("auth.login")).toHaveLength(2);
+
+        // Work after an answer that is stuck: the rows and numbers that wait are written anyway.
+        let release = () => {};
+        afterAnswer(new Promise<void>((done) => (release = done)));
+        letGo.push(release);
+        try {
+          recordSignIn(req, "auth.login", { userId: "user_last" });
+          outsiders(3);
+          await signInLogBeforeStop(2000);
+          // Read directly: `signIns` waits for the work that is stuck here.
+          const logins = await pg()("staff_sign_in_log").where({ action: "auth.login" });
+          expect(logins).toHaveLength(3);
+          const numbers = await pg()("staff_sign_in_log")
+            .select("detail")
+            .where("action", LEFT_OUT);
+          expect(numbers).toEqual([{ detail: "no_staff_user 7" }]);
+        } finally {
+          release();
+        }
       });
 
       it("old sign-in log rows are deleted in batches; a prune that fails does not stop the others", async () => {

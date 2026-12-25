@@ -17,12 +17,13 @@ import {
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Help, PageHeader } from "../components/notices";
 import { ParcelEvents } from "../components/parcel-events";
 import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { takaTyped } from "../lib/cod-cash";
-import { formatTaka } from "../lib/money";
+import { formatTaka, formatTakaExact } from "../lib/money";
 import {
   bookingDestination,
   callBy,
@@ -96,6 +97,8 @@ type Loaded = {
   showroom: boolean;
   /** Payments whose refund staff send from the gateway's merchant panel. */
   refundsByHand: { gateway: string; reference: string }[];
+  /** Online money the order does not count, in taka. */
+  unsettled: number;
   /** The checkout did not finish it: no payment record (issue 1976). */
   unfinished: boolean;
   me: string;
@@ -105,12 +108,15 @@ const FIELDS =
   "id,metadata,*fulfillments,*fulfillments.items,*fulfillments.labels,*shipping_methods,*payment_collections.payment_sessions,*payment_collections.payments,*payment_collections.payments.captures,*payment_collections.payments.payment_session";
 
 async function load(id: string): Promise<Loaded> {
-  const [{ order }, { payments: refundsByHand }, { unfinished }, { user }] = await Promise.all([
-    apiGet<{ order: OrderView }>(`/admin/orders/${id}`, { fields: FIELDS }),
-    apiGet<{ payments: Loaded["refundsByHand"] }>(`/admin/orders/${id}/refunds-by-hand`),
-    apiGet<{ unfinished: boolean }>(`/admin/orders/${id}/unfinished`),
-    apiGet<{ user: { email: string } }>("/admin/users/me"),
-  ]);
+  const [{ order }, { payments: refundsByHand, unsettled }, { unfinished }, { user }] =
+    await Promise.all([
+      apiGet<{ order: OrderView }>(`/admin/orders/${id}`, { fields: FIELDS }),
+      apiGet<{ payments: Loaded["refundsByHand"]; unsettled: number }>(
+        `/admin/orders/${id}/refunds-by-hand`,
+      ),
+      apiGet<{ unfinished: boolean }>(`/admin/orders/${id}/unfinished`),
+      apiGet<{ user: { email: string } }>("/admin/users/me"),
+    ]);
   const optionIds = (order.shipping_methods ?? [])
     .map((m) => m.shipping_option_id)
     .filter((x): x is string => !!x);
@@ -130,6 +136,7 @@ async function load(id: string): Promise<Loaded> {
     cod: isCodOrder(providers),
     showroom: isShowroomOrder(providers),
     refundsByHand,
+    unsettled,
     unfinished,
     me: user.email,
   };
@@ -1437,6 +1444,25 @@ function RefundByHandSection({ payment }: { payment: Loaded["refundsByHand"][num
   );
 }
 
+/** Paid online, and ordered with another payment: staff decide in the box on the order queue. */
+function UnsettledSection({ amount }: { amount: number }) {
+  const { lang, t } = useLang();
+  const taka = formatTakaExact(amount);
+  return (
+    <div lang={lang} className="flex flex-col gap-y-1 px-6 py-4" data-testid="unsettled-payment">
+      <Text weight="plus" className="text-ui-fg-error">
+        {t({
+          en: `An online payment of ${taka} is not counted for this order. Decide on the order queue page before you send the parcel.`,
+          bn: `${taka} অনলাইন পেমেন্ট এই অর্ডারে ধরা হয়নি। পার্সেল পাঠানোর আগে অর্ডার কিউ পেজে ঠিক করুন।`,
+        })}
+      </Text>
+      <Link to="/order-queue" className="text-ui-fg-interactive-hover hover:underline">
+        {t({ en: "Go to the order queue page", bn: "অর্ডার কিউ পেজে যান" })}
+      </Link>
+    </div>
+  );
+}
+
 /**
  * Hides Medusa's own buttons with these labels while the order page is open (hiddenCoreLabels):
  * "Mark as shipped", so the only way to ship is the courier form below, and "Capture payment" for
@@ -1513,6 +1539,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
       )}
       {d?.unfinished && <UnfinishedSection />}
       {cancelled && <CustomerCancelSection data={cancelled} />}
+      {!!d?.unsettled && <UnsettledSection amount={d.unsettled} />}
       {d?.refundsByHand.map((p) => (
         <RefundByHandSection key={p.reference} payment={p} />
       ))}

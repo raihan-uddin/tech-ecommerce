@@ -73,6 +73,13 @@ describe("GET /api/search/suggest headers", () => {
     }
   });
 
+  it("an empty answer while the index is away is not given as no products (issue 1996)", async () => {
+    searchProducts.mockResolvedValue({ items: [], total: 0, indexed: false, indexDown: true });
+    const res = await call("q=index-away&locale=en");
+    expect(res.status).toBe(503);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
   it("a failed search is not cached and carries no timing", async () => {
     searchProducts.mockRejectedValue(new Error("backend down"));
     const res = await call("q=down-one&locale=en");

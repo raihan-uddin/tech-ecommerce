@@ -170,13 +170,15 @@ export function pageOrders(
   const counts = Object.fromEntries(ORDER_TABS.map((t) => [t, 0])) as Record<OrderTab, number>;
   counts.all = all.length;
   for (const o of all) counts[tabOf(o.status)]++;
-  const needle = q.toLowerCase();
+  // An order number typed in Bangla digits finds the order too (issue 2113).
+  const plain = (s: string) => toLatinDigits(s).toLowerCase();
+  const needle = plain(q);
   const hits = all.filter(
     (o) =>
       (tab === "all" || tabOf(o.status) === tab) &&
       (!needle ||
         String(o.displayId).includes(needle) ||
-        o.titles.some((t) => t.toLowerCase().includes(needle))),
+        o.titles.some((t) => plain(t).includes(needle))),
   );
   const totalPages = Math.max(1, Math.ceil(hits.length / ORDERS_PER_PAGE));
   const current = Math.min(Math.max(1, Math.trunc(page) || 1), totalPages);
