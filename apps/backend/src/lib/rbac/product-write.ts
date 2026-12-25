@@ -133,10 +133,9 @@ export async function extraRights(scope: MedusaContainer, variants: Variants): P
     if (hasEntries(v.prices)) rights.add(PRICES);
     if (flagChanged(v.allow_backorder, false) || hasEntries(v.inventory_items)) rights.add(STOCK);
   }
-  const query = scope.resolve(ContainerRegistrationKeys.QUERY);
   const products = (variants.products ?? []).filter((p) => setsKey(p.metadata, "unit"));
   if (products.length) {
-    const { data } = await query.graph({
+    const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "product",
       fields: ["id", "metadata"],
       filters: { id: [...new Set(products.map((p) => String(p.id)))] },
@@ -156,7 +155,7 @@ export async function extraRights(scope: MedusaContainer, variants: Variants): P
       v.inventory_items !== undefined,
   );
   if (!asked.length) return [...rights];
-  const { data } = await query.graph({
+  const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product_variant",
     fields: [
       "id",
