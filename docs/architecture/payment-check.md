@@ -1,6 +1,6 @@
 # Payment check job (issue 521)
 
-**Status:** design accepted, 24 Dec 2026. Not built. Build it after #1826, #1841, #1696, #1701, #1703 and #518 are on `main`, and have it live before the first payment gateway is switched on.
+**Status:** design accepted, 24 Dec 2026. Not built. Build it after #1826, #1841, #518 (PR #1949) and #1887 (PR #1950) are on `main` (#1696, #1701, #1703 and #1976 are), and have it live before the first payment gateway is switched on.
 
 A shopper can pay on a gateway's page while the shop never hears of it. This job asks the gateway about every payment that was started, places the order when the payment arrived and the order is missing, and tells staff about everything it cannot settle.
 
@@ -10,7 +10,7 @@ A shopper can pay on a gateway's page while the shop never hears of it. This job
 - An unclear answer never counts as "not paid". Staff see it.
 - An order is placed by the job in the first 24 hours after the payment was started, and only when the cart's total equals the amount the gateway confirmed. Otherwise staff are told and call the customer.
 - A payment that arrives for an order already paid another way goes to staff. Nothing happens by itself.
-- The job never makes a second order for a shopper who has ordered since. After an unclear payment the shop lets the shopper go on with a new cart (#1887), so the old payment may turn out paid when the new order is there. The same shopper is the same customer, or the same phone or email. Staff get the case and decide.
+- The job never makes a second order for a shopper who has ordered since. After an unclear payment the shop lets the shopper go on with a new cart (#1887), so the old payment may turn out paid when the new order is there. The same shopper is the same customer, or the same phone or email. Staff get the case and decide. **SSLCOMMERZ's notification follows the same rule**: when it arrives after the shopper has ordered again, it places no order either.
 - Once staff were told about a payment, the job never touches it again.
 
 ## What happens today
@@ -28,7 +28,7 @@ So the reference is kept outside the session, in the table below, from the momen
 
 ## What each gateway can answer
 
-One helper asks every gateway: `lib/payments/ask-gateway.ts` (#1841, also used by #1887 and #1820). It only asks, and needs `provider_id` and `data`, never the session, so it works for a deleted one too. `askGateway()` answers `paid`, `not_paid` or `unknown`. This job adds `askGatewayDetail()` to the same file, and `askGateway()` maps it:
+One helper asks every gateway: `lib/payments/ask-gateway.ts` (#1841, also used by #1887 and #1820). #1841 and #1887 both add this file: keep one version when the second is merged. It only asks, and needs `provider_id` and `data`, never the session, so it works for a deleted one too. `askGateway()` answers `paid`, `not_paid` or `unknown`. This job adds `askGatewayDetail()` to the same file, and `askGateway()` maps it:
 
 - paid, with the amount and currency;
 - mismatch: paid, but another amount or currency (`not_paid` in `askGateway()`, as today);
@@ -38,7 +38,7 @@ One helper asks every gateway: `lib/payments/ask-gateway.ts` (#1841, also used b
 | Gateway | Asked by | Paid | Not paid | Unclear |
 |---|---|---|---|---|
 | SSLCOMMERZ | our `tran_id` | `VALID`, `VALIDATED` | no attempt, or every attempt `PENDING`, `FAILED`, `CANCELLED`, `UNATTEMPTED` or `EXPIRED` | keys refused, any other status |
-| bKash | its payment id, query only | `Completed` | `Initiated`, `Expired`, `Cancelled` and similar | an error code, any other status |
+| bKash | its payment id, query only | `Completed` | `Initiated`, `Expired`, `Cancelled` and similar | an error code, any other status. Code 2002 ("Invalid Payment ID") is not paid once the id has expired without an `execute` (`expiredUnpaid`, #1887), otherwise unclear |
 | Nagad | its payment reference | `Success` | open: `OrderInitiated`, `Ready`, `InProgress`; ended: `Cancelled`, `Aborted`, `Failed`, `UnKnownFailed`, `InvalidRequest`, `Fraud` | `PartialCancelled`, any other status |
 
 - bKash takes the money when `execute` is called, and the job never calls it for an unpaid payment. Completing the cart calls it again only after the query said `Completed`; bKash then answers that it is already completed.
@@ -99,9 +99,13 @@ The ten minutes are a lease. Every result is saved `where id = ? and next_check_
 
 In this order, or a payment staff were told about could close without the email. A cancelled payment that was never captured closes nothing: it says nothing about the gateway. If the order was paid another way, the job goes on asking. `paymentStanding` (#1703) does not answer this alone: it says `unknown` for a deleted session and `ordered` for any order on the cart.
 
+**Is an order being made right now?** An order on the cart without a payment record may still get it: `orderProgress()` (`lib/unfinished-orders.ts`, #1976) answers `running` for its first 10 minutes. The row then waits for the next run, and nobody is told anything. `unfinished` is an order on the cart that this payment did not pay for: if the gateway says paid, staff are told.
+
 **3. Same account?** The gateway is asked only when the row's `mode` is the connector's mode now. A cancel by the shopper (#1887) closes nothing either: the row goes on waiting, because the gateway's page may still be open. A sandbox row in a live shop closes silently as `not_paid`. A live row while the shop is in sandbox is not asked about and waits; after 72 hours it becomes `unclear`.
 
-**4. Ask, then act:**
+**4. Has the shopper ordered since?** One helper answers it for the job and for SSLCOMMERZ's notification: an order that is not cancelled, placed after the payment was started, of the same customer, or with the same phone or email as the cart. `newerOrder()` (#518) compares only phone and email: add the cart's `customer_id`, and count from the start of the payment (this row's `created_at`), not from the capture. The job asks it right before `complete-cart`. The notification asks it too, and on a yes calls `tellRefundNeeded()` instead of placing the order.
+
+**5. Ask the gateway, then act:**
 
 | Answer | What happens |
 |---|---|
@@ -125,10 +129,10 @@ If completing the cart captured the payment and failed afterwards, #1689 has wri
 
 There is one staff list for payments that need a person, on the order queue: `staffNotes()` (`lib/payments/staff-notes.ts`, #518), read from the activity log, where staff close each entry with a note. This job adds to it and makes no list of its own.
 
-- **Paid without an order:** `tellRefundNeeded()` (`lib/payments/refund-needed.ts`) with the gateway, reference, amount and the row's `cart_id`. It writes once per reference, whoever calls it, and works without the cart (a customer who was erased meanwhile). It does not throw when the write fails, but returns false, so the job sets `paid_without_order` only after a `true`; otherwise the next run does both.
+- **Paid without an order:** `tellRefundNeeded()` (`lib/payments/refund-needed.ts`) with the gateway, reference, amount and the row's `cart_id`. It is the only writer of `payment.refund_needed`: `paidWithoutOrder()` (#1841) writes the entry itself, under another lock and without the cart, and must call this function instead, or staff may get two. It writes once per reference, whoever calls it, and works without the cart (a customer who was erased meanwhile). It does not throw when the write fails, but returns false, so the job sets `paid_without_order` only after a `true`; otherwise the next run does both.
 - **Checked again right before it.** The lease does not protect that function's own transaction, so a slow worker could write "refund needed" for an order that was placed meanwhile. The job takes the cart's lock (key: the cart id, as `withPayment` in #518), checks that the lease is still its own, repeats step 2, tells staff and saves the state. Without a cart it does the same without the lock. It never holds that lock around `complete-cart`, which takes it itself.
 - **After staff were told, no order is placed.** `paymentStanding()` answers `returned` when the entry exists and the cart has no order, so "Check again" and SSLCOMMERZ's notification stop too (in #518).
-- **Unclear:** the shop may hold money, but nobody knows, so "refund needed" would be wrong. One activity entry `payment.unclear` with the same fields, in the same transaction as the state (`recordAuditInTransaction`): the state first, the entry only if that changed one row, shown in the same list with its own sentence: check this reference in the gateway's merchant panel. It is one more kind in `staffNotes()`, with its text next to the others, added with this job. The gateway, reference and amount stand beside it:
+- **Unclear:** the shop may hold money, but nobody knows, so "refund needed" would be wrong. One activity entry `payment.unclear` with the same fields, in the same transaction as the state (`recordAuditInTransaction`): the state first, the entry only if that changed one row, shown in the same list with its own sentence: check this reference in the gateway's merchant panel. It is one more kind in `staffNotes()`, with its text next to the others, added with this job. Closing it needs the right to refund, like `payment_not_saved`: `settleNote()` asks for that right for this kind too. The gateway, reference and amount stand beside it:
   - EN: "The gateway gave no clear answer about this payment for three days. The shop does not send money back by itself. Look the payment up in the merchant panel. If it was paid, has no order and was not refunded there, call the customer. Then do only one of these: place the order by hand, or, if the Owner agrees, send the money back from the merchant panel. Never do both."
   - BN: "তিন দিনেও গেটওয়ে এই পেমেন্ট সম্পর্কে স্পষ্ট উত্তর দেয়নি। শপ নিজে থেকে টাকা ফেরত পাঠায় না। মার্চেন্ট প্যানেলে পেমেন্টটি খুঁজুন। টাকা এসে থাকলে, এর কোনো অর্ডার না থাকলে এবং সেখানে রিফান্ড করা না হয়ে থাকলে গ্রাহককে কল করুন। তারপর শুধু একটি কাজ করুন: হাতে অর্ডারটি তৈরি করুন, অথবা মালিক রাজি হলে মার্চেন্ট প্যানেল থেকে টাকা ফেরত পাঠান। দুটি একসাথে কখনো করবেন না।"
   - It does not say "the shop has not sent any money back": staff may already have approved a refund of a payment that was saved without an order.
@@ -148,6 +152,11 @@ There is one staff list for payments that need a person, on the order queue: `st
 - bKash is not executed while unpaid. A session in `error` that was paid after all.
 - Session deleted and paid later; cash order placed, then the old page is paid: staff told once, no second order.
 - The shopper went on with a new cart and ordered, then the old payment turns out paid: staff told once, no second order. The same with only the phone or only the email in common.
+- The same customer ordered since, with another phone and email: no second order. A cancelled later order does not count.
+- SSLCOMMERZ's notification arrives after the shopper ordered again: no second order, staff told once.
+- An order without its payment record: younger than 10 minutes nobody is told, older staff are told.
+- `paidWithoutOrder()` and the job find the same payment: one entry.
+- Closing an unclear entry without the right to refund: refused.
 - Another amount; the cart's total changed; paid after 24 hours: staff, no order.
 - An invented status from each gateway: `unknown`, never `not_paid`; it counts in `asks` and the gateway's other payments are still asked about.
 - `OrderInitiated`, `Ready`, `InProgress` and `PENDING`: `not_paid`, and #1887's cancel works with each.
