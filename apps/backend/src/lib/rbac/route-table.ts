@@ -1137,6 +1137,8 @@ export const ROUTE_TABLE: Rule[] = [
     need: stockAt(key("stock.edit"), located(reservation, "id", true)),
   },
   ...resource("/admin/reservations", key("stock.view"), key("stock.edit")),
+  // Our own route instead of Medusa's: refused while the location is in use (issue 2027).
+  { methods: ["DELETE"], path: "/admin/stock-locations/:id", need: key("settings.edit") },
   ...resource("/admin/stock-locations", key("stock.view"), key("settings.edit")),
 
   // --- Orders, fulfilment, payments (no refunds at launch: refunds.create is Owner only) ---
