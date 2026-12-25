@@ -7,7 +7,7 @@ import { refresh } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
-import { cartId as cartInBrowser } from "../cart.ts";
+import { cartGone, cartId as cartInBrowser } from "../cart.ts";
 import {
   keepCart,
   newCart,
@@ -93,7 +93,7 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
         ).cart;
       } catch (err) {
         // A cart that was completed or deleted: start a new one once.
-        if (!(existing && err instanceof FetchError && err.status === 404)) throw err;
+        if (!(existing && cartGone(err))) throw err;
         return (await medusa().store.cart.createLineItem(await newCart(headers), item, {}, headers))
           .cart;
       }

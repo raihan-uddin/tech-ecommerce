@@ -32,6 +32,32 @@ export function cmsConfigProblem(
   return null;
 }
 
+const STORAGE = [
+  "PAYLOAD_S3_ENDPOINT",
+  "PAYLOAD_S3_BUCKET",
+  "PAYLOAD_S3_ACCESS_KEY_ID",
+  "PAYLOAD_S3_SECRET_ACCESS_KEY",
+  "PAYLOAD_S3_FILE_URL",
+];
+
+/**
+ * What goes wrong with the CMS's images because storage settings are missing, or null. Without the
+ * first four, images go to the container's own disk, which the next deploy replaces. In
+ * development no setting at all is fine: the local disk is meant.
+ */
+export function cmsStorageProblem(
+  env: Env,
+  production = env.NODE_ENV === "production",
+): string | null {
+  const missing = STORAGE.filter((name) => !env[name]);
+  if (missing.length === 0 || (!production && missing.length === STORAGE.length)) return null;
+  const effect =
+    missing.length === 1 && missing[0] === "PAYLOAD_S3_FILE_URL"
+      ? "new images do not show, because their public address is not known"
+      : "new images are saved in this container only and are LOST at the next deploy";
+  return `${effect}. Not set: ${missing.join(", ")}`;
+}
+
 /** `https://admin.<host>` with nothing after it, where host is a client domain or a subdomain of
  * one (DOMAIN=staging.<domain> gives https://admin.staging.<domain>, so staging can rehearse). */
 function isAdminOrigin(url: string, domains: readonly string[]): boolean {
