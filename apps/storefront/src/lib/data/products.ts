@@ -390,6 +390,26 @@ const SITEMAP_PARALLEL = 4;
 export const SITEMAP_FIELDS = "handle,updated_at,thumbnail,metadata,*categories,+brand.handle";
 
 /**
+ * One page of the whole catalogue, for the sitemaps, the menus and the feeds. A missing page, or an
+ * empty one before the end, is a backend hiccup, never "no products": part of the catalogue would
+ * empty menus and tell search engines and shopping feeds that products are gone. Asked twice
+ * before it fails: a product deleted during the walk moves the end.
+ */
+async function cataloguePage<T>(offset: number, query: Record<string, unknown>) {
+  const read = () =>
+    storeGet<{ products: T[]; count: number }>("/store/products", {
+      query: { ...query, limit: SITEMAP_PAGE, offset },
+      noStore: true,
+      slow: true,
+    });
+  const whole = (res: Awaited<ReturnType<typeof read>>) =>
+    res && (res.products.length || offset >= res.count) ? res : null;
+  const page = whole(await read()) ?? whole(await read());
+  if (!page) throw new MedusaUnavailableError(`Medusa /store/products: no page at ${offset}`);
+  return page;
+}
+
+/**
  * Every published product's handle, last change, photo and noindex metadata, categories and
  * brand (which categories and brands have products), for the sitemaps, mega menu, home and brand
  * pages: pages of 200, no prices. Categories must be `*categories` (#735). A product redirected
@@ -400,19 +420,10 @@ export const SITEMAP_FIELDS = "handle,updated_at,thumbnail,metadata,*categories,
  * uncached and only the slimmed list is cached, under the catalog tag (served stale while it refreshes).
  */
 export async function walkProductsForSitemap(): Promise<SitemapProduct[]> {
-  const page = async (offset: number) => {
-    const res = await storeGet<{ products: SitemapProduct[]; count: number }>("/store/products", {
-      query: {
-        fields: "handle,updated_at,thumbnail,metadata,*categories,+brand.handle",
-        limit: SITEMAP_PAGE,
-        offset,
-      },
-      noStore: true,
+  const page = (offset: number) =>
+    cataloguePage<SitemapProduct>(offset, {
+      fields: "handle,updated_at,thumbnail,metadata,*categories,+brand.handle",
     });
-    // A missing page is a backend hiccup, never "no products": a partial list would empty menus.
-    if (!res) throw new MedusaUnavailableError(`Medusa /store/products: no page at ${offset}`);
-    return res;
-  };
   // The first page gives the count; the rest are read SITEMAP_PARALLEL at a time (issue 1455:
   // one after another, 1,000 products took 6 round trips).
   const first = await page(0);
@@ -446,27 +457,17 @@ export const listPricedCategoryIds = unstable_cache(
     const region = await getRegion();
     const out: string[] = [];
     for (let offset = 0, seen = 0; ; offset += SITEMAP_PAGE) {
-      const res = await storeGet<{
-        products: (ProductRecord & { categories?: { id: string }[] | null })[];
-        count: number;
-      }>("/store/products", {
-        query: {
-          fields: `${PRODUCT_FIELDS},*categories`,
-          region_id: region.id,
-          limit: SITEMAP_PAGE,
-          offset,
-        },
-        noStore: true,
-      });
-      const page = res?.products ?? [];
-      seen += page.length;
-      for (const p of page) {
+      const { products, count } = await cataloguePage<
+        ProductRecord & { categories?: { id: string }[] | null }
+      >(offset, { fields: `${PRODUCT_FIELDS},*categories`, region_id: region.id });
+      seen += products.length;
+      for (const p of products) {
         // A redirected product is in no price list (issue 179).
         if (toCardProduct(p).price !== null && !isRedirectedToSuccessor(p)) {
           out.push(...(p.categories ?? []).map((c) => c.id));
         }
       }
-      if (!page.length || seen >= (res?.count ?? 0)) return out;
+      if (!products.length || seen >= count) return out;
     }
   },
   ["priced-category-ids"],
@@ -487,14 +488,11 @@ const FEED_FIELDS = [
  */
 const feedPage = unstable_cache(
   async (regionId: string, offset: number) => {
-    const res = await storeGet<{ products: ProductDetailRecord[]; count: number }>(
-      "/store/products",
-      {
-        query: { fields: FEED_FIELDS, region_id: regionId, limit: SITEMAP_PAGE, offset },
-        noStore: true,
-      },
-    );
-    return { products: (res?.products ?? []).map(slimFeedProduct), count: res?.count ?? 0 };
+    const { products, count } = await cataloguePage<ProductDetailRecord>(offset, {
+      fields: FEED_FIELDS,
+      region_id: regionId,
+    });
+    return { products: products.map(slimFeedProduct), count };
   },
   ["feed-products"],
   { tags: [tags.listing], revalidate: SAFETY_REVALIDATE_SECONDS },

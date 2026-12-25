@@ -694,6 +694,29 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/shipments", need: key("orders.view") },
   // Order queue (#342). The CSV holds customers' names, phones and addresses: export key too.
   { methods: ["GET"], path: "/admin/order-queue", need: key("orders.view") },
+  // Online money that no order counts (issue 518): seen by whoever sees orders; staff count it
+  // for the order (the same as marking it paid) or record the refund they sent.
+  { methods: ["GET"], path: "/admin/unsettled-payments", need: key("orders.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/unsettled-payments/:id/count",
+    need: key("payments.mark_paid"),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/unsettled-payments/:id/refund-sent",
+    need: key("refunds.create"),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/unsettled-payments/:id/refunds/:refund_id/answer",
+    need: key("refunds.create"),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/unsettled-payments/notes/:id/settle",
+    need: key("payments.mark_paid"),
+  },
   {
     methods: ["GET"],
     path: "/admin/order-queue/export",
@@ -1143,6 +1166,8 @@ export const ROUTE_TABLE: Rule[] = [
     need: stockAt(key("stock.edit"), located(reservation, "id", true)),
   },
   ...resource("/admin/reservations", key("stock.view"), key("stock.edit")),
+  // Our own route instead of Medusa's: refused while the location is in use (issue 2027).
+  { methods: ["DELETE"], path: "/admin/stock-locations/:id", need: key("settings.edit") },
   ...resource("/admin/stock-locations", key("stock.view"), key("settings.edit")),
 
   // --- Orders, fulfilment, payments (no refunds at launch: refunds.create is Owner only) ---

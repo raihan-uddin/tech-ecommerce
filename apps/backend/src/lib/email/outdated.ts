@@ -85,6 +85,8 @@ const OUTDATED: Record<
   // The customer's receipt until the order is cancelled; `moved_on` leaves out its next steps.
   "order-placed": cancelled,
   "staff-new-order": cancelled,
+  // Each edit has its own email, with the amounts of the moment it is sent.
+  "order-edited": cancelled,
   "order-shipped": (o, ref) =>
     pastShipped(o, ref) || (tickedOut(o, ref) && "order-out-for-delivery"),
   "order-out-for-delivery": parcelPast("order-delivery-failed"),

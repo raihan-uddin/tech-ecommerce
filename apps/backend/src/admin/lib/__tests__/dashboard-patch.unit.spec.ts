@@ -110,3 +110,13 @@ it("logging out goes to the sign-in page (medusajs/medusa#17285)", () => {
     /await (?:logoutMutation|mutateAsync)\(void 0\); \/\* patched: medusajs\/medusa#17285/g;
   expect(app.match(patched)).toHaveLength(3); // the shortcut and both menus
 });
+
+it('the order page has no "Copy payment link" (issue 2097)', () => {
+  // Medusa copies `/payment-collection/…` without the shop's address, and the shop has no such page.
+  const drawn = /(\w+) && \/\* @__PURE__ \*\/ [^\n]*\(\n\s*CopyPaymentLink,/g;
+  const page = files.filter((f) => f.endsWith(".mjs") && read(f).includes("CopyPaymentLink,"));
+  expect(page).toHaveLength(1);
+  for (const code of [app, read(page[0]!)]) {
+    expect([...code.matchAll(drawn)].map((m) => m[1])).toEqual(["false"]);
+  }
+});

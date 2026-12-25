@@ -1,5 +1,5 @@
 diff --git a/dist/app.js b/dist/app.js
-index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1174657a0 100644
+index 64b45e9f496c4075631a8670211189aaf7d29bce..8679c6ae32af0c6d142b7b93a9c5b5fc04c1e2e3 100644
 --- a/dist/app.js
 +++ b/dist/app.js
 @@ -151299,12 +151299,7 @@ var init_hooks = __esm({
@@ -44,7 +44,17 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1
        };
        return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(import_ui23.DropdownMenu.Item, { onClick: handleLogout, children: /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "flex items-center gap-x-2", children: [
          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(import_icons16.OpenRectArrowOut, { className: "text-ui-fg-subtle" }),
-@@ -197772,6 +197757,8 @@ function OrderReceiveReturnForm({
+@@ -196021,7 +196006,8 @@ var init_order_summary_section = __esm({
+             }
+           )),
+           showAllocateButton && /* @__PURE__ */ (0, import_jsx_runtime308.jsx)(import_ui207.Button, { asChild: true, variant: "secondary", size: "small", children: /* @__PURE__ */ (0, import_jsx_runtime308.jsx)(import_react_router_dom94.Link, { to: "allocate-items", children: t5("orders.allocateItems.action") }) }),
+-          showPayment && /* @__PURE__ */ (0, import_jsx_runtime308.jsx)(
++          // technova patch (issue 2097): no "Copy payment link". The shop has no page for that link.
++          false && /* @__PURE__ */ (0, import_jsx_runtime308.jsx)(
+             CopyPaymentLink,
+             {
+               paymentCollection: unpaidPaymentCollection,
+@@ -197772,6 +197758,8 @@ function OrderReceiveReturnForm({
    const handleSubmit = form.handleSubmit(async (data) => {
      try {
        await confirmReturnReceive({ no_notification: !data.send_notification });
@@ -53,7 +63,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1
        handleSuccess(`/orders/${order.id}`);
        import_ui211.toast.success(t5("general.success"), {
          description: t5("orders.returns.receive.toast.success")
-@@ -197824,8 +197811,12 @@ function OrderReceiveReturnForm({
+@@ -197824,8 +197812,12 @@ function OrderReceiveReturnForm({
      }
    };
    const onFormClose = async (isSubmitSuccessful) => {
@@ -66,7 +76,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1
          await cancelReceiveReturn();
        }
      } catch (e) {
-@@ -198027,10 +198018,13 @@ function OrderReceiveReturn() {
+@@ -198027,10 +198019,13 @@ function OrderReceiveReturn() {
      return_id ?? "",
      id2 ?? ""
    );
@@ -81,7 +91,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1
          return;
        }
        if (preview.order_change) {
-@@ -198073,7 +198067,7 @@ function OrderReceiveReturn() {
+@@ -198073,7 +198068,7 @@ function OrderReceiveReturn() {
      )
    ] });
  }
@@ -90,7 +100,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1
  var init_order_receive_return = __esm({
    "src/routes/orders/order-receive-return/order-receive-return.tsx"() {
      "use strict";
-@@ -199894,6 +199888,8 @@ var init_return_create_form = __esm({
+@@ -199894,6 +199889,8 @@ var init_return_create_form = __esm({
              return;
            }
            await confirmReturnRequest({ no_notification: !data.send_notification });
@@ -99,7 +109,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1
            handleSuccess();
          } catch (e) {
            import_ui218.toast.error(t5("general.error"), {
-@@ -199997,7 +199993,11 @@ var init_return_create_form = __esm({
+@@ -199997,7 +199994,11 @@ var init_return_create_form = __esm({
          {
            form,
            onClose: (isSubmitSuccessful) => {
@@ -111,7 +121,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1
                cancelReturnRequest();
              }
            },
-@@ -200308,7 +200308,7 @@ var init_return_create_form2 = __esm({
+@@ -200308,7 +200309,7 @@ var init_return_create_form2 = __esm({
  });
  
  // src/routes/orders/order-create-return/return-create.tsx
@@ -120,7 +130,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1
  var init_return_create = __esm({
    "src/routes/orders/order-create-return/return-create.tsx"() {
      "use strict";
-@@ -200336,9 +200336,12 @@ var init_return_create = __esm({
+@@ -200336,9 +200337,12 @@ var init_return_create = __esm({
        const { return: activeReturn } = useReturn(activeReturnId ?? "", void 0, {
          enabled: !!activeReturnId
        });
@@ -134,7 +144,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1
              return;
            }
            if (preview.order_change) {
-@@ -202012,6 +202015,8 @@ var init_claim_create_form = __esm({
+@@ -202012,6 +202016,8 @@ var init_claim_create_form = __esm({
            {
              onSuccess: () => {
                import_ui225.toast.success(t5("orders.claims.toast.confirmedSuccessfully"));
@@ -143,7 +153,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1
                handleSuccess();
              },
              onError: (error) => {
-@@ -202609,7 +202614,7 @@ var init_claim_create_form2 = __esm({
+@@ -202609,7 +202615,7 @@ var init_claim_create_form2 = __esm({
  });
  
  // src/routes/orders/order-create-claim/claim-create.tsx
@@ -152,7 +162,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1
  var init_claim_create = __esm({
    "src/routes/orders/order-create-claim/claim-create.tsx"() {
      "use strict";
-@@ -202641,9 +202646,12 @@ var init_claim_create = __esm({
+@@ -202641,9 +202647,12 @@ var init_claim_create = __esm({
        const { return: orderReturn } = useReturn(claim?.return_id, void 0, {
          enabled: !!claim?.return_id
        });
@@ -166,7 +176,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1
              return;
            }
            if (preview.order_change) {
-@@ -204469,6 +204477,8 @@ var init_exchange_create_form = __esm({
+@@ -204469,6 +204478,8 @@ var init_exchange_create_form = __esm({
              return;
            }
            await confirmExchangeRequest({ no_notification: !data.send_notification });
@@ -175,7 +185,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1
            handleSuccess();
          } catch (e) {
            import_ui233.toast.error(t5("general.error"), {
-@@ -204798,7 +204808,7 @@ var init_exchange_create_form2 = __esm({
+@@ -204798,7 +204809,7 @@ var init_exchange_create_form2 = __esm({
  });
  
  // src/routes/orders/order-create-exchange/exchange-create.tsx
@@ -184,7 +194,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1
  var init_exchange_create = __esm({
    "src/routes/orders/order-create-exchange/exchange-create.tsx"() {
      "use strict";
-@@ -204830,9 +204840,12 @@ var init_exchange_create = __esm({
+@@ -204830,9 +204841,12 @@ var init_exchange_create = __esm({
        const { return: orderReturn } = useReturn(exchange?.return_id, void 0, {
          enabled: !!exchange?.return_id
        });
@@ -198,7 +208,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1
              return;
            }
            if (preview.order_change) {
-@@ -205489,6 +205502,8 @@ var init_order_edit_create_form = __esm({
+@@ -205489,6 +205503,8 @@ var init_order_edit_create_form = __esm({
              await updateOrderChange({ internal_note: data.note });
            }
            await requestOrderEdit({ no_notification: !data.send_notification });
@@ -207,7 +217,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1
            import_ui238.toast.success(t5("orders.edits.createSuccessToast"));
            handleSuccess();
          } catch (e) {
-@@ -205502,7 +205517,11 @@ var init_order_edit_create_form = __esm({
+@@ -205502,7 +205518,11 @@ var init_order_edit_create_form = __esm({
          {
            form,
            onClose: (isSubmitSuccessful) => {
@@ -219,7 +229,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1
                cancelOrderEditRequest(void 0, {
                  onSuccess: () => {
                    import_ui238.toast.success(t5("orders.edits.cancelSuccessToast"));
-@@ -205612,7 +205631,7 @@ var init_order_edit_create_form2 = __esm({
+@@ -205612,7 +205632,7 @@ var init_order_edit_create_form2 = __esm({
  });
  
  // src/routes/orders/order-create-edit/order-edit-create.tsx
@@ -228,7 +238,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1
  var init_order_edit_create = __esm({
    "src/routes/orders/order-create-edit/order-edit-create.tsx"() {
      "use strict";
-@@ -205636,9 +205655,12 @@ var init_order_edit_create = __esm({
+@@ -205636,9 +205656,12 @@ var init_order_edit_create = __esm({
        });
        const { order: preview } = useOrderPreview(id2);
        const { mutateAsync: createOrderEdit } = useCreateOrderEdit(order?.id ?? "");
@@ -602,6 +612,20 @@ index 677c81d45cf0475e073b1e0f08cad5511177b760..932815fd65ba55062cbe50bb4d94512f
          return;
        }
        if (preview.order_change) {
+diff --git a/dist/order-detail-QF6QVJSO.mjs b/dist/order-detail-QF6QVJSO.mjs
+index af19f60ff68ee271509befea54ca44db54f7fb18..0091f6430333c32cf12edf84d61ee25023ea2793 100644
+--- a/dist/order-detail-QF6QVJSO.mjs
++++ b/dist/order-detail-QF6QVJSO.mjs
+@@ -3121,7 +3121,8 @@ var OrderSummarySection = ({
+         }
+       )),
+       showAllocateButton && /* @__PURE__ */ jsx17(Button9, { asChild: true, variant: "secondary", size: "small", children: /* @__PURE__ */ jsx17(Link3, { to: "allocate-items", children: t("orders.allocateItems.action") }) }),
+-      showPayment && /* @__PURE__ */ jsx17(
++      // technova patch (issue 2097): no "Copy payment link". The shop has no page for that link.
++      false && /* @__PURE__ */ jsx17(
+         CopyPaymentLink,
+         {
+           paymentCollection: unpaidPaymentCollection,
 diff --git a/dist/order-receive-return-Q6I2BXZ2.mjs b/dist/order-receive-return-Q6I2BXZ2.mjs
 index 01545d447729ea6447ce5862e286215711acdd31..76f41dd1571cbf494a318be0c56bb2975f0bbd77 100644
 --- a/dist/order-receive-return-Q6I2BXZ2.mjs
