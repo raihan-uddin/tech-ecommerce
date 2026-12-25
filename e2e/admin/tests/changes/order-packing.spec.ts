@@ -130,7 +130,7 @@ test("a split set: the steps on the order page lead to one location", async ({ p
     const { inventory_item } = await ok<{ inventory_item: { id: string } }>(
       await owner.post("/admin/inventory-items", { data: { sku: part, title: part } }),
     );
-    await setStock(owner, part, branch.id, 1);
+    await setStock(owner, part, main.id, 1);
     const variant = set.variants[0]!.id;
     await ok(
       await owner.post(`/admin/products/${set.id}/variants/${variant}/inventory-items`, {
@@ -138,6 +138,19 @@ test("a split set: the steps on the order page lead to one location", async ({ p
       }),
     );
     const order = await placeOrder(owner, store, variant);
+    // As in orders from before issue 1775: the part is reserved at the other location.
+    await setStock(owner, part, branch.id, 1);
+    const { reservations } = await ok<{ reservations: { id: string }[] }>(
+      await owner.get(`/admin/reservations?inventory_item_id[]=${inventory_item.id}`),
+    );
+    await ok(
+      await owner.post(`/admin/reservations/${reservations[0]!.id}`, {
+        data: { location_id: branch.id },
+      }),
+    );
+    const level = `/admin/inventory-items/${inventory_item.id}/location-levels/${main.id}`;
+    await ok(await owner.post(level, { data: { stocked_quantity: 0 } }));
+    await ok(await owner.delete(level));
 
     await page.goto(`/app/orders/${order.id}`, { waitUntil: "domcontentloaded" });
     const box = page.getByText(/Cannot be packed yet: its stock is reserved at/);
