@@ -18,13 +18,13 @@ class AttributeModuleService extends MedusaService({
    * each against its attribute type. Unknown keys and invalid values throw before any write;
    * the delete/update/create run in one transaction, so a failure leaves the old values.
    * One write at a time per product: `check` gets the values this write replaces (with their
-   * attribute), and may refuse the write by throwing.
+   * attribute); it may refuse the write by throwing, or leave them as they are with `false`.
    */
   @InjectTransactionManager()
   async setProductAttributeValues(
     productId: string,
     values: Record<string, unknown>,
-    check?: (existing: unknown[]) => void,
+    check?: (existing: unknown[]) => boolean | void,
     @MedusaContext() sharedContext: Context = {},
   ) {
     const manager = sharedContext.transactionManager as unknown as {
@@ -56,7 +56,7 @@ class AttributeModuleService extends MedusaService({
       { relations: ["attribute"] },
       sharedContext,
     );
-    check?.(existing);
+    if (check?.(existing) === false) return existing;
     const byAttr = new Map(existing.map((v) => [v.attribute_id, v.id]));
     const toDelete = existing.filter((v) => !rows.some((r) => r.attribute_id === v.attribute_id));
     if (toDelete.length) {

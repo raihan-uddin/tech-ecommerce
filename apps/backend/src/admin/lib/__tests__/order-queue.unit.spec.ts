@@ -80,7 +80,7 @@ describe("order queue screen helpers", () => {
     expect(itemsLine(items.slice(0, 1))).toBe("1 x Camera");
   });
 
-  it("filters offer 'not called yet' and every call result; there is no Returns tab yet", () => {
+  it("filters offer 'not called yet' and every call result; the tabs have every status", () => {
     expect(COD_CALL_FILTER.map((c) => c.value)).toEqual([
       "none",
       "confirmed",
@@ -95,6 +95,7 @@ describe("order queue screen helpers", () => {
       "packed",
       "shipped",
       "delivered",
+      "returns",
       "cancelled",
     ]);
   });

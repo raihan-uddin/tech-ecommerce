@@ -1,6 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/framework/utils";
+import { removeCustomerAccountWorkflow } from "@medusajs/medusa/core-flows";
 import { requestDeletion } from "../../src/lib/account-deletion-request";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -334,7 +335,11 @@ medusaIntegrationTestRunner({
         };
 
         // An open request the Owner did not send along.
-        expect((await erase(rahim.id)).status).toBe(409);
+        const unsent = await erase(rahim.id);
+        expect([unsent.status, unsent.data.message]).toEqual([
+          409,
+          expect.stringContaining("has asked for this meanwhile"),
+        ]);
         await kept();
         expect(await requests()).toHaveLength(1);
 
@@ -343,7 +348,11 @@ medusaIntegrationTestRunner({
         expect((await erase(rahim.id, { request_id: first.id })).status).toBe(409);
         await kept();
         await ask(rahim);
-        expect((await erase(rahim.id, { request_id: first.id })).status).toBe(409);
+        const late = await erase(rahim.id, { request_id: first.id });
+        expect([late.status, late.data.message]).toEqual([
+          409,
+          expect.stringContaining("withdrew the request, or it was closed"),
+        ]);
         await kept();
         // Somebody else's request does not count.
         const other = await newCustomer(api, store, "other@example.test");
@@ -364,6 +373,7 @@ medusaIntegrationTestRunner({
         expect(emails()[0]).toMatchObject({
           to: "rahim@example.test",
           subject: "Your account was deleted",
+          text: expect.stringContaining("Did you also order or write to us without signing in?"),
         });
         expect((await requests()).map((r) => r.customer_id)).toEqual([other.id]);
         expect(await audit("customer.erase")).toEqual([
@@ -420,6 +430,18 @@ medusaIntegrationTestRunner({
         expect(emails()).toHaveLength(1);
       });
 
+      it("a second Owner with the same request reads that the customer is already erased", async () => {
+        const rahim = await newCustomer(api, store, "rahim@example.test");
+        await ask(rahim);
+        const { request } = await pointsOf(rahim.id);
+        expect((await erase(rahim.id, { request_id: request.id })).status).toBe(200);
+        const second = await erase(rahim.id, { request_id: request.id });
+        expect([second.status, second.data.message]).toEqual([
+          409,
+          "This customer's personal data was already erased. Reload the page.",
+        ]);
+      });
+
       it("a request sent while the erase runs never stays behind", async () => {
         for (let i = 0; i < 5; i++) {
           const who = await newCustomer(api, store, `race${i}@example.test`);
@@ -446,7 +468,7 @@ medusaIntegrationTestRunner({
         const number = placed.order.display_id;
         const admin = { headers: owner.headers, ...ok };
         expect(await pointsOf(rahim.id)).toMatchObject({ open_orders: [number], warranty: [] });
-        expect((await erase(rahim.id, { open_points_seen: true })).status).toBe(400);
+        expect((await erase(rahim.id, { open_points_seen: "x" })).status).toBe(400);
 
         const read = async () =>
           (await api.get(`/admin/orders/${id}?fields=id,total,*items,*fulfillments`, admin)).data
@@ -475,6 +497,11 @@ medusaIntegrationTestRunner({
         const guest = await container
           .resolve(Modules.CUSTOMER)
           .createCustomers({ email: "guest@example.test", phone: `+88${phone as string}` });
+        // And one that was deleted from the list before (issue 2010).
+        const gone = await container
+          .resolve(Modules.CUSTOMER)
+          .createCustomers({ email: "RAHIM@example.test" });
+        await container.resolve(Modules.CUSTOMER).softDeleteCustomers([gone.id]);
 
         const points = await pointsOf(rahim.id);
         const paid = await rows(
@@ -491,7 +518,10 @@ medusaIntegrationTestRunner({
           unpaid: [{ order: number, amount: due }],
           owed: [],
           warranty: [{ order: number, title: order.items[0].title }],
-          other_records: [{ id: guest.id, has_account: false }],
+          other_records: [
+            { id: guest.id, has_account: false, deleted: false, order_id: null },
+            { id: gone.id, has_account: false, deleted: true, order_id: null },
+          ],
         });
         const days = (Date.parse(points.warranty[0].until) - Date.now()) / 86_400_000;
         expect(days).toBeGreaterThan(363);
@@ -506,9 +536,18 @@ medusaIntegrationTestRunner({
           owed: [{ order: number, amount: 250 }],
         });
 
-        expect((await erase(rahim.id)).status).toBe(409);
+        const unread = await erase(rahim.id);
+        expect([unread.status, unread.data.message]).toEqual([
+          409,
+          expect.stringContaining("still has open returns, warranties or amounts"),
+        ]);
         expect(await emailOf(rahim.id)).toBe("rahim@example.test");
-        const done = await erase(rahim.id, { open_points_seen: true });
+        // What was on the screen before the last payment does not count for it.
+        const stale = await erase(rahim.id, { open_points_seen: points.fingerprint });
+        expect(stale.status).toBe(409);
+        expect(await emailOf(rahim.id)).toBe("rahim@example.test");
+        const { fingerprint } = await pointsOf(rahim.id);
+        const done = await erase(rahim.id, { open_points_seen: fingerprint });
         expect([done.status, done.data.done_email]).toEqual([200, null]);
         expect(await emailOf(rahim.id)).toBeNull();
       });
@@ -519,7 +558,10 @@ medusaIntegrationTestRunner({
         const admin = { headers: owner.headers, ...ok };
         const data = (await api.get(`/admin/customers/${rahim.id}/personal-data`, admin)).data;
         expect(data.deletion_request).toEqual([{ locale: "en", created_at: expect.any(String) }]);
-        expect((await api.delete(`/admin/customers/${rahim.id}`, admin)).status).toBe(200);
+        // Refused in the admin (issue 2010); code can still do it.
+        expect((await api.delete(`/admin/customers/${rahim.id}`, admin)).status).toBe(403);
+        expect(await requests()).toHaveLength(1);
+        await removeCustomerAccountWorkflow(container).run({ input: { customerId: rahim.id } });
         expect(await requests()).toHaveLength(0);
       });
     });
