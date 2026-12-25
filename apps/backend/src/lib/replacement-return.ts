@@ -28,7 +28,7 @@ export type NotCharged = (typeof NOT_CHARGED)[number];
 /** Medusa's own change record of the closed return carries the reason under this key. */
 export const NOT_COMING_KEY = "not_coming";
 /** The credit line of a product that is not charged: one per return. */
-const CREDIT_REFERENCE = "return";
+export const CREDIT_REFERENCE = "return";
 
 type ReturnRow = {
   id: string;
@@ -38,6 +38,7 @@ type ReturnRow = {
   claim_id?: string | null;
   items?: { item_id: string; quantity: unknown }[];
   fulfillments?: FulfilmentRow[];
+  shipping_methods?: { amount: unknown }[];
 };
 
 /** For the order page, amounts in whole taka. */
@@ -57,7 +58,7 @@ export type ReplacementReturn = {
   not_charged: number;
 };
 
-const graph = async <T>(
+export const graph = async <T>(
   container: MedusaContainer,
   entity: string,
   fields: string[],
@@ -66,7 +67,7 @@ const graph = async <T>(
   (await container.resolve(ContainerRegistrationKeys.QUERY).graph({ entity, fields, filters }))
     .data as unknown as T[];
 
-const returnsOf = async (container: MedusaContainer, filters: object) =>
+export const returnsOf = async (container: MedusaContainer, filters: object) =>
   (
     await graph<ReturnRow>(
       container,
@@ -80,6 +81,7 @@ const returnsOf = async (container: MedusaContainer, filters: object) =>
         "items.item_id",
         "items.quantity",
         "fulfillments.*",
+        "shipping_methods.amount",
       ],
       filters,
     )
@@ -160,6 +162,10 @@ async function notChargedAmount(
   return Math.min(price, owed);
 }
 
+/** What the customer pays for the way back: Medusa takes it off when the return is closed. */
+const wayBackFee = (r: ReturnRow) =>
+  (r.shipping_methods ?? []).reduce((sum, m) => sum + Number(m.amount), 0);
+
 const wasSent = (r: ReturnRow) =>
   (r.fulfillments ?? []).some((f) => !f.canceled_at && (f.shipped_at || f.delivered_at));
 
@@ -201,7 +207,7 @@ export async function replacementReturns(
       kind: r.exchange_id ? "exchange" : "claim",
       number: (r.exchange_id ?? r.claim_id)!.slice(-7),
       state,
-      owed: Math.round(owed),
+      owed: Math.round(state === "waiting" ? Math.max(0, owed - wayBackFee(r)) : owed),
       sent_back: state === "waiting" && wasSent(r),
       reason,
       not_charged,

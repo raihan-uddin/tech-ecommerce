@@ -94,6 +94,7 @@ import { DraftPaymentMethodBody } from "./admin/draft-orders/[id]/payment-method
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
 import { bookCapturesAround } from "../lib/capture-cash";
+import { chargeArrivedAfter } from "../lib/return-arrived";
 import { refuseBeforeDelivery } from "../lib/cash-advance";
 import { keepCashOpenAfter, refuseMoreThanCollected } from "../lib/cash-payment";
 import { isOwnDelivery } from "../lib/couriers";
@@ -1662,6 +1663,12 @@ export default defineMiddlewares({
       methods: ["POST" as const],
       middlewares: [...before, keepCashOpenAfter],
     })),
+    {
+      // After the ones above, so that its price is added before the open payment is put right.
+      matcher: "/admin/returns/:id/receive/confirm",
+      methods: ["POST"],
+      middlewares: [chargeArrivedAfter],
+    },
     // The old product of an exchange or claim never comes back (issue 2003).
     ...(
       [

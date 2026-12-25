@@ -73,7 +73,7 @@ medusaIntegrationTestRunner({
       };
 
       /** Delivered and paid, then an exchange or claim: one old product back, one new to send. */
-      const begin = async (kind: Kind, quantity = 1, wayBack?: string) => {
+      const begin = async (kind: Kind, quantity = 1, wayBack?: string, fee = 0) => {
         const { order } = await placeOrder(api, container, {
           option: DELIVERY_DHAKA,
           provider: COD_PROVIDER,
@@ -106,7 +106,7 @@ medusaIntegrationTestRunner({
         if (wayBack) {
           await post(`${base}/inbound/shipping-method`, {
             shipping_option_id: wayBack,
-            custom_amount: 0,
+            custom_amount: fee,
           });
         }
         await post(`${base}/request`);
@@ -363,14 +363,20 @@ medusaIntegrationTestRunner({
             }>("return", ["fulfillments.*"], returnId)
           ).fulfillments;
 
-        const unused = await begin("exchange", 1, wayBack);
+        const unused = await begin("exchange", 1, wayBack, 100);
         await (await pack(unused.id, unused.fresh)).ship();
+        // The customer pays 100 for the way back; closed, the order does not ask for it any more.
+        expect((await state(unused.id)).owed).toBe(5100);
+        expect(await replacements(unused.id)).toMatchObject([{ owed: 5000 }]);
         expect(await wayBackOf(unused.returnId)).toHaveLength(1);
         await post(`/admin/returns/${unused.returnId}/not-coming`, {
           reason: "unreachable",
           owed: 5000,
         });
         expect((await wayBackOf(unused.returnId))[0]!.canceled_at).toBeTruthy();
+        expect(await state(unused.id)).toMatchObject({ owed: 5000, open: [5000] });
+        const [log] = await audits("order.return_not_coming", unused.id);
+        expect(log!.after).toMatchObject({ owed: 5000 });
 
         const lost = await begin("exchange", 1, wayBack);
         await (await pack(lost.id, lost.fresh)).ship();
@@ -435,6 +441,80 @@ medusaIntegrationTestRunner({
         expect((await notice({ finished: false })).status).toBe(200);
         expect(await customerReads(o.id)).toEqual(waiting);
         expect(await inReturns(o.id)).toBe(true);
+      });
+
+      /** A new return of the old product, received. */
+      const arrives = async (id: string, item: string, quantity: number) => {
+        const later = (await post("/admin/returns", { order_id: id })).return.id as string;
+        const items = [{ id: item, quantity }];
+        await post(`/admin/returns/${later}/request-items`, { items });
+        await post(`/admin/returns/${later}/request`);
+        await post(`/admin/returns/${later}/receive`);
+        await post(`/admin/returns/${later}/receive-items`, { items });
+        await post(`/admin/returns/${later}/receive/confirm`);
+        return later;
+      };
+
+      it.each(["exchange", "claim"] as const)(
+        "%s: the old product arrives after its price was taken off: nothing is owed to the customer",
+        async (kind) => {
+          const o = await begin(kind);
+          await (await pack(o.id, o.fresh)).ship();
+          const closed = { reason: "customer_keeps", owed: 5000 };
+          await post(`/admin/returns/${o.returnId}/not-coming`, closed);
+          const off = { reason: "faulty", amount: 5000 };
+          await post(`/admin/returns/${o.returnId}/not-charged`, off);
+          const later = await arrives(o.id, o.old, 1);
+          expect(await state(o.id)).toEqual({
+            owed: 0,
+            open: [],
+            recorded: 5080,
+            refunds: 0,
+            credits: expect.arrayContaining([
+              [5000, "return", o.returnId],
+              [-5000, "return_arrived", o.returnId],
+            ]),
+          });
+          expect(await replacements(o.id)).toEqual([]);
+          expect(
+            (await audits("order.return_arrived_after_all", o.id)).map((e) => e.after),
+          ).toEqual([{ return_id: later, closed_return_id: o.returnId, added_again: 5000 }]);
+        },
+      );
+
+      it("one of two old products arrives after all, then the other: each price is added once", async () => {
+        const o = await begin("claim", 2);
+        await (await pack(o.id, o.fresh)).ship();
+        await post(`/admin/returns/${o.returnId}/not-coming`, { reason: "lost", owed: 10000 });
+        await post(`/admin/returns/${o.returnId}/not-charged`, { reason: "lost", amount: 10000 });
+        for (const credits of [2, 3]) {
+          await arrives(o.id, o.old, 1);
+          const now = await state(o.id);
+          expect([now.owed, now.open, now.credits.length]).toEqual([0, [], credits]);
+        }
+        expect((await state(o.id)).credits.map(([amount]) => amount).sort()).toEqual([
+          -5000, -5000, 10000,
+        ]);
+      });
+
+      it("it arrives and its price was not taken off: the customer owes nothing any more", async () => {
+        const o = await begin("claim");
+        await (await pack(o.id, o.fresh)).ship();
+        await post(`/admin/returns/${o.returnId}/not-coming`, { reason: "other", owed: 5000 });
+        await arrives(o.id, o.old, 1);
+        expect(await state(o.id)).toMatchObject({ owed: 0, open: [], credits: [] });
+      });
+
+      it("the replacement comes back after the price was taken off: that money may be given back", async () => {
+        const o = await begin("claim");
+        const parcel = await pack(o.id, o.fresh);
+        await parcel.ship();
+        await parcel.deliver();
+        await post(`/admin/returns/${o.returnId}/not-coming`, { reason: "other", owed: 5000 });
+        await post(`/admin/returns/${o.returnId}/not-charged`, { reason: "faulty", amount: 5000 });
+        await arrives(o.id, o.fresh[0]!.id, 1);
+        const now = await state(o.id);
+        expect([now.owed, now.credits.length]).toEqual([-5000, 1]);
       });
 
       it("only for the return of an exchange or claim", async () => {
