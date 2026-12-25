@@ -1,0 +1,152 @@
+import { expect, test } from "@playwright/test";
+import { createProduct, ok, placeOrder, staffApi, storeApi } from "../../api.ts";
+import { staffState } from "../../staff.ts";
+
+// "Cash received" on the order page when the order's total changed after the parcel left (issue
+// 1845). Up: first what was to be collected then, then the rest. Down: staff say what the customer paid.
+
+test.use({ storageState: staffState("owner") });
+// Each test places, packs and edits its own order first.
+test.setTimeout(60_000);
+
+/** An order of `quantity` left the shop and was delivered. More: edited on its way. Less: returned. */
+async function changedOnItsWay(quantity: number, to: number) {
+  const owner = await staffApi("owner");
+  const product = await createProduct(owner, {
+    sku: `E2E-CASH-${Date.now()}`,
+    manageInventory: false,
+  });
+  const { id } = await placeOrder(owner, await storeApi(owner), product.variants[0]!.id);
+  const setQuantity = async (item: string, n: number) => {
+    await post("/admin/order-edits", { order_id: id });
+    await post(`/admin/order-edits/${id}/items/item/${item}`, { quantity: n });
+    await post(`/admin/order-edits/${id}/confirm`);
+  };
+  const path = `/admin/orders/${id}`;
+  const post = async <T = unknown>(to: string, data: object = {}) =>
+    ok<T>(await owner.post(to, { data }));
+  const read = async () =>
+    (
+      await ok<{
+        order: { total: number; items: { id: string }[]; fulfillments: { id: string }[] };
+      }>(await owner.get(`${path}?fields=total,items.id,fulfillments.id`))
+    ).order;
+  const item = (await read()).items[0]!.id;
+  if (quantity > 1) await setQuantity(item, quantity);
+  const before = (await read()).total;
+  const items = [{ id: item, quantity }];
+  await post(`${path}/fulfillments`, { items });
+  const parcel = `${path}/fulfillments/${(await read()).fulfillments[0]!.id}`;
+  await post(`${parcel}/shipments`, {
+    items,
+    labels: [{ tracking_number: "E2ECASH1", tracking_url: "", label_url: "" }],
+    additional_data: { courier: "Pathao" },
+  });
+  if (to > quantity) await setQuantity(item, to);
+  await post(`${parcel}/mark-as-delivered`);
+  if (to < quantity) {
+    const { return: back } = await post<{ return: { id: string } }>("/admin/returns", {
+      order_id: id,
+    });
+    const goods = { items: [{ id: item, quantity: quantity - to }] };
+    const path = `/admin/returns/${back.id}`;
+    await post(`${path}/request-items`, goods);
+    await post(`${path}/request`);
+    await post(`${path}/receive`);
+    await post(`${path}/receive-items`, goods);
+    await post(`${path}/receive/confirm`);
+  }
+  const status = async () =>
+    (
+      await ok<{ order: { payment_status: string } }>(
+        await owner.get(`${path}?fields=payment_status`),
+      )
+    ).order.payment_status;
+  return { id, before, after: (await read()).total, status };
+}
+const taka = (n: number) => n.toLocaleString("en-IN");
+
+test("total up: records what was to be collected first, then the rest", async ({ page }) => {
+  const { id, before, after, status } = await changedOnItsWay(1, 2);
+  const amount = (n: number) => new RegExp(`Cash received \\(.*${taka(n)}\\)`);
+  await page.goto(`/app/orders/${id}`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("The total went up later.")).toBeVisible();
+  await page.getByRole("button", { name: amount(before) }).click();
+  await expect(page.getByText("is recorded separately")).toBeVisible();
+  await page.getByRole("button", { name: "Cash received", exact: true }).click();
+  await expect(page.getByText("It was added after the order left the shop.")).toBeVisible();
+  const rest = page.getByRole("button", { name: amount(after - before) });
+  await expect(rest).toBeVisible();
+  await rest.click();
+  await page.getByRole("button", { name: "Cash received", exact: true }).click();
+  await expect(page.getByText("Cash on Delivery money")).toHaveCount(0);
+  expect(await status()).toBe("captured");
+});
+
+test("total down: staff say that the customer paid only the new amount", async ({ page }) => {
+  const { id, before, after, status } = await changedOnItsWay(2, 1);
+  await page.goto(`/app/orders/${id}`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("What did the customer pay?")).toBeVisible();
+  await expect(page.getByText("If it was another amount, record nothing")).toBeVisible();
+  const full = page.getByRole("button", { name: new RegExp(`^Paid .*${taka(before)}: the Owner`) });
+  const lower = page.getByRole("button", {
+    name: new RegExp(`^Paid only .*${taka(after)}: no refund$`),
+  });
+  await expect(full).toBeEnabled();
+  await full.click();
+  await expect(page.getByText("this does not happen by itself")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await lower.click();
+  await expect(page.getByText("otherwise nobody refunds")).toBeVisible();
+  await page.getByRole("button", { name: "Cash received", exact: true }).click();
+  await expect(page.getByText("Cash on Delivery money")).toHaveCount(0);
+  expect(await status()).toBe("captured");
+});
+
+test("total down, on a phone in Bangla: both choices fit and look the same", async ({ page }) => {
+  const owner = await staffApi("owner");
+  const { user } = await ok<{ user: { id: string } }>(await owner.get("/admin/users/me"));
+  await page.addInitScript(
+    ([key, value]) => localStorage.setItem(key!, value!),
+    [`technova.admin.lang.${user.id}`, "bn"],
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { id } = await changedOnItsWay(2, 1);
+  await page.goto(`/app/orders/${id}`, { waitUntil: "domcontentloaded" });
+  const looks: string[] = [];
+  for (const name of [/রিফান্ড করবেন$/, /রিফান্ড নেই$/]) {
+    const button = page.getByRole("button", { name });
+    await expect(button).toBeEnabled();
+    const box = (await button.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    const { fits, look } = await button.evaluate((el) => ({
+      fits: el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+      look: getComputedStyle(el).backgroundColor,
+    }));
+    expect(fits).toBe(true);
+    looks.push(look);
+  }
+  expect(looks[0]).toBe(looks[1]);
+});
+
+test("nothing to pay any more: paid nothing, and the cash page still lists the order", async ({
+  page,
+}) => {
+  const { id, before, after } = await changedOnItsWay(2, 1);
+  const owner = await staffApi("owner");
+  const credit = { amount: after, reference: "goodwill", reference_id: "test" };
+  await ok(await owner.post(`/admin/orders/${id}/credit-lines`, { data: credit }));
+  await page.goto(`/app/orders/${id}`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("Did the customer pay anything?")).toBeVisible();
+  await page.getByRole("button", { name: "Paid nothing: no refund" }).click();
+  await expect(page.getByText("Paid nothing?", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(page.getByText("Saved: the customer paid nothing").first()).toBeVisible();
+  await page.goto("/app/cash-on-delivery", { waitUntil: "domcontentloaded" });
+  const row = page.getByRole("row").filter({ has: page.locator(`a[href$="/orders/${id}"]`) });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("E2ECASH1");
+  await expect(row).toContainText(taka(before));
+  await expect(page.getByText("Customer paid less than was to be collected")).toBeVisible();
+});

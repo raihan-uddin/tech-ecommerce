@@ -194,7 +194,17 @@ export default async function AccountPage({ params, searchParams }: Props) {
           className={card}
           icon={<IconPackage size={24} />}
           title={t("noOrdersTitle")}
-          description={t("noOrdersText")}
+          description={
+            <>
+              {t("noOrdersText")} {t("guestOrdersText")}{" "}
+              <a
+                href={href(routes.trackOrder, locale)}
+                className={cx("rounded-xs font-semibold text-brand-primary-text underline", focus)}
+              >
+                {t("guestOrdersLink")}
+              </a>
+            </>
+          }
           action={<ButtonLink href={href(routes.home, locale)}>{t("startShopping")}</ButtonLink>}
         />
       )}

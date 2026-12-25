@@ -1,3 +1,4 @@
+import { openAmount } from "../../lib/open-amount";
 import type { Text } from "./i18n";
 
 // Order helper widget (#340, #342, #343 launch parts; manual courier = N1 #624). Lead decision
@@ -280,19 +281,52 @@ export type Payment = {
   amount: number;
   captured_at?: string | null;
   canceled_at?: string | null;
+  captures?: { amount: number }[] | null;
+  payment_session?: { metadata?: Record<string, unknown> | null } | null;
 };
 
 /**
  * Cash on Delivery or pay-at-showroom payments nobody has recorded as received, once a parcel
  * was delivered or collected: until then the courier or the customer still holds the cash
- * (#801, #823).
+ * (#801, #823). `amount` = all that is open; the server knows when only a part of it was collected
+ * (`OpenCash`).
  */
 export function cashToRecord(
   fulfillments: Fulfillment[] | undefined,
   payments: Payment[] | undefined,
-): Payment[] {
+): { id: string; amount: number }[] {
   const delivered = (fulfillments ?? []).some((f) => f.delivered_at && !f.canceled_at);
-  return delivered ? (payments ?? []).filter((p) => !p.captured_at && !p.canceled_at) : [];
+  return (delivered ? (payments ?? []) : [])
+    .filter((p) => !p.captured_at && !p.canceled_at)
+    .map((p) => ({ id: p.id, amount: openAmount(p) }));
+}
+
+/** `GET /admin/orders/:id/cash-collected`: whole taka (`openCash` in src/lib/cash-payment.ts). */
+export type OpenCash = {
+  open: number;
+  owed: number;
+  record: { kind: "first" | "rest" | "all"; amount: number };
+  waiting: boolean;
+};
+
+/**
+ * How the order's total changed after its parcel left (issue 1845), or null when it did not:
+ * - `up`: first `amount`, what was to be collected then; `other` comes after.
+ * - `rest`: `other` was recorded; `amount` was added later and nobody has collected it.
+ * - `down`: staff say what came in: `amount` (then the Owner refunds `other`), or only `lower`.
+ */
+export type CashChange =
+  | { kind: "up"; amount: number; other: number }
+  | { kind: "rest"; amount: number; other: number }
+  | { kind: "down"; amount: number; other: number; lower: number };
+
+export function cashChange(p: Payment, { open, owed, record }: OpenCash): CashChange | null {
+  if (open > owed) return { kind: "down", amount: open, other: open - owed, lower: owed };
+  const { kind, amount } = record;
+  if (kind === "first" && open > amount) return { kind: "up", amount, other: open - amount };
+  return kind === "rest"
+    ? { kind: "rest", amount, other: Math.round(p.amount - openAmount(p)) }
+    : null;
 }
 
 const FULL_LINK: Text = {
@@ -422,15 +456,33 @@ export function customerCancel(metadata: Metadata): CustomerCancel | null {
 export const CORE_SHIP_LABEL = "Mark as shipped";
 
 /**
- * Label of Medusa's own button that captures a payment. The server refuses it without
- * `payments.mark_paid`, so the order helper hides it from those roles (issue 842).
+ * Medusa's own buttons that record money. The server refuses them without `payments.mark_paid`, so
+ * the order helper hides them from those roles (issue 842), and on a cash on delivery order: staff
+ * record that money in our own box (issue 1921). "Mark as paid" stays after the delivery, for an
+ * order that an edit left without its payment before issue 1845.
  */
 export const CORE_CAPTURE_LABEL = "Capture payment";
+export const CORE_PAID_LABEL = "Mark as paid";
 
 /** The core order-page buttons to hide for this order and this staff member. */
-export function hiddenCoreLabels(o: { courierForm: boolean; canMarkPaid: boolean }): string[] {
+export function hiddenCoreLabels(o: {
+  courierForm: boolean;
+  canMarkPaid: boolean;
+  cod: boolean;
+  delivered: boolean;
+}): string[] {
   return [
     ...(o.courierForm ? [CORE_SHIP_LABEL] : []),
-    ...(o.canMarkPaid ? [] : [CORE_CAPTURE_LABEL]),
+    ...(o.canMarkPaid && !o.cod ? [] : [CORE_CAPTURE_LABEL]),
+    ...(o.canMarkPaid && (!o.cod || o.delivered) ? [] : [CORE_PAID_LABEL]),
   ];
 }
+
+/** `GET /admin/orders/:id/advance`: whole taka (src/lib/cash-advance.ts). */
+export type Advance = {
+  open: number;
+  received: number;
+  packed: boolean;
+  delivered: boolean;
+  can: boolean;
+};

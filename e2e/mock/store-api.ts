@@ -48,6 +48,12 @@ const stockNow = new Map<string, { stock_state: string; low_stock_qty?: number }
 let readyNow = true;
 
 /**
+ * Test hook (backend-away.spec.ts, issue 1940): POST /__mock/away?state=on|off. While on, every
+ * other path closes the connection without an answer, as a stopped backend does.
+ */
+let awayNow = false;
+
+/**
  * Test hook (theme.spec.ts): Theme & Layout as the shop published it in admin (issue 353).
  * POST /__mock/theme with the theme as JSON; an empty body goes back to "nothing published".
  * The storefront shows it after its `settings` tag is revalidated.
@@ -192,6 +198,7 @@ function handle(req: IncomingMessage, res: ServerResponse) {
   const q = url.searchParams;
   const limit = Number(q.get("limit") ?? 50);
   const offset = Number(q.get("offset") ?? 0);
+  if (awayNow && !url.pathname.startsWith("/__mock/")) return void req.socket.destroy();
   switch (url.pathname) {
     case "/store/regions":
       return json(res, 200, { regions: [region], count: 1, limit, offset });
@@ -312,6 +319,9 @@ function handle(req: IncomingMessage, res: ServerResponse) {
     // The backend's readiness (shop-status.spec.ts, issue 1872).
     case "/ready":
       return json(res, readyNow ? 200 : 503, { status: readyNow ? "ok" : "error" });
+    case "/__mock/away":
+      awayNow = q.get("state") === "on";
+      return json(res, 200, { ok: true });
     case "/__mock/ready":
       readyNow = q.get("state") !== "down";
       return json(res, 200, { ok: true });

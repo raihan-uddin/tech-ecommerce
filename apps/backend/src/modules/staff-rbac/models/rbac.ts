@@ -8,7 +8,7 @@ export const Role = model.define("staff_role", {
   key: model.text().unique(), // owner, manager, … or custom_<n>
   name: model.json(), // {en, bn}
   description: model.json(), // {en, bn}
-  is_default: model.boolean().default(false), // default roles are updated by the seed; custom never
+  is_default: model.boolean().default(false), // default roles: written by the seed, later changed only by a step (lib/rbac/default-role-changes.ts); custom never
   base_role_key: model.text().nullable(), // for duplicated (custom) roles
   permissions: model.hasMany(() => RolePermission, { mappedBy: "role" }),
   users: model.hasMany(() => UserRole, { mappedBy: "role" }),
@@ -89,7 +89,7 @@ export const StaffSignInLog = model
     action: model.text(), // auth.login | auth.login_failed | auth.lockout | auth.password_reset_* | auth.session_expired | auth.entries_left_out (detail: which and how many)
     user_id: model.text().nullable(),
     email_hash: model.text().nullable(),
-    detail: model.text().nullable(), // wrong_password | locked | network | account | idle | absolute | two_factor_pending | two_factor
+    detail: model.text().nullable(), // wrong_password | locked | network | account | idle | absolute | two_factor_pending | two_factor | switched_off
     ip: model.text().nullable(),
     user_agent: model.text().nullable(),
   })

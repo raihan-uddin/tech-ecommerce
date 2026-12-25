@@ -5,7 +5,7 @@ import { HelpCenter } from "../../../components/content/HelpCenter.tsx";
 import { contentRoute } from "../../../components/content/ContentPage.tsx";
 import { asContentDoc, showsPage } from "../../../lib/cms/page-source.ts";
 import { contentPaths, contentValues, renderFaq, type ContentSlug } from "../../../lib/content.ts";
-import { resolveContentPage } from "../../../lib/data/cms-pages.ts";
+import { resolveContentPage, unpublishedPages } from "../../../lib/data/cms-pages.ts";
 import { getStorefrontSettings } from "../../../lib/data/settings.ts";
 import { demandFlags } from "../../../lib/demand.ts";
 import { faqItemVisible, type HelpFlags } from "../../../lib/help-topics.ts";
@@ -70,7 +70,7 @@ export default async function HelpPage({ params, searchParams }: Props) {
     (faqHere.outcome === "redirect-en"
       ? asContentDoc(await resolveContentPage("faq", "en"))
       : undefined);
-  const faq = faqDoc ? renderFaq(faqDoc, values) : { groups: [] };
+  const faq = faqDoc ? renderFaq(faqDoc, values, await unpublishedPages()) : { groups: [] };
   const items = faq.groups
     .flatMap((group) => group.items)
     .filter((item) => faqItemVisible(item.question, item.answerHtml, flags));

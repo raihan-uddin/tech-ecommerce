@@ -70,6 +70,8 @@ case "$*" in
   *" ps -q --status running postgres") [ -z "\${PS_FAILS:-}" ] || exit 1; echo "\${DB_RUNS:-}" ;;
   *"up -d --wait "*" postgres redis meilisearch")
     case " \${DB_FAILS:-} " in *" $RELEASE "*) echo "postgres is unhealthy"; exit 1 ;; esac ;;
+  "volume ls "*_postgres-data\\$) echo "\${PG_FILES:+shop_postgres-data}" ;;
+  "run --rm --network none "*) echo "\${PG_FILES:-}" ;;
   *"medusa db:migrate") [ -z "\${MIGRATE_FAILS:-}" ] || exit 1 ;;
   *"up -d --wait --"*) echo "UP $*"; sleep "\${SLOW:-0}"; echo "after" ;;
   *seed-store.js*) if [ -n "\${SEED_FAILS:-}" ]; then echo "no region"; exit 1; fi
@@ -169,6 +171,7 @@ const BOOTSTRAP = {
   BOOTSTRAP_ADMIN_PASSWORD: randomUUID(),
 };
 const KEYS = { MEDUSA_PUBLISHABLE_KEY: "pk_0a1b2c", MEILI_SEARCH_KEY: "s1", MEILI_ADMIN_KEY: "a1" };
+const MFA = "AUTH_MFA_ENCRYPTION_KEY";
 const START = "--wait-timeout 300 --remove-orphans";
 
 // Each run starts some hundred small programs: slow on a busy machine.
@@ -240,7 +243,8 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     expect(second.status).toBe(1);
     expect(second.stderr).toMatch(/another deploy of .* is still running .*Nothing was changed/);
     await vi.waitFor(() => expect(log(s)).toContain("v1 is live on shop"), 30_000);
-    expect(output(s)).toContain("v1 is live on shop");
+    // Written by another process than deploy.log, so perhaps a moment later.
+    await vi.waitFor(() => expect(output(s)).toContain("v1 is live on shop"), 30_000);
     await vi.waitFor(() => expect(log(s)).toMatch(/ended, exit code 0\n$/), 30_000);
     // The lock is free again.
     await vi.waitFor(() => expect(s.run().code).toBe(0), 30_000);
@@ -300,6 +304,16 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     expect(shop(KEYS).run({ DB_RUNS: "3f2a" }).calls).not.toContain("docker rm");
   });
 
+  it("removes them on the way back too, before the old release starts", () => {
+    const s = shop(KEYS);
+    writeFileSync(join(s.dir, "current-release"), "v0\n");
+    cpSync(join(s.dir, "releases/v1"), join(s.dir, "releases/v0"), { recursive: true });
+    const HALF_MADE = "aaa1 786e62d247d3_shop-postgres-1\\n";
+    const { calls } = s.run({ DB_RUNS: "3f2a", DB_FAILS: "v1", HALF_MADE });
+    const [, afterV1] = calls.split(/v1\/.* up -d .*\n/);
+    expect(afterV1).toMatch(/docker rm aaa1\n[\s\S]*v0\/.* up -d /);
+  });
+
   // The last line on the screen and, before the exit code, in deploy.log: what it says.
   const lastLine = (s: Shop, res: Run) => {
     expect(res.code).toBe(1);
@@ -342,6 +356,16 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     expect(lastLine(same, same.run({ HOME_PAGE: "500" }))).toBe(
       `${NOW.replace(/v0$/, "v1")}   Does it fail again? See docs/runbooks/rollback.md`,
     );
+  });
+
+  it("for a wrong database version, never says to run the same command again", () => {
+    const s = withReleases("v0", "v0");
+    const { code, out, calls } = s.run({ DB_RUNS: "3f2a", PG_FILES: "15" });
+    expect(code).toBe(1);
+    expect(out).toContain("files are from Postgres 15");
+    expect(out).toContain("Nothing was changed and the shop keeps running");
+    expect(out + log(s)).not.toContain("the same command again");
+    expect(steps(calls)).toEqual([]);
   });
 
   it("after a failed way back it never says that the shop runs", () => {
@@ -399,6 +423,33 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     expect(res.calls).not.toMatch(/medusa user|seed-store|7700\/keys/);
     expect(res.current).toBe(true);
     expect(jobsIn(res.cron)).toEqual([1, 1, 1, 1]);
+  });
+
+  it("warns in every deploy while the two-factor key is empty, and never stops for it", () => {
+    const warned = (res: Run) => res.out.split(`⚠⚠⚠ ${MFA} is empty`).length - 1;
+    // At the start, and again right above the line that says it is live.
+    for (const vars of [KEYS, { ...KEYS, [MFA]: "" }]) {
+      const s = shop(vars);
+      const res = s.run();
+      expect([res.code, warned(res)]).toEqual([0, 2]);
+      expect(res.out).toMatch(
+        /infra\/README\.md §2 step 4\), then deploy .*\n.*✔ v1 is live on shop/,
+      );
+      expect(log(s)).toContain(`${MFA} is empty`);
+    }
+    // First install, step 1: at the start and with what to do next.
+    const first = shop(BOOTSTRAP).run({}, "--first-install");
+    expect([first.code, warned(first)]).toEqual([0, 2]);
+    expect(first.out).toMatch(/step 1 of 2 done.*\n.*is empty/);
+  });
+
+  it("says nothing with the two-factor key set, and never shows it", () => {
+    const value = randomUUID();
+    const s = shop({ ...KEYS, [MFA]: value });
+    const res = s.run();
+    expect(res.code).toBe(0);
+    expect(res.out + log(s)).not.toContain(MFA);
+    expect(res.out + log(s) + output(s)).not.toContain(value);
   });
 
   it("names only the keys that are missing", () => {

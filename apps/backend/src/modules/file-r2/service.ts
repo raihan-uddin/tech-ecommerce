@@ -1,4 +1,5 @@
 import path from "node:path";
+import { DeleteObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import type { Logger } from "@medusajs/framework/types";
 import { AbstractFileProviderService } from "@medusajs/framework/utils";
 import S3Provider from "@medusajs/medusa/file-s3";
@@ -10,6 +11,11 @@ import S3Provider from "@medusajs/medusa/file-s3";
  *
  * Routing: uploads with `access: "private"` go to the private bucket under the key prefix
  * `private/`; every other call on a `private/…` key goes to the private bucket too.
+ *
+ * Deleting a file of a contact ticket or a quotation throws when it did not work, because the shop
+ * then tries again (lib/private-files.ts); a file that is gone counts as deleted. For every other
+ * file Medusa's S3 provider only logs it: a product import deletes its CSV after the products are
+ * saved, and must not be reported as failed for that.
  */
 
 type S3Options = {
@@ -32,6 +38,12 @@ export type R2FileOptions = {
 };
 
 export const PRIVATE_PREFIX = "private/";
+
+/** A file of a contact ticket or a quotation (`private/` on R2, `private-` on a local disk). */
+export const CUSTOMER_FILE = /^private[/-][^/]*(contact-ticket|builder-quotation)-/;
+
+/** The longest one customer file may take to delete, the client's own retries included. */
+const DELETE_MS = 10_000;
 
 /**
  * Medusa's export steps (customers, orders, products, inventory) upload without `access`, so an
@@ -81,11 +93,14 @@ class R2FileProviderService extends AbstractFileProviderService {
   static identifier = "r2";
   protected public_: FileService;
   protected private_: FileService;
+  protected privateBucket_: { client: S3Client; name: string };
+  protected deleteMs_: number;
 
   constructor(
     deps: { logger: Logger },
     options: R2FileOptions,
     make: (o: S3Options) => FileService = (o) => new S3FileService(deps, o),
+    deleteMs = DELETE_MS,
   ) {
     super();
     // R2 rejects ACL headers: omit them (acl: false).
@@ -98,6 +113,27 @@ class R2FileProviderService extends AbstractFileProviderService {
       acl: false,
       download_file_duration: options.private_url_seconds ?? 300,
     });
+    const { endpoint, region, bucket, access_key_id, secret_access_key } = options.private;
+    this.privateBucket_ = {
+      name: bucket,
+      client: new S3Client({
+        endpoint,
+        region: region ?? "auto",
+        credentials: { accessKeyId: access_key_id, secretAccessKey: secret_access_key },
+      }),
+    };
+    this.deleteMs_ = deleteMs;
+  }
+
+  protected async deleteCustomerFile(key: string) {
+    const { client, name } = this.privateBucket_;
+    try {
+      await client.send(new DeleteObjectCommand({ Bucket: name, Key: key }), {
+        abortSignal: AbortSignal.timeout(this.deleteMs_),
+      });
+    } catch (err) {
+      if ((err as Error).name !== "NoSuchKey") throw err;
+    }
   }
 
   static validateOptions(options: Record<string, unknown>) {
@@ -122,8 +158,11 @@ class R2FileProviderService extends AbstractFileProviderService {
     const list = Array.isArray(files) ? files : [files];
     const priv = list.filter((f) => f.fileKey.startsWith(PRIVATE_PREFIX));
     const pub = list.filter((f) => !f.fileKey.startsWith(PRIVATE_PREFIX));
-    if (priv.length) await this.private_.delete(priv);
+    const other = priv.filter((f) => !CUSTOMER_FILE.test(f.fileKey));
     if (pub.length) await this.public_.delete(pub);
+    if (other.length) await this.private_.delete(other);
+    for (const f of priv)
+      if (CUSTOMER_FILE.test(f.fileKey)) await this.deleteCustomerFile(f.fileKey);
   }
 
   getPresignedDownloadUrl(file: Key) {

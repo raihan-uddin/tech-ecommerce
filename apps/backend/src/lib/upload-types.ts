@@ -84,3 +84,8 @@ export function privatePresignedOnly(
   }
   next();
 }
+
+/** Files are deleted in the media library, which refuses one that is in use (issue 1970). */
+export function mediaLibraryDeletesOnly(_req: MedusaRequest, res: MedusaResponse) {
+  res.status(403).json({ type: "not_allowed", message: "Delete files in the media library." });
+}

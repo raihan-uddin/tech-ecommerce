@@ -10,17 +10,18 @@ import { hasContentPage, type ContentSlug } from "./content.ts";
 import { catalogProducts, memoryProductsWithin } from "./data/catalog-memory.ts";
 import { listCategories } from "./data/categories.ts";
 import { cmsNavigation } from "./data/cms-menus.ts";
+import { unpublishedPages } from "./data/cms-pages.ts";
 import { listBrands } from "./data/facets.ts";
 import { getFilterPages } from "./data/filter-pages.ts";
 import { getCachedRedirectRules } from "./data/redirects.ts";
 import type { BusinessSettings } from "./data/settings.ts";
-import { MedusaUnavailableError } from "./data/store.ts";
 import { routes } from "./routes.ts";
 import { showroomFromSettings } from "./showrooms.ts";
 import { site } from "./site.ts";
 import type { SiteTheme } from "./theme.ts";
 import { listedProducts } from "./catalog/listing.ts";
 import { getOutOfStockMode } from "./data/settings.ts";
+import { isMedusaUnavailable } from "./unavailable.ts";
 
 // The shell's category navigation: the bar, the mega menu panels and the CMS menu override
 // (issues 878, 533). Shared by the [locale] layout and the mega menu columns route, which serves
@@ -30,7 +31,7 @@ export async function loadCategories() {
   try {
     return await listCategories();
   } catch (err) {
-    if (!(err instanceof MedusaUnavailableError)) throw err;
+    if (!isMedusaUnavailable(err)) throw err;
     // Backend down: render per request instead of caching a shell without categories.
     await connection();
     console.error(err);
@@ -46,7 +47,7 @@ export async function loadRedirectRules() {
   try {
     return await getCachedRedirectRules();
   } catch (err) {
-    if (!(err instanceof MedusaUnavailableError)) throw err;
+    if (!isMedusaUnavailable(err)) throw err;
     await connection();
     console.error(err);
     return new Map<string, string>();
@@ -58,7 +59,7 @@ export async function loadFilterPages() {
   try {
     return await getFilterPages();
   } catch (err) {
-    if (!(err instanceof MedusaUnavailableError)) throw err;
+    if (!isMedusaUnavailable(err)) throw err;
     await connection();
     console.error(err);
     return [];
@@ -93,7 +94,7 @@ export async function loadMenuCatalog() {
     // With `hide` (issue 817) the counts and links are those of the listings they open.
     return { products: listedProducts(products, mode), brands, hideSoldOut: mode === "hide" };
   } catch (err) {
-    if (err instanceof MedusaUnavailableError) await connection();
+    if (isMedusaUnavailable(err)) await connection();
     console.error("mega menu catalogue load failed", err);
     return { products: [], brands: [], hideSoldOut: false };
   }
@@ -110,7 +111,10 @@ export async function buildNavMenus(input: {
   theme: SiteTheme;
 }) {
   const { locale, categories, menuCatalog, settings, theme } = input;
-  const tHeader = await getTranslations({ locale, namespace: "header" });
+  const [tHeader, hiddenPages] = await Promise.all([
+    getTranslations({ locale, namespace: "header" }),
+    unpublishedPages(),
+  ]);
   const tree = buildCategoryTree(categories, locale);
   const helpCandidates: [ContentSlug, string, string][] = [
     ["how-to-buy", routes.howToBuy, tHeader("megaHowToBuy")],
@@ -120,7 +124,7 @@ export async function buildNavMenus(input: {
   ];
   const helpLinks: MegaMenuLink[] = [
     ...helpCandidates
-      .filter(([slug]) => hasContentPage(slug, locale))
+      .filter(([slug]) => hasContentPage(slug, locale) && !hiddenPages.includes(slug))
       .map(([, path, label]) => ({ label, href: href(path, locale) })),
     ...(theme.flags.package_builder
       ? [{ label: tHeader("builder"), href: href(routes.builder, locale) }]
@@ -170,5 +174,7 @@ export async function buildNavMenus(input: {
     navCategories: cmsNav?.nav?.categories ?? tree,
     navMenus: cmsNav?.nav?.megaMenus ?? megaMenus,
     footerColumns: cmsNav?.footer ?? undefined,
+    /** For the header's and footer's own links to info pages (issue 1893). */
+    hiddenPages,
   };
 }

@@ -132,7 +132,8 @@ export async function sharedPackage(code: string): Promise<SharedPackage | null>
 }
 
 /** A shopper's package, asked with the shopper's IP. */
-export const evaluate = async (req: EvaluateRequest) => evaluateWith(req, await shopperHeaders());
+export const evaluate = async (req: EvaluateRequest, signal?: AbortSignal) =>
+  evaluateWith(req, await shopperHeaders(), signal);
 
 /** A Security package (issue 609), asked with the shopper's IP. null = the builder is off. */
 export const evaluateSecurity = async (req: SecurityEvaluateRequest, signal?: AbortSignal) =>

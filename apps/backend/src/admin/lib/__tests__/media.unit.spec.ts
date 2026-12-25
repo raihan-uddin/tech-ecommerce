@@ -1,4 +1,11 @@
-import { formatBytes, MAX_IMAGE_BYTES, uploadProblem, usageSummary } from "../media";
+import {
+  formatBytes,
+  inKeptVersion,
+  MAX_IMAGE_BYTES,
+  uploadProblem,
+  usageSummary,
+  usageTitle,
+} from "../media";
 
 const file = (over: Partial<{ name: string; type: string; size: number }> = {}) => ({
   name: "a.png",
@@ -59,5 +66,21 @@ describe("usageSummary", () => {
     expect(usageSummary([u("A")], more)).toBe("A");
     expect(usageSummary([u("A"), u("B")], more)).toBe("A, B");
     expect(usageSummary([u("A"), u("B"), u("C"), u("D")], more)).toBe("A, B and 2 more");
+  });
+});
+
+describe("names of places (issue 1970)", () => {
+  const live = { type: "theme" as const, id: "live", title: "Live theme", title_bn: "লাইভ থিম" };
+  it("a name in both languages; without a Bangla name the same one", () => {
+    expect(usageTitle(live)).toEqual({ en: "Live theme", bn: "লাইভ থিম" });
+    expect(usageTitle({ type: "product", id: "p", title: "Dome" })).toEqual({
+      en: "Dome",
+      bn: "Dome",
+    });
+  });
+
+  it("only a kept version needs the extra line", () => {
+    expect(inKeptVersion([live])).toBe(false);
+    expect(inKeptVersion([live, { ...live, id: "version-3" }])).toBe(true);
   });
 });

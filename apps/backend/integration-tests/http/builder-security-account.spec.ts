@@ -1,8 +1,12 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { pruneSharedPackages } from "../../src/jobs/prune-shared-packages";
 import { resetBuilderCache } from "../../src/lib/builder";
+import { customerActor } from "../../src/lib/builder/account";
+import { resetRenderWindow } from "../../src/lib/builder/quote";
 import { erasePersonalData, exportPersonalData } from "../../src/lib/personal-data";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
@@ -113,6 +117,7 @@ medusaIntegrationTestRunner({
 
       beforeEach(async () => {
         resetRateLimits();
+        resetRenderWindow();
         duringPdf.run = undefined;
         failAudit.action = undefined;
         failAdd.run = undefined;
@@ -458,6 +463,25 @@ medusaIntegrationTestRunner({
         }
       });
 
+      it("no promotion lowers an accepted quotation with doors (issue 2054); added directly, it may", async () => {
+        const me = await signUp("01711060922");
+        const cart = await cartOf(me);
+        const doors = await save(me, door("metal"));
+        const { quotation } = (await quote(me, doors.id, { escape_door: false })).data;
+        const source = { kind: "security", request: door("metal") };
+        expect((await api.post(`/store/carts/${cart}/packages`, { source }, me)).status).toBe(200);
+        const discountable = async () =>
+          (await getContainer().resolve(Modules.CART).listLineItems({ cart_id: cart })).map(
+            (l) => l.is_discountable,
+          );
+        const direct = await discountable();
+        expect(new Set(direct)).toEqual(new Set([true]));
+        expect(said(await accept(me, quotation.id, cart))).toMatch(/^200 /);
+        const all = await discountable();
+        expect(all).toHaveLength(2 * direct.length);
+        expect(all.filter((d) => d === false)).toHaveLength(direct.length);
+      });
+
       it('"yes" after a quotation was accepted: the answer says to take the package out of the cart', async () => {
         const me = await signUp("01711060920");
         const doors = await save(me, door("metal"));
@@ -733,6 +757,20 @@ medusaIntegrationTestRunner({
         const live = (table: string) =>
           rows(`select id from ${table} where deleted_at is null order by id`);
 
+        // A link that staff withdrew (issue 1786): hidden, and its fingerprint says so.
+        const withdrawn = await api.post(
+          "/store/builder/security/share",
+          { request: attendance },
+          guest,
+        );
+        expect(said(withdrawn)).toMatch(/^201 /);
+        await pg().raw(
+          `update shared_package set deleted_at = now(), fingerprint = 'withdrawn:' || id where code = ?`,
+          [withdrawn.data.code],
+        );
+        const [kept] = await rows(
+          `select code from shared_package where builder = 'security' and deleted_at is null`,
+        );
         await migrate("down");
         try {
           expect(await live("saved_package")).toHaveLength(1);
@@ -741,7 +779,7 @@ medusaIntegrationTestRunner({
           const at = "now() - interval '3 years'";
           await pg().raw(`update shared_package set created_at = ${at} where deleted_at is null`);
           await pruneSharedPackages(getContainer());
-          await erasePersonalData(getContainer(), other.id);
+          await erasePersonalData(getContainer(), other.id, { actor: customerActor() });
           expect(await rows(`select 1 from quotation where customer_id = '${other.id}'`)).toEqual(
             [],
           );
@@ -759,6 +797,19 @@ medusaIntegrationTestRunner({
           { builder: "cctv", hidden: false },
           { builder: "security", hidden: true },
         ]);
+
+        // The runbook's own SQL: everything the down hid is back, the withdrawn link is not.
+        const link = async (code: string) => (await api.get(`${SHARE}/${code}`, guest)).status;
+        expect(await link(kept.code)).toBe(404);
+        const runbook = readFileSync(
+          join(__dirname, "../../../../docs/runbooks/security-builder.md"),
+          "utf8",
+        );
+        const sql = /## Bringing the hidden rows back[^]*?```sql\n([^]*?)```/.exec(runbook)![1]!;
+        await pg().raw(sql);
+        expect(await live("quotation")).toHaveLength(2);
+        expect(await live("saved_package")).toHaveLength(2);
+        expect([await link(kept.code), await link(withdrawn.data.code)]).toEqual([200, 404]);
       });
     });
   },

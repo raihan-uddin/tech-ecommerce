@@ -30,7 +30,7 @@ import { groupCartLines, type PackageGroup } from "../../../lib/builder/cart-pac
 import { cartStockIssues, isFreeDelivery, toCartView } from "../../../lib/cart-view.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { toCardProduct } from "../../../lib/catalog/products.ts";
-import { hasContentPage } from "../../../lib/content.ts";
+import { linkablePages } from "../../../lib/data/cms-pages.ts";
 import { getProductsByIds, getStockStates } from "../../../lib/data/products.ts";
 import { getStorefrontSettings } from "../../../lib/data/settings.ts";
 import { parseRecentIds, RECENT_COOKIE, showRecentRow } from "../../../lib/recently-viewed.ts";
@@ -78,6 +78,7 @@ export default async function CartPage({ params, searchParams }: Props) {
     const security = decodeSecurity(edit);
     return security ? securityPdfOn && !hasDoors(security.answers) : pdfOn && !!edit;
   };
+  const linkable = await linkablePages(locale);
   const vat = vatNote(storefront?.tax);
   const cart = raw ? toCartView(raw) : null;
 
@@ -371,7 +372,7 @@ export default async function CartPage({ params, searchParams }: Props) {
                 ) : null}
                 <ClearCartButton label={t("clearCart")} error={t("error")} />
                 {/* Only for clients with a contact page: there is no quote form yet. */}
-                {hasContentPage("contact", locale) ? (
+                {linkable("contact") ? (
                   <ButtonLink href={href(routes.contact, locale)} variant="secondary">
                     {t("requestQuotation")}
                   </ButtonLink>
@@ -445,7 +446,9 @@ export default async function CartPage({ params, searchParams }: Props) {
                   expired: t("couponExpired"),
                   minimum: t("couponMinimum", { amount: "{amount}" }),
                   notApplicable: t("couponNotApplicable"),
+                  buyGet: t("couponBuyGet"),
                   login: t("couponLogin"),
+                  quotation: t("couponQuotation"),
                   rate: t("couponRate"),
                   failed: t("error"),
                 }}

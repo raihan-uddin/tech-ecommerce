@@ -3,6 +3,7 @@
 import { Button, formatPrice, useKeptForm } from "@technova/ui";
 import { useLocale, useTranslations } from "next-intl";
 import { acceptWithContact, type AcceptState } from "../../lib/actions/builder-account.ts";
+import { keepTyped, notify, safeAction } from "../../lib/safe-action.ts";
 import { LockContactFields } from "../builder/LockContactFields.tsx";
 
 const IDLE: AcceptState = { status: "idle" };
@@ -16,7 +17,15 @@ export function AcceptWithContact({ id, number }: { id: string; number: string }
   const t = useTranslations("account");
   const locale = useLocale();
   const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(
-    acceptWithContact,
+    // No answer: a toast says so; the total asked for and what was typed stay (issue 1847).
+    safeAction(
+      acceptWithContact,
+      (prev) => {
+        notify("retry");
+        return { ...prev };
+      },
+      keepTyped,
+    ),
     IDLE,
   );
   const price = state.status === "price" ? state : null;

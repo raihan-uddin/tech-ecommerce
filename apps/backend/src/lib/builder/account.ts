@@ -26,6 +26,7 @@ import {
   addPackage,
   PackageNotReady,
   packageOf,
+  quotationLine,
   removePackage,
   type AddPackageBody,
 } from "./cart-package";
@@ -57,6 +58,7 @@ import {
   type RequestContact,
 } from "./security";
 import { EvaluateBody } from "./validators";
+import { dropPrivateFile } from "../private-files";
 
 /**
  * A customer's saved builder packages and their quotations (issues 607, 225; owner, 21 Dec 2026).
@@ -583,7 +585,7 @@ export async function createQuotation(
   } finally {
     // No quotation of its own: no file either.
     if (typeof stored !== "object" || stored.reused) {
-      await files.deleteFiles(file.id).catch(() => undefined);
+      await dropPrivateFile(scope, file.id);
     }
   }
   if (stored === "package_deleted") throw new PackageDeleted();
@@ -734,7 +736,7 @@ async function reprice(
         await addToCartWorkflow(scope).run({
           input: {
             cart_id: cartId,
-            items: items.map((i) => ({ ...i, metadata: { quotation_accept: attempt } })),
+            items: items.map((i) => ({ ...i, ...quotationLine(attempt) })),
           },
         });
         // What the cart took (reviews L1, R2): the lines of this attempt, at the cart's prices.
@@ -777,7 +779,7 @@ async function reprice(
         const source = (
           kind === "security" ? { kind, request, contact } : { kind: "evaluate", request }
         ) as AddPackageBody["source"];
-        const added = await addPackage(scope, cartId, { source }, q.customer_id);
+        const added = await addPackage(scope, cartId, { source }, q.customer_id, randomUUID());
         // What the cart took (reviews L1, R2): its lines of this package at the cart's prices,
         // plus the installation as quoted today (never a cart line).
         const priced = storedLines(result.lines);
@@ -808,7 +810,8 @@ async function reprice(
  * again; when a part, quantity or price changed, the customer confirms today's total
  * (`accept_total`) first. The quotation is then claimed (quoted → accepted, in one conditional
  * update, so a double click adds it once) and goes into the customer's own cart at Medusa's live
- * prices (a builder package as one group); the order is placed through the normal checkout. When
+ * prices (a builder package as one group), which no promotion lowers further (issue 2054); the
+ * order is placed through the normal checkout. When
  * the cart took a different total than the one confirmed (review L1), it is taken out again and
  * the customer is asked again; when adding fails, the claim is undone. Builder quotations need
  * their builder on (404); one with doors also needs its package, with "no" to the fire and escape

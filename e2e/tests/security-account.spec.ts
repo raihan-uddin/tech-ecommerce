@@ -173,6 +173,15 @@ test("a quotation with a lock on request: who to call, a price change, then the 
   await change({ today_total: quotation.total + 500 });
   await form.getByLabel("Your name").fill("Test Customer");
   await form.getByLabel(/mobile/i).fill("01700000000");
+
+  // No answer: the page stays, says so and keeps what was typed (issue 1847).
+  await page.route("**/*", (route) =>
+    route.request().headers()["next-action"] ? route.abort() : route.fallback(),
+  );
+  await accept.click();
+  await expect(page.getByTestId("toast")).toBeVisible();
+  await expect(form.getByLabel("Your name")).toHaveValue("Test Customer");
+  await page.unroute("**/*");
   await accept.click();
   await expect(form.getByTestId("price-confirm")).toBeVisible();
   // What was typed stays in the form and is never in the address.

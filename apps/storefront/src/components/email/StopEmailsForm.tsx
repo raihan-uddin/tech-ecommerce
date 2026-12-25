@@ -4,6 +4,7 @@ import { Alert, Button, ButtonLink } from "@technova/ui";
 import { useTranslations } from "next-intl";
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import { setEmails } from "../../lib/actions/email-opt-out.ts";
+import { reloadWithToken, safeAction } from "../../lib/safe-action.ts";
 import { isStopToken, type StopState } from "../../lib/email-opt-out.ts";
 
 /**
@@ -17,13 +18,20 @@ export function StopEmailsForm({
   contactHref,
 }: {
   accountHref: string;
-  contactHref: string;
+  contactHref?: string | undefined;
 }) {
   const t = useTranslations("emailStop");
   const [token, setToken] = useState<string | null>(null);
-  const [state, action, pending] = useActionState<StopState, FormData>(setEmails, {
-    status: "idle",
-  });
+  const [state, action, pending] = useActionState<StopState, FormData>(
+    safeAction(
+      setEmails,
+      (prev) => ({ status: "error", stopped: "stopped" in prev ? prev.stopped : undefined }),
+      reloadWithToken,
+    ),
+    {
+      status: "idle",
+    },
+  );
   useEffect(() => {
     const { hash, pathname, search } = window.location;
     setToken(new URLSearchParams(hash.slice(1)).get("token") ?? "");
@@ -48,9 +56,11 @@ export function StopEmailsForm({
   const ways = (
     <div className="flex flex-wrap gap-3">
       <ButtonLink href={accountHref}>{t("toAccount")}</ButtonLink>
-      <ButtonLink href={contactHref} variant="secondary">
-        {t("toContact")}
-      </ButtonLink>
+      {contactHref ? (
+        <ButtonLink href={contactHref} variant="secondary">
+          {t("toContact")}
+        </ButtonLink>
+      ) : null}
     </div>
   );
   if (state.status === "dead" || state.status === "late") {
