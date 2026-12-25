@@ -4,6 +4,7 @@ import {
   capturePaymentWorkflow,
   confirmOrderEditRequestWorkflow,
   createOrderPaymentCollectionWorkflow,
+  createPromotionsWorkflow,
 } from "@medusajs/medusa/core-flows";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -866,14 +867,249 @@ medusaIntegrationTestRunner({
           }
           await post(`/admin/${kind}s/${change}/request`);
           const after = await money(id);
+          // The unit that comes back is not owed any more, but the courier collects the old total.
           expect([kind, after.open, after.waiting]).toEqual([
             kind,
-            [Math.max(after.owed, 10080)],
+            [Math.max(after.owed - 5000, 10080)],
             0,
           ]);
           await post(`/admin/${kind}s/${change}/cancel`);
           expect([kind, (await money(id)).open]).toEqual([kind, [10080]]);
         }
+      });
+
+      /** Staff accept an exchange of `quantity` units for as many at another price. */
+      const exchange = async (id: string, quantity: number, unit_price: number, delivery = 0) => {
+        // The oldest line first: the ids are made in order.
+        const lines = async () =>
+          (
+            await graph<{ items: { id: string; variant_id: string }[] }>(
+              ["items.id", "items.variant_id"],
+              id,
+            )
+          ).items.sort((a, b) => (a.id < b.id ? -1 : 1));
+        const [old] = await lines();
+        const change = (await post("/admin/exchanges", { order_id: id })).exchange.id as string;
+        const items = [{ id: old!.id, quantity }];
+        const { return: back } = await post(`/admin/exchanges/${change}/inbound/items`, { items });
+        await post(`/admin/exchanges/${change}/outbound/items`, {
+          items: [{ variant_id: old!.variant_id, quantity, unit_price }],
+        });
+        if (delivery) {
+          const options = await getContainer()
+            .resolve(Modules.FULFILLMENT)
+            .listShippingOptions({}, { relations: ["type"] });
+          await post(`/admin/exchanges/${change}/outbound/shipping-method`, {
+            shipping_option_id: options.find((o) => o.type.code === DELIVERY_DHAKA)!.id,
+            custom_amount: delivery,
+          });
+        }
+        await post(`/admin/exchanges/${change}/request`);
+        const added = (await lines()).at(-1)!.id;
+        return { change, back: { id: back.id as string, items }, added };
+      };
+      const packLine = async (id: string, line: string, quantity: number) => {
+        await post(`/admin/orders/${id}/fulfillments`, { items: [{ id: line, quantity }] });
+        const { fulfillments } = await graph<{
+          fulfillments: { id: string; created_at: string }[];
+        }>(["fulfillments.id", "fulfillments.created_at"], id);
+        return fulfillments.sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at))[0]!
+          .id;
+      };
+      const cashOf = async (id: string, parcel: string) => {
+        const { parcels } = (await api.get(`/admin/orders/${id}/parcel-cash`, opts())).data;
+        return (parcels as { id: string; cod_amount: number | null }[]).find(
+          (p) => p.id === parcel,
+        )!.cod_amount;
+      };
+      /** An order of `quantity` units, delivered and paid: in advance, or at the door. */
+      const paidOrder = async (when: "before" | "after", quantity: number) => {
+        const id = await newOrder(quantity);
+        if (when === "before") expect((await advance(id)).status).toBe(200);
+        const parcel = await pack(id, quantity);
+        await parcel.ship();
+        await parcel.deliver();
+        if (when === "after") expect((await capture(id)).status).toBe(200);
+        expect(await money(id)).toMatchObject({ owed: 0, open: [] });
+        return id;
+      };
+
+      it.each([
+        ["before", 5000, [], 0],
+        ["before", 7000, [2000], 2000],
+        ["before", 3000, [], 0],
+        ["after", 5000, [], 0],
+        ["after", 7000, [2000], null], // the first parcel brought cash: staff check
+        ["after", 3000, [], 0],
+      ] as const)(
+        "an exchange on an order paid %s its first parcel, new price %s: open %j, the parcel collects %s",
+        async (when, price, open, cash) => {
+          const id = await paidOrder(when, 1);
+          const x = await exchange(id, 1, price);
+          const recorded = 5080;
+          expect(await money(id)).toEqual({ owed: price, open, recorded, waiting: 0 });
+          const parcel = await packLine(id, x.added, 1);
+          expect(await cashOf(id, parcel)).toBe(cash);
+          await receive(x.back);
+          expect(await money(id)).toEqual({ owed: price - 5000, open, recorded, waiting: 0 });
+          expect(await cashOf(id, parcel)).toBe(cash);
+        },
+      );
+
+      it("an exchange that is cancelled, and a claim: only what the customer really owes", async () => {
+        const id = await paidOrder("before", 1);
+        const x = await exchange(id, 1, 7000);
+        await post(`/admin/exchanges/${x.change}/cancel`);
+        expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 5080, waiting: 0 });
+
+        const other = await paidOrder("before", 1);
+        const { items: lines } = await graph<{ items: { id: string; variant_id: string }[] }>(
+          ["items.id", "items.variant_id"],
+          other,
+        );
+        const claim = (await post("/admin/claims", { order_id: other, type: "replace" })).claim.id;
+        const items = [{ id: lines[0]!.id, quantity: 1 }];
+        await post(`/admin/claims/${claim}/claim-items`, { items });
+        await post(`/admin/claims/${claim}/inbound/items`, { items });
+        await post(`/admin/claims/${claim}/outbound/items`, {
+          items: [{ variant_id: lines[0]!.variant_id, quantity: 1, unit_price: 5000 }],
+        });
+        await post(`/admin/claims/${claim}/request`);
+        expect(await money(other)).toEqual({ owed: 5000, open: [], recorded: 5080, waiting: 0 });
+      });
+
+      it("an exchange before the first parcel's cash is recorded: the replacement never collects it again", async () => {
+        for (const [price, open, cash] of [
+          [3000, 5080, null],
+          [5000, 5080, 0], // the first parcel has all of it
+          [7000, 7080, null],
+        ] as const) {
+          const id = await newOrder(1);
+          const first = await pack(id, 1);
+          await first.ship();
+          await first.deliver();
+          const x = await exchange(id, 1, price);
+          expect(await money(id)).toMatchObject({ open: [open], recorded: 0, waiting: 0 });
+          const parcel = await packLine(id, x.added, 1);
+          expect([price, await cashOf(id, parcel)]).toEqual([price, cash]);
+        }
+      });
+
+      it("the delivery charge of an exchange: the new parcel collects it, then the cash list shows it", async () => {
+        for (const when of ["before", "after"] as const) {
+          const id = await paidOrder(when, 1);
+          const x = await exchange(id, 1, 5000, 80);
+          expect(await money(id)).toMatchObject({ open: [80], waiting: 0 });
+          const parcel = await packLine(id, x.added, 1);
+          expect([when, await cashOf(id, parcel)]).toEqual([when, when === "before" ? 80 : null]);
+          const base = `/admin/orders/${id}/fulfillments/${parcel}`;
+          await post(`${base}/shipments`, {
+            items: [{ id: x.added, quantity: 1 }],
+            labels: [{ tracking_number: "TRACK-002", tracking_url: "", label_url: "" }],
+            additional_data: { courier: "Pathao" },
+          });
+          await post(`${base}/mark-as-delivered`);
+          expect(await cashRows()).toEqual([[id, when === "before" ? 80 : null]]);
+          expect((await capture(id, 80)).status).toBe(200);
+          expect(await cashRows()).toEqual([]);
+        }
+      });
+
+      it("an exchange of two whose goods arrive in parts, one damaged: the amount never moves", async () => {
+        const id = await paidOrder("before", 2);
+        const x = await exchange(id, 2, 6000);
+        const parcel = await packLine(id, x.added, 2);
+        const same = { open: [2000], recorded: 10080, waiting: 0 };
+        expect(await money(id)).toEqual({ owed: 12000, ...same });
+        const one = [{ id: x.back.items[0]!.id, quantity: 1 }];
+        const base = `/admin/returns/${x.back.id}`;
+        await post(`${base}/receive`);
+        await post(`${base}/receive-items`, { items: one });
+        await post(`${base}/receive/confirm`);
+        expect(await money(id)).toEqual({ owed: 7000, ...same });
+        expect(await cashOf(id, parcel)).toBe(2000);
+        await post(`${base}/receive`);
+        await post(`${base}/dismiss-items`, { items: one });
+        await post(`${base}/receive/confirm`);
+        expect(await money(id)).toEqual({ owed: 2000, ...same });
+        expect(await cashOf(id, parcel)).toBe(2000);
+      });
+
+      const tenPercentOff = async () => {
+        await createPromotionsWorkflow(getContainer()).run({
+          input: {
+            promotionsData: [
+              {
+                code: "TEST10",
+                type: "standard",
+                status: "active",
+                is_automatic: true,
+                application_method: {
+                  type: "percentage",
+                  target_type: "items",
+                  allocation: "across",
+                  value: 10,
+                  currency_code: "bdt",
+                },
+              },
+            ],
+          },
+        });
+      };
+
+      it("an exchange of a discounted product: what the customer paid for it is given back", async () => {
+        await tenPercentOff();
+        const id = await newOrder(2);
+        expect(await money(id)).toMatchObject({ owed: 9080 });
+        expect((await advance(id)).status).toBe(200);
+        const parcel = await pack(id, 2);
+        await parcel.ship();
+        await parcel.deliver();
+        const x = await exchange(id, 1, 5500);
+        expect(await money(id)).toMatchObject({ open: [1000] });
+        // The other unit too, while the first one is still on its way.
+        const y = await exchange(id, 1, 5500);
+        expect(await money(id)).toMatchObject({ open: [2000], waiting: 0 });
+        await receive(x.back);
+        expect(await money(id)).toMatchObject({ owed: 6500, open: [2000], waiting: 0 });
+        await receive(y.back);
+        expect(await money(id)).toMatchObject({ owed: 2000, open: [2000], waiting: 0 });
+      });
+
+      it("an exchange after an exchange that is done, with a discount: only the new difference", async () => {
+        await tenPercentOff();
+        const id = await paidOrder("before", 2);
+        const x = await exchange(id, 1, 5500);
+        await receive(x.back);
+        expect(await money(id)).toMatchObject({ owed: 1000, open: [1000], waiting: 0 });
+        const y = await exchange(id, 1, 4500);
+        expect(await money(id)).toMatchObject({ open: [1000], waiting: 0 });
+        await receive(y.back);
+        expect(await money(id)).toMatchObject({ owed: 1000, open: [1000], waiting: 0 });
+      });
+
+      it("a replacement that already left to collect 5,000 keeps that amount", async () => {
+        const id = await paidOrder("before", 1);
+        const x = await exchange(id, 1, 5000);
+        const parcel = await packLine(id, x.added, 1);
+        // As before this rule: 5,000 open, and on the label.
+        const module = getContainer().resolve(Modules.PAYMENT);
+        const { result } = await createOrderPaymentCollectionWorkflow(getContainer()).run({
+          input: { order_id: id, amount: 5000 },
+        });
+        const session = await module.createPaymentSession(result[0]!.id, {
+          provider_id: COD_PROVIDER,
+          amount: 5000,
+          currency_code: "bdt",
+          data: {},
+        });
+        await module.authorizePaymentSession(session.id, {});
+        await getContainer()
+          .resolve(Modules.FULFILLMENT)
+          .updateFulfillment(parcel, { shipped_at: new Date(), metadata: { cod_amount: 5000 } });
+        await receive(x.back);
+        expect(await money(id)).toEqual({ owed: 0, open: [5000], recorded: 5080, waiting: 0 });
+        expect(await cashOf(id, parcel)).toBeNull();
       });
 
       it("an order paid online is left to staff, as before", async () => {
