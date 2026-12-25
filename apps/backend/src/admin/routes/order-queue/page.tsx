@@ -35,7 +35,13 @@ import {
   RANGE_DAYS,
   ROW_CAP,
   STATUS,
-  TO_SEND,
+  toSendText,
+  notPackedText,
+  EARLIER_PARCEL,
+  labelRows,
+  leftToPack,
+  leftToPackText,
+  partlySentText,
   type QueueDelivery,
   type QueueFilters,
   type QueuePayment,
@@ -237,17 +243,21 @@ const OrderQueuePage = () => {
     // One core call per order (orders.fulfil); a failure does not stop the rest.
     mutationFn: async (rows: QueueRow[]) => {
       let failed = 0;
+      let first: { display_id: number; reason: ReturnType<typeof errorText> } | undefined;
       for (const row of rows) {
         // The header names the queue: the server refuses an order refunded since the list loaded.
         await apiPost(
           `/admin/orders/${row.id}/fulfillments`,
           { items: row.to_pack },
           { "x-order-queue": "pack" },
-        ).catch(() => failed++);
+        ).catch((e) => {
+          failed++;
+          first ??= { display_id: row.display_id, reason: errorText(e) };
+        });
       }
-      return { packed: rows.length - failed, failed };
+      return { packed: rows.length - failed, failed, first };
     },
-    onSuccess: ({ packed, failed }) => {
+    onSuccess: ({ packed, failed, first }) => {
       if (packed) {
         toast.success(
           t({
@@ -256,14 +266,7 @@ const OrderQueuePage = () => {
           }),
         );
       }
-      if (failed) {
-        toast.error(
-          t({
-            en: `${failed} could not be packed. Open those orders to see why.`,
-            bn: `${failed}টি অর্ডার প্যাক করা যায়নি। কারণ দেখতে অর্ডারগুলো খুলুন।`,
-          }),
-        );
-      }
+      if (first) toast.error(t(notPackedText(failed, first.display_id, first.reason)));
       setSelected(new Set());
       qc.invalidateQueries({ queryKey: ["order-queue"] });
       qc.invalidateQueries({ queryKey: ["orders"] });
@@ -291,16 +294,22 @@ const OrderQueuePage = () => {
   );
 
   async function confirmPack() {
+    const partly = partlySentText(toPack);
     const ok = await prompt({
       variant: "confirmation",
       title: t({
         en: `Mark ${toPack.length} orders as packed?`,
         bn: `${toPack.length}টি অর্ডার প্যাক হয়েছে বলে মার্ক করবেন?`,
       }),
-      description: t({
-        en: "Do this only when the products are packed. Each order then waits for its courier booking or pickup.",
-        bn: "পণ্য প্যাক করা হলে তবেই করুন। এরপর প্রতিটি অর্ডার কুরিয়ার বুকিং বা পিকআপের অপেক্ষায় থাকবে।",
-      }),
+      description: [
+        t({
+          en: "Do this only when the products are packed. Each order then waits for its courier booking or pickup.",
+          bn: "পণ্য প্যাক করা হলে তবেই করুন। এরপর প্রতিটি অর্ডার কুরিয়ার বুকিং বা পিকআপের অপেক্ষায় থাকবে।",
+        }),
+        partly && t(partly),
+      ]
+        .filter(Boolean)
+        .join(" "),
       confirmText: t({ en: "Mark packed", bn: "প্যাক হয়েছে" }),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
     });
@@ -393,7 +402,7 @@ const OrderQueuePage = () => {
               bn={`একবারে সর্বোচ্চ ${MAX_INVOICES}টি ইনভয়েস প্রিন্ট করা যায়।`}
             />
           )}
-          <PrintLabels rows={chosen} />
+          <PrintLabels rows={labelRows(chosen)} />
         </div>
         {q.isError ? (
           <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
@@ -474,9 +483,19 @@ const OrderQueuePage = () => {
                         {t(STATUS[r.status].label)}
                       </Badge>
                       {r.to_send && (
-                        <Badge size="2xsmall" color="orange" data-to-send>
-                          {t(TO_SEND)}
-                        </Badge>
+                        <>
+                          <Badge size="2xsmall" color="orange" data-to-send>
+                            {t(toSendText(r))}
+                          </Badge>
+                          <Text size="xsmall" className="text-ui-fg-subtle">
+                            {t(leftToPackText(leftToPack(r)))}
+                          </Text>
+                        </>
+                      )}
+                      {r.earlier_parcel && (
+                        <Text size="xsmall" className="text-ui-fg-error" data-earlier-parcel>
+                          {t(EARLIER_PARCEL)}
+                        </Text>
                       )}
                     </div>
                   </Table.Cell>

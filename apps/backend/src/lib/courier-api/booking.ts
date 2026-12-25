@@ -252,7 +252,16 @@ export const OTHER_MODE =
  * A parcel booked for a fulfilment that was cancelled since, which the courier may still hold: its
  * booking got no answer, or was never cancelled there. Booking the goods again could send two.
  */
-function maybeThere(order: Pick<OrderRow, "fulfillments">, f: { id: string }) {
+export function maybeThere(
+  order: {
+    fulfillments?: {
+      id: string;
+      canceled_at?: unknown;
+      metadata?: Record<string, unknown> | null;
+    }[];
+  },
+  f: { id: string },
+) {
   for (const x of order.fulfillments ?? []) {
     if (x.id === f.id || !x.canceled_at) continue;
     const pending = pendingOf(x);

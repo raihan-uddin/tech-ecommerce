@@ -344,7 +344,13 @@ medusaIntegrationTestRunner({
           location_id: shippedFrom,
         });
         expect(sent.status).toBe(200);
-        expect(await queueRow()).toMatchObject({ to_send: false, to_pack: [] });
+        // Packed on a delivered order: nothing left to send, and its label can be printed.
+        expect(await queueRow()).toMatchObject({
+          status: "delivered",
+          to_send: false,
+          to_pack: [],
+          parcel_waiting: true,
+        });
         expect(await stock()).toEqual({
           shippedFrom: { stocked: 3, reserved: 0 },
           returnsTo: { stocked: 1, reserved: 0 },

@@ -28,6 +28,8 @@ export type QueueRow = {
   status: QueueStatus;
   to_pack: { id: string; quantity: number }[];
   to_send: boolean;
+  parcel_waiting: boolean;
+  earlier_parcel: boolean;
 };
 
 export type QueueResponse = {
@@ -67,8 +69,67 @@ export const STATUS: Record<QueueStatus, { label: Text; color: Color }> = {
   returns: { label: { en: "Return", bn: "রিটার্ন" }, color: "grey" },
 };
 
-/** Beside the status of a row whose parcel still has to leave (`to_send`, issue 2090). */
-export const TO_SEND: Text = { en: "Parcel to send", bn: "পার্সেল পাঠাতে হবে" };
+/**
+ * Beside the status of a row whose products still have to leave (`to_send`, issue 2090). A
+ * pickup order is not sent: its products are to pack for the counter.
+ */
+export const toSendText = (row: Pick<QueueRow, "delivery">): Text =>
+  row.delivery === "pickup"
+    ? { en: "Products to pack", bn: "পণ্য প্যাক করতে হবে" }
+    : { en: "Parcel to send", bn: "পার্সেল পাঠাতে হবে" };
+
+/** Units still to pack on a row, for the note under "Parcel to send". */
+export const leftToPack = (row: Pick<QueueRow, "to_pack">): number =>
+  row.to_pack.reduce((n, i) => n + i.quantity, 0);
+
+export const leftToPackText = (n: number): Text => ({
+  en: `${n} left to pack`,
+  bn: `${n}টি প্যাক করা বাকি`,
+});
+
+/** A cancelled parcel of the order may still be booked at the courier (`earlier_parcel`). */
+export const EARLIER_PARCEL: Text = {
+  en: "Earlier parcel may still be booked: ask the courier",
+  bn: "আগের পার্সেলের বুকিং এখনো থাকতে পারে: কুরিয়ারকে জিজ্ঞেস করুন",
+};
+
+/**
+ * For the bulk "Mark packed" question: how many of the chosen orders already have a parcel
+ * packed or sent, so only the rest of their products is marked. Null when none.
+ */
+export function partlySentText(rows: QueueRow[]): Text | null {
+  const n = rows.filter((r) => r.to_send).length;
+  return n
+    ? {
+        en: `${n} of them already had a parcel: only the products left are marked.`,
+        bn: `এর মধ্যে ${n}টি অর্ডারের আগেও পার্সেল হয়েছে: শুধু বাকি পণ্যগুলো প্যাক হয়েছে বলে মার্ক হবে।`,
+      }
+    : null;
+}
+
+/**
+ * After a bulk "Mark packed" with refusals: the count, and why the first order was refused
+ * (`reason` as `errorText` gives it). With more than one, staff open the orders to see why.
+ */
+export function notPackedText(failed: number, firstDisplayId: number, reason: Text): Text {
+  const more = failed > 1;
+  return {
+    en:
+      `${failed} could not be packed. Order #${firstDisplayId}: ${reason.en}` +
+      (more ? " Open those orders to see why." : ""),
+    bn:
+      `${failed}টি অর্ডার প্যাক করা যায়নি। অর্ডার #${firstDisplayId}: ${reason.bn}` +
+      (more ? " কারণ দেখতে অর্ডারগুলো খুলুন।" : ""),
+  };
+}
+
+/**
+ * The chosen rows as "Print labels" reads them: a row with a parcel packed or on its way counts
+ * as packed whatever its status (the replacement on a delivered order, a return with a new
+ * product on its way).
+ */
+export const labelRows = (rows: QueueRow[]): { id: string; status: string }[] =>
+  rows.map((r) => ({ id: r.id, status: r.parcel_waiting ? "packed" : r.status }));
 
 export const PAYMENT: Record<QueuePayment, Text> = {
   cod: { en: "Cash on delivery", bn: "ক্যাশ অন ডেলিভারি" },

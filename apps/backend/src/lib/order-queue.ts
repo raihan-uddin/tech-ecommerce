@@ -3,6 +3,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
 import { getOrderDetailWorkflow, getOrdersListWorkflow } from "@medusajs/medusa/core-flows";
 import { COD_OUTCOMES, type CodOutcome } from "../workflows/orders/append-cod-call";
+import { maybeThere } from "./courier-api/booking";
 import { courierName } from "./couriers";
 import { overReturns } from "./order-return";
 import {
@@ -68,6 +69,16 @@ export type QueueRow = {
    * coming back is a packed line, so neither counts.
    */
   to_send: boolean;
+  /**
+   * A parcel is packed or on its way (not delivered, not cancelled), so there is a label to
+   * print whatever the status says: the replacement on a delivered order, for one.
+   */
+  parcel_waiting: boolean;
+  /**
+   * A cancelled parcel of this order may still be booked at the courier (the booking rule
+   * `maybeThere`): staff look there before the goods are sent again.
+   */
+  earlier_parcel: boolean;
 };
 
 export type QueueFilters = {
@@ -102,8 +113,10 @@ export const QUEUE_ORDER_FIELDS = [
   "shipping_address.province",
   "shipping_methods.shipping_option_id",
   "payment_collections.payment_sessions.provider_id",
+  "fulfillments.id",
   "fulfillments.metadata",
   "fulfillments.canceled_at",
+  "fulfillments.delivered_at",
   "fulfillments.labels.tracking_number",
   "returns.id",
   "returns.status",
@@ -132,8 +145,10 @@ export type QueueOrder = {
   shipping_methods?: { shipping_option_id?: string | null }[];
   payment_collections?: { payment_sessions?: { provider_id: string }[] }[];
   fulfillments?: {
+    id?: string;
     metadata?: Record<string, unknown> | null;
     canceled_at?: unknown;
+    delivered_at?: unknown;
     labels?: { tracking_number?: string | null }[];
   }[];
   returns?: { id?: string; status?: string | null; canceled_at?: unknown }[] | null;
@@ -247,6 +262,12 @@ export function toRow(order: QueueOrder, optionCodes: Map<string, string>): Queu
     status,
     to_pack,
     to_send: to_pack.length > 0 && status !== "new" && status !== "paid",
+    parcel_waiting: status !== "cancelled" && shipments.some((f) => !f.delivered_at),
+    // Also on a cancelled order: the courier may still bring it.
+    earlier_parcel: !!maybeThere(
+      { fulfillments: (order.fulfillments ?? []).map((f) => ({ ...f, id: f.id ?? "?" })) },
+      { id: "" },
+    ),
   };
 }
 

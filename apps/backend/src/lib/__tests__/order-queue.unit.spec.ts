@@ -204,6 +204,52 @@ describe("order queue rows (#342)", () => {
     );
   });
 
+  it("a parcel packed or on its way has a label, whatever the status (issue 2090)", () => {
+    const done = { id: "ful_1", delivered_at: "2026-12-05" };
+    const waiting = { id: "ful_2" };
+    const gone = { id: "ful_3", canceled_at: "2026-12-04" };
+    const at = (fulfillments: QueueOrder["fulfillments"], over: Partial<QueueOrder> = {}) =>
+      toRow(order({ fulfillment_status: "partially_delivered", fulfillments, ...over }), codes);
+    // The replacement of a delivered order is packed.
+    expect(at([done, waiting])).toMatchObject({ status: "delivered", parcel_waiting: true });
+    expect(at([done, gone]).parcel_waiting).toBe(false);
+    expect(toRow(order(), codes).parcel_waiting).toBe(false);
+    expect(at([waiting], { status: "canceled" }).parcel_waiting).toBe(false);
+  });
+
+  it("a cancelled parcel that may still be booked at the courier is marked (issue 2090)", () => {
+    const booked = (status: string) => ({
+      id: "ful_1",
+      canceled_at: "2026-12-04" as string | null,
+      metadata: {
+        courier: "pathao",
+        courier_booking: {
+          courier: "pathao",
+          consignment_id: "C1",
+          tracking_number: "PA1",
+          status,
+        },
+      },
+    });
+    const row = (f: NonNullable<QueueOrder["fulfillments"]>[number]) =>
+      toRow(order({ fulfillment_status: "canceled", fulfillments: [f] }), codes);
+    expect(row(booked("pending")).earlier_parcel).toBe(true);
+    // Cancelled at the courier too: nothing is left there.
+    expect(row(booked("cancelled")).earlier_parcel).toBe(false);
+    // A booking that never got an answer.
+    expect(
+      row({
+        id: "ful_2",
+        canceled_at: "2026-12-04",
+        metadata: { courier_booking_pending: { courier: "redx", reference: "R-7" } },
+      }).earlier_parcel,
+    ).toBe(true);
+    // The same booking on a parcel that is not cancelled is that parcel's own business.
+    expect(row({ ...booked("pending"), canceled_at: null }).earlier_parcel).toBe(false);
+    // Booked by hand, then cancelled: nothing to know.
+    expect(row({ id: "ful_3", canceled_at: "2026-12-04" }).earlier_parcel).toBe(false);
+  });
+
   it("money back in full before anything was sent: nothing to pack (issue 2086)", () => {
     const gone = { canceled_at: "2026-12-04" };
     const refunded = order({
