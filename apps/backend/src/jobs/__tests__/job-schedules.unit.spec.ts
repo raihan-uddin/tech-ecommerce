@@ -1,4 +1,5 @@
 import { readdirSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { JobLoader } from "@medusajs/framework/jobs";
 import { noSchedules } from "../../../integration-tests/helpers/no-schedules";
@@ -31,6 +32,29 @@ async function registered(dir: string) {
   return [...reached].sort();
 }
 
+/**
+ * Why Medusa could not run a job on this line, or null. Parsed as the shop's workflow engine does
+ * it (BullMQ's cron parser, found through Medusa's packages; it is no dependency of ours). That
+ * parser fills in fields that are missing, so the number of fields is checked here.
+ */
+function cronFault(line: string): string | null {
+  if (line.trim().split(/\s+/).length !== 5) return "not five fields";
+  const engine = [
+    "@medusajs/medusa/workflow-engine-redis",
+    "@medusajs/workflow-engine-redis",
+    "bullmq",
+  ].reduce((from, name) => createRequire(from.resolve(name)), require);
+  const { CronExpressionParser } = engine("cron-parser") as {
+    CronExpressionParser: { parse(line: string): unknown };
+  };
+  try {
+    CronExpressionParser.parse(line);
+    return null;
+  } catch (e) {
+    return (e as Error).message;
+  }
+}
+
 describe("scheduled jobs", () => {
   const files = readdirSync(jobs)
     .filter((f) => f.endsWith(".ts"))
@@ -46,6 +70,20 @@ describe("scheduled jobs", () => {
       return config.name;
     });
     expect(new Set(names).size).toBe(files.length);
+  });
+
+  it("every job's schedule is a cron line the server can run", () => {
+    const faults = files.flatMap((f) => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- every job file by name
+      const { config } = require(path.join(jobs, f)) as Job;
+      const fault = cronFault(String(config.schedule));
+      return fault ? [`${f}: "${config.schedule}" ${fault}`] : [];
+    });
+    expect(faults).toEqual([]);
+    // The check itself: too few fields, and values out of range.
+    for (const wrong of ["* * * *", "61 * * * *", "0 25 * * *", "0 0 * * 9"]) {
+      expect([wrong, cronFault(wrong)]).toEqual([wrong, expect.any(String)]);
+    }
   });
 
   it("only the test switch leaves them out, and a spec's own job folder still loads", async () => {
