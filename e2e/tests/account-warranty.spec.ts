@@ -205,7 +205,7 @@ test("/bn: Bangla labels with Latin digits", async ({ page, request }) => {
   await expect(states.nth(1)).toHaveText(/\(1[01] মাস বাকি\)$/);
   await expect(main.getByRole("link", { name: /ওয়ারেন্টি ক্লেইম$/ }).first()).toHaveAttribute(
     "href",
-    "/bn/contact?topic=warranty#contact-form-title",
+    /^\/bn\/contact\?topic=warranty&order=\d+&product=[^#]+#contact-form-title$/,
   );
   await noOverflow(page);
 });
