@@ -25,8 +25,10 @@ medusaIntegrationTestRunner({
   testSuite: ({ api, getContainer }) => {
     describe("staff list and invites with a role (#282, #286)", () => {
       let rbac: StaffRbacModuleService;
+      let tried: number;
 
       beforeEach(async () => {
+        tried = 0;
         // Every test registers from one IP: start each with fresh sign-in counters (#1474).
         resetRateLimits();
         const container = getContainer();
@@ -34,8 +36,28 @@ medusaIntegrationTestRunner({
         rbac = container.resolve(STAFF_RBAC_MODULE);
       });
 
-      const invite = (body: object, headers: object) =>
-        api.post("/admin/staff/invites", body, { headers, ...ok });
+      /**
+       * After an invite was made or sent again: without email the subscriber stores a row (#2137).
+       * It must be there before the database is reset for the next test.
+       */
+      const emailTried = async () => {
+        tried++;
+        const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        for (let i = 0; i < 200; i++) {
+          const { rows } = await pg.raw(
+            "select count(*)::int as n from notification where template = 'staff-invite'",
+          );
+          if (rows[0].n >= tried) return;
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        throw new Error("The unsent invite email was not counted");
+      };
+
+      const invite = async (body: object, headers: object) => {
+        const res = await api.post("/admin/staff/invites", body, { headers, ...ok });
+        if (res.status === 201) await emailTried();
+        return res;
+      };
 
       const createLocation = async (name: string) =>
         getContainer().resolve(Modules.STOCK_LOCATION).createStockLocations({ name });
@@ -282,10 +304,7 @@ medusaIntegrationTestRunner({
         const manager = await staffUser(container, "manager");
         const writer = await staffUser(container, "writer");
         const before = (await emailOutbox(container)).failed;
-        const eventBus = container.resolve(Modules.EVENT_BUS);
-        const done = TestEventUtils.waitSubscribersExecution("invite.created", eventBus);
         const made = await invite({ email: "copy@shop.test", role: "writer" }, owner.headers);
-        await done;
         const id = made.data.invite.id as string;
         const list = await api.get("/admin/staff/invites", { headers: owner.headers, ...ok });
         expect(list.data.email_ready).toBe(false);
@@ -376,6 +395,7 @@ medusaIntegrationTestRunner({
           },
         );
         expect(again.status).toBe(200);
+        await emailTried();
         expect(again.data.invite).toMatchObject({ id, email });
         expect(again.data.invite).not.toHaveProperty("token");
         const link = await api.post(
@@ -454,6 +474,7 @@ medusaIntegrationTestRunner({
           { headers: owner.headers, ...ok },
         );
         expect(core.status).toBe(200);
+        await emailTried();
         const user = await accept(core.data.invite.token, "sneaky@shop.test");
         expect(await rbac.getAccess(user.id)).toMatchObject({ role: null });
       });
