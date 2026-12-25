@@ -1,5 +1,5 @@
 import { COD_PROVIDER } from "../../seed-store";
-import { deliveredCod, type FulfilmentRow, type OrderRow } from "../booking";
+import { balanceOf, deliveredCod, type FulfilmentRow, type OrderRow } from "../booking";
 
 // Issue 499: whose delivered parcel's cash is still to be recorded, and how much. An amount only
 // when the records are certain; null = staff check.
@@ -204,4 +204,50 @@ describe("deliveredCod (issue 499)", () => {
       ["1", null],
     ],
   ])("%s", (_, o, expected) => expect(answer(o)).toEqual(expected));
+});
+
+describe("balanceOf: goods of an accepted exchange or claim that are still coming back (issue 2072)", () => {
+  const back = (units: number, line: object = {}, r: object = {}) =>
+    Math.round(
+      balanceOf({
+        version: 3,
+        summary: { pending_difference: 5000 },
+        items: [
+          {
+            id: "old",
+            quantity: 2,
+            unit_price: 2500,
+            detail: { return_requested_quantity: units },
+            ...line,
+          },
+          { id: "other", quantity: 1, unit_price: 900, detail: { return_requested_quantity: 1 } },
+        ],
+        returns: [
+          { status: "requested", exchange_id: "ex", items: [{ item_id: "old" }], ...r },
+          { status: "requested", items: [{ item_id: "other" }] }, // a plain return
+        ],
+      }),
+    );
+  it.each<[string, number, number]>([
+    ["both units on their way", back(2), 0],
+    ["one of them arrived", back(1, {}, { status: "partially_received" }), 2500],
+    ["a claim", back(2, {}, { exchange_id: null, claim_id: "c" }), 0],
+    ["not accepted by staff yet", back(2, {}, { status: "open" }), 5000],
+    ["cancelled", back(2, {}, { status: "canceled" }), 5000],
+    [
+      "a discount of 500 on the line, not the ones of older versions",
+      back(2, {
+        adjustments: [
+          { amount: 500, version: 2 },
+          { amount: 500, version: 3 },
+        ],
+      }),
+      500,
+    ],
+    ["tax on top of the price", back(2, { tax_lines: [{ rate: 10 }] }), -500],
+    ["tax in the price", back(2, { tax_lines: [{ rate: 10 }], is_tax_inclusive: true }), 0],
+  ])("%s", (_name, got, expected) => expect(got).toBe(expected));
+  it("is not a number when the balance was not read", () => {
+    expect(balanceOf({ items: [] })).toBeNaN();
+  });
 });
