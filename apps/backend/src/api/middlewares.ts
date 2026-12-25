@@ -131,7 +131,9 @@ import {
   collectionOwnerGuard,
   markCartCancelPayment,
   markCartComplete,
+  markCartCustomer,
   markCartQuestion,
+  markCartRead,
   markCartRenew,
   refuseCart,
 } from "../lib/cart-owner";
@@ -2722,6 +2724,7 @@ export default defineMiddlewares({
     { matcher: "/store/carts/:id/renew", middlewares: [markCartRenew] },
     { matcher: "/store/carts/:id/complete", middlewares: [markCartComplete] },
     { matcher: "/store/carts/:id/cancel-payment", middlewares: [markCartCancelPayment] },
+    { matcher: "/store/carts/:id/customer", middlewares: [markCartCustomer] },
     { matcher: "/store/carts/:id/*", middlewares: [cartOwnerGuard] },
     { matcher: "/store/carts/:id/open-payment", methods: ["GET"], middlewares: [openPaymentLimit] },
     {
@@ -2732,7 +2735,7 @@ export default defineMiddlewares({
     {
       matcher: "/store/carts/:id",
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
-      middlewares: [cartOwnerGuard],
+      middlewares: [markCartRead, cartOwnerGuard],
     },
     {
       matcher: "/store/carts/:id/renew",

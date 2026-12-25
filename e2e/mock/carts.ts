@@ -42,7 +42,15 @@ type Cart = {
   provider_id?: string;
   /** Set by the test hook: the gateway is on for this cart, and what it says about the payment. */
   gateway?:
-    "unpaid" | "paid" | "failed" | "problem" | "busy" | "received" | "silent" | "other_amount";
+    | "unpaid"
+    | "paid"
+    | "failed"
+    | "problem"
+    | "busy"
+    | "received"
+    | "silent"
+    | "other_amount"
+    | "yesterday";
   /** Which gateways the hook switched on for this cart (codes); SSLCOMMERZ when not said. */
   gateways?: string[];
   /** Options without a price for this cart (POST /__mock/carts/:id/no-price, codes). */
@@ -653,6 +661,7 @@ export function handleCarts(
   // "received" = paid long ago, seen by somebody who is not its customer;
   // "silent" = the gateway does not say whether it was paid;
   // "other_amount" = the shop received money, but not the amount of the order.
+  // "yesterday" = its order is older than 24 hours: the confirmation does not open again.
   // {gateways: ["sslcommerz", "bkash"]} chooses which are on (SSLCOMMERZ when left out).
   const gateway = /^\/__mock\/carts\/([^/]+)\/gateway$/.exec(path);
   if (gateway && method === "POST") {
@@ -660,9 +669,18 @@ export function handleCarts(
       const c = carts.get(gateway[1]!);
       if (!c) return json(res, 404, { type: "not_found", message: "cart" });
       c.gateway =
-        (["paid", "failed", "problem", "busy", "received", "silent", "other_amount"] as const).find(
-          (s) => s === body.state,
-        ) ?? "unpaid";
+        (
+          [
+            "paid",
+            "failed",
+            "problem",
+            "busy",
+            "received",
+            "silent",
+            "other_amount",
+            "yesterday",
+          ] as const
+        ).find((s) => s === body.state) ?? "unpaid";
       if (Array.isArray(body.gateways)) c.gateways = body.gateways.map(String);
       json(res, 200, { gateway: c.gateway });
     });
@@ -1166,7 +1184,15 @@ export function handleCarts(
     );
   }
 
-  if (!sub && method === "GET") return (json(res, 200, { cart: serialize(c) }), true);
+  if (!sub && method === "GET") {
+    const cart = serialize(c);
+    const { id, completed_at, payment_collection } = cart as Json;
+    const old = c.gateway === "yesterday" && completed_at;
+    return (
+      json(res, 200, { cart: old ? { id, completed_at, items: [], payment_collection } : cart }),
+      true
+    );
+  }
   // Like Medusa while the cart is being completed: a change gives up waiting for its lock.
   if (c.completing && sub !== "complete" && method !== "GET") {
     return (json(res, 500, { type: "unknown_error", message: "An unknown error occurred." }), true);
@@ -1183,6 +1209,10 @@ export function handleCarts(
     });
   }
 
+  if (c.completed_order_id && sub === "customer") {
+    const message = "An order was placed from this cart.";
+    return (json(res, 409, { type: "not_allowed", code: "order_placed", message }), true);
+  }
   if (c.completed_order_id && sub !== "complete") {
     return (invalid(res, "Cart is already completed"), true);
   }
@@ -1448,6 +1478,13 @@ export function handleCarts(
         c.completing = true;
         await new Promise((resolve) => setTimeout(resolve, c.slow));
         c.completing = c.slow = undefined;
+      }
+      if (c.completed_order_id && c.gateway === "yesterday") {
+        return json(res, 409, {
+          type: "not_allowed",
+          code: "order_placed",
+          message: "An order was placed from this cart.",
+        });
       }
       if (c.completed_order_id) {
         return json(res, 200, {
