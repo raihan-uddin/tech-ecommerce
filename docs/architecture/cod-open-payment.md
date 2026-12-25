@@ -15,21 +15,21 @@ and only the first one is always right:
 `openCod` in `apps/backend/src/lib/courier-api/booking.ts` answers "not certain" (screens: "Check")
 when the two differ. That is right, but Medusa itself makes them differ:
 
-| What staff do                                       | Owed after   | What Medusa stores                                                                             |
-| --------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------- |
-| Placed                                              | 10,080       | collection `authorized` with an open payment of 10,080                                         |
-| Edit confirmed (more, less, or **no money change**) | new total    | old payment cancelled; new collection `not_paid`, right amount, **no payment in it**           |
-| Second edit                                         | new total    | the same `not_paid` collection, amount updated                                                 |
-| Edit begun, then dropped                            | 10,080       | nothing changed                                                                                |
-| Return asked for, not accepted (all a customer's own request does) | 10,080 | nothing changed |
-| Return **accepted** (staff confirm the request) | 10,080, see below | as an edit: already now, a new collection of **5,080** |
-| Return received | 5,080 | no further change |
-| Accepted return **cancelled** | 10,080 | collection still says **5,080**: "Mark as paid" then records 5,080 and the order shows as paid |
-| All returned, nothing owed (no delivery charge)     | 0            | payment of 5,000 still open                                                                    |
-| Credit line of 500                                  | 9,580        | payment of 10,080 still open                                                                   |
-| 1,000 received, then an edit up to 15,080           | 14,080       | old payment cancelled, but its 1,000 stays on it; new collection `not_paid` 14,080             |
-| 6,000 received, then an edit down to 5,080          | −920         | open payment not touched (4,080 still open); staff refund the 920 as today                     |
-| Order cancelled                                     | not used     | payments and collections cancelled: right, nothing to change                                   |
+| What staff do                                                      | Owed after        | What Medusa stores                                                                             |
+| ------------------------------------------------------------------ | ----------------- | ---------------------------------------------------------------------------------------------- |
+| Placed                                                             | 10,080            | collection `authorized` with an open payment of 10,080                                         |
+| Edit confirmed (more, less, or **no money change**)                | new total         | old payment cancelled; new collection `not_paid`, right amount, **no payment in it**           |
+| Second edit                                                        | new total         | the same `not_paid` collection, amount updated                                                 |
+| Edit begun, then dropped                                           | 10,080            | nothing changed                                                                                |
+| Return asked for, not accepted (all a customer's own request does) | 10,080            | nothing changed                                                                                |
+| Return **accepted** (staff confirm the request)                    | 10,080, see below | as an edit: already now, a new collection of **5,080**                                         |
+| Return received                                                    | 5,080             | no further change                                                                              |
+| Accepted return **cancelled**                                      | 10,080            | collection still says **5,080**: "Mark as paid" then records 5,080 and the order shows as paid |
+| All returned, nothing owed (no delivery charge)                    | 0                 | payment of 5,000 still open                                                                    |
+| Credit line of 500                                                 | 9,580             | payment of 10,080 still open                                                                   |
+| 1,000 received, then an edit up to 15,080                          | 14,080            | old payment cancelled, but its 1,000 stays on it; new collection `not_paid` 14,080             |
+| 6,000 received, then an edit down to 5,080                         | −920              | open payment not touched (4,080 still open); staff refund the 920 as today                     |
+| Order cancelled                                                    | not used          | payments and collections cancelled: right, nothing to change                                   |
 
 **Two values for owed.** Medusa's stored balance, which all our screens and the query below read, takes
 an accepted return off when the goods are received. When `total` is read with it, as Medusa's order page
@@ -85,12 +85,13 @@ less than was to be collected also stays on the "Cash on delivery" page, in a li
 amounts, who and when: `metadata.paid_less` on the session of the closed payment, which the Store API
 never returns.
 
-**More of it comes in later** (#1965): `POST /admin/orders/:id/late-cash {payment_id, amount, missing}`
+**More of it comes in later** (#1965): `POST /admin/orders/:id/late-cash {payment_id, amount, missing, recorded}`
 (`payments.mark_paid`), under the order's lock (`lib/late-cash.ts`). `payment_id` is the closed payment.
 The money becomes a payment of its own, in a new collection; its session says which closed payment it
 belongs to (`metadata.late_for`), and what came in later is the sum of these. Never more than is
-missing. `missing` is what the page showed: on a repeat, or when it changed, 409 and nothing is
-recorded. An error closes the new payment; one left open by a server stop is closed by the next try.
+missing. `missing` and `recorded` (all the order's cash) are what the page showed: on a repeat, or when
+one of them changed, also through "Cash received", 409 `cash_changed` and nothing is recorded. An error
+before the money is saved closes the new payment and its collection; one left open by a server stop is closed by the next try.
 The log has `payment.late_cash_received`. The order can be overpaid afterwards; the Owner decides.
 
 While another parcel with cash is still on its way, staff cannot choose yet. One that never arrives does

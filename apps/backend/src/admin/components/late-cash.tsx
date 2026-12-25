@@ -25,6 +25,7 @@ export function LateCash({ row }: { row: PaidLessRow }) {
         payment_id: row.payment_id,
         amount,
         missing,
+        recorded: row.recorded,
       }),
     onSuccess: () => {
       const x = formatTaka(amount!);

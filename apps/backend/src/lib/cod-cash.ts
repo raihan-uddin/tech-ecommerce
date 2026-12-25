@@ -11,7 +11,7 @@ import {
   type OrderRow,
 } from "./courier-api/booking";
 import { courierName, isOwnDelivery } from "./couriers";
-import { cameLater } from "./late-cash";
+import { cameLater, recordedCash } from "./late-cash";
 import { withOrderMetadataLock } from "./order-metadata";
 import { COD_PROVIDER } from "./seed-store";
 
@@ -46,6 +46,8 @@ export type PaidLessRow = Omit<CodCashRow, "amount"> & {
   paid: number;
   /** What came in after that (issue 1965). */
   late: number;
+  /** All the cash recorded on the order: sent back with later money (issue 1965). */
+  recorded: number;
   /** The closed payment: which row later money belongs to. */
   payment_id: string;
   recorded_at: string;
@@ -131,7 +133,10 @@ function paidLessOf(order: OrderRow): { row: PaidLessRow; by: string | null }[] 
       if (!note) return [];
       const { at, by, to_collect, paid } = note;
       const late = cameLater(payments, p.id!);
-      const amounts = { to_collect, paid, late, payment_id: p.id! };
+      const recorded = recordedCash(
+        (order.payment_collections ?? []).flatMap((c) => c.payments ?? []),
+      );
+      const amounts = { to_collect, paid, late, recorded, payment_id: p.id! };
       return {
         row: { ...rowOf(order, parcel), ...amounts, recorded_at: at, recorded_by: null },
         by,

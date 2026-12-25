@@ -22,6 +22,8 @@ export type PaidLessRow = Omit<CodCashRow, "amount"> & {
   to_collect: number;
   paid: number;
   late: number;
+  /** All the cash recorded on the order. */
+  recorded: number;
   payment_id: string;
   recorded_at: string;
   recorded_by: string | null;

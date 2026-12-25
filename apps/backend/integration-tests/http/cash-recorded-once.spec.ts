@@ -157,8 +157,14 @@ medusaIntegrationTestRunner({
         expect(less.status).toBe(200);
         const { data } = await api.get("/admin/cod-cash", { headers });
         const { payment_id } = data.paid_less[0];
+        // As the page showed it: what is missing of the 10,080, and the order's recorded cash.
         return (amount: number, missing: number) =>
-          send(`/admin/orders/${id}/late-cash`, { payment_id, amount, missing });
+          send(`/admin/orders/${id}/late-cash`, {
+            payment_id,
+            amount,
+            missing,
+            recorded: 10080 - missing,
+          });
       };
 
       // Once: put right at the same press. Five times: at the next one.
