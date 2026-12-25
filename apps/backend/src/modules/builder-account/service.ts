@@ -8,6 +8,7 @@ import {
 } from "@medusajs/framework/utils";
 import type { EntityManager } from "@medusajs/framework/mikro-orm/knex";
 import { formatQuotationNumber } from "../../lib/quotation";
+import type { BuilderKind } from "./builders";
 import { Quotation } from "./models/quotation";
 import { SavedPackage } from "./models/saved-package";
 import { SharedPackage } from "./models/shared-package";
@@ -15,6 +16,7 @@ import { SharedPackage } from "./models/shared-package";
 type NewSavedPackage = {
   customer_id: string;
   name: string;
+  builder?: BuilderKind;
   request: Record<string, unknown>;
   total_at_save: number;
   lines_at_save: Record<string, unknown>;

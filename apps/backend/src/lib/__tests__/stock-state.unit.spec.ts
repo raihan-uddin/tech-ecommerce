@@ -195,7 +195,7 @@ describe("only stock at locations the shop sells from counts (issue 1761)", () =
     expect(error).not.toHaveBeenCalled();
   });
 
-  it("skips unlinked and deleted locations and another channel's; adds up linked ones", async () => {
+  it("skips unlinked and deleted locations and another channel's; one line comes from one linked one (issue 1775)", async () => {
     const variants = [
       single("unlinked", [at("A", 0), at("U", 9)]),
       single("deleted", [at("GONE", 9)]),
@@ -220,15 +220,15 @@ describe("only stock at locations the shop sells from counts (issue 1761)", () =
       unlinked: "out",
       deleted: "out",
       wholesale: "out",
-      both: 3,
-      split: 2,
+      both: 2,
+      split: "out",
     });
     expect(Object.fromEntries(await availableQuantities(container, ["any"]))).toEqual({
       v_unlinked: 0,
       v_deleted: 0,
       v_wholesale: 0,
-      v_both: 3,
-      v_split: 2,
+      v_both: 2,
+      v_split: 0,
     });
   });
 

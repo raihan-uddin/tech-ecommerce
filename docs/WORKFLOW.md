@@ -80,7 +80,14 @@ Tech stack: `docs/TECH-STACK.md`.
 - **Epic** = one vertical feature (label `type:epic`). **Sub-issues** = tasks a single PR can close.
 - Body sections: Summary · Figma · Spec · Details · Acceptance criteria (checkboxes) · Dependencies · Out of scope.
 - Labels: `area:*` (storefront, admin, backend, cms, infra, data, seo, integration, design, builder), `type:*` (epic, feature, chore, client-input, research), `priority:p0|p1|p2`, `platform:mobile`, `client:tmebd|arvex`, `phase:post-launch`.
-- Milestones = slices (S0–S8, then post-launch phases).
+- Milestones = slices (S0–S8, then post-launch phases). **Every issue gets one when it is opened** (owner decision 25 Dec 2026). Choose by the labels, first match wins:
+  1. `area:builder` → **P2 · CCTV Package Builder** (or P3 for the security, network and PC builders, set by hand)
+  2. `client:arvex` → **Arvex rollout**
+  3. `phase:post-launch` with `area:admin` → **P4 · Admin growth**
+  4. `priority:p0` or `p1`, not post-launch → **TMEBD launch**
+  5. `area:cms` → **S7 · CMS, content & Bangla**
+  6. any other `area:*` → **S8 · Hardening & launch**
+  A better-fitting milestone may be set by hand instead. The **Issue milestone** Action (`.github/workflows/issue-milestone.yml`, rules in `tools/issues/milestone.py`) applies these rules to a new issue that has none, and comments once on an issue without an `area:*` label.
 
 ## 7. Definition of done
 - Acceptance criteria met on desktop + mobile, EN and বাংলা where in scope

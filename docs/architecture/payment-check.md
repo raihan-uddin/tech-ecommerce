@@ -10,6 +10,7 @@ A shopper can pay on a gateway's page while the shop never hears of it. This job
 - An unclear answer never counts as "not paid". Staff see it.
 - An order is placed by the job in the first 24 hours after the payment was started, and only when the cart's total equals the amount the gateway confirmed. Otherwise staff are told and call the customer.
 - A payment that arrives for an order already paid another way goes to staff. Nothing happens by itself.
+- The job never makes a second order for a shopper who has ordered since. After an unclear payment the shop lets the shopper go on with a new cart (#1887), so the old payment may turn out paid when the new order is there. The same shopper is the same customer, or the same phone or email. Staff get the case and decide.
 - Once staff were told about a payment, the job never touches it again.
 
 ## What happens today
@@ -104,8 +105,8 @@ In this order, or a payment staff were told about could close without the email.
 
 | Answer | What happens |
 |---|---|
-| Paid, session there, no order on the cart, younger than 24 hours, same total | `complete-cart`. A session in `error` is first set back to `pending`, or Medusa refuses it. `place_tries` goes up by one first, under the lease, so a crash counts too. If it fails, the row keeps its lease and is tried again when those ten minutes end. At 2, the next paid answer goes to staff |
-| Paid in any other case: session gone, order paid another way, another total, older than 24 hours | `paid_without_order` at once |
+| Paid, session there, no order on the cart, no order of the same shopper placed after the payment was started, younger than 24 hours, same total | `complete-cart`. A session in `error` is first set back to `pending`, or Medusa refuses it. `place_tries` goes up by one first, under the lease, so a crash counts too. If it fails, the row keeps its lease and is tried again when those ten minutes end. At 2, the next paid answer goes to staff |
+| Paid in any other case: session gone, order paid another way, the same shopper has ordered since, another total, older than 24 hours | `paid_without_order` at once |
 | Paid, but another amount or currency than was asked for | `paid_without_order` at once |
 | Not paid | Asked again at the next step; once 72 hours have passed `not_paid`, silently |
 | Unclear, or no answer | Asked again; once 72 hours have passed `unclear` |
@@ -146,6 +147,7 @@ There is one staff list for payments that need a person, on the order queue: `st
 - A stop after the claim: asked again after the lease. A worker that outlives its lease changes nothing.
 - bKash is not executed while unpaid. A session in `error` that was paid after all.
 - Session deleted and paid later; cash order placed, then the old page is paid: staff told once, no second order.
+- The shopper went on with a new cart and ordered, then the old payment turns out paid: staff told once, no second order. The same with only the phone or only the email in common.
 - Another amount; the cart's total changed; paid after 24 hours: staff, no order.
 - An invented status from each gateway: `unknown`, never `not_paid`; it counts in `asks` and the gateway's other payments are still asked about.
 - `OrderInitiated`, `Ready`, `InProgress` and `PENDING`: `not_paid`, and #1887's cancel works with each.

@@ -7,7 +7,7 @@ import { refresh } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
-import { cartGone, cartId as cartInBrowser } from "../cart.ts";
+import { cartGone, cartId as cartInBrowser, cartRefusal } from "../cart.ts";
 import {
   keepCart,
   newCart,
@@ -32,6 +32,7 @@ import { addOnce, onceId } from "../once.ts";
 import { buyAgainLines } from "../orders.ts";
 import { routes } from "../routes.ts";
 import { previewTokenHeaders } from "../theme-preview.ts";
+import { isTryAgain } from "../try-again.ts";
 import { wishlistCartPlan } from "../wishlist.ts";
 
 // Cart server actions (#199): add (product page, similar-in-stock rows), change quantity, remove.
@@ -138,14 +139,29 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
 }
 
 /**
+ * The backend said no to this line (sold out, no longer sold, call for price): a 4xx. Not a 401
+ * (the session), a 409 (the cart was busy) or a 429 (too many requests): those say nothing about
+ * the product, and the customer tries again.
+ */
+const isRefusal = (err: unknown) =>
+  err instanceof FetchError &&
+  err.status !== undefined &&
+  err.status >= 400 &&
+  err.status < 500 &&
+  ![401, 409, 429].includes(err.status);
+
+/**
  * Put a delivered order's lines back in the cart and open the cart. A line the backend refuses
  * (sold out, no longer sold, call for price) is skipped and counted: the cart says how many
- * (`?skipped=n`), and when nothing could be added the orders page says so instead.
+ * (`?skipped=n`), and when nothing could be added the orders page says so instead: `again=failed`
+ * when the backend refused every line, `again=error` when it gave no usable answer (a 5xx, no
+ * connection), which says nothing about the products.
  */
 export async function buyAgain(form: FormData): Promise<void> {
   const locale = form.get("locale") === "bn" ? "bn" : "en";
   const lines = buyAgainLines(form.getAll("variant_id"), form.getAll("quantity"));
   let added = 0;
+  let broke = false;
   if (lines.length) {
     try {
       const headers = await backendClientHeaders();
@@ -155,15 +171,20 @@ export async function buyAgain(form: FormData): Promise<void> {
           await medusa().store.cart.createLineItem(cartId, item, {}, headers);
           added++;
         } catch (err) {
+          if (!isRefusal(err)) broke = true;
           console.error("buy again line skipped", err);
+          if (isTryAgain(err)) break; // the next line would wait for the same answer
         }
       }
     } catch (err) {
       settlePaymentFirst(err, locale);
+      broke = true;
       console.error("buy again failed", err);
     }
   }
-  if (!added) redirect(`${localePath(routes.accountOrders, locale)}?again=failed`);
+  if (!added) {
+    redirect(`${localePath(routes.accountOrders, locale)}?again=${broke ? "error" : "failed"}`);
+  }
   const skipped = lines.length - added;
   redirect(`${localePath(routes.cart, locale)}${skipped ? `?skipped=${skipped}` : ""}`);
 }
@@ -220,7 +241,7 @@ export async function addWishlistToCart(
     const cartId = await usableCart(headers);
     let cart: HttpTypes.StoreCart | undefined;
     let added = 0;
-    for (const { variant_id, quantity, title } of lines) {
+    for (const [i, { variant_id, quantity, title }] of lines.entries()) {
       try {
         ({ cart } = await medusa().store.cart.createLineItem(
           cartId,
@@ -230,7 +251,13 @@ export async function addWishlistToCart(
         ));
         added++;
       } catch (err) {
+        if (!added && isTryAgain(err)) throw err; // none of them sold out: "try again", not "none"
         console.error("wishlist line skipped", err);
+        if (isTryAgain(err)) {
+          // The next line would wait for the same answer.
+          skipped.push(...lines.slice(i).map((l) => l.title));
+          break;
+        }
         skipped.push(title);
       }
     }
@@ -312,6 +339,7 @@ export async function removePackage(_prev: LineState, form: FormData): Promise<L
     refresh();
     return { status: "idle", cart: toCartView(cart) };
   } catch (err) {
+    if (cartRefusal(err) === "open") refresh();
     console.error("remove package failed", err);
     return { status: "error", at: Date.now() };
   }
@@ -332,6 +360,7 @@ async function addLines(
         added++;
       } catch (err) {
         console.error("bundle line skipped", err);
+        if (isTryAgain(err)) break; // the next line would wait for the same answer
       }
     }
     if (!cart) return { status: "error" };
@@ -367,6 +396,8 @@ async function lineCall(
     return { status: "idle", ...(cart ? { cart: toCartView(cart) } : {}) };
   } catch (err) {
     if (isStockError(err)) return { status: "stock", at: Date.now() };
+    // A payment was opened in another tab: the page now shows it, and what to do.
+    if (cartRefusal(err) === "open") refresh();
     console.error("cart line update failed", err);
     return { status: "error", at: Date.now() };
   }
@@ -486,6 +517,7 @@ async function couponCall(
       code?: unknown;
       minimum?: unknown;
     } | null;
+    if (body?.code === "cart_payment_open") refresh();
     if (body?.code === "cart_not_yours" && !renewed) {
       const { cart_id } = await renewCart(cartId, await backendClientHeaders());
       return await couponCall(method, code, cart_id);

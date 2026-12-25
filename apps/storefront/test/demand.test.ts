@@ -121,6 +121,14 @@ describe("parsePriceAlert (issue 905: email and a whole price below the price no
     });
   });
 
+  it("accepts Bangla digits (issue 2113)", () => {
+    expect(parsePriceAlert(form({ ...fields, target_amount: "২,৭০০" }))).toMatchObject({
+      ok: true,
+      body: { target_amount: 2700 },
+    });
+    expect(parsePriceAlert(form({ ...fields, target_amount: "২৮৫০" })).ok).toBe(false);
+  });
+
   it("refuses an amount that is missing, not whole, zero, or not below the price", () => {
     for (const target_amount of ["", "abc", "0", "27.5", "2850", "3000"]) {
       expect(parsePriceAlert(form({ ...fields, target_amount }))).toEqual({

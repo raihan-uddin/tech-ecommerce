@@ -2,10 +2,12 @@
 
 import { cx, useOptionalToast } from "@technova/ui";
 import { useTranslations } from "next-intl";
+import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { Link } from "../i18n/navigation.ts";
 import { routes } from "../lib/routes.ts";
 import { ACTION_NOTICE, wasReloaded, type ActionNotice } from "../lib/safe-action.ts";
+import { SIGNED_UP_COOKIE } from "../lib/signed-in.ts";
 import { dropUnsent } from "../lib/unsent-checkout.ts";
 
 /** A toast keeps its message on one line; these must be read whole on a phone. */
@@ -21,6 +23,25 @@ export function ActionNotices() {
   const toast = useOptionalToast();
   const t = useTranslations("error");
   const tCart = useTranslations("cart");
+  const tAuth = useTranslations("auth");
+  const pathname = usePathname();
+  // The page after a sign-up says that the account exists (issue 2111), once: the server's
+  // redirect left a marker (lib/auth-session.ts markSignedUp).
+  useEffect(() => {
+    if (!toast) return;
+    const made = document.cookie
+      .split(";")
+      .map((c) => c.trim())
+      .find((c) => c.startsWith(`${SIGNED_UP_COOKIE}=`))
+      ?.slice(SIGNED_UP_COOKIE.length + 1);
+    if (made === undefined) return;
+    document.cookie = `${SIGNED_UP_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
+    toast({
+      variant: "success",
+      message: <Wrapped>{tAuth(made === "email" ? "accountReadyEmail" : "accountReady")}</Wrapped>,
+      duration: 10_000,
+    });
+  }, [toast, tAuth, pathname]);
   // This layout is not the checkout's: whatever the checkout kept for its own reload goes.
   useEffect(dropUnsent, []);
   useEffect(() => {

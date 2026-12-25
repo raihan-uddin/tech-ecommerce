@@ -1,6 +1,7 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   createProduct,
+  deleteLocation,
   firstLocation,
   ok,
   placeOrder,
@@ -31,11 +32,14 @@ test("packs an order from the location that holds its stock", async ({ page, bro
       data: { add: [await shopChannel(owner)] },
     }),
   );
+  const orders: string[] = [];
   try {
     const orderAt = async (sku: string, location: string) => {
       const product = await createProduct(owner, { sku, manageInventory: true });
       const item = await setStock(owner, sku, location, 5);
-      return { item, order: await placeOrder(owner, store, product.variants[0]!.id) };
+      const order = await placeOrder(owner, store, product.variants[0]!.id);
+      orders.push(order.id);
+      return { item, order };
     };
     const usual = await orderAt(`E2E-PACK-A-${stamp}`, main.id);
     const elsewhere = await orderAt(`E2E-PACK-B-${stamp}`, branch.id);
@@ -69,33 +73,37 @@ test("packs an order from the location that holds its stock", async ({ page, bro
     await expect.poll(() => stockAt(owner, elsewhere.item, branch.id)).toBe(4);
     await expect(title).toHaveCount(0);
 
-    // Its location is deleted: the steps, and whom to ask for who cannot do them (issue 1779).
-    await ok(await owner.delete(`/admin/stock-locations/${branch.id}`));
+    // Its location is deleted: the steps, and whom to ask for who cannot do them (issue 1779). The
+    // admin refuses that now (issue 2027), so the answer is changed to what such an old order gets.
+    const locationGone = (on: Page) =>
+      on.route(`**/admin/orders/${stuck.order.id}/packing-locations`, async (route) => {
+        const res = await route.fetch();
+        const plan = (await res.json()) as { locations: object[] };
+        await route.fulfill({
+          response: res,
+          json: { ...plan, locations: plan.locations.map((l) => ({ ...l, name: null })) },
+        });
+      });
+    await locationGone(page);
     const steps = /This stock is reserved at a deleted location/;
     const ask = /ask the Owner/;
     await page.goto(`/app/orders/${stuck.order.id}`, { waitUntil: "domcontentloaded" });
     await expect(page.getByText(steps)).toBeVisible();
     await expect(page.getByText(`Order ID: ${stuck.order.id}`)).toBeVisible();
     await expect(page.getByText(ask)).toHaveCount(0);
-    // Medusa's Edit form opens although the reservation's location is gone.
-    const { reservations } = await ok<{ reservations: { id: string }[] }>(
-      await owner.get(`/admin/reservations?inventory_item_id[]=${stuck.item}`),
-    );
-    await page.goto(`/app/reservations/${reservations[0]!.id}/edit`);
-    await expect(page.getByRole("button", { name: "Save" })).toBeVisible();
-
     const context = await browser.newContext({
       storageState: staffState("order_manager"),
       viewport: { width: 390, height: 844 },
     });
     const manager = await context.newPage();
+    await locationGone(manager);
     await manager.goto(`/app/orders/${stuck.order.id}`, { waitUntil: "domcontentloaded" });
     await expect(manager.getByText(steps)).toBeVisible();
     await expect(manager.getByText(ask)).toBeVisible();
     await context.close();
   } finally {
     // The other specs run in a shop with one location that sells.
-    await owner.delete(`/admin/stock-locations/${branch.id}`);
+    await deleteLocation(owner, branch.id, orders);
   }
 });
 
@@ -122,7 +130,7 @@ test("a split set: the steps on the order page lead to one location", async ({ p
     const { inventory_item } = await ok<{ inventory_item: { id: string } }>(
       await owner.post("/admin/inventory-items", { data: { sku: part, title: part } }),
     );
-    await setStock(owner, part, branch.id, 1);
+    await setStock(owner, part, main.id, 1);
     const variant = set.variants[0]!.id;
     await ok(
       await owner.post(`/admin/products/${set.id}/variants/${variant}/inventory-items`, {
@@ -130,6 +138,19 @@ test("a split set: the steps on the order page lead to one location", async ({ p
       }),
     );
     const order = await placeOrder(owner, store, variant);
+    // As in orders from before issue 1775: the part is reserved at the other location.
+    await setStock(owner, part, branch.id, 1);
+    const { reservations } = await ok<{ reservations: { id: string }[] }>(
+      await owner.get(`/admin/reservations?inventory_item_id[]=${inventory_item.id}`),
+    );
+    await ok(
+      await owner.post(`/admin/reservations/${reservations[0]!.id}`, {
+        data: { location_id: branch.id },
+      }),
+    );
+    const level = `/admin/inventory-items/${inventory_item.id}/location-levels/${main.id}`;
+    await ok(await owner.post(level, { data: { stocked_quantity: 0 } }));
+    await ok(await owner.delete(level));
 
     await page.goto(`/app/orders/${order.id}`, { waitUntil: "domcontentloaded" });
     const box = page.getByText(/Cannot be packed yet: its stock is reserved at/);
@@ -207,6 +228,6 @@ test("a split set: the steps on the order page lead to one location", async ({ p
       }),
     );
   } finally {
-    await owner.delete(`/admin/stock-locations/${branch.id}`);
+    await deleteLocation(owner, branch.id);
   }
 });

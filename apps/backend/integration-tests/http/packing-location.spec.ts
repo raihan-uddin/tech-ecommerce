@@ -1,6 +1,10 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
-import { createProductsWorkflow, createStockLocationsWorkflow } from "@medusajs/medusa/core-flows";
+import {
+  createProductsWorkflow,
+  createStockLocationsWorkflow,
+  deleteStockLocationsWorkflow,
+} from "@medusajs/medusa/core-flows";
 import { ASK_OWNER, mayMoveStock, packingGroups } from "../../src/admin/lib/packing";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -150,6 +154,24 @@ medusaIntegrationTestRunner({
           pick: (...of: string[]) => of.map((p) => ({ id: line(p), quantity: lines[p]! })),
         };
       };
+      /** As in orders from before issue 1775: the set's mount is at the branch, its lens is not. */
+      const splitSet = async () => {
+        await stock("mount", branch, 1);
+        const as = { headers: owner };
+        const { data } = await api.get(
+          `/admin/reservations?inventory_item_id[]=${items.mount}`,
+          as,
+        );
+        await api.post(
+          `/admin/reservations/${data.reservations[0].id}`,
+          { location_id: branch },
+          as,
+        );
+        const level = `/admin/inventory-items/${items.mount}/location-levels/${main}`;
+        await api.post(level, { stocked_quantity: 0 }, as);
+        await api.delete(level, as);
+        expect(await levels("mount")).toEqual({ main: "-", branch: "1/1" });
+      };
       const pack = (id: string, body: object, headers = owner) =>
         api.post(`/admin/orders/${id}/fulfillments`, body, { headers, ...ok });
       const plan = async (id: string) =>
@@ -260,8 +282,9 @@ medusaIntegrationTestRunner({
 
       it("a set with its parts at two locations is packed after its parts are at one", async () => {
         await stock("lens", main, 1);
-        await stock("mount", branch, 1);
+        await stock("mount", main, 1);
         const o = await order({ kit: 1 });
+        await splitSet();
         for (const location_id of [undefined, main, branch]) {
           const res = await pack(o.id, {
             items: o.pick("kit"),
@@ -311,8 +334,9 @@ medusaIntegrationTestRunner({
 
       it("cash: a service handed over never has it, also while a set's parts are at two locations", async () => {
         await stock("lens", main, 1);
-        await stock("mount", branch, 1);
+        await stock("mount", main, 1);
         const o = await order({ kit: 1, service: 1 });
+        await splitSet();
         const [service] = o.pick("service");
         await getContainer()
           .resolve(Modules.ORDER)
@@ -382,7 +406,8 @@ medusaIntegrationTestRunner({
         expect(await levels("camera")).toEqual({ main: "-", branch: "4/0" });
 
         const second = await order({ camera: 1 });
-        await api.delete(`/admin/stock-locations/${branch}`, { headers: owner });
+        // The admin refuses this while stock is there (issue 2027); orders from before stay.
+        await deleteStockLocationsWorkflow(getContainer()).run({ input: { ids: [branch] } });
         expect((await plan(second.id)).locations).toEqual([
           { id: branch, name: null, editable: true },
         ]);
