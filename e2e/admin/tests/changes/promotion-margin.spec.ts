@@ -69,9 +69,17 @@ test("is refused with a notice that stays, and goes on with a reason", async ({ 
     await expect(card).toContainText(
       "Below cost plus your minimum margin: 1 of 2 checked products.",
     );
-    await expect(card).toContainText("Already below without this promotion: 1");
+    await expect(card).toContainText(
+      "Already below without this promotion, and even cheaper with it: 1",
+    );
     await expect(card).toContainText("Not checked, no cost price: 0");
     await expect(card).toContainText("Only this promotion is checked, at today's prices.");
+    await expect(card.getByRole("row")).toHaveCount(3); // the header and both products
+    // tests/phone-width.spec.ts opens our own screens only, not this card
+    const desktop = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await card.evaluate((c) => c.scrollWidth <= c.clientWidth + 1)).toBe(true);
+    await page.setViewportSize(desktop);
     const go = card.getByRole("button", { name: "Switch on anyway" });
     await expect(go).toBeDisabled();
     await card.getByLabel("Why switch it on anyway?").fill("Clearance of an old model");

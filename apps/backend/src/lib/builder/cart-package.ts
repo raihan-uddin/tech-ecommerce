@@ -103,21 +103,42 @@ export function editState(
 }
 
 /**
+ * What a cart line from an accepted quotation carries (issue 2054). The customer accepted this
+ * price: Medusa takes no promotion off a line that is not discountable, automatic or typed.
+ * Other lines of the cart keep theirs. `quotation_accept` is the attempt that added the line.
+ */
+export const quotationLine = (attempt: string) => ({
+  is_discountable: false,
+  metadata: { quotation_accept: attempt },
+});
+
+/** The accept attempt that added a quotation's line (`quotationLine`); null for any other line. */
+export const quotationOf = (line: {
+  is_discountable?: boolean | null;
+  metadata?: Record<string, unknown> | null;
+}) => {
+  const attempt = line.metadata?.quotation_accept;
+  return line.is_discountable === false && typeof attempt === "string" ? attempt : null;
+};
+
+/**
  * Prices the package and adds it to the cart; returns its id. Not ready (status ≠ ok): throws.
- * `quoted`: it comes from an accepted quotation. With `replace`, that package's lines (in this cart) are removed once the new one is in: on a
- * failure in between the cart has both, never neither.
+ * With `replace`, that package's lines (in this cart) are removed once the new one is in: on a
+ * failure in between the cart has both, never neither. `quotation`: the attempt to accept a
+ * quotation that adds it (`quotationLine`).
  */
 export async function addPackage(
   container: MedusaContainer,
   cartId: string,
   body: AddPackageBody,
-  { customerId = null, quoted = false }: { customerId?: string | null; quoted?: boolean } = {},
+  customerId: string | null = null,
+  quotation?: string,
 ): Promise<{ package_id: string; requested: SecurityResult["requested"] }> {
   if (body.source.kind === "security") {
     return addSecurityPackage(container, cartId, body.source, body.replace, customerId);
   }
   const { catalogue, ctx: shop } = await engineInput(container);
-  const ctx = quoted ? quotedContext(shop) : shop;
+  const ctx = quotation ? quotedContext(shop) : shop;
   const result =
     body.source.kind === "quick"
       ? engine.quickQuote(body.source.request, catalogue, ctx)
@@ -137,7 +158,7 @@ export async function addPackage(
     ),
     install: result.installation.mode,
   };
-  await addLines(container, cartId, pkg, result.lines, body.replace);
+  await addLines(container, cartId, pkg, result.lines, body.replace, quotation);
   return { package_id: id, requested: [] };
 }
 
@@ -185,14 +206,17 @@ async function addLines(
   pkg: PackageMeta,
   lines: { variant_id: string; quantity: number; role: string }[],
   replace: string | undefined,
+  quotation?: string,
 ) {
+  const quoted = quotation ? quotationLine(quotation) : undefined;
   await addToCartWorkflow(container).run({
     input: {
       cart_id: cartId,
       items: lines.map((l) => ({
         variant_id: l.variant_id,
         quantity: l.quantity,
-        metadata: { package: { ...pkg, role: l.role } },
+        ...quoted,
+        metadata: { ...quoted?.metadata, package: { ...pkg, role: l.role } },
       })),
       // The stock check leaves out the package that goes (issue 1775).
       ...(replace && { additional_data: { replaces_package: replace } }),

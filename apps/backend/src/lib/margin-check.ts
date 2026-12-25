@@ -22,13 +22,13 @@ export type MarginCheck = {
   /** Why this kind of promotion is not checked at all, else null. */
   unchecked: "delivery" | "buyget" | "rule" | null;
   products_checked: number;
-  /** Products it takes below the limit, or from at least cost to below cost. */
+  /** Products it takes below the limit, from at least cost to below cost, or to nothing. */
   products_below: number;
   /** Other products that are below the limit without this promotion too. */
   products_already_below: number;
   /** Covered products with a variant that has no cost price: nothing to compare. */
   products_not_checked: number;
-  /** The lines of `products_below` furthest below the limit, worst first. Amounts are per unit. */
+  /** The lines of both furthest below the limit, worst first. Amounts are per unit. */
   worst: {
     product_id: string;
     title: string;
@@ -155,6 +155,7 @@ async function compare(
   const productOf = new Map(products.flatMap((p) => (p.variants ?? []).map((v) => [v.id, p])));
   const checked = new Set<string>();
   const notChecked = new Set<string>();
+  const caused = new Set<string>();
   const already = new Set<string>();
   const below: MarginCheck["worst"] = [];
   for (const { variant_id, quantity, amount, off, runningOff } of lines) {
@@ -170,15 +171,11 @@ async function compare(
     const paid = before - (off ?? 0);
     const lineCost = quantity * cost;
     if (paid > 0 && !belowMinMargin(paid, lineCost, minimum)) continue;
-    if (
-      off !== undefined &&
-      belowMinMargin(before, lineCost, minimum) &&
-      !(before >= lineCost && paid < lineCost)
-    ) {
-      already.add(product.id);
-      continue;
-    }
-    if (runningOff !== undefined && off! <= runningOff) continue; // no lower than it sells now
+    const wasBelow = off !== undefined && paid > 0 && belowMinMargin(before, lineCost, minimum);
+    if (wasBelow && !(before >= lineCost && paid < lineCost)) already.add(product.id);
+    else if (runningOff !== undefined && off! <= runningOff)
+      continue; // no lower than it sells now
+    else caused.add(product.id);
     below.push({
       product_id: product.id,
       title: product.title,
@@ -188,12 +185,11 @@ async function compare(
     });
   }
   below.sort((a, b) => a.price / a.lowest_price - b.price / b.lowest_price);
-  const belowIds = new Set(below.map((l) => l.product_id));
   return {
     unchecked: null,
     products_checked: checked.size,
-    products_below: belowIds.size,
-    products_already_below: [...already].filter((id) => !belowIds.has(id)).length,
+    products_below: caused.size,
+    products_already_below: [...already].filter((id) => !caused.has(id)).length,
     products_not_checked: notChecked.size,
     worst: below.slice(0, WORST_LINES),
   };

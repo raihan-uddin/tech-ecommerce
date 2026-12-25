@@ -21,7 +21,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       req.scope,
       cartId,
       req.validatedBody as AddPackageBody,
-      { customerId: customerId(req) },
+      customerId(req),
     );
     res.json({ package_id, ...(requested.length && { requested }) });
   } catch (err) {
