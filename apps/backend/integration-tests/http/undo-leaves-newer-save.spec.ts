@@ -76,7 +76,7 @@ medusaIntegrationTestRunner({
           expect(reached).toBe(true);
           return warn.mock.calls
             .map(([line]) => String(line))
-            .filter((line) => /was not undone|rollback of .* skipped/.test(line));
+            .filter((line) => /was not undone|rollback of .* (skipped|switched off)/.test(line));
         } finally {
           spy.mockRestore();
           warn.mockRestore();
@@ -119,6 +119,15 @@ medusaIntegrationTestRunner({
         );
         expect(await cost(made)).toEqual([60]);
         expect(kept).toHaveLength(1);
+
+        // The same amount saved a second time (a second press) and answered with success: it
+        // stays too, although no value differs.
+        const twice = await failAfter(
+          () => setCost(changed, 400, owner),
+          () => saved(setCost(changed, 400, owner)),
+        );
+        expect(await cost(changed)).toEqual([400]);
+        expect(twice).toHaveLength(1);
       });
 
       it("a card price", async () => {
@@ -187,6 +196,89 @@ medusaIntegrationTestRunner({
         );
         expect(await access()).toEqual({ role: "writer", disabled: true });
         expect(on).toHaveLength(1);
+      });
+
+      it("the same staff change saved twice: the second, successful one stays", async () => {
+        const container = getContainer();
+        const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+          raw(sql: string, bindings: unknown[]): Promise<{ rows: { open: boolean }[] }>;
+        };
+        const post = (id: string, path: string, body: object, headers: Headers) =>
+          api.post(`/admin/users/${id}/${path}`, body, { headers, ...ok });
+        const access = async (id: string) => {
+          const { role, disabled } = await rbac.getAccess(id);
+          return { role, disabled };
+        };
+        /** A manager who has sent one invite that is still open. */
+        const inviter = async (email: string) => {
+          const id = (await staffUser(container, "manager")).user.id;
+          const invite = await api.post(
+            "/admin/staff/invites",
+            { email, role: "writer" },
+            { headers: owner, ...ok },
+          );
+          expect(invite.status).toBeLessThan(300);
+          await pg.raw("update staff_invite_role set invited_by = ? where email = ?", [id, email]);
+          return id;
+        };
+        const invitesOpen = async (id: string) =>
+          (
+            await pg.raw(
+              `select i.deleted_at is null as open from invite i
+                 join staff_invite_role s on s.invite_id = i.id where s.invited_by = ?`,
+              [id],
+            )
+          ).rows.map((r) => r.open);
+        const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+        // Switched off twice, in the same second and more than a second apart: the account
+        // stays off and the leaver's invite stays closed.
+        for (const gap of [0, 1200]) {
+          const leaver = await inviter(`leaver${gap}@example.test`);
+          while (Date.now() % 1000 > 120) await wait(10);
+          const lines = await failAfter(
+            () => post(leaver, "disable", {}, owner),
+            async () => {
+              await wait(gap);
+              await saved(post(leaver, "disable", {}, second));
+            },
+          );
+          expect(await access(leaver)).toEqual({ role: "manager", disabled: true });
+          expect(await invitesOpen(leaver)).toEqual([false]);
+          expect(lines).toHaveLength(1);
+        }
+
+        // Nobody in between: the account is on again and the invite open again, as before.
+        const stays = await inviter("stays@example.test");
+        expect(await failAfter(() => post(stays, "disable", {}, owner))).toEqual([]);
+        expect(await access(stays)).toEqual({ role: "manager", disabled: false });
+        expect(await invitesOpen(stays)).toEqual([true]);
+
+        // The same lower role given twice: it stays.
+        const demoted = (await staffUser(container, "manager")).user.id;
+        const role = await failAfter(
+          () => post(demoted, "role", { role: "writer" }, owner),
+          () => saved(post(demoted, "role", { role: "writer" }, second)),
+        );
+        expect(await access(demoted)).toEqual({ role: "writer", disabled: false });
+        expect(role).toHaveLength(1);
+        // The log line names the action, who pressed and the account, by id.
+        expect(role[0]).toMatch(/rollback of role\.change by user_\w+ for user=user_\w+ skipped/);
+
+        // A failed "switch on" with a password reset in between ends as off, the safe side.
+        const off = (await staffUser(container, "writer")).user.id;
+        await saved(post(off, "disable", {}, owner));
+        const on = await failAfter(
+          () => post(off, "enable", {}, owner),
+          async () => {
+            await wait(1100); // a later second than the switch: the reset writes a new time
+            await rbac.revokeSessions(off);
+          },
+        );
+        expect(await access(off)).toEqual({ role: "writer", disabled: true });
+        expect(on).toHaveLength(1);
+        expect(on[0]).toMatch(/rollback of user\.enable by user_\w+ .* switched off/);
       });
     });
   },

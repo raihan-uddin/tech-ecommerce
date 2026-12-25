@@ -8,7 +8,7 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import { catalogueChanged } from "../../lib/builder/catalogue-version";
-import { undoIfStillAsLeft } from "../../lib/undo-if-unchanged";
+import { markSaved, undoIfStillAsLeft } from "../../lib/undo-if-unchanged";
 import { PRICING_EXTRAS_MODULE } from "../../modules/pricing-extras";
 import type PricingExtrasModuleService from "../../modules/pricing-extras/service";
 
@@ -40,9 +40,10 @@ const setCostStep = createStep(
       ? await pricing.updateVariantCosts({ id: current.id, ...next })
       : await pricing.createVariantCosts({ variant_id, ...next });
     catalogueChanged(); // the Package Builder's margin guard reads the cost (issue 1582)
+    const mark = await markSaved(container, "variant_cost", "id", saved.id, saved.updated_at);
     return new StepResponse(
       { variant_id, cost_amount, previous },
-      { variant_id, previous, id: saved.id, left_at: saved.updated_at },
+      { variant_id, previous, actor: actor.user_id, ...mark! },
     );
   },
   async (undo, { container }) => {
@@ -53,7 +54,7 @@ const setCostStep = createStep(
       id: undo.id,
       left_at: undo.left_at,
       restore: undo.previous,
-      what: `the cost price of variant ${undo.variant_id}`,
+      what: `the cost price of variant ${undo.variant_id} by ${undo.actor ?? "system"}`,
     });
     if (undone) catalogueChanged();
   },

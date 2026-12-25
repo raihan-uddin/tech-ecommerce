@@ -10,7 +10,7 @@ import {
 import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import { CURRENCY } from "../../lib/seed-store";
-import { undoIfStillAsLeft } from "../../lib/undo-if-unchanged";
+import { markSaved, undoIfStillAsLeft } from "../../lib/undo-if-unchanged";
 import { PRICING_EXTRAS_MODULE } from "../../modules/pricing-extras";
 import type PricingExtrasModuleService from "../../modules/pricing-extras/service";
 import { syncSearchStep } from "../search/sync-search-step";
@@ -54,7 +54,7 @@ type Info = { card_amount: number | null; call_for_price: boolean; price_updated
 
 const setInfoStep = createStep(
   "update-variant-price-info",
-  async ({ variant_id, card_amount, call_for_price }: Input, { container }) => {
+  async ({ variant_id, card_amount, call_for_price, actor }: Input, { container }) => {
     const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "product_variant",
       fields: ["id", "prices.amount", "prices.currency_code"],
@@ -88,7 +88,12 @@ const setInfoStep = createStep(
         },
         after: { amount: call_for_price ? null : amount, card_amount, call_for_price },
       },
-      { variant_id, previous, id: saved.id, left_at: saved.updated_at },
+      {
+        variant_id,
+        previous,
+        actor: actor.user_id,
+        ...(await markSaved(container, "variant_price_info", "id", saved.id, saved.updated_at))!,
+      },
     );
   },
   async (undo, { container }) => {
@@ -99,7 +104,7 @@ const setInfoStep = createStep(
       id: undo.id,
       left_at: undo.left_at,
       restore: undo.previous,
-      what: `the card price and call for price of variant ${undo.variant_id}`,
+      what: `the card price and call for price of variant ${undo.variant_id} by ${undo.actor ?? "system"}`,
     });
   },
 );

@@ -5,7 +5,6 @@ import {
   createWorkflow,
   StepResponse,
   transform,
-  when,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { deleteInvitesWorkflow } from "@medusajs/medusa/core-flows";
@@ -25,11 +24,11 @@ import {
 } from "../../lib/staff/login-lockout";
 import { DEVELOPER_ROLE, OWNER_ROLE } from "../../lib/rbac/matrix";
 import { assertNotLastActiveOwner, withOwnerLock } from "../../lib/rbac/owners";
+import { markSaved, stillAsSaved, type SavedMark } from "../../lib/undo-if-unchanged";
 import { STAFF_INVITE_MODULE } from "../../modules/staff-invite";
 import type StaffInviteModuleService from "../../modules/staff-invite/service";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
-import type { StaffAccess } from "../../modules/staff-rbac/service";
 
 // Role and account switches for staff (#282). Changes that could leave the shop without an
 // active Owner are refused; the check and the write run under one lock. Each ends with the
@@ -64,40 +63,41 @@ async function undoKeepsAnOwner(container: MedusaContainer, userId: string, chan
   }
 }
 
-type Left = Pick<StaffAccess, "role" | "location_id" | "disabled" | "sessions_revoked_at">;
+/**
+ * The marks of a role or switch save (lib/undo-if-unchanged.ts), taken under the Owner lock, which
+ * every role and switch change holds. `security` only when the save set the switch.
+ */
+type Left = { role?: SavedMark | null; security?: SavedMark | null };
 
 /**
- * For compensations (run under the Owner lock; issue 2043): whether the account is still as this
- * save left it. If somebody else changed it since, the undo leaves all of it alone, with a log
- * line: it never takes back another person's role change or switches an account on again that
- * was switched off since. The switch is compared (with the time it ended the sessions) only when
- * this save set it.
+ * For compensations (run under the Owner lock; issue 2043): whether nobody has saved the
+ * account's role, or its switch, since this save. A second save counts also when it saved the
+ * same role or the same switch: it was answered with success and must stay.
  */
-async function stillAsLeft(
+async function stillAsLeft(container: MedusaContainer, left: Left) {
+  const same = (table: string, mark: SavedMark | null | undefined) =>
+    mark === undefined ? true : mark !== null && stillAsSaved(container, table, mark);
+  return (
+    (await same("staff_user_role", left.role)) && (await same("staff_security", left.security))
+  );
+}
+
+/** The log line of an undo that was left out or changed: who pressed, what, and for whom. */
+function logUndo(
   container: MedusaContainer,
+  action: string,
   userId: string,
-  left: Left,
-  parts: { role: boolean; disabled: boolean },
-  change: string,
+  actor: string | null,
+  outcome = "skipped: it was changed again since",
 ) {
-  const now = await container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE).getAccess(userId);
-  const time = (d: Left["sessions_revoked_at"]) => (d ? new Date(d).getTime() : null);
-  const same =
-    (!parts.role || (now.role === left.role && now.location_id === left.location_id)) &&
-    (!parts.disabled ||
-      (now.disabled === left.disabled &&
-        time(now.sessions_revoked_at) === time(left.sessions_revoked_at)));
-  if (!same) {
-    container
-      .resolve(ContainerRegistrationKeys.LOGGER)
-      .warn(`[rbac] rollback of ${change} for user=${userId} skipped: it was changed again since`);
-  }
-  return same;
+  container
+    .resolve(ContainerRegistrationKeys.LOGGER)
+    .warn(`[rbac] rollback of ${action} by ${actor ?? "system"} for user=${userId} ${outcome}`);
 }
 
 const assignRoleStep = createStep(
   "assign-staff-role",
-  async ({ user_id, role, location_id = null }: AssignInput, { container }) => {
+  async ({ user_id, role, location_id = null, actor }: AssignInput, { container }) => {
     await container.resolve(Modules.USER).retrieveUser(user_id); // 404 for an unknown user
     // Again here, because an invite is accepted days after it was sent: a location must still
     // exist and fit the role (the routes check who may give it). An invite sent before locations
@@ -125,7 +125,12 @@ const assignRoleStep = createStep(
           : undefined;
       try {
         const previous = await rbac.setUserRole(user_id, role, location_id);
-        const left: Left = await rbac.getAccess(user_id);
+        const left: Left = {
+          role: await markSaved(container, "staff_user_role", "user_id", user_id),
+          ...(wasDisabled !== undefined
+            ? { security: await markSaved(container, "staff_security", "user_id", user_id) }
+            : {}),
+        };
         return { previous, previousLocation: current.location_id, wasDisabled, left };
       } catch (err) {
         if (wasDisabled !== undefined) await rbac.setUserDisabled(user_id, wasDisabled);
@@ -141,7 +146,7 @@ const assignRoleStep = createStep(
         previous_location_id: was.previousLocation,
         disabled: was.wasDisabled !== undefined,
       },
-      { user_id, role, ...was },
+      { user_id, role, actor: actor.user_id, ...was },
     );
   },
   async (undo, { container }) => {
@@ -152,8 +157,9 @@ const assignRoleStep = createStep(
       if (losesOwner && !(await undoKeepsAnOwner(container, undo.user_id, "role.change"))) {
         return;
       }
-      const parts = { role: true, disabled: undo.wasDisabled !== undefined };
-      if (!(await stillAsLeft(container, undo.user_id, undo.left, parts, "role.change"))) return;
+      if (!(await stillAsLeft(container, undo.left))) {
+        return logUndo(container, "role.change", undo.user_id, undo.actor);
+      }
       // Role first, then the switch: if restoring the role fails, the account stays off.
       if (undo.previous) {
         await rbac.setUserRole(undo.user_id, undo.previous, undo.previousLocation);
@@ -192,19 +198,28 @@ export const assignStaffRoleWorkflow = createWorkflow("assign-staff-role", (inpu
 });
 
 type DisableInput = { user_id: string; disabled: boolean; actor: AuditActor; source?: Source };
+/** For the steps after the switch: its mark, so their undo asks the same question first. */
+type AfterSwitch = DisableInput & { left: SavedMark | null };
+
+/** Under the Owner lock: whether the switch-off these steps belong to is still the last save. */
+const switchStillAsLeft = (container: MedusaContainer, left: SavedMark | null) =>
+  withOwnerLock(container, () => stillAsLeft(container, { security: left }));
 
 const setDisabledStep = createStep(
   "set-staff-disabled",
-  async ({ user_id, disabled }: DisableInput, { container }) => {
+  async ({ user_id, disabled, actor }: DisableInput, { container }) => {
     await container.resolve(Modules.USER).retrieveUser(user_id);
     const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
     const { previous, left } = await withOwnerLock(container, async () => {
       if (disabled) await assertNotLastActiveOwner(container, user_id);
       const previous = await rbac.setUserDisabled(user_id, disabled);
-      const left: Left = await rbac.getAccess(user_id);
+      const left = await markSaved(container, "staff_security", "user_id", user_id);
       return { previous, left };
     });
-    return new StepResponse({ user_id, disabled, previous }, { user_id, previous, left });
+    return new StepResponse(
+      { user_id, disabled, previous, left },
+      { user_id, disabled, previous, left, actor: actor.user_id },
+    );
   },
   async (undo, { container }) => {
     if (!undo) return;
@@ -212,11 +227,24 @@ const setDisabledStep = createStep(
       if (undo.previous && !(await undoKeepsAnOwner(container, undo.user_id, "user.enable"))) {
         return;
       }
-      const parts = { role: false, disabled: true };
-      if (!(await stillAsLeft(container, undo.user_id, undo.left, parts, "user.disable"))) return;
-      await container
-        .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
-        .setUserDisabled(undo.user_id, undo.previous);
+      const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+      const action = undo.disabled ? "user.disable" : "user.enable";
+      if (await stillAsLeft(container, { security: undo.left })) {
+        await rbac.setUserDisabled(undo.user_id, undo.previous);
+      } else if (undo.previous && !(await rbac.getAccess(undo.user_id)).disabled) {
+        // A failed "switch on", and the account's row was written again since (a password
+        // reset, or the same switch): off is the safe side. The Owner switches it on again.
+        await rbac.setUserDisabled(undo.user_id, true);
+        logUndo(
+          container,
+          action,
+          undo.user_id,
+          undo.actor,
+          "switched off: it was changed again since",
+        );
+      } else {
+        logUndo(container, action, undo.user_id, undo.actor);
+      }
     });
   },
 );
@@ -264,9 +292,9 @@ const MFA_TABLES = [
  */
 const clearMfaStep = createStep(
   "clear-staff-mfa",
-  async ({ user_id, disabled }: DisableInput, { container }) => {
+  async ({ user_id, disabled, left }: AfterSwitch, { container }) => {
     const removed: Record<string, string[]> = {};
-    if (!disabled) return new StepResponse({ factors: 0 }, removed);
+    if (!disabled) return new StepResponse({ factors: 0 }, { removed, left });
     const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
     await pg.transaction(async (trx) => {
       for (const table of MFA_TABLES) {
@@ -281,16 +309,34 @@ const clearMfaStep = createStep(
         removed[table] = rows.map((r) => r.id);
       }
     });
-    return new StepResponse({ factors: removed.auth_mfa_factor!.length }, removed);
+    return new StepResponse({ factors: removed.auth_mfa_factor!.length }, { removed, left });
   },
-  async (removed, { container }) => {
+  async (undo, { container }) => {
+    // Switched off again since: the two-factor setup and the reset links stay removed.
+    if (!undo || !(await switchStillAsLeft(container, undo.left))) return;
     const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
     for (const table of MFA_TABLES) {
-      const ids = removed?.[table] ?? [];
+      const ids = undo.removed[table] ?? [];
       if (ids.length) {
         await pg.raw(`update ${table} set deleted_at = null where id = any(?)`, [ids]);
       }
     }
+  },
+);
+
+/**
+ * Deletes the leaver's open invites with Medusa's workflow. Its own undo would bring them back
+ * whatever happened since, so the undo is here: only while the switch-off is still the last save.
+ */
+const deleteSentInvitesStep = createStep(
+  "delete-sent-staff-invites",
+  async ({ ids, left }: { ids: string[]; left: SavedMark | null }, { container }) => {
+    if (ids.length) await deleteInvitesWorkflow(container).run({ input: { ids } });
+    return new StepResponse(ids.length, { ids, left });
+  },
+  async (undo, { container }) => {
+    if (!undo?.ids.length || !(await switchStillAsLeft(container, undo.left))) return;
+    await container.resolve(Modules.USER).restoreInvites(undo.ids);
   },
 );
 
@@ -308,12 +354,15 @@ export const setStaffDisabledWorkflow = createWorkflow(
     const result = setDisabledStep(input);
     // Offboarding (#290): the invites they sent and their two-factor setup go too.
     const invites = sentInvitesStep(input);
-    when({ invites }, ({ invites }) => invites.length > 0).then(() => {
-      deleteInvitesWorkflow.runAsStep({
-        input: transform({ invites }, ({ invites }) => ({ ids: invites.map((i) => i.id) })),
-      });
-    });
-    const mfa = clearMfaStep(input);
+    deleteSentInvitesStep(
+      transform({ invites, result }, ({ invites, result }) => ({
+        ids: invites.map((i) => i.id),
+        left: result.left,
+      })),
+    );
+    const mfa = clearMfaStep(
+      transform({ input, result }, ({ input, result }) => ({ ...input, left: result.left })),
+    );
     recordAuditsStep(
       transform({ input, result, invites, mfa }, ({ input, result, invites, mfa }) => ({
         actor: input.actor,
