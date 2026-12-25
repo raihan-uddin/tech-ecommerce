@@ -81,7 +81,7 @@ x-backend-env: &backend-env
 services:
   postgres:
     <<: *service
-    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
@@ -96,7 +96,9 @@ services:
       - -c
       - max_connections=60
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      # One volume per major version: Postgres opens files of its own version only. Moving to
+      # another: a new volume here, filled by scripts/upgrade-postgres.sh (docs/runbooks/postgres-upgrade.md).
+      - postgres-data-18:/var/lib/postgresql
       - ./postgres/init-users.sh:/docker-entrypoint-initdb.d/init-users.sh:ro
     # default: every app; cms: the CMS container only (issue 1303).
     networks: [default, cms]
@@ -266,6 +268,8 @@ services:
       INDEXNOW_KEY: ${INDEXNOW_KEY:-}
       PAYLOAD_ENABLED: "on"
       PAYLOAD_ADMIN: "on"
+      # "off" only while upgrade-postgres.sh keeps the shop closed: no scheduled publish then.
+      PAYLOAD_JOBS: ${PAYLOAD_JOBS:-on}
       PAYLOAD_SERVER_URL: https://admin.${DOMAIN:?}
       PAYLOAD_DATABASE_URL: ${PAYLOAD_DATABASE_URL:?}
       PAYLOAD_SECRET: ${PAYLOAD_SECRET:-}
@@ -417,6 +421,6 @@ networks:
           gateway: ${TUNNEL_NET:-10.213.84}.1
 
 volumes:
-  postgres-data:
+  postgres-data-18:
   redis-data:
   meili-data:

@@ -70,7 +70,7 @@ packages/permissions default staff-role matrix (10 roles) for seeding
 packages/ui          shared React components
 clients/<id>/        per-client config: client.json, theme.json (tmebd, arvex)
 e2e/                 Playwright end-to-end tests
-compose.yaml         local PostgreSQL 17, Redis 7, Meilisearch
+compose.yaml         local PostgreSQL 18, Redis 7, Meilisearch
 docs/                decisions, workflow, architecture, design, specs, sprint plans
 data/                catalogue source data (raw ERP exports are not kept in git)
 tools/               guardrails, status report, backlog tooling, Figma export helper

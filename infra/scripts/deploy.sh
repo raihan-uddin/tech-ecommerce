@@ -51,6 +51,11 @@ ENV_FILE="$ENV_DIR/.env"
 REPO_DIR=$(cd "$(dirname "$0")/../.." && pwd)
 SCRIPTS="$REPO_DIR/infra/scripts"
 LOG="$ENV_DIR/deploy.log"
+DIE_LOG=$LOG
+# yes = started by upgrade-postgres.sh, which has just made the backup: everything but the tunnel is
+# started and tested, so no visitor and no webhook reaches the new database before the script has
+# decided to keep it. It opens the shop, or goes back, itself.
+CLOSED=${DEPLOY_CLOSED:-no}
 load_env "$ENV_FILE"
 : "${COMPOSE_PROJECT_NAME:?set in $ENV_FILE}" "${DOMAIN:?set in $ENV_FILE}"
 # Without it `medusa db:migrate` tries TLS to any host but localhost, Postgres (no TLS, never
@@ -64,11 +69,11 @@ log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$LOG" || true; }
 
 # After every stop: one line that says what runs now and what to do (issue 1948). `state` is what
 # this run did: nothing -> data (only Postgres, Redis, Meilisearch) -> switch -> live, or after
-# `rollback`: data-back, back, back-failed, no-way-back. Whether the shop itself ran before is not
+# `rollback`: data-back, back, back-failed, no-way-back, other-postgres. Whether the shop itself ran before is not
 # known here, so before the switch it only says that the shop was not touched.
 state=nothing
 say_state() { # <exit code>
-  [ "$1" != 0 ] || return 0
+  [ "$1" != 0 ] && [ "$CLOSED" = no ] || return 0
   local say same="Fix what is said above, then run the same command again"
   local cause="Do not try $VERSION again before the cause is found: look at the lines above"
   local current="$SCRIPTS/deploy.sh $ENV_DIR ${PREVIOUS:-$VERSION}"
@@ -81,6 +86,7 @@ say_state() { # <exit code>
     back) say="The shop runs $PREVIOUS again. $cause" ;;
     live) say="The shop runs $VERSION. Look at the lines above" ;;
     no-way-back) say="⚠⚠⚠ THE SHOP MAY BE OFF. Run this now: $current   Does it fail again? See docs/runbooks/rollback.md" ;;
+    other-postgres) say="⚠⚠⚠ THE SHOP IS CLOSED. $PREVIOUS cannot open the shop's data. Repair the cause (the lines above), then run: $SCRIPTS/deploy.sh $ENV_DIR $VERSION   See docs/runbooks/postgres-upgrade.md" ;;
     *) say="⚠⚠⚠ THE SHOP MAY BE OFF. Run this now: $current" ;;
   esac
   if [ "$FIRST_INSTALL" = true ] && [ -z "${PREVIOUS:-}" ]; then
@@ -274,7 +280,7 @@ stop_for_keys() { # <version> <missing keys> <publishable key>
 
 PREVIOUS=$(cat "$ENV_DIR/current-release" 2>/dev/null || true)
 log "deploy $VERSION to $COMPOSE_PROJECT_NAME (previous: ${PREVIOUS:-none}, first install: $FIRST_INSTALL)"
-log "  closing this window does not stop it. To stop it on purpose: pkill -TERM -s $(ps -o sid= -p $$ | tr -d ' ')"
+[ "$CLOSED" = yes ] || log "  closing this window does not stop it. To stop it on purpose: pkill -TERM -s $(ps -o sid= -p $$ | tr -d ' ')"
 
 # Cloudflare Access check at the origin (#676): refuse placeholder or malformed values here, with
 # a clear message, instead of a stack whose admin answers 403 to everyone (it fails closed).
@@ -330,23 +336,19 @@ check_tunnel() { # <version>
 # The release's Postgres and Meilisearch can open the files that are there. Checked before anything
 # changes: a wrong version would stop the shop. Files are read with the release's own Postgres image, read only.
 check_data_versions() { # <version>
-  local v=$1 file pg meili pg_files meili_files problem
+  local v=$1 file image meili live meili_files problem
   file="$(release_dir "$v")/infra/compose.prod.yaml"
-  pg=$(sed -nE 's/^ +image: (postgres:[^ ]+).*/\1/p' "$file")
+  image=$(compose_postgres_image "$file")
   meili=$(sed -nE 's/^ +image: getmeili\/meilisearch:v([0-9.]+).*/\1/p' "$file")
-  # A volume that does not exist yet must not be made by looking at it.
-  read_volume() { # <volume> <file>
-    local found
-    found=$(docker volume ls -q -f "name=^${COMPOSE_PROJECT_NAME}_$1\$") || return 1
-    [ -n "$found" ] || return 0
-    docker run --rm --network none -v "${COMPOSE_PROJECT_NAME}_$1:/files:ro" --entrypoint sh "$pg" \
-      -c 'if [ -e "/files/$1" ]; then cat "/files/$1"; fi' sh "$2"
-  }
-  pg_files=$(read_volume postgres-data PG_VERSION) \
-    && meili_files=$(read_volume meili-data data.ms/VERSION) \
+  live=$(live_postgres "$image") \
+    && meili_files=$(read_volume "$image" meili-data data.ms/VERSION version) \
     || die "could not read which versions the database files are from. Nothing was changed"
-  pg=${pg#postgres:}
-  problem=$(data_version_problem "$pg_files" "${pg%%[!0-9]*}" "$meili_files" "$meili") || { state=said; die "$problem"; }
+  # upgrade-postgres.sh runs this deploy on the copy it has just compared.
+  if [ "$CLOSED" = yes ] && [ "$(read_volume "$image" "postgres-data-$(postgres_major "$image")" upgrade-state)" = ready ]; then
+    live=$(postgres_major "$image")
+  fi
+  problem=$(data_version_problem "${live%% *}" "$(postgres_major "$image")" "$meili_files" "$meili" \
+    "$SCRIPTS/upgrade-postgres.sh $ENV_DIR $v") || { state=said; die "$problem"; }
 }
 
 # An old Docker stops a new release, but never the way back to an older one (or the same again).
@@ -364,7 +366,9 @@ warn_mfa_key "$ENV_FILE"
 compose "$VERSION" config --quiet
 check_tunnel "$VERSION"
 check_data_versions "$VERSION"
-compose "$VERSION" pull --quiet
+# Closed: upgrade-postgres.sh pulled them while the shop was open. Not again now: a slow or failing
+# registry would only keep the shop closed.
+[ "$CLOSED" = yes ] || compose "$VERSION" pull --quiet
 
 take_backup() {
   log "pre-deploy backup"
@@ -380,10 +384,23 @@ keep_logs() { # <seconds it may take>
 # <what failed> [only these services]
 rollback() {
   log "✖ $VERSION failed: $1"
+  [ "${CLOSED:-no}" = no ] || exit 1
   shift
   # The shop may be down: nothing about the logs may stop or hold up the way back.
   keep_logs 20 2>/dev/null || true
   state=no-way-back
+  # current-release may still name the release from before upgrade-postgres.sh, when that was cut off
+  # just after it marked the new volume. That release has a Postgres volume of its own, with the old
+  # data: every order since would be hidden. check_data_versions saw that $VERSION's has the shop's.
+  local old new
+  { old=$(postgres_major "$(compose_postgres_image "$(release_dir "$PREVIOUS")/infra/compose.prod.yaml")") || old=""
+    new=$(postgres_major "$(compose_postgres_image "$(release_dir "$VERSION")/infra/compose.prod.yaml")") || new=""; } 2>/dev/null
+  if [ -n "$old" ] && [ -n "$new" ] && [ "$old" != "$new" ]; then
+    state=other-postgres
+    log "✖ $PREVIOUS is not started: it uses Postgres $old, and the shop's data is in Postgres $new. The shop stays closed"
+    compose "$VERSION" stop cloudflared || log "  ⚠ the tunnel could not be stopped: visitors may reach $VERSION"
+    exit 1
+  fi
   if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
     log "starting previous release $PREVIOUS again"
     clear_half_made
@@ -411,7 +428,7 @@ rollback() {
 # The backup comes before the first change. Only when Postgres does not run (first install, or a
 # server that was off) it has to be started for it.
 backup_due=true
-[ "$FIRST_INSTALL" = false ] || backup_due=false
+{ [ "$FIRST_INSTALL" = false ] && [ "$CLOSED" = no ]; } || backup_due=false
 running=$(compose "$VERSION" ps -q --status running postgres) \
   || die "could not see whether Postgres runs. Nothing was changed"
 if [ "$backup_due" = true ] && [ -n "$running" ]; then
@@ -445,7 +462,15 @@ if ! admin_access_on; then
 fi
 
 log "medusa migrations"
-compose "$VERSION" run --rm --no-deps medusa-server medusa db:migrate
+migrated=$(mktemp)
+if ! compose "$VERSION" run --rm --no-deps medusa-server medusa db:migrate 2>&1 | tee "$migrated"; then
+  # Medusa's own lock, in Redis. Never removed here: another migration may really be running.
+  ! grep -q "Failed to acquire lock" "$migrated" \
+    || log "  ⚠ a migration that was stopped earlier left its lock in Redis, for up to 60 minutes. Wait, or see docs/runbooks/deploy.md, \"Failed to acquire lock\""
+  rm -f "$migrated"
+  die "the migrations failed"
+fi
+rm -f "$migrated"
 # Payload migrations join here once the storefront image exists (apps/storefront, #15).
 
 log "audit log owner role (#669)"
@@ -487,24 +512,38 @@ if [ "$FIRST_INSTALL" = true ]; then
   fi
 fi
 
+# Closed (upgrade-postgres.sh): nothing may act for the shop before it is opened. A job that ran now
+# would be gone, or run twice, if the upgrade goes back. The CMS only migrates its database.
+if [ "${CLOSED:-no}" = yes ]; then export PAYLOAD_JOBS=off; fi
 cms_for_shop "$VERSION"  # cms-shop.sh: sets CMS_SHOP
+[ "${CLOSED:-no}" = no ] || [ "$CMS_SHOP" != failed ] || die "the shop cannot read the CMS"
 
 keep_logs 120
 outside_before=$(outside_status)
 state=switch
+not_yet=()
+if [ "${CLOSED:-no}" = yes ]; then
+  not_yet=(--scale cloudflared=0 --scale medusa-worker=0)
+  check_outside() { :; } # nobody gets in yet: upgrade-postgres.sh looks from outside itself
+  warm_up() { :; }
+  # Compose starts the new Caddy, without the maintenance page, before it takes the old tunnel away.
+  compose "$VERSION" rm -sf cloudflared || die "the tunnel could not be stopped"
+fi
 cms_stop_off  # cms-shop.sh: only while the CMS is switched off
-compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans || rollback "containers not healthy"
+compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans "${not_yet[@]}" || rollback "containers not healthy"
 if [ "$CMS_SHOP" = true ]; then cms_signal_shop "$VERSION"; fi
 log "smoke test"
 smoke_test "$VERSION" || rollback "smoke test failed"
 check_outside "$outside_before" || rollback "not reachable from outside any more"
 warm_up "$VERSION"
 
-echo "$VERSION" > "$ENV_DIR/current-release"
 state=live
-[ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ] && echo "$PREVIOUS" > "$ENV_DIR/previous-release"
+if [ "$CLOSED" = no ]; then # else upgrade-postgres.sh writes them, once the new volume is the shop's
+  echo "$VERSION" > "$ENV_DIR/current-release"
+  if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then echo "$PREVIOUS" > "$ENV_DIR/previous-release"; fi
+fi
 
 warn_mfa_key "$ENV_FILE"  # again: the first one is far up the screen by now
-log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME"
+log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME$([ "${CLOSED:-no}" = no ] || echo ", still closed to visitors")"
 cms_shop_note "$VERSION"
 cms_storage_note

@@ -14,7 +14,7 @@ import { Authors } from "./payload/collections/authors.ts";
 import { Media } from "./payload/collections/media.ts";
 import { Pages } from "./payload/collections/pages.ts";
 import { Posts } from "./payload/collections/posts.ts";
-import { shopReadsCms } from "./payload/enabled.ts";
+import { cmsRunsJobs, shopReadsCms } from "./payload/enabled.ts";
 import { Users } from "./payload/collections/users.ts";
 import { editorBangla } from "./payload/editor-bangla.ts";
 import { IMAGE_QUEUE, imageFiles, releaseImageJobs } from "./payload/image-files.ts";
@@ -147,10 +147,9 @@ export default buildConfig({
       );
       return true;
     },
-    autoRun:
-      env.PAYLOAD_ADMIN === "on"
-        ? ["default", IMAGE_QUEUE].map((queue) => ({ cron: "* * * * *", queue }))
-        : [],
+    autoRun: cmsRunsJobs(env)
+      ? ["default", IMAGE_QUEUE].map((queue) => ({ cron: "* * * * *", queue }))
+      : [],
   },
   // A new installation gets one draft per info page, from this client's Markdown (issue 530).
   // A slug that is already there is not written again. A failure here must not take the admin down.

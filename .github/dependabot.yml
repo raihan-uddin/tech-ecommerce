@@ -44,7 +44,8 @@ updates:
     commit-message: { prefix: "chore(deps)" }
 
   # Service images, pinned by digest: local (compose.yaml) and production (infra/compose*.yaml).
-  # Postgres, Redis and Meilisearch majors need a data migration: never merge those unplanned.
+  # Postgres and Redis majors, and every Meilisearch version, need their data moved: never merge
+  # those unplanned (docs/runbooks/deploy.md, "Database versions").
   # Not covered: the rclone image pinned in infra/scripts/backup.sh.
   - package-ecosystem: docker-compose
     directories: ["/", "/infra"]
