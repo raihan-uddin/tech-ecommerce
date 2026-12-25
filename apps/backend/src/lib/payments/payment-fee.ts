@@ -4,6 +4,7 @@ import type {
   MedusaContainer,
 } from "@medusajs/framework/types";
 import { BigNumber, ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { createWorkflow } from "@medusajs/framework/workflows-sdk";
 import { refreshPaymentCollectionForCartWorkflow } from "@medusajs/medusa/core-flows";
 import { paymentFee, paymentFeeOf, paymentRules } from "../settings/schemas";
 import { SHOP_SETTINGS_MODULE } from "../../modules/shop-settings";
@@ -45,6 +46,17 @@ export async function removePaymentFee(container: MedusaContainer, cartId: strin
   if (ids.length) await container.resolve<ICartModuleService>(Modules.CART).deleteLineItems(ids);
   return ids.length > 0;
 }
+
+/**
+ * Sets the payment collection to the cart total, for a caller that already holds the cart's lock:
+ * Medusa's workflow takes that lock itself, except when it runs inside another workflow.
+ */
+export const refreshPaymentCollectionInCartLock = createWorkflow(
+  "refresh-payment-collection-in-cart-lock",
+  (input: { cart_id: string }) => {
+    refreshPaymentCollectionForCartWorkflow.runAsStep({ input });
+  },
+);
 
 /** The saved fee percent of the method `providerId` stands for; 0 for anything but a gateway. */
 export async function feePercentFor(container: MedusaContainer, providerId: unknown) {

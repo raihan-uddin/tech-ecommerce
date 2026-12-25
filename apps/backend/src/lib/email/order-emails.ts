@@ -23,6 +23,7 @@ import {
   type PackLine,
 } from "../courier-api/booking";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
+import { stockShortOf } from "../stock-short";
 import { orderAmounts } from "../settings/schemas";
 import { customerCancelOf } from "../order-cancel";
 import { milestonesOf } from "../order-tracking";
@@ -309,6 +310,7 @@ export async function buildOrderEmailData(
           ? [a.address_1, a.address_2, a.city, a.province].filter(Boolean).join(", ") || null
           : null,
       customer_cancel: customerCancelOf(order.metadata),
+      stock_short: stockShortOf(order.metadata),
     },
   };
 }

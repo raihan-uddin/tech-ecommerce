@@ -63,6 +63,7 @@ import {
   shipmentBody,
   STAFF_NOTE_MAX,
   staffNotes,
+  stockShort,
   timelineClosed,
   trackingNumberError,
   trackingUrlError,
@@ -1414,6 +1415,34 @@ function PaymentFeeSection({ fee, percent }: { fee: number; percent: number }) {
   );
 }
 
+/** Paid online while the last pieces were sold (issue 1820): staff must see it before they pack. */
+function StockShortSection({ missing }: { missing: ReturnType<typeof stockShort> }) {
+  const { lang, t } = useLang();
+  return (
+    <div role="alert" lang={lang} className="flex flex-col gap-y-1 px-6 py-4">
+      <Text weight="plus" className="text-ui-fg-error">
+        {t({
+          en: "Paid, but not everything was in stock",
+          bn: "পেমেন্ট হয়েছে, কিন্তু সব পণ্য স্টকে ছিল না",
+        })}
+      </Text>
+      <ul>
+        {missing.map((m) => (
+          <li key={m.title}>
+            <Text size="small">
+              {m.title}: {t({ en: `${m.short} missing`, bn: `${m.short}টি কম পড়েছে` })}
+            </Text>
+          </li>
+        ))}
+      </ul>
+      <Help
+        en="This was the stock when the order was placed. Get the missing products, or call the customer to agree on something else. Nothing is refunded by itself."
+        bn="এটি অর্ডার দেওয়ার সময়ের স্টক। কম থাকা পণ্য সংগ্রহ করুন, অথবা গ্রাহককে কল করে কথা বলে নিন, এর বদলে কী করা যায়। নিজে থেকে কোনো রিফান্ড হয় না।"
+      />
+    </div>
+  );
+}
+
 /** First in the widget: staff must see it before they pack. */
 function UnfinishedSection() {
   const { lang, t } = useLang();
@@ -1527,6 +1556,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   if (!can("orders.view")) return null;
   const note = d && customerNote(d.order.metadata);
   const cancelled = d && customerCancel(d.order.metadata);
+  const missing = d && order.status !== "canceled" ? stockShort(d.order.metadata) : [];
   const fee = withoutPaymentFee(
     (order.items ?? []).map((i) => ({ metadata: i.metadata, total: Number(i.total) })),
   );
@@ -1541,6 +1571,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
         </div>
       )}
       {d?.unfinished && <UnfinishedSection />}
+      {missing.length > 0 && <StockShortSection missing={missing} />}
       {cancelled && <CustomerCancelSection data={cancelled} />}
       {!!d?.unsettled && <UnsettledSection amount={d.unsettled} />}
       {d?.refundsByHand.map((p) => (

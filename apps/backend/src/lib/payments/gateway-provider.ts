@@ -204,6 +204,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     let verdict: Verdict = { state: "pending" };
     /** Kept with an unpaid session: "not paid" and "nobody could tell us" are different things. */
     let no_answer = true;
+    let keep: SessionData = {};
     if (!cfg) {
       this.logger.error(`[payments] ${this.slug}: keys are missing, a payment cannot be checked`);
     } else {
@@ -213,6 +214,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
       } catch (err) {
         if (!(err instanceof GatewayError)) throw err;
         this.logger.warn(`[payments] ${this.slug}: payment check failed: ${err.message}`);
+        keep = err.keep ?? {};
       }
     }
     if (verdict.state === "paid") {
@@ -236,7 +238,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     return {
       status:
         verdict.state === "pending" ? PaymentSessionStatus.PENDING : PaymentSessionStatus.ERROR,
-      data: { ...data, no_answer },
+      data: { ...data, ...keep, no_answer },
     };
   }
 

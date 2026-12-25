@@ -1,8 +1,12 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { WorkflowManager } from "@medusajs/framework/orchestration";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ApiKeyType, ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { cancelOrderWorkflow, cancelOrderWorkflowId } from "@medusajs/medusa/core-flows";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { resetBkashTokens } from "../../src/lib/payments/bkash";
 import { whileNoRefundIsOpen } from "../../src/lib/payments/gateway-refunds";
 import { resetRateLimits } from "../../src/lib/rate-limit";
@@ -62,6 +66,22 @@ medusaIntegrationTestRunner({
       const switchOn = async (extra: Record<string, string> = {}) => {
         await seedStore(container, client!);
         await save({ enabled: "on", mode: "sandbox", ...BKASH_KEYS, ...extra });
+      };
+      /** bKash no longer knows the cart's payment; `data` changes what the shop kept with it. */
+      const expire = async (
+        cart: Awaited<ReturnType<typeof gatewayCart>>,
+        data: Record<string, unknown> = {},
+      ) => {
+        const session = await cart.session();
+        bk.state.payments.get(session.data.payment_id)!.expired = true;
+        const created_at = new Date(Date.now() - 25 * 3600_000).toISOString();
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+          raw(sql: string, bindings: unknown[]): Promise<unknown>;
+        };
+        await pg.raw("update payment_session set data = ?::jsonb where id = ?", [
+          JSON.stringify({ ...session.data, created_at, ...data }),
+          session.id,
+        ]);
       };
       /** A cart whose shopper approved the payment on bKash's page and came back. */
       const paidOrder = async () => {
@@ -181,7 +201,7 @@ medusaIntegrationTestRunner({
         await switchOn();
         const cart = await gatewayCart(api, container);
         await cart.startPayment(PROVIDER);
-        bk.only().payment.expired = true;
+        await expire(cart);
         expect((await cart.complete()).type).toBe("refused");
         expect((await cart.session()).status).not.toBe("captured");
         // The shopper starts again and pays.
@@ -189,6 +209,63 @@ medusaIntegrationTestRunner({
         [...bk.state.payments.values()][1]!.approved = true;
         expect((await cart.complete()).type).toBe("order");
       });
+
+      it("an expired payment can be cancelled, and the shopper pays again", async () => {
+        await switchOn();
+        const cart = await gatewayCart(api, container);
+        await cart.startPayment(PROVIDER);
+        await expire(cart);
+        expect(await cart.cancel()).toBe("cancelled");
+        expect((await cart.startPayment(PROVIDER)).status).toBe(200);
+        [...bk.state.payments.values()][1]!.approved = true;
+        expect((await cart.complete()).type).toBe("order");
+      });
+
+      it.each([
+        ["still young", { created_at: new Date().toISOString() }],
+        ["made with another key", { account: "another" }],
+        ["perhaps confirmed before", { executed: true }],
+      ])("bKash does not know a payment that is %s: it stays open, for staff", async (_n, data) => {
+        await switchOn();
+        const cart = await gatewayCart(api, container);
+        await cart.startPayment(PROVIDER);
+        await expire(cart, data);
+        expect(await cart.cancel()).toBe("unknown");
+        expect((await cart.complete()).type).toBe("refused");
+        const session = await cart.session();
+        expect(session.status).toBe("pending");
+        const noted = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ entity_id: session.id, action: "payment.unanswered" });
+        expect(noted).toHaveLength(1);
+      });
+
+      it.each([
+        ["got no answer", () => bk.state.failNext.set("/payment/execute", "drop")],
+        [
+          "was answered with 'already completed'",
+          () => bk.state.answerNext.set("/payment/execute", { json: { externalCode: "2117" } }),
+        ],
+      ])(
+        "a confirmation that %s: the cart is not free until bKash is sure",
+        async (_n, arrange) => {
+          await switchOn();
+          const cart = await gatewayCart(api, container);
+          await cart.startPayment(PROVIDER);
+          arrange();
+          // bKash still says Initiated, and may take the money yet.
+          expect((await cart.complete()).type).toBe("refused");
+          expect((await cart.session()).status).toBe("pending");
+          expect(await cart.cancel()).toBe("unknown");
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(409);
+          // After 24 hours nobody can pay with that id any more.
+          const { data } = await cart.session();
+          expect(data.executed).toBe(true);
+          await expire(cart);
+          bk.only().payment.expired = false;
+          expect(await cart.cancel()).toBe("cancelled");
+        },
+      );
 
       it("a payment for another amount is not accepted, and staff are told", async () => {
         await switchOn();
@@ -213,7 +290,113 @@ medusaIntegrationTestRunner({
         expect(await orderPayments(container, done.order!.id)).toHaveLength(1);
       });
 
-      it("bKash down: the payment stays open and is confirmed when it is back", async () => {
+      /** What the shop asks before it offers the link to pay. */
+      const ask = async (cart: Awaited<ReturnType<typeof gatewayCart>>) =>
+        (await api.get(`/store/carts/${cart.cartId}/open-payment`, { headers: cart.headers })).data;
+      const executes = () => bk.sent("/payment/execute").length;
+
+      it("just started: the link of that payment is offered, and no second payment is made", async () => {
+        await switchOn();
+        const cart = await gatewayCart(api, container);
+        const started = await cart.startPayment(PROVIDER);
+        const link = started.data.payment_collection.payment_sessions[0].data.redirect_url;
+        expect(link).toContain(bk.only().id);
+        // The browser tests' mock backend answers with this same file.
+        const recorded = join(__dirname, "../../../../e2e/mock/open-payment-started.json");
+        expect(await ask(cart)).toEqual(JSON.parse(readFileSync(recorded, "utf8")));
+        expect((await cart.startPayment(PROVIDER)).status).toBe(409);
+        expect(await ask(cart)).toEqual({ status: "open" });
+        expect((await cart.session()).data.redirect_url).toBe(link);
+        expect(executes()).toBe(0);
+        bk.only().payment.approved = true;
+        expect((await cart.complete()).type).toBe("order");
+        expect(executes()).toBe(1);
+      });
+
+      it.each(["drop", "lost"] as const)(
+        "an execute without an answer (%s): never offered again, never sent again",
+        async (how) => {
+          await switchOn();
+          const cart = await gatewayCart(api, container);
+          await cart.startPayment(PROVIDER);
+          bk.state.failNext.set("/payment/execute", "drop");
+          expect((await cart.complete()).type).toBe("refused");
+          const { id, payment } = bk.only();
+          payment.approved = true;
+          for (let i = 0; i < 2; i++) {
+            expect(await ask(cart)).toEqual({ status: "unknown" });
+            expect((await cart.complete()).type).toBe("refused");
+            expect(await cart.cancel()).toBe("unknown");
+            expect((await cart.startPayment(PROVIDER)).status).toBe(409);
+          }
+          expect(executes()).toBe(1);
+
+          // The shopper goes on with a new cart: only its own payment is taken.
+          const next = await gatewayCart(api, container);
+          await next.startPayment(PROVIDER);
+          const second = [...bk.state.payments.entries()].find(([key]) => key !== id)!;
+          second[1].approved = true;
+          expect((await next.complete()).type).toBe("order");
+          const confirmed = bk
+            .sent("/payment/execute")
+            .map((r) => JSON.parse(r.body).paymentId as string);
+          expect(confirmed).toEqual([id, second[0]]);
+
+          if (how === "lost") {
+            // The first execute got through after all: the order comes of it, without another.
+            payment.trxId = "TRXLATE";
+            expect(await ask(cart)).toEqual({ status: "settled" });
+            expect((await cart.complete()).type).toBe("order");
+          } else {
+            await expire(cart);
+            payment.expired = false;
+            expect(await ask(cart)).toEqual({ status: "settled" });
+            expect((await cart.complete()).type).toBe("refused");
+            expect((await cart.session()).status).toBe("error");
+          }
+          expect(executes()).toBe(2);
+        },
+      );
+
+      it("bKash's 24 hours: bKash is asked once more before the payment counts as over", async () => {
+        await switchOn();
+        const cart = await gatewayCart(api, container);
+        await cart.startPayment(PROVIDER);
+        const { payment } = bk.only();
+        const age = async (minutes: number) => {
+          await expire(cart, { created_at: new Date(Date.now() - minutes * 60_000).toISOString() });
+          payment.expired = false;
+        };
+        const queries = () => bk.sent("/query/payment").length;
+        await age(24 * 60 - 5);
+        expect(await ask(cart)).toEqual({ status: "open" });
+        await age(24 * 60 + 1);
+        bk.state.down = true;
+        expect(await ask(cart)).toEqual({ status: "unknown" });
+        bk.state.down = false;
+        const before = queries();
+        expect(await ask(cart)).toEqual({ status: "settled" });
+        expect(queries()).toBe(before + 1);
+        // Paid at the last moment: that is what bKash says then, and it becomes the order.
+        payment.trxId = "TRXLAST";
+        expect(await cart.cancel()).toBe("paid");
+        expect((await cart.complete()).type).toBe("order");
+      });
+
+      it("bKash down before anything was sent: confirmed when it is back", async () => {
+        await switchOn();
+        const cart = await gatewayCart(api, container);
+        await cart.startPayment(PROVIDER);
+        bk.only().payment.approved = true;
+        resetBkashTokens(); // the login has to be renewed first
+        bk.state.down = true;
+        expect((await cart.complete()).type).toBe("refused");
+        expect(executes()).toBe(0);
+        bk.state.down = false;
+        expect((await cart.complete()).type).toBe("order");
+      });
+
+      it("bKash down while confirming: the payment stays open, and bKash is only asked", async () => {
         await switchOn();
         const cart = await gatewayCart(api, container);
         await cart.startPayment(PROVIDER);
@@ -222,7 +405,11 @@ medusaIntegrationTestRunner({
         expect((await cart.complete()).type).toBe("refused");
         expect((await cart.session()).status).toBe("pending");
         bk.state.down = false;
+        expect((await cart.complete()).type).toBe("refused");
+        expect(executes()).toBe(1);
+        bk.only().payment.trxId = "TRXLATE"; // it got through after all
         expect((await cart.complete()).type).toBe("order");
+        expect(executes()).toBe(1);
       });
 
       it("the keys are never logged and never returned by the API", async () => {

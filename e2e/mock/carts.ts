@@ -19,6 +19,8 @@ import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { packageForCart } from "./builder.ts";
 import { customerFor } from "./auth.ts";
+// The backend's own answer for a payment that was just started (bkash-gateway.spec.ts checks it).
+import started from "./open-payment-started.json" with { type: "json" };
 import { products, region, saleUnitOf, settings, storefront, type SaleUnit } from "./fixtures.ts";
 import { paymentFee } from "../../packages/clients/src/payment-fee.ts";
 import { paymentRules, type PaymentMethodRule } from "../../packages/clients/src/settings.ts";
@@ -39,7 +41,17 @@ type Cart = {
   shipping_option_id?: string;
   provider_id?: string;
   /** Set by the test hook: the gateway is on for this cart, and what it says about the payment. */
-  gateway?: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received" | "yesterday";
+  gateway?:
+    | "unpaid"
+    | "paid"
+    | "failed"
+    | "problem"
+    | "sold_out"
+    | "busy"
+    | "received"
+    | "silent"
+    | "other_amount"
+    | "yesterday";
   /** Which gateways the hook switched on for this cart (codes); SSLCOMMERZ when not said. */
   gateways?: string[];
   /** Options without a price for this cart (POST /__mock/carts/:id/no-price, codes). */
@@ -220,6 +232,12 @@ const RULE_ERROR: Record<string, string> = {
     "This payment method is not available for your delivery district. Please choose another payment method.",
 };
 
+const PAYMENT_OPEN = {
+  type: "not_allowed",
+  code: "cart_payment_open",
+  message: "An online payment for this cart is open.",
+};
+
 export const shippingOptions = [
   {
     id: "so_dhaka",
@@ -303,7 +321,10 @@ function publicOrder(o: Order) {
   return {
     ...Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith("_"))),
     fulfillment_status: fulfillmentStatus(o),
-    metadata: ready ? { pickup_ready: { at: ready } } : {},
+    metadata: {
+      ...(ready && { pickup_ready: { at: ready } }),
+      ...(o.metadata?.stock_short === true && { stock_short: true }),
+    },
     fulfillments: o._shipments.map((s, i) => ({
       id: `ful_${o.id}_${i}`,
       shipped_at: s.shipped_at,
@@ -572,6 +593,9 @@ function serialize(c: Cart) {
                   provider_id: c.provider_id,
                   status: isGateway(c.provider_id) && c.gateway === "failed" ? "error" : "pending",
                   amount: item_total + shipping_total,
+                  ...(isGateway(c.provider_id) && {
+                    data: { redirect_url: GATEWAYS[c.provider_id!]!.page },
+                  }),
                 },
               ]
             : [],
@@ -645,8 +669,11 @@ export function handleCarts(
   // "paid" | "failed"} = what the gateway answers when the backend asks about this cart's
   // payment ("failed" = declined or cancelled on the gateway's page);
   // "problem" = the cart cannot be completed for a reason that is not the payment;
+  // "sold_out" = refused for stock before bKash took the money (issue 1820);
+  // "received" = paid long ago, seen by somebody who is not its customer;
+  // "silent" = the gateway does not say whether it was paid;
+  // "other_amount" = the shop received money, but not the amount of the order.
   // "yesterday" = its order is older than 24 hours: the confirmation does not open again.
-  // "received" = paid long ago, seen by somebody who is not its customer.
   // {gateways: ["sslcommerz", "bkash"]} chooses which are on (SSLCOMMERZ when left out).
   const gateway = /^\/__mock\/carts\/([^/]+)\/gateway$/.exec(path);
   if (gateway && method === "POST") {
@@ -654,9 +681,19 @@ export function handleCarts(
       const c = carts.get(gateway[1]!);
       if (!c) return json(res, 404, { type: "not_found", message: "cart" });
       c.gateway =
-        (["paid", "failed", "problem", "busy", "received", "yesterday"] as const).find(
-          (s) => s === body.state,
-        ) ?? "unpaid";
+        (
+          [
+            "paid",
+            "failed",
+            "problem",
+            "sold_out",
+            "busy",
+            "received",
+            "silent",
+            "other_amount",
+            "yesterday",
+          ] as const
+        ).find((s) => s === body.state) ?? "unpaid";
       if (Array.isArray(body.gateways)) c.gateways = body.gateways.map(String);
       json(res, 200, { gateway: c.gateway });
     });
@@ -769,6 +806,7 @@ export function handleCarts(
       }
       const c = [...carts.values()].find((x) => x.payment_collection_id === pc[1]);
       if (!c) return json(res, 404, { type: "not_found", message: "payment collection" });
+      if (isGateway(c.provider_id) && c.gateway !== "failed") return json(res, 409, PAYMENT_OPEN);
       const providerId = String(body.provider_id);
       if (providerId === SHOWROOM && !pickupOn) return json(res, 400, PICKUP_OFF);
       const stale = priceProblem(c);
@@ -1063,7 +1101,7 @@ export function handleCarts(
   }
 
   const m =
-    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|stock|complete|customer|coupon|renew|prices)(?:\/([^/]+))?)?$/.exec(
+    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|stock|complete|customer|coupon|renew|cancel-payment|open-payment|prices)(?:\/([^/]+))?)?$/.exec(
       path,
     );
   if (!m) return false;
@@ -1106,6 +1144,36 @@ export function handleCarts(
         true
       );
     }
+  }
+  // The shopper's own cart stays as it is while its payment is open (issue 1887).
+  const held = isGateway(c.provider_id) && c.gateway !== "failed" && !c.completed_order_id;
+  if (held && method !== "GET" && !["renew", "complete", "cancel-payment"].includes(sub ?? "")) {
+    return (json(res, 409, PAYMENT_OPEN), true);
+  }
+  /** Not paid, and it can still be: also when the products are sold out meanwhile. */
+  const unpaid = c.gateway === "unpaid" || c.gateway === "sold_out";
+  if (sub === "open-payment" && method === "GET") {
+    if (held && unpaid) return (json(res, 200, started), true);
+    const status = held && c.gateway === "silent" ? "unknown" : "settled";
+    return (json(res, 200, { status }), true);
+  }
+  if (sub === "cancel-payment" && method === "POST") {
+    const status = c.completed_order_id
+      ? isGateway(c.provider_id)
+        ? "paid"
+        : "ordered"
+      : !held || unpaid
+        ? "cancelled"
+        : c.gateway === "silent"
+          ? "unknown"
+          : c.gateway === "other_amount"
+            ? "cancelled_paid"
+            : "paid";
+    if (status.startsWith("cancelled")) {
+      c.provider_id = undefined;
+      c.fee = undefined;
+    }
+    return (json(res, 200, { status }), true);
   }
   if (sub === "renew" && method === "POST") {
     if (!foreign) {
@@ -1476,19 +1544,23 @@ export function handleCarts(
                   ? "Cash on delivery is only available with home delivery."
                   : isGateway(c.provider_id) && c.gateway === "problem"
                     ? "The payment does not match the cart total. Please start the payment again."
-                    : isGateway(c.provider_id) && c.gateway !== "paid"
-                      ? "Session was not authorized with the provider."
-                      : null;
+                    : isGateway(c.provider_id) && c.gateway === "sold_out"
+                      ? "Sold out before the payment was confirmed. No money was taken."
+                      : isGateway(c.provider_id) && c.gateway !== "paid"
+                        ? "Session was not authorized with the provider."
+                        : null;
       if (error) return json(res, 400, { type: "not_allowed", message: error });
       // Like the backend: the rules are checked again for the methods paid later, never for a
       // gateway the shopper has already paid.
       const code = c.provider_id === COD ? "cod" : c.provider_id === SHOWROOM ? "showroom" : null;
       const blocked = code ? ruleBlocks(c, code) : null;
       if (blocked) return json(res, 400, { type: "not_allowed", message: RULE_ERROR[blocked] });
-      for (const l of c.items) {
-        if (c.sold_out?.includes(l.variant_id) || l.quantity > stockOf(l.variant_id)!.stock) {
-          return invalid(res, `Variant ${l.variant_id} does not have the required inventory`);
-        }
+      const short = c.items.find(
+        (l) => c.sold_out?.includes(l.variant_id) || l.quantity > stockOf(l.variant_id)!.stock,
+      );
+      // Like the backend (issue 1820): paid at a gateway, it becomes an order all the same.
+      if (short && !isGateway(c.provider_id)) {
+        return invalid(res, `Variant ${short.variant_id} does not have the required inventory`);
       }
       const cart = serialize(c);
       const o: Order = {
@@ -1503,7 +1575,7 @@ export function handleCarts(
         items: cart.items,
         shipping_address: cart.shipping_address,
         shipping_methods: cart.shipping_methods,
-        metadata: cart.metadata,
+        metadata: short ? { ...cart.metadata, stock_short: true } : cart.metadata,
         item_total: cart.item_total,
         shipping_total: cart.shipping_total,
         discount_total: cart.discount_total,
