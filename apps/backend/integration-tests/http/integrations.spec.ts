@@ -391,6 +391,9 @@ medusaIntegrationTestRunner({
       });
 
       describe("the admin access, email, payment and courier connectors are Owner only", () => {
+        /** May change connectors during this support access (issue 291), but not these. */
+        const developerWithKeys = () =>
+          staffUser(getContainer(), "developer", ["integrations.keys.edit"]);
         const PATH = "/admin/integrations/cloudflare_access";
         const ACCOUNT = "a".repeat(32);
         const denials = () =>
@@ -403,7 +406,7 @@ medusaIntegrationTestRunner({
             .getRow("cloudflare_access");
 
         it("refuses the Developer on every write, saves nothing and audits it", async () => {
-          const { headers, user } = await staffUser(getContainer(), "developer");
+          const { headers, user } = await developerWithKeys();
           const attempts: [string, object][] = [
             [PATH, { values: { account_id: ACCOUNT } }], // save
             [PATH, { values: { account_id: "" } }], // clear
@@ -441,7 +444,7 @@ medusaIntegrationTestRunner({
 
         it("refuses the Developer on the email connector and audits it; the Owner may change it", async () => {
           const container = getContainer();
-          const { headers } = await staffUser(container, "developer");
+          const { headers } = await developerWithKeys();
           const owner = await staffUser(container, "owner");
           const path = "/admin/integrations/email";
           expect((await call("post", path, owner.headers, { values: VALUES })).status).toBe(200);
@@ -464,7 +467,7 @@ medusaIntegrationTestRunner({
           "refuses the Developer on %s and audits it; the Owner may change it",
           async (slug) => {
             const container = getContainer();
-            const developer = await staffUser(container, "developer");
+            const developer = await developerWithKeys();
             const owner = await staffUser(container, "owner");
             const path = `/admin/integrations/${slug}`;
             const values: Record<string, string> = [
@@ -495,7 +498,7 @@ medusaIntegrationTestRunner({
           ["pathao", "client_secret"],
           ["steadfast", "api_key"],
         ])("the Developer cannot remove the %s key", async (slug, name) => {
-          const { headers } = await staffUser(getContainer(), "developer");
+          const { headers } = await developerWithKeys();
           const res = await call("delete", `/admin/integrations/${slug}/secrets/${name}`, headers);
           expect(res.status).toBe(403);
           expect(res.data.required).toEqual(["staff.manage"]);
@@ -514,8 +517,20 @@ medusaIntegrationTestRunner({
           expect(await denials()).toHaveLength(0);
         });
 
-        it("leaves the other connectors open to the Developer", async () => {
+        it("the Developer changes no connector at all without that extra", async () => {
           const { headers } = await staffUser(getContainer(), "developer");
+          for (const slug of ["ga4", "email", "bkash", "cloudflare_access"]) {
+            const path = `/admin/integrations/${slug}`;
+            const save = await call("post", path, headers, { values: {} });
+            expect([slug, save.status]).toEqual([slug, 403]);
+            expect(save.data.required).toEqual(["integrations.keys.edit"]);
+            expect((await call("delete", `${path}/secrets/api_key`, headers)).status).toBe(403);
+            expect((await call("get", path, headers)).status).toBe(200);
+          }
+        });
+
+        it("leaves the other connectors open to the Developer with the extra", async () => {
+          const { headers } = await developerWithKeys();
           const ga4 = await call("post", "/admin/integrations/ga4", headers, {
             values: { measurement_id: "G-ABC123XYZ9" },
           });

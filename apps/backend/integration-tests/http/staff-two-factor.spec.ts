@@ -40,7 +40,13 @@ medusaIntegrationTestRunner({
           recovery_codes?: string[];
           role: Role;
           roles: Role[];
-          staff: { id: string; mfa: boolean | null }[];
+          support_ends_at?: string | null;
+          staff: {
+            id: string;
+            mfa: boolean | null;
+            two_factor?: boolean;
+            support?: { ends_at: string } | null;
+          }[];
         };
       };
       type Headers = { authorization: string };
@@ -422,6 +428,60 @@ medusaIntegrationTestRunner({
           },
         ]);
         expect(JSON.stringify(entries)).not.toContain(secret);
+      });
+
+      it("the Developer role: set up during support access, refused again when that ends", async () => {
+        const boss = await owner();
+        const dev = await staff("developer");
+        expect((await requires(boss.headers, "developer", true)).status).toBe(200);
+        const nextSecond = () => new Promise((r) => setTimeout(r, 1100));
+        const OFF = "This staff account is switched off. Ask the Owner.";
+        const answer = async (path: string, headers: object) => {
+          const { status, data } = await call("get", path, headers);
+          return [status, data.message, data.code];
+        };
+        const isOff = async (headers: object) => {
+          // Also what is open before two-factor authentication is set up.
+          for (const path of ["/admin/products", "/admin/me/permissions", "/admin/users/me"])
+            expect(await answer(path, headers)).toEqual([403, OFF, undefined]);
+        };
+        const support = (path: string, body: object) =>
+          call("post", `/admin/users/${dev.id}/support-access${path}`, boss.headers, body);
+        const row = async () =>
+          (await call("get", "/admin/staff", boss.headers)).data.staff.find((s) => s.id === dev.id);
+
+        await isOff(dev.headers);
+        expect(await row()).toMatchObject({ mfa: false, two_factor: false, support: null });
+
+        const given = await support("", { duration: "1h", reason: "A test of the set-up" });
+        expect(given.status).toBe(200);
+        await nextSecond();
+        const first = bearer(await login(dev.email));
+        expect(await answer("/admin/products", first)).toEqual([403, SETUP, "two_factor_setup"]);
+        const me = await call("get", "/admin/me/permissions", first);
+        expect(me.data).toMatchObject({
+          two_factor: "setup",
+          support_ends_at: expect.any(String),
+        });
+        const { secret } = await setUp(first);
+        expect(await answer("/admin/products", first)).toEqual([
+          403,
+          SIGN_IN,
+          "two_factor_sign_in",
+        ]);
+        const works = bearer(await codeLogin(dev.email, totp(secret)));
+        expect((await call("get", "/admin/products", works)).status).toBe(200);
+        expect(await row()).toMatchObject({
+          mfa: true,
+          two_factor: true,
+          support: { ends_at: expect.any(String) },
+        });
+
+        expect((await support("/end", {})).status).toBe(200);
+        await isOff(first);
+        await isOff(works);
+        await nextSecond();
+        await isOff(bearer(await codeLogin(dev.email, totp(secret))));
       });
 
       it("a copy takes the switch over; it survives a failed change, a reset and the seed", async () => {

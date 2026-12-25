@@ -55,7 +55,19 @@ Access is a door **in front of** the admin's own login. It decides who may see t
 4. They enrol two-factor sign-in in their profile.
 5. Content writers also need a CMS account, made by the Owner in `/cms`. The two admins have separate accounts.
 
-Our own support account has the Developer role and stays switched off. The Owner switches it on for a support session and off afterwards.
+Our own support account has the Developer role and works only while the Owner gives it support access: a reason and 1, 24 or 72 hours. It ends by itself, or earlier when the Owner ends it. **It covers the shop admin only:** `/cms` has its own accounts, so a CMS account for our support is made and removed there by the Owner.
+
+- **Rolling back to a release without support access (#291):** the older release keeps the support account off, also while a support access is stored. Once it is live, undo the schema change as well. Use the **newer** version's image: the older one does not have this migration.
+  ```sh
+  # P and dc: see README.md. dc uses the version in V.
+  V=<newer version>                             # the release you rolled back from
+  dc run --rm --no-deps medusa-server medusa db:rollback staff_rbac
+  V=$(cat /srv/$P/current-release)              # back to the live version
+  ```
+  It undoes only the module's newest migration: the output must name `Migration20261224233500`. Take a backup first; the command has not been tried on a server yet.
+- **Rolled back without that:** *Enable* on the support account ends in a database error while a support access is stored. That is on purpose: leave the account off, or run the command above.
+- **On the older release the Developer still lacks two rights** (`settings.edit`, `integrations.keys.edit`): the step that took them away stays done. The Owner makes such changes until the newer release is back.
+- **The Owner pressed *Disable* on the older release, without the command:** once the new release is back, end the support access by hand. Otherwise it runs again until its end time.
 
 ## Password reset
 
@@ -197,8 +209,9 @@ Run from start to finish on a local shop with made-up accounts on 25 Dec 2026 (p
 
 Sign-ins, wrong passwords, locks, reset links and ended sessions, kept for 180 days. The Owner reads it (`GET /admin/sign-in-log`).
 
-- During a flood of attempts it stops at 100 rows an hour for addresses that are not staff, and at 100 failed sign-ins and 100 reset requests for staff accounts. A row "entries left out" says how many more there were. Staff sign-ins, locks, used reset links and ended sessions are always written.
+- During a flood of attempts it stops at 100 rows an hour for addresses that are not staff, and at 100 failed sign-ins for each staff account and 100 reset requests for staff accounts together. A row "entries left out" says how many more there were. Staff sign-ins, locks, used reset links and ended sessions are always written.
 - Rows are written just after the answer, so that nobody waits for the log. A normal stop or restart (a deploy) writes the waiting rows and the "left out" numbers first, for at most 5 seconds. **Only a hard stop (a crash, a kill, a power cut) loses them**: after one, do not read a gap of a few seconds as "nothing happened".
+- "Forgot password" answers at once and does its work after the answer. `password reset request failed` in the backend log = no link was made; the person asks again.
 - `[staff login]` errors in the backend log: `rows are waiting` = the database is too slow to keep up; `sign-in log write failed` = that row is missing, with the error code. Sign-in itself keeps working in both cases.
 
 ## When someone leaves

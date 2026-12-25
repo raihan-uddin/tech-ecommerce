@@ -31,7 +31,8 @@ export const RegisterBody = z.object({
   phone: z.string().max(40),
   password,
   // Accepted for the storefront contract; the customer record (POST /store/customers) keeps it.
-  email: z.string().email().max(254).optional(),
+  // Trimmed, as POST /store/customers stores it: a space around the address is not a mistake.
+  email: z.string().trim().email().max(254).optional(),
 });
 export type RegisterBody = z.infer<typeof RegisterBody>;
 
@@ -85,7 +86,8 @@ export async function findAccount(
   if (phone) return byPhone(phone);
 
   const email = identifier.trim().toLowerCase();
-  if (!email.includes("@")) return null;
+  // No account has a NUL character, and the database refuses to look for one.
+  if (!email.includes("@") || email.includes("\0")) return null;
   const [customer] = await scope
     .resolve(Modules.CUSTOMER)
     .listCustomers({ email, has_account: true }, { select: ["id", "phone"], take: 1 });
@@ -145,6 +147,25 @@ export async function customerHasPhone(
     .listCustomers({ phone, has_account: true } as { has_account: boolean }, { select: ["id"] });
   return customers.some((c) => c.id !== self);
 }
+
+/** True when a customer account uses this email (a guest's order with it does not count). */
+export async function emailHasAccount(scope: MedusaContainer, email: string) {
+  const [used] = await scope
+    .resolve(Modules.CUSTOMER)
+    .listCustomers(
+      { email: email.trim().toLowerCase(), has_account: true },
+      { select: ["id"], take: 1 },
+    );
+  return !!used;
+}
+
+/** The answer to a sign-up with an email that an account uses (issue 2111). */
+export const emailInUseAnswer = (res: MedusaResponse) =>
+  res.status(409).json({
+    type: "conflict",
+    code: "email_in_use",
+    message: "This email cannot be used for a new account.",
+  });
 
 /** True when another account (phonepass login or a customer account) has this number. */
 async function phoneTaken(scope: MedusaContainer, phone: string, self: string | undefined) {

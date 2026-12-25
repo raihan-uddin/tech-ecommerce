@@ -2,14 +2,13 @@ import "server-only";
 import { FetchError } from "@medusajs/js-sdk";
 import { serverEnv } from "../env.ts";
 import { medusa } from "../medusa.ts";
+import { SLOW_READ_LIMIT_MS, withReadLimit } from "../read-limit.ts";
 import { MedusaUnavailableError } from "../unavailable.ts";
 import { lastGood } from "./last-good.ts";
 
 export { MedusaUnavailableError };
 
 export const SAFETY_REVALIDATE_SECONDS = 600;
-/** A failed read asked again (last-good.ts) is given up after this long. */
-const RETRY_TIMEOUT_MS = 5000;
 
 type StoreGetOptions = {
   query?: Record<string, unknown>;
@@ -26,6 +25,8 @@ type StoreGetOptions = {
   | {
       /** Never cached: free-text queries (search) must not grow the data cache. */
       noStore: true;
+      /** A page of the whole catalogue (sitemaps, feeds): the longer read limit (read-limit.ts). */
+      slow?: boolean;
       tags?: never;
       revalidate?: never;
     }
@@ -38,7 +39,10 @@ type StoreGetOptions = {
  * with its last good answer instead of MedusaUnavailableError when it has one (last-good.ts).
  */
 export async function storeGet<T>(path: string, options: StoreGetOptions): Promise<T | null> {
-  if (options.noStore) return read<T>(path, options);
+  if (options.noStore) {
+    if (options.slow) return withReadLimit(SLOW_READ_LIMIT_MS, () => read<T>(path, options));
+    return read<T>(path, options);
+  }
   return lastGood(`${path} ${JSON.stringify(options.query ?? {})}`, () => read<T>(path, options));
 }
 
@@ -48,8 +52,7 @@ async function read<T>(path: string, options: StoreGetOptions): Promise<T | null
   }
   const unavailable = (message: string, cause: unknown) => {
     const error = new MedusaUnavailableError(`Medusa ${path}: ${message}`, { cause });
-    error.retry = () =>
-      read(path, { query: options.query, noStore: true, timeoutMs: RETRY_TIMEOUT_MS });
+    error.retry = () => read(path, { query: options.query, noStore: true });
     return error;
   };
   try {

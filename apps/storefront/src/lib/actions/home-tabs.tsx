@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { HomeTabPanel } from "../../components/home/HomeTabPanel.tsx";
 import { routing } from "../../i18n/routing.ts";
 import { categoryTabs, homeTabRows } from "../home-tabs.ts";
+import { READ_LIMIT_MS, withReadLimit } from "../read-limit.ts";
 
 /**
  * The panel of the home category tab a shopper is about to open (issue 1449), rendered like the
@@ -29,7 +30,7 @@ export async function loadHomeTabs(
   }
   try {
     const [rows, t, tProduct] = await Promise.all([
-      homeTabRows(),
+      withReadLimit(READ_LIMIT_MS, homeTabRows),
       getTranslations({ locale, namespace: "home" }),
       getTranslations({ locale, namespace: "product" }),
     ]);

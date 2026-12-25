@@ -9,7 +9,7 @@ import type { PriceBounds } from "../../lib/catalog/meili.ts";
 import { answered } from "../../lib/early-tap.ts";
 import { useEarlyTap } from "../useEarlyTap.ts";
 import { ListingLink } from "./ListingLink.tsx";
-import { useListingSubmit } from "./useListingNav.ts";
+import { useListingFields, useListingSubmit } from "./useListingNav.ts";
 
 export interface FacetFiltersLabels {
   title: string;
@@ -395,9 +395,11 @@ export function FacetSidebar({
   labels: FacetFiltersLabels;
 }) {
   const submit = useListingSubmit();
+  const form = useListingFields();
   return (
     <aside className="hidden lg:block noscript:block">
       <form
+        ref={form}
         method="get"
         action={action}
         aria-label={labels.title}

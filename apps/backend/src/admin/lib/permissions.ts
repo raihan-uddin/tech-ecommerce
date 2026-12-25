@@ -8,6 +8,8 @@ export type MyPermissions = {
   hidden_menu?: string[];
   /** What they still have to do before anything else: two-factor authentication (issue 289). */
   two_factor?: "setup" | "sign_in" | null;
+  /** When the support access of a Developer account ends (issue 291); null for everyone else. */
+  support_ends_at?: string | null;
 };
 
 /** True when every key is granted. Hiding only: the server enforces every route (#284). */

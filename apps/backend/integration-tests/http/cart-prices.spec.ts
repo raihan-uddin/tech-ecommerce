@@ -539,7 +539,7 @@ medusaIntegrationTestRunner({
           await setPrice(a, 9900);
           const twice = await complete(cartId);
           expect(twice.data.order).toMatchObject({ id: placed.data.order.id, item_total: 3300 });
-          expect((await check(cartId, seen)).status).toBe(404);
+          expect((await check(cartId, seen)).data.code).toBe("no_open_cart");
         },
       );
 
@@ -737,7 +737,8 @@ medusaIntegrationTestRunner({
         const other = await check(cartId);
         expect([other.status, other.data.code]).toEqual([409, "cart_not_yours"]);
         expect((await read(cartId, one.headers)).items[0]!.unit_price).toBe(2500);
-        expect((await check("cart_unknown")).status).toBe(404);
+        const unknown = await check("cart_unknown");
+        expect([unknown.status, unknown.data.code]).toEqual([404, "no_open_cart"]);
       });
     });
   },

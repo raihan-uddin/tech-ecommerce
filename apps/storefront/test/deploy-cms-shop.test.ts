@@ -48,6 +48,11 @@ function bash(script: string, env: Record<string, string> = {}) {
       CMS_WAIT: "0",
       CMS_WAIT_STEP: "0",
       CMS_SHOP_DB_PASSWORD: good,
+      PAYLOAD_S3_ENDPOINT: "https://r2.example.test",
+      PAYLOAD_S3_BUCKET: "b",
+      PAYLOAD_S3_ACCESS_KEY_ID: "k",
+      PAYLOAD_S3_SECRET_ACCESS_KEY: good,
+      PAYLOAD_S3_FILE_URL: "https://cms-media.example.test",
       ...env,
     } as unknown as NodeJS.ProcessEnv,
   });
@@ -229,6 +234,18 @@ describe("deploy.sh: the shop reads the CMS", () => {
     expect(rolledBack("")).toBe("");
     expect(rolledBack("false")).toBe("");
     expect(read("scripts/deploy.sh")).toMatch(/^CMS_SHOP=false /m);
+  });
+});
+
+describe("deploy.sh: the CMS's image storage", () => {
+  it("names missing settings in the last lines, never a value; nothing with the CMS off", () => {
+    const missing = { PAYLOAD_S3_BUCKET: "", PAYLOAD_S3_FILE_URL: "" };
+    const { out } = deploy(missing);
+    expect(out.slice(out.indexOf(LIVE) + 1).join("\n")).toMatch(
+      /^LOG ⚠⚠⚠ .* can be lost at the next deploy\. Not set: PAYLOAD_S3_BUCKET PAYLOAD_S3_FILE_URL\nLOG ⚠⚠⚠ Add no images\./,
+    );
+    expect(out.join("\n")).not.toContain(good);
+    expect(deploy({ ...missing, COMPOSE_PROFILES: "storefront" }).out.join("\n")).not.toMatch(/⚠/);
   });
 });
 

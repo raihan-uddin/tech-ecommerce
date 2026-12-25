@@ -11,6 +11,7 @@ import type { SecurityResult } from "@technova/clients/builder-security" with {
 import { engine, engineInput } from "./index";
 import { packageLabel, securityLabel } from "./label";
 import { reopenPicks } from "./quote";
+import { keptRequest } from "./kinds";
 import {
   evaluateSecurityPackage,
   RequestContactBody,
@@ -135,7 +136,7 @@ export async function addPackage(
   quotation?: string,
 ): Promise<{ package_id: string; requested: SecurityResult["requested"] }> {
   if (body.source.kind === "security") {
-    return addSecurityPackage(container, cartId, body.source, body.replace, customerId);
+    return addSecurityPackage(container, cartId, body.source, body.replace, customerId, quotation);
   }
   const { catalogue, ctx } = await engineInput(container);
   const result =
@@ -171,6 +172,7 @@ async function addSecurityPackage(
   { request, contact }: Extract<AddPackageBody["source"], { kind: "security" }>,
   replace: string | undefined,
   customerId: string | null,
+  quotation?: string,
 ) {
   const { answers } = request;
   const result = await evaluateSecurityPackage(container, request);
@@ -178,20 +180,14 @@ async function addSecurityPackage(
   const { requested, lines } = result;
   await requestLocks(container, cartId, { answers, requested, contact, customerId });
   const id = newPackageId();
-  const terminal = lines.find((l) => l.role === "terminal");
-  const state = {
-    builder: "security",
-    answers,
-    ...(terminal && { picks: { terminal: { variant_id: terminal.variant_id } } }),
-    replace: id,
-  };
+  const state = { builder: "security", ...keptRequest(request, result), replace: id };
   const pkg: PackageMeta = {
     id,
     label: securityLabel(answers),
     edit: Buffer.from(JSON.stringify(state)).toString("base64url"),
     install: result.installation.mode,
   };
-  await addLines(container, cartId, pkg, lines, replace);
+  await addLines(container, cartId, pkg, lines, replace, quotation);
   return { package_id: id, requested };
 }
 

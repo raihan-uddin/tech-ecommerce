@@ -15,8 +15,12 @@ export function apiGet<T>(path: string, query?: Query, signal?: AbortSignal): Pr
   return sdk.client.fetch<T>(path, { method: "GET", query: clean(query), signal });
 }
 
-export function apiPost<T>(path: string, body: Record<string, unknown>): Promise<T> {
-  return sdk.client.fetch<T>(path, { method: "POST", body });
+export function apiPost<T>(
+  path: string,
+  body: Record<string, unknown>,
+  headers?: Record<string, string>,
+): Promise<T> {
+  return sdk.client.fetch<T>(path, { method: "POST", body, headers });
 }
 
 export function apiDelete<T>(path: string): Promise<T> {
@@ -60,6 +64,15 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  // workflows/staff/support-access.ts (issue 291)
+  "Support access is for accounts with the Developer role only.":
+    "সাপোর্ট অ্যাক্সেস শুধু ডেভেলপার রোলের অ্যাকাউন্টে দেওয়া যায়।",
+  "This account already has support access: end it first to give a new one.":
+    "এই অ্যাকাউন্টে সাপোর্ট অ্যাক্সেস আগে থেকেই চালু আছে। নতুন করে দিতে আগে সেটি শেষ করুন।",
+  "This account has no support access to end.": "এই অ্যাকাউন্টে এখন কোনো সাপোর্ট অ্যাক্সেস চালু নেই।",
+  // src/lib/product-import-template.ts (issue 1994)
+  "The template cannot be made yet: your shop has no default currency or sales channel. Set them in Settings → Store.":
+    "টেমপ্লেটটি এখনো তৈরি করা যাচ্ছে না: আপনার দোকানে ডিফল্ট মুদ্রা বা Sales channel ঠিক করা নেই। Settings → Store পেজে ঠিক করুন।",
   // src/lib/plain-path.ts (issue 2031)
   "Someone else, or the shop itself, is working on this right now. Wait a moment and reload the page. Is it already done? Then do not do it again. If not, try again.":
     "এই মুহূর্তে অন্য কেউ বা শপ নিজেই এটি নিয়ে কাজ করছে। একটু অপেক্ষা করে পেজটি রিলোড করুন। কাজটি কি হয়ে গেছে? তাহলে আবার করবেন না। না হয়ে থাকলে আবার চেষ্টা করুন।",

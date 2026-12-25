@@ -22,6 +22,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { ApiPending, Help, NoAccess, PageHeader } from "../../../components/notices";
 import { RolesCard } from "../../../components/roles-card";
+import { SupportCell } from "../../../components/support-access";
 import { ScrollTable } from "../../../components/scroll-table";
 import { shortDay } from "../../../lib/dates";
 import { useLang } from "../../../lib/i18n";
@@ -30,6 +31,7 @@ import { apiDelete, apiGet, apiPost, errorText, isApiMissing } from "../../../li
 import {
   assignableRoles,
   canCant,
+  DEVELOPER_ROLE,
   displayName,
   inviteRoles,
   needsLocation,
@@ -283,10 +285,10 @@ function ChangeRoleDrawer(props: {
           </Drawer.Title>
         </Drawer.Header>
         <Drawer.Body className="flex flex-col gap-y-4 overflow-y-auto">
-          {roleKey === "developer" && (
+          {roleKey === DEVELOPER_ROLE && (
             <Help
-              en="Developer accounts start switched off. Switch one on only for a support session."
-              bn="ডেভেলপার অ্যাকাউন্ট শুরুতে বন্ধ থাকে। শুধু সাপোর্টের সময় চালু করুন।"
+              en="Developer accounts are off. They work only while you give them support access, for a set time."
+              bn="ডেভেলপার অ্যাকাউন্ট বন্ধ থাকে। আপনি নির্দিষ্ট সময়ের জন্য সাপোর্ট অ্যাক্সেস দিলেই শুধু কাজ করে।"
             />
           )}
           <RoleSelect roles={props.roles} value={roleKey} onChange={setRoleKey} />
@@ -457,6 +459,8 @@ function StaffTableRow(props: {
       <Table.Cell>
         {row.disabled === undefined ? (
           "—"
+        ) : row.role === DEVELOPER_ROLE ? (
+          <SupportCell row={row} action={actions.support} />
         ) : actions.toggleActive ? (
           <Switch
             checked={!row.disabled}

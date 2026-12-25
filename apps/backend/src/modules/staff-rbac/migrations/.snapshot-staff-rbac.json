@@ -416,6 +416,86 @@
           "enumItems": [],
           "mappedType": "datetime"
         },
+        "support_started_at": {
+          "name": "support_started_at",
+          "type": "timestamptz",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 6,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        },
+        "support_ends_at": {
+          "name": "support_ends_at",
+          "type": "timestamptz",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 6,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        },
+        "support_reason": {
+          "name": "support_reason",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "text"
+        },
+        "support_granted_by": {
+          "name": "support_granted_by",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "text"
+        },
+        "support_extras": {
+          "name": "support_extras",
+          "type": "text[]",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "array"
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamptz",
@@ -495,7 +575,13 @@
           "unique": true
         }
       ],
-      "checks": [],
+      "checks": [
+        {
+          "name": "staff_security_support_check",
+          "expression": "num_nulls(support_started_at, support_ends_at, support_reason, support_granted_by, support_extras) = 5 or (num_nulls(support_started_at, support_ends_at, support_reason, support_granted_by, support_extras) = 0 and disabled and support_ends_at > support_started_at and support_ends_at - support_started_at <= interval '72 hours' and char_length(support_reason) between 10 and 500)",
+          "definition": "check ((num_nulls(support_started_at, support_ends_at, support_reason, support_granted_by, support_extras) = 5 or (num_nulls(support_started_at, support_ends_at, support_reason, support_granted_by, support_extras) = 0 and disabled and support_ends_at > support_started_at and support_ends_at - support_started_at <= interval '72 hours' and char_length(support_reason) between 10 and 500)))"
+        }
+      ],
       "foreignKeys": {},
       "nativeEnums": {}
     },
