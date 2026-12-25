@@ -196,14 +196,22 @@ export function cashOutBefore(cash: Cash): number | null {
  */
 export type PaidLess = { at: string; by: string | null; to_collect: number; paid: number };
 
-/** Closes open payments; money received on one stays on it. `canceled_at` last: then it is closed. */
-async function closePayments(
+/**
+ * Closes open payments; money received on one stays on it. `canceled_at` last: then it is closed. Not
+ * `paid_less` on one that a stopped try to record later money left open (`late_for`, lib/late-cash.ts):
+ * that money is missing on another payment already.
+ */
+export async function closePayments(
   payments: IPaymentModuleService,
   open: Payment[],
   paid_less?: PaidLess,
 ) {
   for (const p of open) {
-    await closeSession(payments, p, { ...p.payment_session?.metadata, paid_less });
+    const was = p.payment_session?.metadata;
+    await closeSession(payments, p, {
+      ...was,
+      ...(paid_less && !was?.late_for && { paid_less }),
+    });
     await payments.updatePaymentCollections(p.payment_collection_id, {
       status: p.captures?.length
         ? PaymentCollectionStatus.PARTIALLY_CAPTURED

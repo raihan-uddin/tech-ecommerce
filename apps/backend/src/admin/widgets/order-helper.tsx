@@ -899,8 +899,8 @@ const LOST_CHOOSE: Pair = {
   bn: "ওই পার্সেলটি হারিয়ে গেলে বা দোকানে ফেরত এলে নিচে বেছে নিন গ্রাহক কত দিয়েছেন।",
 };
 const LOST_ASK: Pair = {
-  en: "Another parcel of this order is still marked as on its way. First make sure that it brings no more cash: money that comes later cannot be recorded here.",
-  bn: "এই অর্ডারের আরেকটি পার্সেল এখনো পথে আছে বলে দেখাচ্ছে। আগে নিশ্চিত হয়ে নিন যে সেটি থেকে আর কোনো ক্যাশ আসবে না: পরে টাকা এলে তা এখানে আর রেকর্ড করা যাবে না।",
+  en: "Another parcel of this order is still marked as on its way. First make sure that it brings no more cash. If money still comes later, record it under Orders → Cash on delivery.",
+  bn: "এই অর্ডারের আরেকটি পার্সেল এখনো পথে আছে বলে দেখাচ্ছে। আগে নিশ্চিত হয়ে নিন যে সেটি থেকে আর কোনো ক্যাশ আসবে না। তবুও পরে টাকা এলে তা Orders → Cash on delivery পেজে রেকর্ড করুন।",
 };
 const SAVED_NOTHING: Pair = {
   en: "Saved: the customer paid nothing",
