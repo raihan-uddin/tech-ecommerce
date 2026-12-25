@@ -208,6 +208,10 @@ export function stockNow(err: unknown): number | null {
   return isConflict(err) && now ? Number(now) : null;
 }
 
+/** `marginRefusal` in src/lib/promotion-margin-guard.ts (issue 352). */
+export const MARGIN_REFUSAL =
+  /^Not saved\. This promotion would sell (\d+) products? below cost plus your minimum margin\./;
+
 /** Known server messages with a number or name in them (written as the server sends it). */
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   // The courier's own error comes first, then what to do about it (lib/courier-api/booking.ts).
@@ -258,6 +262,11 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   [
     STOCK_CHANGED,
     (n) => `আপনি বদলানোর সময় এই স্টক বদলে গেছে: এখন ${n}টি আছে। সংখ্যাটি দেখে আবার সেভ করুন।`,
+  ],
+  [
+    MARGIN_REFUSAL,
+    (n) =>
+      `সেভ হয়নি। এই প্রমোশনে ${n}টি পণ্যের দাম কেনা দাম ও ন্যূনতম মার্জিনের নিচে নেমে যাবে। স্ট্যাটাস Draft করে সেভ করুন। তারপর প্রমোশনের পেজে "মার্জিন" কার্ডে "তবু চালু করুন" চাপুন।`,
   ],
   // src/lib/stock-count.ts (issue 1813)
   [
