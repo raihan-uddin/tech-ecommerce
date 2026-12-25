@@ -16,6 +16,14 @@ describe("errorText (server errors in the chosen language)", () => {
     });
   });
 
+  it("translates the sentence for a conflict (issue 2031)", () => {
+    const source = readFileSync(join(__dirname, "../../../lib/plain-path.ts"), "utf8");
+    const en =
+      "Someone else, or the shop itself, is working on this right now. Wait a moment and reload the page. Is it already done? Then do not do it again. If not, try again.";
+    expect(source).toContain(en);
+    expect(errorText(new FetchError(en, "Conflict", 409)).bn).toMatch(/^এই মুহূর্তে অন্য কেউ/);
+  });
+
   it("translates every reason an erase is refused, as the server words it", () => {
     const reasons = [...erase.matchAll(/^export const [A-Z_]+ =\s+"([^"]+\.)";$/gm)].map(
       (m) => m[1]!,
