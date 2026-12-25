@@ -251,6 +251,44 @@ test("checkout: the coupon line, delivery and the online-payment fee add up, and
   await expectOrderLines(page, { subtotal: 3200, coupon: ["Coupon (SAVE10)", 320] }, 2940);
 });
 
+test("an automatic discount and a coupon: a line each in cart, checkout and confirmation (issue 2045)", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const coupon = await cartWithProduct(page, isMobile);
+  const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+  // 5 % off everything, on top of the coupon.
+  await page.request.post(`${MOCK}/__mock/carts/${cartId}/prices`, { data: { items_off: 5 } });
+  await page.reload();
+  await expect(summaryAmount(page, /^Discount$/)).toHaveText("− ৳160");
+  await expect(page.locator("dt", { hasText: "Coupon" })).toHaveCount(0);
+
+  await coupon.getByLabel("Coupon code").fill("SAVE10");
+  await coupon.getByRole("button", { name: "Apply" }).click();
+  await expect(coupon.getByRole("status")).toHaveText("SAVE10 applied — you saved ৳320");
+  const lines = async (couponLabel: string) => {
+    await expect(summaryAmount(page, /^Discount$/)).toHaveText("− ৳144");
+    await expect(summaryAmount(page, couponLabel)).toHaveText("− ৳320");
+  };
+  await lines("Coupon (SAVE10)");
+  expect(taka(await cartTotal(page, isMobile).textContent())).toBe(3200 - 320 - 144);
+  await page.goto("/bn/cart");
+  await expect(summaryAmount(page, /^ছাড়$/)).toHaveText("− ৳144");
+  await expect(summaryAmount(page, "কুপন (SAVE10)")).toHaveText("− ৳320");
+
+  await checkoutDhaka(page);
+  await lines("Coupon SAVE10");
+  const total = summaryAmount(page, "Total payable");
+  await expect.poll(async () => taka(await total.textContent())).toBe(2736 + 60);
+  await page.getByLabel(/I agree to the/).check();
+  await page.getByRole("button", { name: "Place Order" }).click();
+  await expect(page).toHaveURL(/\/order-confirmed/);
+  await lines("Coupon (SAVE10)");
+  expect(taka(await summaryAmount(page, /^Subtotal$/).textContent())).toBe(3200);
+  expect(taka(await summaryAmount(page, /^Total$/).textContent())).toBe(2796);
+});
+
 test("confirmation without a coupon: no coupon or discount line", async ({ page, isMobile }) => {
   await cartWithProduct(page, isMobile);
   await checkoutDhaka(page);

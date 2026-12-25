@@ -1,3 +1,4 @@
+import { couponPart } from "@technova/clients/coupon-part";
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { returnedItems } from "@technova/clients/returned-items";
 import { Alert, ButtonLink, cx, formatDate, formatPrice } from "@technova/ui";
@@ -30,6 +31,7 @@ import {
   timeline,
   trackingStatus,
 } from "../../../../../lib/orders.ts";
+import { discountRows } from "../../../../../lib/cart-view.ts";
 import { routes } from "../../../../../lib/routes.ts";
 
 // Order detail with shipment timeline /account/orders/:id (#238; F-27 252:50857, M20 136:614):
@@ -127,6 +129,12 @@ export default async function OrderPage({ params, searchParams }: Props) {
   const credit = Number(order.credit_line_total ?? 0);
   const a = order.shipping_address;
   const shipping = order.shipping_total ?? 0;
+  const subtotal =
+    (order.item_total ?? order.total - shipping - payFee) - payFee + discountNow + back.subtotal;
+  const discounts = discountRows(
+    { discount, coupon, couponDiscount: couponPart(items, coupon, discount) },
+    { others: [subtotal, -back.total, shipping, payFee, -credit], total: order.total },
+  );
   const showroom = settings ? addressLine(settings, locale) : undefined;
   const ordersHref = href(routes.accountOrders, locale);
   const invoiceHref = `/api/account/orders/${encodeURIComponent(id)}/invoice?locale=${locale}`;
@@ -316,23 +324,14 @@ export default async function OrderPage({ params, searchParams }: Props) {
             {[
               {
                 label: t("subtotal"),
-                value: formatPrice(
-                  (order.item_total ?? order.total - shipping - payFee) -
-                    payFee +
-                    discountNow +
-                    back.subtotal,
-                ),
+                value: formatPrice(subtotal),
               },
               // Like the cart's Order Summary: "− ৳320" in the success colour.
-              ...(discount > 0
-                ? [
-                    {
-                      label: coupon ? t("couponLine", { code: coupon }) : t("discount"),
-                      value: `− ${formatPrice(discount)}`,
-                      saving: true,
-                    },
-                  ]
-                : []),
+              ...discounts.map(({ code, amount }) => ({
+                label: code ? t("couponLine", { code }) : t("discount"),
+                value: `− ${formatPrice(amount)}`,
+                saving: true,
+              })),
               ...(back.total > 0
                 ? [{ label: t("returnedItems"), value: `− ${formatPrice(back.total)}` }]
                 : []),
@@ -348,19 +347,21 @@ export default async function OrderPage({ params, searchParams }: Props) {
                     },
                   ]
                 : []),
-            ].map(({ label, value, saving }) => (
-              <div key={label} className="flex justify-between gap-4">
-                <dt className="text-fg-secondary">{label}</dt>
-                <dd
-                  className={cx(
-                    "tabular-nums",
-                    saving ? "text-status-success-text" : "text-fg-primary",
-                  )}
-                >
-                  {value}
-                </dd>
-              </div>
-            ))}
+            ].map(
+              ({ label, value, saving }: { label: string; value: string; saving?: boolean }) => (
+                <div key={label} className="flex justify-between gap-4">
+                  <dt className="text-fg-secondary">{label}</dt>
+                  <dd
+                    className={cx(
+                      "tabular-nums",
+                      saving ? "text-status-success-text" : "text-fg-primary",
+                    )}
+                  >
+                    {value}
+                  </dd>
+                </div>
+              ),
+            )}
             <div className="flex justify-between gap-4 border-t border-line-default pt-1.5 font-semibold text-fg-primary">
               <dt>{t("total")}</dt>
               <dd className="tabular-nums" data-testid="order-total">

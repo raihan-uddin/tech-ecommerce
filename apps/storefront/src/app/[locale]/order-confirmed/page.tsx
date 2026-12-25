@@ -1,3 +1,4 @@
+import { couponPart } from "@technova/clients/coupon-part";
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { ButtonLink, cx, EmptyState, formatPrice, OrderSummary } from "@technova/ui";
 import { IconCheck, IconMapPin, IconPhone } from "@technova/ui/icons";
@@ -11,6 +12,7 @@ import { areaName } from "../../../lib/area-names.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { addressLine, getBusinessSettings, type Weekday } from "../../../lib/data/settings.ts";
 import { getPlacedOrder, onlinePayment } from "../../../lib/order.ts";
+import { discountRows } from "../../../lib/cart-view.ts";
 import { orderDiscount, timeline } from "../../../lib/orders.ts";
 import { routes } from "../../../lib/routes.ts";
 import { purchaseOnceKey, purchaseParams } from "../../../lib/analytics.ts";
@@ -81,6 +83,11 @@ export default async function OrderConfirmedPage({ params }: Props) {
   const { items: productLines, fee: payFee, percent: feePercent } = withoutPaymentFee(order.items);
   // The coupon (issue 917): `item_total` is after it, so the subtotal adds it back.
   const { discount, coupon } = orderDiscount(order);
+  const subtotal = (order.item_total ?? order.total - shipping - payFee) - payFee + discount;
+  const discounts = discountRows(
+    { discount, coupon, couponDiscount: couponPart(productLines, coupon, discount) },
+    { others: [subtotal, shipping, payFee], total: order.total },
+  );
   const showroom = settings ? addressLine(settings, locale) : undefined;
   const hours = settings?.opening_hours ?? [];
   const hotline = settings?.hotline;
@@ -242,16 +249,12 @@ export default async function OrderConfirmedPage({ params }: Props) {
           lines={[
             {
               label: t("subtotal"),
-              amount: (order.item_total ?? order.total - shipping - payFee) - payFee + discount,
+              amount: subtotal,
             },
-            ...(discount > 0
-              ? [
-                  {
-                    label: coupon ? t("couponLine", { code: coupon }) : t("discount"),
-                    amount: -discount,
-                  },
-                ]
-              : []),
+            ...discounts.map(({ code, amount }) => ({
+              label: code ? t("couponLine", { code }) : t("discount"),
+              amount: -amount,
+            })),
             shipping
               ? { label: t("delivery"), amount: shipping }
               : {

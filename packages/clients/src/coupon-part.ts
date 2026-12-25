@@ -20,3 +20,27 @@ export function couponPart(
   }
   return all > 0 ? (discount * coupon) / all : 0;
 }
+
+/**
+ * The discount lines in whole taka: what automatic promotions gave ("Discount") and what the
+ * coupon gave. `sum` is what they stand in: every other line that counts (minus for what is taken
+ * off) and the total. An order placed before discounts were whole taka (issue 2046) can have
+ * paisa: each line is rounded on its own, so the discount takes the ৳1 or ৳2 that is left over.
+ */
+export function discountLines(
+  discount: number,
+  couponDiscount: number,
+  sum?: { others: readonly number[]; total: number },
+): { automatic: number; coupon: number } {
+  if (!(discount > 0)) return { automatic: 0, coupon: 0 };
+  let whole = Math.round(discount);
+  if (sum) {
+    const needed = sum.others.reduce((n, o) => n + Math.round(o), 0) - Math.round(sum.total);
+    // More than rounding: not ours to explain away.
+    if (needed > 0 && Math.abs(needed - whole) <= 2) whole = needed;
+  }
+  // Below half a taka the rest is rounding, not a discount of its own.
+  if (discount - couponDiscount < 0.5) return { automatic: 0, coupon: whole };
+  const coupon = Math.min(whole, Math.round(couponDiscount));
+  return { automatic: whole - coupon, coupon };
+}

@@ -2,6 +2,7 @@ import path from "node:path";
 import PDFDocument from "pdfkit";
 import { formatDate, formatPrice } from "../email/format";
 import type { Locale } from "../email/templates";
+import { discountLines } from "../settings/schemas";
 import type { InvoiceData, LegalId } from "./data";
 
 /**
@@ -170,12 +171,7 @@ const LEGAL_LABEL: Record<LegalId, (t: (typeof T)[Locale]) => string> = {
  */
 export function invoiceTotals(inv: InvoiceData, locale: Locale): [string, number, boolean][] {
   const t = T[locale];
-  const totals: [string, number, boolean][] = [[t.subtotal, inv.subtotal, false]];
-  const automatic = inv.discount - inv.coupon_discount;
-  if (automatic > 0) totals.push([t.discount, -automatic, false]);
-  if (inv.coupon && inv.coupon_discount > 0) {
-    totals.push([t.coupon(inv.coupon), -inv.coupon_discount, false]);
-  }
+  const totals: [string, number, boolean][] = [];
   if (inv.returned > 0) totals.push([t.returnedItems, -inv.returned, false]);
   totals.push([t.deliveryCharge, inv.shipping, false]);
   if (inv.payment_fee) {
@@ -186,8 +182,20 @@ export function invoiceTotals(inv: InvoiceData, locale: Locale): [string, number
     totals.push([label(inv.vat.rate_pct), inv.vat.amount, false]);
   }
   if (inv.adjustment) totals.push([t.adjustment, inv.adjustment, false]);
-  totals.push([t.total, inv.total, true]);
-  return totals;
+  const { automatic, coupon } = discountLines(inv.discount, inv.coupon_discount, {
+    others: [
+      inv.subtotal,
+      -inv.returned,
+      inv.shipping,
+      inv.payment_fee?.amount ?? 0,
+      inv.vat && !inv.vat.included ? inv.vat.amount : 0,
+      inv.adjustment,
+    ],
+    total: inv.total,
+  });
+  if (inv.coupon && coupon > 0) totals.unshift([t.coupon(inv.coupon), -coupon, false]);
+  if (automatic > 0) totals.unshift([t.discount, -automatic, false]);
+  return [[t.subtotal, inv.subtotal, false], ...totals, [t.total, inv.total, true]];
 }
 
 function drawInvoice(doc: Doc, inv: InvoiceData, locale: Locale) {

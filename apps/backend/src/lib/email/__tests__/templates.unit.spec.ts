@@ -104,6 +104,21 @@ describe("order email templates (#487)", () => {
     );
   });
 
+  it("an older order with paisa: the lines as shown add up to the total (issue 2045)", () => {
+    const order = {
+      ...base.order,
+      subtotal: 500,
+      discount: 62.5,
+      coupon: "SAVE10",
+      coupon_discount: 62.5,
+      shipping_total: 60,
+      total: 497.5,
+    };
+    const text = renderEmail("order-placed", { ...base, order }).text;
+    expect(text).toMatch(/Subtotal: ৳500\nCoupon \(SAVE10\): − ৳62\nDelivery charge: ৳60\n/);
+    expect(text).toContain("Total: ৳498");
+  });
+
   it("shows the lines as ordered, and what came back before delivery (issue 2047)", () => {
     const [item] = base.order.items;
     const order = {

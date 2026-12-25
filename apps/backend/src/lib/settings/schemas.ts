@@ -140,12 +140,19 @@ type CouponPartPackage = {
     code: string | null | undefined,
     discount: number,
   ): number;
+  discountLines(
+    discount: number,
+    couponDiscount: number,
+    sum?: { others: readonly number[]; total: number },
+  ): { automatic: number; coupon: number };
 };
 const couponPartSpecifier: string = "@technova/clients/coupon-part";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const couponPartPkg = require(couponPartSpecifier) as CouponPartPackage;
 /** How much of a discount the typed coupon gave (issue 2045). */
 export const couponPart = couponPartPkg.couponPart;
+/** The discount lines in whole taka, so that every line adds up to the total. */
+export const discountLines = couponPartPkg.discountLines;
 
 export const isSettingKey = (k: string): k is SettingKey =>
   (SETTING_KEYS as readonly string[]).includes(k);

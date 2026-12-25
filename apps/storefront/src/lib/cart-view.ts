@@ -1,5 +1,6 @@
 import type { HttpTypes } from "@medusajs/types";
 import { byMetre } from "./builder/state.ts";
+import { couponPart, discountLines } from "@technova/clients/coupon-part";
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { packageMeta, type CartPackageMeta } from "./builder/cart-package.ts";
 import { saleRule, type SaleUnitRecord } from "./catalog/sale-unit.ts";
@@ -49,6 +50,8 @@ export interface CartView {
   discount: number;
   /** The coupon code on the cart (a promotion the shopper typed), if any. */
   coupon?: string;
+  /** The coupon's part of `discount` (issue 2045); the rest is automatic. */
+  couponDiscount: number;
   /** Delivery fee; null until a delivery method is chosen. */
   shipping: number | null;
   /** The chosen delivery or pickup option, if any. */
@@ -155,6 +158,21 @@ export function cartStockIssues(
   );
 }
 
+/**
+ * The discount lines of a summary (issue 2045): first what automatic promotions gave (no code,
+ * "Discount"), then the coupon with its code. For an order, `sum` holds its other lines and total.
+ */
+export function discountRows(
+  d: { discount: number; coupon?: string | undefined; couponDiscount: number },
+  sum?: Parameters<typeof discountLines>[2],
+): { code?: string; amount: number }[] {
+  const { automatic, coupon } = discountLines(d.discount, d.couponDiscount, sum);
+  return [
+    ...(automatic > 0 ? [{ amount: automatic }] : []),
+    ...(d.coupon && coupon > 0 ? [{ code: d.coupon, amount: coupon }] : []),
+  ];
+}
+
 export function toCartView(cart: HttpTypes.StoreCart): CartView {
   // The online-payment fee line (issue 494) only exists while a gateway payment is open. It is
   // no product: never a line, never counted, never part of the subtotal; checkout shows the fee.
@@ -190,13 +208,15 @@ export function toCartView(cart: HttpTypes.StoreCart): CartView {
       : items.reduce((s, i) => s + i.total, 0);
   const shippingOption = cart.shipping_methods?.[0]?.shipping_option_id;
   const coupon = cart.promotions?.find((p) => p.code && !p.is_automatic)?.code;
+  // In Medusa's default cart fields, but not in the SDK's `StoreCart` type.
+  const discount = (cart as { item_discount_total?: number | null }).item_discount_total ?? 0;
   return {
     id: cart.id,
     count: items.reduce((n, i) => n + lineUnits(i), 0),
     subtotal,
-    // In Medusa's default cart fields, but not in the SDK's `StoreCart` type.
-    discount: (cart as { item_discount_total?: number | null }).item_discount_total ?? 0,
+    discount,
     ...(coupon ? { coupon } : {}),
+    couponDiscount: couponPart(lines, coupon, discount),
     shipping: cart.shipping_methods?.length ? (cart.shipping_total ?? 0) : null,
     ...(shippingOption ? { shippingOption } : {}),
     total: typeof cart.total === "number" ? cart.total - fee : subtotal,

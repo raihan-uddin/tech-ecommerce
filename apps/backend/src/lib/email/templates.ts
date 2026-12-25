@@ -1,3 +1,4 @@
+import { discountLines } from "../settings/schemas";
 import { formatPrice } from "./format";
 import type { EmailMessage } from "./brevo";
 
@@ -433,12 +434,21 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
       (i.returned ? ` (${t.returned}: ${i.returned} · ${t.remaining}: ${i.remaining})` : ""),
     formatPrice(i.total),
   ]);
-  const automatic = (o.discount ?? 0) - (o.coupon_discount ?? 0);
+  const { automatic, coupon } = discountLines(o.discount ?? 0, o.coupon_discount ?? 0, {
+    others: [
+      o.subtotal,
+      -(o.returned ?? 0),
+      o.shipping_total,
+      o.payment_fee?.amount ?? 0,
+      o.adjustment ?? 0,
+    ],
+    total: o.total,
+  });
   const totals: [string, string][] = [
     [t.subtotal, formatPrice(o.subtotal)],
     ...(automatic > 0 ? ([[t.discount, `− ${formatPrice(automatic)}`]] as [string, string][]) : []),
-    ...(o.coupon && o.coupon_discount
-      ? ([[t.coupon(o.coupon), `− ${formatPrice(o.coupon_discount)}`]] as [string, string][])
+    ...(o.coupon && coupon > 0
+      ? ([[t.coupon(o.coupon), `− ${formatPrice(coupon)}`]] as [string, string][])
       : []),
     ...(o.returned
       ? ([[t.returnedItems, `− ${formatPrice(o.returned)}`]] as [string, string][])

@@ -27,7 +27,12 @@ import { pageCart } from "../../../lib/cart.ts";
 import { cartParams } from "../../../lib/analytics.ts";
 import { TrackEvent } from "../../../components/analytics/TrackEvent.tsx";
 import { groupCartLines, type PackageGroup } from "../../../lib/builder/cart-package.ts";
-import { cartStockIssues, isFreeDelivery, toCartView } from "../../../lib/cart-view.ts";
+import {
+  cartStockIssues,
+  discountRows,
+  isFreeDelivery,
+  toCartView,
+} from "../../../lib/cart-view.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { toCardProduct } from "../../../lib/catalog/products.ts";
 import { linkablePages } from "../../../lib/data/cms-pages.ts";
@@ -434,7 +439,7 @@ export default async function CartPage({ params, searchParams }: Props) {
                   remove: t("couponRemove"),
                   applied: t("couponApplied", {
                     code: cart.coupon ?? "",
-                    amount: formatPrice(cart.discount),
+                    amount: formatPrice(cart.couponDiscount),
                   }),
                   invalid: t("couponInvalid"),
                   expired: t("couponExpired"),
@@ -454,14 +459,10 @@ export default async function CartPage({ params, searchParams }: Props) {
               // Before the discount: `cart.subtotal` is what is left after it.
               amount: cart.subtotal + cart.discount,
             },
-            ...(cart.discount > 0
-              ? [
-                  {
-                    label: cart.coupon ? t("couponLine", { code: cart.coupon }) : t("discount"),
-                    amount: -cart.discount,
-                  },
-                ]
-              : []),
+            ...discountRows(cart).map(({ code, amount }) => ({
+              label: code ? t("couponLine", { code }) : t("discount"),
+              amount: -amount,
+            })),
             {
               label: t("delivery"),
               // FREE only when the shop has a threshold (storefront.delivery.free_over) and the

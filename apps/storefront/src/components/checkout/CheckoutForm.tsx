@@ -42,7 +42,7 @@ import { placeOrder, type PlaceOrderState } from "../../lib/actions/checkout.ts"
 import { reloadOnce, safeAction, wasReloaded } from "../../lib/safe-action.ts";
 import { dropUnsent, keepUnsent, takeUnsent } from "../../lib/unsent-checkout.ts";
 import { groupCartLines } from "../../lib/builder/cart-package.ts";
-import type { CartLineView } from "../../lib/cart-view.ts";
+import { discountRows, type CartLineView } from "../../lib/cart-view.ts";
 import type { PaymentCode, PaymentOption, ShippingChoice } from "../../lib/checkout-data.ts";
 import {
   answerLost,
@@ -70,9 +70,10 @@ export interface CheckoutFormProps {
   count: number;
   /** Items after any discount: what delivery, the payment rules and the fee are worked out on. */
   subtotal: number;
-  /** What a coupon took off the items (issue 912) and its code; shown as its own line. */
+  /** What promotions took off the items (issue 912), and the coupon's code and part of it. */
   discount?: number;
   coupon?: string | undefined;
+  couponDiscount?: number;
   /** Seeded delivery options (fees live from Medusa); undefined if not offered. */
   delivery: { inside: ShippingChoice; outside: ShippingChoice } | undefined;
   pickups: ShippingChoice[];
@@ -847,14 +848,14 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
               label: tCart("subtotal", { count: p.count, n: p.count }),
               amount: subtotal + discount,
             },
-            ...(discount > 0
-              ? [
-                  {
-                    label: p.coupon ? t("couponLine", { code: p.coupon }) : t("discount"),
-                    amount: -discount,
-                  },
-                ]
-              : []),
+            ...discountRows({
+              discount,
+              coupon: p.coupon,
+              couponDiscount: p.couponDiscount ?? 0,
+            }).map(({ code, amount }) => ({
+              label: code ? t("couponLine", { code }) : t("discount"),
+              amount: -amount,
+            })),
             fee === null
               ? {
                   label: t("delivery"),
