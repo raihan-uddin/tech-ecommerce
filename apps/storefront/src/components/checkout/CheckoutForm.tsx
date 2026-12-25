@@ -40,7 +40,13 @@ import {
 import { Link } from "../../i18n/navigation.ts";
 import { placeOrder, type PlaceOrderState } from "../../lib/actions/checkout.ts";
 import { reloadOnce, safeAction, wasReloaded } from "../../lib/safe-action.ts";
-import { dropUnsent, keepUnsent, takeUnsent } from "../../lib/unsent-checkout.ts";
+import {
+  dropUnsent,
+  formDetails,
+  keepUnsent,
+  openedByReload,
+  takeUnsent,
+} from "../../lib/unsent-checkout.ts";
 import { groupCartLines } from "../../lib/builder/cart-package.ts";
 import type { CartLineView } from "../../lib/cart-view.ts";
 import type { PaymentCode, PaymentOption, ShippingChoice } from "../../lib/checkout-data.ts";
@@ -73,8 +79,8 @@ export interface CheckoutFormProps {
   /** What a coupon took off the items (issue 912) and its code; shown as its own line. */
   discount?: number;
   coupon?: string | undefined;
-  /** Seeded delivery options (fees live from Medusa); undefined if not offered. */
-  delivery: { inside: ShippingChoice; outside: ShippingChoice } | undefined;
+  /** Seeded delivery options (fees live from Medusa); undefined if not offered, also one of them. */
+  delivery: { inside: ShippingChoice | undefined; outside: ShippingChoice | undefined } | undefined;
   pickups: ShippingChoice[];
   /**
    * The option on the cart and its charge after promotions, which the options' own prices do not
@@ -112,6 +118,8 @@ export interface CheckoutFormProps {
   defaults?: CheckoutDefaults | undefined;
   /** Back from a gateway that said no (F-19 252:45935): no order, the cart is kept. */
   paymentFailed?: boolean;
+  /** Somebody is signed in: details kept over a reload are not shown after that changed. */
+  signedIn?: boolean;
 }
 
 export interface CheckoutDefaults {
@@ -181,35 +189,46 @@ function Section({ n, title, children }: { n: number; title: string; children: R
  * no order was placed. The page loads again with what was filled in (issue 1847).
  */
 function reloadWithDetails(form: FormData): boolean {
-  const text = (name: string) => String(form.get(name) ?? "");
-  const address = {
-    division: text("address.division"),
-    district: text("address.district"),
-    area: text("address.area"),
-    line: text("address.line"),
-  };
-  const details: CheckoutDefaults = {
-    name: text("name"),
-    phone: text("phone"),
-    email: text("email"),
-    note: text("note"),
-    method: text("method"),
-    ...(form.has("payment") ? { payment: text("payment") as PaymentCode } : {}),
-    ...(Object.values(address).every(Boolean) ? { address } : {}),
-  };
   // Without storage a reload would lose what was typed: the page stays, with the error text.
-  if (keepUnsent(details) && reloadOnce()) return true;
+  if (keepUnsent(formDetails(form)) && reloadOnce()) return true;
   dropUnsent();
   return false;
 }
 
 export function CheckoutForm(p: CheckoutFormProps) {
-  const [unsent, setUnsent] = useState<CheckoutDefaults | null>(null);
+  // `auto`: the page loaded again by itself, and says so. The shopper's own reload says nothing.
+  const [unsent, setUnsent] = useState<{ details: CheckoutDefaults; auto: boolean } | null>(null);
   useEffect(() => {
-    const kept = takeUnsent<CheckoutDefaults>();
-    if (wasReloaded() && kept) setUnsent(kept);
-  }, []);
-  return unsent ? <Form key="unsent" {...p} defaults={unsent} reloaded /> : <Form {...p} />;
+    const auto = wasReloaded();
+    // Deleted here in every case, and used only after a reload: the checkout opened by a link,
+    // the address bar or Back never shows what somebody typed before.
+    const kept = takeUnsent<CheckoutDefaults>(p.signedIn);
+    if (kept && openedByReload()) setUnsent({ details: kept, auto });
+    // The shopper loads the page again (issue 2106): what is typed is kept for that moment. The
+    // browser does not say where the page goes, so this also runs on the way to another website
+    // (lib/unsent-checkout.ts says what remains of that). Not for a page the browser keeps
+    // whole for Back, and not while the order is being sent (the way to a payment page).
+    const keep = (event: PageTransitionEvent) => {
+      const form = document.getElementById(FORM_ID);
+      if (event.persisted || !(form instanceof HTMLFormElement)) return;
+      if (document.querySelector(`button[form="${FORM_ID}"][aria-busy="true"]`)) return;
+      keepUnsent(formDetails(new FormData(form)), p.signedIn);
+    };
+    window.addEventListener("pagehide", keep);
+    return () => window.removeEventListener("pagehide", keep);
+    // Whether somebody is signed in does not change while the page is open.
+  }, [p.signedIn]);
+  return unsent ? (
+    <Form
+      key="unsent"
+      {...p}
+      defaults={{ ...p.defaults, ...unsent.details }}
+      reloaded={unsent.auto}
+      restored
+    />
+  ) : (
+    <Form {...p} />
+  );
 }
 
 /**
@@ -217,7 +236,10 @@ export function CheckoutForm(p: CheckoutFormProps) {
  * (home delivery only), the payment method the choice allows, note, summary and Place order.
  * Validated in the browser for instant messages and again by the server action.
  */
-function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
+function Form(
+  // `restored`: the same visit of the page, shown again with what was typed.
+  p: CheckoutFormProps & { reloaded?: boolean; restored?: boolean },
+) {
   const t = useTranslations("checkout");
   const tCart = useTranslations("cart");
   const [state, action, pending] = useActionState<PlaceOrderState, FormData>(
@@ -312,7 +334,7 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
   const ga = useRef({ shipping: "", payment: "" });
   const gaCart = () => cartParams({ items: p.items, subtotal: p.subtotal, coupon: p.coupon });
   useEffect(() => {
-    if (!p.reloaded) track("begin_checkout", gaCart());
+    if (!p.restored) track("begin_checkout", gaCart());
     // Once, on arrival.
   }, []);
   const reportShipping = (m: string) => {
@@ -451,15 +473,15 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
     const name = ADDRESS_FIELDS.includes(first) ? `address.${first}` : first;
     formRef.current?.querySelector<HTMLElement>(`[name="${name}"]`)?.focus();
   }, [clientErrors]);
+  const zone = district === DHAKA_DISTRICT ? p.delivery?.inside : p.delivery?.outside;
+  const zoneOff = isDelivery && !!district && !zone;
   /** What an option costs: the cart's own charge for it when that is known. */
   const chargeOf = (o: ShippingChoice) =>
     (state.status === "price_changed" ? state.charges[o.id] : undefined) ??
     (p.charged?.option === o.id ? p.charged.amount : o.amount);
   const option = isDelivery
     ? district
-      ? district === DHAKA_DISTRICT
-        ? p.delivery!.inside
-        : p.delivery!.outside
+      ? zone
       : undefined
     : p.pickups.find((o) => o.id === method);
   const fee = option ? chargeOf(option) : null;
@@ -481,10 +503,13 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
           {
             value: "delivery",
             title: t("homeDelivery"),
-            description: `${t("homeDeliveryText")} · ${t("deliveryFees", {
-              inside: fees(chargeOf(p.delivery.inside)),
-              outside: fees(chargeOf(p.delivery.outside)),
-            })}`,
+            description:
+              p.delivery.inside && p.delivery.outside
+                ? `${t("homeDeliveryText")} · ${t("deliveryFees", {
+                    inside: fees(chargeOf(p.delivery.inside)),
+                    outside: fees(chargeOf(p.delivery.outside)),
+                  })}`
+                : t("homeDeliveryText"),
             icon: <IconTruck size={22} />,
             panel: addressPanel,
           },
@@ -541,21 +566,23 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
       ? t("stock")
       : state.status === "pickupOff"
         ? t("pickupOff")
-        : state.status === "error"
-          ? t("error")
-          : state.status === "unavailable"
-            ? t("unavailable", { products: state.products.join(", ") })
-            : state.status === "noAnswer" ||
-                state.status === "unsure" ||
-                state.status === "unfinished"
-              ? t(state.status)
-              : state.status === "gateway"
-                ? t("gateway")
-                : state.status === "empty"
-                  ? t("empty")
-                  : Object.keys(errors).length
-                    ? t("formError")
-                    : null;
+        : state.status === "zoneOff" && isDelivery && state.district === district && !zoneOff
+          ? t("zoneOff")
+          : state.status === "error"
+            ? t("error")
+            : state.status === "unavailable"
+              ? t("unavailable", { products: state.products.join(", ") })
+              : state.status === "noAnswer" ||
+                  state.status === "unsure" ||
+                  state.status === "unfinished"
+                ? t(state.status)
+                : state.status === "gateway"
+                  ? t("gateway")
+                  : state.status === "empty"
+                    ? t("empty")
+                    : Object.keys(errors).length
+                      ? t("formError")
+                      : null;
   // The online-payment fee (issue 494) of the chosen method, on items + delivery, as the backend
   // charges it when the payment starts (same formula, `@technova/clients/payment-fee`). Free
   // delivery is already in `fee`, decided before the payment fee. Cash on delivery and pay at
@@ -731,6 +758,11 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
               required
             />
           </div>
+          {zoneOff || !methods.length ? (
+            <Alert variant="error" live>
+              {t(zoneOff ? "zoneOff" : "noMethods")}
+            </Alert>
+          ) : null}
           {message("method") ? (
             <p role="alert" className="text-caption text-status-danger-text">
               {message("method")}
@@ -858,7 +890,8 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
             fee === null
               ? {
                   label: t("delivery"),
-                  display: isDelivery ? t("deliveryAfterDistrict") : t("deliveryPending"),
+                  display:
+                    isDelivery && !zoneOff ? t("deliveryAfterDistrict") : t("deliveryPending"),
                 }
               : fee === 0
                 ? {

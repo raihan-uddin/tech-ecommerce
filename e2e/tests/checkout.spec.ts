@@ -545,6 +545,7 @@ test("store pickup: free, no address, pay at showroom", async ({ page, isMobile 
   const phone = newPhone();
   await toCheckout(page, isMobile);
   await contact(page, phone);
+  await page.getByLabel("Email (optional)").fill("rahim@example.com");
   await page.getByRole("radio", { name: /Store Pickup/ }).check();
   await expect(page.getByLabel("Division")).toBeHidden();
   await expect(page.getByRole("radio", { name: /Pay at showroom/ })).toBeChecked();
@@ -559,6 +560,12 @@ test("store pickup: free, no address, pay at showroom", async ({ page, isMobile 
   ).toBeVisible();
   await expect(
     page.getByText(`We'll call ${phone} when your order is ready to collect.`),
+  ).toBeVisible();
+  // A pickup is never "sent" (issue 2106).
+  await expect(
+    page.getByText(
+      "A confirmation is on its way to rahim@example.com. We will email you when your order is ready to collect.",
+    ),
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Our showroom" })).toBeVisible();
   // A pickup order is never shipped or delivered: its own three steps.
@@ -687,6 +694,66 @@ for (const bn of [false, true]) {
   });
 }
 
+test("issue 2106: the shopper's own reload keeps what was typed, and says nothing about it", async ({
+  page,
+  isMobile,
+}) => {
+  const phone = newPhone();
+  await toCheckout(page, isMobile);
+  await contact(page, phone);
+  await page.getByRole("radio", { name: /Home delivery/ }).check();
+  await address(page, "dhaka");
+  await page.getByLabel("Special instructions").fill("Call before 5 PM");
+  await page.reload();
+  await expect(page.getByLabel("Full name")).toHaveValue("Rahim Ahmed");
+  await expect(page.getByLabel("Mobile number")).toHaveValue(phone);
+  await expect(page.getByLabel("Full address")).toHaveValue("House 12, Road 4, Section 10");
+  await expect(page.getByLabel("Special instructions")).toHaveValue("Call before 5 PM");
+  // Not the note of a page that loaded again by itself, and the terms are not ticked for them.
+  await expect(page.getByLabel(/I agree to the/)).not.toBeChecked();
+  await expect(page.getByText(/has not been placed yet/)).toHaveCount(0);
+  // Kept for a reload only. Left for another address and opened again directly: empty.
+  await page.goto(`${MOCK}/__mock/orders?phone=0`);
+  await page.goto("/checkout");
+  // Long enough for the page to have put kept details back, if it wrongly did.
+  await page.waitForTimeout(1000);
+  await expect(page.getByLabel("Full name")).toHaveValue("");
+  await expect(page.getByLabel("Mobile number")).toHaveValue("");
+  await expect(page.getByLabel("Special instructions")).toHaveValue("");
+  // And after another page of the shop.
+  await contact(page, phone);
+  await page.goto("/cart");
+  await page.goto("/checkout");
+  // Long enough for the page to have put kept details back, if it wrongly did.
+  await page.waitForTimeout(1000);
+  await expect(page.getByLabel("Full name")).toHaveValue("");
+});
+
+test("issue 2106: an order cancelled since no longer reads as confirmed", async ({
+  page,
+  isMobile,
+}) => {
+  const phone = newPhone();
+  await toCheckout(page, isMobile);
+  await contact(page, phone);
+  await page.getByRole("radio", { name: /Store Pickup/ }).check();
+  await page.getByLabel(/I agree to the/).check();
+  await placeOrder(page);
+  await expect(page).toHaveURL(/\/order-confirmed$/);
+  const res = await page.request.get(`${MOCK}/__mock/orders?phone=${phone}`);
+  const [order] = ((await res.json()) as { orders: { id: string; display_id: number }[] }).orders;
+  await page.request.post(`${MOCK}/__mock/orders/${order!.id}`, { data: { canceled: true } });
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    `Order #${order!.display_id} was cancelled`,
+  );
+  await expect(page).toHaveTitle(/^Order cancelled/);
+  await expect(
+    page.getByText("This order was cancelled. Call us if you did not expect this."),
+  ).toBeVisible();
+  await expect(page.getByTestId("order-hero")).toHaveCount(0);
+});
+
 test("an empty cart cannot check out; no order shows no confirmation", async ({ page }) => {
   await page.goto("/checkout");
   await expect(page).toHaveURL(/\/cart$/);
@@ -814,3 +881,69 @@ for (const locale of [
     }
   });
 }
+
+// Staff left both price boxes of a delivery option empty (issue 2021): never ৳0, never a dead end.
+const clearPrices = async (page: Page, codes: string[]) => {
+  const id = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+  await page.request.post(`${MOCK}/__mock/carts/${id}/no-price`, { data: { codes } });
+};
+const withoutPrice = async (page: Page, isMobile: boolean, codes: string[]) => {
+  await addFromProductPage(page, PRODUCT, isMobile);
+  await clearPrices(page, codes);
+  await page.goto("/checkout");
+};
+
+test("no price outside Dhaka: Dhaka still orders, another district reads what to do", async ({
+  page,
+  isMobile,
+}) => {
+  await withoutPrice(page, isMobile, ["delivery-outside-dhaka"]);
+  const home = page.getByRole("radio", { name: /Home delivery/ });
+  await expect(home).toBeChecked();
+  await expect(page.getByText(/outside$/)).toHaveCount(0);
+  const refusal = page.getByText("We cannot deliver to this district right now.");
+  await contact(page, newPhone());
+  await address(page, "gazipur");
+  await expect(refusal).toBeVisible();
+  await page.getByLabel(/I agree/).check();
+  await placeOrder(page);
+  await expect(refusal).toHaveCount(1);
+  await expect(page).toHaveURL(/\/checkout$/);
+
+  await address(page, "dhaka");
+  await expect(refusal).toHaveCount(0);
+  await placeOrder(page);
+  await expect(page).toHaveURL(/\/order-confirmed$/);
+});
+
+test("no option has a price: checkout says what to do, in English and Bangla", async ({
+  page,
+  isMobile,
+}) => {
+  const all = ["delivery-dhaka", "delivery-outside-dhaka", "store-pickup"];
+  await withoutPrice(page, isMobile, all);
+  await expect(
+    page.getByText("Sorry, ordering on our website is not possible right now."),
+  ).toBeVisible();
+  await expect(page.locator('input[name="method"]')).toHaveCount(0);
+  await page.goto("/bn/checkout");
+  await expect(page.getByText("দুঃখিত, এই মুহূর্তে ওয়েবসাইটে অর্ডার নেওয়া যাচ্ছে না।")).toBeVisible();
+});
+
+test("the price is cleared while checkout is open: no order, and the text goes with store pickup", async ({
+  page,
+  isMobile,
+}) => {
+  await toCheckout(page, isMobile);
+  await contact(page, newPhone());
+  await address(page, "gazipur");
+  await page.getByLabel(/I agree/).check();
+  await clearPrices(page, ["delivery-outside-dhaka"]);
+  await placeOrder(page);
+  const refusal = page.getByText("We cannot deliver to this district right now.");
+  await expect(refusal).toHaveCount(1);
+  await expect(page).toHaveURL(/\/checkout$/);
+
+  await page.getByRole("radio", { name: /Store Pickup/ }).check();
+  await expect(refusal).toHaveCount(0);
+});

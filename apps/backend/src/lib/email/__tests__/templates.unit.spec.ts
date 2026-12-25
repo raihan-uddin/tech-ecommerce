@@ -127,6 +127,19 @@ describe("order email templates (#487)", () => {
     expect(adjusted(0)).not.toContain("Adjustment");
   });
 
+  it("shows the VAT under the total, and nothing without VAT (issue 2122)", () => {
+    const order = { ...base.order, vat: [{ rate_pct: 7.5, amount: 353.02 }] };
+    expect(renderEmail("order-placed", { ...base, order }).text).toMatch(
+      /\nTotal: [^\n]+\nVAT \(7\.5%, included in prices\): ৳353\n/,
+    );
+    expect(renderEmail("order-placed", { ...base, locale: "bn", order }).text).toContain(
+      "ভ্যাট (7.5%, দামে অন্তর্ভুক্ত): ৳353",
+    );
+    const none = renderEmail("order-placed", { ...base, order: { ...order, vat: [] } }).text;
+    expect(none).toBe(renderEmail("order-placed", base).text);
+    expect(none).not.toContain("VAT");
+  });
+
   it("names the coupon code, between the items and delivery (issue 1162)", () => {
     const withCode: OrderEmailData = {
       ...base,
@@ -149,6 +162,18 @@ describe("order email templates (#487)", () => {
     ] as const) {
       expect(renderEmail("order-placed", d).text).toContain(lines.join("\n"));
     }
+  });
+
+  it("free delivery reads Free, never ৳0 (issue 2106)", () => {
+    const zero = { ...base, order: { ...base.order, shipping_total: 0 } };
+    const free = { ...zero, order: { ...zero.order, delivery_method: true } };
+    expect(renderEmail("order-placed", free).text).toContain("Delivery charge: Free");
+    expect(renderEmail("order-placed", bn(free)).text).toContain("ডেলিভারি চার্জ: ফ্রি");
+    expect(renderEmail("order-placed", base).text).toContain("Delivery charge: ৳60");
+    // No delivery method, or an amount that is no charge: no line at all.
+    expect(renderEmail("order-placed", zero).text).not.toContain("Delivery charge");
+    const odd = { ...free, order: { ...free.order, shipping_total: Number.NaN } };
+    expect(renderEmail("order-placed", odd).text).not.toContain("Delivery charge");
   });
 
   it("COD says we'll call to confirm; pickup says we'll tell you when it's ready", () => {

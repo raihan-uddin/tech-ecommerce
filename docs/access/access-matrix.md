@@ -13,7 +13,7 @@ Issue 126. One matrix per client installation. **This file is the role-level tem
 | **Developer** | Writes code on feature branches and opens pull requests. No production access |
 | **Client owner** | The shop's owner: holds the shop's accounts (Cloudflare, payment, courier, email), the Owner role in the admin and the backup key |
 | **Client staff** | Named admin accounts with one role each (Order manager, Content & SEO, Writer and so on) |
-| **Our support** | The Developer role in the shop admin: switched off unless the client owner switches it on for a session |
+| **Our support** | The Developer role in the shop admin: works only during support access the client owner gives, for 1, 24 or 72 hours |
 
 ## The matrix (what each role should hold)
 
@@ -42,7 +42,7 @@ Issue 126. One matrix per client installation. **This file is the role-level tem
 | **Medusa admin** | Owner role (roles, staff, settings, integrations) | – | – | – | yes | – | To confirm: list of active Owners per installation |
 | Medusa admin | One working role | – | – | – | – | yes, named | To confirm: active accounts, each with two-factor |
 | Medusa admin | Invite staff | – | – | – | Owner: any role except Owner (nobody is invited as Owner; the Owner can change the role afterwards) | Manager: Sales / Showroom and Warehouse / Stock only | Rule checked in the code. To confirm: who holds Owner and Manager |
-| Medusa admin | Developer role. Also edits shop settings (`settings.edit`: business, stock, checkout, delivery and so on; not VAT or the password-reset and staff-invite messages, which are Owner only) and the keys of every connector under Integrations (`integrations.keys.edit`) except the admin access, email, payment and courier connectors, which are Owner only. Cannot invite staff or change roles | – | switched on by the client owner for a session | – | – | – | To confirm: switched off now |
+| Medusa admin | Developer role. Does not edit shop settings, enter integration keys or export customers unless the client owner adds that to one support access (`settings.edit`: not VAT or the password-reset and staff-invite messages; `integrations.keys.edit`: not the admin access, email, payment and courier connectors; those stay Owner only). Never refunds; cannot invite staff or change roles | – | support access given by the client owner, with a reason and an end time | – | – | – | To confirm: switched off now |
 | Content admin (Payload) | Owner / writer accounts | – | – | – | yes | writers | To confirm: account list |
 | **Secrets vault** | The installation's vault (env file copy, tokens, recovery codes) | yes | yes | – | yes | – | To confirm: which vault, who is in it |
 | **Email provider** | Account and API keys (order and password emails) | – | delegated, by request | – | account owner | – | To confirm |

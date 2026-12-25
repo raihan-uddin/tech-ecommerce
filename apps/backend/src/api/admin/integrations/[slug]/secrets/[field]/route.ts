@@ -3,6 +3,7 @@ import { MedusaError } from "@medusajs/framework/utils";
 import { auditActor } from "../../../../../../lib/audit/actor";
 import { withConnectorLock } from "../../../../../../lib/connector-lock";
 import { connectorView, refreshStorefront } from "../../../../../../lib/integrations/admin";
+import { whileNoRefundIsOpen } from "../../../../../../lib/payments/gateway-refunds";
 import {
   assertNobodyIsPaying,
   SWITCH_OFF_FIRST,
@@ -19,7 +20,8 @@ const BLOCKED = {
 /**
  * DELETE /admin/integrations/:slug/secrets/:field (same permission as changing the connector):
  * removes one saved key. Refused while the connection needs it (`keyRemoval`) and, for a payment
- * gateway, for 24 hours after its newest unfinished payment was opened. Audited by the
+ * gateway, for 24 hours after its newest unfinished payment was opened and while it
+ * is not known whether a refund was sent. Audited by the
  * workflow with the field's name only; removing a key that is already gone changes nothing.
  */
 export async function DELETE(req: MedusaRequest, res: MedusaResponse) {
@@ -35,9 +37,11 @@ export async function DELETE(req: MedusaRequest, res: MedusaResponse) {
     }
     // A payment gateway: without its keys a customer's payment could not be confirmed.
     await assertNobodyIsPaying(req.scope, slug);
-    await removeConnectorKeyWorkflow(req.scope).run({
-      input: { slug, field, actor: auditActor(req) },
-    });
+    await whileNoRefundIsOpen(slug, () =>
+      removeConnectorKeyWorkflow(req.scope).run({
+        input: { slug, field, actor: auditActor(req) },
+      }),
+    );
     refreshStorefront(req.scope, slug);
   });
   res.json({ integration: await connectorView(req.scope, slug) });

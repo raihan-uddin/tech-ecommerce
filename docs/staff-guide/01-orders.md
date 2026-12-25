@@ -43,12 +43,14 @@ Record the money only like this:
 
 Do not use a refund to undo it. The order does not go back to "unpaid" after a refund.
 
-**Orders you create yourself**, for example for a customer on the phone: our screens do not know how these are paid. The box **Cash on Delivery money** and the page **Orders → Cash on delivery** do not show them.
+**Orders you create yourself**, for example for a customer on the phone, now work like the ones from the website: see "Phone and showroom orders you make yourself" below. Only for the older ones, made before staff chose **How does the customer pay?**, our screens do not know how they are paid. The box **Cash on Delivery money** and the page **Orders → Cash on delivery** do not show those:
 
 1. Write a note on the order: how the customer pays and how much must be collected.
 2. Keep your own list of these orders until the money is in the shop.
 3. Is **Mark as paid** on the order? Owner, Manager or Accounts press it only when the money is in the shop.
 4. Is it not there? Write in a note how much money came in and tell the Owner.
+
+There is no payment link to send to the customer: the shop's website has no page where a customer pays an order that staff made. The customer pays the way you agreed on the phone, for example cash on delivery or in the showroom, and you record it with the steps above.
 
 An advance cannot be recorded on these orders: write it in the note.
 
@@ -149,6 +151,21 @@ If your role cannot record payments, the box says so. Tell the Manager or Accoun
 - **Cash of several orders at once** (Owner, Manager, Accounts): open **Orders → Cash on delivery**. It lists delivered orders whose cash is not recorded, oldest first. Choose the courier or your own person who brought the money (**Own delivery** and the name), tick the orders, type the cash you have in hand, compare it with the total, and press **Cash received**. Orders marked **Check** cannot be ticked: our records do not say how much was collected. Ask the courier or the person who delivered it, count the money, then open the order. If the box **Cash on Delivery money** is there, compare the amount and press the button that fits what the customer paid. If no button fits, press nothing and ask the Owner. If the box is not there, follow "No box after the delivery?" above. **Check** on this page and **Check with the office** on the Shipments page and the parcel label both mean that no certain amount is known there; once a parcel is delivered, this page is the one to look at.
   - If a courier takes its own charge off before it pays you, the counted cash is lower although the customers paid in full. If the difference is exactly the charge on the courier's statement, confirm: the orders are recorded in full, and you keep the statement for your accounts. If it is any other amount, do not confirm; ask the courier first.
   - Ticked the wrong order? Tell the Owner. Do not use a refund to undo it: the order never comes back to this list, so its real cash could not be recorded here later.
+
+## Phone and showroom orders you make yourself
+
+Where: **Orders → Draft Orders**. Your role needs *Create phone and showroom orders*.
+
+1. Create the draft: the customer, the products and the address. Add a **shipping option**: home delivery, or **Store pickup**. Only an order without products to deliver, such as an installation, can do without.
+2. In the box **How does the customer pay?** choose **Cash on delivery** (home delivery) or **Pay at showroom** (store pickup). It is saved at once, and you can change it until the next step. `[screenshot]`
+3. Press **Convert to order**. Without a choice, or with one that does not fit the shipping option, the shop refuses and says what to change. No money is recorded now.
+
+From here on it is the same as an order from the website: pack it, send it, and record the money when it is in the shop's hands. After the conversion the way of paying cannot be changed.
+
+- **The customer pays something in advance** (bKash by hand, bank), **home delivery**: choose **Cash on delivery** and convert the draft. When the money is in the shop, and before you send or book the parcel, record it as described in "The customer pays an advance". The courier then collects only the rest. Never use it for cash that was taken at the delivery.
+- **In advance, with Store pickup:** an advance cannot be recorded there. Write the amount in a note on the order and take only the rest at the counter. When the shop has all the money, record it once with **Payment received**.
+- **Store pickup switched off** in Theme & layout is only for customers on the website. You can still choose **Pay at showroom** for somebody who is in the showroom.
+- A draft holds no stock, and no money can be recorded on it.
 
 ## Showroom pickup orders
 

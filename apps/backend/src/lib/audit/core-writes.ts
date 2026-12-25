@@ -210,9 +210,15 @@ export const SNAPSHOTS: Snapshot[] = [
 
 /** Our routes audit inside their workflows (fail-closed); the middleware skips them. */
 export const SELF_AUDITED = [
+  "/admin/unsettled-payments/:id/count", // payment.counted_for_order (issue 518)
+  "/admin/unsettled-payments/:id/refund-sent", // payment.refund_sent_by_hand
+  "/admin/unsettled-payments/:id/refunds/:refund_id/answer", // the same, or payment.refund_not_sent
+  "/admin/unsettled-payments/notes/:id/settle", // the entry's own action with _settled
   "/admin/users/:id/role",
   "/admin/users/:id/disable",
   "/admin/users/:id/enable",
+  "/admin/users/:id/support-access", // breakglass.start in its workflow (issue 291)
+  "/admin/users/:id/support-access/end", // breakglass.end
   "/admin/users/:id/unlock", // user.unlock in its workflow (issue 288)
   "/admin/variants/:id/cost",
   "/admin/integrations/:slug", // names-only entry from update-integration-connector (#432)
@@ -239,6 +245,8 @@ export const SELF_AUDITED = [
   "/admin/orders/:id/cod-call",
   "/admin/payments/:id/refund", // payment.refund, saved with the order's entry (issue 2118)
   "/admin/orders/:id/cash-collected", // payment.cash_received in recordCollected (issue 1845)
+  "/admin/draft-orders/:id/payment-method", // the choice, in the route (issue 1934)
+  "/admin/draft-orders/:id/convert-to-order", // the choice and the amount, in the route
   "/admin/orders/:id/advance", // payment.advance_received in recordAdvance (issue 1921)
   "/admin/orders/:id/notes", // order.note in its workflow (#755)
   "/admin/cod-cash", // payment.cash_received, one entry per batch (issue 499)
