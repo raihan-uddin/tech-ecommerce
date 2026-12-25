@@ -560,8 +560,14 @@ test("a payment is open: the cart is locked, and the shopper cancels it, changes
   ).toBeFocused();
   // Said once: the address does not keep it for a reload or a bookmark.
   await expect(page).toHaveURL(/\/cart$/);
+  // The number changes at once; leaving before the shop has saved it would open checkout with the
+  // old total, and the order would rightly stop with "Prices have changed".
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/cart",
+  );
   await line.getByRole("button", { name: "Increase quantity" }).click();
   await expect(line.getByRole("spinbutton")).toHaveAttribute("aria-valuenow", "2");
+  expect(await (await saved).finished()).toBeNull();
 
   // The same cart, with what was typed before, goes on to cash on delivery.
   await page.goto("/checkout");
