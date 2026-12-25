@@ -21,7 +21,7 @@ import { areaName } from "../../../../../lib/area-names.ts";
 import { href } from "../../../../../lib/catalog/categories.ts";
 import { linkablePages } from "../../../../../lib/data/cms-pages.ts";
 import { addressLine, getBusinessSettings } from "../../../../../lib/data/settings.ts";
-import { paidOnline } from "../../../../../lib/order.ts";
+import { paidOnline, stockShort } from "../../../../../lib/order.ts";
 import { getReturnInfo } from "../../../../../lib/order-return.ts";
 import {
   etaDate,
@@ -205,6 +205,11 @@ export default async function OrderPage({ params, searchParams }: Props) {
           {t(`statusLine.${status}`)}
         </p>
       )}
+
+      {/* Paid while the stock ran out (issue 1820). Gone once the order moves on. */}
+      {status === "processing" && stockShort(order) ? (
+        <Alert variant="info">{t("stockCheck")}</Alert>
+      ) : null}
 
       {/* Until staff pack it (issue 1554); the backend checks again. */}
       {tracking.can_cancel ? (

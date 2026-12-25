@@ -27,6 +27,7 @@ vi.mock("../src/lib/order.ts", async () => ({
   PLACED_READ_LIMIT_MS: 5000,
   onlinePayment: () => undefined,
   paidOnline: () => false,
+  stockShort: () => false,
 }));
 vi.mock("../src/lib/account.ts", () => ({
   currentCustomer: async () => null,

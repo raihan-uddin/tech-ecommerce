@@ -27,8 +27,10 @@ import { CONFIRMATION_HOURS } from "./order-access";
 import { packageOf, quotationLine, quotationOf } from "./builder/cart-package";
 import { itemsTotalWithoutFee } from "./payment-rule";
 import { askGateway, gatewayStatus, inTime } from "./payments/ask-gateway";
+import { executeMayBeSent } from "./payments/execute-note";
 import { tellIfPaidAndShort } from "./payments/paid-without-order";
 import { sessionRef } from "./payments/gateway-provider";
+import { refundOpen } from "./payments/refund-needed";
 import { GATEWAYS, panelReference } from "./payments/gateways";
 import { refreshPaymentCollectionInCartLock, removePaymentFee } from "./payments/payment-fee";
 import { paymentFeeOf } from "./settings/schemas";
@@ -712,6 +714,20 @@ async function noteUnanswered(scope: MedusaContainer, cartId: string, session: S
 }
 
 /**
+ * The status of an open payment, or null when nobody can say. A bKash payment that is not paid but
+ * may have been sent to be confirmed (issue 1820) can still be paid at any moment: not known.
+ */
+async function openStatus(scope: MedusaContainer, session: Session) {
+  const status = await gatewayStatus(scope, session, SETTLE_MS);
+  const bkash = GATEWAYS.find((g) => g.slug === "bkash")!.provider_id;
+  return status === "pending" &&
+    session.provider_id === bkash &&
+    (await executeMayBeSent(session.id))
+    ? null
+    : status;
+}
+
+/**
  * What the gateway says about the payment that is open for a cart.
  * - `open`: not paid; the shopper can still pay it.
  * - `settled`: paid, refused, paid with another amount, or no longer open: nothing to pay here.
@@ -729,7 +745,7 @@ export async function openPaymentState(
   const sessions = cart && !cart.completed_at ? gatewayPayments(cart) : [];
   if (!sessions.length || sessions.some((s) => TAKEN.has(s.status))) return "settled";
   for (const session of sessions) {
-    const status = await gatewayStatus(scope, session, SETTLE_MS);
+    const status = await openStatus(scope, session);
     if (!status) {
       await noteUnanswered(scope, id, session);
       return "unknown";
@@ -739,6 +755,8 @@ export async function openPaymentState(
       return "settled";
     }
   }
+  // The shop still holds the money of an earlier payment for this cart: no second one.
+  if (await refundOpen(id)) return "settled";
   return "open";
 }
 
@@ -761,10 +779,17 @@ export async function cancelOpenPayment(
       if (open.some((s) => TAKEN.has(s.status))) return "paid";
       if (cart?.completed_at) return "ordered";
       for (const session of open) {
-        const said = await askGateway(scope, session, SETTLE_MS);
-        if (said === "unknown") await noteUnanswered(scope, id, session);
-        if (said === "paid") taken = cart!.payment_collection!.id;
-        if (said !== "not_paid") return said;
+        const status = await openStatus(scope, session);
+        if (!status) {
+          await noteUnanswered(scope, id, session);
+          return "unknown";
+        }
+        if (TAKEN.has(status)) {
+          taken = cart!.payment_collection!.id;
+          return "paid";
+        }
+        // Not this one, but the shop still holds the money of an earlier payment for this cart.
+        if (status === "pending" && (await refundOpen(id))) return "paid";
       }
       stopIfRedisLost();
       // Written first: afterwards the shop has nothing left of these payments.

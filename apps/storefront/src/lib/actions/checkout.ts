@@ -175,6 +175,8 @@ type Completion =
   | { earlier: true }
   /** Paid, and the order is another customer's: not shown to this shopper. */
   | { received: true }
+  /** Sold out, and the backend knows that no money was taken (bKash, before it is confirmed). */
+  | { soldOut: true }
   /** Anything else (stock, a changed cart, our own server): the shopper may already have paid. */
   | { problem: string; unfinished?: true };
 
@@ -199,6 +201,9 @@ const ORDERED_BEFORE = /order was placed from this cart/i;
 /** Medusa's answer to a change of a cart that has become an order. */
 const COMPLETED = /is already completed/i;
 
+/** The backend's own answer (its src/lib/payments/short-order.ts SOLD_OUT_NOT_CHARGED). */
+const SOLD_OUT = /^Sold out .*No money was taken/;
+
 /** Completes a cart that went to a gateway; the backend asks the gateway before it does. */
 async function completeGatewayCart(cartId: string): Promise<Completion> {
   try {
@@ -220,6 +225,7 @@ async function completeGatewayCart(cartId: string): Promise<Completion> {
     if (cartRefusal(err)) return { pending: true };
     // Not a problem with the order: it can be completed in a moment.
     if (BUSY.test(err.message) || isTryAgain(err)) return { busy: true };
+    if (SOLD_OUT.test(err.message)) return { soldOut: true };
     return NOT_AUTHORIZED.test(err.message) ? { pending: true } : { problem: err.message };
   }
 }
@@ -339,7 +345,8 @@ async function tryOrder(
     if (open) {
       const completion = await completeGatewayCart(cart!.id);
       if ("orderId" in completion) paid = completion;
-      busy = "busy" in completion || "received" in completion;
+      // Sold out before the money was taken: the return page says so and cancels the payment.
+      busy = "busy" in completion || "received" in completion || "soldOut" in completion;
       if ("problem" in completion) logUnplaced(cart!.id, completion.problem);
       if ("unfinished" in completion) return { status: "unfinished" };
     }
@@ -580,6 +587,8 @@ export type ConfirmPaymentState =
    * page says so and then calls `leavePaidCart`.
    */
   | { status: "received" }
+  /** Sold out before the payment was confirmed: no money was taken, and there is no order. */
+  | { status: "soldOut" }
   /** The order could not be placed for another reason; the shopper may have paid. Staff follow up. */
   | {
       status: "problem";
@@ -638,6 +647,7 @@ async function confirm(locale: "en" | "bn"): Promise<ConfirmPaymentState> {
   const completion = await completeGatewayCart(cartId);
   if ("gone" in completion) return { status: "none" };
   if ("received" in completion) return { status: "received" };
+  if ("soldOut" in completion) return { status: "soldOut" };
   if ("earlier" in completion) {
     // Order number and phone open it there; this browser starts with an empty cart.
     await leavePaidCart();

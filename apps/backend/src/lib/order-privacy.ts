@@ -17,7 +17,8 @@ const asSent = (v: unknown): unknown =>
  * `courier` is the courier name on a fulfilment (tracking); `pickup_ready` keeps only `at`, so no
  * staff id or email leaves the API; `sale_unit` is how an order line was sold (metre or piece);
  * `tracking` keeps when the order was packed and the ETA, without the staff ids; "out for delivery"
- * is only in the tracking answer, which works it out from the parcels (issue 483).
+ * is only in the tracking answer, which works it out from the parcels (issue 483); `stock_short`
+ * is only a yes or no.
  */
 const PUBLIC_METADATA: Record<string, (v: unknown) => unknown> = {
   courier: (v) => v,
@@ -33,6 +34,9 @@ const PUBLIC_METADATA: Record<string, (v: unknown) => unknown> = {
       : null,
   pickup_ready: (v) =>
     v && typeof v === "object" && "at" in v ? { at: (v as { at: unknown }).at } : null,
+  // Missing when the paid order was placed (issue 1820): only that, not what or how many. An
+  // answer passes through here more than once, so a yes stays a yes.
+  stock_short: (v) => v === true || (Array.isArray(v) && v.length > 0),
   // Delivery milestones (issue 789): the time and the ETA only, never who set them (`*_by`).
   tracking: (v) => {
     if (!v || typeof v !== "object" || Array.isArray(v)) return null;

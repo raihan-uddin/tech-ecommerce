@@ -92,6 +92,7 @@ const OUTDATED: Record<
   // The customer's receipt until the order is cancelled; `moved_on` leaves out its next steps.
   "order-placed": cancelled,
   "staff-new-order": cancelled,
+  "staff-stock-short": cancelled,
   // Each edit has its own email, with the amounts of the moment it is sent.
   "order-edited": cancelled,
   "order-shipped": (o, ref) =>

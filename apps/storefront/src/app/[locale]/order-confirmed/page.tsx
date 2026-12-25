@@ -10,7 +10,12 @@ import { storedAddressText } from "../../../lib/addresses.ts";
 import { areaName } from "../../../lib/area-names.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { addressLine, getBusinessSettings, type Weekday } from "../../../lib/data/settings.ts";
-import { getPlacedOrder, onlinePayment, PLACED_READ_LIMIT_MS } from "../../../lib/order.ts";
+import {
+  getPlacedOrder,
+  onlinePayment,
+  PLACED_READ_LIMIT_MS,
+  stockShort,
+} from "../../../lib/order.ts";
 import { orderDiscount, timeline } from "../../../lib/orders.ts";
 import { withReadLimit } from "../../../lib/read-limit.ts";
 import { routes } from "../../../lib/routes.ts";
@@ -264,7 +269,11 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
         </ol>
 
         <p className="max-w-prose text-body text-fg-secondary">
-          {pickup ? t("pickupCall", { phone }) : t("codCall", { phone })}
+          {stockShort(order)
+            ? t("stockCheck")
+            : pickup
+              ? t("pickupCall", { phone })
+              : t("codCall", { phone })}
           {order.email ? (
             <> {t(pickup ? "emailSentPickup" : "emailSent", { email: order.email })}</>
           ) : null}

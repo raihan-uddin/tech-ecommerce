@@ -1,7 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
 
-/** `work`'s answer, or null when it takes longer than `waitMs`. The work itself goes on. */
+/** `work`'s answer, or null when it takes longer than `waitMs`. */
 export async function inTime<T>(work: Promise<T>, waitMs: number): Promise<T | null> {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<null>((resolve) => {

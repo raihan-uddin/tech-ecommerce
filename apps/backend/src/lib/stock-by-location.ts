@@ -110,10 +110,12 @@ export function stockRow(
       const per = Math.max(1, it.required_quantity ?? 1);
       const stocked = Number(level.stocked_quantity ?? 0);
       const free = stocked - Number(level.reserved_quantity ?? 0);
-      return { stocked: Math.floor(stocked / per), free: Math.max(0, Math.floor(free / per)) };
+      return { stocked: Math.floor(stocked / per), free: Math.floor(free / per) };
     });
     if (!perItem.length || perItem.some((q) => q === null)) continue;
     const stocked = Math.min(...perItem.map((q) => q!.stocked));
+    // Below zero while a paid order waits for pieces that are missing (issue 1820): more is
+    // reserved than there is, and staff must see it.
     const free = Math.min(...perItem.map((q) => q!.free));
     levels[id] = { stocked, reserved: Math.max(0, stocked - free) };
   }

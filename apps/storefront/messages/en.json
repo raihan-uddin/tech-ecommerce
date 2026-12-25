@@ -1025,6 +1025,7 @@
     "payBack": "Back to checkout",
     "payCart": "View Cart",
     "payProblem": "Your payment is safe, but we could not place your order automatically. Our team will check it and contact you. Please do not pay again.",
+    "paySoldOut": "No money was taken, and no order was placed. Before your payment was confirmed, there was no longer enough stock for something in your cart. Please check your cart.",
     "payProblemCall": "You can also call us on {phone}.",
     "payBackWarn": "Go back only if you did not pay. If money was taken and you pay again, you will be charged twice.",
     "payBackAnyway": "I did not pay: back to checkout",
@@ -1104,6 +1105,7 @@
       "nagad": "Nagad",
       "sslcommerz": "SSLCOMMERZ"
     },
+    "stockCheck": "We are checking the stock for part of your order and will contact you.",
     "codCall": "Our team will call {phone} to confirm your order before it ships.",
     "pickupCall": "We'll call {phone} when your order is ready to collect.",
     "emailSent": "A confirmation is on its way to {email}. We will email you when your order is sent.",
@@ -1465,6 +1467,7 @@
     "placedOn": "Placed on {date}",
     "needHelp": "Get help",
     "downloadInvoice": "Download invoice",
+    "stockCheck": "We are checking the stock for part of your order and will contact you.",
     "cancelledNotice": "This order was cancelled. Call us if you did not expect this.",
     "tracking": "Shipment tracking",
     "step": {

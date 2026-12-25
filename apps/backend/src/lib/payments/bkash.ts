@@ -237,8 +237,11 @@ export async function settlePayment(
   cfg: BkashConfig,
   paymentId: string,
   amount: string,
-  /** false = only ask (a session being thrown away must never take the shopper's money). */
-  execute = true,
+  /**
+   * Runs before the money is taken; when it throws, nothing is sent (issue 1820). null = only ask
+   * (a session being thrown away must never take the shopper's money).
+   */
+  beforeExecute: (() => Promise<unknown>) | null,
   /** `executed`: kept from an earlier check that ended without knowing (`keep`). */
   { executed = false, past = false }: { executed?: boolean; past?: boolean } = {},
 ): Promise<BkashVerdict> {
@@ -247,10 +250,11 @@ export async function settlePayment(
   /** Kept with the payment when this check does not end: the money may have been taken. */
   let keep: { executed: true } | undefined;
   // Never a second execute after one without a clear answer: from then on bKash is only asked.
-  const send = execute && !executed;
+  const send = !!beforeExecute && !executed;
   if (send) {
-    // Without a token nothing is sent, so there is nothing to keep.
+    // Without a token nothing is sent, so there is nothing to keep or to note.
     await idToken(cfg);
+    await beforeExecute();
     try {
       answer = await call(cfg, "/payment/execute", { paymentId });
       // Only a refusal that does not say "already" is certain to have taken nothing.
@@ -289,7 +293,7 @@ export async function settlePayment(
     // Only asked, and the id still lives: the shopper can pay it. Past its life this answer came
     // after the end, so it is final.
     const started = String(q.transactionStatus).toLowerCase() === "initiated";
-    if (!execute && started && !past) return { state: "pending" };
+    if (!beforeExecute && started && !past) return { state: "pending" };
     return { state: "failed" };
   }
   throw Object.assign(

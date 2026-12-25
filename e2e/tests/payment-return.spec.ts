@@ -141,6 +141,7 @@ async function toGateway(page: Page, isMobile: boolean, provider: Provider = "ss
       | "paid"
       | "failed"
       | "problem"
+      | "sold_out"
       | "busy"
       | "received"
       | "silent"
@@ -346,6 +347,37 @@ test("sold out before a new payment: not sent to the gateway, told to look at th
   await expect(page).toHaveURL(/\/checkout$/);
   expect(await orders()).toBe(0);
 });
+
+for (const [prefix, text] of [
+  ["", "We are checking the stock for part of your order and will contact you."],
+  ["/bn", "আপনার অর্ডারের কিছু পণ্যের স্টক আমরা যাচাই করছি এবং আপনার সাথে যোগাযোগ করব।"],
+] as const) {
+  test(`${prefix || "/"}: sold out while paying: the order is placed, and says that the stock is checked (issue 1820)`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const { gateway, orders } = await toGateway(page, isMobile, "sslcommerz");
+    const id = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+    const { cart } = (await (await page.request.get(`${MOCK}/store/carts/${id}`)).json()) as {
+      cart: { items: { variant_id: string }[] };
+    };
+    await page.request.post(`${MOCK}/__mock/carts/${id}/sold-out`, {
+      data: { variants: cart.items.map((i) => i.variant_id) },
+    });
+    await gateway("paid");
+    await page.getByText("Pay", { exact: true }).click();
+    await expect(page).toHaveURL(/\/order-confirmed$/);
+    await page.goto(`${prefix}/order-confirmed`);
+    const hero = page.getByTestId("order-hero");
+    await expect(hero).toContainText(text);
+    // Not also "we will call to confirm before it ships".
+    await expect(hero).not.toContainText(
+      /confirm your order before it ships|নিশ্চিত করতে আমাদের টিম/,
+    );
+    expect(await orders()).toBe(1);
+  });
+}
 
 test("tablet (834): the failed card, the details and the refused method; retry pays", async ({
   page,
@@ -646,6 +678,39 @@ test("the gateway does not say whether it was paid: nothing changes, and a new c
   expect(await cart()).toBeNull();
   expect(await orders()).toBe(0);
 });
+
+// The cart is still held by its payment, so a link to it is not enough: the cancel frees it.
+for (const [base, text, cancel, cancelled] of [
+  [
+    "",
+    /No money was taken, and no order was placed\./,
+    "Cancel payment and change the cart",
+    "The payment is cancelled. You can change your cart again. If the payment page is still open, do not pay there.",
+  ],
+  [
+    "/bn",
+    /কোনো টাকা কাটা হয়নি, কোনো অর্ডারও হয়নি।/,
+    "পেমেন্ট বাতিল করে কার্ট পরিবর্তন করুন",
+    "পেমেন্টটি বাতিল হয়েছে। এখন আবার কার্ট পরিবর্তন করতে পারেন। পেমেন্ট পেজটি এখনো খোলা থাকলে সেখানে পেমেন্ট করবেন না।",
+  ],
+] as const) {
+  test(`sold out before the money was taken (${base || "/en"}): said so, and the cart can be changed`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const { gateway, orders } = await toGateway(page, isMobile);
+    await gateway("sold_out");
+    await page.goto(`${base}/checkout/payment/return`);
+    await expect(page.getByText(text)).toBeVisible();
+    await expect(page.getByText(/Your payment is safe|আপনার টাকা নিরাপদ/)).toHaveCount(0);
+    await page.getByRole("button", { name: cancel }).click();
+    await expect(page.getByText(cancelled)).toBeVisible();
+    const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+    expect((await mockCart(page, cartId)).payment_collection?.payment_sessions ?? []).toEqual([]);
+    expect(await orders()).toBe(0);
+  });
+}
 
 // Also when staff placed the order by hand: no refund is recorded then, so this is the way out.
 for (const [prefix, safe, call, again, view, fresh, empty] of [

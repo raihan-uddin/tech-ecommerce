@@ -5,6 +5,7 @@ import { askGateway } from "./ask-gateway";
 import { sessionRef } from "./gateway-provider";
 import { GATEWAYS, isGatewayProvider, panelReference } from "./gateways";
 import { tellRefundNeeded } from "./refund-needed";
+import { ordersWithoutStock } from "./short-order";
 
 /** An order is made within this time, also with a slow gateway. */
 const MAKING_MS = 10 * 60 * 1000;
@@ -36,8 +37,9 @@ type CartState = {
 /**
  * The cart cannot become an order (too little stock), but the shopper may have paid for it before
  * (issue 1795). Every open payment is looked up at its gateway: a question only, nothing is
- * completed, confirmed or taken. Paid: staff are told once (`tellRefundNeeded`), however often this
- * is asked, and the answer is true. No answer: it is in the log, with the reference.
+ * completed, confirmed or taken. Paid: the answer is true, and staff are told once
+ * (`tellRefundNeeded`), however often this is asked, unless the cart can still become the order
+ * (`ordersWithoutStock`). No answer: it is in the log, with the reference.
  * True as well, with nothing for staff, when the cart is ordered already (`isOrdered`), also when
  * that happens while the gateway is asked.
  */
@@ -77,6 +79,8 @@ export async function paidWithoutOrder(scope: MedusaContainer, collectionId: str
       continue;
     }
     found = true;
+    // Completing the cart makes the order, and staff hear from that what is missing (issue 1820).
+    if (ordersWithoutStock(slug)) continue;
     // Under the cart's lock, which Medusa holds while it makes an order: never both an order and
     // this entry. The shopper is told that the payment is safe, also when neither is there yet.
     const cart = await cartOf(scope, collectionId);

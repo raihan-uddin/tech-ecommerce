@@ -5,11 +5,13 @@ import { hasOrder, justCopied } from "../../lib/cart-owner";
 import {
   assertCartStock,
   busyAsRefusal,
-  notEnoughStock,
   settleReservations,
   type StockLine,
 } from "../../lib/cart-stock";
 import { assertCartPrices } from "../../lib/cart-price";
+import { writeOrderMetadataKey } from "../../lib/order-metadata";
+import { missingProducts, STOCK_SHORT } from "../../lib/stock-short";
+import { refuseShortOrder } from "../../lib/payments/short-order";
 import { assertSaleQuantities } from "../../lib/sale-unit";
 import { saveOrderSaleUnits } from "../../lib/order-sale-unit";
 import type { BigNumberInput, MedusaContainer } from "@medusajs/framework/types";
@@ -239,15 +241,18 @@ const hooks = completeCartWorkflow.hooks as unknown as {
 // Right after Medusa's reservation, which goes line by line and part by part (issue 1775): each line
 // is moved to one location that has all of it. Two checkouts at the same moment can both pass the
 // check above; of two that together took too much, the later one always sees it here, and Medusa
-// takes its order and reservations back. A cart paid at an online gateway is arranged as well as
-// it goes and never refused.
+// takes its order and reservations back. A cart whose money is taken at an online gateway, or may
+// be, is arranged as well as it goes and not refused (issue 1820): what is missing is written on
+// its order. This is also the last moment before bKash takes the money.
 hooks.beforePaymentAuthorization(async ({ input }, { container }) => {
   await showOrderCodesOf(container, input.id);
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "cart",
     fields: [
       "sales_channel_id",
+      "order.id",
       "order.items.id",
+      "order.items.title",
       "order.items.variant_id",
       "order.items.quantity",
       "payment_collection.payment_sessions.provider_id",
@@ -257,27 +262,34 @@ hooks.beforePaymentAuthorization(async ({ input }, { container }) => {
   });
   const cart = data[0] as unknown as {
     sales_channel_id?: string | null;
-    order?: { items?: StockLine[] | null } | null;
+    order?: {
+      id: string;
+      items?: (StockLine & { title?: string | null })[] | null;
+    } | null;
     payment_collection?: { payment_sessions?: { provider_id: string; status: string }[] };
   };
   const online = (cart.payment_collection?.payment_sessions ?? []).some(
     (s) => s.status !== "canceled" && s.status !== "error" && isGatewayProvider(s.provider_id),
   );
-  try {
-    const short = await settleReservations(
-      container,
-      cart.sales_channel_id,
-      cart.order?.items ?? [],
-    );
-    if (short.length && !online) throw notEnoughStock();
-  } catch (err) {
+  const short = await settleReservations(
+    container,
+    cart.sales_channel_id,
+    cart.order?.items ?? [],
+  ).catch((err: Error) => {
     if (!online) throw busyAsRefusal(err);
     container
       .resolve(ContainerRegistrationKeys.LOGGER)
-      .warn(
-        `[stock] the lines of cart ${input.id} stay where Medusa put them: ${(err as Error).message}`,
-      );
-  }
+      .warn(`[stock] the lines of cart ${input.id} stay where Medusa put them: ${err.message}`);
+    return null;
+  });
+  // Not known: the subscriber counts (order-paid-without-stock.ts).
+  if (!short) return;
+  if (!online && !short.length) return;
+  const refused = short.length ? await refuseShortOrder(container, input.id) : undefined;
+  if (refused) throw refused;
+  // Also when nothing is missing (an empty list): staff are told what the checkout saw, not what a
+  // later count finds. Nobody else has this order yet, so no lock.
+  await writeOrderMetadataKey(container, cart.order!.id, STOCK_SHORT, () => missingProducts(short));
 });
 
 // The unit each line was sold in stays on the order (issue 840), and the coupon a customer paid
