@@ -296,6 +296,7 @@ export async function buildOrderEmailData(
       })),
       subtotal: amounts.subtotal,
       shipping_total: amounts.delivery,
+      delivery_method: (order.shipping_methods ?? []).length > 0,
       payment_fee: amounts.fee,
       discount: amounts.discount,
       coupon: orderCoupon(order),

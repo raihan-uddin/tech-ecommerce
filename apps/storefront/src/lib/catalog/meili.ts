@@ -140,6 +140,12 @@ export interface IndexQuery {
    * recommended order follows the index's ranking rules, which the backend sets to match).
    */
   outOfStock?: OutOfStockMode;
+  /**
+   * The second try of a search that found nothing (issue 2104): Meilisearch then leaves out the
+   * word it knows least, wherever it stands. Its own rule only leaves out words from the end, so
+   * one unknown word at the start ("অজানা ক্যামেরা") empties a search that has products.
+   */
+  relaxed?: boolean;
 }
 
 /** Body for `POST /indexes/products/search`. Filters are ANDed; values within one are ORed. */
@@ -151,6 +157,7 @@ export function searchBody({
   numericAttrs,
   facets,
   outOfStock = "last",
+  relaxed,
 }: IndexQuery) {
   const filter: string[] = [];
   if (state.inStock || outOfStock === "hide") filter.push("in_stock = true");
@@ -178,6 +185,7 @@ export function searchBody({
     ...(filter.length ? { filter } : {}),
     ...(sort ? { sort } : {}),
     ...(facets.length ? { facets } : {}),
+    ...(relaxed ? { matchingStrategy: "frequency" } : {}),
   };
 }
 
@@ -212,6 +220,7 @@ export function facetQueries(query: IndexQuery) {
       facets: [CATEGORY_FACET],
       ...(query.q !== undefined ? { q: query.q } : {}),
       ...(query.numericAttrs ? { numericAttrs: query.numericAttrs } : {}),
+      ...(query.relaxed ? { relaxed: true } : {}),
     };
     out.push({ facet: CATEGORY_FACET, body: { ...searchBody(all), hitsPerPage: 0, page: 1 } });
   }

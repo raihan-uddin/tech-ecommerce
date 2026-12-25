@@ -43,6 +43,7 @@ own_failures() {
     s/.*\[flash-deal\] cap check of [^ ]+ failed.*/flash-deal-boundaries: quantities of a deal/p
     s/.*\[flash-deal\] refresh of [^ ]+ failed.*/flash-deal-boundaries: pages of a deal/p
     s/.*\[demand\] product request email failed.*/staff-request-alerts: the email about new product requests/p
+    s/.*\[sign-up\] clean-up of unfinished sign-ups failed.*/prune-unfinished-signups/p
     s/.*\[email change\] prune failed.*/prune-email-change-tokens/p
     s/.*\[private files\] the run failed.*/delete-private-files/p
     s/.*\[404 log\] prune failed.*/prune-not-found-log/p
@@ -50,7 +51,11 @@ own_failures() {
     s/.*\[staff login\] prune of [^ ]+ failed.*/prune-staff-login-locks/p
     s/.*\[stock\] reorder point cleanup failed:.*/reorder-report: points of deleted variants/p
     s/.*\[stock\] reorder list failed.*/reorder-report: the list/p
+    s/.*\[payments\] coupon repair failed.*/repair-kept-discounts/p
+    s/.*\[payments\] order [^ ]+: the use of a coupon is not counted yet.*/repair-kept-discounts: a coupon is not counted yet/p
     s/.*\[search\] nightly reindex failed.*/search-reindex/p
+    s/.*\[search\] settings rebuild failed.*/search-settings: the rebuild after an update/p
+    s/.*\[search\] the index settings still differ after a rebuild.*/search-settings: the settings still differ after a rebuild/p
     s/.*\[seo\] issues report failed.*/seo-issues/p
     s/.*\[seo\] metrics refresh failed.*/seo-metrics/p
     s/.*\[unfinished orders\] run failed.*/unfinished-orders/p

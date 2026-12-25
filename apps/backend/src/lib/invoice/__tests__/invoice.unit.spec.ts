@@ -147,6 +147,8 @@ describe("invoice data", () => {
         total: 25000,
         returned: 0,
         remaining: 2,
+        replacement: false,
+        to_return: 0,
       },
     ]);
     expect(inv.address).toBe("বাসা 12, রোড 4, Dhaka");
@@ -306,6 +308,26 @@ describe("invoice after a return (issue 2047)", () => {
     ]);
     expect(addsUp(lines)).toBe(true);
     expect(invoiceTotals(inv, "bn").at(-2)![0]).toBe("সমন্বয়");
+  });
+
+  it("after an exchange: what is paid and still to pay, under the total", () => {
+    const now = { ...afterReturn(0, 0), total: 12080 };
+    const lines = (to_return: number, due: number, locale: "en" | "bn") =>
+      invoiceTotals(
+        invoiceOf(now, "delivery", business, locale, [], { to_return, paid: 5080, due }),
+        locale,
+      );
+    expect(lines(5000, 2000, "en").slice(-4)).toEqual([
+      ["Total", 12080, true],
+      ["Items to return", -5000, false],
+      ["Paid", 5080, false],
+      ["Still to pay", 2000, true],
+    ]);
+    expect(lines(0, 7000, "bn").slice(-3)).toEqual([
+      ["মোট", 12080, true],
+      ["পেমেন্ট হয়েছে", 5080, false],
+      ["দেওয়া বাকি", 7000, true],
+    ]);
   });
 
   it("no return: no extra line", () => {

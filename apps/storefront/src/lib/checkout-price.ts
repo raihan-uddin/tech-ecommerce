@@ -93,11 +93,13 @@ export function shownNow({ cart, option, payment, feePercent }: PricesNow) {
  * What differs between the page and the cart as it is now, or null when the shopper has seen
  * everything they will pay. A charge the page did not show yet (the district was chosen in the
  * same step) is no change. Without `seen` the backend's own comparison (`answer`) counts.
+ * `hadCoupon`: the code on the cart before a refusal; gone now, the notice says so.
  */
 export function priceChanges(
   seen: SeenPrices | null,
   answer: PriceAnswer | null,
   now: PricesNow,
+  hadCoupon?: string,
 ): PriceChanges | null {
   const { cart } = now;
   const { total, delivery } = shownNow(now);
@@ -114,7 +116,7 @@ export function priceChanges(
   const charge =
     shown && shown.delivery !== delivery ? { from: shown.delivery!, to: delivery } : undefined;
   const was = shown && shown.payment === now.payment ? shown.total : undefined;
-  const coupon = answer?.coupon_removed;
+  const coupon = answer?.coupon_removed ?? (cart.coupon ? undefined : hadCoupon);
 
   const changed =
     lines.length > 0 ||

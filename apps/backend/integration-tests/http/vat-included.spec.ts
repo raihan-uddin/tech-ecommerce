@@ -9,6 +9,7 @@ import { buildOrderEmailData } from "../../src/lib/email/order-emails";
 import { renderEmail } from "../../src/lib/email/templates";
 import { buildInvoices } from "../../src/lib/invoice/data";
 import { invoiceTotals } from "../../src/lib/invoice/pdf";
+import { exchangeMoneyOf, orderExchanges } from "../../src/lib/order-exchange";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
 import { seedSettings } from "../../src/lib/settings/seed-settings";
@@ -399,6 +400,70 @@ medusaIntegrationTestRunner({
         expect(after.invoice.total).toBe(before.invoice.total);
         expect(Number(after.admin.summary.pending_difference)).toBe(before.invoice.total);
         expect(after.invoice.vat[0]!.amount).toBeCloseTo(before.invoice.vat[0]!.amount, 6);
+      });
+
+      // Issue 2098: "Items to return", "Paid" and "Still to pay" next to the VAT.
+      it("an exchange for a dearer product: its amounts have the VAT in them", async () => {
+        expect((await saveTax(VAT_PCT)).status).toBe(200);
+        const dearer = await product(6000);
+        const placed = await order("FIVEHUNDRED");
+        const admin = (path: string, body: object = {}) => good(path, body, owner.headers);
+        const before = await papers(placed);
+        const { total, shipping } = before.invoice;
+        expect(total).toBe(4500 + shipping);
+        expect(before.invoice.money).toBeNull();
+        const unit = { items: [{ id: before.admin.items[0].id, quantity: 1 }] };
+        const location_id = seeded.locationIds[0];
+        await admin(`/admin/orders/${placed.id}/advance`, { amount: 1000, open: total });
+        await admin(`/admin/orders/${placed.id}/fulfillments`, { ...unit, location_id });
+
+        const { exchange } = await admin("/admin/exchanges", { order_id: placed.id });
+        const base = `/admin/exchanges/${exchange.id}`;
+        await admin(`${base}/inbound/items`, { ...unit, location_id });
+        await admin(`${base}/outbound/items`, { items: [{ variant_id: dearer, quantity: 1 }] });
+        await admin(`${base}/request`);
+
+        /** Page, email and invoice agree on the rest (`papers`); the money goes under the total. */
+        const money = async () => {
+          const { invoice, lines, admin: now } = await papers(placed);
+          // What the customer's order page reads.
+          const forPage = await exchangeMoneyOf(
+            container,
+            await orderExchanges(container, [placed.id]),
+          );
+          expect(forPage.get(placed.id)).toEqual(invoice.money);
+          const after = lines.slice(lines.findIndex(([label]) => label === "Total"));
+          return { invoice, after, owed: Number(now.summary.pending_difference) };
+        };
+        const vat = (amount: number) => [
+          `VAT (${VAT_PCT}%, included in prices)`,
+          expect.closeTo(inside(amount), 2),
+          false,
+        ];
+        // Until the old product is back it is in the total and in its VAT, but not owed.
+        const waiting = await money();
+        expect(waiting.after).toEqual([
+          ["Total", total + 6000, true],
+          vat(total + 6000),
+          ["Items to return", -4500, false],
+          ["Paid", 1000, false],
+          ["Still to pay", total + 500, true],
+        ]);
+
+        const { data } = await api.get(`${base}?fields=return_id`, { headers: owner.headers });
+        const back = `/admin/returns/${data.exchange.return_id}`;
+        await admin(`${back}/receive`);
+        await admin(`${back}/receive-items`, unit);
+        await admin(`${back}/receive/confirm`);
+        const done = await money();
+        expect(done.invoice).toMatchObject({ subtotal: 11000, discount: 500, returned: 4500 });
+        expect(done.after).toEqual([
+          ["Total", 6000 + shipping, true],
+          vat(6000 + shipping),
+          ["Paid", 1000, false],
+          ["Still to pay", total + 500, true],
+        ]);
+        expect(done.owed).toBe(total + 500);
       });
     });
   },

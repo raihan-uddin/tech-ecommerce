@@ -164,6 +164,18 @@ describe("order email templates (#487)", () => {
     }
   });
 
+  it("free delivery reads Free, never ৳0 (issue 2106)", () => {
+    const zero = { ...base, order: { ...base.order, shipping_total: 0 } };
+    const free = { ...zero, order: { ...zero.order, delivery_method: true } };
+    expect(renderEmail("order-placed", free).text).toContain("Delivery charge: Free");
+    expect(renderEmail("order-placed", bn(free)).text).toContain("ডেলিভারি চার্জ: ফ্রি");
+    expect(renderEmail("order-placed", base).text).toContain("Delivery charge: ৳60");
+    // No delivery method, or an amount that is no charge: no line at all.
+    expect(renderEmail("order-placed", zero).text).not.toContain("Delivery charge");
+    const odd = { ...free, order: { ...free.order, shipping_total: Number.NaN } };
+    expect(renderEmail("order-placed", odd).text).not.toContain("Delivery charge");
+  });
+
   it("COD says we'll call to confirm; pickup says we'll tell you when it's ready", () => {
     expect(renderEmail("order-placed", base).text).toContain("We'll call you to confirm");
     expect(renderEmail("order-placed", bn(base)).text).toContain("আমরা আপনাকে কল করব");

@@ -32,11 +32,16 @@ const T = {
     quantity: "Quantity",
     price: "Price",
     total: "Total",
+    toReturnValue: "Items to return",
+    paid: "Paid",
+    due: "Still to pay",
     subtotal: "Subtotal",
     discount: "Discount",
     coupon: (code: string) => `Coupon (${code})`,
     returned: "Returned",
     remaining: "Kept",
+    replacement: "Replacement",
+    toReturn: "To return",
     returnedItems: "Returned items",
     adjustment: "Adjustment",
     deliveryCharge: "Delivery charge",
@@ -63,11 +68,16 @@ const T = {
     quantity: "পরিমাণ",
     price: "দাম",
     total: "মোট",
+    toReturnValue: "যে পণ্য ফেরত দেবেন",
+    paid: "পেমেন্ট হয়েছে",
+    due: "দেওয়া বাকি",
     subtotal: "সাবটোটাল",
     discount: "ছাড়",
     coupon: (code: string) => `কুপন (${code})`,
     returned: "ফেরত দিয়েছেন",
     remaining: "রেখেছেন",
+    replacement: "রিপ্লেসমেন্ট পণ্য",
+    toReturn: "ফেরত দিতে হবে",
     returnedItems: "ফেরত দেওয়া পণ্য",
     adjustment: "সমন্বয়",
     deliveryCharge: "ডেলিভারি চার্জ",
@@ -162,7 +172,8 @@ const LEGAL_LABEL: Record<LegalId, (t: (typeof T)[Locale]) => string> = {
 /**
  * The totals lines under the items: [label, amount, bold]. Items before the coupon, the coupon
  * (issue 1162), what came back (issue 2047), delivery, the payment fee, VAT only when the shop
- * charges it, an adjustment (`InvoiceData.adjustment`), then the total.
+ * charges it, an adjustment (`InvoiceData.adjustment`), then the total and, after an
+ * exchange (issue 2098), what is paid and still to pay.
  * Exported for tests.
  */
 export function invoiceTotals(inv: InvoiceData, locale: Locale): [string, number, boolean][] {
@@ -180,6 +191,10 @@ export function invoiceTotals(inv: InvoiceData, locale: Locale): [string, number
   totals.push([t.total, inv.total, true]);
   // Under the total: it is part of it, not added to it (issue 2122).
   for (const v of inv.vat) totals.push([t.vatIncluded(v.rate_pct), v.amount, false]);
+  if (inv.money) {
+    if (inv.money.to_return > 0) totals.push([t.toReturnValue, -inv.money.to_return, false]);
+    totals.push([t.paid, inv.money.paid, false], [t.due, inv.money.due, true]);
+  }
   return totals;
 }
 
@@ -281,6 +296,8 @@ function drawInvoice(doc: Doc, inv: InvoiceData, locale: Locale) {
       false,
       [
         ...(i.sku ? [`SKU: ${i.sku}`] : []),
+        ...(i.replacement ? [t.replacement] : []),
+        ...(i.to_return > 0 ? [`${t.toReturn}: ${i.to_return}`] : []),
         ...(i.returned > 0
           ? [`${t.returned}: ${i.returned} · ${t.remaining}: ${i.remaining}`]
           : []),

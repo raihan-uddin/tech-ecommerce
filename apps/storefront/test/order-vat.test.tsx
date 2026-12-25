@@ -7,7 +7,11 @@ import en from "../messages/en.json" with { type: "json" };
 
 // Both order pages show the VAT inside the total, under it, and nothing without VAT (issue 2122).
 
-const state = vi.hoisted(() => ({ locale: "en" as "en" | "bn", order: {} as object }));
+const state = vi.hoisted(() => ({
+  locale: "en" as "en" | "bn",
+  order: {} as object,
+  money: null as object | null,
+}));
 vi.mock("next-intl/server", () => ({
   getMessages: async () => en,
   getTranslations: async ({ namespace }: { namespace: string }) =>
@@ -28,7 +32,13 @@ vi.mock("../src/lib/account.ts", () => ({
   requireCustomer: async () => ({ id: "cus_1" }),
   getOrderDetail: async () => ({
     order: state.order,
-    tracking: { display_id: 1, status: "placed", fulfilment: "delivery", shipments: [] },
+    tracking: {
+      display_id: 1,
+      status: "placed",
+      fulfilment: "delivery",
+      shipments: [],
+      money: state.money,
+    },
   }),
 }));
 vi.mock("../src/lib/actions/account.ts", () => ({ cancelOrder: async () => {} }));
@@ -62,7 +72,10 @@ const placed = (tax_lines: { rate: number; total: number }[]) => ({
   total: 4560,
 });
 
-const props = { params: Promise.resolve({ locale: "en", id: "order_1" }) } as const;
+const props = {
+  params: Promise.resolve({ locale: "en", id: "order_1" }),
+  searchParams: Promise.resolve({}),
+} as const;
 const text = (node: ReactNode) =>
   renderToStaticMarkup(node as ReactElement)
     .replace(/<[^>]+>/g, " ")
@@ -73,7 +86,7 @@ const confirmed = async () => {
 };
 const account = async () => {
   const { default: Page } = await import("../src/app/[locale]/account/orders/[id]/page.tsx");
-  const shell = (await Page({ ...props, searchParams: Promise.resolve({}) } as never)) as {
+  const shell = (await Page(props as never)) as {
     props: { children: ReactNode };
   };
   return text(
@@ -106,4 +119,13 @@ describe.each([
     expect(shown).toMatch(/Total ৳4,560/);
     expect(shown).not.toContain("VAT");
   });
+});
+
+it("order in the account after an exchange: its amounts come under the VAT (issue 2098)", async () => {
+  state.order = placed([{ rate: 7.5, total: 313.95 }]);
+  state.money = { to_return: 1000, paid: 3000, due: 560 };
+  expect(await account()).toMatch(
+    /Total ৳4,560 VAT \(7\.5%, included in prices\) ৳314 Items to return − ৳1,000 Paid ৳3,000 Still to pay ৳560/,
+  );
+  state.money = null;
 });
