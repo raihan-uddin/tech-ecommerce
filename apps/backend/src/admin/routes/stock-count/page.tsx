@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Help, NoAccess, PageHeader } from "../../components/notices";
 import { ScrollTable } from "../../components/scroll-table";
+import { downloadCsv } from "../../lib/download";
 import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText, isConflict } from "../../lib/sdk";
@@ -32,15 +33,6 @@ import { NOT_SOLD } from "../../lib/stock-by-location";
 /** Rows an apply left out or refused, with the stock of their first preview (`from`). */
 type Rest = { name: string; changes: CountChange[] };
 type Sheet = { name: string; csv: string; preview: CountPreview };
-
-function downloadCsv(name: string, csv: string) {
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
 
 /**
  * Stock count (#318): upload a count sheet (CSV), see what it would change, then apply. The

@@ -78,6 +78,7 @@ if (!realUrl) {
             email_key_unreadable: false,
             order_alerts: false,
             emails: { waiting: 0, failed: 0, failed_days: 7 },
+            deleted_locations_linked: [],
             private_files: 0,
           });
 

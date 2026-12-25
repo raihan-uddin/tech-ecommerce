@@ -36,6 +36,7 @@ import { ORDER_COOKIE, orderCookieValue, PAY_COOKIE } from "../order.ts";
 import { serverEnv } from "../env.ts";
 import { medusa } from "../medusa.ts";
 import { routes } from "../routes.ts";
+import { withReadLimit } from "../read-limit.ts";
 
 // Place order (#209): save contact + address + locale on the cart, set the delivery method, open
 // the payment session (the launch rule's method by default, #625), then complete. Medusa
@@ -263,18 +264,26 @@ const hasPendingGatewayPayment = (cart: {
     (s) => s.status === "pending" && onlinePaymentCode(s.provider_id),
   );
 
+/**
+ * Its reads have no short limit, here and in `confirmPayment` (read-limit.ts): a cart that could
+ * not be read must not let the shopper go on as if there were no payment to wait for. So "noAnswer"
+ * always means that the answer was lost, never that the shop stopped waiting for it.
+ */
 export async function placeOrder(prev: PlaceOrderState, form: FormData): Promise<PlaceOrderState> {
-  return tryOrder(prev, form, false);
+  return withReadLimit(null, () => tryOrder(prev, form));
 }
 
 /** The price check no longer finds the cart that was open just before. */
 const ORDERED = new Error("the cart has become an order");
 
-/** `again`: the second try after a price refusal, which then shows the shopper what changed. */
+/**
+ * `again`: the second try after a price refusal, which then shows the shopper what changed. With
+ * the coupon the first try had: the refusal may have taken it off the cart.
+ */
 async function tryOrder(
   prev: PlaceOrderState,
   form: FormData,
-  again: boolean,
+  again?: { coupon: string | undefined },
 ): Promise<PlaceOrderState> {
   const lost = answerLost(prev);
   const parsed = parseCheckout(form);
@@ -319,6 +328,8 @@ async function tryOrder(
     } catch (err) {
       if (hasPayment(err)) redirect(localePath(routes.paymentReturn, v.locale));
       console.error("place order: could not renew the cart", err);
+      // An order of this cart is being placed now, by another tab or an earlier press.
+      if (err instanceof FetchError && BUSY.test(err.message)) return { status: "noAnswer" };
       return failed;
     }
     // Never an order for another total than the page showed.
@@ -334,9 +345,11 @@ async function tryOrder(
 
   let done: { order: Placed; pickup: boolean };
   let completing = false;
+  let coupon: string | undefined;
   try {
     const cart = await getCart();
     if (!cart?.items?.length) return { status: "empty" };
+    coupon = toCartView(cart).coupon;
     const sdk = medusa();
     const headers = await backendClientHeaders();
 
@@ -395,7 +408,7 @@ async function tryOrder(
       payment: method.code,
       feePercent: method.fee_percent ?? 0,
     };
-    const changes = priceChanges(seen, prices.answer, now);
+    const changes = priceChanges(seen, prices.answer, now, again?.coupon);
     if (changes) {
       refresh(); // the page's own amounts
       return {
@@ -437,7 +450,9 @@ async function tryOrder(
           (s) => s.provider_id === method.provider_id && s.status === "pending",
         )?.data?.redirect_url;
       } catch (err) {
-        if (isPriceRefusal(err)) throw err;
+        // Or the cart became an order meanwhile, in another tab: below, that order is shown.
+        if (isPriceRefusal(err) || (err instanceof FetchError && COMPLETED.test(err.message)))
+          throw err;
         console.error("payment gateway refused", err);
         return { status: "gateway" };
       }
@@ -469,7 +484,7 @@ async function tryOrder(
     done = { order: placed(result), pickup: option.pickup };
   } catch (err) {
     unstable_rethrow(err); // a redirect
-    if (isPriceRefusal(err) && !again) return tryOrder(prev, form, true);
+    if (isPriceRefusal(err) && !again) return tryOrder(prev, form, { coupon });
     const says = (text: RegExp) => err instanceof FetchError && text.test(err.message);
     // An earlier press became the order while this one was on its way: show that order.
     if (err === ORDERED || says(COMPLETED)) return earlierOrder(v, "empty");
@@ -516,6 +531,10 @@ export type ConfirmPaymentState =
  * already completed cart returns its order, which makes refresh and back safe.
  */
 export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymentState> {
+  return withReadLimit(null, () => confirm(locale));
+}
+
+async function confirm(locale: "en" | "bn"): Promise<ConfirmPaymentState> {
   const jar = await cookies();
   const cartId = await cartInBrowser();
   if (!cartId) {

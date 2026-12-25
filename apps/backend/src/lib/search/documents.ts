@@ -22,6 +22,10 @@ export type SearchDocument = {
   model_number: string | null;
   /** model without `-`, `/`, `.` and spaces, lower case: `ipc3612` finds `IPC3612LB-AF28K-DL`. */
   model_compact: string | null;
+  /** The SKU of every variant (issue 2103): the product number the product page shows. */
+  skus: string[];
+  /** The same without separators, lower case: `shop0188` finds `SHOP-0188`. */
+  skus_compact: string[];
   brand: string | null;
   brand_handle: string | null;
   /** The product's categories and all their ancestors. */
@@ -140,6 +144,7 @@ type ProductRow = {
   attribute_values?: AttrValue[];
   variants?: {
     id?: string;
+    sku?: string | null;
     metadata?: Record<string, unknown> | null;
     calculated_price?: CalculatedPrice | null;
     price_info?: { call_for_price?: boolean | null } | null;
@@ -164,6 +169,7 @@ const PRODUCT_FIELDS = [
   "attribute_values.attribute.key",
   "attribute_values.attribute.type",
   "variants.id",
+  "variants.sku",
   "variants.metadata",
   "variants.price_info.call_for_price",
 ];
@@ -337,6 +343,9 @@ export async function buildSearchDocuments(
     const quantity = quantityRule(unit);
     const titleBn = banglaTitle(meta);
     const titleBnWords = titleBn && banglaWords(titleBn);
+    const skus = [
+      ...new Set((p.variants ?? []).flatMap((v) => (v.sku?.trim() ? [v.sku.trim()] : []))),
+    ];
     return {
       id: p.id,
       handle: p.handle,
@@ -345,6 +354,8 @@ export async function buildSearchDocuments(
       ...(titleBnWords ? { title_bn_words: titleBnWords } : {}),
       model_number: model,
       model_compact: compactModel(model),
+      skus,
+      skus_compact: skus.flatMap((sku) => compactModel(sku) ?? []),
       brand: p.brand?.name ?? null,
       brand_handle: p.brand?.handle ?? null,
       category_ids: cats.map((c) => c.id),

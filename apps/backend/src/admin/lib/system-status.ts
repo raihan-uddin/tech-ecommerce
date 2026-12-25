@@ -14,6 +14,7 @@ export type SystemStatus = {
   /** false: no order alert address is set (issue 2135). */
   order_alerts: boolean | null;
   emails: { waiting: number; failed: number; failed_days: number } | null;
+  deleted_locations_linked: string[] | null;
   private_files: number | null;
 };
 
@@ -93,6 +94,10 @@ const NEXT_REFRESH: Text = {
   en: 'This state changes only when the shop refreshes a page again. If it still says "Doesn\'t work" after your next change, tell the developer.',
   bn: "শপ আবার কোনো পেজ রিফ্রেশ করলে তবেই এই স্ট্যাটাস বদলাবে। পরের বার কিছু বদলানোর পরেও “চলছে না” দেখালে ডেভেলপারকে জানান।",
 };
+const stillLinked = (names: string[]): Text => ({
+  en: `Deleted stock locations that are still linked: ${names.join(", ")}. Customers can order as usual. Tell the developer to remove the link.`,
+  bn: `মুছে ফেলা স্টক লোকেশন, যার লিংক এখনো রয়ে গেছে: ${names.join(", ")}। গ্রাহকরা আগের মতোই অর্ডার করতে পারছেন। লিংকটি সরাতে ডেভেলপারকে বলুন।`,
+});
 export const NO_ALERT_ADDRESS: Text = {
   en: "No order alert address is set, so nobody in the shop gets an email about new orders. Add one in Settings → Business & legal → Order alerts.",
   bn: "অর্ডার অ্যালার্টের কোনো ইমেইল ঠিকানা সেট করা নেই, তাই নতুন অর্ডার এলে শপের কেউ ইমেইল পাচ্ছেন না। Settings → Business & legal → অর্ডার অ্যালার্ট ট্যাবে একটি ঠিকানা যোগ করুন।",
@@ -146,6 +151,9 @@ export function partLines(part: Part, status: SystemStatus): Text[] {
   if (part === "email" && status.email_key_unreadable) return [KEY_UNREADABLE];
   if (part === "email" && status.email_test_mode) {
     return [TEST_MODE, ...(state === "down" ? [WAIT] : [])];
+  }
+  if (part === "database" && state === "ok" && status.deleted_locations_linked?.length) {
+    return [stillLinked(status.deleted_locations_linked)];
   }
   if (part !== "purge") return state === "down" ? [WAIT] : [];
   // Not known: Redis, which remembers the last refresh, is away, or there was none yet.

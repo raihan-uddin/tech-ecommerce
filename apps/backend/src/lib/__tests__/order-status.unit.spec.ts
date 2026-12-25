@@ -37,9 +37,51 @@ describe("getStoreStatus (#341)", () => {
       { ...pending, status: "canceled", fulfillment_status: "canceled" },
       "cancelled",
     ],
+    // Issue 2086: only the order can be cancelled. Medusa says `canceled` when every parcel was.
+    ["every parcel cancelled, unpaid", { ...pending, fulfillment_status: "canceled" }, "new"],
     [
-      "cancelled fulfilment state alone",
-      { ...pending, fulfillment_status: "canceled" },
+      "every parcel cancelled, paid online",
+      { ...pending, payment_status: "captured", fulfillment_status: "canceled" },
+      "paid",
+    ],
+    [
+      "every parcel cancelled, money given back",
+      { ...pending, payment_status: "refunded", fulfillment_status: "canceled" },
+      "paid",
+    ],
+    [
+      "one of two parcels cancelled, the other packed",
+      { ...pending, fulfillment_status: "partially_fulfilled" },
+      "packed",
+    ],
+    [
+      "one of two parcels cancelled, the other shipped",
+      { ...pending, fulfillment_status: "partially_shipped" },
+      "shipped",
+    ],
+    [
+      "every parcel cancelled and an open return",
+      { ...pending, fulfillment_status: "canceled", returns: [{ status: "requested" }] },
+      "returns",
+    ],
+    [
+      "pickup order whose parcel was cancelled",
+      { ...pending, payment_status: "not_paid", fulfillment_status: "canceled" },
+      "new",
+    ],
+    [
+      "cancelled order that was archived",
+      {
+        status: "archived",
+        canceled_at: "2026-12-04T00:00:00Z",
+        payment_status: "captured",
+        fulfillment_status: "canceled",
+      },
+      "cancelled",
+    ],
+    [
+      "cancelled order that never had a parcel",
+      { ...pending, status: "canceled", canceled_at: "2026-12-04T00:00:00Z" },
       "cancelled",
     ],
     [
@@ -74,7 +116,13 @@ describe("getStoreStatus (#341)", () => {
     ["no data at all", {}, "new"],
     [
       "nulls",
-      { status: null, payment_status: null, fulfillment_status: null, returns: null },
+      {
+        status: null,
+        canceled_at: null,
+        payment_status: null,
+        fulfillment_status: null,
+        returns: null,
+      },
       "new",
     ],
   ])("%s", (_name, order, expected) => {
@@ -99,5 +147,17 @@ describe("getStoreStatus (#341)", () => {
     expect([...out].sort()).toEqual(
       STORE_STATUSES.filter((s) => s !== "returns").sort(), // returns needs a return row
     );
+  });
+
+  it("nothing but the order's own state makes it Cancelled (issue 2086)", () => {
+    for (const status of ["pending", "completed", "archived", "requires_action", "draft"]) {
+      for (const payment_status of ["not_paid", "awaiting", "captured", "refunded", "canceled"]) {
+        for (const fulfillment_status of ["not_fulfilled", "partially_fulfilled", "canceled"]) {
+          expect(getStoreStatus({ status, payment_status, fulfillment_status })).not.toBe(
+            "cancelled",
+          );
+        }
+      }
+    }
   });
 });
