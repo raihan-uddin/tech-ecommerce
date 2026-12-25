@@ -1,0 +1,91 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const fake = "http://127.0.0.1:4011";
+
+function token(claims: Record<string, unknown>): string {
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  return `${part({ alg: "none", typ: "JWT" })}.${part(claims)}.sig`;
+}
+
+async function reset() {
+  await fetch(`${fake}/log/reset`, { method: "POST" });
+}
+
+async function log(): Promise<string[]> {
+  const res = await fetch(`${fake}/log`);
+  return (await res.json()) as string[];
+}
+
+async function signIn(page: Page, email: string, password: string) {
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+test.beforeEach(reset);
+
+test("a page without a session opens the login page", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+});
+
+test("the login page is usable on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByLabel("Email")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+});
+
+test("a wrong password uses one sentence and hides the API text", async ({ page }) => {
+  await page.goto("/login");
+  await signIn(page, "nobody@example.com", "not-the-password");
+  // Next's route announcer is also role=alert, so match the sentence itself.
+  await expect(page.getByText("Email or password is wrong.")).toBeVisible();
+  await expect(page.getByText("does not exist")).toHaveCount(0);
+});
+
+test("staff can sign in, see their permissions, and sign out", async ({ page }) => {
+  await page.goto("/login");
+  await signIn(page, "staff@example.com", "right-password");
+  await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
+  await expect(page.getByText("Role")).toContainText("sales");
+  await expect(page.getByText("Permissions 1")).toBeVisible();
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/login$/);
+  expect(await log()).toContain("DELETE /auth/session");
+});
+
+test("a stale token is refreshed before the page loads", async ({ page, context }) => {
+  await context.addCookies([
+    {
+      name: "tn_admin",
+      value: token({ iat: Math.floor(Date.now() / 1000) - 300, actor_id: "user_1" }),
+      url: "http://127.0.0.1:3101",
+      httpOnly: true,
+      sameSite: "Lax",
+    },
+  ]);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
+  expect(await log()).toContain("POST /auth/token/refresh");
+});
+
+test("a cookie that is not a token returns to login", async ({ page, context }) => {
+  await context.addCookies([
+    {
+      name: "tn_admin",
+      value: "not-a-token",
+      url: "http://127.0.0.1:3101",
+      httpOnly: true,
+      sameSite: "Lax",
+    },
+  ]);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+});

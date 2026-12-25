@@ -7,6 +7,7 @@ name: CI
 # costs a few seconds. infra/ (except infra/postgres) and the other workflows run lint and build
 # only. Areas (owner, 17 Dec): backend integration and the admin e2e (issue 853)
 # run for backend, shared packages, client config, e2e/admin or anything unrecognised; e2e and the CMS smoke run for storefront,
+# apps/admin runs in the lint job (its Playwright smoke too) and does not by itself start those suites;
 # UI, tokens, shared packages, client config, e2e or anything unrecognised. A push to main
 # runs everything it has.
 #
@@ -45,16 +46,17 @@ jobs:
       backend: ${{ steps.diff.outputs.backend }}
       storefront: ${{ steps.diff.outputs.storefront }}
       visual: ${{ steps.diff.outputs.visual }}
+      admin: ${{ steps.diff.outputs.admin }}
     steps:
       - id: diff
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          code=true backend=true storefront=true visual=true
+          code=true backend=true storefront=true visual=true admin=true
           if [ -n "$PR" ] && files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)'); then
             echo "$files"
-            code=false backend=false storefront=false visual=false
+            code=false backend=false storefront=false visual=false admin=false
             while IFS= read -r f; do
               [ -z "$f" ] && continue
               case "$f" in
@@ -63,6 +65,7 @@ jobs:
                 docs/staff-guide/11-menu-by-role.md) code=true ;; # read by a backend unit test
                 docs/* | *.md) ;;
                 apps/backend/*) code=true backend=true ;;
+                apps/admin/*) code=true admin=true ;;
                 # The per-palette screenshots (issue 364) only for what can change the look.
                 # The admin suite (issue 853) runs with the backend jobs.
                 e2e/admin/*) code=true backend=true ;;
@@ -86,7 +89,7 @@ jobs:
               esac
             done <<< "$files"
           fi
-          { echo "code=$code"; echo "backend=$backend"; echo "storefront=$storefront"; echo "visual=$visual"; } | tee -a "$GITHUB_OUTPUT"
+          { echo "code=$code"; echo "backend=$backend"; echo "storefront=$storefront"; echo "visual=$visual"; echo "admin=$admin"; } | tee -a "$GITHUB_OUTPUT"
 
   check:
     name: lint · typecheck · test · build (every client)
@@ -94,7 +97,8 @@ jobs:
     # Runs unless detection succeeded AND found docs only (a failed detection still runs CI).
     if: ${{ !cancelled() && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 20: the admin Playwright smoke installs a browser on top of the two client builds.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -155,6 +159,14 @@ jobs:
             CLIENT=$client pnpm build
             echo "::endgroup::"
           done
+
+      # The B · Modern app's sign-in smoke (issue 375). The build above leaves the last
+      # client's output, which this start uses. Skipped when the PR did not touch apps/admin.
+      - name: Admin Playwright smoke
+        if: needs.changes.outputs.admin != 'false'
+        run: |
+          pnpm --filter @technova/admin exec playwright install --with-deps chromium
+          pnpm --filter @technova/admin test:smoke
 
       # Storybook (#44) must keep building; tokens without CLIENT = every theme for the toolbar.
       - name: Storybook builds
