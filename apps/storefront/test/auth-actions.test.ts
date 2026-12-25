@@ -152,6 +152,41 @@ describe("auth server actions", () => {
     expectShopperIp();
   });
 
+  it("register: an email in use is its own answer, from either backend call (issue 2111)", async () => {
+    const f = () =>
+      form({
+        first_name: "Rahim",
+        phone: "01712345678",
+        email: "a@b.co",
+        password: pass,
+        terms: "on",
+      });
+    // The register call refuses it before a login is made.
+    answers["/auth/customer/phonepass/register"] = [409, { code: "email_in_use" }];
+    expect(await register({ status: "idle" }, f())).toEqual({ status: "emailTaken" });
+    expect(calls.map((c) => c.url)).toEqual(["/auth/customer/phonepass/register"]);
+    // The email got its account between the two calls: the customer call refuses it.
+    answers["/auth/customer/phonepass/register"] = [200, { token: "reg-1" }];
+    answers["/store/customers"] = [409, { type: "conflict", code: "email_in_use" }];
+    expect(await register({ status: "idle" }, f())).toEqual({ status: "emailTaken" });
+    // No session and no "account made" marker after a refusal.
+    expect(setCookies.has("tn_auth")).toBe(false);
+    expect(setCookies.has("tn_signed_up")).toBe(false);
+    // Any other refusal stays the general error.
+    answers["/store/customers"] = [422, { type: "duplicate_error" }];
+    expect(await register({ status: "idle" }, f())).toEqual({ status: "error" });
+  });
+
+  it("register: the next page is told that the account was made, and whether a link was sent", async () => {
+    answers["/auth/customer/phonepass/register"] = [200, { token: "reg-1" }];
+    answers["/auth/customer/phonepass"] = [200, { token: "jwt-2" }];
+    const fields = { first_name: "Rahim", phone: "01712345678", password: pass, terms: "on" };
+    await redirected(register({ status: "idle" }, form(fields)));
+    expect(setCookies.get("tn_signed_up")).toBe("1");
+    await redirected(register({ status: "idle" }, form({ ...fields, email: "a@b.co" })));
+    expect(setCookies.get("tn_signed_up")).toBe("email");
+  });
+
   it("forgot: {identifier, locale}, same answer for any email", async () => {
     answers["/auth/customer/phonepass/reset-password"] = [201, "Created"]; // the real answer: plain text
     expect(await requestReset({ status: "idle" }, form({ email: "A@B.co", locale: "bn" }))).toEqual(
