@@ -11,6 +11,11 @@ const PLAIN_SQL =
   /^\s*(?:insert\s+into\s+\S+\s*(?:\(|select\s)|update\s+\S+(?:\s+(?:as\s+)?\w+)?\s+set\s|delete\s+from\s|select\s[^]*?\sfrom\s|with\s+(?:recursive\s+)?\w+\s+as\s)/;
 /** Where a statement may start in a line of text, e.g. "[seo] report failed: insert into …". */
 const STARTS = /(?:^|: |\n)(?=\s*(?:select|insert|update|delete|with)\s)/gi;
+/** A statement behind plain words or inside quotes: only forms that no sentence has. */
+const IN_WORDS =
+  /(?<=[\s"'`(])(?:insert into "?\w+"?(?:\."?\w+"?)? \(|update (?:"\w+"\.)?"?\w+"? (?:as "\w+" )?set "?\w+"? = |delete from (?:"\w+"|\w+ where )|select (?:"\w+"(?:\.|, | from )|count\(|\* from ))/;
+/** The longest line of text that is searched and logged: the search is slow on odd long texts. */
+const MAX_LINE = 5_000;
 /** The table a statement is about. Nothing is read behind the first text value. */
 const TABLE =
   /^\s*(?:insert into|update|delete from|select [^']*? from)\s+(?:"?public"?\.)?"?([a-z_\d]+)"?/i;
@@ -35,7 +40,13 @@ function reasonOf(message: string): string {
     // `invalid input syntax for type uuid: "…"`, `value "…" is out of range`: what was sent.
     .replace(/(: |\bvalue )"[^]*$/, '$1"…"');
   const start = text.lastIndexOf(" - ");
-  return (start < 0 ? (VERB.test(text) ? "" : text) : text.slice(start + 3)).trim().slice(0, 200);
+  if (start < 0) return VERB.test(text) ? "" : text.trim().slice(0, 200);
+  // Cut off inside a value: what follows the last dash may be the value.
+  if (text.slice(0, start).replaceAll("''", "").includes("'")) return "";
+  return text
+    .slice(start + 3)
+    .trim()
+    .slice(0, 200);
 }
 
 function describe(message: string, code?: unknown, table?: unknown): string {
@@ -68,17 +79,29 @@ export function databaseErrorForLog(err: unknown): Error | null {
   return null;
 }
 
-/** A line of text without a statement and its values. */
-function cleanLine(line: string): string {
-  for (const { index, 0: before } of line.matchAll(STARTS)) {
+/** Where a statement starts in a line of text, or -1. */
+function statementAt(line: string): number {
+  const head = line.slice(0, MAX_LINE);
+  const reasonAt = line.lastIndexOf(" - ");
+  for (const { index, 0: before } of head.matchAll(STARTS)) {
     const at = index + before.length;
-    const statement = line.slice(at);
-    if (!statement.includes(" - ")) break;
-    if (QUOTED_NAME.test(statement) || PLAIN_SQL.test(statement)) {
-      return line.slice(0, at) + describe(statement);
-    }
+    const rest = head.slice(at);
+    if (QUOTED_NAME.test(rest)) return at;
+    // Without a quoted name: the reason behind it or a value in it tells it from a sentence. The
+    // reason may be missing where the text is cut.
+    const known = reasonAt > at || line.length > MAX_LINE || /['$]/.test(rest);
+    if (known && PLAIN_SQL.test(rest)) return at;
   }
-  return line;
+  return head.search(IN_WORDS);
+}
+
+/** A line of text without a statement and its values, and not longer than MAX_LINE. */
+function cleanLine(line: string): string {
+  const at = statementAt(line);
+  if (at >= 0) return line.slice(0, at) + describe(line.slice(at));
+  if (line.length <= MAX_LINE) return line;
+  // Not the last, cut word: half an email is not recognised as one.
+  return `${line.slice(0, MAX_LINE).replace(/\S{1,254}$/, "")}… (cut)`;
 }
 
 /** Whatever is about to be logged, an error or a line of text, without a statement and its values. */
@@ -111,12 +134,10 @@ const NO_CONNECTION = [
 
 /** Whether a text is about our own servers, so nobody outside may read it in an answer. */
 export function isInternalText(text: unknown): boolean {
-  return (
-    typeof text === "string" &&
-    (cleanLine(text) !== text ||
-      text.includes(" - detail: ") ||
-      NO_CONNECTION.some((words) => words.test(text)))
-  );
+  if (typeof text !== "string") return false;
+  if (statementAt(text) >= 0 || text.includes(" - detail: ")) return true;
+  const head = text.slice(0, MAX_LINE);
+  return NO_CONNECTION.some((words) => words.test(head));
 }
 
 /** PostgreSQL's words for a text it cannot store: a NUL character, or half a pair in JSON. */

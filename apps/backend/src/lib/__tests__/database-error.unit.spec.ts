@@ -5,6 +5,7 @@ import {
   isUnstorableText,
   safeForLog,
 } from "../database-error";
+import { redact } from "../error-tracking";
 
 const failed = (statement: string, reason: string, fields: object = {}) =>
   Object.assign(new Error(`${statement} - ${reason}`), fields);
@@ -98,12 +99,50 @@ describe("a line of text for the log", () => {
     expect(logged.stack).not.toMatch(/Rahim/);
   });
 
+  it("behind plain words, inside quotes, and cut off before its reason", () => {
+    const cases = [
+      [`Could not save ${insert} - refused`, "Could not save Database error, table cart: refused"],
+      [`Step "${insert} - refused`, 'Step "Database error, table cart: refused'],
+      // Cut off inside a value that has a dash.
+      [`failed: insert into "cart" ("n") values ('x - Rahim`, "failed: Database error, table cart"],
+      [`failed: update cart set n = 'Rahim`, "failed: Database error, table cart"],
+    ];
+    for (const [line, expected] of cases) expect(safeForLog(line)).toBe(expected);
+  });
+
+  it("a long text is cut, says so, and shows no half email", () => {
+    const line = "x ".repeat(2492) + "rahim@shop.test and more ".repeat(9);
+    const logged = safeForLog(line) as string;
+    expect(logged.length).toBeLessThan(5_010);
+    expect(logged).toMatch(/… \(cut\)$/);
+    expect(redact(logged)).toMatch(/x \[email\] … \(cut\)$/);
+    const long = `failed: select n from cart where n in (${"'Rahim', ".repeat(5_000)}'x') - refused`;
+    expect(safeForLog(long)).toBe("failed: Database error, table cart: refused");
+  });
+
+  it.each([
+    ["many starts", ": select ".repeat(11_000) + " - x"],
+    ["line breaks", "\n".repeat(100_000) + " - x"],
+    ["one letter", "a".repeat(100_000)],
+    ["one digit", "1".repeat(100_000)],
+  ])("an odd long text takes no time: %s", (_name, text) => {
+    const start = performance.now();
+    redact(safeForLog(text) as string);
+    redact(text);
+    safeForLog(new Error(text));
+    isInternalText(text);
+    // Some 50 ms; without the limit it was seconds.
+    expect(performance.now() - start).toBeLessThan(1_000);
+  });
+
   it("other lines and entries stay as they are", () => {
     const err = new Error("Something - else");
     for (const entry of [
       "[seo] failed: update the key - see the guide",
       "[seo] failed: Select a date from the list - it is needed",
       "3 sent - 1 left",
+      'Could not update stock from "Main" - not found',
+      'Please select "Main" as the location',
       err,
       7,
     ]) {

@@ -10,15 +10,23 @@
 
 const EMAIL = /[^\s@"'<>()]+@[^\s@"'<>()]+\.[a-z]{2,}/gi;
 // Anything phone-like: 7 or more digits (Latin or Bangla), with spaces, dashes, dots or brackets.
-const NUMBER = /\+?[\d০-৯](?:[\s().-]?[\d০-৯]){6,}/g;
+// A date, with or without its time, is matched first and stays readable.
+const NUMBER =
+  /(?<!\d)(20\d\d-[01]\d-[0-3]\d(?:[ T][0-2]\d:[0-5]\d(?::[0-5]\d(?:\.\d+)?)?)?(?!\d))|\+?[\d০-৯](?:[\s().-]?[\d০-৯]){6,}/g;
+// The search is slow on odd long texts. A little over MAX_LINE in the backend's database-error.ts.
+const MAX_REDACT = 5_100;
 const MAX_TEXT = 300;
 const MAX_FRAMES = 50;
 const MAX_CAUSES = 3;
 // An error storm must not use up the free monthly quota: at most this many events a minute.
 const MAX_PER_MINUTE = 30;
 
-/** The text without emails and phone-like numbers. */
-export const redact = (text: string) => text.replace(EMAIL, "[email]").replace(NUMBER, "[number]");
+/** The text without emails and phone-like numbers, at most MAX_REDACT characters of it. */
+export const redact = (text: string) =>
+  text
+    .slice(0, MAX_REDACT)
+    .replace(EMAIL, "[email]")
+    .replace(NUMBER, (_all, date?: string) => date ?? "[number]");
 
 /** Removes emails and phone-like numbers and cuts the text short. Addresses have no pattern:
  * they stay out because nothing but the error's own message is ever sent. */
