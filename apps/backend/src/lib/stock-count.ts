@@ -33,9 +33,16 @@ export const MAX_ROWS = 5000;
 /** Shown to staff, like the message below (বাংলা in src/admin/lib/sdk.ts). */
 export const ambiguousLocationMessage = (line: number, name: string) =>
   `Line ${line}: more than one location is called "${name}". Nothing was read. Write the location's ID in the location column (the last part of the address of its page in Settings, Locations & Shipping), or give the locations different names.`;
-/** The file names a location that more than one location could be; its message is for staff. */
+/**
+ * The file names a location that more than one location could be; its message is for staff.
+ * `location_ids`: the locations of the rows that could be read.
+ */
 export class AmbiguousLocationError extends MedusaError {
-  constructor(line: number, name: string) {
+  constructor(
+    line: number,
+    name: string,
+    readonly location_ids: string[],
+  ) {
     super(MedusaError.Types.INVALID_DATA, ambiguousLocationMessage(line, name));
   }
 }
@@ -142,7 +149,11 @@ export async function previewStockCount(
   // Which location is meant cannot be known, so nothing of the file is used (issue 1813).
   const unclear = checked.issues.find((i) => i.problem === "ambiguous_location");
   if (unclear) {
-    throw new AmbiguousLocationError(unclear.line, unclear.value);
+    throw new AmbiguousLocationError(
+      unclear.line,
+      unclear.value,
+      checked.counted.map((c) => c.location_id),
+    );
   }
   const shared = sharesName(locations);
   const byId = new Map(

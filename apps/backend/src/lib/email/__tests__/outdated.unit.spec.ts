@@ -12,6 +12,12 @@ import {
   TEMPLATES,
 } from "../templates";
 
+/** What staff entered last about ful_1 (issue 483). */
+let entered: string | null = null;
+afterEach(() => {
+  entered = null;
+});
+
 const ask = (
   order: object | null,
   template: string,
@@ -23,6 +29,8 @@ const ask = (
     resolve: () => ({
       graph: async () => ({ data: order ? [order] : [] }),
       listOrderChanges: async () => changes,
+      currentEvents: async () =>
+        entered ? [{ fulfillment_id: "ful_1", status: entered, happened_at: "2026-12-24" }] : [],
       getSetting: async () => settings,
     }),
     hasRegistration: () => true,
@@ -54,21 +62,25 @@ describe("orderEmailOutdated", () => {
   it.each(["order-shipped", "order-out-for-delivery", "order-delivery-failed"])(
     "%s: not for a parcel that is delivered, cancelled, on its way back or gone",
     async (template) => {
+      if (template !== "order-shipped") {
+        entered = template === "order-delivery-failed" ? "failed_attempt" : "out_for_delivery";
+      }
+      const booked = (status: string) => ({
+        courier_booking: { consignment_id: "C1", status },
+      });
       const shipped = (f: object, status = "pending") =>
         ask({ status, fulfillments: [{ id: "ful_1", ...f }, { id: "ful_2" }] }, template, {
           fulfillment_id: "ful_1",
         });
       expect(await shipped({})).toBe(false);
-      expect(await shipped({ metadata: { courier_booking: { status: "in_transit" } } })).toBe(
-        false,
-      );
+      expect(await shipped({ metadata: booked("in_transit") })).toBe(false);
       expect(await shipped({ delivered_at: "2026-12-24" })).toBe(true);
       expect(await shipped({ canceled_at: "2026-12-24" })).toBe(true);
       expect(await shipped({}, "canceled")).toBe(true);
       for (const status of ["delivered", "cancelled", "returning", "returned"])
-        expect(await shipped({ metadata: { courier_booking: { status } } })).toBe(true);
+        expect(await shipped({ metadata: booked(status) })).toBe(true);
       // Cancelled at the courier, then brought by our own people (issue 483).
-      const own = { courier: "own_delivery", courier_booking: { status: "cancelled" } };
+      const own = { courier: "own_delivery", ...booked("cancelled") };
       expect(await shipped({ metadata: own })).toBe(false);
       // Or sent by hand: only a cancel after it left counts (issue 1882).
       for (const [hour, outdated] of [
@@ -100,6 +112,9 @@ describe("orderEmailOutdated", () => {
       expect(await parcel({ status: "packed", sandbox: true })).toBe(true);
       expect(await parcel({ status: "packed" })).toBe(false);
       // Test booking cancelled, then brought by our own people: a real parcel.
+      // Our own people have it, and staff entered what the email says (issue 483).
+      entered = template === "order-delivery-failed" ? "failed_attempt" : "out_for_delivery";
+      if (template === "order-shipped") entered = null;
       expect(await parcel({ status: "cancelled", sandbox: true }, "own_delivery")).toBe(false);
     },
   );
@@ -148,6 +163,30 @@ describe("orderEmailOutdated", () => {
     expect(await at("out_for_delivery", "order-delivery-failed", undefined, out)).toBe(false);
     // An email that would be wrong is skipped all the same.
     expect(await at("delivered", "order-shipped", undefined, "order_delivered")).toBe(true);
+  });
+
+  it("no API booking: only while it is what staff entered last (issue 483)", async () => {
+    const sent = { ...open, fulfillments: [{ id: "ful_1", shipped_at: "2026-12-24" }] };
+    const at = (status: string | null, template: string, off = "") => {
+      entered = status;
+      const email = { enabled: false, subject: { en: "", bn: "" }, body: { en: "", bn: "" } };
+      const settings = off ? { templates: { [off]: { email } } } : null;
+      return ask(sent, template, { fulfillment_id: "ful_1" }, [], settings);
+    };
+    expect(await at("out_for_delivery", "order-out-for-delivery")).toBe(false);
+    expect(await at("failed_attempt", "order-delivery-failed")).toBe(false);
+    // Overtaken, or withdrawn.
+    for (const status of ["at_hub", "failed_attempt", null])
+      expect(await at(status, "order-out-for-delivery")).toBe(true);
+    for (const status of ["out_for_delivery", null])
+      expect(await at(status, "order-delivery-failed")).toBe(true);
+    expect(await at("at_hub", "order-shipped")).toBe(false);
+    expect(await at(null, "order-shipped")).toBe(false);
+    expect(await at("out_for_delivery", "order-shipped")).toBe(true);
+    expect(await at("failed_attempt", "order-shipped")).toBe(true);
+    // The newer email is switched off in the shop: the late one is all the customer gets.
+    expect(await at("failed_attempt", "order-shipped", "order_delivery_failed")).toBe(false);
+    expect(await at(null, "order-out-for-delivery", "order_delivery_failed")).toBe(true);
   });
 
   it("shipped: old news once staff ticked out for delivery, but not for a parcel sent later", async () => {

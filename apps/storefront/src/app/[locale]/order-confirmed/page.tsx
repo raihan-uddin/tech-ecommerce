@@ -1,4 +1,4 @@
-import { withoutPaymentFee } from "@technova/clients/payment-fee";
+import { orderAmounts } from "@technova/clients/order-amounts";
 import { Alert, ButtonLink, cx, EmptyState, formatPrice, OrderSummary } from "@technova/ui";
 import { IconCheck, IconMapPin, IconPhone } from "@technova/ui/icons";
 import type { Metadata } from "next";
@@ -10,11 +10,13 @@ import { storedAddressText } from "../../../lib/addresses.ts";
 import { areaName } from "../../../lib/area-names.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { addressLine, getBusinessSettings, type Weekday } from "../../../lib/data/settings.ts";
-import { getPlacedOrder, onlinePayment } from "../../../lib/order.ts";
+import { getPlacedOrder, onlinePayment, PLACED_READ_LIMIT_MS } from "../../../lib/order.ts";
 import { orderDiscount, timeline } from "../../../lib/orders.ts";
+import { withReadLimit } from "../../../lib/read-limit.ts";
 import { routes } from "../../../lib/routes.ts";
 import { purchaseOnceKey, purchaseParams } from "../../../lib/analytics.ts";
 import { TrackEvent } from "../../../components/analytics/TrackEvent.tsx";
+import { PlacedOrderRefresh } from "../../../components/checkout/PlacedOrderRefresh.tsx";
 import { DropQueryParam } from "../../../components/DropQueryParam.tsx";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
@@ -65,8 +67,9 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
     placedOrder(),
     getBusinessSettings(),
     // The account lookup only decides the invoice link: if it fails, the shopper is treated as
-    // a guest and the confirmation of a placed order is still shown.
-    currentCustomer().catch(() => null),
+    // a guest and the confirmation of a placed order is still shown. Not waited for longer
+    // than for the order itself.
+    withReadLimit(PLACED_READ_LIMIT_MS, () => currentCustomer().catch(() => null)),
   ]);
 
   if (!placed) {
@@ -83,16 +86,39 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
     );
   }
 
+  // Placed, but the backend does not answer (issue 2109): never "try again", which reads like
+  // "order again". The page asks for the details by itself, and with the button.
+  if (!placed.order) {
+    return (
+      <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-6 pb-12">
+        <section
+          data-testid="order-placed-waiting"
+          className="flex flex-col items-center gap-4 rounded-card border border-line-default bg-surface-card px-4 py-8 text-center md:px-6 md:py-12"
+        >
+          <span
+            aria-hidden
+            className="flex size-19 items-center justify-center rounded-full bg-status-success-soft text-status-success-text md:size-21"
+          >
+            <IconCheck size={44} />
+          </span>
+          <h1 className="text-h1 text-fg-primary">{t("placedTitle")}</h1>
+          <p role="status" className="max-w-prose text-body-lg text-fg-secondary">
+            {t("placedText")}
+          </p>
+          <PlacedOrderRefresh label={t("placedShow")} />
+        </section>
+      </main>
+    );
+  }
+
   const { order, pickup } = placed;
   const gateway = onlinePayment(order);
   const paid = !!gateway;
   const a = order.shipping_address;
   const phone = a?.phone ?? "";
-  const shipping = order.shipping_total ?? 0;
-  // The online-payment fee (issue 494): a totals line, not a product.
-  const { items: productLines, fee: payFee, percent: feePercent } = withoutPaymentFee(order.items);
-  // The coupon (issue 917): `item_total` is after it, so the subtotal adds it back.
-  const { discount, coupon } = orderDiscount(order);
+  // As on the invoice and in the emails (issue 2122); the payment fee is a totals line, not a product.
+  const amounts = orderAmounts(order);
+  const { coupon } = orderDiscount(order);
   const showroom = settings ? addressLine(settings, locale) : undefined;
   const hours = settings?.opening_hours ?? [];
   const hotline = settings?.hotline;
@@ -125,7 +151,11 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
   );
   const current = steps.findLastIndex((s) => s.done);
   const ownOrder = !!customer && order.customer_id === customer.id;
-  const purchase = purchaseParams(order, { coupon, items: productLines, fee: payFee });
+  const purchase = purchaseParams(order, {
+    coupon,
+    items: amounts.items.map((i) => i.line),
+    fee: amounts.fee?.amount ?? 0,
+  });
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-6 pb-12">
@@ -276,33 +306,46 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
         <OrderSummary
           title={t("summary")}
           lines={[
-            {
-              label: t("subtotal"),
-              amount: (order.item_total ?? order.total - shipping - payFee) - payFee + discount,
-            },
-            ...(discount > 0
+            { label: t("subtotal"), amount: amounts.subtotal },
+            ...(amounts.discount > 0
               ? [
                   {
                     label: coupon ? t("couponLine", { code: coupon }) : t("discount"),
-                    amount: -discount,
+                    amount: -amounts.discount,
                   },
                 ]
               : []),
-            shipping
-              ? { label: t("delivery"), amount: shipping }
+            amounts.delivery
+              ? { label: t("delivery"), amount: amounts.delivery }
               : {
                   label: t("delivery"),
                   display: (
                     <span className="font-semibold text-status-success-text">{t("free")}</span>
                   ),
                 },
-            ...(payFee > 0
-              ? [{ label: t("paymentFee", { percent: feePercent }), amount: payFee }]
+            ...(amounts.fee
+              ? [
+                  {
+                    label: t("paymentFee", { percent: amounts.fee.percent }),
+                    amount: amounts.fee.amount,
+                  },
+                ]
               : []),
           ]}
           totalLabel={t("total")}
-          total={order.total}
-        />
+          total={amounts.total}
+        >
+          {/* Part of the total, not added to it. */}
+          {amounts.vat.map((v) => (
+            <p
+              key={v.rate_pct}
+              className="flex justify-between gap-3 text-caption text-fg-secondary"
+            >
+              <span>{t("vatIncluded", { rate: v.rate_pct })}</span>
+              <span className="tabular-nums">{formatPrice(v.amount)}</span>
+            </p>
+          ))}
+        </OrderSummary>
       </div>
 
       {showroom ? (

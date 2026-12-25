@@ -42,6 +42,12 @@ interface State {
   /** Paths whose read ran into the limit, with no answer to anything since it began. */
   silent: Set<string>;
   answeredAt: number;
+  /**
+   * The same for an answer that began and then stopped (issue 2109): paths whose answer ran into
+   * the limit, with no answer finished since the read began.
+   */
+  stalled: Set<string>;
+  finishedAt: number;
 }
 
 /** On globalThis: the bundles are separate, the process is one. */
@@ -49,10 +55,12 @@ const state: State = ((globalThis as { __tnReadLimit?: State }).__tnReadLimit ??
   own: new AsyncLocalStorage(),
   silent: new Set(),
   answeredAt: 0,
+  stalled: new Set(),
+  finishedAt: 0,
 });
 
-/** One slow read is not a backend that hangs; any answer ends it. */
-const hanging = () => state.silent.size > 1;
+/** One slow read is not a backend that hangs; any answer ends it (for `stalled`: a whole one). */
+const hanging = () => state.silent.size > 1 || state.stalled.size > 1;
 
 /** Runs `fn` with this limit for its reads, whatever the state of the backend; null: Node's own. */
 export const withReadLimit = <T>(ms: number | null, fn: () => T): T => state.own.run({ ms }, fn);
@@ -65,7 +73,10 @@ function inAction(): boolean {
   return work?.type !== "request" || work.phase === "action";
 }
 
-type Handler = Record<"onResponseStart" | "onResponseError", (...args: unknown[]) => unknown>;
+type Handler = Record<
+  "onResponseStart" | "onResponseEnd" | "onResponseError",
+  (...args: unknown[]) => unknown
+>;
 type Dispatch = (
   options: {
     method: string;
@@ -99,11 +110,16 @@ export function startReadLimit(
   const dispatch = dispatcher.dispatch.bind(dispatcher) as Dispatch;
   dispatcher.dispatch = (options, handler) => {
     if (String(options.origin) !== origin) return dispatch(options, handler);
-    const { onResponseStart, onResponseError } = handler;
+    const { onResponseStart, onResponseEnd, onResponseError } = handler;
     handler.onResponseStart = function (...args) {
       state.answeredAt = performance.now();
       state.silent.clear();
       return onResponseStart.apply(this, args);
+    };
+    handler.onResponseEnd = function (...args) {
+      state.finishedAt = performance.now();
+      state.stalled.clear();
+      return onResponseEnd.apply(this, args);
     };
     if (options.method !== "GET") return dispatch(options, handler);
     const own = state.own.getStore();
@@ -115,6 +131,11 @@ export function startReadLimit(
       if (code === "UND_ERR_HEADERS_TIMEOUT" && ms >= limits.normal && state.answeredAt < began) {
         state.silent.add(options.path);
         if (state.silent.size === 2) console.error("backend hangs: no read is answered");
+      }
+      // The answer began and then stopped: the same, counted by finished answers.
+      if (code === "UND_ERR_BODY_TIMEOUT" && ms >= limits.normal && state.finishedAt < began) {
+        state.stalled.add(options.path);
+        if (state.stalled.size === 2) console.error("backend hangs: no answer is finished");
       }
       return onResponseError.apply(this, args);
     };

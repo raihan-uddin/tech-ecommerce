@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { generateResetPasswordTokenWorkflow } from "@medusajs/medusa/core-flows";
@@ -25,6 +25,7 @@ import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import pruneStaffLoginLocksJob from "../../src/jobs/prune-staff-login-locks";
 import { staffUser } from "../helpers/staff";
+import { totp } from "../helpers/totp";
 
 jest.setTimeout(300 * 1000);
 
@@ -38,19 +39,6 @@ const CHANGED = `${randomUUID()}-changed`;
 const MINUTE = 60_000;
 // Encrypts the two-factor secrets; read when medusa-config.ts loads, so set before the runner.
 process.env.AUTH_MFA_ENCRYPTION_KEY = randomUUID() + randomUUID();
-
-/** The six digits an authenticator app shows for a base32 secret now (RFC 6238). */
-function totp(secret: string) {
-  const bits = [...secret]
-    .map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0"))
-    .join("");
-  const key = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
-  const step = Buffer.alloc(8);
-  step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
-  const mac = createHmac("sha1", key).update(step).digest();
-  const at = mac.at(-1)! & 15;
-  return String((mac.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(6, "0");
-}
 
 medusaIntegrationTestRunner({
   env: {},
@@ -438,7 +426,7 @@ medusaIntegrationTestRunner({
         expect(short.status).toBe(400);
         expect(short.data).toEqual({
           type: "invalid_data",
-          message: "Use at least 12 characters.",
+          message: "Use at least 12 characters. / অন্তত 12 অক্ষর দিন।",
         });
         for (const common of ["password1234", "PassWord1234", "qwertyuiop123"]) {
           const res = await register("new1@shop.test", common);
@@ -531,24 +519,26 @@ medusaIntegrationTestRunner({
         const first = await link();
         const weak = await update(first, "too-short");
         expect(weak.status).toBe(400);
-        expect(weak.data.message).toBe("Use at least 12 characters.");
+        expect(weak.data.message).toMatch(/^Use at least 12 characters\./);
         expect((await update(first, "Password12345")).status).toBe(400);
         const current = await update(first, RIGHT);
         expect(current.status).toBe(400);
-        expect(current.data.message).toMatch(/used this password before/);
+        expect(current.data.message).toMatch(/used this password recently/);
         // The link was not used up by the refusals.
         const second = "second-pw-" + randomUUID();
         expect((await update(first, second)).status).toBe(200);
         expect((await login(email, second)).status).toBe(200);
         expect((await login(email, RIGHT, NET_B)).status).toBe(401);
         // Used once: the same link sets nothing again.
-        expect((await update(first, "third-pw-" + randomUUID())).status).toBe(401);
+        const again = await update(first, "third-pw-" + randomUUID());
+        expect(again.status).toBe(401);
+        expect(again.data.message).toMatch(/^This reset link does not work/);
 
         // The last two passwords cannot come back (history = 2: RIGHT, second).
         for (const old of [RIGHT, second]) {
           const res = await update(await link(), old);
           expect(res.status).toBe(400);
-          expect(res.data.message).toMatch(/used this password before/);
+          expect(res.data.message).toMatch(/used this password recently/);
         }
         const third = "third-pw-" + randomUUID();
         expect((await update(await link(), third)).status).toBe(200);
@@ -694,6 +684,10 @@ medusaIntegrationTestRunner({
         const first = bearerOf(await login(email, RIGHT));
         const started = await post("/auth/mfa/factors", { provider: "totp" }, first);
         expect(started.status).toBe(200);
+        // The entry in the authenticator app: the shop and the person (issue 2137).
+        const entry = decodeURIComponent(String(started.data.otpauth_url));
+        expect(entry).not.toContain("Medusa");
+        expect(entry).toContain(email);
         const code = totp(String(started.data.secret));
         const { id } = started.data.mfa_factor as { id: string };
         expect((await post(`/auth/mfa/factors/${id}/verify`, { code }, first)).status).toBe(200);

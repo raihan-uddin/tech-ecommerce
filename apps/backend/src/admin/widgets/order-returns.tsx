@@ -4,6 +4,7 @@ import { Button, Container, Label, Text, Textarea, toast, usePrompt } from "@med
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Help, PageHeader } from "../components/notices";
+import { ReplacementReturnCard } from "../components/replacement-return";
 import { shortDay } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import {
@@ -11,6 +12,7 @@ import {
   RETURN_MESSAGE_MAX,
   returnAction,
   type OrderReturnView,
+  type ReplacementReturnView,
 } from "../lib/order-returns";
 import { usePermissions } from "../lib/permissions";
 import { apiDelete, apiGet, apiPost, errorText } from "../lib/sdk";
@@ -239,6 +241,22 @@ function FinishForm({ r, onDone }: { r: OrderReturnView; onDone: () => Promise<u
   );
 }
 
+/** The returns of exchanges and claims (issue 2003): a card each, as the customer reads none of it. */
+const Replacements = ({
+  list,
+  onDone,
+}: {
+  list: ReplacementReturnView[];
+  onDone: () => Promise<unknown>;
+}) => (
+  <>
+    {list.map((r) => (
+      // A new state is a new question: nothing chosen before stays.
+      <ReplacementReturnCard key={`${r.id}-${r.state}`} r={r} onDone={onDone} />
+    ))}
+  </>
+);
+
 /**
  * What the customer reads about the order's returns (issue 1835): why staff declined a request or
  * cancelled a return, and that their work on a received one is finished. Accepting, receiving and
@@ -252,7 +270,9 @@ const OrderReturnsWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
     // Under Medusa's key of the order, which its own return screens refresh.
     queryKey: ["orders", "detail", order.id, "return-notices"],
     queryFn: () =>
-      apiGet<{ returns: OrderReturnView[] }>(`/admin/orders/${order.id}/return-notices`),
+      apiGet<{ returns: OrderReturnView[]; replacements?: ReplacementReturnView[] }>(
+        `/admin/orders/${order.id}/return-notices`,
+      ),
     enabled: can("orders.view"),
   });
   const done = () => qc.invalidateQueries({ queryKey: ["orders"] });
@@ -262,40 +282,44 @@ const OrderReturnsWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
     // Without the permission only what was said is worth showing.
     return action && (mayWrite || r.message) ? [{ r, action }] : [];
   });
-  if (!rows.length) return null;
+  const replacements = mayWrite ? (q.data?.replacements ?? []) : [];
+  if (!rows.length) return <Replacements list={replacements} onDone={done} />;
   return (
-    <Container className="divide-y p-0">
-      <PageHeader
-        title={{ en: "Returns: what the customer reads", bn: "রিটার্ন: গ্রাহক যা পড়বেন" }}
-        help={{
-          en: "The customer reads this on the order page. Anyone who has the order or tracking number and the mobile number can also read it on Track order, without signing in. The notes on the return itself are seen only by staff. The customer gets no email about this. Ask them to look at their order on the website.",
-          bn: "গ্রাহক এটি অর্ডারের পেজে পড়বেন। যাঁর কাছে অর্ডার বা ট্র্যাকিং নম্বর আর মোবাইল নম্বর আছে, তিনিও লগইন না করে “অর্ডার ট্র্যাক” পেজে এটি পড়তে পারবেন। রিটার্নের ভেতরের নোট শুধু স্টাফ দেখেন। এ বিষয়ে গ্রাহক কোনো ইমেইল পান না। তাঁকে ওয়েবসাইটে নিজের অর্ডারটি দেখতে বলুন।",
-        }}
-        level="h2"
-        langSwitch={false}
-      />
-      {rows.map(({ r, action }) => (
-        <div key={r.id} lang={lang} className="flex flex-col gap-y-2 px-6 py-4">
-          <Text weight="plus">
-            {t({
-              en: `Return, ${shortDay(r.begun_at, "en")}`,
-              bn: `রিটার্ন, ${shortDay(r.begun_at, "bn")}`,
-            })}
-          </Text>
-          {!mayWrite ? (
-            r.shown ? (
-              <Preview state={r.state as "declined" | "closed"} message={r.message ?? ""} />
+    <>
+      <Replacements list={replacements} onDone={done} />
+      <Container className="divide-y p-0">
+        <PageHeader
+          title={{ en: "Returns: what the customer reads", bn: "রিটার্ন: গ্রাহক যা পড়বেন" }}
+          help={{
+            en: "The customer reads this on the order page. Anyone who has the order or tracking number and the mobile number can also read it on Track order, without signing in. The notes on the return itself are seen only by staff. The customer gets no email about this. Ask them to look at their order on the website.",
+            bn: "গ্রাহক এটি অর্ডারের পেজে পড়বেন। যাঁর কাছে অর্ডার বা ট্র্যাকিং নম্বর আর মোবাইল নম্বর আছে, তিনিও লগইন না করে “অর্ডার ট্র্যাক” পেজে এটি পড়তে পারবেন। রিটার্নের ভেতরের নোট শুধু স্টাফ দেখেন। এ বিষয়ে গ্রাহক কোনো ইমেইল পান না। তাঁকে ওয়েবসাইটে নিজের অর্ডারটি দেখতে বলুন।",
+          }}
+          level="h2"
+          langSwitch={false}
+        />
+        {rows.map(({ r, action }) => (
+          <div key={r.id} lang={lang} className="flex flex-col gap-y-2 px-6 py-4">
+            <Text weight="plus">
+              {t({
+                en: `Return, ${shortDay(r.begun_at, "en")}`,
+                bn: `রিটার্ন, ${shortDay(r.begun_at, "bn")}`,
+              })}
+            </Text>
+            {!mayWrite ? (
+              r.shown ? (
+                <Preview state={r.state as "declined" | "closed"} message={r.message ?? ""} />
+              ) : (
+                <NotShown />
+              )
+            ) : action === "finish" || action === "reopen" ? (
+              <FinishForm r={r} onDone={done} />
             ) : (
-              <NotShown />
-            )
-          ) : action === "finish" || action === "reopen" ? (
-            <FinishForm r={r} onDone={done} />
-          ) : (
-            <MessageForm r={r} action={action} onDone={done} />
-          )}
-        </div>
-      ))}
-    </Container>
+              <MessageForm r={r} action={action} onDone={done} />
+            )}
+          </div>
+        ))}
+      </Container>
+    </>
   );
 };
 

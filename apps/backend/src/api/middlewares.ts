@@ -54,7 +54,11 @@ import { SetProductAttributesBody } from "./admin/products/[id]/attributes/route
 import { UpdateAttributeBody } from "./admin/attributes/[id]/route";
 import { SpecImportBody } from "./admin/spec-import/route";
 import { CreateStaffInviteBody } from "./admin/staff/invites/route";
+import { DuplicateRoleBody } from "./admin/roles/[key]/duplicate/route";
+import { RoleMfaBody } from "./admin/roles/[key]/mfa/route";
+import { RolePermissionsBody } from "./admin/roles/[key]/permissions/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
+import { SupportAccessBody } from "./admin/users/[id]/support-access/route";
 import { EraseCustomerBody } from "./admin/customers/[id]/erase/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
 import { SetFlashDealBody } from "./admin/price-lists/[id]/flash-deal/route";
@@ -65,9 +69,12 @@ import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
 import { OrderTrackingBody } from "./admin/orders/[id]/tracking/route";
 import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
+import { NotChargedBody } from "./admin/returns/[id]/not-charged/route";
+import { NotComingBody } from "./admin/returns/[id]/not-coming/route";
 import { ReturnNoticeBody } from "./admin/returns/[id]/notice/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
+import { ParcelEventBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/events/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
 import { categoryHandleGuard } from "../lib/category-handle";
 import { CALLBACK_RATE_LIMITS, hideCallbackQuery } from "../lib/courier-api/webhook";
@@ -87,19 +94,24 @@ import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_
 import { ReceiveCodCashBody } from "./admin/cod-cash/validators";
 import { AdvanceBody } from "./admin/orders/[id]/advance/route";
 import { CashCollectedBody } from "./admin/orders/[id]/cash-collected/route";
+import { LateCashBody } from "./admin/orders/[id]/late-cash/route";
+import { DraftPaymentMethodBody } from "./admin/draft-orders/[id]/payment-method/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
+import { bookCapturesAround } from "../lib/capture-cash";
+import { chargeArrivedAfter } from "../lib/return-arrived";
 import { refuseBeforeDelivery } from "../lib/cash-advance";
 import { keepCashOpenAfter, refuseMoreThanCollected } from "../lib/cash-payment";
 import { isOwnDelivery } from "../lib/couriers";
+import { refuseMoneyOnDraft } from "../lib/draft-payment";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { refuseQueuePackOfRefunded } from "../lib/order-queue";
 import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput, TRACKING_NUMBER, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
+import { freeCartOfDeadLinks } from "../lib/unfinished-orders";
 import {
   dropServerParcelKeys,
-  endEmptyChangeFirst,
   holdOrderLock,
   nextOrderStep,
   orderInBody,
@@ -120,20 +132,30 @@ import { checkStockEdit } from "../lib/stock-edit-check";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { packFromReservedLocation } from "../lib/packing-location";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
+import { requireDeliveryPrice } from "../lib/delivery-prices";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import {
   cartIdOwnerGuard,
   cartOwnerGuard,
   collectionOwnerGuard,
   markCartComplete,
+  markCartCustomer,
+  markCartRead,
   markCartRenew,
+  refuseCart,
 } from "../lib/cart-owner";
 import { cartPriceGuard, CartPricesBody, priceRefusalStatus } from "../lib/cart-price";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
+import { refuseClashingPromotion, refuseSecondDeliveryCode } from "../lib/delivery-promotions";
 import { refuseDeadPromotion } from "../lib/promotion-settings";
 import { refuseTwoDeliveryDiscounts } from "../lib/draft-delivery-discounts";
 import { normalEmailBody } from "../lib/normal-email";
 import { addGuestCustomer } from "../lib/guest-customer";
+import {
+  assertDraftOrderStock,
+  assertStockBeforePayment,
+  stockBusyStatus,
+} from "../lib/cart-stock";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
 import { StoreContactMessage } from "./store/contact/validators";
 import { StoreBuilderLead } from "../lib/builder-lead";
@@ -172,7 +194,11 @@ import { staffLoginLockout } from "../lib/staff/login-lockout";
 import { staffPasswordRules, staffResetRequested } from "../lib/staff/password-policy";
 import { staffSessionRevocation } from "../lib/staff/session-revocation";
 import { staffSessions } from "../lib/staff/sessions";
+import { authenticatorName } from "../lib/staff/authenticator-name";
+import { staffRegisterLimit } from "../lib/staff/invite-limit";
+import { hideInviteToken } from "../lib/staff/invite-link";
 import { staffTwoFactorLog } from "../lib/staff/sign-in-log";
+import { firstRecoveryCodesOnly, oldRecoveryCodesOut } from "../lib/staff/two-factor";
 import {
   attachLoginPhone,
   loginPhoneOf,
@@ -183,13 +209,15 @@ import { DeletionRequestBody } from "./store/customers/me/deletion-request/route
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
 import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
 import { gatewayConfig } from "../lib/payments/gateway-config";
-import { GATEWAY_UNAVAILABLE, GATEWAYS } from "../lib/payments/gateways";
+import { GATEWAY_UNAVAILABLE, GATEWAYS, isGatewayProvider } from "../lib/payments/gateways";
 import {
   approveRefund,
   oneRefundAtATime,
   refuseCancelWithCapturedMoney,
   refuseRefundOfCancelledOrder,
 } from "../lib/payments/gateway-refunds";
+import { paidWithoutOrder } from "../lib/payments/paid-without-order";
+import { refundOpen } from "../lib/payments/refund-needed";
 import { refuseRefundOfUnsettled } from "../lib/payments/unsettled-payments";
 import { RefundSentBody } from "./admin/unsettled-payments/[id]/refund-sent/route";
 import { UnclearRefundBody } from "./admin/unsettled-payments/[id]/refunds/[refund_id]/answer/route";
@@ -197,9 +225,11 @@ import { SettleNoteBody } from "./admin/unsettled-payments/notes/[id]/settle/rou
 import { hideMark, refuseMarkedCode } from "../lib/payments/kept-discount";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
-import { handleError, plainPathOnly, validPathOnly } from "../lib/plain-path";
+import { webhookFailureAnswer } from "../lib/payments/webhook-answer";
+import { handleError, noNulCharacter, plainPathOnly, validPathOnly } from "../lib/plain-path";
 import { maskRequestLog } from "../lib/request-log";
 import { rateLimit } from "../lib/rate-limit";
+import { cartNeedsRedis } from "../lib/redis-outage";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
@@ -216,9 +246,11 @@ import { keepProductsDeliverable, notePickupProfiles } from "../lib/shop-shippin
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
 import { container } from "@medusajs/framework";
-import { MedusaError } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { stripSuccessorKeys } from "../lib/discontinued";
 import { checkProductText } from "../lib/product-text-guard";
+import { productImportRights } from "../lib/rbac/product-import";
+import { staffPricesIncludeVat } from "../lib/staff-prices";
 import { answerImportProblems, recheckImport } from "../workflows/hooks/product-import-check";
 import { auditImportStrips } from "../workflows/hooks/product-import-metadata";
 
@@ -525,8 +557,6 @@ export const staffMfaLimits = [
   rateLimit({ name: "staff-mfa-minute", windowSec: 60, perIp: 5 }),
   rateLimit({ name: "staff-mfa-hour", windowSec: 3600, perIp: 20 }),
 ];
-/** Creating a staff sign-in only follows an invite, which an owner sends: a few an hour. */
-export const staffRegisterLimit = rateLimit({ name: "staff-register", windowSec: 3600, perIp: 5 });
 export const staffVerificationLimit = rateLimit({
   name: "staff-verification",
   windowSec: 900,
@@ -544,6 +574,8 @@ export const staffResetUpdateLimit = rateLimit({
   name: "staff-reset-update",
   windowSec: 900,
   perIp: 10,
+  message:
+    "Too many tries. Wait 15 minutes, then try again. / অনেকবার চেষ্টা করা হয়েছে। 15 মিনিট পর আবার চেষ্টা করুন।",
 });
 const perCustomer = (name: string, perIdentifier: number) =>
   rateLimit({
@@ -582,6 +614,69 @@ function gatewaySessionGuard(req: MedusaRequest, res: MedusaResponse, next: Medu
         : next(new MedusaError(MedusaError.Types.NOT_ALLOWED, GATEWAY_UNAVAILABLE)),
     );
   });
+}
+
+/** A draft order becomes an order only when there is stock for all its lines (issue 1796). */
+async function draftOrderStockGuard(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  try {
+    // The admin keeps its language in this cookie, on the backend's own address.
+    const lang = /(?:^|;\s*)lng=(en|bn)\b/.exec(req.headers.cookie ?? "")?.[1];
+    await assertDraftOrderStock(req.scope, req.params.id!, lang as "en" | "bn" | undefined);
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * No new payment of any kind, cash on delivery included, while staff decide about money the shop
+ * already holds for this cart: they may place its order by hand, or the shopper would pay twice.
+ */
+async function refundOpenGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
+  const id = req.params.id!;
+  try {
+    if (await refundOpen(id)) refuseCart(res, id, "paying");
+    else next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * An online payment never starts for a cart there is too little stock for (issue 1795). Has the
+ * shopper paid for this cart before, they are not told "sold out" but that the payment is safe.
+ */
+async function gatewayStockGuard(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
+  if (!isGatewayProvider(provider)) return next();
+  const id = req.params.id!;
+  try {
+    await assertStockBeforePayment(req.scope, id);
+    next();
+  } catch (err) {
+    const short = (err as { code?: unknown }).code === MedusaError.Codes.INSUFFICIENT_INVENTORY;
+    const paid =
+      short &&
+      (await paidWithoutOrder(req.scope, id).catch((failed: Error) => {
+        // Not the message: a database error can hold customer data.
+        req.scope
+          .resolve(ContainerRegistrationKeys.LOGGER)
+          .error(
+            `[payments] too little stock, and the earlier payments of ${id} could not be read: ${failed.name}`,
+          );
+        return false;
+      }));
+    if (paid) refuseCart(res, id, "paying");
+    else next(err);
+  }
 }
 
 /**
@@ -842,8 +937,8 @@ const IN_AND_OUT = [
 export default defineMiddlewares({
   errorHandler: handleError,
   routes: [
-    // Stays first: request paths must be valid, on every route.
-    { matcher: "/", middlewares: [validPathOnly] },
+    // Stays first: request paths must be valid, and texts without a NUL character, on every route.
+    { matcher: "/", middlewares: [validPathOnly, noNulCharacter] },
     // A customer token or session issued before a password change or an email change (issue 789)
     // is refused on every store route; core Medusa checks this only when a token is refreshed.
     // customerFacingAnswers: store answers carry only customer-facing order fields and product
@@ -852,6 +947,9 @@ export default defineMiddlewares({
       matcher: "/store/*",
       middlewares: [customerFacingAnswers, rejectRevokedCustomerSession],
     },
+    // A quick "try again" while Redis is away, never half an order (issue 1797).
+    { matcher: "/store/carts*", middlewares: [cartNeedsRedis] },
+    { matcher: "/store/payment-collections*", middlewares: [cartNeedsRedis] },
     // CCTV Package Builder (#551): 404 while `features.packageBuilder` is off.
     {
       matcher: "/store/builder/cctv/evaluate",
@@ -1087,14 +1185,35 @@ export default defineMiddlewares({
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
     // Settings Medusa saves but that never work in the shop (issue 2051).
-    { matcher: "/admin/promotions", methods: ["POST"], middlewares: [refuseDeadPromotion] },
+    {
+      matcher: "/admin/promotions",
+      methods: ["POST"],
+      middlewares: [refuseDeadPromotion, refuseClashingPromotion],
+    },
     { matcher: "/admin/promotions/:id", methods: ["POST"], middlewares: [refuseDeadPromotion] },
+    // One discount on the delivery of a staff order (issue 2073).
+    {
+      matcher: "/admin/draft-orders",
+      methods: ["POST"],
+      middlewares: [refuseSecondDeliveryCode],
+    },
+    {
+      matcher: "/admin/draft-orders/:id/edit/promotions",
+      methods: ["POST"],
+      middlewares: [refuseSecondDeliveryCode],
+    },
     // Two discounts on the delivery of a staff order can't be saved (issue 2108).
     {
       matcher: "/admin/draft-orders/:id/edit/confirm",
       methods: ["POST"],
       middlewares: [refuseTwoDeliveryDiscounts],
     },
+    // An item staff type in themselves, such as "Installation", has the VAT in its price (issue 2122).
+    ...["/admin/draft-orders", "/admin/draft-orders/:id/edit/items"].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [staffPricesIncludeVat],
+    })),
     // The email of a staff order in small letters (issue 2050); on create: hooks/normal-email.ts.
     { matcher: "/admin/draft-orders/:id", methods: ["POST"], middlewares: [normalEmailBody] },
     // Customer phone numbers: search by local or +880 form (orders and drafts too, #2058), and save
@@ -1145,22 +1264,22 @@ export default defineMiddlewares({
     {
       matcher: "/admin/products/import",
       methods: ["POST"],
-      middlewares: [auditImportStrips, answerImportProblems],
+      middlewares: [productImportRights, auditImportStrips, answerImportProblems],
     },
     {
       matcher: "/admin/products/imports",
       methods: ["POST"],
-      middlewares: [auditImportStrips, answerImportProblems],
+      middlewares: [productImportRights, auditImportStrips, answerImportProblems],
     },
     {
       matcher: "/admin/products/import/:transaction_id/confirm",
       methods: ["POST"],
-      middlewares: [recheckImport],
+      middlewares: [productImportRights, recheckImport],
     },
     {
       matcher: "/admin/products/imports/:transaction_id/confirm",
       methods: ["POST"],
-      middlewares: [recheckImport],
+      middlewares: [productImportRights, recheckImport],
     },
     {
       matcher: "/admin/users/:id/role",
@@ -1177,6 +1296,26 @@ export default defineMiddlewares({
       matcher: "/admin/product-categories/:id",
       methods: ["POST"],
       middlewares: [categoryHandleGuard],
+    },
+    {
+      matcher: "/admin/roles/:key/duplicate",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(DuplicateRoleBody)],
+    },
+    {
+      matcher: "/admin/roles/:key/mfa",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(RoleMfaBody)],
+    },
+    {
+      matcher: "/admin/roles/:key/permissions",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(RolePermissionsBody)],
+    },
+    {
+      matcher: "/admin/users/:id/support-access",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SupportAccessBody)],
     },
     {
       matcher: "/admin/brands",
@@ -1310,6 +1449,9 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CreateStaffInviteBody)],
     },
+    { matcher: "/admin/invites", methods: ["GET"], middlewares: [hideInviteToken] },
+    { matcher: "/admin/invites/:id", methods: ["GET"], middlewares: [hideInviteToken] },
+    { matcher: "/admin/invites/:id/resend", methods: ["POST"], middlewares: [hideInviteToken] },
     // The new staff account always gets the invited email (the role is recorded per invite).
     { matcher: "/admin/invites/accept", methods: ["POST"], middlewares: [inviteEmailOnly] },
     {
@@ -1454,6 +1596,11 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [holdOrderLock(orderInPath), refuseCancelWhileBooking],
     },
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/mark-as-delivered",
+      methods: ["POST"],
+      middlewares: nextOrderStep(orderInPath),
+    },
     // The order of each reservation, for Medusa's "Order ID" column (issue 1779).
     { matcher: "/admin/reservations", methods: ["GET"], middlewares: [addReservationOrders] },
     // Packing takes stock at the location that holds the order's reservations (issue 1779). Runs
@@ -1479,14 +1626,29 @@ export default defineMiddlewares({
     {
       matcher: "/admin/payment-collections/:id/mark-as-paid",
       methods: ["POST"],
-      middlewares: [holdOrderLock(orderOfPaymentCollection), refuseBeforeDelivery],
+      middlewares: [
+        holdOrderLock(orderOfPaymentCollection),
+        refuseMoneyOnDraft,
+        bookCapturesAround,
+        refuseBeforeDelivery,
+      ],
+    },
+    {
+      matcher: "/admin/draft-orders/:id/payment-method",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(DraftPaymentMethodBody), holdOrderLock(orderInPath)],
     },
     {
       // A capture must not land between the customer's or the pickup hold's last check and the
       // cancel: money taken then would be on a cancelled order.
       matcher: "/admin/payments/:id/capture",
       methods: ["POST"],
-      middlewares: [holdOrderLock(orderOfPayment), refuseBeforeDelivery, refuseMoreThanCollected],
+      middlewares: [
+        holdOrderLock(orderOfPayment),
+        bookCapturesAround,
+        refuseBeforeDelivery,
+        refuseMoreThanCollected,
+      ],
     },
     {
       matcher: "/admin/orders/:id/cash-collected",
@@ -1497,6 +1659,11 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/advance",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(AdvanceBody), holdOrderLock(orderInPath)],
+    },
+    {
+      matcher: "/admin/orders/:id/late-cash",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(LateCashBody), holdOrderLock(orderInPath)],
     },
     {
       // Several orders at once (issue 499): the route takes each order's lock itself, in turn.
@@ -1524,15 +1691,19 @@ export default defineMiddlewares({
       middlewares: nextOrderStep(orderOfReturn),
     },
     {
-      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/mark-as-delivered",
-      methods: ["POST"],
-      middlewares: [endEmptyChangeFirst(orderInPath)],
-    },
-    {
       // Takes the order's lock: no second `holdOrderLock` on this path or on `edit/confirm` below.
+      // Two clicks make one order, and its delivery cannot change between the check and the
+      // conversion (issue 1934). Around it one conversion at a time, so the second is checked after
+      // the first has reserved (issue 1796). A key of its own: Medusa takes the products' stock
+      // locks itself behind this, once per request.
       matcher: "/admin/draft-orders/:id/convert-to-order",
       methods: ["POST"],
-      middlewares: [...nextOrderStep(orderInPath), refuseOpenChange],
+      middlewares: [
+        holdOrderLock(() => "draft-order-conversion"),
+        ...nextOrderStep(orderInPath),
+        refuseOpenChange,
+        draftOrderStockGuard,
+      ],
     },
     // Filling a change, or closing its form: under the lock, so that a first line is never lost to
     // a step that ends an empty change (issue 2087).
@@ -1606,11 +1777,37 @@ export default defineMiddlewares({
       middlewares: [...before, keepCashOpenAfter],
     })),
     {
+      // After the ones above, so that its price is added before the open payment is put right.
+      matcher: "/admin/returns/:id/receive/confirm",
+      methods: ["POST"],
+      middlewares: [chargeArrivedAfter],
+    },
+    // The old product of an exchange or claim never comes back (issue 2003).
+    ...(
+      [
+        ["not-coming", NotComingBody],
+        ["not-charged", NotChargedBody],
+      ] as const
+    ).map(([step, body]) => ({
+      matcher: `/admin/returns/:id/${step}`,
+      methods: ["POST" as const],
+      middlewares: [
+        validateAndTransformBody(body),
+        holdOrderLock(orderOfReturn),
+        refuseOpenChange,
+        keepCashOpenAfter,
+      ],
+    })),
+    {
       matcher: "/admin/orders/:id/transfer",
       methods: ["POST"],
       middlewares: nextOrderStep(orderInPath),
     },
-    { matcher: "/store/carts/:id/complete", methods: ["POST"], middlewares: [addOrderToken] },
+    {
+      matcher: "/store/carts/:id/complete",
+      methods: ["POST"],
+      middlewares: [addOrderToken, stockBusyStatus],
+    },
     {
       matcher: "/store/carts/:id/complete",
       methods: ["POST"],
@@ -1694,6 +1891,17 @@ export default defineMiddlewares({
     },
     {
       matcher: "/admin/quotations/:id/cancel",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CancelQuotationBody)],
+    },
+    // A quotation's share link (issue 1786): no body fields either.
+    {
+      matcher: "/admin/quotations/:id/share-link",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CancelQuotationBody)],
+    },
+    {
+      matcher: "/admin/quotations/:id/share-link/withdraw",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CancelQuotationBody)],
     },
@@ -1781,9 +1989,11 @@ export default defineMiddlewares({
       middlewares: [
         showroomSessionGuard,
         gatewaySessionGuard,
+        refundOpenGuard,
         sessionStartData,
         priceRefusalStatus,
         cartPriceGuard,
+        gatewayStockGuard,
         paymentFeeOnSession,
       ],
     },
@@ -1811,6 +2021,7 @@ export default defineMiddlewares({
       matcher: "/hooks/payment/:provider",
       methods: ["POST"],
       middlewares: [
+        webhookFailureAnswer,
         rateLimit({
           name: "payment-ipn",
           windowSec: 900,
@@ -2370,6 +2581,7 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [staffResetLimit, staffResetRequested],
     },
+    // Creating a staff sign-in follows an invite, which an owner or manager sends.
     {
       matcher: "/auth/user/emailpass/register",
       methods: ["POST"],
@@ -2383,7 +2595,18 @@ export default defineMiddlewares({
       middlewares: [staffResetUpdateLimit, staffPasswordRules("update")],
     },
     // Two-factor enrolment and sign-in (Medusa 2.23 core MFA; Caddy passes them on admin. only).
-    { matcher: "/auth/mfa/*", methods: ["POST"], middlewares: staffMfaLimits },
+    { matcher: "/auth/mfa/*", methods: ["POST", "DELETE"], middlewares: staffMfaLimits },
+    { matcher: "/auth/mfa/factors", methods: ["POST"], middlewares: [authenticatorName] },
+    {
+      matcher: "/auth/mfa/recovery-codes",
+      methods: ["POST"],
+      middlewares: [firstRecoveryCodesOnly],
+    },
+    {
+      matcher: "/auth/mfa/factors/:id",
+      methods: ["DELETE"],
+      middlewares: [oldRecoveryCodesOut],
+    },
     {
       matcher: "/auth/mfa/challenges/:id/verify",
       methods: ["POST"],
@@ -2468,12 +2691,26 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [guardServerOrderMetadata, holdOrderMetadataLock],
     },
+    {
+      matcher: "/admin/draft-orders/:id",
+      methods: ["POST"],
+      middlewares: [holdOrderMetadataLock],
+    },
     // A delivery fee changed on the shipping-option screen shows on the storefront at once
     // (issue 1544: the product page's delivery card and home banner copy read the `settings` tag).
     {
       matcher: "/admin/shipping-options",
       methods: ["POST"],
-      middlewares: [keepProductsDeliverable("new"), revalidateSettingsAfterWrite],
+      middlewares: [
+        requireDeliveryPrice,
+        keepProductsDeliverable("new"),
+        revalidateSettingsAfterWrite,
+      ],
+    },
+    {
+      matcher: "/admin/shipping-options/:id",
+      methods: ["POST"],
+      middlewares: [requireDeliveryPrice],
     },
     {
       matcher: "/admin/shipping-options/:id",
@@ -2513,6 +2750,11 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(CourierCancelBody)],
     },
     {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/events",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(ParcelEventBody)],
+    },
+    {
       matcher: "/admin/courier-bookings",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CourierBulkBody)],
@@ -2545,15 +2787,21 @@ export default defineMiddlewares({
     { matcher: "/store/carts*", middlewares: [hideMark] },
     { matcher: "/store/payment-collections*", middlewares: [hideMark] },
     { matcher: "/admin/promotions*", methods: ["POST"], middlewares: [refuseMarkedCode] },
-    // The two marks must stay above "/store/carts/:id/*", and "/store/carts/:id" needs its
+    // The marks must stay above "/store/carts/:id/*", and "/store/carts/:id" needs its
     // `methods`: without them it would also match, and run before, everything below it.
     { matcher: "/store/carts/:id/renew", middlewares: [markCartRenew] },
     { matcher: "/store/carts/:id/complete", middlewares: [markCartComplete] },
+    { matcher: "/store/carts/:id/customer", middlewares: [markCartCustomer] },
     { matcher: "/store/carts/:id/*", middlewares: [cartOwnerGuard] },
+    {
+      matcher: "/store/carts/:id/complete",
+      methods: ["POST"],
+      middlewares: [freeCartOfDeadLinks],
+    },
     {
       matcher: "/store/carts/:id",
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
-      middlewares: [cartOwnerGuard],
+      middlewares: [markCartRead, cartOwnerGuard],
     },
     {
       matcher: "/store/carts/:id/renew",

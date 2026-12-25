@@ -160,12 +160,8 @@ test("a lower price, then a payment method with a fee: no good news while the to
   await c.gateway("unpaid");
   await c.fee(2);
   await page.reload();
-  await page.getByLabel("Full name").fill("Rahim Ahmed");
-  await page.getByLabel("Mobile number").fill(c.phone);
-  await page.getByLabel("Division").selectOption("dhaka");
-  await page.getByLabel("District").selectOption("dhaka");
-  await typeArea(page, "Upazila / Thana", "Mirpur");
-  await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
+  // The page's own reload keeps what was typed, not the terms (issue 2106).
+  await expect(page.getByLabel("Full address")).toHaveValue("House 12, Road 4, Section 10");
   await page.locator("input[name='terms']").check();
   await c.prices({ today: { [c.variant]: 3190 } });
   await c.place();
@@ -354,12 +350,8 @@ test("online payment starts only after the confirmation, for the confirmed total
   const c = await filledCheckout(page, isMobile);
   await c.gateway("unpaid");
   await page.reload();
-  await page.getByLabel("Full name").fill("Rahim Ahmed");
-  await page.getByLabel("Mobile number").fill(c.phone);
-  await page.getByLabel("Division").selectOption("dhaka");
-  await page.getByLabel("District").selectOption("dhaka");
-  await typeArea(page, "Upazila / Thana", "Mirpur");
-  await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
+  // The page's own reload keeps what was typed, not the terms (issue 2106).
+  await expect(page.getByLabel("Full address")).toHaveValue("House 12, Road 4, Section 10");
   await page.locator("input[name='terms']").check();
   await page.getByRole("radio", { name: /Card, mobile banking or net banking/ }).check();
   let opened = 0;

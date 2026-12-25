@@ -46,7 +46,7 @@ describe("stock by location rows (issue 315)", () => {
     });
   });
 
-  it("low is about all locations together, as the shop sells them; one near-empty location is not low (issue 1676)", () => {
+  it("low is about the location with the most, as one order line comes from one (issue 1775); another near-empty one is not low", () => {
     const at = (a: number, b: number) =>
       stockRow(
         variant({
@@ -61,13 +61,13 @@ describe("stock by location rows (issue 315)", () => {
         4,
         null,
       ).status;
-    expect(at(1, 9)).toBe("in"); // one left at A, ten to buy
-    expect(at(2, 2)).toBe("in"); // two and two: four to buy
-    expect(at(2, 1)).toBe("low"); // three to buy
+    expect(at(1, 9)).toBe("in"); // one left at A, nine to buy at B
+    expect(at(2, 2)).toBe("low"); // two and two: two on one line
+    expect(at(2, 1)).toBe("low"); // two on one line
     expect(at(0, 0)).toBe("out");
   });
 
-  it("a kit with its parts at different locations has the shop's state, though no location holds a whole one", () => {
+  it("a kit with its parts at different locations is out: no location holds a whole one (issue 1775)", () => {
     const v = variant({
       inventory_items: [
         {
@@ -80,7 +80,7 @@ describe("stock by location rows (issue 315)", () => {
         },
       ],
     });
-    expect(stockRow(v, ["A", "B"], 4, null)).toMatchObject({ available: 6, status: "in" });
+    expect(stockRow(v, ["A", "B"], 4, null)).toMatchObject({ available: 6, status: "out" });
   });
 
   describe("only locations the shop sells from count (issue 1761)", () => {

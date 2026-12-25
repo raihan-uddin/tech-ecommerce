@@ -14,7 +14,7 @@ import {
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { configureEmail, mockBrevo } from "../helpers/email";
-import { gatewayCart } from "../helpers/gateway-cart";
+import { gatewayCart, orderPayments } from "../helpers/gateway-cart";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
@@ -116,6 +116,23 @@ medusaIntegrationTestRunner({
         return cart;
       }
 
+      /** While `run` runs, the database refuses every new row in `table`. */
+      async function refusing(table: string, run: () => Promise<void>) {
+        await rows(
+          `create function refuse_insert() returns trigger language plpgsql as
+           $$ begin raise exception 'refused by the test'; end $$`,
+        );
+        try {
+          await rows(
+            `create trigger refuse_insert before insert on ${table}
+             for each row execute function refuse_insert()`,
+          );
+          await run();
+        } finally {
+          await rows(`drop function refuse_insert() cascade`);
+        }
+      }
+
       /** What the shop learns about the order of a cart (POST /store/orders/placed). */
       const asked = async (cart: { cartId: string; headers: object }, phone = "01700000000") => {
         const { status, data } = await api.post(
@@ -205,7 +222,6 @@ medusaIntegrationTestRunner({
       ])("%s that points to no order can be ordered again", async (_name, alsoGone) => {
         const cart = await broken("link");
         if (alsoGone) await rows(alsoGone);
-        expect((await cart.complete()).order).toBeUndefined();
         expect(await tidyUpUnfinished(container)).toEqual(NOTHING);
         const both = await Promise.all([
           tidyUpUnfinished(container, later()),
@@ -225,9 +241,64 @@ medusaIntegrationTestRunner({
         expect(await tidyUpUnfinished(container, later())).toEqual(NOTHING);
       });
 
+      it.each([["order_cart"], ["order_payment_collection"]])(
+        "the database refused to write %s: the next press places one order, with its payment (issue 2119)",
+        async (table) => {
+          const cart = await cartWithStock();
+          await refusing(table, async () => {
+            expect((await cart.complete()).type).toBe("refused");
+          });
+          const { order } = await cart.complete();
+          expect(order?.id).toEqual(expect.any(String));
+          expect(await cart.orders()).toBe(1);
+          expect(await orderPayments(container, order!.id)).toHaveLength(1);
+          expect(await cart.held()).toBe(1);
+          expect(await asked(cart)).toMatchObject(PLACED);
+          expect(await audited()).toEqual([
+            {
+              action: "cart.order_link_removed",
+              entity_id: cart.cartId,
+              before: { order_id: expect.any(String) },
+              actor_user_id: null,
+            },
+          ]);
+          // Pressed once more: the same order, and nothing is repaired again.
+          expect((await cart.complete()).order?.id).toBe(order!.id);
+          expect(await audited()).toHaveLength(1);
+        },
+      );
+
+      it("such a cart is open again: its prices are checked before the next order", async () => {
+        const cart = await broken("cart", "link");
+        const open = async () =>
+          (await rows(`select completed_at from cart where id = ?`, cart.cartId))[0]
+            .completed_at === null;
+        expect(await open()).toBe(false);
+        expect(await tidyUpUnfinished(container, later())).toEqual({ carts: 1, holds: 0 });
+        expect(await open()).toBe(true);
+        expect((await cart.complete()).type).toBe("order");
+        expect(await open()).toBe(false);
+        expect(await cart.orders()).toBe(1);
+      });
+
+      it("no activity log entry, no repair: the shopper is not told that an order was placed", async () => {
+        const cart = await broken("link");
+        await refusing("audit_entry", async () => {
+          const { data } = await api.post(
+            `/store/carts/${cart.cartId}/complete`,
+            {},
+            { headers: cart.headers, validateStatus: () => true },
+          );
+          expect(data).toEqual({ type: "order", order_progress: "unfinished" });
+        });
+        expect(await cart.orders()).toBe(0);
+      });
+
       it("such a cart is left alone while somebody may be paying, or while it is in use", async () => {
         const cart = await broken("link");
         await rows(`update payment_session set provider_id = 'pp_sslcommerz_default'`);
+        await cart.complete();
+        expect(await audited()).toEqual([]);
         expect(await tidyUpUnfinished(container, later())).toEqual(NOTHING);
         await rows(`update payment_session set created_at = now() - interval '25 hours'`);
         const locking = container.resolve(Modules.LOCKING);
