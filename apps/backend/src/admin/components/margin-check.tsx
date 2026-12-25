@@ -154,6 +154,14 @@ export function MarginCheckCard({
           </ScrollTable>
         </div>
       ) : null}
+      {check?.worst_cut ? (
+        <Text lang={lang} size="small" className="text-ui-fg-subtle px-6 py-4">
+          {t({
+            en: `Only the first ${check.worst.length} lines are shown. There are more.`,
+            bn: `শুধু প্রথম ${check.worst.length}টি লাইন দেখানো হয়েছে, আরও আছে।`,
+          })}
+        </Text>
+      ) : null}
       {check?.products_below ? children : null}
     </Container>
   );

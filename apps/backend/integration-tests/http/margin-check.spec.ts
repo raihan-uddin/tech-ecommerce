@@ -130,6 +130,7 @@ medusaIntegrationTestRunner({
             products_below: 2,
             products_already_below: 0,
             products_not_checked: 1,
+            worst_cut: false,
           });
           // Recorder: 5 at 1,500 is below; one at 2,000 is not.
           expect(found.worst).toEqual([
@@ -363,6 +364,44 @@ medusaIntegrationTestRunner({
           expect((await post(`promotions/${id}`, all)).status).toBe(409);
           expect((await post(`promotions/${id}`, { ...all, status: "draft" })).status).toBe(200);
           expect((await post(`promotions/${id}/activate`, { reason: "A gift" })).status).toBe(200);
+        });
+
+        it("the table is cut at 50 lines, with what the promotion causes first", async () => {
+          const sizes = Array.from({ length: 51 }, (_, i) => `S${i}`);
+          const { result } = await createProductsWorkflow(container).run({
+            input: {
+              products: [
+                {
+                  title: "Thin",
+                  status: ProductStatus.PUBLISHED,
+                  options: [{ title: "Size", values: sizes }],
+                  variants: sizes.map((size) => ({
+                    title: size,
+                    options: { Size: size },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "bdt", amount: 100 }],
+                  })),
+                },
+              ],
+            },
+          });
+          await container.resolve(PRICING_EXTRAS_MODULE).createVariantCosts(
+            result[0]!.variants.map((v) => ({
+              variant_id: v.id,
+              cost_amount: 200,
+              source: "manual" as const,
+            })),
+          );
+          const { data } = await promotion(12);
+          const found = await check(data.promotion.id);
+          expect(found).toMatchObject({
+            products_below: 2,
+            products_already_below: 1,
+            worst_cut: true,
+          });
+          const titles = found.worst.map((l: { title: string }) => l.title);
+          expect(titles).toHaveLength(50);
+          expect(titles.slice(0, 3)).toEqual(["Recorder", "Camera", "Thin"]);
         });
 
         it("a milder change of a running one below the limit is free, a worse one is not", async () => {
