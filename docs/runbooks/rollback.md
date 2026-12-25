@@ -21,6 +21,8 @@ Then check the shop and the admin by hand, and tell the team which version is li
 
 **The older release has an older Postgres** (`deploy.sh` stops and says so): it would start with the data from before the move. Take a release that has the same Postgres, or read "Going back" in [postgres-upgrade.md](postgres-upgrade.md): that loses orders.
 
+**The shop goes offline after a server restart, weeks after a release** (cloudflared 2026.12 and newer): at every start, not only at a deploy, it looks up in DNS whether to fetch settings from `https://api.cftunnel.com` first. Cloudflare has this off (24 Dec 2026). If they switch it on and the server cannot reach that address, `dc logs cloudflared` shows it trying again and again, and `deploy.sh` is not running, so nothing rolls back by itself. Allow outgoing HTTPS to that address, or deploy a release that has cloudflared 2026.11.2. From 2026.12 on it also needs TLS 1.3 to Cloudflare: a firewall that opens or limits TLS must let that through.
+
 ## If the bad release changed the database schema
 The older code now runs against a newer schema. Often that works (new columns are ignored). If it does not:
 1. Stay on the old version.
@@ -48,7 +50,7 @@ Rolling back one module's migration by hand (`npx medusa db:rollback <module>`, 
 
 The stored values stay in the database and count again as soon as the newer release runs. When `deploy.sh` rolls back by itself and an account is switched off, it prints a reminder after the older release has started: do steps 1 to 3 right away.
 
-**The shop's CMS pages (issue 586).** Only with the CMS on and `CMS_SHOP_DB_PASSWORD` set: a release from before the shop could read the CMS shows the texts and menus of its own release, **also pages that staff unpublished**. `deploy.sh` lists them in its last lines. If one of them must not be public (withdrawn terms, an old refund rule), do not stay on that release.
+**The shop's CMS pages (issue 586).** Only with the CMS on and `CMS_SHOP_DB_PASSWORD` set: a release from before the shop could read the CMS shows the texts and menus of its own release, **also pages that staff unpublished**. `deploy.sh` lists them in its last lines ("VISIBLE AGAIN"). A release from issue 1893 on keeps them 404. If one of them must not be public (withdrawn terms, an old refund rule), do not stay on that release.
 
 ## Afterwards
 - `previous-release` now names the bad version. Do not "roll back" again without reading both files.

@@ -265,6 +265,7 @@ install_cron() {
 # its keys, and those are only made in this run. Prints what to do and the next command.
 stop_for_keys() { # <version> <missing keys> <publishable key>
   log "first install, step 1 of 2 done: database, first admin, store set-up and cron jobs. The shop is NOT running yet"
+  warn_mfa_key "$ENV_FILE"
   echo
   echo "Now, in $ENV_FILE (and in the vault):"
   echo "  1. Set $2."
@@ -359,6 +360,7 @@ problem=$(docker_version_problem "$(docker compose version --short 2>/dev/null)"
 }
 fetch_release "$VERSION"
 check_access_env
+warn_mfa_key "$ENV_FILE"
 compose "$VERSION" config --quiet
 check_tunnel "$VERSION"
 check_data_versions "$VERSION"
@@ -511,6 +513,7 @@ if [ "${CLOSED:-no}" = yes ]; then
   check_outside() { :; } # nobody gets in yet: upgrade-postgres.sh looks from outside itself
   warm_up() { :; }
 fi
+cms_stop_off  # cms-shop.sh: only while the CMS is switched off
 compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans "${not_yet[@]}" || rollback "containers not healthy"
 if [ "$CMS_SHOP" = true ]; then cms_signal_shop "$VERSION"; fi
 log "smoke test"
@@ -524,5 +527,7 @@ if [ "$CLOSED" = no ]; then # else upgrade-postgres.sh writes them, once the new
   if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then echo "$PREVIOUS" > "$ENV_DIR/previous-release"; fi
 fi
 
+warn_mfa_key "$ENV_FILE"  # again: the first one is far up the screen by now
 log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME$([ "${CLOSED:-no}" = no ] || echo ", still closed to visitors")"
 cms_shop_note "$VERSION"
+cms_storage_note

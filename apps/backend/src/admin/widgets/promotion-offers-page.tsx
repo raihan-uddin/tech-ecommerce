@@ -47,6 +47,7 @@ const PromotionOffersPageWidget = ({ data: promotion }: DetailWidgetProps<AdminP
         <div className="flex flex-col gap-y-3 px-6 py-4">
           <div className="flex items-center gap-x-2">
             <Switch
+              className="shrink-0"
               id="promotion_offers_page"
               checked={shown}
               disabled={save.isPending}

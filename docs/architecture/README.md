@@ -65,7 +65,6 @@ flowchart TB
     CADDY -->|"www.<domain>"| SF
     CADDY -->|"admin.<domain>/cms"| SF
     CADDY -->|"api.<domain>, admin.<domain>"| MS
-    CADDY -->|"/search/* (search key, 2 paths only)"| MEI
     SF -->|Store API + publishable key| MS
     SF -->|Payload Local API| PG
     SF -->|server-side search| MEI
@@ -94,7 +93,7 @@ flowchart TB
 | medusa-worker | host, same image, `workerMode: worker` | PostgreSQL, Redis, Meilisearch (admin key), storefront `/api/revalidate`, Cloudflare API, provider APIs, email/WhatsApp | not exposed |
 | PostgreSQL 18 | host | — | internal only |
 | Redis | host | — | internal only |
-| Meilisearch | host | — | only two search paths via Caddy, search-only key |
+| Meilisearch | host | — | internal only (storefront server with the search-only key, worker with the indexing key) |
 | R2 | Cloudflare | — | `media.<domain>` (public bucket via custom domain); backups bucket private |
 | Cloudflare | edge | host (via tunnel) | DNS, TLS, CDN, WAF, Access, rate limiting |
 
@@ -140,12 +139,13 @@ sequenceDiagram
     actor C as Customer
     participant CF as Cloudflare
     participant CA as Caddy
-    participant MEI as Meilisearch
     participant SF as storefront
-    C->>CF: typing "ipc3612" → POST /search/multi-search (search key, debounced 150 ms)
-    CF->>CA: bypass cache
-    CA->>MEI: allow only /multi-search and /indexes/products/search
-    MEI-->>C: hits (title, model, price, stock_state, thumbnail), facets
+    participant MEI as Meilisearch
+    C->>CF: typing "ipc3612" → GET /api/search/suggest?q=… (after a pause, cached at the edge)
+    CF->>CA: not in the cache
+    CA->>SF: /api/search/suggest
+    SF->>MEI: search (server-side, search-only key)
+    SF-->>C: suggestions (title, price, stock state, thumbnail)
     C->>SF: Enter → GET /search?q=ipc3612 (noindex, not cached)
     SF->>MEI: search + facets (server-side)
     SF-->>C: results page with facets and sort

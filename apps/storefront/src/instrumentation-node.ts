@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { getHeapStatistics } from "node:v8";
+import { startReturnWatch } from "./lib/data/backend-return.ts";
 import { startCatalogMemory } from "./lib/data/catalog-memory.ts";
 import { walkProductsForSitemap } from "./lib/data/products.ts";
 import { assertSiteUrl } from "./lib/hosts.ts";
 import { site, siteUrl } from "./lib/site.ts";
-import { cmsAdminEnabled, cmsRunsJobs } from "./payload/enabled.ts";
+import { cmsAdminEnabled, cmsRunsJobs, cmsStorageProblem } from "./payload/enabled.ts";
 
 // Production start-up check: SITE_URL must be a client domain or a subdomain of one.
 if (process.env.NODE_ENV === "production") {
@@ -78,6 +79,7 @@ setInterval(() => {
 // lib/data/catalog-memory.ts). Not while `next build` prerenders: the release build has no backend.
 if (process.env.NEXT_PHASE !== "phase-production-build") {
   startCatalogMemory(walkProductsForSitemap);
+  startReturnWatch();
 }
 
 // The CMS container runs scheduled publishes (issue 580): start Payload and its once-a-minute
@@ -86,6 +88,8 @@ if (process.env.NEXT_PHASE !== "phase-production-build") {
 if (process.env.NEXT_PHASE !== "phase-production-build" && cmsAdminEnabled()) {
   // Only while upgrade-postgres.sh keeps the shop closed; this line shows when it stays so.
   if (!cmsRunsJobs()) console.warn("CMS: PAYLOAD_JOBS=off, scheduled publishing does not run");
+  const problem = cmsStorageProblem(process.env);
+  if (problem) console.error(`CMS image storage: ${problem}`);
   void (async () => {
     const { getPayload } = await import("payload");
     const { default: config } = await import("@payload-config");

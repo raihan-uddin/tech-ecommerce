@@ -48,6 +48,10 @@ const order: InvoiceOrder = {
   payment_collections: [{ payment_sessions: [{ provider_id: "pp_system_default" }] }],
 };
 
+/** Every line above the total adds up to it. */
+const addsUp = (lines: [string, number, boolean][]) =>
+  lines.slice(0, -1).reduce((sum, [, amount]) => sum + amount, 0) === lines.at(-1)![1];
+
 describe("invoice data", () => {
   it("takes the seller and legal ids from settings; an empty legal id is not listed", () => {
     const seller = sellerOf(business, "en");
@@ -124,6 +128,8 @@ describe("invoice data", () => {
         quantity: 2,
         unit_price: 12500,
         total: 25000,
+        returned: 0,
+        remaining: 2,
       },
     ]);
     expect(inv.address).toBe("বাসা 12, রোড 4, Dhaka");
@@ -159,10 +165,6 @@ describe("invoice data", () => {
       expect((await renderInvoices([inv], locale)).subarray(0, 5).toString()).toBe("%PDF-");
     }
   });
-
-  /** The amounts of the lines above the total add up to it. */
-  const addsUp = (lines: [string, number, boolean][]) =>
-    lines.slice(0, -1).reduce((sum, [, amount]) => sum + amount, 0) === lines.at(-1)![1];
 
   it("without a coupon: no coupon line, and the lines add up to the total", () => {
     const inv = invoiceOf(order, "delivery", business, null, "en");
@@ -223,6 +225,85 @@ describe("invoice data", () => {
     expect(automatic.coupon).toBeNull();
     expect(invoiceTotals(automatic, "en")[1]).toEqual(["Discount", -2500, false]);
     expect(invoiceTotals(automatic, "bn")[1]).toEqual(["ছাড়", -2500, false]);
+  });
+});
+
+describe("invoice after a return (issue 2047)", () => {
+  const [line] = order.items!;
+  /** As Medusa answers: `quantity` and adjustments as ordered, the amounts on what remains. */
+  const afterReturn = (received: number, dismissed: number): InvoiceOrder => {
+    const left = 2 - received - dismissed;
+    return {
+      ...order,
+      item_subtotal: 12500 * left,
+      item_discount_total: 250 * left,
+      total: 12250 * left + 60,
+      promotions: [{ code: "FLAT500", is_automatic: false }],
+      items: [
+        {
+          ...line!,
+          subtotal: 12500 * left,
+          total: 12250 * left,
+          adjustments: [{ amount: 500 }],
+          detail: { return_received_quantity: received, return_dismissed_quantity: dismissed },
+        },
+      ],
+    };
+  };
+
+  it.each([
+    ["one of two is back", 1, 0, 12250, 12310],
+    ["one is back but not put in stock", 0, 1, 12250, 12310],
+    ["everything is back", 1, 1, 24500, 60],
+  ])("%s: the line is as ordered, and all lines add up", async (_name, got, off, back, total) => {
+    const inv = invoiceOf(afterReturn(got, off), "delivery", business, null, "en");
+    expect(inv.items[0]).toMatchObject({
+      quantity: 2,
+      unit_price: 12500,
+      total: 25000,
+      returned: got + off,
+      remaining: 2 - got - off,
+    });
+    expect(invoiceTotals(inv, "en")).toEqual([
+      ["Subtotal", 25000, false],
+      ["Coupon (FLAT500)", -500, false],
+      ["Returned items", -back, false],
+      ["Delivery charge", 60, false],
+      ["Total", total, true],
+    ]);
+    expect(addsUp(invoiceTotals(inv, "en"))).toBe(true);
+    for (const locale of ["en", "bn"] as const) {
+      expect((await renderInvoices([inv], locale)).subarray(0, 5).toString()).toBe("%PDF-");
+    }
+  });
+
+  it.each([
+    ["delivery given back after a return", afterReturn(1, 0), 60, 12250],
+    ["৳500 given back without a return", afterReturn(0, 0), 500, 24060],
+    ["৳1,000 added to the total", afterReturn(1, 0), -1000, 13310],
+  ])("%s: an adjustment before the total, and all lines add up", (_name, now, credit, total) => {
+    const inv = invoiceOf(
+      { ...now, credit_line_total: credit, total },
+      "delivery",
+      business,
+      null,
+      "en",
+    );
+    const lines = invoiceTotals(inv, "en");
+    expect(lines.slice(-2)).toEqual([
+      ["Adjustment", -credit, false],
+      ["Total", total, true],
+    ]);
+    expect(addsUp(lines)).toBe(true);
+    expect(invoiceTotals(inv, "bn").at(-2)![0]).toBe("সমন্বয়");
+  });
+
+  it("no return: no extra line", () => {
+    const inv = invoiceOf(afterReturn(0, 0), "delivery", business, null, "en");
+    expect(inv.items[0]).toMatchObject({ total: 25000, returned: 0, remaining: 2 });
+    const labels = invoiceTotals(inv, "en").map(([label]) => label);
+    expect(labels).not.toContain("Returned items");
+    expect(labels).not.toContain("Adjustment");
   });
 });
 

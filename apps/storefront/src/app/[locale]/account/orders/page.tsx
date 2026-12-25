@@ -22,6 +22,7 @@ import {
 } from "../../../../lib/orders.ts";
 import { withQuery } from "../../../../lib/auth.ts";
 import { routes } from "../../../../lib/routes.ts";
+import { ActionForm } from "../../../../components/ActionForm.tsx";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
 export const dynamic = "force-dynamic";
@@ -153,7 +154,17 @@ export default async function OrdersPage({ params, searchParams }: Props) {
           className="rounded-card border border-line-default bg-surface-card"
           icon={<IconPackage size={24} />}
           title={t("noOrdersTitle")}
-          description={t("noOrdersText")}
+          description={
+            <>
+              {t("noOrdersText")} {t("guestOrdersText")}{" "}
+              <a
+                href={href(routes.trackOrder, locale)}
+                className={cx("rounded-xs font-semibold text-brand-primary-text underline", focus)}
+              >
+                {t("guestOrdersLink")}
+              </a>
+            </>
+          }
           action={<ButtonLink href={href(routes.home, locale)}>{t("startShopping")}</ButtonLink>}
         />
       )}
@@ -214,7 +225,7 @@ function OrderCard({
           {t("invoice")}
         </ButtonLink>
       ) : action === "again" && o.lines.length ? (
-        <form action={buyAgain}>
+        <ActionForm action={buyAgain}>
           <input type="hidden" name="locale" value={locale} />
           {o.lines.map((line, index) => (
             <span key={`${line.variantId}-${index}`}>
@@ -225,7 +236,7 @@ function OrderCard({
           <Button type="submit" aria-label={t("buyAgainFor", { number })}>
             {t("buyAgain")}
           </Button>
-        </form>
+        </ActionForm>
       ) : null}
     </div>
   );

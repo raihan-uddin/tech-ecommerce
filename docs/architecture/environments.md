@@ -24,7 +24,7 @@ flowchart LR
       CFD --> CADDY[caddy :80<br/>host + path routing]
       CADDY --> SF[storefront]
       CADDY --> MS[medusa-server]
-      CADDY --> MEI[meilisearch<br/>2 search paths only]
+      SF -->|server-side search| MEI[meilisearch]
       MW[medusa-worker]
       PG[(postgres 18)]
       RD[(redis 8 / valkey)]
@@ -51,10 +51,10 @@ Three layers (ADR 0004): `clients/tmebd/` in git → **server env file** (boot s
 | `REDIS_URL` | medusa | password-protected Redis |
 | `MEILI_MASTER_KEY` | meilisearch, deploy script | ≥ 16 bytes; only used to create the admin and search keys |
 | `MEILI_ADMIN_KEY` | medusa-worker | server only |
-| `MEILI_SEARCH_KEY` | storefront (Compose hands it over as `MEILISEARCH_SEARCH_KEY`, the name the app reads) | public by design; limited to index `products` |
+| `MEILI_SEARCH_KEY` | storefront (Compose hands it over as `MEILISEARCH_SEARCH_KEY`, the name the app reads) | server only: the browser never gets it; search action only, limited to index `products` |
 | `JWT_SECRET`, `COOKIE_SECRET` | medusa | rotate before launch (#124) |
 | `COOKIE_SECRET_PREVIOUS` | medusa | optional, only after a rotation: "stop these emails" links already sent keep working (issue 1738) |
-| `AUTH_MFA_ENCRYPTION_KEY` | medusa | core MFA |
+| `AUTH_MFA_ENCRYPTION_KEY` | medusa | core MFA (staff two-factor). Made at the installation, kept in the vault, never changed after somebody enrolled; every deploy warns while it is empty (issue 2138) |
 | `SETTINGS_ENCRYPTION_KEY` (64 hex), `SETTINGS_ENCRYPTION_KEY_VERSION` (+ `SETTINGS_ENCRYPTION_KEY_V<n>` during rotation) | medusa | AES-256-GCM for integration keys and secret settings (`src/lib/secrets/encryption.ts`, #432). **The owner keeps an encrypted offline copy**; if it is lost, every stored key must be re-entered |
 | `PAYLOAD_SECRET` | storefront | Payload session signing |
 | `REVALIDATE_SECRET` | worker, storefront | HMAC for `/api/revalidate` |
@@ -106,7 +106,7 @@ flowchart LR
 
 ### 4.2 First install (one bootstrap path)
 1. Create the host, the Cloudflare zone and tunnel, the R2 buckets and tokens (all in TMEBD's name, #119–#121).
-2. Write the env file from the vault. Generate `SETTINGS_ENCRYPTION_KEY` once (`openssl rand -hex 32`) and give the owner an encrypted offline copy (HANDOFF §2 "Secrets backup") before any key is entered in admin. `deploy.sh vX.Y.Z --first-install` runs the migrations, then **`seed`**: store, BDT region, VAT setting, sales channel `web`, the **showroom stock location**, store pickup and delivery options, the 10 roles, business settings and theme preset from `clients/tmebd/`, the publishable key, and the Meilisearch keys and index settings.
+2. Write the env file from the vault. Generate `SETTINGS_ENCRYPTION_KEY` once (`openssl rand -hex 32`) and give the owner an encrypted offline copy (HANDOFF §2 "Secrets backup") before any key is entered in admin. Generate `AUTH_MFA_ENCRYPTION_KEY` the same way, before any staff member sets up two-factor sign-in. `deploy.sh vX.Y.Z --first-install` runs the migrations, then **`seed`**: store, BDT region, VAT setting, sales channel `web`, the **showroom stock location**, store pickup and delivery options, the 10 roles, business settings and theme preset from `clients/tmebd/`, the publishable key, and the Meilisearch keys and index settings.
 3. `npx medusa user -e $BOOTSTRAP_ADMIN_EMAIL -p $BOOTSTRAP_ADMIN_PASSWORD`. The seed assigns that user the **Owner** role. The owner signs in, changes the password, and the bootstrap variables are deleted from the env file. The wrapper is `pnpm --filter @technova/backend user:bootstrap` (it reads the env, never sources the env file as a shell script). **The Medusa user CLI only accepts the password as a command-line argument, so it is visible in the process list (`ps`) while the command runs:** run it once on the fresh host with no other users logged in, and treat that password as temporary (changed at first login).
 4. Create the first Payload editor user (a CLI script) for the Content & SEO person.
 5. Import the catalogue (#64), reindex search, and enter the stock count (#78, due 9 Dec).

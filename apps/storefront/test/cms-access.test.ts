@@ -18,6 +18,7 @@ import {
   cmsConfigProblem,
   cmsContainerPath,
   cmsEnabled,
+  cmsStorageProblem,
 } from "../src/payload/enabled.ts";
 
 // CMS access from the shared role matrix (issue 1303, ADR 0003 decision 7).
@@ -160,6 +161,31 @@ describe("CMS switches (fail closed)", () => {
   it("serves the admin only in the CMS container (PAYLOAD_ADMIN=on)", () => {
     expect(cmsAdminEnabled(good, domains)).toBe(false);
     expect(cmsAdminEnabled({ ...good, PAYLOAD_ADMIN: "on" }, domains)).toBe(true);
+  });
+});
+
+describe("cmsStorageProblem", () => {
+  const all = {
+    PAYLOAD_S3_ENDPOINT: "https://r2.example.test",
+    PAYLOAD_S3_BUCKET: "b",
+    PAYLOAD_S3_ACCESS_KEY_ID: "k",
+    PAYLOAD_S3_SECRET_ACCESS_KEY: "s",
+    PAYLOAD_S3_FILE_URL: "https://cms-media.example.test",
+  };
+
+  it("names the missing settings and what happens to new images", () => {
+    expect(cmsStorageProblem(all, true)).toBeNull();
+    // Compose passes an unset value as an empty string.
+    expect(cmsStorageProblem({ ...all, PAYLOAD_S3_BUCKET: "" }, true)).toMatch(
+      /LOST at the next deploy\. Not set: PAYLOAD_S3_BUCKET$/,
+    );
+    expect(cmsStorageProblem({}, true)).toMatch(/LOST.*PAYLOAD_S3_ENDPOINT, .*_FILE_URL$/);
+    expect(cmsStorageProblem({ ...all, PAYLOAD_S3_FILE_URL: "" }, true)).toMatch(/do not show/);
+  });
+
+  it("allows the local disk in development, but not half the settings", () => {
+    expect(cmsStorageProblem({}, false)).toBeNull();
+    expect(cmsStorageProblem({ PAYLOAD_S3_BUCKET: "b" }, false)).toMatch(/LOST/);
   });
 });
 
