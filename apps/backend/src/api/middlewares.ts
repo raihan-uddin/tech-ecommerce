@@ -195,6 +195,7 @@ import {
   mediaLibraryDeletesOnly,
   privatePresignedOnly,
 } from "../lib/upload-types";
+import { keepGatewaysInRegion } from "../lib/payments/region-gateways";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { keepProductsDeliverable, notePickupProfiles } from "../lib/shop-shipping-profile";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
@@ -1014,6 +1015,12 @@ export default defineMiddlewares({
       middlewares: [invoiceLimit("admin-parcel-labels")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
+    // An online gateway stays in its region (issue 2174).
+    {
+      matcher: "/admin/regions/:id",
+      methods: ["POST", "DELETE"],
+      middlewares: [keepGatewaysInRegion],
+    },
     // Two discounts on the delivery of a staff order can't be saved (issue 2108).
     {
       matcher: "/admin/draft-orders/:id/edit/confirm",

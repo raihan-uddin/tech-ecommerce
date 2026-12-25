@@ -28,6 +28,8 @@ Bangla address fields start empty: until you fill them the Bangla shop shows the
 
 **Keys and passwords** go only into the Integrations cards. They are stored scrambled and never shown again. An empty key box keeps the saved key; **Remove key** deletes it (cancel it at the provider too). Never send them by chat or email.
 
+**To stop offering bKash, Nagad or SSLCOMMERZ**, switch off **Show at checkout** on its card in **Settings → Business & legal → Integrations**. Customers who have already started to pay can still finish. You can't take it out of a region under **Settings → Regions**, or delete a region that has it.
+
 ## Theme & layout
 
 **Settings → Theme & layout:** logos, colours, the block at the top of the home page, the header, the home page layout and the sign-in page. Only the Owner can change it.
