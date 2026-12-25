@@ -2,7 +2,7 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { bookCaptures } from "../../src/lib/capture-cash";
+import { bookCaptures, captureCash, LookFirstError } from "../../src/lib/capture-cash";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import bookRecordedCash from "../../src/scripts/book-recorded-cash";
@@ -242,7 +242,7 @@ medusaIntegrationTestRunner({
           .resolve(Modules.PAYMENT)
           .capturePayment({ payment_id: await openPayment(), amount });
       const SHOP = { user_id: null, role: null };
-      const NOTHING = { added: 0, unclear: false, payments: [] };
+      const NOTHING = { added: 0, unclear: false };
       const knex = () => getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
 
       it("the balance gets the cash that is missing last, never a gateway's money", async () => {
@@ -276,15 +276,33 @@ medusaIntegrationTestRunner({
           },
         ]);
         const payment = await openPayment();
-        expect(await bookCaptures(container, id, SHOP)).toEqual({
-          ...NOTHING,
-          payments: [payment],
-        });
+        const LOOK = { added: 0, unclear: true };
+        expect(await bookCaptures(container, id, SHOP)).toEqual(LOOK);
         expect(await money()).toEqual({ payments: 2000, balance: 1000, owed: 9080 });
         await deliver();
-        const refused = await send(`/admin/payments/${payment}/capture`, { amount: 8080 });
-        expect([refused.status, refused.data.code]).toEqual([409, "look_first"]);
-        expect(await money()).toEqual({ payments: 2000, balance: 1000, owed: 9080 });
+        const received = `/admin/orders/${id}/cash-collected`;
+        const refused = [
+          await send(`/admin/payments/${payment}/capture`, { amount: 8080 }),
+          await send(received, { amount: 8080, open: 8080 }),
+        ];
+        // The total goes down, so staff would choose between two amounts.
+        const credit = { amount: 5000, reference: "goodwill", reference_id: "test" };
+        expect((await send(`/admin/orders/${id}/credit-lines`, credit)).status).toBe(200);
+        refused.push(await send(received, { amount: 8080, open: 8080 }));
+        refused.push(await send(received, { amount: 4080, open: 8080 }));
+        for (const r of refused) expect([r.status, r.data.code]).toEqual([409, "look_first"]);
+        const { data } = await send("/admin/cod-cash", {
+          orders: [{ order_id: id, amount: 8080 }],
+        });
+        expect(data.results).toMatchObject([{ result: "check" }]);
+        // Also when a caller did not look before.
+        const cash = { payment_id: payment, amount: 8080 };
+        await expect(captureCash(container, id, cash, SHOP)).rejects.toThrow(LookFirstError);
+        expect(await money()).toEqual({ payments: 2000, balance: 1000, owed: 4080 });
+        // A new last one is missing too: not added either.
+        await onPaymentOnly(500);
+        expect(await bookCaptures(container, id, SHOP)).toEqual(LOOK);
+        expect(await money()).toEqual({ payments: 2500, balance: 1000, owed: 4080 });
       });
 
       it("two missing: perhaps the same money, so nothing is added, recorded or certain", async () => {

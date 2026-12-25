@@ -15,7 +15,7 @@ import { COD_PROVIDER } from "./seed-store";
  * When the customer got the parcel that brings the cash; null = not yet. A delivered parcel that was
  * sent to collect nothing counts only once no other parcel is on its way.
  */
-function deliveredAt({ order }: Cash): number | null {
+export function deliveredAt({ order }: Cash): number | null {
   const parcels = (order.fulfillments ?? []).filter((f) => !f.canceled_at && canHoldCash(order, f));
   const done = parcels.filter((f) => f.delivered_at);
   const withCash = done.filter((f) => sentCod(f) !== 0);
