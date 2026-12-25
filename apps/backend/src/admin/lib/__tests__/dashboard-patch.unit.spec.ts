@@ -85,3 +85,33 @@ it('the order page has no "Copy payment link" (issue 2097)', () => {
     expect([...code.matchAll(drawn)].map((m) => m[1])).toEqual(["false"]);
   }
 });
+
+describe('"Send notification" shows only where an email goes out (issue 2089)', () => {
+  // Each switch of the installed copy, and whether our patch hides it.
+  const drawn =
+    /\n([^\n]*)"div", \{ className: "[^"\n]*", children: [^\n]*\(\n\s*Form\.Field,\n\s*\{\n\s*control: form\.control,\n\s*name: "send_notification",/g;
+  const hidden = (code: string) =>
+    [...code.matchAll(drawn)].map(
+      (m) => m[1]!.includes("(issue 2089)") && m[1]!.includes("false && "),
+    );
+
+  it.each([
+    ["order-create-return", true],
+    ["order-receive-return", true],
+    ["order-create-claim", true],
+    ["order-create-exchange", true],
+    ["order-create-fulfillment", true],
+    ["order-create-shipment", false],
+    ["order-create-edit", false],
+  ])("%s: hidden %s", (page, hide) => {
+    const [file, ...more] = files.filter((f) => f.startsWith(`${page}-`) && f.endsWith(".mjs"));
+    expect(more).toEqual([]);
+    expect(hidden(read(file!))).toEqual([hide]);
+  });
+
+  it("the same in the one-file copy", () => {
+    const all = hidden(app);
+    expect(all).toHaveLength(7);
+    expect(all.filter(Boolean)).toHaveLength(5);
+  });
+});
