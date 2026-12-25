@@ -48,10 +48,11 @@ const stockNow = new Map<string, { stock_state: string; low_stock_qty?: number }
 let readyNow = true;
 
 /**
- * Test hook (backend-away.spec.ts, issue 1940): POST /__mock/away?state=on|off. While on, every
- * other path closes the connection without an answer, as a stopped backend does.
+ * Test hook (backend-away.spec.ts, issue 1940): POST /__mock/away?state=on|hang|index|off. While on, every
+ * other path closes the connection without an answer, as a stopped backend does. `hang`: the
+ * connection stays open and never gets one (issue 1996). `index`: only the search index is away.
  */
-let awayNow = false;
+let awayNow = "off";
 
 /**
  * Test hook (theme.spec.ts): Theme & Layout as the shop published it in admin (issue 353).
@@ -198,7 +199,11 @@ function handle(req: IncomingMessage, res: ServerResponse) {
   const q = url.searchParams;
   const limit = Number(q.get("limit") ?? 50);
   const offset = Number(q.get("offset") ?? 0);
-  if (awayNow && !url.pathname.startsWith("/__mock/")) return void req.socket.destroy();
+  if (!url.pathname.startsWith("/__mock/")) {
+    if (awayNow === "on") return void req.socket.destroy();
+    if (awayNow === "hang") return;
+    if (awayNow === "index" && url.pathname === "/multi-search") return json(res, 503, {});
+  }
   switch (url.pathname) {
     case "/store/regions":
       return json(res, 200, { regions: [region], count: 1, limit, offset });
@@ -320,7 +325,7 @@ function handle(req: IncomingMessage, res: ServerResponse) {
     case "/ready":
       return json(res, readyNow ? 200 : 503, { status: readyNow ? "ok" : "error" });
     case "/__mock/away":
-      awayNow = q.get("state") === "on";
+      awayNow = q.get("state") ?? "off";
       return json(res, 200, { ok: true });
     case "/__mock/ready":
       readyNow = q.get("state") !== "down";

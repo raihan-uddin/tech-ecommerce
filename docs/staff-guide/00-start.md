@@ -36,7 +36,7 @@ After 30 minutes without work you must sign in again. Also after 10 hours, even 
 
 Each person has one role. The role decides which menus show and what you can change. If a menu or button is missing, your role does not allow it; ask the Owner if you think you need it.
 
-The ten roles are Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, Accounts, Content & SEO, Writer, Support (read-only) and Developer / our support (switched off unless needed). [Chapter 11](11-menu-by-role.md) shows which role sees which page. Cost prices and margins are shown only to roles that may see them.
+The ten roles are Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, Accounts, Content & SEO, Writer, Support (read-only) and Developer / our support (works only while the owner gives it access). [Chapter 11](11-menu-by-role.md) shows which role sees which page. Cost prices and margins are shown only to roles that may see them.
 
 ## The main places
 

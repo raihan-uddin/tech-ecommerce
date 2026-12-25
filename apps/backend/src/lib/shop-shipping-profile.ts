@@ -217,8 +217,8 @@ type OptionBody = {
 };
 type RulesBatch = { create?: Rule[]; update?: Rule[]; delete?: string[] };
 
-/** What the request writes to: one option, its rules, or all options of a type, zone, set or location. */
-type Target = "new" | "option" | "rules" | "type" | "zone" | "set" | "location";
+/** What the request writes to: one option, its rules, or all options of a type, zone or set. */
+type Target = "new" | "option" | "rules" | "type" | "zone" | "set";
 
 /** The options as they would be after the request. */
 async function optionsAfter(req: MedusaRequest, target: Target, now: Option[]): Promise<Option[]> {
@@ -266,20 +266,10 @@ async function optionsAfter(req: MedusaRequest, target: Target, now: Option[]): 
       : now;
   }
 
-  // Deleting: Medusa deletes the options of a zone, a set or a location with it.
+  // Deleting: Medusa deletes the options of a zone or a set with it.
   let filter: FilterableShippingOptionProps = { id };
   if (target === "zone") filter = { service_zone: { id: zone_id } };
   if (target === "set") filter = { service_zone: { fulfillment_set: { id } } };
-  if (target === "location") {
-    const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
-      entity: "location_fulfillment_set",
-      fields: ["fulfillment_set_id"],
-      filters: { stock_location_id: id },
-    });
-    const sets = (data as { fulfillment_set_id: string }[]).map((l) => l.fulfillment_set_id);
-    if (!sets.length) return now;
-    filter = { service_zone: { fulfillment_set: { id: sets } } };
-  }
   const gone = await fulfillment.listShippingOptions(filter, { select: ["id"], take: null });
   return now.filter((o) => !gone.some((g) => g.id === o.id));
 }

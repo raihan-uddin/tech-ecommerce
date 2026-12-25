@@ -25,6 +25,7 @@ import { FlagBody, ResolveBody } from "../lib/product-checks";
 import { QuoteBody } from "../lib/builder/quote";
 import { ShareBody } from "../lib/builder/share";
 import {
+  anyBuilderOn,
   builderOn,
   EvaluateBody,
   packageBuilderOn,
@@ -32,7 +33,11 @@ import {
   QuickQuotesBody,
   securityBuilderOn,
 } from "../lib/builder/validators";
-import { SecurityEvaluateBody } from "../lib/builder/security";
+import {
+  SecurityEvaluateBody,
+  SecurityQuoteBody,
+  SecurityShareBody,
+} from "../lib/builder/security";
 import { requireThemeFlag } from "../lib/theme-flags";
 import {
   AddPackageBody,
@@ -50,6 +55,7 @@ import { UpdateAttributeBody } from "./admin/attributes/[id]/route";
 import { SpecImportBody } from "./admin/spec-import/route";
 import { CreateStaffInviteBody } from "./admin/staff/invites/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
+import { SupportAccessBody } from "./admin/users/[id]/support-access/route";
 import { EraseCustomerBody } from "./admin/customers/[id]/erase/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
 import { SetFlashDealBody } from "./admin/price-lists/[id]/flash-deal/route";
@@ -82,18 +88,22 @@ import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_
 import { ReceiveCodCashBody } from "./admin/cod-cash/validators";
 import { AdvanceBody } from "./admin/orders/[id]/advance/route";
 import { CashCollectedBody } from "./admin/orders/[id]/cash-collected/route";
+import { DraftPaymentMethodBody } from "./admin/draft-orders/[id]/payment-method/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
+import { bookCapturesAround } from "../lib/capture-cash";
 import { refuseBeforeDelivery } from "../lib/cash-advance";
 import { keepCashOpenAfter, refuseMoreThanCollected } from "../lib/cash-payment";
 import { isOwnDelivery } from "../lib/couriers";
+import { refuseMoneyOnDraft } from "../lib/draft-payment";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
+import { refuseQueuePackOfRefunded } from "../lib/order-queue";
 import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput, TRACKING_NUMBER, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
+import { freeCartOfDeadLinks } from "../lib/unfinished-orders";
 import {
   dropServerParcelKeys,
-  endEmptyChangeFirst,
   holdOrderLock,
   nextOrderStep,
   orderInBody,
@@ -124,6 +134,8 @@ import {
 } from "../lib/cart-owner";
 import { cartPriceGuard, CartPricesBody, priceRefusalStatus } from "../lib/cart-price";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
+import { refuseClashingPromotion, refuseSecondDeliveryCode } from "../lib/delivery-promotions";
+import { refuseDeadPromotion } from "../lib/promotion-settings";
 import { refuseTwoDeliveryDiscounts } from "../lib/draft-delivery-discounts";
 import { normalEmailBody } from "../lib/normal-email";
 import { addGuestCustomer } from "../lib/guest-customer";
@@ -144,6 +156,7 @@ import type {
 import { auditCoreWrites } from "../lib/audit/core-writes";
 import { bindAuditActor } from "../lib/audit/actor";
 import {
+  adminAccountEmailGuard,
   adminPhonepassPhoneGuard,
   customerPhoneGuard,
   identifierKey,
@@ -182,6 +195,11 @@ import {
   refuseCancelWithCapturedMoney,
   refuseRefundOfCancelledOrder,
 } from "../lib/payments/gateway-refunds";
+import { refuseRefundOfUnsettled } from "../lib/payments/unsettled-payments";
+import { RefundSentBody } from "./admin/unsettled-payments/[id]/refund-sent/route";
+import { UnclearRefundBody } from "./admin/unsettled-payments/[id]/refunds/[refund_id]/answer/route";
+import { SettleNoteBody } from "./admin/unsettled-payments/notes/[id]/settle/route";
+import { hideMark, refuseMarkedCode } from "../lib/payments/kept-discount";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
 import { handleError, plainPathOnly, validPathOnly } from "../lib/plain-path";
@@ -206,6 +224,7 @@ import { container } from "@medusajs/framework";
 import { MedusaError } from "@medusajs/framework/utils";
 import { stripSuccessorKeys } from "../lib/discontinued";
 import { checkProductText } from "../lib/product-text-guard";
+import { staffPricesIncludeVat } from "../lib/staff-prices";
 import { answerImportProblems, recheckImport } from "../workflows/hooks/product-import-check";
 import { auditImportStrips } from "../workflows/hooks/product-import-metadata";
 
@@ -418,9 +437,12 @@ maskRequestLog();
 const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
 
 type Contact = { email?: string; phone?: string };
-/** The contact a Security package sends with a requested lock (issue 606). */
-const packageContact = (body: unknown) =>
-  (body as { source?: { contact?: Contact } } | undefined)?.source?.contact;
+/** The contact sent with a requested lock: a Security package into the cart (issue 606), or its
+ * quotation accepted (issue 609). */
+const packageContact = (body: unknown) => {
+  const b = body as { source?: { contact?: Contact }; contact?: Contact } | undefined;
+  return b?.source?.contact ?? b?.contact;
+};
 /** Product requests, from their own form and from a Security package: counted together. */
 const demandRequestLimit = rateLimit({
   name: "demand-request",
@@ -923,6 +945,35 @@ export default defineMiddlewares({
         validateAndTransformBody(SecurityEvaluateBody),
       ],
     },
+    // Its PDF quote and shared link (issue 609): the same caps as the CCTV ones.
+    {
+      matcher: "/store/builder/security/quote",
+      methods: ["POST"],
+      middlewares: [
+        securityBuilderOn,
+        builderBurst,
+        builderLimit,
+        quoteLimit,
+        validateAndTransformBody(SecurityQuoteBody),
+      ],
+    },
+    {
+      matcher: "/store/builder/security/share",
+      methods: ["POST"],
+      middlewares: [
+        securityBuilderOn,
+        builderBurst,
+        builderLimit,
+        shareLimit,
+        validateAndTransformBody(SecurityShareBody),
+      ],
+    },
+    // A shared link of any builder; the route answers 404 for one that is switched off.
+    {
+      matcher: "/store/builder/share/:code",
+      methods: ["GET"],
+      middlewares: [anyBuilderOn, builderBurst, builderLimit],
+    },
     // "Book site survey" / "Talk to an engineer" (issue 610): a guest form like the contact form.
     {
       matcher: "/store/builder/leads",
@@ -986,9 +1037,25 @@ export default defineMiddlewares({
         ...nextOrderStep(orderOfPayment),
         refuseOpenChange,
         refuseRefundOfCancelledOrder,
+        refuseRefundOfUnsettled,
         // Last: the handler, and nothing else, runs with this staff member's approval.
         approveRefund,
       ],
+    },
+    {
+      matcher: "/admin/unsettled-payments/:id/refund-sent",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(RefundSentBody)],
+    },
+    {
+      matcher: "/admin/unsettled-payments/:id/refunds/:refund_id/answer",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UnclearRefundBody)],
+    },
+    {
+      matcher: "/admin/unsettled-payments/notes/:id/settle",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SettleNoteBody)],
     },
     {
       matcher: "/admin/orders/:id/credit-lines",
@@ -1025,12 +1092,36 @@ export default defineMiddlewares({
       middlewares: [invoiceLimit("admin-parcel-labels")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
+    // Settings Medusa saves but that never work in the shop (issue 2051).
+    {
+      matcher: "/admin/promotions",
+      methods: ["POST"],
+      middlewares: [refuseDeadPromotion, refuseClashingPromotion],
+    },
+    { matcher: "/admin/promotions/:id", methods: ["POST"], middlewares: [refuseDeadPromotion] },
+    // One discount on the delivery of a staff order (issue 2073).
+    {
+      matcher: "/admin/draft-orders",
+      methods: ["POST"],
+      middlewares: [refuseSecondDeliveryCode],
+    },
+    {
+      matcher: "/admin/draft-orders/:id/edit/promotions",
+      methods: ["POST"],
+      middlewares: [refuseSecondDeliveryCode],
+    },
     // Two discounts on the delivery of a staff order can't be saved (issue 2108).
     {
       matcher: "/admin/draft-orders/:id/edit/confirm",
       methods: ["POST"],
       middlewares: [refuseTwoDeliveryDiscounts],
     },
+    // An item staff type in themselves, such as "Installation", has the VAT in its price (issue 2122).
+    ...["/admin/draft-orders", "/admin/draft-orders/:id/edit/items"].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [staffPricesIncludeVat],
+    })),
     // The email of a staff order in small letters (issue 2050); on create: hooks/normal-email.ts.
     { matcher: "/admin/draft-orders/:id", methods: ["POST"], middlewares: [normalEmailBody] },
     // Customer phone numbers: search by local or +880 form (orders and drafts too, #2058), and save
@@ -1054,7 +1145,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/customers/:id",
       methods: ["POST"],
-      middlewares: [normaliseCustomerPhoneBody, adminPhonepassPhoneGuard],
+      middlewares: [normaliseCustomerPhoneBody, adminAccountEmailGuard, adminPhonepassPhoneGuard],
     },
     {
       matcher: "/admin/customers/:id/erase",
@@ -1113,6 +1204,11 @@ export default defineMiddlewares({
       matcher: "/admin/product-categories/:id",
       methods: ["POST"],
       middlewares: [categoryHandleGuard],
+    },
+    {
+      matcher: "/admin/users/:id/support-access",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SupportAccessBody)],
     },
     {
       matcher: "/admin/brands",
@@ -1368,7 +1464,12 @@ export default defineMiddlewares({
       // Staff cannot create a fulfilment between a customer cancel's check and its cancel (L1).
       matcher: "/admin/orders/:id/fulfillments",
       methods: ["POST"],
-      middlewares: [dropServerParcelKeys, ...nextOrderStep(orderInPath), refuseOpenChange],
+      middlewares: [
+        dropServerParcelKeys,
+        ...nextOrderStep(orderInPath),
+        refuseOpenChange,
+        refuseQueuePackOfRefunded,
+      ],
     },
     {
       matcher: "/admin/fulfillments",
@@ -1384,6 +1485,11 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/cancel",
       methods: ["POST"],
       middlewares: [holdOrderLock(orderInPath), refuseCancelWhileBooking],
+    },
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/mark-as-delivered",
+      methods: ["POST"],
+      middlewares: nextOrderStep(orderInPath),
     },
     // The order of each reservation, for Medusa's "Order ID" column (issue 1779).
     { matcher: "/admin/reservations", methods: ["GET"], middlewares: [addReservationOrders] },
@@ -1410,14 +1516,29 @@ export default defineMiddlewares({
     {
       matcher: "/admin/payment-collections/:id/mark-as-paid",
       methods: ["POST"],
-      middlewares: [holdOrderLock(orderOfPaymentCollection), refuseBeforeDelivery],
+      middlewares: [
+        holdOrderLock(orderOfPaymentCollection),
+        refuseMoneyOnDraft,
+        bookCapturesAround,
+        refuseBeforeDelivery,
+      ],
+    },
+    {
+      matcher: "/admin/draft-orders/:id/payment-method",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(DraftPaymentMethodBody), holdOrderLock(orderInPath)],
     },
     {
       // A capture must not land between the customer's or the pickup hold's last check and the
       // cancel: money taken then would be on a cancelled order.
       matcher: "/admin/payments/:id/capture",
       methods: ["POST"],
-      middlewares: [holdOrderLock(orderOfPayment), refuseBeforeDelivery, refuseMoreThanCollected],
+      middlewares: [
+        holdOrderLock(orderOfPayment),
+        bookCapturesAround,
+        refuseBeforeDelivery,
+        refuseMoreThanCollected,
+      ],
     },
     {
       matcher: "/admin/orders/:id/cash-collected",
@@ -1455,12 +1576,9 @@ export default defineMiddlewares({
       middlewares: nextOrderStep(orderOfReturn),
     },
     {
-      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/mark-as-delivered",
-      methods: ["POST"],
-      middlewares: [endEmptyChangeFirst(orderInPath)],
-    },
-    {
       // Takes the order's lock: no second `holdOrderLock` on this path or on `edit/confirm` below.
+      // Two clicks make one order, and its delivery cannot change between the check and the
+      // conversion (issue 1934).
       matcher: "/admin/draft-orders/:id/convert-to-order",
       methods: ["POST"],
       middlewares: [...nextOrderStep(orderInPath), refuseOpenChange],
@@ -1713,6 +1831,7 @@ export default defineMiddlewares({
         showroomSessionGuard,
         gatewaySessionGuard,
         sessionStartData,
+        priceRefusalStatus,
         cartPriceGuard,
         paymentFeeOnSession,
       ],
@@ -1871,13 +1990,13 @@ export default defineMiddlewares({
     },
     // Saved packages and quotations (issues 607, 225): signed in only; every route reads and
     // changes only the session customer's rows (another customer's id: 404). Packages are part
-    // of the builder (404 while it is off) and every call prices them, so the builder limits
-    // apply. Quotations stay readable while the builder is off; Accept checks the switch itself.
+    // of the builders (404 while all are off, and per package while its own is) and every call
+    // prices them, so the builder limits apply. Quotations stay readable while the builder is off; Accept checks the switch itself.
     {
       matcher: "/store/customers/me/packages",
       methods: ["GET"],
       middlewares: [
-        builderOn,
+        anyBuilderOn,
         authenticate("customer", ["session", "bearer"]),
         builderBurst,
         builderLimit,
@@ -1887,7 +2006,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/packages",
       methods: ["POST"],
       middlewares: [
-        builderOn,
+        anyBuilderOn,
         authenticate("customer", ["session", "bearer"]),
         validateAndTransformBody(SavePackageBody),
         builderBurst,
@@ -1899,7 +2018,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/packages/:id",
       methods: ["GET"],
       middlewares: [
-        builderOn,
+        anyBuilderOn,
         authenticate("customer", ["session", "bearer"]),
         builderBurst,
         builderLimit,
@@ -1909,7 +2028,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/packages/:id",
       methods: ["POST"],
       middlewares: [
-        builderOn,
+        anyBuilderOn,
         authenticate("customer", ["session", "bearer"]),
         validateAndTransformBody(UpdatePackageBody),
         builderBurst,
@@ -1921,7 +2040,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/packages/:id",
       methods: ["DELETE"],
       middlewares: [
-        builderOn,
+        anyBuilderOn,
         authenticate("customer", ["session", "bearer"]),
         rateLimit(wishlistLimit("saved-package-write")),
       ],
@@ -1930,7 +2049,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/packages/:id/quote",
       methods: ["POST"],
       middlewares: [
-        builderOn,
+        anyBuilderOn,
         authenticate("customer", ["session", "bearer"]),
         validateAndTransformBody(QuotePackageBody),
         builderBurst,
@@ -1966,7 +2085,10 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [
         authenticate("customer", ["session", "bearer"]),
+        withContact(demandIpGuard),
+        withContact(turnstile),
         validateAndTransformBody(AcceptQuotationBody),
+        withContact(demandRequestLimit),
         builderBurst,
         rateLimit(wishlistLimit("quotation-accept")),
       ],
@@ -2147,11 +2269,24 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [
         customerOnly,
+        // Every attempt, whatever its answer: a cap on bursts.
         rateLimit({
           name: "customer-email-change",
           windowSec: 900,
           perIp: 10,
+          perIdentifier: 10,
+          identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+        }),
+        // Emails sent: 3 per customer in 15 minutes. Only a 200 counts, which is a link sent or,
+        // with the same answer, the note to a taken address (issue 1557). A mistake that sends
+        // nothing (the same address, a wrong password) does not use them up (issue 2113); wrong
+        // passwords have their own limit below.
+        rateLimit({
+          name: "customer-email-change-sent",
+          windowSec: 900,
+          perIp: 10,
           perIdentifier: 3,
+          countStatuses: [200],
           identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
         }),
         ...wrongPasswordLimit,
@@ -2336,6 +2471,18 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [
         authenticate("customer", ["session", "bearer"], { allowUnregistered: true }),
+        // Limit on POST /store/customers (issue 2164): every request counts, per login and per
+        // address, whatever the answer. The address number is the register call's.
+        rateLimit({
+          name: "customer-create",
+          windowSec: 900,
+          perIp: 20,
+          perIdentifier: 10,
+          identifiers: (req) => [
+            (req as { auth_context?: { auth_identity_id?: string } }).auth_context
+              ?.auth_identity_id,
+          ],
+        }),
         refuseGoogleSelfCreate,
         customerPhoneGuard,
       ],
@@ -2370,6 +2517,11 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [guardServerOrderMetadata, holdOrderMetadataLock],
     },
+    {
+      matcher: "/admin/draft-orders/:id",
+      methods: ["POST"],
+      middlewares: [holdOrderMetadataLock],
+    },
     // A delivery fee changed on the shipping-option screen shows on the storefront at once
     // (issue 1544: the product page's delivery card and home banner copy read the `settings` tag).
     {
@@ -2392,7 +2544,8 @@ export default defineMiddlewares({
       methods: ["POST", "DELETE"],
       middlewares: [keepProductsDeliverable("type")],
     },
-    // Deleting one of these deletes its delivery options too (issue 1876).
+    // Deleting one of these deletes its delivery options too (issue 1876). A stock location with
+    // delivery options is refused by its own route (issue 2027).
     {
       matcher: "/admin/fulfillment-sets/:id/service-zones/:zone_id",
       methods: ["DELETE"],
@@ -2402,11 +2555,6 @@ export default defineMiddlewares({
       matcher: "/admin/fulfillment-sets/:id",
       methods: ["DELETE"],
       middlewares: [keepProductsDeliverable("set")],
-    },
-    {
-      matcher: "/admin/stock-locations/:id",
-      methods: ["DELETE"],
-      middlewares: [keepProductsDeliverable("location")],
     },
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking",
@@ -2447,11 +2595,20 @@ export default defineMiddlewares({
     },
     // A registered customer's cart answers only that customer (src/lib/cart-owner.ts): every cart
     // route, and the payment and shipping-option routes that work on a cart.
+    // No answer shows how a coupon is kept for an open payment (issue 1814).
+    { matcher: "/store/carts*", middlewares: [hideMark] },
+    { matcher: "/store/payment-collections*", middlewares: [hideMark] },
+    { matcher: "/admin/promotions*", methods: ["POST"], middlewares: [refuseMarkedCode] },
     // The two marks must stay above "/store/carts/:id/*", and "/store/carts/:id" needs its
     // `methods`: without them it would also match, and run before, everything below it.
     { matcher: "/store/carts/:id/renew", middlewares: [markCartRenew] },
     { matcher: "/store/carts/:id/complete", middlewares: [markCartComplete] },
     { matcher: "/store/carts/:id/*", middlewares: [cartOwnerGuard] },
+    {
+      matcher: "/store/carts/:id/complete",
+      methods: ["POST"],
+      middlewares: [freeCartOfDeadLinks],
+    },
     {
       matcher: "/store/carts/:id",
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],

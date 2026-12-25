@@ -29,6 +29,7 @@ import { STAFF_INVITE_MODULE } from "../../modules/staff-invite";
 import type StaffInviteModuleService from "../../modules/staff-invite/service";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
+import { storedSupport } from "../../modules/staff-rbac/service";
 
 // Role and account switches for staff (#282). Changes that could leave the shop without an
 // active Owner are refused; the check and the write run under one lock. Each ends with the
@@ -114,8 +115,15 @@ const assignRoleStep = createStep(
     const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
     const was = await withOwnerLock(container, async () => {
       if (role !== OWNER_ROLE) await assertNotLastActiveOwner(container, user_id);
-      // Developer / our support accounts start switched off; the Owner enables them when
-      // needed. Switch off first, so no failure can leave an active Developer (#659 P1).
+      const [security] = await rbac.listStaffSecurities({ user_id });
+      if (storedSupport(security)) {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          "This account has support access now: end it before you change the role.",
+        );
+      }
+      // Developer / our support accounts start switched off; the Owner gives support access when
+      // it is needed (issue 291). Switch off first, so no failure can leave an active Developer (#659 P1).
       // This ends the account's sessions (sessions_revoked_at) but is not the offboarding
       // action of #290: invites they sent and their two-factor setup are left as they are.
       const current = await rbac.getAccess(user_id);
@@ -210,14 +218,23 @@ const setDisabledStep = createStep(
   async ({ user_id, disabled, actor }: DisableInput, { container }) => {
     await container.resolve(Modules.USER).retrieveUser(user_id);
     const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
-    const { previous, left } = await withOwnerLock(container, async () => {
+    const { previous, wasOff, support, left } = await withOwnerLock(container, async () => {
       if (disabled) await assertNotLastActiveOwner(container, user_id);
+      else if ((await rbac.getAccess(user_id)).role === DEVELOPER_ROLE) {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          "A Developer account is switched on by giving support access, with a reason and an end time.",
+        );
+      }
+      const [security] = await rbac.listStaffSecurities({ user_id });
+      const { disabled: wasOff } = await rbac.getAccess(user_id);
       const previous = await rbac.setUserDisabled(user_id, disabled);
       const left = await markSaved(container, "staff_security", "user_id", user_id);
-      return { previous, left };
+      return { support: !!storedSupport(security), wasOff, previous, left };
     });
+    // Undoing a switch-off never gives support access back: a Developer without one stays off.
     return new StepResponse(
-      { user_id, disabled, previous, left },
+      { user_id, disabled, wasOff, support, left },
       { user_id, disabled, previous, left, actor: actor.user_id },
     );
   },
@@ -371,9 +388,19 @@ export const setStaffDisabledWorkflow = createWorkflow(
             action: result.disabled ? "user.disable" : "user.enable",
             entity_type: "user",
             entity_id: result.user_id,
-            before: { disabled: result.previous },
+            before: { disabled: result.wasOff },
             after: { disabled: result.disabled },
           },
+          ...(result.support
+            ? [
+                {
+                  action: "breakglass.end",
+                  entity_type: "user",
+                  entity_id: result.user_id,
+                  after: { ended: "account_off" },
+                },
+              ]
+            : []),
           // Never the invite's token, an MFA secret or a recovery code: ids and a count only.
           ...invites.map((invite) => ({
             action: "staff.invite.revoke",

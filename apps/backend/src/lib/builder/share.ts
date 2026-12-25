@@ -2,16 +2,26 @@ import { createHash, randomBytes } from "node:crypto";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
-import type { BuildResult, L10n } from "@technova/clients/builder" with {
+import type { Swap, L10n } from "@technova/clients/builder" with {
   "resolution-mode": "import",
 };
 import type { Part } from "@technova/clients/builder-parts" with { "resolution-mode": "import" };
 import { BUILDER_ACCOUNT_MODULE } from "../../modules/builder-account";
 import type BuilderAccountModuleService from "../../modules/builder-account/service";
 import { lineChanges, storedLines, type StoredLine } from "../quotation";
-import { engine, engineInput } from "./index";
-import { packageLabel } from "./label";
-import { reopenPicks } from "./quote";
+import { engineInput } from "./index";
+import {
+  evaluateKind,
+  isKnownBuilder,
+  isSecurity,
+  keptRequest,
+  kindLabel,
+  reopenRequest,
+  storedRequested,
+  type BuilderKind,
+  type PackageRequest,
+  type PackageResult,
+} from "./kinds";
 import { EvaluateBody } from "./validators";
 
 /**
@@ -23,7 +33,6 @@ import { EvaluateBody } from "./validators";
 
 /** POST /store/builder/cctv/share: the builder's answers and picks (never prices). */
 export const ShareBody = z.strictObject({ request: EvaluateBody });
-export type ShareRequest = z.infer<typeof EvaluateBody>;
 
 /** 16 random bytes as base64url: 22 characters, 128 bits, so a code cannot be guessed. */
 export const SHARE_CODE = /^[A-Za-z0-9_-]{22}$/;
@@ -34,9 +43,11 @@ export const shareFingerprint = (
   request: Record<string, unknown>,
   lines: StoredLine[],
   total: number,
+  kind: BuilderKind = "cctv",
 ) =>
   createHash("sha256")
-    .update(JSON.stringify([request, lines, total]))
+    // A CCTV package's print has no kind: the links made before issue 609 keep their code.
+    .update(JSON.stringify([...(kind === "cctv" ? [] : [kind]), request, lines, total]))
     .digest("hex");
 
 /** The shared page's address: `/b/{code}`, `/bn/b/{code}` in Bangla. */
@@ -68,7 +79,16 @@ export type StockFlag = {
  */
 export function stockFlags(
   shared: StoredLine[],
-  result: Pick<BuildResult, "lines" | "swaps">,
+  result: {
+    lines: readonly {
+      role: string;
+      variant_id: string;
+      mount?: string;
+      title: string;
+      unit_price: number;
+    }[];
+    swaps: readonly (Pick<Swap, "from" | "to" | "reason"> & { role: string })[];
+  },
   catalogue: Pick<Part, "variant_id" | "stock" | "price" | "available">[],
 ): StockFlag[] {
   const byId = new Map(catalogue.map((p) => [p.variant_id, p]));
@@ -117,6 +137,7 @@ export function stockFlags(
 type SharedRow = {
   id: string;
   code: string;
+  builder: string;
   request: Record<string, unknown>;
   total_at_share: number;
   lines_at_share: unknown;
@@ -166,13 +187,14 @@ async function byFingerprint(scope: MedusaContainer, fingerprint: string) {
  */
 export async function createShare(
   scope: MedusaContainer,
-  request: ShareRequest,
-  result: BuildResult,
+  request: PackageRequest,
+  result: PackageResult,
 ): Promise<{ code: string }> {
-  const kept = { answers: request.answers, picks: reopenPicks(result, request.picks) };
+  const kind: BuilderKind = isSecurity(result) ? "security" : "cctv";
+  const kept = keptRequest(request, result) as Record<string, unknown>;
   const lines = storedLines(result.lines);
   const total = result.totals.total;
-  const fingerprint = shareFingerprint(kept, lines, total);
+  const fingerprint = shareFingerprint(kept, lines, total, kind);
   const existing = await byFingerprint(scope, fingerprint);
   if (existing) {
     // A new PDF or message now carries this code: it counts as used (issue 1589), which keeps it
@@ -185,6 +207,7 @@ export async function createShare(
     const row = await service(scope).createSharedPackages({
       code: newShareCode(),
       fingerprint,
+      builder: kind,
       request: kept,
       total_at_share: total,
       lines_at_share: lines as unknown as Record<string, unknown>,
@@ -198,34 +221,58 @@ export async function createShare(
   }
 }
 
-/** The shared package priced again now, or null for an unknown code (never a customer field). */
-export async function shareView(scope: MedusaContainer, code: string) {
+/**
+ * The shared package priced again now, or null for an unknown code and for a package of a builder
+ * that is not in `kinds` (the ones switched on). `current` is null when it cannot be priced now:
+ * what was shared is still shown. Nothing about who shared or saved it.
+ */
+export async function shareView(
+  scope: MedusaContainer,
+  code: string,
+  kinds: readonly BuilderKind[],
+) {
   if (!SHARE_CODE.test(code)) return null;
   const [found] = await service(scope).listSharedPackages({ code }, { take: 1 });
   if (!found) return null;
   const row = found as unknown as SharedRow;
+  const kind = row.builder;
+  if (!isKnownBuilder(kind) || !kinds.includes(kind)) return null;
   await noteViewed(scope, row);
   const { catalogue, ctx } = await engineInput(scope);
-  const request = row.request as ShareRequest;
-  const result = engine.evaluate(request, catalogue, ctx);
+  const request = row.request as PackageRequest;
   const shared = row.lines_at_share as StoredLine[];
-  const lines = storedLines(result.lines);
+  let result: PackageResult | null = null;
+  try {
+    result = evaluateKind(kind, request, catalogue, ctx);
+  } catch (err) {
+    scope
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .error(`shared package ${row.id}: could not be priced: ${(err as Error).message}`);
+  }
+  const lines = result ? storedLines(result.lines) : [];
   return {
     code: row.code,
+    builder: kind,
     shared_at: row.created_at,
-    request: row.request,
-    label: packageLabel(result.answers),
+    ...reopenRequest(kind, row.request),
+    label: result && kindLabel(request, result),
     shared: { total: row.total_at_share, lines: shared },
-    current: {
+    current: result && {
       status: result.status,
       total: result.totals.total,
       lines,
+      requested: storedRequested(result),
       installation: { mode: result.installation.mode, amount: result.installation.amount },
       // A public page: never the margin guard (staff only, issue 560).
-      checks: result.checks.filter((c) => c.level !== "ok" && c.id !== "margin"),
+      checks: publicChecks(result),
       priced_at: result.quote.priced_at,
     },
-    price_changes: priceChanges(shared, lines),
-    stock_flags: stockFlags(shared, result, catalogue),
+    price_changes: result ? priceChanges(shared, lines) : [],
+    stock_flags: result ? stockFlags(shared, result, catalogue) : [],
   };
 }
+
+const publicChecks = (result: PackageResult) =>
+  (result.checks as { id: string; level: string }[]).filter(
+    (c) => c.level !== "ok" && c.id !== "margin",
+  );

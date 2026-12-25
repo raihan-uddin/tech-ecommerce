@@ -1,6 +1,10 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
-import { createProductsWorkflow, createStockLocationsWorkflow } from "@medusajs/medusa/core-flows";
+import {
+  createProductsWorkflow,
+  createStockLocationsWorkflow,
+  deleteStockLocationsWorkflow,
+} from "@medusajs/medusa/core-flows";
 import { ASK_OWNER, mayMoveStock, packingGroups } from "../../src/admin/lib/packing";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -382,7 +386,8 @@ medusaIntegrationTestRunner({
         expect(await levels("camera")).toEqual({ main: "-", branch: "4/0" });
 
         const second = await order({ camera: 1 });
-        await api.delete(`/admin/stock-locations/${branch}`, { headers: owner });
+        // The admin refuses this while stock is there (issue 2027); orders from before stay.
+        await deleteStockLocationsWorkflow(getContainer()).run({ input: { ids: [branch] } });
         expect((await plan(second.id)).locations).toEqual([
           { id: branch, name: null, editable: true },
         ]);

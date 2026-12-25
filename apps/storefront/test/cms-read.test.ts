@@ -97,7 +97,7 @@ it("Payload in the shop's container never migrates, seeds, runs jobs or gets the
   expect(config).toContain("...(!readOnly && { prodMigrations: migrations })");
   expect(config).toContain("disableCreateDatabase: readOnly");
   expect(config).toMatch(/onInit: async \(payload\) => \{\s*if \(readOnly\) \{/);
-  expect(config).toMatch(/autoRun: env.PAYLOAD_ADMIN === "on" \?/);
+  expect(config).toMatch(/autoRun:\s*env.PAYLOAD_ADMIN === "on"\s*\?/);
   expect(config).toMatch(/secret: readOnly \? randomBytes/);
 });
 

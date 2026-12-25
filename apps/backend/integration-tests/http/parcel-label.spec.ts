@@ -7,7 +7,12 @@ import { sellerOf, type BusinessSetting } from "../../src/lib/invoice/data";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { alreadyBooked, BOOKING_UNDER_WAY } from "../../src/lib/courier-api/booking";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
-import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
+import {
+  COD_PROVIDER,
+  DELIVERY_DHAKA,
+  SHOWROOM_PROVIDER,
+  STORE_PICKUP,
+} from "../../src/lib/seed-store";
 import { seedSettings } from "../../src/lib/settings/seed-settings";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
@@ -169,11 +174,11 @@ medusaIntegrationTestRunner({
       });
 
       /** A Cash on Delivery order of `quantity` units; `pack` makes a parcel of one unit. */
-      async function parcels(quantity: number) {
+      async function parcels(quantity: number, provider = COD_PROVIDER, option = DELIVERY_DHAKA) {
         const container = getContainer();
         const placed = await placeOrder(api, container, {
-          option: DELIVERY_DHAKA,
-          provider: COD_PROVIDER,
+          option,
+          provider,
           quantity,
         });
         const query = container.resolve(ContainerRegistrationKeys.QUERY);
@@ -221,6 +226,15 @@ medusaIntegrationTestRunner({
             { headers, validateStatus: () => true },
           );
         const cancel = (id: string) => api.post(`${base}/${id}/cancel`, {}, { headers });
+        const deliver = (id: string, as = headers) =>
+          api.post(
+            `${base}/${id}/mark-as-delivered`,
+            {},
+            { headers: as, validateStatus: () => true },
+          );
+        /** An order edit nobody filled in. */
+        const beginEdit = () =>
+          api.post("/admin/order-edits", { order_id: placed.order.id }, { headers });
         const saved = async (id: string) => {
           const { data: rows } = await query.graph({
             entity: "fulfillment",
@@ -249,6 +263,8 @@ medusaIntegrationTestRunner({
           delivery,
           ship,
           cancel,
+          deliver,
+          beginEdit,
           saved,
           cash,
           amount,
@@ -307,6 +323,119 @@ medusaIntegrationTestRunner({
         await Promise.all([o.ship(b), o.ship(a)]);
         expect(await o.saved(a)).toMatchObject({ cod_amount: o.total });
         expect(await o.saved(b)).toMatchObject({ cod_amount: 0 });
+      });
+
+      it("cash: delivered without being marked shipped: the amounts add up to the order's total", async () => {
+        const o = await parcels(2);
+        const a = await o.pack();
+        const b = await o.pack({ metadata: { note: "kept" } });
+        const res = await o.deliver(b);
+        expect(res.status).toBe(200);
+        expect(res.data.order).toMatchObject({ id: o.id });
+        expect(await o.saved(b)).toEqual({ note: "kept", cod_amount: 0 });
+
+        // The parcel with the cash is cancelled: staff see that nobody collects it.
+        await o.cancel(a);
+        expect((await o.cash()).uncollected).toBe(o.total);
+        const c = await o.pack();
+        expect(await o.amount(c)).toMatchObject({ cod_amount: o.total });
+        expect((await o.cash()).uncollected).toBe(0);
+        expect((await o.deliver(c)).status).toBe(200);
+        const amounts = [await o.saved(b), await o.saved(c)].map((m) => m!.cod_amount as number);
+        expect(amounts).toEqual([0, o.total]);
+
+        // Delivered twice: refused, and the amount stays.
+        expect((await o.deliver(c)).status).toBe(400);
+        expect(await o.saved(c)).toMatchObject({ cod_amount: o.total });
+      });
+
+      it("cash: delivered without being shipped, with an empty change open: it ends, the amount is saved", async () => {
+        const o = await parcels(1);
+        const a = await o.pack();
+        await o.beginEdit();
+        expect((await o.deliver(a)).status).toBe(200);
+        expect(await o.saved(a)).toMatchObject({ cod_amount: o.total });
+        const open = { order_id: o.id, status: ["pending", "requested"] };
+        expect(await o.container.resolve(Modules.ORDER).listOrderChanges(open)).toEqual([]);
+      });
+
+      it("cash: one parcel is delivered and the other shipped at the same moment: one has it", async () => {
+        const o = await parcels(2);
+        const a = await o.pack();
+        const b = await o.pack();
+        const [given, shipped] = await Promise.all([o.deliver(a), o.ship(b)]);
+        expect([given.status, shipped.status]).toEqual([200, 200]);
+        expect(await o.saved(a)).toMatchObject({ cod_amount: o.total });
+        expect(await o.saved(b)).toMatchObject({ cod_amount: 0 });
+      });
+
+      it("cash: a delivery that is refused saves nothing", async () => {
+        const o = await parcels(2);
+        const a = await o.pack();
+        const accounts = await staffUser(o.container, "accounts");
+        expect((await o.deliver(a, accounts.headers)).status).toBe(403);
+        expect((await o.saved(a))?.cod_amount ?? null).toBeNull();
+
+        // Core fails after the amount is saved: it is taken back.
+        const pg = o.container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        await pg.raw(
+          `alter table fulfillment add constraint test_1890 check (delivered_at is null) not valid`,
+        );
+        try {
+          expect((await o.deliver(a)).status).toBe(500);
+        } finally {
+          await pg.raw(`alter table fulfillment drop constraint test_1890`);
+        }
+        expect((await o.saved(a))?.cod_amount ?? null).toBeNull();
+        expect(await o.amount(a)).toMatchObject({ cod_amount: o.total, sent: null });
+
+        await o.cancel(a);
+        expect((await o.deliver(a)).status).toBe(400);
+        expect((await o.saved(a))?.cod_amount ?? null).toBeNull();
+      });
+
+      it("cash: an amount saved when the parcel left stays; one that was not certain then stays unknown", async () => {
+        const o = await parcels(2);
+        const a = await o.pack();
+        const b = await o.pack();
+        await o.ship(a);
+        await o.ship(b);
+        await o.container
+          .resolve(Modules.FULFILLMENT)
+          .updateFulfillment(b, { metadata: { cod_amount: null } });
+        for (const id of [a, b]) expect((await o.deliver(id)).status).toBe(200);
+        expect(await o.saved(a)).toMatchObject({ courier: "Pathao", cod_amount: o.total });
+        expect((await o.saved(b))!.cod_amount ?? null).toBeNull();
+      });
+
+      it("cash: booked, cancelled at the courier, then handed over: the amount of now replaces the old one", async () => {
+        const o = await parcels(2);
+        const a = await o.pack();
+        const b = await o.pack();
+        const at = new Date(Date.now() - 600_000).toISOString();
+        await o.container.resolve(Modules.FULFILLMENT).updateFulfillment(b, {
+          metadata: {
+            courier_booking: {
+              courier: "pathao",
+              consignment_id: "T1",
+              tracking_number: "T1",
+              status: "cancelled",
+              booked_at: at,
+              status_at: at,
+            },
+            cod_amount: o.total,
+          },
+        });
+        expect((await o.deliver(b)).status).toBe(200);
+        expect(await o.saved(b)).toMatchObject({ cod_amount: 0 });
+        expect(await o.amount(a)).toMatchObject({ cod_amount: o.total });
+      });
+
+      it("cash: pay at showroom: nothing is saved, the money is taken at the counter", async () => {
+        const o = await parcels(1, SHOWROOM_PROVIDER, STORE_PICKUP);
+        const a = await o.pack();
+        expect((await o.deliver(a)).status).toBe(200);
+        expect((await o.saved(a))?.cod_amount ?? null).toBeNull();
       });
 
       it("cash: a parcel packed without delivery leaves it to the one that is delivered", async () => {

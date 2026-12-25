@@ -62,7 +62,9 @@ for (const prefix of ["", "/bn"]) {
     await expect(page.locator("input[name=variant_id]").first()).toHaveValue("variant_34b");
     if (!isMobile) {
       // The former price and this variant's SKU (the price boxes are the desktop frame).
-      await expect(page.locator("main > section").first().getByText("৳38,400")).toBeVisible();
+      // The phone's price card holds it too, hidden here.
+      const former = page.locator("main > section").first().getByText("৳38,400");
+      await expect(former.locator("visible=true")).toHaveCount(1);
       await expect(page.getByText("SKU-1034-B")).toBeVisible();
       // Its own single photo: no thumbnails.
       await expect(page.locator("main > section").first().locator("ul button img")).toHaveCount(0);
