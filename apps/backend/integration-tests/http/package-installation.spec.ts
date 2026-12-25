@@ -1,7 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { engine, resetBuilderCache } from "../../src/lib/builder";
+import { resetBuilderCache } from "../../src/lib/builder";
 import { installationRows, orderInstallations } from "../../src/lib/builder/order-installation";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -289,9 +289,15 @@ medusaIntegrationTestRunner({
         const [cartId] = await cartWithPackage();
         const seen = await seenNow(cartId);
         await setInstallation({ bands: [{ up_to: 50000, price: 1800 }] });
-        jest.spyOn(engine, "evaluate").mockImplementation(() => {
-          throw new Error("engine down");
-        });
+        // The state the package was built from cannot be read: there is no answer, which is not
+        // "no price".
+        const cart = await read(cartId);
+        await container.resolve(Modules.CART).updateLineItems(
+          cart.items.map((l) => ({
+            id: l.id,
+            metadata: { package: { ...l.metadata!.package!, edit: "bm90IGEgc3RhdGU" } },
+          })),
+        );
         const res = await check(cartId, seen);
         expect([res.status, res.data]).toEqual([200, { items_total: PARTS }]);
         for (const p of await packages(cartId)) expect(p.install_amount).toBe(1000);
