@@ -189,6 +189,7 @@ import { refuseRefundOfUnsettled } from "../lib/payments/unsettled-payments";
 import { RefundSentBody } from "./admin/unsettled-payments/[id]/refund-sent/route";
 import { UnclearRefundBody } from "./admin/unsettled-payments/[id]/refunds/[refund_id]/answer/route";
 import { SettleNoteBody } from "./admin/unsettled-payments/notes/[id]/settle/route";
+import { hideMark, refuseMarkedCode } from "../lib/payments/kept-discount";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
 import { handleError, plainPathOnly, validPathOnly } from "../lib/plain-path";
@@ -1744,6 +1745,7 @@ export default defineMiddlewares({
         showroomSessionGuard,
         gatewaySessionGuard,
         sessionStartData,
+        priceRefusalStatus,
         cartPriceGuard,
         paymentFeeOnSession,
       ],
@@ -2499,6 +2501,10 @@ export default defineMiddlewares({
     },
     // A registered customer's cart answers only that customer (src/lib/cart-owner.ts): every cart
     // route, and the payment and shipping-option routes that work on a cart.
+    // No answer shows how a coupon is kept for an open payment (issue 1814).
+    { matcher: "/store/carts*", middlewares: [hideMark] },
+    { matcher: "/store/payment-collections*", middlewares: [hideMark] },
+    { matcher: "/admin/promotions*", methods: ["POST"], middlewares: [refuseMarkedCode] },
     // The two marks must stay above "/store/carts/:id/*", and "/store/carts/:id" needs its
     // `methods`: without them it would also match, and run before, everything below it.
     { matcher: "/store/carts/:id/renew", middlewares: [markCartRenew] },

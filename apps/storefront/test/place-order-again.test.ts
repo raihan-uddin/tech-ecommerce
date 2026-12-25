@@ -94,13 +94,24 @@ afterEach(() => {
 
 const { placeOrder } = await import("../src/lib/actions/checkout.ts");
 
-/** The state the page gets, or where it goes. */
+/** The cart, 10 less with a coupon on it. */
+const cartWith = (coupon?: string) => ({
+  id: "cart_1",
+  items: [{ id: "line_1", quantity: 1, unit_price: 100, total: coupon ? 90 : 100 }],
+  item_total: coupon ? 90 : 100,
+  shipping_total: 0,
+  total: coupon ? 90 : 100,
+  promotions: coupon ? [{ code: coupon, is_automatic: false }] : [],
+  payment_collection: { id: "pay_1" },
+});
+
 const filled = (change: Record<string, string> = {}) => {
   const form = new FormData();
   const fields = { name: "Rahim Ahmed", phone: "01712345678", method: "so_1", terms: "on" };
   for (const [k, v] of Object.entries({ ...fields, ...change })) form.set(k, v);
   return form;
 };
+/** The state the page gets, or where it goes. */
 const press = (prev: "idle" | "noAnswer" | "unsure" | "unfinished" | PlaceOrderState) => {
   const state = typeof prev === "string" ? { status: prev } : prev;
   return placeOrder(state, filled()).then(
@@ -241,6 +252,25 @@ describe("Place Order", () => {
     expect(orders).toBe(3);
   });
 
+  it.each([
+    // `cartPriceGuard` and `keepDiscounts` in the backend: when a payment starts.
+    ["price_changed", 409],
+    ["not_allowed", 400],
+  ])("a coupon taken as the payment starts (%s, %i): the notice names it", async (code, status) => {
+    let onCart = true;
+    answers[`GET ${CART}`] = () => json({ cart: cartWith(onCart ? "LAST10" : undefined) });
+    answers["POST /store/payment-collections/pay_1/payment-sessions"] = () => {
+      onCart = false;
+      const message = "Prices in this cart have changed. Confirm today's total to continue.";
+      return json({ type: "not_allowed", code, message }, status);
+    };
+    answers[`POST ${CART}/prices`] = () => json({ items_total: onCart ? 90 : 100 });
+    expect(await placeOrder({ status: "idle" }, filled())).toMatchObject({
+      status: "price_changed",
+      changes: { coupon: "LAST10" },
+    });
+  });
+
   it("a price question in between does not forget the lost answer", async () => {
     const ask = async (status: "noAnswer" | "unsure" | "unfinished" | "idle") => {
       answers = {
@@ -265,6 +295,14 @@ describe("Place Order", () => {
       expect(await ask(status)).toBe(status);
     }
     expect(await ask("idle")).toBe("error");
+  });
+
+  it("the cart became an order while a gateway payment was starting: that order opens", async () => {
+    answers[`GET ${CART}/payment-methods`] = () =>
+      json({ payment_methods: [{ provider_id: "pp_bkash_default", code: "bkash" }] });
+    answers["POST /store/payment-collections/pay_1/payment-sessions"] = completed;
+    answers[PLACED] = found;
+    expect(await press("idle")).toBe("/order-confirmed");
   });
 
   it("the stock ran out instead: it says so, and does not ask about prices", async () => {
