@@ -364,7 +364,8 @@ export function timeline(
       // "Handed to courier" only once a courier has it: the shop's own people may bring it.
       key: t.shipments.some((s) => !s.own_delivery) ? "shipped" : "sent",
       at: first(t.shipments.map((s) => s.shipped_at)),
-      done: t.shipments.length > 0 || !!out,
+      // Marked delivered without a parcel (issue 2106): it was sent all the same.
+      done: t.shipments.length > 0 || !!out || delivered,
     },
     ...(out ? [{ key: "out_for_delivery", at: out, done: true } as const] : []),
     { key: "delivered", at: t.delivered_at, done: delivered },
