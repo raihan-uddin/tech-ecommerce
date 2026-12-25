@@ -367,6 +367,12 @@ check_outside "$outside_before" || die "not reachable from outside any more"
 sleep "${WORKER_WAIT:-30}"
 [ "$(docker inspect -f '{{.State.Status}} {{.RestartCount}}' "$(compose "$VERSION" ps -aq medusa-worker)")" = "running 0" ] \
   || die "medusa-worker does not keep running: no emails and no courier status until it does (dc logs medusa-worker)"
+# check_outside only warns when nothing answers. Here that is no good end: something changed since
+# the smoke test. Postgres and Redis first, the likelier cause.
+compose "$VERSION" exec -T medusa-server node -e \
+  "fetch('http://127.0.0.1:9000/ready',{signal:AbortSignal.timeout(20000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" \
+  || die "the shop is open but its database or Redis does not answer (dc ps, dc logs postgres)"
+[ "$outside_before" != 200 ] || [ "$(outside_status)" = 200 ] || die "the shop is open but does not answer from outside"
 PHASE=done
 log "✔ $P runs $VERSION on Postgres $TO_MAJOR; the shop was closed for $closed_for s"
 log "  The old data stays in ${P}_$FROM_VOLUME. Back to it: $0 $ENV_DIR --back (loses what is new since now)."

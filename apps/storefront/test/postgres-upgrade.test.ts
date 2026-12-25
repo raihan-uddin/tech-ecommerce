@@ -327,6 +327,19 @@ describe("upgrade-postgres.sh", () => {
     );
   });
 
+  it("ends with ✔ only when the opened shop, its database and its worker answer", () => {
+    const opening = text.slice(text.indexOf("\nPHASE=opened\n"));
+    const good = opening.indexOf("\nPHASE=done\n");
+    for (const check of [
+      "medusa-worker does not keep running",
+      "its database or Redis does not answer",
+      "the shop is open but does not answer from outside",
+    ]) {
+      expect(opening.indexOf(check)).toBeGreaterThan(0);
+      expect(opening.indexOf(check)).toBeLessThan(good);
+    }
+  });
+
   it("looks for a connection to the old database again right before it is stopped", () => {
     expect(text).toContain('nobody_connected\nstop_postgres "$OLD"\n');
   });
