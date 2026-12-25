@@ -15,7 +15,13 @@ test("a customer's page shows their order figures; empty and error states", asyn
     sku: `E2E-CSUM-${Date.now()}`,
     manageInventory: false,
   });
-  const placed = await placeOrder(owner, await storeApi(owner), product.variants[0]!.id);
+  // Their own customer: other tests place orders for the usual shopper at the same time.
+  const placed = await placeOrder(
+    owner,
+    await storeApi(owner),
+    product.variants[0]!.id,
+    `csum-buyer-${Date.now()}@e2e.invalid`,
+  );
   const { order } = await ok<{ order: { customer_id: string } }>(
     await owner.get(`/admin/orders/${placed.id}?fields=customer_id`),
   );

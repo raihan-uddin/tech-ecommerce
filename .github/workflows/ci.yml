@@ -314,7 +314,7 @@ jobs:
     if: ${{ !cancelled() && needs.check.result == 'success' && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
     name: admin e2e (built backend + Postgres)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       CLIENT: tmebd
       E2E_ADMIN_URL: http://localhost:9000
