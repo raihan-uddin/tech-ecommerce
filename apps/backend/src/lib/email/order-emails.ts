@@ -5,6 +5,7 @@ import {
   Modules,
   NotificationStatus,
 } from "@medusajs/framework/utils";
+import { hasExchange, lineTitle, orderEdit } from "./order-edit";
 import { interrupted, OUTDATED_ID, type NotificationRows, type SendMarks } from "./interrupted";
 import { dispatchSides, emailChannelOff, eventForQueuedTemplate } from "../notifications/gate";
 import {
@@ -292,12 +293,7 @@ export async function buildOrderEmailData(
           ? "showroom"
           : "other",
       items: back.items.map(({ line: i, returned, remaining, ordered }) => ({
-        title: [
-          i.product_title ?? i.title,
-          i.variant_title && i.variant_title !== "Default" ? i.variant_title : null,
-        ]
-          .filter(Boolean)
-          .join(" · "),
+        title: lineTitle(i),
         quantity: Number(i.quantity),
         // Before the coupon, like the subtotal: the coupon is its own line.
         total: ordered,
@@ -345,6 +341,8 @@ export type EmailRef = {
   locale: Locale;
   /** Shipped (#624) and parcel status emails (issue 508): the parcel, read at send time. */
   fulfillment_id?: string;
+  /** Order edited (issue 2089): the version of the order that the edit made. */
+  version?: number;
 };
 
 /** A back-in-stock email (#496) stores the stock alert's id instead of an order's. */
@@ -553,6 +551,7 @@ export async function emailDataFor(
   if (!data.order.email && !template.startsWith("staff-")) {
     throw new Error(`Order ${ref.order_id} has no email address`);
   }
+  if (ref.version) return { ...data, edit: await orderEdit(container, ref.order_id, ref.version) };
   if (!ref.fulfillment_id) return data;
   const found = await readShipment(container, ref.fulfillment_id);
   if (!found) throw new Error("Shipment not found");
@@ -582,6 +581,8 @@ async function parcelData(container: MedusaContainer, orderId: string, fulfillme
   });
   const order = data[0] as unknown as BookingOrder;
   const { n, count } = parcelOf(order, { id: fulfillmentId });
-  const cod_amount = parcelCod(order, { id: fulfillmentId });
+  const cod_amount = (await hasExchange(container, orderId))
+    ? null
+    : parcelCod(order, { id: fulfillmentId });
   return { n, count, cod_amount, partial: count === 1 && hasUnpacked(order.items ?? []) };
 }
