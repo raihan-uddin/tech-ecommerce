@@ -16,13 +16,13 @@ Mostly for the Owner and the Manager. Where: **Settings**. Only the Owner can ch
 | Order alerts | The email addresses that get an email about new orders, cancellations and return requests, contact messages, product requests and builder requests (one per line, up to 10) |
 | Stock | When "Low stock" shows, the Notify me and Request switches, where sold out products show ([chapter 2](02-stock.md)) |
 | Pricing | The minimum margin. Staff who may see the cost price get a warning when a price goes below it. They can still save |
-| VAT | The VAT rate, and whether prices already include it. Ask your accountant first. It counts for new orders |
+| VAT | The VAT rate, and whether prices already include it. Ask your accountant first. Orders already placed do not change. A saved rate counts for new carts; an order from a cart that was already open can still have the old VAT, or none, on its invoice. So save a rate at a quiet hour, and check the invoice of a test order from a new cart |
 | Delivery | Free delivery above an amount (empty = off) |
 | Payments | The order and the names of the payment methods, from and up to which amount each one shows, for which districts, and the customer fee for online payment (percent). You can also let unpaid pickup orders be cancelled after some hours (empty = never) |
 | Couriers | The tracking link of each courier |
 | Integrations | Email sending (Brevo key, sender and **live** mode), Google Analytics, payment companies, couriers and Cloudflare Access |
 
-**Delivery charges** (inside and outside Dhaka) are not here. They are under **Settings → Locations & Shipping**: open your showroom, find the delivery option and press **Edit prices** in its menu. There are two columns, **Price BDT** and **Price Bangladesh**. Type the same number in both and press **Save**. If they differ, the website and checkout both use **Price Bangladesh**, and **Settings → Business & legal**, tab **Delivery**, tells you so. **Never leave a box empty.**
+**Delivery charges** (inside and outside Dhaka) are not here. They are under **Settings → Locations & Shipping**: open your showroom, find the delivery option and press **Edit prices** in its menu. There are two columns, **Price BDT** and **Price Bangladesh**. Type the same number in both and press **Save**. If they differ, the website and checkout both use **Price Bangladesh**, and **Settings → Business & legal**, tab **Delivery**, tells you so. **Never leave a box empty**: without a price customers cannot choose that delivery. Do not add a price that depends on the order amount here: the website cannot show it. For free delivery use the tab **Delivery** only.
 
 Bangla address fields start empty: until you fill them the Bangla shop shows the English address.
 
@@ -92,7 +92,10 @@ No codes either? The Owner does the same for you.
 - Answers they gave to customer questions under their own name keep showing that name on the product pages (and to Google). To take the name off: *Reviews & questions → Questions*, type their name in the search box, and choose **Answer as: The shop** on each answer.
 - The last active Owner cannot be switched off or demoted.
 - **Have two Owners.** The second one can press **Unlock** for you and help when your phone is lost. Nobody can be invited as Owner: invite the person with another role first, then use **Change role**.
-- Our own support account (Developer role) stays switched off. You switch it on for a support session and off afterwards.
+- **Our own support account** (Developer role) is off. When you want our help, press **Give support access** next to it, choose 1, 24 or 72 hours and write the reason (no customer names, phone numbers or addresses). It ends by itself. To end it at once, press **End now** in the same place and confirm.
+  - Support can see orders, customers and cost prices, and change products, prices, stock, orders and pages. It can never give refunds or manage staff accounts.
+  - Extra rights (integration keys, shop settings, exporting customers) are off. Tick one only when the problem needs it. It ends with the access.
+  - What support changes in the admin is marked **Support access** in the activity log. Choose *Support access only* there to see it. Changes to pages are not in the log yet.
 - The **door fields** of a product (locks, exit buttons, terminals) can be changed only by roles that may change the Builder rules: the Owner and our support. Everyone else sees them but cannot change them, also not with a CSV file. The same goes for the names and options of these fields on the **Spec attributes** page.
 
 ## Activity log

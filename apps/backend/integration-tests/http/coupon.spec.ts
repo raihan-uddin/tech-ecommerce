@@ -541,6 +541,90 @@ medusaIntegrationTestRunner({
         expect(await tryCode(await cart(headers), "ONCEID", headers)).toBe("coupon_not_applicable");
       });
 
+      it("the design's two sample coupons, WINTER500 and LAPTOP2K, up to the placed order (issue 351)", async () => {
+        const product = getContainer().resolve(Modules.PRODUCT);
+        const laptops = await product.createProductCategories({ name: "Laptop", is_active: true });
+        const laptop = await productAt(60000);
+        await product.updateProducts(laptop.id, { category_ids: [laptops.id] });
+        const camera = await productAt(8000);
+        const dates = campaign(-HOUR, HOUR);
+        // ৳500 off from ৳20,000.
+        await createCoupon("WINTER500", {
+          ...minSpend(20000),
+          ...dates,
+          application_method: { type: "fixed", value: 500 },
+        });
+        // ৳2,000 off one laptop, once per customer.
+        await createCoupon("LAPTOP2K", {
+          campaign: {
+            ...campaign(-HOUR, HOUR).campaign,
+            budget: { type: "use_by_attribute", attribute: "customer_id", limit: 1 },
+          },
+          application_method: {
+            type: "fixed",
+            value: 2000,
+            target_type: "items",
+            allocation: "each",
+            max_quantity: 1,
+            target_rules: [
+              { attribute: "items.product.categories.id", operator: "in", values: [laptops.id] },
+            ],
+          },
+        });
+        const { headers } = await newCustomer(api, store, "laptop@example.test");
+        const cart = async (lines: [variantId: string, quantity: number][]) => {
+          const res = await api.post(
+            "/store/carts",
+            {
+              region_id: regionId,
+              items: lines.map(([variant_id, quantity]) => ({ variant_id, quantity })),
+              shipping_address: {
+                first_name: "Test",
+                last_name: "Shopper",
+                address_1: "Road 1",
+                city: "Dhaka",
+                country_code: "bd",
+                phone: "01700000001",
+              },
+            },
+            { headers },
+          );
+          return res.data.cart.id as string;
+        };
+        const refusal = async (cartId: string, code: string) => {
+          const res = await apply(cartId, code, headers);
+          return [res.status, res.data.code, res.data.minimum];
+        };
+        const order = async (cartId: string, code: string) => {
+          expect((await apply(cartId, code, headers)).status).toBe(200);
+          await chooseDelivery(cartId, headers);
+          return placeCod(cartId, headers);
+        };
+
+        const small = await cart([[camera.variantId, 2]]);
+        expect(await refusal(small, "WINTER500")).toEqual([400, "coupon_min_spend", 20000]);
+        expect(await refusal(small, "LAPTOP2K")).toEqual([400, "coupon_not_applicable", undefined]);
+
+        expect(await order(await cart([[camera.variantId, 3]]), "WINTER500")).toMatchObject({
+          item_total: 23500,
+          discount_total: 500,
+        });
+        // Two laptops and a camera: ৳2,000 off one laptop only.
+        const mixed: [string, number][] = [
+          [laptop.variantId, 2],
+          [camera.variantId, 1],
+        ];
+        expect(await order(await cart(mixed), "LAPTOP2K")).toMatchObject({
+          item_total: 126000,
+          discount_total: 2000,
+        });
+        expect(await refusal(await cart(mixed), "LAPTOP2K")).toEqual([
+          400,
+          "coupon_not_applicable",
+          undefined,
+        ]);
+      });
+
       it("the admin refuses settings that never work, and an older promotion stays editable (issue 2051)", async () => {
         const post = (path: string, body: object) =>
           api.post(`/admin/promotions${path}`, body, { headers: owner.headers, ...ok });

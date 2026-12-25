@@ -39,9 +39,11 @@ type Cart = {
   shipping_option_id?: string;
   provider_id?: string;
   /** Set by the test hook: the gateway is on for this cart, and what it says about the payment. */
-  gateway?: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received";
+  gateway?: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received" | "yesterday";
   /** Which gateways the hook switched on for this cart (codes); SSLCOMMERZ when not said. */
   gateways?: string[];
+  /** Options without a price for this cart (POST /__mock/carts/:id/no-price, codes). */
+  noPrice?: string[];
   /** Completing takes this long (ms; test hook), and holds the cart meanwhile. */
   slow?: number;
   completing?: boolean;
@@ -89,12 +91,24 @@ type Cart = {
 /** The mock shop's coupon codes: percent or fixed taka off the items. */
 const COUPONS: Record<
   string,
-  { percent?: number; fixed?: number; minimum?: number; expired?: true; perCustomer?: true }
+  {
+    percent?: number;
+    fixed?: number;
+    minimum?: number;
+    expired?: true;
+    perCustomer?: true;
+    /** Only for a cart with a product of this category (id); one unit of it gets the discount. */
+    category?: string;
+  }
 > = {
   SAVE10: { percent: 10 },
   BIG500: { fixed: 500, minimum: 5000 },
   OLD10: { percent: 10, expired: true },
   ONCE10: { percent: 10, perCustomer: true },
+  // The two sample coupons of the design (issue 351). The mock sells no laptops: its recorders
+  // (NVR) stand in for them.
+  WINTER500: { fixed: 500, minimum: 20000 },
+  LAPTOP2K: { fixed: 2000, perCustomer: true, category: "pcat_nvr" },
 };
 const couponProblem = (code: string, message: string, minimum?: number) => ({
   type: "invalid_data",
@@ -624,6 +638,7 @@ export function handleCarts(
   // "paid" | "failed"} = what the gateway answers when the backend asks about this cart's
   // payment ("failed" = declined or cancelled on the gateway's page);
   // "problem" = the cart cannot be completed for a reason that is not the payment;
+  // "yesterday" = its order is older than 24 hours: the confirmation does not open again.
   // "received" = paid long ago, seen by somebody who is not its customer.
   // {gateways: ["sslcommerz", "bkash"]} chooses which are on (SSLCOMMERZ when left out).
   const gateway = /^\/__mock\/carts\/([^/]+)\/gateway$/.exec(path);
@@ -632,11 +647,22 @@ export function handleCarts(
       const c = carts.get(gateway[1]!);
       if (!c) return json(res, 404, { type: "not_found", message: "cart" });
       c.gateway =
-        (["paid", "failed", "problem", "busy", "received"] as const).find(
+        (["paid", "failed", "problem", "busy", "received", "yesterday"] as const).find(
           (s) => s === body.state,
         ) ?? "unpaid";
       if (Array.isArray(body.gateways)) c.gateways = body.gateways.map(String);
       json(res, 200, { gateway: c.gateway });
+    });
+  }
+
+  // Test hook (checkout.spec.ts): staff left both price boxes of these options (type codes) empty.
+  const noPrice = /^\/__mock\/carts\/([^/]+)\/no-price$/.exec(path);
+  if (noPrice && method === "POST") {
+    return run((body) => {
+      const c = carts.get(noPrice[1]!);
+      if (!c) return json(res, 404, { type: "not_found", message: "cart" });
+      c.noPrice = (body.codes as string[]).map(String);
+      json(res, 200, { ok: true });
     });
   }
 
@@ -696,7 +722,13 @@ export function handleCarts(
 
   if (path === "/store/carts" && method === "POST") {
     return run(() => {
-      const c: Cart = { id: nextId("cart"), items: [] };
+      // Like Medusa: a signed-in shopper's new cart is theirs from the start.
+      const who = customerFor(req);
+      const c: Cart = {
+        id: nextId("cart"),
+        items: [],
+        ...(who && { customer_id: who.id, email: who.email ?? undefined }),
+      };
       carts.set(c.id, c);
       json(res, 200, { cart: serialize(c) });
     });
@@ -710,7 +742,10 @@ export function handleCarts(
       json(res, 200, {
         shipping_options: shippingOptions
           .filter((o) => pickupOn || o.service_zone.fulfillment_set.type !== "pickup")
-          .map((o) => ({ ...o, amount: feeFor(o, item_total) })),
+          .map((o) => ({
+            ...o,
+            amount: cart.noPrice?.includes(o.type.code) ? null : feeFor(o, item_total),
+          })),
       }),
       true
     );
@@ -1089,7 +1124,15 @@ export function handleCarts(
     );
   }
 
-  if (!sub && method === "GET") return (json(res, 200, { cart: serialize(c) }), true);
+  if (!sub && method === "GET") {
+    const cart = serialize(c);
+    const { id, completed_at, payment_collection } = cart as Json;
+    const old = c.gateway === "yesterday" && completed_at;
+    return (
+      json(res, 200, { cart: old ? { id, completed_at, items: [], payment_collection } : cart }),
+      true
+    );
+  }
   // Like Medusa while the cart is being completed: a change gives up waiting for its lock.
   if (c.completing && sub !== "complete" && method !== "GET") {
     return (json(res, 500, { type: "unknown_error", message: "An unknown error occurred." }), true);
@@ -1106,6 +1149,10 @@ export function handleCarts(
     });
   }
 
+  if (c.completed_order_id && sub === "customer") {
+    const message = "An order was placed from this cart.";
+    return (json(res, 409, { type: "not_allowed", code: "order_placed", message }), true);
+  }
   if (c.completed_order_id && sub !== "complete") {
     return (invalid(res, "Cart is already completed"), true);
   }
@@ -1266,6 +1313,11 @@ export function handleCarts(
       if (coupon.minimum && productsTotal(c) < coupon.minimum) {
         return json(res, 400, couponProblem("coupon_min_spend", "Below.", coupon.minimum));
       }
+      const inCategory = (l: Cart["items"][number]) =>
+        stockOf(l.variant_id)!.p.categories.some((x) => x.id === coupon.category);
+      if (coupon.category && !c.items.some(inCategory)) {
+        return json(res, 400, couponProblem("coupon_not_applicable", "Not for this cart."));
+      }
       c.coupon = code;
       c.fee = undefined;
       json(res, 200, { coupon: { code } });
@@ -1366,6 +1418,13 @@ export function handleCarts(
         c.completing = true;
         await new Promise((resolve) => setTimeout(resolve, c.slow));
         c.completing = c.slow = undefined;
+      }
+      if (c.completed_order_id && c.gateway === "yesterday") {
+        return json(res, 409, {
+          type: "not_allowed",
+          code: "order_placed",
+          message: "An order was placed from this cart.",
+        });
       }
       if (c.completed_order_id) {
         return json(res, 200, {

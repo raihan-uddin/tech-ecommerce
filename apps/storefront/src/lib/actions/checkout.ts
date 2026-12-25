@@ -57,6 +57,8 @@ export type PlaceOrderState =
   | { status: "stock" }
   /** Store pickup was switched off after this page was rendered (issue 1462). */
   | { status: "pickupOff"; lost?: AnswerLost }
+  /** Home delivery to this district has no price in the admin. */
+  | { status: "zoneOff"; district: string; lost?: AnswerLost }
   | { status: "error" }
   /** The backend cannot take orders for a moment: nothing was ordered, the cart is unchanged. */
   | { status: "tryAgain" }
@@ -158,18 +160,31 @@ type Completion =
   | { busy: true }
   /** There is no such cart any more. */
   | { gone: true }
+  /** The order was placed more than 24 hours ago: its confirmation does not open again. */
+  | { earlier: true }
   /** Paid, and the order is another customer's: not shown to this shopper. */
   | { received: true }
   /** Anything else (stock, a changed cart, our own server): the shopper may already have paid. */
   | { problem: string; unfinished?: true };
 
-/** What the backend adds to an order without a payment record: not to be shown as placed. */
-const progressOf = (result: object) => (result as { order_progress?: unknown }).order_progress;
+/**
+ * What the backend adds to an order without a payment record: not to be shown as placed. An answer
+ * without an order number is no order either (issue 2119).
+ */
+const progressOf = (result: object) => {
+  const { order, order_progress } = result as {
+    order?: { id?: unknown } | null;
+    order_progress?: unknown;
+  };
+  return order_progress ?? (typeof order?.id === "string" ? undefined : "unfinished");
+};
 
 /** Medusa's answer while the gateway has not said "paid". */
 const NOT_AUTHORIZED = /not authorized with the provider/i;
 /** Medusa's answer (409) while another request holds the cart: its error handler rewords it. */
 const BUSY = /already being completed|conflicted with another request/i;
+/** Our backend's answer (409 `order_placed`) for a cart whose order is older than 24 hours. */
+const ORDERED_BEFORE = /order was placed from this cart/i;
 /** Medusa's answer to a change of a cart that has become an order. */
 const COMPLETED = /is already completed/i;
 
@@ -188,6 +203,7 @@ async function completeGatewayCart(cartId: string): Promise<Completion> {
   } catch (err) {
     if (!(err instanceof FetchError)) throw err;
     if (err.status === 404) return { gone: true };
+    if (ORDERED_BEFORE.test(err.message)) return { earlier: true };
     if (cartRefusal(err) === "paid") return { received: true };
     // Another customer's cart without an open payment: the gateway said no.
     if (cartRefusal(err)) return { pending: true };
@@ -386,8 +402,11 @@ async function tryOrder(
         ? choices.find((c) => !c.pickup && c.code === deliveryCodeFor(v.address!.district))
         : choices.find((c) => c.pickup && c.id === v.method);
     if (!option) {
+      if (v.method === "delivery") {
+        return { status: "zoneOff", district: v.address!.district, lost };
+      }
       // The page still showed pickup, but the backend no longer offers it (issue 1462).
-      return v.method !== "delivery" && !choices.some((c) => c.pickup)
+      return !choices.some((c) => c.pickup)
         ? { status: "pickupOff", lost }
         : { status: "invalid", errors: { method: "invalid" }, lost };
     }
@@ -603,6 +622,11 @@ async function confirm(locale: "en" | "bn"): Promise<ConfirmPaymentState> {
   const completion = await completeGatewayCart(cartId);
   if ("gone" in completion) return { status: "none" };
   if ("received" in completion) return { status: "received" };
+  if ("earlier" in completion) {
+    // Order number and phone open it there; this browser starts with an empty cart.
+    await leavePaidCart();
+    redirect(localePath(routes.trackOrder, locale));
+  }
   if ("problem" in completion) {
     logUnplaced(cartId, completion.problem);
     return { status: "problem", ...(foreign ? { canLeave: true as const } : {}) };

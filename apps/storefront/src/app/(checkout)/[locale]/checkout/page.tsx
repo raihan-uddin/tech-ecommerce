@@ -188,7 +188,7 @@ export default async function CheckoutPage({ params }: Props) {
           subtotal={cart.subtotal}
           discount={cart.discount}
           coupon={cart.coupon}
-          delivery={inside && outside ? { inside, outside } : undefined}
+          delivery={inside || outside ? { inside, outside } : undefined}
           charged={
             cart.shippingOption && cart.shipping !== null
               ? { option: cart.shippingOption, amount: cart.shipping }

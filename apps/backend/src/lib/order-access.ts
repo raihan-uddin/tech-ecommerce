@@ -16,6 +16,9 @@ import { orderProgress } from "./unfinished-orders";
 
 export const ORDER_TOKEN_HEADER = "x-order-token";
 
+/** The confirmation opens for 24 hours after the order: how long its cart hands out the token. */
+export const CONFIRMATION_HOURS = 24;
+
 let key: Buffer | undefined;
 /** Derived from COOKIE_SECRET (required in production by medusa-config.ts). */
 const secret = () =>
@@ -80,6 +83,10 @@ export function addOrderToken(req: MedusaRequest, res: MedusaResponse, next: Med
   const json = res.json.bind(res);
   res.json = (body: unknown) => {
     const b = body as { type?: unknown; order?: { id?: unknown } } | null;
+    // The cart points to an order that does not exist (issue 2119): nothing was placed.
+    if (b?.type === "order" && typeof b.order?.id !== "string") {
+      return json({ ...b, order_progress: "unfinished" });
+    }
     if (b?.type === "order" && typeof b.order?.id === "string") {
       const answer = { ...b, order_token: orderToken(b.order.id) };
       void orderProgress(req.scope, b.order.id).then(

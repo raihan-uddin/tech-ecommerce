@@ -682,6 +682,77 @@ medusaIntegrationTestRunner({
           );
         });
 
+        describe("marked completed 25 hours ago", () => {
+          const old = () =>
+            container.resolve(ContainerRegistrationKeys.PG_CONNECTION).raw(
+              `update cart set completed_at = now() - interval '25 hours';
+                 update payment_session set created_at = now() - interval '25 hours'`,
+            );
+          const orders = async () =>
+            (await container.resolve(Modules.ORDER).listOrders({})).map((o) => o.id);
+          const press = async (cart: { cartId: string; headers: object }) => {
+            const { status, data } = await api.post(
+              `/store/carts/${cart.cartId}/complete`,
+              {},
+              { headers: cart.headers, validateStatus: () => true },
+            );
+            return { status, data };
+          };
+          const PLACED = { status: 409, data: { code: "order_placed" } };
+
+          /** The payment step fails, and so does taking the mark off the cart again. */
+          async function withoutOrder(provider: string) {
+            await switchOn("sslcommerz", SSL_KEYS);
+            const cart = await openCart();
+            await cart.startPayment(provider);
+            const away = () => Promise.reject(new Error("database away"));
+            const carts = container.resolve(Modules.CART);
+            jest
+              .spyOn(container.resolve(Modules.PAYMENT), "authorizePaymentSession")
+              .mockImplementationOnce((() => {
+                jest.spyOn(carts, "updateCarts").mockImplementationOnce(away as never);
+                return away();
+              }) as never);
+            expect((await cart.complete()).type).toBe("refused");
+            expect(await orders()).toEqual([]);
+            expect((await carts.retrieveCart(cart.cartId)).completed_at).toBeTruthy();
+            await old();
+            return cart;
+          }
+
+          it("no order, and paid: completing it places one order", async () => {
+            const cart = await withoutOrder(SSL_PROVIDER);
+            const ref = (await cart.session()).data.ref!;
+            gw.sslRows.set(ref, [{ status: "VALID", amount: cart.total }]);
+            const both = await Promise.all([press(cart), press(cart)]);
+            const [id, ...more] = await orders();
+            expect(more).toEqual([]);
+            // Medusa refuses a second request while the first one runs.
+            const placed = both.filter((r) => r.status === 200);
+            expect(placed.length).toBeGreaterThan(0);
+            for (const r of placed) expect(r.data).toMatchObject({ type: "order", order: { id } });
+            expect(await orderPayment(id!)).toHaveLength(1);
+            await old();
+            expect(await press(cart)).toMatchObject(PLACED);
+            expect(await orders()).toEqual([id]);
+          });
+
+          it("no order, and not paid: still no order, and nothing of the cart is shown", async () => {
+            const cart = await withoutOrder(SSL_PROVIDER);
+            const { data } = await press(cart);
+            expect(data).not.toMatchObject({ code: "order_placed" });
+            expect(JSON.stringify(data)).not.toMatch(/01700000000|shopper@|Road 1/);
+            expect(await orders()).toEqual([]);
+            const read = await api.get(`/store/carts/${cart.cartId}`, { headers: cart.headers });
+            expect(JSON.stringify(read.data)).not.toMatch(/01700000000|shopper@|Road 1/);
+          });
+
+          it("no order, cash on delivery: refused", async () => {
+            expect(await press(await withoutOrder(COD_PROVIDER))).toMatchObject(PLACED);
+            expect(await orders()).toEqual([]);
+          });
+        });
+
         it("a risky payment places the order and warns staff", async () => {
           const cart = await openCart();
           await cart.startPayment(SSL_PROVIDER);

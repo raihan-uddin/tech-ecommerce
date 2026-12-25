@@ -296,23 +296,10 @@ medusaIntegrationTestRunner({
 
         // Staff settle the edited order on its own page: what the courier collected, then the rest
         // (issue 1845). Then it leaves the list.
-        const [order] = await graph<{
-          payment_collections: { payments: { id: string; canceled_at: string | null }[] }[];
-        }>(
-          "order",
-          ["payment_collections.payments.id", "payment_collections.payments.canceled_at"],
-          {
-            id: edited.id,
-          },
-        );
-        const open = order!.payment_collections
-          .flatMap((c) => c.payments)
-          .filter((p) => !p.canceled_at);
-        expect(open).toHaveLength(1);
-        const capture = `/admin/payments/${open[0]!.id}/capture`;
-        await post(capture, { amount: before[0]!.amount });
+        const received = `/admin/orders/${edited.id}/cash-collected`;
+        await post(received, { amount: before[0]!.amount, open: 10080 });
         expect((await list()).map((r) => r.order_id)).toEqual([edited.id]);
-        await post(capture, { amount: 5000 });
+        await post(received, { amount: 5000, open: 5000 });
         expect(await list()).toEqual([]);
       });
 

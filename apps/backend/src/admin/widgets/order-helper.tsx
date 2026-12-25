@@ -916,7 +916,7 @@ const cashUnsure = (button: string) => ({
 /**
  * Cash on Delivery money (#801) and pay-at-showroom money (#823): after delivery or pickup the
  * payment is still only authorised, and nothing on Medusa's page asks for it. This records the
- * money with the core capture route (audited).
+ * money, together with the open amount this page shows, so that it is recorded once.
  */
 function CashSection({
   data,
@@ -949,22 +949,25 @@ function CashSection({
   // One payment: how much of it to record, the server knows.
   const due = change ? [{ id: open[0]!.id, amount: change.amount }] : open;
   const changed = change && changeText(change);
-  const down = change?.kind === "down";
   const capture = useMutation({
     mutationFn: ({ id, amount }: CashDue) =>
-      down
+      cash
         ? apiPost(`/admin/orders/${order.id}/cash-collected`, {
             amount,
-            ...(cash?.waiting && { parcel_lost: true }),
+            open: cash.open,
+            ...(cash.waiting && { parcel_lost: true }),
           })
         : apiPost(`/admin/payments/${id}/capture`, { amount }),
     onSuccess: (_answer, { amount }) => {
       toast.success(t(amount === 0 ? SAVED_NOTHING : text.saved));
-      qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
-      qc.invalidateQueries({ queryKey: ["orders"] });
     },
     // No clear answer: the payment may be saved without the order's balance (Medusa's own gap).
     onError: (e) => toast.error(t(isRefusal(e) ? errorText(e) : cashUnsure(text.confirm.bn))),
+    // Also after an error: the amounts may be others now.
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
+      qc.invalidateQueries({ queryKey: ["orders"] });
+    },
   });
   if (!due.length) return null;
   async function confirm(p: CashDue, only?: { title: Pair; help: Pair }) {

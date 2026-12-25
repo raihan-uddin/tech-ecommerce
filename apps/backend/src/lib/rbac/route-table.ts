@@ -612,6 +612,9 @@ export const ROUTE_TABLE: Rule[] = [
   },
   { methods: ["POST"], path: "/admin/users/:id/disable", need: key("staff.manage") },
   { methods: ["POST"], path: "/admin/users/:id/enable", need: key("staff.manage") },
+  // Support access for a Developer account, given and ended by the Owner (issue 291).
+  { methods: ["POST"], path: "/admin/users/:id/support-access", need: key("staff.manage") },
+  { methods: ["POST"], path: "/admin/users/:id/support-access/end", need: key("staff.manage") },
   // Clears a staff sign-in lock (issue 288).
   { methods: ["POST"], path: "/admin/users/:id/unlock", need: key("staff.manage") },
   // Cost and margin are added only with cost.view (in the route and by the response filter).
@@ -1320,6 +1323,9 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: READ, path: "/admin/users/:id", need: any("staff.manage", "staff.invite_limited") },
   { methods: "*", path: "/admin/users/:id/roles/*", need: OWNER }, // Medusa Enterprise RBAC
   ...resource("/admin/users", key("staff.manage"), key("staff.manage")),
+
+  // Our copy of Medusa's route (issue 2073), as the other promotion routes below.
+  { methods: ["POST"], path: "/admin/campaigns/:id/promotions", need: OWNER },
 
   // Everything else (api-keys, promotions, campaigns, workflows-executions, index, search,
   // layout writes, search reindex, audit-logs of Medusa Enterprise …) falls through: Owner only.
