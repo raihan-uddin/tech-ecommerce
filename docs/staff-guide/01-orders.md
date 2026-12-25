@@ -168,7 +168,7 @@ Sales / Showroom can do steps 2 and 3, but not press the buttons in steps 4 and 
 
 The box **Delivery timeline** on the order page is what the customer sees on **Track order**.
 
-1. Your own people leave with the parcel: switch on **Out for delivery**. The customer gets an email. Pack the order first: without a parcel no email is sent.
+1. Mark the parcel as sent, then choose **Out for delivery** under **Parcel updates**. The customer gets an email.
 2. You know the day: choose the **Estimated delivery date** and press **Save**.
 
 Once the order is delivered or cancelled, the box cannot be changed any more.
