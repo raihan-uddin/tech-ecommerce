@@ -80,6 +80,36 @@ describe("reorder points on the stock rows (issue 316)", () => {
     expect(hits(6)).toEqual([{ location_id: null, available: 6, reorder_at: 6 }]);
   });
 
+  it("more reserved than there is (a paid order, issue 1820): both numbers are shown", () => {
+    const level = (stocked_quantity: number, reserved_quantity: number) =>
+      stockRow(
+        {
+          id: "v",
+          product_id: "p",
+          inventory_items: [
+            {
+              inventory_item_id: "i",
+              inventory: {
+                location_levels: [{ location_id: A, stocked_quantity, reserved_quantity }],
+              },
+            },
+          ],
+        },
+        [A],
+        4,
+        null,
+      );
+    expect(level(1, 3)).toMatchObject({
+      status: "out",
+      levels: { [A]: { stocked: 1, reserved: 3 } },
+    });
+    // Packed before the missing piece was counted in.
+    expect(level(-1, 0)).toMatchObject({
+      status: "out",
+      levels: { [A]: { stocked: -1, reserved: 0 } },
+    });
+  });
+
   it("a location's point looks at that location alone; a location without a level has 0", () => {
     const rows = [
       row("v1", { [A]: [50, 0], [B]: [3, 1] }, "in"),

@@ -1,7 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
 
-/** `work`'s answer, or null when it takes longer than `waitMs`. The work itself goes on. */
+/** `work`'s answer, or null when it takes longer than `waitMs`. */
 export async function inTime<T>(work: Promise<T>, waitMs: number): Promise<T | null> {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<null>((resolve) => {
@@ -11,18 +11,22 @@ export async function inTime<T>(work: Promise<T>, waitMs: number): Promise<T | n
 }
 
 /**
- * `not_paid`: no money that an order can be made with. The payment may still be open: when only
- * asked, bKash reports one that is approved but not confirmed like a failed one. `unknown`: the
- * keys are missing, or the gateway did not answer (in time).
+ * - `not_paid`: no money for this order as far as the gateway says. It may still be paid: a bKash
+ *   payment that is approved but not confirmed is `not_paid` too. So is a payment of another
+ *   amount or currency, which the provider logs for staff itself.
+ * - `unknown`: no answer in time, no clear answer, or the keys are missing.
  */
 export type GatewaySaid = "paid" | "not_paid" | "unknown";
 
-/** Is this payment paid at its gateway? Only a question: nothing is confirmed or taken. */
-export async function askGateway(
+/**
+ * The status the gateway gives a payment, or null for `unknown` above. Only a question: it never
+ * takes the shopper's money.
+ */
+export async function gatewayStatus(
   scope: MedusaContainer,
   session: { provider_id: string; data?: Record<string, unknown> | null },
   waitMs = 6_000,
-): Promise<GatewaySaid> {
+): Promise<string | null> {
   // The payment module offers no "only look" of its own, but its provider service does.
   const { paymentProviderService_: providers } = scope.resolve(Modules.PAYMENT) as unknown as {
     paymentProviderService_: {
@@ -36,6 +40,14 @@ export async function askGateway(
     providers.getStatus(session.provider_id, { data: session.data ?? {} }).catch(() => null),
     waitMs,
   );
-  if (!res || res.data?.no_answer) return "unknown";
-  return ["authorized", "captured"].includes(res.status) ? "paid" : "not_paid";
+  return !res || res.data?.no_answer ? null : res.status;
+}
+
+/** Asks the gateway whether a payment was paid. */
+export async function askGateway(
+  ...question: Parameters<typeof gatewayStatus>
+): Promise<GatewaySaid> {
+  const status = await gatewayStatus(...question);
+  if (!status) return "unknown";
+  return status === "authorized" || status === "captured" ? "paid" : "not_paid";
 }

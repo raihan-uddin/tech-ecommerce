@@ -256,9 +256,11 @@ function Form(
   // Without JavaScript the page is rendered anew with the answer: the fields start with what was
   // typed. With it they never left the screen, so only the first render reads this.
   const [asked] = useState(state.status === "price_changed" ? state.values : null);
-  const defaults: CheckoutDefaults | undefined = asked
-    ? { email: "", ...asked, payment: asked.payment as PaymentCode }
-    : p.defaults;
+  // Later answers bring the address that is on the cart by then: it must not fold the fields the
+  // shopper is using (phones).
+  const [defaults] = useState<CheckoutDefaults | undefined>(
+    asked ? { email: "", ...asked, payment: asked.payment as PaymentCode } : p.defaults,
+  );
   const [clientErrors, setClientErrors] = useState<CheckoutErrors | null>(null);
   // Home delivery is chosen from the start when the shop offers it (issue 1283), so its address
   // fields are on screen and nothing opens above the control the shopper uses.
@@ -348,13 +350,6 @@ function Form(
     ga.current.payment = code;
     track("add_payment_info", { ...gaCart(), payment_type: code });
   };
-
-  // An online gateway (#512): the order is placed after paying on the provider's own page.
-  const gatewayUrl = state.status === "redirect" ? state.url : null;
-  useEffect(() => {
-    if (gatewayUrl) window.location.assign(gatewayUrl);
-  }, [gatewayUrl]);
-  const busy = pending || !!gatewayUrl;
 
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -545,7 +540,7 @@ function Form(
 
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (busy) return;
+    if (pending) return;
     const fd = new FormData(e.currentTarget);
     const parsed = parseCheckout(fd);
     if (!parsed.ok) {
@@ -615,8 +610,8 @@ function Form(
       form={FORM_ID}
       variant="accent"
       size="lg"
-      loading={busy}
-      disabled={busy}
+      loading={pending}
+      disabled={pending}
       className={className}
     >
       {t("placeOrder")}
@@ -635,7 +630,7 @@ function Form(
       <input type="hidden" name="locale" value={p.locale} />
       <input type="hidden" name="seen" value={JSON.stringify(seen)} />
       {state.status === "price_changed" ? (
-        <PriceChanged changes={state.changes} total={total} busy={busy} />
+        <PriceChanged changes={state.changes} total={total} busy={pending} />
       ) : null}
       {/* Both buttons act on this form: "Retry" places the order with the method chosen in
           step 3 (the refused one until the shopper picks another), "Change" goes to that step. */}
@@ -645,7 +640,13 @@ function Form(
             title={t("payFailedTitle")}
             actions={
               <>
-                <Button type="submit" variant="accent" size="lg" loading={busy} disabled={busy}>
+                <Button
+                  type="submit"
+                  variant="accent"
+                  size="lg"
+                  loading={pending}
+                  disabled={pending}
+                >
                   {t("payRetry")}
                 </Button>
                 <ButtonLink href={`#${PAYMENT_STEP}`} variant="secondary" size="lg">

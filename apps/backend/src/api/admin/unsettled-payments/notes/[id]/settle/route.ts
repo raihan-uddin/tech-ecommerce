@@ -10,7 +10,7 @@ export const SettleNoteBody = z.object({ note: z.string().trim().min(3).max(500)
 /**
  * POST /admin/unsettled-payments/notes/:id/settle {note} (`payments.mark_paid`; a payment the
  * shop could not save needs `refunds.create` too): staff dealt with this entry of the list and say
- * how. Only the note is kept, in the activity log.
+ * how. The note is kept in the activity log, and a payment that held a cart no longer does.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof SettleNoteBody>>,

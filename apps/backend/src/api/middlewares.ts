@@ -132,14 +132,17 @@ import { checkStockEdit } from "../lib/stock-edit-check";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { packFromReservedLocation } from "../lib/packing-location";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
+import { STOCK_SHORT } from "../lib/stock-short";
 import { requireDeliveryPrice } from "../lib/delivery-prices";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import {
   cartIdOwnerGuard,
   cartOwnerGuard,
   collectionOwnerGuard,
+  markCartCancelPayment,
   markCartComplete,
   markCartCustomer,
+  markCartQuestion,
   markCartRead,
   markCartRenew,
   refuseCart,
@@ -300,7 +303,7 @@ export function linkedStoreFields(fieldsParam: unknown): string[] {
  * unchanged on every save, so refusing would block it), and a null, empty or non-object
  * `metadata`, which Medusa would write as the whole object, is refused.
  */
-const SERVER_ORDER_METADATA_KEYS = ["staff_notes", "cod_call", "tracking"];
+const SERVER_ORDER_METADATA_KEYS = ["staff_notes", "cod_call", "tracking", STOCK_SHORT];
 
 export function guardServerOrderMetadata(
   req: MedusaRequest,
@@ -417,6 +420,18 @@ function addLinkedFields(req: MedusaRequest, _res: MedusaResponse, next: MedusaN
   const extra = linkedStoreFields(req.query.fields);
   if (extra.length && req.queryConfig?.fields) {
     req.queryConfig.fields = [...new Set([...req.queryConfig.fields, ...extra])];
+  }
+  next();
+}
+
+/**
+ * One order answers with its `metadata`, like the list does: Medusa leaves it out here even when it
+ * is asked for, and the shop reads `pickup_ready` and `stock_short` from it. Only the public keys
+ * reach the customer (`stripPrivateOrderMetadata`).
+ */
+function withOrderMetadata(req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) {
+  if (req.queryConfig?.fields) {
+    req.queryConfig.fields = [...new Set([...req.queryConfig.fields, "metadata"])];
   }
   next();
 }
@@ -598,6 +613,14 @@ const gatewaySessionLimit = rateLimit({
   // Shoppers on mobile data share addresses (CGNAT); the per-cart limit is the tight one.
   perIp: 30,
   perIdentifier: 5,
+  identifiers: (req) => [req.params.id],
+});
+/** Each answer asks the gateway (issue 1887): a page load per call, so roomy for a real shopper. */
+const openPaymentLimit = rateLimit({
+  name: "open-payment",
+  windowSec: 900,
+  perIp: 120,
+  perIdentifier: 30,
   identifiers: (req) => [req.params.id],
 });
 function gatewaySessionGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
@@ -1560,6 +1583,7 @@ export default defineMiddlewares({
       middlewares: [
         authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
         ownOrderOnly,
+        withOrderMetadata,
       ],
     },
     // Core order transfer and returns act on an order by id alone; the storefront uses neither
@@ -2250,6 +2274,7 @@ export default defineMiddlewares({
         withContact(demandIpGuard),
         withContact(turnstile),
         validateAndTransformBody(AcceptQuotationBody),
+        cartIdOwnerGuard,
         withContact(demandRequestLimit),
         builderBurst,
         rateLimit(wishlistLimit("quotation-accept")),
@@ -2791,8 +2816,10 @@ export default defineMiddlewares({
     // `methods`: without them it would also match, and run before, everything below it.
     { matcher: "/store/carts/:id/renew", middlewares: [markCartRenew] },
     { matcher: "/store/carts/:id/complete", middlewares: [markCartComplete] },
+    { matcher: "/store/carts/:id/cancel-payment", middlewares: [markCartCancelPayment] },
     { matcher: "/store/carts/:id/customer", middlewares: [markCartCustomer] },
     { matcher: "/store/carts/:id/*", middlewares: [cartOwnerGuard] },
+    { matcher: "/store/carts/:id/open-payment", methods: ["GET"], middlewares: [openPaymentLimit] },
     {
       matcher: "/store/carts/:id/complete",
       methods: ["POST"],
@@ -2811,7 +2838,10 @@ export default defineMiddlewares({
     { matcher: "/store/payment-collections", middlewares: [cartIdOwnerGuard] },
     { matcher: "/store/payment-collections/:id/*", middlewares: [collectionOwnerGuard] },
     { matcher: "/store/shipping-options", middlewares: [cartIdOwnerGuard] },
-    { matcher: "/store/shipping-options/:id/calculate", middlewares: [cartIdOwnerGuard] },
+    {
+      matcher: "/store/shipping-options/:id/calculate",
+      middlewares: [markCartQuestion, cartIdOwnerGuard],
+    },
     // Customers never see staff metadata (COD call notes …) on their orders: allowlist only.
     // Shoppers may set only locale and note on a cart; it becomes the order's metadata (#720).
     // A coupon code reaches a cart only through the rate-limited coupon route (issue 912).

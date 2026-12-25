@@ -144,43 +144,26 @@ describe("the backend says: try again in a moment", () => {
   });
 });
 
-// Issue 1795: the shopper paid, came back without the return page and presses "Place order" again.
+// Issues 1795 and 1887: the shopper came back without the return page and presses "Place order".
 describe("ordering again with an open payment, and the products are sold out", () => {
   const SHORT = "Some variant does not have the required inventory";
   beforeEach(() => {
     provider = "pp_bkash_default";
-    method = { code: "bkash", provider_id: "pp_bkash_default" };
+    startPayment.mockClear();
     complete.mockRejectedValue(new FetchError(SHORT, "Bad Request", 400));
   });
 
-  it("paid: to the page that says the payment is safe; staff get the line", async () => {
-    startPayment.mockRejectedValueOnce(
-      new FetchError("A payment for this cart is in progress.", "Conflict", 409),
-    );
-    expect(await placeOrder({ status: "idle" }, order())).toEqual({
-      status: "redirect",
-      url: "/checkout/payment/return",
-    });
+  it.each([
+    ["the same method", { code: "bkash", provider_id: "pp_bkash_default" }],
+    ["cash on delivery", { code: "showroom", provider_id: "pp_system_default" }],
+  ])("%s: to the page that asks about the open payment, and no second one", async (_, chosen) => {
+    method = chosen;
+    const again = placeOrder({ status: "idle" }, order());
+    await expect(again).rejects.toMatchObject({ to: "/checkout" });
+    expect(startPayment).not.toHaveBeenCalled();
+    expect(complete).toHaveBeenCalledTimes(1); // the open payment itself
     expect(console.error).toHaveBeenCalledWith(
       `[payments] cart cart_1: paid at gateway? completion failed: ${SHORT}`,
     );
-  });
-
-  it("cash on delivery while staff decide about the payment: the same page, no order", async () => {
-    method = { code: "showroom", provider_id: "pp_system_default" };
-    startPayment.mockRejectedValueOnce(
-      new FetchError("A payment for this cart is in progress.", "Conflict", 409),
-    );
-    const before = complete.mock.calls.length;
-    expect(await placeOrder({ status: "idle" }, order())).toEqual({
-      status: "redirect",
-      url: "/checkout/payment/return",
-    });
-    expect(complete.mock.calls.length - before).toBeLessThanOrEqual(1); // the open payment, first
-  });
-
-  it("not paid: the stock message", async () => {
-    startPayment.mockRejectedValueOnce(new FetchError(SHORT, "Bad Request", 400));
-    expect(await placeOrder({ status: "idle" }, order())).toEqual({ status: "stock" });
   });
 });
