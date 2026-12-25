@@ -19,7 +19,7 @@ import { backendClientHeaders } from "../../../../../lib/backend-headers.ts";
 import { storedAddressText } from "../../../../../lib/addresses.ts";
 import { areaName } from "../../../../../lib/area-names.ts";
 import { href } from "../../../../../lib/catalog/categories.ts";
-import { hasContentPage } from "../../../../../lib/content.ts";
+import { linkablePages } from "../../../../../lib/data/cms-pages.ts";
 import { addressLine, getBusinessSettings } from "../../../../../lib/data/settings.ts";
 import { paidOnline } from "../../../../../lib/order.ts";
 import { getReturnInfo } from "../../../../../lib/order-return.ts";
@@ -135,7 +135,8 @@ export default async function OrderPage({ params, searchParams }: Props) {
   const showroom = settings ? addressLine(settings, locale) : undefined;
   const ordersHref = href(routes.accountOrders, locale);
   const invoiceHref = `/api/account/orders/${encodeURIComponent(id)}/invoice?locale=${locale}`;
-  const helpHref = hasContentPage("help", locale) ? href(routes.help, locale) : null;
+  const linkable = await linkablePages(locale);
+  const helpHref = linkable("help") ? href(routes.help, locale) : null;
   // Only a delivered order can be returned; the backend says whether, and until when.
   const returns =
     tracking.status === "delivered" ? await getReturnInfo(id, await backendClientHeaders()) : null;
@@ -160,7 +161,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
             : refused && returns?.block === "window_closed"
               ? tReturn("closed")
               : null;
-  const policyHref = hasContentPage("warranty", locale) ? href(routes.warranty, locale) : null;
+  const policyHref = linkable("warranty") ? href(routes.warranty, locale) : null;
 
   return (
     <AccountShell

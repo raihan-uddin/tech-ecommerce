@@ -465,7 +465,15 @@
   "error": {
     "title": "Something went wrong",
     "body": "We could not load this page. Please try again.",
-    "retry": "Try again"
+    "awayTitle": "The shop is temporarily unavailable",
+    "awayBody": "Please try again in a few minutes.",
+    "retry": "Try again",
+    "updated": "The shop was just updated, so your last step did not go through. Please try again.",
+    "noAnswer": "No answer from the shop. Check your internet connection, then try again.",
+    "stale": "The shop was just updated. Please reload this page. Anything you typed here will be lost, so copy it first if you need it.",
+    "staleShort": "The shop was just updated. Please reload this page.",
+    "cartChanged": "No answer from the shop, but your cart has changed. Please check it.",
+    "reload": "Reload"
   },
   "pdp": {
     "title": "{name} Price in Bangladesh",
@@ -808,6 +816,7 @@
     "couponMinimum": "This coupon needs an order of {amount} or more.",
     "couponNotApplicable": "This coupon can't be used on this cart.",
     "couponLogin": "This coupon can be used a set number of times per customer. Log in to use it.",
+    "couponQuotation": "This coupon can't be used on products from your quotation.",
     "couponRate": "Too many tries. Please wait a few minutes and try again.",
     "packageBuilt": "Built with Package Builder",
     "packageEdit": "Edit in builder",
@@ -921,6 +930,8 @@
     "googleInUse": "An account with this email already exists — sign in with your mobile number and password, then connect Google from your Profile."
   },
   "checkout": {
+    "reloaded": "Your order has not been placed yet, because the shop was just updated. Your details are still filled in: please check them, then press “Place Order”.",
+    "noAnswer": "No answer from the shop. Your order may already have been placed. You can press “Place Order” again: it will not make a second order.",
     "title": "Checkout",
     "description": "Delivery and payment details for your order.",
     "secure": "Secure checkout",
@@ -1033,6 +1044,16 @@
     "pickupOff": "Store pickup is not available right now. Please choose home delivery.",
     "error": "We could not place your order. Please try again or call us.",
     "empty": "Your cart is empty, or this order was already placed.",
+    "unavailable": "Not sold at the moment: {products}. Please remove it from your cart to order the rest.",
+    "priceChangedTitle": "Prices have changed",
+    "priceChangedText": "Your order is not placed yet. Please check today's prices, then confirm.",
+    "priceLowerTitle": "Good news: the price is now lower",
+    "priceLowerText": "Your order is not placed yet. Confirm to order at today's lower price.",
+    "priceFromTo": "was {from}, now {to}",
+    "priceCouponGone": "Coupon {code} no longer applies to this order.",
+    "priceNewTotal": "New total",
+    "priceConfirm": "Order at {total}",
+    "priceBackToCart": "Back to cart",
     "rights": "© {year} {name}"
   },
   "order": {
@@ -1694,7 +1715,26 @@
     "emails_confirm": "Confirm your account's email address first. Then you can turn alert emails and review requests on or off here.",
     "emails_error": "We couldn't save this. Please try again.",
     "emailsUnavailable": "We can't show this right now. Please try again later.",
-    "emailsOrders": "Emails about your orders and your account always come."
+    "emailsOrders": "Emails about your orders and your account always come.",
+    "deletionTitle": "Ask us to delete your account",
+    "deletionIntro": "Send us a request to delete your account. Nothing is deleted right away: our staff first check your orders, returns and payments. Any open order must be delivered or cancelled first. You can withdraw the request until your data is deleted. Once deleted, it cannot be brought back.",
+    "deletionErased": "We delete your name, mobile number, email, addresses, login, wishlist, saved packages and quotations.",
+    "deletionKept": "For our accounts we must keep your order and invoice records (products, amounts, payments and returns), but without your name and mobile number. The text of your reviews and questions also stays, without your name.",
+    "deletionWarranty": "Your online warranty list goes too. You need your invoices for warranty, so download them first.",
+    "deletionSend": "Send request",
+    "deletionGoogleHelp": "This account has no password. Confirm with the Google account you sign in with. Your request is sent as soon as you confirm.",
+    "deletionGoogle": "Confirm with Google",
+    "deletionCall": "To send this request, call or visit us.",
+    "deletionSent": "Your request was sent.",
+    "deletionOpen": "Request sent on {date}. Nothing has been deleted yet.",
+    "deletionNext": "Our staff check your orders, returns and payments first. Any open order is finished first. We email you when your data is deleted.",
+    "deletionNextNoEmail": "Our staff check your orders, returns and payments first. Any open order is finished first. Then your data is deleted and you can no longer sign in.",
+    "deletionWithdraw": "Withdraw request",
+    "deletionWithdrawn": "Your request was withdrawn. Your account stays as it is.",
+    "deletionFailed": "That didn't work. Please try again, or call us.",
+    "deletionCancelled": "Confirming with Google was cancelled. No request was sent.",
+    "deletionWrongGoogle": "You chose a different Google account. No request was sent. Try again with the one you sign in with here.",
+    "deletionRate": "You have tried this several times. Please try again later, or call us."
   },
   "confirmEmail": {
     "noticeTitle": "Confirm your email address",
@@ -2027,6 +2067,7 @@
     "blockedText": "Fix the problem in the compatibility check to add this package to your cart.",
     "unavailable": "Prices couldn't be loaded. Try again in a moment.",
     "updating": "Updating prices…",
+    "retry": "Try again",
     "sheetBar": "{cameras, plural, one {{n} camera} other {{n} cameras}} · {items, plural, one {{m} item} other {{m} items}}",
     "openPackage": "Show your package",
     "close": "Close",

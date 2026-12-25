@@ -24,6 +24,7 @@ import { rankMatches } from "./catalog/search-rank.ts";
 import { listProducts, searchProductsByText } from "./data/products.ts";
 import { getOutOfStockMode } from "./data/settings.ts";
 import { SAFETY_REVALIDATE_SECONDS } from "./data/store.ts";
+import { lastGood } from "./data/last-good.ts";
 import { tags } from "./data/tags.ts";
 import { serverEnv } from "./env.ts";
 
@@ -358,7 +359,7 @@ export async function listCategory(input: {
  * 2 MB limit (each product's metadata carries its copy), so the pages are read uncached and only
  * the cards are cached: before, every price-list render read the whole category again (issue 1306).
  */
-export const listCategoryCards = unstable_cache(
+const cachedCategoryCards = unstable_cache(
   async (categoryIds: string[]): Promise<{ card: CardProduct; brand: string | null }[]> => {
     const products = await loadProducts(categoryIds, undefined, true, true);
     return products.map((p) => ({ card: toCardProduct(p), brand: p.brand?.handle ?? null }));
@@ -366,6 +367,8 @@ export const listCategoryCards = unstable_cache(
   ["category-cards"],
   { tags: [tags.listing], revalidate: SAFETY_REVALIDATE_SECONDS },
 );
+export const listCategoryCards = (categoryIds: string[]) =>
+  lastGood(`category-cards ${categoryIds.join()}`, () => cachedCategoryCards(categoryIds));
 
 /** A brand page (/brand/{handle}): every product of the brand, from the index or Medusa. */
 export async function listBrand(

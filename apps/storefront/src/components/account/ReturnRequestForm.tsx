@@ -4,6 +4,7 @@ import { Button, ButtonLink, Checkbox, Select, useKeptForm } from "@technova/ui"
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef } from "react";
 import type { ReturnRequestState } from "../../lib/actions/account.ts";
+import { keepTyped, safeAction } from "../../lib/safe-action.ts";
 import { FocusedAlert } from "../FocusedAlert.tsx";
 
 // Return request form (issue 230). Its Figma frame (M23 136:846) was not available when this was
@@ -38,7 +39,10 @@ export function ReturnRequestForm({
   request: (prev: ReturnRequestState, form: FormData) => Promise<ReturnRequestState>;
 }) {
   const t = useTranslations("returnRequest");
-  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(request, IDLE);
+  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(
+    safeAction<ReturnRequestState>(request, () => ({ status: "error" }), keepTyped),
+    IDLE,
+  );
   const formRef = useRef<HTMLFormElement>(null);
   const noteId = useId();
   const itemErrorId = useId();

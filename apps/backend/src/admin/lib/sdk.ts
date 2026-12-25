@@ -54,6 +54,9 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  // src/lib/plain-path.ts (issue 2031)
+  "Someone else, or the shop itself, is working on this right now. Wait a moment and reload the page. Is it already done? Then do not do it again. If not, try again.":
+    "এই মুহূর্তে অন্য কেউ বা শপ নিজেই এটি নিয়ে কাজ করছে। একটু অপেক্ষা করে পেজটি রিলোড করুন। কাজটি কি হয়ে গেছে? তাহলে আবার করবেন না। না হয়ে থাকলে আবার চেষ্টা করুন।",
   "An email is being sent, try again in a minute.":
     "একটি ইমেইল পাঠানো হচ্ছে, এক মিনিট পরে আবার চেষ্টা করুন।",
   "Nothing was erased. This customer started a payment less than an hour ago, and it may still go through. Try again in an hour.":
@@ -132,6 +135,8 @@ const KNOWN_BN: Record<string, string> = {
   // api/admin/customers/[id]/erase and lib/personal-data.ts (issue 223)
   "This customer still has open returns, warranties or amounts. Read them and confirm first.":
     "এই গ্রাহকের রিটার্ন, ওয়ারেন্টি বা টাকার হিসাব এখনো চলমান। আগে এগুলো দেখে নিশ্চিত করুন।",
+  "This customer's personal data was already erased. Reload the page.":
+    "এই গ্রাহকের ব্যক্তিগত তথ্য আগেই মুছে ফেলা হয়েছে। পেজটি আবার লোড করুন।",
   "The customer withdrew the request, or it was closed. Nothing was erased.":
     "গ্রাহক অনুরোধটি ফিরিয়ে নিয়েছেন, অথবা এটি বন্ধ করা হয়েছে। কিছুই মোছা হয়নি।",
   "The customer has asked for this meanwhile. Reload the page and check the request.":
@@ -173,6 +178,15 @@ const KNOWN_BN: Record<string, string> = {
   "The quantity must be a whole number from 0 to 1,000,000.":
     "পরিমাণ 0 থেকে 10,00,000 এর মধ্যে একটি পূর্ণ সংখ্যা হতে হবে।",
   // src/workflows/stock/transfer-stock.ts (issue 317) and the location rule in src/lib/rbac/guard.ts
+  "An earlier try of this transfer went through with other values. Nothing was moved now. Reload the page and check the stock before you transfer more.":
+    "এই স্থানান্তরটি আগের চেষ্টায় অন্য তথ্য দিয়ে হয়ে গেছে। এখন কোনো স্টক সরানো হয়নি। আরও স্টক সরানোর আগে পেজটি রিলোড করে স্টক দেখে নিন।",
+  // src/workflows/stock/expected-restock.ts (issue 319)
+  "This record is already received and can no longer be changed.":
+    "এই স্টক আগেই বুঝে নেওয়া হয়েছে, এটি আর বদলানো যায় না।",
+  "This record is already cancelled and can no longer be changed.":
+    "এই আসন্ন স্টক আগেই বাতিল করা হয়েছে, এটি আর বদলানো যায় না।",
+  "This record was changed meanwhile. Reload the page.":
+    "এর মধ্যে এই রেকর্ডটি বদলে গেছে। পেজটি রিলোড করুন।",
   "Pick two different locations.": "দুটি আলাদা লোকেশন বেছে নিন।",
   "Stock location not found.": "স্টক লোকেশনটি পাওয়া যায়নি।",
   "Product variant not found": "পণ্যটি পাওয়া যায়নি।",

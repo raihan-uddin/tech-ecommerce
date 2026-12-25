@@ -1,0 +1,107 @@
+import { expect, test, type Page } from "@playwright/test";
+import { openScreen, staffState } from "../staff.ts";
+
+// The dialog with the reasons why a product CSV file was refused (issue 1964). The server's
+// answers are played in the browser, so nothing is imported; what the server finds is tested in
+// apps/backend/integration-tests/http/product-import-check.spec.ts.
+test.use({ storageState: staffState("owner") });
+
+const UPLOAD = "**/admin/products/imports";
+const FILE = { name: "p.csv", mimeType: "text/csv", buffer: Buffer.from("Product Handle\ndome") };
+const refused = {
+  type: "invalid_data",
+  code: "product_import_refused",
+  message: "Nothing was imported. The file has 2 problems. The first one: …",
+  problems: [
+    { kind: "example", row: 2 },
+    { kind: "used", column: "Variant Sku", value: "CAM-2", product: "HDMI / VGA <b>cable</b>" },
+  ],
+  more: 0,
+};
+
+// Medusa's product list draws the drawer twice, one over the other, and each hides the other from
+// the roles: found by its text, the last one is on top.
+const drawer = (page: Page) =>
+  page.locator('[role="dialog"]').filter({ hasText: "Import Product List" }).last();
+
+/** Medusa's import drawer, with an upload the server is never asked for. */
+async function openImport(page: Page) {
+  await page.route("**/admin/uploads/presigned-urls", (r) =>
+    r.fulfill({ json: { url: `${new URL(page.url()).origin}/e2e-upload`, filename: "p.csv" } }),
+  );
+  await page.route("**/e2e-upload", (r) => r.fulfill({ status: 200, body: "" }));
+  await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
+  await openScreen(page, "/products");
+  await page.locator('a[href="/app/products/import"]').click();
+  await expect(drawer(page)).toBeVisible();
+}
+const choose = (page: Page) => drawer(page).locator('input[type="file"]').setInputFiles(FILE);
+
+test("lists every problem until it is closed, and the drawer is still there", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.route(UPLOAD, (r) => r.fulfill({ status: 400, json: refused }));
+  await openImport(page);
+  await choose(page);
+
+  const dialog = page.getByRole("dialog", { name: "Nothing was imported" });
+  await expect(dialog.getByRole("listitem")).toHaveCount(2);
+  await expect(dialog).toContainText("Row 2 is still the example row of the template.");
+  // Names are plain text, also with a slash or HTML in them.
+  await expect(dialog).toContainText('another product in the shop: "HDMI / VGA <b>cable</b>".');
+  // The pop-up is short while the dialog shows.
+  await expect(page.getByText("Nothing was imported.", { exact: true })).toBeVisible();
+  await expect(page.getByText("The first one:")).toHaveCount(0);
+
+  // The list can be reached, and so scrolled, with the keyboard.
+  await dialog.getByRole("button", { name: "Copy list" }).focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(dialog.getByRole("group")).toBeFocused();
+
+  await dialog.getByRole("button", { name: "Copy list" }).click();
+  await expect(dialog.getByRole("button", { name: "Copied" })).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toMatch(/^Nothing was imported\nNothing in the shop was changed\./);
+  expect(copied).toContain("CAM-2");
+
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(drawer(page)).toBeVisible();
+});
+
+test("on a phone in বাংলা, with the keyboard, also when another import is running", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/admin/users/me*", async (route) => {
+    const res = await route.fetch();
+    const { user } = (await res.json()) as { user: { id: string } };
+    await page.evaluate((id) => localStorage.setItem(`technova.admin.lang.${id}`, "bn"), user.id);
+    await route.fulfill({ response: res });
+  });
+  await page.route(UPLOAD, (r) =>
+    r.fulfill({
+      status: 202,
+      json: { transaction_id: "tx", summary: { toCreate: 1, toUpdate: 0 } },
+    }),
+  );
+  await page.route("**/admin/products/imports/tx/confirm", (r) =>
+    r.fulfill({ status: 409, json: { code: "product_import_running", message: "…" } }),
+  );
+  await openImport(page);
+  await choose(page);
+  await drawer(page).locator("button").getByText("Import", { exact: true }).click();
+
+  const dialog = page.getByRole("dialog", { name: "কিছুই ইমপোর্ট করা হয়নি" });
+  await expect(dialog).toContainText("আরেকটি ইমপোর্ট এখনো চলছে");
+  const box = (await dialog.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  // The file is still there, so staff can try again.
+  await expect(drawer(page).getByText("p.csv", { exact: true })).toBeVisible();
+});

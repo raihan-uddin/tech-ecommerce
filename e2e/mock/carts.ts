@@ -42,6 +42,9 @@ type Cart = {
   gateway?: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received";
   /** Which gateways the hook switched on for this cart (codes); SSLCOMMERZ when not said. */
   gateways?: string[];
+  /** Completing takes this long (ms; test hook), and holds the cart meanwhile. */
+  slow?: number;
+  completing?: boolean;
   /** Variants whose stock ran out after the cart was made (POST /__mock/carts/:id/sold-out). */
   sold_out?: string[];
   payment_collection_id?: string;
@@ -59,6 +62,28 @@ type Cart = {
   fee?: { amount: number; percent: number; code: string };
   /** The coupon code on the cart (issue 912), a key of COUPONS. */
   coupon?: string;
+  /**
+   * Today's prices by variant, for this cart only (POST /__mock/carts/:id/prices, issue 1814);
+   * the fixture's price without one. `saved` is what the lines have: like Medusa, a cart keeps it
+   * until its prices are read again.
+   */
+  today?: Record<string, number>;
+  saved?: Record<string, number>;
+  /** Applied right after the next price check: a change in the middle of placing the order. */
+  today_later?: Record<string, number>;
+  /** Variants that cannot be sold any more, and whether the price check breaks down. */
+  not_sold?: string[];
+  prices_down?: boolean;
+  /**
+   * The coupon is used up or over: Medusa drops it at the price check, or when the address comes,
+   * or ("order") refuses the order, and drops it at the next price check.
+   */
+  coupon_ends?: "check" | "address" | "order";
+  /**
+   * An automatic promotion on delivery, in percent. Like Medusa: the options' prices do not know
+   * it, only the charge once an option is on the cart.
+   */
+  delivery_off?: number;
 };
 
 /** The mock shop's coupon codes: percent or fixed taka off the items. */
@@ -394,12 +419,39 @@ function returnRequest(o: Order) {
 const cancelToken = (orderId: string) =>
   `9999999999.${createHash("sha256").update(`mock-cancel:${orderId}`).digest("hex").slice(0, 32)}`;
 
+/** A line's price as the cart has it, and as it would be today. */
+const savedPrice = (c: Cart, variantId: string): number =>
+  c.saved?.[variantId] ?? stockOf(variantId)!.v.calculated_price.calculated_amount;
+const todaysPrice = (c: Cart, variantId: string): number =>
+  c.today?.[variantId] ?? stockOf(variantId)!.v.calculated_price.calculated_amount;
+
+/** The backend's two refusals about prices (apps/backend src/lib/cart-price.ts), or null. */
+function priceProblem(c: Cart) {
+  const line = (l: Line) => ({ line_id: l.id, title: stockOf(l.variant_id)!.p.title });
+  const gone = c.items.filter((l) => c.not_sold?.includes(l.variant_id));
+  if (gone.length) {
+    return {
+      type: "not_allowed",
+      code: "lines_unavailable",
+      message: "Some products in this cart are not sold now.",
+      lines: gone.map(line),
+    };
+  }
+  const changes = c.items.flatMap((l) => {
+    const [from, to] = [savedPrice(c, l.variant_id), todaysPrice(c, l.variant_id)];
+    return from === to ? [] : [{ ...line(l), from, to }];
+  });
+  return changes.length ? { ...PRICE_CHANGED, changes } : null;
+}
+const PRICE_CHANGED = {
+  type: "not_allowed",
+  code: "price_changed",
+  message: "Prices in this cart have changed. Confirm today's total to continue.",
+};
+
 /** The cart's products total, without the payment fee line. */
 function productsTotal(c: Cart) {
-  return c.items.reduce(
-    (s, l) => s + stockOf(l.variant_id)!.v.calculated_price.calculated_amount * l.quantity,
-    0,
-  );
+  return c.items.reduce((s, l) => s + savedPrice(c, l.variant_id) * l.quantity, 0);
 }
 
 const feeLineId = (c: Cart) => `cali_fee_${c.id}`;
@@ -407,7 +459,7 @@ const feeLineId = (c: Cart) => `cali_fee_${c.id}`;
 function serialize(c: Cart) {
   const items = c.items.map((l) => {
     const { p, v, unit: sale_unit } = stockOf(l.variant_id)!;
-    const unit = v.calculated_price.calculated_amount;
+    const unit = savedPrice(c, l.variant_id);
     // The per-metre and coil variants (i = 37) are told apart by name in the cart.
     const soldAs = "sale_unit" in v ? v.options[0]?.value : undefined;
     return {
@@ -449,7 +501,8 @@ function serialize(c: Cart) {
   const option = shippingOptions.find((o) => o.id === c.shipping_option_id);
   // Free delivery is decided on the products after the coupon (issue 912), before the payment
   // fee (issue 494).
-  const shipping_total = option ? feeFor(option, full - item_discount_total) : 0;
+  const shipping_amount = option ? feeFor(option, full - item_discount_total) : 0;
+  const shipping_total = shipping_amount - (shipping_amount * (c.delivery_off ?? 0)) / 100;
   const feeLine = c.fee
     ? [
         {
@@ -483,7 +536,7 @@ function serialize(c: Cart) {
             id: `sm_${c.id}`,
             shipping_option_id: option.id,
             name: option.name,
-            amount: shipping_total,
+            amount: shipping_amount,
           },
         ]
       : [],
@@ -583,6 +636,17 @@ export function handleCarts(
     });
   }
 
+  // Test hook (#1847): completing this cart takes `ms`. GET says whether it is being completed.
+  const slow = /^\/__mock\/carts\/([^/]+)\/slow$/.exec(path);
+  if (slow) {
+    return run((body) => {
+      const c = carts.get(slow[1]!);
+      if (!c) return json(res, 404, { type: "not_found", message: "cart" });
+      if (method === "POST") c.slow = Number(body.ms);
+      json(res, 200, { completing: !!c.completing });
+    });
+  }
+
   // Test hook (QA sweep, #198): the last units of these variants (ids) were sold after the cart
   // was made, so completing it is refused like the backend's "Not enough stock". Body: {variants}.
   const soldOut = /^\/__mock\/carts\/([^/]+)\/sold-out$/.exec(path);
@@ -592,6 +656,23 @@ export function handleCarts(
       if (!c) return json(res, 404, { type: "not_found", message: "cart" });
       c.sold_out = Array.isArray(body.variants) ? body.variants.map(String) : [];
       json(res, 200, { sold_out: c.sold_out });
+    });
+  }
+
+  // Test hook (issue 1814): staff changed prices after the cart was made. Body: {today?, later?:
+  // {<variant id>: taka}, not_sold?: [<variant id>], down?: boolean}; see `Cart`.
+  const pricesHook = /^\/__mock\/carts\/([^/]+)\/prices$/.exec(path);
+  if (pricesHook && method === "POST") {
+    return run((body) => {
+      const c = carts.get(pricesHook[1]!);
+      if (!c) return json(res, 404, { type: "not_found", message: "cart" });
+      if (body.today) c.today = body.today as Record<string, number>;
+      if (body.later) c.today_later = body.later as Record<string, number>;
+      if (Array.isArray(body.not_sold)) c.not_sold = body.not_sold.map(String);
+      c.prices_down = body.down === true;
+      if (typeof body.delivery_off === "number") c.delivery_off = body.delivery_off;
+      if (body.coupon_ends) c.coupon_ends = body.coupon_ends as typeof c.coupon_ends;
+      json(res, 200, { ok: true });
     });
   }
 
@@ -644,6 +725,8 @@ export function handleCarts(
       if (!c) return json(res, 404, { type: "not_found", message: "payment collection" });
       const providerId = String(body.provider_id);
       if (providerId === SHOWROOM && !pickupOn) return json(res, 400, PICKUP_OFF);
+      const stale = priceProblem(c);
+      if (stale) return json(res, 409, stale);
       if (isGateway(providerId)) {
         const { code, page } = GATEWAYS[providerId]!;
         // Like the backend: a gateway that is not switched on cannot start a payment.
@@ -796,6 +879,19 @@ export function handleCarts(
     });
   }
 
+  // The order of this browser's cart after a lost answer (issue 1847, apps/backend
+  // src/api/store/orders/placed): a customer's only signed in, a guest's by the phone; else 404.
+  if (path === "/store/orders/placed" && method === "POST") {
+    return run((body) => {
+      const o = orders.get(carts.get(String(body.cart_id))?.completed_order_id ?? "");
+      const own = o?.customer_id
+        ? customerFor(req)?.id === o.customer_id
+        : (o?.shipping_address as Json | null | undefined)?.phone === body.phone;
+      if (!o || !own) return json(res, 404, { type: "not_found", message: "Order not found" });
+      json(res, 200, { order_id: o.id, order_token: orderToken(o.id), pickup: o._pickup });
+    });
+  }
+
   // Customer self-cancel (issue 1554, apps/backend src/api/store/orders/[id]/cancel): the
   // order's customer or the lookup's `x-order-cancel-token`, else 404; 409 once packed or
   // cancelled.
@@ -907,7 +1003,7 @@ export function handleCarts(
   }
 
   const m =
-    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|complete|customer|coupon|renew)(?:\/([^/]+))?)?$/.exec(
+    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|complete|customer|coupon|renew|prices)(?:\/([^/]+))?)?$/.exec(
       path,
     );
   if (!m) return false;
@@ -969,6 +1065,10 @@ export function handleCarts(
   }
 
   if (!sub && method === "GET") return (json(res, 200, { cart: serialize(c) }), true);
+  // Like Medusa while the cart is being completed: a change gives up waiting for its lock.
+  if (c.completing && sub !== "complete" && method !== "GET") {
+    return (json(res, 500, { type: "unknown_error", message: "An unknown error occurred." }), true);
+  }
   if (!sub && method === "POST") {
     return run((body) => {
       // Like the backend's refresh (issue 494): any cart change drops the payment fee.
@@ -976,12 +1076,53 @@ export function handleCarts(
       for (const k of ["email", "shipping_address", "metadata"] as const) {
         if (body[k] !== undefined) (c as Json)[k] = body[k];
       }
+      if (c.coupon_ends === "address" && body.shipping_address) c.coupon = undefined;
       json(res, 200, { cart: serialize(c) });
     });
   }
 
   if (c.completed_order_id && sub !== "complete") {
     return (invalid(res, "Cart is already completed"), true);
+  }
+
+  // Like the backend (issue 1814): today's prices go on the cart, and are compared with what the
+  // checkout page showed (`seen`), or with what the cart had when the page did not say.
+  if (sub === "prices" && method === "POST") {
+    return run((body) => {
+      if (c.prices_down) return json(res, 500, { type: "unknown_error", message: "down" });
+      const stale = priceProblem(c);
+      if (stale?.code === "lines_unavailable") return json(res, 409, stale);
+      const itemsTotal = () => {
+        const { item_total } = serialize(c);
+        return item_total - (c.fee?.amount ?? 0);
+      };
+      const seen = body.seen as { items_total: number; lines: Record<string, number> } | undefined;
+      const from = seen?.items_total ?? itemsTotal();
+      const was = new Map(c.items.map((l) => [l.id, savedPrice(c, l.variant_id)]));
+      const coupon = c.coupon;
+      if (c.coupon_ends === "check") c.coupon = undefined;
+      if (stale) {
+        c.saved = { ...c.today };
+        c.fee = undefined;
+      }
+      const to = itemsTotal();
+      const changes = c.items.flatMap((l) => {
+        const before = seen ? seen.lines[l.id] : was.get(l.id);
+        const now = savedPrice(c, l.variant_id);
+        return before === undefined || before === now
+          ? []
+          : [{ line_id: l.id, title: stockOf(l.variant_id)!.p.title, from: before, to: now }];
+      });
+      if (c.today_later) c.today = c.today_later;
+      c.today_later = undefined;
+      if (!changes.length && from === to) return json(res, 200, { items_total: to });
+      json(res, 409, {
+        ...PRICE_CHANGED,
+        changes,
+        items_total: { from, to },
+        ...(coupon && !c.coupon && { coupon_removed: coupon }),
+      });
+    });
   }
 
   // A builder package (issue 594): added priced as one group, removed whole; its lines are
@@ -1158,7 +1299,12 @@ export function handleCarts(
   }
 
   if (sub === "complete" && method === "POST") {
-    return run(() => {
+    return run(async () => {
+      if (c.slow && !c.completing) {
+        c.completing = true;
+        await new Promise((resolve) => setTimeout(resolve, c.slow));
+        c.completing = c.slow = undefined;
+      }
       if (c.completed_order_id) {
         return json(res, 200, {
           type: "order",
@@ -1171,10 +1317,21 @@ export function handleCarts(
         shippingOptions.find((o) => o.id === c.shipping_option_id)?.service_zone.fulfillment_set
           .type === "pickup";
       // Like Medusa while another request (the gateway's notification) holds the cart.
-      if (isGateway(c.provider_id) && c.gateway === "busy") {
+      if (c.completing || (isGateway(c.provider_id) && c.gateway === "busy")) {
         return json(res, 409, {
           type: "conflict",
-          message: "Cart is already being completed by another request",
+          code: "invalid_state_error",
+          message:
+            "The request conflicted with another request. You may retry the request with the provided Idempotency-Key.",
+        });
+      }
+      const stale = isGateway(c.provider_id) ? null : priceProblem(c);
+      if (stale) return json(res, 409, stale);
+      if (c.coupon && c.coupon_ends === "order") {
+        c.coupon_ends = "check";
+        return json(res, 400, {
+          type: "not_allowed",
+          message: "Promotion usage exceeds the limit.",
         });
       }
       const error = !c.items.length
