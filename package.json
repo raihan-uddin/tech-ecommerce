@@ -32,6 +32,7 @@
     "patchedDependencies": {
       "@medusajs/core-flows@2.23.1": "patches/@medusajs__core-flows@2.23.1.patch",
       "@medusajs/dashboard@2.23.1": "patches/@medusajs__dashboard@2.23.1.patch",
+      "@medusajs/draft-order@2.23.1": "patches/@medusajs__draft-order@2.23.1.patch",
       "@medusajs/medusa@2.23.1": "patches/@medusajs__medusa@2.23.1.patch",
       "@mikro-orm/core@6.6.17": "patches/@mikro-orm__core@6.6.17.patch"
     }
