@@ -39,6 +39,7 @@ export async function refundOpen(id: string): Promise<boolean> {
     `select 1 from cart_payment_collection cpc
        join audit_entry e on e.entity_type = 'payment' and e.action = 'payment.refund_needed'
                          and e.after ->> 'cart_id' = cpc.cart_id
+                         and e.deleted_at is null -- never deleted: for the index
        left join lateral (
          select sum(c.amount) as taken,
                 (select coalesce(sum(r.amount), 0) from refund r
@@ -52,7 +53,8 @@ export async function refundOpen(id: string): Promise<boolean> {
         and not exists (
           select 1 from audit_entry s
            where s.entity_type = e.entity_type and s.entity_id = e.entity_id
-             and s.action = 'payment.refund_needed_settled' and s.created_at >= e.created_at)
+             and s.action = 'payment.refund_needed_settled' and s.created_at >= e.created_at
+             and s.deleted_at is null)
         and case when money.taken is not null then money.taken > money.returned
                  else exists (select 1 from payment_session ps
                                where ps.id = e.entity_id and ps.deleted_at is null) end
