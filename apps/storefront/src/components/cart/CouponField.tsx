@@ -21,6 +21,8 @@ export interface CouponLabels {
   notApplicable: string;
   /** Limited per customer: the shopper is not logged in. */
   login: string;
+  /** The cart holds only products from an accepted quotation (issue 2054). */
+  quotation: string;
   rate: string;
   failed: string;
   /** With `{code}`: the cart changed and the code no longer fits it, so it is gone. */

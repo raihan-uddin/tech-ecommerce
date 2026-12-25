@@ -441,6 +441,7 @@ export default async function CartPage({ params, searchParams }: Props) {
                   minimum: t("couponMinimum", { amount: "{amount}" }),
                   notApplicable: t("couponNotApplicable"),
                   login: t("couponLogin"),
+                  quotation: t("couponQuotation"),
                   rate: t("couponRate"),
                   failed: t("error"),
                   dropped: t("couponDropped", { code: "{code}" }),
