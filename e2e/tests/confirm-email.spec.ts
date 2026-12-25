@@ -137,6 +137,34 @@ for (const locale of ["en", "bn"] as const) {
     );
   });
 
+  test(`${locale}: the email was added but the answer got lost: pressing again says what to do`, async ({
+    page,
+    request,
+  }) => {
+    const { confirmEmail: m, account } = locale === "bn" ? bn : en;
+    const c = await customer(request, false);
+    const made = await request.post(
+      `${MOCK}/__mock/email-recovery?phone=${c.phone}&email=${encodeURIComponent(c.email)}`,
+    );
+    const { token } = (await made.json()) as { token: string };
+    await page.goto(at(`/account/add-email#token=${token}`));
+    const main = page.locator("main");
+    const button = main.getByRole("button", { name: m.addButton });
+    await main.getByLabel((locale === "bn" ? bn : en).auth.phone).fill(c.phone);
+    await page.route("**/account/add-email", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await route.fetch(); // The shop adds the email; the page never gets this answer.
+      await route.abort();
+    });
+    await button.click();
+    await expect(main.getByRole("alert")).toContainText(account.saveError);
+    await page.unroute("**/account/add-email");
+    // The link is used now. The answer names "Forgot password?" for whoever added it already.
+    await button.click();
+    await expect(main.getByRole("alert")).toContainText(m.addRefused);
+    expect(m.addRefused).toContain((locale === "bn" ? bn : en).auth.forgot);
+  });
+
   test(`${locale}: without JavaScript the page to add an email says what to do`, async ({
     browser,
     baseURL,
