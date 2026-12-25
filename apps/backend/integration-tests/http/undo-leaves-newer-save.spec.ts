@@ -279,6 +279,16 @@ medusaIntegrationTestRunner({
         expect(await access(off)).toEqual({ role: "writer", disabled: true });
         expect(on).toHaveLength(1);
         expect(on[0]).toMatch(/rollback of user\.enable by user_\w+ .* switched off/);
+
+        // A failed switch-off of an account that was off already, and another Owner switched it
+        // on in between: that successful switch-on stays.
+        const again = await failAfter(
+          () => post(off, "disable", {}, owner),
+          () => saved(post(off, "enable", {}, second)),
+        );
+        expect(await access(off)).toEqual({ role: "writer", disabled: false });
+        expect(again).toHaveLength(1);
+        expect(again[0]).toMatch(/rollback of user\.disable .* skipped/);
       });
     });
   },

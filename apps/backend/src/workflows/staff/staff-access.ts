@@ -25,6 +25,7 @@ import {
 import { DEVELOPER_ROLE, OWNER_ROLE } from "../../lib/rbac/matrix";
 import { assertNotLastActiveOwner, withOwnerLock } from "../../lib/rbac/owners";
 import { markSaved, stillAsSaved, type SavedMark } from "../../lib/undo-if-unchanged";
+import { queueAccessSync } from "../../lib/staff/cf-access";
 import { STAFF_INVITE_MODULE } from "../../modules/staff-invite";
 import type StaffInviteModuleService from "../../modules/staff-invite/service";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
@@ -131,8 +132,10 @@ const assignRoleStep = createStep(
         role === DEVELOPER_ROLE && current.role !== DEVELOPER_ROLE
           ? await rbac.setUserDisabled(user_id, true)
           : undefined;
+      let roleSet: { previous: string | null } | undefined;
       try {
         const previous = await rbac.setUserRole(user_id, role, location_id);
+        roleSet = { previous };
         const left: Left = {
           role: await markSaved(container, "staff_user_role", "user_id", user_id),
           ...(wasDisabled !== undefined
@@ -141,6 +144,13 @@ const assignRoleStep = createStep(
         };
         return { previous, previousLocation: current.location_id, wasDisabled, left };
       } catch (err) {
+        // Also when only the mark could not be written: role first, then the switch.
+        if (roleSet?.previous) {
+          await rbac.setUserRole(user_id, roleSet.previous, current.location_id);
+        } else if (roleSet) {
+          const [row] = await rbac.listUserRoles({ user_id });
+          if (row) await rbac.deleteUserRoles(row.id);
+        }
         if (wasDisabled !== undefined) await rbac.setUserDisabled(user_id, wasDisabled);
         throw err;
       }
@@ -209,9 +219,18 @@ type DisableInput = { user_id: string; disabled: boolean; actor: AuditActor; sou
 /** For the steps after the switch: its mark, so their undo asks the same question first. */
 type AfterSwitch = DisableInput & { left: SavedMark | null };
 
-/** Under the Owner lock: whether the switch-off these steps belong to is still the last save. */
-const switchStillAsLeft = (container: MedusaContainer, left: SavedMark | null) =>
-  withOwnerLock(container, () => stillAsLeft(container, { security: left }));
+/**
+ * Runs `restore` only while the switch-off these steps belong to is still the last save of the
+ * account's switch; the question and the restoring are under one Owner lock.
+ */
+const whileSwitchAsLeft = (
+  container: MedusaContainer,
+  left: SavedMark | null,
+  restore: () => Promise<unknown>,
+) =>
+  withOwnerLock(container, async () => {
+    if (await stillAsLeft(container, { security: left })) await restore();
+  });
 
 const setDisabledStep = createStep(
   "set-staff-disabled",
@@ -229,8 +248,13 @@ const setDisabledStep = createStep(
       const [security] = await rbac.listStaffSecurities({ user_id });
       const { disabled: wasOff } = await rbac.getAccess(user_id);
       const previous = await rbac.setUserDisabled(user_id, disabled);
-      const left = await markSaved(container, "staff_security", "user_id", user_id);
-      return { support: !!storedSupport(security), wasOff, previous, left };
+      try {
+        const left = await markSaved(container, "staff_security", "user_id", user_id);
+        return { support: !!storedSupport(security), wasOff, previous, left };
+      } catch (err) {
+        await rbac.setUserDisabled(user_id, previous); // the mark could not be written
+        throw err;
+      }
     });
     // Undoing a switch-off never gives support access back: a Developer without one stays off.
     return new StepResponse(
@@ -248,7 +272,11 @@ const setDisabledStep = createStep(
       const action = undo.disabled ? "user.disable" : "user.enable";
       if (await stillAsLeft(container, { security: undo.left })) {
         await rbac.setUserDisabled(undo.user_id, undo.previous);
-      } else if (undo.previous && !(await rbac.getAccess(undo.user_id)).disabled) {
+      } else if (
+        !undo.disabled &&
+        undo.previous &&
+        !(await rbac.getAccess(undo.user_id)).disabled
+      ) {
         // A failed "switch on", and the account's row was written again since (a password
         // reset, or the same switch): off is the safe side. The Owner switches it on again.
         await rbac.setUserDisabled(undo.user_id, true);
@@ -330,14 +358,16 @@ const clearMfaStep = createStep(
   },
   async (undo, { container }) => {
     // Switched off again since: the two-factor setup and the reset links stay removed.
-    if (!undo || !(await switchStillAsLeft(container, undo.left))) return;
+    if (!undo) return;
     const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
-    for (const table of MFA_TABLES) {
-      const ids = undo.removed[table] ?? [];
-      if (ids.length) {
-        await pg.raw(`update ${table} set deleted_at = null where id = any(?)`, [ids]);
+    await whileSwitchAsLeft(container, undo.left, async () => {
+      for (const table of MFA_TABLES) {
+        const ids = undo.removed[table] ?? [];
+        if (ids.length) {
+          await pg.raw(`update ${table} set deleted_at = null where id = any(?)`, [ids]);
+        }
       }
-    }
+    });
   },
 );
 
@@ -352,8 +382,11 @@ const deleteSentInvitesStep = createStep(
     return new StepResponse(ids.length, { ids, left });
   },
   async (undo, { container }) => {
-    if (!undo?.ids.length || !(await switchStillAsLeft(container, undo.left))) return;
-    await container.resolve(Modules.USER).restoreInvites(undo.ids);
+    if (!undo?.ids.length) return;
+    await whileSwitchAsLeft(container, undo.left, async () => {
+      await container.resolve(Modules.USER).restoreInvites(undo.ids);
+      queueAccessSync(container); // an open invite is let in again
+    });
   },
 );
 
