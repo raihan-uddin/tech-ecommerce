@@ -1,5 +1,6 @@
 import { BULK_EVENT_PRIORITY, eventPriority } from "../../event-priority";
 import { memoryDirtyProducts, refusedWait } from "../dirty";
+import { MeiliError, noAnswer } from "../meili";
 
 describe("products marked for the search index (issue 2105)", () => {
   it("an id leaves only when its part is done; marked again meanwhile, it waits again", async () => {
@@ -25,13 +26,13 @@ describe("products marked for the search index (issue 2105)", () => {
     await set.add(["bad", "good"]);
     expect(await set.take(5)).toEqual(["bad", "good"]);
     await set.done(["good"]);
-    await set.refuse(["bad"], 1000);
+    expect(await set.refuse(["bad"], 1000)).toEqual([1]);
     expect(await set.waiting()).toBe(0); // it holds back nobody
     await set.due(1000 + refusedWait(1) - 1);
     expect(await set.take(5)).toEqual([]);
     await set.due(1000 + refusedWait(1));
     expect(await set.take(5)).toEqual(["bad"]);
-    await set.refuse(["bad"], 100_000); // second refusal: twice as long
+    expect(await set.refuse(["bad"], 100_000)).toEqual([2]); // second refusal: twice as long
     await set.due(100_000 + refusedWait(1));
     expect(await set.take(5)).toEqual([]);
     await set.add(["bad"]); // a new change
@@ -51,6 +52,36 @@ describe("products marked for the search index (issue 2105)", () => {
     expect(await set.lock()).toBeNull();
     await release!();
     expect(await set.lock()).not.toBeNull();
+  });
+});
+
+describe("whose fault a failed write is (issue 2105)", () => {
+  it("the whole run's: no connection, a time limit, a 5xx, a wrong key, no index, too many requests", () => {
+    const fetchFailed = Object.assign(new TypeError("fetch failed"), {});
+    const timeLimit = Object.assign(new Error("The operation was aborted"), {
+      name: "TimeoutError",
+    });
+    for (const err of [
+      fetchFailed,
+      timeLimit,
+      new MeiliError("meilisearch task 7 timed out"),
+      new MeiliError("meilisearch POST /indexes/p/documents → 503 "),
+      new MeiliError("meilisearch POST /indexes/p/documents → 401 missing_authorization_header"),
+      new MeiliError("meilisearch POST /indexes/p/documents → 403 invalid_api_key"),
+      new MeiliError("meilisearch POST /indexes/p/documents → 404 index_not_found"),
+      new MeiliError("meilisearch POST /indexes/p/documents → 429 too_many_requests"),
+    ])
+      expect([err.message, noAnswer(err)]).toEqual([err.message, true]);
+  });
+  it("not the run's: the server refuses the documents, or our own code fails on one product", () => {
+    for (const err of [
+      new MeiliError("meilisearch task 7 failed: invalid_document_id"),
+      new MeiliError("meilisearch POST /indexes/p/documents → 400 bad_request"),
+      new TypeError("Cannot read properties of undefined (reading 'title')"),
+      new Error("no such column"),
+      undefined,
+    ])
+      expect([err?.message, noAnswer(err)]).toEqual([err?.message, false]);
   });
 });
 

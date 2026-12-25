@@ -63,11 +63,17 @@ export async function searchHealthy(cfg: MeiliConfig): Promise<boolean> {
   }
 }
 
-/** An error that is no answer about the documents: no connection, a time limit, a 5xx. */
+/**
+ * An error that says nothing about the documents sent, so it is the trouble of the whole run
+ * and not of one product: no connection (`fetch failed`), a time limit, a 5xx, a wrong or
+ * missing key (401, 403), no such index (404), too many requests (429). A TypeError of our own
+ * code is not one.
+ */
 export function noAnswer(err: unknown): boolean {
-  if (err instanceof MeiliError) return /timed out|→ 5\d\d/.test(err.message);
-  const name = (err as Error | undefined)?.name;
-  return name === "TimeoutError" || name === "AbortError" || name === "TypeError";
+  if (err instanceof MeiliError) return /timed out|→ (5\d\d|401|403|404|429)\b/.test(err.message);
+  const { name, message } = (err ?? {}) as Partial<Error>;
+  if (name === "TimeoutError" || name === "AbortError") return true;
+  return name === "TypeError" && message === "fetch failed";
 }
 
 type Task = { taskUid: number };

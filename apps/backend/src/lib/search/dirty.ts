@@ -25,8 +25,13 @@ export interface DirtyProducts {
   take(max: number): Promise<string[]>;
   done(ids: string[]): Promise<void>;
   back(ids: string[]): Promise<void>;
-  /** From the working set to the refused ones, to be tried again later. */
-  refuse(ids: string[], now?: number): Promise<void>;
+  /**
+   * From the working set to the refused ones, to be tried again later. Returns how often each
+   * was refused by now (0 = this run no longer holds the lock; the id waits again).
+   */
+  refuse(ids: string[], now?: number): Promise<number[]>;
+  /** The ids that wait (not the ones being written). */
+  ids(): Promise<string[]>;
   /** Refused products whose time has come go back to the waiting set. */
   due(now?: number): Promise<void>;
   waiting(): Promise<number>;
@@ -48,6 +53,31 @@ const REFUSALS = "search:dirty:refusals";
  */
 export const LOCK_MS = 30_000;
 
+// Every step that ends a product's turn checks the lock's token in the same script: a run that
+// lost its lock (it stood still for longer than the lock lasts, another took over) must not
+// take a product out of the sets. Its ids go back to the waiting set instead, so the newer
+// holder writes them again. KEYS: lock, waiting, working, refused, refusals.
+const MINE = `if redis.call("get", KEYS[1]) ~= ARGV[1] then
+  for i = 2, #ARGV do redis.call("sadd", KEYS[2], ARGV[i]) end
+  return 0
+end
+`;
+const DONE = `${MINE}for i = 2, #ARGV do
+  redis.call("srem", KEYS[3], ARGV[i]); redis.call("zrem", KEYS[4], ARGV[i]); redis.call("hdel", KEYS[5], ARGV[i])
+end
+return 1`;
+const BACK = `${MINE}for i = 2, #ARGV do
+  redis.call("sadd", KEYS[2], ARGV[i]); redis.call("srem", KEYS[3], ARGV[i])
+end
+return 1`;
+// ARGV: token, id, now. Returns the number of refusals; the wait doubles from one minute to an hour.
+const REFUSE = `if redis.call("get", KEYS[1]) ~= ARGV[1] then redis.call("sadd", KEYS[2], ARGV[2]) return 0 end
+local n = redis.call("hincrby", KEYS[5], ARGV[2], 1)
+local wait = 3600000
+if n < 7 then wait = 60000 * 2 ^ (n - 1) end
+redis.call("zadd", KEYS[4], tonumber(ARGV[3]) + wait, ARGV[2])
+redis.call("srem", KEYS[3], ARGV[2])
+return n`;
 const RELEASE = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) end return 0`;
 const RENEW = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("pexpire", KEYS[1], ARGV[2]) end return 0`;
 
@@ -60,6 +90,23 @@ export function redisDirtyProducts(redis: Redis, lockMs = LOCK_MS): DirtyProduct
     const held = (await redis.eval(RENEW, 1, LOCK, mine, lockMs)) === 1;
     if (!held && token === mine) token = undefined; // lost: this run takes nothing more
     return held;
+  };
+  // Runs a script with this run's token ("" when it holds no lock: the script then puts the ids
+  // back). A lost lock ends the run at its next `take`.
+  const mine = async (script: string, ...args: string[]) => {
+    const kept = await redis.eval(
+      script,
+      5,
+      LOCK,
+      WAITING,
+      WORKING,
+      REFUSED,
+      REFUSALS,
+      token ?? "",
+      ...args,
+    );
+    if (kept === 0) token = undefined;
+    return kept;
   };
   return {
     async add(ids) {
@@ -93,32 +140,17 @@ export function redisDirtyProducts(redis: Redis, lockMs = LOCK_MS): DirtyProduct
       return ids;
     },
     async done(ids) {
-      if (ids.length)
-        await redis
-          .multi()
-          .srem(WORKING, ...ids)
-          .zrem(REFUSED, ...ids)
-          .hdel(REFUSALS, ...ids)
-          .exec();
+      if (ids.length) await mine(DONE, ...ids);
     },
     async back(ids) {
-      if (ids.length)
-        await redis
-          .multi()
-          .sadd(WAITING, ...ids)
-          .srem(WORKING, ...ids)
-          .exec();
+      if (ids.length) await mine(BACK, ...ids);
     },
     async refuse(ids, now = Date.now()) {
-      for (const id of ids) {
-        const n = await redis.hincrby(REFUSALS, id, 1);
-        await redis
-          .multi()
-          .zadd(REFUSED, now + refusedWait(n), id)
-          .srem(WORKING, id)
-          .exec();
-      }
+      const counts: number[] = [];
+      for (const id of ids) counts.push(Number(await mine(REFUSE, id, String(now))));
+      return counts;
     },
+    ids: () => redis.smembers(WAITING),
     async due(now = Date.now()) {
       const ids = await redis.zrangebyscore(REFUSED, 0, now);
       // The entry stays, pushed far ahead, until the try ends: a stop in between loses nothing.
@@ -174,12 +206,14 @@ export function memoryDirtyProducts(): DirtyProducts {
       }
     },
     async refuse(ids, now = Date.now()) {
-      for (const id of ids) {
+      return ids.map((id) => {
         const n = (refused.get(id)?.n ?? 0) + 1;
         refused.set(id, { at: now + refusedWait(n), n });
         working.delete(id);
-      }
+        return n;
+      });
     },
+    ids: async () => [...waiting],
     async due(now = Date.now()) {
       for (const [id, entry] of refused) {
         if (entry.at > now) continue;

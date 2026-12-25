@@ -12,6 +12,7 @@ import { createProductsWorkflow, deleteProductsWorkflow } from "@medusajs/medusa
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import Redis from "ioredis";
 import searchFlushJob, { config as flushJobConfig } from "../../src/jobs/search-flush";
+import { JOB_ALERT } from "../../src/lib/job-alerts";
 import { redisDirtyProducts } from "../../src/lib/search/dirty";
 import {
   flushSearch,
@@ -48,7 +49,8 @@ const QUEUE = "RedisEventBusService:events-queue";
 // for the storefront: the tags of every page refresh are recorded.
 const server = {
   hang: false,
-  down: false,
+  /** Answers everything with this status: 503 (down), 403 (a wrong key). */
+  down: 0,
   refreshed: [] as string[],
   refused: new Set<string>(),
   written: [] as string[],
@@ -70,7 +72,7 @@ const fake: Server = createServer((req, res) => {
       return;
     }
     if (server.down) {
-      res.writeHead(503).end(JSON.stringify({ code: "down" }));
+      res.writeHead(server.down).end(JSON.stringify({ code: "down" }));
       return;
     }
     if (req.url === "/health") {
@@ -192,9 +194,12 @@ if (!url) {
           });
           productIds = result.map((p) => p.id);
           server.hang = false;
-          server.down = false;
+          server.down = 0;
           server.refused.clear();
           resetSearchGathering();
+          // The workflow's events reach the queue a moment after it returns: wait until the
+          // new products are in the index, and only then for an empty queue.
+          await until(() => productIds.every((id) => server.written.includes(id)), 120_000);
           await settle();
           await refreshed();
           server.written.length = 0;
@@ -311,7 +316,10 @@ if (!url) {
 
         it("a deleted product leaves the index; a product the server refuses waits on its own and never pauses the others", async () => {
           const container = getContainer();
-          const errors = jest.spyOn(container.resolve(ContainerRegistrationKeys.LOGGER), "error");
+          const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+          const errors = jest.spyOn(logger, "error");
+          const warnings = jest.spyOn(logger, "warn");
+          const said = (spy: jest.SpyInstance) => spy.mock.calls.map((c) => String(c[0]));
           const [gone, bad, healthy, ...rest] = productIds;
           await deleteProductsWorkflow(container).run({ input: { ids: [gone!] } });
           await until(() => server.removed.includes(gone!));
@@ -326,7 +334,8 @@ if (!url) {
           expect([...new Set(server.written)].sort()).toEqual(rest.slice(0, 6).sort());
           expect(await marked()).toBe(0);
           expect(await redis.zrange("search:dirty:refused", 0, -1)).toEqual([bad]);
-          expect(errors.mock.calls.map((c) => String(c[0])).join("\n")).toContain(bad!);
+          expect(said(warnings).join("\n")).toContain(`(try 1): ${bad}`);
+          expect(said(errors).filter((m) => m.includes(JOB_ALERT))).toEqual([]);
           // Its page is refreshed although the search has not taken it.
           expect(await refreshed()).toContain("product:load-1");
 
@@ -352,6 +361,18 @@ if (!url) {
           expect(Number(secondTry)).toBeGreaterThan(Number(firstTry) + 30_000);
           expect(await refreshed()).toContain("product:load-1");
 
+          // Refused again and again, each time its time has come: the seventh refusal, after
+          // about an hour, is the one alert line for the owner; the others are warnings.
+          for (let n = 3; n <= 9; n++) {
+            await redisDirtyProducts(redis).due(Date.now() + 2 * 3_600_000);
+            await searchFlushJob(container);
+          }
+          expect(await redis.hget("search:dirty:refusals", bad!)).toBe("9");
+          expect(said(errors).filter((m) => m.includes(JOB_ALERT))).toEqual([
+            `${JOB_ALERT} search: a product cannot be indexed after 7 tries: ids=${bad}`,
+          ]);
+          expect(said(warnings).join("\n")).toContain(`(try 9): ${bad}`);
+
           // Repaired: when its time has come, the next run writes it and forgets the refusals.
           server.refused.clear();
           await redisDirtyProducts(redis).due(Date.now() + 2 * 3_600_000);
@@ -361,13 +382,14 @@ if (!url) {
           expect(await redis.zcard("search:dirty:refused")).toBe(0);
           expect(await redis.hlen("search:dirty:refusals")).toBe(0);
           errors.mockRestore();
+          warnings.mockRestore();
         });
 
         it("the search server is down: the runs pause, and the pages are refreshed all the same", async () => {
           const container = getContainer();
           const [a, b] = productIds;
           await refreshed();
-          server.down = true;
+          server.down = 503;
           server.written.length = 0;
 
           // A's first change: the run finds the server down. Its page is refreshed anyway.
@@ -375,7 +397,7 @@ if (!url) {
           await until(async () => !(await searchGathered()) && (await marked()) === 1);
           await flushSearch(container); // the run the change started, or nothing while it pauses
           expect(await refreshed()).toContain("product:load-0");
-          expect(await marked()).toBe(1);
+          expect(await redis.sunion("search:dirty", "search:dirty:working")).toEqual([a]);
 
           // The runs pause now: the minute job does not ask the server.
           const asked = server.requests;
@@ -391,10 +413,42 @@ if (!url) {
           expect(await marked()).toBe(2);
 
           // The server is back: the next run after the pause writes both, nothing was lost.
-          server.down = false;
+          server.down = 0;
           resetSearchGathering();
           await searchFlushJob(container);
           expect([...new Set(server.written)].sort()).toEqual([a, b].sort());
+          expect(await marked()).toBe(0);
+          expect(await redis.zcard("search:dirty:refused")).toBe(0);
+
+          // A wrong key (403) is the run's trouble too, not each product's: nothing is refused,
+          // everything stays marked, the runs pause.
+          server.down = 403;
+          await markSearchDirty(container, productIds.slice(0, 5));
+          await flushSearch(container, { force: true });
+          expect(await redis.zcard("search:dirty:refused")).toBe(0);
+          expect(await marked()).toBe(5);
+          const asked403 = server.requests;
+          await searchFlushJob(container);
+          expect(server.requests).toBe(asked403);
+
+          // More waits than one write takes (here 200 products that are gone, and all 40):
+          // when the run ends in trouble, the pages of everything that still waits are
+          // refreshed too, not only those of the part it tried.
+          resetSearchGathering();
+          await refreshed();
+          const many = Array.from({ length: 200 }, (_, i) => `prod_gone_${i}`);
+          await markSearchDirty(container, [...many, ...productIds]);
+          await flushSearch(container, { force: true });
+          const pages = await refreshed();
+          expect(
+            productIds.map((_, i) => `product:load-${i}`).filter((t) => !pages.includes(t)),
+          ).toEqual([]);
+          expect(await marked()).toBe(240);
+
+          // The key is right again: everything is written or removed.
+          server.down = 0;
+          resetSearchGathering();
+          await searchFlushJob(container);
           expect(await marked()).toBe(0);
           expect(await redis.zcard("search:dirty:refused")).toBe(0);
         });
@@ -435,6 +489,37 @@ if (!url) {
           expect(await b.take(10)).toEqual([]);
           await mine!();
           await redis.del("search:dirty");
+
+          // A run that stood still and lost its lock must not take a product out of the sets:
+          // the other worker has taken the same product over, with a newer change.
+          const third = new Redis(redisUrl);
+          const slow = redisDirtyProducts(third, 600);
+          await slow.add(["q1", "q2", "q3"]);
+          const slowLock = await slow.lock();
+          expect((await slow.take(10)).sort()).toEqual(["q1", "q2", "q3"]);
+          await redis.del("search:dirty:lock"); // its lock ran out while it stood still
+          const next = await b.lock();
+          await b.recover();
+          expect((await b.take(10)).sort()).toEqual(["q1", "q2", "q3"]);
+          // The slow one wakes up and ends its part, each id another way.
+          await slow.done(["q1"]);
+          expect(await slow.refuse(["q2"])).toEqual([0]);
+          await slow.back(["q3"]);
+          expect((await redis.smembers("search:dirty:working")).sort()).toEqual(["q1", "q2", "q3"]);
+          expect((await redis.smembers("search:dirty")).sort()).toEqual(["q1", "q2", "q3"]);
+          expect(await redis.zcard("search:dirty:refused")).toBe(0);
+          expect(await slow.take(10)).toEqual([]); // and it takes nothing more
+          // The new holder is killed before it ends: nothing is in no set.
+          await redis.del("search:dirty:lock");
+          const last = redisDirtyProducts(redis, 600);
+          const lastLock = await last.lock();
+          await last.recover();
+          expect((await last.take(10)).sort()).toEqual(["q1", "q2", "q3"]);
+          await last.done(["q1", "q2", "q3"]);
+          await lastLock!();
+          await slowLock!().catch(() => {});
+          await next!().catch(() => {});
+          third.disconnect();
           expect(await marked()).toBe(0);
           other.disconnect();
         });

@@ -1,8 +1,9 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { JOB_ALERT } from "../job-alerts";
 import { revalidateProducts } from "../storefront-revalidate";
 import { dirtyProducts, type DirtyProducts } from "./dirty";
-import { meiliConfig, noAnswer, searchHealthy } from "./meili";
+import { MeiliError, meiliConfig, noAnswer, searchHealthy } from "./meili";
 import { syncSearchProducts } from "./sync";
 
 /**
@@ -14,15 +15,19 @@ import { syncSearchProducts } from "./sync";
  * set in parts; a part that fails is tried product by product. Two kinds of failure are kept
  * apart:
  *
- * - **The server does not answer** (no connection, a time limit, a 5xx, or `/health` says no):
- *   everything stays marked and all runs pause, one minute, doubling up to an hour, until a run
- *   reaches the server again.
- * - **The server refuses one product** while it answers: that product goes to a set of its own
- *   with its own waiting time (`DirtyProducts.refuse`). It never pauses the others.
+ * - **Trouble of the whole run:** the search server does not answer or cannot be used (no
+ *   connection, a time limit, a 5xx, a wrong key, no index, `/health` says no), or the database
+ *   does not answer. Everything stays marked and all runs pause, one minute, doubling up to an
+ *   hour, until a run gets through again.
+ * - **One product fails** while the rest works (the server refuses its document, or the document
+ *   cannot be built): that product goes to a set of its own with its own waiting time
+ *   (`DirtyProducts.refuse`). It never pauses the others. Its seventh refusal in a row, after
+ *   about an hour, is one alert line for the owner (`[jobs] ALERT`); the other tries are
+ *   warnings.
  *
  * The storefront's pages do not wait for the search server: a product whose write failed has
- * its pages refreshed anyway, and while the runs pause every marked product is refreshed at
- * once. The `search-flush` job starts a run every minute; the nightly reindex is the last net.
+ * its pages refreshed anyway; when a run ends in trouble, so has everything that still waits;
+ * and while the runs pause every marked product is refreshed at once. The `search-flush` job starts a run every minute; the nightly reindex is the last net.
  */
 export const PART = 200;
 /** Events of one edit arrive together: wait this long for them before the first write. */
@@ -111,6 +116,8 @@ async function run(container: MedusaContainer, set: DirtyProducts) {
   } catch (err) {
     reached = false;
     logger.warn(`[search] gathering stopped: ${(err as Error).message}`);
+    // The pause can last an hour: the pages of everything that still waits are refreshed now.
+    await pagesOf(container, await set.ids().catch(() => [])).catch(() => {});
   } finally {
     if (reached) {
       failures = 0;
@@ -123,29 +130,52 @@ async function run(container: MedusaContainer, set: DirtyProducts) {
   }
 }
 
+/** The pages of products that were not written: stock and price there come from the Store API. */
+async function pagesOf(container: MedusaContainer, ids: string[]) {
+  const untold = ids.filter((id) => !pagesTold.has(id));
+  for (const id of untold) pagesTold.add(id);
+  for (let i = 0; i < untold.length; i += PART)
+    await revalidateProducts(container, untold.slice(i, i + PART));
+}
+
+/** Whether the database answers at all. */
+async function databaseAnswers(container: MedusaContainer): Promise<boolean> {
+  try {
+    await container.resolve(ContainerRegistrationKeys.PG_CONNECTION).raw("select 1");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Writes one part. Products the server refuses go to the refused set; throws ServerTrouble
- * when the server does not answer (the caller returns the part to the waiting set).
+ * Whose fault a failed write is. The run's: the search server gives no answer about the
+ * documents (`noAnswer`) or says it is not well, or the error is not the search server's and
+ * the database does not answer either. Otherwise the product's.
+ */
+async function runTrouble(container: MedusaContainer, err: unknown, askHealth: boolean) {
+  if (noAnswer(err)) return true;
+  const cfg = meiliConfig();
+  if (!(err instanceof MeiliError)) return !(await databaseAnswers(container));
+  return askHealth && !!cfg && !(await searchHealthy(cfg));
+}
+
+/**
+ * Writes one part. A product that fails on its own goes to the refused set; throws ServerTrouble
+ * when the whole run is in trouble (the caller returns what is left to the waiting set).
  */
 async function writePart(container: MedusaContainer, ids: string[], set: DirtyProducts) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
-  const cfg = meiliConfig();
   const written = async (part: string[]) => {
     await syncSearchProducts(container, part);
     await set.done(part);
     for (const id of part) pagesTold.delete(id);
     await revalidateProducts(container, part);
   };
-  /** The pages of products that were not written: stock and price there come from the Store API. */
-  const pagesOf = async (part: string[]) => {
-    const untold = part.filter((id) => !pagesTold.has(id));
-    for (const id of untold) pagesTold.add(id);
-    await revalidateProducts(container, untold);
-  };
-  const serverTrouble = async (err: unknown, left: string[]) => {
-    await pagesOf(left);
+  const trouble = async (err: unknown, left: string[]) => {
+    await pagesOf(container, left);
     return new ServerTrouble(
-      `${left.length} products not indexed, the search server does not answer: ` +
+      `${left.length} products not indexed, the search server or the database does not answer: ` +
         (err as Error).message,
       left,
     );
@@ -154,13 +184,12 @@ async function writePart(container: MedusaContainer, ids: string[], set: DirtyPr
     await written(ids);
     return;
   } catch (err) {
-    if (noAnswer(err) || (cfg && !(await searchHealthy(cfg)))) throw await serverTrouble(err, ids);
-    if (ids.length > 1)
-      logger.warn(`[search] a write of ${ids.length} products failed, trying one by one`);
-    else {
+    if (await runTrouble(container, err, true)) throw await trouble(err, ids);
+    if (ids.length === 1) {
       await refuse(container, set, ids[0]!, err);
       return;
     }
+    logger.warn(`[search] a write of ${ids.length} products failed, trying one by one`);
   }
   // One by one: a single bad product must not hold back the rest.
   let inARow = 0;
@@ -170,22 +199,27 @@ async function writePart(container: MedusaContainer, ids: string[], set: DirtyPr
       inARow = 0;
     } catch (err) {
       inARow += 1;
-      // No answer, or two in a row and the server says it is not well: not the product's fault.
-      if (noAnswer(err) || (inARow >= 2 && cfg && !(await searchHealthy(cfg))))
-        throw await serverTrouble(err, ids.slice(i));
+      // After two failures in a row the server is asked, instead of guessing.
+      if (await runTrouble(container, err, inARow >= 2)) throw await trouble(err, ids.slice(i));
       await refuse(container, set, id, err);
     }
   }
 }
 
+/** How many refusals in a row (about an hour of tries) make the one alert line for the owner. */
+export const ALERT_AT_REFUSAL = 7;
+
 async function refuse(container: MedusaContainer, set: DirtyProducts, id: string, err: unknown) {
-  container
-    .resolve(ContainerRegistrationKeys.LOGGER)
-    .error(`[search] a product that cannot be indexed: ${id}: ${(err as Error).message}`);
-  await set.refuse([id]);
-  if (pagesTold.has(id)) return;
-  pagesTold.add(id);
-  await revalidateProducts(container, [id]);
+  const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+  const [n] = await set.refuse([id]);
+  if (n === ALERT_AT_REFUSAL) {
+    // Once, until the product is written (that forgets the count). Ids only: no error text.
+    logger.error(`${JOB_ALERT} search: a product cannot be indexed after ${n} tries: ids=${id}`);
+  }
+  logger.warn(
+    `[search] a product that cannot be indexed (try ${n}): ${id}: ${(err as Error).message}`,
+  );
+  await pagesOf(container, [id]);
 }
 
 /** For tests: forget the pause and what was told. */
