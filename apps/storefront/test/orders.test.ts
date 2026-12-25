@@ -73,6 +73,11 @@ describe("pageOrders", () => {
     expect(p2.rows.map((r) => r.displayId)).toEqual([1011, 1012]);
   });
 
+  it("finds an order number typed in Bangla digits (issue 2113)", () => {
+    const found = pageOrders(all, { tab: "all", q: "১০১৩", page: 1 });
+    expect(found.rows.map((r) => r.displayId)).toEqual([1013]);
+  });
+
   it("clamps a page that does not exist", () => {
     expect(pageOrders(all, { tab: "all", q: "", page: 99 }).page).toBe(2);
     expect(pageOrders(all, { tab: "all", q: "", page: Number.NaN }).page).toBe(1);

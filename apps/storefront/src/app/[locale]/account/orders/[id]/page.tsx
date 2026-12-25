@@ -8,6 +8,7 @@ import { AccountShell } from "../../../../../components/account/AccountShell.tsx
 import { CancelOrder } from "../../../../../components/account/CancelOrder.tsx";
 import { OrderStatusBadge } from "../../../../../components/account/OrderStatusBadge.tsx";
 import { TrackingTimeline } from "../../../../../components/account/TrackingTimeline.tsx";
+import { DropQueryParam } from "../../../../../components/DropQueryParam.tsx";
 import { FocusedAlert } from "../../../../../components/FocusedAlert.tsx";
 import { ReturnStates } from "../../../../../components/track/ReturnStates.tsx";
 import { CartThumb } from "../../../../../components/cart/CartThumb.tsx";
@@ -70,7 +71,7 @@ function OrderActions({
           : "hidden flex-wrap gap-3 md:flex"
       }
     >
-      <ButtonLink href={invoiceHref} variant="secondary" download className={stretch}>
+      <ButtonLink href={invoiceHref} variant="secondary" className={stretch}>
         {invoice}
       </ButtonLink>
       {helpHref ? (
@@ -129,7 +130,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
   const shipping = order.shipping_total ?? 0;
   const showroom = settings ? addressLine(settings, locale) : undefined;
   const ordersHref = href(routes.accountOrders, locale);
-  const invoiceHref = `/api/account/orders/${encodeURIComponent(id)}/invoice?locale=${locale}`;
+  const invoiceHref = `/api/account/orders/${encodeURIComponent(id)}/invoice?locale=${locale}&back=order`;
   const linkable = await linkablePages(locale);
   const helpHref = linkable("help") ? href(routes.help, locale) : null;
   // Only a delivered order can be returned; the backend says whether, and until when.
@@ -165,6 +166,14 @@ export default async function OrderPage({ params, searchParams }: Props) {
       active="orders"
       crumbs={[{ label: t("orders"), href: ordersHref }, { label: t("orderNumber", { number }) }]}
     >
+      {query.invoice === "failed" ? (
+        <>
+          <Alert variant="error" live>
+            {t("invoiceFailed")}
+          </Alert>
+          <DropQueryParam name="invoice" />
+        </>
+      ) : null}
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-3">

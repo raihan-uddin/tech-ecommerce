@@ -45,6 +45,7 @@ import { markVersion, publishedMark } from "../../lib/theme-icons.ts";
 import { siteIcons } from "../../lib/web-manifest.ts";
 import { currentTheme, themePreview } from "../../lib/theme-preview.ts";
 import { PreviewBar } from "../../components/shell/PreviewBar.tsx";
+import { WishlistLeftNotice } from "../../components/wishlist/WishlistLeftNotice.tsx";
 import { verificationMeta } from "../../lib/verification.ts";
 
 function pickMessages<T extends Record<string, unknown>>(all: T, keys: readonly string[]) {
@@ -218,6 +219,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 wishlist: messages.header.wishlist,
                 wishlistCountOne: messages.header.wishlistCountOne,
                 wishlistCountMany: messages.header.wishlistCountMany,
+                wishlistMergeFull: messages.header.wishlistMergeFull,
                 compare: messages.header.compare,
                 compareCountOne: messages.header.compareCountOne,
                 compareCountMany: messages.header.compareCountMany,
@@ -244,6 +246,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 }}
               />
               <ActionNotices />
+              <WishlistLeftNotice />
               <CartDrawerLazy freeOver={storefront?.delivery?.free_over ?? null} />
               {saleBar}
               <Header

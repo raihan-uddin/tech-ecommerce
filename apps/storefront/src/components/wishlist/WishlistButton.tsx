@@ -63,7 +63,8 @@ export function WishlistButton({
     setBusy(false);
     if (outcome === "full" || outcome === "error" || outcome === "signin") {
       const message = { full: labels.full, error: labels.error, signin: labels.signIn }[outcome];
-      toast?.({ variant: "error", message });
+      // A toast keeps its message on one line, which cut this one off on a phone (issue 2113).
+      toast?.({ variant: "error", message: <span className="whitespace-normal">{message}</span> });
     } else if (outcome === "removed" && onWishlistPage) {
       router.refresh();
     }

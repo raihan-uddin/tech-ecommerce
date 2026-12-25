@@ -1,5 +1,5 @@
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
-import { ButtonLink, cx, EmptyState, formatPrice, OrderSummary } from "@technova/ui";
+import { Alert, ButtonLink, cx, EmptyState, formatPrice, OrderSummary } from "@technova/ui";
 import { IconCheck, IconMapPin, IconPhone } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
@@ -15,6 +15,7 @@ import { orderDiscount, timeline } from "../../../lib/orders.ts";
 import { routes } from "../../../lib/routes.ts";
 import { purchaseOnceKey, purchaseParams } from "../../../lib/analytics.ts";
 import { TrackEvent } from "../../../components/analytics/TrackEvent.tsx";
+import { DropQueryParam } from "../../../components/DropQueryParam.tsx";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
 export const dynamic = "force-dynamic";
@@ -43,7 +44,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export default async function OrderConfirmedPage({ params }: Props) {
+export default async function OrderConfirmedPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
   const [t, tAccount, tDays, placed, settings, customer] = await Promise.all([
@@ -103,6 +104,15 @@ export default async function OrderConfirmedPage({ params }: Props) {
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-6 pb-12">
+      {/* The invoice link came back without the PDF (issue 2113). */}
+      {(await searchParams).invoice === "failed" ? (
+        <>
+          <Alert variant="error" live>
+            {tAccount("invoiceFailed")}
+          </Alert>
+          <DropQueryParam name="invoice" />
+        </>
+      ) : null}
       {/* GA4 purchase (issue 552): from the order the backend just returned, once per order in
           this browser (a reload or a second visit sends nothing), and only with consent. */}
       <TrackEvent
@@ -200,10 +210,9 @@ export default async function OrderConfirmedPage({ params }: Props) {
           </ButtonLink>
           {ownOrder ? (
             <ButtonLink
-              href={`/api/account/orders/${encodeURIComponent(order.id)}/invoice?locale=${locale}`}
+              href={`/api/account/orders/${encodeURIComponent(order.id)}/invoice?locale=${locale}&back=confirmed`}
               variant="secondary"
               size="lg"
-              download
               className="w-full md:w-auto"
             >
               {t("downloadInvoice")}
