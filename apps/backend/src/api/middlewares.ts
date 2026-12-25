@@ -2317,7 +2317,8 @@ export default defineMiddlewares({
       methods: ["POST", "DELETE"],
       middlewares: [keepProductsDeliverable("type")],
     },
-    // Deleting one of these deletes its delivery options too (issue 1876).
+    // Deleting one of these deletes its delivery options too (issue 1876). A stock location with
+    // delivery options is refused by its own route (issue 2027).
     {
       matcher: "/admin/fulfillment-sets/:id/service-zones/:zone_id",
       methods: ["DELETE"],
@@ -2327,11 +2328,6 @@ export default defineMiddlewares({
       matcher: "/admin/fulfillment-sets/:id",
       methods: ["DELETE"],
       middlewares: [keepProductsDeliverable("set")],
-    },
-    {
-      matcher: "/admin/stock-locations/:id",
-      methods: ["DELETE"],
-      middlewares: [keepProductsDeliverable("location")],
     },
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking",
