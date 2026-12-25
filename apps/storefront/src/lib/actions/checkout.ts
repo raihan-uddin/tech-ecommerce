@@ -159,8 +159,17 @@ type Completion =
   /** Anything else (stock, a changed cart, our own server): the shopper may already have paid. */
   | { problem: string; unfinished?: true };
 
-/** What the backend adds to an order without a payment record: not to be shown as placed. */
-const progressOf = (result: object) => (result as { order_progress?: unknown }).order_progress;
+/**
+ * What the backend adds to an order without a payment record: not to be shown as placed. An answer
+ * without an order number is no order either (issue 2119).
+ */
+const progressOf = (result: object) => {
+  const { order, order_progress } = result as {
+    order?: { id?: unknown } | null;
+    order_progress?: unknown;
+  };
+  return order_progress ?? (typeof order?.id === "string" ? undefined : "unfinished");
+};
 
 /** Medusa's answer while the gateway has not said "paid". */
 const NOT_AUTHORIZED = /not authorized with the provider/i;
