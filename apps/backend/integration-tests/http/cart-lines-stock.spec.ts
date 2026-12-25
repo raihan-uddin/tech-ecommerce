@@ -392,6 +392,73 @@ medusaIntegrationTestRunner({
         expect(await reserved()).toEqual(["second: 1", "second: 2"]);
       });
 
+      describe("somebody holds the product's stock lock, from right after the reservation", () => {
+        let timer: NodeJS.Timeout | undefined;
+        const release = () =>
+          getContainer().resolve(Modules.LOCKING).release(item, { ownerId: "staff" });
+        const hold = (ms: number, camerasAt?: string) => {
+          const locking = getContainer().resolve(Modules.LOCKING);
+          const service = inventory();
+          const list = service.listReservationItems.bind(service);
+          let held: Promise<unknown> | undefined;
+          // The first to read reservations is our own check, once Medusa has given its lock back.
+          jest.spyOn(service, "listReservationItems").mockImplementation(async (...args) => {
+            held ??= (async () => {
+              for (const { id } of camerasAt ? await list({ inventory_item_id: item }) : []) {
+                await service.updateReservationItems([{ id, location_id: camerasAt! }]);
+              }
+              await locking.acquire(item, { ownerId: "staff", expire: 60 });
+              timer = setTimeout(() => void release(), ms);
+            })();
+            await held;
+            return list(...args);
+          });
+          return () => held;
+        };
+        afterEach(() => {
+          clearTimeout(timer);
+          jest.restoreAllMocks();
+        });
+
+        it("nothing to arrange: the order is placed at once", async () => {
+          await setStock(20);
+          const cart = await cartOf([{ variant_id: cam, quantity: 2 }]);
+          const complete = await checkout(cart);
+          const held = hold(8_000);
+          const start = Date.now();
+          expect((await complete()).data.type).toBe("order");
+          expect(Date.now() - start).toBeLessThan(5_000);
+          expect(held()).toBeDefined();
+          expect(await camera()).toEqual({ stocked: 20, reserved: 2 });
+        });
+
+        it("sold on backorder: placed at once, with more reserved than there is", async () => {
+          await sellAnyway({ allow_backorder: true });
+          const cart = await cartOf([{ variant_id: cam, quantity: 5 }]);
+          const complete = await checkout(cart);
+          const held = hold(4_500);
+          expect((await complete()).data.type).toBe("order");
+          expect(held()).toBeDefined();
+          expect(await camera()).toEqual({ stocked: 3, reserved: 5 });
+        });
+
+        it("a set to move to one location: try again (503), nothing reserved, then it is ordered", async () => {
+          await twoLocations([2, 0], [2, 1]);
+          const cart = await cartOf([{ variant_id: set, quantity: 1 }]);
+          const complete = await checkout(cart);
+          // Medusa may take the cameras from either location: here from the one without the cable.
+          const held = hold(6_000, seeded.locationIds[0]!);
+          const res = await complete();
+          expect(held()).toBeDefined();
+          expect([res.status, res.data.code]).toEqual([503, "try_again"]);
+          expect(await getContainer().resolve(Modules.ORDER).listOrders({})).toHaveLength(0);
+          jest.restoreAllMocks();
+          expect(await inventory().listReservationItems({})).toHaveLength(0);
+          await release();
+          expect((await complete()).data.type).toBe("order");
+        });
+      });
+
       it("GET /store/carts/:id/stock names the lines to change, with a count only for low stock", async () => {
         const short = async (cart: string) => {
           const res = await api.get(`/store/carts/${cart}/stock`, { headers, ...ok });

@@ -1,7 +1,12 @@
 import { completeCartWorkflow } from "@medusajs/medusa/core-flows";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { assertNotCallForPrice } from "../../lib/call-for-price";
-import { assertCartStock, settleReservations, type StockLine } from "../../lib/cart-stock";
+import {
+  assertCartStock,
+  busyAsRefusal,
+  settleReservations,
+  type StockLine,
+} from "../../lib/cart-stock";
 import { writeOrderMetadataKey } from "../../lib/order-metadata";
 import { missingProducts, STOCK_SHORT } from "../../lib/stock-short";
 import { refuseShortOrder } from "../../lib/payments/short-order";
@@ -230,7 +235,7 @@ hooks.beforePaymentAuthorization(async ({ input }, { container }) => {
     cart.sales_channel_id,
     cart.order?.items ?? [],
   ).catch((err: Error) => {
-    if (!online) throw err;
+    if (!online) throw busyAsRefusal(err);
     container
       .resolve(ContainerRegistrationKeys.LOGGER)
       .warn(`[stock] the lines of cart ${input.id} stay where Medusa put them: ${err.message}`);
