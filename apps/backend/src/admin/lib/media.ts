@@ -5,9 +5,11 @@
 import type { Text } from "./i18n";
 
 export type MediaUsage = {
-  type: "product" | "banner" | "logo";
+  type: "product" | "banner" | "logo" | "theme" | "payment" | "category" | "brand";
   id: string;
   title: string;
+  /** The name in Bangla, when it differs. */
+  title_bn?: string;
   handle?: string;
 };
 
@@ -83,6 +85,24 @@ export function usageSummary(used: readonly MediaUsage[], more: (n: number) => s
   const rest = used.length - shown.length;
   return rest > 0 ? `${shown.join(", ")} ${more(rest)}` : shown.join(", ");
 }
+
+/** The name of a place in both languages. */
+export const usageTitle = (u: MediaUsage): Text => ({ en: u.title, bn: u.title_bn ?? u.title });
+
+/** What kind of place uses the file, shown after its name. */
+export const USAGE_LABEL: Record<MediaUsage["type"], Text> = {
+  product: { en: "product", bn: "প্রোডাক্ট" },
+  logo: { en: "brand logo", bn: "ব্র্যান্ডের লোগো" },
+  banner: { en: "banner", bn: "ব্যানার" },
+  theme: { en: "logo", bn: "লোগো" },
+  payment: { en: "payment method logo", bn: "পেমেন্ট পদ্ধতির লোগো" },
+  category: { en: "category sharing image", bn: "ক্যাটাগরির শেয়ার করার ছবি" },
+  brand: { en: "brand sharing image", bn: "ব্র্যান্ডের শেয়ার করার ছবি" },
+};
+
+/** Whether a kept theme version uses the file: staff cannot remove it there themselves. */
+export const inKeptVersion = (used: readonly MediaUsage[]): boolean =>
+  used.some((u) => u.type === "theme" && u.id.startsWith("version-"));
 
 /** The label of a file's source, for the badge. */
 export const SOURCE_LABEL: Record<MediaItem["source"], Text> = {

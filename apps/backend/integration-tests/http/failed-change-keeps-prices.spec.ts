@@ -11,7 +11,7 @@ import { staffUser } from "../helpers/staff";
 jest.setTimeout(240 * 1000);
 
 // Issue 1989: when a change of several products fails, every price is as it was before. Medusa
-// has this since 2.25.3; until then it comes from patches/@medusajs__core-flows@2.23.1.patch.
+// has this since 2.24.0; until then it comes from patches/@medusajs__core-flows@2.23.1.patch.
 const ok = { validateStatus: () => true };
 const OPTIONS = [{ title: "Size", values: ["S", "M"] }];
 

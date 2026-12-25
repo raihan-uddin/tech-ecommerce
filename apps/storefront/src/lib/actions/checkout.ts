@@ -1,15 +1,24 @@
 "use server";
 
 import { FetchError } from "@medusajs/js-sdk";
+import { refresh } from "next/cache";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { currentCustomer } from "../account.ts";
 import { endSession } from "../auth-session.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "../backend-headers.ts";
 import { CART_COOKIE, cartId as cartInBrowser, cartRefusal, getCart, hasPayment } from "../cart.ts";
 import { renewCart } from "../cart-session.ts";
-import { getPaymentMethods, listShippingChoices } from "../checkout-data.ts";
+import { toCartView } from "../cart-view.ts";
+import { checkCartPrices, getPaymentMethods, listShippingChoices } from "../checkout-data.ts";
+import {
+  parseSeen,
+  priceChanges,
+  shownNow,
+  type PriceChanges,
+  type SeenPrices,
+} from "../checkout-price.ts";
 import {
   answerLost,
   deliveryCodeFor,
@@ -20,6 +29,7 @@ import {
   PICKUP_OFF,
   toShippingAddress,
   type CheckoutErrors,
+  type CheckoutInput,
 } from "../checkout.ts";
 import { ORDER_COOKIE, orderCookieValue, PAY_COOKIE } from "../order.ts";
 import { medusa } from "../medusa.ts";
@@ -44,6 +54,20 @@ export type PlaceOrderState =
   /** Store pickup was switched off after this page was rendered (issue 1462). */
   | { status: "pickupOff"; lost?: boolean }
   | { status: "error" }
+  /** Prices are not what the page showed (issue 1814): nothing is placed until confirmed. */
+  | {
+      status: "price_changed";
+      changes: PriceChanges;
+      /** What the notice shows; `seen` of the next submit with the same choices. */
+      shown: SeenPrices;
+      /** The charge on the cart, promotions included, per option a notice has shown. */
+      charges: Record<string, number>;
+      /** What the shopper typed: without JavaScript the page is rendered anew. */
+      values: CheckoutInput & { payment: string };
+      lost?: boolean;
+    }
+  /** Products no longer sold or without a price, by name. */
+  | { status: "unavailable"; products: string[]; lost?: boolean }
   /** The answer was lost, here or on the way to the browser: the order may have been placed. */
   | { status: "noAnswer" }
   /** The payment provider could not start the payment: nothing was charged. */
@@ -54,6 +78,14 @@ export type PlaceOrderState =
 /** Medusa's "… does not have the required inventory" (add, update or complete). */
 const STOCK = /inventory|stock/i;
 const isStockError = (err: unknown) => err instanceof FetchError && STOCK.test(err.message);
+/**
+ * A price (or product) changed after this order's own check: the backend's backstop when a payment
+ * starts and when the order is placed (apps/backend/src/lib/cart-price.ts). Or somebody else took
+ * the coupon's last use, or it ended, in that moment: Medusa then refuses the order.
+ */
+const PRICES =
+  /prices in this cart have changed|products in this cart are not sold now|promotion usage exceeds|promotion .+ is not active/i;
+const isPriceRefusal = (err: unknown) => err instanceof FetchError && PRICES.test(err.message);
 
 const cookieOptions = (maxAge: number) => ({
   httpOnly: true,
@@ -145,6 +177,35 @@ async function completeGatewayCart(cartId: string): Promise<Completion> {
   }
 }
 
+/**
+ * The order this browser's cart became, when the answer to "Place order" never arrived (issue
+ * 1847); null when there is none to show. The backend checks the phone, or the customer's session
+ * (apps/backend src/api/store/orders/placed).
+ */
+async function orderOfThisCart(phone: string): Promise<{ order: Placed; pickup: boolean } | null> {
+  const cart_id = await cartInBrowser();
+  if (!cart_id) return null;
+  try {
+    const found = await medusa().client.fetch<{
+      order_id: string;
+      order_token: string | null;
+      pickup: boolean;
+    }>("/store/orders/placed", {
+      method: "POST",
+      body: { cart_id, phone },
+      headers: await backendClientHeaders(),
+    });
+    return {
+      order: { orderId: found.order_id, token: found.order_token, guestReturn: false },
+      pickup: found.pickup,
+    };
+  } catch (err) {
+    // 404: nothing to show. 429: asked too often. Neither says more to the shopper.
+    if (err instanceof FetchError && (err.status === 404 || err.status === 429)) return null;
+    throw err;
+  }
+}
+
 const hasPendingGatewayPayment = (cart: {
   payment_collection?: { payment_sessions?: { provider_id: string; status: string }[] } | null;
 }) =>
@@ -153,6 +214,18 @@ const hasPendingGatewayPayment = (cart: {
   );
 
 export async function placeOrder(prev: PlaceOrderState, form: FormData): Promise<PlaceOrderState> {
+  return tryOrder(prev, form, false);
+}
+
+/** The price check no longer finds the cart that was open just before. */
+const ORDERED = new Error("the cart has become an order");
+
+/** `again`: the second try after a price refusal, which then shows the shopper what changed. */
+async function tryOrder(
+  prev: PlaceOrderState,
+  form: FormData,
+  again: boolean,
+): Promise<PlaceOrderState> {
   const lost = answerLost(prev);
   const parsed = parseCheckout(form);
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors, lost };
@@ -163,9 +236,11 @@ export async function placeOrder(prev: PlaceOrderState, form: FormData): Promise
   // payment, so nobody pays twice for one cart.
   let paid: Placed | undefined;
   let busy = false;
+  let closed = false;
   let refused: ReturnType<typeof cartRefusal> = null;
   try {
     const cart = await getCart();
+    closed = !cart;
     if (cart && hasPendingGatewayPayment(cart)) {
       const completion = await completeGatewayCart(cart.id);
       if ("orderId" in completion) paid = completion;
@@ -199,6 +274,18 @@ export async function placeOrder(prev: PlaceOrderState, form: FormData): Promise
     return finish(paid, pickup, v.locale);
   }
 
+  if (closed) {
+    // Ordered already: pressed again after a lost answer, or in another tab.
+    let earlier: Awaited<ReturnType<typeof orderOfThisCart>>;
+    try {
+      earlier = await orderOfThisCart(v.phone);
+    } catch (err) {
+      console.error("place order: could not look up the order of this cart", err);
+      return { status: "noAnswer" };
+    }
+    return earlier ? finish(earlier.order, earlier.pickup, v.locale) : { status: "empty" };
+  }
+
   let done: { order: Placed; pickup: boolean };
   let completing = false;
   try {
@@ -206,6 +293,17 @@ export async function placeOrder(prev: PlaceOrderState, form: FormData): Promise
     if (!cart?.items?.length) return { status: "empty" };
     const sdk = medusa();
     const headers = await backendClientHeaders();
+
+    // Today's prices go on the cart first: delivery, coupon and payment rules depend on them.
+    const seen = parseSeen(form.get("seen"));
+    const prices = await checkCartPrices(cart.id, seen);
+    // The cart was open a moment ago: an earlier press has become the order.
+    if (prices.status === "empty") throw ORDERED;
+    // An earlier press holds the cart, or its answer was lost: there may be an order.
+    if (prices.status === "busy") return { status: "noAnswer" };
+    if (prices.status === "error") return { status: lost ? "noAnswer" : "error" };
+    if (prices.status === "unavailable") return { ...prices, lost };
+    if (prices.status === "paying") redirect(localePath(routes.paymentReturn, v.locale));
 
     const choices = await listShippingChoices(cart.id);
     const option =
@@ -243,6 +341,30 @@ export async function placeOrder(prev: PlaceOrderState, form: FormData): Promise
     if (!method) return { status: "invalid", errors: { payment: "invalid" }, lost };
     const { cart: fresh } = await sdk.store.cart.retrieve(cart.id, {}, headers);
 
+    // The cart now holds everything the order will cost. Anything the page showed differently is
+    // shown and confirmed first, before a payment starts.
+    const now = {
+      cart: toCartView(fresh),
+      option: option.id,
+      payment: method.code,
+      feePercent: method.fee_percent ?? 0,
+    };
+    const changes = priceChanges(seen, prices.answer, now);
+    if (changes) {
+      refresh(); // the page's own amounts
+      return {
+        status: "price_changed",
+        changes,
+        shown: shownNow(now),
+        charges: {
+          ...(prev.status === "price_changed" ? prev.charges : {}),
+          [option.id]: now.cart.shipping ?? 0,
+        },
+        values: { ...v, payment: method.code },
+        lost,
+      };
+    }
+
     if (onlinePaymentCode(method.provider_id)) {
       let url: unknown;
       try {
@@ -269,6 +391,7 @@ export async function placeOrder(prev: PlaceOrderState, form: FormData): Promise
           (s) => s.provider_id === method.provider_id && s.status === "pending",
         )?.data?.redirect_url;
       } catch (err) {
+        if (isPriceRefusal(err)) throw err;
         console.error("payment gateway refused", err);
         return { status: "gateway" };
       }
@@ -296,8 +419,10 @@ export async function placeOrder(prev: PlaceOrderState, form: FormData): Promise
     }
     done = { order: placed(result), pickup: option.pickup };
   } catch (err) {
+    unstable_rethrow(err); // a redirect
+    if (isPriceRefusal(err) && !again) return tryOrder(prev, form, true);
     const says = (text: RegExp) => err instanceof FetchError && text.test(err.message);
-    if (says(COMPLETED)) {
+    if (err === ORDERED || says(COMPLETED)) {
       // An earlier press became the order while this one was on its way: show that order.
       const first = await completeGatewayCart((await cartInBrowser())!).catch(() => null);
       if (first && "orderId" in first) return finish(first, v.method !== "delivery", v.locale);
