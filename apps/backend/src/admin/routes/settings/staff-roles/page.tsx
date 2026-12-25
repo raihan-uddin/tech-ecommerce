@@ -18,7 +18,8 @@ import {
 } from "@medusajs/ui";
 import { EllipsisHorizontal } from "@medusajs/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { ApiPending, Help, NoAccess, PageHeader } from "../../../components/notices";
 import { SupportCell } from "../../../components/support-access";
 import { ScrollTable } from "../../../components/scroll-table";
@@ -335,6 +336,12 @@ function StaffTableRow(props: {
   const qc = useQueryClient();
   const prompt = usePrompt();
   const [editing, setEditing] = useState(false);
+  // The sign-in log links to one person's row.
+  const linked = useLocation().hash === `#${row.id}`;
+  const line = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    if (linked) line.current?.scrollIntoView({ block: "center" });
+  }, [linked]);
   const actions = rowActions(row, props.staff, me, current?.user.id);
   const role = props.roles.find((r) => r.key === row.role);
   const location = row.location_id
@@ -383,7 +390,7 @@ function StaffTableRow(props: {
   }
 
   return (
-    <Table.Row>
+    <Table.Row ref={line} className={linked ? "bg-ui-bg-highlight" : undefined}>
       <Table.Cell>
         <div className="flex flex-col">
           <Text size="small" weight="plus">

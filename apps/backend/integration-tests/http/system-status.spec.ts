@@ -76,6 +76,7 @@ if (!realUrl) {
             purge: { last_at: at, last_failed_at: null },
             email_test_mode: false,
             email_key_unreadable: false,
+            order_alerts: false,
             emails: { waiting: 0, failed: 0, failed_days: 7 },
             private_files: 0,
           });

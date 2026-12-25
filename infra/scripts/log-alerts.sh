@@ -54,6 +54,7 @@ own_failures() {
     s/.*\[search\] nightly reindex failed.*/search-reindex/p
     s/.*\[seo\] issues report failed.*/seo-issues/p
     s/.*\[seo\] metrics refresh failed.*/seo-metrics/p
+    s/.*\[unfinished orders\] run failed.*/unfinished-orders/p
   '
 }
 
