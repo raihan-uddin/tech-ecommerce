@@ -88,6 +88,7 @@ import { refuseBeforeDelivery } from "../lib/cash-advance";
 import { keepCashOpenAfter, refuseMoreThanCollected } from "../lib/cash-payment";
 import { isOwnDelivery } from "../lib/couriers";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
+import { refuseQueuePackOfRefunded } from "../lib/order-queue";
 import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput, TRACKING_NUMBER, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
@@ -1373,7 +1374,12 @@ export default defineMiddlewares({
       // Staff cannot create a fulfilment between a customer cancel's check and its cancel (L1).
       matcher: "/admin/orders/:id/fulfillments",
       methods: ["POST"],
-      middlewares: [dropServerParcelKeys, ...nextOrderStep(orderInPath), refuseOpenChange],
+      middlewares: [
+        dropServerParcelKeys,
+        ...nextOrderStep(orderInPath),
+        refuseOpenChange,
+        refuseQueuePackOfRefunded,
+      ],
     },
     {
       matcher: "/admin/fulfillments",

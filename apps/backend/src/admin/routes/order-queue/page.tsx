@@ -243,14 +243,17 @@ const OrderQueuePage = () => {
       // The server's own refusals (409) say what to do first; the others only read well there.
       const reasons = new Map<string, string[]>();
       for (const row of rows) {
-        await apiPost(`/admin/orders/${row.id}/fulfillments`, { items: row.to_pack }).catch(
-          (err: unknown) => {
-            failed++;
-            if (!isConflict(err)) return;
-            const why = errorMessage(err);
-            reasons.set(why, [...(reasons.get(why) ?? []), `#${row.display_id}`]);
-          },
-        );
+        // The header names the queue: the server refuses an order refunded since the list loaded.
+        await apiPost(
+          `/admin/orders/${row.id}/fulfillments`,
+          { items: row.to_pack },
+          { "x-order-queue": "pack" },
+        ).catch((err: unknown) => {
+          failed++;
+          if (!isConflict(err)) return;
+          const why = errorMessage(err);
+          reasons.set(why, [...(reasons.get(why) ?? []), `#${row.display_id}`]);
+        });
       }
       return { packed: rows.length - failed, failed, reasons };
     },
