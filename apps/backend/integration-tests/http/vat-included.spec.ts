@@ -3,7 +3,10 @@ import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { orderAmounts } from "../../src/lib/settings/schemas";
+import { formatPrice } from "../../src/lib/email/format";
+import { orderEdit } from "../../src/lib/email/order-edit";
 import { buildOrderEmailData } from "../../src/lib/email/order-emails";
+import { renderEmail } from "../../src/lib/email/templates";
 import { buildInvoices } from "../../src/lib/invoice/data";
 import { invoiceTotals } from "../../src/lib/invoice/pdf";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -302,6 +305,19 @@ medusaIntegrationTestRunner({
         expect(edited.invoice.total).toBe(first.invoice.total + 300);
         expect(await open()).toBe(edited.invoice.total);
 
+        // The "Order changed" email (issue 2089): the same total, all of it still to pay.
+        const { version } = (
+          await api.get(`/admin/orders/${placed.id}?fields=version`, { headers: owner.headers })
+        ).data.order;
+        const edit = await orderEdit(container, placed.id, version);
+        expect(edit).toMatchObject({ total_changed: true, to_pay: edited.invoice.total });
+        const { text } = renderEmail("order-edited", {
+          ...(await buildOrderEmailData(container, placed.id))!,
+          edit,
+        });
+        expect(text).toContain(`New total: ${formatPrice(edited.invoice.total)}`);
+        expect(text).toContain(`Still to pay: ${formatPrice(edited.invoice.total)}`);
+
         const item = edited.admin.items.find((i: { quantity: number }) => i.quantity === 2);
         await admin(`/admin/orders/${placed.id}/fulfillments`, {
           items: [{ id: item.id, quantity: 2 }],
@@ -322,6 +338,36 @@ medusaIntegrationTestRunner({
         expect(after.invoice).toMatchObject({ subtotal: 10300, discount: 500, returned: 4750 });
         expect(after.invoice.total).toBeCloseTo(edited.invoice.total - 4750, 6);
         expect(await open()).toBeCloseTo(after.invoice.total, 6);
+      });
+
+      it("a staff order: prices that staff type in have the VAT in them", async () => {
+        expect((await saveTax(VAT_PCT)).status).toBe(200);
+        const admin = (path: string, body: object = {}) => good(path, body, owner.headers);
+        const installation = { title: "Installation", unit_price: 1000, quantity: 1 };
+        const { draft_order } = await admin("/admin/draft-orders", {
+          region_id: seeded.regionId,
+          sales_channel_id: seeded.salesChannelId,
+          email: "shopper@example.test",
+          shipping_address: { first_name: "Test", address_1: "Road 1", country_code: "bd" },
+          items: [installation, { variant_id: camera, unit_price: 4000, quantity: 1 }],
+        });
+        const edit = `/admin/draft-orders/${draft_order.id}/edit`;
+        await admin(edit);
+        await admin(`${edit}/items`, {
+          items: [
+            { ...installation, title: "Cable work", unit_price: 500 },
+            { variant_id: camera, unit_price: 4500, quantity: 1 },
+            { variant_id: cable, quantity: 1 },
+          ],
+        });
+        await admin(`${edit}/confirm`);
+        await admin(`/admin/draft-orders/${draft_order.id}/convert-to-order`);
+
+        const [invoice] = await buildInvoices(container, [draft_order.id], "en");
+        expect(invoice).toMatchObject({ subtotal: 10300, total: 10300 });
+        expect(invoice!.vat).toEqual([
+          { rate_pct: VAT_PCT, amount: expect.closeTo(inside(10300), 2) },
+        ]);
       });
 
       it("an exchange for the same product: nothing to pay or give back, the VAT is in both", async () => {
