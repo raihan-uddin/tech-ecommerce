@@ -12,7 +12,9 @@ module.exports = {
       { jsc: { parser: { syntax: "typescript", decorators: true } } },
     ],
   },
-  testEnvironment: "node",
+  // Jest's Node environment; for integration specs with a time limit per file in CI.
+  testEnvironment:
+    process.env.TEST_TYPE === "integration" ? "./integration-tests/file-time-limit.js" : "node",
   moduleFileExtensions: ["js", "ts", "json"],
   modulePathIgnorePatterns: ["dist/", "<rootDir>/.medusa/"],
   setupFiles: ["./integration-tests/setup.js"],

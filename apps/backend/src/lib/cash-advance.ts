@@ -1,8 +1,8 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { capturePaymentWorkflow } from "@medusajs/medusa/core-flows";
 import { formatPrice } from "./email/format";
 import { type AuditActor, recordAuditWithRetry } from "./audit/record";
+import { bookCaptures, captureCash, LOOK_FIRST } from "./capture-cash";
 import {
   BY_HAND,
   type Cash,
@@ -130,6 +130,9 @@ export async function recordAdvance(
   actor: AuditActor,
 ): Promise<{ code: string; message: string } | null> {
   const changed = { code: "cash_changed", message: CASH_CHANGED };
+  if ((await bookCaptures(container, orderId, actor)).unclear) {
+    return { code: "look_first", message: LOOK_FIRST };
+  }
   const cash = await beforeDelivery(container, orderId);
   if (!cash) return changed;
   const no = noAdvance(cash);
@@ -138,13 +141,11 @@ export async function recordAdvance(
   if (open !== owed || amount > owed) return changed;
   const payment = (await openExactly(container, orderId, 0))?.open[0];
   if (!payment) return changed;
-  await capturePaymentWorkflow(container).run({
-    input: {
-      payment_id: payment.id,
-      amount: amount === owed ? openAmount(payment) : amount,
-      ...(actor.user_id && { captured_by: actor.user_id }),
-    },
-  });
+  const money = {
+    payment_id: payment.id,
+    amount: amount === owed ? openAmount(payment) : amount,
+  };
+  await captureCash(container, orderId, money, actor);
   await recordAuditWithRetry(container, {
     actor,
     action: "payment.advance_received",
