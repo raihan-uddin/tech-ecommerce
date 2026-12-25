@@ -88,12 +88,14 @@ import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_
 import { ReceiveCodCashBody } from "./admin/cod-cash/validators";
 import { AdvanceBody } from "./admin/orders/[id]/advance/route";
 import { CashCollectedBody } from "./admin/orders/[id]/cash-collected/route";
+import { DraftPaymentMethodBody } from "./admin/draft-orders/[id]/payment-method/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
 import { bookCapturesAround } from "../lib/capture-cash";
 import { refuseBeforeDelivery } from "../lib/cash-advance";
 import { keepCashOpenAfter, refuseMoreThanCollected } from "../lib/cash-payment";
 import { isOwnDelivery } from "../lib/couriers";
+import { refuseMoneyOnDraft } from "../lib/draft-payment";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { refuseQueuePackOfRefunded } from "../lib/order-queue";
 import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
@@ -1512,9 +1514,15 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [
         holdOrderLock(orderOfPaymentCollection),
+        refuseMoneyOnDraft,
         bookCapturesAround,
         refuseBeforeDelivery,
       ],
+    },
+    {
+      matcher: "/admin/draft-orders/:id/payment-method",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(DraftPaymentMethodBody), holdOrderLock(orderInPath)],
     },
     {
       // A capture must not land between the customer's or the pickup hold's last check and the
@@ -1570,6 +1578,8 @@ export default defineMiddlewares({
     },
     {
       // Takes the order's lock: no second `holdOrderLock` on this path or on `edit/confirm` below.
+      // Two clicks make one order, and its delivery cannot change between the check and the
+      // conversion (issue 1934).
       matcher: "/admin/draft-orders/:id/convert-to-order",
       methods: ["POST"],
       middlewares: [...nextOrderStep(orderInPath), refuseOpenChange],
@@ -2507,6 +2517,11 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id",
       methods: ["POST"],
       middlewares: [guardServerOrderMetadata, holdOrderMetadataLock],
+    },
+    {
+      matcher: "/admin/draft-orders/:id",
+      methods: ["POST"],
+      middlewares: [holdOrderMetadataLock],
     },
     // A delivery fee changed on the shipping-option screen shows on the storefront at once
     // (issue 1544: the product page's delivery card and home banner copy read the `settings` tag).
