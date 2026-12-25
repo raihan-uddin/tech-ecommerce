@@ -1,6 +1,7 @@
 import { completeCartWorkflow } from "@medusajs/medusa/core-flows";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { assertNotCallForPrice } from "../../lib/call-for-price";
+import { justCopied } from "../../lib/cart-owner";
 import { assertCartPrices } from "../../lib/cart-price";
 import { assertCartStock, type StockLine } from "../../lib/cart-stock";
 import { assertSaleQuantities } from "../../lib/sale-unit";
@@ -125,6 +126,14 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
   if (!row?.completed_at && !providers.some(isGatewayProvider)) {
     await assertCartPrices(container, cart.id);
     await assertCartStock(container, row?.sales_channel_id, row?.items ?? []);
+  }
+
+  // Never for an online gateway: that money belongs to this cart, whoever has a copy.
+  if (!row?.completed_at && justCopied(cart.id) && !providers.some(isGatewayProvider)) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "The products of this cart are in a new cart now. Please order from there.",
+    );
   }
 
   const error = paymentShippingError(providers, fulfillmentTypes);
