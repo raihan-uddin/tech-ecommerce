@@ -1,4 +1,5 @@
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
+import { returnedItems } from "@technova/clients/returned-items";
 import { Alert, ButtonLink, cx, formatDate, formatPrice } from "@technova/ui";
 import type { Metadata } from "next";
 import { NextIntlClientProvider, type Locale } from "next-intl";
@@ -7,7 +8,9 @@ import { AccountShell } from "../../../../../components/account/AccountShell.tsx
 import { CancelOrder } from "../../../../../components/account/CancelOrder.tsx";
 import { OrderStatusBadge } from "../../../../../components/account/OrderStatusBadge.tsx";
 import { TrackingTimeline } from "../../../../../components/account/TrackingTimeline.tsx";
+import { DropQueryParam } from "../../../../../components/DropQueryParam.tsx";
 import { FocusedAlert } from "../../../../../components/FocusedAlert.tsx";
+import { ExchangeStates } from "../../../../../components/track/ExchangeStates.tsx";
 import { ReturnStates } from "../../../../../components/track/ReturnStates.tsx";
 import { CartThumb } from "../../../../../components/cart/CartThumb.tsx";
 import { getOrderDetail, requireCustomer } from "../../../../../lib/account.ts";
@@ -17,12 +20,13 @@ import { backendClientHeaders } from "../../../../../lib/backend-headers.ts";
 import { storedAddressText } from "../../../../../lib/addresses.ts";
 import { areaName } from "../../../../../lib/area-names.ts";
 import { href } from "../../../../../lib/catalog/categories.ts";
-import { hasContentPage } from "../../../../../lib/content.ts";
+import { linkablePages } from "../../../../../lib/data/cms-pages.ts";
 import { addressLine, getBusinessSettings } from "../../../../../lib/data/settings.ts";
 import { paidOnline } from "../../../../../lib/order.ts";
 import { getReturnInfo } from "../../../../../lib/order-return.ts";
 import {
   etaDate,
+  lineInExchanges,
   lineWarrantyMonths,
   orderDiscount,
   orderReturns,
@@ -69,7 +73,7 @@ function OrderActions({
           : "hidden flex-wrap gap-3 md:flex"
       }
     >
-      <ButtonLink href={invoiceHref} variant="secondary" download className={stretch}>
+      <ButtonLink href={invoiceHref} variant="secondary" className={stretch}>
         {invoice}
       </ButtonLink>
       {helpHref ? (
@@ -95,19 +99,22 @@ export default async function OrderPage({ params, searchParams }: Props) {
   const query = await searchParams;
   const path = withQuery(`${routes.accountOrders}/${id}`, query);
   const customer = await requireCustomer(locale, path);
-  const [t, tPdp, tCancel, tReturn, messages, { order, tracking }, settings] = await Promise.all([
-    getTranslations({ locale, namespace: "account" }),
-    getTranslations({ locale, namespace: "pdp" }),
-    getTranslations({ locale, namespace: "cancelOrder" }),
-    getTranslations({ locale, namespace: "returnRequest" }),
-    getMessages({ locale }),
-    getOrderDetail(locale, path, id),
-    getBusinessSettings(),
-  ]);
+  const [t, tPdp, tCancel, tReturn, tExchange, messages, { order, tracking }, settings] =
+    await Promise.all([
+      getTranslations({ locale, namespace: "account" }),
+      getTranslations({ locale, namespace: "pdp" }),
+      getTranslations({ locale, namespace: "cancelOrder" }),
+      getTranslations({ locale, namespace: "returnRequest" }),
+      getTranslations({ locale, namespace: "exchange" }),
+      getMessages({ locale }),
+      getOrderDetail(locale, path, id),
+      getBusinessSettings(),
+    ]);
 
   const number = String(order.display_id);
   const status = trackingStatus(tracking);
   const pickup = tracking.fulfilment === "pickup";
+  const { money } = tracking;
   const payment = paidOnline(order) ? t("paidOnline") : pickup ? t("showroom") : t("cod");
   const ready = (order.metadata?.pickup_ready as { at?: unknown } | undefined)?.at;
   const steps = timeline(
@@ -118,19 +125,27 @@ export default async function OrderPage({ params, searchParams }: Props) {
   // The online-payment fee line (issue 494) is a totals line, not an item.
   const { items, fee: payFee, percent: feePercent } = withoutPaymentFee(order.items);
   // The coupon (issue 917): `item_total` is after it, so the subtotal adds it back.
-  const { discount, coupon } = orderDiscount(order);
+  const { discount: discountNow, coupon } = orderDiscount(order);
+  // The lines as ordered, and what came back as its own line (issue 2047).
+  const back = returnedItems(items.map((i) => ({ ...i, subtotal: i.original_total })));
+  const discount = discountNow + back.discount;
+  // What the shop took off beyond that, such as the delivery charge given back; below 0: added.
+  const credit = Number(order.credit_line_total ?? 0);
   const a = order.shipping_address;
   const shipping = order.shipping_total ?? 0;
   const showroom = settings ? addressLine(settings, locale) : undefined;
   const ordersHref = href(routes.accountOrders, locale);
-  const invoiceHref = `/api/account/orders/${encodeURIComponent(id)}/invoice?locale=${locale}`;
-  const helpHref = hasContentPage("help", locale) ? href(routes.help, locale) : null;
+  const invoiceHref = `/api/account/orders/${encodeURIComponent(id)}/invoice?locale=${locale}&back=order`;
+  const linkable = await linkablePages(locale);
+  const helpHref = linkable("help") ? href(routes.help, locale) : null;
   // Only a delivered order can be returned; the backend says whether, and until when.
   const returns =
     tracking.status === "delivered" ? await getReturnInfo(id, await backendClientHeaders()) : null;
-  // After two refusals the text says so for both, so the single refusal is left out.
+  // After two refusals the text says so for both, so a refusal without the shop's message is left out.
   const limit = returns?.block === "request_limit";
-  const states = orderReturns(tracking).filter((r) => !(limit && r.state === "declined"));
+  const states = orderReturns(tracking).filter(
+    (r) => !(limit && r.state === "declined" && !r.message),
+  );
   const refused =
     !states.length || states[0]!.state === "declined" || states[0]!.state === "closed";
   // What the customer can still do, or why not where the states above do not say it already.
@@ -147,7 +162,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
             : refused && returns?.block === "window_closed"
               ? tReturn("closed")
               : null;
-  const policyHref = hasContentPage("warranty", locale) ? href(routes.warranty, locale) : null;
+  const policyHref = linkable("warranty") ? href(routes.warranty, locale) : null;
 
   return (
     <AccountShell
@@ -156,6 +171,14 @@ export default async function OrderPage({ params, searchParams }: Props) {
       active="orders"
       crumbs={[{ label: t("orders"), href: ordersHref }, { label: t("orderNumber", { number }) }]}
     >
+      {query.invoice === "failed" ? (
+        <>
+          <Alert variant="error" live>
+            {t("invoiceFailed")}
+          </Alert>
+          <DropQueryParam name="invoice" />
+        </>
+      ) : null}
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-3">
@@ -230,6 +253,12 @@ export default async function OrderPage({ params, searchParams }: Props) {
         </div>
       ) : null}
 
+      {tracking.exchanges?.length ? (
+        <div className={cx(card, "p-5")}>
+          <ExchangeStates exchanges={tracking.exchanges} locale={locale} />
+        </div>
+      ) : null}
+
       <section aria-labelledby="tracking" className={cx(card, "p-6")}>
         <TrackingTimeline
           title={
@@ -257,8 +286,9 @@ export default async function OrderPage({ params, searchParams }: Props) {
           {t("items", { count: items.length })}
         </h2>
         <ul className="flex flex-col divide-y divide-line-default px-5">
-          {items.map((i) => {
+          {back.items.map(({ line: i, returned, remaining, ordered }) => {
             const months = lineWarrantyMonths(i);
+            const { replacement, toReturn } = lineInExchanges(i.id, tracking.exchanges);
             return (
               <li key={i.id} data-testid="order-item" className="flex min-h-21 items-center gap-4">
                 <CartThumb src={i.thumbnail ?? undefined} size={56} />
@@ -270,10 +300,25 @@ export default async function OrderPage({ params, searchParams }: Props) {
                     {t("qty", { count: i.quantity })}
                     {months ? ` · ${tPdp("warrantyMonths", { months: String(months) })}` : null}
                   </span>
+                  {replacement ? (
+                    <span className="text-caption font-semibold text-fg-primary">
+                      {tExchange("mark")}
+                    </span>
+                  ) : null}
+                  {toReturn > 0 ? (
+                    <span className="text-caption font-semibold text-fg-primary">
+                      {tExchange("toReturn", { count: toReturn })}
+                    </span>
+                  ) : null}
+                  {returned > 0 ? (
+                    <span className="text-caption text-fg-secondary">
+                      {t("returnedQty", { returned, remaining })}
+                    </span>
+                  ) : null}
                 </p>
                 <span className="text-body font-semibold tabular-nums text-fg-primary">
                   {/* Before the coupon, like the cart: the discount is its own summary line. */}
-                  {formatPrice(i.original_total ?? i.total ?? i.unit_price * i.quantity)}
+                  {formatPrice(ordered)}
                 </span>
               </li>
             );
@@ -303,7 +348,10 @@ export default async function OrderPage({ params, searchParams }: Props) {
               {
                 label: t("subtotal"),
                 value: formatPrice(
-                  (order.item_total ?? order.total - shipping - payFee) - payFee + discount,
+                  (order.item_total ?? order.total - shipping - payFee) -
+                    payFee +
+                    discountNow +
+                    back.subtotal,
                 ),
               },
               // Like the cart's Order Summary: "− ৳320" in the success colour.
@@ -316,9 +364,20 @@ export default async function OrderPage({ params, searchParams }: Props) {
                     },
                   ]
                 : []),
+              ...(back.total > 0
+                ? [{ label: t("returnedItems"), value: `− ${formatPrice(back.total)}` }]
+                : []),
               { label: t("delivery"), value: shipping ? formatPrice(shipping) : t("free") },
               ...(payFee > 0
                 ? [{ label: t("paymentFee", { percent: feePercent }), value: formatPrice(payFee) }]
+                : []),
+              ...(credit
+                ? [
+                    {
+                      label: t("adjustment"),
+                      value: `${credit > 0 ? "− " : ""}${formatPrice(Math.abs(credit))}`,
+                    },
+                  ]
                 : []),
             ].map(({ label, value, saving }) => (
               <div key={label} className="flex justify-between gap-4">
@@ -339,6 +398,28 @@ export default async function OrderPage({ params, searchParams }: Props) {
                 {formatPrice(order.total)}
               </dd>
             </div>
+            {money ? (
+              <>
+                {money.to_return > 0 ? (
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-fg-secondary">{tExchange("toReturnValue")}</dt>
+                    <dd className="tabular-nums">{`− ${formatPrice(money.to_return)}`}</dd>
+                  </div>
+                ) : null}
+                <div className="flex justify-between gap-4">
+                  <dt className="text-fg-secondary">{tExchange("paid")}</dt>
+                  <dd className="tabular-nums" data-testid="order-paid">
+                    {formatPrice(money.paid)}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-4 font-semibold text-fg-primary">
+                  <dt>{tExchange("due")}</dt>
+                  <dd className="tabular-nums" data-testid="order-due">
+                    {formatPrice(money.due)}
+                  </dd>
+                </div>
+              </>
+            ) : null}
           </dl>
         </section>
       </div>

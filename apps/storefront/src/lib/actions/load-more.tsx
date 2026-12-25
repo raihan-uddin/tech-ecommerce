@@ -13,6 +13,7 @@ import { LIMITS, SORTS, VIEWS, type ListingState } from "../catalog/listing.ts";
 import { listCategories } from "../data/categories.ts";
 import { getCategoryMeta } from "../data/facets.ts";
 import type { LoadMoreRequest } from "../catalog/load-more.ts";
+import { READ_LIMIT_MS, withReadLimit } from "../read-limit.ts";
 import { listCategory } from "../search.ts";
 
 export interface LoadMoreResult {
@@ -57,6 +58,10 @@ function accepted(input: LoadMoreRequest): input is LoadMoreRequest {
 
 /** The next category page, rendered the same way as the listing. Null when the request is refused. */
 export async function loadMoreGrid(input: LoadMoreRequest): Promise<LoadMoreResult | null> {
+  return withReadLimit(READ_LIMIT_MS, () => nextPage(input)); // only reads
+}
+
+async function nextPage(input: LoadMoreRequest): Promise<LoadMoreResult | null> {
   if (!accepted(input)) return null;
   const locale = input.locale as Locale;
   try {

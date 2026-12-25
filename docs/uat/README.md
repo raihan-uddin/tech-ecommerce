@@ -35,7 +35,7 @@ Use two real phones if you can: one Android and one iPhone. Use the phone's own 
 3. **Fix window (1 to 2 days).** We fix and redeploy daily. Testers re-run only the failed scripts.
 4. **Session 2 (re-test, about 2 hours).** Re-run failed scripts and a quick full pass of S1, S5 and A1.
 5. **Sign-off meeting (30 minutes).** Go through the bug log together.
-6. **Before the shop opens:** all UAT test orders and test customers are removed (see the cut-over runbook, `docs/runbooks/go-live-arvex.md`).
+6. **Before the shop opens:** all UAT test orders and test customers are removed (see the cut-over runbook, `docs/runbooks/go-live.md`).
 
 Dates are set by the owner. If the dates slip, the sign-off rule below does not.
 

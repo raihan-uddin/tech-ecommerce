@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import type { S3ClientConfig } from "@aws-sdk/client-s3";
 import { type PostgresAdapter, postgresAdapter } from "@payloadcms/db-postgres";
 import { LinkFeature, lexicalEditor } from "@payloadcms/richtext-lexical";
 import { s3Storage } from "@payloadcms/storage-s3";
@@ -16,6 +17,7 @@ import { Posts } from "./payload/collections/posts.ts";
 import { shopReadsCms } from "./payload/enabled.ts";
 import { Users } from "./payload/collections/users.ts";
 import { editorBangla } from "./payload/editor-bangla.ts";
+import { IMAGE_QUEUE, imageFiles, releaseImageJobs } from "./payload/image-files.ts";
 import { Menus } from "./payload/globals/menus.ts";
 import { migrations } from "./payload/migrations/index.ts";
 import { releaseStuckJobs } from "./payload/scheduled-jobs.ts";
@@ -48,33 +50,44 @@ if (env.PAYLOAD_ADMIN === "on") {
  * The shop's container knows that public address only: enough for the images' URLs, and no client
  * is made before an upload.
  */
-const r2 =
+const r2 = Boolean(
   (readOnly && env.PAYLOAD_S3_FILE_URL) ||
   (env.PAYLOAD_S3_BUCKET &&
     env.PAYLOAD_S3_ENDPOINT &&
     env.PAYLOAD_S3_ACCESS_KEY_ID &&
-    env.PAYLOAD_S3_SECRET_ACCESS_KEY)
-    ? [
-        s3Storage({
-          bucket: env.PAYLOAD_S3_BUCKET ?? "",
-          collections: {
-            media: {
-              generateFileURL: ({ filename, prefix }) =>
-                `${env.PAYLOAD_S3_FILE_URL ?? ""}/${prefix ? `${prefix}/` : ""}${filename}`,
-            },
-          },
-          config: {
-            endpoint: env.PAYLOAD_S3_ENDPOINT,
-            region: "auto",
-            forcePathStyle: true,
-            credentials: {
-              accessKeyId: env.PAYLOAD_S3_ACCESS_KEY_ID ?? "",
-              secretAccessKey: env.PAYLOAD_S3_SECRET_ACCESS_KEY ?? "",
-            },
-          },
-        }),
-      ]
-    : [];
+    env.PAYLOAD_S3_SECRET_ACCESS_KEY),
+);
+const s3: S3ClientConfig = {
+  endpoint: env.PAYLOAD_S3_ENDPOINT,
+  region: "auto",
+  forcePathStyle: true,
+  // A store that does not answer must not hold a save or a delete, with its open transaction and
+  // database connection, for ever. The client has no limits of its own. These are per attempt,
+  // and it makes three: a silent store holds a delete for about 47 s.
+  requestHandler: {
+    connectionTimeout: 3_000,
+    requestTimeout: 15_000,
+    throwOnRequestTimeout: true,
+  },
+  credentials: {
+    accessKeyId: env.PAYLOAD_S3_ACCESS_KEY_ID ?? "",
+    secretAccessKey: env.PAYLOAD_S3_SECRET_ACCESS_KEY ?? "",
+  },
+};
+const storage = s3Storage({
+  enabled: r2,
+  // The same tables with R2 on or off, so one set of migrations fits every installation.
+  alwaysInsertFields: true,
+  bucket: env.PAYLOAD_S3_BUCKET ?? "",
+  collections: {
+    media: {
+      generateFileURL: ({ filename, prefix }) =>
+        `${env.PAYLOAD_S3_FILE_URL ?? ""}/${prefix ? `${prefix}/` : ""}${filename}`,
+    },
+  },
+  config: s3,
+});
+const images = imageFiles(env.PAYLOAD_S3_BUCKET ?? "", s3);
 
 export default buildConfig({
   // https://admin.<domain> in production (payload/enabled.ts refuses anything else): absolute
@@ -125,14 +138,19 @@ export default buildConfig({
   // (/cms/api/payload-jobs/run) is closed to everyone.
   jobs: {
     access: { run: () => false },
+    tasks: [images.task],
     // Before each check: jobs cut off by a restart go back in the queue.
     shouldAutoRun: async (payload) => {
-      await releaseStuckJobs(payload).catch((err: unknown) =>
-        payload.logger.error({ err, msg: "CMS schedule: stuck jobs not checked" }),
+      await Promise.all([releaseStuckJobs(payload), releaseImageJobs(payload)]).catch(
+        (err: unknown) =>
+          payload.logger.error({ err, msg: "CMS schedule: stuck jobs not checked" }),
       );
       return true;
     },
-    autoRun: env.PAYLOAD_ADMIN === "on" ? [{ cron: "* * * * *", queue: "default" }] : [],
+    autoRun:
+      env.PAYLOAD_ADMIN === "on"
+        ? ["default", IMAGE_QUEUE].map((queue) => ({ cron: "* * * * *", queue }))
+        : [],
   },
   // A new installation gets one draft per info page, from this client's Markdown (issue 530).
   // A slug that is already there is not written again. A failure here must not take the admin down.
@@ -191,7 +209,7 @@ export default buildConfig({
   sharp,
   // REST uploads above 10 MB are refused before they are read into memory.
   upload: { limits: { fileSize: 10_000_000 } },
-  plugins: r2,
+  plugins: [r2 ? images.strict(storage) : storage],
   typescript: { outputFile: path.resolve(dirname, "payload-types.ts") },
   telemetry: false,
 });

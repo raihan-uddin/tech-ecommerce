@@ -14,8 +14,11 @@
     "./staff-name": "./src/staff-name.ts",
     "./customer-name": "./src/customer-name.ts",
     "./bangla-search": "./src/bangla-search.ts",
+    "./safety-wording": "./src/safety-wording.ts",
     "./sale-unit": "./src/sale-unit.ts",
     "./payment-fee": "./src/payment-fee.ts",
+    "./returned-items": "./src/returned-items.ts",
+    "./private-paths": "./src/private-paths.ts",
     "./robots": "./src/robots.ts",
     "./home-banners": "./src/home-banners.ts",
     "./hero-rules": "./src/hero-rules.ts",
@@ -41,8 +44,8 @@
   },
   "devDependencies": {
     "@technova/config": "workspace:*",
-    "@types/node": "26.6.11",
-    "eslint": "10.16.0",
+    "@types/node": "26.6.12",
+    "eslint": "10.17.0",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   }

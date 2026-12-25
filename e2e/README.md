@@ -35,6 +35,10 @@ CLIENT=arvex E2E_BASE_URL=http://127.0.0.1:3205 E2E_MOCK=1 MEDUSA_BACKEND_URL=ht
 
 When you run the suite again after restarting the storefront (another client, or the same one), start from an empty `apps/storefront/.next/cache/fetch-cache`. Seen on 12 Dec 2026: after a full run and a restart, a listing still showed the deal price that `flash-deals.spec.ts` had set and cleared, and `card-actions.spec.ts` failed until the folder was emptied. The likely cause is that the spec clears by cache tag and the restarted server no longer knows the tag was cleared; this was not traced further. CI is not affected: each client has its own job.
 
+## Swapping the build under an open tab (issue 1847)
+
+`old-tab.spec.ts` checks the forms of a tab that is older than the last deploy. In CI the action's id is changed on its way to the server. Its last group swaps two real builds and is skipped unless `E2E_SWAP_CMD` is set: make two builds of one client (the second with a changed source), serve the first, and give a command that swaps the served build with the other one and returns when it answers. `E2E_SWAP_KEY=same` when both were built with the same `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, else `other`. Run it with `--workers=1`.
+
 ## Screenshot baselines (issue 364)
 
 `visual.spec.ts` takes a viewport screenshot of home, a category, a product, the cart and sign-in, on desktop (1440 × 900) and phone (390 × 844, scale 1). It does this for **every palette in `clients/<CLIENT>/theme.json`**: it publishes each palette through the mock and compares the screenshots with `tests/visual-baselines/<platform>/<page>-<palette>-<desktop|mobile>.png`. A token, palette or shell change that moves pixels fails the test. It runs last (the `visual` project) and only with `E2E_VISUAL=1`. CI sets that in the e2e job when the storefront, UI, tokens, client files, the mock or this spec change (the `visual` area in `.github/workflows/ci.yml`). To keep it stable, it waits for web fonts and the images in view, turns on reduced motion (the hero carousel stands still and animations stop), fixes the browser clock, and masks server-rendered relative dates ("Prices updated …").

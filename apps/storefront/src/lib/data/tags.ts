@@ -16,6 +16,8 @@ export const tags = {
    * business details, delivery and payments stay on `settings`, which expires at once.
    */
   theme: "theme",
+  /** Pages rendered while a backend read failed (last-good.ts): dropped when it answers again. */
+  kept: "kept",
   /** The admin redirect list. Static routes (sitemap, mega menu) cache it under this tag. */
   redirects: "redirects",
   /** Ready-made package prices of the package builder hub (also dropped with `listing`). */

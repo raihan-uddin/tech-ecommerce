@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
 exports[`order email templates (#487) matches the reviewed copy 1`] = `
 {
@@ -39,12 +39,15 @@ exports[`order email templates (#487) matches the reviewed copy 2`] = `
 {
   "html": "<!doctype html><html lang="bn"><head><meta charset="utf-8"><title>অর্ডার #1042 কুরিয়ারে দেওয়া হয়েছে</title></head><body style="line-height:1.6">
 <h1 style="font-size:20px">আপনার অর্ডারটি কুরিয়ারে দেওয়া হয়েছে</h1>
+<p>এই পার্সেলের জন্য ৳1,25,060 ক্যাশ প্রস্তুত রাখুন।</p>
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding:4px 12px 4px 0">অর্ডার নম্বর</td><td>#1042</td></tr><tr><td style="padding:4px 12px 4px 0">কুরিয়ার</td><td>Pathao</td></tr><tr><td style="padding:4px 12px 4px 0">ট্র্যাকিং নম্বর</td><td>PA123</td></tr></table>
 <p><a href="https://merchant.pathao.com/tracking?consignment_id=PA123">অর্ডার ট্র্যাক করুন</a></p>
 <p>Test Shop · https://shop.example.test</p>
 </body></html>",
   "subject": "অর্ডার #1042 কুরিয়ারে দেওয়া হয়েছে",
   "text": "আপনার অর্ডারটি কুরিয়ারে দেওয়া হয়েছে
+
+এই পার্সেলের জন্য ৳1,25,060 ক্যাশ প্রস্তুত রাখুন।
 
 অর্ডার নম্বর: #1042
 কুরিয়ার: Pathao
