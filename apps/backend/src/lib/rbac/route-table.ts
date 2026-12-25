@@ -659,6 +659,18 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/orders/:id/fulfillments/:fulfillment_id/mark-as-delivered",
     need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
   },
+  // What staff enter about a parcel (issue 483): adding and withdrawing at the parcel's location.
+  { methods: ["GET"], path: "/admin/orders/:id/parcel-events", need: key("orders.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/orders/:id/fulfillments/:fulfillment_id/events",
+    need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
+  },
+  {
+    methods: ["DELETE"],
+    path: "/admin/orders/:id/fulfillments/:fulfillment_id/events/:event_id",
+    need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
+  },
   // Several parcels at once: the same key at every parcel's own location.
   {
     methods: ["POST"],
@@ -685,6 +697,8 @@ export const ROUTE_TABLE: Rule[] = [
   // Money a customer paid before the delivery (issue 1921).
   { methods: ["GET"], path: "/admin/orders/:id/advance", need: key("orders.view") },
   { methods: ["POST"], path: "/admin/orders/:id/advance", need: key("payments.mark_paid") },
+  // Money that came in after "the customer paid less" (issue 1965).
+  { methods: ["POST"], path: "/admin/orders/:id/late-cash", need: key("payments.mark_paid") },
   // Invoice PDFs (#345): whoever may open the order may print it.
   { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
   // Which payments of an order staff refund from the gateway's merchant panel (issue 491).

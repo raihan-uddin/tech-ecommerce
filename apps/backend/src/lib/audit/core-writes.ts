@@ -250,6 +250,7 @@ export const SELF_AUDITED = [
   "/admin/draft-orders/:id/payment-method", // the choice, in the route (issue 1934)
   "/admin/draft-orders/:id/convert-to-order", // the choice and the amount, in the route
   "/admin/orders/:id/advance", // payment.advance_received in recordAdvance (issue 1921)
+  "/admin/orders/:id/late-cash", // payment.late_cash_received in recordLateCash (issue 1965)
   "/admin/orders/:id/notes", // order.note in its workflow (#755)
   "/admin/cod-cash", // payment.cash_received, one entry per batch (issue 499)
   "/admin/orders/:id/tracking", // order.tracking in its workflow, milestones only (issue 789)
@@ -257,6 +258,8 @@ export const SELF_AUDITED = [
   "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel", // courier.cancel
   "/admin/returns/:id/not-coming", // order.return_not_coming in lib/replacement-return (#2003)
   "/admin/returns/:id/not-charged", // order.return_not_charged, there too
+  "/admin/orders/:id/fulfillments/:fulfillment_id/events", // parcel.event_add
+  "/admin/orders/:id/fulfillments/:fulfillment_id/events/:event_id", // parcel.event_withdraw
   "/admin/returns/:id/notice", // order.return_notice in lib/return-notice, never the text (#1835)
   "/admin/courier-bookings", // courier.book per parcel
   "/admin/integrations/:slug/test", // integration.test, slug and result only

@@ -71,6 +71,7 @@ import { NotComingBody } from "./admin/returns/[id]/not-coming/route";
 import { ReturnNoticeBody } from "./admin/returns/[id]/notice/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
+import { ParcelEventBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/events/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
 import { categoryHandleGuard } from "../lib/category-handle";
 import { CALLBACK_RATE_LIMITS, hideCallbackQuery } from "../lib/courier-api/webhook";
@@ -90,6 +91,7 @@ import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_
 import { ReceiveCodCashBody } from "./admin/cod-cash/validators";
 import { AdvanceBody } from "./admin/orders/[id]/advance/route";
 import { CashCollectedBody } from "./admin/orders/[id]/cash-collected/route";
+import { LateCashBody } from "./admin/orders/[id]/late-cash/route";
 import { DraftPaymentMethodBody } from "./admin/draft-orders/[id]/payment-method/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
@@ -1560,6 +1562,11 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(AdvanceBody), holdOrderLock(orderInPath)],
     },
     {
+      matcher: "/admin/orders/:id/late-cash",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(LateCashBody), holdOrderLock(orderInPath)],
+    },
+    {
       // Several orders at once (issue 499): the route takes each order's lock itself, in turn.
       matcher: "/admin/cod-cash",
       methods: ["POST"],
@@ -2609,6 +2616,11 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CourierCancelBody)],
+    },
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/events",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(ParcelEventBody)],
     },
     {
       matcher: "/admin/courier-bookings",

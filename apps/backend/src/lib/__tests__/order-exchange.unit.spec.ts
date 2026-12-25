@@ -21,7 +21,18 @@ import { trackingView, type TrackingOrderRow } from "../order-tracking";
 
 // Exchanges as the customer sees them (issue 2098): which parcel is the replacement's.
 
-const container = {} as MedusaContainer;
+/** Rows of `shipment_event` (issue 483), oldest first. */
+let rows: { fulfillment_id: string; status: string | null }[] = [];
+afterEach(() => {
+  rows = [];
+});
+const container = {
+  resolve: () => ({
+    listShipmentEvents: async () => rows,
+    currentEvents: async (ids: string[]) =>
+      rows.filter((e) => e.status && ids.includes(e.fulfillment_id)),
+  }),
+} as unknown as MedusaContainer;
 const T = "2026-12-22T04:00:00.000Z";
 const LATER = "2026-12-24T04:00:00.000Z";
 const exchange = (over: Partial<OrderExchange> = {}): OrderExchange => ({
@@ -69,6 +80,21 @@ it("the order's own timeline keeps its first delivery", async () => {
   const view = await trackingView(container, both, [exchange()]);
   expect(view).toMatchObject({ status: "delivered", delivered_at: T });
   expect(view.shipments).toHaveLength(1);
+});
+
+it("staff's updates about the replacement's parcel are on that parcel, not on the order", async () => {
+  const at = new Date(LATER);
+  const event = { status: "out_for_delivery", branch: null, note: "Call first", note_public: true };
+  rows = [{ ...event, fulfillment_id: "f2", happened_at: at } as never];
+  const own = { ...first, id: "f1", delivered_at: null };
+  const o = order(own, { ...replacement, id: "f2" });
+  const view = await trackingView(container, o, [exchange()]);
+  expect(view).toMatchObject({ status: "shipped", out_for_delivery_at: null });
+  expect(view.shipments).toMatchObject([{ events: [] }]);
+  const [shown] = await exchangeViews(container, o, [exchange()], false);
+  expect(shown!.parcels).toMatchObject([
+    { events: [{ status: "out_for_delivery", at: LATER, branch: null, note: "Call first" }] },
+  ]);
 });
 
 it("a pickup order stays one when its replacement is delivered", async () => {

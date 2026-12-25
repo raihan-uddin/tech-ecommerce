@@ -97,6 +97,8 @@ Owner, Manager or Accounts:
 
    **Your own people bring the parcel?** Choose **Own delivery** instead of a courier. There is no tracking number to type. You can write who brings it; only staff see that name. Press **Mark as sent**. The customer reads that your own team brings the order.
 
+   **What happened to the parcel?** Under **Parcel updates**, choose what happened: at the delivery branch, out for delivery, or a failed attempt. The customer sees it on the website, and gets an email when it goes out for delivery or an attempt fails. You can add a branch and a note. The customer sees the branch too, so write only its name. A note is for staff only, unless you tick **The customer sees this note**: then do not write a phone number, address or name. Then press **Save**. Wrong entry? Press **Remove** and enter it again. For a parcel booked from here with a courier, the status comes by itself and you can only add notes. Before the parcel is marked as sent, you can also only add notes.
+
 ## Where is a parcel?
 
 Open **Orders → Shipments**. Every packed parcel is there, also the ones you booked by hand; showroom pickups are not. The numbers on the tabs count the parcels:
@@ -136,6 +138,15 @@ With several parcels the box can appear before the money is here. Press only whe
 If nothing is to be paid any more, not even the delivery charge, the second button says **Paid nothing: no refund**. Press it only when you are sure that the customer paid nothing, not even to the courier. Then press **Confirm**. This cannot be undone here.
 
 After **Paid only ৳…: no refund** or **Paid nothing: no refund** the order stays in the list **Customer paid less than was to be collected** on the page **Orders → Cash on delivery**, with the email of the person who recorded it.
+
+**More of that money comes in later?** Owner, Manager or Accounts:
+
+1. Wait until the shop has the money, and count it.
+2. Open **Orders → Cash on delivery** and find the order in that list.
+3. Press **Record later money** and write the amount. The page shows how much is missing.
+4. Press **Record later money** again. This cannot be undone here.
+
+The list then shows both amounts. Did more come in than is missing? Record nothing and ask the Owner. Nothing is refunded by itself: if the customer has now paid too much, tell the Owner, who decides.
 
 **No box after the delivery?** It is probably an older order that was edited. Owner, Manager or Accounts:
 
@@ -181,7 +192,7 @@ Sales / Showroom can do steps 2 and 3, but not press the buttons in steps 4 and 
 
 The box **Delivery timeline** on the order page is what the customer sees on **Track order**.
 
-1. Your own people leave with the parcel: switch on **Out for delivery**. The customer gets an email. Pack the order first: without a parcel no email is sent.
+1. Mark the parcel as sent, then choose **Out for delivery** under **Parcel updates** and press **Save**. The customer gets an email.
 2. You know the day: choose the **Estimated delivery date** and press **Save**.
 
 Once the order is delivered or cancelled, the box cannot be changed any more.

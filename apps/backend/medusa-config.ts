@@ -164,6 +164,8 @@ export default defineConfig({
     { resolve: "./src/modules/product-check" },
     // The 404 log with redirect suggestions (issue 517)
     { resolve: "./src/modules/not-found-log" },
+    // Parcel events staff enter: a branch, a delivery attempt, a note (issue 483)
+    { resolve: "./src/modules/shipping" },
     // Indexable filter landing pages, kept in admin (technical-seo-spec §5)
     { resolve: "./src/modules/filter-page" },
     // "X vs Y" comparison pages (issue 194)

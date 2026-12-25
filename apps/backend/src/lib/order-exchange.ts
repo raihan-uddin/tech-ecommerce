@@ -13,6 +13,7 @@ import { RETURN_NOTICE_MODULE } from "../modules/return-notice";
 import type ReturnNoticeModuleService from "../modules/return-notice/service";
 import { fulfilmentType } from "./email/order-emails";
 import { receivedUnits } from "./order-return";
+import { publicEventsOf, type PublicEvent } from "./parcel-events";
 import { COD_PROVIDER } from "./seed-store";
 import { shipmentView, type ShipmentView } from "./shipments";
 
@@ -151,8 +152,11 @@ export type ExchangeView = {
   begun_at: string;
   replacement: { item_id?: string; title?: string; quantity: number }[];
   to_return: { item_id?: string; title?: string; quantity: number; received: number }[];
-  /** The replacement's parcels that left the shop or were handed over at the showroom. */
-  parcels: ShipmentView[];
+  /**
+   * The replacement's parcels that left the shop or were handed over at the showroom, each with what
+   * staff entered for the customer (issue 483), as in `trackingView`.
+   */
+  parcels: (ShipmentView & { events: PublicEvent[] })[];
   /** Units that are in none of them, and whether they wait at the showroom for the customer. */
   waiting: number;
   pickup: boolean;
@@ -174,6 +178,10 @@ export async function exchangeViews(
   const gone = (order.fulfillments ?? []).filter(
     (f) => !f.canceled_at && (f.shipped_at || f.delivered_at),
   );
+  const events = await publicEventsOf(
+    container,
+    gone.map((f) => f.id),
+  );
   const readyAt = (order.metadata?.pickup_ready as { at?: unknown } | undefined)?.at;
   return Promise.all(
     exchanges.map(async (e) => {
@@ -192,7 +200,10 @@ export async function exchangeViews(
         begun_at: e.begun_at,
         replacement: e.replacement.map(shown),
         to_return: e.to_return.map(shown),
-        parcels: parcels.map((f) => shipmentView(f, templates)),
+        parcels: parcels.map((f) => ({
+          ...shipmentView(f, templates),
+          events: events.get(f.id) ?? [],
+        })),
         waiting: Math.max(0, all - parcels.reduce((n, f) => n + units(f), 0)),
         pickup,
         // "Ready" is kept once per order: only one said after the exchange began is about it.
