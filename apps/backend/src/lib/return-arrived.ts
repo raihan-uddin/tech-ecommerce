@@ -48,7 +48,8 @@ function unitValue(line: Line | undefined) {
 
 /**
  * Units that this receipt brought for each closed return in `closed`. A unit counts for one of them only,
- * the oldest first, and only when it came after the price was taken off.
+ * the oldest first, and only when it came after the price was taken off. `version`: the order's, of
+ * this receipt.
  */
 function unitsOfReceipt(
   closed: { id: string; since: number; units: Map<string, number> }[],
@@ -82,7 +83,7 @@ function unitsOfReceipt(
       }
     }
   }
-  return came;
+  return { came, version: last?.version ?? 0 };
 }
 
 /**
@@ -116,7 +117,7 @@ export async function chargeArrived(
         take: null,
       }),
   ]);
-  const came = unitsOfReceipt(
+  const { came, version } = unitsOfReceipt(
     credits.map((c) => ({
       id: c.reference_id!,
       since: since(c),
@@ -138,9 +139,13 @@ export async function chargeArrived(
     );
     if (!value) continue;
     // A negative line adds to what the customer owes.
-    const left = lines
-      .filter((c) => c.reference === ARRIVED_REFERENCE && c.reference_id === closedId)
-      .reduce((sum, c) => sum + Number(c.amount), Number(credit.amount));
+    const again = lines.filter(
+      (c) => c.reference === ARRIVED_REFERENCE && c.reference_id === closedId,
+    );
+    const sum = (list: CreditLine[]) => list.reduce((n, c) => n - Number(c.amount), 0);
+    const left = Number(credit.amount) - sum(again);
+    // Saved for this receipt by a try that ended with an error.
+    const saved = sum(again.filter((c) => since(c) > version));
     // Without `total`: the stored balance, as everywhere else (FIELDS in lib/cash-payment.ts).
     const [now] = await graph<{ summary?: { pending_difference?: unknown } }>(
       container,
@@ -148,7 +153,7 @@ export async function chargeArrived(
       ["id", "summary.*"],
       { id: orderId },
     );
-    const amount = Math.min(left, value, -Number(now?.summary?.pending_difference ?? 0));
+    const amount = Math.min(left, value - saved, -Number(now?.summary?.pending_difference ?? 0));
     if (!(amount > 0)) continue;
     await createOrderCreditLinesWorkflow(container).run({
       input: {

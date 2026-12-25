@@ -497,6 +497,36 @@ medusaIntegrationTestRunner({
         ]);
       });
 
+      it("the price is saved again and the step still fails: the next try does not add it twice", async () => {
+        const o = await begin("claim", 2);
+        const parcel = await pack(o.id, o.fresh);
+        await parcel.ship();
+        await parcel.deliver();
+        await post(`/admin/returns/${o.returnId}/not-coming`, { reason: "other", owed: 10000 });
+        await post(`/admin/returns/${o.returnId}/not-charged`, { reason: "faulty", amount: 10000 });
+        // One replacement comes back: the shop owes the customer 5,000 for it.
+        await arrives(o.id, o.fresh[0]!.id, 1);
+        expect((await state(o.id)).owed).toBe(-5000);
+
+        const orders = container.resolve(Modules.ORDER);
+        const confirm = orders.confirmOrderChange.bind(orders) as (...a: unknown[]) => unknown;
+        let failed = 0;
+        const spy = jest.spyOn(orders, "confirmOrderChange").mockImplementation((async (
+          ...args: unknown[]
+        ) => {
+          const done = await confirm(...args);
+          const added = (await state(o.id)).credits.some(([, name]) => name === "return_arrived");
+          if (added && !failed++) throw new Error("test failure");
+          return done;
+        }) as never);
+        await arrives(o.id, o.old, 1);
+        spy.mockRestore();
+        expect(failed).toBeGreaterThan(0);
+        const now = await state(o.id);
+        expect(now.credits.map(([amount]) => amount).sort()).toEqual([-5000, 10000]);
+        expect(now.owed).toBe(-5000);
+      });
+
       it("it arrives and its price was not taken off: the customer owes nothing any more", async () => {
         const o = await begin("claim");
         await (await pack(o.id, o.fresh)).ship();
