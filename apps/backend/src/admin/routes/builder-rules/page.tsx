@@ -49,6 +49,7 @@ import { Help, NoAccess, PageHeader } from "../../components/notices";
 import { SecurityRules, SecurityTestDrawer } from "../../components/builder-security";
 import { ScrollTable } from "../../components/scroll-table";
 import { useLang, type Text as Pair } from "../../lib/i18n";
+import { marginGuardText } from "../../lib/margin-guard-text";
 import { formatTaka } from "../../lib/money";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
@@ -285,7 +286,9 @@ const BuilderRulesPage = () => {
     setDraft({ ...value, ...patch });
   };
   const first = check.success ? null : check.error.issues[0];
-  const minMargin = marginSetting.data?.value?.min_margin_pct ?? 0;
+  const minMargin = marginSetting.isSuccess
+    ? (marginSetting.data.value?.min_margin_pct ?? 0)
+    : undefined;
   const resolutions = sortedResolutions(value.bitrate_mbps);
   const survey: SiteSurvey = value.site_survey ?? { mode: "off" };
   const pricing = value.installation.pricing;
@@ -941,25 +944,10 @@ const BuilderRulesPage = () => {
           <ul className="flex flex-col gap-y-2" data-testid="builder-guards">
             <li className="flex flex-col gap-y-1">
               <div className="flex items-center gap-x-2">
-                <Badge size="2xsmall" color={minMargin > 0 ? "green" : "orange"}>
-                  {minMargin > 0 ? t({ en: "On", bn: "চালু" }) : t({ en: "Off", bn: "বন্ধ" })}
+                <Badge size="2xsmall" color="green">
+                  {t({ en: "On", bn: "চালু" })}
                 </Badge>
-                <Text size="small">
-                  {marginSetting.isSuccess
-                    ? minMargin > 0
-                      ? t({
-                          en: `Never sell a package below its cost plus a ${minMargin}% margin`,
-                          bn: `কেনা দাম ও ${minMargin}% মার্জিনের নিচে কোনো প্যাকেজ বিক্রি হয় না`,
-                        })
-                      : t({
-                          en: "Margin guard: no minimum margin is set",
-                          bn: "মার্জিন সুরক্ষা: কোনো ন্যূনতম মার্জিন ঠিক করা নেই",
-                        })
-                    : t({
-                        en: "Never sell a package below its cost plus the minimum margin",
-                        bn: "কেনা দাম ও ন্যূনতম মার্জিনের নিচে কোনো প্যাকেজ বিক্রি হয় না",
-                      })}
-                </Text>
+                <Text size="small">{t(marginGuardText(minMargin))}</Text>
               </div>
               <Help
                 en="The minimum margin is set in Settings → Business & legal → Pricing. Parts without a cost price are not checked."

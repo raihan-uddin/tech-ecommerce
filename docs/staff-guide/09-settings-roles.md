@@ -15,7 +15,7 @@ Mostly for the Owner and the Manager. Where: **Settings**. Only the Owner can ch
 | Business details | Shop name, address (English **and Bangla**), phones, email, opening hours and map link if you have them, legal numbers when you have them |
 | Order alerts | The email addresses that get an email about new orders, cancellations and return requests, contact messages, product requests and builder requests (one per line, up to 10) |
 | Stock | When "Low stock" shows, the Notify me and Request switches, where sold out products show ([chapter 2](02-stock.md)) |
-| Pricing | The minimum margin. Staff who may see the cost price get a warning when a price goes below it. They can still save |
+| Pricing | The minimum margin, as a percentage of the selling price: with 10% and a cost price of ৳900, the lowest price is ৳1,000. Staff who may see the cost price get a warning when a price goes below it. They can still save |
 | VAT | The VAT rate, and whether prices already include it. Ask your accountant first. It counts for new orders |
 | Delivery | Free delivery above an amount (empty = off) |
 | Payments | The order and the names of the payment methods, from and up to which amount each one shows, for which districts, and the customer fee for online payment (percent). You can also let unpaid pickup orders be cancelled after some hours (empty = never) |

@@ -8,7 +8,7 @@ import type { BuildResult } from "@technova/clients/builder" with { "resolution-
 import type { SecurityResult } from "@technova/clients/builder-security" with {
   "resolution-mode": "import",
 };
-import { engine, engineInput } from "./index";
+import { engine, engineInput, quotedContext } from "./index";
 import { packageLabel, securityLabel } from "./label";
 import { reopenPicks } from "./quote";
 import {
@@ -137,7 +137,8 @@ export async function addPackage(
   if (body.source.kind === "security") {
     return addSecurityPackage(container, cartId, body.source, body.replace, customerId);
   }
-  const { catalogue, ctx } = await engineInput(container);
+  const { catalogue, ctx: shop } = await engineInput(container);
+  const ctx = quotation ? quotedContext(shop) : shop;
   const result =
     body.source.kind === "quick"
       ? engine.quickQuote(body.source.request, catalogue, ctx)

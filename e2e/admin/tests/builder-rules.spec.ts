@@ -24,6 +24,10 @@ test.describe("Builder rules", () => {
     await expect(main.getByRole("button", { name: "Save changes" })).toBeEnabled();
 
     // Guards are on every tab.
+    // The margin guard also works at 0 %, the seeded setting (issue 2167).
+    await expect(main.getByTestId("builder-guards").getByRole("listitem").first()).toContainText(
+      /^On.*Never sell a package (below its cost price|with a margin below \d+%)/,
+    );
     await expect(main.getByTestId("builder-guards")).toContainText(
       "Checkout is blocked while a red compatibility check fails",
     );

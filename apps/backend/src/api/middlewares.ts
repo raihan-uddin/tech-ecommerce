@@ -121,6 +121,8 @@ import {
 } from "../lib/cart-owner";
 import { cartPriceGuard, CartPricesBody, priceRefusalStatus } from "../lib/cart-price";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
+import { promotionMarginGuard, promotionRulesMarginGuard } from "../lib/promotion-margin-guard";
+import { ActivatePromotionBody } from "./admin/promotions/[id]/activate/route";
 import { refuseTwoDeliveryDiscounts } from "../lib/draft-delivery-discounts";
 import { normalEmailBody } from "../lib/normal-email";
 import { addGuestCustomer } from "../lib/guest-customer";
@@ -1014,6 +1016,24 @@ export default defineMiddlewares({
       middlewares: [invoiceLimit("admin-parcel-labels")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
+    // No promotion below cost plus the minimum margin without a reason (issue 352).
+    { matcher: "/admin/promotions", methods: ["POST"], middlewares: [promotionMarginGuard] },
+    { matcher: "/admin/promotions/:id", methods: ["POST"], middlewares: [promotionMarginGuard] },
+    {
+      matcher: "/admin/promotions/:id/rules/batch",
+      methods: ["POST"],
+      middlewares: [promotionRulesMarginGuard(false)],
+    },
+    {
+      matcher: "/admin/promotions/:id/target-rules/batch",
+      methods: ["POST"],
+      middlewares: [promotionRulesMarginGuard(true)],
+    },
+    {
+      matcher: "/admin/promotions/:id/activate",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(ActivatePromotionBody)],
+    },
     // Two discounts on the delivery of a staff order can't be saved (issue 2108).
     {
       matcher: "/admin/draft-orders/:id/edit/confirm",

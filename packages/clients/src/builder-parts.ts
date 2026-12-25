@@ -55,7 +55,7 @@ export interface EngineContext {
   settings: BuilderSettings;
   /** `features.installation`: the shop installs. */
   installs: boolean;
-  /** `pricing.min_margin_pct`: the least margin a package may have over cost (0 = at cost). */
+  /** `pricing.min_margin_pct`: the least margin a package may have, as a share of its price (0 = at cost). */
   min_margin_pct: number;
   /** When prices were read (ISO). */
   now: string;

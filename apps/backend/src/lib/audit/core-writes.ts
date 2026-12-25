@@ -282,6 +282,7 @@ export const SELF_AUDITED = [
   "/admin/variants/:id/pricing",
   "/admin/variants/:id/sale-unit", // variant.sale_unit.update in its workflow (issue 840)
   "/admin/variants/:id/quantity-prices", // price.bulk.update in its workflow
+  "/admin/promotions/:id/activate", // promotions.activate in its workflow (issue 352)
   "/admin/price-lists/:id/flash-deal", // price_list.flash_deal.update in its workflow
   "/admin/stock-count/preview", // reads only
   "/admin/stock-count/apply", // one entry per changed level, in apply-stock-count

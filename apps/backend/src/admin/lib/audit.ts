@@ -8,6 +8,7 @@ import { formatTaka } from "./money";
 export const ACTION_GROUPS: { value: string; label: Text }[] = [
   { value: "price.", label: { en: "Prices", bn: "দাম" } },
   { value: "price_list.", label: { en: "Price lists", bn: "প্রাইস লিস্ট" } },
+  { value: "promotions.", label: { en: "Promotions", bn: "প্রমোশন" } },
   { value: "cost.", label: { en: "Cost prices", bn: "কেনা দাম" } },
   { value: "stock.", label: { en: "Stock", bn: "স্টক" } },
   { value: "order.", label: { en: "Orders", bn: "অর্ডার" } },

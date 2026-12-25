@@ -7,6 +7,10 @@ import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { BUILDER_ACCOUNT_MODULE } from "../../src/modules/builder-account";
 import type BuilderAccountModuleService from "../../src/modules/builder-account/service";
+import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
+import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { seedBuilderCatalogue, setPackageBuilderSwitch } from "../helpers/builder";
 import { loadAllClients } from "../helpers/clients";
 import { fileNeed } from "../../src/lib/rbac/route-table";
@@ -432,6 +436,35 @@ medusaIntegrationTestRunner({
         expect(again.data.code).toBe("quotation_accepted");
         const [entry] = await audits("quotation.accept");
         expect(entry).toMatchObject({ entity_id: q.id, actor_role: "customer" });
+      });
+
+      it("a new package needs the margin of its price; a quotation keeps the limit on the cost (issue 2167)", async () => {
+        const me = await signUp("01711060767");
+        const pkg = (await save(me)).data.package;
+        const q = (await quote(me, pkg.id)).data.quotation;
+        const line = q.lines[0] as { variant_id: string; unit_price: number };
+        const container = getContainer();
+        const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+        await settings.createShopSettings({ key: "pricing", value: { min_margin_pct: 10 } });
+        const costs = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
+        const [cost] = await costs.createVariantCosts([
+          { variant_id: line.variant_id, cost_amount: line.unit_price / 1.05, source: "manual" },
+        ]);
+        const accept = async () =>
+          api.post(`${QUOTES}/${q.id}/accept`, { cart_id: await cartOf(me) }, me);
+        const sell = async () =>
+          api.post(
+            `/store/carts/${await cartOf(me)}/packages`,
+            { source: { kind: "evaluate", request } },
+            me,
+          );
+        resetBuilderCache();
+        expect((await accept()).data.code).toBe("package_not_ready"); // 5% on the cost
+        // 10.5% on the cost is 9.5% of the price
+        await costs.updateVariantCosts({ id: cost!.id, cost_amount: line.unit_price / 1.105 });
+        resetBuilderCache();
+        expect((await sell()).status).toBe(409);
+        expect((await accept()).status).toBe(200);
       });
 
       it("quantity tier prices (issue 1510): the quote is priced at the tier and equals the cart after Accept", async () => {

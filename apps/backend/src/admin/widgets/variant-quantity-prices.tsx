@@ -8,7 +8,7 @@ import { parseTaka } from "../lib/catalogue";
 import { useLang } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
 import { usePermissions } from "../lib/permissions";
-import { belowMinMargin, lowestAllowedPrice } from "../lib/pricing-guard";
+import { belowMinMargin, lowestAllowedPrice } from "@technova/clients/pricing-guard";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 
 type Tier = { min_quantity: number; amount: number };

@@ -38,6 +38,9 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   texts, which never stops a save (issue 1881).
   `tests/changes/promotion-subcategories.spec.ts`: a promotion's page names the subcategories its
   condition leaves out and adds them (issue 2048).
+  `tests/changes/promotion-margin.spec.ts`: a promotion below cost plus the minimum margin is
+  refused in Medusa's edit and create form with a notice that stays, and goes on with a reason in
+  the Margin card (issue 352).
   `tests/changes/stop-emails.spec.ts`: the form under the customer list starts with nothing ticked.
   `tests/changes/shipments.spec.ts`: the Shipments screen (issues 492 and 856) with a parcel sent
   by hand, and booking, areas and price with couriers made up in the browser: none is contacted.
