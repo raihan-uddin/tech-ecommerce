@@ -159,6 +159,69 @@ test("desktop sidebar: availability and price range are filters with chips", asy
   await expect(page).toHaveURL(/sort=price_asc/);
 });
 
+// Issue 1983: the boxes kept their own state when the list changed without them.
+test("the filter boxes follow the list: Back, Forward, a removed chip, Clear all", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop sidebar");
+  await page.goto(IP);
+  const filters = page.getByRole("form", { name: "Filters" });
+  const stock = filters.getByRole("checkbox", { name: /^In Stock/ });
+  const dahua = filters.getByRole("checkbox", { name: /^Dahua/ });
+  const lens = filters.getByRole("checkbox", { name: /^2\.8 mm/ });
+  const chip = (name: string) =>
+    page.getByRole("navigation", { name: "Active filters" }).getByRole("link", { name });
+
+  await stock.click();
+  await expect(chip("Remove filter: In Stock")).toBeVisible();
+  await expect(stock).toBeChecked();
+  await expect(stock).toBeFocused();
+  await dahua.click();
+  await expect(chip("Remove filter: Dahua")).toBeVisible();
+  await expect(dahua).toBeFocused();
+
+  await page.goBack();
+  await expect(chip("Remove filter: Dahua")).toHaveCount(0);
+  await expect(dahua).not.toBeChecked();
+  await expect(stock).toBeChecked();
+  await page.goBack();
+  await expect(chip("Remove filter: In Stock")).toHaveCount(0);
+  await expect(stock).not.toBeChecked();
+  await page.goForward();
+  await expect(chip("Remove filter: In Stock")).toBeVisible();
+  await expect(stock).toBeChecked();
+
+  await chip("Remove filter: In Stock").click();
+  await expect(chip("Remove filter: In Stock")).toHaveCount(0);
+  await expect(stock).not.toBeChecked();
+
+  // A chip of the other kind; the next choice sends only what is ticked.
+  await lens.focus();
+  await page.keyboard.press("Space");
+  await expect(chip("Remove filter: 2.8 mm")).toBeVisible();
+  await expect(lens).toBeFocused();
+  await expect(page).not.toHaveURL(/in_stock|brand/);
+  await chip("Clear all").click();
+  await expect(page).not.toHaveURL(/attr_lens/);
+  await expect(lens).not.toBeChecked();
+});
+
+test("the sort select follows the list after Back and Forward", async ({ page }) => {
+  await page.goto(IP);
+  await page.waitForLoadState("networkidle");
+  const sort = page.getByLabel("Sort by");
+  const first = await sort.inputValue();
+  await sort.selectOption("price_asc");
+  await expect(page).toHaveURL(/sort=price_asc/);
+  await page.goBack();
+  await expect(page).not.toHaveURL(/sort=/);
+  await expect(sort).toHaveValue(first);
+  await page.goForward();
+  await expect(page).toHaveURL(/sort=price_asc/);
+  await expect(sort).toHaveValue("price_asc");
+});
+
 test("spec facet: resolution with unit label; sort and in-stock keep the filter", async ({
   page,
 }) => {
