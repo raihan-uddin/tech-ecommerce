@@ -297,6 +297,14 @@ describe("Place Order", () => {
     expect(await ask("idle")).toBe("error");
   });
 
+  it("the cart became an order while a gateway payment was starting: that order opens", async () => {
+    answers[`GET ${CART}/payment-methods`] = () =>
+      json({ payment_methods: [{ provider_id: "pp_bkash_default", code: "bkash" }] });
+    answers["POST /store/payment-collections/pay_1/payment-sessions"] = completed;
+    answers[PLACED] = found;
+    expect(await press("idle")).toBe("/order-confirmed");
+  });
+
   it("the stock ran out instead: it says so, and does not ask about prices", async () => {
     answers[`POST ${CART}/complete`] = () =>
       json({ type: "not_allowed", message: "Not enough stock for this cart." }, 400);

@@ -442,7 +442,9 @@ async function tryOrder(
           (s) => s.provider_id === method.provider_id && s.status === "pending",
         )?.data?.redirect_url;
       } catch (err) {
-        if (isPriceRefusal(err)) throw err;
+        // Or the cart became an order meanwhile, in another tab: below, that order is shown.
+        if (isPriceRefusal(err) || (err instanceof FetchError && COMPLETED.test(err.message)))
+          throw err;
         console.error("payment gateway refused", err);
         return { status: "gateway" };
       }

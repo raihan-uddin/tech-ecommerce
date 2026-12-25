@@ -28,7 +28,8 @@ import { recordAuditInTransaction } from "../audit/record";
  * - `settleDiscounts` counts the use, once per order, also over the coupon's limit: by the
  *   customers who were paying when it was reached.
  *
- * The mark goes when the payment does (`dropKeptDiscounts`), and `repairKeptDiscounts` takes it
+ * The mark goes when the payment is dropped or replaced (`dropKeptDiscounts`), not when it failed:
+ * the customer may still pay on the same page. And `repairKeptDiscounts` takes it
  * off a payment older than `KEPT_HOURS`. No answer or order shows it. That Medusa treats an
  * unknown code like this is tested in online-payments.spec.ts ("Medusa and an unknown code").
  */
@@ -67,15 +68,37 @@ const DISCOUNTS = ON_CART.map(
 const CART_OF_SESSION = `select c.cart_id from payment_session s
   join cart_payment_collection c on c.payment_collection_id = s.payment_collection_id
   where s.id = ?`;
+/**
+ * Of `carts`, those without a payment that may still arrive (the last binding: a payment that is
+ * over). One that failed counts too: the customer can pay after all on the same page.
+ */
+const NOTHING_TO_COME = (carts: string) =>
+  `select k.cart_id from (${carts}) k where not exists (
+     select 1 from cart_payment_collection c
+       join payment_session s on s.payment_collection_id = c.payment_collection_id
+      where c.cart_id = k.cart_id and c.deleted_at is null and s.deleted_at is null
+        and s.status <> 'canceled' and s.created_at > now() - interval '${KEPT_HOURS} hours'
+        and s.id <> ?)`;
 
 /**
  * For the payment session that is being started. `sessionId` is Medusa's own. Refused when the
  * last use of a coupon went to another payment since `dropTakenCoupons` looked: of two starts at
- * the same moment, the second waits here and sees the first.
+ * the same moment, the second waits here and sees the first. Refused as well
+ * when the cart has become an order meanwhile: that order has counted its coupon.
  */
 export async function keepDiscounts(container: MedusaContainer, sessionId: string) {
   await pgOf(container).transaction(async (trx) => {
-    const { rows } = await trx.raw<{ cart_id: string }>(CART_OF_SESSION, [sessionId]);
+    const { rows } = await trx.raw<{ cart_id: string; completed_at: Date | null }>(
+      `select id as cart_id, completed_at from cart where id in (${CART_OF_SESSION})`,
+      [sessionId],
+    );
+    if (rows[0]?.completed_at) {
+      // In Medusa's words: the storefront then shows that order.
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `Cart ${rows[0].cart_id} is already completed.`,
+      );
+    }
     if (rows[0] && (await takenCoupons(trx, rows[0].cart_id)).length) {
       // `PRICE_CHANGED` of cart-price.ts, which imports this file.
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, PRICES_CHANGED_TEXT, "price_changed");
@@ -115,9 +138,10 @@ async function unmark(on: { raw: Raw }, cartIds: string, bindings: unknown[]): P
   return uses;
 }
 
-/** The payment is over without an order: the coupon is an ordinary one again. */
+/** The payment is over without an order: the coupon is an ordinary one again, unless another
+ *  payment of the cart was started with it. */
 export async function dropKeptDiscounts(container: MedusaContainer, sessionId: string) {
-  await unmark(pgOf(container), CART_OF_SESSION, [sessionId]);
+  await unmark(pgOf(container), NOTHING_TO_COME(CART_OF_SESSION), [sessionId, sessionId]);
 }
 
 /**
@@ -414,25 +438,20 @@ export async function repairKeptDiscounts(container: MedusaContainer) {
       await container.resolve(Modules.LOCKING).execute(
         cart_id,
         async () => {
-          const { rows: orders } = await pg.raw<{ order_id: string }>(
-            "select order_id from order_cart where cart_id = ? and deleted_at is null",
+          const { rows: links } = await pg.raw<{ order_id: string | null }>(
+            `select o.id as order_id from order_cart c
+               left join "order" o on o.id = c.order_id and o.deleted_at is null
+              where c.cart_id = ? and c.deleted_at is null order by o.id nulls last`,
             [cart_id],
           );
-          if (orders[0]) {
-            await settleDiscounts(container, orders[0].order_id, cart_id);
+          if (links[0]?.order_id) {
+            await settleDiscounts(container, links[0].order_id, cart_id);
             settled++;
             return;
           }
-          await unmark(
-            pg,
-            `select ?::text where not exists (
-               select 1 from cart_payment_collection c
-                 join payment_session s on s.payment_collection_id = c.payment_collection_id
-                where c.cart_id = ? and c.deleted_at is null and s.deleted_at is null
-                  and s.status not in ('error', 'canceled')
-                  and s.created_at > now() - interval '${KEPT_HOURS} hours')`,
-            [cart_id, cart_id],
-          );
+          // Left by an order that was broken off: the unfinished-orders job takes the link away.
+          if (links.length) return;
+          await unmark(pg, NOTHING_TO_COME("select ?::text as cart_id"), [cart_id, ""]);
         },
         { timeout: 5 },
       );

@@ -246,11 +246,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
   }
 
   async authorizePayment(input: AuthorizePaymentInput): Promise<AuthorizePaymentOutput> {
-    const result = await this.verify(input.data);
-    if (result.status === PaymentSessionStatus.ERROR && typeof input.data?.ref === "string") {
-      await this.dropDiscounts(input.data.ref);
-    }
-    return result;
+    return this.verify(input.data);
   }
 
   /** Only a question (cart-owner.ts asks it for an order that cannot be placed). */

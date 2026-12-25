@@ -3,7 +3,11 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow, refreshCartItemsWorkflow } from "@medusajs/medusa/core-flows";
 import { resetBkashTokens } from "../../src/lib/payments/bkash";
-import { repairKeptDiscounts } from "../../src/lib/payments/kept-discount";
+import {
+  dropKeptDiscounts,
+  keepDiscounts,
+  repairKeptDiscounts,
+} from "../../src/lib/payments/kept-discount";
 import { ipnSignature } from "../../src/lib/payments/sslcommerz";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -1129,18 +1133,69 @@ medusaIntegrationTestRunner({
               expect(await used()).toBe(1);
             });
 
-            it("a payment that failed or was dropped frees the coupon", async () => {
+            it("a failed payment keeps its price but holds no use; a dropped one frees the coupon", async () => {
               await makeCoupon();
               const p = await start(await withCoupon(await openCart()));
               gw.sslRows.set(p.ref, [{ status: "FAILED", amount: p.amount }]);
               expect((await p.cart.complete()).type).toBe("refused");
-              expect(await marked()).toBe(0);
+              // It may still be paid on the gateway's page.
+              await repairKeptDiscounts(container);
+              expect(await marked()).toBe(1);
+              const other = await start(await withCoupon(await openCart()));
+              await dropPayment(other.cart);
+              expect(await marked()).toBe(1);
 
               const q = await start(p.cart);
               expect(await marked()).toBe(1);
               await dropPayment(q.cart);
               expect(await marked()).toBe(0);
               expect(await used()).toBe(0);
+            });
+
+            it("a cart that has become an order is not marked: its coupon is counted once", async () => {
+              await makeCoupon();
+              const cart = await withCoupon(await openCart());
+              expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+              const { id } = await cart.session();
+              expect((await cart.complete()).type).toBe("order");
+              expect(await used()).toBe(1);
+              // As when a gateway payment was starting in another tab at that moment.
+              await expect(keepDiscounts(container, id)).rejects.toThrow("is already completed");
+              expect(await marked()).toBe(0);
+              expect(await repairKeptDiscounts(container)).toBe(0);
+              expect(await used()).toBe(1);
+            });
+
+            it("a link to an order that does not exist: nothing is counted, and the price stays", async () => {
+              await makeCoupon();
+              const p = await start(await withCoupon(await openCart()));
+              const link = {
+                [Modules.ORDER]: { order_id: "order_broken_off" },
+                [Modules.CART]: { cart_id: p.cart.cartId },
+              };
+              const links = container.resolve(ContainerRegistrationKeys.LINK);
+              await links.create(link);
+              expect(await repairKeptDiscounts(container)).toBe(0);
+              expect([await used(), await marked()]).toEqual([0, 1]);
+              await links.dismiss(link);
+              paid(p);
+              expect((await p.cart.complete()).type).toBe("order");
+              expect([await used(), await marked()]).toEqual([1, 0]);
+            });
+
+            it("an older payment that ends does not take the coupon of a newer one", async () => {
+              await makeCoupon();
+              const p = await start(await withCoupon(await openCart()));
+              const old = "payses_old";
+              await pg().raw(
+                `insert into payment_session
+                   (id, currency_code, amount, raw_amount, provider_id, data, status, payment_collection_id)
+                 select ?, currency_code, amount, raw_amount, provider_id, data, 'pending', payment_collection_id
+                   from payment_session where id = ?`,
+                [old, (await p.cart.session()).id],
+              );
+              await dropKeptDiscounts(container, old);
+              expect(await marked()).toBe(1);
             });
 
             it("a changed cart gets the discounts of that day, once", async () => {
