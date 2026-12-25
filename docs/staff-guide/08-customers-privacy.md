@@ -20,6 +20,8 @@ Does the customer have many cancelled orders or returns? Phone them before you s
 
 **The account has an email address:** the customer presses **Forgot password?** on the sign-in page of the shop and gets a link by email. The link works once, for 30 minutes.
 
+**Somebody asks about an order?** Hang up and call the number saved on the account or the order yourself. Only then tell them about it.
+
 **The account has only a phone number:** the Owner can send the customer a link that adds an email address. After that, **Forgot password?** works for them too. Only the Owner sees the card for this. You have another role? Ask the Owner, and do not promise the customer anything.
 
 1. Hang up and call the number saved on the account yourself. Somebody who calls you is not enough: only then do you know who it is. Do not tell a caller anything about orders or addresses before that.
@@ -32,6 +34,8 @@ Does the customer have many cancelled orders or returns? Phone them before you s
 
 **Do not send a link** when the account has no orders and no name, or when the saved number is lost or no longer theirs. Then you cannot confirm who it is: tell nothing and change nothing.
 
+What the customer can still do:
+
 - They can still order without an account.
 - They can make a new account with **another** mobile number and an email address. The old number is refused, because it already has an account. Their old orders do not appear in the new account.
 
@@ -42,7 +46,7 @@ Does the customer have many cancelled orders or returns? Phone them before you s
 
 **The customer says that they did not add the email address?** Tell our support at once. Only support can undo it: the admin has no button for it. Have ready:
 
-- the customer id: the part that begins with `cus_` in the address of the customer's page;
+- the customer id: open the customer's page; it is the part that begins with `cus_` in the link at the top of the browser;
 - when the email address appeared: in **Settings → Activity log**, the line `customer.email_changed` of this customer;
 - what the customer said.
 
