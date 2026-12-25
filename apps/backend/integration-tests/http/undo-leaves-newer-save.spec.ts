@@ -289,6 +289,25 @@ medusaIntegrationTestRunner({
         expect(await access(off)).toEqual({ role: "writer", disabled: false });
         expect(again).toHaveLength(1);
         expect(again[0]).toMatch(/rollback of user\.disable .* skipped/);
+
+        // A failed switch-off of a Developer account, and the Owner gave it support access in
+        // between: the access still runs.
+        const developer = (await staffUser(container, "developer")).user.id;
+        const support = await failAfter(
+          () => post(developer, "disable", {}, owner),
+          () =>
+            saved(
+              post(
+                developer,
+                "support-access",
+                { duration: "1h", reason: "Looking at a payment problem with the Owner" },
+                second,
+              ),
+            ),
+        );
+        expect(await access(developer)).toEqual({ role: "developer", disabled: false });
+        expect((await rbac.getAccess(developer)).support_ends_at).toBeTruthy();
+        expect(support).toHaveLength(1);
       });
     });
   },

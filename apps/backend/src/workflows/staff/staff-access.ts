@@ -291,6 +291,9 @@ const setDisabledStep = createStep(
         logUndo(container, action, undo.user_id, undo.actor);
       }
     });
+    // After the lock: the switch is as it stays and the invites are back (their undo ran before
+    // this one), so the access group is read once, in its final state.
+    queueAccessSync(container);
   },
 );
 
@@ -385,7 +388,6 @@ const deleteSentInvitesStep = createStep(
     if (!undo?.ids.length) return;
     await whileSwitchAsLeft(container, undo.left, async () => {
       await container.resolve(Modules.USER).restoreInvites(undo.ids);
-      queueAccessSync(container); // an open invite is let in again
     });
   },
 );
