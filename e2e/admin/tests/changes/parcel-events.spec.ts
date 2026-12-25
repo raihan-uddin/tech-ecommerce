@@ -55,7 +55,9 @@ test("staff enter where a parcel is, and take a wrong entry back", async ({ page
   await block.getByRole("combobox").click();
   await page.getByRole("option", { name: "At the delivery branch" }).click();
   await block.getByLabel("Branch (optional)").fill("Mirpur");
-  await block.getByLabel("Note (optional)").fill("Arrives tomorrow, please call the customer first".repeat(3));
+  await block
+    .getByLabel("Note (optional)")
+    .fill("Arrives tomorrow, please call the customer first".repeat(3));
   await block.getByLabel("The customer sees this note").click();
   await expect(block.getByText("Do not write a phone number, address or name.")).toBeVisible();
   const save = block.getByRole("button", { name: "Save" });
