@@ -1124,9 +1124,13 @@ medusaIntegrationTestRunner({
             it("cash instead while the coupon is good: the normal code, counted by Medusa", async () => {
               await makeCoupon();
               const p = await start(await withCoupon(await openCart()));
-              await dropPayment(p.cart);
-              expect((await p.cart.startPayment(COD_PROVIDER)).status).toBe(200);
+              // A refused change leaves the payment's price as it is.
+              await expect(withCoupon(p.cart)).rejects.toMatchObject({ response: { status: 409 } });
+              expect(await marked()).toBe(1);
+              // "Cancel payment" in the shop frees the coupon.
+              expect(await p.cart.cancel()).toBe("cancelled");
               expect(await marked()).toBe(0);
+              expect((await p.cart.startPayment(COD_PROVIDER)).status).toBe(200);
               expect((await p.cart.complete()).type).toBe("order");
               expect(await used()).toBe(1);
             });
