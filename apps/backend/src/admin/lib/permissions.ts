@@ -70,6 +70,15 @@ export function settingsRedirect(pathname: string, hidden: string[] | undefined)
 }
 
 /**
+ * "Edit prices" of a product and of a variant (Medusa's own pages): only for a role that may save
+ * prices. A direct load goes to the product or variant instead.
+ */
+export const EDIT_PRICES_CSS = 'a[href^="/app/products/"][href$="/prices"]{display:none!important}';
+const EDIT_PRICES = /^(\/products\/[^/]+(?:\/variants\/[^/]+)?)\/prices\/*$/;
+export const editPricesRedirect = (pathname: string): string | null =>
+  EDIT_PRICES.exec(pathname)?.[1] ?? null;
+
+/**
  * Menu links nobody on a self-hosted installation can use: "Announcements" belongs to Medusa
  * Cloud (#854). Hidden for every role, on top of the role's own `hidden_menu`.
  */

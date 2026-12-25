@@ -19,6 +19,8 @@ import {
   paymentShippingError,
   ruleBlocks,
 } from "../../lib/payment-rule";
+import { paymentStanding } from "../../lib/payments/gateway-events";
+import { sessionRef } from "../../lib/payments/gateway-provider";
 import { isGatewayProvider, money, sameAmount } from "../../lib/payments/gateways";
 import { paymentFeeOf, paymentRules } from "../../lib/settings/schemas";
 import { PICKUP_OFF, storePickupEnabled } from "../../lib/store-pickup";
@@ -66,6 +68,7 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
       "payment_collection.payment_sessions.provider_id",
       "payment_collection.payment_sessions.status",
       "payment_collection.payment_sessions.amount",
+      "payment_collection.payment_sessions.id",
       "total",
       "item_total",
       "shipping_address.city",
@@ -84,7 +87,12 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
         }[];
         shipping_methods?: { shipping_option_id?: string | null }[];
         payment_collection?: {
-          payment_sessions?: { provider_id: string; status: string; amount?: BigNumberInput }[];
+          payment_sessions?: {
+            id: string;
+            provider_id: string;
+            status: string;
+            amount?: BigNumberInput;
+          }[];
         };
         total?: BigNumberInput;
         item_total?: BigNumberInput;
@@ -170,6 +178,21 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
       MedusaError.Types.NOT_ALLOWED,
       "This order has an online payment fee. Please choose the payment method again.",
     );
+  }
+
+  // This money was sent back, or staff were told to send it back (issue 518): it cannot pay for an
+  // order any more. They record that under the cart's lock, which this workflow holds too. An
+  // order placed before is only read again.
+  for (const s of row?.completed_at ? [] : (row?.payment_collection?.payment_sessions ?? [])) {
+    if (
+      isGatewayProvider(s.provider_id) &&
+      (await paymentStanding(sessionRef(s.id))) === "returned"
+    ) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "This payment was refunded, or our team is refunding it. No order can be placed with it.",
+      );
+    }
   }
 
   // An online gateway was asked for the session's amount (#491). Medusa drops a session when the

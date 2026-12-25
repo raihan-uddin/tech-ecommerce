@@ -4,7 +4,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { refetchCustomer } from "@medusajs/medusa/api/store/customers/helpers";
 import { POST as corePOST } from "@medusajs/medusa/api/store/customers/route";
 import { EmailConfirmationError, sendEmailConfirmation } from "../../../lib/email-confirmation";
-import { phonepassLogin } from "../../../lib/phonepass";
+import { emailHasAccount, emailInUseAnswer, phonepassLogin } from "../../../lib/phonepass";
 import { createPhoneCustomerAccountWorkflow } from "../../../workflows/customers/create-phone-customer-account";
 
 /**
@@ -15,6 +15,8 @@ import { createPhoneCustomerAccountWorkflow } from "../../../workflows/customers
  * A new account with an email is sent the confirm-your-email link (issue 1588), in the request's
  * language (`x-medusa-locale` or `?locale=`, English otherwise). The account is made either way:
  * a link that could not be sent is asked for again from the account page.
+ *
+ * An email that an account uses is answered 409 `email_in_use`, as the register call answers it.
  */
 export const POST = async (
   req: AuthenticatedMedusaRequest<CreateCustomerDTO>,
@@ -30,7 +32,18 @@ export const POST = async (
     !(await phonepassLogin(req.scope, req.auth_context.auth_identity_id))
   ) {
     const creating = !req.auth_context.actor_id;
-    await corePOST(req as Parameters<typeof corePOST>[0], res);
+    try {
+      await corePOST(req as Parameters<typeof corePOST>[0], res);
+    } catch (err) {
+      // The email got an account between the register call and this one (issue 2111). Core
+      // refuses it in two ways (its own check: 422; two sign-ups at the same moment: the unique
+      // index, 400): the shop gets the one answer the register call gives.
+      if (creating && body.email && (await emailHasAccount(req.scope, body.email))) {
+        emailInUseAnswer(res);
+        return;
+      }
+      throw err;
+    }
     if (creating && body.email && res.statusCode === 200) await sendConfirmation(req, body.email);
     return;
   }

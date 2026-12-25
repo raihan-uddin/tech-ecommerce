@@ -522,11 +522,11 @@ jobs:
             pnpm exec vitest run test/cms-media-storage.test.ts --reporter=verbose | tee cms-media.log
             grep -Eq "Tests +[0-9]+ passed \([0-9]+\)" cms-media.log
           done
-          # A store that accepts and never answers: takes most of a minute.
+          # A store that answers 500, or never: takes over a minute.
           PGPASSWORD=payload psql -h localhost -U payload -d payload -c "CREATE DATABASE payload_timeout"
           export PAYLOAD_TIMEOUT_DATABASE_URL="postgres://payload:payload@localhost:5432/payload_timeout"
-          pnpm exec vitest run test/cms-storage-timeout.test.ts --reporter=verbose | tee cms-timeout.log
-          grep -Eq "Tests +[0-9]+ passed \([0-9]+\)" cms-timeout.log
+          pnpm exec vitest run test/cms-storage-errors.test.ts --reporter=verbose | tee cms-errors.log
+          grep -Eq "Tests +[0-9]+ passed \([0-9]+\)" cms-errors.log
 
   e2e:
     # Playwright (desktop 1440 + mobile 390) against the storefront PRODUCTION build and the mock
@@ -621,6 +621,8 @@ jobs:
           special E2E_MEILI facets
           special E2E_BULK load-more-hybrid
           special E2E_COLD_BASE_URL cold-start
+          special E2E_RESTART restart
+          special E2E_INDEX_AWAY index-away
 
       - id: pw
         run: echo "version=$(node -p "require('./e2e/package.json').devDependencies['@playwright/test']")" >> "$GITHUB_OUTPUT"
@@ -695,6 +697,7 @@ jobs:
           nohup node e2e/mock/store-api.ts 9100 > mock.log 2>&1 &
           pnpm turbo run build --filter "@technova/storefront..."
           [[ " $PARTS " != *" settings "* ]] || { mkdir settings-shop && cp -a apps/storefront settings-shop/storefront; }
+          [[ " $PARTS " != *" desktop "* ]] || { mkdir restart-shop && cp -a apps/storefront restart-shop/storefront; }
           nohup pnpm --filter @technova/storefront start > storefront.log 2>&1 &
           ports=3000
           if [[ " $PARTS " == *" desktop "* ]]; then
@@ -759,6 +762,14 @@ jobs:
         # home.spec, not home: the filter matches the whole path, and runners work under /home.
         run: pnpm test:e2e facets facet-chips card-actions quick-view search-tabs price-list image-formats home.spec
 
+      # Issue 1996: this one switches the mock index off, so it runs alone.
+      - name: e2e with the search index away
+        if: contains(matrix.parts, 'desktop')
+        env:
+          E2E_BASE_URL: http://127.0.0.1:3001
+          E2E_INDEX_AWAY: "1"
+        run: pnpm test:e2e index-away --project=desktop
+
       - name: e2e hybrid Load more (mock with extra products)
         if: contains(matrix.parts, 'desktop')
         env:
@@ -781,6 +792,14 @@ jobs:
             curl -sS -o /dev/null --max-time 5 http://127.0.0.1:3003/robots.txt && break; sleep 1
           done
           pnpm test:e2e cold-start
+
+      # Issue 2057: the spec stops and starts a storefront of its own (port 3005) on its own copy of
+      # the build: ports 3000-3003 still run on the first one.
+      - name: e2e restart of the shop (dropped pages stay dropped)
+        if: contains(matrix.parts, 'desktop')
+        env:
+          E2E_RESTART: restart-shop/storefront
+        run: pnpm test:e2e restart --project=desktop
 
       - name: Report on failure
         if: failure()

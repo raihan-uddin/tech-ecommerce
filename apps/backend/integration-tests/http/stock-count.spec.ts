@@ -237,6 +237,15 @@ medusaIntegrationTestRunner({
         expect(await stock()).toEqual({ "CAM-1": 0, "CAM-2": 7, "CAM-3": 4 });
       });
 
+      it("the same sheet applied twice at once (issue 2096): written once, one audit entry per level", async () => {
+        const csv = "sku,quantity\nCAM-1,9\nCAM-2,7\n";
+        const { token } = (await call("preview", { csv })).data;
+        const both = await Promise.all([1, 2].map(() => call("apply", { csv, token })));
+        expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+        expect(await stock()).toMatchObject({ "CAM-1": 9, "CAM-2": 7 });
+        expect(await audit()).toHaveLength(2);
+      });
+
       it("preview: names the locations the shop does not sell from (issue 1674)", async () => {
         const store = await getContainer()
           .resolve(Modules.STOCK_LOCATION)

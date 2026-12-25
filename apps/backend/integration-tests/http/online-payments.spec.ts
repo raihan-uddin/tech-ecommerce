@@ -2,6 +2,7 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { tellRefundNeeded } from "../../src/lib/payments/refund-needed";
 import { resetBkashTokens } from "../../src/lib/payments/bkash";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
@@ -997,11 +998,34 @@ medusaIntegrationTestRunner({
             expect.objectContaining({
               entity_type: "payment",
               entity_id: id,
-              after: { gateway: "sslcommerz", reference: data.ref, amount: data.amount },
+              after: {
+                gateway: "sslcommerz",
+                reference: data.ref,
+                amount: data.amount,
+                cart_id: cart.cartId,
+              },
             }),
           ]);
-          expect(logged().filter((l) => l.includes("COULD NOT BE PLACED"))).toHaveLength(1);
+          const needed = { gateway: "sslcommerz" as const, ref: data.ref!, reference: data.ref! };
+          // The other way to this entry (gateway-provider.ts) finds it: still one.
+          expect(await tellRefundNeeded({ ...needed, amount: data.amount! })).toBe(true);
+          expect(await refundNeeded()).toHaveLength(1);
+          expect(logged().filter((l) => l.includes("REFUND NEEDED BY HAND"))).toHaveLength(1);
           expect(await cart.session()).toMatchObject({ id, status: "pending" });
+        });
+
+        it("paid, and staff were told of the payment before: no second entry", async () => {
+          const cart = await soldOut("sslcommerz", SSL_KEYS, SSL_PROVIDER);
+          const { data } = await cart.session();
+          gw.sslRows.set(data.ref!, [{ status: "VALID", amount: data.amount! }]);
+          const [ref, amount] = [data.ref!, data.amount!];
+          expect(
+            await tellRefundNeeded({ gateway: "sslcommerz", ref, reference: ref, amount }),
+          ).toBe(true);
+          const res = await cart.again();
+          expect([res.status, res.data.code]).toEqual([409, "cart_paying"]);
+          expect(await refundNeeded()).toHaveLength(1);
+          expect(logged().filter((l) => l.includes("REFUND NEEDED BY HAND"))).toHaveLength(1);
         });
 
         /** The last piece, and a payment of it: the cart's own order holds the stock. */
@@ -1016,9 +1040,9 @@ medusaIntegrationTestRunner({
         };
         const nothingForStaff = async () => {
           expect(await refundNeeded()).toEqual([]);
-          expect(logged().filter((l) => /COULD NOT BE PLACED|too little stock/.test(l))).toEqual(
-            [],
-          );
+          expect(
+            logged().filter((l) => /REFUND NEEDED|COULD NOT BE PLACED|too little stock/.test(l)),
+          ).toEqual([]);
         };
         /** Waits until the gateway was asked `times` times about a payment. */
         const gatewayAsked = async (times: number) => {

@@ -34,7 +34,7 @@ const open = { status: "pending", fulfillments: [] };
 
 describe("orderEmailOutdated", () => {
   it("placed and staff alert: not for a cancelled order; cancelled: only while it still is", async () => {
-    for (const t of ["order-placed", "staff-new-order"]) {
+    for (const t of ["order-placed", "order-edited", "staff-new-order"]) {
       expect(await ask(cancelled, t)).toBe(true);
       expect(await ask(open, t)).toBe(false);
     }

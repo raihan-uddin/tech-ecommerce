@@ -50,6 +50,8 @@ Do not use a refund to undo it. The order does not go back to "unpaid" after a r
 3. Is **Mark as paid** on the order? Owner, Manager or Accounts press it only when the money is in the shop.
 4. Is it not there? Write in a note how much money came in and tell the Owner.
 
+There is no payment link to send to the customer: the shop's website has no page where a customer pays an order that staff made. The customer pays the way you agreed on the phone, for example cash on delivery or in the showroom, and you record it with the steps above.
+
 An advance cannot be recorded on these orders: write it in the note.
 
 ## The customer pays an advance
