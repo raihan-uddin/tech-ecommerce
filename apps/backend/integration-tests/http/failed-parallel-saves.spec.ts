@@ -3,7 +3,7 @@ import type { CreatePromotionDTO } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
-import { placeOrder } from "../helpers/checkout";
+import { placeOrder, recordAdvance } from "../helpers/checkout";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(240 * 1000);
@@ -238,7 +238,7 @@ medusaIntegrationTestRunner({
             };
           };
           const { payment } = await read();
-          await good(`/admin/payments/${payment}/capture`);
+          expect((await recordAdvance(api, id, owner)).status).toBe(200);
           const before = await read();
           const allow = await refuse(table);
           const refused = await post(`/admin/payments/${payment}/refund`, { amount: 500 });
