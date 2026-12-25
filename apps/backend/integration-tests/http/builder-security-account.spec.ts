@@ -18,6 +18,8 @@ import { Migration20261225030000 } from "../../src/modules/builder-account/migra
 import type BuilderAccountModuleService from "../../src/modules/builder-account/service";
 import { DEMAND_MODULE } from "../../src/modules/demand";
 import type DemandModuleService from "../../src/modules/demand/service";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import {
   seedBuilderCatalogue,
   seedDoorProducts,
@@ -720,6 +722,20 @@ medusaIntegrationTestRunner({
         expect([next.status, next.data.quotation.id === id]).toEqual([201, false]);
         const kept = await quote(me, pkg.id, { escape_door: false });
         expect([kept.status, kept.data.quotation.id]).toEqual([200, next.data.quotation.id]);
+
+        // The end that staff can set counts for this builder's links too, on every route.
+        const settings = getContainer().resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+        const ends = await settings.createShopSettings({
+          key: "quotations",
+          value: { link_days: 30 },
+        });
+        expect((await open(code)).status).toBe(200);
+        const past = "now() - interval '40 days'";
+        await pg().raw(`update quotation set expires_at = ${past} where id = ?`, [id]);
+        await pg().raw(`update shared_package set created_at = ${past} where code = ?`, [code]);
+        expect((await open(code)).status).toBe(404);
+        await settings.deleteShopSettings(ends.id);
+        expect((await open(code)).status).toBe(200);
 
         await setPackageBuilderSwitch(getContainer(), false, "security_builder");
         expect((await open(code)).status).toBe(404);

@@ -27,6 +27,22 @@ jest.mock("../../src/lib/client", () => {
   };
 });
 
+// Something that happens between storing a new link and giving it to its quotation.
+const afterStore: { run?: () => Promise<unknown> } = {};
+jest.mock("../../src/lib/builder/share", () => {
+  const actual = jest.requireActual("../../src/lib/builder/share");
+  return {
+    ...actual,
+    storeShare: async (...args: unknown[]) => {
+      const { run } = afterStore;
+      afterStore.run = undefined;
+      const stored = await actual.storeShare(...args);
+      await run?.();
+      return stored;
+    },
+  };
+});
+
 const [client] = loadAllClients();
 const ok = { validateStatus: () => true };
 const ADMIN = "/admin/quotations";
@@ -214,6 +230,29 @@ medusaIntegrationTestRunner({
         expect(refused.status).toBe(400);
         expect(refused.data.message).toBe("A cancelled quotation cannot have a new share link.");
         expect(await codeOf(a.id)).toBeNull();
+      });
+
+      it("cancelled while the new link is made: no link is left that works", async () => {
+        const a = await quoted("01711178617");
+        await withdraw(a.id);
+        afterStore.run = () => api.post(`${ADMIN}/${a.id}/cancel`, {}, sales);
+        const refused = await create(a.id);
+        expect(afterStore.run).toBeUndefined();
+        expect([refused.status, refused.data.message]).toEqual([
+          400,
+          "A cancelled quotation cannot have a new share link.",
+        ]);
+        expect(await codeOf(a.id)).toBeNull();
+        const { rows } = await pg().raw(
+          `select code, deleted_at, fingerprint from shared_package order by created_at`,
+        );
+        expect(rows).toHaveLength(2); // the first one and the one made just now
+        for (const r of rows) {
+          expect(r.deleted_at).toBeTruthy();
+          expect(r.fingerprint).toMatch(/^withdrawn:/);
+          expect(await open(r.code as string)).toBe(404);
+        }
+        expect(await audits("quotation.share_link.create")).toHaveLength(0);
       });
 
       it("a change that cannot be recorded does not happen, and works when tried again", async () => {

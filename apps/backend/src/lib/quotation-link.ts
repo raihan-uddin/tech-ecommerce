@@ -148,9 +148,8 @@ export async function withdrawQuotationLink(scope: MedusaContainer, id: string, 
 export async function newQuotationLink(scope: MedusaContainer, id: string, actor: AuditActor) {
   const svc = accountService(scope);
   const q = await svc.retrieveQuotation(id); // 404 when missing
-  if (q.status === "cancelled") {
-    throw notAllowed("A cancelled quotation cannot have a new share link.");
-  }
+  const cancelled = () => notAllowed("A cancelled quotation cannot have a new share link.");
+  if (q.status === "cancelled") throw cancelled();
   if (!canShare(q)) throw notAllowed("Only a package builder quotation can have a share link.");
   const kind = knownBuilder(builderOf(q)!);
   const now = (await staffShareLinks(scope, [q])).get(id);
@@ -166,16 +165,25 @@ export async function newQuotationLink(scope: MedusaContainer, id: string, actor
     q.total,
     q.number,
   );
-  // Two staff at once: both get the same new code, and only one of them writes it.
+  // Two staff at once: both get the same new code, and only one of them writes it. Cancelled or
+  // erased since it was read: no quotation has the new link, so it ends here, or it would work
+  // with nobody able to see or withdraw it.
   const email = await actorEmail(scope, actor.user_id);
-  await pg.transaction(async (trx) => {
+  const attached = await pg.transaction(async (trx) => {
     const { rows } = await trx.raw(
       `update quotation set share_code = ?, updated_at = now()
         where id = ? and share_code is null and deleted_at is null and status <> 'cancelled'
        returning id`,
       [code, id],
     );
-    if (!rows.length) return;
+    if (!rows.length) {
+      const held = await trx.raw(
+        `select 1 from quotation where share_code = ? and deleted_at is null`,
+        [code],
+      );
+      if (!held.rows.length) await endLink(trx, code);
+      return held.rows.length > 0;
+    }
     await recordAuditInTransaction(
       trx,
       {
@@ -188,8 +196,11 @@ export async function newQuotationLink(scope: MedusaContainer, id: string, actor
       },
       email,
     );
+    return true;
   });
-  return svc.retrieveQuotation(id);
+  const row = await svc.retrieveQuotation(id); // 404 when erased since
+  if (!attached) throw cancelled();
+  return row;
 }
 
 /**
