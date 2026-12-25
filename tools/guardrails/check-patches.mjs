@@ -1,6 +1,7 @@
 // Fails when an installed package lacks its patch from patches/. pnpm can report success and still
-// leave the original files in place (seen on 25 Dec 2026), and the release image is built apart
-// from CI's tests. Run by infra/docker/backend.Dockerfile, in the repo root, after each install.
+// leave the original files in place (seen on 25 Dec 2026). Run in the repo root after an install in
+// an empty folder, by CI and by infra/docker/backend.Dockerfile. In an older folder, copies that
+// earlier installs left behind fail too.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
