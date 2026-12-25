@@ -115,7 +115,11 @@ import {
 } from "../lib/cart-owner";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { addGuestCustomer } from "../lib/guest-customer";
-import { assertDraftOrderStock, assertStockBeforePayment } from "../lib/cart-stock";
+import {
+  assertDraftOrderStock,
+  assertStockBeforePayment,
+  stockBusyStatus,
+} from "../lib/cart-stock";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
 import { StoreContactMessage } from "./store/contact/validators";
 import { StoreBuilderLead } from "../lib/builder-lead";
@@ -1399,7 +1403,11 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [holdOrderLock(orderInPath)],
     },
-    { matcher: "/store/carts/:id/complete", methods: ["POST"], middlewares: [addOrderToken] },
+    {
+      matcher: "/store/carts/:id/complete",
+      methods: ["POST"],
+      middlewares: [addOrderToken, stockBusyStatus],
+    },
     // Guest order lookup by order number + phone (#710). Only failed tries count (400, 404).
     // 15 min: 30 per IP (shared mobile IPs) and 5 per order number, so a phone cannot be guessed
     // for a known order. 24 h: 5 per phone, so the (sequential) order numbers of a known phone

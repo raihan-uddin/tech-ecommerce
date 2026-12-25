@@ -1,3 +1,4 @@
+import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import {
   ChangeActionType,
@@ -6,7 +7,8 @@ import {
   Modules,
 } from "@medusajs/framework/utils";
 import { placeLines, type Free } from "./place-lines";
-import { withStockLock } from "./stock-lock";
+import { TRY_AGAIN } from "./redis-outage";
+import { StockBusyError, withStockLock } from "./stock-lock";
 
 /**
  * Medusa checks stock one cart line at a time, in the cart and again when it reserves at
@@ -191,6 +193,9 @@ function giveBack(free: Map<string, Map<string, number>>, own: Reserved[]) {
  * locations. This moves the reservations of an order's lines so that each line comes from one
  * location and nothing is taken twice; run it right after Medusa's reservation. Returns the
  * lines there is no place for: those stay where Medusa put them.
+ *
+ * Most orders need nothing: they are only read, without the stock lock, so a busy product does not
+ * stop them. Else it throws StockBusyError when the lock is not free in time.
  */
 export async function settleReservations<L extends StockLine>(
   container: MedusaContainer,
@@ -198,16 +203,26 @@ export async function settleReservations<L extends StockLine>(
   lines: L[],
 ): Promise<Shortage<L>[]> {
   if (!salesChannelId) return [];
-  const items = (await reservationsOf(container, lines)).map((r) => r.inventory_item_id);
-  if (!items.length) return [];
+  const variantIds = lines.flatMap((l) => l.variant_id ?? []);
+  const reserved = await reservationsOf(container, lines);
+  if (!reserved.length) return [];
+  const now = await readStock(container, salesChannelId, variantIds);
+  // Settled: each line at one location, and no more reserved there than it has.
+  const unsettled = lines.some((line) => {
+    if (!now.unitOf(line).size) return false;
+    const own = reserved.filter((x) => x.line_item_id === line.id);
+    return own.some(
+      (x) =>
+        x.location_id !== own[0]!.location_id ||
+        (now.free.get(x.location_id)?.get(x.inventory_item_id) ?? -1) < 0,
+    );
+  });
+  if (!unsettled) return [];
+  const items = reserved.map((r) => r.inventory_item_id);
   // Alone on these products, so of two orders that together took too much the later one sees it.
   return withStockLock(container, items, async () => {
     const [{ free, unitOf }, own] = await Promise.all([
-      readStock(
-        container,
-        salesChannelId,
-        lines.flatMap((l) => l.variant_id ?? []),
-      ),
+      readStock(container, salesChannelId, variantIds),
       reservationsOf(container, lines),
     ]);
     giveBack(free, own);
@@ -243,6 +258,30 @@ export const notEnoughStock = () =>
     "Some variant does not have the required inventory",
     MedusaError.Codes.INSUFFICIENT_INVENTORY,
   );
+
+/**
+ * What a checkout throws when the stock stays busy: a workflow keeps a MedusaError's code, but not
+ * the status of a StockBusyError. `stockBusyStatus` makes it a 503.
+ */
+export const busyAsRefusal = (err: unknown) =>
+  err instanceof StockBusyError
+    ? new MedusaError(MedusaError.Types.NOT_ALLOWED, TRY_AGAIN.message, TRY_AGAIN.code)
+    : err;
+
+/** On the route that places an order: no order was made, the shopper is asked to try again. */
+export function stockBusyStatus(
+  _req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const json = res.json.bind(res);
+  res.json = (body: unknown) => {
+    if ((body as { code?: unknown } | null)?.code !== TRY_AGAIN.code) return json(body);
+    res.status(503);
+    return json(TRY_AGAIN);
+  };
+  next();
+}
 
 /** Refuses (400, Medusa's own message and code) a cart with a shortage. */
 export async function assertCartStock(...args: Parameters<typeof stockShortages>) {

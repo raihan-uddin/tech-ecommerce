@@ -33,7 +33,9 @@ export async function shopChannelId(container: MedusaContainer): Promise<string 
     const channels = (key?.sales_channels_link ?? []).flatMap((l) =>
       l ? [l.sales_channel_id] : [],
     );
-    if (key && !key.revoked_at && channels.length === 1) {
+    // As Medusa: a key with an end date works until then.
+    const revoked = !!key?.revoked_at && new Date(key.revoked_at) <= new Date();
+    if (key && !revoked && channels.length === 1) {
       alertedAt = 0;
       return channels[0]!;
     }
@@ -41,7 +43,7 @@ export async function shopChannelId(container: MedusaContainer): Promise<string 
       alertedAt = Date.now();
       const why = !key
         ? "is not known"
-        : key.revoked_at
+        : revoked
           ? "is revoked"
           : `has ${channels.length} sales channels, not one`;
       container
