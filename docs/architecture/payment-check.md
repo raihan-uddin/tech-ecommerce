@@ -137,8 +137,8 @@ There is one staff list for payments that need a person, on the order queue: `st
 - **Checked again right before it.** The lease does not protect that function's own transaction, so a slow worker could write "refund needed" for an order that was placed meanwhile. The job takes the cart's lock (key: the cart id, as `withPayment` in #518), checks that the lease is still its own, repeats step 2, tells staff and saves the state. Without a cart it does the same without the lock. It never holds that lock around `complete-cart`, which takes it itself.
 - **After staff were told to send money back, no order is placed.** That is the entry `payment.refund_needed` and no other: `payment.unclear` stops no order. `paymentStanding()` answers `returned` when the entry exists and the cart has no order, so "Check again" and SSLCOMMERZ's notification stop too (in #518).
 - **Unclear:** the shop may hold money, but nobody knows, so "refund needed" would be wrong. One activity entry `payment.unclear` with the same fields, in the same transaction as the state (`recordAuditInTransaction`): the state first, the entry only if that changed one row, shown in the same list with its own sentence: check this reference in the gateway's merchant panel. It is one more kind in `staffNotes()`, with its text next to the others, added with this job. Closing it needs the right to refund, like `payment_not_saved`: `settleNote()` asks for that right for this kind too. The gateway, reference and amount stand beside it:
-  - EN: "The gateway gave no clear answer about this payment. The shop does not send money back by itself. Look the payment up in the merchant panel. If it was paid, has no order and was not refunded there, call the customer. Then close this entry first: after that the shop makes no order from this payment. Then do only one of these: place the order by hand, or, if the Owner agrees, send the money back from the merchant panel. Never do both. If it was not paid, just close this entry."
-  - BN: "গেটওয়ে এই পেমেন্ট সম্পর্কে স্পষ্ট উত্তর দেয়নি। শপ নিজে থেকে টাকা ফেরত পাঠায় না। মার্চেন্ট প্যানেলে পেমেন্টটি খুঁজুন। টাকা এসে থাকলে, এর কোনো অর্ডার না থাকলে এবং সেখানে রিফান্ড করা না হয়ে থাকলে গ্রাহককে কল করুন। তারপর আগে এই এন্ট্রিটি বন্ধ করুন: এর পর শপ এই পেমেন্ট থেকে আর কোনো অর্ডার তৈরি করবে না। এরপর শুধু একটি কাজ করুন: হাতে অর্ডারটি তৈরি করুন, অথবা মালিক রাজি হলে মার্চেন্ট প্যানেল থেকে টাকা ফেরত পাঠান। দুটি একসাথে কখনো করবেন না। টাকা না এসে থাকলে শুধু এই এন্ট্রিটি বন্ধ করুন।"
+  - EN: "The gateway gave no clear answer about this payment. The shop does not send money back by itself. Look the payment up in the merchant panel. If it was not paid, choose “It was not paid”. If it was paid, has no order and is not refunded yet, call the customer. Then first choose here what you will do: after that the shop makes no order from this payment. Only then place the order by hand, or, if the Owner agrees, send the money back from the merchant panel. Never do both."
+  - BN: "গেটওয়ে এই পেমেন্ট সম্পর্কে স্পষ্ট উত্তর দেয়নি। শপ নিজে থেকে টাকা ফেরত পাঠায় না। মার্চেন্ট প্যানেলে পেমেন্টটি খুঁজুন। টাকা না এসে থাকলে “টাকা আসেনি” বেছে নিন। টাকা এসে থাকলে, এর কোনো অর্ডার না থাকলে এবং এখনো রিফান্ড না হয়ে থাকলে গ্রাহককে কল করুন। তারপর আগে এখানে বেছে নিন আপনি কী করবেন: এরপর শপ এই পেমেন্ট দিয়ে আর কোনো অর্ডার তৈরি করবে না। তার পরেই হাতে অর্ডার তৈরি করুন, অথবা মালিক রাজি হলে মার্চেন্ট প্যানেল থেকে টাকা ফেরত পাঠান। একটি করলে অন্যটি করবেন না।"
   - It names no number of days: it can be one day or three.
   - It does not say "the shop has not sent any money back": staff may already have approved a refund of a payment that was saved without an order.
 - **The life of an unclear entry** has its own section below.
@@ -147,45 +147,45 @@ There is one staff list for payments that need a person, on the order queue: `st
 
 ## The entry `payment.unclear`
 
-Nobody knows yet whether the shop holds this money, so the entry stops no order, and closing it needs an answer from staff. Its `entity_id` is the session id, `sessionIdOf(reference)`. The row stays `unclear` whatever follows: the job is done with it, never asks about it again, and the 90-day clean-up removes it.
+Nobody knows yet whether the shop holds this money, so the entry stops no order, and closing it needs an answer from staff. Its `entity_id` is the session id, `sessionIdOf(reference)`. The row stays `unclear` whatever follows: the job is done with it, never asks about it again, and the 90-day clean-up removes it once its entry is closed.
 
 **The order arrives while the entry is open.** The shopper comes back, the gateway says paid, and the cart becomes its order.
 
-- The entry stays on the list with the number of that order and its own sentence: "This payment has become the order. Do not send the money back because of this entry; close it." (BN: "এই পেমেন্ট থেকে অর্ডার হয়ে গেছে। এই এন্ট্রির কারণে টাকা ফেরত পাঠাবেন না, এন্ট্রিটি বন্ধ করুন।")
-- Only while that order is not cancelled. Cancelled: "This payment had become this order, which was cancelled. Check the refund on the order before you send any money back, then close this entry." (BN: "এই পেমেন্ট থেকে এই অর্ডারটি হয়েছিল, পরে অর্ডারটি বাতিল হয়েছে। টাকা ফেরত পাঠানোর আগে অর্ডারে রিফান্ড হয়েছে কি না দেখে নিন, তারপর এন্ট্রিটি বন্ধ করুন।")
+- The entry stays on the list with the number of that order and its own sentence: "This payment has become this order. Do not send the money back because of this entry; close it." (BN: "এই পেমেন্ট দিয়ে এই অর্ডারটি হয়েছে। এই এন্ট্রির কারণে টাকা ফেরত পাঠাবেন না, এন্ট্রিটি বন্ধ করুন।")
+- Only while that order is not cancelled. Cancelled: "This payment had become this order, which was cancelled. Check the refund on the order before you send any money back, then close this entry." (BN: "এই পেমেন্ট দিয়ে এই অর্ডারটি হয়েছিল, পরে অর্ডারটি বাতিল হয়েছে। টাকা ফেরত পাঠানোর আগে অর্ডারে রিফান্ড হয়েছে কি না দেখে নিন, তারপর এন্ট্রিটি বন্ধ করুন।")
 - The order is found through the saved payment (session, payment, payment collection, order), not through the cart alone. `staffNotes()` hides an entry whose payment is saved; this kind is the exception while that payment has an order. Saved without an order, the payment is listed from its own data as today, and the entry is hidden.
 - Closing the entry then needs no outcome and changes nothing on the order.
 - The shopper has ordered with another cart since: no second order by the job. The entry shows the newer order, and staff decide.
 
 **Placing that order fails.** The payment gets its `payment.refund_needed` entry. From then on only that one is listed.
 
-**Staff close it without an order.** They choose an outcome, saved with their note in `payment.unclear_settled`:
+**Staff close it without an order.** They choose one of three outcomes, shown with the entry and saved with their note in `payment.unclear_settled`:
 
 | Outcome | EN | BN |
 |---|---|---|
 | `not_paid` | It was not paid | টাকা আসেনি |
 | `send_back` | I will send the money back | আমি টাকা ফেরত পাঠাব |
-| `by_hand` | I will place the order by hand | আমি হাতে অর্ডারটি তৈরি করব |
+| `by_hand` | I will place the order by hand | আমি হাতে অর্ডার তৈরি করব |
 
 `settleNote()` then works in one hold of the cart's lock:
 
-1. It looks for the order again. If one is there now, nothing is closed, and staff read that the order has arrived.
-2. It asks the gateway, outside any database transaction. For `not_paid`: if the answer is paid, also with another amount, nothing is closed and nothing leaves the cart. Staff read: "The gateway says that this payment was made. Choose what you will do." (BN: "গেটওয়ে বলছে, এই পেমেন্টটি হয়েছে। আপনি কী করবেন, তা বেছে নিন।") No clear answer does not stop them: they have looked in the merchant panel. For the other two a paid answer is expected and writes no second entry.
-3. It takes the payment off the cart, so money that staff send back never becomes an order later. If that fails, the entry stays open and staff are asked to try again. (`freeCartOf()` only logs a failure today, which is enough for `payment_not_saved`: its entry alone stops an order.) A second try also takes the payment fee off the cart when the session is already gone.
-4. It writes the closing entry in a short transaction.
+1. It looks for the order again. If one is there now, nothing is closed and the list loads again. Staff read: "Nothing was saved: this payment has become an order in the meantime. Read the entry again." (BN: "কিছু সেভ হয়নি: এর মধ্যে এই পেমেন্ট দিয়ে অর্ডার হয়ে গেছে। এন্ট্রিটি আবার পড়ুন।")
+2. It asks the gateway, outside any database transaction, with the ids in the `payment_check` row when the session is already gone. For `not_paid`: if the answer is paid, also with another amount, nothing is closed and nothing leaves the cart. Staff read: "Nothing was saved: the gateway says that this payment was made. Choose whether you will send the money back or place the order by hand." (BN: "কিছু সেভ হয়নি: গেটওয়ে বলছে, এই পেমেন্টের টাকা এসেছে। টাকা ফেরত পাঠাবেন, না হাতে অর্ডার তৈরি করবেন, তা বেছে নিন।") No clear answer does not stop them, because they have looked in the merchant panel, but they confirm it first: "The gateway gave no clear answer. Close this only if the merchant panel shows no payment." The closing entry keeps that the answer was unclear. For the other two a paid answer is expected and writes no second entry. For `by_hand` a clear "not paid" is shown, and staff confirm that they still want to place the order.
+3. It takes the payment off the cart, so money that staff send back never becomes an order later. If that fails, the entry stays open. Staff read: "Your choice was not saved. Do not send money back or place an order yet. Try again." (BN: "আপনি যা বেছে নিয়েছেন তা সেভ হয়নি। এখনই টাকা ফেরত পাঠাবেন না বা অর্ডার তৈরি করবেন না। আবার চেষ্টা করুন।") (`freeCartOf()` only logs a failure today, which is enough for `payment_not_saved`: its entry alone stops an order.) A second try also takes the payment fee off the cart when the session is already gone.
+4. It writes the closing entry in a short transaction, under the lock per reference that `tellRefundNeeded()` takes. Taking the payment off asks the gateway again, and a notification can arrive, so a `payment.refund_needed` may have been written since step 2. For `send_back` and `by_hand` it is settled in the same transaction. For `not_paid` it stays open, and staff read that the payment was made.
 
-**What still has to be done stays visible.** After `send_back` or `by_hand` the entry stays on the list as "Still to do", with the outcome, the note, who chose it and when. "Done" removes it (`payment.unclear_done`). After `not_paid` it leaves the list at once.
+**What still has to be done stays visible.** After `send_back` or `by_hand` the entry stays on the list as "Still to do" (BN: "এখনো করা বাকি"), with the outcome, the note, who chose it and when. The list's button "Done, remove from the list" (BN: "কাজ শেষ, তালিকা থেকে সরান") removes it (`payment.unclear_done`). After `not_paid` it leaves the list at once.
 
 **The gateway reports the money after the closing.** With the session gone, a late SSLCOMMERZ notification calls `tellRefundNeeded()`. It looks for `payment.unclear_settled` of the same reference as well:
 
 - `not_paid`: it writes `payment.refund_needed`, and the list shows the earlier closing and its note beside it.
 - `send_back` or `by_hand`: staff are already dealing with this money. No new entry on the list, so nobody sends it back twice: `payment.unclear_paid` in the activity log, shown with the closed entry.
 
-**For the code:** every step of the new query says `deleted_at is null`, or the partial indexes are not used. The reads of `payment` and `audit_entry` in `staffNotes()` and the "already told?" check in `tellRefundNeeded()` get it too. All Bangla texts here go through the language check first.
+**For the code:** every step of the new query says `deleted_at is null`, or the partial indexes are not used. The reads of `payment` and `audit_entry` in `staffNotes()` and the "already told?" check in `tellRefundNeeded()` get it too. The two confirmations in step 2 still need their Bangla. A message from the server needs its exact English sentence as the key in `apps/backend/src/admin/lib/sdk.ts`.
 
 ## Keeping and deleting
 
-- A daily job deletes rows that are not `waiting` and were last changed more than 90 days ago, but never a staff row whose `emailed_at` is empty. The activity entry stays.
+- A daily job deletes rows that are not `waiting` and were last changed more than 90 days ago, but never a staff row whose `emailed_at` is empty, nor an `unclear` one whose entry is still open. The activity entry stays.
 - Privacy: no name, phone or email, but the cart and gateway ids lead to a person. It is personal data, kept 90 days after closing (a line in `privacy-data-map.md`). An erase leaves these rows alone.
 - Runbook: do not change a gateway's merchant account until 72 hours after its last payment. The new account answers "no such payment" about the old one's.
 
@@ -221,6 +221,9 @@ Nobody knows yet whether the shop holds this money, so the entry stops no order,
 - Closed as `not_paid` while the gateway says paid, or paid another amount: the entry stays open and the payment stays on the cart.
 - Closed as `send_back` or `by_hand` while the gateway says paid: closed, no second entry, still listed as "Still to do" until "Done".
 - After each of the three the shopper returns: no order. After each of the three a late SSLCOMMERZ notification: a new entry with the earlier closing after `not_paid`, none after the other two.
+- The gateway says paid only at the second question, while the payment is taken off the cart: one test per outcome. No open refund entry after `send_back` and `by_hand`; one after `not_paid`.
+- `not_paid` with no clear answer: staff confirm, and the closing entry says that the answer was unclear. `by_hand` with a clear "not paid": staff confirm.
+- A second try when the session is gone asks with the ids of the row. The clean-up keeps a row whose entry is open.
 - Closing while the order is being placed: one of the two wins, never both.
 - The payment cannot be taken off the cart: the entry stays open. Only the payment fee could not be taken off: the second try does it.
 - The job never asks again about a payment whose entry staff closed.
