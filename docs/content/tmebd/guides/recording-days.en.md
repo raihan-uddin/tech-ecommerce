@@ -7,7 +7,7 @@ title: "How many days a recording lasts"
 
 # How many days a recording lasts
 
-There is no single number of days for every home or shop. How long video stays depends on how many cameras are recording, the resolution of those cameras, and the size of the disk in the recorder. For a figure that matches your own setup, ASK OWNER. Nothing below is a storage formula.
+There is no single number of days for every home or shop. How long video stays depends on how many cameras are recording, the resolution of those cameras, and the size of the disk in the recorder. For a figure that matches your own setup, call us or ask at the showroom.
 
 ## How many cameras are recording
 
@@ -15,7 +15,7 @@ More cameras writing at the same time fill a disk sooner. Count the channels you
 
 ## Resolution
 
-A finer picture takes more space than a coarser one. Resolution belongs to each camera. This guide does not assume a megapixel figure for your site.
+A finer picture usually takes more space than a coarser one. Each camera has its own resolution, so note it for every camera you will record.
 
 ## Disk size
 
@@ -23,8 +23,8 @@ The hard disk you fit in the NVR, DVR or XVR is what holds the video. A larger d
 
 ## All the time, or only when something moves
 
-Many recorders can write continuously, or only when they see movement. Writing all the time uses more of the disk. Which of those your unit offers is on the product. A bitrate is not turned into a day count on this page.
+Many recorders can write continuously, or only when they see movement. Writing all the time uses more of the disk. Which of those your unit offers is on the product.
 
-## What would be a guess
+## No day count without the cameras
 
-Any line that says a disk “lasts” a certain number of days, without your cameras, is a guess. We will not print one. ASK OWNER, and say how many channels you will record and which cameras you have in mind.
+The same disk usually fills much sooner with eight cameras than with two. Call us or ask at the showroom, and tell us how many channels you will record and which cameras you have in mind.

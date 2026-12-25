@@ -2,13 +2,19 @@
 
 These files are drafts for GitHub issue #553. They are not published, not imported, and not on the shop. Staff must approve every page before any of this text is used.
 
-Nothing here is a price, a warranty length, a delivery time, or a stock promise. Where a sentence would need a fact that is not in the shop files these drafts are allowed to use, the text says ASK OWNER.
+Nothing here is a price, a warranty length, a delivery time, or a stock promise. Where a customer needs an answer about their own building or cameras, the text says to call us or ask at the showroom.
 
-Shop facts used: phone `01832-298761`, showroom street `583 Anamika Concorde, 1st floor, Shop 243–245`, locality Dhaka, and that showroom pickup is offered. Category titles are the English and Bangla names in `clients/tmebd/import/categories.csv`.
+Contact details are never typed in: the showroom page uses the placeholders of [clients/tmebd/content/README.md](../../../clients/tmebd/content/README.md), which are filled from admin settings. Category titles are the English and Bangla names in `clients/tmebd/import/categories.csv`.
+
+## Where each text goes
+
+- **Category intros:** each file has both languages. The text under the front matter is the English intro (the category's description), and `description_bn` in the front matter is the Bangla intro. Staff paste them into the admin's "Category page text" box, at most 1,000 characters each, plain text. A `/bn` category page without `description_bn` shows no intro: it never falls back to English.
+- **Guides and comparisons:** articles in the CMS, with a real author and date.
+- **Showroom:** not a new page. `/stores/<area>` already builds the showroom page (name, address, map, phone, hours) from admin settings, and the contact page shows the trade licence and TIN. Only "What you can ask about" is new. It is meant for the contact page, under Showroom, and needs a Bangla version (`contact.bn.md`) at the same time.
 
 ## Files
 
-Category intros (English, above the product grid):
+Category intros (English and Bangla, above the product grid):
 
 - [categories/cable-connectors.md](categories/cable-connectors.md)
 - [categories/ip-camera.md](categories/ip-camera.md)
@@ -53,98 +59,9 @@ Showroom:
 
 - [store-page.md](store-page.md)
 
-## Every ASK OWNER
+## Questions for the owner
 
-### Store page
+Only [store-page.md](store-page.md) still says ASK OWNER. Remove its "Still to confirm" section, or fill it in, before the text is used.
 
-In [store-page.md](store-page.md):
-
-- Opening hours
-- Map link
-- Trade licence
-- TIN
-- Parking
-- Staff names
-
-### Category intros
-
-- [categories/cctv-accessories.md](categories/cctv-accessories.md) — which housing a bracket fits, if the product page does not say
-- [categories/computer-accessories.md](categories/computer-accessories.md) — the plug, if the listing does not say
-- [categories/ups-power.md](categories/ups-power.md) — output and connector figures, if the product does not show them
-- [categories/pa-sound-system.md](categories/pa-sound-system.md) — what room size one set covers, if the product does not say
-
-These intros do not use ASK OWNER. They stay general and do not guess a number: cable-connectors, ip-camera, hd-analog-camera, poe-switch, nvr, wifi-camera, intercom-telephone, monitor, access-control, hard-disk-storage, dvr-xvr, router-wifi, network-switch, printer-toner, smart-tv-media, ptz-camera.
-
-### Buying guides
-
-[guides/nvr-or-xvr.en.md](guides/nvr-or-xvr.en.md) and the same three places in [guides/nvr-or-xvr.bn.md](guides/nvr-or-xvr.bn.md):
-
-- Short answer: the site has both IP and HD analog cameras, or the cameras already on the wall are not known
-- Cable already in the wall, if the customer does not know which cable it is
-- How many channels to buy
-
-[guides/recording-days.en.md](guides/recording-days.en.md) and the same two places in [guides/recording-days.bn.md](guides/recording-days.bn.md):
-
-- Short answer: a number of days for the customer’s own cameras, resolution and disk
-- Closing section: any day-count given without those cameras
-
-[guides/poe-or-separate-power.en.md](guides/poe-or-separate-power.en.md):
-
-- Short answer: PoE or a separate adaptor, if the camera page does not say
-- How long the cable run may be in that building
-- Power type again, if the listing does not say
-- How long a UPS would carry that rack
-
-[guides/indoor-or-outdoor-camera.en.md](guides/indoor-or-outdoor-camera.en.md):
-
-- Short answer: which housing fits the wall, if the customer is not sure
-- Weather rating, if the product does not show one
-- Whether that building can take the cable and the power
-- The wall itself, if the product page is not enough
-
-[guides/fingerprint-or-face-door.en.md](guides/fingerprint-or-face-door.en.md):
-
-- Short answer: fingerprint or face for that gate, shop or office
-- That doorway (light and how people approach)
-- A fire door or an escape route, before anything is fitted
-- Behaviour in a power cut, speed, and whether a terminal suits that door
-
-### Comparisons
-
-Each cell below is the exact text ASK OWNER. Both columns, unless noted.
-
-[comparisons/nvr-vs-dvr-xvr.md](comparisons/nvr-vs-dvr-xvr.md):
-
-- Is one the right choice on every site?
-- How many channels do you need?
-- How many days will it keep?
-- What does it cost?
-- Will one unit also take the other kind of camera?
-
-[comparisons/ip-camera-vs-hd-analog.md](comparisons/ip-camera-vs-hd-analog.md):
-
-- Which picture is clearer?
-- Which costs less to fit?
-- Can you keep the cable already in the wall?
-
-[comparisons/poe-switch-vs-network-switch.md](comparisons/poe-switch-vs-network-switch.md):
-
-- How many cameras will one unit run?
-- Is every port powered? (PoE switch only. The network-switch cell is “No”, not ASK OWNER.)
-- What is the price difference?
-
-[comparisons/wifi-camera-vs-cabled-ip.md](comparisons/wifi-camera-vs-cabled-ip.md):
-
-- Does it record with no internet?
-- Which link is more reliable in your rooms?
-- What does it cost?
-- How is it powered?
-
-[comparisons/fingerprint-vs-face-terminal.md](comparisons/fingerprint-vs-face-terminal.md):
-
-- Which is faster at a busy gate?
-- Which works better in poor light?
-- Does every unit store attendance?
-- Will it unlock the door during a power cut?
-- Which one should you buy?
-- What does it cost?
+- Parking: is there any for customers, and where?
+- Staff names: should the page name anyone?
