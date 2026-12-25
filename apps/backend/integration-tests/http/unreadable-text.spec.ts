@@ -98,8 +98,10 @@ medusaIntegrationTestRunner({
             const { message, stack } = e as unknown as Error;
             return { message, all: `${stack} ${JSON.stringify(e)}` };
           });
-          expect(logged.map((l) => l.message)).toEqual(["Database error 23514, table customer"]);
-          expect(logged[0]!.all).not.toMatch(/rahim|0171234/i);
+          expect(logged.map((l) => l.message)).toEqual([
+            'Database error 23514, table customer: new row for relation "customer" violates check constraint "no_rahim"',
+          ]);
+          expect(logged[0]!.all).not.toMatch(/'Rahim|rahim@|0171234/);
         } finally {
           await pg.raw(`alter table customer drop constraint no_rahim`);
         }

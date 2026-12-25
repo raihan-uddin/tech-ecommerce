@@ -6,7 +6,7 @@ import {
   type MedusaResponse,
 } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { databaseErrorForLog } from "./database-error";
+import { databaseErrorForLog, isUnstorableText, safeForLog } from "./database-error";
 
 /**
  * Auth and webhook paths must be plain: every segment is a fixed word, a provider name or a
@@ -86,6 +86,10 @@ const OWN_RULE: { path: RegExp; fields: string[] }[] = [
   // lib/staff/login-lockout.ts, lookupAddress
   { path: /^\/auth\/user\/emailpass\/?$/i, fields: ["email"] },
   { path: /^\/auth\/user\/emailpass\/reset-password\/?$/i, fields: ["identifier"] },
+  // lib/staff/password-policy.ts, staffPasswordRules: its own 400
+  { path: /^\/auth\/user\/emailpass\/register\/?$/i, fields: ["email"] },
+  // lib/phonepass.ts, findAccount
+  { path: /^\/auth\/customer\/phonepass(?:\/reset-password)?\/?$/i, fields: ["identifier"] },
 ];
 
 /** The body without the fields that its route looks at itself. */
@@ -110,6 +114,37 @@ export function noNulCharacter(req: MedusaRequest, res: MedusaResponse, next: Me
 const coreErrorHandler = errorHandler();
 
 /**
+ * A database error never goes out as it is: its message holds the statement and its values. A text
+ * the database cannot store is the caller's mistake (400). Any other error keeps the answer core
+ * has for it (a duplicate, a missing row, a conflict), else it is ours (500). The log gets the
+ * code, the table and the reason. Returns whether it answered.
+ */
+function answerDatabaseError(err: unknown, req: MedusaRequest, res: MedusaResponse): boolean {
+  const logger = req.scope?.resolve(ContainerRegistrationKeys.LOGGER) ?? console;
+  if (isUnstorableText(err)) {
+    const route = `${req.method} ${(req.originalUrl ?? req.url).split("?")[0]}`;
+    logger.info(`[http] text that cannot be stored at ${route}`);
+    res.status(400).json({ type: "invalid_data", message: UNREADABLE_TEXT });
+    return true;
+  }
+  const logged = databaseErrorForLog(err);
+  if (!logged) return false;
+  const { statusCode, body } = getHttpResponseFromError(err as Error);
+  if (statusCode < 500 && safeForLog(body.message) === body.message) {
+    logger.info(logged.message);
+    res.status(statusCode).json(body);
+    return true;
+  }
+  logger.error(logged);
+  res.status(500).json({
+    code: "unknown_error",
+    type: "unknown_error",
+    message: "An unknown error occurred.",
+  });
+  return true;
+}
+
+/**
  * What staff read on a 409 with Medusa's own general text (issue 2031). The work may already have gone
  * through (a refund, a stock move), so they look first. Bangla: `KNOWN_BN` in admin/lib/sdk.ts.
  */
@@ -121,6 +156,7 @@ const GENERAL_TEXT = "invalid_state_error";
 
 /**
  * Medusa's error handler, with three additions.
+ * - Database errors: see `answerDatabaseError`.
  * - On `/admin` a conflict gets `ALREADY_WORKING` as its message: `type` and `code` stay, and the
  *   original text is logged. Our own 409 sentences stay: a route sends the answer itself, or
  *   throws an error with `status`, `statusCode` and `expose` (StockBusyError in stock-lock.ts). A
@@ -128,7 +164,6 @@ const GENERAL_TEXT = "invalid_state_error";
  * - Medusa looks the route up before our first middleware runs, and fails on a path that does not
  *   decode: that is the caller's mistake, so it gets the same 400 and is not logged as a server
  *   error.
- * - An unexpected error of the database is logged with its code and table only (issue 2142).
  */
 export function handleError(
   err: Parameters<typeof coreErrorHandler>[0],
@@ -137,23 +172,16 @@ export function handleError(
   next: MedusaNextFunction,
 ): void {
   if (!hasValidPath(req)) return refuse(res);
-  const { statusCode, body } = getHttpResponseFromError(err);
-  const database = databaseErrorForLog(err);
-  const logger = req.scope?.resolve(ContainerRegistrationKeys.LOGGER);
-  if (
-    statusCode === 409 &&
-    body.code === GENERAL_TEXT &&
-    /^\/admin\//.test(req.originalUrl ?? req.url)
-  ) {
-    logger?.info(`Error 409 at ${req.path}: ${(database || (err as Error)).message}`);
-    res.status(409).json({ ...body, message: ALREADY_WORKING });
-    return;
+  if (/^\/admin\//.test(req.originalUrl ?? req.url)) {
+    const { statusCode, body } = getHttpResponseFromError(err);
+    if (statusCode === 409 && body.code === GENERAL_TEXT) {
+      const { message } = databaseErrorForLog(err) ?? (err as Error);
+      req.scope
+        ?.resolve(ContainerRegistrationKeys.LOGGER)
+        .info(`Error 409 at ${req.path}: ${safeForLog(message)}`);
+      res.status(409).json({ ...body, message: ALREADY_WORKING });
+      return;
+    }
   }
-  if (statusCode < 500 || !database) return void coreErrorHandler(err, req, res, next);
-  logger?.error(database);
-  res.status(statusCode).json({
-    code: "unknown_error",
-    type: "unknown_error",
-    message: "An unknown error occurred.",
-  });
+  if (!answerDatabaseError(err, req, res)) coreErrorHandler(err, req, res, next);
 }

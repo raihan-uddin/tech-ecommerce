@@ -1,61 +1,93 @@
-import { databaseErrorForLog, safeForLog } from "../database-error";
+import { serializeError } from "@medusajs/framework/utils";
+import { databaseErrorForLog, isUnstorableText, safeForLog } from "../database-error";
 
 const failed = (statement: string, reason: string, fields: object = {}) =>
   Object.assign(new Error(`${statement} - ${reason}`), fields);
 const pg = { severity: "ERROR", code: "23514" };
+const insert = `insert into "cart" ("name") values ('Rahim')`;
 
 describe("an error of the database, as the log has it", () => {
   it.each([
-    [`insert into "customer" ("name") values ('Rahim')`, pg, "23514, table customer"],
-    [`insert into "public"."cart" ("name") values ('Rahim')`, pg, "23514, table cart"],
-    [`update "customer" set "name" = 'Rahim'`, pg, "23514, table customer"],
-    [`select "id" from "cart" where "name" = 'Rahim'`, pg, "23514, table cart"],
-    [`select 'Rahim from Dhaka' as x`, pg, "23514"],
-    [`with x as (select 'Rahim') select 1 from x`, { ...pg, table: "cart" }, "23514, table cart"],
+    [`insert into "customer" ("name") values ('Rahim')`, pg, " 23514, table customer"],
+    [`insert into "public"."cart" ("name") values ('Rahim')`, pg, " 23514, table cart"],
+    [`update "customer" set "name" = 'Rahim'`, pg, " 23514, table customer"],
+    [`select "id" from "cart" where "name" = 'Rahim'`, pg, " 23514, table cart"],
+    [`select 'Rahim from Dhaka' as x`, pg, " 23514"],
+    [`with x as (select 'Rahim') select 1 from x`, { ...pg, table: "cart" }, " 23514, table cart"],
+    [`update cart set name = 'Rahim'`, { code: "57014" }, " 57014, table cart"],
     // The connection ended meanwhile: no code, but knex still puts the statement in front.
-    [`insert into "cart" ("name") values ('Rahim')`, {}, "without a code, table cart"],
+    [insert, {}, ", table cart"],
   ])("%s", (statement, fields, expected) => {
     const err = failed(statement, "refused", { ...fields, detail: "Failing row: (Rahim)" });
     const logged = databaseErrorForLog(err)!;
-    expect(logged.message).toBe(`Database error ${expected}`);
+    expect(logged.message).toBe(`Database error${expected}: refused`);
     expect(logged.stack).toContain("database-error.unit.spec");
     expect(`${logged.stack} ${JSON.stringify(logged)}`).not.toMatch(/Rahim|values|Dhaka/);
   });
 
-  it("finds it behind another error", () => {
-    const cause = failed(`insert into "cart" ("name") values ('Rahim')`, "refused", pg);
-    expect(databaseErrorForLog(new Error("The step failed", { cause }))?.message).toBe(
-      "Database error 23514, table cart",
-    );
-  });
-
-  it("knows the plain object that a workflow makes of an error", () => {
-    const { message, stack } = failed(`insert into "cart" ("name") values ('Rahim')`, "refused");
-    const logged = databaseErrorForLog({ name: "CheckError", message, stack, ...pg })!;
-    expect(logged).toBeInstanceOf(Error);
-    expect([logged.name, logged.message]).toEqual([
-      "CheckError",
-      "Database error 23514, table cart",
-    ]);
-    expect(logged.stack).not.toMatch(/Rahim/);
+  it("finds it behind another error, and in the plain object that a workflow makes of one", () => {
+    const err = failed(insert, "refused", pg);
+    const plain = serializeError(err);
+    expect(plain).not.toBeInstanceOf(Error);
+    for (const entry of [
+      plain,
+      new Error("The step failed", { cause: err }),
+      new Error("The step failed", { cause: plain }),
+      serializeError(new Error("The step failed", { cause: plain })),
+    ]) {
+      const logged = databaseErrorForLog(entry)!;
+      expect(logged).toBeInstanceOf(Error);
+      expect(logged.message).toBe("Database error 23514, table cart: refused");
+      expect(logged.stack).not.toMatch(/Rahim/);
+    }
   });
 
   it.each([
-    [
-      `[seo] failed: insert into "cart" ("n") values ('Rahim: a - b') - refused\n - detail: (Rahim)`,
-    ],
-    [`Subscriber error: Error: update "cart" set "n" = 'Rahim' - refused`],
-    [`select "n" from "cart" where "n" = 'Rahim' - refused`],
-  ])("takes it out of a line of text: %s", (line) => {
-    expect(safeForLog(line)).toMatch(
-      /^(\[seo\] failed: |Subscriber error: Error: )?Database error, table cart$/,
+    ['invalid input syntax for type uuid: "Rahim - a"', 'invalid input syntax for type uuid: "…"'],
+    ['value "Rahim - 1" is out of range for type integer', 'value "…"'],
+    ['violates check "c"\n - detail: Failing row contains (Rahim - x).', 'violates check "c"'],
+  ])("the reason has no value in it: %s", (why, expected) => {
+    expect(databaseErrorForLog(failed(insert, why, pg))!.message).toBe(
+      `Database error 23514, table cart: ${expected}`,
     );
+  });
+
+  it("leaves every other error alone", () => {
+    for (const err of [
+      new Error("Something - else"),
+      new Error("Update the cart - it is old"),
+      new Error("Select a date from the list - it is needed"),
+      new Error('Update "Main" stock - location not found'),
+      Object.assign(new Error("connect failed"), { code: "ECONNREFUSED" }),
+      Object.assign(new Error("closed"), { code: "EPIPE" }),
+      { name: "x" },
+      "text",
+      undefined,
+    ]) {
+      expect(databaseErrorForLog(err)).toBeNull();
+    }
+  });
+});
+
+describe("a line of text for the log", () => {
+  it.each([
+    // The forms in which Medusa's jobs and events, and our own jobs, quote an error.
+    ["Scheduled job prune failed with error: ", insert],
+    ["Subscriber error: Error: ", `update "cart" set "n" = 'Rahim: a - b'`],
+    ["[seo] issues report failed: ", `select "n" from "cart" where "n" = 'Rahim'`],
+    ["", `delete from cart where n = 'Rahim'`],
+    ["[404 log] prune failed: ", `select count(*) from cart where n = 'Rahim'`],
+    ["[a] 1: select one: ", `insert into cart (n) values ('Rahim')`],
+  ])("%s…", (before, statement) => {
+    const line = `${before}${statement} - refused\n - detail: Failing row contains (Rahim).`;
+    expect(safeForLog(line)).toBe(`${before}Database error, table cart: refused`);
   });
 
   it("other lines and entries stay as they are", () => {
     const err = new Error("Something - else");
     for (const entry of [
       "[seo] failed: update the key - see the guide",
+      "[seo] failed: Select a date from the list - it is needed",
       "3 sent - 1 left",
       err,
       7,
@@ -63,16 +95,11 @@ describe("an error of the database, as the log has it", () => {
       expect(safeForLog(entry)).toBe(entry);
     }
   });
+});
 
-  it("leaves every other error alone", () => {
-    for (const err of [
-      new Error("Something - else"),
-      Object.assign(new Error("connect failed"), { code: "ECONNREFUSED" }),
-      Object.assign(new Error("closed"), { code: "EPIPE" }),
-      "text",
-      undefined,
-    ]) {
-      expect(databaseErrorForLog(err)).toBeNull();
-    }
-  });
+it("a text the database cannot store is known behind another error too", () => {
+  const err = Object.assign(new Error("x"), { code: "22P05" });
+  expect(isUnstorableText(new Error("The step failed", { cause: serializeError(err) }))).toBe(true);
+  expect(isUnstorableText(failed(insert, "refused", pg))).toBe(false);
+  expect(isUnstorableText("text")).toBe(false);
 });
