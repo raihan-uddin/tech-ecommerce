@@ -2,6 +2,8 @@ import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusaj
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { capturePaymentWorkflow } from "@medusajs/medusa/core-flows";
+import { auditActor } from "./audit/actor";
+import { type AuditActor, recordAuditWithRetry } from "./audit/record";
 import { BY_HAND } from "./cash-payment";
 import { JOB_ALERT } from "./job-alerts";
 
@@ -15,6 +17,7 @@ type Paid = {
   id: string;
   payment_collections?: {
     payments?: {
+      id: string;
       provider_id: string;
       currency_code: string;
       captures?: { id: string; amount: unknown; created_at: string | Date }[] | null;
@@ -23,16 +26,16 @@ type Paid = {
 };
 
 /**
- * The captures by hand that the order's balance does not have yet, as its transactions. Decided by the
- * payment's provider: a gateway's capture is never added here. Only later ones than the balance has: an
- * older one may be the same money recorded twice, so people look at it first
- * (docs/runbooks/half-cancelled-orders.md, section 5).
+ * The captures by hand that the order's balance does not have yet. Decided by the payment's provider: a
+ * gateway's capture never counts here. `late`: made after every one that the balance has. An earlier one
+ * may be the same money recorded twice.
  */
 async function notBooked(container: MedusaContainer, orderId: string) {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "order",
     fields: [
       "id",
+      "payment_collections.payments.id",
       "payment_collections.payments.provider_id",
       "payment_collections.payments.currency_code",
       "payment_collections.payments.captures.id",
@@ -44,7 +47,7 @@ async function notBooked(container: MedusaContainer, orderId: string) {
   const captures = ((data[0] as unknown as Paid | undefined)?.payment_collections ?? [])
     .flatMap((c) => c.payments ?? [])
     .filter((p) => BY_HAND.includes(p.provider_id))
-    .flatMap((p) => (p.captures ?? []).map((c) => ({ ...c, currency_code: p.currency_code })));
+    .flatMap((p) => (p.captures ?? []).map((c) => ({ ...c, payment: p })));
   if (!captures.length) return [];
   const booked = await container
     .resolve(Modules.ORDER)
@@ -56,28 +59,58 @@ async function notBooked(container: MedusaContainer, orderId: string) {
   const at = (c: (typeof captures)[number]) => +new Date(c.created_at);
   const last = Math.max(0, ...captures.filter((c) => known.has(c.id)).map(at));
   return captures
-    .filter((c) => !known.has(c.id) && at(c) > last)
+    .filter((c) => !known.has(c.id))
     .map((c) => ({
-      order_id: orderId,
-      amount: Number(c.amount),
-      currency_code: c.currency_code,
-      reference: "capture",
-      reference_id: c.id,
+      late: at(c) > last,
+      payment_id: c.payment.id,
+      transaction: {
+        order_id: orderId,
+        amount: Number(c.amount),
+        currency_code: c.payment.currency_code,
+        reference: "capture",
+        reference_id: c.id,
+      },
     }));
 }
 
+export type Balance = {
+  /** Taka added to the balance now. */
+  added: number;
+  /** More than one is missing, perhaps the same money twice: what is owed is not certain. */
+  unclear: boolean;
+  /** Payments with cash that the balance does not have and that people look at first. */
+  payments: string[];
+};
+
 /**
- * Adds what is missing in the order's balance, and says how many taka; 0 when it is right. Records no
- * new money. The caller holds the order's lock. When it fails, the owner gets an email (infra/scripts/log-alerts.sh).
+ * Adds a capture that is missing in the order's balance, when it is the only one and the last. Any other
+ * is left to people (docs/runbooks/half-cancelled-orders.md, section 5). Records no new money. The caller
+ * holds the order's lock. When it fails, the owner gets an email (infra/scripts/log-alerts.sh).
  */
-export async function bookCaptures(container: MedusaContainer, orderId: string): Promise<number> {
+export async function bookCaptures(
+  container: MedusaContainer,
+  orderId: string,
+  actor: AuditActor,
+): Promise<Balance> {
   for (let tried = 1; ; tried++) {
     try {
       const missing = await notBooked(container, orderId);
-      if (missing.length) {
-        await container.resolve(Modules.ORDER).addOrderTransactions(missing);
+      const late = missing.filter((m) => m.late);
+      if (late.length !== 1) {
+        const payments = missing.map((m) => m.payment_id);
+        return { added: 0, unclear: late.length > 1, payments };
       }
-      return missing.reduce((sum, t) => sum + t.amount, 0);
+      const { transaction } = late[0]!;
+      await container.resolve(Modules.ORDER).addOrderTransactions([transaction]);
+      await recordAuditWithRetry(container, {
+        actor,
+        action: "payment.balance_corrected",
+        entity_type: "order",
+        entity_id: orderId,
+        after: { added: transaction.amount },
+      });
+      const payments = missing.filter((m) => !m.late).map((m) => m.payment_id);
+      return { added: transaction.amount, unclear: false, payments };
     } catch (err) {
       if (tried < TRIES) continue;
       const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
@@ -96,21 +129,28 @@ export async function bookCaptures(container: MedusaContainer, orderId: string):
 export async function captureCash(
   container: MedusaContainer,
   orderId: string,
-  input: { payment_id: string; amount: number; captured_by?: string | null },
+  input: { payment_id: string; amount: number },
+  actor: AuditActor,
 ): Promise<void> {
-  const { captured_by, ...money } = input;
   try {
     await capturePaymentWorkflow(container).run({
-      input: { ...money, ...(captured_by && { captured_by }) },
+      input: { ...input, ...(actor.user_id && { captured_by: actor.user_id }) },
     });
   } catch (err) {
-    if (!(await notBooked(container, orderId)).length) throw err;
-    // Still missing: the alert is sent, and the next press adds it first.
-    await bookCaptures(container, orderId).catch(() => undefined);
+    if (!(await notBooked(container, orderId)).some((m) => m.late)) throw err;
+    // Still missing: the alert is sent, and the next press or order change adds it first.
+    await bookCaptures(container, orderId, actor).catch(() => undefined);
   }
 }
 
-/** After `holdOrderLock` on Medusa's own "Capture payment" and "Mark as paid": before and after them. */
+export const LOOK_FIRST =
+  "Nothing was recorded: money was recorded on this order before, but its balance does not show it. Perhaps the same money was recorded twice. Do not record or refund anything on this order now, and tell the developer the order number. / " +
+  "কিছু রেকর্ড হয়নি: এই অর্ডারে আগে টাকা রেকর্ড হয়েছে, কিন্তু অর্ডারের হিসাবে তা দেখা যাচ্ছে না। হয়তো একই টাকা দুইবার রেকর্ড হয়েছে। এখন এই অর্ডারে কোনো টাকা রেকর্ড বা রিফান্ড করবেন না, আর ডেভেলপারকে অর্ডার নম্বরটি জানান।";
+
+/**
+ * After `holdOrderLock` on Medusa's own "Capture payment" and "Mark as paid": before and after them.
+ * Medusa would book a missing capture of the same payment with the new amount, so that is refused.
+ */
 export async function bookCapturesAround(
   req: MedusaRequest,
   res: MedusaResponse,
@@ -118,11 +158,17 @@ export async function bookCapturesAround(
 ) {
   const orderId = res.locals.lockedOrderId as string | undefined;
   if (!orderId) return next();
-  await bookCaptures(req.scope, orderId);
+  const actor = auditActor(req);
+  const { unclear, payments } = await bookCaptures(req.scope, orderId, actor);
+  if (unclear || payments.includes(req.params.id!)) {
+    return void res
+      .status(409)
+      .json({ type: "not_allowed", code: "look_first", message: LOOK_FIRST });
+  }
   const json = res.json.bind(res);
   res.json = ((body: unknown) => {
     res.json = json;
-    void bookCaptures(req.scope, orderId)
+    void bookCaptures(req.scope, orderId, actor)
       .catch(() => undefined)
       .finally(() => json(body));
     return res;

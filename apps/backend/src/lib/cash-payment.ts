@@ -333,7 +333,8 @@ export async function keepCashOpen(
 /**
  * After `holdOrderLock`, on every route that changes what an order owes: `keepCashOpen` runs inside
  * the same lock, before the answer is sent. Also after a refusal or an error, as a change that
- * Medusa undid leaves the payment cancelled.
+ * Medusa undid leaves the payment cancelled. Not when the order's balance lacks recorded cash and that
+ * cannot be put right (`bookCaptures`): then no cash payment is opened, and the parcel says "Check".
  */
 export async function keepCashOpenAfter(
   req: MedusaRequest,
@@ -341,8 +342,13 @@ export async function keepCashOpenAfter(
   next: MedusaNextFunction,
 ) {
   const orderId = res.locals.lockedOrderId as string | undefined;
-  const before = orderId ? await readCash(req.scope, orderId) : null;
-  if (!orderId || !before) return next();
+  if (!orderId) return next();
+  const unclear = await bookCaptures(req.scope, orderId, auditActor(req)).then(
+    (balance) => balance.unclear,
+    () => true,
+  );
+  const before = unclear ? null : await readCash(req.scope, orderId);
+  if (!before) return next();
   const json = res.json.bind(res);
   res.json = ((body: unknown) => {
     res.json = json;
@@ -422,7 +428,7 @@ export async function recordCollected(
   actor: AuditActor,
   parcelLost = false,
 ): Promise<boolean> {
-  await bookCaptures(container, orderId);
+  if ((await bookCaptures(container, orderId, actor)).unclear) return false;
   const before = await readCash(container, orderId);
   const delivered = before?.order.fulfillments?.some((f) => f.delivered_at && !f.canceled_at);
   if (!before || !delivered || before.open.length !== 1 || !wentDown(before)) return false;
@@ -462,11 +468,8 @@ export async function recordCollected(
     });
   await log("payment.cash_choice");
   if (!payment || amount === 0) return true;
-  await captureCash(container, orderId, {
-    payment_id: payment.id,
-    amount: openAmount(payment),
-    captured_by: actor.user_id,
-  });
+  const money = { payment_id: payment.id, amount: openAmount(payment) };
+  await captureCash(container, orderId, money, actor);
   await log("payment.cash_received");
   return true;
 }

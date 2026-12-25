@@ -1,6 +1,5 @@
 import type { ExecArgs } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { recordAuditWithRetry } from "../lib/audit/record";
 import { bookCaptures } from "../lib/capture-cash";
 import { withOrderMetadataLock } from "../lib/order-metadata";
 
@@ -23,28 +22,17 @@ export default async function bookRecordedCash({ container, args }: ExecArgs) {
     filters: { display_id: args.map(Number) } as never,
   });
   for (const number of args) {
-    const order = data.find((o) => o.display_id === Number(number));
+    const order = data.find((o) => Number(o.display_id) === Number(number));
     if (!order) {
       logger.info(`Order ${number}: not found.`);
       continue;
     }
-    const added = await withOrderMetadataLock(container, order.id, () =>
-      bookCaptures(container, order.id),
+    const { added, payments } = await withOrderMetadataLock(container, order.id, () =>
+      bookCaptures(container, order.id, { user_id: null, role: null }),
     );
-    if (added) {
-      await recordAuditWithRetry(container, {
-        actor: { user_id: null, role: null },
-        source: "system",
-        action: "payment.balance_corrected",
-        entity_type: "order",
-        entity_id: order.id,
-        after: { added },
-      });
-    }
     logger.info(
-      added
-        ? `Order ${number}: ${added} taka added to its balance.`
-        : `Order ${number}: nothing added.`,
+      `Order ${number}: ${added ? `${added} taka added to its balance.` : "nothing added."}` +
+        (payments.length ? " Recorded cash is still missing there: look at it first." : ""),
     );
   }
 }

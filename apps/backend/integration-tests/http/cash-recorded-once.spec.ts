@@ -113,6 +113,41 @@ medusaIntegrationTestRunner({
       });
       afterEach(() => jest.restoreAllMocks());
 
+      const edit = async () => {
+        const { items } = await order();
+        const steps: [string, object][] = [
+          ["/admin/order-edits", { order_id: id }],
+          [`/admin/order-edits/${id}/items/item/${items[0]!.id}`, { quantity: 2 }],
+          [`/admin/order-edits/${id}/confirm`, {}],
+        ];
+        for (const [path, body] of steps) expect((await send(path, body)).status).toBe(200);
+      };
+      const label = async () => {
+        const items = [{ id: (await order()).items[0]!.id, quantity: 2 }];
+        if (!(await order()).fulfillments.length) {
+          expect((await send(`/admin/orders/${id}/fulfillments`, { items })).status).toBe(200);
+        }
+        const { data } = await api.get(`/admin/orders/${id}/parcel-cash`, { headers });
+        return data.parcels[0].cod_amount;
+      };
+
+      it.each([
+        [1000, 9080],
+        [10080, 0],
+      ])("an order change after such an error: %i paid, %i to collect", async (amount, rest) => {
+        const failing = bookingFails(50);
+        const body = { amount, open: 10080 };
+        expect((await send(`/admin/orders/${id}/advance`, body)).status).toBe(200);
+        // The balance still cannot be written: nothing is certain, so no payment is opened.
+        await edit();
+        expect(await label()).toBeNull();
+        failing.mockRestore();
+        await edit();
+        expect(await money()).toEqual({ payments: amount, balance: amount, owed: rest });
+        expect(await label()).toBe(rest);
+        expect(await logged("payment.balance_corrected")).toBe(1);
+      });
+
       // Once: put right at the same press. Five times: at the next one.
       describe.each([1, 5])("the order's booking fails %i times", (times) => {
         const pressTwice = async (press: () => Promise<{ status: number }>) => {
@@ -178,6 +213,8 @@ medusaIntegrationTestRunner({
         getContainer()
           .resolve(Modules.PAYMENT)
           .capturePayment({ payment_id: await openPayment(), amount });
+      const SHOP = { user_id: null, role: null };
+      const NOTHING = { added: 0, unclear: false, payments: [] };
       const knex = () => getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
 
       it("the balance gets the cash that is missing last, never a gateway's money", async () => {
@@ -185,10 +222,10 @@ medusaIntegrationTestRunner({
         await onPaymentOnly(1000);
         const provider = (id: string) => knex()("payment").update({ provider_id: id });
         await provider("pp_bkash_bkash");
-        expect(await bookCaptures(container, id)).toBe(0);
+        expect(await bookCaptures(container, id, SHOP)).toEqual(NOTHING);
         await provider(COD_PROVIDER);
-        expect(await bookCaptures(container, id)).toBe(1000);
-        expect(await bookCaptures(container, id)).toBe(0);
+        expect(await bookCaptures(container, id, SHOP)).toEqual({ ...NOTHING, added: 1000 });
+        expect(await bookCaptures(container, id, SHOP)).toEqual(NOTHING);
         expect(await money()).toEqual({ payments: 1000, balance: 1000, owed: 9080 });
       });
 
@@ -210,8 +247,34 @@ medusaIntegrationTestRunner({
             reference_id: rows[0].id,
           },
         ]);
-        expect(await bookCaptures(container, id)).toBe(0);
+        const payment = await openPayment();
+        expect(await bookCaptures(container, id, SHOP)).toEqual({
+          ...NOTHING,
+          payments: [payment],
+        });
         expect(await money()).toEqual({ payments: 2000, balance: 1000, owed: 9080 });
+        await deliver();
+        const refused = await send(`/admin/payments/${payment}/capture`, { amount: 8080 });
+        expect([refused.status, refused.data.code]).toEqual([409, "look_first"]);
+        expect(await money()).toEqual({ payments: 2000, balance: 1000, owed: 9080 });
+      });
+
+      it("two missing: perhaps the same money, so nothing is added, recorded or certain", async () => {
+        await onPaymentOnly(1000);
+        await onPaymentOnly(1000);
+        const payment = await openPayment();
+        const missing = { payments: 2000, balance: 0, owed: 10080 };
+        const answers = [
+          await send(`/admin/orders/${id}/advance`, { amount: 500, open: 10080 }),
+          await send(`/admin/payments/${payment}/capture`, {}),
+        ];
+        expect(answers.map((r) => [r.status, r.data.code])).toEqual([
+          [409, "look_first"],
+          [409, "look_first"],
+        ]);
+        await edit();
+        expect(await label()).toBeNull();
+        expect(await money()).toEqual(missing);
       });
 
       it("the runbook: its query lists such an order, and its script puts the balance right once", async () => {

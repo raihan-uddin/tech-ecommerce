@@ -141,9 +141,12 @@ Medusa's handler, and puts it right after it, before the answer is sent:
 **Recorded once.** Medusa saves the money on the payment first and then in the order's own balance.
 `lib/capture-cash.ts` keeps the two equal, under the order's lock: before cash is recorded and again after
 it, a capture by hand that the balance does not have yet is added there. So an error between the two is
-put right in the same press, or else at the next one, before anything new is recorded; until then the log
-has `[jobs] ALERT recorded cash not in the order's balance: ids=<order>`. This covers an advance, "Cash
-received", the "Cash on delivery" page, and Medusa's "Capture" and "Mark as paid".
+put right in the same press, or else at the next one or at the next change of the order
+(`payment.balance_corrected` in the activity log); until then the parcel says "Check" and the log has
+`[jobs] ALERT recorded cash not in the order's balance: ids=<order>`. This covers an advance, "Cash
+received", the "Cash on delivery" page, and Medusa's "Capture" and "Mark as paid". Only a single, last
+missing capture is added. Another one may be the same money twice, so people look first
+(`docs/runbooks/half-cancelled-orders.md`, section 5): with more than one missing, nothing is recorded.
 
 The lock is new on these routes: before, only _beginning_ a change took it, so a capture or a parcel
 marked shipped could land in the middle of the confirm.
