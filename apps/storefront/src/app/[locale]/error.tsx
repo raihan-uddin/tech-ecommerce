@@ -7,9 +7,11 @@ import { statusLinks } from "../../components/status/links.ts";
 import { href } from "../../lib/catalog/categories.ts";
 import { routes } from "../../lib/routes.ts";
 import { siteBrowser as site } from "../../lib/site-browser.ts";
+import { isUnavailable } from "../../lib/unavailable.ts";
 
 // 500 for any page under a locale. No Figma frame: the 404 layout (issue 931).
 export default function ErrorPage({
+  error,
   reset,
 }: {
   error: Error & { digest?: string };
@@ -18,11 +20,12 @@ export default function ErrorPage({
   const t = useTranslations("error");
   const n = useTranslations("notFound");
   const locale = useLocale();
+  const away = isUnavailable(error);
   return (
     <StatusPage
       code="500"
-      title={t("title")}
-      body={t("body")}
+      title={t(away ? "awayTitle" : "title")}
+      body={t(away ? "awayBody" : "body")}
       searchAction={href(routes.search, locale)}
       searchLabel={n("searchLabel")}
       searchPlaceholder={n("searchPlaceholder")}
