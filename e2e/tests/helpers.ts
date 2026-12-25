@@ -51,17 +51,17 @@ export async function addFromProductPage(
 
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 /** Test-only password for mock accounts (matches the 10+ characters with a digit rule). */
-const PASSWORD = `camera-${"pass"}1`;
+export const PASSWORD = `camera-${"pass"}1`;
 
 /** A customer ("Karim Ahmed") created straight on the mock Store API, and their session token. */
-export async function newCustomer(request: APIRequestContext, phone: string) {
+export async function newCustomer(request: APIRequestContext, phone: string, email?: string) {
   const reg = await request.post(`${MOCK}/auth/customer/phonepass/register`, {
     data: { phone, password: PASSWORD },
   });
   const { token: registration } = (await reg.json()) as { token: string };
   await request.post(`${MOCK}/store/customers`, {
     headers: { authorization: `Bearer ${registration}` },
-    data: { first_name: "Karim", last_name: "Ahmed" },
+    data: { first_name: "Karim", last_name: "Ahmed", email },
   });
   const login = await request.post(`${MOCK}/auth/customer/phonepass`, {
     data: { identifier: phone, password: PASSWORD },
@@ -117,18 +117,54 @@ export interface AxeViolation {
   nodes: string[];
 }
 
+/** Every text of the shop as `namespace.key`: what next-intl shows when a text is missing. */
+const messageKeys: string[] = [];
+const collectKeys = (tree: object, prefix = "") => {
+  for (const [key, value] of Object.entries(tree)) {
+    if (typeof value === "string") messageKeys.push(prefix + key);
+    else collectKeys(value as object, `${prefix}${key}.`);
+  }
+};
+collectKeys(
+  JSON.parse(
+    readFileSync(new URL("../../apps/storefront/messages/en.json", import.meta.url), "utf8"),
+  ) as object,
+);
+
+/**
+ * Keys on the current page where a text should be, seen or read aloud: a client component whose
+ * texts its page does not send to the browser shows "checkout.openTitle" (issue 1887).
+ */
+export const rawMessageKeys = (page: Page): Promise<string[]> =>
+  page.evaluate((keys) => {
+    const known = new Set(keys);
+    const texts: string[] = [];
+    for (const el of document.body.querySelectorAll("*")) {
+      if (el.matches("script, style, noscript, template")) continue;
+      for (const node of el.childNodes) if (node instanceof Text) texts.push(node.data);
+      for (const name of ["aria-label", "alt", "title", "placeholder"]) {
+        texts.push(el.getAttribute(name) ?? "");
+      }
+    }
+    return [...new Set(texts.flatMap((text) => text.match(/\w+(?:\.\w+)+/g) ?? []))].filter(
+      (word) => known.has(word),
+    );
+  }, messageKeys);
+
 /**
  * axe violations on the current page: WCAG 2 A/AA and best practice (issue 799).
  * The colour-contrast rule alone is off: the shop carries Figma's exact muted, success and
  * danger colours, which are below AA (owner, 4 Dec 2026, issue 933). The tokens build reports
- * those pairs as advisory.
+ * those pairs as advisory. A message key instead of its text is a violation here too, so every
+ * page that is scanned is also checked for that.
  */
 export async function axeViolations(page: Page): Promise<AxeViolation[]> {
   // Metadata is streamed: after a server action re-renders the page, the title can be absent for
   // a moment (seen on CI). Scan the settled page.
   await page.waitForFunction(() => document.title !== "");
+  const keys = await rawMessageKeys(page);
   await page.evaluate(axeSource);
-  return page.evaluate(async () => {
+  const violations = await page.evaluate(async () => {
     type Result = { id: string; impact: string | null; nodes: { target: unknown[] }[] };
     const axe = (
       window as unknown as {
@@ -148,6 +184,9 @@ export async function axeViolations(page: Page): Promise<AxeViolation[]> {
       nodes: v.nodes.slice(0, 5).map((n) => n.target.join(" ")),
     }));
   });
+  return keys.length
+    ? [...violations, { id: "message-key-instead-of-text", impact: "critical", nodes: keys }]
+    : violations;
 }
 
 /**
@@ -410,5 +449,38 @@ export async function expectedAround(
     month: "long",
     timeZone: "UTC",
   }).format(new Date(`${date}T00:00:00Z`));
-  return locale === "bn" ? `আনুমানিক ${day} নাগাদ আসবে` : `Expected around ${day}`;
+  return locale === "bn" ? `${day} নাগাদ স্টকে আসতে পারে` : `Expected around ${day}`;
+}
+
+/**
+ * Texts inside `selector` below AA contrast, in the light and in the dark theme: for parts that
+ * use none of the muted, success and danger colours `axeViolations` leaves out.
+ */
+export async function lowContrast(page: Page, selector: string): Promise<string[]> {
+  await page.evaluate(axeSource);
+  const root = page.locator("html");
+  const before = await root.getAttribute("data-appearance");
+  const found: string[] = [];
+  for (const theme of ["light", "dark"]) {
+    await root.evaluate((el, value) => el.setAttribute("data-appearance", value), theme);
+    const nodes = await page.evaluate(async (within) => {
+      // Colours that fade in are measured once they have settled.
+      await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null)));
+      type Result = { nodes: { target: unknown[]; failureSummary?: string }[] };
+      const axe = (
+        window as unknown as {
+          axe: { run(c: string, o: object): Promise<{ violations: Result[] }> };
+        }
+      ).axe;
+      const { violations } = await axe.run(within, {
+        runOnly: { type: "rule", values: ["color-contrast"] },
+      });
+      return violations.flatMap((v) =>
+        v.nodes.map((n) => `${n.target.join(" ")}: ${n.failureSummary}`),
+      );
+    }, selector);
+    found.push(...nodes.map((n) => `${theme}: ${n}`));
+  }
+  await root.evaluate((el, value) => el.setAttribute("data-appearance", value!), before);
+  return found;
 }

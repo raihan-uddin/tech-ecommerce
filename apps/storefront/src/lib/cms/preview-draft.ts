@@ -1,4 +1,5 @@
 import type { Payload } from "payload";
+import { can } from "../../payload/access.ts";
 import { articleView, type ArticleView } from "./article.ts";
 import { mapCatalogue } from "./map.ts";
 import { mapPublishedPages, type MappedPage } from "./page-map.ts";
@@ -9,6 +10,17 @@ import type { LocaleCode } from "./types.ts";
 // the public pages' own mappers. No server-only import, so the CMS smoke test can call it with
 // its own Payload. Access checks are skipped: the caller (lib/cms/preview.ts) has already checked
 // the session token for this very document. Never called by a public page, and never cached.
+
+/**
+ * Whether the account a preview was made for may still see drafts: read on every use, so
+ * switching it off, deleting it or taking its role away ends its links and open previews.
+ */
+export async function mayPreview(payload: Payload, by: string): Promise<boolean> {
+  const user = await payload
+    .findByID({ collection: "users", id: by, depth: 0, overrideAccess: true, disableErrors: true })
+    .catch(() => null);
+  return can(user, "content.view");
+}
 
 async function readDraft(
   payload: Payload,

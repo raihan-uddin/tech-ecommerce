@@ -11,7 +11,17 @@ import { isDeepStrictEqual } from "node:util";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { validateSetting } from "../settings/schemas";
-import { previewStockCount } from "../stock-count";
+import { AmbiguousLocationError, previewStockCount } from "../stock-count";
+import {
+  extraRights,
+  newProduct,
+  newVariant,
+  productBatch,
+  productEdit,
+  variantBatch,
+  variantEdit,
+  type Variants,
+} from "./product-write";
 import { SHOP_SETTINGS_MODULE } from "../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../modules/shop-settings/service";
 
@@ -30,7 +40,8 @@ type KeyNeed =
   | { anyOf: string[][] } // every key of at least one group
   | { signedIn: true } // any active staff account (admin shell data)
   | { owner: true } // Owner role only
-  | { blocked: string }; // nobody, not even the Owner; the string says where to go instead
+  // nobody, not even the Owner; the string says where to go instead (`ownerReads`: to the Owner)
+  | { blocked: string; ownerReads?: string };
 
 /**
  * A stock write at these locations (issue 1541): `need`, and for location-scoped staff only their
@@ -56,6 +67,14 @@ const all = (...keys: string[]): Need => ({ all: keys });
 const any = (...keys: string[]): Need => ({ any: keys });
 const SIGNED_IN: Need = { signedIn: true };
 const OWNER: Need = { owner: true };
+/**
+ * Medusa's own "Delete" of a customer (issue 2010) would leave the details on their orders, without
+ * a page to erase them from. In both languages: Medusa's button shows the message as it is.
+ */
+const CUSTOMER_DELETE: Need = {
+  blocked: `Nothing was deleted. Did the customer ask you to delete their data? Tell the Owner. / কিছুই মোছা হয়নি। গ্রাহক কি নিজের তথ্য মুছে ফেলতে বলেছেন? মালিককে জানান।`,
+  ownerReads: `Nothing was deleted. Did the customer ask you to delete their data? Then use “Erase customer” in the card “Personal data” on the customer's page: it also removes their details from orders and messages, and cannot be undone. Otherwise leave the customer in the list. / কিছুই মোছা হয়নি। গ্রাহক কি নিজের তথ্য মুছে ফেলতে বলেছেন? তাহলে গ্রাহকের পেজে “ব্যক্তিগত তথ্য” কার্ডের “গ্রাহকের তথ্য মুছুন” ব্যবহার করুন: এতে অর্ডার ও মেসেজ থেকেও গ্রাহকের তথ্য মুছে যায়, আর তা ফেরানো যায় না। না বলে থাকলে গ্রাহককে তালিকায় রেখে দিন।`,
+};
 const TAX_BLOCKED: Need = { blocked: "Tax is managed in Settings → Tax." };
 
 /** True when `body` has any of `keys` at any depth. */
@@ -80,6 +99,15 @@ export const ORDER_PRICE_FIELDS = [
 const orderWrite = (base: string): Need => ({
   check: ({ body }) =>
     hasKeyDeep(body, ORDER_PRICE_FIELDS) ? all(base, "prices.edit") : key(base),
+});
+
+/**
+ * Product and variant writes: `catalogue.edit`, plus the rights of the prices and stock settings
+ * they change (product-write.ts, #287: an own role can have the one without the other). A product
+ * import's file is not in the request: `productImportRights` reads it.
+ */
+const productWrite = (variants: (ctx: CheckContext) => Variants): Need => ({
+  check: async (ctx) => all("catalogue.edit", ...(await extraRights(ctx.scope, variants(ctx)))),
 });
 
 /** Cancelling an order whose payment was captured means a refund: `refunds.create` too. */
@@ -126,8 +154,11 @@ function resource(prefix: string, read: Need, write: Need): Rule[] {
   ];
 }
 
-/** The locations a request names (issue 1541); `unknown` when one cannot be read. */
-type Named = { ids: string[]; unknown: boolean };
+/**
+ * The locations a request names (issue 1541); `unknown` when one cannot be read. `invalid`: why
+ * the request cannot be right for anyone, for the answer instead of a refusal.
+ */
+type Named = { ids: string[]; unknown: boolean; invalid?: string };
 
 /** Every `location_id` in a body, at any depth (batch `create` / `update`, `location_levels`). */
 function locationIdsIn(body: unknown, found: Named = { ids: [], unknown: false }): Named {
@@ -200,8 +231,8 @@ async function itemLocations(ctx: CheckContext): Promise<Named> {
 /** `need` at the locations `named` finds in the request (issue 1541). */
 const stockAt = (need: Need, named: (ctx: CheckContext) => Named | Promise<Named>): Need => ({
   check: async (ctx) => {
-    const { ids, unknown } = await named(ctx);
-    return { atLocations: [...new Set(ids)], unknown, need };
+    const { ids, unknown, invalid } = await named(ctx);
+    return { atLocations: [...new Set(ids)], unknown, ...(invalid && { invalid }), need };
   },
 });
 
@@ -211,9 +242,16 @@ async function countedLocations(ctx: CheckContext): Promise<Named> {
   if (typeof csv !== "string") return { ids: [], unknown: false }; // refused by the route's schema
   // Fails closed (security review of PR 1550): if the diff cannot be worked out, the locations are
   // unknown, so location-scoped staff are refused; others get the route's own error.
-  const preview = await previewStockCount(ctx.scope, csv).catch(() => null);
-  if (!preview) return { ids: [], unknown: true };
-  return { ids: preview.changes.map((c) => c.location_id), unknown: false };
+  // A location name that fits more than one location is a mistake in the file, not a try at another
+  // location: still refused, with the text that says what to change (issue 1813).
+  try {
+    const { changes } = await previewStockCount(ctx.scope, csv);
+    return { ids: changes.map((c) => c.location_id), unknown: false };
+  } catch (err) {
+    if (!(err instanceof AmbiguousLocationError)) return { ids: [], unknown: true };
+    // The rows that could be read: one for another location is still kept in the activity log.
+    return { ids: err.location_ids, unknown: true, invalid: err.message };
+  }
 }
 
 /**
@@ -257,6 +295,24 @@ const fulfilment = (ctx: CheckContext, id: string) =>
   ctx.scope
     .resolve(Modules.FULFILLMENT)
     .listFulfillments({ id: [id] }, { select: ["id", "location_id"], take: 1 });
+/**
+ * The locations of the parcels named in a bulk courier booking. A parcel that does not exist or
+ * has no location is unknown (fails closed), as for the single booking.
+ */
+async function bulkParcelLocations(ctx: CheckContext): Promise<Named> {
+  const parcels = (ctx.body as { parcels?: unknown } | null)?.parcels;
+  const ids = Array.isArray(parcels)
+    ? parcels.map((p) => (p as { fulfillment_id?: unknown } | null)?.fulfillment_id)
+    : [];
+  if (!ids.length || !ids.every((id): id is string => typeof id === "string" && !!id)) {
+    return { ids: [], unknown: true }; // refused by the route's schema
+  }
+  const found = await ctx.scope
+    .resolve(Modules.FULFILLMENT)
+    .listFulfillments({ id: ids }, { select: ["id", "location_id"], take: ids.length });
+  const locations = found.map((f) => f.location_id).filter((l): l is string => !!l);
+  return { ids: locations, unknown: locations.length !== new Set(ids).size };
+}
 const orderReturn = (ctx: CheckContext, id: string) =>
   ctx.scope
     .resolve(Modules.ORDER)
@@ -337,7 +393,7 @@ export const productUpdate: Need = {
       fields.length > 0 &&
       fields.every((f) => PRODUCT_CONTENT_FIELDS.has(f) || f === "metadata") &&
       (!("metadata" in b) || (metaKeys !== null && metaKeys.every((k) => k === "seo_noindex")));
-    if (!contentOnly) return key("catalogue.edit");
+    if (!contentOnly) return productWrite((c) => productEdit(c.body, c.params.id ?? ""));
     return metaKeys?.includes("seo_noindex")
       ? { anyOf: [["catalogue.edit"], ["catalogue.edit_content", "content.publish"]] }
       : any("catalogue.edit_content", "catalogue.edit");
@@ -352,6 +408,17 @@ export const productUpdate: Need = {
 export const productDetails: Need = {
   check: ({ body }) =>
     body && typeof body === "object" && ("warranty" in body || "featured" in body)
+      ? key("catalogue.edit")
+      : any("catalogue.edit_content", "catalogue.edit"),
+};
+
+/**
+ * Product notes (issue 303) are product content, except the warranty terms in words: like the
+ * warranty months, they are a promise to the customer and need `catalogue.edit`.
+ */
+export const productContent: Need = {
+  check: ({ body }) =>
+    body && typeof body === "object" && ("warranty_text" in body || "warranty_text_bn" in body)
       ? key("catalogue.edit")
       : any("catalogue.edit_content", "catalogue.edit"),
 };
@@ -426,17 +493,19 @@ const settingsRead: Need = {
 };
 
 /** Notification events whose template only the Owner may change (#368 security review). */
-const OWNER_ONLY_TEMPLATES = ["password_reset", "staff_password_reset"];
+const OWNER_ONLY_TEMPLATES = ["password_reset", "staff_password_reset", "staff_invite"];
 
 /**
- * Setting writes: `tax` is Owner only (#627); a change to the password-reset notification
- * templates is Owner only (#368); a `business` save that changes nothing but
+ * Setting writes: `tax` is Owner only (#627); a change to the password-reset or staff-invite
+ * notification templates is Owner only (#368); a `business` save that changes nothing but
  * `highlights` is also open to `content.publish` (Content & SEO); everything else settings.edit.
  */
 const settingsWrite: Need = {
   check: async ({ params, body, scope }) => {
     const k = params.key?.toLowerCase();
     if (k === "tax") return OWNER;
+    // Staff sign-in rules (lockout, session limits, password length; issue 288): Owner only.
+    if (k === "staff_login") return OWNER;
     // The Package Builder rules have their own key (issue 566).
     if (k === "builder") return key("builder.edit");
     // A saved theme is live on the shop at once, so saving = publishing: both keys.
@@ -451,18 +520,18 @@ const settingsWrite: Need = {
       k === "campaign_pages"
     )
       return any("settings.edit", "content.publish");
-    // Password-reset templates carry the reset link (#368 review): changing them is Owner only.
+    // These templates carry a reset or invite link (#368 review): changing them is Owner only.
     if (k === "notifications") {
       const stored = await scope
         .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
         .getSetting("notifications");
-      const resetTemplates = (raw: unknown) => {
+      const ownerTemplates = (raw: unknown) => {
         const read = validateSetting("notifications", raw);
         const v = (read.ok ? read.value : raw) as { templates?: Record<string, unknown> } | null;
         return OWNER_ONLY_TEMPLATES.map((event) => v?.templates?.[event]);
       };
       const next = (body as { value?: unknown } | null)?.value;
-      return isDeepStrictEqual(resetTemplates(stored), resetTemplates(next))
+      return isDeepStrictEqual(ownerTemplates(stored), ownerTemplates(next))
         ? key("settings.edit")
         : OWNER;
     }
@@ -502,6 +571,7 @@ export const ROUTE_TABLE: Rule[] = [
   // accessory pickers list catalogue products, so they need catalogue.view too. "Test a build"
   // runs the engine with the screen's unsaved values and saves nothing: a reader may use it.
   { methods: ["GET"], path: "/admin/builder/status", need: BUILDER_READ },
+  { methods: ["GET"], path: "/admin/system-status", need: key("settings.view") },
   // Builder insights (issue 569): counts only, for whoever reads the rules.
   { methods: ["GET"], path: "/admin/builder/insights", need: BUILDER_READ },
   {
@@ -515,6 +585,7 @@ export const ROUTE_TABLE: Rule[] = [
     },
   },
   { methods: ["POST"], path: "/admin/builder/cctv/run", need: BUILDER_READ },
+  { methods: ["POST"], path: "/admin/builder/security/run", need: BUILDER_READ },
   { methods: ["POST"], path: "/admin/settings/:key", need: settingsWrite },
   // --- Our own routes (each listed exactly) ---
   { methods: ["GET"], path: "/admin/theme/options", need: key("theme.view") },
@@ -545,6 +616,12 @@ export const ROUTE_TABLE: Rule[] = [
   // Private file download link: the route checks fileNeed() for the requested id itself.
   { methods: ["GET"], path: "/admin/files/download", need: SIGNED_IN },
   { methods: ["GET"], path: "/admin/roles", need: any("staff.manage", "staff.invite_limited") },
+  // The shop's own roles (#287).
+  { methods: ["DELETE"], path: "/admin/roles/:key", need: key("staff.manage") },
+  { methods: ["POST"], path: "/admin/roles/:key/mfa", need: key("staff.manage") }, // issue 289
+  { methods: ["POST"], path: "/admin/roles/:key/duplicate", need: key("staff.manage") },
+  { methods: ["POST"], path: "/admin/roles/:key/permissions", need: key("staff.manage") },
+  { methods: ["POST"], path: "/admin/roles/:key/reset", need: key("staff.manage") },
   // staff.invite_limited may assign Sales / Warehouse only: checked in the route.
   {
     methods: ["POST"],
@@ -558,8 +635,21 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/staff/invites",
     need: any("staff.manage", "staff.invite_limited"),
   },
+  // "Copy link" (issue 2137): the same rule as inviting, checked in the route.
+  {
+    methods: ["POST"],
+    path: "/admin/staff/invites/:id/link",
+    need: any("staff.manage", "staff.invite_limited"),
+  },
   { methods: ["POST"], path: "/admin/users/:id/disable", need: key("staff.manage") },
   { methods: ["POST"], path: "/admin/users/:id/enable", need: key("staff.manage") },
+  // Removes a two-factor setup (issue 289): a lost phone and no recovery codes.
+  { methods: ["POST"], path: "/admin/users/:id/mfa/reset", need: key("staff.manage") },
+  // Support access for a Developer account, given and ended by the Owner (issue 291).
+  { methods: ["POST"], path: "/admin/users/:id/support-access", need: key("staff.manage") },
+  { methods: ["POST"], path: "/admin/users/:id/support-access/end", need: key("staff.manage") },
+  // Clears a staff sign-in lock (issue 288).
+  { methods: ["POST"], path: "/admin/users/:id/unlock", need: key("staff.manage") },
   // Cost and margin are added only with cost.view (in the route and by the response filter).
   { methods: ["GET"], path: "/admin/variants/:id/pricing", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/variants/:id/pricing", need: key("prices.edit") },
@@ -569,7 +659,12 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/variants/:id/quantity-prices", need: key("prices.edit") },
   // Sold by the metre or as one piece (issue 840): a variant edit, like Medusa's own.
   { methods: ["GET"], path: "/admin/variants/:id/sale-unit", need: key("catalogue.view") },
-  { methods: ["POST"], path: "/admin/variants/:id/sale-unit", need: key("catalogue.edit") },
+  // Piece or metre changes what the same price buys (issue 287).
+  {
+    methods: ["POST"],
+    path: "/admin/variants/:id/sale-unit",
+    need: all("catalogue.edit", "prices.edit"),
+  },
   // Flash deal mark and deal quantities of a sale price list (issue 1073).
   { methods: ["GET"], path: "/admin/price-lists/:id/flash-deal", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/price-lists/:id/flash-deal", need: key("prices.edit") },
@@ -585,14 +680,101 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking",
     need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
   },
+  {
+    methods: ["POST"],
+    path: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel",
+    need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
+  },
+  // Replaces core's route, with the rule of every other fulfilment route (issue 1890).
+  {
+    methods: ["POST"],
+    path: "/admin/orders/:id/fulfillments/:fulfillment_id/mark-as-delivered",
+    need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
+  },
+  // What staff enter about a parcel (issue 483): adding and withdrawing at the parcel's location.
+  { methods: ["GET"], path: "/admin/orders/:id/parcel-events", need: key("orders.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/orders/:id/fulfillments/:fulfillment_id/events",
+    need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
+  },
+  {
+    methods: ["DELETE"],
+    path: "/admin/orders/:id/fulfillments/:fulfillment_id/events/:event_id",
+    need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
+  },
+  // Several parcels at once: the same key at every parcel's own location.
+  {
+    methods: ["POST"],
+    path: "/admin/courier-bookings",
+    need: stockAt(key("orders.fulfil"), bulkParcelLocations),
+  },
+  // Where the order's stock is reserved (issue 1779): names of locations, no quantities in stock.
+  { methods: ["GET"], path: "/admin/orders/:id/packing-locations", need: key("orders.view") },
+  // What each parcel's courier collects (#495): amounts the order page shows anyway.
+  { methods: ["GET"], path: "/admin/orders/:id/parcel-cash", need: key("orders.view") },
+  // What came in at the door after the total went down (issue 1845).
+  { methods: ["GET"], path: "/admin/orders/:id/cash-collected", need: key("orders.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/orders/:id/cash-collected",
+    // In spite of a parcel that is still on its way: only the Owner.
+    need: {
+      check: ({ body }) =>
+        (body as { parcel_lost?: unknown } | null)?.parcel_lost
+          ? all("payments.mark_paid", "refunds.create")
+          : key("payments.mark_paid"),
+    },
+  },
+  // Money a customer paid before the delivery (issue 1921).
+  { methods: ["GET"], path: "/admin/orders/:id/advance", need: key("orders.view") },
+  { methods: ["POST"], path: "/admin/orders/:id/advance", need: key("payments.mark_paid") },
+  // Money that came in after "the customer paid less" (issue 1965).
+  { methods: ["POST"], path: "/admin/orders/:id/late-cash", need: key("payments.mark_paid") },
   // Invoice PDFs (#345): whoever may open the order may print it.
   { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
+  // Which payments of an order staff refund from the gateway's merchant panel (issue 491).
+  { methods: ["GET"], path: "/admin/orders/:id/refunds-by-hand", need: key("orders.view") },
+  // Whether the checkout finished this order (issue 1976).
+  { methods: ["GET"], path: "/admin/orders/:id/unfinished", need: key("orders.view") },
+  // What the customer reads about the returns (issue 1835): the same key as declining one.
+  { methods: ["GET"], path: "/admin/orders/:id/return-notices", need: key("orders.view") },
+  { methods: ["POST"], path: "/admin/returns/:id/notice", need: key("refunds.create") },
+  // The old product of an exchange or claim never comes back (issue 2003). No stock changes.
+  { methods: ["POST"], path: "/admin/returns/:id/not-coming", need: key("refunds.create") },
+  { methods: ["POST"], path: "/admin/returns/:id/not-charged", need: key("refunds.create") },
   { methods: ["GET"], path: "/admin/invoices", need: key("orders.view") },
   // Parcel labels (issue 495): the same details as the invoice; the route keeps location-limited
   // staff to the parcels packed at their own location.
   { methods: ["GET"], path: "/admin/parcel-labels", need: key("orders.view") },
+  // Shipments (#492). The route leaves the phone out without customers.view and keeps
+  // location-limited staff to the parcels packed at their own location.
+  { methods: ["GET"], path: "/admin/shipments", need: key("orders.view") },
   // Order queue (#342). The CSV holds customers' names, phones and addresses: export key too.
   { methods: ["GET"], path: "/admin/order-queue", need: key("orders.view") },
+  // Online money that no order counts (issue 518): seen by whoever sees orders; staff count it
+  // for the order (the same as marking it paid) or record the refund they sent.
+  { methods: ["GET"], path: "/admin/unsettled-payments", need: key("orders.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/unsettled-payments/:id/count",
+    need: key("payments.mark_paid"),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/unsettled-payments/:id/refund-sent",
+    need: key("refunds.create"),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/unsettled-payments/:id/refunds/:refund_id/answer",
+    need: key("refunds.create"),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/unsettled-payments/notes/:id/settle",
+    need: key("payments.mark_paid"),
+  },
   {
     methods: ["GET"],
     path: "/admin/order-queue/export",
@@ -600,6 +782,9 @@ export const ROUTE_TABLE: Rule[] = [
   },
   { methods: ["GET"], path: "/admin/audit", need: key("audit.view") },
   { methods: ["GET"], path: "/admin/audit/export", need: key("audit.export") },
+  // The staff sign-in log (issue 288): client addresses and browsers, so Owner only, not
+  // everyone with audit.view. Its own table, kept 180 days.
+  { methods: ["GET"], path: "/admin/sign-in-log", need: key("staff.manage") },
   { methods: ["GET"], path: "/admin/integrations", need: key("integrations.keys.view_status") },
   {
     methods: ["GET"],
@@ -607,7 +792,23 @@ export const ROUTE_TABLE: Rule[] = [
     need: key("integrations.keys.view_status"),
   },
   { methods: ["POST"], path: "/admin/integrations/:slug", need: key("integrations.keys.edit") },
+  {
+    methods: ["DELETE"],
+    path: "/admin/integrations/:slug/secrets/:field",
+    need: key("integrations.keys.edit"),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/integrations/:slug/test",
+    need: key("integrations.keys.edit"),
+  },
   { methods: ["GET"], path: "/admin/couriers", need: any("orders.view", "settings.view") },
+  // A courier's own price and area lookups, for staff who book parcels: nothing of the shop's is
+  // read. Not under /admin/integrations, whose courier connectors only the Owner may use.
+  // Names to choose from when the shop's own people bring a parcel (issue 483): names only.
+  { methods: ["GET"], path: "/admin/delivery-people", need: key("orders.fulfil") },
+  { methods: ["GET"], path: "/admin/couriers/:code/quote", need: key("orders.fulfil") },
+  { methods: ["GET"], path: "/admin/couriers/:code/areas", need: key("orders.fulfil") },
   // Brands (#299). The product's brand is set through core POST /admin/products/:id.
   { methods: ["GET"], path: "/admin/brands", need: key("catalogue.view") },
   { methods: ["POST"], path: "/admin/brands", need: key("catalogue.edit") },
@@ -625,6 +826,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/seo/overrides", need: key("content.view") },
   // Home banners (issue 1081): the client.json banners the admin starts from.
   { methods: ["GET"], path: "/admin/home-banners/defaults", need: key("content.view") },
+  // The size of one banner photo, for the "heavy photo" warning (issue 329).
+  { methods: ["GET"], path: "/admin/home-banners/image-size", need: key("content.view") },
   // Shop by need (issue 1271): the client.json tiles the admin starts from.
   { methods: ["GET"], path: "/admin/shop-by-need/defaults", need: key("content.view") },
   // SEO Center (issue 511): IndexNow status; "submit all" pings the engines, so it publishes.
@@ -681,7 +884,7 @@ export const ROUTE_TABLE: Rule[] = [
   {
     methods: ["POST"],
     path: "/admin/products/:id/content",
-    need: any("catalogue.edit_content", "catalogue.edit"),
+    need: productContent,
   },
   {
     methods: ["POST"],
@@ -781,6 +984,13 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/demand/tickets/:id/file",
     need: all("demand.view", "customers.view"),
   },
+  // Requests to delete an account (issue 223): each row is a customer. Closing one is the Owner's.
+  {
+    methods: ["GET"],
+    path: "/admin/demand/deletion-requests",
+    need: all("demand.view", "customers.view"),
+  },
+  { methods: ["DELETE"], path: "/admin/demand/deletion-requests/:id", need: OWNER },
   // Quotations (#607): the Demand board's keys. Contact details inside need customers.view
   // (the route leaves them out otherwise); prices are live, so creating needs no prices key.
   { methods: ["GET"], path: "/admin/quotations", need: key("demand.view") },
@@ -788,6 +998,14 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/quotations/:id", need: key("demand.view") },
   { methods: ["GET"], path: "/admin/quotations/:id/pdf", need: key("demand.view") },
   { methods: ["POST"], path: "/admin/quotations/:id/cancel", need: key("demand.edit") },
+  // Issue 1786: a quotation's share link, as the quotation; the count is for the settings form.
+  { methods: ["POST"], path: "/admin/quotations/:id/share-link", need: key("demand.edit") },
+  {
+    methods: ["POST"],
+    path: "/admin/quotations/:id/share-link/withdraw",
+    need: key("demand.edit"),
+  },
+  { methods: ["GET"], path: "/admin/quotation-links/ending", need: key("settings.view") },
   // Reviews and questions (issue 903): one key reads the lists and moderates.
   { methods: ["GET"], path: "/admin/reviews", need: key("reviews.moderate") },
   { methods: ["POST"], path: "/admin/reviews/:id", need: key("reviews.moderate") },
@@ -841,6 +1059,16 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/expected-restocks/:id/receive",
     need: stockAt(key("stock.edit"), ({ body }) => bodyLocation(body, true)),
   },
+  // Reorder points (issue 316). The all-locations point (`location_id: null`) is not a location
+  // of their own for staff limited to one.
+  { methods: ["GET"], path: "/admin/reorder-points", need: key("stock.view") },
+  { methods: ["GET"], path: "/admin/reorder-points/report", need: key("stock.view") },
+  { methods: ["GET"], path: "/admin/products/:id/reorder-points", need: key("stock.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/reorder-points",
+    need: stockAt(key("stock.edit"), ({ body }) => bodyLocation(body, true)),
+  },
   // Stock transfer (issue 317). Lead's decision of 24 Dec 2026, recorded on the issue (the owner
   // may overrule): staff limited to one location may transfer FROM their own location TO any
   // other. Only the source (`from_location_id`) is checked here, on purpose: a transfer moves
@@ -885,9 +1113,17 @@ export const ROUTE_TABLE: Rule[] = [
   // --- Catalogue ---
   // Literal paths before /admin/products/:id (which would also match "export").
   { methods: ["POST"], path: "/admin/products/export", need: key("catalogue.view") },
-  { methods: ["POST"], path: "/admin/products/batch", need: key("catalogue.edit") },
-  { methods: ["POST"], path: "/admin/products/import", need: key("catalogue.edit") },
-  { methods: ["POST"], path: "/admin/products/imports", need: key("catalogue.edit") },
+  {
+    methods: ["POST"],
+    path: "/admin/products/batch",
+    need: productWrite(({ body }) => productBatch(body as object)),
+  },
+  // Prices and stock settings in the file: productImportRights (product-import.ts).
+  { methods: ["POST"], path: "/admin/products/import/*", need: key("catalogue.edit") },
+  { methods: ["POST"], path: "/admin/products/imports/*", need: key("catalogue.edit") },
+  { methods: ["POST"], path: "/admin/products", need: productWrite((c) => newProduct(c.body)) },
+  // The file to start an import from: the same permission as the import above.
+  { methods: ["GET"], path: "/admin/products/import-template", need: key("catalogue.edit") },
   { methods: ["POST"], path: "/admin/products/:id", need: productUpdate },
   {
     methods: ["POST"],
@@ -898,6 +1134,32 @@ export const ROUTE_TABLE: Rule[] = [
     methods: ["POST"],
     path: "/admin/products/:id/variants/:variant_id/images/*",
     need: any("catalogue.edit_content", "catalogue.edit"),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/products/:id/variants",
+    need: productWrite((c) => newVariant(c.body)),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/products/:id/variants/batch",
+    need: productWrite((c) => variantBatch(c.body)),
+  },
+  // Which stock items a variant is made of.
+  {
+    methods: WRITE,
+    path: "/admin/products/:id/variants/inventory-items/*",
+    need: all("catalogue.edit", "stock.edit"),
+  },
+  {
+    methods: WRITE,
+    path: "/admin/products/:id/variants/:variant_id/inventory-items/*",
+    need: all("catalogue.edit", "stock.edit"),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/products/:id/variants/:variant_id",
+    need: productWrite((c) => variantEdit(c.body, c.params.variant_id ?? "")),
   },
   ...resource("/admin/products", key("catalogue.view"), key("catalogue.edit")),
   ...resource("/admin/product-variants", key("catalogue.view"), key("catalogue.edit")),
@@ -1004,6 +1266,8 @@ export const ROUTE_TABLE: Rule[] = [
     need: stockAt(key("stock.edit"), located(reservation, "id", true)),
   },
   ...resource("/admin/reservations", key("stock.view"), key("stock.edit")),
+  // Our own route instead of Medusa's: refused while the location is in use (issue 2027).
+  { methods: ["DELETE"], path: "/admin/stock-locations/:id", need: key("settings.edit") },
   ...resource("/admin/stock-locations", key("stock.view"), key("settings.edit")),
 
   // --- Orders, fulfilment, payments (no refunds at launch: refunds.create is Owner only) ---
@@ -1038,7 +1302,18 @@ export const ROUTE_TABLE: Rule[] = [
     ),
   },
   ...resource("/admin/order-edits", key("orders.view"), orderWrite("orders.edit")),
-  // convert-to-order included: no location limit (issue 1590, decision b; see the order cancel).
+  // convert-to-order: no location limit (issue 1590, decision b; see the order cancel).
+  {
+    methods: ["POST"],
+    path: "/admin/draft-orders/:id/convert-to-order",
+    need: orderWrite("orders.create"),
+  },
+  // How the customer pays (issue 1934).
+  {
+    methods: ["POST"],
+    path: "/admin/draft-orders/:id/payment-method",
+    need: orderWrite("orders.create"),
+  },
   ...resource("/admin/draft-orders", key("orders.view"), orderWrite("orders.create")),
   {
     methods: ["POST"],
@@ -1056,6 +1331,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/payments/:id/refund", need: key("refunds.create") },
   // Capturing a payment is marking it received, the same as mark-as-paid: payments.mark_paid.
   { methods: ["POST"], path: "/admin/payments/:id/capture", need: key("payments.mark_paid") },
+  // Cash on Delivery money of delivered parcels, several orders at once (issue 499).
+  { methods: ["GET", "POST"], path: "/admin/cod-cash", need: key("payments.mark_paid") },
   ...resource("/admin/payments", key("orders.view"), key("orders.edit")),
   {
     methods: ["POST"],
@@ -1115,12 +1392,19 @@ export const ROUTE_TABLE: Rule[] = [
 
   // --- Customers ---
   { methods: ["POST"], path: "/admin/customers/export", need: key("customers.export") },
-  { methods: ["DELETE"], path: "/admin/customers/:id", need: OWNER },
+  { methods: ["DELETE"], path: "/admin/customers/:id", need: CUSTOMER_DELETE },
   // Access and erasure requests (security review M2): Owner only, audited in the routes.
   { methods: ["GET"], path: "/admin/customers/:id/personal-data", need: OWNER },
+  { methods: ["GET"], path: "/admin/customers/:id/open-points", need: OWNER },
   { methods: ["POST"], path: "/admin/customers/:id/erase", need: OWNER },
   // Figures for the customer page (#334); the route leaves out what the role's keys do not open.
   { methods: ["GET"], path: "/admin/customers/:id/summary", need: key("customers.view") },
+  // Someone asked for no more review or alert emails (issues 1738, 1718): as editing a customer.
+  {
+    methods: ["POST"],
+    path: "/admin/email-opt-outs",
+    need: all("customers.view", "orders.create"),
+  },
   // Phone and showroom orders need a customer record.
   ...resource("/admin/customers", key("customers.view"), key("orders.create")),
   ...resource("/admin/customer-groups", key("customers.view"), OWNER),
@@ -1151,6 +1435,9 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: READ, path: "/admin/users/:id", need: any("staff.manage", "staff.invite_limited") },
   { methods: "*", path: "/admin/users/:id/roles/*", need: OWNER }, // Medusa Enterprise RBAC
   ...resource("/admin/users", key("staff.manage"), key("staff.manage")),
+
+  // Our copy of Medusa's route (issue 2073), as the other promotion routes below.
+  { methods: ["POST"], path: "/admin/campaigns/:id/promotions", need: OWNER },
 
   // Everything else (api-keys, promotions, campaigns, workflows-executions, index, search,
   // layout writes, search reindex, audit-logs of Medusa Enterprise …) falls through: Owner only.
@@ -1193,6 +1480,7 @@ export type ResolvedNeed = KeyNeed | ResolvedAtLocations;
 export interface ResolvedAtLocations {
   atLocations: string[];
   unknown?: boolean;
+  invalid?: string;
   need: ResolvedNeed;
 }
 

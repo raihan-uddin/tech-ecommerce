@@ -15,15 +15,17 @@ import {
 } from "../../../../../lib/reviews";
 
 /**
- * GET /store/products/:id/questions?limit&offset: the product's **answered** questions, newest
- * answer first. Public. Holds the asker's public name only.
+ * GET /store/products/:id/questions?limit&offset&faq: the product's **answered** questions, newest
+ * answer first. Public. Holds the asker's public name only, and the name the answer was given as
+ * (`answered_by`: a staff display name, or null for the shop). `faq=1` (issue 327) keeps the ones
+ * staff marked "Show in product FAQ".
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  const { limit, offset } = pageParams(req.query);
+  const { limit, offset, faq } = pageParams(req.query);
   // Nothing about a draft or archived product is public (#371 review, L6).
   await assertPublishedProduct(req.scope, req.params.id!);
   const [rows, count] = await reviewsService(req.scope).listAndCountProductQuestions(
-    { product_id: req.params.id!, status: "published" },
+    { product_id: req.params.id!, status: "published", ...(faq ? { show_in_faq: true } : {}) },
     { order: { answered_at: "DESC" }, take: limit, skip: offset },
   );
   res.json({ questions: rows.map(questionView), count, limit, offset });

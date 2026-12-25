@@ -31,7 +31,7 @@ for (const locale of ["en", "bn"] as const) {
     await expect(line).toHaveText(text);
     await expect(line).toBeVisible();
     // Latin digits on both, as every date on the site.
-    expect(text).toMatch(/ \d{1,2} /);
+    expect(text).toMatch(/(^| )\d{1,2} /);
     // Notify me still opens its form, and the date stays.
     await box.getByRole("button", { name: notify }).click();
     await expect(box.locator('input[name="email"]')).toBeFocused();

@@ -19,9 +19,12 @@ import { useLang } from "../../lib/i18n";
 import {
   fileToBase64,
   formatBytes,
+  inKeptVersion,
   SOURCE_LABEL,
   uploadProblem,
+  USAGE_LABEL,
   usageSummary,
+  usageTitle,
   type MediaItem,
 } from "../../lib/media";
 import { usePermissions } from "../../lib/permissions";
@@ -162,7 +165,7 @@ const MediaPage = () => {
             <Text size="small">
               {t({
                 en: "Drop photos or PDF documents here, or choose files. Photos: JPEG, PNG, WebP or AVIF, up to 5 MB. Documents: PDF, up to 10 MB.",
-                bn: "ছবি বা PDF ডকুমেন্ট এখানে ছেড়ে দিন, অথবা ফাইল বেছে নিন। ছবি: JPEG, PNG, WebP বা AVIF, সর্বোচ্চ ৫ MB। ডকুমেন্ট: PDF, সর্বোচ্চ ১০ MB।",
+                bn: "ছবি বা PDF ডকুমেন্ট এখানে ছেড়ে দিন, অথবা ফাইল বেছে নিন। ছবি: JPEG, PNG, WebP বা AVIF, সর্বোচ্চ 5 MB। ডকুমেন্ট: PDF, সর্বোচ্চ 10 MB।",
               })}
             </Text>
             <input
@@ -338,8 +341,9 @@ const MediaPage = () => {
                     {i.filename}
                   </Text>
                   <Text size="xsmall" className="text-ui-fg-subtle truncate">
-                    {usageSummary(i.used_in, (n) =>
-                      t({ en: `and ${n} more`, bn: `এবং আরও ${n}টি` }),
+                    {usageSummary(
+                      i.used_in.map((u) => ({ ...u, title: t(usageTitle(u)) })),
+                      (n) => t({ en: `and ${n} more`, bn: `এবং আরও ${n}টি` }),
                     ) || t({ en: "Not used yet", bn: "এখনো ব্যবহার হয়নি" })}
                   </Text>
                 </div>
@@ -559,15 +563,9 @@ function Details({
               {item.used_in.map((u) => (
                 <li key={`${u.type}-${u.id}`}>
                   <Text size="small">
-                    {u.title}{" "}
+                    {t(usageTitle(u))}{" "}
                     <Text as="span" size="xsmall" className="text-ui-fg-subtle">
-                      (
-                      {u.type === "product"
-                        ? t({ en: "product", bn: "প্রোডাক্ট" })
-                        : u.type === "logo"
-                          ? t({ en: "brand logo", bn: "ব্র্যান্ডের লোগো" })
-                          : t({ en: "banner", bn: "ব্যানার" })}
-                      )
+                      ({t(USAGE_LABEL[u.type])})
                     </Text>
                   </Text>
                 </li>
@@ -576,6 +574,14 @@ function Details({
           ) : (
             <Text size="small" className="text-ui-fg-subtle">
               {t({ en: "Not used anywhere yet.", bn: "এখনো কোথাও ব্যবহার হয়নি।" })}
+            </Text>
+          )}
+          {inKeptVersion(item.used_in) && (
+            <Text size="xsmall" className="text-ui-fg-subtle">
+              {t({
+                en: "The shop keeps recent versions of the theme so that you can go back to one. You can delete this file when no kept version uses it any more.",
+                bn: "আগের চেহারায় ফেরার জন্য দোকান থিমের সাম্প্রতিক সংস্করণগুলো রাখে। রাখা কোনো সংস্করণে আর ব্যবহার না হলে ফাইলটি মুছতে পারবেন।",
+              })}
             </Text>
           )}
         </div>

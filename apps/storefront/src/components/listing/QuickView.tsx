@@ -19,6 +19,8 @@ import Image from "next/image";
 import { useActionState, useEffect, useState, useTransition, type ReactNode } from "react";
 import { addToCart, type AddToCartState } from "../../lib/actions/cart.ts";
 import { productPhotos, type QuickViewFacts } from "../../lib/actions/product.ts";
+import { safeAdd } from "../../lib/safe-action.ts";
+import { useEarlyTap } from "../useEarlyTap.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 
 export interface QuickViewLabels {
@@ -30,6 +32,8 @@ export interface QuickViewLabels {
   addToCart: string;
   buyNow: string;
   error: string;
+  /** Fewer in stock than the cart would then hold. */
+  stock: string;
   details: string;
   quantity: string;
   decrease: string;
@@ -46,6 +50,8 @@ export interface QuickViewLabels {
 
 export interface QuickViewProduct {
   title: string;
+  /** The language of `title`: Bangla only on /bn, for a product that has a Bangla name. */
+  titleLang: "en" | "bn";
   href: string;
   /** For the rest of the photos, read when the dialog opens. */
   handle: string;
@@ -88,7 +94,7 @@ export function QuickView({
   labels: QuickViewLabels;
 }) {
   const [open, setOpen] = useState(false);
-  const [state, action, pending] = useActionState<AddToCartState, FormData>(addToCart, {
+  const [state, action, pending] = useActionState<AddToCartState, FormData>(safeAdd(addToCart), {
     status: "idle",
   });
   const [buying, setBuying] = useState(false);
@@ -122,12 +128,14 @@ export function QuickView({
         }
       });
   };
+  const opener = useEarlyTap(show);
   // The product page's photo list once loaded (its first photo can differ from the card's);
   // the card's own photo until then, or when the list is empty.
   const photo = photos?.[current];
   // Added: the cart drawer takes over (focus goes back to the button first, then into the drawer).
   useEffect(() => {
-    if (state.status === "added") setOpen(false);
+    // No answer: the toast that says so is not drawn on a phone while a dialog is open.
+    if (state.status === "added" || (state.status === "idle" && state.lost)) setOpen(false);
   }, [state]);
   return (
     <>
@@ -136,8 +144,8 @@ export function QuickView({
         icon={<IconEye size={16} />}
         aria-label={labels.openFor}
         aria-haspopup="dialog"
-        className="bg-surface-card! shadow-card"
-        onClick={show}
+        className="bg-surface-card! shadow-card noscript:hidden"
+        {...opener}
       >
         {labels.open}
       </Button>
@@ -210,7 +218,7 @@ export function QuickView({
             </div>
             <div className="flex min-w-0 flex-col gap-3.5">
               {/* F-11 252:44644: the brand chip and the stock badge, then the title. The product
-                text stays English on /bn at launch (HANDOFF §2). */}
+                text is English on /bn too (HANDOFF §2), unless the card has a Bangla name. */}
               {brand || p.stock ? (
                 <div className="flex min-h-6 flex-wrap items-center gap-2">
                   {brand ? (
@@ -225,7 +233,7 @@ export function QuickView({
                   ) : null}
                 </div>
               ) : null}
-              <h2 id={titleId} lang="en" className="text-h2 text-fg-primary">
+              <h2 id={titleId} lang={p.titleLang} className="text-h2 text-fg-primary">
                 {p.title}
               </h2>
               {rating || sku ? (
@@ -318,7 +326,7 @@ export function QuickView({
                     {labels.buyNow}
                   </Button>
                   <p role="status" className="text-status-danger-text empty:hidden">
-                    {state.status === "error" ? labels.error : null}
+                    {state.status === "error" ? (state.stock ? labels.stock : labels.error) : null}
                   </p>
                 </form>
               ) : p.hasOptions ? (

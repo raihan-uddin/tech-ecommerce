@@ -3,6 +3,9 @@ import { normalizeBdMobile, toLatinDigits } from "./bd-mobile";
 import { trackingTemplates } from "./couriers";
 import { fulfilmentType } from "./email/order-emails";
 import { cancelBlock } from "./order-cancel";
+import { onlyReplacements, type OrderExchange } from "./order-exchange";
+import { publicEventsOf } from "./parcel-events";
+import { currentEventsOf, orderOutForDelivery } from "./parcel-status";
 import { FULFILLMENT_FIELDS, shipmentView } from "./shipments";
 
 export type TrackingStatus =
@@ -18,6 +21,7 @@ export type TrackingStatus =
  * Delivery milestones staff set (issue 789), kept in `order.metadata.tracking` with who set them
  * (`packed_by`, `out_for_delivery_by`: staff ids, never shown to customers). `eta` is a Dhaka
  * calendar day, YYYY-MM-DD. An order without them (every older order) reads all three as null.
+ * `out_for_delivery_at` is here only on orders from before issue 483: staff enter it on the parcel.
  */
 export type OrderMilestones = {
   packed_at: string | null;
@@ -59,8 +63,12 @@ export const TRACKING_FIELDS = [
   "display_id",
   "status",
   "metadata",
+  "shipping_methods.id",
   "shipping_methods.shipping_option_id",
   ...FULFILLMENT_FIELDS.map((f) => `fulfillments.${f}`),
+  // Which parcels are a replacement's (issue 2098).
+  "fulfillments.items.line_item_id",
+  "fulfillments.items.quantity",
   // `can_cancel` (issue 1554, lib/order-cancel.ts CANCEL_FIELDS).
   "payment_collections.payments.captured_at",
   "payment_collections.payments.canceled_at",
@@ -72,8 +80,8 @@ export type TrackingOrderRow = {
   display_id: number;
   status: string;
   metadata: Record<string, unknown> | null;
-  shipping_methods?: { shipping_option_id?: string | null }[];
-  fulfillments?: (Parameters<typeof shipmentView>[0] & { canceled_at?: unknown })[];
+  shipping_methods?: { id?: string; shipping_option_id?: string | null }[];
+  fulfillments?: Parameters<typeof onlyReplacements>[0][];
   payment_collections?: {
     payments?: { captured_at?: unknown; canceled_at?: unknown; captures?: unknown[] }[];
   }[];
@@ -82,16 +90,32 @@ export type TrackingOrderRow = {
 /**
  * Status and courier tracking of one order (#624, #341 launch part), with no personal data.
  * Status: canceled → delivered → out_for_delivery → shipped → packed → ready_for_pickup → placed
- * (first that applies; issue 789 added packed and out_for_delivery, from staff milestones). The
- * milestones (`packed_at`, `out_for_delivery_at`, `eta`) are all null on an order without them.
+ * (first that applies). `packed_at` and `eta` are staff milestones (issue 789), null when not set.
+ * `out_for_delivery_at` comes from the parcels (lib/parcel-status.ts); once the order is delivered it
+ * is the last time staff entered it, so that step stays in the timeline.
  * `delivered_at` counts every fulfilment, shipped or not: a store pickup is never shipped, staff
- * mark it picked up (#796). `shipments` are only the fulfilments handed to a courier.
+ * mark it picked up (#796). `shipments` are only the fulfilments that left the shop, each with what
+ * staff entered for the customer (`events`, oldest first). The parcel of a replacement is not a step of
+ * the order's own delivery: `exchangeViews` has it (issue 2098).
  */
-export async function trackingView(container: MedusaContainer, order: TrackingOrderRow) {
+export async function trackingView(
+  container: MedusaContainer,
+  order: TrackingOrderRow,
+  exchanges: OrderExchange[] = [],
+) {
   const templates = await trackingTemplates(container);
-  const views = (order.fulfillments ?? [])
-    .filter((f) => !f.canceled_at)
-    .map((f) => shipmentView(f, templates));
+  const parcels = (order.fulfillments ?? []).filter(
+    (f) => !f.canceled_at && !onlyReplacements(f, exchanges),
+  );
+  const ids = parcels.map((f) => f.id);
+  const [events, current] = await Promise.all([
+    publicEventsOf(container, ids),
+    currentEventsOf(container, ids),
+  ]);
+  const views = parcels.map((f) => ({
+    ...shipmentView(f, templates),
+    events: events.get(f.id) ?? [],
+  }));
   const shipments = views.filter((s) => s.shipped_at);
   const delivered_at =
     views
@@ -99,14 +123,26 @@ export async function trackingView(container: MedusaContainer, order: TrackingOr
       .filter((d): d is string => !!d)
       .sort()
       .at(-1) ?? null;
-  const fulfilment = await fulfilmentType(container, order);
+  // How the order itself is brought: a replacement may come another way.
+  const others = new Set(exchanges.flatMap((e) => e.shipping_methods.map((m) => m.id)));
+  const fulfilment = await fulfilmentType(container, {
+    ...order,
+    shipping_methods: order.shipping_methods?.filter((m) => !m.id || !others.has(m.id)),
+  });
   const milestones = milestonesOf(order.metadata);
+  const out = orderOutForDelivery({ ...order, fulfillments: parcels }, current);
+  const lastOut = views
+    .flatMap((s) => s.events)
+    .filter((e) => e.status === "out_for_delivery")
+    .map((e) => e.at)
+    .sort()
+    .at(-1);
   const status: TrackingStatus =
     order.status === "canceled"
       ? "canceled"
       : delivered_at
         ? "delivered"
-        : milestones.out_for_delivery_at
+        : out
           ? "out_for_delivery"
           : shipments.length
             ? "shipped"
@@ -121,7 +157,11 @@ export async function trackingView(container: MedusaContainer, order: TrackingOr
     fulfilment,
     delivered_at,
     shipments,
-    ...milestones,
+    packed_at: milestones.packed_at,
+    out_for_delivery_at: delivered_at
+      ? (lastOut ?? milestones.out_for_delivery_at)
+      : (out?.at ?? null),
+    eta: milestones.eta,
     /** The customer may still cancel it themselves (issue 1554). */
     can_cancel: cancelBlock(order) === null,
   };
@@ -133,13 +173,26 @@ export async function trackingView(container: MedusaContainer, order: TrackingOr
  * 8 characters or more.
  */
 export const TRACKING_NUMBER_MIN = 6;
+/**
+ * A tracking number staff may save and a guest may look up: printable ASCII without spaces
+ * (issue 1710), so what is saved can also be found.
+ */
+export const TRACKING_NUMBER = new RegExp(`^[\\x21-\\x7e]{${TRACKING_NUMBER_MIN},64}$`);
+
+/**
+ * How a tracking number may be stored that a guest typed in other letter case: as typed, in
+ * capitals (every courier we book with) or in small letters. A list, so the column's index is used.
+ */
+export const trackingSpellings = (typed: string) => [
+  ...new Set([typed, typed.toUpperCase(), typed.toLowerCase()]),
+];
 
 /**
  * Guest lookup input (#710), from a raw body: the order number as a positive integer ("#12",
  * " 012" and Bangla digits are accepted) and the phone as "01XXXXXXXXX". null = cannot match.
  * The rate limit keys and the route both use this, so two spellings share one counter.
  * `trackingNumber` (issue 505) is the courier's number as given, trimmed; it is only used when
- * there is no order number, and only when it is TRACKING_NUMBER_MIN to 64 characters long.
+ * there is no order number, and only when it matches TRACKING_NUMBER.
  */
 export function lookupInput(body: unknown): {
   displayId: number | null;
@@ -155,8 +208,7 @@ export function lookupInput(body: unknown): {
   const tracking = typeof b.tracking_number === "string" ? b.tracking_number.trim() : "";
   return {
     displayId: n > 0 ? n : null,
-    trackingNumber:
-      n > 0 || tracking.length < TRACKING_NUMBER_MIN || tracking.length > 64 ? null : tracking,
+    trackingNumber: n === 0 && TRACKING_NUMBER.test(tracking) ? tracking : null,
     phone: typeof b.phone === "string" ? normalizeBdMobile(b.phone.slice(0, 40)) : null,
   };
 }

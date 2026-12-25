@@ -18,7 +18,9 @@ for (const screen of ["/order-queue", "/products-overview", "/seo"]) {
     const panel = page.locator(`[id="${panelId}"]`);
     await expect(panel).toHaveAttribute("role", "tabpanel");
 
-    // Keep a reference to what the panel shows now.
+    // Keep a reference to what the panel shows now, once its list is there ("…" until then: the
+    // list arriving changes the panel too).
+    await expect(tablist).not.toContainText("…");
     await panel.evaluate((p) => {
       (window as unknown as { kept: Element | null }).kept = p.firstElementChild;
     });

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { getCart } from "../../../../lib/cart.ts";
+import { backendClientHeaders } from "../../../../lib/backend-headers.ts";
+import { cartId, cartRefusal, getCart, hasPayment } from "../../../../lib/cart.ts";
+import { renewCart } from "../../../../lib/cart-session.ts";
 import { toCartView } from "../../../../lib/cart-view.ts";
 
 // GET /api/cart/summary (issue 724): the header's cart count and subtotal for this shopper. The
@@ -9,9 +11,23 @@ import { toCartView } from "../../../../lib/cart-view.ts";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
+/** The shopper's cart; another customer's is renewed first (none when it has a payment). */
+async function ownCart() {
+  try {
+    return await getCart().catch(async (err: unknown) => {
+      if (cartRefusal(err) !== "other") throw err;
+      await renewCart((await cartId())!, await backendClientHeaders());
+      return getCart();
+    });
+  } catch (err) {
+    if (hasPayment(err)) return null;
+    throw err;
+  }
+}
+
 export async function GET() {
   try {
-    const cart = await getCart();
+    const cart = await ownCart();
     const { count, subtotal } = cart ? toCartView(cart) : { count: 0, subtotal: 0 };
     return NextResponse.json({ count, subtotal }, { headers: NO_STORE });
   } catch (err) {

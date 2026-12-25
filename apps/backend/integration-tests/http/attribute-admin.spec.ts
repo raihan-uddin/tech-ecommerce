@@ -1,5 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import {
   createApiKeysWorkflow,
   createProductCategoriesWorkflow,
@@ -10,6 +10,8 @@ import { ATTRIBUTE_MODULE } from "../../src/modules/attribute";
 import type AttributeModuleService from "../../src/modules/attribute/service";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { DOOR_ATTRIBUTES, DOOR_FACTS_MESSAGE } from "../../src/lib/builder/attribute-rules";
+import { CATALOGUE_ATTRIBUTES } from "../../src/lib/catalogue-attributes";
 import { ATTRIBUTE_PRODUCT_UPDATED } from "../../src/workflows/attribute/set-product-attributes";
 import { staffUser } from "../helpers/staff";
 
@@ -241,6 +243,211 @@ medusaIntegrationTestRunner({
             expect.objectContaining({ attribute_id: id.uplink_speed_mbps, value_number: 1000 }),
           ]),
         );
+      });
+
+      it("door fields (issue 606): offered on any product, listed once it has one of them", async () => {
+        const owner = await staffUser(getContainer(), "owner");
+        const read = async (who = owner) =>
+          (await api.get(path(), { headers: who.headers, ...ok })).data as {
+            attributes: { key: string }[];
+            door_attributes: { key: string }[];
+            read_only: string[];
+          };
+        const keys = (list: { key: string }[]) => list.map((a) => a.key);
+        // A shop whose attributes were never imported has none to offer.
+        expect((await read()).door_attributes).toEqual([]);
+
+        const seeds = CATALOGUE_ATTRIBUTES.filter((a) =>
+          (DOOR_ATTRIBUTES as readonly string[]).includes(a.key),
+        );
+        const created = await service.createAttributes(seeds as never);
+        const id = Object.fromEntries(
+          (created as unknown as { id: string; key: string }[]).map((a) => [a.key, a.id]),
+        );
+        const before = await read();
+        expect(keys(before.door_attributes)).toEqual([...DOOR_ATTRIBUTES]);
+        expect(keys(before.attributes)).not.toContain("door_part");
+
+        // The safety rules rest on these facts: a content writer cannot set them, nor sees them.
+        const lock = [
+          { attribute_id: id.door_part, value: "lock" },
+          { attribute_id: id.lock_fail_mode, value: "fail_safe" },
+          { attribute_id: id.terminal_functions, value: ["attendance", "access"] },
+        ];
+        const refused = await set(lock);
+        expect([refused.status, refused.data.message]).toEqual([403, DOOR_FACTS_MESSAGE]);
+        expect((await read(writer)).door_attributes).toEqual([]);
+        const saved = await set(lock, owner.headers);
+        expect(saved.status).toBe(200);
+        expect(saved.data.door_attributes).toEqual([]);
+        expect(keys(saved.data.attributes).slice(-5).sort()).toEqual([...DOOR_ATTRIBUTES].sort());
+        expect(saved.data.read_only).toEqual([]);
+        expect(
+          (await set([{ attribute_id: id.door_part, value: "bell" }], owner.headers)).status,
+        ).toBe(400);
+
+        // Afterwards the writer reads them, and saves the other values with them unchanged only.
+        const seen = await read(writer);
+        expect(seen.read_only.sort()).toEqual(Object.values(id).sort());
+        const lens = { attribute_id: ids.lens, value: "2.8mm" };
+        const reordered = { attribute_id: id.terminal_functions, value: ["access", "attendance"] };
+        expect((await set([...lock.slice(0, 2), reordered, lens])).status).toBe(200);
+        for (const values of [
+          [lens],
+          [
+            ...lock.slice(0, 1),
+            lock[2]!,
+            { attribute_id: id.lock_fail_mode, value: "fail_secure" },
+          ],
+          [...lock, { attribute_id: id.door_relay, value: true }],
+        ]) {
+          expect((await set(values)).status).toBe(403);
+        }
+        const csv = `handle,lock_fail_mode\nbullet-4mp,fail_secure\n`;
+        for (const dry_run of [true, false]) {
+          const file = await api.post(
+            "/admin/spec-import",
+            { csv, dry_run },
+            { headers: writer.headers, ...ok },
+          );
+          expect([file.status, file.data.message]).toEqual([403, DOOR_FACTS_MESSAGE]);
+        }
+        const other = await api.post(
+          "/admin/spec-import",
+          { csv: "handle,lens\nbullet-4mp,3.6mm\n" },
+          { headers: writer.headers, ...ok },
+        );
+        expect(other.data).toMatchObject({ updated: 1, errors: [] });
+        expect((await read()).attributes).toEqual(expect.arrayContaining(seen.attributes));
+        const mode = (await service.listProductAttributeValues({
+          product_id: productId,
+          attribute_id: id.lock_fail_mode,
+        })) as unknown as { value_text: string }[];
+        expect(mode.map((v) => v.value_text)).toEqual(["fail_safe"]);
+
+        // The attribute itself (its option names): builder.edit too, not catalogue.edit alone.
+        const manager = await staffUser(getContainer(), "manager");
+        const swapped = {
+          options: [
+            { value: "fail_safe", label: { en: "Locked in a power cut" } },
+            { value: "fail_secure", label: { en: "Open in a power cut" } },
+          ],
+        };
+        const rename = (who: typeof owner, body: object) =>
+          api.post(`/admin/attributes/${id.lock_fail_mode}`, body, { headers: who.headers, ...ok });
+        const no = await rename(manager, swapped);
+        expect([no.status, no.data.message]).toEqual([403, DOOR_FACTS_MESSAGE]);
+        const list = async (who: typeof owner) =>
+          (await api.get("/admin/attributes", { headers: who.headers, ...ok })).data;
+        const listed = await list(manager);
+        expect(listed.read_only.sort()).toEqual(Object.values(id).sort());
+        expect(
+          listed.attributes.find((a: { key: string }) => a.key === "lock_fail_mode").options,
+        ).toEqual(seeds.find((a) => a.key === "lock_fail_mode")!.options);
+        expect((await rename(owner, { label: { en: "In a power cut" } })).status).toBe(200);
+        expect((await list(owner)).read_only).toEqual([]);
+      });
+
+      it("a door fact saved while a content writer's save waits is not undone by it (issue 606)", async () => {
+        const container = getContainer();
+        const [part] = (await service.createAttributes(
+          CATALOGUE_ATTRIBUTES.filter((a) => a.key === "door_part") as never,
+        )) as unknown as { id: string }[];
+        const door = { attribute_id: part!.id, value: "lock" };
+        const owner = await staffUser(container, "owner");
+        expect((await set([door], owner.headers)).status).toBe(200);
+
+        type Raw = { raw: (sql: string, b?: unknown[]) => Promise<{ rows: unknown[] }> };
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Raw & {
+          transaction: (fn: (trx: Raw) => Promise<void>) => Promise<void>;
+        };
+        let saving: ReturnType<typeof set> | undefined;
+        await pg.transaction(async (trx) => {
+          await trx.raw(
+            `select pg_advisory_xact_lock(hashtext('technova.product_attributes'), hashtext(?))`,
+            [productId],
+          );
+          // The writer's form still has the old value; the save waits for the one that is running.
+          saving = set([door, { attribute_id: ids.lens, value: "2.8mm" }]);
+          for (;;) {
+            const { rows } = await pg.raw(
+              `select 1 from pg_locks where locktype = 'advisory' and not granted
+                 and database = (select oid from pg_database where datname = current_database())`,
+            );
+            if (rows.length) break;
+            await new Promise((r) => setTimeout(r, 50));
+          }
+          await trx.raw(
+            `update product_attribute_value set value_text = 'exit_button'
+              where product_id = ? and attribute_id = ?`,
+            [productId, part!.id],
+          );
+        });
+        expect((await saving!).status).toBe(403);
+        const values = await service.listProductAttributeValues({ product_id: productId });
+        expect(values.map((v) => v.value_text)).toEqual(["exit_button"]);
+      });
+
+      it("a failed save is undone, but never over somebody else's save (issue 1997)", async () => {
+        const container = getContainer();
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+        const manager = await staffUser(container, "manager");
+        const stored = async () =>
+          Object.fromEntries(
+            (
+              await service.listProductAttributeValues(
+                { product_id: productId },
+                { relations: ["attribute"] },
+              )
+            ).map((v) => [v.attribute.key, v.value_text ?? Number(v.value_number)]),
+          );
+        const entries = () =>
+          audit.listAuditEntries({ action: "product.attributes.update", entity_id: productId });
+        expect((await set([{ attribute_id: ids.lens, value: "2.8mm" }])).status).toBe(200);
+
+        const write = audit.createAuditEntries.bind(audit);
+        const spy = jest.spyOn(audit, "createAuditEntries");
+        const warn = jest.spyOn(logger, "warn");
+        const notUndone = () =>
+          warn.mock.calls.filter(([line]) => String(line).includes("was not undone"));
+        try {
+          // The audit entry fails after the values are written: the old values come back.
+          spy.mockRejectedValueOnce(new Error("db down"));
+          const alone = await set([{ attribute_id: ids.resolution_mp, value: 4 }]);
+          expect(alone.status).toBeGreaterThanOrEqual(500);
+          expect(await stored()).toEqual({ lens: "2.8mm" });
+          expect(notUndone()).toHaveLength(0);
+
+          // Two savers. The first one's values are written; before its audit entry fails, a
+          // second staff member saves the same product, and that save succeeds.
+          let second: { status: number } | undefined;
+          spy.mockImplementationOnce(async () => {
+            spy.mockImplementation(write as never);
+            second = await set(
+              [
+                { attribute_id: ids.lens, value: "3.6mm" },
+                { attribute_id: ids.resolution_mp, value: 8 },
+              ],
+              manager.headers,
+            );
+            throw new Error("db down");
+          });
+          const first = await set([{ attribute_id: ids.resolution_mp, value: 4 }]);
+          expect(first.status).toBeGreaterThanOrEqual(500);
+          expect(second?.status).toBe(200);
+          // The second save stays, and the log says that the first was not undone.
+          expect(await stored()).toEqual({ lens: "3.6mm", resolution_mp: 8 });
+          expect(notUndone()).toHaveLength(1);
+          expect(String(notUndone()[0]![0])).toContain(productId);
+          // The activity log has the two saves that went through, the second one last.
+          const log = await entries();
+          expect(log).toHaveLength(2);
+          expect(log.map((e) => e.after)).toContainEqual({ lens: "3.6mm", resolution_mp: 8 });
+        } finally {
+          spy.mockRestore();
+          warn.mockRestore();
+        }
       });
 
       it("validation: wrong type, unknown option, unknown or repeated attribute → 400, no change", async () => {
@@ -569,6 +776,25 @@ medusaIntegrationTestRunner({
         });
         expect(entries).toHaveLength(2);
         expect(entries.map((e) => e.actor_user_id)).toEqual([manager.user.id, manager.user.id]);
+      });
+
+      it("removing an attribute's Bangla label removes it", async () => {
+        const manager = await staffUser(getContainer(), "manager");
+        const edit = (body: object) =>
+          api.post(`/admin/attributes/${ids.lens!}`, body, { headers: manager.headers, ...ok });
+        await edit({ label: { en: "Lens size", bn: "লেন্সের মাপ" } });
+        expect((await edit({ label: { en: "Lens size" } })).status).toBe(200);
+        const listed = await api.get("/admin/attributes", { headers: manager.headers, ...ok });
+        const label = listed.data.attributes.find((a: { key: string }) => a.key === "lens").label;
+        expect(label.en).toBe("Lens size");
+        expect(label.bn || null).toBeNull();
+
+        // Saving the same form again changes nothing, so it logs nothing.
+        expect((await edit({ label: { en: "Lens size" } })).status).toBe(200);
+        const entries = await getContainer()
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ entity_id: ids.lens!, action: "attribute.update" });
+        expect(entries).toHaveLength(2);
       });
 
       it("issue 1500: a spec group is saved and cleared; a changed label or rank moves the whole group; audited", async () => {

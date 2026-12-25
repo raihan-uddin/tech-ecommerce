@@ -107,7 +107,7 @@ export function validateCount(
       const p = bySku.get(sku);
       return !p ? "unknown_sku" : p.published ? "ok" : "not_published";
     },
-    [location],
+    [{ id: location, name: location }],
   );
   const { issues, problems } = checked;
   const counted = new Map(checked.counted.map((c) => [c.sku, c.quantity]));

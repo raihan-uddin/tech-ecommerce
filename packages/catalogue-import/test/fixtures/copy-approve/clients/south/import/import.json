@@ -1,0 +1,6 @@
+{
+  "catalogueFrom": "north",
+  "outDir": "data/south/.out",
+  "report": "data/south/REPORT.md",
+  "ownCopy": true
+}

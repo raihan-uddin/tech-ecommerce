@@ -1,4 +1,4 @@
-import { Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import PDFDocument from "pdfkit";
 import { formatPrice } from "../../src/lib/email/format";
@@ -6,6 +6,7 @@ import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
 import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
+import { resetBuilderCache } from "../../src/lib/builder";
 import { seedBuilderCatalogue, setPackageBuilderSwitch } from "../helpers/builder";
 import { loadAllClients } from "../helpers/clients";
 
@@ -44,6 +45,7 @@ medusaIntegrationTestRunner({
     describe("builder package in the cart (#594)", () => {
       let headers: Record<string, string>;
       let regionId: string;
+      let locationId: string;
       let variant: Record<string, string>;
 
       beforeEach(async () => {
@@ -52,6 +54,7 @@ medusaIntegrationTestRunner({
         const seeded = await seedStore(container, client!);
         headers = { "x-publishable-api-key": seeded.publishableKey };
         regionId = seeded.regionId;
+        locationId = seeded.locationIds[0]!;
         variant = await seedBuilderCatalogue(container, seeded.salesChannelId);
       });
 
@@ -258,6 +261,52 @@ medusaIntegrationTestRunner({
         const other = await addQuick(cartId, { replace: "pkg_0000000000000000" });
         expect(other.status).toBe(200);
         expect(await addQuick(cartId, { replace: "not-a-package" })).toMatchObject({ status: 400 });
+      });
+
+      it("the package and the same product on its own share one stock (issue 1775)", async () => {
+        const container = getContainer();
+        const [item] = await container
+          .resolve(Modules.INVENTORY)
+          .createInventoryItems([{ sku: "CAM-STOCK" }]);
+        await container
+          .resolve(Modules.INVENTORY)
+          .createInventoryLevels([
+            { inventory_item_id: item!.id, location_id: locationId, stocked_quantity: 3 },
+          ]);
+        await container.resolve(Modules.PRODUCT).updateProductVariants(variant.cam!, {
+          manage_inventory: true,
+        });
+        await container.resolve(ContainerRegistrationKeys.LINK).create({
+          [Modules.PRODUCT]: { variant_id: variant.cam! },
+          [Modules.INVENTORY]: { inventory_item_id: item!.id },
+          data: { required_quantity: 1 },
+        });
+        resetBuilderCache();
+
+        // The package has 2 of these cameras. 2 more do not fit, whichever comes first.
+        const full = await newCart([{ variant_id: variant.cam!, quantity: 2 }]);
+        const refused = await addQuick(full);
+        expect([refused.status, refused.data.message]).toEqual([
+          400,
+          expect.stringContaining("required inventory"),
+        ]);
+        expect(await lines(full)).toHaveLength(1);
+
+        const cartId = await newCart([{ variant_id: variant.cam!, quantity: 1 }]);
+        const first = (await addQuick(cartId)).data.package_id as string;
+        const more = { variant_id: variant.cam, quantity: 1 };
+        const loose = await api.post(`/store/carts/${cartId}/line-items`, more, {
+          headers,
+          ...ok,
+        });
+        expect(loose.status).toBe(400);
+        // Editing the package: the new one is added before the old one goes, and still fits.
+        const edited = await addQuick(cartId, { replace: first });
+        expect(edited.status).toBe(200);
+        const cams = (await lines(cartId)).filter((l) => l.variant_id === variant.cam);
+        expect(cams.map((l) => l.quantity).sort()).toEqual([1, 2]);
+        // Without `replace` it is a second package.
+        expect((await addQuick(cartId)).status).toBe(400);
       });
 
       it("no route lets a shopper tag a line as a package's", async () => {

@@ -2,6 +2,7 @@ import type { Field, GroupField } from "payload";
 import { describe, expect, it } from "vitest";
 import { Authors } from "../src/payload/collections/authors.ts";
 import { Posts, POST_TYPES } from "../src/payload/collections/posts.ts";
+import { validatePublicName } from "../src/payload/text.ts";
 import { contentPublish, contentWrite, readPublished } from "../src/payload/access.ts";
 
 // Posts and Authors against issue #516 (fields, both languages, SEO, drafts, roles).
@@ -97,5 +98,15 @@ describe("Authors collection, issue 516", () => {
     expect(named(social.fields, "youtube")).toMatchObject({ type: "text" });
     expect(named(social.fields, "x")).toMatchObject({ type: "text" });
     expect(named(Authors.fields, "slug")).toMatchObject({ required: true, unique: true });
+  });
+
+  it("refuses an email address as the author's name, in the CMS language (issue 1736)", () => {
+    expect(named(Authors.fields, "name")).toMatchObject({
+      required: true,
+      validate: validatePublicName,
+    });
+    expect(validatePublicName("Tania Rahman")).toBe(true);
+    expect(validatePublicName("staff@example.test")).toMatch(/not an email/);
+    expect(validatePublicName("", { req: { i18n: { language: "bn-BD" } } })).toMatch(/ইমেইল/);
   });
 });

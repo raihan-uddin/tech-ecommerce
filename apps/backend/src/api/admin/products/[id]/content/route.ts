@@ -11,7 +11,10 @@ import { updateProductPageContentWorkflow } from "../../../../../workflows/conte
  * `reviewed_at` (YYYY-MM-DD, not in the future), `compare_with` (handles of products that exist, at most 3)
  * and `spec_pdf` (an https link to a .pdf file); issue 907: `bought_with` (handles, at most 3)
  * and `video_url` (YouTube, Vimeo, or an `.mp4` in the media storage; issue 733: `view_360`, the
- * 360° view's photos from the media storage). Only the keys sent change; "" or [] clears one.
+ * 360° view's photos from the media storage). Issue 303: `title_bn` and `description_bn` (the
+ * name and description on the Bangla page), `content_status` (`unique` or `distributor_copy`) and
+ * the warranty terms in words, `warranty_text` and `warranty_text_bn` (these two need
+ * `catalogue.edit`: a promise to the customer). Only the keys sent change; "" or [] clears one.
  * Checked with the storefront's own read rules, audited as `product.content.update`.
  */
 export async function POST(req: MedusaRequest, res: MedusaResponse) {

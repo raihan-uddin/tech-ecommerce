@@ -1,4 +1,4 @@
-import { test } from "vitest";
+import { test, vi } from "vitest";
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -17,6 +17,10 @@ import {
 import { baseCss, tailwindCss } from "../src/css.ts";
 
 const pkg = fileURLToPath(new URL("../", import.meta.url));
+
+// Five tests here subset real fonts. That is CPU work: under 1 s on a laptop, but over Vitest's
+// default 5 s on a slow CI runner.
+vi.setConfig({ testTimeout: 60_000 });
 
 test("font sources and OFL licences exist", () => {
   for (const f of FONT_FILES) assert.ok(statSync(pkg + f.from).size > 0, f.from);

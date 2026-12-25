@@ -78,6 +78,24 @@ describe("Forgot password limit", () => {
   });
 });
 
+describe("the message (issue 1804)", () => {
+  it("is in the admin's language: its cookie, else the browser's, else English", async () => {
+    vi.useFakeTimers({ now: T0 });
+    const message = async (headers: Record<string, string>) => {
+      const request = req("203.0.113.40", {});
+      for (const [name, value] of Object.entries(headers)) request.headers.set(name, value);
+      const res = await limitCmsAuth(request, ["users", "login"]);
+      return res && ((await res.json()) as { errors: { message: string }[] }).errors[0]!.message;
+    };
+    for (let i = 0; i < 5; i++) expect(await message({})).toBeNull();
+    const english = "Too many attempts. Try again later.";
+    expect(await message({})).toBe(english);
+    expect(await message({ cookie: "cms-lng=bn-BD" })).toMatch(/^অনেকবার চেষ্টা/);
+    expect(await message({ "accept-language": "bn-BD,bn;q=0.9" })).toMatch(/^অনেকবার চেষ্টা/);
+    expect(await message({ cookie: "cms-lng=en", "accept-language": "bn-BD" })).toBe(english);
+  });
+});
+
 describe("cmsRoute: the limit follows the route Payload acts on (review L2)", () => {
   it("normalises escapes, double and trailing slashes, and case", () => {
     for (const slug of [

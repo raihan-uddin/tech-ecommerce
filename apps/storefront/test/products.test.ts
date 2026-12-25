@@ -3,6 +3,7 @@ import {
   categoryRow,
   featured,
   featuredPool,
+  inLocale,
   featuredSubtitle,
   inStockFirst,
   productStock,
@@ -222,5 +223,22 @@ describe("one-tap Add never guesses a variant (issue 873)", () => {
     );
     expect(card.variantId).toBeUndefined();
     expect(card.hasOptions).toBe(true);
+  });
+});
+
+describe("inLocale: the name on /bn search results (issue 1714)", () => {
+  const card = toCardProduct(base({ title: "Camera", metadata: { title_bn: "ক্যামেরা" } }));
+
+  it("Bangla on /bn, with the English name kept for analytics", () => {
+    expect(inLocale(card, "bn")).toEqual({ ...card, title: "ক্যামেরা", titleEn: "Camera" });
+  });
+
+  it("the card as it is on English pages, and without a Bangla name", () => {
+    expect(inLocale(card, "en")).toBe(card);
+    for (const metadata of [{}, { title_bn: "" }, null]) {
+      const plain = toCardProduct(base({ title: "Camera", metadata }));
+      expect(plain).not.toHaveProperty("titleBn");
+      expect(inLocale(plain, "bn")).toBe(plain);
+    }
   });
 });

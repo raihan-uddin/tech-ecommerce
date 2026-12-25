@@ -1,8 +1,27 @@
 import { container } from "@medusajs/framework";
 import { PAYMENT_MARKS } from "../../settings/schemas";
-import { createPayment, resetBkashTokens, settlePayment, type BkashConfig } from "../bkash";
+import {
+  createPayment,
+  madeWith,
+  pastLife,
+  resetBkashTokens,
+  settlePayment,
+  type BkashConfig,
+} from "../bkash";
 import { offeredGateways } from "../gateway-config";
-import { GATEWAYS, GatewayError, money, sameAmount, storefrontUrl, webhookUrl } from "../gateways";
+import {
+  GATEWAYS,
+  GatewayError,
+  gatewayJson,
+  GatewayNoAnswer,
+  money,
+  sameAmount,
+  storefrontUrl,
+  text,
+  webhookUrl,
+} from "../gateways";
+import BkashPaymentProvider from "../../../modules/payment-bkash/service";
+import SslcommerzPaymentProvider from "../../../modules/payment-sslcommerz/service";
 import { checkPayment, createSession, verdict, type SslConfig } from "../sslcommerz";
 
 // Fake values built at run time; responses are shaped from the gateways' docs
@@ -90,6 +109,30 @@ describe("amounts and URLs", () => {
     delete process.env.BACKEND_PUBLIC_URL;
     expect(webhookUrl("pp_sslcommerz_default")).toBeUndefined();
     process.env = env;
+  });
+});
+
+describe("a gateway's answer", () => {
+  it("is read up to 256 KB; a longer one, or a redirect, is no answer", async () => {
+    let read = 0;
+    const answer = (chunks: number) =>
+      new Response(
+        new ReadableStream({
+          pull(c) {
+            if (read === chunks) return c.close();
+            const first = read++ === 0;
+            c.enqueue(new TextEncoder().encode((first ? "{}" : "").padEnd(1024)));
+          },
+        }),
+      );
+    const fetched = jest.spyOn(global, "fetch").mockResolvedValue(answer(200));
+    expect(await gatewayJson("X", "https://gateway.test", {})).toEqual({});
+    expect(fetched.mock.calls[0]![1]).toMatchObject({ redirect: "error" });
+
+    read = 0;
+    fetched.mockResolvedValue(answer(10_000));
+    await expect(gatewayJson("X", "https://gateway.test", {})).rejects.toThrow(GatewayNoAnswer);
+    expect(read).toBeLessThan(300);
   });
 });
 
@@ -214,7 +257,7 @@ describe("bKash", () => {
     amount: "5060.00",
     currency: "BDT",
     trxId: "T1",
-    payerAccount: "01770618575",
+    payerAccount: "01700000001",
   };
 
   it("creates a sale for our amount and only redirects to bKash", async () => {
@@ -272,6 +315,95 @@ describe("bKash", () => {
   it("failed only when execute refused and the query still says Initiated", async () => {
     bkash({ externalCode: "2056", errorMessageEn: "Invalid Payment State" }, initiated);
     expect((await settlePayment(BKASH, ID, "5060.00")).state).toBe("failed");
+  });
+
+  it("an id bKash no longer knows is unpaid only when it can have expired", async () => {
+    const unknown = { externalCode: "2002", errorMessageEn: "Invalid Payment ID" };
+    bkash(unknown, unknown);
+    expect((await settlePayment(BKASH, ID, "5060.00", true, { past: true })).state).toBe("failed");
+    expect((await settlePayment(BKASH, ID, "5060.00", false, { past: true })).state).toBe("failed");
+    // Not known to have expired: it stays open.
+    await expect(settlePayment(BKASH, ID, "5060.00")).rejects.toMatchObject({ keep: undefined });
+    await expect(settlePayment(BKASH, ID, "5060.00", false)).rejects.toThrow(GatewayError);
+    // Execute may have taken the money: that is kept with the payment.
+    for (const execute of ["down" as const, { externalCode: "2117" }]) {
+      jest.restoreAllMocks();
+      bkash(execute, unknown);
+      await expect(settlePayment(BKASH, ID, "5060.00")).rejects.toMatchObject({
+        keep: { executed: true },
+      });
+    }
+    jest.restoreAllMocks();
+    bkash("down", unknown);
+    await expect(settlePayment(BKASH, ID, "5060.00", true, { past: true })).rejects.toThrow(
+      GatewayError,
+    );
+  });
+
+  it.each(["down" as const, { externalCode: "2062" }, { externalCode: "2117" }])(
+    "execute did not answer or was done before (%j), and bKash still says Initiated: open",
+    async (execute) => {
+      bkash(execute, initiated);
+      await expect(settlePayment(BKASH, ID, "5060.00")).rejects.toMatchObject({
+        keep: { executed: true },
+      });
+      // Every later check, also one that only asks, knows about it.
+      const kept = { executed: true };
+      await expect(settlePayment(BKASH, ID, "5060.00", false, kept)).rejects.toThrow(GatewayError);
+      jest.restoreAllMocks();
+      const again = bkash({ externalCode: "2056" }, initiated);
+      await expect(settlePayment(BKASH, ID, "5060.00", true, kept)).rejects.toThrow(GatewayError);
+      expect(again.some((c) => c.url.endsWith("/payment/execute"))).toBe(false);
+      // It ends when bKash says Completed, or when nobody can pay with the id any more.
+      const past = { ...kept, past: true };
+      expect((await settlePayment(BKASH, ID, "5060.00", false, past)).state).toBe("failed");
+      expect((await settlePayment(BKASH, ID, "5060.00", true, past)).state).toBe("failed");
+      jest.restoreAllMocks();
+      bkash(execute, completed);
+      expect((await settlePayment(BKASH, ID, "5060.00", false, kept)).state).toBe("paid");
+    },
+  );
+
+  it("only asked and Initiated: can still be paid while the id lives, over after it", async () => {
+    const calls = bkash("down", initiated);
+    const ask = (past: boolean) => settlePayment(BKASH, ID, "5060.00", false, { past });
+    expect((await ask(false)).state).toBe("pending");
+    expect((await ask(true)).state).toBe("failed");
+    expect(calls.some((c) => c.url.endsWith("/payment/execute"))).toBe(false);
+    // Past its life it is over only when bKash says so, and paid when it was paid.
+    jest.restoreAllMocks();
+    bkash("down", "down");
+    await expect(ask(true)).rejects.toThrow(GatewayError);
+    jest.restoreAllMocks();
+    bkash("down", completed);
+    expect((await ask(true)).state).toBe("paid");
+  });
+
+  it("no token: nothing was sent, so the next check may still confirm the payment", async () => {
+    resetBkashTokens();
+    const calls = mockFetch(() => "down");
+    const err = await settlePayment(BKASH, ID, "5060.00").catch((e) => e);
+    expect(err).toBeInstanceOf(GatewayError);
+    expect(err.keep).toBeUndefined();
+    expect(calls.every((c) => c.url.endsWith("/auth/grant-token"))).toBe(true);
+  });
+
+  it("an executed payment bKash does not know stays open, however old", async () => {
+    const unknown = { externalCode: "2002" };
+    bkash(unknown, unknown);
+    const old = { executed: true, past: true };
+    await expect(settlePayment(BKASH, ID, "5060.00", false, old)).rejects.toThrow(GatewayError);
+  });
+
+  it("an id is past its life after 24 hours, and only for the account that made it", () => {
+    const made = madeWith(BKASH);
+    const later = (hours: number) => Date.now() + hours * 3600_000;
+    expect(pastLife(BKASH, made, later(25))).toBe(true);
+    expect(pastLife(BKASH, made, later(23))).toBe(false);
+    expect(pastLife({ ...BKASH, app_key: "another" }, made, later(25))).toBe(false);
+    expect(pastLife({ ...BKASH, mode: "live" }, made, later(25))).toBe(false);
+    expect(pastLife(BKASH, {}, later(25))).toBe(false);
+    expect(JSON.stringify(made)).not.toContain(BKASH.app_key);
   });
 
   it("execute saying Completed is not enough, and never 'failed', when the query disagrees", async () => {
@@ -353,7 +485,67 @@ describe("bKash", () => {
     jest.restoreAllMocks();
     const later = bkash(completed, initiated);
     // Not executed by us, not completed there: no money moved.
-    expect((await settlePayment(BKASH, ID, "5060.00", false)).state).toBe("failed");
+    expect((await settlePayment(BKASH, ID, "5060.00", false)).state).toBe("pending");
     expect([...calls, ...later].some((c) => c.url.endsWith("/payment/execute"))).toBe(false);
+  });
+});
+
+describe("text for the gateway's page", () => {
+  it("is trimmed, cut to whole characters, and the fallback when nothing is left", () => {
+    const letters = "x".repeat(49);
+    expect(text(`  ${letters}\u{1F600}`, 50, "Customer")).toBe(letters);
+    expect(text("Ra\0him", 50, "Customer")).toBe("Rahim");
+    expect(text(`${letters}কি`, 50, "Customer")).toBe(`${letters}ক`);
+    for (const none of ["", "  ", "\0", null, 1, {}]) expect(text(none, 50, "Dhaka")).toBe("Dhaka");
+    expect(text(null, 3, "Dhaka")).toBe("Dha");
+  });
+});
+
+describe("what a gateway is told about the shopper", () => {
+  type Start = { start(cfg: object, input: object): Promise<unknown> };
+  const input = (shopper: object) => ({ ref: REF, amount: "5060.00", locale: "en", shopper });
+
+  const ssl = async (shopper: object) => {
+    const calls = mockFetch(() => ({
+      status: "SUCCESS",
+      GatewayPageURL: "https://sandbox.sslcommerz.com/pay",
+    }));
+    const provider = new SslcommerzPaymentProvider({}) as unknown as Start;
+    await provider.start({ mode: "sandbox", values: SSL }, input(shopper));
+    const sent = new URLSearchParams(String(calls.at(-1)!.init.body));
+    return { email: sent.get("cus_email"), phone: sent.get("cus_phone") };
+  };
+  const payer = async (phone: unknown) => {
+    const calls = mockFetch((url) =>
+      url.endsWith("/auth/grant-token")
+        ? { statusCode: "0000", id_token: fake("idtoken"), expires_in: 3600 }
+        : { paymentId: "TR1", bkashURL: "https://sandbox.payment.bkash.com/?paymentId=TR1" },
+    );
+    const provider = new BkashPaymentProvider({}) as unknown as Start;
+    await provider.start({ mode: "sandbox", values: BKASH }, input({ phone }));
+    return JSON.parse(String(calls.at(-1)!.init.body)).payerReference;
+  };
+
+  it("an email or phone number goes whole or not at all", async () => {
+    const at50 = `${"a".repeat(37)}@example.test`;
+    expect(at50).toHaveLength(50);
+    expect(await ssl({ email: ` ${at50} `, phone: "+880 1700-000000" })).toEqual({
+      email: at50,
+      phone: "+880 1700-000000",
+    });
+    const host = new URL(storefrontUrl("en", "return")).hostname;
+    const none = { email: `customer@${host}`, phone: "00000000000" };
+    expect(await ssl({ email: `a${at50}`, phone: "0".repeat(21) })).toEqual(none);
+    expect(await ssl({ email: "a\0b@example.test", phone: 1 })).toEqual(none);
+    expect(await ssl({})).toEqual(none);
+  });
+
+  it("the bKash payer reference is never empty and never part of a number", async () => {
+    const own = REF.slice(0, 20);
+    expect(await payer("01700000000")).toBe("01700000000");
+    expect(await payer("<01700&000000>")).toBe("01700000000");
+    for (const none of ["<>&", " < ", "", undefined, {}, "0".repeat(21)]) {
+      expect(await payer(none)).toBe(own);
+    }
   });
 });

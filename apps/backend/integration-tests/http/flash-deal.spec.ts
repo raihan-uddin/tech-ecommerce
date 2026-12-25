@@ -294,6 +294,13 @@ medusaIntegrationTestRunner({
           getContainer()
             .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
             .listAuditEntries({ entity_id: id, action });
+        /** The entry is the last step of the check, written after the price changed: wait for it. */
+        const logged = async (id: string, action: string) => {
+          for (let i = 0; i < 100 && !(await audit(id, action)).length; i++) {
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          return audit(id, action);
+        };
         const sync = (id: string) =>
           syncFlashDealSoldOutWorkflow(getContainer()).run({
             input: { price_list_id: id, actor: { user_id: null, role: null } },
@@ -327,7 +334,7 @@ medusaIntegrationTestRunner({
             sold_out: true,
           });
 
-          const entries = await audit(id, "price_list.flash_deal.sold_out");
+          const entries = await logged(id, "price_list.flash_deal.sold_out");
           expect(entries).toHaveLength(1);
           expect(entries[0]).toMatchObject({
             actor_user_id: null,
@@ -559,6 +566,9 @@ medusaIntegrationTestRunner({
           expect(res.status).toBe(200);
           await until(4000);
           expect(await cameraPrice()).toEqual({ amount: 4000, list: id });
+          // The price is put back first, the sold-out mark goes a moment later.
+          for (let i = 0; i < 100 && Object.keys(await savedCopy(id)).length; i++)
+            await new Promise((r) => setTimeout(r, 100));
           expect(await row(camera.id)).toMatchObject({ claimed: 0, sold_out: false });
         });
       });

@@ -192,12 +192,23 @@ medusaIntegrationTestRunner({
             { headers: bearer(sameSecond), ...ok },
           );
           expect(refreshed.status).toBe(401);
-          // A revoked token is a guest on the store, not an error: its cart still loads (M2).
-          const cartAgain = await api.get(`/store/carts/${cart.data.cart.id}`, {
-            headers: { ...store, ...bearer(sameSecond) },
+          // The customer's cart is theirs in the session that changed the password.
+          const cartPath = `/store/carts/${cart.data.cart.id}`;
+          const mine = await api.get(cartPath, {
+            headers: { ...store, ...bearer(res.data.token) },
             ...ok,
           });
-          expect(cartAgain.status).toBe(200);
+          expect(mine.status).toBe(200);
+          // A revoked token is a guest on the store, not an error (M2). The customer's cart is not
+          // a guest's; the signed-out device goes on with a cart of its own.
+          const signedOut = { headers: { ...store, ...bearer(sameSecond) }, ...ok };
+          const cartAgain = await api.get(cartPath, signedOut);
+          expect([cartAgain.status, cartAgain.data.code]).toEqual([409, "cart_not_yours"]);
+          const renewed = await api.post(`${cartPath}/renew`, {}, signedOut);
+          expect(renewed.status).toBe(200);
+          const own = await api.get(`/store/carts/${renewed.data.cart_id}`, signedOut);
+          expect(own.status).toBe(200);
+          expect(JSON.stringify(own.data)).not.toContain(c.id);
 
           // Returned fresh session keeps working.
           const freshCheck = await api.get("/store/customers/me", {
@@ -525,6 +536,39 @@ medusaIntegrationTestRunner({
           expect(me.data.customer.email).toBe("first@example.test");
         });
 
+        it("a link waits for the customer's row before it takes its own, as an erase does", async () => {
+          await configureEmail(getContainer());
+          const c = await signUp("01722224455", "first@example.test");
+          const token = (await login("01722224455")).data.token as string;
+          await api.post(
+            "/store/customers/me/email",
+            { current_password: PASSWORD, new_email: "second@example.test" },
+            { headers: { ...store, ...bearer(token) }, ...ok },
+          );
+          const link = tokenIn(sent.filter((m) => m.to === "second@example.test").at(-1)!.text);
+          const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          const erase = await pg.transaction();
+          let confirmed;
+          try {
+            await erase.raw(`select 1 from customer where id = ? for update`, [c.id]);
+            confirmed = api.post(
+              "/store/customers/email-confirm",
+              { token: link },
+              { headers: store, ...ok },
+            );
+            await new Promise((r) => setTimeout(r, 1000));
+            // Fails when the waiting request holds the link already.
+            const free = await erase.raw(
+              `select 1 from email_change_token where customer_id = ? for update nowait`,
+              [c.id],
+            );
+            expect(free.rows).toHaveLength(1);
+          } finally {
+            await erase.rollback();
+          }
+          expect((await confirmed).status).toBe(200);
+        });
+
         it("an older link is refused after a later request for a taken address (issue 1595)", async () => {
           await configureEmail(getContainer());
           await signUp("01722225555", "taken@example.test");
@@ -597,13 +641,24 @@ medusaIntegrationTestRunner({
             [],
           );
 
-          // 4th request in window hits per-customer rate limit (3/15m).
+          // Only emails sent count on the per-customer limit (3 in 15 minutes, issue 2113): the
+          // wrong password and the same address above did not, the note to bob did. Two more
+          // links go out, the next request is refused.
+          for (const new_email of ["d@example.test", "e@example.test"]) {
+            const more = await api.post(
+              "/store/customers/me/email",
+              { current_password: PASSWORD, new_email },
+              { headers: { ...store, ...bearer(token) }, ...ok },
+            );
+            expect(more.status).toBe(200);
+          }
           const limited = await api.post(
             "/store/customers/me/email",
-            { current_password: PASSWORD, new_email: "d@example.test" },
+            { current_password: PASSWORD, new_email: "f@example.test" },
             { headers: { ...store, ...bearer(token) }, ...ok },
           );
           expect(limited.status).toBe(429);
+          expect(sent.filter((m) => m.to === "f@example.test")).toEqual([]);
 
           const google = await createGoogleOnlyCustomer("google-email@example.test");
           const noPass = await api.post(

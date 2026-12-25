@@ -2,7 +2,7 @@
  * CCTV Package Builder: the API contract (issues 551, 554, 557, 560; docs/package-builder-spec.md
  * §2, docs/sprints/package-builder-plan.md). Shared by the backend (which answers), the
  * storefront (which asks) and the admin (Builder rules, B15). Types only in this first part;
- * the engine functions follow in the same module. No imports: the backend loads this file at
+ * the engine functions follow in the same module. Type imports only: the backend loads this file at
  * runtime with Node's type stripping.
  *
  * Endpoints (Store API, publishable key; 404 while `features.packageBuilder` is off):
@@ -25,6 +25,8 @@
  * - `totals.total` = Σ `lines[].total` + installation (when priced).
  * - Recording days are estimates and are always labelled so.
  */
+
+import type { SecuritySettings } from "./builder-security.ts";
 
 /** EN + বাংলা text (Bangla may be empty until translated: show English then). */
 export type L10n = { en: string; bn: string };
@@ -591,6 +593,8 @@ export interface BuilderSettings {
     /** Extra per camera mounted above 15 ft, whole taka. */
     above_15ft_per_camera: number;
   };
+  /** The Security builder's rules (issue 606). */
+  security: SecuritySettings;
 }
 
 /**
@@ -628,5 +632,17 @@ export const DEFAULT_BUILDER_SETTINGS: BuilderSettings = {
     ],
     // No value in the spec: 0 until the shop sets it in admin.
     above_15ft_per_camera: 0,
+  },
+  // Nothing is chosen or priced until staff do it: every door type is "Ask an engineer".
+  security: {
+    doors: {
+      glass: { lock: null, bracket: null },
+      wooden: { lock: null, bracket: null },
+      metal: { lock: null, bracket: null },
+      shutter: { lock: null, bracket: null },
+    },
+    accessories: { exit_button: null, power_supply: null, backup_battery: null },
+    cable_m_per_door: null,
+    installation_per_door: null,
   },
 };

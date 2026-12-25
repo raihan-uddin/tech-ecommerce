@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { toProductDetail } from "../catalog/product-detail.ts";
 import { getProduct } from "../data/products.ts";
 import { getReviews } from "../data/reviews.ts";
+import { READ_LIMIT_MS, withReadLimit } from "../read-limit.ts";
 import { ratedSummary } from "../reviews.ts";
 
 /** Photos, and the low-stock cap, for a quick view that has just opened. */
@@ -29,6 +30,10 @@ export interface QuickViewFacts {
  * count) still stops the stepper at the stock (issue 1049).
  */
 export async function productPhotos(handle: string, locale?: string): Promise<QuickViewFacts> {
+  return withReadLimit(READ_LIMIT_MS, () => photos(handle, locale)); // only reads
+}
+
+async function photos(handle: string, locale?: string): Promise<QuickViewFacts> {
   const empty: QuickViewFacts = { images: [] };
   if (typeof handle !== "string" || !handle || handle.length > 200) return empty;
   try {

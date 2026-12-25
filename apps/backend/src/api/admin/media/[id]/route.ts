@@ -52,7 +52,7 @@ export async function POST(
       ? { tags: normalizeTags(tags) as unknown as Record<string, unknown> }
       : {}),
   };
-  await req.scope.resolve<MediaModuleService>(MEDIA_MODULE).updateMediaItems({ id, ...patch });
+  await req.scope.resolve<MediaModuleService>(MEDIA_MODULE).editMediaItem({ id, ...patch });
   const item = await getLibraryItem(req.scope, id);
   await recordAudits(req.scope, auditActor(req), [
     {
@@ -68,7 +68,7 @@ export async function POST(
 
 /**
  * DELETE /admin/media/:id (`media.edit`): removes a file from the library and from storage.
- * Refused with 409 while a product, brand logo or banner still uses it (checked now, on the live
+ * Refused with 409 while any place of lib/media-places.ts still uses it (checked now, on the live
  * data). Audited.
  */
 export async function DELETE(req: MedusaRequest, res: MedusaResponse) {

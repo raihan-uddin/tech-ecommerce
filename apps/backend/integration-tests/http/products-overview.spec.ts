@@ -120,8 +120,13 @@ medusaIntegrationTestRunner({
           draft: 1,
           low_stock: 1,
           out_of_stock: 1,
+          stock_not_counted: 1,
+          no_price: 0,
+          no_category: 4,
           missing_seo: 1,
           missing_content: 1,
+          unique_content: 0,
+          distributor_copy: 3,
           needs_photo: 1,
           noindex: 1,
           needs_check: 0,
@@ -151,6 +156,54 @@ medusaIntegrationTestRunner({
         }
         const low = (await get("?tab=low_stock")).data.products[0];
         expect(low).toMatchObject({ stock_state: "low", low_stock_qty: 2 });
+      });
+
+      it("content status: a product is distributor copy until staff mark it unique; filter and counts follow (issue 303)", async () => {
+        const all = await get("");
+        const status = (res: typeof all) =>
+          Object.fromEntries(
+            (res.data.products as { title: string; content_status: string }[]).map((p) => [
+              p.title,
+              p.content_status,
+            ]),
+          );
+        expect(status(all)).toEqual({
+          "Alpha camera": "distributor_copy",
+          "Bravo camera": "distributor_copy",
+          "Charlie recorder": "distributor_copy",
+          "Delta recorder": "missing",
+        });
+        const copies = await get("?tab=distributor_copy");
+        expect(titles(copies)).toEqual(["Alpha camera", "Bravo camera", "Charlie recorder"]);
+        expect(copies.data.count).toBe(3);
+
+        // A Writer marks one as the shop's own text through the content route.
+        const alpha = all.data.products[0].id;
+        const marked = await api.post(
+          `/admin/products/${alpha}/content`,
+          { content_status: "unique" },
+          { headers: writer, ...ok },
+        );
+        expect(marked.status).toBe(200);
+        const after = await get("?tab=distributor_copy", writer);
+        expect(titles(after)).toEqual(["Bravo camera", "Charlie recorder"]);
+        expect(after.data.counts).toMatchObject({
+          unique_content: 1,
+          distributor_copy: 2,
+          missing_content: 1,
+        });
+        expect(titles(await get("?tab=unique_content"))).toEqual(["Alpha camera"]);
+        expect(titles(await get("?tab=published&also=distributor_copy"))).toEqual([
+          "Charlie recorder",
+        ]);
+        // The mark alone does not make a product without a description unique.
+        const delta = all.data.products[3].id;
+        await api.post(
+          `/admin/products/${delta}/content`,
+          { content_status: "unique" },
+          { headers: owner, ...ok },
+        );
+        expect(status(await get("?q=delta"))).toEqual({ "Delta recorder": "missing" });
       });
 
       it("filters work together with search and paging", async () => {
@@ -227,6 +280,63 @@ medusaIntegrationTestRunner({
         expect(titles(out)).toEqual(["Bravo camera", "Charlie recorder"]);
         expect(out.data.counts).toMatchObject({ low_stock: 0, out_of_stock: 2 });
         expect(timing(await get("?tab=out_of_stock"))).toBe("cached");
+      });
+
+      // Issue 2139: what is easily forgotten on a product made by hand.
+      it("no price, no category, stock not counted: listed, and gone once they are filled in", async () => {
+        const post = async (path: string, body: object) => {
+          const res = await api.post(path, body, { headers: owner, ...ok });
+          expect([path, res.status]).toEqual([path, 200]);
+          return res.data;
+        };
+        const variantsOf = async (sku: string) => {
+          const [p] = (await get(`?q=${sku}`)).data.products;
+          const { data } = await api.get(`/admin/products/${p.id}?fields=variants.id`, {
+            headers: owner,
+          });
+          return { product: p.id as string, variant: data.product.variants[0].id as string };
+        };
+        expect(titles(await get("?tab=stock_not_counted"))).toEqual(["Alpha camera"]);
+        // Published products first.
+        expect(titles(await get("?tab=no_category"))).toEqual([
+          "Alpha camera",
+          "Charlie recorder",
+          "Delta recorder",
+          "Bravo camera",
+        ]);
+
+        const alpha = await variantsOf("SKU-A");
+        const charlie = await variantsOf("SKU-C");
+        const { product_category } = await post("/admin/product-categories", { name: "Cameras" });
+        await post(`/admin/product-categories/${product_category.id}/products`, {
+          add: [alpha.product],
+        });
+        await post(`/admin/products/${alpha.product}/variants/${alpha.variant}`, {
+          manage_inventory: true,
+        });
+        await post(`/admin/products/${charlie.product}/variants/${charlie.variant}`, {
+          prices: [],
+        });
+        expect((await get("?tab=stock_not_counted")).data.count).toBe(0);
+        expect(titles(await get("?tab=no_category&also=published"))).toEqual([
+          "Charlie recorder",
+          "Delta recorder",
+        ]);
+        const unpriced = await get("?tab=no_price", writer);
+        expect(titles(unpriced)).toEqual(["Charlie recorder"]);
+        expect(unpriced.data.products[0]).toMatchObject({ no_price: true, no_category: true });
+
+        // Out of the category again: only the link between the two goes.
+        await post(`/admin/product-categories/${product_category.id}/products`, {
+          remove: [alpha.product],
+        });
+        expect((await get("?tab=no_category")).data.count).toBe(4);
+        // Staff decided on it: call for price is not a forgotten price.
+        await post(`/admin/variants/${charlie.variant}/pricing`, {
+          card_amount: null,
+          call_for_price: true,
+        });
+        expect((await get("?tab=no_price")).data.count).toBe(0);
       });
 
       it("a role without stock.view gets no stock states and no stock tabs", async () => {

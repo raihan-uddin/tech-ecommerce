@@ -58,14 +58,15 @@ export function PageHeader({
 }) {
   const { t, lang } = useLang();
   return (
-    <div className="flex items-start justify-between gap-x-4 px-6 py-4">
-      <div className="flex flex-col gap-y-1">
+    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-6 py-4">
+      {/* The basis lets the buttons wrap below on a phone and stay beside the text on a desktop. */}
+      <div className="flex flex-1 basis-48 flex-col gap-y-1">
         <Heading level={level} lang={lang}>
           {t(title)}
         </Heading>
         {help && <Help {...help} />}
       </div>
-      <div className="flex items-center gap-x-2">
+      <div className="flex flex-wrap items-center gap-2">
         {actions}
         {langSwitch && <LangSwitch />}
       </div>

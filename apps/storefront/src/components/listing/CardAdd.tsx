@@ -3,13 +3,14 @@
 import { Button } from "@technova/ui";
 import { useActionState } from "react";
 import { addToCart, type AddToCartState } from "../../lib/actions/cart.ts";
+import { safeAdd } from "../../lib/safe-action.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 
 /**
  * The product card's Add to Cart (the least the product sells, usually 1; 2:256, "Add" on phones 198:10605). A plain form
  * posting to the server action, so it works by tap, click and keyboard; the cart drawer opens
  * after the add. Cards from the search index have no variant id: the action finds the product's
- * variant from `productId`. Needs the "cart" messages in a NextIntlClientProvider.
+ * variant from `productId`. The texts come in as props.
  */
 export function CardAdd({
   productId,
@@ -19,6 +20,7 @@ export function CardAdd({
   shortLabel,
   ariaLabel,
   errorLabel,
+  stockLabel,
   tall = false,
 }: {
   productId: string;
@@ -32,17 +34,19 @@ export function CardAdd({
   /** "Add to Cart: {title}": starts with the visible words, and tells the cards apart. */
   ariaLabel: string;
   errorLabel: string;
+  /** Fewer in stock than the cart would then hold. */
+  stockLabel: string;
   /**
    * Phones: a real 44 px button instead of 40 px with a larger hit area. For cards in a row that
    * scrolls sideways: the tap-target check (e2e) cannot measure enlarged hit areas there.
    */
   tall?: boolean;
 }) {
-  const [state, action, pending] = useActionState<AddToCartState, FormData>(addToCart, {
+  const [state, action, pending] = useActionState<AddToCartState, FormData>(safeAdd(addToCart), {
     status: "idle",
   });
   return (
-    <form action={action} className="flex min-w-0 flex-1 flex-col gap-1">
+    <form action={action} data-once="" className="flex min-w-0 flex-1 flex-col gap-1">
       {variantId ? (
         <input type="hidden" name="variant_id" value={variantId} />
       ) : (
@@ -61,7 +65,7 @@ export function CardAdd({
         <span className="max-md:hidden">{label}</span>
       </Button>
       <span role="alert" className="text-caption text-status-danger-text empty:hidden">
-        {state.status === "error" ? errorLabel : ""}
+        {state.status === "error" ? (state.stock ? stockLabel : errorLabel) : ""}
       </span>
       <CartDrawer state={state} />
     </form>

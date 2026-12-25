@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   freeDeliveryProgress,
   isFreeDelivery,
-  lineStockIssue,
+  cartStockIssues,
+  type ShortLine,
   toCartView,
   lineUnits,
 } from "../src/lib/cart-view.ts";
@@ -85,23 +86,34 @@ describe("freeDeliveryProgress (issue 1028)", () => {
   });
 });
 
-describe("lineStockIssue (cart after a failed checkout, issue 800)", () => {
-  it("out of stock blocks the line", () => {
-    expect(lineStockIssue(1, { stock_state: "out" })).toEqual({ kind: "out" });
+describe("cartStockIssues: the backend's short lines, for the cart page (issue 1775)", () => {
+  const issue = (short: Partial<ShortLine>, unit: object = {}) =>
+    cartStockIssues([{ id: "a", ...unit }, { id: "b" }], [{ id: "a", state: "short", ...short }]);
+
+  it("no short line, or one that is not in the cart any more: no issue", () => {
+    expect(cartStockIssues([{ id: "a" }], []).size).toBe(0);
+    expect(cartStockIssues([{ id: "a" }], [{ id: "gone", state: "out" }]).size).toBe(0);
   });
 
-  it("low stock blocks only a quantity above what is left", () => {
-    expect(lineStockIssue(3, { stock_state: "low", low_stock_qty: 2 })).toEqual({
+  it("only the named line, with the count, what it can go down to, and what shares the stock", () => {
+    const issues = issue({ left: 3, max: 1, shared: "package" });
+    expect([...issues]).toEqual([["a", { kind: "short", left: 3, max: 1, shared: "package" }]]);
+    expect(issue({ state: "out" }).get("a")).toEqual({ kind: "out" });
+  });
+
+  it("no `max` when the line has to be removed, no count when the backend gives none", () => {
+    expect(issue({ left: 3, max: 0, shared: "cart" }).get("a")).toEqual({
       kind: "short",
-      left: 2,
+      left: 3,
+      shared: "cart",
     });
-    expect(lineStockIssue(2, { stock_state: "low", low_stock_qty: 2 })).toBeNull();
+    expect(issue({}).get("a")).toEqual({ kind: "short" });
   });
 
-  it("in stock, or unknown stock, is no issue", () => {
-    expect(lineStockIssue(9, { stock_state: "in" })).toBeNull();
-    expect(lineStockIssue(9, {})).toBeNull();
-    expect(lineStockIssue(9, undefined)).toBeNull();
+  it("a line sold by the metre goes down to a length that can be ordered", () => {
+    const metres = { minQuantity: 5, quantityStep: 5 };
+    expect(issue({ left: 13, max: 13 }, metres).get("a")).toMatchObject({ max: 10 });
+    expect(issue({ left: 4, max: 4 }, metres).get("a")).toEqual({ kind: "short", left: 4 });
   });
 });
 

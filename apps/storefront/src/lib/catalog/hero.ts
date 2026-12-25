@@ -25,6 +25,23 @@ export function heroPick(cards: readonly CardProduct[], complete = true): HeroPi
 }
 
 /**
+ * One category's pick: the index's (`indexed`, null = no index), or a scan of its products (issue
+ * 1582) where the index does not know the category or found no photo although it has `products`.
+ * The index keeps the price: it covers the whole category, a scan may not.
+ */
+export async function pickOrScan(
+  indexed: ReadonlyMap<string, HeroPick> | null,
+  handle: string,
+  products: number,
+  scan: () => Promise<HeroPick>,
+): Promise<HeroPick> {
+  const pick = indexed?.get(handle);
+  if (pick?.photo || (indexed && !products)) return pick ?? { from: null, photo: null };
+  const scanned = await scan();
+  return pick ? { from: pick.from, photo: scanned.photo } : scanned;
+}
+
+/**
  * The handles a hero slide linked to a product may show for (issue 330), from the published
  * products the Store API returned: not redirected to a successor and not out of stock. Unknown
  * stock counts as in stock, as on the cards.

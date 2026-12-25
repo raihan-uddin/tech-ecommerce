@@ -12,6 +12,7 @@ import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { DEMAND_MODULE } from "../../src/modules/demand";
 import type DemandModuleService from "../../src/modules/demand/service";
 import { loadAllClients } from "../helpers/clients";
+import { trackRevalidations } from "../helpers/revalidation";
 import { staffUser } from "../helpers/staff";
 
 // Out-of-stock settings (issue 817): the listing order, the public waiting count and a product's
@@ -59,14 +60,22 @@ medusaIntegrationTestRunner({
       let handle: string;
       let itemId: string;
       let locationId: string;
+      let revalidations: ReturnType<typeof trackRevalidations>;
+      /** Lets the revalidations of earlier writes arrive, then forgets them. */
+      const forgetRevalidations = async () => {
+        await revalidations.settle();
+        received.length = 0;
+      };
       const saved = { url: process.env.STOREFRONT_URL, secret: process.env.REVALIDATE_SECRET };
 
       beforeAll(async () => {
         await new Promise<void>((r) => storefront.listen(0, "127.0.0.1", r));
         process.env.STOREFRONT_URL = `http://127.0.0.1:${(storefront.address() as AddressInfo).port}`;
         process.env.REVALIDATE_SECRET = SECRET;
+        revalidations = trackRevalidations(getContainer());
       });
       afterAll(async () => {
+        revalidations.restore();
         await new Promise((r) => storefront.close(r));
         if (saved.url === undefined) delete process.env.STOREFRONT_URL;
         else process.env.STOREFRONT_URL = saved.url;
@@ -75,7 +84,7 @@ medusaIntegrationTestRunner({
       });
 
       beforeEach(async () => {
-        received.length = 0;
+        await forgetRevalidations(); // of the test before
         resetRateLimits();
         const container = getContainer();
         const seeded = await seedStore(container, client!);
@@ -148,12 +157,13 @@ medusaIntegrationTestRunner({
         expect((await post({ in_stock_min: 4 }, owner.headers)).status).toBe(200);
         expect((await storefrontSettings()).listing).toEqual({ out_of_stock: "last" });
 
-        received.length = 0;
+        await forgetRevalidations();
         const res = await post({ in_stock_min: 4, out_of_stock_listing: "hide" }, owner.headers);
         expect(res.status).toBe(200);
         expect((await storefrontSettings()).listing).toEqual({ out_of_stock: "hide" });
         // Cached listings drop (the search ranking is updated first when search is configured).
-        await waitForCall((tags) => tags.includes("listing"));
+        // Both tags in one call: the first save above revalidates listings too, without `settings`.
+        await waitForCall((tags) => tags.includes("listing") && tags.includes("settings"));
         const [entry] = await audit().listAuditEntries(
           { action: "settings.stock.update" },
           { order: { created_at: "DESC" }, take: 1 },
@@ -204,10 +214,12 @@ medusaIntegrationTestRunner({
         expect(await waiting()).toBeNull(); // 2 people, below 3
 
         // A sign-up revalidates the product page only: listings and search stay cached.
-        received.length = 0;
+        await forgetRevalidations();
         expect((await signUp("three@example.com")).status).toBe(201);
         const call = await waitForCall((tags) => tags.includes(`product:${handle}`));
         expect(call).toEqual([`product:${handle}`]);
+        await revalidations.settle(); // a queued listing call would come after the page's own
+        expect(received.filter((tags) => tags.includes("listing"))).toEqual([]);
         expect(await waiting()).toBe(3);
 
         // A cancelled alert does not wait; the same address on two rows counts once.

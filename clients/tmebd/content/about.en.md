@@ -14,7 +14,7 @@ seo_description: "{{business.tradingName}} sells CCTV cameras, recorders, networ
 ## Why buy from us
 
 - **Visit our showroom.** See the products and talk to our team at {{address.full}}.
-- **Delivery across Bangladesh** by courier, or pick up your order from the showroom for free.
+- **Delivery across Bangladesh**, or pick up your order from the showroom for free.
 - **Pay when you receive it.** Cash on delivery, or pay at the showroom.
 - **Warranty support.** Products come with the manufacturer's warranty shown on each product page, and you make a claim through our showroom.
 - **Installation for CCTV systems.** Call us or ask at the showroom.

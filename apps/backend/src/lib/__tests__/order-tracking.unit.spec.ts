@@ -8,18 +8,31 @@ jest.mock("../email/order-emails", () => ({
 }));
 
 import type { MedusaContainer } from "@medusajs/framework/types";
+import { trackingNumberError } from "../../admin/lib/orders";
 import {
   dhakaToday,
   isCalendarDay,
   lookupInput,
   milestonesOf,
+  TRACKING_NUMBER,
+  trackingSpellings,
   trackingView,
   type TrackingOrderRow,
 } from "../order-tracking";
 
 // Delivery milestones (issue 789): what customers see, and the status order.
 
-const container = {} as MedusaContainer;
+/** Rows of `shipment_event` (issue 483), oldest first. */
+let rows: Record<string, unknown>[] = [];
+afterEach(() => {
+  rows = [];
+});
+const container = {
+  resolve: () => ({
+    listShipmentEvents: async () => rows,
+    currentEvents: async () => rows.filter((e) => e.status).slice(-1),
+  }),
+} as unknown as MedusaContainer;
 const T = "2026-12-22T04:00:00.000Z";
 const order = (over: Partial<TrackingOrderRow> & { pickup?: boolean } = {}) =>
   ({
@@ -113,6 +126,55 @@ describe("trackingView status (issue 789 order)", () => {
   });
 });
 
+describe("what staff entered about a parcel (issue 483)", () => {
+  const event = (over: object) => ({
+    id: "shev_1",
+    fulfillment_id: "f1",
+    status: null,
+    branch: null,
+    note: null,
+    note_public: false,
+    happened_at: new Date(T),
+    created_by: "user_1",
+    ...over,
+  });
+  const LATER = "2026-12-22T09:00:00.000Z";
+
+  it("status, time, branch and the notes meant for the customer; nothing of an internal note", async () => {
+    rows = [
+      event({ status: "at_hub", branch: "Sylhet", note: "secret one" }),
+      event({ note: "secret two" }),
+      event({ note: "Call us", note_public: true }),
+      event({ status: "out_for_delivery", happened_at: new Date(LATER) }),
+    ];
+    const view = await trackingView(container, order({ fulfillments: [shipped] }));
+    expect(view.shipments[0]!.events).toEqual([
+      { status: "at_hub", at: T, branch: "Sylhet", note: null },
+      { status: null, at: T, branch: null, note: "Call us" },
+      { status: "out_for_delivery", at: LATER, branch: null, note: null },
+    ]);
+    expect(view).toMatchObject({ status: "out_for_delivery", out_for_delivery_at: LATER });
+    expect(JSON.stringify(view)).not.toMatch(/secret|user_1|shev_/);
+  });
+
+  it("a failed attempt ends 'out for delivery'; a delivered order keeps the step's time", async () => {
+    rows = [
+      event({ status: "out_for_delivery" }),
+      event({ status: "failed_attempt", happened_at: new Date(LATER) }),
+    ];
+    expect(await trackingView(container, order({ fulfillments: [shipped] }))).toMatchObject({
+      status: "shipped",
+      out_for_delivery_at: null,
+    });
+    expect(
+      await trackingView(
+        container,
+        order({ fulfillments: [{ ...shipped, delivered_at: "2026-12-23T04:00:00.000Z" }] }),
+      ),
+    ).toMatchObject({ status: "delivered", out_for_delivery_at: T });
+  });
+});
+
 describe("courier status on a shipment (issue 505)", () => {
   const shipment = async (metadata: Record<string, unknown> | null) =>
     (await trackingView(container, order({ fulfillments: [{ ...shipped, metadata }] })))
@@ -140,10 +202,12 @@ describe("courier status on a shipment (issue 505)", () => {
       courier: "Pathao",
       tracking_number: null,
       tracking_url: null,
+      own_delivery: false,
       shipped_at: T,
       delivered_at: null,
       courier_status: "at_hub",
       courier_status_at: T,
+      events: [],
     });
   });
 
@@ -179,5 +243,35 @@ describe("lookupInput tracking number (issue 505)", () => {
     for (const tracking_number of ["", "   ", "x".repeat(65), 123, null]) {
       expect(lookupInput({ tracking_number }).trackingNumber).toBeNull();
     }
+    // The couriers' own formats: Pathao, Steadfast, RedX, eCourier (their API connectors).
+    for (const n of ["DT010126TESTAB", "15BAEB8A", "20A312THJDJ8", "ECR1030102170392"]) {
+      expect(lookupInput({ tracking_number: n }).trackingNumber).toBe(n);
+    }
+    // Printable ASCII without spaces only (issue 1710).
+    expect(lookupInput({ tracking_number: "DH-12/34_a~!" }).trackingNumber).toBe("DH-12/34_a~!");
+    for (const inside of ["\u0000", " ", "\n", "\u007f", "\u200b", "é", "১"]) {
+      expect(lookupInput({ tracking_number: `PA12${inside}34` }).trackingNumber).toBeNull();
+    }
+  });
+
+  it("the admin form accepts exactly what the server saves and the lookup finds", () => {
+    const typed = [
+      ...Array.from({ length: 0x250 }, (_, code) => `PA12${String.fromCharCode(code)}34`),
+      ...Array.from({ length: 70 }, (_, length) => "x".repeat(length + 1)),
+      "\u200bPA1234",
+      "পিএ১২৩৪",
+    ];
+    for (const number of typed) {
+      expect([number, trackingNumberError(number) === null]).toEqual([
+        number,
+        TRACKING_NUMBER.test(number),
+      ]);
+    }
+  });
+
+  it("other letter case: as typed, capitals and small letters, each once", () => {
+    expect(trackingSpellings("Dt01")).toEqual(["Dt01", "DT01", "dt01"]);
+    expect(trackingSpellings("DT01")).toEqual(["DT01", "dt01"]);
+    expect(trackingSpellings("123456")).toEqual(["123456"]);
   });
 });

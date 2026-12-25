@@ -15,8 +15,11 @@ import {
   courierErrors,
   couriersValue,
   fullWeek,
+  clearingText,
   integrationBody,
+  integrationLocked,
   issueText,
+  keyRemovalText,
   orderAlertErrors,
   parseEmails,
   setPath,
@@ -25,6 +28,8 @@ import {
   deliveryErrors,
   freeOverValue,
   taxErrors,
+  vatOnTopSaved,
+  testModeAtCheckout,
   thresholdHelp,
   timeInputValue,
   trackableCouriers,
@@ -192,6 +197,17 @@ describe("form helpers", () => {
       "vat_rate_pct",
     );
   });
+  it("VAT on top of the prices: refused with a rate, warned about when it is already saved (#2122)", () => {
+    const refused = taxErrors({ vat_rate_pct: 7.5, prices_include_tax: false });
+    expect(Object.keys(refused)).toEqual(["prices_include_tax"]);
+    expect(refused.prices_include_tax!.en).toMatch(/^VAT on top of the prices is not supported/);
+    expect(refused.prices_include_tax!.bn).toContain("ভ্যাট");
+    expect(taxErrors({ vat_rate_pct: 0, prices_include_tax: false })).toEqual({});
+    const saved = (vat_rate_pct: number, prices_include_tax: boolean) =>
+      vatOnTopSaved({ vat_rate_pct, prices_include_tax });
+    expect([saved(7.5, false), saved(0, false), saved(7.5, true)]).toEqual([true, false, false]);
+    expect(vatOnTopSaved(undefined)).toBe(false);
+  });
   it("low-stock threshold: a whole number from 1, explained in both languages (#314)", () => {
     expect(stockErrors({ in_stock_min: 4 })).toEqual({});
     for (const bad of [0, 2.5, NaN, 1001]) {
@@ -221,7 +237,7 @@ describe("form helpers", () => {
 });
 
 describe("settingsAccess", () => {
-  it("tax is Owner only; Developer can edit settings and keys but not tax", () => {
+  it("tax is Owner only; a Developer given settings and keys for a support access still cannot edit tax", () => {
     const dev = {
       role: "developer",
       permissions: [
@@ -251,6 +267,42 @@ describe("settingsAccess", () => {
   it("Content & SEO sees business details and edits highlights only", () => {
     const seo = { role: "content_seo", permissions: ["content.publish", "content.view"] };
     expect(settingsAccess(seo)).toMatchObject({ view: true, edit: false, highlightsOnly: true });
+  });
+});
+
+describe("integrationLocked", () => {
+  it("locks only a card whose extra permission the role lacks", () => {
+    const dev = { role: "developer", permissions: ["integrations.keys.edit"] };
+    const owner = { role: "owner", permissions: ["integrations.keys.edit", "staff.manage"] };
+    expect(integrationLocked(dev, { edit_requires: "staff.manage" })).toBe(true);
+    expect(integrationLocked(undefined, { edit_requires: "staff.manage" })).toBe(true);
+    expect(integrationLocked(owner, { edit_requires: "staff.manage" })).toBe(false);
+    expect(integrationLocked(dev, { edit_requires: null })).toBe(false);
+    expect(integrationLocked(dev, {})).toBe(false);
+  });
+});
+
+describe("testModeAtCheckout", () => {
+  const card = (enabled: string | null, mode: string | null, over: object = {}) => ({
+    category: "payments",
+    configured: true,
+    fields: Object.entries({ enabled, mode }).map(([key, value]) => ({
+      key,
+      label: key,
+      secret: false,
+      required: false,
+      value,
+    })),
+    ...over,
+  });
+  it("is a payment gateway shown at checkout with sandbox saved", () => {
+    expect(testModeAtCheckout(card("on", "sandbox"))).toBe(true);
+    expect(testModeAtCheckout(card("on", "live"))).toBe(false);
+    expect(testModeAtCheckout(card("off", "sandbox"))).toBe(false);
+    expect(testModeAtCheckout(card(null, "sandbox"))).toBe(false);
+    // Without all its keys, checkout does not show it.
+    expect(testModeAtCheckout(card("on", "sandbox", { configured: false }))).toBe(false);
+    expect(testModeAtCheckout(card("on", "sandbox", { category: "couriers" }))).toBe(false);
   });
 });
 
@@ -320,6 +372,7 @@ describe("Admin → Payments (#494)", () => {
       "showroom",
       "sslcommerz",
       "bkash",
+      "nagad",
     ]);
     const saved = paymentsValue(null);
     const bkashFirst = { methods: [saved.methods[3]!, saved.methods[0]!] };
@@ -328,6 +381,7 @@ describe("Admin → Payments (#494)", () => {
       "cod",
       "showroom",
       "sslcommerz",
+      "nagad",
     ]);
   });
 
@@ -408,5 +462,61 @@ describe("optionName", () => {
     expect(optionName("payments", "enabled", "off")!.en).toBe("Off (hidden at checkout)");
     expect(optionName("payments", "mode", "live")!.en).toBe("Live");
     expect(optionName("payments", "mode", "nope")).toBeUndefined();
+  });
+});
+
+describe("clearingText", () => {
+  const sender: IntegrationField = {
+    key: "from_email",
+    label: "Sender email",
+    label_bn: "প্রেরকের ইমেইল",
+    secret: false,
+    required: true,
+    value: "shop@example.test",
+  };
+  const email = { name: "Email", category: "messaging", configured: true, fields: [sender] };
+  it("warns before a required box of a working connection is emptied", () => {
+    const text = clearingText(email, { from_email: "" })!;
+    expect(text.title.en).toBe('Email: save without "Sender email"?');
+    expect(text.title.bn).toContain("প্রেরকের ইমেইল");
+    expect(text.description.en).toContain("sends no email");
+  });
+  it("says nothing for a changed or optional box, or a connection that is not working yet", () => {
+    expect(clearingText(email, { from_email: "new@example.test" })).toBeNull();
+    expect(clearingText({ ...email, configured: false }, { from_email: "" })).toBeNull();
+    const fields = [{ ...sender, required: false }];
+    expect(clearingText({ ...email, fields }, { from_email: "" })).toBeNull();
+  });
+});
+
+describe("keyRemovalText", () => {
+  const key: IntegrationField = {
+    key: "api_key",
+    label: "API key",
+    label_bn: "API কী",
+    secret: true,
+    required: true,
+    value: "••••1234",
+  };
+  it("names the key, says what stops and to cancel it at the provider, in both languages", () => {
+    const seen = new Set<string>();
+    for (const category of ["payments", "couriers", "messaging", "security", "analytics", "new"]) {
+      const { title, description } = keyRemovalText({ name: "Shop X", category }, key);
+      expect(title).toEqual({
+        en: 'Shop X: remove "API key"?',
+        bn: 'Shop X: "API কী" মুছবেন?',
+      });
+      expect(description.en).toContain("Cancel the key at the provider too");
+      expect(description.bn).toContain("প্রোভাইডারের কাছেও");
+      seen.add(description.en).add(description.bn);
+    }
+    expect(seen.size).toBe(12); // each kind says its own thing
+  });
+  it("an optional key: the connection keeps working", () => {
+    const text = keyRemovalText(
+      { name: "Meta", category: "analytics" },
+      { ...key, required: false },
+    );
+    expect(text.description.en).toContain("keeps working without it");
   });
 });

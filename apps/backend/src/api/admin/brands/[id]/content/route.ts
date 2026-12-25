@@ -38,6 +38,9 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     input: { brand_id: req.params.id!, changes: check.value, actor: auditActor(req) },
   });
   // The storefront caches the brand list (and so each brand page's text) under `listing`.
-  void revalidateStorefront(["listing"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
+  void revalidateStorefront(
+    { tags: ["listing"], paths: [`/brand/${result.handle}`] },
+    req.scope.resolve(ContainerRegistrationKeys.LOGGER),
+  );
   res.json({ content: result.content });
 }

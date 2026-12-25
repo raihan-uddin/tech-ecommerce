@@ -29,7 +29,7 @@ export function previewLinkEndpoint(collection: PreviewCollection): Endpoint {
     method: "get",
     handler: async (req) => {
       const refuse = (status: number) => new Response(null, { status, headers: NO_STORE });
-      if (!can(req.user, "content.view")) return refuse(403);
+      if (!req.user || !can(req.user, "content.view")) return refuse(403);
       const doc = await req.payload
         .findByID({
           collection,
@@ -49,6 +49,7 @@ export function previewLinkEndpoint(collection: PreviewCollection): Endpoint {
             collection,
             id: String(doc.id),
             locale: req.query?.locale === "bn" ? "bn" : "en",
+            by: String(req.user.id),
             exp: Math.floor(Date.now() / 1000) + LINK_SECONDS,
           },
           process.env.PAYLOAD_SECRET,

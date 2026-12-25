@@ -1,3 +1,4 @@
+import { MPN_MAX, textChars } from "@technova/clients/content-rules";
 import { localeUrl } from "../i18n/alternates.ts";
 import type { CategoryRecord } from "./catalog/categories.ts";
 import { toProductDetail, type ProductDetailRecord } from "./catalog/product-detail.ts";
@@ -25,6 +26,8 @@ export interface FeedItem {
   brand?: string;
   gtin?: string;
   mpn?: string;
+  /** The product has a manufacturer code, but it is too long to send as the MPN. */
+  mpnTooLong?: true;
   /** Google product taxonomy id from the category's `metadata.google_product_category`. */
   googleCategory?: string;
   /** The store's breadcrumb, e.g. "CCTV Camera > IP Camera". */
@@ -33,9 +36,18 @@ export interface FeedItem {
   specs: [string, string][];
 }
 
+// Google's product data specification (https://support.google.com/merchants/answer/7052112, read
+// 24 Dec 2026): values must be within these limits, so longer text is cut and a longer code or
+// link is left out (a cut code or link would be a wrong one).
 const TITLE_MAX = 150;
 const DESCRIPTION_MAX = 5000;
 const EXTRA_IMAGES_MAX = 10;
+const LINK_MAX = 2000;
+const BRAND_MAX = 70;
+const PRODUCT_TYPE_MAX = 750;
+const DETAILS_MAX = 100;
+const DETAIL_NAME_MAX = 140;
+const DETAIL_VALUE_MAX = 1000;
 /**
  * The product record a feed item is built from, without what the feed never reads. The Store API
  * answers `*categories` with whole category records (their page text, ~11 KB each) and `*images`
@@ -54,7 +66,16 @@ export function slimFeedProduct(p: ProductDetailRecord): ProductDetailRecord {
 // Characters XML 1.0 does not allow, and stray whitespace runs.
 // eslint-disable-next-line no-control-regex
 const clean = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim();
-const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
+/** At most `max` UTF-16 units, "…" included; never splits a Bangla cluster or an emoji. */
+const cut = (s: string, max: number) => {
+  if (s.length <= max) return s;
+  let out = "";
+  for (const char of textChars(s)) {
+    if (out.length + char.length > max - 1) break;
+    out += char;
+  }
+  return `${out.trimEnd()}…`;
+};
 
 /** The product's sub-category if it has one (the more precise), else its first category. */
 function productCategory(
@@ -131,7 +152,10 @@ export function feedItem(
   if (categoryHandles.has(p.handle)) return { reason: "category_handle" };
   const abs = (src: string) => (/^https?:\/\//.test(src) ? src : origin + src);
   const [image, ...more] = d.images.map(abs);
-  const mpn = d.mpn ?? d.model;
+  // The model number stands in for a missing MPN only while it fits the MPN limit.
+  const mpn = d.mpn ?? (d.model && clean(d.model).length <= MPN_MAX ? d.model : null);
+  const rawMpn = p.metadata?.mpn;
+  const mpnTooLong = !mpn && !!(d.model || (typeof rawMpn === "string" && rawMpn.trim()));
   const cat = productCategory(p, categories);
   const google = googleCategory(cat?.own) ?? googleCategory(cat?.parent);
   const item: FeedItem = {
@@ -140,24 +164,31 @@ export function feedItem(
     description: cut(clean(d.description), DESCRIPTION_MAX),
     link: localeUrl(d.path, "en", origin),
     imageLink: image!,
-    additionalImageLinks: more.slice(0, EXTRA_IMAGES_MAX),
+    additionalImageLinks: more.filter((u) => u.length <= LINK_MAX).slice(0, EXTRA_IMAGES_MAX),
     price: d.compareAt ?? d.price,
     ...(d.compareAt ? { salePrice: d.price } : {}),
     inStock: d.stock !== "out_of_stock",
-    ...(d.brand ? { brand: clean(d.brand.name) } : {}),
+    ...(d.brand ? { brand: cut(clean(d.brand.name), BRAND_MAX) } : {}),
     // Only a GTIN with a correct check digit (issue 304); Merchant Center refuses a wrong one.
     ...(d.gtin ? { gtin: d.gtin } : {}),
     ...(mpn ? { mpn: clean(mpn) } : {}),
+    ...(mpnTooLong ? { mpnTooLong } : {}),
     ...(google ? { googleCategory: google } : {}),
     ...(cat
       ? {
-          productType: [cat.parent?.name, cat.own.name]
-            .filter(Boolean)
-            .map((n) => clean(n!))
-            .join(" > "),
+          productType: cut(
+            [cat.parent?.name, cat.own.name]
+              .filter(Boolean)
+              .map((n) => clean(n!))
+              .join(" > "),
+            PRODUCT_TYPE_MAX,
+          ),
         }
       : {}),
-    specs: Object.entries(d.keySpecs).map(([k, v]) => [clean(k), clean(v)]),
+    specs: Object.entries(d.keySpecs)
+      .map(([k, v]): [string, string] => [clean(k), cut(clean(v), DETAIL_VALUE_MAX)])
+      .filter(([k, v]) => k && v && k.length <= DETAIL_NAME_MAX)
+      .slice(0, DETAILS_MAX),
   };
   return { item };
 }
@@ -270,8 +301,8 @@ export function googleFeedXml(
         ...(i.brand ? [g("brand", i.brand)] : []),
         ...(i.gtin ? [g("gtin", i.gtin)] : []),
         ...(i.mpn ? [g("mpn", i.mpn)] : []),
-        // Without a GTIN or MPN the product has no manufacturer code to match on.
-        ...(!i.gtin && !i.mpn ? [g("identifier_exists", "no")] : []),
+        // "no" only when the product has no manufacturer code, not when its code was too long to send.
+        ...(!i.gtin && !i.mpn && !i.mpnTooLong ? [g("identifier_exists", "no")] : []),
         ...(i.googleCategory ? [g("google_product_category", i.googleCategory)] : []),
         ...(i.productType ? [g("product_type", i.productType)] : []),
         ...i.specs.map(

@@ -25,11 +25,13 @@ vi.mock("next/cache", () => ({
 
 let calls: { method: string; path: string; body: unknown }[] = [];
 let variants: { id: string }[] = [];
+let refusal: string | null = null;
 
 beforeEach(() => {
   process.env.MEDUSA_BACKEND_URL = "http://backend.test";
   process.env.MEDUSA_PUBLISHABLE_KEY = "pk_test";
   calls = [];
+  refusal = null;
   setCookies.clear();
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
@@ -44,6 +46,12 @@ beforeEach(() => {
     if (url.pathname === "/store/regions") {
       return json({
         regions: [{ id: "reg_1", currency_code: "bdt", countries: [{ iso_2: "bd" }] }],
+      });
+    }
+    if (refusal && url.pathname.endsWith("/line-items")) {
+      return new Response(JSON.stringify({ type: "not_allowed", message: refusal }), {
+        status: 400,
+        headers: { "content-type": "application/json" },
       });
     }
     // Cart create and add line: a minimal cart.
@@ -94,5 +102,19 @@ describe("addToCart with a product id", () => {
     );
     expect(state).toEqual({ status: "error" });
     expect(cartCalls()).toEqual([]);
+  });
+});
+
+describe("addToCart refused by the backend", () => {
+  it("says so when it is the stock, counting what the cart already has (issue 1775)", async () => {
+    refusal = "Some variant does not have the required inventory";
+    expect(await addToCart({ status: "idle" }, form({ variant_id: "v1", quantity: "2" }))).toEqual({
+      status: "error",
+      stock: true,
+    });
+    refusal = "This item is call for price";
+    expect(await addToCart({ status: "idle" }, form({ variant_id: "v1", quantity: "2" }))).toEqual({
+      status: "error",
+    });
   });
 });

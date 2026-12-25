@@ -5,11 +5,8 @@ import type {
   BuilderSettings,
   CameraPick,
   CctvAnswers,
-  Check,
-  CheckId,
   DiskOption,
   EvaluateRequest,
-  Fix,
   Installation,
   L10n,
   Line,
@@ -24,9 +21,41 @@ import type {
   Picks,
   QuickQuoteRequest,
   StorageEstimate,
-  Swap,
   SystemType,
 } from "./builder.ts";
+import {
+  accessory,
+  check,
+  gapText,
+  installBand,
+  marginGuard,
+  priceChanges,
+  stockAcrossLines,
+  type State,
+} from "./builder-checks.ts";
+import {
+  cheapest,
+  costOf,
+  fixTo,
+  lineOf,
+  notEnough,
+  num,
+  sellable,
+  signed,
+  str,
+  swapOf,
+  swapReason,
+  t,
+  taka,
+  UNITS_SOLD_MIN,
+  type EngineContext,
+  type Part,
+} from "./builder-parts.ts";
+
+// The callers' names (backend, storefront, tools) stay on this file.
+export { installBand } from "./builder-checks.ts";
+export { UNITS_SOLD_MIN, UNITS_SOLD_WINDOW_DAYS, unitPrice } from "./builder-parts.ts";
+export type { EngineContext, Part } from "./builder-parts.ts";
 
 /**
  * The CCTV Package Builder engine (issues 551, 554, 557, 560; docs/package-builder-spec.md §2).
@@ -39,72 +68,9 @@ import type {
  * because the disk rule could not be checked.
  */
 
-/** "N sold" (#1439, owner 19 Dec 2026): the window counted, in days before now. */
-export const UNITS_SOLD_WINDOW_DAYS = 90;
-/** "N sold" is hidden below this many units (never shown for 0). */
-export const UNITS_SOLD_MIN = 10;
-
-/** A product variant as the engine sees it. */
-export interface Part {
-  product_id: string;
-  variant_id: string;
-  title: string;
-  /** Locale-free product path "/{handle}". */
-  path: string;
-  thumbnail: string | null;
-  sku: string | null;
-  brand: string | null;
-  /** Today's price, whole taka; null = call for price (never offered). */
-  price: number | null;
-  stock: "in" | "low" | "out";
-  /** Units that can be sold now; null = unknown (then only `stock` counts). */
-  available: number | null;
-  /** Builder attributes by key (`signal`, `channels`, `storage_tb` …). */
-  attributes: Record<string, string | number | boolean | string[] | undefined>;
-  /** Cost price, whole taka (server only: never in an answer); null/absent = unknown. */
-  cost?: number | null;
-  /**
-   * Units sold in the last `UNITS_SOLD_WINDOW_DAYS` days (#1439); null/absent = unknown. Only
-   * shown from `UNITS_SOLD_MIN` up (`Option.units_sold`).
-   */
-  units_sold?: number | null;
-  /**
-   * Quantity prices (issue 1510): the unit price the cart charges from `min_quantity` up (Medusa's
-   * `min_quantity` tier prices), ascending, each from 2 up. Absent or empty = `price` at any
-   * quantity.
-   */
-  tiers?: { min_quantity: number; amount: number }[] | null;
-}
-
-/** The unit price the cart charges for `quantity` of a part (its tier, else `price`). */
-export const unitPrice = (p: Part, quantity: number): number =>
-  [...(p.tiers ?? [])].reverse().find((t) => quantity >= t.min_quantity)?.amount ?? p.price!;
-
-/** What `quantity` of a part costs at the cart's price for that quantity. */
-const costOf = (p: Part, quantity: number) => unitPrice(p, quantity) * quantity;
-
-export interface EngineContext {
-  settings: BuilderSettings;
-  /** `features.installation`: the shop installs. */
-  installs: boolean;
-  /** `pricing.min_margin_pct`: the least margin a package may have over cost (0 = at cost). */
-  min_margin_pct: number;
-  /** When prices were read (ISO). */
-  now: string;
-}
-
 // ---------------------------------------------------------------------------------------------
 // Roles from attributes
 // ---------------------------------------------------------------------------------------------
-
-const num = (p: Part, key: string): number | null => {
-  const v = p.attributes[key];
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
-};
-const str = (p: Part, key: string): string | null => {
-  const v = p.attributes[key];
-  return typeof v === "string" && v ? v : null;
-};
 
 type Signal = "hd_analog" | "ip" | "hybrid";
 const signalOf = (p: Part): Signal | null => {
@@ -183,29 +149,6 @@ export const isPoeSwitch = (p: Part) =>
   (num(p, "poe_budget_w") ?? 0) > 0 &&
   num(p, "channels") === null;
 
-const sellable = (p: Part, quantity: number) =>
-  p.price !== null && p.stock !== "out" && (p.available === null || p.available >= quantity);
-
-/**
- * Why `quantity` of a part cannot be sold. Exact counts only when 1–3 are left (spec §3,
- * "Only N left"); otherwise no count is shown.
- */
-const notEnough = (p: Part, quantity: number): L10n =>
-  p.stock === "out" || p.available === 0
-    ? { en: "Out of stock", bn: "স্টকে নেই" }
-    : p.available !== null && p.available >= 1 && p.available <= 3
-      ? { en: `Only ${p.available} left`, bn: `মাত্র ${p.available}টি বাকি` }
-      : { en: `Not enough in stock for ${quantity}`, bn: `${quantity}টির জন্য যথেষ্ট স্টক নেই` };
-
-/** "X (Only 2 left): replaced by Y." — why the engine swapped a part. */
-const swapReason = (from: Part, quantity: number, to: Part): L10n => {
-  const why = notEnough(from, quantity);
-  return {
-    en: `${from.title} (${why.en}): replaced by ${to.title}.`,
-    bn: `${from.title} (${why.bn}): এর বদলে ${to.title}।`,
-  };
-};
-
 /**
  * Where a camera may go. Indoors: any camera not made for outdoors only (#1377: most cameras
  * have no mount data, so the engine used to pick the one tagged indoor model, a 1MP, over
@@ -221,14 +164,6 @@ const mountOk = (p: Part, mount: "indoor" | "outdoor") => {
   if (where !== null) return where === "outdoor" || where === "both";
   return WEATHERPROOF.test(str(p, "ip_rating") ?? "");
 };
-
-// ---------------------------------------------------------------------------------------------
-// Texts (EN + বাংলা)
-// ---------------------------------------------------------------------------------------------
-
-const t = (en: string, bn: string): L10n => ({ en, bn });
-const taka = (n: number) => `৳${Math.abs(n).toLocaleString("en-US")}`;
-const signed = (n: number) => `${n >= 0 ? "+" : "−"}${taka(n)}`;
 
 // ---------------------------------------------------------------------------------------------
 // Settings maths
@@ -386,14 +321,6 @@ function poePlan(
   return { need, best, multi, nvr, rest, combo: fast ?? combo, mbps, restMbps };
 }
 
-/** The installation price for a package worth `items`: the first band it fits, else a survey. */
-export function installBand(items: number, settings: BuilderSettings): number | null {
-  const band = [...settings.installation.bands]
-    .sort((a, b) => a.up_to - b.up_to)
-    .find((b) => items <= b.up_to);
-  return band ? band.price : null;
-}
-
 // ---------------------------------------------------------------------------------------------
 // Engine
 // ---------------------------------------------------------------------------------------------
@@ -450,52 +377,6 @@ const WISHES = [
 const wishesOk = (p: Part, a: Resolved) =>
   WISHES.every((w) => !a[w.answer] || p.attributes[w.key] === true);
 
-const cheapest = (parts: Part[]) =>
-  [...parts].sort((a, b) => a.price! - b.price! || a.title.localeCompare(b.title))[0] ?? null;
-
-const lineOf = (
-  part: Part,
-  role: LineRole,
-  quantity: number,
-  auto: boolean,
-  reason?: L10n,
-): Line => ({
-  role,
-  product_id: part.product_id,
-  variant_id: part.variant_id,
-  title: part.title,
-  path: part.path,
-  thumbnail: part.thumbnail,
-  sku: part.sku,
-  quantity,
-  unit_price: unitPrice(part, quantity),
-  total: costOf(part, quantity),
-  auto,
-  ...(reason ? { reason } : {}),
-});
-
-interface State {
-  ctx: EngineContext;
-  byVariant: Map<string, Part>;
-  catalogue: Part[];
-  lines: Line[];
-  checks: Check[];
-  swaps: Swap[];
-  missing: boolean;
-}
-
-const check = (
-  s: State,
-  id: CheckId,
-  level: Check["level"],
-  message: L10n,
-  fix?: Fix,
-  extra?: Pick<Check, "missing_data" | "price_change">,
-) => {
-  s.checks.push({ id, level, message, ...(fix ? { fix } : {}), ...extra });
-  if (id === "missing_part" && level === "block") s.missing = true;
-};
-
 /** Builder values a role needs, and how a product that is probably of that role looks. */
 const NEEDS: Record<
   "camera" | "recorder" | "disk" | "poe_switch",
@@ -537,21 +418,6 @@ function dataGaps(
     missing_data: gaps.length ? gaps : products.size ? [] : [{ key: keys[0]!, products: 0 }],
   };
 }
-
-/** "(data missing: 12 products without max_hdd_tb)" for a message, or "". */
-const gapText = (g: { missing_data: { key: string; products: number }[] }) => {
-  const parts = g.missing_data.map((m) =>
-    m.products ? `${m.products} without ${m.key}` : `no product has ${m.key}`,
-  );
-  return parts.length ? ` (data missing: ${parts.join(", ")})` : "";
-};
-
-const swapOf = (role: LineRole, from: Part, to: Part, reason: L10n): Swap => ({
-  role,
-  from: { variant_id: from.variant_id, title: from.title, price: from.price },
-  to: { variant_id: to.variant_id, title: to.title, price: to.price! },
-  reason,
-});
 
 /** The signal a recorder needs for these cameras. */
 function recorderSignals(kinds: Set<Signal>): Signal[] {
@@ -826,15 +692,6 @@ function nextSize(s: State, recorder: Part): Part | null {
   const size = Math.min(...bigger.map((p) => num(p, "channels")!));
   return cheapest(bigger.filter((p) => num(p, "channels") === size));
 }
-
-const fixTo = (part: Part, role: LineRole, current: number, label: L10n, quantity = 1): Fix => ({
-  role,
-  variant_id: part.variant_id,
-  title: part.title,
-  price_difference: costOf(part, quantity) - current,
-  label,
-  ...(quantity > 1 ? { quantity } : {}),
-});
 
 /**
  * Wi-Fi cameras on an NVR (#1350): one may be cloud-only, whatever its brand, so the package
@@ -1498,26 +1355,6 @@ function uplinkCheck(s: State, sw: Part, mbps: number) {
   );
 }
 
-/** An accessory from settings, or a warning that it is not added. */
-function accessory(
-  s: State,
-  variantId: string | null,
-  role: LineRole,
-  quantity: number,
-  reason: L10n,
-  id: CheckId,
-  missing: L10n,
-) {
-  if (!quantity) return;
-  const part = variantId ? s.byVariant.get(variantId) : undefined;
-  if (!part || !sellable(part, quantity)) {
-    check(s, id, "warn", missing);
-    return;
-  }
-  s.lines.push(lineOf(part, role, quantity, true, reason));
-  check(s, id, "ok", reason);
-}
-
 function placeAccessories(s: State, a: Resolved, cameras: Line[]) {
   const acc = s.ctx.settings.accessories;
   const analog = cameras
@@ -1723,7 +1560,7 @@ function placeInstallation(s: State, a: Resolved, cameraCount: number): Installa
     high && settings.installation.above_15ft_per_camera > 0
       ? [
           {
-            label: t(`${high} cameras above 15 ft`, `১৫ ফুটের ওপরে ${high}টি ক্যামেরা`),
+            label: t(`${high} cameras above 15 ft`, `15 ফুটের ওপরে ${high}টি ক্যামেরা`),
             amount: high * settings.installation.above_15ft_per_camera,
           },
         ]
@@ -1731,101 +1568,6 @@ function placeInstallation(s: State, a: Resolved, cameraCount: number): Installa
   const amount = band + extras.reduce((n, e) => n + e.amount, 0);
   check(s, "installation", "ok", t(`Installation ${taka(amount)}.`, `ইনস্টলেশন ${taka(amount)}।`));
   return { mode: "band", amount, extras, quoted_separately: quoted };
-}
-
-/**
- * Margin guard (#560): the lines whose cost is known must sell for at least cost + the shop's
- * minimum margin. Lines without a cost are left out (a shop may have none yet). The message never
- * shows a cost: the customer is offered an engineer instead.
- */
-function marginGuard(s: State) {
-  let cost = 0;
-  let price = 0;
-  for (const l of s.lines) {
-    const c = s.byVariant.get(l.variant_id)?.cost;
-    if (typeof c !== "number" || c <= 0) continue;
-    cost += c * l.quantity;
-    price += l.total;
-  }
-  if (cost > 0 && price < cost * (1 + s.ctx.min_margin_pct / 100)) {
-    check(
-      s,
-      "margin",
-      "block",
-      t(
-        "This package cannot be priced online: ask an engineer for a quote.",
-        "এই প্যাকেজের দাম অনলাইনে দেওয়া যাচ্ছে না: কোটেশনের জন্য একজন ইঞ্জিনিয়ারকে জিজ্ঞেস করুন।",
-      ),
-    );
-  }
-}
-
-/**
- * Stock across lines: the same variant can be on several lines (two camera picks of one model,
- * two accessory settings naming one product, a pick that is also an accessory). Lines of one
- * variant and role are merged; when the package needs more of a variant than can be sold, the
- * package is blocked with a `stock` check.
- */
-function stockAcrossLines(s: State) {
-  const merged: Line[] = [];
-  for (const l of s.lines) {
-    const same = merged.find((m) => m.variant_id === l.variant_id && m.role === l.role);
-    if (!same) {
-      merged.push({ ...l });
-      continue;
-    }
-    same.quantity += l.quantity;
-    // One cart line: its quantity may reach a tier (issue 1510).
-    const part = s.byVariant.get(same.variant_id)!;
-    same.unit_price = unitPrice(part, same.quantity);
-    same.total = costOf(part, same.quantity);
-    same.auto = same.auto && l.auto;
-    // One model for both groups (#1344): the line covers every camera, so no single mount.
-    if (same.mount !== l.mount) {
-      delete same.mount;
-      delete same.reason;
-    }
-  }
-  s.lines = merged;
-  const need = new Map<string, number>();
-  for (const l of merged) need.set(l.variant_id, (need.get(l.variant_id) ?? 0) + l.quantity);
-  for (const [variant, quantity] of need) {
-    const part = s.byVariant.get(variant)!;
-    if (sellable(part, quantity)) continue;
-    const short = notEnough(part, quantity);
-    check(
-      s,
-      "stock",
-      "block",
-      t(
-        `${part.title}: ${quantity} needed. ${short.en}.`,
-        `${part.title}: ${quantity}টি দরকার। ${short.bn}।`,
-      ),
-    );
-  }
-}
-
-/** Lines whose price is not the one the customer saw: the old and new price, and why. */
-function priceChanges(s: State, seen: Record<string, number> | undefined) {
-  if (!seen) return;
-  for (const l of s.lines) {
-    const was = seen[l.variant_id];
-    if (typeof was !== "number" || was === l.unit_price) continue;
-    // A line moved to another quantity tier (issue 1510): a price level of today, not a change.
-    const part = s.byVariant.get(l.variant_id);
-    if (part && (was === part.price || (part.tiers ?? []).some((t) => t.amount === was))) continue;
-    check(
-      s,
-      "price_changed",
-      "warn",
-      t(
-        `${l.title}: ${taka(was)} → ${taka(l.unit_price)} (today's price; prices are confirmed when you order).`,
-        `${l.title}: ${taka(was)} → ${taka(l.unit_price)} (আজকের দাম; অর্ডারের সময় দাম নিশ্চিত হয়)।`,
-      ),
-      undefined,
-      { price_change: { variant_id: l.variant_id, from: was, to: l.unit_price } },
-    );
-  }
 }
 
 /**
@@ -1952,7 +1694,7 @@ function build(
       s,
       "camera_count",
       "block",
-      t("Choose between 1 and 64 cameras.", "১ থেকে ৬৪টি ক্যামেরা বেছে নিন।"),
+      t("Choose between 1 and 64 cameras.", "1 থেকে 64টি ক্যামেরা বেছে নিন।"),
     );
     s.missing = true;
   }
@@ -2162,7 +1904,7 @@ export function options(
     if (step === "disk" && notForRecorders(p) && ratedDiskFits) {
       return num(p, "storage_tb")! < CARD_TB
         ? t("A memory card: the recorder takes a hard disk", "মেমোরি কার্ড: রেকর্ডারে হার্ড ডিস্ক লাগে")
-        : t("A desktop disk: not made for 24/7 recording", "ডেস্কটপ ডিস্ক: ২৪/৭ রেকর্ডিংয়ের জন্য নয়");
+        : t("A desktop disk: not made for 24/7 recording", "ডেস্কটপ ডিস্ক: 24/7 রেকর্ডিংয়ের জন্য নয়");
     }
     if (step === "poe_switch" && poe?.multi && switchUnits(p, poe.rest, ctx.settings) !== null) {
       return undefined;

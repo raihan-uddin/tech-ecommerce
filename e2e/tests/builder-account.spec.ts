@@ -234,7 +234,9 @@ test.describe("builder on", () => {
     await page.locator("main").getByRole("button", { name: "Add to Cart: Garage kit" }).dblclick();
     await page.waitForURL((u) => u.pathname === "/cart");
     const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")?.value;
-    const { cart } = (await (await request.get(`${MOCK}/store/carts/${cartId}`)).json()) as {
+    const { cart } = (await (
+      await request.get(`${MOCK}/store/carts/${cartId}`, { headers: as(token) })
+    ).json()) as {
       cart: { items: { metadata?: { package?: { id?: string } } | null }[] };
     };
     const ids = new Set(cart.items.map((i) => i.metadata?.package?.id).filter(Boolean));
@@ -453,7 +455,12 @@ test.describe("builder on", () => {
     },
   } as const;
   /** A customer whose account has an email (the mock's newCustomer has none). */
-  async function customerWithEmail(request: APIRequestContext, phone: string, email: string) {
+  async function customerWithEmail(
+    request: APIRequestContext,
+    phone: string,
+    email: string,
+    confirmed = true,
+  ) {
     const reg = await request.post(`${MOCK}/auth/customer/phonepass/register`, {
       data: { phone, password: PASSWORD },
     });
@@ -462,6 +469,11 @@ test.describe("builder on", () => {
       headers: as(token),
       data: { first_name: "Karim", last_name: "Ahmed", email },
     });
+    // Quotes go only to a confirmed address (issue 1588); the test below is the unconfirmed one.
+    if (confirmed) {
+      const res = await request.post(`${MOCK}/__mock/confirm-email?email=${email}`);
+      expect(res.ok()).toBe(true);
+    }
   }
   const emailsTo = async (request: APIRequestContext, to: string) =>
     (
@@ -559,6 +571,53 @@ test.describe("builder on", () => {
       "/account/profile",
     );
   });
+
+  for (const locale of ["en", "bn"] as const) {
+    const s = EMAIL[locale];
+    test(`${locale}: Email me this quote before the email is confirmed: what to do, and the link`, async ({
+      page,
+      request,
+    }) => {
+      const bn = locale === "bn";
+      const phone = newPhone();
+      const to = `later${phone}@example.test`;
+      await customerWithEmail(request, phone, to, false);
+      await signIn(page, phone, `${bn ? "/bn" : ""}/account/packages`, bn);
+      await page.goto(reviewAt(locale));
+      const side = page.locator("aside");
+      const form = side.getByTestId("email-quote");
+      const status = form.getByTestId("email-quote-status");
+      await form.getByRole("button", { name: s.button }).click();
+      await expect(status).toContainText(
+        bn ? "আগে আপনার ইমেইল ঠিকানা নিশ্চিত করুন" : "Confirm your email address first",
+      );
+      expect(await emailsTo(request, to)).toHaveLength(0);
+
+      const link = side.getByTestId("send-confirm-link");
+      await link
+        .getByRole("button", { name: bn ? "আমাকে লিংক পাঠান" : "Send me the link" })
+        .click();
+      await expect(link.getByRole("status")).toContainText(
+        bn ? "একটি লিংক পাঠানো হয়েছে" : "We've sent a link to the email on your account",
+      );
+      expect(await axeViolations(page)).toEqual([]);
+      const { token, locale: sentIn } = (await (
+        await request.get(`${MOCK}/__mock/email-confirm-token?email=${to}`)
+      ).json()) as { token: string; locale: string };
+      expect(sentIn).toBe(locale);
+      await request.post(`${MOCK}/store/customers/email-confirm`, { data: { token } });
+
+      // Confirmed (in another tab): the same button now sends the quote.
+      await form.getByRole("button", { name: s.button }).click();
+      await expect(status).toHaveText(s.sent("l…@e…"));
+      await expect(link).toHaveCount(0);
+      expect(await emailsTo(request, to)).toHaveLength(1);
+
+      // Phones: the same package, the same answer.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await noOverflow(page);
+    });
+  }
 
   // The saved-package card next to recently viewed on the empty cart (issue 1072).
   test("empty cart: the latest saved package card, with Open in builder and All saved packages", async ({
@@ -691,4 +750,28 @@ test("builder off: quotations stay; a builder quote keeps its PDF without Accept
   await page.goto("/cart");
   await expect(page.locator("main").getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByTestId("saved-package-card")).toHaveCount(0);
+});
+
+test("accepting a quotation there is too little stock for says so, in বাংলা too (issue 1796)", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  const token = await newCustomer(request, phone);
+  await request.post(`${MOCK}/__mock/staff-quotation`, {
+    headers: as(token),
+    data: { title: "Staff quote: too many", variant_id: "variant_2", quantity: 9999 },
+  });
+  await signIn(page, phone, "/account/quotations");
+  const status = page.locator("main").getByRole("status");
+  for (const [path, text] of [
+    ["/account/quotations", /^There is not enough stock for this quotation now/],
+    ["/bn/account/quotations", /^এই কোটেশনের সব পণ্য এখন যথেষ্ট স্টকে নেই/],
+  ] as const) {
+    await page.goto(path);
+    const row = page.getByTestId("quotation-row");
+    await row.locator("form").getByRole("button").click();
+    await expect(status).toHaveText(text);
+    await expect(row.locator("form")).toHaveCount(1); // still open
+  }
 });

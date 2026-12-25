@@ -1,4 +1,3 @@
-import { cancelOrderWorkflow } from "@medusajs/medusa/core-flows";
 import { MedusaError } from "@medusajs/framework/utils";
 import {
   createStep,
@@ -9,6 +8,7 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { recordAuditStep } from "../../lib/audit/record";
 import { holdBlock, loadHold, type HoldBlock } from "../../lib/pickup-hold";
+import { cancelOrderPayableWorkflow } from "./cancel-order";
 
 // Pickup hold expiry (issue 524), one order: checks it once more, runs Medusa's cancel-order
 // workflow (reservations released, the uncaptured payment cancelled, `order.canceled` emitted, so
@@ -50,7 +50,7 @@ const validatePickupHoldStep = createStep(
 
 export const expirePickupHoldWorkflow = createWorkflow("expire-pickup-hold", (input: Input) => {
   validatePickupHoldStep({ order_id: input.order_id, cutoff: input.cutoff });
-  cancelOrderWorkflow.runAsStep({
+  cancelOrderPayableWorkflow.runAsStep({
     input: transform({ input }, ({ input }) => ({ order_id: input.order_id })),
   });
   recordAuditStep(

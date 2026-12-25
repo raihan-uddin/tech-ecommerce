@@ -1,6 +1,8 @@
 "use server";
 
 import { backendClientHeaders } from "../backend-headers.ts";
+import { emailConfirmation } from "../email-confirmation.ts";
+import { emailPreferences } from "../email-preferences.ts";
 import { medusa } from "../medusa.ts";
 import {
   parsePriceAlert,
@@ -15,6 +17,9 @@ import { isTurnstileFailure, turnstileHeader } from "../turnstile.ts";
 // enumerated). When a route is missing or Medusa is down, the shopper gets an error that points
 // to calling the shop instead of a silent failure.
 
+/** `to`: the account's own address, when another one was typed. */
+export type AlertOwn = { to: string } | "unconfirmed" | "off";
+
 export interface DemandState {
   status: "idle" | "sent" | "invalid" | "failed" | "bot";
   errors?: Record<string, FieldError>;
@@ -22,6 +27,8 @@ export interface DemandState {
   phone?: string;
   /** Sent price alert: the price the shopper asked about. */
   amount?: number;
+  /** Sent alert of a signed-in customer: where it goes, or why it waits. See `owned`. */
+  own?: AlertOwn;
 }
 
 /** Bots fill every field; people never see this one. The backend checks it too. */
@@ -45,11 +52,26 @@ async function post(path: string, body: object, form: FormData): Promise<DemandS
   }
 }
 
+/**
+ * The backend emails a signed-in customer's alert to the account's own address, whatever was
+ * typed (issue 1718), once it is confirmed (issue 1588) and while alert emails are not turned off
+ * for it. The shopper is told so.
+ */
+async function owned(status: DemandState["status"], email: string): Promise<{ own?: AlertOwn }> {
+  const account = status === "sent" ? await emailConfirmation() : null;
+  if (!account) return {};
+  if (!account.email || !account.confirmed) return { own: "unconfirmed" };
+  const emails = await emailPreferences();
+  if (emails?.confirmed && !emails.topics.alerts) return { own: "off" };
+  return account.email.toLowerCase() === email.toLowerCase() ? {} : { own: { to: account.email } };
+}
+
 export async function notifyMe(_prev: DemandState, form: FormData): Promise<DemandState> {
   if (form.get(HONEYPOT)) return { status: "sent" };
   const parsed = parseStockAlert(form);
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
-  return { status: await post("/store/demand/alerts", parsed.body, form) };
+  const status = await post("/store/demand/alerts", parsed.body, form);
+  return { status, ...(await owned(status, parsed.body.email)) };
 }
 
 /** Price alert from the product page (issue 905). */
@@ -59,7 +81,9 @@ export async function setPriceAlert(_prev: DemandState, form: FormData): Promise
     return { status: "sent", amount: parsed.ok ? parsed.body.target_amount : 0 };
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
   const status = await post("/store/demand/price-alerts", parsed.body, form);
-  return status === "sent" ? { status, amount: parsed.body.target_amount } : { status };
+  return status === "sent"
+    ? { status, amount: parsed.body.target_amount, ...(await owned(status, parsed.body.email)) }
+    : { status };
 }
 
 export async function requestProduct(_prev: DemandState, form: FormData): Promise<DemandState> {
@@ -71,9 +95,10 @@ export async function requestProduct(_prev: DemandState, form: FormData): Promis
   // "Also notify me when it's back": a stock alert too, when there is a variant and an email.
   // Same bot-check token: the backend accepts a verified one once more.
   const { variant_id, email, phone, locale } = parsed.body;
+  let own = {};
   if (form.get("also_notify") && variant_id && email) {
     const alert = { variant_id, email, ...(phone ? { phone } : {}), locale };
-    await post("/store/demand/alerts", alert, form);
+    own = await owned(await post("/store/demand/alerts", alert, form), email);
   }
-  return { status: "sent", ...(phone ? { phone } : {}) };
+  return { status: "sent", ...(phone ? { phone } : {}), ...own };
 }

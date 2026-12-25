@@ -2,9 +2,12 @@ import "server-only";
 import { cookies } from "next/headers";
 import { waitMinutes } from "./auth.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "./backend-headers.ts";
-import { CART_COOKIE } from "./cart.ts";
+import { backendUrl } from "./backend-path.ts";
+import { CART_COOKIE, cartId as cartInBrowser } from "./cart.ts";
+import { renewCart } from "./cart-session.ts";
 import { serverEnv } from "./env.ts";
-import { SIGNED_IN_COOKIE } from "./signed-in.ts";
+import { ORDER_COOKIE, parseOrderCookie, PAY_COOKIE } from "./order.ts";
+import { SIGNED_IN_COOKIE, SIGNED_UP_COOKIE } from "./signed-in.ts";
 import {
   AUTH_EVENT_COOKIE,
   authEventValue,
@@ -47,7 +50,7 @@ export async function post<T>(
   { method = "POST", signal }: { method?: "POST" | "DELETE"; signal?: AbortSignal } = {},
 ): Promise<T> {
   const env = serverEnv();
-  const res = await fetch(`${env.MEDUSA_BACKEND_URL.replace(/\/$/, "")}${path}`, {
+  const res = await fetch(backendUrl(path), {
     method,
     cache: "no-store",
     ...(signal ? { signal } : {}),
@@ -97,6 +100,32 @@ export async function markAuthEvent(name: AuthEventName, method: AuthMethod) {
   });
 }
 
+/**
+ * A new account was just made (issue 2111): a 5-minute marker the next page turns into a message
+ * and deletes (components/ActionNotices.tsx). Readable by the page; it says only whether an email
+ * was given, never which.
+ */
+export async function markSignedUp(withEmail: boolean) {
+  (await cookies()).set(SIGNED_UP_COOKIE, withEmail ? "email" : "1", {
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 300,
+  });
+}
+
+/**
+ * The session is over (signed out, or the backend no longer accepts it): drop it and everything of
+ * the customer's that this browser holds. That is the cart (it carries their address), the payment
+ * under way and the last order. Language, theme, consent and the browsing lists stay.
+ */
+export async function endSession() {
+  const jar = await cookies();
+  for (const name of [AUTH_COOKIE, SIGNED_IN_COOKIE, CART_COOKIE, PAY_COOKIE, ORDER_COOKIE]) {
+    jar.delete(name);
+  }
+}
+
 /** Store the session and give the guest cart to the customer (#199). */
 export async function startSession(token: string, ip: Record<string, string>) {
   const jar = await cookies();
@@ -114,12 +143,24 @@ export async function startSession(token: string, ip: Record<string, string>) {
     path: "/",
     maxAge: SESSION_MAX_AGE,
   });
-  const cartId = jar.get(CART_COOKIE)?.value;
+  // A customer's order from before may be another's; a guest's own order stays.
+  if (parseOrderCookie(jar.get(ORDER_COOKIE)?.value)?.mark) jar.delete(ORDER_COOKIE);
+  const cartId = await cartInBrowser();
   if (!cartId) return;
   try {
     await post(`/store/carts/${cartId}/customer`, {}, { ...ip, authorization: `Bearer ${token}` });
   } catch (err) {
-    // A completed or foreign cart: the shopper keeps signing in; the cart stays a guest cart.
+    // Another customer's cart: this one gets the products in a cart of their own.
+    if (err instanceof BackendError && err.code === "cart_not_yours") {
+      try {
+        await renewCart(cartId, { ...ip, authorization: `Bearer ${token}` });
+        return;
+      } catch (renewError) {
+        console.warn("cart renewal on sign-in failed", renewError);
+        return;
+      }
+    }
+    // A completed cart, or one with a payment open: the shopper is signed in all the same.
     console.warn(
       "cart transfer on sign-in failed",
       err instanceof BackendError ? err.status : undefined,

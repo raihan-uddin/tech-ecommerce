@@ -6,6 +6,7 @@ import {
   AUDIT_EXPORT_BATCH_SIZE,
   AUDIT_EXPORT_MAX_ROWS,
   atSnapshot,
+  auditEntryFor,
   AuditFilterSchema,
   auditCsvHeaderLine,
   buildAuditFilters,
@@ -54,7 +55,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 
   // The export's own entry is newer than the snapshot, so it is not in the file.
   const exportFilters = baseFilters;
-  const includeCost = can(staffAccess(req), "cost.view");
+  const access = staffAccess(req);
+  const includeCost = can(access, "cost.view");
 
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", 'attachment; filename="activity-log.csv"');
@@ -75,7 +77,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       if (batch.length === 0) break;
       for (const entry of batch) {
         // Backpressure: wait for the socket to drain (or the client to leave).
-        if (!res.write(formatAuditCsvRow(entry, { includeCost }))) {
+        if (!res.write(formatAuditCsvRow(auditEntryFor(access, entry), { includeCost }))) {
           await Promise.race([once(res, "drain"), once(res, "close")]);
           if (res.destroyed || res.writableEnded) return;
         }

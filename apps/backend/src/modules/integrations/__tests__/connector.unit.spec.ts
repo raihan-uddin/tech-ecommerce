@@ -1,8 +1,10 @@
+import { MATRIX } from "../../../lib/rbac/matrix";
 import { decryptSecret } from "../../../lib/secrets/encryption";
 import { CONNECTORS, connectorDef } from "../catalog";
 import {
   encryptField,
   isConfigured,
+  keyRemoval,
   maskSecret,
   prepareValues,
   publicView,
@@ -51,6 +53,7 @@ describe("integration connectors (#432)", () => {
       secret: true,
       required: true,
       value: "••••WXYZ",
+      removal: "in_use",
       options: null,
     });
     expect(view.fields.find((f) => f.key === "mode")!.options).toEqual(["sandbox", "live"]);
@@ -118,6 +121,35 @@ describe("integration connectors (#432)", () => {
     }
   });
 
+  it("the email, admin access, payment and courier connectors need a second permission, and it is a real key", () => {
+    const extra = Object.entries(CONNECTORS).flatMap(([slug, def]) =>
+      def.edit_requires ? [[slug, def.edit_requires]] : [],
+    );
+    expect(extra).toEqual([
+      ["email", "staff.manage"],
+      ["cloudflare_access", "staff.manage"],
+      ["sslcommerz", "staff.manage"],
+      ["bkash", "staff.manage"],
+      ["nagad", "staff.manage"],
+      ["pathao", "staff.manage"],
+      ["steadfast", "staff.manage"],
+      ["redx", "staff.manage"],
+      ["ecourier", "staff.manage"],
+    ]);
+    // One added later must not forget it. "messaging" is email and SMS.
+    const ownerOnly = ["payments", "couriers", "messaging"];
+    for (const [slug, def] of Object.entries(CONNECTORS)) {
+      if (ownerOnly.includes(def.category)) {
+        expect([slug, def.edit_requires]).toEqual([slug, "staff.manage"]);
+      }
+    }
+    expect(MATRIX.keys).toContain("staff.manage");
+    expect(publicView("cloudflare_access", CONNECTORS.cloudflare_access!, null)).toMatchObject({
+      edit_requires: "staff.manage",
+    });
+    expect(publicView("ga4", CONNECTORS.ga4!, null)).toMatchObject({ edit_requires: null });
+  });
+
   it("meta: a public pixel id, an encrypted token and a test code (issue 558)", () => {
     const meta = CONNECTORS.meta!;
     expect(meta.fields.map((f) => [f.key, !!f.secret, !!f.required])).toEqual([
@@ -144,11 +176,44 @@ describe("integration connectors (#432)", () => {
     expect(prepareValues("meta", meta, { test_event_code: "<b>" }).errors).toHaveLength(1);
   });
 
+  it("keyRemoval: a key the connection needs goes only when nothing depends on it", () => {
+    const check = (slug: string, key: string, values: Record<string, string>) => {
+      const def = CONNECTORS[slug]!;
+      return keyRemoval(
+        def,
+        values,
+        def.fields.find((f) => f.key === key)!,
+      );
+    };
+    const full = (slug: string, over: Record<string, string> = {}) => ({
+      ...Object.fromEntries(CONNECTORS[slug]!.fields.map((f) => [f.key, "x"])),
+      ...over,
+    });
+    expect(check("email", "api_key", {})).toBeNull();
+    // An off switch: off first. Payments use `enabled`, couriers `mode`.
+    for (const slug of ["sslcommerz", "bkash"]) {
+      const secret = CONNECTORS[slug]!.fields.find((f) => f.secret)!.key;
+      expect(check(slug, secret, full(slug, { enabled: "on" }))).toBe("switch_off");
+      expect(check(slug, secret, full(slug, { enabled: "off" }))).toBe("ok");
+      expect(check(slug, secret, { [secret]: "x" })).toBe("ok"); // never switched on
+    }
+    expect(check("pathao", "password", full("pathao", { mode: "sandbox" }))).toBe("switch_off");
+    expect(check("steadfast", "api_key", full("steadfast", { mode: "off" }))).toBe("ok");
+    // No switch: only when it is not fully set up.
+    expect(check("email", "api_key", full("email"))).toBe("in_use");
+    expect(check("email", "api_key", full("email", { from_email: "" }))).toBe("ok");
+    expect(check("cloudflare_access", "api_token", full("cloudflare_access"))).toBe("in_use");
+    // Search metrics and optional keys: at once.
+    expect(check("bing_webmaster", "api_key", full("bing_webmaster"))).toBe("ok");
+    expect(check("meta", "access_token", full("meta"))).toBe("ok");
+  });
+
   it("knows only catalogued connectors", () => {
     expect(connectorDef("email")).not.toBeNull();
     expect(connectorDef("ga4")).not.toBeNull();
     expect(connectorDef("toString")).toBeNull();
     expect(connectorDef("bkash")).not.toBeNull();
-    expect(connectorDef("nagad")).toBeNull();
+    expect(connectorDef("nagad")).not.toBeNull();
+    expect(connectorDef("rocket")).toBeNull();
   });
 });

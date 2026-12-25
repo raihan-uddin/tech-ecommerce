@@ -1,15 +1,20 @@
 import "server-only";
 import { waitMinutes } from "./auth.ts";
 import { serverEnv } from "./env.ts";
+import { backendUrl } from "./backend-path.ts";
+import { isId } from "./id.ts";
 
 // Customer self-cancel (issue 1554): POST /store/orders/:id/cancel on the backend, for the
 // signed-in customer (bearer) or a guest (the order lookup's `x-order-cancel-token`). The
 // backend refuses once staff have packed it (409) and answers 404 to anyone else.
 
+const REFUSALS = ["canceled", "packed", "paid_online", "change_open"] as const;
+type CancelRefusal = (typeof REFUSALS)[number];
+
 export type CancelResult =
   | { status: "cancelled" }
-  /** 409: already cancelled, packed (too late), or paid online (staff were told). */
-  | { status: "refused"; reason: "canceled" | "packed" | "paid_online" }
+  /** 409: already cancelled, packed (too late), paid online (staff were told), or staff have a change open. */
+  | { status: "refused"; reason: CancelRefusal }
   /** 404: not this shopper's order, or the guest's lookup token ran out. */
   | { status: "notFound" }
   | { status: "rate"; minutes: number }
@@ -32,10 +37,8 @@ export async function cancelResultOf(res: Response): Promise<CancelResult> {
   }
   if (res.status === 409) {
     const body = (await res.json().catch(() => ({}))) as { reason?: unknown };
-    const reason = body.reason;
-    if (reason === "canceled" || reason === "packed" || reason === "paid_online") {
-      return { status: "refused", reason };
-    }
+    const reason = REFUSALS.find((r) => r === body.reason);
+    if (reason) return { status: "refused", reason };
   }
   return { status: "error" };
 }
@@ -45,24 +48,21 @@ export async function postCancel(
   headers: Record<string, string>,
   reason: string | null,
 ): Promise<CancelResult> {
-  if (!/^[\w-]{1,64}$/.test(id)) return { status: "notFound" };
+  if (!isId(id)) return { status: "notFound" };
   const env = serverEnv();
   try {
-    const res = await fetch(
-      `${env.MEDUSA_BACKEND_URL.replace(/\/$/, "")}/store/orders/${id}/cancel`,
-      {
-        method: "POST",
-        cache: "no-store",
-        headers: {
-          "content-type": "application/json",
-          ...(env.MEDUSA_PUBLISHABLE_KEY
-            ? { "x-publishable-api-key": env.MEDUSA_PUBLISHABLE_KEY }
-            : {}),
-          ...headers,
-        },
-        body: JSON.stringify({ reason }),
+    const res = await fetch(backendUrl(`/store/orders/${id}/cancel`), {
+      method: "POST",
+      cache: "no-store",
+      headers: {
+        "content-type": "application/json",
+        ...(env.MEDUSA_PUBLISHABLE_KEY
+          ? { "x-publishable-api-key": env.MEDUSA_PUBLISHABLE_KEY }
+          : {}),
+        ...headers,
       },
-    );
+      body: JSON.stringify({ reason }),
+    });
     return await cancelResultOf(res);
   } catch (err) {
     console.error("order cancel failed", err);

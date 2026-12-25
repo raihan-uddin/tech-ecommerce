@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { contentSecurityPolicy } from "../src/lib/security-headers.ts";
 
 // The public API host (api.<domain>) in infra/caddy/Caddyfile. Customer auth is POST only (#213),
 // and Google sign-in (#920) is closed: the storefront server calls those routes over the Docker
@@ -39,6 +40,8 @@ describe("api host: storefront-only Store routes", () => {
       "/store/redirects/",
       "/store/not-found",
       "/store/not-found/",
+      "/store/email-opt-out",
+      "/store/email-opt-out/",
       "/store/builder/metrics",
       "/store/builder/metrics/",
       "/store/meta/events",
@@ -69,5 +72,22 @@ describe("api host: theme preview token (issue 1423)", () => {
     expect(block.indexOf("request_header -x-theme-preview-token")).toBeLessThan(
       block.indexOf("import upstream medusa-server:9000"),
     );
+  });
+});
+
+describe("search (issue 1723)", () => {
+  it("has no way in from outside: Caddy never passes anything to Meilisearch", () => {
+    expect(caddyfile).not.toMatch(/upstream meilisearch|meilisearch:7700|multi-search/);
+  });
+
+  it("is asked by the storefront server only, and pages may only call their own host", () => {
+    const source = (path: string) =>
+      readFileSync(new URL(`../src/lib/${path}`, import.meta.url), "utf8");
+    // `server-only` stops the build when a browser component imports it.
+    for (const path of ["search.ts", "env.ts"])
+      expect(source(path)).toMatch(/^import "server-only";/);
+    const connect = contentSecurityPolicy(["shop.test"]).match(/connect-src [^;]+/)![0];
+    expect(connect).toMatch(/^connect-src 'self' /);
+    expect(connect).not.toContain("shop.test");
   });
 });

@@ -1,12 +1,20 @@
 import { Button, Drawer, Input, Label, Select, Text, Textarea, toast } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useLang } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
+import { pressOnce } from "../lib/press-once";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
-import { transferQuantity, type StockRow } from "../lib/stock-by-location";
+import {
+  changeTransfer,
+  newTransfer,
+  NOT_SOLD,
+  transferQuantity,
+  type StockRow,
+  type TransferChange,
+} from "../lib/stock-by-location";
 
-type Place = { id: string; name: string; editable?: boolean };
+type Place = { id: string; name: string; editable?: boolean; sells?: boolean };
 
 /**
  * "Transfer" on a row of Stock by location (issue 317): moves units of the product from one
@@ -22,9 +30,10 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [text, setText] = useState("");
-  const [note, setNote] = useState("");
+  const [form, setForm] = useState(newTransfer);
+  const sending = useRef(false);
+  const { id, to, text, note } = form;
+  const change = (part: TransferChange) => setForm((f) => changeTransfer(f, part));
   // Every location is a possible destination, also those this staff member is not shown.
   const all = useQuery({
     queryKey: ["stock-transfer-locations"],
@@ -44,27 +53,43 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
   const sources = locations.filter((l) => l.editable !== false && free(l.id) > 0);
   const source = sources.find((l) => l.id === from) ?? sources[0];
   const targets = (all.data?.stock_locations ?? []).filter((l) => l.id !== source?.id);
+  const notSold = (id: string) => locations.find((l) => l.id === id)?.sells === false;
   const quantity = source ? transferQuantity(text, free(source.id)) : null;
   const name = row.sku || row.product_title;
 
+  const show = (visible: boolean) => {
+    setOpen(visible);
+    if (!visible) setForm(newTransfer());
+  };
   const move = useMutation({
     mutationFn: () =>
-      apiPost("/admin/stock-transfers", {
+      apiPost<{ transfer: { repeated: boolean } }>("/admin/stock-transfers", {
+        transfer_id: id,
         variant_id: row.variant_id,
         from_location_id: source!.id,
         to_location_id: to,
         quantity,
         ...(note.trim() ? { note: note.trim() } : {}),
       }),
-    onSuccess: () => {
-      toast.success(t({ en: "Stock transferred", bn: "স্টক স্থানান্তর হয়েছে" }));
-      setOpen(false);
-      setTo("");
-      setText("");
-      setNote("");
+    onSuccess: ({ transfer }) => {
+      if (transfer.repeated) {
+        toast.info(
+          t({
+            en: "This transfer had already gone through. Nothing was moved again.",
+            bn: "এই স্থানান্তরটি আগেই হয়ে গেছে। আবার কোনো স্টক সরানো হয়নি।",
+          }),
+        );
+      } else {
+        toast.success(t({ en: "Stock transferred", bn: "স্টক স্থানান্তর হয়েছে" }));
+      }
+      show(false);
       return qc.invalidateQueries({ queryKey: ["stock-by-location"] });
     },
-    onError: (e) => toast.error(t(errorText(e))),
+    onError: (e) => {
+      toast.error(t(errorText(e)));
+      // A refusal usually means the figures shown are out of date (sold or moved meanwhile).
+      return qc.invalidateQueries({ queryKey: ["stock-by-location"] });
+    },
   });
 
   if (!can("stock.edit") || !row.inventory_item_id || !source) return null;
@@ -75,7 +100,7 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
     note: t({ en: "Note (optional)", bn: "নোট (ঐচ্ছিক)" }),
   };
   return (
-    <Drawer open={open} onOpenChange={setOpen}>
+    <Drawer open={open} onOpenChange={show}>
       <Drawer.Trigger asChild>
         <Button
           size="small"
@@ -104,7 +129,7 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
               value={source.id}
               onValueChange={(id) => {
                 setFrom(id);
-                if (id === to) setTo("");
+                if (id === to) change({ to: "" });
               }}
             >
               <Select.Trigger aria-label={label.from}>
@@ -121,7 +146,7 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
           </div>
           <div className="flex flex-col gap-y-1">
             <Label>{label.to}</Label>
-            <Select value={to} onValueChange={setTo}>
+            <Select value={to} onValueChange={(to) => change({ to })}>
               <Select.Trigger aria-label={label.to}>
                 <Select.Value placeholder={t({ en: "Pick a location", bn: "লোকেশন বেছে নিন" })} />
               </Select.Trigger>
@@ -129,6 +154,7 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
                 {targets.map((l) => (
                   <Select.Item key={l.id} value={l.id}>
                     {l.name}
+                    {notSold(l.id) && ` (${t(NOT_SOLD)})`}
                   </Select.Item>
                 ))}
               </Select.Content>
@@ -142,7 +168,7 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
               className="w-32"
               aria-invalid={text !== "" && quantity === null}
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => change({ text: e.target.value })}
             />
             <Text size="xsmall" className="text-ui-fg-subtle">
               {t({
@@ -157,7 +183,7 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
               id={`transfer-note-${row.variant_id}`}
               maxLength={500}
               value={note}
-              onChange={(e) => setNote(e.target.value)}
+              onChange={(e) => change({ note: e.target.value })}
             />
           </div>
         </Drawer.Body>
@@ -168,7 +194,7 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
           <Button
             disabled={!to || quantity === null}
             isLoading={move.isPending}
-            onClick={() => move.mutate()}
+            onClick={() => pressOnce(sending, () => move.mutateAsync())}
           >
             {t({ en: "Transfer stock", bn: "স্টক স্থানান্তর করুন" })}
           </Button>

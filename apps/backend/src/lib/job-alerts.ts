@@ -8,7 +8,7 @@ export const JOB_ALERT = "[jobs] ALERT";
 
 // A record id (order_01…, an id from our own modules). An email address, a phone number with
 // "+" or spaces, or free text does not match.
-const RECORD_ID = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+export const RECORD_ID = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 const MAX_IDS = 10;
 
 /** The record ids of an event payload (`id`, `ids`). No other field is ever read. */

@@ -1,4 +1,4 @@
-import { formatNumber, logoSetFrom, SectionTitle } from "@technova/ui";
+import { formatNumber, logoSetFrom } from "@technova/ui";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { CategoryIcon } from "../../components/CategoryIcon.tsx";
 import { serviceHighlights, TRUST_KINDS } from "../../components/highlights.ts";
 import { AboutFaqSection } from "../../components/home/AboutFaqSection.tsx";
+import { FeaturedSection } from "../../components/home/FeaturedSection.tsx";
 import { HomeGuides } from "../../components/home/HomeGuides.tsx";
 import { HomeTabPanel } from "../../components/home/HomeTabPanel.tsx";
 import { HomeTabs, type HomeTabItem } from "../../components/home/HomeTabs.tsx";
@@ -21,6 +22,7 @@ import {
 } from "../../components/home/HeroParts.tsx";
 import { PromoBanners, type PromoBanner } from "../../components/home/PromoBanners.tsx";
 import { ShopByNeed, ShopByPlace } from "../../components/home/ShopByGuided.tsx";
+import { TrackHeroSignals } from "../../components/home/TrackHeroSignals.tsx";
 import { ShowroomSection } from "../../components/home/ShowroomSection.tsx";
 import { TopBrands } from "../../components/home/TopBrands.tsx";
 import { TrustStrip } from "../../components/home/TrustStrip.tsx";
@@ -46,20 +48,15 @@ import {
 import {
   bannerLinkAllowed,
   heroPick,
+  pickOrScan,
   slideLinkExists,
   type HeroPick,
 } from "../../lib/catalog/hero.ts";
 import { bannerValues, fillBannerText } from "../../lib/banner-copy.ts";
 import { toCampaigns } from "../../lib/catalog/campaigns.ts";
 import { asContentDoc, showsPage } from "../../lib/cms/page-source.ts";
-import {
-  contentPaths,
-  contentValues,
-  hasContentPage,
-  renderFaq,
-  type ContentSlug,
-} from "../../lib/content.ts";
-import { resolveContentPage } from "../../lib/data/cms-pages.ts";
+import { contentPaths, contentValues, renderFaq, type ContentSlug } from "../../lib/content.ts";
+import { linkablePages, quotedContentPage, unpublishedPages } from "../../lib/data/cms-pages.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { listBrands } from "../../lib/data/facets.ts";
 import { getFlashDeal } from "../../lib/data/flash-deal.ts";
@@ -81,7 +78,7 @@ import {
   topBrandsForHome,
 } from "../../lib/home-sections.ts";
 import { brandPath, routes } from "../../lib/routes.ts";
-import { lowestPrices } from "../../lib/search.ts";
+import { indexHeroPicks } from "../../lib/search.ts";
 import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { seoTemplates } from "../../lib/seo-templates.ts";
@@ -90,6 +87,7 @@ import { placeBuilderHref } from "../../lib/builder/packages.ts";
 import { sharedQuickPackage } from "../../lib/builder/server.ts";
 import { PLACE_RANGE, PLACES } from "../../lib/builder/state.ts";
 import { currentTheme } from "../../lib/theme-preview.ts";
+import { EVERYONE, selectHeroSlides, usesHeroRules } from "@technova/clients/hero-rules";
 import { effectiveHomeBanners, linkedSlideProducts } from "@technova/clients/home-banners";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
 import { siteAlternates } from "../../lib/bangla-site.ts";
@@ -183,9 +181,9 @@ export async function generateMetadata({ params }: PageProps<"/[locale]">): Prom
   };
 }
 
-// Hero slides and side banners (issue 879): how many of a category's products are read for its
-// lowest price and photo. Enough for every category of the current catalogue. Category strip
-// tiles (issue 880) need a photo only: one page of the newest products.
+// Where the search index gives no pick (`pickOrScan`): how many of a category's products are read for
+// the lowest price and photo of a hero slide or side banner (issue 879). Enough for every category
+// of the current catalogue. Category strip tiles (issue 880) need a photo only: one page.
 const HERO_SCAN = 300;
 const TILE_SCAN = 24;
 
@@ -198,7 +196,10 @@ async function categoryPicks(
   counts: ReadonlyMap<string, number>,
   home: HomeBanners,
 ): Promise<Map<string, HeroPick>> {
-  const hero = new Set([...home.heroSlides, ...home.heroBanners].map((h) => h.category));
+  // The slides some visitors get instead (issue 139) need their photo and price too.
+  const hero = new Set(
+    [...home.heroSlides, ...home.heroCandidates, ...home.heroBanners].map((h) => h.category),
+  );
   // Category strip tiles (issue 880) and promo banners (issue 882) show a product photo.
   const strip = new Set([
     ...stripTiles(buildCategoryTree(categories, routing.defaultLocale)).map((c) => c.handle),
@@ -208,35 +209,31 @@ async function categoryPicks(
     ...home.promoBanners.map((b) => b.category),
     ...home.shopByNeed.map((n) => n.category),
   ]);
+  const wanted = categories.filter((c) => hero.has(c.handle) || strip.has(c.handle));
+  const indexed = await indexHeroPicks(wanted.map((c) => c.handle));
+  const scanCategory = async (c: CategoryRecord): Promise<HeroPick> => {
+    const ids = descendantIds(categories, c.id);
+    const scan = hero.has(c.handle) ? HERO_SCAN : TILE_SCAN;
+    const all: ProductRecord[] = [];
+    let complete = false;
+    for (let offset = 0; offset < scan; offset += PAGE) {
+      const limit = Math.min(PAGE, scan - offset);
+      const { products, total } = await listProducts({ categoryIds: ids, limit, offset });
+      all.push(...products);
+      if (offset + limit >= total) {
+        complete = true;
+        break;
+      }
+    }
+    return heroPick(all.map(toCardProduct), complete);
+  };
   const picks = await Promise.all(
-    categories
-      .filter((c) => hero.has(c.handle) || strip.has(c.handle))
-      .map(async (c): Promise<[string, HeroPick]> => {
-        const ids = descendantIds(categories, c.id);
-        const scan = hero.has(c.handle) ? HERO_SCAN : TILE_SCAN;
-        const all: ProductRecord[] = [];
-        let complete = false;
-        for (let offset = 0; offset < scan; offset += PAGE) {
-          const limit = Math.min(PAGE, scan - offset);
-          const { products, total } = await listProducts({ categoryIds: ids, limit, offset });
-          all.push(...products);
-          if (offset + limit >= total) {
-            complete = true;
-            break;
-          }
-        }
-        return [c.handle, heroPick(all.map(toCardProduct), complete)];
-      }),
-  );
-  // The exact lowest price from the index when it is configured; the scan's price otherwise.
-  // Strip tiles need a photo only.
-  const exact = await lowestPrices(picks.map(([h]) => h).filter((h) => hero.has(h)));
-  return new Map(
-    picks.map(([h, pick]): [string, HeroPick] => [
-      h,
-      exact?.has(h) ? { ...pick, from: exact.get(h) ?? null } : pick,
+    wanted.map(async (c): Promise<[string, HeroPick]> => [
+      c.handle,
+      await pickOrScan(indexed, c.handle, counts.get(c.id) ?? 0, () => scanCategory(c)),
     ]),
   );
+  return new Map(picks);
 }
 
 async function loadBrandsSafe() {
@@ -311,9 +308,9 @@ async function load(home: HomeBanners) {
   }
 }
 
-// Any failed read (backend down or not configured, a bad response, a mapping bug): the page still
-// renders, per request, so the degraded state is never cached (at build time this makes the route
-// dynamic; during a revalidation the old page stays).
+// A read that failed without a last good answer (lib/data/last-good.ts): never a cached page. At
+// build time this makes the route dynamic, and it then renders per request with "unavailable" texts.
+// A cached route ends here in the error page, which says that the shop is unavailable (issue 1940).
 async function uncached(err: unknown) {
   await connection();
   console.error(err);
@@ -372,6 +369,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const values = bannerValues(storefront?.delivery);
   const copy = (v?: { en: string; bn?: string | undefined }) =>
     v ? fillBannerText(l10n(v), values) : undefined;
+  const [linkable, hidden] = await Promise.all([linkablePages(locale), unpublishedPages()]);
   /** A banner's button target: its own `link` (admin, issue 1081) when that page exists, else its category. */
   const categoryPaths = new Set(nodes.map((c) => c.path));
   const categoryHandles = new Set(nodes.map((c) => c.handle));
@@ -386,14 +384,14 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         categoryPaths,
         categoryHandles,
         contentPaths,
-        (slug) => hasContentPage(slug as ContentSlug, locale),
+        (slug) => linkable(slug as ContentSlug),
         campaignSlugs,
       );
     return href(ok ? link : categoryPath, locale);
   };
   // Slides and side banners from admin or client.json `home` (a category this catalogue lacks is
   // left out); without them, one slide for the whole shop and the next two top-level categories.
-  const presetSlides = homeLists.heroSlides.flatMap((s): HeroSlide[] => {
+  const toSlide = (s: (typeof homeLists.heroSlides)[number]): HeroSlide[] => {
     const c = node(s.category);
     const [tab, title, cta] = [copy(s.tab), copy(s.title), copy(s.cta)];
     if (!c || !tab || !title || !cta) return [];
@@ -418,14 +416,36 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         secondary:
           s.secondary &&
           secondaryLabel &&
-          slideLinkExists(s.secondary.path, contentPaths, (slug) =>
-            hasContentPage(slug as ContentSlug, locale),
-          )
+          slideLinkExists(s.secondary.path, contentPaths, (slug) => linkable(slug as ContentSlug))
             ? { label: secondaryLabel, href: href(s.secondary.path, locale) }
             : undefined,
       },
     ];
-  });
+  };
+  // Dynamic hero rules (issue 139): every slide some visitor may see. This page, cached and the
+  // same for everyone, shows the list of a visitor nothing is known about; the browser picks the
+  // visitor's own list (HeroRules). Without a rule there are no candidates and nothing is sent.
+  const candidates = homeLists.heroCandidates.flatMap((s) =>
+    toSlide(s).map((slide) => ({
+      // The English tab label names the slide in GA4, whatever the page's language.
+      id: s.tab.en.toLowerCase().replace(/[^a-z0-9]+/g, "-") + (s.bucket === "b" ? "-b" : ""),
+      name: s.tab.en,
+      rule: { audience: s.audience, bucket: s.bucket },
+      slide,
+    })),
+  );
+  const shown = selectHeroSlides(
+    candidates.map((c, i) => ({ ...c.rule, i })),
+    EVERYONE,
+  ).map((s) => s.i);
+  const presetSlides = candidates.length
+    ? shown.map((i) => candidates[i]!.slide)
+    : homeLists.heroSlides.flatMap(toSlide);
+  // With no slide for everyone the page shows its own slide, and no rule applies.
+  const heroRules =
+    shown.length && usesHeroRules(candidates.map((c) => c.rule))
+      ? { candidates, shown }
+      : undefined;
   const slides: HeroSlide[] = presetSlides.length
     ? presetSlides
     : [
@@ -583,15 +603,15 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   });
   // Client-written About summary and first 4 FAQ items (198:369). A CMS draft is omitted
   // (the page 404s). No CMS document keeps the Markdown file (issue 530).
-  const aboutResolved = await resolveContentPage("about", locale);
+  const aboutResolved = await quotedContentPage("about", locale);
   const aboutDoc = asContentDoc(aboutResolved);
   const aboutFromDoc = aboutDoc ? extractAboutSummary(aboutDoc.body, placeholders) : [];
   const aboutFallback = ownL10n(settings?.about, locale);
   const aboutParagraphs = aboutFromDoc.length ? aboutFromDoc : aboutFallback ? [aboutFallback] : [];
-  const faqResolved = await resolveContentPage("faq", locale);
+  const faqResolved = await quotedContentPage("faq", locale);
   const faqDoc = asContentDoc(faqResolved);
   const faqItems = faqDoc
-    ? renderFaq(faqDoc, placeholders)
+    ? renderFaq(faqDoc, placeholders, hidden)
         .groups.flatMap((g) => g.items)
         .slice(0, HOME_FAQ_LIMIT)
     : [];
@@ -655,7 +675,12 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
     hero = <HeroC slides={slides} banners={banners} labels={heroLabels} widget={widget} />;
   } else {
     const { Hero } = await import("../../components/home/Hero.tsx");
-    hero = <Hero slides={slides} banners={banners} labels={heroLabels} />;
+    hero = (
+      <>
+        <Hero slides={slides} banners={banners} labels={heroLabels} rules={heroRules} />
+        {heroRules ? <TrackHeroSignals /> : null}
+      </>
+    );
   }
 
   const flash = deal ? <FlashDeals deal={deal} locale={locale} t={t} tProduct={tProduct} /> : null;
@@ -712,24 +737,13 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
 
       <ShopByNeed title={t("shopByNeed")} items={needTiles} />
 
-      {/* Phone (TM-01 198:10630): four featured cards, no category chips. */}
-      <section
-        aria-labelledby="home-featured"
-        className="flex flex-col gap-5 max-md:[&_[data-testid=product-grid]>li:nth-child(n+5)]:hidden max-md:[&_[role=tablist]]:hidden"
+      <FeaturedSection
+        title={t("featured")}
+        {...(subtitle ? { subtitle } : {})}
+        {...(top ? { link: { href: href(top.path, locale), label: t("viewAll") } } : {})}
+        {...(data === null ? { unavailable: t("unavailable") } : {})}
       >
-        <SectionTitle
-          id="home-featured"
-          title={t("featured")}
-          {...(subtitle ? { subtitle } : {})}
-          {...(top ? { link: { href: href(top.path, locale), label: t("viewAll") } } : {})}
-        />
-        {data === null ? (
-          <p role="status" className="text-fg-secondary">
-            {t("unavailable")}
-          </p>
-        ) : tabs.length === 0 ? (
-          <p className="text-fg-secondary">{t("empty")}</p>
-        ) : (
+        {tabs.length ? (
           <HomeTabs
             items={tabs}
             load={loadHomeTabs.bind(null, locale)}
@@ -740,8 +754,8 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
               retry: t("tabRetry"),
             }}
           />
-        )}
-      </section>
+        ) : null}
+      </FeaturedSection>
 
       {plan.promos ? <PromoBanners label={t("promos")} banners={promos} /> : null}
 
@@ -757,7 +771,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
       <ShowroomSection
         settings={settings}
         locale={locale}
-        contactHref={hasContentPage("contact", locale) ? href(routes.contact, locale) : undefined}
+        contactHref={linkable("contact") ? href(routes.contact, locale) : undefined}
         labels={{
           title: t("showroomTitle"),
           subtitle: t("showroomSubtitle"),

@@ -1,4 +1,5 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
 import { revalidateProducts } from "../../../../../lib/storefront-revalidate";
@@ -40,7 +41,14 @@ export async function POST(
       productIds.add((result as unknown as { product_id: string }).product_id);
       results.push({ id, ok: true });
     } catch (e) {
-      results.push({ id, ok: false, message: (e as Error).message || "Not approved" });
+      // Our own refusals say why; anything else (a database or code error) gets a fixed text, so
+      // no internal detail reaches the screen. The server log has the error.
+      const known = MedusaError.isMedusaError(e) && e.message;
+      if (!known)
+        req.scope
+          .resolve(ContainerRegistrationKeys.LOGGER)
+          .error(`bulk approve review ${id}: ${String(e)}`);
+      results.push({ id, ok: false, message: known || "Not approved" });
     }
   }
   await revalidateProducts(req.scope, [...productIds]);

@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  emailOff,
+  emailOverrideNeeded,
+  nextReviewRequestSince,
+  reviewRequestSince,
   escapeHtml,
   previewNotification,
   renderHtmlTemplate,
   resolveEmail,
   resolveTextChannel,
+  reviewRequestDays,
   smsSegments,
   type BuiltinEmail,
   type NotificationsSettings,
@@ -227,6 +232,67 @@ describe("notification templates (issue 368)", () => {
     if (!invite.ok) expect(invite.error).toMatch(/must include \{invite_url\}/);
     expect(save("staff_invite", "sms", "Join {invite_url}").ok).toBe(true);
     expect(save("order_placed", "sms", "Thanks").ok).toBe(true);
+  });
+
+  it("the review request email is off until it is switched on; other emails are on (issue 559)", () => {
+    const blank = { en: "", bn: "" };
+    const on: NotificationsSettings = {
+      templates: { review_request: { email: { enabled: true, subject: blank, body: blank } } },
+    };
+    for (const nothing of [null, { templates: {} }]) {
+      expect(emailOff(nothing, "review_request")).toBe(true);
+      expect(emailOverrideNeeded(nothing, "review_request", "en")).toBe("skip");
+      expect(resolveEmail(nothing, "review_request", "en", {}, builtin)).toBeNull();
+      expect(emailOff(nothing, "order_placed")).toBe(false);
+    }
+    expect(emailOff(on, "review_request")).toBe(false);
+    expect(emailOverrideNeeded(on, "review_request", "bn")).toBe("builtin");
+    expect(resolveEmail(on, "review_request", "en", {}, builtin)).toBe(builtin);
+  });
+
+  it("the review request's switch-on moment: kept while on, new after off and on (issue 559)", () => {
+    const blank = { en: "", bn: "" };
+    const value = (enabled: boolean, since?: string): NotificationsSettings => ({
+      templates: { review_request: { email: { enabled, subject: blank, body: blank } } },
+      ...(since && { review_request_since: since }),
+    });
+    const now = new Date("2026-12-24T06:00:00.000Z");
+    const old = "2026-12-01T06:00:00.000Z";
+    expect(nextReviewRequestSince(null, value(true, old), now)).toBe(now.toISOString());
+    expect(nextReviewRequestSince(value(false), value(true), now)).toBe(now.toISOString());
+    expect(nextReviewRequestSince(value(true, old), value(true), now)).toBe(old);
+    expect(nextReviewRequestSince(value(true, old), value(false), now)).toBeUndefined();
+    expect(nextReviewRequestSince(value(true, old), { templates: {} }, now)).toBeUndefined();
+    expect(reviewRequestSince(value(true, old))).toEqual(new Date(old));
+    expect(reviewRequestSince(value(false, old))).toBeNull();
+    expect(reviewRequestSince(value(true))).toBeNull();
+  });
+
+  it("review request (issue 559): the delay is 1 to 30 whole days, 3 when not set, and the link stays", () => {
+    const days = (review_request_days: unknown) =>
+      validateSetting("notifications", { templates: {}, review_request_days });
+    for (const ok of [1, 3, 30]) expect(days(ok).ok).toBe(true);
+    for (const bad of [0, 31, 2.5, "3", null]) expect(days(bad).ok).toBe(false);
+    expect(reviewRequestDays(null)).toBe(3);
+    expect(reviewRequestDays({ templates: {} })).toBe(3);
+    expect(reviewRequestDays({ templates: {}, review_request_days: 7 })).toBe(7);
+
+    const body = (en: string) =>
+      validateSetting("notifications", {
+        templates: {
+          review_request: {
+            email: { enabled: true, subject: { en: "Review", bn: "" }, body: { en, bn: "" } },
+          },
+        },
+      });
+    const bad = body("Tell us about {product_name}");
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.error).toMatch(/must include \{review_url\}/);
+    expect(body("Review {product_name}: {review_url}").ok).toBe(true);
+    const html = renderHtmlTemplate("{review_url}", {
+      review_url: "https://shop.example.test/cam#product-specs",
+    });
+    expect(html).toContain('<a href="https://shop.example.test/cam#product-specs">');
   });
 
   it("renders https URL variables as escaped links and anything else as text", () => {

@@ -1,9 +1,11 @@
 "use client";
 
 import { Button, Checkbox, cx, formatPrice, StockBadge } from "@technova/ui";
+import { useLocale } from "next-intl";
 import Image from "next/image";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { addBundleToCart, type BundleState } from "../../lib/actions/cart.ts";
+import { safeAdd } from "../../lib/safe-action.ts";
 import { bundleTotal, type BundleItem } from "../../lib/catalog/bought-together.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 import { itemFromLine, itemsParams } from "../../lib/analytics.ts";
@@ -46,7 +48,8 @@ export function BoughtTogether({
     () => new Set(items.filter((i) => !i.outOfStock).map((i) => i.id)),
   );
   const outId = useId();
-  const [state, action, pending] = useActionState<BundleState, FormData>(addBundleToCart, {
+  const locale = useLocale();
+  const [state, action, pending] = useActionState<BundleState, FormData>(safeAdd(addBundleToCart), {
     status: "idle",
   });
   const chosen = items.filter((i) => ticked.has(i.id));
@@ -146,6 +149,7 @@ export function BoughtTogether({
         action={action}
         onSubmit={() => (sent.current = [own.variantId, ...chosen.map((i) => i.variantId)])}
       >
+        <input type="hidden" name="locale" value={locale} />
         <input type="hidden" name="variant_id" value={own.variantId} />
         {chosen.map((i) => (
           <input key={i.id} type="hidden" name="variant_id" value={i.variantId} />

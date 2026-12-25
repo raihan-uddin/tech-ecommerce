@@ -3,19 +3,30 @@ import type { Locale } from "next-intl";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { AccountShell } from "../../../../components/account/AccountShell.tsx";
+import { ConfirmEmailNotice } from "../../../../components/account/ConfirmEmailNotice.tsx";
+import { EmailSwitch } from "../../../../components/account/EmailSwitch.tsx";
+import { FocusedStatus } from "../../../../components/account/FocusedStatus.tsx";
+import { PendingSubmit } from "../../../../components/account/PendingSubmit.tsx";
 import {
   ChangeEmailForm,
   ChangePasswordForm,
   ConnectGoogleForm,
+  DeleteAccountForm,
   ProfileForm,
 } from "../../../../components/account/ProfileForms.tsx";
-import { Alert, Button } from "@technova/ui";
-import { loginMethods, requireCustomer } from "../../../../lib/account.ts";
-import { disconnectGoogle } from "../../../../lib/actions/account.ts";
+import { Alert, Button, formatDate } from "@technova/ui";
+import { deletionRequestedAt, loginMethods, requireCustomer } from "../../../../lib/account.ts";
+import {
+  disconnectGoogle,
+  requestAccountDeletionWithGoogle,
+  withdrawAccountDeletion,
+} from "../../../../lib/actions/account.ts";
+import { emailPreferences } from "../../../../lib/email-preferences.ts";
 import { googleSignInOn } from "../../../../lib/google-sign-in.ts";
 import { safeNext, withQuery } from "../../../../lib/auth.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { routes } from "../../../../lib/routes.ts";
+import { ActionForm } from "../../../../components/ActionForm.tsx";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
 export const dynamic = "force-dynamic";
@@ -26,8 +37,9 @@ export const dynamic = "force-dynamic";
 // the email is read-only too (the Store API has no way for a customer to change it); the password
 // is changed through the emailed single-use link. The store customer has no password-changed
 // time, so the row does not show one. Google can be connected or disconnected here (#920: a
-// Google sign-in never joins an existing account by email). Photo, date of birth, two-step
-// verification, sessions, preferences and delete account are not available at launch.
+// Google sign-in never joins an existing account by email). "Delete account" sends
+// a request to staff, who check and erase; nothing is deleted by the page. Photo, date of birth,
+// two-step verification, sessions and preferences are not available at launch.
 
 type Props = PageProps<"/[locale]/account/profile">;
 
@@ -50,7 +62,11 @@ export default async function ProfilePage({ params, searchParams }: Props) {
     getMessages({ locale }),
   ]);
   const email = customer.email ?? "";
-  const logins = await loginMethods();
+  const [logins, emails, requestedAt] = await Promise.all([
+    loginMethods(),
+    emailPreferences(),
+    deletionRequestedAt(),
+  ]);
   // No password on the account (made with Google, #920): no reset link to offer.
   const noPassword = logins ? !logins.password : customer.metadata?.signed_up_with === "google";
   // Unknown logins (the call failed): no Google row rather than a wrong button.
@@ -65,11 +81,26 @@ export default async function ProfilePage({ params, searchParams }: Props) {
     failed: [t("googleConnectFailed"), "error"],
     reauth: [t("googleReauth"), "info"],
   };
+  const deletionMessages: Record<string, [string, "error" | "info" | "warning"]> = {
+    failed: [t("deletionFailed"), "error"],
+    cancelled: [t("deletionCancelled"), "info"],
+    wrong_google: [t("deletionWrongGoogle"), "error"],
+    rate: [t("deletionRate"), "warning"],
+  };
+  const deletionNotice =
+    typeof sp.deletion === "string" ? deletionMessages[sp.deletion] : undefined;
+  const deletionDone =
+    sp.deletion === "sent" && requestedAt
+      ? t("deletionSent")
+      : sp.deletion === "withdrawn" && requestedAt === null
+        ? t("deletionWithdrawn")
+        : null;
   const notice = typeof sp.google === "string" ? googleMessages[sp.google] : undefined;
 
   return (
     <AccountShell locale={locale} customer={customer} active="profile">
       <h1 className="text-h1 text-fg-primary">{t("profile")}</h1>
+      <ConfirmEmailNotice locale={locale} path={routes.accountProfile} />
       <NextIntlClientProvider
         messages={{ account: messages.account, auth: messages.auth, turnstile: messages.turnstile }}
       >
@@ -82,6 +113,7 @@ export default async function ProfilePage({ params, searchParams }: Props) {
               phone: customer.phone ?? "",
               email,
             }}
+            noPassword={noPassword}
             saved={sp.saved !== undefined}
             addPhone={
               sp.add === "phone" ? { next: safeNext(sp.next, href("/", locale)) } : undefined
@@ -122,7 +154,7 @@ export default async function ProfilePage({ params, searchParams }: Props) {
                   </p>
                 </div>
                 {logins?.google ? (
-                  <form action={disconnectGoogle}>
+                  <ActionForm action={disconnectGoogle}>
                     <input type="hidden" name="locale" value={locale} />
                     <Button
                       type="submit"
@@ -131,7 +163,7 @@ export default async function ProfilePage({ params, searchParams }: Props) {
                     >
                       {t("disconnect")}
                     </Button>
-                  </form>
+                  </ActionForm>
                 ) : null}
               </div>
               {/* Connecting needs the password first (issue 1557). */}
@@ -144,6 +176,80 @@ export default async function ProfilePage({ params, searchParams }: Props) {
             </Alert>
           ) : null}
         </section>
+        <section aria-labelledby="emails" className={card}>
+          <h2 id="emails" className="text-h3 text-fg-primary">
+            {t("emails")}
+          </h2>
+          {emails?.confirmed ? (
+            <>
+              <EmailSwitch topic="alerts" receive={emails.topics.alerts} />
+              <EmailSwitch topic="reviews" receive={emails.topics.reviews} />
+            </>
+          ) : (
+            <p className="text-body text-fg-secondary">
+              {t(emails ? "emails_confirm" : "emailsUnavailable")}
+            </p>
+          )}
+          <p className="text-caption text-fg-secondary">{t("emailsOrders")}</p>
+        </section>
+        {requestedAt === undefined ? null : (
+          <section
+            id="delete-account"
+            aria-labelledby="delete-account-title"
+            className={`${card} scroll-mt-24`}
+          >
+            <h2 id="delete-account-title" className="text-h3 text-fg-primary">
+              {t("deletionTitle")}
+            </h2>
+            {deletionDone ? (
+              <FocusedStatus className="self-start rounded-xs text-body font-medium text-fg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">
+                {deletionDone}
+              </FocusedStatus>
+            ) : null}
+            {deletionNotice ? (
+              <Alert variant={deletionNotice[1]} live>
+                {deletionNotice[0]}
+              </Alert>
+            ) : null}
+            {requestedAt ? (
+              <>
+                <p className="text-body text-fg-primary">
+                  {t("deletionOpen", { date: formatDate(requestedAt, locale) })}
+                </p>
+                <p className="text-body text-fg-secondary">
+                  {t(emails?.confirmed ? "deletionNext" : "deletionNextNoEmail")}
+                </p>
+                <form action={withdrawAccountDeletion}>
+                  <input type="hidden" name="locale" value={locale} />
+                  <PendingSubmit variant="secondary">{t("deletionWithdraw")}</PendingSubmit>
+                </form>
+              </>
+            ) : (
+              <>
+                <p className="text-body text-fg-secondary">{t("deletionIntro")}</p>
+                <ul className="flex list-disc flex-col gap-1 ps-5 text-body text-fg-secondary">
+                  <li>{t("deletionErased")}</li>
+                  <li>{t("deletionKept")}</li>
+                  <li>{t("deletionWarranty")}</li>
+                </ul>
+                {!noPassword ? (
+                  <DeleteAccountForm locale={locale} />
+                ) : googleSignInOn() ? (
+                  <form
+                    action={requestAccountDeletionWithGoogle}
+                    className="flex flex-col items-start gap-3"
+                  >
+                    <input type="hidden" name="locale" value={locale} />
+                    <p className="text-body-sm text-fg-secondary">{t("deletionGoogleHelp")}</p>
+                    <PendingSubmit variant="secondary">{t("deletionGoogle")}</PendingSubmit>
+                  </form>
+                ) : (
+                  <p className="text-body text-fg-primary">{t("deletionCall")}</p>
+                )}
+              </>
+            )}
+          </section>
+        )}
       </NextIntlClientProvider>
     </AccountShell>
   );

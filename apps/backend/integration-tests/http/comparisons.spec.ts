@@ -3,8 +3,12 @@ import { ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow, updateProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
+import { COMPARISON_MODULE } from "../../src/modules/comparison";
+import type ComparisonModuleService from "../../src/modules/comparison/service";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 
@@ -232,6 +236,38 @@ medusaIntegrationTestRunner({
         expect(updates.some((e) => JSON.stringify(e.after).includes("best_performance"))).toBe(
           true,
         );
+      });
+
+      it("the author is never an email address: refused when saved, hidden in old rows (issue 1736)", async () => {
+        const email = "staff.member@example.test";
+        const save = (author_name: string) =>
+          admin.post("/admin/comparisons", { ...body, author_name, published: true });
+        for (const name of ["", email, `Rahim (${email})`, "user_01JABCDEFGHJKMNPQRSTVWXYZ0"]) {
+          expect([name, (await save(name)).status]).toEqual([name, 400]);
+        }
+        expect((await save(email)).data.message).toMatch(/cannot be an email address/);
+        const saved = await save(" Rahim  Uddin ");
+        expect(saved.data.comparison.author_name).toBe("Rahim Uddin");
+
+        // A row saved before the rule: the shop signs the page; the row itself stays as it is.
+        const id = saved.data.comparison.id as string;
+        const service = getContainer().resolve<ComparisonModuleService>(COMPARISON_MODULE);
+        for (const author_name of [email, `Rahim (${email})`, ""]) {
+          await service.updateComparisons({ id, author_name });
+          const pages = await shown();
+          expect(pages).toEqual([expect.objectContaining({ author_name: null, author_url: null })]);
+          expect(JSON.stringify(pages)).not.toContain("@");
+        }
+        await service.updateComparisons({ id, author_name: email });
+        await getContainer()
+          .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
+          .createShopSettings({
+            key: "business",
+            value: { trading_name: { en: "Example Shop", bn: "উদাহরণ শপ" } },
+          });
+        const { comparisons, shop_name } = (await admin.get("/admin/comparisons")).data;
+        expect(comparisons[0].author_name).toBe(email); // staff see it, to correct it
+        expect(shop_name).toEqual({ en: "Example Shop", bn: "উদাহরণ শপ" });
       });
 
       it("refuses the same product twice, a pair in either order, unknown handles and bad text", async () => {

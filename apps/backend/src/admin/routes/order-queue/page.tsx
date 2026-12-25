@@ -41,11 +41,14 @@ import {
   type QueueResponse,
   type QueueRow,
 } from "../../lib/order-queue";
-import { COD_OUTCOMES } from "../../lib/orders";
+import { COD_OUTCOMES, courierText } from "../../lib/orders";
+import { useReachablePage } from "../../lib/paging";
 import { usePermissions } from "../../lib/permissions";
-import { apiGet, apiPost, errorText } from "../../lib/sdk";
+import { apiGet, apiPost, errorMessage, errorText, isConflict } from "../../lib/sdk";
 import { FilterTabs } from "../../components/filter-tabs";
 import { PrintLabels } from "../../components/print-labels";
+import { ScrollTable } from "../../components/scroll-table";
+import { UnsettledPayments } from "../../components/unsettled-payments";
 
 const PAGE = 50;
 const ALL = "all";
@@ -146,7 +149,7 @@ function Filters({
         value={f.courier}
         options={[
           { value: NO_COURIER, label: t({ en: "No courier yet", bn: "এখনো কুরিয়ার নেই" }) },
-          ...couriers.map((c) => ({ value: c, label: c })),
+          ...couriers.map((c) => ({ value: c, label: t(courierText(c)) })),
         ]}
         onChange={(courier) => set({ courier })}
       />
@@ -231,18 +234,31 @@ const OrderQueuePage = () => {
     enabled: allowed,
     placeholderData: (previous) => previous,
   });
+  const count = q.data?.count ?? 0;
+  const reachable = pagerCount(count, limited);
+  useReachablePage(offset, q.data && reachable, PAGE, setOffset);
   const pack = useMutation({
     // One core call per order (orders.fulfil); a failure does not stop the rest.
     mutationFn: async (rows: QueueRow[]) => {
       let failed = 0;
+      // The server's own refusals (409) say what to do first; the others only read well there.
+      const reasons = new Map<string, string[]>();
       for (const row of rows) {
-        await apiPost(`/admin/orders/${row.id}/fulfillments`, { items: row.to_pack }).catch(
-          () => failed++,
-        );
+        // The header names the queue: the server refuses an order refunded since the list loaded.
+        await apiPost(
+          `/admin/orders/${row.id}/fulfillments`,
+          { items: row.to_pack },
+          { "x-order-queue": "pack" },
+        ).catch((err: unknown) => {
+          failed++;
+          if (!isConflict(err)) return;
+          const why = errorMessage(err);
+          reasons.set(why, [...(reasons.get(why) ?? []), `#${row.display_id}`]);
+        });
       }
-      return { packed: rows.length - failed, failed };
+      return { packed: rows.length - failed, failed, reasons };
     },
-    onSuccess: ({ packed, failed }) => {
+    onSuccess: ({ packed, failed, reasons }) => {
       if (packed) {
         toast.success(
           t({
@@ -257,6 +273,11 @@ const OrderQueuePage = () => {
             en: `${failed} could not be packed. Open those orders to see why.`,
             bn: `${failed}টি অর্ডার প্যাক করা যায়নি। কারণ দেখতে অর্ডারগুলো খুলুন।`,
           }),
+          {
+            description: [...reasons]
+              .map(([why, orders]) => `${orders.join(", ")}: ${why}`)
+              .join("\n"),
+          },
         );
       }
       setSelected(new Set());
@@ -269,8 +290,6 @@ const OrderQueuePage = () => {
   if (!allowed) return <NoAccess />;
 
   const rows = q.data?.orders ?? [];
-  const count = q.data?.count ?? 0;
-  const reachable = pagerCount(count, limited);
   const chosen = rows.filter((r) => selected.has(r.id));
   const toPack = packable(rows, selected);
   const allChecked = rows.length > 0 && chosen.length === rows.length;
@@ -393,7 +412,7 @@ const OrderQueuePage = () => {
         {q.isError ? (
           <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
         ) : (
-          <Table>
+          <ScrollTable label={{ en: "Order queue", bn: "অর্ডারের তালিকা" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell className="w-10">
@@ -455,7 +474,7 @@ const OrderQueuePage = () => {
                   </Table.Cell>
                   <Table.Cell>
                     <div className="flex flex-col">
-                      <Text size="small">{r.courier ?? "—"}</Text>
+                      <Text size="small">{r.courier ? t(courierText(r.courier)) : "—"}</Text>
                       {r.tracking_number && (
                         <Text size="xsmall" className="text-ui-fg-subtle">
                           {r.tracking_number}
@@ -471,9 +490,9 @@ const OrderQueuePage = () => {
                 </Table.Row>
               ))}
             </Table.Body>
-          </Table>
+          </ScrollTable>
         )}
-        {q.data && rows.length === 0 && (
+        {q.data && reachable === 0 && (
           <div className="px-6 py-4">
             <Help en="No orders match these filters." bn="এই ফিল্টারে কোনো অর্ডার নেই।" />
           </div>
@@ -511,4 +530,12 @@ const OrderQueuePage = () => {
 
 export const config = defineRouteConfig({ label: "Order queue", nested: "/orders" });
 
-export default OrderQueuePage;
+/** Online money that no order counts comes first: a parcel must not leave before it is settled. */
+const Page = () => (
+  <>
+    <UnsettledPayments />
+    <OrderQueuePage />
+  </>
+);
+
+export default Page;

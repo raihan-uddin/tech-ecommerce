@@ -17,16 +17,27 @@ import {
   usePrompt,
 } from "@medusajs/ui";
 import { EllipsisHorizontal } from "@medusajs/icons";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { ApiPending, Help, NoAccess, PageHeader } from "../../../components/notices";
+import { RolesCard } from "../../../components/roles-card";
+import { SupportCell } from "../../../components/support-access";
+import { ScrollTable } from "../../../components/scroll-table";
 import { shortDay } from "../../../lib/dates";
-import { useLang } from "../../../lib/i18n";
-import { usePermissions } from "../../../lib/permissions";
+import { useLang, type Text as Words } from "../../../lib/i18n";
+import { hasAll, usePermissions } from "../../../lib/permissions";
 import { apiDelete, apiGet, apiPost, errorText, isApiMissing } from "../../../lib/sdk";
 import {
   assignableRoles,
   canCant,
+  DEVELOPER_ROLE,
   displayName,
   inviteRoles,
   needsLocation,
@@ -68,6 +79,44 @@ async function sendInvite(email: string, role: string, locationId?: string) {
     if (!isApiMissing(err)) throw err;
     return apiPost("/admin/invites", { email, metadata: { role } });
   }
+}
+
+/** The role of each waiting invite, whether an invite goes out by email now, and `link_ids`: the
+ * invites whose link this person may copy. */
+const invitesInfo = queryOptions({
+  queryKey: ["invites", "roles"],
+  queryFn: () =>
+    apiGet<{ roles: Record<string, string>; email_ready: boolean; link_ids: string[] }>(
+      "/admin/staff/invites",
+    ),
+});
+
+const NO_EMAIL: Words = {
+  en: "No email was sent. Copy the link under “Waiting invites” and send it yourself. Email isn't set up or is switched off.",
+  bn: "ইমেইল যায়নি। “অপেক্ষায় থাকা আমন্ত্রণ” অংশ থেকে লিংক কপি করে নিজে পাঠান। ইমেইল সেট করা নেই বা বন্ধ আছে।",
+};
+
+const NO_EMAIL_ASK: Words = {
+  en: "No email was sent: email isn't set up or is switched off. Only the Owner can copy the link of this invite.",
+  bn: "ইমেইল যায়নি: ইমেইল সেট করা নেই বা বন্ধ আছে। এই আমন্ত্রণের লিংক শুধু মালিক কপি করতে পারবেন।",
+};
+
+/** Asks the server after an invite was sent: did it go out by email? No answer: `sent`.
+ * `mayCopy`: whether this person has a "Copy link" for it. */
+async function toastSent(
+  qc: QueryClient,
+  t: (words: Words) => string,
+  sent: Words,
+  mayCopy: (linkIds: string[]) => boolean = () => true,
+) {
+  const info = await qc.fetchQuery({ ...invitesInfo, staleTime: 0 }).catch(() => null);
+  // At the top: in the usual corner it lies over the "Copy link" it speaks of.
+  if (info?.email_ready === false)
+    toast.warning(t(mayCopy(info.link_ids) ? NO_EMAIL : NO_EMAIL_ASK), {
+      duration: 15_000,
+      position: "top-center",
+    });
+  else toast.success(t(sent));
 }
 
 function RolePreview({ role }: { role: RoleInfo }) {
@@ -179,15 +228,18 @@ function InviteDrawer({ roles, locations }: { roles: RoleInfo[]; locations: Loca
   const [roleKey, setRoleKey] = useState("");
   const [locationId, setLocationId] = useState("");
   const role = roles.find((r) => r.key === roleKey);
-  const requiresLocation = needsLocation(roleKey);
+  const requiresLocation = needsLocation(role);
   const onRoleChange = (next: string) => {
     setRoleKey(next);
-    if (!needsLocation(next)) setLocationId("");
+    if (!needsLocation(roles.find((r) => r.key === next))) setLocationId("");
   };
   const invite = useMutation({
     mutationFn: () => sendInvite(email.trim(), roleKey, requiresLocation ? locationId : undefined),
     onSuccess: () => {
-      toast.success(t({ en: `Invite sent to ${email}`, bn: `${email}-এ আমন্ত্রণ পাঠানো হয়েছে` }));
+      void toastSent(qc, t, {
+        en: `Invite sent to ${email}`,
+        bn: `${email}-এ আমন্ত্রণ পাঠানো হয়েছে`,
+      });
       qc.invalidateQueries({ queryKey: ["invites"] });
       setOpen(false);
       setEmail("");
@@ -253,7 +305,7 @@ function ChangeRoleDrawer(props: {
   const [roleKey, setRoleKey] = useState(props.row.role ?? "");
   const [locationId, setLocationId] = useState(props.row.location_id ?? "");
   const role = props.roles.find((r) => r.key === roleKey);
-  const requiresLocation = needsLocation(roleKey);
+  const requiresLocation = needsLocation(role);
   const { can } = usePermissions();
   const save = useMutation({
     mutationFn: () =>
@@ -280,10 +332,10 @@ function ChangeRoleDrawer(props: {
           </Drawer.Title>
         </Drawer.Header>
         <Drawer.Body className="flex flex-col gap-y-4 overflow-y-auto">
-          {roleKey === "developer" && (
+          {roleKey === DEVELOPER_ROLE && (
             <Help
-              en="Developer accounts start switched off. Switch one on only for a support session."
-              bn="ডেভেলপার অ্যাকাউন্ট শুরুতে বন্ধ থাকে। শুধু সাপোর্টের সময় চালু করুন।"
+              en="Developer accounts are off. They work only while you give them support access, for a set time."
+              bn="ডেভেলপার অ্যাকাউন্ট বন্ধ থাকে। আপনি নির্দিষ্ট সময়ের জন্য সাপোর্ট অ্যাক্সেস দিলেই শুধু কাজ করে।"
             />
           )}
           <RoleSelect roles={props.roles} value={roleKey} onChange={setRoleKey} />
@@ -321,6 +373,7 @@ function StaffTableRow(props: {
   assignable: RoleInfo[];
   locations: LocationOption[];
   pending: boolean;
+  showMfa: boolean;
 }) {
   const { row } = props;
   const { t } = useLang();
@@ -332,6 +385,12 @@ function StaffTableRow(props: {
   const qc = useQueryClient();
   const prompt = usePrompt();
   const [editing, setEditing] = useState(false);
+  // The sign-in log links to one person's row.
+  const linked = useLocation().hash === `#${row.id}`;
+  const line = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    if (linked) line.current?.scrollIntoView({ block: "center" });
+  }, [linked]);
   const actions = rowActions(row, props.staff, me, current?.user.id);
   const role = props.roles.find((r) => r.key === row.role);
   const location = row.location_id
@@ -350,6 +409,43 @@ function StaffTableRow(props: {
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
+
+  const unlock = useMutation({
+    mutationFn: () => apiPost(`/admin/users/${row.id}/unlock`, {}),
+    onSuccess: () => {
+      toast.success(t({ en: "Sign-in unlocked", bn: "লগইনের লক খোলা হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["staff"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+
+  const removeMfa = useMutation({
+    mutationFn: () => apiPost(`/admin/users/${row.id}/mfa/reset`, {}),
+    onSuccess: () => {
+      toast.success(t({ en: "Two-factor setup removed", bn: "টু-ফ্যাক্টর সেটআপ মুছে ফেলা হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["staff"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  // Their own goes through the profile, which asks for a code.
+  const canRemoveMfa = !!row.mfa && !!current && row.id !== current.user.id;
+
+  async function askRemoveMfa() {
+    const name = displayName(row);
+    const ok = await prompt({
+      title: t({
+        en: `Remove the two-factor setup of ${name}?`,
+        bn: `${name}-এর টু-ফ্যাক্টর সেটআপ মুছে ফেলবেন?`,
+      }),
+      description: t({
+        en: "First speak to them yourself, by phone or in person, and make sure they asked for this. Afterwards the password alone is enough to sign in and set up a new phone. They are signed out everywhere. If their role requires two-factor authentication, they set it up again.",
+        bn: "আগে তাঁর সাথে ফোনে বা সামনাসামনি নিজে কথা বলে নিশ্চিত হোন যে তিনিই এটি চেয়েছেন। এরপর শুধু পাসওয়ার্ড দিয়েই লগইন করে নতুন ফোনে সেটআপ করা যাবে। তিনি সব জায়গা থেকে লগআউট হয়ে যাবেন। তাঁর রোলে টু-ফ্যাক্টর বাধ্যতামূলক হলে তাঁকে আবার সেটআপ করতে হবে।",
+      }),
+      confirmText: t({ en: "Remove", bn: "মুছে ফেলুন" }),
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+    });
+    if (ok) removeMfa.mutate();
+  }
 
   async function setActive(on: boolean) {
     if (!on) {
@@ -371,7 +467,7 @@ function StaffTableRow(props: {
   }
 
   return (
-    <Table.Row>
+    <Table.Row ref={line} className={linked ? "bg-ui-bg-highlight" : undefined}>
       <Table.Cell>
         <div className="flex flex-col">
           <Text size="small" weight="plus">
@@ -410,6 +506,8 @@ function StaffTableRow(props: {
       <Table.Cell>
         {row.disabled === undefined ? (
           "—"
+        ) : row.role === DEVELOPER_ROLE ? (
+          <SupportCell row={row} action={actions.support} />
         ) : actions.toggleActive ? (
           <Switch
             checked={!row.disabled}
@@ -425,9 +523,35 @@ function StaffTableRow(props: {
             {row.disabled ? t({ en: "Off", bn: "বন্ধ" }) : t({ en: "On", bn: "চালু" })}
           </Badge>
         )}
+        {row.locked && (
+          <div className="mt-1 flex items-center gap-x-2">
+            <Badge color="red" size="2xsmall">
+              {row.locked.everywhere
+                ? t({ en: "Sign-in locked", bn: "লগইন লক করা আছে" })
+                : t({ en: "Locked on some networks", bn: "কিছু নেটওয়ার্কে লগইন লক করা আছে" })}
+            </Badge>
+            {hasAll(me, "staff.manage") && (
+              <Button
+                size="small"
+                variant="transparent"
+                disabled={unlock.isPending}
+                onClick={() => unlock.mutate()}
+              >
+                {t({ en: "Unlock", bn: "লক খুলুন" })}
+              </Button>
+            )}
+          </div>
+        )}
       </Table.Cell>
+      {props.showMfa && (
+        <Table.Cell>
+          <Badge color={row.mfa ? "green" : "grey"} size="2xsmall">
+            {row.mfa ? t({ en: "On", bn: "চালু" }) : t({ en: "Off", bn: "বন্ধ" })}
+          </Badge>
+        </Table.Cell>
+      )}
       <Table.Cell className="text-right">
-        {(actions.changeRole || (props.pending && actions.toggleActive)) && (
+        {(actions.changeRole || canRemoveMfa || (props.pending && actions.toggleActive)) && (
           <DropdownMenu>
             <DropdownMenu.Trigger asChild>
               <IconButton
@@ -442,6 +566,11 @@ function StaffTableRow(props: {
               {actions.changeRole && (
                 <DropdownMenu.Item onClick={() => setEditing(true)}>
                   {t({ en: "Change role", bn: "রোল বদলান" })}
+                </DropdownMenu.Item>
+              )}
+              {canRemoveMfa && (
+                <DropdownMenu.Item disabled={removeMfa.isPending} onClick={askRemoveMfa}>
+                  {t({ en: "Remove two-factor setup", bn: "টু-ফ্যাক্টর সেটআপ মুছে ফেলুন" })}
                 </DropdownMenu.Item>
               )}
               {/* While the staff API is pending the on/off state is unknown: offer both. */}
@@ -480,10 +609,10 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
     queryFn: () => apiGet<{ invites: Invite[] }>("/admin/invites", { limit: 100 }),
   });
   // The role each invite gives is kept on our side (not in the invite's metadata).
-  const { data: inviteRoles } = useQuery({
-    queryKey: ["invites", "roles"],
-    queryFn: () => apiGet<{ roles: Record<string, string> }>("/admin/staff/invites"),
-  });
+  const { data: inviteRoles } = useQuery(invitesInfo);
+  const { canAny } = usePermissions();
+  const mayCopy = (id: string, linkIds = inviteRoles?.link_ids) =>
+    canAny("staff.manage") || !!linkIds?.includes(id);
   const pending = (data?.invites ?? []).filter((i) => !i.accepted);
   const act = useMutation({
     mutationFn: ({ id, kind }: { id: string; kind: "resend" | "revoke" }) =>
@@ -491,13 +620,41 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
         ? apiPost(`/admin/invites/${id}/resend`, {})
         : apiDelete(`/admin/invites/${id}`),
     onSuccess: (_d, v) => {
-      toast.success(
-        v.kind === "resend"
-          ? t({ en: "Invite sent again", bn: "আমন্ত্রণ আবার পাঠানো হয়েছে" })
-          : t({ en: "Invite cancelled", bn: "আমন্ত্রণ বাতিল হয়েছে" }),
-      );
+      if (v.kind === "resend") {
+        void toastSent(
+          qc,
+          t,
+          { en: "Invite sent again", bn: "আমন্ত্রণ আবার পাঠানো হয়েছে" },
+          (linkIds) => mayCopy(v.id, linkIds),
+        );
+      } else {
+        toast.success(t({ en: "Invite cancelled", bn: "আমন্ত্রণ বাতিল হয়েছে" }));
+      }
       qc.invalidateQueries({ queryKey: ["invites"] });
     },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const copy = useMutation({
+    mutationFn: async (id: string) => {
+      const link = apiPost<{ token: string }>(`/admin/staff/invites/${id}/link`, {}).then(
+        ({ token }) => `${window.location.origin}/app/invite?token=${encodeURIComponent(token)}`,
+      );
+      // The promise goes in as it is: Safari copies only inside the click itself.
+      const text = link.then((url) => new Blob([url], { type: "text/plain" }));
+      await navigator.clipboard
+        .write([new ClipboardItem({ "text/plain": text })])
+        .catch(async () => {
+          await link; // a refusal of the server says why itself
+          throw new Error("The link could not be copied. Try again, or use another browser.");
+        });
+    },
+    onSuccess: () =>
+      toast.success(
+        t({
+          en: "Link copied. Send it only to this person: it works once.",
+          bn: "লিংক কপি হয়েছে। শুধু এই ব্যক্তিকে পাঠান: এটি একবারই কাজ করে।",
+        }),
+      ),
     onError: (e) => toast.error(t(errorText(e))),
   });
   if (!pending.length) return null;
@@ -512,7 +669,7 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
         langSwitch={false}
         level="h2"
       />
-      <Table>
+      <ScrollTable label={{ en: "Waiting invites", bn: "অপেক্ষায় থাকা আমন্ত্রণ" }}>
         <Table.Body>
           {pending.map((i) => {
             const role = roles.find((r) => r.key === inviteRoles?.roles[i.id]);
@@ -533,6 +690,11 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
                 <Table.Cell className="text-right">
                   {canManage && (
                     <div className="flex justify-end gap-x-2">
+                      {!expired && mayCopy(i.id) && (
+                        <Button size="small" variant="secondary" onClick={() => copy.mutate(i.id)}>
+                          {t({ en: "Copy link", bn: "লিংক কপি করুন" })}
+                        </Button>
+                      )}
                       <Button
                         size="small"
                         variant="secondary"
@@ -554,14 +716,14 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
             );
           })}
         </Table.Body>
-      </Table>
+      </ScrollTable>
     </Container>
   );
 }
 
 const StaffRolesPage = () => {
   const { t } = useLang();
-  const { me, canAny, isLoading } = usePermissions();
+  const { me, can, canAny, isLoading } = usePermissions();
   const allowed = canAny("staff.manage", "staff.invite_limited");
   const staffQ = useQuery({ queryKey: ["staff"], queryFn: loadStaff, enabled: allowed });
   const rolesQ = useQuery({
@@ -604,12 +766,15 @@ const StaffRolesPage = () => {
             <Text className="text-ui-fg-error">{t(errorText(staffQ.error))}</Text>
           </div>
         )}
-        <Table>
+        <ScrollTable label={{ en: "Staff", bn: "স্টাফ" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Name", bn: "নাম" })}</Table.HeaderCell>
               <Table.HeaderCell>{t({ en: "Role", bn: "রোল" })}</Table.HeaderCell>
               <Table.HeaderCell>{t({ en: "Account on", bn: "অ্যাকাউন্ট চালু" })}</Table.HeaderCell>
+              {can("staff.manage") && (
+                <Table.HeaderCell>{t({ en: "Two-factor", bn: "টু-ফ্যাক্টর" })}</Table.HeaderCell>
+              )}
               <Table.HeaderCell />
             </Table.Row>
           </Table.Header>
@@ -623,12 +788,14 @@ const StaffRolesPage = () => {
                 assignable={assignable}
                 locations={locations}
                 pending={!!staffQ.data?.pending}
+                showMfa={can("staff.manage")}
               />
             ))}
           </Table.Body>
-        </Table>
+        </ScrollTable>
       </Container>
       <PendingInvites roles={roles} canManage={assignable.length > 0} />
+      {can("staff.manage") && <RolesCard roles={roles} staff={staff} />}
     </div>
   );
 };

@@ -9,19 +9,43 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
 - `seed-staff.cjs`: one user per role in `packages/permissions/default-matrix.json`, named
   `<role>@staff.e2e.invalid`, password from `E2E_ADMIN_PASSWORD`. Location-scoped roles get the
   first stock location. It also adds three spec attributes (`e2e_filter_a|b|c`) for the category
-  filters spec and ten waiting reviews (made-up customers) for `tests/changes/reviews.spec.ts`.
+  filters spec, ten waiting reviews (made-up customers) for `tests/changes/reviews.spec.ts` and a
+  customer deleted from the list, with an order, for `tests/changes/account-deletion.spec.ts`.
 - `tests/sign-in.setup.ts`: the Owner signs in through the login form; the other roles sign in
-  through the API. Each role signs in once (staff sign-in allows 10 a minute per IP).
+  through the API, the Developer after the Owner has given it support access for 24 hours (issue
+  291). Each role signs in once (staff sign-in allows 10 a minute per IP).
 - `tests/roles.spec.ts`: per role, what it may open comes from the backend's RBAC
   (`GET /admin/me/permissions` → `hidden_menu`, from `lib/rbac/menu.ts`). The menu never offers a
   hidden screen, each allowed screen opens, each hidden one shows the "no access" notice. A new
   page under `apps/backend/src/admin/routes` needs a `MENU_PAGES` entry (a backend unit test fails
   until it has one).
+- `tests/phone-width.spec.ts`: no extension screen or tab scrolls sideways at 390 px, EN and বাংলা;
+  it names the screen and the element that is too wide
 - `tests/a11y.spec.ts`: axe (WCAG 2 A/AA + best practice, contrast off) on every extension screen
-  as the Owner; serious and critical violations fail.
+  as the Owner, on a desktop and on a phone (390 px); serious and critical violations fail.
+- `tests/gateway-test-mode.spec.ts`: the test mode warning on a payment gateway's card follows the
+  saved values, not what is picked (issue 503); the server's answers are played in the browser.
+- `tests/product-import.spec.ts`: the dialog with the reasons why a product CSV file was refused,
+  on a desktop and on a phone, EN and বাংলা (issue 1964); the answers are played in the browser.
+- `tests/last-page.spec.ts`: when the last page of the order queue or the shipments gets empty, the
+  screen goes back to the page before (issue 2066); the server's answers are played in the browser.
 - `tests/changes/product-seo.spec.ts`: the product SEO widget's counters, colours and search
   result preview (issue 304). `tests/changes/category-filters.spec.ts`: the category filters
   widget, the Store API facets, the audit entry and a role that may not save (issue 310).
+  `tests/changes/product-content.spec.ts`: as the Writer, the product notes widget's Bangla name
+  and description and the "whose text" mark, the warranty terms a Writer cannot change, the
+  overview's "Distributor's copy" filter and count, and the Bangla labels (issue 303).
+  `tests/changes/safety-words.spec.ts`: the warning on safety promises in product and category
+  texts, which never stops a save (issue 1881).
+  `tests/changes/promotion-problem.spec.ts`: the notice on a promotion saved in another currency; the
+  server's answer is played in the browser (issue 2051).
+  `tests/changes/promotion-subcategories.spec.ts`: a promotion's page names the subcategories its
+  condition leaves out and adds them (issue 2048).
+  `tests/changes/stop-emails.spec.ts`: the form under the customer list starts with nothing ticked.
+  `tests/changes/support-access.spec.ts`: the Developer's sign-in is refused without support
+  access and works with it (issue 291).
+  `tests/changes/shipments.spec.ts`: the Shipments screen (issues 492 and 856) with a parcel sent
+  by hand, and booking, areas and price with couriers made up in the browser: none is contacted.
 
 CI runs it in the `admin e2e` job (`.github/workflows/ci.yml`), with generated credentials.
 

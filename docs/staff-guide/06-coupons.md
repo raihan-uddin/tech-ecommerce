@@ -1,33 +1,63 @@
 # 6. Coupons (কুপন)
 
-Where: **Promotions** (Medusa's own screen). Customers type the code in the cart.
+[এই পেজটি বাংলায় পড়ুন](bn/06-coupons.md)
+
+Where: **Promotions**. Only the Owner can open it. Customers type the code in the cart. A cart takes one coupon.
+
+**For now, do not make a coupon with a limit**, neither a limit for everybody together nor one per customer. We tell you when you can. Use an end date and a minimum order instead.
+
+Only one promotion that reduces the delivery charge can be active at a time. This also applies when the two are for different customer groups. For a second one, choose dates that don't overlap.
 
 ## Create a coupon
 
 1. **Promotions → Create**.
-2. Type: a discount on the order. Give it a **code** (for example `WELCOME10`).
-3. Set the discount: a percentage or a fixed amount in taka.
-4. Choose when it is valid (start and end), and a **usage limit** if you want one (for example one use per code, or a total number).
-5. Set it **Active** and save. `[screenshot]`
+2. Choose **Percentage off order** (for example 10%) or **Amount off order** (for example ৳300). Press **Continue**.
+3. **Method**: leave it on **Promotion code**. With **Automatic**, every customer gets the discount without a code. It also comes on top of a coupon.
+4. **Status**: leave it on **Draft** until everything is ready.
+5. **Code**: short and easy to read aloud on the phone, for example `WELCOME10`.
+6. Only for **Amount off order**: next to **Currency Code**, choose **Bangladeshi Taka**. The form shows dollars until you do.
+7. Type the discount under **Promotion Value**. Leave **Usage Limit** empty. Press **Continue**.
+
+   ![The coupon form with Bangladeshi Taka, the discount, and an empty Usage Limit](img/06-coupon.webp)
+
+8. Choose **New Campaign**. Fill in **Name** and **Identifier** (a short name such as `eid-2027`), and the **Start date** and **End date**. The month comes first: 12/31/2026 is 31 December. Check the time beside the end date too: the coupon stops at that minute. Leave **Limit** empty.
+9. Press **Save**. The page of the coupon opens.
+
+No end date? Then choose **Without Campaign** in step 8. The coupon works until you stop it.
 
 ## Minimum order
 
-On the promotion page find the card **Minimum order**. Type the smallest items total in whole taka (empty = no minimum) and save. Below it, the customer sees a message with the amount.
+On the page of the coupon, find the card **Minimum order**. Type the smallest total of the items in whole taka, without delivery, and press **Save**. Empty = no minimum. If the cart is too small, the customer sees which amount is needed.
 
-## Test it before you tell anyone
+Did you choose **Amount off order**? Then always set a minimum order, well above the discount. Without it, a coupon of ৳300 makes a cart of ৳250 free.
 
-1. On the shop add a product to the cart and enter the code.
-2. Check the discount line and the total.
-3. Try a cart that is too small, and the code a second time if you set a limit.
+## Test it, then start it
 
-A coupon also applies to a bulk price. Always test the cart total when a coupon meets a flash deal or a bulk price.
+1. Press **Edit** in the menu of the first box, set **Status** to **Active** and press **Save**.
+2. On the shop, put a product in the cart and type the code. Check the discount and the total.
+3. Try it with a cart below the minimum order too. The code must be refused.
+4. Is something wrong? Set **Status** to **Inactive** at once and correct it.
+
+A coupon also works on a bulk price. Do you have a flash deal or bulk prices? Test the coupon with such a product, so that the discount does not become too large.
+
+## Show the code on the shop
+
+In the card **Offers page**, switch on **Publish this code on the Offers & Deals page** and press **Save**. Every visitor then sees the code. Leave it off for a code that only some customers should get. A code with conditions, for example for a customer group, is never listed there.
 
 ## Stop a coupon
 
-Set it inactive or give it an end date in the past. The code stops working at once.
+Press **Edit** in the menu of the first box, set **Status** to **Inactive** and press **Save**. The code stops working at once. A coupon with an end date stops by itself on that date.
+
+## Coupons with a limit (not yet)
+
+This is how a limit works, for when we tell you that you can use it:
+
+- **Usage Limit** counts all customers together. `100` means: after 100 orders the code stops. `1` means one single order in the whole shop, **not** one per customer.
+- For a limit per customer, choose **Usage** under **Campaign Budget**, type the **Limit**, and choose **Customer** under **Limit usage per**.
+- A limit per customer counts per account, not per phone number. A customer who is not logged in is asked to log in.
+- A use counts when the order is placed. A cancelled order still counts as a use.
 
 ## Good habits
 
-- Keep codes short and easy to read aloud on the phone.
-- One purpose per code, so you can see how well it works.
-- Do not give a coupon a very large discount without a usage limit.
+- Use one code for one purpose. Then you can see how well it works.
+- Give every large discount an end date and a minimum order.

@@ -1,6 +1,7 @@
-import { Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { readProductMedia } from "../../src/lib/media-places";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { BRAND_MODULE } from "../../src/modules/brand";
 import type BrandModuleService from "../../src/modules/brand/service";
@@ -286,6 +287,182 @@ medusaIntegrationTestRunner({
         expect(blocked.status).toBe(409);
       });
 
+      it("refuses to delete a file any other place uses, and names the place (issue 1970)", async () => {
+        const container = getContainer();
+        const products = container.resolve(Modules.PRODUCT);
+        const brands = container.resolve<BrandModuleService>(BRAND_MODULE);
+        const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+        const product = await makeProduct("Dome Camera", "dome-camera");
+        const [variant] = await products.listProductVariants({ product_id: product.id });
+        const category = await products.createProductCategories({
+          name: "Cameras",
+          metadata: { name_bn: "ক্যামেরা" },
+        });
+        const brand = await brands.createBrands({ name: "Hikvision", handle: "hikvision" });
+        const setting = async (key: string, value: Record<string, unknown>) => {
+          const row = await settings.createShopSettings({ key, value });
+          return () => settings.deleteShopSettings(row.id);
+        };
+        const productMetadata = async (metadata: Record<string, unknown>) => {
+          await products.updateProducts(product.id, { metadata });
+          return () => products.updateProducts(product.id, { metadata: {} });
+        };
+        const logo = (url: string) => ({ url, width: 512, height: 512 });
+        const asProduct = {
+          type: "product",
+          id: product.id,
+          title: "Dome Camera",
+          handle: "dome-camera",
+        };
+        const theme = (id: string, title: string, title_bn: string) => ({
+          type: "theme",
+          id,
+          title,
+          title_bn,
+        });
+
+        // Each place: puts the address there, and answers how to take it away again.
+        const places: [string, object, (url: string) => Promise<() => Promise<unknown>>][] = [
+          ...["light", "dark", "footer", "mark"].map((slot): (typeof places)[number] => [
+            `live theme, ${slot}`,
+            theme("live", "Live theme", "লাইভ থিম"),
+            (url) => setting("theme", { logos: { [slot]: logo(url) } }),
+          ]),
+          [
+            "theme draft",
+            theme("draft", "Theme draft", "থিমের খসড়া"),
+            (url) => setting("theme_draft", { value: { logos: { light: logo(url) } } }),
+          ],
+          [
+            "kept theme version",
+            theme("version-2", "Theme v2", "থিম v2"),
+            (url) =>
+              setting("theme_versions", {
+                next: 4,
+                items: [
+                  { version: 3, value: {} },
+                  { version: 2, value: { logos: { mark: logo(url) } } },
+                ],
+              }),
+          ],
+          [
+            "payment method",
+            { type: "payment", id: "bkash", title: "bKash", title_bn: "বিকাশ" },
+            (url) =>
+              setting("payments", {
+                methods: [{ code: "bkash", name: { en: "bKash", bn: "বিকাশ" }, logo: logo(url) }],
+              }),
+          ],
+          ["product sharing image", asProduct, (url) => productMetadata({ og_image: url })],
+          [
+            "product sharing image, with every slash encoded",
+            asProduct,
+            (url) => productMetadata({ og_image: encodeURIComponent(url) }),
+          ],
+          [
+            "product sharing image, through the shop's picture resizer",
+            asProduct,
+            (url) =>
+              productMetadata({ og_image: `/_next/image?url=${encodeURIComponent(url)}&w=640` }),
+          ],
+          ["product 360 photo", asProduct, (url) => productMetadata({ view_360: ["x", url] })],
+          [
+            "product spec PDF",
+            asProduct,
+            // An address with a query is the same file.
+            (url) => productMetadata({ spec_pdf: `${url}?v=2` }),
+          ],
+          [
+            "variant thumbnail",
+            asProduct,
+            async (url) => {
+              await products.updateProductVariants(variant!.id, { thumbnail: url });
+              return () => products.updateProductVariants(variant!.id, { thumbnail: null });
+            },
+          ],
+          [
+            "category sharing image",
+            {
+              type: "category",
+              id: category.id,
+              title: "Cameras",
+              title_bn: "ক্যামেরা",
+              handle: "cameras",
+            },
+            async (url) => {
+              await products.updateProductCategories(category.id, {
+                metadata: { name_bn: "ক্যামেরা", og_image: url },
+              });
+              return () => products.updateProductCategories(category.id, { metadata: {} });
+            },
+          ],
+          [
+            "brand sharing image",
+            { type: "brand", id: brand.id, title: "Hikvision", handle: "hikvision" },
+            async (url) => {
+              await brands.updateBrands({ id: brand.id, content: { og_image: url } });
+              return () => brands.updateBrands({ id: brand.id, content: null });
+            },
+          ],
+        ];
+
+        for (const [place, ref, use] of places) {
+          const [item] = (await upload([file("a.png", PNG)])).data.items as {
+            id: string;
+            url: string;
+          }[];
+          const remove = () =>
+            api.delete(`/admin/media/${item!.id}`, { headers: seo.headers, ...ok });
+          const free = await use(item!.url);
+          const blocked = await remove();
+          expect({ place, status: blocked.status, used_in: blocked.data.used_in }).toEqual({
+            place,
+            status: 409,
+            used_in: [ref],
+          });
+          await free();
+          expect({ place, status: (await remove()).status }).toEqual({ place, status: 200 });
+        }
+      });
+
+      it("finds the products that use a file when spaces stand around its address (issue 1970)", async () => {
+        const container = getContainer();
+        const products = container.resolve(Modules.PRODUCT);
+        const product = await makeProduct("Dome Camera", "dome-camera");
+        const [variant] = await products.listProductVariants({ product_id: product.id });
+        // Not a library upload: known by its whole address.
+        const url = "https://photos.example.test/dome.jpg";
+        const uses = async () =>
+          (await readProductMedia(container, { names: [url] })).map((h) => h.url.trim());
+        expect(await uses()).not.toContain(url);
+        for (const typed of [` ${url} `, `\n${url}\t`, `\u00a0${url}`]) {
+          await products.updateProductVariants(variant!.id, { thumbnail: typed });
+          expect([typed, await uses()]).toEqual([typed, expect.arrayContaining([url])]);
+          await products.updateProductVariants(variant!.id, { thumbnail: null });
+          await products.updateProducts(product.id, { metadata: { og_image: typed } });
+          expect([typed, await uses()]).toEqual([typed, expect.arrayContaining([url])]);
+          await products.updateProducts(product.id, { metadata: {} });
+        }
+      });
+
+      it("the list is complete for large catalogues: the oldest of 20,500 files is found and deleted", async () => {
+        const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        await pg.raw(
+          `insert into media_item (id, url, filename, mime_type, kind, source, created_at)
+           select 'med_t' || n, 'https://media.example.test/t/' || n || '.webp', n || '.webp',
+             'image/webp', 'image', 'upload', now() - n * interval '1 minute'
+           from generate_series(1, 20500) n`,
+        );
+        const last = await list("?limit=2&offset=20498");
+        expect(last.data.count).toBe(20500);
+        expect(last.data.items.map((i: { id: string }) => i.id)).toEqual([
+          "med_t20499",
+          "med_t20500",
+        ]);
+        const gone = await api.delete("/admin/media/med_t20500", { headers: seo.headers, ...ok });
+        expect(gone.status).toBe(200);
+      });
+
       it("picks library images for a product: added after its photos, no duplicates, thumbnail when missing; audited", async () => {
         const product = await makeProduct("Plain Camera", "plain-camera");
         const up = await upload([file("a.png", PNG), file("b.jpg", JPEG)]);
@@ -403,6 +580,23 @@ medusaIntegrationTestRunner({
           before: { filename: "edit.webp", alt: null },
           after: { filename: "edit.webp", alt: { en: "Rack", bn: "র‍্যাক" }, tags: ["rack", "nvr"] },
         });
+      });
+
+      it("removing one language of the alt text removes it, and keeps the other", async () => {
+        const {
+          items: [item],
+        } = (await upload([file("one-language.webp", WEBP)])).data as { items: { id: string }[] };
+        const edit = (body: Record<string, unknown>) =>
+          api.post(`/admin/media/${item!.id}`, body, { headers: seo.headers, ...ok });
+        await edit({ alt: { en: "Rack", bn: "র‍্যাক" }, tags: ["rack"] });
+        const res = await edit({ alt: { en: "Rack", bn: "" } });
+        expect(res.status).toBe(200);
+        expect(res.data.item).toMatchObject({ alt: { en: "Rack" }, tags: ["rack"] });
+        expect(res.data.item.alt).toEqual({ en: "Rack" });
+        expect((await edit({ alt: { bn: "র‍্যাক" } })).data.item.alt).toEqual({ bn: "র‍্যাক" });
+        // Tags alone leave the alt text; nothing in both languages clears it.
+        expect((await edit({ tags: [] })).data.item.alt).toEqual({ bn: "র‍্যাক" });
+        expect((await edit({ alt: {} })).data.item.alt).toBeNull();
       });
 
       it("roles: Content & SEO, Writer, Manager and Owner write; the rest only view; no session gets nothing", async () => {

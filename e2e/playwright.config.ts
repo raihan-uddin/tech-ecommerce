@@ -19,6 +19,8 @@ const CAMPAIGNS = /campaigns\.spec\.ts$/;
 const VISUAL = /visual\.spec\.ts$/;
 const FEATURE_SWITCHES = /feature-switches\.spec\.ts$/;
 const OUT_OF_STOCK_SETTINGS = /out-of-stock-settings\.spec\.ts$/;
+const HERO_RULES = /hero-rules\.spec\.ts$/;
+const BACKEND_AWAY = /backend-away\.spec\.ts$/;
 const SHOP_SETTINGS = [
   THEME,
   FREE_DELIVERY_OFF,
@@ -36,9 +38,18 @@ const SHOP_SETTINGS = [
   VISUAL,
   FEATURE_SWITCHES,
   OUT_OF_STOCK_SETTINGS,
+  HERO_RULES,
+  BACKEND_AWAY,
 ];
 
-export default defineConfig({
+// CI runs three parts: "desktop" in one job, "mobile" and "settings" (the projects that change the
+// whole shop, one after the other) side by side in another, each part on its own storefront and
+// mock. Unset, everything runs in order on one storefront.
+const PART = process.env.E2E_PART;
+const PAGES = ["desktop", "mobile"];
+if (PART && ![...PAGES, "settings"].includes(PART)) throw new Error(`E2E_PART: ${PART}?`);
+
+const config = defineConfig({
   testDir: "./tests",
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -73,7 +84,7 @@ export default defineConfig({
     {
       name: "theme",
       testMatch: THEME,
-      dependencies: ["desktop", "mobile"],
+      dependencies: PART ? [] : PAGES,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     // Free-delivery off mutates shop-wide delivery settings, so it runs alone after theme.
@@ -187,5 +198,28 @@ export default defineConfig({
       dependencies: ["feature-switches"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
+    // Dynamic hero rules (issue 139) save home banners shop-wide, so they run alone, last. The
+    // spec itself runs at 1440 and 390.
+    {
+      name: "hero-rules",
+      testMatch: HERO_RULES,
+      dependencies: ["out-of-stock-settings"],
+      use: { ...devices["Desktop Chrome"] },
+    },
+    // The backend is away for every page (issue 1940), so this runs alone, last of all.
+    {
+      name: "backend-away",
+      testMatch: BACKEND_AWAY,
+      dependencies: ["hero-rules"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
   ],
 });
+
+// PART leaves out the others (a new project belongs to "settings").
+export default {
+  ...config,
+  projects: config.projects!.filter(
+    (p) => !PART || PART === (PAGES.includes(p.name!) ? p.name : "settings"),
+  ),
+};

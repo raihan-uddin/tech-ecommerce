@@ -1,3 +1,4 @@
+import { HERO_SLIDES_SHOWN, heroSlidePlaces, type HeroRule } from "@technova/clients/hero-rules";
 import { buttonClasses, cx, formatPrice } from "@technova/ui";
 import {
   ARTWORK_ROW,
@@ -12,7 +13,24 @@ import {
   type HeroLabels,
   type HeroSlide,
 } from "./HeroParts.tsx";
+import { HeroRulesLazy } from "./HeroRulesLazy.tsx";
 import { HeroSliderLazy } from "./HeroSliderLazy.tsx";
+
+/**
+ * Dynamic hero rules (issue 139): every slide some visitor may see, in the saved order, and
+ * which of them the cached page shows (`shown`: indexes, what a visitor nothing is known about
+ * sees). The browser picks the visitor's own list after the page has loaded (HeroRules).
+ */
+export interface HeroRulesInput {
+  candidates: {
+    /** For the GA4 events: stable while the slide's English tab label is. */
+    id: string;
+    name: string;
+    rule: HeroRule;
+    slide: HeroSlide;
+  }[];
+  shown: number[];
+}
 
 /**
  * One slide, laid out per frame: phone M01 (198:10560: 170 high, title and price, photo 112, the
@@ -24,10 +42,16 @@ export function Slide({
   slide,
   first,
   labels,
+  priority = first,
 }: {
   slide: HeroSlide;
   first: boolean;
   labels: HeroLabels;
+  /**
+   * The page's likely LCP image: preloaded and fetched first. Not for a first slide that only
+   * some visitors get (issue 139), or every visitor's browser would fetch it.
+   */
+  priority?: boolean;
 }) {
   const Title = first ? "h1" : "h2";
   if (isArtwork(slide)) {
@@ -43,7 +67,7 @@ export function Slide({
           kind="slide"
           // The slider is the row minus the side banners from lg (about 74 % of 1200 to 1440).
           sizes="(min-width: 90rem) 1100px, (min-width: 64rem) 75vw, 100vw"
-          priority={first}
+          priority={priority}
         />
       </Title>
     );
@@ -66,13 +90,13 @@ export function Slide({
           height={864}
           // The slider is 51 of 74 parts of the row from lg (max-w-page), the full width below.
           sizes="(min-width: 90rem) 992px, (min-width: 64rem) 68vw, 100vw"
-          priority={first}
+          priority={priority}
           evenBelow="md"
         />
       ) : slide.photo ? (
         <Photo
           src={slide.photo}
-          priority={first}
+          priority={priority}
           // 335 from xl (the desktop frame). Between lg and xl the slide is too narrow for that
           // photo beside the text column, so the panel is spacing 40 (issue 972).
           sizes="(min-width: 80rem) 335px, (min-width: 64rem) 160px, (min-width: 48rem) 200px, 112px"
@@ -153,15 +177,27 @@ export function Hero({
   slides,
   banners,
   labels,
+  rules,
 }: {
   slides: HeroSlide[];
   banners: HeroBanner[];
   labels: HeroLabels;
+  /** With rules, `slides` are the candidates of `rules.shown`, in that order. */
+  rules?: HeroRulesInput | undefined;
 }) {
   // With artwork the slide and the two side banners are one row of equal height (ARTWORK_ROW);
   // the slide tabs then sit under the slide, so they never cover the artwork.
   const artwork = slides.some(isArtwork) && banners.length > 0;
   const tabsBelow = slides.some(isArtwork) && slides.length > 1;
+  const slider = {
+    label: labels.tabs,
+    tabsBelow,
+    className: cx(
+      "min-w-0 overflow-hidden rounded-2xl bg-surface-hero md:rounded-3xl lg:rounded-hero",
+      // Artwork without side banners: the slider takes the whole row (stable width).
+      artwork ? null : slides.some(isArtwork) ? "lg:flex-1" : "lg:flex-51",
+    ),
+  };
   return (
     <section
       className={cx(
@@ -169,27 +205,54 @@ export function Hero({
         artwork ? (tabsBelow ? ARTWORK_ROW.tabs : ARTWORK_ROW.single) : "lg:flex-row",
       )}
     >
-      <HeroSliderLazy
-        label={labels.tabs}
-        tabsBelow={tabsBelow}
-        controls={
-          labels.carousel && {
-            pause: labels.carousel.pause,
-            play: labels.carousel.play,
-            choose: labels.carousel.choose,
-            slides: slides.map((_, i) => labels.carousel!.goTo(i + 1, slides.length)),
+      {rules ? (
+        // The same slider, in a chunk that also picks this visitor's slides. A slide is sent in
+        // each form it can take: as the first slide (the h1) and as a later one.
+        <HeroRulesLazy
+          {...slider}
+          shown={rules.shown}
+          carousel={
+            labels.carousel && {
+              pause: labels.carousel.pause,
+              play: labels.carousel.play,
+              choose: labels.carousel.choose,
+              // "Slide n of N" for every N the visitor's list can have.
+              slides: Array.from({ length: HERO_SLIDES_SHOWN }, (_, n) =>
+                Array.from({ length: n + 1 }, (_, i) => labels.carousel!.goTo(i + 1, n + 1)),
+              ),
+            }
           }
-        }
-        tabs={slides.map((s) => s.tab)}
-        slides={slides.map((s, i) => (
-          <Slide key={i} slide={s} first={i === 0} labels={labels} />
-        ))}
-        className={cx(
-          "min-w-0 overflow-hidden rounded-2xl bg-surface-hero md:rounded-3xl lg:rounded-hero",
-          // Artwork without side banners: the slider takes the whole row (stable width).
-          artwork ? null : slides.some(isArtwork) ? "lg:flex-1" : "lg:flex-51",
-        )}
-      />
+          pool={heroSlidePlaces(rules.candidates.map((c) => c.rule)).map((place, i) => {
+            const { id, name, rule, slide } = rules.candidates[i]!;
+            return {
+              id,
+              name,
+              rule,
+              tab: slide.tab,
+              first: place.first ? (
+                <Slide slide={slide} first priority={i === rules.shown[0]} labels={labels} />
+              ) : null,
+              later: place.later ? <Slide slide={slide} first={false} labels={labels} /> : null,
+            };
+          })}
+        />
+      ) : (
+        <HeroSliderLazy
+          {...slider}
+          controls={
+            labels.carousel && {
+              pause: labels.carousel.pause,
+              play: labels.carousel.play,
+              choose: labels.carousel.choose,
+              slides: slides.map((_, i) => labels.carousel!.goTo(i + 1, slides.length)),
+            }
+          }
+          tabs={slides.map((s) => s.tab)}
+          slides={slides.map((s, i) => (
+            <Slide key={i} slide={s} first={i === 0} labels={labels} />
+          ))}
+        />
+      )}
       <HeroBanners banners={banners} className={artwork ? "" : "lg:flex-23"} />
     </section>
   );

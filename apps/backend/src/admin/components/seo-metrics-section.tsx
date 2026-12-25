@@ -6,6 +6,7 @@ import { useLang, type Text as Pair } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText, isApiMissing } from "../lib/sdk";
 import { PageHeader } from "./notices";
+import { ScrollTable } from "./scroll-table";
 
 /**
  * Search metrics on the stacked SEO page (issue 587).
@@ -153,7 +154,7 @@ export function SeoMetricsSection() {
         title={{ en: "Search metrics", bn: "সার্চ মেট্রিক্স" }}
         help={{
           en: "The last 28 days in Search Console, ending yesterday. The shop refreshes this at 04:00. Bing is not called. Merchant Center stays the badge above.",
-          bn: "Search Console-এ গত ২৮ দিন, গতকাল পর্যন্ত। শপ এটি ০৪:০০-এ রিফ্রেশ করে। Bing-কে কল করা হয় না। Merchant Center উপরের ব্যাজ-ই থাকে।",
+          bn: "Search Console-এ গত 28 দিন, গতকাল পর্যন্ত। শপ এটি 04:00-এ রিফ্রেশ করে। Bing-কে কল করা হয় না। Merchant Center উপরের ব্যাজ-ই থাকে।",
         }}
         actions={
           canPublish ? (
@@ -238,7 +239,7 @@ export function SeoMetricsSection() {
             <Label htmlFor="seo-keywords" size="small">
               {t({
                 en: "Keywords, one per line, up to 50",
-                bn: "কীওয়ার্ড, প্রতি লাইনে একটি, সর্বোচ্চ ৫০টি",
+                bn: "কীওয়ার্ড, প্রতি লাইনে একটি, সর্বোচ্চ 50টি",
               })}
             </Label>
             <Textarea
@@ -249,7 +250,7 @@ export function SeoMetricsSection() {
               onChange={(e) => setDraftKeywords(e.target.value)}
             />
             {data.keywords.length > 0 && (
-              <Table>
+              <ScrollTable label={{ en: "Keywords", bn: "কীওয়ার্ড" }}>
                 <Table.Header>
                   <Table.Row>
                     <Table.HeaderCell>{t({ en: "Keyword", bn: "কীওয়ার্ড" })}</Table.HeaderCell>
@@ -272,7 +273,7 @@ export function SeoMetricsSection() {
                     );
                   })}
                 </Table.Body>
-              </Table>
+              </ScrollTable>
             )}
           </div>
 
@@ -281,7 +282,7 @@ export function SeoMetricsSection() {
               <Text size="small" weight="plus">
                 {t({ en: "Top queries", bn: "শীর্ষ কুয়েরি" })}
               </Text>
-              <Table>
+              <ScrollTable label={{ en: "Top queries", bn: "শীর্ষ কুয়েরি" }}>
                 <Table.Header>
                   <Table.Row>
                     <Table.HeaderCell>{t({ en: "Query", bn: "কুয়েরি" })}</Table.HeaderCell>
@@ -298,7 +299,7 @@ export function SeoMetricsSection() {
                     </Table.Row>
                   ))}
                 </Table.Body>
-              </Table>
+              </ScrollTable>
             </div>
           )}
 

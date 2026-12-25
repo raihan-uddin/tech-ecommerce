@@ -19,7 +19,9 @@ import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { packageForCart } from "./builder.ts";
 import { customerFor } from "./auth.ts";
-import { products, region, saleUnitOf, storefront, type SaleUnit } from "./fixtures.ts";
+// The backend's own answer for a payment that was just started (bkash-gateway.spec.ts checks it).
+import started from "./open-payment-started.json" with { type: "json" };
+import { products, region, saleUnitOf, settings, storefront, type SaleUnit } from "./fixtures.ts";
 import { paymentFee } from "../../packages/clients/src/payment-fee.ts";
 import { paymentRules, type PaymentMethodRule } from "../../packages/clients/src/settings.ts";
 import { BD_DIVISIONS } from "../../packages/ui/src/data/bd-geo.ts";
@@ -39,9 +41,23 @@ type Cart = {
   shipping_option_id?: string;
   provider_id?: string;
   /** Set by the test hook: the gateway is on for this cart, and what it says about the payment. */
-  gateway?: "unpaid" | "paid" | "failed" | "problem" | "busy";
+  gateway?:
+    | "unpaid"
+    | "paid"
+    | "failed"
+    | "problem"
+    | "busy"
+    | "received"
+    | "silent"
+    | "other_amount"
+    | "yesterday";
   /** Which gateways the hook switched on for this cart (codes); SSLCOMMERZ when not said. */
   gateways?: string[];
+  /** Options without a price for this cart (POST /__mock/carts/:id/no-price, codes). */
+  noPrice?: string[];
+  /** Completing takes this long (ms; test hook), and holds the cart meanwhile. */
+  slow?: number;
+  completing?: boolean;
   /** Variants whose stock ran out after the cart was made (POST /__mock/carts/:id/sold-out). */
   sold_out?: string[];
   payment_collection_id?: string;
@@ -59,16 +75,51 @@ type Cart = {
   fee?: { amount: number; percent: number; code: string };
   /** The coupon code on the cart (issue 912), a key of COUPONS. */
   coupon?: string;
+  /**
+   * Today's prices by variant, for this cart only (POST /__mock/carts/:id/prices, issue 1814);
+   * the fixture's price without one. `saved` is what the lines have: like Medusa, a cart keeps it
+   * until its prices are read again.
+   */
+  today?: Record<string, number>;
+  saved?: Record<string, number>;
+  /** Applied right after the next price check: a change in the middle of placing the order. */
+  today_later?: Record<string, number>;
+  /** Variants that cannot be sold any more, and whether the price check breaks down. */
+  not_sold?: string[];
+  prices_down?: boolean;
+  /**
+   * The coupon is used up or over: Medusa drops it at the price check, or when the address comes,
+   * or ("order") refuses the order, and drops it at the next price check.
+   */
+  coupon_ends?: "check" | "address" | "order";
+  /**
+   * An automatic promotion on delivery, in percent. Like Medusa: the options' prices do not know
+   * it, only the charge once an option is on the cart.
+   */
+  delivery_off?: number;
 };
 
 /** The mock shop's coupon codes: percent or fixed taka off the items. */
 const COUPONS: Record<
   string,
-  { percent?: number; fixed?: number; minimum?: number; expired?: true }
+  {
+    percent?: number;
+    fixed?: number;
+    minimum?: number;
+    expired?: true;
+    perCustomer?: true;
+    /** Only for a cart with a product of this category (id); one unit of it gets the discount. */
+    category?: string;
+  }
 > = {
   SAVE10: { percent: 10 },
   BIG500: { fixed: 500, minimum: 5000 },
   OLD10: { percent: 10, expired: true },
+  ONCE10: { percent: 10, perCustomer: true },
+  // The two sample coupons of the design (issue 351). The mock sells no laptops: its recorders
+  // (NVR) stand in for them.
+  WINTER500: { fixed: 500, minimum: 20000 },
+  LAPTOP2K: { fixed: 2000, perCustomer: true, category: "pcat_nvr" },
 };
 const couponProblem = (code: string, message: string, minimum?: number) => ({
   type: "invalid_data",
@@ -85,6 +136,7 @@ type Shipment = {
   /** From the courier's API; absent or null for a parcel booked by hand (issue 505). */
   courier_status?: string | null;
   courier_status_at?: string | null;
+  events?: { status: string | null; at: string; branch: string | null; note: string | null }[];
 };
 type Order = Json & {
   id: string;
@@ -96,9 +148,23 @@ type Order = Json & {
   /** Mock-only: what staff did (manual courier booking). Never sent as is. */
   _shipments: Shipment[];
   _pickup: boolean;
+  /** Mock-only: the customer's return request is waiting for staff (issue 230). */
+  _return_requested?: boolean;
+  /** Mock-only: its returns as the tracking answers show them (issue 230), newest first. */
+  _returns?: { state: string; begun_at: string; message?: string }[];
+  /** Mock-only: its accepted exchanges as the account's tracking answer shows them (issue 2098). */
+  _exchanges?: Json[];
+  /** Mock-only: their money, signed in only (issue 2098). */
+  _money?: Json;
+  /** Mock-only: staff have a change open on the order (issue 230). */
+  _change_open?: boolean;
+  /** Mock-only: staff declined two requests, so the next one is by phone (issue 230). */
+  _return_limit?: boolean;
 };
 
 const carts = new Map<string, Cart>();
+/** The new cart made from a customer's cart, per shopper who asked (POST …/renew). */
+const renewals = new Map<string, Cart>();
 const orders = new Map<string, Order>();
 /** Failed guest lookups per order number (#710). */
 const lookupMisses = new Map<string, number>();
@@ -163,6 +229,12 @@ const RULE_ERROR: Record<string, string> = {
     "This payment method is not available for an order this size. Please choose another payment method.",
   district:
     "This payment method is not available for your delivery district. Please choose another payment method.",
+};
+
+const PAYMENT_OPEN = {
+  type: "not_allowed",
+  code: "cart_payment_open",
+  message: "An online payment for this cart is open.",
 };
 
 export const shippingOptions = [
@@ -268,7 +340,9 @@ const orderToken = (orderId: string) =>
 
 /** The tracking route's answer (apps/backend src/api/store/orders/[id]/tracking). */
 function tracking(o: Order) {
-  const shipments = o._shipments.filter((s) => s.shipped_at);
+  const shipments = o._shipments
+    .filter((s) => s.shipped_at)
+    .map((s) => ({ ...s, events: s.events ?? [] }));
   // Any fulfilment counts: a collected pickup is delivered but never shipped.
   const delivered_at =
     o._shipments
@@ -276,11 +350,15 @@ function tracking(o: Order) {
       .filter((d): d is string => !!d)
       .sort()
       .at(-1) ?? null;
-  // Delivery milestones staff set (issue 789), in `metadata.tracking`; null on older orders.
+  // Delivery milestones staff set (issue 789), in `metadata.tracking`; null on older orders. Out
+  // for delivery: a parcel's newest status event (issue 483), or an older order's own mark.
+  const out = shipments
+    .map((s) => s.events.filter((e) => e.status).at(-1))
+    .find((e) => e?.status === "out_for_delivery")?.at;
   const m = (o.metadata?.tracking ?? {}) as Record<string, string | null | undefined>;
   const milestones = {
     packed_at: m.packed_at ?? null,
-    out_for_delivery_at: m.out_for_delivery_at ?? null,
+    out_for_delivery_at: out ?? m.out_for_delivery_at ?? null,
     eta: m.eta ?? null,
   };
   const status =
@@ -307,6 +385,71 @@ function tracking(o: Order) {
     ...milestones,
     // Customer self-cancel (issue 1554): until packed; any fulfilment also ends it.
     can_cancel: status === "placed" && o._shipments.length === 0,
+    returns: o._returns ?? [],
+    exchanges: o._exchanges ?? [],
+    money: o._money ?? null,
+  };
+}
+
+/** The reasons the backend seeds (apps/backend src/lib/seed-store.ts RETURN_REASONS). */
+const RETURN_REASONS = [
+  {
+    id: "rr_doa",
+    value: "dead_on_arrival",
+    label: { en: "Dead on arrival", bn: "হাতে পাওয়ার পর থেকেই চলছে না" },
+  },
+  { id: "rr_wrong", value: "wrong_item", label: { en: "Wrong item received", bn: "ভুল পণ্য এসেছে" } },
+  {
+    id: "rr_damaged",
+    value: "damaged_in_delivery",
+    label: { en: "Damaged in delivery", bn: "ডেলিভারির সময় ভেঙেছে বা নষ্ট হয়েছে" },
+  },
+  {
+    id: "rr_described",
+    value: "not_as_described",
+    label: { en: "Not as described", bn: "বিবরণের সাথে মেলে না" },
+  },
+];
+
+/**
+ * The return-request route's answer (issue 230, apps/backend src/lib/order-return.ts): the
+ * window is Business settings → return_period_days, counted from the last delivery.
+ */
+function returnRequest(o: Order) {
+  const days = settings.support.return_period_days as number | null;
+  const last = o._shipments
+    .map((s) => s.delivered_at)
+    .filter((d): d is string => !!d)
+    .sort()
+    .at(-1);
+  const end = days && last ? new Date(last).getTime() + days * 86_400_000 : null;
+  const lines = ((o.items ?? []) as (Json & { id: string; quantity: number })[]).map((i) => ({
+    id: i.id,
+    title: String(i.product_title ?? i.title ?? ""),
+    thumbnail: (i.thumbnail as string | null | undefined) ?? null,
+    returnable_quantity: i.quantity,
+  }));
+  const block = !days
+    ? "not_offered"
+    : o.status === "canceled" || !last || o._shipments.some((s) => !s.delivered_at)
+      ? "not_delivered"
+      : o._return_requested
+        ? "request_pending"
+        : Date.now() > end!
+          ? "window_closed"
+          : o._return_limit
+            ? "request_limit"
+            : o._change_open
+              ? "change_open"
+              : null;
+  return {
+    eligible: block === null,
+    block,
+    window_days: days,
+    deadline: end ? new Date(end).toISOString() : null,
+    requested: !!o._return_requested,
+    items: block ? [] : lines,
+    reasons: block ? [] : RETURN_REASONS,
   };
 }
 
@@ -314,12 +457,39 @@ function tracking(o: Order) {
 const cancelToken = (orderId: string) =>
   `9999999999.${createHash("sha256").update(`mock-cancel:${orderId}`).digest("hex").slice(0, 32)}`;
 
+/** A line's price as the cart has it, and as it would be today. */
+const savedPrice = (c: Cart, variantId: string): number =>
+  c.saved?.[variantId] ?? stockOf(variantId)!.v.calculated_price.calculated_amount;
+const todaysPrice = (c: Cart, variantId: string): number =>
+  c.today?.[variantId] ?? stockOf(variantId)!.v.calculated_price.calculated_amount;
+
+/** The backend's two refusals about prices (apps/backend src/lib/cart-price.ts), or null. */
+function priceProblem(c: Cart) {
+  const line = (l: Line) => ({ line_id: l.id, title: stockOf(l.variant_id)!.p.title });
+  const gone = c.items.filter((l) => c.not_sold?.includes(l.variant_id));
+  if (gone.length) {
+    return {
+      type: "not_allowed",
+      code: "lines_unavailable",
+      message: "Some products in this cart are not sold now.",
+      lines: gone.map(line),
+    };
+  }
+  const changes = c.items.flatMap((l) => {
+    const [from, to] = [savedPrice(c, l.variant_id), todaysPrice(c, l.variant_id)];
+    return from === to ? [] : [{ ...line(l), from, to }];
+  });
+  return changes.length ? { ...PRICE_CHANGED, changes } : null;
+}
+const PRICE_CHANGED = {
+  type: "not_allowed",
+  code: "price_changed",
+  message: "Prices in this cart have changed. Confirm today's total to continue.",
+};
+
 /** The cart's products total, without the payment fee line. */
 function productsTotal(c: Cart) {
-  return c.items.reduce(
-    (s, l) => s + stockOf(l.variant_id)!.v.calculated_price.calculated_amount * l.quantity,
-    0,
-  );
+  return c.items.reduce((s, l) => s + savedPrice(c, l.variant_id) * l.quantity, 0);
 }
 
 const feeLineId = (c: Cart) => `cali_fee_${c.id}`;
@@ -327,7 +497,7 @@ const feeLineId = (c: Cart) => `cali_fee_${c.id}`;
 function serialize(c: Cart) {
   const items = c.items.map((l) => {
     const { p, v, unit: sale_unit } = stockOf(l.variant_id)!;
-    const unit = v.calculated_price.calculated_amount;
+    const unit = savedPrice(c, l.variant_id);
     // The per-metre and coil variants (i = 37) are told apart by name in the cart.
     const soldAs = "sale_unit" in v ? v.options[0]?.value : undefined;
     return {
@@ -369,7 +539,8 @@ function serialize(c: Cart) {
   const option = shippingOptions.find((o) => o.id === c.shipping_option_id);
   // Free delivery is decided on the products after the coupon (issue 912), before the payment
   // fee (issue 494).
-  const shipping_total = option ? feeFor(option, full - item_discount_total) : 0;
+  const shipping_amount = option ? feeFor(option, full - item_discount_total) : 0;
+  const shipping_total = shipping_amount - (shipping_amount * (c.delivery_off ?? 0)) / 100;
   const feeLine = c.fee
     ? [
         {
@@ -403,7 +574,7 @@ function serialize(c: Cart) {
             id: `sm_${c.id}`,
             shipping_option_id: option.id,
             name: option.name,
-            amount: shipping_total,
+            amount: shipping_amount,
           },
         ]
       : [],
@@ -418,6 +589,9 @@ function serialize(c: Cart) {
                   provider_id: c.provider_id,
                   status: isGateway(c.provider_id) && c.gateway === "failed" ? "error" : "pending",
                   amount: item_total + shipping_total,
+                  ...(isGateway(c.provider_id) && {
+                    data: { redirect_url: GATEWAYS[c.provider_id!]!.page },
+                  }),
                 },
               ]
             : [],
@@ -466,6 +640,10 @@ export function handleCarts(
   pricePackage: (source: unknown) => ReturnType<typeof packageForCart> = () => null,
   /** The published theme's `store_pickup` switch (issue 1434); off = no pickup, like the backend. */
   pickupOn = true,
+  /** The test's stock override of a product (`/__mock/stock`). */
+  stockNow: (
+    productId: string,
+  ) => { stock_state?: string; low_stock_qty?: number } | undefined = () => undefined,
 ): boolean {
   const path = url.pathname;
   const method = req.method ?? "GET";
@@ -486,7 +664,11 @@ export function handleCarts(
   // Test hook: the client switched a gateway on (this cart only). Body: {state: "unpaid" |
   // "paid" | "failed"} = what the gateway answers when the backend asks about this cart's
   // payment ("failed" = declined or cancelled on the gateway's page);
-  // "problem" = the cart cannot be completed for a reason that is not the payment.
+  // "problem" = the cart cannot be completed for a reason that is not the payment;
+  // "received" = paid long ago, seen by somebody who is not its customer;
+  // "silent" = the gateway does not say whether it was paid;
+  // "other_amount" = the shop received money, but not the amount of the order.
+  // "yesterday" = its order is older than 24 hours: the confirmation does not open again.
   // {gateways: ["sslcommerz", "bkash"]} chooses which are on (SSLCOMMERZ when left out).
   const gateway = /^\/__mock\/carts\/([^/]+)\/gateway$/.exec(path);
   if (gateway && method === "POST") {
@@ -494,9 +676,42 @@ export function handleCarts(
       const c = carts.get(gateway[1]!);
       if (!c) return json(res, 404, { type: "not_found", message: "cart" });
       c.gateway =
-        (["paid", "failed", "problem", "busy"] as const).find((s) => s === body.state) ?? "unpaid";
+        (
+          [
+            "paid",
+            "failed",
+            "problem",
+            "busy",
+            "received",
+            "silent",
+            "other_amount",
+            "yesterday",
+          ] as const
+        ).find((s) => s === body.state) ?? "unpaid";
       if (Array.isArray(body.gateways)) c.gateways = body.gateways.map(String);
       json(res, 200, { gateway: c.gateway });
+    });
+  }
+
+  // Test hook (checkout.spec.ts): staff left both price boxes of these options (type codes) empty.
+  const noPrice = /^\/__mock\/carts\/([^/]+)\/no-price$/.exec(path);
+  if (noPrice && method === "POST") {
+    return run((body) => {
+      const c = carts.get(noPrice[1]!);
+      if (!c) return json(res, 404, { type: "not_found", message: "cart" });
+      c.noPrice = (body.codes as string[]).map(String);
+      json(res, 200, { ok: true });
+    });
+  }
+
+  // Test hook (#1847): completing this cart takes `ms`. GET says whether it is being completed.
+  const slow = /^\/__mock\/carts\/([^/]+)\/slow$/.exec(path);
+  if (slow) {
+    return run((body) => {
+      const c = carts.get(slow[1]!);
+      if (!c) return json(res, 404, { type: "not_found", message: "cart" });
+      if (method === "POST") c.slow = Number(body.ms);
+      json(res, 200, { completing: !!c.completing });
     });
   }
 
@@ -509,6 +724,23 @@ export function handleCarts(
       if (!c) return json(res, 404, { type: "not_found", message: "cart" });
       c.sold_out = Array.isArray(body.variants) ? body.variants.map(String) : [];
       json(res, 200, { sold_out: c.sold_out });
+    });
+  }
+
+  // Test hook (issue 1814): staff changed prices after the cart was made. Body: {today?, later?:
+  // {<variant id>: taka}, not_sold?: [<variant id>], down?: boolean}; see `Cart`.
+  const pricesHook = /^\/__mock\/carts\/([^/]+)\/prices$/.exec(path);
+  if (pricesHook && method === "POST") {
+    return run((body) => {
+      const c = carts.get(pricesHook[1]!);
+      if (!c) return json(res, 404, { type: "not_found", message: "cart" });
+      if (body.today) c.today = body.today as Record<string, number>;
+      if (body.later) c.today_later = body.later as Record<string, number>;
+      if (Array.isArray(body.not_sold)) c.not_sold = body.not_sold.map(String);
+      c.prices_down = body.down === true;
+      if (typeof body.delivery_off === "number") c.delivery_off = body.delivery_off;
+      if (body.coupon_ends) c.coupon_ends = body.coupon_ends as typeof c.coupon_ends;
+      json(res, 200, { ok: true });
     });
   }
 
@@ -528,7 +760,13 @@ export function handleCarts(
 
   if (path === "/store/carts" && method === "POST") {
     return run(() => {
-      const c: Cart = { id: nextId("cart"), items: [] };
+      // Like Medusa: a signed-in shopper's new cart is theirs from the start.
+      const who = customerFor(req);
+      const c: Cart = {
+        id: nextId("cart"),
+        items: [],
+        ...(who && { customer_id: who.id, email: who.email ?? undefined }),
+      };
       carts.set(c.id, c);
       json(res, 200, { cart: serialize(c) });
     });
@@ -542,7 +780,10 @@ export function handleCarts(
       json(res, 200, {
         shipping_options: shippingOptions
           .filter((o) => pickupOn || o.service_zone.fulfillment_set.type !== "pickup")
-          .map((o) => ({ ...o, amount: feeFor(o, item_total) })),
+          .map((o) => ({
+            ...o,
+            amount: cart.noPrice?.includes(o.type.code) ? null : feeFor(o, item_total),
+          })),
       }),
       true
     );
@@ -559,8 +800,11 @@ export function handleCarts(
       }
       const c = [...carts.values()].find((x) => x.payment_collection_id === pc[1]);
       if (!c) return json(res, 404, { type: "not_found", message: "payment collection" });
+      if (isGateway(c.provider_id) && c.gateway !== "failed") return json(res, 409, PAYMENT_OPEN);
       const providerId = String(body.provider_id);
       if (providerId === SHOWROOM && !pickupOn) return json(res, 400, PICKUP_OFF);
+      const stale = priceProblem(c);
+      if (stale) return json(res, 409, stale);
       if (isGateway(providerId)) {
         const { code, page } = GATEWAYS[providerId]!;
         // Like the backend: a gateway that is not switched on cannot start a payment.
@@ -568,6 +812,13 @@ export function handleCarts(
           return json(res, 400, {
             type: "not_allowed",
             message: "This payment method is not available.",
+          });
+        }
+        // Like the backend (issue 1795): never to the gateway without the stock.
+        if (c.items.some((l) => c.sold_out?.includes(l.variant_id))) {
+          return json(res, 400, {
+            type: "not_allowed",
+            message: "Some variant does not have the required inventory",
           });
         }
         c.provider_id = providerId;
@@ -600,7 +851,10 @@ export function handleCarts(
 
   // Test hook: what staff do in admin (#624). Body: {canceled?, pickup_ready?, created_at?,
   // shipments?: [{courier, tracking_number, tracking_url, shipped_at, delivered_at,
-  // courier_status?, courier_status_at?}],
+  // courier_status?, courier_status_at?, events?}],
+  // return_state?: "accepted" | "received" | "declined" | "closed" (issue 230),
+  // return_message? (issue 1835), return_limit? (two requests declined),
+  // exchanges?, money? (issue 2098, as in the account's tracking answer),
   // tracking?: {packed_at?, out_for_delivery_at?, eta?}} (issue 789: the delivery timeline).
   const staff = /^\/__mock\/orders\/([^/]+)$/.exec(path);
   if (staff && method === "POST") {
@@ -608,6 +862,19 @@ export function handleCarts(
       const o = orders.get(staff[1]!);
       if (!o) return json(res, 404, { type: "not_found", message: "order" });
       if (body.canceled) o.status = "canceled";
+      if (typeof body.change_open === "boolean") o._change_open = body.change_open;
+      if (typeof body.return_limit === "boolean") o._return_limit = body.return_limit;
+      if (typeof body.return_state === "string") {
+        // Staff decided on the newest return (or began one): no request waits any more.
+        o._return_requested = false;
+        const [newest, ...older] = o._returns ?? [];
+        const begun_at = newest?.begun_at ?? new Date().toISOString();
+        const message =
+          typeof body.return_message === "string" ? { message: body.return_message } : {};
+        o._returns = [{ state: body.return_state, begun_at, ...message }, ...older];
+      }
+      if (Array.isArray(body.exchanges)) o._exchanges = body.exchanges as Json[];
+      if (body.money) o._money = body.money as Json;
       if (body.pickup_ready) {
         o.metadata = { ...o.metadata, pickup_ready: { at: body.pickup_ready, staff_id: "user_1" } };
       }
@@ -676,7 +943,18 @@ export function handleCarts(
       }
       const ready = (o.metadata?.pickup_ready as { at?: string } | undefined)?.at;
       const view: Json = { ...tracking(o) };
+      // A guest reads no product names (issue 2098).
+      const unnamed = (units: unknown) =>
+        (units as Json[]).map(({ quantity, received }) =>
+          received === undefined ? { quantity } : { quantity, received },
+        );
+      view.exchanges = (o._exchanges ?? []).map((e) => ({
+        ...e,
+        replacement: unnamed(e.replacement),
+        to_return: unnamed(e.to_return),
+      }));
       delete view.id;
+      delete view.money;
       json(res, 200, {
         order: {
           ...view,
@@ -685,6 +963,24 @@ export function handleCarts(
           cancel: view.can_cancel ? { order_id: o.id, token: cancelToken(o.id) } : null,
         },
       });
+    });
+  }
+
+  // The order of this browser's cart after a lost answer (issue 1847, apps/backend
+  // src/api/store/orders/placed): a customer's only signed in, a guest's by the phone; else 404.
+  if (path === "/store/orders/placed" && method === "POST") {
+    return run((body) => {
+      const o = orders.get(carts.get(String(body.cart_id))?.completed_order_id ?? "");
+      const own = o?.customer_id
+        ? customerFor(req)?.id === o.customer_id
+        : (o?.shipping_address as Json | null | undefined)?.phone === body.phone;
+      if (!o || !own)
+        return json(res, 404, {
+          type: "not_found",
+          code: "no_placed_order",
+          message: "Order not found",
+        });
+      json(res, 200, { order_id: o.id, order_token: orderToken(o.id), pickup: o._pickup });
     });
   }
 
@@ -701,15 +997,54 @@ export function handleCarts(
           (!!o.customer_id && customerFor(req)?.id === o.customer_id));
       if (!o || !own) return json(res, 404, { type: "not_found", message: "Order not found" });
       const view = tracking(o);
-      if (!view.can_cancel) {
+      if (!view.can_cancel || o._change_open) {
         return json(res, 409, {
           type: "not_allowed",
           code: "order_not_cancellable",
-          reason: view.status === "canceled" ? "canceled" : "packed",
+          reason:
+            view.status === "canceled" ? "canceled" : view.can_cancel ? "change_open" : "packed",
         });
       }
       o.status = "canceled";
       json(res, 200, { order: { id: o.id, status: "canceled" } });
+    });
+  }
+
+  // Customer return request (issue 230, apps/backend src/api/store/orders/[id]/return-request):
+  // the order's signed-in customer only, else 404; 409 with the block; 400 for bad items.
+  const returns = /^\/store\/orders\/([^/]+)\/return-request$/.exec(path);
+  if (returns && (method === "GET" || method === "POST")) {
+    const customer = customerFor(req);
+    if (!customer) return (json(res, 401, { type: "unauthorized", message: "Unauthorized" }), true);
+    const o = orders.get(returns[1]!);
+    if (!o || o.customer_id !== customer.id) {
+      return (json(res, 404, { type: "not_found", message: "Order not found" }), true);
+    }
+    if (method === "GET") return (json(res, 200, { return_request: returnRequest(o) }), true);
+    return run((body) => {
+      const view = returnRequest(o);
+      if (view.block) {
+        return json(res, 409, {
+          type: "not_allowed",
+          code: "return_not_allowed",
+          reason: view.block,
+        });
+      }
+      const asked = Array.isArray(body.items)
+        ? (body.items as { id: string; quantity: number }[])
+        : [];
+      const left = new Map(view.items.map((i) => [i.id, i.returnable_quantity]));
+      const ok =
+        asked.length > 0 &&
+        asked.every(
+          (i) =>
+            Number.isInteger(i.quantity) && i.quantity > 0 && i.quantity <= (left.get(i.id) ?? 0),
+        ) &&
+        RETURN_REASONS.some((r) => r.id === body.reason_id);
+      if (!ok) return json(res, 400, { type: "invalid_data", message: "Invalid return request" });
+      o._return_requested = true;
+      o._returns = [{ state: "asked", begun_at: new Date().toISOString() }, ...(o._returns ?? [])];
+      json(res, 200, { return: { id: nextId("return"), status: "open" } });
     });
   }
 
@@ -760,16 +1095,115 @@ export function handleCarts(
   }
 
   const m =
-    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|complete|customer|coupon)(?:\/([^/]+))?)?$/.exec(
+    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|stock|complete|customer|coupon|renew|cancel-payment|open-payment|prices)(?:\/([^/]+))?)?$/.exec(
       path,
     );
   if (!m) return false;
   const c = carts.get(m[1]!);
   if (!c)
-    return (json(res, 404, { type: "not_found", message: `Cart id ${m[1]} not found` }), true);
+    return (
+      json(res, 404, {
+        type: "not_found",
+        ...(m[2] === "prices" && { code: "no_open_cart" }),
+        message: `Cart id ${m[1]} not found`,
+      }),
+      true
+    );
   const [, , sub, lineId] = m;
 
-  if (!sub && method === "GET") return (json(res, 200, { cart: serialize(c) }), true);
+  // Like the backend (its src/lib/cart-owner.ts): a customer's cart is theirs alone. Anyone else
+  // renews it, or, with a gateway payment open, may only complete it.
+  const foreign = !!c.customer_id && customerFor(req)?.id !== c.customer_id;
+  if (foreign) {
+    if (c.gateway === "received") {
+      return (
+        json(res, 409, {
+          type: "not_allowed",
+          code: "cart_paid",
+          message: "The payment for this cart was received.",
+        }),
+        true
+      );
+    }
+    const paying = isGateway(c.provider_id) && c.gateway !== "failed";
+    if (paying ? sub !== "complete" : sub !== "renew") {
+      return (
+        json(res, 409, {
+          type: "not_allowed",
+          code: paying ? "cart_paying" : "cart_not_yours",
+          message: paying
+            ? "A payment for this cart is in progress."
+            : "This cart belongs to another customer.",
+        }),
+        true
+      );
+    }
+  }
+  // The shopper's own cart stays as it is while its payment is open (issue 1887).
+  const held = isGateway(c.provider_id) && c.gateway !== "failed" && !c.completed_order_id;
+  if (held && method !== "GET" && !["renew", "complete", "cancel-payment"].includes(sub ?? "")) {
+    return (json(res, 409, PAYMENT_OPEN), true);
+  }
+  if (sub === "open-payment" && method === "GET") {
+    if (held && c.gateway === "unpaid") return (json(res, 200, started), true);
+    const status = held && c.gateway === "silent" ? "unknown" : "settled";
+    return (json(res, 200, { status }), true);
+  }
+  if (sub === "cancel-payment" && method === "POST") {
+    const status = c.completed_order_id
+      ? isGateway(c.provider_id)
+        ? "paid"
+        : "ordered"
+      : !held || c.gateway === "unpaid"
+        ? "cancelled"
+        : c.gateway === "silent"
+          ? "unknown"
+          : c.gateway === "other_amount"
+            ? "cancelled_paid"
+            : "paid";
+    if (status.startsWith("cancelled")) {
+      c.provider_id = undefined;
+      c.fee = undefined;
+    }
+    return (json(res, 200, { status }), true);
+  }
+  if (sub === "renew" && method === "POST") {
+    if (!foreign) {
+      return (json(res, 200, { cart_id: c.id, lines: {}, skipped: 0, total_changed: false }), true);
+    }
+    const who = customerFor(req);
+    const key = `${c.id}|${who?.id ?? ""}`;
+    const fresh: Cart = renewals.get(key) ?? {
+      id: nextId("cart"),
+      items: c.items.map((l) => ({ ...l, id: nextId("cali") })),
+      ...(who && { customer_id: who.id, email: who.email ?? undefined }),
+    };
+    renewals.set(key, fresh);
+    carts.set(fresh.id, fresh);
+    return (
+      json(res, 200, {
+        cart_id: fresh.id,
+        lines: Object.fromEntries(c.items.map((l, i) => [l.id, fresh.items[i]?.id])),
+        skipped: 0,
+        total_changed: !!c.coupon,
+      }),
+      true
+    );
+  }
+
+  if (!sub && method === "GET") {
+    const cart = serialize(c);
+    const { id, completed_at, payment_collection } = cart as Json;
+    const old = c.gateway === "yesterday" && completed_at;
+    return (
+      json(res, 200, { cart: old ? { id, completed_at, items: [], payment_collection } : cart }),
+      true
+    );
+  }
+  // Like Medusa while the cart is being completed: a change gives up waiting for its lock.
+  if (c.completing && sub !== "complete" && method !== "GET") {
+    return (json(res, 500, { type: "unknown_error", message: "An unknown error occurred." }), true);
+  }
   if (!sub && method === "POST") {
     return run((body) => {
       // Like the backend's refresh (issue 494): any cart change drops the payment fee.
@@ -777,12 +1211,57 @@ export function handleCarts(
       for (const k of ["email", "shipping_address", "metadata"] as const) {
         if (body[k] !== undefined) (c as Json)[k] = body[k];
       }
+      if (c.coupon_ends === "address" && body.shipping_address) c.coupon = undefined;
       json(res, 200, { cart: serialize(c) });
     });
   }
 
+  if (c.completed_order_id && sub === "customer") {
+    const message = "An order was placed from this cart.";
+    return (json(res, 409, { type: "not_allowed", code: "order_placed", message }), true);
+  }
   if (c.completed_order_id && sub !== "complete") {
     return (invalid(res, "Cart is already completed"), true);
+  }
+
+  // Like the backend (issue 1814): today's prices go on the cart, and are compared with what the
+  // checkout page showed (`seen`), or with what the cart had when the page did not say.
+  if (sub === "prices" && method === "POST") {
+    return run((body) => {
+      if (c.prices_down) return json(res, 500, { type: "unknown_error", message: "down" });
+      const stale = priceProblem(c);
+      if (stale?.code === "lines_unavailable") return json(res, 409, stale);
+      const itemsTotal = () => {
+        const { item_total } = serialize(c);
+        return item_total - (c.fee?.amount ?? 0);
+      };
+      const seen = body.seen as { items_total: number; lines: Record<string, number> } | undefined;
+      const from = seen?.items_total ?? itemsTotal();
+      const was = new Map(c.items.map((l) => [l.id, savedPrice(c, l.variant_id)]));
+      const coupon = c.coupon;
+      if (c.coupon_ends === "check") c.coupon = undefined;
+      if (stale) {
+        c.saved = { ...c.today };
+        c.fee = undefined;
+      }
+      const to = itemsTotal();
+      const changes = c.items.flatMap((l) => {
+        const before = seen ? seen.lines[l.id] : was.get(l.id);
+        const now = savedPrice(c, l.variant_id);
+        return before === undefined || before === now
+          ? []
+          : [{ line_id: l.id, title: stockOf(l.variant_id)!.p.title, from: before, to: now }];
+      });
+      if (c.today_later) c.today = c.today_later;
+      c.today_later = undefined;
+      if (!changes.length && from === to) return json(res, 200, { items_total: to });
+      json(res, 409, {
+        ...PRICE_CHANGED,
+        changes,
+        items_total: { from, to },
+        ...(coupon && !c.coupon && { coupon_removed: coupon }),
+      });
+    });
   }
 
   // A builder package (issue 594): added priced as one group, removed whole; its lines are
@@ -892,11 +1371,19 @@ export function handleCarts(
       const coupon = COUPONS[code];
       if (!coupon) return json(res, 400, couponProblem("coupon_invalid", "Not valid."));
       if (coupon.expired) return json(res, 400, couponProblem("coupon_expired", "Expired."));
+      if (coupon.perCustomer && !c.customer_id) {
+        return json(res, 400, couponProblem("coupon_login", "Log in to use it."));
+      }
       if (c.coupon && c.coupon !== code) {
         return json(res, 400, couponProblem("coupon_already_applied", "Remove it first."));
       }
       if (coupon.minimum && productsTotal(c) < coupon.minimum) {
         return json(res, 400, couponProblem("coupon_min_spend", "Below.", coupon.minimum));
+      }
+      const inCategory = (l: Cart["items"][number]) =>
+        stockOf(l.variant_id)!.p.categories.some((x) => x.id === coupon.category);
+      if (coupon.category && !c.items.some(inCategory)) {
+        return json(res, 400, couponProblem("coupon_not_applicable", "Not for this cart."));
       }
       c.coupon = code;
       c.fee = undefined;
@@ -930,6 +1417,43 @@ export function handleCarts(
     return (json(res, 200, { cart: serialize(c) }), true);
   }
 
+  // Like the backend (issue 1775): the lines there is too little stock for, packages first.
+  if (sub === "stock" && method === "GET") {
+    const inPackage = (l: Line) => !!l.metadata?.package;
+    const taken = new Map<string, number>();
+    const lines = [...c.items]
+      .sort((a, b) => Number(inPackage(b)) - Number(inPackage(a)))
+      .flatMap((l) => {
+        const found = stockOf(l.variant_id)!;
+        const now = stockNow(found.p.id);
+        const all =
+          now?.stock_state === "out"
+            ? 0
+            : now?.stock_state === "low"
+              ? (now.low_stock_qty ?? 1)
+              : found.stock;
+        const max = Math.max(0, all - (taken.get(l.variant_id) ?? 0));
+        taken.set(l.variant_id, (taken.get(l.variant_id) ?? 0) + Math.min(max, l.quantity));
+        if (all === 0) return [{ id: l.id, state: "out" }];
+        if (l.quantity <= max) return [];
+        const shared = max < Math.min(all, l.quantity);
+        return [
+          {
+            id: l.id,
+            state: "short",
+            ...(all < 4 && { left: all, max }),
+            ...(shared && {
+              shared:
+                !inPackage(l) && c.items.some((x) => inPackage(x) && x.variant_id === l.variant_id)
+                  ? "package"
+                  : "cart",
+            }),
+          },
+        ];
+      });
+    return (json(res, 200, { lines }), true);
+  }
+
   if (sub === "payment-methods" && method === "GET") {
     const set = shippingOptions.find((o) => o.id === c.shipping_option_id)?.service_zone
       .fulfillment_set.type;
@@ -956,22 +1480,46 @@ export function handleCarts(
   }
 
   if (sub === "complete" && method === "POST") {
-    return run(() => {
+    return run(async () => {
+      if (c.slow && !c.completing) {
+        c.completing = true;
+        await new Promise((resolve) => setTimeout(resolve, c.slow));
+        c.completing = c.slow = undefined;
+      }
+      if (c.completed_order_id && c.gateway === "yesterday") {
+        return json(res, 409, {
+          type: "not_allowed",
+          code: "order_placed",
+          message: "An order was placed from this cart.",
+        });
+      }
       if (c.completed_order_id) {
         return json(res, 200, {
           type: "order",
           order: publicOrder(orders.get(c.completed_order_id)!),
           order_token: orderToken(c.completed_order_id),
+          ...(foreign && { guest_return: true }),
         });
       }
       const pickup =
         shippingOptions.find((o) => o.id === c.shipping_option_id)?.service_zone.fulfillment_set
           .type === "pickup";
       // Like Medusa while another request (the gateway's notification) holds the cart.
-      if (isGateway(c.provider_id) && c.gateway === "busy") {
+      if (c.completing || (isGateway(c.provider_id) && c.gateway === "busy")) {
         return json(res, 409, {
           type: "conflict",
-          message: "Cart is already being completed by another request",
+          code: "invalid_state_error",
+          message:
+            "The request conflicted with another request. You may retry the request with the provided Idempotency-Key.",
+        });
+      }
+      const stale = isGateway(c.provider_id) ? null : priceProblem(c);
+      if (stale) return json(res, 409, stale);
+      if (c.coupon && c.coupon_ends === "order") {
+        c.coupon_ends = "check";
+        return json(res, 400, {
+          type: "not_allowed",
+          message: "Promotion usage exceeds the limit.",
         });
       }
       const error = !c.items.length
@@ -1034,7 +1582,12 @@ export function handleCarts(
       };
       orders.set(o.id, o);
       c.completed_order_id = o.id;
-      json(res, 200, { type: "order", order: publicOrder(o), order_token: orderToken(o.id) });
+      json(res, 200, {
+        type: "order",
+        order: publicOrder(o),
+        order_token: orderToken(o.id),
+        ...(foreign && { guest_return: true }),
+      });
     });
   }
 

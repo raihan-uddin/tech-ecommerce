@@ -1,20 +1,9 @@
 import { z } from "@medusajs/framework/zod";
-import { normalizeBdMobile } from "../../../lib/bd-mobile";
+import { bdMobile } from "../../../lib/bd-mobile-schema";
 
 // Store demand forms (#185, #186). `website` is a honeypot: the storefront never fills it.
 
 const email = z.string().trim().toLowerCase().max(254).email();
-const bdMobile = z
-  .string()
-  .max(40)
-  .transform((v, ctx) => {
-    const phone = normalizeBdMobile(v);
-    if (!phone) {
-      ctx.addIssue({ code: "custom", message: "Enter a Bangladesh mobile number (01XXXXXXXXX)" });
-      return z.NEVER;
-    }
-    return phone;
-  });
 const locale = z.enum(["en", "bn"]).default("en");
 const honeypot = z.string().max(500).optional();
 const id = z.string().trim().min(1).max(100);

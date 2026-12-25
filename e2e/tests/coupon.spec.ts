@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { addFromProductPage, newCustomer, signIn, typeArea } from "./helpers.ts";
 
 // Coupons (issue 912) on the mock Store API (E2E_MOCK=1). The mock shop's codes: SAVE10 (10 %
-// off the items), BIG500 (৳500 off from ৳5,000 of items), OLD10 (expired). Product: i=2
+// off the items), WINTER500 and LAPTOP2K (the design's two samples, issue 351), BIG500 (৳500 off from ৳5,000 of items), OLD10 (expired). Product: i=2
 // Hikvision IPC2102-4MP, ৳3,200; delivery inside Dhaka ৳60.
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
 
@@ -72,7 +72,9 @@ async function expectOrderLines(
 /** A COD order placed straight on the mock as that customer, with a coupon if given. */
 async function placeOrderApi(request: APIRequestContext, token: string, code?: string) {
   const post = async (path: string, data: object = {}) =>
-    (await (await request.post(`${MOCK}${path}`, { data })).json()) as Record<string, unknown>;
+    (await (
+      await request.post(`${MOCK}${path}`, { data, headers: { authorization: `Bearer ${token}` } })
+    ).json()) as Record<string, unknown>;
   const { cart } = (await post("/store/carts")) as { cart: { id: string } };
   await post(`/store/carts/${cart.id}/line-items`, { variant_id: "variant_2", quantity: 1 });
   await request.post(`${MOCK}/store/carts/${cart.id}/customer`, {
@@ -80,7 +82,12 @@ async function placeOrderApi(request: APIRequestContext, token: string, code?: s
   });
   if (code)
     expect(
-      (await request.post(`${MOCK}/store/carts/${cart.id}/coupon`, { data: { code } })).ok(),
+      (
+        await request.post(`${MOCK}/store/carts/${cart.id}/coupon`, {
+          data: { code },
+          headers: { authorization: `Bearer ${token}` },
+        })
+      ).ok(),
     ).toBe(true);
   await post(`/store/carts/${cart.id}`, {
     shipping_address: {
@@ -183,6 +190,10 @@ test("cart: a wrong, an expired and an under-the-minimum code each say why; noth
   await page.getByTestId("cart-line").getByRole("button", { name: "Decrease quantity" }).click();
   await expect(page.getByText("Subtotal (1 item)")).toBeVisible();
   await expect(coupon.getByLabel("Coupon code")).toBeVisible();
+  // And the cart says so (issue 2106), until a code is typed again.
+  await expect(coupon.getByTestId("coupon-dropped")).toHaveText(
+    "Coupon BIG500 no longer fits this cart and was removed.",
+  );
   expect(taka(await cartTotal(page, isMobile).textContent())).toBe(3200);
 });
 
@@ -244,6 +255,55 @@ test("checkout: the coupon line, delivery and the online-payment fee add up, and
   await expectOrderLines(page, { subtotal: 3200, coupon: ["Coupon (SAVE10)", 320] }, 2940);
 });
 
+for (const { code, off, refusal } of [
+  { code: "WINTER500", off: 500, refusal: "This coupon needs an order of ৳20,000 or more." },
+  { code: "LAPTOP2K", off: 2000, refusal: "This coupon can't be used on this cart." },
+]) {
+  test(`sample coupon ${code}: refused on a camera alone, then ৳${off.toLocaleString("en")} off up to the placed order`, async ({
+    page,
+    request,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const phone = `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+    await newCustomer(request, phone);
+    await signIn(page, phone, "/account");
+    const coupon = await cartWithProduct(page, isMobile);
+    await coupon.getByLabel("Coupon code").fill(code);
+    await coupon.getByRole("button", { name: "Apply" }).click();
+    await expect(coupon.getByRole("alert")).toHaveText(refusal);
+    expect(taka(await cartTotal(page, isMobile).textContent())).toBe(3200);
+
+    // With the ৳27,850 recorder in the cart both codes apply, one at a time.
+    await addFromProductPage(page, "/uniview-nvr4131-8p", isMobile);
+    await page.goto("/cart");
+    await coupon.getByLabel("Coupon code").fill(code);
+    await coupon.getByRole("button", { name: "Apply" }).click();
+    await expect(coupon.getByRole("status")).toHaveText(
+      `${code} applied — you saved ৳${off.toLocaleString("en")}`,
+    );
+    expect(taka(await cartTotal(page, isMobile).textContent())).toBe(31_050 - off);
+
+    const orderPhone = await checkoutDhaka(page);
+    await expect(summaryAmount(page, `Coupon ${code}`)).toHaveText(
+      `− ৳${off.toLocaleString("en")}`,
+    );
+    const total = summaryAmount(page, "Total payable");
+    await expect.poll(async () => taka(await total.textContent())).toBe(31_050 - off);
+    await page.getByLabel(/I agree to the/).check();
+    await page.getByRole("button", { name: "Place Order" }).click();
+    await expect(page).toHaveURL(/\/order-confirmed/);
+    await expect(summaryAmount(page, `Coupon (${code})`)).toHaveText(
+      `− ৳${off.toLocaleString("en")}`,
+    );
+    const { orders } = (await (
+      await page.request.get(`${MOCK}/__mock/orders?phone=${orderPhone}`)
+    ).json()) as { orders: { total: number; discount_total: number }[] };
+    expect(orders).toHaveLength(1);
+    expect(orders[0]).toMatchObject({ total: 31_050 - off, discount_total: off });
+  });
+}
+
 test("confirmation without a coupon: no coupon or discount line", async ({ page, isMobile }) => {
   await cartWithProduct(page, isMobile);
   await checkoutDhaka(page);
@@ -290,6 +350,12 @@ test("/bn cart: the coupon field, its messages and the applied line are in Bangl
   await coupon.getByRole("button", { name: "প্রয়োগ করুন" }).click();
   await expect(coupon.getByRole("alert")).toHaveText(
     "এই কুপনের জন্য কমপক্ষে ৳5,000 মূল্যের অর্ডার করতে হবে।",
+  );
+  // Limited per customer, and this shopper is a guest.
+  await field.fill("ONCE10");
+  await coupon.getByRole("button", { name: "প্রয়োগ করুন" }).click();
+  await expect(coupon.getByRole("alert")).toHaveText(
+    "এই কুপন প্রতি গ্রাহক নির্দিষ্ট সংখ্যক বার ব্যবহার করতে পারেন। ব্যবহার করতে লগইন করুন।",
   );
   await field.fill("SAVE10");
   await coupon.getByRole("button", { name: "প্রয়োগ করুন" }).click();

@@ -49,6 +49,13 @@ function box(
       if (key === INTEGRATIONS_MODULE) {
         return { getConfig: async () => (over.connector === false ? null : { values: {} }) };
       }
+      if (key === ContainerRegistrationKeys.PG_CONNECTION) {
+        return {
+          raw: async () => ({
+            rows: [{ id: "user_1", email: "staff@shop.example", own_login: true }],
+          }),
+        };
+      }
       if (key === Modules.USER) {
         return {
           retrieveInvite: async () => ({
@@ -57,7 +64,6 @@ function box(
             expires_at: "2026-12-19T05:30:00.000Z",
             accepted: false,
           }),
-          listUsers: async () => [{ id: "user_1", email: "staff@shop.example" }],
         };
       }
       if (key === STAFF_INVITE_MODULE) {

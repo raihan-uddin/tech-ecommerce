@@ -10,6 +10,7 @@ import {
 import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import { CURRENCY } from "../../lib/seed-store";
+import { markSaved, undoIfStillAsLeft } from "../../lib/undo-if-unchanged";
 import { PRICING_EXTRAS_MODULE } from "../../modules/pricing-extras";
 import type PricingExtrasModuleService from "../../modules/pricing-extras/service";
 import { syncSearchStep } from "../search/sync-search-step";
@@ -53,7 +54,7 @@ type Info = { card_amount: number | null; call_for_price: boolean; price_updated
 
 const setInfoStep = createStep(
   "update-variant-price-info",
-  async ({ variant_id, card_amount, call_for_price }: Input, { container }) => {
+  async ({ variant_id, card_amount, call_for_price, actor }: Input, { container }) => {
     const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "product_variant",
       fields: ["id", "prices.amount", "prices.currency_code"],
@@ -74,8 +75,9 @@ const setInfoStep = createStep(
         }
       : null;
     const next = { card_amount, call_for_price, price_updated_at: new Date() };
-    if (current) await pricing.updateVariantPriceInfos({ id: current.id, ...next });
-    else await pricing.createVariantPriceInfos({ variant_id, ...next });
+    const saved = current
+      ? await pricing.updateVariantPriceInfos({ id: current.id, ...next })
+      : await pricing.createVariantPriceInfos({ variant_id, ...next });
 
     return new StepResponse(
       {
@@ -86,16 +88,24 @@ const setInfoStep = createStep(
         },
         after: { amount: call_for_price ? null : amount, card_amount, call_for_price },
       },
-      { variant_id, previous },
+      {
+        variant_id,
+        previous,
+        actor: actor.user_id,
+        ...(await markSaved(container, "variant_price_info", "id", saved.id, saved.updated_at))!,
+      },
     );
   },
   async (undo, { container }) => {
     if (!undo) return;
-    const pricing = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
-    const [row] = await pricing.listVariantPriceInfos({ variant_id: undo.variant_id });
-    if (!row) return;
-    if (undo.previous) await pricing.updateVariantPriceInfos({ id: row.id, ...undo.previous });
-    else await pricing.deleteVariantPriceInfos(row.id);
+    // Only while the row is still as this save left it (issue 2043).
+    await undoIfStillAsLeft(container, {
+      table: "variant_price_info",
+      id: undo.id,
+      left_at: undo.left_at,
+      restore: undo.previous,
+      what: `the card price and call for price of variant ${undo.variant_id} by ${undo.actor ?? "system"}`,
+    });
   },
 );
 
@@ -107,10 +117,11 @@ export const updateVariantPriceInfoWorkflow = createWorkflow(
       { result },
       ({ result }) => result.before.amount !== null && result.after.amount === null,
     ).then(() => {
+      // By id, not with a selector: only then Medusa's undo puts every price back with its rules
+      // when a later step fails (issue 1989).
       updateProductVariantsWorkflow.runAsStep({
         input: transform({ input }, ({ input }) => ({
-          selector: { id: input.variant_id },
-          update: { prices: [] },
+          product_variants: [{ id: input.variant_id, prices: [] }],
         })),
       });
     });

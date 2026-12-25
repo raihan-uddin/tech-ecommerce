@@ -193,6 +193,27 @@ medusaIntegrationTestRunner({
         expect((await pg().raw(`select 1 from shared_package`)).rows).toHaveLength(3);
       });
 
+      it("a link deleted while the same package is shared again is made anew (issue 1710)", async () => {
+        const { code: old } = (await share()).data;
+        await setViewed(old, stale());
+        // The cleanup runs right after the share has found the old link.
+        const list = svc().listSharedPackages.bind(svc());
+        const spy = jest.spyOn(svc(), "listSharedPackages").mockImplementationOnce(async (...a) => {
+          const found = await list(...a);
+          expect(found).toHaveLength(1);
+          expect(await pruneSharedPackages(getContainer())).toBe(1);
+          return found;
+        });
+        const again = await share();
+        spy.mockRestore();
+        expect(again.data.code).not.toBe(old);
+        expect((await view(again.data.code)).status).toBe(200);
+        // The other order: once shared again, the link is safe from the cleanup.
+        await setViewed(again.data.code, stale());
+        expect((await share()).data.code).toBe(again.data.code);
+        expect(await pruneSharedPackages(getContainer())).toBe(0);
+      });
+
       it("never deletes a link that a quotation or a saved package points at", async () => {
         // A customer saves a package and asks for a quotation: its PDF's QR code is a shared link.
         const phone = "01711158901";

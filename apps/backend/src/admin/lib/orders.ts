@@ -1,3 +1,4 @@
+import { openAmount } from "../../lib/open-amount";
 import type { Text } from "./i18n";
 
 // Order helper widget (#340, #342, #343 launch parts; manual courier = N1 #624). Lead decision
@@ -20,8 +21,49 @@ export type Courier = {
   tracking_url_template: string | null;
   /** The courier can be booked from the order page (its API connector is switched on). */
   api?: boolean;
+  /** What else the courier's API can do from here, e.g. "cancel". */
+  actions?: string[];
+  /** What the courier needs for every parcel, in its own names, e.g. ["city", "thana"]. */
+  destination?: string[];
+  /** Bookings go to the courier's test server: no parcel, nothing told to the customer. */
+  sandbox?: boolean;
 };
+
+/** Labels for the destination fields a courier asks for; an unknown field shows its own name. */
+export const DESTINATION_LABELS: Record<string, { en: string; bn: string }> = {
+  city: { en: "City", bn: "শহর" },
+  thana: { en: "Thana", bn: "থানা" },
+  area: { en: "Area", bn: "এলাকা" },
+  zip: { en: "Post code", bn: "পোস্ট কোড" },
+};
+
+/** The destination to send with a booking, or null while a field the courier needs is empty. */
+export function bookingDestination(
+  courier: Courier | undefined,
+  typed: Record<string, string>,
+): Record<string, string> | null | undefined {
+  if (!courier?.destination?.length) return undefined;
+  const entries = courier.destination.map((k) => [k, (typed[k] ?? "").trim()] as const);
+  return entries.every(([, v]) => v) ? Object.fromEntries(entries) : null;
+}
+
+/** The courier's name on the booking and cancel buttons: "RedX (test)" in sandbox mode. */
+export function courierLabel(c: Courier): Text {
+  return c.sandbox
+    ? { en: `${c.name} (test)`, bn: `${c.name} (টেস্ট)` }
+    : { en: c.name, bn: c.name };
+}
+
+/** The tracking number of a parcel booked on a courier's test server; null for a real parcel. */
+export function sandboxNumber(f: Fulfillment): string | null {
+  const b = f.metadata?.courier_booking as
+    { sandbox?: boolean; tracking_number?: string } | undefined;
+  return b?.sandbox ? (b.tracking_number ?? "") : null;
+}
 export const OTHER_COURIER = "other";
+/** The shop's own people bring it (lib/couriers.ts OWN_DELIVERY): no tracking number. */
+export const OWN_DELIVERY = "own_delivery";
+export const OWN_DELIVERY_NAME: Text = { en: "Own delivery", bn: "নিজস্ব ডেলিভারি" };
 
 /** The courier chosen when the form opens: the first one bookable by API, else the first. */
 export function defaultCourier(couriers: Courier[]): string {
@@ -34,7 +76,7 @@ export const COURIER_STATUS: Record<string, Text> = {
   handed_to_courier: { en: "Handed to courier", bn: "কুরিয়ারে দেওয়া হয়েছে" },
   in_transit: { en: "In transit", bn: "পথে আছে" },
   at_hub: { en: "At the courier hub", bn: "কুরিয়ারের হাবে আছে" },
-  out_for_delivery: { en: "Out for delivery", bn: "ডেলিভারির জন্য বের হয়েছে" },
+  out_for_delivery: { en: "Out for delivery", bn: "ডেলিভারি দিতে বের হয়েছে" },
   delivered: { en: "Delivered", bn: "ডেলিভারি হয়েছে" },
   failed_attempt: { en: "Delivery attempt failed", bn: "ডেলিভারির চেষ্টা ব্যর্থ হয়েছে" },
   returning: { en: "Coming back to the shop", bn: "দোকানে ফেরত আসছে" },
@@ -54,11 +96,39 @@ export function pendingBooking(f: Fulfillment): { courier: string; reference: st
     : null;
 }
 
+/**
+ * The reference or number of a parcel booked for a fulfilment that was cancelled since, which the
+ * courier may still hold (the server's `maybeThere` rule): staff look it up before booking again.
+ */
+export function earlierParcel(fulfillments: Fulfillment[] | undefined): string | null {
+  for (const f of fulfillments ?? []) {
+    if (!f.canceled_at) continue;
+    const pending = pendingBooking(f);
+    if (pending) return pending.reference;
+    const b = f.metadata?.courier_booking as
+      { status?: string; tracking_number?: string } | undefined;
+    if (b && !["delivered", "returned", "cancelled"].includes(b.status ?? "")) {
+      return b.tracking_number ?? "";
+    }
+  }
+  return null;
+}
+
 /** The courier's latest status for a parcel booked by API, or null (booked by hand). */
 export function courierStatus(f: Fulfillment): { label: Text; raw: string | null } | null {
   const b = f.metadata?.courier_booking as { status?: string; raw_status?: string } | undefined;
   const label = b?.status ? COURIER_STATUS[b.status] : undefined;
   return label ? { label, raw: b?.raw_status ?? null } : null;
+}
+
+/**
+ * The courier of a parcel booked by API that can still be cancelled from here: the courier's API
+ * can cancel and the parcel is not delivered, returned or cancelled yet. Null otherwise.
+ */
+export function cancellableWith(f: Fulfillment, couriers: Courier[]): Courier | null {
+  const b = f.metadata?.courier_booking as { courier?: string; status?: string } | undefined;
+  if (!b?.courier || ["delivered", "returned", "cancelled"].includes(b.status ?? "")) return null;
+  return couriers.find((c) => c.code === b.courier && c.actions?.includes("cancel")) ?? null;
 }
 
 /** The name saved on the shipment: the listed name, or what staff typed for "Other". */
@@ -211,19 +281,52 @@ export type Payment = {
   amount: number;
   captured_at?: string | null;
   canceled_at?: string | null;
+  captures?: { amount: number }[] | null;
+  payment_session?: { metadata?: Record<string, unknown> | null } | null;
 };
 
 /**
  * Cash on Delivery or pay-at-showroom payments nobody has recorded as received, once a parcel
  * was delivered or collected: until then the courier or the customer still holds the cash
- * (#801, #823).
+ * (#801, #823). `amount` = all that is open; the server knows when only a part of it was collected
+ * (`OpenCash`).
  */
 export function cashToRecord(
   fulfillments: Fulfillment[] | undefined,
   payments: Payment[] | undefined,
-): Payment[] {
+): { id: string; amount: number }[] {
   const delivered = (fulfillments ?? []).some((f) => f.delivered_at && !f.canceled_at);
-  return delivered ? (payments ?? []).filter((p) => !p.captured_at && !p.canceled_at) : [];
+  return (delivered ? (payments ?? []) : [])
+    .filter((p) => !p.captured_at && !p.canceled_at)
+    .map((p) => ({ id: p.id, amount: openAmount(p) }));
+}
+
+/** `GET /admin/orders/:id/cash-collected`: whole taka (`openCash` in src/lib/cash-payment.ts). */
+export type OpenCash = {
+  open: number;
+  owed: number;
+  record: { kind: "first" | "rest" | "all"; amount: number };
+  waiting: boolean;
+};
+
+/**
+ * How the order's total changed after its parcel left (issue 1845), or null when it did not:
+ * - `up`: first `amount`, what was to be collected then; `other` comes after.
+ * - `rest`: `other` was recorded; `amount` was added later and nobody has collected it.
+ * - `down`: staff say what came in: `amount` (then the Owner refunds `other`), or only `lower`.
+ */
+export type CashChange =
+  | { kind: "up"; amount: number; other: number }
+  | { kind: "rest"; amount: number; other: number }
+  | { kind: "down"; amount: number; other: number; lower: number };
+
+export function cashChange(p: Payment, { open, owed, record }: OpenCash): CashChange | null {
+  if (open > owed) return { kind: "down", amount: open, other: open - owed, lower: owed };
+  const { kind, amount } = record;
+  if (kind === "first" && open > amount) return { kind: "up", amount, other: open - amount };
+  return kind === "rest"
+    ? { kind: "rest", amount, other: Math.round(p.amount - openAmount(p)) }
+    : null;
 }
 
 const FULL_LINK: Text = {
@@ -240,16 +343,27 @@ export function trackingUrlError(url: string): Text | null {
   }
 }
 
-/** The server refuses a shorter tracking number (issue 1619, lib/order-tracking.ts). */
+/**
+ * The server refuses other tracking numbers (issues 1619, 1710; lib/order-tracking.ts). A test there
+ * holds the two together: src/lib/__tests__/order-tracking.unit.spec.ts.
+ */
 const TRACKING_NUMBER_MIN = 6;
+const TRACKING_NUMBER = /^[\x21-\x7e]{1,64}$/;
 
-/** Null while the field is empty (the button is off) or the number is long enough. */
+/** Null while the field is empty (the button is off) or the number can be saved. */
 export function trackingNumberError(tracking: string): Text | null {
-  const n = tracking.trim().length;
-  return n > 0 && n < TRACKING_NUMBER_MIN
+  const number = tracking.trim();
+  if (!number) return null;
+  if (!TRACKING_NUMBER.test(number)) {
+    return {
+      en: "Use only English letters, digits and signs, no spaces, and at most 64 characters",
+      bn: "শুধু ইংরেজি অক্ষর, সংখ্যা ও চিহ্ন দিন; মাঝে ফাঁকা জায়গা রাখবেন না, সর্বোচ্চ 64 অক্ষর",
+    };
+  }
+  return number.length < TRACKING_NUMBER_MIN
     ? {
         en: `Enter the full tracking number (at least ${TRACKING_NUMBER_MIN} characters)`,
-        bn: "পুরো ট্র্যাকিং নম্বর দিন (কমপক্ষে ৬ অক্ষর)",
+        bn: "পুরো ট্র্যাকিং নম্বর দিন (কমপক্ষে 6 অক্ষর)",
       }
     : null;
 }
@@ -273,10 +387,36 @@ export function shipmentBody(f: Fulfillment, courier: string, tracking: string, 
   };
 }
 
+/** A courier's name as the server gives it: a brand name, except for own delivery. */
+export const courierText = (name: string): Text =>
+  name === OWN_DELIVERY_NAME.en ? OWN_DELIVERY_NAME : { en: name, bn: name };
+
+/** Body for the same route when the shop's own people bring it: no label, who carries it if known. */
+export function ownDeliveryBody(f: Fulfillment, carriedBy: string, checked = false) {
+  const { items } = shipmentBody(f, "", "", "");
+  const carried_by = carriedBy.trim();
+  return {
+    items,
+    labels: [],
+    additional_data: {
+      courier: OWN_DELIVERY,
+      ...(carried_by && { carried_by }),
+      ...(checked && { checked }),
+    },
+  };
+}
+
 /** The courier name saved on a shipped fulfilment, if any. */
 export function courierName(f: Fulfillment): string | null {
   const v = f.metadata?.courier;
   return typeof v === "string" && v ? v : null;
+}
+
+/** A parcel the shop's own people bring: who carries it ("" when not entered); null otherwise. */
+export function ownCarrier(f: Fulfillment): string | null {
+  if (f.metadata?.courier !== OWN_DELIVERY) return null;
+  const v = f.metadata.carried_by;
+  return typeof v === "string" ? v : "";
 }
 
 /** What the shopper typed under "Special instructions" at checkout (`metadata.note`), or null. */
@@ -316,15 +456,33 @@ export function customerCancel(metadata: Metadata): CustomerCancel | null {
 export const CORE_SHIP_LABEL = "Mark as shipped";
 
 /**
- * Label of Medusa's own button that captures a payment. The server refuses it without
- * `payments.mark_paid`, so the order helper hides it from those roles (issue 842).
+ * Medusa's own buttons that record money. The server refuses them without `payments.mark_paid`, so
+ * the order helper hides them from those roles (issue 842), and on a cash on delivery order: staff
+ * record that money in our own box (issue 1921). "Mark as paid" stays after the delivery, for an
+ * order that an edit left without its payment before issue 1845.
  */
 export const CORE_CAPTURE_LABEL = "Capture payment";
+export const CORE_PAID_LABEL = "Mark as paid";
 
 /** The core order-page buttons to hide for this order and this staff member. */
-export function hiddenCoreLabels(o: { courierForm: boolean; canMarkPaid: boolean }): string[] {
+export function hiddenCoreLabels(o: {
+  courierForm: boolean;
+  canMarkPaid: boolean;
+  cod: boolean;
+  delivered: boolean;
+}): string[] {
   return [
     ...(o.courierForm ? [CORE_SHIP_LABEL] : []),
-    ...(o.canMarkPaid ? [] : [CORE_CAPTURE_LABEL]),
+    ...(o.canMarkPaid && !o.cod ? [] : [CORE_CAPTURE_LABEL]),
+    ...(o.canMarkPaid && (!o.cod || o.delivered) ? [] : [CORE_PAID_LABEL]),
   ];
 }
+
+/** `GET /admin/orders/:id/advance`: whole taka (src/lib/cash-advance.ts). */
+export type Advance = {
+  open: number;
+  received: number;
+  packed: boolean;
+  delivered: boolean;
+  can: boolean;
+};

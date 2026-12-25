@@ -21,6 +21,7 @@ import {
 import { filterEntries, hasFilters, parseFilters } from "../../../lib/catalog/filters.ts";
 import { listingQuery, parseListing, type ListingState } from "../../../lib/catalog/listing.ts";
 import { CATEGORY_FACET } from "../../../lib/catalog/meili.ts";
+import { inLocale } from "../../../lib/catalog/products.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
 import { listBrands } from "../../../lib/data/facets.ts";
 import { getStorefrontSettings } from "../../../lib/data/settings.ts";
@@ -161,7 +162,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
         <h1 className="text-h2 text-fg-primary lg:text-h1">
           {q ? t("resultsFor", { q }) : t("heading")}
         </h1>
-        {result ? (
+        {result && !(result.indexDown && result.total === 0) ? (
           <p className="text-body text-fg-secondary" aria-live="polite">
             {tCategory("count", { count: result.total, n: formatNumber(result.total) })}
           </p>
@@ -197,6 +198,13 @@ export default async function SearchPage({ params, searchParams }: Props) {
           <IconSearch size={20} className="shrink-0 text-fg-muted" />
           {t("prompt")}
         </p>
+      ) : result.indexDown && result.total === 0 ? (
+        // The fallback finds less than the index: "no products" may not be true (issue 1996).
+        <section className="flex flex-col items-center gap-3 rounded-card border border-line-default bg-surface-card p-8 text-center">
+          <IconSearch size={24} className="text-fg-muted" />
+          <h2 className="text-h3 text-fg-primary">{t("awayTitle")}</h2>
+          <p className="max-w-prose text-body text-fg-secondary">{t("awayText")}</p>
+        </section>
       ) : result.total === 0 && !state.inStock && !hasFilters(filters) ? (
         // Zero results: suggestions + Request this product with the query pre-filled (#163, #186).
         <section className="flex flex-col items-center gap-3 rounded-card border border-line-default bg-surface-card p-8 text-center">
@@ -250,10 +258,13 @@ export default async function SearchPage({ params, searchParams }: Props) {
               />
             </div>
             {chips}
+            {result.indexDown && hasFilters(filters) ? (
+              <p className="text-body text-fg-secondary">{tFilters("away")}</p>
+            ) : null}
             {result.items.length ? (
               <ListingBusy>
                 <ProductGrid
-                  products={result.items}
+                  products={result.items.map((p) => inLocale(p, locale))}
                   locale={locale}
                   t={tProduct}
                   priorityCount={2}

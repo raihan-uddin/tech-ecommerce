@@ -4,16 +4,31 @@ import { Alert, Button, ButtonLink } from "@technova/ui";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { localePath } from "../../i18n/alternates.ts";
-import { confirmPayment, type ConfirmPaymentState } from "../../lib/actions/checkout.ts";
+import {
+  confirmPayment,
+  leavePaidCart,
+  type ConfirmPaymentState,
+} from "../../lib/actions/checkout.ts";
 import { routes } from "../../lib/routes.ts";
+import { settle } from "../../lib/safe-action.ts";
 
 /** A gateway may need a moment after sending the shopper back: ask this often, this far apart. */
 const TRIES = 3;
 const WAIT_MS = 3000;
 
 type Status = ConfirmPaymentState["status"] | "checking";
-const VARIANT = { pending: "warning", problem: "warning", none: "info" } as const;
-const TEXT = { pending: "payPending", problem: "payProblem", none: "payNone" } as const;
+const VARIANT = {
+  pending: "warning",
+  problem: "warning",
+  none: "info",
+  received: "success",
+} as const;
+const TEXT = {
+  pending: "payPending",
+  problem: "payProblem",
+  none: "payNone",
+  received: "payReceived",
+} as const;
 
 /**
  * The shopper is back from the payment gateway (F-19e 252:46370). Asks the server to confirm the
@@ -33,7 +48,9 @@ export function PaymentReturn({
   const [status, setStatus] = useState<Status>("checking");
   /** "Back to checkout" while the payment is unknown warns first: paying again charges twice. */
   const [leaving, setLeaving] = useState(false);
+  const [canLeave, setCanLeave] = useState(false);
   const [, startTransition] = useTransition();
+  const cart = localePath(routes.cart, locale);
 
   const check = useCallback(() => {
     setStatus("checking");
@@ -53,11 +70,17 @@ export function PaymentReturn({
       } catch {
         // Our own server did not answer: the payment is unknown, so the shopper may ask again.
       }
+      setCanLeave(result.status === "problem" && !!result.canLeave);
       setStatus(result.status);
     });
   }, [locale]);
 
   useEffect(check, [check]);
+
+  // Only once the message is on the page: closed or lost before that, the next visit says it again.
+  useEffect(() => {
+    if (status === "received") void leavePaidCart().catch(() => undefined);
+  }, [status]);
 
   const checkout = localePath(routes.checkout, locale);
   return (
@@ -73,7 +96,7 @@ export function PaymentReturn({
         />
       ) : null}
       <h1 id="pay-title" className="text-center text-h2 text-fg-primary">
-        {t("payTitle")}
+        {t(status === "received" ? "payReceivedTitle" : "payTitle")}
       </h1>
       {status === "checking" ? (
         <p role="status" className="text-center text-body text-fg-secondary">
@@ -82,7 +105,9 @@ export function PaymentReturn({
       ) : (
         <Alert variant={VARIANT[status]} live className="self-stretch">
           {t(TEXT[status])}
-          {status === "problem" && phone ? <> {t("payProblemCall", { phone })}</> : null}
+          {(status === "problem" || status === "pending") && phone ? (
+            <> {t("payProblemCall", { phone })}</>
+          ) : null}
         </Alert>
       )}
       {status === "pending" || status === "problem" ? (
@@ -95,14 +120,29 @@ export function PaymentReturn({
               {t("payBack")}
             </Button>
           ) : null}
+          {status === "problem" && !canLeave ? (
+            // The shopper's own cart: its page offers to cancel the payment.
+            <ButtonLink href={cart} size="lg" variant="secondary">
+              {t("payCart")}
+            </ButtonLink>
+          ) : null}
+          {status === "problem" ? (
+            <Button
+              size="lg"
+              variant="secondary"
+              onClick={() =>
+                startTransition(async () => {
+                  await settle(leavePaidCart, () => undefined);
+                  window.location.assign(cart);
+                })
+              }
+            >
+              {t(canLeave ? "payCart" : "openNew")}
+            </Button>
+          ) : null}
         </div>
-      ) : status === "none" ? (
-        <ButtonLink
-          href={localePath(routes.cart, locale)}
-          size="lg"
-          variant="secondary"
-          className="self-stretch"
-        >
+      ) : status === "none" || status === "received" ? (
+        <ButtonLink href={cart} size="lg" variant="secondary" className="self-stretch">
           {t("payCart")}
         </ButtonLink>
       ) : null}

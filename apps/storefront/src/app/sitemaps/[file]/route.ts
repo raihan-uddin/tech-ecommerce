@@ -4,8 +4,9 @@ import { buildCategoryTree, categoriesWithProducts } from "../../../lib/catalog/
 import type { FilterPage } from "../../../lib/catalog/filter-pages.ts";
 import { contentPaths, getContentDoc, type ContentSlug } from "../../../lib/content.ts";
 import { sitemapContentDocs } from "../../../lib/data/cms-pages.ts";
+import { CmsUnreadable } from "../../../lib/data/cms-read.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
-import { listBrands } from "../../../lib/data/facets.ts";
+import { getCategoryMeta, readBrands } from "../../../lib/data/facets.ts";
 import { liveCampaigns } from "../../../lib/catalog/campaigns.ts";
 import { getCampaigns } from "../../../lib/data/campaigns.ts";
 import { getFlashDeal } from "../../../lib/data/flash-deal.ts";
@@ -14,9 +15,8 @@ import { listPricedCategoryIds, listProductsForSitemap } from "../../../lib/data
 import { getFilterPages } from "../../../lib/data/filter-pages.ts";
 import { getComparisons } from "../../../lib/data/comparisons.ts";
 import { getCachedRedirectRules } from "../../../lib/data/redirects.ts";
-import { readBusinessSettings } from "../../../lib/data/settings.ts";
+import { readBusinessSettings, readPublishedTheme } from "../../../lib/data/settings.ts";
 import type { RedirectRules } from "../../../lib/redirects.ts";
-import { MedusaUnavailableError } from "../../../lib/data/store.ts";
 import { guideSitemapEntries } from "../../../lib/cms/sitemap-entries.ts";
 import { guideCatalogue } from "../../../lib/data/cms.ts";
 import { siteUrl } from "../../../lib/site.ts";
@@ -25,6 +25,7 @@ import { builderOn } from "../../../lib/builder/server.ts";
 import { shownLocales } from "../../../lib/bangla-site.ts";
 import type { Locale } from "next-intl";
 import {
+  brandLastmod,
   brandUrls,
   builderUrls,
   campaignUrls,
@@ -44,6 +45,7 @@ import {
   type ContentEntry,
   type SitemapUrl,
 } from "../../../lib/sitemap.ts";
+import { isMedusaUnavailable } from "../../../lib/unavailable.ts";
 
 // Child sitemaps /sitemaps/{pages,categories,brands,price-lists,products,bn}.xml (technical-seo-spec §6,
 // issue 852): EN sitemaps list EN URLs with hreflang alternates; bn.xml lists indexable /bn URLs
@@ -164,26 +166,49 @@ async function allBrandUrls(
 ): Promise<SitemapUrl[]> {
   // Active brands with at least one product (an empty brand page is a 404).
   const used = new Set(products.map((p) => p.brand?.handle));
-  const brands = (await listBrands()).filter((b) => used.has(b.handle));
+  const brands = (await readBrands()).filter((b) => used.has(b.handle));
+  const changed = brandLastmod(products);
   return brandUrls(
     brands.map((b) => b.handle),
     origin,
     locales,
+    (handle) => changed.get(handle),
   );
 }
 
-/** Price lists of the categories that have a priced product (the page's own 404 rule). */
+/** Categories whose price date is read at the same time. */
+const PRICE_DATES_PARALLEL = 5;
+
+/**
+ * Price lists of the categories that have a priced product (the page's own 404 rule), each with
+ * the date of its last price change: the one the page itself shows ("prices updated").
+ */
 async function allPriceListUrls(
   origin: string,
   categories: Awaited<ReturnType<typeof listCategories>>,
   locales: readonly Locale[],
 ): Promise<SitemapUrl[]> {
   const withPrices = categoriesWithProducts(categories, await listPricedCategoryIds());
-  return priceListUrls(buildCategoryTree(categories, "en"), origin, locales, withPrices);
+  const handles = categories.filter((c) => withPrices.has(c.id)).map((c) => c.handle);
+  const changed = new Map<string, string>();
+  for (let i = 0; i < handles.length; i += PRICE_DATES_PARALLEL) {
+    await Promise.all(
+      handles.slice(i, i + PRICE_DATES_PARALLEL).map(async (handle) => {
+        const at = Date.parse((await getCategoryMeta(handle)).pricesUpdatedAt ?? "");
+        if (at) changed.set(handle, new Date(at).toISOString());
+      }),
+    );
+  }
+  return priceListUrls(buildCategoryTree(categories, "en"), origin, locales, withPrices, (handle) =>
+    changed.get(handle),
+  );
 }
 
 async function urls(name: SitemapName): Promise<SitemapUrl[]> {
   const origin = siteUrl();
+  // Throws when the shop's switches (Bangla site, package builder) cannot be read: pages that are
+  // off must not be listed, nor pages that are on left out.
+  await readPublishedTheme();
   // English only (no hreflang, an empty bn.xml) while the Bangla site is off (issue 1435).
   const locales = await shownLocales(routing.locales);
   if (name === "pages") {
@@ -256,13 +281,14 @@ export async function GET(_request: Request, { params }: RouteContext<"/sitemaps
       headers: { "content-type": "application/xml; charset=utf-8" },
     });
   } catch (err) {
-    if (!(err instanceof MedusaUnavailableError)) throw err;
-    // Backend down: answer per request (never cache an empty sitemap); crawlers retry later.
+    if (!(isMedusaUnavailable(err) || err instanceof CmsUnreadable)) throw err;
+    // Backend down, or a CMS that cannot be read and was not read before (issue 1891): the pages
+    // that staff unpublished are not known then. Answer per request (never cache an empty sitemap); crawlers retry later.
     await connection();
     console.error(err);
     return new Response("Sitemap temporarily unavailable", {
       status: 503,
-      headers: { "retry-after": "600" },
+      headers: { "retry-after": "600", "cache-control": "no-store" },
     });
   }
 }

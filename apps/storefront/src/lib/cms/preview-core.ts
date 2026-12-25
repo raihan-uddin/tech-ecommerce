@@ -9,7 +9,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 // token, switches on Next.js draft mode (rendered per request, never from or into a cache) and
 // keeps a session token (30 minutes, the same one document) in an HttpOnly cookie, then goes to
 // /cms-preview/<collection>/<id>. That page shows the draft only in draft mode and only with a
-// valid session token for that very document. Visitors have neither cookie: the page is a 404 for
+// valid session token for that very document, while the staff member it was made for may still see
+// drafts (a switched-off account's links and open previews stop at once). Visitors have neither cookie: the page is a 404 for
 // them, and the public pages (/guides/…, /privacy) never read a draft.
 
 /** Our cookie: the signed session token. */
@@ -32,6 +33,8 @@ export interface PreviewClaims {
   collection: PreviewCollection;
   id: string;
   locale: "en" | "bn";
+  /** The CMS account the link was made for. Each use checks that it may still see drafts. */
+  by: string;
   /** Unix seconds. */
   exp: number;
 }
@@ -89,6 +92,8 @@ export function readPreview(
     typeof claims.id !== "string" ||
     !ID.test(claims.id) ||
     (claims.locale !== "en" && claims.locale !== "bn") ||
+    typeof claims.by !== "string" ||
+    !ID.test(claims.by) ||
     typeof claims.exp !== "number" ||
     claims.exp * 1000 <= now
   ) {
@@ -99,6 +104,7 @@ export function readPreview(
     collection: claims.collection,
     id: claims.id,
     locale: claims.locale,
+    by: claims.by,
     exp: claims.exp,
   };
 }

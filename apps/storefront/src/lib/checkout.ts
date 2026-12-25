@@ -23,6 +23,7 @@ export const checkoutHelp = (
 export const ONLINE_PAYMENTS = {
   pp_sslcommerz_default: "sslcommerz",
   pp_bkash_default: "bkash",
+  pp_nagad_default: "nagad",
 } as const;
 /** Offline provider ids (#625). COD is Medusa's built-in provider. */
 export const COD_PROVIDER = "pp_system_default";
@@ -32,6 +33,15 @@ export type PaymentCode = "cod" | "showroom" | OnlinePaymentCode;
 /** A method this storefront can show (a newer backend may offer one it does not know yet). */
 export const isPaymentCode = (code: string): code is PaymentCode =>
   code === "cod" || code === "showroom" || Object.values<string>(ONLINE_PAYMENTS).includes(code);
+/**
+ * A gateway's payment page the shopper may be sent to: https only. The one exception is
+ * Nagad's test system, whose page is plain HTTP; the backend returns it in sandbox mode only.
+ */
+export function isGatewayPage(url: unknown): url is string {
+  if (typeof url !== "string" || !URL.canParse(url)) return false;
+  const { protocol, hostname } = new URL(url);
+  return protocol === "https:" || (protocol === "http:" && hostname === "sandbox.mynagad.com");
+}
 export const onlinePaymentCode = (providerId: string): OnlinePaymentCode | undefined =>
   Object.hasOwn(ONLINE_PAYMENTS, providerId)
     ? ONLINE_PAYMENTS[providerId as keyof typeof ONLINE_PAYMENTS]
@@ -39,9 +49,9 @@ export const onlinePaymentCode = (providerId: string): OnlinePaymentCode | undef
 
 /**
  * Where a cart's gateway payment stands, from the backend's own sessions (never from a return
- * address): "pending" while a session is still open at the gateway, "failed" once none is
+ * address): "pending" while a session is still open at the gateway or paid, "failed" once none is
  * (declined, cancelled or expired: the cart is kept), null when the cart never went to a gateway.
- * The same rule the return page has always used; it now also decides the notice on checkout.
+ * While it is "pending" the backend refuses every change of the cart (issue 1887).
  */
 export function gatewayPayment(cart: {
   completed_at?: unknown;
@@ -53,7 +63,22 @@ export function gatewayPayment(cart: {
     onlinePaymentCode(s.provider_id),
   );
   if (!sessions.length) return null;
-  return cart.completed_at || sessions.some((s) => s.status === "pending") ? "pending" : "failed";
+  return cart.completed_at || sessions.some((s) => !["error", "canceled"].includes(s.status))
+    ? "pending"
+    : "failed";
+}
+
+/** The gateway's own page of the payment that is open for this cart, if the shop has it. */
+export function openPaymentUrl(cart: {
+  payment_collection?: {
+    payment_sessions?:
+      { provider_id: string; status: string; data?: Record<string, unknown> | null }[] | null;
+  } | null;
+}): string | undefined {
+  const url = cart.payment_collection?.payment_sessions?.find(
+    (s) => s.status === "pending" && onlinePaymentCode(s.provider_id),
+  )?.data?.redirect_url;
+  return isGatewayPage(url) ? url : undefined;
 }
 
 /**
@@ -114,6 +139,7 @@ export function failedCheckoutDefaults(
 export type PaymentGroup = "wallet" | "card" | "later";
 export const PAYMENT_GROUP: Record<PaymentCode, PaymentGroup> = {
   bkash: "wallet",
+  nagad: "wallet",
   sslcommerz: "card",
   cod: "later",
   showroom: "later",
@@ -159,6 +185,18 @@ export type CheckoutField =
  * language instead (issue 1462).
  */
 export const PICKUP_OFF = /store pickup is not available/i;
+
+/** After these an order may exist: a later press must not say that there is none. */
+const MAY_EXIST = ["noAnswer", "unsure", "unfinished"] as const;
+export type AnswerLost = (typeof MAY_EXIST)[number];
+
+/**
+ * What is known of an earlier Place Order that may have made the order; undefined when none may.
+ * `lost` keeps it known while the shopper corrects a field or answers a price question (issues
+ * 1847, 1976).
+ */
+export const answerLost = (state: { status: string; lost?: AnswerLost }): AnswerLost | undefined =>
+  MAY_EXIST.find((s) => s === state.status) ?? state.lost;
 
 export type CheckoutErrors = Partial<Record<CheckoutField, "required" | "invalid">>;
 

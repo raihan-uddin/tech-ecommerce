@@ -1,5 +1,6 @@
 "use client";
 
+import { publicStaffName } from "@technova/clients/staff-name";
 import { Alert, Button, ButtonLink, cx, formatDate, Input, Rating } from "@technova/ui";
 import { IconStar } from "@technova/ui/icons";
 import { useLocale, useTranslations, type Locale } from "next-intl";
@@ -20,6 +21,7 @@ import {
   type MyReview,
   type ReviewFormState,
 } from "../../../lib/actions/reviews.ts";
+import { keepTyped, notify, safeAction, settle } from "../../../lib/safe-action.ts";
 import {
   initial,
   PAGE_SIZE,
@@ -59,7 +61,8 @@ function useSubmit(action: (prev: ReviewFormState, form: FormData) => Promise<Re
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
-    start(async () => setState(await action(IDLE, form)));
+    const send = safeAction<ReviewFormState>(action, () => ({ status: "failed" }), keepTyped);
+    start(async () => setState(await send(IDLE, form)));
   };
   return { state, pending, onSubmit };
 }
@@ -201,7 +204,13 @@ function ReviewForm({
     );
   }
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4" data-testid="review-form">
+    <form
+      onSubmit={onSubmit}
+      // The checks are the action's, so their messages come in the page's language (issue 2113).
+      noValidate
+      className="flex flex-col gap-4"
+      data-testid="review-form"
+    >
       <input type="hidden" name="product_id" value={productId} />
       {own?.status === "pending" ? <Alert variant="info">{t("pendingNote")}</Alert> : null}
       {own?.status === "rejected" ? <Alert variant="warning">{t("rejectedNote")}</Alert> : null}
@@ -259,7 +268,15 @@ export function WriteReview({ productId, loginPath }: { productId: string; login
   const toggle = () => {
     if (open) return setOpen(false);
     start(async () => {
-      setMine(await myReview(productId));
+      const got = await settle(
+        () => myReview(productId),
+        () => undefined,
+      );
+      if (got === undefined) {
+        notify("retry");
+        return;
+      }
+      setMine(got);
       setOpen(true);
     });
   };
@@ -380,7 +397,14 @@ export function ReviewList(props: {
   const [pending, start] = useTransition();
   const more = () =>
     start(async () => {
-      const next = await moreReviews(props.productId, items.length);
+      const next = await settle(
+        () => moreReviews(props.productId, items.length),
+        () => null,
+      );
+      if (!next) {
+        notify("retry");
+        return;
+      }
       // A short page means the end, whatever the count said when the page was built.
       if (next.length < PAGE_SIZE) setTotal(items.length + next.length);
       setItems((now) => [...now, ...next.filter((r) => !now.some((x) => x.id === r.id))]);
@@ -404,7 +428,7 @@ export function ReviewList(props: {
   );
 }
 
-function QuestionItem({ question: q }: { question: Question }) {
+function QuestionItem({ question: q, store }: { question: Question; store: string }) {
   const t = useTranslations("reviews");
   return (
     <li
@@ -417,19 +441,36 @@ function QuestionItem({ question: q }: { question: Question }) {
       <p className={userText}>
         {t("a")} {q.answer}
       </p>
+      {/* The staff member's name, or the shop's when the shop answered (issue 327). */}
+      <p className="text-caption text-fg-secondary" data-testid="answered-by">
+        {t("answeredBy", { name: publicStaffName(q.answered_by) ?? store })}
+      </p>
     </li>
   );
 }
 
 /** The answered questions, with "Show more". */
-export function QuestionList(props: { productId: string; initial: Question[]; total: number }) {
+export function QuestionList(props: {
+  productId: string;
+  initial: Question[];
+  total: number;
+  /** The shop's name. */
+  store: string;
+}) {
   const t = useTranslations("reviews");
   const [items, setItems] = useState(props.initial);
   const [total, setTotal] = useState(props.total);
   const [pending, start] = useTransition();
   const more = () =>
     start(async () => {
-      const next = await moreQuestions(props.productId, items.length);
+      const next = await settle(
+        () => moreQuestions(props.productId, items.length),
+        () => null,
+      );
+      if (!next) {
+        notify("retry");
+        return;
+      }
       if (next.length < PAGE_SIZE) setTotal(items.length + next.length);
       setItems((now) => [...now, ...next.filter((q) => !now.some((x) => x.id === q.id))]);
     });
@@ -438,7 +479,7 @@ export function QuestionList(props: { productId: string; initial: Question[]; to
     <>
       <ul className="flex flex-col gap-4">
         {items.map((q) => (
-          <QuestionItem key={q.id} question={q} />
+          <QuestionItem key={q.id} question={q} store={props.store} />
         ))}
       </ul>
       <More
@@ -464,7 +505,12 @@ function QuestionForm({ productId, onCancel }: { productId: string; onCancel: ()
     );
   }
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4" data-testid="question-form">
+    <form
+      onSubmit={onSubmit}
+      noValidate
+      className="flex flex-col gap-4"
+      data-testid="question-form"
+    >
       <input type="hidden" name="product_id" value={productId} />
       <FormProblem state={state} />
       <TextArea

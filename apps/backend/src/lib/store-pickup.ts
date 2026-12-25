@@ -45,9 +45,11 @@ export async function pickupShippingGuard(
 ) {
   try {
     if (await storePickupEnabled(req.scope)) return next();
+    // The option is the path's id on one route and `option_id` in the body on the other; a cart
+    // id is never an option's, so both are checked on both.
     const bodyId = (req.body as { option_id?: unknown } | undefined)?.option_id;
-    const id = req.originalUrl.includes("/shipping-options/") ? req.params.id : bodyId;
-    if (typeof id === "string" && (await pickupOptionIds(req.scope, [id])).has(id)) {
+    const ids = [req.params.id, bodyId].filter((id) => typeof id === "string");
+    if ((await pickupOptionIds(req.scope, ids)).size) {
       return next(new MedusaError(MedusaError.Types.NOT_ALLOWED, PICKUP_OFF));
     }
     next();

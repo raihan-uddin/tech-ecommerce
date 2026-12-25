@@ -1,20 +1,33 @@
 "use client";
 
-import { Alert, Button, ButtonLink, Input, PhoneInput, useKeptForm } from "@technova/ui";
+import {
+  Alert,
+  Button,
+  ButtonLink,
+  Input,
+  PhoneInput,
+  useKeptForm,
+  type AlertVariant,
+} from "@technova/ui";
 import { useTranslations } from "next-intl";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   changePassword,
-  confirmEmailChange,
+  confirmEmail,
   connectGoogleWithPassword,
+  requestAccountDeletion,
   requestEmailChange,
   updateProfile,
   type ConnectGoogleState,
+  type DeletionRequestState,
   type EmailChangeState,
   type EmailConfirmState,
   type PasswordChangeState,
   type ProfileState,
 } from "../../lib/actions/account.ts";
+import { keepTyped, reloadWithToken, safeAction } from "../../lib/safe-action.ts";
+import { isEmailToken } from "../../lib/auth.ts";
+import { SendConfirmLink } from "./SendConfirmLink.tsx";
 
 /**
  * Profile details (F-36 252:55413, #223): the name can be changed; the mobile number (the login)
@@ -24,11 +37,14 @@ import {
 export function ProfileForm({
   locale,
   customer,
+  noPassword,
   saved,
   addPhone,
 }: {
   locale: "en" | "bn";
   customer: { first_name: string; last_name: string; phone: string; email: string };
+  /** Signs in with Google only: the number is not the login. */
+  noPassword: boolean;
   /** The page was reached right after a save. */
   saved: boolean;
   /** Sent here right after a Google sign-up: ask for the number, then go on to `next`. */
@@ -37,7 +53,7 @@ export function ProfileForm({
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
   const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm<ProfileState>(
-    updateProfile,
+    safeAction(updateProfile, () => ({ status: "error" }), keepTyped),
     { status: "idle" },
   );
   return (
@@ -80,7 +96,7 @@ export function ProfileForm({
             readOnly
             value={customer.phone}
             inputMode="tel"
-            helper={t("mobileHelp")}
+            helper={t(noPassword ? "mobileHelpGoogle" : "mobileHelp")}
           />
         ) : (
           <PhoneInput
@@ -107,7 +123,8 @@ export function ProfileForm({
           helper={t("emailHelp")}
         />
       </div>
-      {state.status === "error" ? (
+      {/* Not while a retry runs: the old error would say that it failed too (issue 2113). */}
+      {state.status === "error" && !pending ? (
         <Alert variant="error" live>
           {t("saveError")}
         </Alert>
@@ -138,7 +155,7 @@ export function ChangePasswordForm({
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
   const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm<PasswordChangeState>(
-    changePassword,
+    safeAction(changePassword, () => ({ status: "error" }), keepTyped),
     { status: "idle" },
   );
   return (
@@ -233,7 +250,7 @@ export function ChangeEmailForm({ locale, email }: { locale: "en" | "bn"; email:
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
   const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm<EmailChangeState>(
-    requestEmailChange,
+    safeAction(requestEmailChange, () => ({ status: "error" }), keepTyped),
     { status: "idle" },
   );
   return (
@@ -321,36 +338,119 @@ export function ChangeEmailForm({ locale, email }: { locale: "en" | "bn"; email:
   );
 }
 
+/** A final answer that replaces the form: it takes the focus the removed button had. */
+function ConfirmResult({
+  variant,
+  children,
+  action,
+}: {
+  variant: AlertVariant;
+  children: ReactNode;
+  action: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => ref.current?.focus(), []);
+  return (
+    <div className="flex flex-col items-start gap-4">
+      <div
+        ref={ref}
+        tabIndex={-1}
+        className="self-stretch rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+      >
+        <Alert variant={variant} live className="wrap-anywhere">
+          {children}
+        </Alert>
+      </div>
+      {action}
+    </div>
+  );
+}
+
 /**
- * Confirmation step on /account/confirm-email (issue 789). The emailed link carries the token in
- * the fragment (`#token=…`), which no server, log or referrer sees; it is read here, taken out of
- * the address bar, and sent only when the customer presses the button (a POST), so link scanners
- * and prefetching cannot use it up.
+ * The page both kinds of email link open, /account/confirm-email: an email change (issue 789) or
+ * confirm your email (issue 1588). The link carries the token in the fragment (`#token=…`), which
+ * no server, log or referrer sees; it is read here, taken out of the address bar, and sent only
+ * when the customer presses the button (a POST), so link scanners and prefetching cannot use it
+ * up. The page itself does not say which kind it is: only the backend knows, once it is used.
  */
 export function ConfirmEmailForm({ profileHref }: { profileHref: string }) {
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
+  const tConfirm = useTranslations("confirmEmail");
   const [token, setToken] = useState<string | null>(null);
-  const [state, action, pending] = useActionState<EmailConfirmState, FormData>(confirmEmailChange, {
-    status: "idle",
-  });
+  const [state, action, pending] = useActionState<EmailConfirmState, FormData>(
+    safeAction(confirmEmail, () => ({ status: "error" }), reloadWithToken),
+    {
+      status: "idle",
+    },
+  );
   useEffect(() => {
-    const url = new URL(window.location.href);
-    const found = new URLSearchParams(url.hash.slice(1)).get("token") ?? "";
-    setToken(found);
-    if (url.hash) window.history.replaceState(window.history.state, "", url.pathname + url.search);
+    const { hash, pathname, search } = window.location;
+    setToken(new URLSearchParams(hash.slice(1)).get("token") ?? "");
+    if (hash) {
+      window.history.replaceState(window.history.state, "", pathname + search);
+      // Next's router keeps the address it started with, token included, and writes it back on
+      // its next update. It learns the new one only from its own patched replaceState (null
+      // state), which is in place once this commit's effects have run.
+      queueMicrotask(() => window.history.replaceState(null, "", pathname + search));
+    }
+    // Another link pasted into this tab only changes the fragment: start again with it. Any other
+    // fragment ("Skip to content") must not reload the page and lose the token or the answer.
+    const onHash = () => {
+      if (new URLSearchParams(window.location.hash.slice(1)).has("token")) window.location.reload();
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  if (state.status === "done") {
+  const toProfile = <ButtonLink href={profileHref}>{t("backToProfile")}</ButtonLink>;
+  if (state.status === "changed" || state.status === "confirmed") {
     return (
-      <div className="flex flex-col gap-4">
-        <Alert variant="success" live>
-          {t("emailConfirmed")}
-        </Alert>
-        <ButtonLink href={profileHref} className="self-start">
-          {t("backToProfile")}
-        </ButtonLink>
-      </div>
+      <ConfirmResult variant="success" action={toProfile}>
+        {state.status === "changed" ? t("emailConfirmed") : tConfirm("done")}
+      </ConfirmResult>
+    );
+  }
+  if (state.status === "other") {
+    return (
+      <ConfirmResult variant="success" action={toProfile}>
+        {tConfirm("doneOther")}
+      </ConfirmResult>
+    );
+  }
+  if (state.status === "already") {
+    return (
+      <ConfirmResult variant="info" action={toProfile}>
+        {tConfirm("doneAlready", { email: state.email })}
+      </ConfirmResult>
+    );
+  }
+  if (state.status === "expired") {
+    return (
+      <ConfirmResult
+        variant="error"
+        action={
+          state.resend ? (
+            <>
+              <p className="text-body wrap-anywhere text-fg-secondary">
+                {tConfirm("resendTo", { email: state.resend })}
+              </p>
+              <SendConfirmLink next={profileHref} />
+            </>
+          ) : (
+            toProfile
+          )
+        }
+      >
+        {t("emailConfirmExpired")}
+      </ConfirmResult>
+    );
+  }
+  if (state.status === "invalid" || (token !== null && !isEmailToken(token))) {
+    return (
+      <ConfirmResult variant="error" action={toProfile}>
+        {tConfirm("invalid")}
+      </ConfirmResult>
     );
   }
 
@@ -358,11 +458,7 @@ export function ConfirmEmailForm({ profileHref }: { profileHref: string }) {
     <form action={action} className="flex flex-col gap-4">
       <input type="hidden" name="token" value={token ?? ""} />
       <p className="text-body text-fg-secondary">{t("emailConfirmIntro")}</p>
-      {state.status === "expired" || token === "" ? (
-        <Alert variant="error" live>
-          {t("emailConfirmExpired")}
-        </Alert>
-      ) : state.status === "taken" ? (
+      {state.status === "taken" ? (
         <Alert variant="error" live>
           {t("emailTaken")}
         </Alert>
@@ -372,10 +468,10 @@ export function ConfirmEmailForm({ profileHref }: { profileHref: string }) {
         </Alert>
       ) : state.status === "error" ? (
         <Alert variant="error" live>
-          {t("saveError")}
+          {tConfirm("failed")}
         </Alert>
       ) : null}
-      <Button type="submit" loading={pending} disabled={pending || !token} className="self-start">
+      <Button type="submit" loading={pending} disabled={!token} className="self-start">
         {t("confirmEmailButton")}
       </Button>
     </form>
@@ -391,7 +487,7 @@ export function ConnectGoogleForm({ locale }: { locale: "en" | "bn" }) {
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
   const [state, action, pending] = useActionState<ConnectGoogleState, FormData>(
-    connectGoogleWithPassword,
+    safeAction(connectGoogleWithPassword, () => ({ status: "error" }), keepTyped),
     { status: "idle" },
   );
   return (
@@ -437,6 +533,51 @@ export function ConnectGoogleForm({ locale }: { locale: "en" | "bn" }) {
         className="self-start"
       >
         {t("connectGoogle")}
+      </Button>
+    </form>
+  );
+}
+
+/** "Delete account" on Profile & Security (issue 223): the password, then a request to staff. */
+export function DeleteAccountForm({ locale }: { locale: "en" | "bn" }) {
+  const t = useTranslations("account");
+  const tAuth = useTranslations("auth");
+  const [state, action, pending] = useActionState<DeletionRequestState, FormData>(
+    safeAction(requestAccountDeletion, () => ({ status: "error" }), keepTyped),
+    { status: "idle" },
+  );
+  return (
+    <form action={action} noValidate className="flex flex-col gap-4">
+      <input type="hidden" name="locale" value={locale} />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Input
+          label={t("currentPassword")}
+          name="current_password"
+          type="password"
+          autoComplete="current-password"
+          required
+          error={
+            state.status === "invalid"
+              ? tAuth("required")
+              : state.status === "wrong"
+                ? t("currentPasswordWrong")
+                : undefined
+          }
+        />
+      </div>
+      {state.status === "rate" || state.status === "error" ? (
+        <Alert variant={state.status === "rate" ? "warning" : "error"} live>
+          {t(state.status === "rate" ? "deletionRate" : "deletionFailed")}
+        </Alert>
+      ) : null}
+      <Button
+        type="submit"
+        variant="secondary"
+        loading={pending}
+        disabled={pending}
+        className="self-start"
+      >
+        {t("deletionSend")}
       </Button>
     </form>
   );

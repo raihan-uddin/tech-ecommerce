@@ -73,24 +73,36 @@ type QuestionInput = {
   id: string;
   status?: QuestionStatus;
   answer?: string | null;
+  /** Issue 327: the name shown with the answer; null = the shop. */
+  answered_by?: string | null;
+  show_in_faq?: boolean;
   actor: AuditActor;
 };
 
 const answerQuestionStep = createStep(
   "answer-product-question",
-  async ({ id, status, answer }: QuestionInput, { container }) => {
+  async ({ id, status, answer, answered_by, show_in_faq }: QuestionInput, { container }) => {
     const service = container.resolve<ReviewsModuleService>(REVIEWS_MODULE);
     const current = await service.retrieveProductQuestion(id);
     const before = {
       status: current.status,
       answer: current.answer,
       answered_at: current.answered_at,
+      answered_by: current.answered_by,
+      show_in_faq: current.show_in_faq,
     };
     const change = {
       ...(status !== undefined ? { status } : {}),
       ...(answer !== undefined && answer !== current.answer
         ? { answer, answered_at: answer ? new Date() : null }
         : {}),
+      // A new answer text without a name goes out as the shop: the earlier name was for other text.
+      ...(answered_by !== undefined
+        ? { answered_by }
+        : answer !== undefined && answer !== current.answer
+          ? { answered_by: null }
+          : {}),
+      ...(show_in_faq !== undefined ? { show_in_faq } : {}),
     };
     const after = { ...before, ...change };
     if (after.status === "published" && !after.answer) {
@@ -98,6 +110,18 @@ const answerQuestionStep = createStep(
         MedusaError.Types.INVALID_DATA,
         "A question is published with its answer: write the answer first.",
       );
+    }
+    // The product FAQ holds answered, published questions only (issue 327). One that leaves the
+    // page leaves the FAQ with it; asking for the FAQ on any other question is refused.
+    if (after.status !== "published" && after.show_in_faq) {
+      if (show_in_faq) {
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          "Only an answered, published question can show in the product FAQ.",
+        );
+      }
+      change.show_in_faq = false;
+      after.show_in_faq = false;
     }
     const updated = await service.updateProductQuestions({ id, ...change });
     return new StepResponse({ question: updated, before, after }, { id, before });
@@ -177,15 +201,29 @@ export const deleteQuestionWorkflow = deleteWorkflow("question");
 
 type BlockInput = { customer_id: string; actor: AuditActor };
 
+/** Postgres unique violation (23505), raw or as Medusa's error mapper rewrites it. */
+const isUniqueViolation = (err: unknown) => {
+  const e = err as { code?: string; type?: string; message?: string } | null;
+  return (
+    e?.code === "23505" ||
+    (e?.type === MedusaError.Types.INVALID_DATA && /already exists\.$/.test(e.message ?? ""))
+  );
+};
+
 const blockStep = createStep(
   "block-review-author",
   async ({ customer_id }: BlockInput, { container }) => {
     const service = container.resolve<ReviewsModuleService>(REVIEWS_MODULE);
+    const already = new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "This customer is already blocked.",
+    );
     const [existing] = await service.listReviewBlocks({ customer_id }, { take: 1 });
-    if (existing) {
-      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This customer is already blocked.");
-    }
-    const block = await service.createReviewBlocks({ customer_id });
+    if (existing) throw already;
+    // Two staff blocking at the same moment: the second write hits the unique index.
+    const block = await service.createReviewBlocks({ customer_id }).catch((e) => {
+      throw isUniqueViolation(e) ? already : e;
+    });
     return new StepResponse(block, block.id);
   },
   async (id, { container }) => {

@@ -8,6 +8,7 @@ import { useLang, type Text as Pair } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 import { FilterTabs } from "./filter-tabs";
+import { ScrollTable } from "./scroll-table";
 
 // The issues list on SEO Center (issue 529). The report itself is built by the server;
 // this screen reads the stored snapshot and can run a new one (`content.publish`).
@@ -67,7 +68,7 @@ const TYPE_LABEL: Record<IssueType, Pair> = {
   featured_intro: { en: "Featured product, short intro", bn: "ফিচার্ড পণ্য, ছোট ভূমিকা" },
   discontinued: { en: "Discontinued, no successor", bn: "বন্ধ, বিকল্প নেই" },
   missing_meta: { en: "Missing meta description", bn: "মেটা বর্ণনা নেই" },
-  out_of_stock: { en: "Out of stock over 60 days", bn: "৬০ দিনের বেশি স্টক নেই" },
+  out_of_stock: { en: "Out of stock over 60 days", bn: "60 দিনের বেশি স্টক নেই" },
   missing_alt: { en: "Image without alt text", bn: "ছবির অল্ট টেক্সট নেই" },
 };
 
@@ -158,7 +159,7 @@ export function SeoIssuesSection() {
         title={{ en: "Issues", bn: "সমস্যা" }}
         help={{
           en: "Pages that need a fix. The report runs every night. Out of stock over 60 days stays at zero until stock tracking is on.",
-          bn: "যে পেজগুলো ঠিক করতে হবে। রিপোর্ট প্রতি রাতে চলে। স্টক ট্র্যাকিং চালু না হওয়া পর্যন্ত ৬০ দিনের বেশি স্টক নেই শূন্য থাকে।",
+          bn: "যে পেজগুলো ঠিক করতে হবে। রিপোর্ট প্রতি রাতে চলে। স্টক ট্র্যাকিং চালু না হওয়া পর্যন্ত 60 দিনের বেশি স্টক নেই শূন্য থাকে।",
         }}
         actions={
           can("content.publish") ? (
@@ -243,7 +244,7 @@ export function SeoIssuesSection() {
           </div>
         )}
         {rows.length > 0 && (
-          <Table>
+          <ScrollTable label={{ en: "Issues", bn: "সমস্যা" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>{t({ en: "Impact", bn: "প্রভাব" })}</Table.HeaderCell>
@@ -286,7 +287,7 @@ export function SeoIssuesSection() {
                 );
               })}
             </Table.Body>
-          </Table>
+          </ScrollTable>
         )}
         {data && data.last_outcome !== "never" && rows.length === 0 && data.generated_at && (
           <div className="px-6 py-4">

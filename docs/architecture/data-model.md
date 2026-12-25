@@ -21,10 +21,10 @@ The owner moved the TMEBD public launch to **10 Dec 2026** (HANDOFF §2, "Owner 
 | stock state (§2.5) | **LAUNCH**, no module | computed from Medusa inventory + `shop_settings.stock` thresholds: in stock / low / out of stock | `availability` module (`discontinued`, `expected_restock`): no "Expected" state at launch |
 | `demand` (§2.6) | **LAUNCH** | all | — |
 | `shop_settings` (§2.8) | **LAUNCH** | `setting` keys `business`, `stock`, `demand`, `accounts`, `checkout` (VAT is the Medusa tax rate, §1) | `notification_template` (launch emails use code templates) |
-| `rbac` (§2.9) | **LAUNCH** (minimal) | `role`, `role_permission`, `user_role`, `staff_security` (lockout, disabled); 10 seeded roles; deny-by-default middleware; cost stripping | `user_location_scope`, `breakglass_grant` UI, custom-role editor, invite preview |
+| `rbac` (§2.9) | **LAUNCH** (minimal) | `role`, `role_permission`, `user_role`, `staff_security` (lockout, disabled); 10 seeded roles; deny-by-default middleware; cost stripping | `user_location_scope`, custom-role editor, invite preview |
 | `audit` (§2.10) | **LAUNCH** | all | export screen polish |
 | `theme` (§2.11) | **LAUNCH** | `theme_version` (draft/publish) + flags | logo slots UI, versions list |
-| `integrations` (§2.12) | **LAUNCH** (minimal) | `integration_connector` (encrypted credentials: email provider first) | `payment_method_config`, `integration_log`, `webhook_event` (online gateways) |
+| `integrations` (§2.12) | **LAUNCH** (minimal) | `integration_connector` (encrypted credentials: email provider first) | `payment_method_config`, `integration_log` (`webhook_event` is built: courier callbacks, then online gateways) |
 | `identity` (§2.14) | **LAUNCH** | `customer_phone` (unique) + `phonepass` auth provider | OTP (`verified_at`) |
 | `seo` (§2.4) | POST-LAUNCH | SEO basics at launch come from code templates + product/category fields | overrides, category content, redirects manager |
 | `installation` (§2.7) | POST-LAUNCH | — | bands |
@@ -52,8 +52,21 @@ Launch payments use Medusa core only: COD = `pp_system_default`; "pay at showroo
 | Notification | `notification` | Email/WhatsApp/SMS sends through providers (#484). |
 | API key | `api_key` | Publishable key for the storefront; secret keys for jobs. |
 | Store | `store` | Store name, default currency, default sales channel and location. |
-| Translation | translations for product, category and custom models | Bangla product titles, descriptions and category names (ADR 0008 §6). |
+| Translation | translations for product, category and custom models | Not used for product or category text: Bangla product titles and descriptions and category names are product and category `metadata` keys (ADR 0008 §6, amended 24 Dec 2026; "Product text keys" below). |
 | File | (provider only) | R2 through the S3 file provider (#22). |
+
+Refund `metadata.gateway` (#491) is what a payment gateway's refund API answered, on the `refund` row it belongs to: Medusa has no column for it, and a failed attempt keeps its (soft-deleted) row, so no table of ours is needed. Written by `lib/payments/gateway-refunds.ts` only, under the payment's lock; absent on a refund staff sent from the merchant panel (for a payment that no order counts, #518, `refund.note` is the reference the panel gave). No refund is made without a staff member's approval, so a payment with a capture and no refund row is money the shop still holds.
+```
+metadata.gateway: {
+  state: "sending" | "sent" | "unknown" | "not_sent" | "settled",
+  request_id: "R…",                                  // ours, sent to the gateway; the same on a retry
+  detail?: "why it is unknown, refused or settled",
+  answered_at?: "ISO time staff answered that it was not sent",
+  refund_trx_id?: "…",                               // bKash's reference of a sent refund
+  refund_ref_id?: "…"                                // SSLCOMMERZ's
+}
+```
+The amount is `refund.amount`, and `payment.data` holds nothing about refunds: neither is repeated.
 
 Product `metadata` holds data we only display and never filter on (#58):
 ```
@@ -64,6 +77,36 @@ metadata: {
 }
 ```
 Anything that is filtered, sorted, faceted or used by the builder is **not** metadata: it is a typed attribute value (§2.3).
+
+**Product text keys (issue 303).** Five more metadata keys hold staff-written product text. All are plain text (HTML is refused on save), trimmed, saved in Unicode's composed form (NFC), and `""` removes a key. Lengths count characters as a reader sees them (the admin counter's rule, issue 304).
+
+| Key | Value and limit | Shown by |
+|---|---|---|
+| `title_bn` | one line, at most 200 | product page on `/bn`: heading and Product JSON-LD name; search (a Bangla query finds the product by it) and the names in search results and suggestions on `/bn` (issue 1714); English title when empty |
+| `description_bn` | text with line breaks, at most 10,000 | product page on `/bn`: description tab and Product JSON-LD; English description when empty |
+| `warranty_text` | text with line breaks, at most 600 | Warranty tab: the wording of the warranty. It must agree with the `warranty` months, which stay the number used everywhere else |
+| `warranty_text_bn` | same, Bangla | Warranty tab on `/bn`; English wording when empty |
+| `content_status` | `unique` or `distributor_copy` | staff only: the products overview. Never shown to customers |
+
+- **Writers.** (1) `POST /admin/products/:id/content` (the admin's product text card; `catalogue.edit_content` or `catalogue.edit`, and a body with `warranty_text` or `warranty_text_bn` needs `catalogue.edit`; audited `product.content.update`). (2) The core product routes (`POST /admin/products`, `/admin/products/:id`, `/admin/products/batch`) and Medusa's CSV import accept the keys inside `metadata` and run the same validator (`checkProductText`), so every writer has one set of rules. (3) `import-page-content` writes them through the content route's workflow: **it overwrites what staff typed for every key in its file, warranty terms included**, and each overwrite is an audit entry. (4) The catalogue loader (`import-catalogue`) writes `content_status` only: `unique` when it puts the shop's own approved copy on the page (`own_copy` under the `ownCopy` rule), no mark when it writes other text (a `force-copy` run that replaces staff text also removes their mark), and `unique` on a page that already shows the own copy and that nobody marked. It never changes a mark staff gave to text it leaves alone.
+- **One truth for "whose text".** `content_status` describes the English description. Any product update that changes the description (the core product routes, the batch route, Medusa's CSV import, our own workflows) clears the mark unless the same write sets a mark that differs from the stored one; an unchanged description, resent by Medusa's edit form or an exported file, does not. The rule runs in the `productsUpdated` hook (issue 1739). The stored mark sent back with new text does not count, because an exported file carries it in every row: after such a change, mark the text again in the product text card. The one exception is the catalogue loader: when the shop's approved own copy (`own_copy` under the `ownCopy` rule) replaces a description, it tells the hook so (`description_approved`), and the page stays `unique`. Each update that clears marks writes one activity log entry, `product.content_mark.clear`: who, the count, and the first 200 product ids under their old mark; an update that is undone writes none.
+- **Readers.** The storefront product page (`productContent`, `withPageText`), the search document (`title_bn` only, ADR 0007) and the admin's products overview.
+- **The one filter on metadata.** `GET /admin/products-overview` gives every product a computed `content_status` (`missing` without a description, `unique` only when marked, otherwise `distributor_copy`; `missing` is never stored) and filters and counts its `unique_content` and `distributor_copy` tabs. This is an in-memory filter over the rows the overview already loads for its other tabs, not a database query on `metadata`, so the rule above stands for the Store API, search and facets. If the mark ever has to be filtered in the database or in search, it becomes a column or a search document field first.
+
+Fulfilment (parcel) `metadata.cod_amount` (#495): the cash, in whole taka, the parcel's courier was sent out to collect (0 = nothing). The server writes it once, when the parcel is booked by API, marked shipped, or marked delivered without either (#1890, Cash on Delivery orders only), and never changes it; a value in a request body is dropped. Absent = the parcel has not left, the amount was not certain, or it left before this key existed: never read that as 0. Read it only through `parcelCod` (`apps/backend/src/lib/courier-api/booking.ts`), which also decides the amount of parcels that have not left. `canHoldCash` in the same file says which parcels can have it: in an order with something to deliver, not a part packed without delivery (`requires_shipping` false), unless it left with an amount. A product without a shipping profile has that flag too, so in an order without anything to deliver every parcel can.
+
+Own delivery (#483): `metadata.courier` = `own_delivery` when the shop's own people bring the parcel; it has no label row. `metadata.carried_by` (text, at most 60) is who carries it, if staff typed a name: staff only, never in a store answer, an email or on the parcel label. A courier booking (`metadata.courier_booking`) that was cancelled before the parcel left stays on it but no longer counts for its emails, tracking page and review request (`parcelBooking` in `lib/couriers.ts`, issue 1882).
+
+**Return reason keys (issue 348).** Medusa's `return_reason` has one `label`, so two `metadata` keys go with the four reasons the seed creates:
+
+| Key | Value | Used by |
+|---|---|---|
+| `seed_key` | `return_reason:<value>`, e.g. `return_reason:wrong_item` | the seed: a reason staff renamed or deleted is not created again |
+| `label_bn` | the label in বাংলা | `GET /store/orders/:id/return-request` as `label.bn`; the storefront shows the English label on `/bn` when it is empty |
+
+Staff add reasons under Settings → Return reasons, a Medusa page with no field for the বাংলা label yet: such a reason shows its English label on `/bn`.
+
+**Our own index on a core table (issue 1619).** `IDX_technova_fulfillment_label_tracking_number` on `fulfillment_label (tracking_number)`, where `deleted_at is null`, for the order lookup by tracking number. Medusa has no index on that column. Its migration is ours, in the `integrations` module (`Migration20261224101619`), and changes no column or data. **Check on every Medusa upgrade** that the table and column still have these names, and drop our index if Medusa adds its own.
 
 ## 2. Custom modules
 
@@ -161,11 +204,29 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 | | expected_date | date | |
 | | supplier_name, reference | text | |
 | | status | enum `open` \| `received` \| `cancelled` | replaced by purchase orders in P4 (#417) |
+| `reorder_point` (#316, own module `reorder_point`) | variant_id | text | no foreign key (another module's table); rows of a deleted variant, product or stock location are soft-deleted by the subscriber `reorder-point-cleanup` |
+| | location_id | text, null | null = over all locations |
+| | quantity | int, check `>= 0` | reached when the units that can be sold (stocked − reserved) are at or below it |
+
+`reorder_point` is unique per `(variant_id, location_id)` among live rows, plus one live all-locations row per variant (partial unique index on `variant_id` where `location_id` is null). It is staff-only purchasing data: it drives the "Reorder" badge on Stock by location and the daily reorder list, and never a "low" status. **"Low" in the admin always means the shop's stock state** (issue 1676): on a Stock by location row, what customers can buy of that variant over all the locations the shop sells from together (issue 1761), never the stock of one location.
 
 **At launch** there is no `availability` module: the state is `in_stock` / `low_stock` / `out_of_stock` only.
 
-`stock_state` is **computed** on read, never stored: sum of `inventory_level.available_quantity` over locations in the `web` sales channel, then
+`stock_state` is **computed** on read, never stored: the most units one order line can have, that is at the one location of the shop's sales channel with the most `available_quantity` (a set only where all its parts are, issue 1775), then
 `discontinued` → `discontinued`; qty ≥ `in_stock_min` (default 4) → `in_stock`; 1..3 → `low_stock`; 0 and an open `expected_restock` → `expected`; else `out_of_stock`. Thresholds live in `shop_settings` (`stock.*`); a product can override `in_stock_min` with its own `metadata.in_stock_min` (issue 817, set only through `POST /admin/products/:id/stock-threshold`). The Meilisearch document stores the computed state so listings can sort out-of-stock last.
+
+**Several cart lines of one product (issue 1775).** Medusa checks and reserves stock one line at a time, so a product in a builder package and on its own could be oversold. `lib/cart-stock.ts` judges all lines together per inventory item (a set counts its parts × `required_quantity`; one line comes from one location, two lines may come from two) when a cart is created, takes more, or is completed (before the order, and once more right after its reservations, for two checkouts at the same moment; there each line's reservations are also moved to its one location, as for a converted draft order), and refuses with Medusa's own stock error. Lowering or removing a line is always allowed; untracked and backorder products are never limited; when two such carts arrive together and there is stock for only one, both can be refused, and a retry gets the order; a cart already paid at an online gateway is not refused. Before an online payment starts, the whole cart is checked (issue 1795), and a paid order that still took more than there is gets one `order.paid_without_stock` audit entry (gateway, reference, amount, order number, products, how many short). A staff draft order is checked the same way when it is converted into an order (issue 1796): staff read which products are short and by how many; lines added with "allow backorder" are not limited.
+
+**Which low-stock threshold a screen uses (issue 1676).** Three exist. The first two make the stock state above (low = units that can be sold are *below* the level), and only they decide "low"; the third is staff-only purchasing data (reached *at or below* the point) and only adds a "Reorder" badge.
+
+| Screen | Threshold |
+|---|---|
+| Shop pages, Store API, search index, Package Builder | the product's `metadata.in_stock_min`, else `stock.in_stock_min` |
+| Admin → Products overview (badge, "Low stock" tab), per product (its variants added up) | the same |
+| Admin → Stock by location (Status), per variant, the location with the most | the same |
+| Admin → Stock by location ("Reorder" badge, with the location's name or "All locations") | reorder points only (issue 316) |
+| Admin → Stock by location (filter "Low, out or to reorder") | either: the status is low or out, or a reorder point is reached |
+| Daily reorder list (issue 316) | reorder points only |
 
 ### 2.6 `demand`: notify me and product requests (#321, #324) · LAUNCH
 | Model | Field | Type | Notes |
@@ -186,6 +247,9 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 | | locale | enum `en` \| `bn` | |
 | | status | enum `open` \| `called` \| `fulfilled` \| `closed` | |
 | | staff_note | text, null | call-back notes |
+| `account_deletion_request` | customer_id | text, **unique** | an open request to delete the account (issue 223); plain id, no link. Open requests only: withdrawing, closing and the erase delete the row, the audit log keeps the history. No contact details |
+| `private_file_deletion` | file_key | text, **unique** | a private file that still has to be deleted (issue 1927): a contact ticket's attachment or a quotation's PDF, also of the `builder-account` module. Written with the change that takes the file off its record, deleted for good once the file is gone; the hourly job `delete-private-files` tries again. One file, one record: a copy of a quotation stores its own file. No contact details |
+| | locale | enum `en` \| `bn` | language of the emails about it |
 
 Unique active alert per `(variant_id, email)` for guests and per `(variant_id, customer_id)` for signed-in customers (partial unique indexes, issue 1095); guest rows are never attached to an account by email. One back-in-stock email goes to each address per variant. All of it is PII: only admin routes with `demand.view` return it.
 
@@ -204,6 +268,8 @@ Unique active alert per `(variant_id, email)` for guests and per `(variant_id, c
 | | question | text | 10–500 characters, plain text |
 | | status | enum `pending` \| `published` \| `rejected` \| `hidden` | `published` needs an answer |
 | | answer, answered_at | text / timestamptz, null | from staff |
+| | answered_by | text, null | issue 327: the staff display name shown with the answer (public: product page and FAQPage markup), fixed when it is chosen; null = the shop. Never an email or a user id |
+| | show_in_faq | boolean, default false | issue 327: staff put this published question in the product FAQ block and its FAQPage markup; turned off when the question leaves the page. **Check `product_question_faq_published_check`:** `not show_in_faq or (status = 'published' and answer is not null)`, so no write can mark an unanswered or unpublished question |
 | `review_block` | customer_id | text | issue 326: a customer who may not write reviews or questions; **unique**; unblocking deletes the row (the audit log keeps the history) |
 
 Only signed-in customers write either. A review needs a delivered (or completed), not cancelled order of that account holding the product, so every review is a verified purchase. Store routes return `author_name` and the text only; the customer id never leaves the module. Staff delete a review or question with a soft delete (`deleted_at`): no route returns it or brings it back. Store routes never return a `hidden`, deleted or pending item, the word `hidden`, or anything about the block list.
@@ -219,7 +285,7 @@ Only signed-in customers write either. A review needs a delivered (or completed)
 | | alt, tags | json, null | alt `{en, bn}`; tags list |
 | | uploaded_by | text, null | staff user id; null for synced |
 
-A product's PDF downloads are `product.metadata.documents`: an ordered list of `{media_id, url, title: {en, bn?}, size_bytes}` set by `POST /admin/products/:id/documents` (at most 10; address and size copied from the library row; the storefront lists them under "Downloads"). "Where used" is computed live from products (images, thumbnail, documents), brand logos and the banner settings, never stored; a file used anywhere cannot be deleted (409). Uploads travel as base64 JSON (`POST /admin/media`), up to 5 MB each.
+A product's PDF downloads are `product.metadata.documents`: an ordered list of `{media_id, url, title: {en, bn?}, size_bytes}` set by `POST /admin/products/:id/documents` (at most 10; address and size copied from the library row; the storefront lists them under "Downloads"). "Where used" is computed live from every place in `apps/backend/src/lib/media-places.ts` (product, category and brand pages, banners, theme logos, payment method logos; issue 1970), never stored; a test fails when a field that holds a file's address is missing there; a file used anywhere cannot be deleted (409). Uploads travel as base64 JSON (`POST /admin/media`), up to 5 MB each.
 
 ### 2.7 `installation`: package-value bands (#336, #337) · POST-LAUNCH
 | Model | Field | Type | Notes |
@@ -262,7 +328,19 @@ The `business` value (#367), returned as `{ "business": … }` by `GET /store/se
   support:{hours, return_policy_summary{en,bn}},
   highlights:[{en,bn}] (up to 4 short claims, e.g. "Official warranty"; Owner or Content & SEO) }
 ```
-Other keys: `stock {in_stock_min, out_of_stock_listing?}` (`last` | `natural` | `hide`, issue 817; absent = `last`), `demand {notify_me, product_requests, waiting_count?, waiting_count_min?}` (issue 817: the public waiting count, off by default, shown from `waiting_count_min` people, at least 2, default 3), `checkout {cod_confirm_note{en,bn}}`, `tax {vat_rate_pct, prices_include_tax}` (Owner only; synced to Medusa's `vat` tax rate and the BDT currency and region price preferences in the same workflow; core `/admin/tax-rates` writes are blocked), `order_alerts {emails[]}`, `couriers {tracking_url_templates{<courier_slug>: "https://…{tracking_number}…"}}` (`settings.edit`; seeded empty; read by #624), `payments {methods[{code, name{en,bn}, min_order, max_order, districts[], fee_percent}]}` (#494; Admin → Settings → Business & legal → Payments; list order = checkout order; null limits and no districts = always offered; `fee_percent` 0–10 with 2 decimals on SSLCOMMERZ and bKash only, 0 by default and for rules saved before it existed: the customer's online-payment fee, charged as a server-written cart line item `metadata.payment_fee {code, percent}` when the gateway session is created; a method missing from the list follows with its defaults; seeded with the built-in names and no limits; applied by `GET /store/carts/:id/payment-methods` and again when the cart completes).
+Other keys: `stock {in_stock_min, out_of_stock_listing?}` (`last` | `natural` | `hide`, issue 817; absent = `last`), `demand {notify_me, product_requests, waiting_count?, waiting_count_min?}` (issue 817: the public waiting count, off by default, shown from `waiting_count_min` people, at least 2, default 3), `tax {vat_rate_pct, prices_include_tax}` (Owner only; a rate above 0 needs `prices_include_tax`, issue 2122; synced to Medusa's `vat` tax rate and the BDT currency and region price preferences in the same workflow; core `/admin/tax-rates` writes are blocked), `order_alerts {emails[]}`, `couriers {tracking_url_templates{<courier_slug>: "https://…{tracking_number}…"}}` (`settings.edit`; seeded empty; read by #624), `payments {methods[{code, name{en,bn}, min_order, max_order, districts[], fee_percent}]}` (#494; Admin → Settings → Business & legal → Payments; list order = checkout order; null limits and no districts = always offered; `fee_percent` 0–10 with 2 decimals on SSLCOMMERZ and bKash only, 0 by default and for rules saved before it existed: the customer's online-payment fee, charged as a server-written cart line item `metadata.payment_fee {code, percent}` when the gateway session is created; a method missing from the list follows with its defaults; seeded with the built-in names and no limits; applied by `GET /store/carts/:id/payment-methods` and again when the cart completes). Two optional keys beside `methods` hold the pickup hold time (issue 524): `pickup_hold_hours` (whole hours, 1–720; null or absent = never, the default), after which an unpaid "Pay at showroom" pickup order is cancelled and its stock released, and `pickup_hold_since` (ISO time the hold was last switched on, written by the server on save, whatever the request holds; a change of hours keeps it): orders placed before it count from that time.
+
+`notifications {templates{<event>: {email?, sms?, push?}}, review_request_days?, review_request_since?}` (issue 368; shape in `packages/clients/src/notifications.ts`) holds the message texts staff edit; an event or channel that is not in it uses the built-in email, and sends no SMS or push. Issue 508 added three events for one parcel's status:
+
+| Event in `templates` | `notification.template` of the queued email | Variables |
+|---|---|---|
+| `order_out_for_delivery` | `order-out-for-delivery` | `customer_name`, `order_no`, `total`, `store_name`, `tracking_url`, `courier`, `tracking_number` |
+| `order_delivered` | `order-delivered` | `customer_name`, `order_no`, `total`, `store_name` |
+| `order_delivery_failed` | `order-delivery-failed` | as `order_out_for_delivery` |
+
+Their `notification.idempotency_key` (unique in Medusa) is `<template>:<fulfillment id>`, so each parcel gets each of these emails once; `notification.data` holds ids and the language only (`order_id`, `fulfillment_id`, `locale`).
+
+`order_edited` (issue 2089, `order-edited`; `customer_name`, `order_no`, `total`, `store_name`) is about one confirmed order edit: key `order-edited:<order id>:<order version>`, data `order_id`, `locale`, `version`.
 
 Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overwrites a key that exists; the admin edits it. `GET /store/settings/storefront` adds the delivery fees from the shipping options.
 
@@ -271,8 +349,9 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 |---|---|---|---|
 | `role` | key | text, unique | `owner`, `manager`, `sales`, … or `custom_<n>` |
 | | name, description | json `{en,bn}` | |
-| | is_default | bool | default roles are updated by the seed; custom ones never |
+| | is_default | bool | default roles are written by the seed, and changed in an installed shop only by a step (below); custom ones never |
 | | base_role_key | text, null | for duplicated roles |
+| | mfa_required | bool, default false | everyone with the role must sign in with two-factor authentication (#289); a copy takes it over, the seed and "Reset to default" leave it |
 | | refund_limit | int, null | post-launch (Manager's refund limit when refunds ship) |
 | `role_permission` | role_id | fk | |
 | | permission_key | text | from `packages/permissions` |
@@ -281,24 +360,39 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | `user_location_scope` (post-launch) | user_id | text | |
 | | stock_location_id | text | for `stock.edit_own_location` |
 | `staff_security` | user_id | text | linked 1–1 to `user` |
-| | failed_logins | int | |
-| | locked_until | timestamptz, null | |
 | | disabled | bool | offboarding (#290) |
-| | sessions_revoked_at | timestamptz, null | set on disable; a session or token issued before it gets 401, also after re-enable (#290) |
-| `breakglass_grant` (post-launch) | granted_by | text (Owner) | |
-| | grantee_user_id | text | |
-| | reason | text | |
-| | starts_at, ends_at, ended_at | timestamptz | |
+| | sessions_revoked_at | timestamptz, null | set on disable and again on re-enable (#1636); a session or token issued before it gets 401 (#290) |
+| | support_started_at, support_ends_at | timestamptz, null | the support access of a Developer account (#291); all five are set while it is stored and null after it ends; at most 72 hours, reason of 10 to 500 characters (check constraint). `disabled` stays **true** meanwhile: only `accountOff()` in the module lets the account in, so a release or a schema without these columns keeps it off. History: `breakglass.start` / `breakglass.end` in `audit_entry` |
+| | support_reason | text, null | 10 to 500 characters; shown to `staff.manage` only, also in the activity log |
+| | support_granted_by | text, null | user id |
+| | support_extras | text[], null | keys added for this access only: `integrations.keys.edit`, `settings.edit`, `customers.export` |
+| `staff_login_lock` (#288) | account_key | text | keyed hash of the lower-cased sign-in email, never the email; rows exist for addresses with no account too |
+| | network | text | IPv4 /24 or IPv6 /64 of the client; `*` = all networks. Unique with account_key |
+| | failures | int | wrong passwords in the running window |
+| | window_started_at | timestamptz | the window is `lock_minutes` long |
+| | locked_until | timestamptz, null | set when `failures` reaches the threshold; a sign-in with the account's own login that works deletes the row of its own network and the `*` row; an Owner unlock deletes all of the account's; the rest is pruned by a daily job once it ended more than a day ago (so within two days) |
+| `staff_password_history` (#288) | account_key | text | keyed hash of the login's address exactly as stored: each login has a history of its own |
+| | password_hash | text | scrypt hash of an earlier password; the newest `password_history` are kept; rows older than 30 days of a login that is no current staff member's are deleted daily |
+| `staff_session` (#288) | id | text | one row per staff sign-in; the `sid` claim of its tokens and cookie session |
+| | user_id | text | |
+| | signed_in_at | timestamptz | never moves: the absolute limit counts from it |
+| | last_seen_at | timestamptz | moved at most once a minute: the idle limit counts from it |
+| | ended_at, end_reason | timestamptz, text, null | `idle`, `absolute`, `signed_out` or `revoked` (sessions ended by a switch-off, a switch-on or a password reset); rows are pruned by the daily job once the sign-in is more than two days ago (so within three days) |
+| `staff_sign_in_log` (#288) | action | text | `auth.login`, `auth.login_failed`, `auth.lockout`, `auth.password_reset_requested`, `auth.password_reset_completed`, `auth.session_expired`. Its own table, not `audit_entry` (append-only, kept for ever): deleted after 180 days. At most 100 rows an hour, for the whole shop, on each counter: every row without a staff user whatever its action (`no_staff_user`), `auth.login_failed` of a staff account (a counter for each account), and `auth.password_reset_requested` of staff accounts; the rest of that hour is one row `auth.entries_left_out` per counter (`detail`: which and how many). Other rows of staff accounts are always written. `GET /admin/sign-in-log` (`staff.manage`: Owner only) |
+| | user_id, email_hash | text, null | the staff user; for an address that is no staff account only the keyed hash |
+| | detail | text, null | `wrong_password`, `locked`, `network`, `account`, `idle`, `absolute`, `two_factor_pending` (password right, code still to come), `two_factor` (the code worked or was refused), `switched_off` (`auth.login`: password or code right, but the account is switched off) |
+| | ip, user_agent | text, null | of whoever submitted the form |
 
-Staff 2FA uses **Medusa core MFA** (TOTP, built in since 2.15.5), so there are no TOTP columns here. At launch, Cloudflare Access is the required second factor in front of the admin (owner decision).
+Staff 2FA uses **Medusa core MFA** (TOTP, built in since 2.15.5), so there are no TOTP columns here. A role can require it (`role.mfa_required`, #289): the admin guard then asks for an enabled `auth_mfa_factor` of the login and a sign-in completed with a code. At launch, Cloudflare Access is the required second factor in front of the admin (owner decision).
 
-Permission keys are code, not data: the list and the default matrix live in `packages/permissions/default-matrix.json` (#281). The DB stores which keys each role has; the seed writes the defaults.
+Permission keys are code, not data: the list and the default matrix live in `packages/permissions/default-matrix.json` (#281). The DB stores which keys each role has; the seed writes the defaults. The seed runs once, at the install. A later change to a default role reaches an installed shop through a step in `apps/backend/src/migration-scripts` (issue 2023): `medusa db:migrate` runs each step once per shop (Medusa's own `script_migrations` list), it adds or removes only the rights that changed, and writes `role.defaults_update` to the activity log. A test fails when the matrix changes without a step.
 
 **Launch enforcement (minimal, lead decision 3 Dec):**
 - a route table `METHOD /admin/path → permission key` covering every core and custom `/admin/*` route; unmapped routes → Owner only (deny by default)
 - cost and margin stripped from every response, export and search document for roles without `cost.view`
+- a list answers only with data the role may view (`apps/backend/src/lib/rbac/answer-fields.ts`: a permission for each type; a new module, link or route needs its line there before anyone but the Owner sees it). `GET /ready` answers 503 with `staff_lists: "down"` when that check cannot work
 - 10 roles seeded; one role per user
-- Developer accounts are created **disabled**. The Owner enables one when support is needed (audited). This manual step stands in for the break-glass flow until after launch.
+- Developer accounts are created **disabled** and work only while the Owner gives them **support access** (#291): a reason and 1, 24 or 72 hours, on the server. The end time is checked on every request; a job each minute switches off what has run out and ends its sessions. `enable` refuses a Developer account, and its role cannot change while support access is stored. Start, end and everything a Developer does have `audit_entry.breakglass = true`
 
 #### Default role matrix (owner-confirmed 3 Dec 2026)
 ✔ = granted. Keys follow #281. Launch-relevant keys only; post-launch keys (promotions, reviews, purchasing) are added with their features.
@@ -333,16 +427,20 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 | `media.view` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | `media.edit` (upload, edit, delete media library files; issue 808) | ✔ | ✔ | | | | | ✔ | ✔ | | |
 | `settings.view` | ✔ | ✔ | | | | ✔ | | | | ✔ |
-| `settings.edit` (business, stock, demand, checkout, tax) | ✔ | | | | | | | | | ✔ |
-| `builder.edit` (Package Builder rules, B15; issue 566: the holders of settings.edit) | ✔ | | | | | | | | | ✔ |
+| `settings.edit` (business, stock, demand, checkout, tax) | ✔ | | | | | | | | | |
+| `builder.edit` (Package Builder rules, B15; issue 566) | ✔ | | | | | | | | | ✔ |
 | `integrations.keys.view_status` | ✔ | ✔ | | | | ✔ | | | | ✔ |
-| `integrations.keys.edit` | ✔ | | | | | | | | | ✔ |
+| `integrations.keys.edit` (all connectors except the admin access, email, payment and courier connectors, which are Owner only) | ✔ | | | | | | | | | |
 | `staff.manage` (users, roles) | ✔ | | | | | | | | | |
 | `staff.invite_limited` (Sales, Warehouse only) | | ✔ | | | | | | | | |
 | `audit.view` | ✔ | ✔ | | | | ✔ | | | | ✔ |
 | `audit.export` | ✔ | | | | | ✔ | | | | |
 
-\* **Developer / our support**: disabled by default; the Owner switches the account on for a support session and off afterwards (audited). It never gets `cost.edit`, `refunds.create`, `customers.export`, `staff.manage` or `audit.export`.
+\* **Developer / our support**: works only during support access given by the Owner (#291). The Owner can add `integrations.keys.edit`, `settings.edit` and `customers.export` to one support access; they are gone when it ends. It never gets `cost.edit`, `refunds.create`, `staff.manage` or `audit.export`. The admin access (Cloudflare Access), email, payment and courier connectors are Owner only: changing them needs `staff.manage` as well as `integrations.keys.edit`.
+
+`reviews.moderate` without `customers.view` (Content & SEO): in the reviews and questions lists, an author name that is an email address, a phone number or an account id is not returned; the screen shows "Customer" / "ক্রেতা". With `customers.view` it is returned as saved, with a note. Other names show to both (lead decision, 24 Dec 2026).
+
+**The shop's own roles (#287)** are copies of a default role (not of Owner or Developer) made and changed by the Owner only. They never get the keys in `custom_role_denied` of `default-matrix.json`: `audit.export`, `builder.edit` (it also covers the door facts of the Security builder), `cost.edit`, `customers.export`, `refunds.create`, `staff.invite_limited`, `staff.manage`. The seed takes such a key away from an own role that has it (a later release can add to the list), audited `role.permissions`; a key this release does not know stays stored, gives nothing and goes at the next save. `needs` in the same file lists what a key must come with: a role that may change something may view it. A product or variant write or product import that changes a price needs `prices.edit` as well as `catalogue.edit`, and one that changes `manage_inventory`, `allow_backorder` or a stock item link needs `stock.edit` (`src/lib/rbac/product-write.ts`; the same value as stored is not a change). A copy of Sales / Showroom or Warehouse / Stock is for one location, like the original. They give no content (Payload) account.
 
 Owner answers (3 Dec 2026): Accounts sees cost price and margin; **no refund feature at launch** (`refunds.create` Owner only, no Manager limit yet); Order manager has no refunds; Writer edits product text and Payload content; Content & SEO publishes directly.
 
@@ -351,7 +449,7 @@ Owner answers (3 Dec 2026): Accounts sees cost price and margin; **no refund fea
 |---|---|---|
 | actor_user_id | text, null | null = system |
 | actor_role | text | role at the time |
-| breakglass | bool | |
+| breakglass | bool | support access (#291): its start and end, and every entry of a Developer account; filter `?breakglass=true` |
 | action | text | `price.update`, `stock.adjust`, `refund.create`, `role.change`, `login.failed` … |
 | entity_type, entity_id | text | |
 | before, after | json | secrets masked |
@@ -396,32 +494,22 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 | | type | enum `request` \| `webhook` \| `test` \| `poll` | |
 | | status_code, summary | | |
 | | payload | json | redacted; 90-day retention |
-| `webhook_event` | provider | text | idempotency (#438) |
-| | external_id | text | unique `(provider, external_id)` |
-| | payload_hash | text | |
-| | status | enum `received` \| `processed` \| `failed` \| `dead` | |
-| | attempts | int | |
+| `webhook_event` | source | text | **built (#438, 24 Dec 2026)**: who sent the event, namespaced: `courier:<id>`, `payment:<id>` |
+| | event_hash | text | sha-256 of source and body (a payment gateway's: of its signature, which covers every signed field); unique `(source, event_hash)` (where not deleted): an event sent twice is one row |
+| | reference | text, null | what it is about on our side (order number); indexed |
+| | payload | json | only the fields the source's code allows (no name, phone or address), text cut to 200 characters |
+| | outcome | text, null | null until handled; check: `updated` \| `unchanged` \| `unmatched` \| `ignored` \| `failed` (`WEBHOOK_OUTCOMES`, one list for all sources) |
+| | deliveries | int, default 1 | how often the same event arrived |
+| | | | written only through `storeInboundEvent` (one `insert … on conflict … do update` that also counts a repeat); rows not touched for 90 days are deleted daily (`jobs/webhook-events-prune.ts`). No retry queue: the status job re-asks |
 
 ### 2.13 `shipping`: courier shipments (#465, #486, #489, #499) · POST-LAUNCH
 | Model | Field | Type | Notes |
 |---|---|---|---|
-| `shipment` | order_id | text | linked to `order` (one order, many parcels) |
-| | fulfillment_id | text | linked to Medusa `fulfillment` |
-| | parcel_no | int | "Parcel 1 of 2" |
-| | courier | text | connector slug |
-| | consignment_id | text | indexed |
-| | service, weight_g | | |
-| | cod_amount | int | |
-| | store_status | enum | Packed, Handed to courier, In transit, At hub, Out for delivery, Delivered, Failed attempt, Returning, Returned, Cancelled |
-| | raw_status | text | |
-| | rider | json, null | name, phone, vehicle |
-| | last_location | json, null | lat, lng, at |
-| | eta_from, eta_to | timestamptz, null | |
-| | delivery_code | text, null | |
-| | proof | json, null | photo/signature URL, receiver |
-| | attempts | int | |
-| `shipment_event` | shipment_id | fk | |
-| | at, location, text, raw | | courier event log for `/track/{order}` |
+| `shipment_event` | id | text | built (#483): `shev_` + sha-256 of the parcel and the form's key, so a form sent twice is one row |
+| | fulfillment_id | text | the parcel **is** the Medusa `fulfillment` (no `shipment` table); indexed with `happened_at` |
+| | status | text, null | `at_hub`, `out_for_delivery`, `failed_attempt`; null = only a note. A new one needs a migration |
+| | branch, note, note_public | text, text, bool | at most 80 and 500 characters; a note is for staff unless `note_public` |
+| | happened_at, created_by | timestamptz, text | when it happened (not when it was typed); staff user id. `deleted_at` = withdrawn |
 | `courier_status_map` | courier | text | |
 | | raw_status | text | |
 | | store_status | enum | defaults seeded per provider |
@@ -429,7 +517,7 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 | | conditions | json | district, weight, COD amount |
 | | courier | text | fallback = next rule |
 | `cod_settlement` | courier, reference, amount, settled_at | | COD reconciliation (#499) |
-| `cod_settlement_line` | settlement_id, shipment_id, amount, fee | | |
+| `cod_settlement_line` | settlement_id, fulfillment_id, amount, fee | | |
 
 ### 2.14 `identity`: phone-unique customers (#213, #217) · LAUNCH
 | Model | Field | Type | Notes |
@@ -440,7 +528,7 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 
 Medusa's `customer.phone` is kept in sync for display, but uniqueness is enforced here because we cannot add a unique index to a core table. The `phonepass` auth provider looks up the customer by this table.
 
-### 2.15 `email_change`: email-change links and the confirmed email (issues 789, 1588)
+### 2.15 `email_change`: email-change links, the confirmed email and stopped emails (issues 789, 1588, 1738)
 | Model | Field | Type | Notes |
 |---|---|---|---|
 | `email_change_token` | customer_id | text | plain id, no link; indexed |
@@ -451,8 +539,31 @@ Medusa's `customer.phone` is kept in sync for display, but uniqueness is enforce
 | `customer_email_confirmation` | customer_id | text, **unique** | one row per customer; plain id, no link |
 | | email, confirmed_at, source | text / timestamptz / enum `google` \| `email_change` \| `link` \| `order`, null | the confirmed address (lower case), when and how; all three set or none (check constraint) |
 | | token_hash, token_email, token_expires_at | text (**unique**) / text / timestamptz, null | the pending confirm-your-email link: SHA-256 only, the address it went to, 60 minutes; all three set or none (check constraint); cleared when used and nightly once expired |
+| `email_opt_out` | email_hash, topic | text / enum `reviews` \| `alerts`, **unique together** | an address that asked for no more emails of that topic (issues 1738, 1718): plain SHA-256 of the lower-case address, no customer id (guests too); no row = may be sent; kept when the customer is erased; no route returns the hash |
 
 A customer's email is confirmed only while `customer.email` (lower case) equals `customer_email_confirmation.email`, so the flag is read, never stored a second time, and any email change resets it. Quote emails and an account's price and stock alerts go only to a confirmed address.
+
+### 2.16 `builder_account`: columns of the shared-link cleanup (issue 1589)
+The module's tables are described in its models (`apps/backend/src/modules/builder-account/models`). Two nullable columns let the daily job `prune-shared-packages` delete shared package links nobody uses:
+| Model | Field | Type | Notes |
+|---|---|---|---|
+| `shared_package` | last_viewed_at | timestamptz, null | when the link was last opened or shared again, written at most once a day; null = not since it was made, so the job counts from `created_at`. Links older than the column started at the time of its migration |
+| `quotation` | share_code | text, null; indexed (where not deleted) | `shared_package.code` of the link the quotation's PDF opens; plain text, no foreign key; null = the PDF opens the builder. Quotations older than the column got theirs in the same migration where a link matched |
+
+A link not used for 12 months is deleted, except one a stored quotation points at (whatever its status) and one whose package a customer has saved.
+
+**A quotation's own link (issue 1786, no new column).** A shopper's link has a `fingerprint` made from the package and its prices, so the same package gives the same code. A quotation's link has `quotation:{number}` instead, so it is never shared with another quotation or shopper. Withdrawing soft-deletes the row, sets its fingerprint to `withdrawn:{id}` and clears `quotation.share_code`; the next link of the same package or quotation is a new row with a new random code. Links of quotations made before this change stay one per package.
+
+`shop_setting` key `quotations {link_days}` (1 to 365, null = off, the default): a quotation's own link stops opening that many days after `quotation.expires_at`, or after the link was made when that is later. Worked out on each request, never stored.
+
+### 2.17 `return_notice`: what staff tell the customer about a return (issue 1835)
+| Model | Field | Type | Notes |
+|---|---|---|---|
+| `return_notice` | return_id | text, **unique** | Medusa's return; plain id, no link and no foreign key (another module's table) |
+| | message | text, null, check 1 to 500 characters | why staff declined the customer's request or cancelled their return, for the customer to read |
+| | finished_at | timestamptz, null | staff marked their work on a received return as finished; says nothing about money |
+
+One row per return at most; no row, or a row with both null, means staff said nothing. The table exists because Medusa soft-deletes a declined request and then no longer updates it, so `return.metadata` cannot hold the message. The order, the customer and the state are read from the return and never copied. Who wrote it is in the audit log (`order.return_notice`), without the text. Rows are never soft-deleted: a removed or erased message is null. Written only by `lib/return-notice.ts`: under the order's lock, the message only on a declined or cancelled return the customer began (never an exchange or a claim), `finished_at` only on a return that is received, fully or partly.
 
 ## 3. Payload (CMS) collections
 Payload stores its data in the same Postgres server, in its **own database** `payload` (ADR 0003). It is not part of the Medusa model and never joins with it; it refers to Medusa records by id or handle only.
@@ -507,7 +618,6 @@ erDiagram
     ROLE ||--o{ USER_ROLE : assigned
     USER ||--o{ USER_LOCATION_SCOPE : ".."
     USER ||--o| STAFF_SECURITY : ".. 2FA, lockout"
-    USER ||--o{ BREAKGLASS_GRANT : ".."
     USER ||--o{ AUDIT_ENTRY : "acts in"
 
     INTEGRATION_CONNECTOR ||--o| PAYMENT_METHOD_CONFIG : "payment display"

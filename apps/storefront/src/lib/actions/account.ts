@@ -7,21 +7,30 @@ import { redirect } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { parseAddress, toCustomerAddress, type AddressErrors } from "../addresses.ts";
 import {
+  isEmailToken,
   parseEmailChange,
   parsePasswordChange,
   safeNext,
-  waitMinutes,
   type EmailChangeField,
   type Errors,
   type PasswordChangeField,
 } from "../auth.ts";
 import { BackendError, post, SESSION_MAX_AGE } from "../auth-session.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "../backend-headers.ts";
-import { startGoogle } from "../google-sign-in.ts";
+import { emailConfirmation } from "../email-confirmation.ts";
+import { deletionWith, startGoogle } from "../google-sign-in.ts";
 import { medusa } from "../medusa.ts";
 import { cancelReason, postCancel, type CancelResult } from "../order-cancel.ts";
+import {
+  postReturnRequest,
+  returnBody,
+  returnErrors,
+  type ReturnErrors,
+  type ReturnResult,
+} from "../order-return.ts";
 import { alertCancelReturn } from "../own-demand.ts";
 import { routes } from "../routes.ts";
+import { isId } from "../id.ts";
 
 // Address book and profile changes (#222, #223): Medusa's customer routes, called server side with
 // the customer's session (`backendClientHeaders`). The backend scopes every one of them to the
@@ -41,7 +50,7 @@ const MAX_NAME = 100;
 const localeOf = (form: FormData) => (form.get("locale") === "bn" ? "bn" : "en");
 const idOf = (form: FormData) => {
   const id = form.get("id");
-  return typeof id === "string" && /^[\w-]{1,64}$/.test(id) ? id : null;
+  return isId(id) ? id : null;
 };
 const status = (err: unknown) => (err instanceof FetchError ? err.status : undefined);
 
@@ -70,17 +79,47 @@ export async function saveAddress(_prev: AddressState, form: FormData): Promise<
   redirect(localePath(routes.accountAddresses, locale));
 }
 
+/**
+ * Deletes a saved address. When that leaves addresses but no default (the default was the one
+ * deleted), the first one left becomes the default, so the checkout still starts filled in
+ * (issue 2113). `removed`: the page says so and moves focus there (the focused card is gone).
+ */
 export async function deleteAddress(form: FormData): Promise<void> {
   const locale = localeOf(form);
   const id = idOf(form);
-  try {
-    if (id) await medusa().store.customer.deleteAddress(id, await backendClientHeaders());
-  } catch (err) {
-    if (status(err) === 401) toLogin(locale, routes.accountAddresses);
-    // Already deleted (a second click, another tab): the list shows the truth.
-    if (status(err) !== 404) throw err;
+  let moved = false;
+  if (id) {
+    const headers = await backendClientHeaders();
+    try {
+      await medusa().store.customer.deleteAddress(id, headers);
+    } catch (err) {
+      if (status(err) === 401) toLogin(locale, routes.accountAddresses);
+      // Already deleted (a second click, another tab): the list shows the truth, and the
+      // default still moves if that deletion left none.
+      if (status(err) !== 404) throw err;
+    }
+    moved = await keepDefaultAddress(headers);
   }
-  redirect(localePath(routes.accountAddresses, locale));
+  redirect(`${localePath(routes.accountAddresses, locale)}?removed=${moved ? "default" : "1"}`);
+}
+
+/** True when it made another address the default. The address is deleted either way. */
+async function keepDefaultAddress(headers: Record<string, string>): Promise<boolean> {
+  try {
+    const { addresses } = await medusa().store.customer.listAddress({ limit: 50 }, headers);
+    const next = addresses[0];
+    if (!next || addresses.some((a) => a.is_default_shipping)) return false;
+    await medusa().store.customer.updateAddress(
+      next.id,
+      { is_default_shipping: true },
+      {},
+      headers,
+    );
+    return true;
+  } catch (err) {
+    console.error("default address not moved", status(err));
+    return false;
+  }
 }
 
 /** Cancels one of the customer's own waiting stock or price alerts (issues 925, 905). */
@@ -190,6 +229,29 @@ export async function disconnectGoogle(form: FormData): Promise<void> {
  */
 export async function cancelOrder(id: string, reason: unknown): Promise<CancelResult> {
   return postCancel(String(id), await backendClientHeaders(), cancelReason(reason));
+}
+
+export type ReturnRequestState =
+  | { status: "idle" }
+  /** Fields left out, by field name. */
+  | { status: "missing"; errors: ReturnErrors }
+  | Exclude<ReturnResult, { status: "requested" }>;
+
+/**
+ * The signed-in customer asks to return items of their own delivered order (issue 230). The
+ * backend checks the order, the return window and the quantities; on success the order page
+ * says the request was sent.
+ */
+export async function requestReturn(
+  id: string,
+  _prev: ReturnRequestState,
+  form: FormData,
+): Promise<ReturnRequestState> {
+  const body = returnBody(form);
+  if (!body) return { status: "missing", errors: returnErrors(form) };
+  const result = await postReturnRequest(String(id), await backendClientHeaders(), body);
+  if (result.status !== "requested") return result;
+  redirect(`${localePath(`${routes.accountOrders}/${id}`, localeOf(form))}?return=requested`);
 }
 
 export type ConnectGoogleState =
@@ -324,37 +386,192 @@ export async function requestEmailChange(
 
 export type EmailConfirmState =
   | { status: "idle" }
-  | { status: "done" }
-  | { status: "expired" }
+  /** An email-change link: the account has its new email. */
+  | { status: "changed" }
+  /** A confirm-your-email link (issue 1588). */
+  | { status: "confirmed" }
+  /** Either kind of link, for another account than the one signed in here. */
+  | { status: "other" }
+  /** The link is refused, and the signed-in customer's own email is confirmed already. */
+  | { status: "already"; email: string }
+  /** Used or expired (the backend answers both the same). `resend`: the signed-in customer's own
+   * unconfirmed address, which can be sent a new link. */
+  | { status: "expired"; resend: string | null }
+  /** Not a whole token: a cut-off link. */
+  | { status: "invalid" }
   | { status: "taken" }
   | { status: "rate"; minutes: number }
   | { status: "error" };
 
-/** Confirms a pending email change using the single-use token (issue 789). */
-export async function confirmEmailChange(
+/**
+ * The button on /account/confirm-email: uses up the link's single-use token, for an email change
+ * (issue 789) or a confirm-your-email link (issue 1588). Works signed in or out.
+ */
+export async function confirmEmail(
   _prev: EmailConfirmState,
   form: FormData,
 ): Promise<EmailConfirmState> {
   const raw = form.get("token");
-  const token = typeof raw === "string" ? raw.trim().slice(0, 64) : "";
-  if (!token) return { status: "expired" };
+  const token = typeof raw === "string" ? raw : "";
+  if (!isEmailToken(token)) return { status: "invalid" };
+  const before = await emailConfirmation();
   try {
-    // With the customer's own sign-in when there is one: the backend then sends a fresh token
-    // for this browser, and every other session of the customer is signed out.
-    const res = await post<{ ok: true; token?: string }>(
+    // With the customer's own sign-in when there is one: after an email change the backend then
+    // sends a fresh token for this browser, and signs every other session of the customer out.
+    const res = await post<{ ok: true; kind: "changed" | "confirmed"; token?: string }>(
       "/store/customers/email-confirm",
       { token },
       await backendClientHeaders(),
     );
     if (res.token) await setSessionCookie(res.token);
-    return { status: "done" };
+    if (res.kind !== "confirmed") {
+      // The fresh session comes only when the link is the signed-in customer's own.
+      return { status: before && !res.token ? "other" : "changed" };
+    }
+    // The account signed in here was confirmed already, or still is not: another one's link.
+    const after = before && (await emailConfirmation());
+    return { status: before?.confirmed || after?.confirmed === false ? "other" : "confirmed" };
   } catch (err) {
     if (err instanceof BackendError) {
-      if (err.status === 400) return { status: "expired" };
+      if (err.status === 400) {
+        return before?.email && before.confirmed
+          ? { status: "already", email: before.email }
+          : { status: "expired", resend: before?.email ?? null };
+      }
       if (err.status === 409 && err.code === "email_in_use") return { status: "taken" };
-      if (err.status === 429) return { status: "rate", minutes: err.minutes || waitMinutes(null) };
+      if (err.status === 429) return { status: "rate", minutes: err.minutes };
     }
-    console.error("confirm email change failed", err instanceof BackendError ? err.status : err);
+    console.error("confirm email failed", err instanceof BackendError ? err.status : err);
     return { status: "error" };
   }
+}
+
+export type SendConfirmState =
+  /** `already`: nothing to confirm. `daily`: the address has had its links for today. */
+  | { status: "idle" | "sent" | "already" | "daily" | "unavailable" | "error" }
+  | { status: "rate"; minutes: number };
+
+/**
+ * Emails the signed-in customer a link that confirms their account email (issue 1588). The form
+ * carries no address. An ended session: to sign-in, then back to `next`.
+ */
+export async function sendEmailConfirmation(
+  _prev: SendConfirmState,
+  form: FormData,
+): Promise<SendConfirmState> {
+  const locale = localeOf(form);
+  try {
+    const res = await post<{ status: "sent" | "confirmed" }>(
+      "/store/customers/me/email-confirmation",
+      { locale },
+      await backendClientHeaders(),
+    );
+    return { status: res.status === "confirmed" ? "already" : "sent" };
+  } catch (err) {
+    if (err instanceof BackendError) {
+      if (err.status === 401) {
+        const next = safeNext(form.get("next"), localePath(routes.account, locale));
+        redirect(`${localePath(routes.login, locale)}?next=${encodeURIComponent(next)}`);
+      }
+      if (err.status === 429) {
+        return err.code === "recipient_limit"
+          ? { status: "daily" }
+          : { status: "rate", minutes: err.minutes };
+      }
+      if (err.status === 503) return { status: "unavailable" };
+    }
+    console.error("send confirmation link failed", err instanceof BackendError ? err.status : err);
+    return { status: "error" };
+  }
+}
+
+export type EmailSwitchState = {
+  /** `confirm`: the address is not confirmed (any more), so nothing was changed. */
+  status: "idle" | "saved" | "confirm" | "error";
+  /** Whether the emails are sent now. */
+  receive: boolean;
+};
+
+/**
+ * Turns review requests, or price and stock alert emails, on or off for the signed-in customer's
+ * own confirmed address (issues 1738, 1718). The form carries no address. An ended session: to
+ * sign-in, then back.
+ */
+export async function setEmailPreference(
+  prev: EmailSwitchState,
+  form: FormData,
+): Promise<EmailSwitchState> {
+  const receive = form.get("receive") === "1";
+  const topic = form.get("topic") === "reviews" ? "reviews" : "alerts";
+  try {
+    await post(
+      "/store/customers/me/email-preferences",
+      { topic, receive },
+      await backendClientHeaders(),
+    );
+    return { status: "saved", receive };
+  } catch (err) {
+    if (err instanceof BackendError) {
+      if (err.status === 401) toLogin(localeOf(form), routes.accountProfile);
+      if (err.status === 409) return { status: "confirm", receive: prev.receive };
+    }
+    console.error("email preference failed", err instanceof BackendError ? err.status : err);
+    return { status: "error", receive: prev.receive };
+  }
+}
+
+export type DeletionRequestState = {
+  status: "idle" | "invalid" | "wrong" | "rate" | "error";
+};
+
+/**
+ * "Send request" on Profile's "Delete account" card (issue 223): the current password, then the
+ * request is open. Nothing is deleted by it; staff check and erase. Redirects on success.
+ */
+export async function requestAccountDeletion(
+  _prev: DeletionRequestState,
+  form: FormData,
+): Promise<DeletionRequestState> {
+  const locale = localeOf(form);
+  const raw = form.get("current_password");
+  const current_password = typeof raw === "string" ? raw.slice(0, 128) : "";
+  if (!current_password) return { status: "invalid" };
+  try {
+    await post(
+      "/store/customers/me/deletion-request",
+      { current_password, locale },
+      await backendClientHeaders(),
+    );
+  } catch (err) {
+    if (err instanceof BackendError) {
+      if (err.status === 401 && err.code === "wrong_password") return { status: "wrong" };
+      if (err.status === 401) toLogin(locale, routes.accountProfile);
+      if (err.status === 429) return { status: "rate" };
+    }
+    console.error("deletion request failed", err instanceof BackendError ? err.status : err);
+    return { status: "error" };
+  }
+  redirect(deletionWith("sent", localePath(routes.accountProfile, locale)));
+}
+
+/** The same request for an account without a password: Google confirms who asks. */
+export async function requestAccountDeletionWithGoogle(form: FormData): Promise<void> {
+  redirect(await startGoogle(localePath(routes.accountProfile, localeOf(form)), "delete"));
+}
+
+/** Takes the open request back; no password needed. Safe to press twice. */
+export async function withdrawAccountDeletion(form: FormData): Promise<void> {
+  const locale = localeOf(form);
+  let outcome: "withdrawn" | "failed" = "withdrawn";
+  try {
+    await medusa().client.fetch("/store/customers/me/deletion-request", {
+      method: "DELETE",
+      headers: await backendClientHeaders(),
+    });
+  } catch (err) {
+    if (status(err) === 401) toLogin(locale, routes.accountProfile);
+    console.error("withdraw deletion request failed", status(err));
+    outcome = "failed";
+  }
+  redirect(deletionWith(outcome, localePath(routes.accountProfile, locale)));
 }

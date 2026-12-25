@@ -128,7 +128,13 @@ export const ContactTicket = model
     attachment_mime: model.text().nullable(),
   })
   .indexes([
-    { on: ["ticket_number"], unique: true, where: "deleted_at IS NULL" },
+    // Named as the migration made it: the generated name would be a second, equal index.
+    {
+      name: "IDX_contact_ticket_number",
+      on: ["ticket_number"],
+      unique: true,
+      where: "deleted_at IS NULL",
+    },
     { on: ["status"] },
   ]);
 
@@ -160,6 +166,41 @@ export const BuilderLead = model
     staff_note: model.text().nullable(),
   })
   .indexes([
-    { on: ["lead_number"], unique: true, where: "deleted_at IS NULL" },
+    // Named as the migration made it, like IDX_contact_ticket_number.
+    {
+      name: "IDX_builder_lead_number",
+      on: ["lead_number"],
+      unique: true,
+      where: "deleted_at IS NULL",
+    },
     { on: ["status"] },
   ]);
+
+/**
+ * A customer's open request to delete their account (issue 223). Only open requests are here:
+ * withdrawing, closing and the erase delete the row, and the activity log keeps the history
+ * (lib/account-deletion-request.ts). No name, phone, email or free text.
+ */
+export const AccountDeletionRequest = model
+  .define("account_deletion_request", {
+    id: model.id({ prefix: "acdel" }).primaryKey(),
+    customer_id: model.text(),
+    locale: model.enum([...LOCALES]).default("en"), // of the emails about it
+  })
+  .indexes([{ on: ["customer_id"], unique: true, where: "deleted_at IS NULL" }]);
+
+/**
+ * Private files the shop still has to delete (issue 1927): the attachments of contact tickets and
+ * the PDFs of quotations, also those of the builder-account module. A row is written together with
+ * the change that takes the file off its record and is really deleted once the file is gone
+ * (lib/private-files.ts). `updated_at` is the last try, `created_at` since when the file waits.
+ *
+ * One file, one record: whatever copies a ticket or quotation has to store its own file, because
+ * a file on this list is deleted without asking who else uses it.
+ */
+export const PrivateFileDeletion = model
+  .define("private_file_deletion", {
+    id: model.id({ prefix: "pfdel" }).primaryKey(),
+    file_key: model.text(), // the storage's id of the file, never returned by an API
+  })
+  .indexes([{ on: ["file_key"], unique: true, where: "deleted_at IS NULL" }]);

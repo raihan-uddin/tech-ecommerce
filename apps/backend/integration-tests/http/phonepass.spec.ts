@@ -1,6 +1,10 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/framework/utils";
+import {
+  pruneUnfinishedSignups,
+  UNFINISHED_SIGNUP_DAYS,
+} from "../../src/jobs/prune-unfinished-signups";
 import { BREVO_API } from "../../src/lib/email/brevo";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -145,6 +149,53 @@ medusaIntegrationTestRunner({
           }
         });
 
+        it("refuses an email an account uses before any login is made (409 email_in_use, issue 2111)", async () => {
+          await signUp("01712345678", "rahim@example.test");
+          const refused = await api.post(
+            "/auth/customer/phonepass/register",
+            { phone: "01812345678", password: PASSWORD, email: " Rahim@Example.test" },
+            ok,
+          );
+          expect(refused.status).toBe(409);
+          expect(refused.data.code).toBe("email_in_use");
+          // Nothing half-made: the number is free for another password and another email.
+          const other = "another-pass-99";
+          const customer = await signUp("01812345678", "karim@example.test", other);
+          expect(customer.email).toBe("karim@example.test");
+          expect((await login("01812345678", other)).status).toBe(200);
+        });
+
+        it("an email that only a guest order used is free for an account", async () => {
+          await getContainer()
+            .resolve(Modules.CUSTOMER)
+            .createCustomers({ email: "guest@example.test", has_account: false });
+          const customer = await signUp("01712345678", "guest@example.test");
+          expect(customer.email).toBe("guest@example.test");
+        });
+
+        it("the email gets an account between the two calls: the customer call says so too (409)", async () => {
+          const reg = await api.post(
+            "/auth/customer/phonepass/register",
+            { phone: "01812345678", password: PASSWORD, email: "rahim@example.test" },
+            ok,
+          );
+          expect(reg.status).toBe(200);
+          await signUp("01712345678", "rahim@example.test");
+          const create = (email: string) =>
+            api.post(
+              "/store/customers",
+              { first_name: "Karim", email },
+              { headers: { ...store, ...bearer(reg.data.token) }, ...ok },
+            );
+          const refused = await create("Rahim@example.test");
+          expect(refused.status).toBe(409);
+          expect(refused.data.code).toBe("email_in_use");
+          // The same registration goes on with another email.
+          const made = await create("karim@example.test");
+          expect(made.status).toBe(200);
+          expect(made.data.customer.phone).toBe("01812345678");
+        });
+
         it("refuses a weak password and a number that is not a BD mobile (400)", async () => {
           for (const body of [
             { phone: "01712345678", password: "short1" },
@@ -230,6 +281,155 @@ medusaIntegrationTestRunner({
             { headers: { ...store, ...bearer(data.token) }, ...ok },
           );
           expect(res.status).toBe(400);
+        });
+      });
+
+      describe("limit on POST /store/customers (issue 2164)", () => {
+        const from = (ip: string) => ({ "x-forwarded-for": ip });
+        const register = async (phone: string, ip: string) => {
+          const reg = await api.post(
+            "/auth/customer/phonepass/register",
+            { phone, password: PASSWORD },
+            { headers: from(ip), ...ok },
+          );
+          expect(reg.status).toBe(200);
+          return reg.data.token as string;
+        };
+        /** A creation that fails: the email belongs to an account. */
+        const create = (token: string, ip: string, email = "taken@example.test") =>
+          api.post(
+            "/store/customers",
+            { first_name: "Karim", email },
+            { headers: { ...store, ...bearer(token), ...from(ip) }, ...ok },
+          );
+
+        beforeEach(async () => {
+          await signUp("01712345678", "taken@example.test");
+        });
+
+        it("10 per login in 15 minutes, failed ones too, from any address; then 429", async () => {
+          const token = await register("01812345678", "203.0.113.1");
+          for (let i = 0; i < 10; i++) {
+            const res = await create(token, `203.0.113.${10 + i}`);
+            expect([200, 429]).not.toContain(res.status);
+          }
+          const over = await create(token, "203.0.113.99", "free@example.test");
+          expect(over.status).toBe(429);
+          expect(over.headers["retry-after"]).toBeTruthy();
+          // Another login is not touched: a normal sign-up goes through.
+          await signUp("01912345678", "karim@example.test");
+        });
+
+        it("20 per address in 15 minutes over several logins; another address passes", async () => {
+          const tokens = [
+            await register("01812345678", "203.0.113.1"),
+            await register("01912345678", "203.0.113.2"),
+            await register("01612345678", "203.0.113.3"),
+          ];
+          for (let i = 0; i < 20; i++) {
+            expect((await create(tokens[i % 3]!, "203.0.113.50")).status).not.toBe(429);
+          }
+          expect((await create(tokens[0]!, "203.0.113.50")).status).toBe(429);
+          const elsewhere = await create(tokens[2]!, "203.0.113.51", "free@example.test");
+          expect(elsewhere.status).toBe(200);
+        });
+
+        it("a request without a login is refused before it is counted", async () => {
+          for (let i = 0; i < 21; i++) {
+            const res = await api.post(
+              "/store/customers",
+              { first_name: "Karim" },
+              { headers: { ...store, ...from("203.0.113.60") }, ...ok },
+            );
+            expect(res.status).toBe(401);
+          }
+        });
+      });
+
+      describe("unfinished sign-ups (issue 2164)", () => {
+        const DAY = 86_400_000;
+        const pg = () =>
+          getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+            raw: (sql: string, bindings?: unknown[]) => Promise<{ rows: { id: string }[] }>;
+          };
+        const register = (phone: string, password = PASSWORD) =>
+          api.post("/auth/customer/phonepass/register", { phone, password }, ok);
+        /** Makes every login look `days` old. */
+        const age = (days: number) =>
+          pg().raw(`update auth_identity set created_at = ?`, [new Date(Date.now() - days * DAY)]);
+        /** The logins that exist: phone logins, or with `all` those of every provider. */
+        const logins = async (all = false) =>
+          (
+            await getContainer()
+              .resolve(Modules.AUTH)
+              .listProviderIdentities(all ? {} : { provider: PHONEPASS }, { select: ["entity_id"] })
+          )
+            .map((p) => p.entity_id)
+            .sort();
+
+        it("a phone login without an account goes after a day; the number signs up again", async () => {
+          expect((await register("01712345678")).status).toBe(200);
+          await age(UNFINISHED_SIGNUP_DAYS + 1);
+          expect((await register("01812345678")).status).toBe(200);
+          const other = `${PASSWORD}-other`;
+          // While the login is there, another password neither gets in nor replaces the first.
+          expect((await register("01712345678", other)).status).toBe(409);
+          expect((await register("01712345678")).status).toBe(200);
+
+          expect(await pruneUnfinishedSignups(getContainer())).toBe(1);
+          // The one made today stays.
+          expect(await logins()).toEqual(["01812345678"]);
+          const customer = await signUp("01712345678", undefined, other);
+          expect(customer.phone).toBe("01712345678");
+          expect((await login("01712345678", other)).status).toBe(200);
+          // Nothing left to do on a second run.
+          expect(await pruneUnfinishedSignups(getContainer())).toBe(0);
+        });
+
+        it("in batches: all of them go, a few at a time", async () => {
+          for (const phone of ["01712345678", "01812345678", "01912345678"]) {
+            expect((await register(phone)).status).toBe(200);
+          }
+          await age(3);
+          expect(await pruneUnfinishedSignups(getContainer(), new Date(), 2)).toBe(3);
+          expect(await logins()).toEqual([]);
+        });
+
+        it("a sign-up finished between two runs keeps its login", async () => {
+          expect((await register("01712345678")).status).toBe(200);
+          expect(await pruneUnfinishedSignups(getContainer())).toBe(0);
+          await age(UNFINISHED_SIGNUP_DAYS + 1);
+          // The same number and password go on, days later: the account is made.
+          await signUp("01712345678");
+          expect(await pruneUnfinishedSignups(getContainer())).toBe(0);
+          expect(await logins()).toEqual(["01712345678"]);
+          expect((await login("01712345678")).status).toBe(200);
+        });
+
+        it("never a login with an account, a staff user or another way to sign in", async () => {
+          const auth = getContainer().resolve(Modules.AUTH);
+          await signUp("01712345678", "rahim@example.test");
+          // A staff user's login, and one of another provider that nobody finished.
+          await auth.createAuthIdentities([
+            {
+              provider_identities: [{ provider: PHONEPASS, entity_id: "01812345678" }],
+              app_metadata: { user_id: "user_staff" },
+            },
+            { provider_identities: [{ provider: "emailpass", entity_id: "staff@example.test" }] },
+            // A phone login with a Google login attached.
+            {
+              provider_identities: [
+                { provider: PHONEPASS, entity_id: "01912345678" },
+                { provider: "google", entity_id: "google-sub-1" },
+              ],
+            },
+          ]);
+          const before = await logins(true);
+          expect(before).toHaveLength(5);
+          await age(30);
+          expect(await pruneUnfinishedSignups(getContainer())).toBe(0);
+          expect(await logins(true)).toEqual(before);
+          expect((await login("01712345678")).status).toBe(200);
         });
       });
 
@@ -487,52 +687,74 @@ medusaIntegrationTestRunner({
           }
         });
 
-        it("showroom: staff add an email to a phone-only account, audited; then the link works", async () => {
+        it("the email of a customer with an account stays as it is in the admin; the refusal is audited", async () => {
           const container = getContainer();
-          await configureEmail(container);
           await seedRoles(container);
-          const customer = await signUp("01712345678");
+          const customers = container.resolve(Modules.CUSTOMER);
+          const phoneOnly = await signUp("01712345678");
+          const withEmail = await signUp("01812345678", "rahim@example.test");
+          const edit = (id: string, body: object, headers: object) =>
+            api.post(`/admin/customers/${id}`, body, { headers, ...ok });
 
-          // Deny by default: a role without orders.create cannot edit customers.
           const warehouse = await staffUser(container, "warehouse_stock");
-          const denied = await api.post(
-            `/admin/customers/${customer.id}`,
-            { email: "rahim@example.test" },
-            { headers: warehouse.headers, ...ok },
-          );
-          expect(denied.status).toBe(403);
+          expect(
+            (await edit(phoneOnly.id, { email: "new@example.test" }, warehouse.headers)).status,
+          ).toBe(403);
 
-          const showroom = await staffUser(container, "sales_showroom");
-          const edit = await api.post(
-            `/admin/customers/${customer.id}`,
-            { email: "rahim@example.test" },
-            { headers: showroom.headers, ...ok },
-          );
-          expect(edit.status).toBe(200);
+          const refused: [string, unknown][] = [
+            [phoneOnly.id, "new@example.test"],
+            [withEmail.id, "new@example.test"],
+            [withEmail.id, "Rahim@example.test"],
+            [withEmail.id, null],
+          ];
+          for (const role of ["owner", "manager", "order_manager", "sales_showroom"]) {
+            const { headers } = await staffUser(container, role);
+            for (const [id, email] of refused) {
+              // Another field in the same request does not carry it through, or get saved.
+              const res = await edit(id, { first_name: "Karim", email }, headers);
+              expect([role, email, res.status, res.data.code]).toEqual([
+                role,
+                email,
+                400,
+                "account_email",
+              ]);
+            }
+            // Other fields, and the email as it is, go through.
+            expect((await edit(phoneOnly.id, { last_name: role }, headers)).status).toBe(200);
+            const same = { email: "rahim@example.test", last_name: role };
+            expect((await edit(withEmail.id, same, headers)).status).toBe(200);
+          }
+          expect(await customers.retrieveCustomer(phoneOnly.id)).toMatchObject({ email: null });
+          const kept = await customers.retrieveCustomer(withEmail.id);
+          expect(kept).toMatchObject({ email: "rahim@example.test", last_name: "sales_showroom" });
+          expect(kept.first_name).not.toBe("Karim");
 
           const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
-          let entries: { after: unknown }[] = [];
-          for (const end = Date.now() + 5000; !entries.length && Date.now() < end;) {
-            entries = (await audit.listAuditEntries({ entity_id: customer.id })) as typeof entries;
-            await new Promise((r) => setTimeout(r, 100));
-          }
-          expect(entries).toHaveLength(1);
-          expect(JSON.stringify(entries[0]!.after)).not.toContain("rahim@example.test");
+          const entries = await audit.listAuditEntries({ action: "customer.email_edit_refused" });
+          expect(entries).toHaveLength(16);
+          expect(JSON.stringify(entries)).not.toMatch(/(new|rahim)@example\.test/i);
+        });
 
-          await api.post(
-            "/auth/customer/phonepass/reset-password",
-            { identifier: "rahim@example.test" },
-            ok,
+        it("a guest customer's email stays editable, also when an account has the same address", async () => {
+          const container = getContainer();
+          await seedRoles(container);
+          await signUp("01712345678", "rahim@example.test");
+          const { headers } = await staffUser(container, "sales_showroom");
+          const made = await api.post(
+            "/admin/customers",
+            { email: "guest@example.test" },
+            { headers, ...ok },
           );
-          const [email] = await waitForEmails(1);
-          expect(email!.to).toBe("rahim@example.test");
-          const update = await api.post(
-            "/auth/customer/phonepass/update",
-            { token: tokenIn(email!.text), password: "new-password-42" },
-            ok,
-          );
-          expect(update.status).toBe(200);
-          expect((await login("01712345678", "new-password-42")).status).toBe(200);
+          expect(made.status).toBe(200);
+          const guest = `/admin/customers/${made.data.customer.id}`;
+          for (const email of ["other@example.test", "rahim@example.test"]) {
+            const res = await api.post(guest, { email }, { headers, ...ok });
+            expect([res.status, res.data.customer.email]).toEqual([200, email]);
+          }
+          expect(made.data.customer.has_account).toBe(false);
+
+          // The account is still the one that signs in with the address.
+          expect((await login("rahim@example.test")).status).toBe(200);
         });
 
         it("staff cannot change or clear a phonepass customer's phone; refusal is audited, login intact (issue 778)", async () => {
@@ -566,7 +788,7 @@ medusaIntegrationTestRunner({
             entity_id: customer.id,
           })) as { after: unknown }[];
           expect(entries).toHaveLength(4);
-          expect(JSON.stringify(entries[0]!.after)).not.toContain("0181");
+          expect(JSON.stringify(entries[0]!.after)).not.toMatch(/1812-?345678/);
 
           // A customer without a phonepass login keeps the old behaviour.
           const other = await api.post(

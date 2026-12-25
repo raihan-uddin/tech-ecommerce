@@ -1,7 +1,10 @@
 import { Breadcrumb, cx, formatNumber, formatPrice } from "@technova/ui";
 import { CompareTrayHost } from "../../../components/compare/CompareTrayHost.tsx";
 import { IconGift } from "@technova/ui/icons";
+import { heroRulesInUse } from "@technova/clients/home-banners";
 import { CategorySupplement } from "../../../components/category/CategorySupplement.tsx";
+import { TrackHeroSignals } from "../../../components/home/TrackHeroSignals.tsx";
+import { getStorefrontSettings } from "../../../lib/data/settings.ts";
 import { PageLinks } from "../../../components/category/PageLinks.tsx";
 import { ListingBusy, ListingLoadMore } from "../../../components/category/LoadMore.tsx";
 import { ReadMore } from "../../../components/category/ReadMore.tsx";
@@ -39,6 +42,7 @@ import {
   filterPagePath,
   filterPageSlug,
   filterPageText,
+  filterPageValue,
   findLandingPage,
   resolveFilterPages,
   type FilterPage,
@@ -56,13 +60,14 @@ import {
 } from "../../../lib/catalog/listing.ts";
 import { NO_FILTERS } from "../../../lib/catalog/meili.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
-import { getCategoryMeta, listBrands } from "../../../lib/data/facets.ts";
+import { getCategoryMeta, listBrands, readBrands } from "../../../lib/data/facets.ts";
 import { getFilterPages } from "../../../lib/data/filter-pages.ts";
 import { getCachedRedirectRules } from "../../../lib/data/redirects.ts";
 import { isCleanQuery } from "../../../lib/query-route.ts";
 import { priceListPath } from "../../../lib/routes.ts";
 import { listCategory } from "../../../lib/search.ts";
 import { seoOverrides, socialMetadata } from "../../../lib/seo-metadata.ts";
+import { fitDescription, fitTitle } from "../../../lib/seo-fit.ts";
 import { seoTemplates } from "../../../lib/seo-templates.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 import { breadcrumbListJsonLd, itemListJsonLd } from "../../../lib/structured-data.ts";
@@ -132,13 +137,6 @@ function resolveLanding(
   return base && page ? { ...base, page } : null;
 }
 
-function valueLabel(page: FilterPage | ResolvedFilterPage, locale: Locale): string {
-  const label = page.attribute?.value_label;
-  if (!label) return page.attribute?.value ?? "";
-  const text = locale === "bn" ? label.bn.trim() || label.en.trim() : label.en.trim();
-  return text || page.attribute?.value || "";
-}
-
 // One load per request: generateMetadata and the page share the result, so the index (cached for
 // the clean URL only) is queried once instead of twice (issue 750). cache() compares arguments by
 // identity, hence the string key.
@@ -162,7 +160,7 @@ const loadListing = cache(async (locale: Locale, key: string) => {
   const matched = landingAt?.page;
   // A brand page's brand must be an active brand (its name is the heading).
   const brand = matched?.brand
-    ? (await listBrands()).find((b) => b.handle === matched.brand)
+    ? (await readBrands()).find((b) => b.handle === matched.brand)
     : undefined;
   if (matched?.brand && !brand) notFound();
   if (matched && !brand && !matched.attribute) notFound();
@@ -172,7 +170,7 @@ const loadListing = cache(async (locale: Locale, key: string) => {
       ? {
           brand,
           attribute: matched.attribute ?? null,
-          label: brand ? brand.name : valueLabel(matched, locale),
+          label: brand ? brand.name : filterPageValue(matched, locale),
           path: filterPagePath(node.path, slug),
           intro: matched.intro[locale === "bn" ? "bn" : "en"],
           published: matched.published !== false,
@@ -295,18 +293,25 @@ export async function generateMetadata({ params, searchParams, twin }: Props): P
     : landing.attribute
       ? t("attributeMetaDescription", { value: landing.label, category: node.name, ...countVars })
       : t("brandMetaDescription", { brand: landing.label, category: node.name, ...countVars });
-  const page1Title =
-    (landing ? landing.seoTitle : overrides.title) ?? template("title", vars) ?? builtinTitle;
+  const ownTitle = (landing ? landing.seoTitle : overrides.title) ?? template("title", vars);
+  // The built-in title gives up its less important parts until it fits (issue 1645).
+  const tMeta = await getTranslations({ locale, namespace: "meta" });
+  const name = landing ? `${landing.label} ${node.name}` : node.name;
   const page1Description =
     (landing ? landing.description : overrides.description) ??
     template("description", vars) ??
     builtinDescription;
   // Page 2+ get their own title and description (issue 547).
-  const { title, description } = pagedSeo(
-    { title: page1Title, description: page1Description },
+  const { titles, descriptions } = pagedSeo(
+    {
+      titles: ownTitle ? [ownTitle] : [builtinTitle, tMeta("titleShort", { name }), name],
+      descriptions: [page1Description],
+    },
     state.page,
     t("page"),
   );
+  const { text: title, title: titleTag } = fitTitle(titles, site.name);
+  const description = fitDescription(descriptions);
   const origin = siteUrl();
   const path = selfCanonical ? (landing?.path ?? node.path) : node.path;
   const canonicalQuery = selfCanonical ? seo.canonicalQuery : "";
@@ -314,7 +319,7 @@ export async function generateMetadata({ params, searchParams, twin }: Props): P
     localeUrl(path, locale, origin) + (canonicalQuery ? `?${canonicalQuery}` : "");
   return {
     // No "(Month Year)" until there is a real "prices updated" stamp (product owner).
-    title,
+    title: titleTag,
     description,
     // No hreflang set on a noindex page.
     alternates: await siteAlternates(
@@ -559,6 +564,12 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
       </nav>
     ) : null;
 
+  // The home hero's rules (issue 139) may ask who viewed this category: recorded in the visitor's
+  // browser, after consent, only while a slide has such a rule.
+  const heroRulesOn = heroRulesInUse(
+    (await getStorefrontSettings().catch(() => null))?.home_banners,
+  );
+
   const itemList = itemListJsonLd(listing.items, listing.from, listing.total, locale, origin);
   return (
     <main
@@ -566,6 +577,9 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
       data-page-type="category"
       className="mx-auto flex max-w-page flex-col gap-4 px-gutter py-5 md:gap-6"
     >
+      {heroRulesOn ? (
+        <TrackHeroSignals categories={[...(parent ? [parent.handle] : []), node.handle]} />
+      ) : null}
       {jsonLd(
         breadcrumbListJsonLd(
           crumbs.map((c) => ({ name: c.label, path: c.path })),
@@ -733,6 +747,10 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
             />
           </div>
           {filterChips}
+          {listing.indexDown && Object.keys(extra.attrs).length ? (
+            // The fallback cannot filter by spec (issue 1996).
+            <p className="text-body text-fg-secondary">{tFilters("away")}</p>
+          ) : null}
 
           {listing.items.length ? (
             <ListingBusy>

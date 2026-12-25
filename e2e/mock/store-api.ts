@@ -10,6 +10,7 @@ import { handleBuilderAccount } from "./builder-account.ts";
 import { handleCarts } from "./carts.ts";
 import { handleOwnDemand, recordDemand } from "./demand.ts";
 import { handleWishlist } from "./wishlist.ts";
+import { handleEmailOptOut } from "./email-opt-out.ts";
 import { handleReviews } from "./reviews.ts";
 import {
   brandBestSellers,
@@ -42,6 +43,16 @@ const slowWalkMs = Number(process.env.E2E_SLOW_WALK_MS ?? 0);
  * POST /__mock/stock?product=<id>&state=out|low[&left=n]; without `state` the override is removed.
  */
 const stockNow = new Map<string, { stock_state: string; low_stock_qty?: number }>();
+
+/** Test hook (shop-status.spec.ts): POST /__mock/ready?state=down|up, what `/ready` answers. */
+let readyNow = true;
+
+/**
+ * Test hook (backend-away.spec.ts, issue 1940): POST /__mock/away?state=on|hang|index|off. While on, every
+ * other path closes the connection without an answer, as a stopped backend does. `hang`: the
+ * connection stays open and never gets one (issue 1996). `index`: only the search index is away.
+ */
+let awayNow = "off";
 
 /**
  * Test hook (theme.spec.ts): Theme & Layout as the shop published it in admin (issue 353).
@@ -199,6 +210,11 @@ function handle(req: IncomingMessage, res: ServerResponse) {
   const q = url.searchParams;
   const limit = Number(q.get("limit") ?? 50);
   const offset = Number(q.get("offset") ?? 0);
+  if (!url.pathname.startsWith("/__mock/")) {
+    if (awayNow === "on") return void req.socket.destroy();
+    if (awayNow === "hang") return;
+    if (awayNow === "index" && url.pathname === "/multi-search") return json(res, 503, {});
+  }
   switch (url.pathname) {
     case "/store/regions":
       return json(res, 200, { regions: [region], count: 1, limit, offset });
@@ -316,6 +332,15 @@ function handle(req: IncomingMessage, res: ServerResponse) {
       }
       return json(res, 200, { ok: true });
     }
+    // The backend's readiness (shop-status.spec.ts, issue 1872).
+    case "/ready":
+      return json(res, readyNow ? 200 : 503, { status: readyNow ? "ok" : "error" });
+    case "/__mock/away":
+      awayNow = q.get("state") ?? "off";
+      return json(res, 200, { ok: true });
+    case "/__mock/ready":
+      readyNow = q.get("state") !== "down";
+      return json(res, 200, { ok: true });
     case "/store/settings/business":
       return json(res, 200, { business: settings });
     // Theme preview (issue 358): the link token is exchanged for the session token, which reads
@@ -664,11 +689,14 @@ function handle(req: IncomingMessage, res: ServerResponse) {
       url,
       (source) => (builderOnNow ? packageForCart(source) : null),
       pickupOnNow,
+      (id) => stockNow.get(id),
     )
   )
     return;
   // Customer register / login / reset (phonepass, #213 contract) and /store/customers (auth.ts).
   if (handleAuth(req, res, url)) return;
+  // The "stop these emails" link (email-opt-out.ts, issue 1738).
+  if (handleEmailOptOut(req, res, url)) return;
   // The public waiting count of a sold-out product (issue 817): a number or null, nothing else.
   const waiting = /^\/store\/demand\/waiting\/([^/]+)$/.exec(url.pathname);
   if (waiting && req.method === "GET") {

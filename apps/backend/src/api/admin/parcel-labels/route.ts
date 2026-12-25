@@ -16,7 +16,8 @@ export const MAX_LABEL_ORDERS = 50;
  *
  * A label shows what the order page shows (name, phone, address), so the key is the same as the
  * invoice's. Staff limited to a location print the parcels packed at their own location only.
- * Every print is written to the audit log (order and parcel ids; no name, phone or address).
+ * Every print is written to the audit log: the ids of the orders found and of their parcels; no
+ * name, phone or address.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const invalid = (message: string) => new MedusaError(MedusaError.Types.INVALID_DATA, message);
@@ -43,7 +44,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     // A parcel with no location is nobody's own: location-limited staff do not print it.
     (locationId) => !outsideOwnLocation(access, locationId ?? ""),
   );
-  if (!found) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Orders not found");
+  if (!found.length) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Orders not found");
   if (elsewhere.length) {
     throw new MedusaError(
       MedusaError.Types.FORBIDDEN,
@@ -60,8 +61,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     actor: auditActor(req),
     action: "parcel_label.print",
     entity_type: "order",
-    entity_id: ids.length === 1 ? ids[0] : null,
-    after: { order_ids: ids, fulfillment_ids: labels.map((l) => l.fulfillment_id), size },
+    entity_id: found.length === 1 ? found[0] : null,
+    after: { order_ids: found, fulfillment_ids: labels.map((l) => l.fulfillment_id), size },
   });
   sendPdf(res, pdf, "parcel-labels.pdf");
 }

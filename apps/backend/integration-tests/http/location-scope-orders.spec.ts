@@ -63,7 +63,7 @@ medusaIntegrationTestRunner({
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "stock.location_denied" });
 
-      /** A custom role with the order and stock keys, scoped to `location` or not. */
+      /** A role with the order and stock keys, scoped to `location` or not. */
       let roles = 0;
       const staffAt = async (location: string | null) => {
         const container = getContainer();
@@ -74,6 +74,7 @@ medusaIntegrationTestRunner({
           name: { en: key, bn: key },
           description: { en: "", bn: "" },
           base_role_key: "support_readonly",
+          is_default: true, // the shop's own roles never have the refund right (#287)
         });
         for (const permission_key of KEYS) {
           await rbac.createRolePermissions({ role_id: role.id, permission_key });
@@ -420,8 +421,9 @@ medusaIntegrationTestRunner({
         // Their own location passes the guard (Medusa then answers for the return's state).
         const mine = await returnAt((await order()).id, own);
         for (const c of [
-          ["", "post", `/admin/returns/${mine}/receive`],
           ["", "post", `/admin/returns/${mine}`, { location_id: own }],
+          // Last: this return holds nothing, so the next step on its order ends it (issue 2087).
+          ["", "post", `/admin/returns/${mine}/receive`],
           ["", "post", `/admin/claims/${claim}/inbound/items`, { location_id: own, items: [] }],
         ] as Call[]) {
           expect([c[2], (await call(scoped, c)).status]).not.toEqual([c[2], 403]);
@@ -506,6 +508,11 @@ medusaIntegrationTestRunner({
       it("draft conversion and order cancel are allowed whatever the location (issue 1590, decision b)", async () => {
         await linkOther();
         const o = await orderReservedAt(other);
+        const delivery = (
+          await getContainer()
+            .resolve(Modules.FULFILLMENT)
+            .listShippingOptions({}, { relations: ["type"] })
+        ).find((o) => o.type.code === DELIVERY_DHAKA);
         const draft = (
           await api.post(
             "/admin/draft-orders",
@@ -514,6 +521,8 @@ medusaIntegrationTestRunner({
               region_id: region,
               sales_channel_id: salesChannel,
               items: [{ variant_id: variant, quantity: 1 }],
+              shipping_methods: [{ shipping_option_id: delivery!.id, name: "Delivery", amount: 0 }],
+              metadata: { payment_method: "cod" },
             },
             { headers: owner.headers },
           )

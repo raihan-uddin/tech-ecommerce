@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition } from "react";
 import type { CancelResult } from "../../lib/order-cancel.ts";
+import { keepTyped, settle } from "../../lib/safe-action.ts";
 
 // Customer self-cancel (issue 1554): "Cancel order", a confirmation dialog with an optional
 // reason, then the answer. Shown only while the backend says the order can be cancelled
@@ -13,6 +14,14 @@ import type { CancelResult } from "../../lib/order-cancel.ts";
 // Words follow docs/l10n/glossary.md; the order number keeps Latin digits.
 
 const REASON_MAX = 500;
+
+/** The message key of each refusal. */
+const MESSAGE = {
+  canceled: "canceled",
+  packed: "packed",
+  paid_online: "paidOnline",
+  change_open: "changeOpen",
+} as const;
 
 export function CancelOrder({
   number,
@@ -40,7 +49,11 @@ export function CancelOrder({
   const submit = () => {
     const reason = reasonRef.current?.value.trim() || null;
     start(async () => {
-      const r = await cancel(reason);
+      const r = await settle<CancelResult>(
+        () => cancel(reason),
+        () => ({ status: "error" }),
+        keepTyped,
+      );
       setResult(r);
       setOpen(false);
       if (r.status !== "cancelled") return;
@@ -53,7 +66,7 @@ export function CancelOrder({
     !result || result.status === "cancelled"
       ? null
       : result.status === "refused"
-        ? t(result.reason === "paid_online" ? "paidOnline" : result.reason)
+        ? t(MESSAGE[result.reason])
         : result.status === "rate"
           ? t("rate", { minutes: String(result.minutes) })
           : t(result.status);

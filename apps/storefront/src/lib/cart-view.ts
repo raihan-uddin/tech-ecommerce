@@ -51,6 +51,8 @@ export interface CartView {
   coupon?: string;
   /** Delivery fee; null until a delivery method is chosen. */
   shipping: number | null;
+  /** The chosen delivery or pickup option, if any. */
+  shippingOption?: string;
   total: number;
   items: CartLineView[];
 }
@@ -94,21 +96,53 @@ export function freeDeliveryProgress(
   };
 }
 
+/** A line the backend has too little stock for: `GET /store/carts/:id/stock` (issue 1775). */
+export interface ShortLine {
+  id: string;
+  state: "out" | "short";
+  /** How many there are, and how many this line can have; missing where the shop shows no count. */
+  left?: number;
+  max?: number;
+  /** What else in the cart takes from the same stock. */
+  shared?: "package" | "cart";
+}
+
 /** Why a cart line cannot be ordered as it is: nothing left, or fewer left than the line asks. */
-export type LineStockIssue = { kind: "out" } | { kind: "short"; left: number };
+export type LineStockIssue =
+  | { kind: "out" }
+  /** `max`: the most this line can hold, missing when it has to be removed. */
+  | { kind: "short"; left?: number; max?: number; shared?: "package" | "cart" };
 
 /**
- * A cart line against the product's current stock (`stock_state`, and `low_stock_qty` when low:
- * shoppers get no other counts), e.g. after the last unit sold while the shopper was at checkout
- * (issue 800). Unknown stock (no state) is no issue: the backend still refuses at checkout.
+ * The stock issue of every line, by line id, from the backend's answer: it knows the locations,
+ * and that a set and a loose product can share a part. `max` is a quantity the line can hold (a
+ * length sold in steps, issue 840). No answer is no issue: the backend still refuses at checkout.
  */
-export function lineStockIssue(
-  quantity: number,
-  stock: { stock_state?: string | null; low_stock_qty?: number | null } | undefined,
-): LineStockIssue | null {
-  if (stock?.stock_state === "out") return { kind: "out" };
-  const left = stock?.stock_state === "low" ? stock.low_stock_qty : null;
-  return typeof left === "number" && left < quantity ? { kind: "short", left } : null;
+export function cartStockIssues(
+  lines: readonly Pick<CartLineView, "id" | "minQuantity" | "quantityStep">[],
+  short: readonly ShortLine[],
+): Map<string, LineStockIssue> {
+  const byId = new Map(short.map((s) => [s.id, s]));
+  return new Map(
+    lines.flatMap((l): [string, LineStockIssue][] => {
+      const s = byId.get(l.id);
+      if (!s) return [];
+      if (s.state === "out") return [[l.id, { kind: "out" }]];
+      const { min, step } = { min: l.minQuantity ?? 1, step: l.quantityStep ?? 1 };
+      return [
+        [
+          l.id,
+          {
+            kind: "short",
+            ...(s.left !== undefined && { left: s.left }),
+            ...(s.max !== undefined &&
+              s.max >= min && { max: min + Math.floor((s.max - min) / step) * step }),
+            ...(s.shared && { shared: s.shared }),
+          },
+        ],
+      ];
+    }),
+  );
 }
 
 export function toCartView(cart: HttpTypes.StoreCart): CartView {
@@ -144,6 +178,7 @@ export function toCartView(cart: HttpTypes.StoreCart): CartView {
     typeof cart.item_total === "number"
       ? cart.item_total - fee
       : items.reduce((s, i) => s + i.total, 0);
+  const shippingOption = cart.shipping_methods?.[0]?.shipping_option_id;
   const coupon = cart.promotions?.find((p) => p.code && !p.is_automatic)?.code;
   return {
     id: cart.id,
@@ -153,6 +188,7 @@ export function toCartView(cart: HttpTypes.StoreCart): CartView {
     discount: (cart as { item_discount_total?: number | null }).item_discount_total ?? 0,
     ...(coupon ? { coupon } : {}),
     shipping: cart.shipping_methods?.length ? (cart.shipping_total ?? 0) : null,
+    ...(shippingOption ? { shippingOption } : {}),
     total: typeof cart.total === "number" ? cart.total - fee : subtotal,
     items,
   };

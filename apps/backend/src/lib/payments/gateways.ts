@@ -5,13 +5,14 @@ import type { BigNumberInput } from "@medusajs/framework/types";
  * Online payment gateways (#491). `slug` is the connector in the integrations store (keys and
  * the on/off switch), `provider_id` the Medusa payment provider, `code` what the storefront
  * shows. A gateway is offered only while its connector is switched on with every key saved.
- * `marks` are the footer's "We accept" marks the gateway stands for (issue 945; names from
+ * `name` is what staff read. `marks` are the footer's "We accept" marks the gateway stands for (issue 945; names from
  * `PAYMENT_MARKS` in @technova/clients/settings); `card_gateway` is its name in the footer's
  * "secured by …" line, for a gateway that takes cards.
  */
 export const GATEWAYS = [
   {
     slug: "sslcommerz",
+    name: "SSLCOMMERZ",
     provider_id: "pp_sslcommerz_default",
     code: "sslcommerz",
     marks: ["visa", "mastercard", "amex"],
@@ -19,17 +20,34 @@ export const GATEWAYS = [
   },
   {
     slug: "bkash",
+    name: "bKash",
     provider_id: "pp_bkash_default",
     code: "bkash",
     marks: ["bkash"],
+    card_gateway: null,
+  },
+  {
+    slug: "nagad",
+    name: "Nagad",
+    provider_id: "pp_nagad_default",
+    code: "nagad",
+    marks: ["nagad"],
     card_gateway: null,
   },
 ] as const;
 
 export type GatewaySlug = (typeof GATEWAYS)[number]["slug"];
 
+/** Said to the shopper when the chosen gateway is switched off or has no keys. */
+export const GATEWAY_UNAVAILABLE = "This payment method is not available.";
+
 export const isGatewayProvider = (providerId: unknown) =>
   GATEWAYS.some((g) => g.provider_id === providerId);
+
+/** The order id this gateway's merchant panel shows for a payment: for the log and for staff. */
+export const panelReference = (slug: GatewaySlug, data: Record<string, unknown>) =>
+  // Nagad gets its own, shorter order id; the others get our reference.
+  String((slug === "nagad" && data.order_id) || data.ref);
 
 /** Gateways answer within 30 s by their own docs; the shopper is waiting, so we stop there. */
 export const GATEWAY_TIMEOUT_MS = 30_000;
@@ -38,9 +56,35 @@ export const GATEWAY_TIMEOUT_MS = 30_000;
  * The gateway could not be reached or answered nonsense. The message never holds a URL, key or
  * response body (SSLCOMMERZ takes the store password in the query string).
  */
-export class GatewayError extends Error {}
+export class GatewayError extends Error {
+  /** What to keep with the payment although the check did not end (gateway-provider.ts `verify`). */
+  keep?: Record<string, unknown>;
+}
+/**
+ * The gateway did not answer, or not readably: what was asked may or may not have happened.
+ * For a call that moves money this is "outcome unknown", never "not done".
+ */
+export class GatewayNoAnswer extends GatewayError {}
 
-/** One HTTP call to a gateway; the JSON body whatever the HTTP status. */
+/** Far above any real answer (SSLCOMMERZ's list of banks is the longest). */
+const MAX_ANSWER_BYTES = 256 * 1024;
+
+async function shortBody(res: Response): Promise<string> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of res.body ?? []) {
+    size += chunk.length;
+    if (size > MAX_ANSWER_BYTES) throw new Error("too long");
+    chunks.push(chunk);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
+/**
+ * One HTTP call to a gateway; the JSON body whatever the HTTP status. A redirect is not followed
+ * (our keys go to the gateway's own address only) and an overlong answer is not read to its end:
+ * both are "no answer".
+ */
 export async function gatewayJson(
   gateway: string,
   url: string,
@@ -48,17 +92,21 @@ export async function gatewayJson(
 ): Promise<Record<string, unknown>> {
   let res: Response;
   try {
-    res = await fetch(url, { ...init, signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS) });
+    res = await fetch(url, {
+      ...init,
+      redirect: "error",
+      signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS),
+    });
   } catch {
-    throw new GatewayError(`${gateway} did not answer`);
+    throw new GatewayNoAnswer(`${gateway} did not answer`);
   }
   try {
-    const body: unknown = await res.json();
+    const body: unknown = JSON.parse(await shortBody(res));
     if (body && typeof body === "object") return body as Record<string, unknown>;
   } catch {
-    // not JSON: handled below
+    // not JSON, or too long: handled below
   }
-  throw new GatewayError(`${gateway} sent an unreadable answer (HTTP ${res.status})`);
+  throw new GatewayNoAnswer(`${gateway} sent an unreadable answer (HTTP ${res.status})`);
 }
 
 /** The session amount as the gateways want it: "5120.00". */
@@ -86,6 +134,16 @@ export function webhookUrl(providerId: string): string | undefined {
   return base ? `${base}/hooks/payment/${providerId.replace(/^pp_/, "")}` : undefined;
 }
 
+/** At most `max` characters that PostgreSQL can store: no half emoji after the cut, no NUL. */
+export const cutText = (value: string, max: number) =>
+  value.slice(0, max).replace(/\p{Cs}|\0/gu, "");
+
 /** A display string from the shopper for the gateway's page: trimmed, capped, never trusted. */
 export const text = (value: unknown, max: number, fallback: string) =>
-  (typeof value === "string" && value.trim() ? value.trim() : fallback).slice(0, max);
+  (typeof value === "string" && cutText(value.trim(), max)) || fallback.slice(0, max);
+
+/** Like `text`, for an email or a phone number: whole, or the fallback. A part is another one. */
+export function whole(value: unknown, max: number, fallback: string) {
+  const own = typeof value === "string" ? value.trim() : "";
+  return own && cutText(own, max) === own ? own : fallback;
+}

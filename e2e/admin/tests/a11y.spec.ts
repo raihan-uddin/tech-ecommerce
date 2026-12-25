@@ -51,17 +51,25 @@ async function seriousViolations(page: Page): Promise<Finding[]> {
 
 test.use({ storageState: staffState("owner") });
 
-test("no serious or critical axe violations on the admin extension screens", async ({ page }) => {
-  test.setTimeout(120_000);
-  await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
-  const found: Record<string, Finding[]> = {};
-  for (const screen of extensionScreens()) {
-    // Opened inside the app, like a click in the menu, and scanned once its data has loaded.
-    await openScreen(page, screen);
-    const fresh = (await seriousViolations(page)).filter((f) => !KNOWN.has(`${screen} ${f.rule}`));
-    if (fresh.length) found[screen] = fresh;
-  }
-  // Printed in full so the CI log is the list to work from.
-  if (Object.keys(found).length) console.log(JSON.stringify(found, null, 2));
-  expect(found).toEqual({});
-});
+// 390 px: a phone, where wide tables scroll inside their own box.
+for (const width of [1440, 390]) {
+  test(`no serious or critical axe violations on the admin extension screens (${width} px)`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
+    const found: Record<string, Finding[]> = {};
+    for (const screen of extensionScreens()) {
+      // Opened inside the app, like a click in the menu, and scanned once its data has loaded.
+      await openScreen(page, screen);
+      const fresh = (await seriousViolations(page)).filter(
+        (f) => !KNOWN.has(`${screen} ${f.rule}`),
+      );
+      if (fresh.length) found[screen] = fresh;
+    }
+    // Printed in full so the CI log is the list to work from.
+    if (Object.keys(found).length) console.log(JSON.stringify(found, null, 2));
+    expect(found).toEqual({});
+  });
+}

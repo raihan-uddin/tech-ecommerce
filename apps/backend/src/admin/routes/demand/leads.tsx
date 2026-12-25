@@ -2,6 +2,7 @@ import { Badge, Select, Table, Text, toast } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { SearchInput } from "../../components/notices";
+import { ScrollTable } from "../../components/scroll-table";
 import { shortDate } from "../../lib/dates";
 import { LEAD_KIND, leadPackageLines, type LeadPackage } from "../../lib/demand";
 import { useLang } from "../../lib/i18n";
@@ -142,7 +143,7 @@ export function LeadsTable({ contacts, canEdit }: { contacts: boolean; canEdit: 
       {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
-        <Table>
+        <ScrollTable label={{ en: "Builder requests", bn: "বিল্ডার অনুরোধ" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Request", bn: "অনুরোধ" })}</Table.HeaderCell>
@@ -233,7 +234,7 @@ export function LeadsTable({ contacts, canEdit }: { contacts: boolean; canEdit: 
               </Table.Row>
             ))}
           </Table.Body>
-        </Table>
+        </ScrollTable>
       )}
       {count > PAGE ? (
         <Table.Pagination

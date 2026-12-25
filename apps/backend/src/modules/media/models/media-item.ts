@@ -19,7 +19,7 @@ export const MediaItem = model.define("media_item", {
   /** Verified MIME type sniffed from magic bytes (e.g. image/jpeg, image/png, image/webp, image/avif). */
   mime_type: model.text(),
   /** "image" (PR 1) or "document" (PR 2). */
-  kind: model.text().default("image"),
+  kind: model.text().default("image").index(),
   /** Where it came from: "upload" | "product" | "banner" | "logo". */
   source: model.text().default("upload"),
   /** File size in bytes when known. */

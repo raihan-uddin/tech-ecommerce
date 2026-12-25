@@ -1,9 +1,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { auditActor } from "../../../../../lib/audit/actor";
 import { validateContent } from "../../../../../lib/page-content";
-import { revalidateStorefront } from "../../../../../lib/settings/revalidate";
-import { indexNowCategory } from "../../../../../lib/storefront-revalidate";
+import { indexNowCategory, revalidateCategory } from "../../../../../lib/storefront-revalidate";
 import { updateCategoryPageContentWorkflow } from "../../../../../workflows/content/update-page-content";
 
 /**
@@ -23,10 +21,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const { result } = await updateCategoryPageContentWorkflow(req.scope).run({
     input: { category_id: req.params.id!, changes: check.value, actor: auditActor(req) },
   });
-  void revalidateStorefront(
-    ["listing", `category:${result.handle}`],
-    req.scope.resolve(ContainerRegistrationKeys.LOGGER),
-  );
+  void revalidateCategory(req.scope, { id: req.params.id!, handle: result.handle }, ["listing"]);
   void indexNowCategory(req.scope, req.params.id!);
   res.json({ content: result.content });
 }

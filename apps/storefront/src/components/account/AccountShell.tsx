@@ -19,7 +19,6 @@ import type { Locale } from "next-intl";
 import { unstable_rethrow } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
-import { signOut } from "../../lib/actions/auth.ts";
 import { listAlerts, listOrders } from "../../lib/account.ts";
 import { href } from "../../lib/catalog/categories.ts";
 import { getStorefrontSettings } from "../../lib/data/settings.ts";
@@ -28,6 +27,7 @@ import { isActive, type OrderRow } from "../../lib/orders.ts";
 import { waitingCount, type OwnAlert } from "../../lib/own-demand.ts";
 import { routes } from "../../lib/routes.ts";
 import { themeFlags } from "../../lib/theme-preview.ts";
+import { SignOutForm } from "./SignOutForm.tsx";
 
 // Account area frame (#220, #224): breadcrumb, side menu on desktop (F-25 sidebar 252:49782),
 // pill tabs on tablets (TT-05 259:35151). Phones (M10 30:15192) get the menu as a list on the
@@ -183,20 +183,18 @@ export async function AccountMenu({
           ))}
         {tabs ? null : (
           <li>
-            <form action={signOut}>
-              <input type="hidden" name="next" value={href(routes.home, locale)} />
+            <SignOutForm next={href(routes.home, locale)}>
               <button type="submit" className={cx(row, "text-left text-status-danger-text", idle)}>
                 <IconLogout size={18} />
                 <span className="flex-1">{t("logOut")}</span>
                 {chevron}
               </button>
-            </form>
+            </SignOutForm>
           </li>
         )}
       </ul>
       {tabs ? (
-        <form action={signOut} className="mt-2">
-          <input type="hidden" name="next" value={href(routes.home, locale)} />
+        <SignOutForm next={href(routes.home, locale)} className="mt-2">
           <button
             type="submit"
             className={cx(
@@ -206,7 +204,7 @@ export async function AccountMenu({
           >
             {t("logOut")}
           </button>
-        </form>
+        </SignOutForm>
       ) : null}
     </nav>
   );

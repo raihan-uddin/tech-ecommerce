@@ -3,6 +3,7 @@ import {
   categoryContentSchema,
   CONTENT_LIMITS,
   CONTENT_MESSAGES,
+  CONTENT_STATUSES,
   dhakaToday,
   filterPageSchema,
   productContentSchema,
@@ -71,7 +72,7 @@ export function lengthNote(
   limits: { shown?: number; max?: number },
 ): Text | undefined {
   if (check.over === "stored") {
-    return { en: "too much to save: shorten it", bn: "সংরক্ষণের জন্য বেশি বড়: ছোট করুন" };
+    return { en: "too much to save: shorten it", bn: "সেভ করার জন্য বেশি বড়: ছোট করুন" };
   }
   if (check.over === "chars" && limits.shown !== undefined) {
     return { en: `limit ${limits.max}`, bn: `সীমা ${limits.max}` };
@@ -271,6 +272,14 @@ export type ProductContentForm = Record<ListKey, string> & {
   reviewed_at: string;
   spec_pdf: string;
   video_url: string;
+  /** The name and description on the Bangla page (issue 303). */
+  title_bn: string;
+  description_bn: string;
+  /** The warranty terms in words (needs `catalogue.edit`). */
+  warranty_text: string;
+  warranty_text_bn: string;
+  /** "unique" or "distributor_copy"; "" = nobody marked it. */
+  content_status: string;
 };
 
 /** One entry per line; blank lines are not entries. */
@@ -296,6 +305,13 @@ export function productContentFormFrom(metadata: Meta): ProductContentForm {
     reviewed_at: str(m.reviewed_at),
     spec_pdf: str(m.spec_pdf),
     video_url: str(m.video_url),
+    title_bn: str(m.title_bn),
+    description_bn: str(m.description_bn),
+    warranty_text: str(m.warranty_text),
+    warranty_text_bn: str(m.warranty_text_bn),
+    content_status: (CONTENT_STATUSES as readonly unknown[]).includes(m.content_status)
+      ? str(m.content_status)
+      : "",
   };
 }
 
@@ -404,6 +420,10 @@ const MESSAGES: Record<string, Text> = {
     en: "Plain text only: remove the HTML tags",
     bn: "শুধু সাধারণ লেখা দিন: HTML ট্যাগ বাদ দিন",
   },
+  [CONTENT_MESSAGES.public_name]: {
+    en: "Enter a person's or team's name, not an email address: customers see it",
+    bn: "ব্যক্তি বা টিমের নাম লিখুন, ইমেইল ঠিকানা নয়: গ্রাহকরা এটি দেখেন",
+  },
   [CONTENT_MESSAGES.og_image]: {
     en: "Use a link that starts with https://, or a path on this site such as /media/photo.jpg",
     bn: "https:// দিয়ে শুরু লিংক দিন, অথবা এই সাইটের পাথ, যেমন /media/photo.jpg",
@@ -450,7 +470,7 @@ const MESSAGES: Record<string, Text> = {
   },
   [CONTENT_MESSAGES.gtin]: {
     en: "Not a valid GTIN: 8, 12, 13 or 14 digits, and the last digit must match (check the barcode)",
-    bn: "সঠিক GTIN নয়: ৮, ১২, ১৩ বা ১৪ অঙ্ক, শেষ অঙ্কটি মিলতে হবে (বারকোড দেখুন)",
+    bn: "সঠিক GTIN নয়: 8, 12, 13 বা 14 অঙ্ক, শেষ অঙ্কটি মিলতে হবে (বারকোড দেখুন)",
   },
   [CONTENT_MESSAGES.mpn]: {
     en: "Use the maker's part number: letters, digits, spaces and - . / _ only",

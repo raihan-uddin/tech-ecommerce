@@ -10,6 +10,7 @@ import { usePermissions } from "../../lib/permissions";
 import { apiGet } from "../../lib/sdk";
 import { SpecImportCard } from "../../components/spec-import-card";
 import { FilterTabs } from "../../components/filter-tabs";
+import { ScrollTable } from "../../components/scroll-table";
 
 const PAGE = 50;
 // 13 px links need 4.5:1 (issue 738): this token is 5.2:1 on white.
@@ -21,8 +22,13 @@ type Tab =
   | "draft"
   | "low_stock"
   | "out_of_stock"
+  | "stock_not_counted"
+  | "no_price"
+  | "no_category"
   | "missing_seo"
   | "missing_content"
+  | "unique_content"
+  | "distributor_copy"
   | "needs_photo"
   | "noindex"
   | "needs_check"
@@ -34,8 +40,13 @@ const TABS: { tab: Tab; label: Pair }[] = [
   { tab: "draft", label: { en: "Draft", bn: "খসড়া" } },
   { tab: "low_stock", label: { en: "Low stock", bn: "স্টক কম" } },
   { tab: "out_of_stock", label: { en: "Out of stock", bn: "স্টক নেই" } },
+  { tab: "stock_not_counted", label: { en: "Stock not counted", bn: "স্টকের হিসাব নেই" } },
+  { tab: "no_price", label: { en: "No price", bn: "দাম নেই" } },
+  { tab: "no_category", label: { en: "No category", bn: "ক্যাটাগরি নেই" } },
   { tab: "missing_seo", label: { en: "No SEO text", bn: "SEO লেখা নেই" } },
   { tab: "missing_content", label: { en: "No description", bn: "বিবরণ নেই" } },
+  { tab: "unique_content", label: { en: "Our own text", bn: "নিজস্ব লেখা" } },
+  { tab: "distributor_copy", label: { en: "Distributor's copy", bn: "ডিস্ট্রিবিউটরের লেখা" } },
   { tab: "needs_photo", label: { en: "Needs photo", bn: "ছবি দরকার" } },
   { tab: "noindex", label: { en: "Hidden from Google", bn: "Google থেকে লুকানো" } },
   { tab: "needs_check", label: { en: "Needs check", bn: "যাচাই দরকার" } },
@@ -49,8 +60,12 @@ type Row = {
   status: string;
   thumbnail: string | null;
   skus: string[];
+  no_price: boolean;
+  no_category: boolean;
+  stock_not_counted: boolean;
   missing_seo: boolean;
   missing_content: boolean;
+  content_status: "unique" | "distributor_copy" | "missing";
   needs_photo: boolean;
   noindex: boolean;
   check?: { reasons: string[]; note: string | null };
@@ -73,13 +88,36 @@ const STOCK: Record<
   low: { color: "orange", label: { en: "Low", bn: "কম" } },
   out: { color: "red", label: { en: "Out", bn: "নেই" } },
 };
-const TODO: { flag: "missing_seo" | "missing_content" | "needs_photo" | "noindex"; label: Pair }[] =
-  [
-    { flag: "missing_content", label: { en: "No description", bn: "বিবরণ নেই" } },
-    { flag: "missing_seo", label: { en: "No SEO text", bn: "SEO লেখা নেই" } },
-    { flag: "needs_photo", label: { en: "Needs photo", bn: "ছবি দরকার" } },
-    { flag: "noindex", label: { en: "Hidden from Google", bn: "Google থেকে লুকানো" } },
-  ];
+/** Whose text the product page shows (issue 303); `missing` is the "No description" badge. */
+const CONTENT: Record<
+  Exclude<Row["content_status"], "missing">,
+  { color: "green" | "orange"; label: Pair }
+> = {
+  unique: { color: "green", label: { en: "✓ Our own text", bn: "✓ নিজস্ব লেখা" } },
+  distributor_copy: {
+    color: "orange",
+    label: { en: "⚠ Distributor's copy", bn: "⚠ ডিস্ট্রিবিউটরের লেখা" },
+  },
+};
+const TODO: {
+  flag:
+    | "no_price"
+    | "no_category"
+    | "stock_not_counted"
+    | "missing_seo"
+    | "missing_content"
+    | "needs_photo"
+    | "noindex";
+  label: Pair;
+}[] = [
+  { flag: "no_price", label: { en: "No price", bn: "দাম নেই" } },
+  { flag: "no_category", label: { en: "No category", bn: "ক্যাটাগরি নেই" } },
+  { flag: "stock_not_counted", label: { en: "Stock not counted", bn: "স্টকের হিসাব নেই" } },
+  { flag: "missing_content", label: { en: "No description", bn: "বিবরণ নেই" } },
+  { flag: "missing_seo", label: { en: "No SEO text", bn: "SEO লেখা নেই" } },
+  { flag: "needs_photo", label: { en: "Needs photo", bn: "ছবি দরকার" } },
+  { flag: "noindex", label: { en: "Hidden from Google", bn: "Google থেকে লুকানো" } },
+];
 
 /**
  * Products overview (issue 306): the product list with tabs Medusa's own list lacks: stock
@@ -120,8 +158,8 @@ const ProductsOverviewPage = () => {
       <PageHeader
         title={{ en: "Products overview", bn: "পণ্যের সারসংক্ষেপ" }}
         help={{
-          en: "Find products that need work: no description, no SEO text, no photo, or low stock. Click a product to edit it.",
-          bn: "যে পণ্যে কাজ বাকি তা খুঁজুন: বিবরণ নেই, SEO লেখা নেই, ছবি নেই, বা স্টক কম। সম্পাদনা করতে পণ্যে ক্লিক করুন।",
+          en: "Find products that need work: no price, no category, stock that is not counted (Managed inventory is off, so the shop always shows the product as in stock), no description, the distributor's copy as description, no SEO text, no photo, or low stock. Click a product to edit it.",
+          bn: "যে পণ্যে কাজ বাকি তা খুঁজুন: দাম নেই, ক্যাটাগরি নেই, স্টকের হিসাব নেই (Managed inventory বন্ধ, তাই দোকানে পণ্যটি সব সময় স্টকে আছে দেখায়), বিবরণ নেই, বিবরণে ডিস্ট্রিবিউটরের লেখা, SEO লেখা নেই, ছবি নেই, বা স্টক কম। সম্পাদনা করতে পণ্যে ক্লিক করুন।",
         }}
       />
       <FilterTabs
@@ -187,7 +225,7 @@ const ProductsOverviewPage = () => {
           </div>
         )}
         {rows.length > 0 && (
-          <Table>
+          <ScrollTable label={{ en: "Products overview", bn: "পণ্যের সারসংক্ষেপ" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
@@ -218,6 +256,11 @@ const ProductsOverviewPage = () => {
                   )}
                   <Table.Cell>
                     <div className="flex flex-wrap gap-1">
+                      {r.content_status !== "missing" && (
+                        <Badge size="2xsmall" color={CONTENT[r.content_status].color}>
+                          {t(CONTENT[r.content_status].label)}
+                        </Badge>
+                      )}
                       {TODO.filter(({ flag }) => r[flag]).map(({ flag, label }) => (
                         <Badge key={flag} size="2xsmall" color="orange">
                           {t(label)}
@@ -268,7 +311,7 @@ const ProductsOverviewPage = () => {
                 </Table.Row>
               ))}
             </Table.Body>
-          </Table>
+          </ScrollTable>
         )}
         {q.data && rows.length === 0 && (
           <div className="px-6 py-4">

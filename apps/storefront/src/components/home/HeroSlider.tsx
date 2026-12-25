@@ -9,9 +9,11 @@ import {
   useState,
   type FocusEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
   type ReactNode,
 } from "react";
+import { WholeEnd } from "../shell/WholeEnd.tsx";
 
 /** Labels of the carousel controls (artwork slides), in the page's language. */
 export interface SliderControls {
@@ -51,6 +53,9 @@ export function HeroSlider({
   className,
   tabsBelow,
   controls,
+  held,
+  onShow,
+  onSlideLink,
 }: {
   /** Accessible name of the tab list. */
   label: string;
@@ -61,6 +66,12 @@ export function HeroSlider({
   tabsBelow?: boolean;
   /** Carousel control labels: with `tabsBelow`, the slider becomes the rotating carousel. */
   controls?: SliderControls | undefined;
+  /** No rotation yet: the slides may still change (HeroRules, issue 139). */
+  held?: boolean | undefined;
+  /** The slide now showing (at the start and after every change). */
+  onShow?: ((index: number) => void) | undefined;
+  /** A link of that slide was followed. */
+  onSlideLink?: ((index: number) => void) | undefined;
 }) {
   const id = useId();
   const [active, setActive] = useState(0);
@@ -91,7 +102,15 @@ export function HeroSlider({
       document.removeEventListener("visibilitychange", vis);
     };
   }, [carousel]);
-  const playing = carousel && !stopped && !hover && !keyboard && !hidden && !still;
+  const playing = carousel && !held && !stopped && !hover && !keyboard && !hidden && !still;
+  useEffect(() => onShow?.(active), [active, onShow]);
+  // On the slide's box, after the carousel has swallowed the click that ends a swipe.
+  const linkClick = (i: number) =>
+    onSlideLink && {
+      onClick: (e: MouseEvent) => {
+        if ((e.target as Element).closest("a[href]")) onSlideLink(i);
+      },
+    };
   // Time left on the current slide: a pause (hover, focus, Pause, hidden tab) keeps it, so the
   // progress bar and the timer resume together instead of starting the 6 s again. A new slide
   // (rotation or a pick) starts the full time. This effect must stay before the timer below.
@@ -276,6 +295,7 @@ export function HeroSlider({
                 aria-labelledby={`${id}-tab-${i}`}
                 inert={i !== active}
                 className="w-full shrink-0"
+                {...linkClick(i)}
               >
                 {slide}
               </div>
@@ -297,6 +317,7 @@ export function HeroSlider({
               i !== active && "lg:hidden",
               i > 0 && "max-lg:hidden",
             )}
+            {...linkClick(i)}
           >
             {slide}
           </div>
@@ -305,7 +326,7 @@ export function HeroSlider({
       {many ? (
         carousel ? (
           // Carousel: the tabs and Pause share the bar under the slide.
-          <div className="flex h-13 bg-overlay focus-inverse max-lg:hidden">
+          <div data-whole className="flex h-13 bg-overlay focus-inverse max-lg:hidden">
             <div
               role="tablist"
               aria-label={controls.choose}
@@ -315,24 +336,30 @@ export function HeroSlider({
               {tabButtons}
             </div>
             {pauseButton}
+            <WholeEnd />
           </div>
         ) : (
           <div
             role="tablist"
             aria-label={label}
             onKeyDown={onKey}
+            data-whole
             className={cx(
               "flex h-13 bg-overlay focus-inverse max-lg:hidden",
               !tabsBelow && "absolute inset-x-0 bottom-0",
             )}
           >
             {tabButtons}
+            <WholeEnd />
           </div>
         )
       ) : null}
       {carousel ? (
         // Phones and tablets: dots and Pause under the slide (the artwork stays uncovered).
-        <div className="flex h-11 items-center justify-center bg-overlay focus-inverse lg:hidden">
+        <div
+          data-whole
+          className="flex h-11 items-center justify-center bg-overlay focus-inverse lg:hidden"
+        >
           {slides.map((_, i) => (
             <button
               key={i}
@@ -358,6 +385,7 @@ export function HeroSlider({
             </button>
           ))}
           {pauseButton}
+          <WholeEnd />
         </div>
       ) : null}
       {carousel ? (

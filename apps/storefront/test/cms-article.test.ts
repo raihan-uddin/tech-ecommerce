@@ -30,6 +30,16 @@ describe("article page, issue 522", () => {
         },
       }),
     ).toBe("/guides/nvr-vs-xvr");
+    const toAuthor = (name: string) =>
+      internalGuideHref({
+        fields: {
+          linkType: "internal",
+          doc: { relationTo: "authors", value: { slug: "staff", name } },
+        },
+      });
+    expect(toAuthor("Staff Writer")).toBe("/author/staff");
+    // Issue 1736: that author has no page, so a link would be a 404.
+    expect(toAuthor("staff@example.test")).toBeNull();
   });
 
   it("publishes a translated article and hides a missing language", () => {

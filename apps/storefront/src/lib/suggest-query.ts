@@ -4,7 +4,15 @@
 
 const MAX = 100;
 
-/** Trimmed, spaces collapsed, lower-cased (the search ignores case), at most 100 characters. */
+/**
+ * Composed Unicode (NFC), trimmed, spaces collapsed, lower-cased (the search ignores case), at
+ * most 100 characters.
+ */
 export function normaliseSuggestQuery(raw: string | null | undefined): string {
-  return (raw ?? "").replace(/\s+/g, " ").trim().slice(0, MAX).toLocaleLowerCase("en");
+  return (raw ?? "")
+    .normalize("NFC")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX)
+    .toLocaleLowerCase("en");
 }

@@ -1,9 +1,15 @@
 import { readFileSync } from "node:fs";
 import { getHeapStatistics } from "node:v8";
+import { startReturnWatch } from "./lib/data/backend-return.ts";
 import { startCatalogMemory } from "./lib/data/catalog-memory.ts";
+import { loadDroppedTags } from "./lib/data/dropped-tags.ts";
+import { storeGet } from "./lib/data/store.ts";
 import { walkProductsForSitemap } from "./lib/data/products.ts";
+import { serverEnv } from "./lib/env.ts";
 import { assertSiteUrl } from "./lib/hosts.ts";
+import { startReadLimit } from "./lib/read-limit.ts";
 import { site, siteUrl } from "./lib/site.ts";
+import { cmsAdminEnabled, cmsStorageProblem } from "./payload/enabled.ts";
 
 // Production start-up check: SITE_URL must be a client domain or a subdomain of one.
 if (process.env.NODE_ENV === "production") {
@@ -76,5 +82,23 @@ setInterval(() => {
 // The mega menu's catalogue, loaded and refreshed outside every request (issue 1455,
 // lib/data/catalog-memory.ts). Not while `next build` prerenders: the release build has no backend.
 if (process.env.NEXT_PHASE !== "phase-production-build") {
+  loadDroppedTags();
+  startReadLimit(serverEnv().MEDUSA_BACKEND_URL, () =>
+    storeGet("/store/regions", { query: { limit: 1 }, noStore: true }),
+  );
   startCatalogMemory(walkProductsForSitemap);
+  startReturnWatch();
+}
+
+// The CMS container runs scheduled publishes (issue 580): start Payload and its once-a-minute
+// queue check now, not at the first visit to the admin, so a restart at night does not hold a
+// morning publish back. A failure here is retried by the first admin request.
+if (process.env.NEXT_PHASE !== "phase-production-build" && cmsAdminEnabled()) {
+  const problem = cmsStorageProblem(process.env);
+  if (problem) console.error(`CMS image storage: ${problem}`);
+  void (async () => {
+    const { getPayload } = await import("payload");
+    const { default: config } = await import("@payload-config");
+    await getPayload({ config, cron: true });
+  })().catch((err: unknown) => console.error("CMS: scheduled publishing not started", err));
 }

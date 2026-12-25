@@ -109,6 +109,10 @@ medusaIntegrationTestRunner({
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "order.cod_call", entity_id: o.id });
         expect(entries).toHaveLength(2);
+        // What happened and when; the note's text stays on the order only.
+        for (const e of entries) {
+          expect(e.after).toEqual({ outcome: expect.any(String), at: expect.any(String) });
+        }
         expect(entries[0]!.actor_user_id).toBe(sales.user.id);
       });
 
@@ -185,6 +189,7 @@ medusaIntegrationTestRunner({
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "order.note", entity_id: o.id });
         expect(entries).toHaveLength(2);
+        for (const e of entries) expect(e.after).toEqual({ at: expect.any(String) }); // no text
         expect(entries[0]!.actor_user_id).toBe(sales.user.id);
       });
 
@@ -307,6 +312,19 @@ medusaIntegrationTestRunner({
         );
         expect(store.status).toBe(200);
         expect(store.data.order.fulfillments[0].metadata).toEqual({ courier: "Steadfast" });
+
+        // The whole fulfilment, as the account page reads it: never who packed or shipped it.
+        const by = await container
+          .resolve(Modules.FULFILLMENT)
+          .retrieveFulfillment(fulfillment.id, { select: ["marked_shipped_by"] });
+        expect(by.marked_shipped_by).toBe(warehouse.user.id);
+        for (const path of [`/store/orders/${o.id}`, "/store/orders"]) {
+          const whole = await call("get", `${path}?fields=*fulfillments`, headers);
+          expect(whole.status).toBe(200);
+          const text = JSON.stringify(whole.data);
+          expect(text).toContain(fulfillment.id);
+          expect(text).not.toMatch(/user_|created_by|marked_shipped_by/);
+        }
       });
     });
   },

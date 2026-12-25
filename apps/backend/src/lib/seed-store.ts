@@ -62,9 +62,13 @@ const PUBLISHABLE_KEY_TITLE = "Web storefront";
  * Settings → Return reasons.
  */
 export const RETURN_REASONS = [
-  { value: "dead_on_arrival", label: "Dead on arrival", label_bn: "হাতে পাওয়ার সময় থেকেই অচল" },
+  { value: "dead_on_arrival", label: "Dead on arrival", label_bn: "হাতে পাওয়ার পর থেকেই চলছে না" },
   { value: "wrong_item", label: "Wrong item received", label_bn: "ভুল পণ্য এসেছে" },
-  { value: "damaged_in_delivery", label: "Damaged in delivery", label_bn: "ডেলিভারিতে ক্ষতিগ্রস্ত" },
+  {
+    value: "damaged_in_delivery",
+    label: "Damaged in delivery",
+    label_bn: "ডেলিভারির সময় ভেঙেছে বা নষ্ট হয়েছে",
+  },
   { value: "not_as_described", label: "Not as described", label_bn: "বিবরণের সাথে মেলে না" },
 ];
 

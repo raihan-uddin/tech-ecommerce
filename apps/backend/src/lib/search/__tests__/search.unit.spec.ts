@@ -5,6 +5,7 @@ import { stockOf } from "../../stock-state";
 import { stripQuantity, withStock } from "../../store-stock";
 import {
   attrValue,
+  banglaTitle,
   compactModel,
   cardPrice,
   hasOptions,
@@ -14,8 +15,16 @@ import {
   soleVariantId,
   warrantyMonths,
 } from "../documents";
+import { BANGLA_NUMBER_SYNONYMS, banglaQuery } from "../bangla";
+import { BANGLA_BRAND_NAMES, BANGLA_PRODUCT_WORDS, banglaSynonyms } from "../bangla-terms";
 import { meiliConfig } from "../meili";
-import { DEFAULT_SYNONYMS, indexSettings, loadSynonyms, rankingRules } from "../settings";
+import {
+  DEFAULT_SYNONYMS,
+  indexSettings,
+  loadSynonyms,
+  rankingRules,
+  withoutBanglaForLatin,
+} from "../settings";
 
 describe("stock state (#182)", () => {
   it("in ≥ min, low 1 … min−1 with the count, out at 0; untracked is in stock", () => {
@@ -72,6 +81,14 @@ describe("search documents (#161)", () => {
     expect(keySpecs({ key_specs: "4MP" })).toEqual([]);
     expect(keySpecs({})).toEqual([]);
     expect(keySpecs(null)).toEqual([]);
+  });
+
+  it("Bangla name: composed Unicode, trimmed; nothing when there is none (issue 1714)", () => {
+    // Typed as separate vowel signs (e + aa), saved as one letter (o).
+    expect(banglaTitle({ title_bn: " \u0995\u09c7\u09be\u09a1 " })).toBe("\u0995\u09cb\u09a1");
+    for (const none of [{ title_bn: "" }, { title_bn: "  " }, { title_bn: 5 }, {}, null]) {
+      expect(banglaTitle(none)).toBeUndefined();
+    }
   });
 
   it("warranty months: a number above 0, else null", () => {
@@ -143,6 +160,102 @@ describe("search documents (#161)", () => {
     expect(s.searchableAttributes.slice(0, 2)).toEqual(["category_names_en", "category_names_bn"]);
     // The storefront's price and newest sorts start with `in_stock:desc` (§2.1).
     expect(s.sortableAttributes).toContain("in_stock");
+  });
+
+  it("the Bangla name is searched last; an English term has no Bangla synonym (issue 1714)", () => {
+    const s = indexSettings();
+    expect(s.searchableAttributes.slice(-2)).toEqual(["title", "title_bn_words"]);
+    for (const [term, words] of Object.entries(s.synonyms)) {
+      if (/[ঀ-৿]/.test(term))
+        expect(words).toEqual(
+          DEFAULT_SYNONYMS[term] ?? BANGLA_NUMBER_SYNONYMS[term] ?? banglaSynonyms()[term],
+        );
+      else expect([term, words.join()]).toEqual([term, expect.not.stringMatching(/[ঀ-৿]/)]);
+    }
+    expect(s.synonyms.camera).toEqual(["cam"]);
+    expect(s.synonyms).toMatchObject({ "৪": ["4"], "১০৮০": ["1080"] });
+    expect(s.synonyms).not.toHaveProperty("4");
+    // A client's own list as well; a term left with nothing goes.
+    expect(withoutBanglaForLatin({ kvm: ["কেভিএম"], কেভিএম: ["kvm"] })).toEqual({
+      কেভিএম: ["kvm"],
+    });
+  });
+
+  it("the SKU is searched after the model and before the brand, without typos (issue 2103)", () => {
+    const s = indexSettings({});
+    expect(s.searchableAttributes.slice(2, 7)).toEqual([
+      "model_number",
+      "model_compact",
+      "skus",
+      "skus_compact",
+      "brand",
+    ]);
+    expect(s.typoTolerance.disableOnAttributes).toEqual(
+      expect.arrayContaining(["skus", "skus_compact"]),
+    );
+  });
+
+  describe("Bangla spellings of English words and brands (issue 2104)", () => {
+    const synonyms = indexSettings().synonyms;
+    const lists = { ...BANGLA_PRODUCT_WORDS, ...BANGLA_BRAND_NAMES };
+
+    it("the searches of the customer test: every word is known", () => {
+      for (const q of [
+        "ওয়াইফাই",
+        "ওয়াই-ফাই",
+        "ওয়াই ফাই",
+        "ওয়াইফাই ক্যামেরা",
+        "হিকভিশন",
+        "হিকভিশন ক্যামেরা",
+        "দাহুয়া",
+        "ডাহুয়া",
+        "আইপি ক্যামেরা",
+        "পিওই সুইচ",
+        "ইউপিএস",
+        "টিপি লিংক",
+        "টিপি-লিংক",
+        "ডোরবেল",
+      ]) {
+        // As the storefront asks it: composed, a hyphen is a space to the index.
+        const asked = banglaQuery(q.normalize("NFC")).replace(/-/g, " ");
+        const words = asked.split(" ");
+        const known = (w: string) => w in synonyms;
+        expect([q, known(asked) || words.every(known)]).toEqual([q, true]);
+      }
+      // A size with its unit, as the query has it: names say "5MP", "8CH" and "64GB".
+      expect(banglaQuery("5 মেগাপিক্সেল ক্যামেরা")).toBe("৫ মেগাপিক্সেল ক্যামেরা");
+      expect(synonyms).toMatchObject({
+        "৫ মেগাপিক্সেল": ["5mp", "5 mp", "5 megapixel"],
+        "৮ চ্যানেল": ["8ch", "8 ch", "8 channel"],
+        "৬৪ গিগাবাইট": ["64gb", "64 gb"],
+        হিকভিশন: ["hikvision"],
+        "টিপি লিংক": ["tp-link", "tplink"],
+        ওয়াইফাই: ["wifi", "wi-fi"],
+      });
+    });
+
+    it("the rules of the list: Bangla to English only, at most 3 words, composed, no joiner or hyphen", () => {
+      const spellings = Object.values(lists).flat();
+      expect(spellings.length).toBeGreaterThan(200);
+      expect(new Set(spellings).size).toBe(spellings.length); // one meaning a spelling
+      for (const spelling of spellings) {
+        expect([spelling, /^[\u0980-\u09ff]+( [\u0980-\u09ff]+){0,2}$/.test(spelling)]).toEqual([
+          spelling,
+          true,
+        ]);
+        expect(spelling.normalize("NFC")).toBe(spelling);
+        // Not a word the shared defaults or the numbers already explain.
+        expect(DEFAULT_SYNONYMS[spelling] ?? BANGLA_NUMBER_SYNONYMS[spelling]).toBeUndefined();
+        expect(synonyms[spelling]!.length).toBeLessThanOrEqual(50);
+      }
+      for (const english of Object.keys(lists)) expect(english).toMatch(/^[a-z0-9 ,-]+$/);
+      // No English word gains a Bangla synonym: English searches stay as they were.
+      for (const english of Object.keys(lists).flatMap((k) => k.split(", "))) {
+        expect(synonyms[english] ?? []).toEqual(
+          DEFAULT_SYNONYMS[english]?.filter((w) => !/[ঀ-৿]/.test(w)) ?? [],
+        );
+      }
+    });
   });
 
   it("ranking: the stock step goes only with the natural listing order (issue 817)", () => {

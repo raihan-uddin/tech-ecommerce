@@ -181,6 +181,9 @@ describe("admin route table (#284)", () => {
     });
     expect(await need("DELETE", "/admin/products/prod_1")).toEqual({ all: ["catalogue.edit"] });
     expect(await need("POST", "/admin/products/export")).toEqual({ all: ["catalogue.view"] });
+    expect(await need("GET", "/admin/products/import-template")).toEqual(
+      await need("POST", "/admin/products/imports"),
+    );
     for (const p of [
       "/admin/customers/export",
       "/admin/customers/EXPORT",
@@ -203,7 +206,11 @@ describe("admin route table (#284)", () => {
     expect(await need("POST", "/admin/payment-collections/pc_1/mark-as-paid")).toEqual({
       all: ["payments.mark_paid"],
     });
-    expect(await need("DELETE", "/admin/customers/c_1")).toEqual({ owner: true });
+    // Nobody, and the Owner reads where to go instead (issue 2010).
+    expect(await need("DELETE", "/admin/customers/c_1")).toEqual({
+      blocked: expect.stringContaining("Tell the Owner"),
+      ownerReads: expect.stringContaining("Erase customer"),
+    });
     for (const p of ["/admin/tax-rates/t_1", "/admin/tax-regions/tr_1"]) {
       expect(await need("GET", p)).toEqual({ all: ["settings.view"] });
       for (const m of ["POST", "DELETE"]) {
@@ -266,6 +273,26 @@ describe("admin route table (#284)", () => {
     expect(satisfies(custom(["orders.view"]), n)).toBe(true);
     expect(satisfies(custom(["catalogue.view"]), n)).toBe(false);
     expect(satisfies(role("writer"), n)).toBe(false);
+  });
+
+  it("courier price and area look-ups: every default role that packs orders, nobody else", () => {
+    for (const path of [
+      "/admin/couriers/pathao/quote",
+      "/admin/couriers/pathao/areas",
+      "/admin/delivery-people",
+    ]) {
+      expect(findRule("GET", path)?.need).toEqual({ all: ["orders.fulfil"] });
+    }
+    const roles = Object.entries(MATRIX.roles)
+      .filter(([, r]) => r.permissions.includes("orders.fulfil"))
+      .map(([name]) => name);
+    expect(roles.sort()).toEqual([
+      "developer",
+      "manager",
+      "order_manager",
+      "owner",
+      "warehouse_stock",
+    ]);
   });
 
   it("order money: a price in a draft order or order edit also needs prices.edit (B3)", async () => {
@@ -460,6 +487,7 @@ describe("menu links hidden per role", () => {
         "/settings/business",
         "/settings/staff-roles",
         "/settings/activity-log",
+        "/settings/sign-in-log",
         "/settings/publishable-api-keys",
         "/settings/workflows",
       ]),
@@ -638,6 +666,7 @@ describe("Builder rules (issue 566)", () => {
     for (const [m, p] of [
       ["GET", "/admin/builder/status"],
       ["POST", "/admin/builder/cctv/run"],
+      ["POST", "/admin/builder/security/run"],
     ] as const) {
       expect(await need(m, p)).toEqual({ any: ["settings.view", "builder.edit"] });
       expect(await can("manager", m, p)).toBe(true);
@@ -721,24 +750,26 @@ describe("Notifications (issue 368)", () => {
     expect(await can("manager", "POST", "/admin/settings/notifications")).toBe(false);
     expect(await can("content_seo", "GET", "/admin/settings/notifications")).toBe(false);
     expect(await can("content_seo", "POST", "/admin/settings/notifications")).toBe(false);
-    expect(await can("developer", "POST", "/admin/settings/notifications")).toBe(true);
+    // Not part of the Developer role: the Owner can add it to one support access (issue 291).
+    expect(await can("developer", "POST", "/admin/settings/notifications")).toBe(false);
     expect(await can("warehouse_stock", "GET", "/admin/settings/notifications")).toBe(false);
     expect(await can("order_manager", "GET", "/admin/settings/notifications")).toBe(false);
     const scope = {} as MedusaContainer;
+    expect(await needFor("GET", "/admin/system-status")).toEqual({ all: ["settings.view"] });
     expect(await hiddenMenu(role("manager"), scope)).not.toContain("/settings/notifications");
     expect(await hiddenMenu(role("warehouse_stock"), scope)).toContain("/settings/notifications");
     expect(await hiddenMenu(role("order_manager"), scope)).toContain("/settings/notifications");
     expect(await hiddenMenu(role("content_seo"), scope)).toContain("/settings/notifications");
   });
 
-  it("changing a password-reset template is Owner only (security review)", async () => {
+  it("changing a password-reset or staff-invite template is Owner only (security review)", async () => {
     const reset = (body: string) => ({
       email: { enabled: true, subject: { en: "", bn: "" }, body: { en: body, bn: "" } },
     });
     const post = (templates: Record<string, unknown>) =>
       needFor("POST", "/admin/settings/notifications", { value: { templates } });
     stored = { templates: {} };
-    for (const event of ["password_reset", "staff_password_reset"]) {
+    for (const event of ["password_reset", "staff_password_reset", "staff_invite"]) {
       expect(await post({ [event]: reset("Open {reset_url}") })).toEqual({ owner: true });
       expect(
         await can("developer", "POST", "/admin/settings/notifications", {
@@ -746,9 +777,6 @@ describe("Notifications (issue 368)", () => {
         }),
       ).toBe(false);
     }
-    expect(await post({ staff_invite: reset("Join {invite_url}") })).toEqual({
-      all: ["settings.edit"],
-    });
     // Unchanged reset template, other events edited: settings.edit is enough.
     stored = { templates: { password_reset: reset("Open {reset_url}") } };
     expect(

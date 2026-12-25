@@ -2,11 +2,13 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../lib/audit/actor";
 import {
+  checkedAuthorName,
   checkedAuthorUrl,
   checkedContent,
   checkedVerdict,
   listComparisonViews,
 } from "../../../lib/comparisons";
+import { shopNames } from "../../../lib/staff-name";
 import {
   createComparisonWorkflow,
   type ComparisonFields,
@@ -17,7 +19,7 @@ import type { CreateComparisonBody, UpdateComparisonBody } from "./validators";
 export function checkedFields(body: z.infer<typeof UpdateComparisonBody>): ComparisonFields {
   return {
     verdict: checkedVerdict(body.verdict),
-    author_name: body.author_name,
+    author_name: checkedAuthorName(body.author_name),
     author_url: checkedAuthorUrl(body.author_url),
     // Left out = unchanged; null clears it.
     ...(body.content === undefined ? {} : { content: checkedContent(body.content) }),
@@ -28,9 +30,14 @@ export function checkedFields(body: z.infer<typeof UpdateComparisonBody>): Compa
 /**
  * GET /admin/comparisons (`catalogue.view`; issue 194): the "X vs Y" pages, oldest first, each
  * with its products, site path and whether the shop shows it now (`live`).
+ * `shop_name` (both languages) is what customers read when a saved author name cannot be shown.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  res.json({ comparisons: await listComparisonViews(req.scope) });
+  const [comparisons, shop_name] = await Promise.all([
+    listComparisonViews(req.scope),
+    shopNames(req.scope),
+  ]);
+  res.json({ comparisons, shop_name });
 }
 
 /**

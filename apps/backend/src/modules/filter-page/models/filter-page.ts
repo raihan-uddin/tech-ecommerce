@@ -25,6 +25,14 @@ export const FilterPage = model
     search_volume: model.number().nullable(), // monthly searches, typed by staff
     demand_notes: model.text().nullable(),
   })
+  .checks([
+    {
+      // A brand page or an attribute-value page, never both.
+      name: "filter_page_one_kind",
+      expression:
+        "(brand_id is not null and attribute_id is null and attribute_value is null) or (brand_id is null and attribute_id is not null and attribute_value is not null)",
+    },
+  ])
   .indexes([
     {
       on: ["category_id", "brand_id"],
@@ -32,6 +40,7 @@ export const FilterPage = model
       where: "deleted_at IS NULL AND brand_id IS NOT NULL",
     },
     {
+      name: "IDX_filter_page_category_attribute_value_unique", // as the migration named it
       on: ["category_id", "attribute_id", "attribute_value"],
       unique: true,
       where: "deleted_at IS NULL AND attribute_id IS NOT NULL",

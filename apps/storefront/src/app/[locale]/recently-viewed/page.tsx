@@ -68,7 +68,7 @@ export default async function RecentlyViewedPage({ params }: Props) {
               </h1>
               <p className="text-body text-fg-secondary">{t("subtitle")}</p>
             </div>
-            <ClearHistoryButton label={t("clear")} />
+            <ClearHistoryButton text={t("clear")} label={t("clearLabel")} />
           </div>
           <ul
             data-testid="recent-list"

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import Script from "next/script";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
+  clearHeroSignals,
   CONSENT_ACCEPTED,
   CONSENT_REJECTED,
   CONSENT_EVENT,
@@ -12,6 +13,7 @@ import {
   CONSENT_OPEN_EVENT,
   gtagQueue,
   isTagFreePath,
+  pauseGaOnPrivatePages,
   readConsent,
   shouldLoadGa,
   writeConsent,
@@ -23,10 +25,16 @@ import { flushTracked } from "../analytics/track.ts";
 import { TrackAuth } from "../analytics/TrackAuth.tsx";
 import { WebVitals } from "../analytics/WebVitals.tsx";
 import { forgetMarketing } from "../../lib/meta-pixel.ts";
+import { WholeEnd } from "../shell/WholeEnd.tsx";
 import { clearRecentCookie } from "../../lib/recently-viewed.ts";
 import { siteBrowser as site } from "../../lib/site-browser.ts";
 
-type GtagWindow = Window & { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void };
+type GtagWindow = Window & {
+  dataLayer?: unknown[];
+  gtag?: (...args: unknown[]) => void;
+  /** The Meta Pixel's, where it runs. */
+  fbq?: unknown;
+};
 
 const storage = () => {
   try {
@@ -76,6 +84,7 @@ function GoogleAnalytics({ id, choice }: { id: string; choice: ConsentChoice | n
       flushTracked();
       return;
     }
+    pauseGaOnPrivatePages(window, id);
     const dataLayer = (w.dataLayer ??= []);
     // gtag.js only reads `arguments` objects from the queue, not arrays.
     w.gtag = function gtag() {
@@ -135,7 +144,8 @@ export function Consent({
   measurementId: string | null;
   /** The shop also runs the Meta Pixel (issue 558): the banner shows without a GA4 id too. */
   marketing?: boolean;
-  privacyHref: string;
+  /** Absent while the shop has no privacy page to open (issue 1981). */
+  privacyHref?: string | undefined;
   labels: ConsentLabels;
 }) {
   const choice = useChoice();
@@ -149,15 +159,24 @@ export function Consent({
   }, []);
 
   const pathname = usePathname();
+  const tagFree = isTagFreePath(pathname);
+  useEffect(() => {
+    // Reached from inside the site while tags run: load the page again, without them. The page
+    // opened after it then starts them afresh and they know nothing of this address.
+    const w = window as GtagWindow;
+    if (tagFree && (w.gtag || w.fbq)) window.location.reload();
+  }, [tagFree]);
   if (!measurementId && !marketing) return null;
-  // No banner and no tag where the URL can hold a secret (reset token).
-  if (isTagFreePath(pathname)) return null;
+  // No banner and no tag on a page with a private address.
+  if (tagFree) return null;
 
   const decide = (next: ConsentChoice) => {
     writeConsent(storage(), next);
     // GoogleAnalytics turns the choice into a consent update (Reject: cookieless again).
     if (next === "denied") {
       document.cookie = clearRecentCookie(window.location.protocol === "https:");
+      // The hero rules' signals (issue 139) go with it.
+      clearHeroSignals(storage());
       // Also an Accept of Meta from when the shop had a pixel; if it has one now, MetaPixel saves
       // this Reject for it.
       forgetMarketing(storage());
@@ -183,6 +202,7 @@ export function Consent({
         <section
           aria-label={labels.label}
           data-consent-banner
+          data-whole
           data-consent-pending={pending ? "" : undefined}
           className={cx(
             "fixed inset-x-0 bottom-16 z-50 pb-2 md:bottom-0 lg:pb-4",
@@ -210,12 +230,14 @@ export function Consent({
               <p className="flex-1 text-body text-fg-secondary">
                 <span className="max-md:hidden">{labels.text} </span>
                 <span className="md:hidden">{labels.textShort}</span>
-                <a
-                  href={privacyHref}
-                  className="font-medium text-brand-primary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring max-md:block max-md:w-fit"
-                >
-                  {labels.privacy}
-                </a>
+                {privacyHref ? (
+                  <a
+                    href={privacyHref}
+                    className="font-medium text-brand-primary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring max-md:block max-md:w-fit"
+                  >
+                    {labels.privacy}
+                  </a>
+                ) : null}
               </p>
               <div className="flex shrink-0 gap-2.5">
                 <Button variant="secondary" className="flex-1" onClick={() => decide("denied")}>
@@ -227,6 +249,7 @@ export function Consent({
               </div>
             </div>
           </div>
+          <WholeEnd />
         </section>
       ) : null}
     </>

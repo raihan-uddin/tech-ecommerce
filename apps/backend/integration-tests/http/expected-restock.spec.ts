@@ -2,6 +2,7 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { shopToday } from "../../src/lib/expected-restock";
+import { errorText } from "../../src/admin/lib/sdk";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { buildSearchDocuments } from "../../src/lib/search/documents";
 import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
@@ -313,6 +314,29 @@ medusaIntegrationTestRunner({
         expect(await stocked()).toBe(12);
       });
 
+      it("each write adds exactly one activity-log row (issue 1726)", async () => {
+        const total = async () => {
+          await new Promise((r) => setTimeout(r, 500)); // a stray row lands after the response
+          const rows = await getContainer()
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({}, { order: { created_at: "ASC" }, take: null });
+          return rows.map((r) => r.action);
+        };
+        const first = await create();
+        const id = first.data.expected_restock.id as string;
+        expect((await post(`/${id}`, { quantity: 12 })).status).toBe(200);
+        expect((await post(`/${id}/receive`, { location_id: location })).status).toBe(200);
+        const second = await create();
+        expect((await post(`/${second.data.expected_restock.id}/cancel`)).status).toBe(200);
+        expect(await total()).toEqual([
+          "expected_restock.create",
+          "expected_restock.update",
+          "expected_restock.receive",
+          "expected_restock.create",
+          "expected_restock.cancel",
+        ]);
+      });
+
       it("two deliveries of one product received at once: both are added, each audited", async () => {
         const ids = [
           (await create({ quantity: 10 })).data.expected_restock.id,
@@ -343,6 +367,13 @@ medusaIntegrationTestRunner({
           [1, 2].map(() => post(`/${id}/receive`, { location_id: location })),
         );
         expect(res.map((r) => r.status).sort()).toEqual([200, 400]);
+        for (const [i, action] of ["receive", "cancel"].entries()) {
+          const closed = i ? (await create()).data.expected_restock.id : id;
+          if (i) await post(`/${closed}/cancel`);
+          const again = await post(`/${closed}/${action}`, i ? {} : { location_id: location });
+          const { en, bn } = errorText(new Error(again.data.message));
+          expect([again.status, bn === en]).toEqual([400, false]);
+        }
         expect(await stocked()).toBe(10);
         expect(await audit("expected_restock.receive")).toHaveLength(1);
       });

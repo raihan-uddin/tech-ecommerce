@@ -7,6 +7,7 @@ import {
   deleteReviewWorkflow,
   moderateReviewWorkflow,
 } from "../../../../workflows/reviews/moderate";
+import { staffAuthor } from "../helpers";
 import { REVIEW_FIELDS } from "../route";
 
 export const ModerateReviewBody = z
@@ -34,7 +35,9 @@ export async function POST(
   });
   const r = result as unknown as Record<string, unknown>;
   await revalidateProducts(req.scope, [r.product_id as string]);
-  res.json({ review: Object.fromEntries(REVIEW_FIELDS.map((f) => [f, r[f] ?? null])) });
+  res.json({
+    review: staffAuthor(req, Object.fromEntries(REVIEW_FIELDS.map((f) => [f, r[f] ?? null]))),
+  });
 }
 
 /**

@@ -1,6 +1,7 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { queueEmail } from "../lib/email/order-emails";
+import { sendableAlerts } from "../lib/email-confirmation";
 import { backInStockKey } from "../lib/email/back-in-stock";
 import { BACK_IN_STOCK } from "../lib/email/templates";
 import { DEMAND_MODULE } from "../modules/demand";
@@ -23,7 +24,12 @@ export default async function demandBackInStockEmail({
     // One failed lookup must not drop the rest of the queue: that alert stays `sending`, and the
     // sweep puts it back in the queue (issue 857).
     try {
-      const [alert] = await demand.listStockAlerts({ id, status: "sending" }, { take: 1 });
+      // Checked again here: the customer can change a waiting alert's address (issue 1588) between
+      // the hand-over's check and now, and an account's alert goes only to its confirmed address.
+      const [alert] = await sendableAlerts(
+        container,
+        await demand.listStockAlerts({ id, status: "sending" }, { take: 1 }),
+      );
       if (!alert) continue;
       await queueEmail(container, {
         to: alert.email,

@@ -8,7 +8,7 @@ import type {
   OptionStep,
   QuickQuoteRequest,
 } from "@technova/clients/builder" with { "resolution-mode": "import" };
-import type { EngineContext, Part } from "@technova/clients/builder-engine" with {
+import type { EngineContext, Part } from "@technova/clients/builder-parts" with {
   "resolution-mode": "import",
 };
 import { ATTRIBUTE_MODULE } from "../../modules/attribute";
@@ -50,8 +50,15 @@ export const engine = require(engineSpecifier) as Engine & { UNITS_SOLD_WINDOW_D
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { DEFAULT_BUILDER_SETTINGS } = require(contractSpecifier) as Defaults;
 
-/** Attributes that make a product a builder part (camera, recorder, disk, PoE switch). */
-const ROLE_KEYS = ["signal", "channels", "storage_tb", "poe_ports"];
+/** Attributes that make a product a builder part (camera, recorder, disk, PoE switch, terminal). */
+const ROLE_KEYS = [
+  "signal",
+  "channels",
+  "storage_tb",
+  "poe_ports",
+  "terminal_functions",
+  "door_relay",
+];
 
 /** `features.packageBuilder` and `features.installation` of this installation's client. */
 type Flags = {
@@ -96,6 +103,14 @@ export async function builderEnabled(container: MedusaContainer): Promise<boolea
   return typeof flag === "boolean" ? flag : (await builderFlags()).builder;
 }
 
+/** The Security builder's own switch (issue 606): off unless the published theme turns it on. */
+export async function securityBuilderEnabled(container: MedusaContainer): Promise<boolean> {
+  const theme = (await container
+    .resolve<{ getSetting(key: string): Promise<unknown> }>(SHOP_SETTINGS_MODULE)
+    .getSetting("theme")) as { flags?: { security_builder?: unknown } } | null;
+  return theme?.flags?.security_builder === true;
+}
+
 /** The shop's `builder` settings (B15) over the defaults. */
 export async function builderSettings(container: MedusaContainer): Promise<BuilderSettings> {
   const saved = (await container
@@ -110,6 +125,8 @@ export async function builderSettings(container: MedusaContainer): Promise<Build
     accessories: { ...d.accessories, ...saved?.accessories },
     // A saved value from before this field falls back to the client's preset (client.json `builder`).
     installation: { ...d.installation, pricing: installationPricing, ...saved?.installation },
+    // Saved whole by the settings route; absent in values from before it (issue 606).
+    security: saved?.security ?? d.security,
   };
 }
 
@@ -130,8 +147,16 @@ type Row = {
   }[];
 };
 
-/** Product ids with a builder role attribute, plus the products of the settings' accessories. */
-async function candidateProductIds(container: MedusaContainer, accessoryVariants: string[]) {
+/** The variants the settings name: accessories, and the Security builder's door products. */
+const chosenVariants = ({ accessories, security }: BuilderSettings): string[] =>
+  [
+    ...Object.values(accessories),
+    ...Object.values(security.doors).flatMap((d) => [d.lock, d.bracket]),
+    ...Object.values(security.accessories),
+  ].filter((v): v is string => !!v);
+
+/** Product ids with a builder role attribute, plus the products the settings name. */
+async function candidateProductIds(container: MedusaContainer, chosen: string[]) {
   const attributes = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
   const keys = await attributes.listAttributes({ key: ROLE_KEYS }, { select: ["id"] });
   const values = keys.length
@@ -141,11 +166,11 @@ async function candidateProductIds(container: MedusaContainer, accessoryVariants
       )
     : [];
   const ids = new Set(values.map((v) => v.product_id));
-  if (accessoryVariants.length) {
+  if (chosen.length) {
     const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "product_variant",
       fields: ["id", "product_id"],
-      filters: { id: accessoryVariants },
+      filters: { id: chosen },
     });
     for (const v of data as { product_id: string }[]) ids.add(v.product_id);
   }
@@ -160,8 +185,7 @@ export async function builderCatalogue(
   container: MedusaContainer,
   settings: BuilderSettings,
 ): Promise<Part[]> {
-  const accessories = Object.values(settings.accessories).filter((v): v is string => !!v);
-  const ids = await candidateProductIds(container, accessories);
+  const ids = await candidateProductIds(container, chosenVariants(settings));
   if (!ids.length) return [];
   const pricing = await pricingContext(container);
   if (!pricing) return [];
@@ -279,7 +303,7 @@ async function cachedCatalogue(
   settings: BuilderSettings,
   draft = false,
 ) {
-  const key = JSON.stringify(settings.accessories);
+  const key = JSON.stringify(chosenVariants(settings));
   const version = await catalogueVersion();
   const kept =
     cache?.key === key &&
@@ -287,7 +311,7 @@ async function cachedCatalogue(
       (cache.version === version ? CATALOGUE_MAX_AGE_MS : CATALOGUE_MIN_RELOAD_MS);
   if (!cache || !kept) {
     // A draft (admin's "Test a build") never replaces the shop's catalogue (issue 1593): it is
-    // built for this call only, unless the kept one has the same accessories.
+    // built for this call only, unless the kept one has the same products chosen.
     if (draft) return builderCatalogue(container, settings);
     const parts = builderCatalogue(container, settings);
     cache = { key, version, at: Date.now(), parts };
@@ -311,7 +335,7 @@ export function resetBuilderCache() {
  */
 export function logUncosted(
   logger: { info(message: string): void },
-  result: BuildResult,
+  result: { lines: { variant_id: string; sku: string | null }[] },
   catalogue: Part[],
 ) {
   const costed = new Set(

@@ -5,8 +5,11 @@ import { hasLocale, NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import type { ReactElement } from "react";
-import { CartDrawerHost } from "../../components/cart/CartDrawer.tsx";
+import { ActionNotices } from "../../components/ActionNotices.tsx";
+import { CartDrawerLazy } from "../../components/cart/CartDrawerLazy.tsx";
+import { EARLY_TAP_SCRIPT } from "../../lib/early-tap.ts";
 import { FontPreload } from "../../lib/font-preload.tsx";
+import { FORM_ONCE_SCRIPT } from "../../lib/form-once.ts";
 import { Consent, ConsentPrepaint } from "../../components/consent/Consent.tsx";
 import { AppearanceSwitch } from "../../components/shell/AppearanceSwitch.tsx";
 import { Footer } from "../../components/shell/Footer.tsx";
@@ -15,7 +18,9 @@ import { LocaleSwitch } from "../../components/shell/LocaleSwitch.tsx";
 import { BottomNav, MobileMenu } from "../../components/shell/MobileNav.tsx";
 import { appearanceProps, withTheme } from "../../components/shell/ThemeCss.tsx";
 import { routing } from "../../i18n/routing.ts";
+import { CART_DRAWER_KEYS } from "../../lib/cart-drawer-keys.ts";
 import { href } from "../../lib/catalog/categories.ts";
+import { linkablePages } from "../../lib/data/cms-pages.ts";
 import { hasPublishedGuides } from "../../lib/data/cms.ts";
 import {
   addressLine,
@@ -40,35 +45,10 @@ import { markVersion, publishedMark } from "../../lib/theme-icons.ts";
 import { siteIcons } from "../../lib/web-manifest.ts";
 import { currentTheme, themePreview } from "../../lib/theme-preview.ts";
 import { PreviewBar } from "../../components/shell/PreviewBar.tsx";
+import { WishlistLeftNotice } from "../../components/wishlist/WishlistLeftNotice.tsx";
 import { verificationMeta } from "../../lib/verification.ts";
 import { MetaPixel } from "../../components/analytics/MetaPixel.tsx";
 import { consentTextKeys, metaPixelId } from "../../lib/meta-pixel.ts";
-
-/** Every key CartDrawerHost reads, so the layout ships these and not the whole cart namespace. */
-const CART_DRAWER_KEYS = [
-  "added",
-  "addedToast",
-  "checkoutShort",
-  "close",
-  "continue",
-  "decrease",
-  "drawerNote",
-  "drawerTitle",
-  "emptyTitle",
-  "error",
-  "freeDeliveryProgress",
-  "freeDeliveryRemaining",
-  "freeDeliveryUnlocked",
-  "increase",
-  "metreUnit",
-  "quantity",
-  "quantityOf",
-  "removeItem",
-  "stock",
-  "subtotal",
-  "undo",
-  "viewCart",
-] as const;
 
 function pickMessages<T extends Record<string, unknown>>(all: T, keys: readonly string[]) {
   return Object.fromEntries(keys.filter((k) => k in all).map((k) => [k, all[k]]));
@@ -147,7 +127,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   const [theme, preview] = await Promise.all([currentTheme(), themePreview()]);
   // Uploaded logos (issue 357) replace the built-in ones slot by slot.
   const logos = themeLogoSets(theme, logo);
-  const { tree, navCategories, navMenus, footerColumns } = await buildNavMenus({
+  const { tree, navCategories, navMenus, footerColumns, hiddenPages } = await buildNavMenus({
     locale,
     categories,
     menuCatalog,
@@ -156,6 +136,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     settings,
     theme,
   });
+  const linkable = await linkablePages(locale);
   const hotline = settings?.hotline;
   // Deals-first home layout (issue 362, Figma 140:4610): the sale bar above the header, on every
   // page while the shop has that layout and an offer runs. Imported only then.
@@ -231,6 +212,8 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
             messages={{
               error: messages.error,
               notFound: messages.notFound,
+              // The message after a sign-up (ActionNotices).
+              auth: pickMessages(messages.auth, ["accountReady", "accountReadyEmail"]),
               // The one cart drawer (CartDrawerHost) is in this layout: only the keys it reads.
               cart: pickMessages(messages.cart, CART_DRAWER_KEYS),
               header: {
@@ -241,6 +224,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 wishlist: messages.header.wishlist,
                 wishlistCountOne: messages.header.wishlistCountOne,
                 wishlistCountMany: messages.header.wishlistCountMany,
+                wishlistMergeFull: messages.header.wishlistMergeFull,
                 compare: messages.header.compare,
                 compareCountOne: messages.header.compareCountOne,
                 compareCountMany: messages.header.compareCountMany,
@@ -251,11 +235,13 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
               {/* First in the page (after the skip link), so the cookie banner paints with the first frame
                   instead of after the page content (issue 1098). It is fixed to the bottom of the screen. */}
               <FontPreload locale={locale} />
+              <script dangerouslySetInnerHTML={{ __html: FORM_ONCE_SCRIPT }} />
+              <script dangerouslySetInnerHTML={{ __html: EARLY_TAP_SCRIPT }} />
               <ConsentPrepaint />
               <Consent
                 measurementId={ga4}
                 marketing={!!pixel}
-                privacyHref={href(routes.privacy, locale)}
+                privacyHref={linkable("privacy") ? href(routes.privacy, locale) : undefined}
                 labels={{
                   label: tConsent("label"),
                   text: tConsent(consentText.text),
@@ -271,7 +257,9 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                   serverEvents={storefront?.analytics?.meta_server_events === true}
                 />
               ) : null}
-              <CartDrawerHost freeOver={storefront?.delivery?.free_over ?? null} />
+              <ActionNotices />
+              <WishlistLeftNotice />
+              <CartDrawerLazy freeOver={storefront?.delivery?.free_over ?? null} />
               {saleBar}
               <Header
                 locale={locale}
@@ -282,6 +270,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 megaMenus={navMenus}
                 hotline={hotline}
                 tagline={ownL10n(settings?.tagline, locale)}
+                hiddenPages={hiddenPages}
                 stores={!!settings && !!addressLine(settings, locale)}
                 offers={offers}
                 builder={theme.flags.package_builder}
@@ -306,6 +295,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 paymentMarks={storefront?.payment_marks}
                 paymentGateway={storefront?.payment_gateway}
                 guides={showGuides}
+                hiddenPages={hiddenPages}
                 showroomPay={theme.flags.store_pickup}
                 columns={footerColumns}
               />

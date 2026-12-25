@@ -113,7 +113,8 @@ const redisModules = redisUrl
         options: {
           providers: [
             {
-              resolve: "@medusajs/medusa/locking-redis",
+              // Medusa's Redis locks with an answer for shoppers when Redis is lost (issue 1797).
+              resolve: "./src/modules/locking-redis",
               id: "locking-redis",
               is_default: true,
               options: { redisUrl },
@@ -164,6 +165,8 @@ export default defineConfig({
     { resolve: "./src/modules/product-check" },
     // The 404 log with redirect suggestions (issue 517)
     { resolve: "./src/modules/not-found-log" },
+    // Parcel events staff enter: a branch, a delivery attempt, a note (issue 483)
+    { resolve: "./src/modules/shipping" },
     // Indexable filter landing pages, kept in admin (technical-seo-spec §5)
     { resolve: "./src/modules/filter-page" },
     // "X vs Y" comparison pages (issue 194)
@@ -174,6 +177,9 @@ export default defineConfig({
     { resolve: "./src/modules/demand" },
     // Expected restock records behind the "Expected ~date" stock state (issue 319)
     { resolve: "./src/modules/expected-restock" },
+    // Reorder points per variant and location (issue 316)
+    { resolve: "./src/modules/reorder-point" },
+    { resolve: "./src/modules/return-notice" },
     // Product reviews and questions (issue 903)
     { resolve: "./src/modules/reviews" },
     // Customers' saved products (issue 196)
@@ -205,6 +211,8 @@ export default defineConfig({
           encryption_key: process.env.AUTH_MFA_ENCRYPTION_KEY,
           challenge_ttl_seconds: 300,
           challenge_max_attempts: 5,
+          // Removing one's own setup asks for a code: a session left open is not enough (issue 289).
+          disable_policy: "challenge",
         },
         providers: [
           { resolve: "@medusajs/medusa/auth-emailpass", id: "emailpass" },
@@ -236,7 +244,7 @@ export default defineConfig({
     },
     {
       // COD = Medusa's built-in pp_system_default; pay at showroom = pp_showroom_default (#625).
-      // Online gateways (#491): pp_sslcommerz_default and pp_bkash_default. Registered always,
+      // Online gateways (#491): pp_sslcommerz_default, pp_bkash_default, pp_nagad_default. Registered always,
       // switched off until the client saves keys and turns one on in admin (Integrations).
       resolve: "@medusajs/medusa/payment",
       options: {
@@ -244,6 +252,7 @@ export default defineConfig({
           { resolve: "./src/modules/payment-showroom", id: "default" },
           { resolve: "./src/modules/payment-sslcommerz", id: "default" },
           { resolve: "./src/modules/payment-bkash", id: "default" },
+          { resolve: "./src/modules/payment-nagad", id: "default" },
         ],
       },
     },

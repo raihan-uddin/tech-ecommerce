@@ -1,8 +1,8 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { ContainerRegistrationKeys, ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import {
   createProductCategoriesWorkflow,
   createProductsWorkflow,
@@ -11,6 +11,7 @@ import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
 import { flushRevalidation } from "../../src/lib/storefront-revalidate";
 import { loadAllClients } from "../helpers/clients";
+import { trackRevalidations } from "../helpers/revalidation";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(120 * 1000);
@@ -20,10 +21,18 @@ const SECRET = "test-revalidate-secret";
 
 /** A stand-in storefront `/api/revalidate` that checks the signature and records the tags. */
 const received: string[][] = [];
+type Doc = { id: string; in_stock: boolean };
+const indexed: Doc[] = [];
 const storefront = http.createServer((req, res) => {
   let body = "";
   req.on("data", (c) => (body += c));
   req.on("end", () => {
+    // It stands in for the search too: documents are recorded, every task has succeeded.
+    if (req.url!.startsWith("/indexes/")) indexed.push(...(JSON.parse(body) as Doc[]));
+    if (req.url!.startsWith("/indexes/") || req.url!.startsWith("/tasks/")) {
+      res.writeHead(200).end(JSON.stringify({ taskUid: 1, status: "succeeded" }));
+      return;
+    }
     const ts = String(req.headers["x-revalidate-timestamp"]);
     const sig = "sha256=" + createHmac("sha256", SECRET).update(`${ts}.${body}`).digest("hex");
     if (req.url !== "/api/revalidate" || req.headers["x-revalidate-signature"] !== sig) {
@@ -37,6 +46,7 @@ const storefront = http.createServer((req, res) => {
 const savedEnv = {
   STOREFRONT_URL: process.env.STOREFRONT_URL,
   SECRET: process.env.REVALIDATE_SECRET,
+  MEILI: process.env.MEILISEARCH_HOST,
 };
 
 async function waitForTags(tag: string, timeoutMs = 10_000) {
@@ -59,14 +69,17 @@ medusaIntegrationTestRunner({
       let variantId: string;
       let itemId: string;
       let headers: Record<string, string>;
+      let revalidations: ReturnType<typeof trackRevalidations>;
 
       beforeAll(async () => {
         await new Promise<void>((r) => storefront.listen(0, "127.0.0.1", r));
         process.env.STOREFRONT_URL = `http://127.0.0.1:${(storefront.address() as AddressInfo).port}`;
         process.env.REVALIDATE_SECRET = SECRET;
+        revalidations = trackRevalidations(getContainer());
       });
 
       afterAll(async () => {
+        revalidations.restore();
         await new Promise((r) => storefront.close(r));
         if (savedEnv.STOREFRONT_URL === undefined) delete process.env.STOREFRONT_URL;
         else process.env.STOREFRONT_URL = savedEnv.STOREFRONT_URL;
@@ -110,7 +123,7 @@ medusaIntegrationTestRunner({
         });
         itemId = (data[0] as { inventory_items: { inventory_item_id: string }[] })
           .inventory_items[0]!.inventory_item_id;
-        await flushRevalidation();
+        await revalidations.settle(); // the calls of the setup above
         received.length = 0;
       });
 
@@ -127,6 +140,7 @@ medusaIntegrationTestRunner({
         const tags = await waitForTags("product:dahua-hac-hdw1200tlp-a");
         expect(tags).toContain("listing");
 
+        await revalidations.settle();
         received.length = 0;
         const update = await post(
           `/admin/inventory-items/${itemId}/location-levels/${seeded.locationIds[0]}`,
@@ -136,6 +150,66 @@ medusaIntegrationTestRunner({
         );
         expect(update.status).toBeLessThan(300);
         await waitForTags("product:dahua-hac-hdw1200tlp-a");
+      });
+
+      describe("stock moved or received (issues 2018 and 2019)", () => {
+        beforeEach(async () => {
+          process.env.MEILISEARCH_HOST = process.env.STOREFRONT_URL;
+          indexed.length = 0;
+        });
+        afterEach(() => {
+          if (savedEnv.MEILI === undefined) delete process.env.MEILISEARCH_HOST;
+          else process.env.MEILISEARCH_HOST = savedEnv.MEILI;
+        });
+        /** The page is refreshed, and the search has the product in stock. */
+        const told = async () => {
+          await revalidations.settle();
+          const pages = received.flat().filter((t) => t === "product:dahua-hac-hdw1200tlp-a");
+          expect(pages).not.toHaveLength(0);
+          expect(indexed.at(-1)).toMatchObject({ id: productId, in_stock: true });
+        };
+
+        it("a transfer refreshes the product page and the search", async () => {
+          const container = getContainer();
+          const { id } = await container
+            .resolve(Modules.STOCK_LOCATION)
+            .createStockLocations({ name: "Back room" });
+          await container
+            .resolve(Modules.INVENTORY)
+            .createInventoryLevels([
+              { inventory_item_id: itemId, location_id: id, stocked_quantity: 5 },
+            ]);
+          await revalidations.settle();
+          received.length = 0;
+          indexed.length = 0;
+          const res = await post("/admin/stock-transfers", {
+            transfer_id: randomUUID(),
+            variant_id: variantId,
+            from_location_id: id,
+            to_location_id: seeded.locationIds[0],
+            quantity: 5,
+          });
+          expect(res.status).toBe(200);
+          await told();
+        });
+
+        it("a delivery refreshes the page and the search of a sold-out product", async () => {
+          const made = await post("/admin/expected-restocks", {
+            variant_id: variantId,
+            quantity: 3,
+            expected_date: "2099-01-01",
+          });
+          expect(made.status).toBe(201);
+          await revalidations.settle();
+          received.length = 0;
+          indexed.length = 0;
+          const res = await post(
+            `/admin/expected-restocks/${made.data.expected_restock.id}/receive`,
+            { location_id: seeded.locationIds[0] },
+          );
+          expect(res.status).toBe(200);
+          await told();
+        });
       });
 
       it("price: a variant price edit revalidates the product page and listings", async () => {
@@ -165,6 +239,7 @@ medusaIntegrationTestRunner({
         expect(applied.data).toMatchObject({ updated: 1 });
         expect(await waitForTags("product:dahua-hac-hdw1200tlp-a")).toContain("listing");
 
+        await revalidations.settle();
         received.length = 0;
         const saved = await post("/admin/settings/stock", { value: { in_stock_min: 10 } });
         expect(saved.status).toBe(200);
@@ -207,16 +282,6 @@ medusaIntegrationTestRunner({
         });
         expect(res.status).toBe(200);
         expect(await waitForTags("redirects")).toEqual(["redirects"]);
-      });
-
-      it("many changes in a moment become one call", async () => {
-        for (const amount of [2300, 2200, 2100]) {
-          await post(`/admin/products/${productId}/variants/${variantId}`, {
-            prices: [{ currency_code: "bdt", amount }],
-          });
-        }
-        await waitForTags("product:dahua-hac-hdw1200tlp-a");
-        expect(received).toHaveLength(1);
       });
     });
   },

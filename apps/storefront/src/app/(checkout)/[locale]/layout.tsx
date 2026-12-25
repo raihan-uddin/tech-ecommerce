@@ -9,6 +9,7 @@ import { Consent, ConsentPrepaint } from "../../../components/consent/Consent.ts
 import { appearanceProps, withTheme } from "../../../components/shell/ThemeCss.tsx";
 import { routing } from "../../../i18n/routing.ts";
 import { href } from "../../../lib/catalog/categories.ts";
+import { linkablePages } from "../../../lib/data/cms-pages.ts";
 import {
   getBusinessSettings,
   getStorefrontSettings,
@@ -57,6 +58,7 @@ export default async function CheckoutLayout({ children, params }: LayoutProps<"
   const pixel = metaPixelId(storefront?.analytics);
   const consentText = consentTextKeys(ga4, pixel);
   const theme = await currentTheme();
+  const linkable = await linkablePages(locale);
 
   return (
     <html
@@ -86,7 +88,7 @@ export default async function CheckoutLayout({ children, params }: LayoutProps<"
             <Consent
               measurementId={ga4}
               marketing={!!pixel}
-              privacyHref={href(routes.privacy, locale)}
+              privacyHref={linkable("privacy") ? href(routes.privacy, locale) : undefined}
               labels={{
                 label: tConsent("label"),
                 text: tConsent(consentText.text),

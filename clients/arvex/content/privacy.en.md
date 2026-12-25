@@ -12,7 +12,7 @@ seo_description: "The personal data {{business.tradingName}} keeps when you shop
 ## In short
 
 - To take an order or open an account we need your name, mobile number and delivery address.
-- The courier gets what it needs to deliver your parcel. Your personal information is never sold.
+- If your parcel goes by courier, the courier gets what it needs to deliver it. Your personal information is never sold.
 - Google Analytics counts visits anonymously, without cookies; analytics cookies stay off unless you accept them.
 
 This page describes the personal information that {{business.legalName}} ("we") collects through {{site.url}}, and what we do with it.
@@ -31,6 +31,7 @@ Card and bank details are never collected on this website.
 - To confirm your order by phone, deliver it and help you afterwards.
 - To email you about your order or account, for example an order confirmation or a link to reset your password.
 - To let you know that a product you asked about is available again.
+- To email you once, a few days after delivery, asking for a review of what you bought, if the shop has switched this on.
 - To reply to your messages and to deal with product problems and warranty claims.
 - To see how visitors use the website so that we can make it better (Google Analytics: anonymous without your consent, with cookies only after you accept).
 

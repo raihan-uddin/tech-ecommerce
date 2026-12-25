@@ -1,3 +1,4 @@
+import { isPrivatePage } from "@technova/clients/private-paths";
 import { isProductionHost } from "./hosts.ts";
 
 // Cookie consent and GA4 (#549, #269). Pure helpers shared by the banner (components/consent) and
@@ -15,6 +16,20 @@ export const CONSENT_OPEN_EVENT = "tn:consent-open";
 export const GA4_ID = /^G-[A-Z0-9]{4,20}$/;
 
 type Store = Pick<Storage, "getItem" | "setItem">;
+
+/**
+ * The dynamic hero rules' signals (issue 139, lib/hero-signals.ts): kept only after Accept, so
+ * Reject removes them, as it expires `tn_recent`. Here, not in hero-signals, so the banner does
+ * not pull the rules into every page.
+ */
+export const HERO_SIGNALS_KEY = "tn_hero";
+export function clearHeroSignals(store: Pick<Storage, "removeItem"> | undefined): void {
+  try {
+    store?.removeItem(HERO_SIGNALS_KEY);
+  } catch {
+    // Storage blocked: there is nothing to remove.
+  }
+}
 
 /** The saved choice, or null (none yet, or storage blocked: then the banner shows again). */
 export function readConsent(store: Store | undefined): ConsentChoice | null {
@@ -48,13 +63,31 @@ export function shouldLoadGa(
   return !!id && GA4_ID.test(id) && isProductionHost(host, domains);
 }
 
+/** Pages that never get the banner or a tag: their address is private (the shared list). */
+export const isTagFreePath = isPrivatePage;
+
+type TagWindow = Pick<Window, "history" | "location" | "addEventListener">;
+
 /**
- * Pages that never get the banner or a tag: the password reset page and the email-change
- * confirmation page carry a secret token in their URL (#736 security review L3, issue 789), so no
- * third-party script may run there. Any locale prefix.
+ * gtag.js records page changes inside the site by itself, so it is switched off (Google's
+ * `ga-disable-<id>` flag) before the address becomes a private page's. It stays off until the
+ * next page load: this document has seen the private address and would send it as the referrer of
+ * its next page view. Call it before gtag.js loads: then this runs ahead of its listeners.
  */
-export function isTagFreePath(pathname: string | null | undefined): boolean {
-  return /^(?:\/[a-z]{2})?\/account\/(?:reset-password|confirm-email)\/?$/.test(pathname ?? "");
+export function pauseGaOnPrivatePages(w: TagWindow, id: string): void {
+  const flags = w as unknown as Record<string, unknown>;
+  const next = (url?: string | URL | null) => {
+    const { pathname } = new URL(url ?? w.location.href, w.location.href);
+    if (isTagFreePath(pathname)) flags[`ga-disable-${id}`] = true;
+  };
+  for (const method of ["pushState", "replaceState"] as const) {
+    const original = w.history[method];
+    w.history[method] = function (state, unused, url) {
+      next(url);
+      original.call(this, state, unused, url);
+    };
+  }
+  w.addEventListener("popstate", () => next());
 }
 
 /**

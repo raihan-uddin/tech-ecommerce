@@ -25,7 +25,8 @@ export const STAFF_NOTE_MAX = 1000;
 
 type Input = { order_id: string; text: string; actor: AuditActor };
 
-const appendStaffNoteStep = createStep(
+/** The caller holds the order's metadata lock. */
+export const appendStaffNoteStep = createStep(
   "append-staff-note",
   async ({ order_id, text, actor }: Input, { container }) => {
     const [user] = actor.user_id
@@ -57,7 +58,10 @@ const appendStaffNoteStep = createStep(
   },
 );
 
-/** Appends one note and writes the audit entry (fail-closed: no entry, no change). */
+/**
+ * Appends one note and writes the audit entry (fail-closed: no entry, no change). The entry says
+ * who and when, never the text: a note can hold a customer's details, and the log is kept for ever.
+ */
 export const appendStaffNoteWorkflow = createWorkflow("append-staff-note", (input: Input) => {
   const result = appendStaffNoteStep(input);
   recordAuditStep(
@@ -67,7 +71,7 @@ export const appendStaffNoteWorkflow = createWorkflow("append-staff-note", (inpu
       entity_type: "order",
       entity_id: result.order_id,
       before: null,
-      after: result.note,
+      after: { at: result.note.at },
     })),
   );
   return new WorkflowResponse(result);

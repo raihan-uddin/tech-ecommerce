@@ -1,0 +1,1 @@
+Fixture for `test/copy-approve.test.ts`: two made-up shops on one catalogue. `north` owns the catalogue and has drafts; `south` sells the same catalogue and already has approved text. Each test copies this folder to a temporary one and runs the approve step there.

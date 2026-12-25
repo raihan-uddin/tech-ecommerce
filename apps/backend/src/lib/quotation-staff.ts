@@ -17,7 +17,9 @@ import { staffQuotePdf } from "./builder/quote-pdf";
 import { quotationExpiry, type StoredLine } from "./quotation";
 import { quantityLevels, type StoreTier, unitPriceAt } from "./quantity-prices";
 import { pricingContext } from "./search/documents";
+import { shopChannelId } from "./shop-channel";
 import { variantAvailability } from "./stock-state";
+import { dropPrivateFile } from "./private-files";
 
 /**
  * Staff quotations (#607 PR 2, Figma F-33 B2B): staff quote products and quantities for a
@@ -45,7 +47,7 @@ export const CreateQuotationBody = z.strictObject({
 });
 export type CreateQuotationBody = z.infer<typeof CreateQuotationBody>;
 
-/** POST /admin/quotations/:id/cancel: no body fields. */
+/** POST /admin/quotations/:id/cancel and /share-link(/withdraw): no body fields. */
 export const CancelQuotationBody = z.strictObject({});
 
 export type LineProblem = {
@@ -76,13 +78,10 @@ export async function liveLines(
   container: MedusaContainer,
   items: { variant_id: string; quantity: number }[],
 ): Promise<{ lines: StoredLine[]; problems: LineProblem[] }> {
-  const [pricing, [shop]] = await Promise.all([
+  const [pricing, channel] = await Promise.all([
     pricingContext(container),
-    container
-      .resolve(Modules.STORE)
-      .listStores({}, { select: ["id", "default_sales_channel_id"], take: 1 }),
+    shopChannelId(container),
   ]);
-  const channel = shop?.default_sales_channel_id ?? null;
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product_variant",
     fields: [
@@ -222,7 +221,7 @@ export async function createStaffQuotation(
       created_by: actor.user_id,
     });
   } catch (err) {
-    await files.deleteFiles(file.id).catch(() => undefined);
+    await dropPrivateFile(scope, file.id);
     throw err;
   }
   await recordAudit(scope, {

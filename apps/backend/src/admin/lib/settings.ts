@@ -8,9 +8,11 @@ import {
   paymentRules,
   paymentsSettingsSchema,
   pricingSettingsSchema,
+  quotationsSettingsSchema,
   stockSettingsSchema,
   demandSettingsSchema,
   taxSettingsSchema,
+  VAT_ON_TOP_REFUSED,
   type BusinessSettings,
   type DeliverySettings,
   type ShopSettings,
@@ -27,6 +29,7 @@ export type TaxSettings = ShopSettings["tax"];
 export type OrderAlerts = ShopSettings["order_alerts"];
 export type StockSettings = ShopSettings["stock"];
 export type PricingSettings = ShopSettings["pricing"];
+export type QuotationsSettings = ShopSettings["quotations"];
 export type DemandSettings = ShopSettings["demand"];
 export type { DeliverySettings };
 
@@ -116,11 +119,15 @@ const SCHEMA_MESSAGES: Record<string, Text> = {
   },
   "at most 2 decimals": {
     en: "Use at most 2 decimals, like 1.75",
-    bn: "দশমিকের পরে সর্বোচ্চ ২ ঘর, যেমন 1.75",
+    bn: "দশমিকের পরে সর্বোচ্চ 2 ঘর, যেমন 1.75",
   },
   "only online payment methods can carry a fee": {
     en: "Only online payment methods can carry a fee",
     bn: "শুধু অনলাইন পেমেন্টে ফি রাখা যায়",
+  },
+  [VAT_ON_TOP_REFUSED]: {
+    en: VAT_ON_TOP_REFUSED,
+    bn: "দামের সাথে আলাদা করে ভ্যাট যোগ করা যায় না। “দামের মধ্যে ভ্যাট ধরা আছে” চালু করুন, অথবা হার 0 দিন।",
   },
 };
 
@@ -205,6 +212,10 @@ export function taxErrors(t: TaxSettings): Record<string, Text> {
   return r.success ? {} : issuesByPath(r.error.issues);
 }
 
+/** A saved rate with prices without VAT: refused since issue 2122, but a shop may still have it. */
+export const vatOnTopSaved = (saved: TaxSettings | undefined) =>
+  !!saved && saved.vat_rate_pct > 0 && !saved.prices_include_tax;
+
 export function stockErrors(s: StockSettings): Record<string, Text> {
   const r = stockSettingsSchema.safeParse(s);
   return r.success ? {} : issuesByPath(r.error.issues);
@@ -217,6 +228,16 @@ export function demandErrors(s: DemandSettings): Record<string, Text> {
 
 export function pricingErrors(s: PricingSettings): Record<string, Text> {
   const r = pricingSettingsSchema.safeParse(s);
+  return r.success ? {} : issuesByPath(r.error.issues);
+}
+
+/** Quotation share links (issue 1786): an empty field is null = off; otherwise the days typed. */
+export function linkDaysValue(text: string): QuotationsSettings {
+  return { link_days: text.trim() === "" ? null : Number(text) };
+}
+
+export function quotationsErrors(s: QuotationsSettings): Record<string, Text> {
+  const r = quotationsSettingsSchema.safeParse(s);
   return r.success ? {} : issuesByPath(r.error.issues);
 }
 
@@ -305,6 +326,14 @@ export function settingsAccess(me: MyPermissions | undefined) {
   };
 }
 
+/** True when this card needs a permission the role does not have: shown read-only, with the reason. */
+export function integrationLocked(
+  me: MyPermissions | undefined,
+  item: { edit_requires?: string | null },
+): boolean {
+  return !!item.edit_requires && !me?.permissions.includes(item.edit_requires);
+}
+
 /** Names for the values of fixed-list integration fields (the server sends the values). */
 const OPTION_NAMES: Record<string, { en: string; bn: string }> = {
   off: { en: "Off (book by hand)", bn: "বন্ধ (হাতে বুকিং)" },
@@ -342,7 +371,101 @@ export type IntegrationField = {
   value: string | null; // secrets arrive masked (••••1234)
   /** The allowed values when the server accepts only a fixed list (shown as a select). */
   options?: string[] | null;
+  /** Whether a saved key can be removed now (the server decides); null when none is saved. */
+  removal?: "ok" | "switch_off" | "in_use" | null;
 };
+
+/** What stops when a key or box the connection needs is gone, by kind of connection. */
+const REMOVAL_STOPS: Record<string, Text> = {
+  payments: {
+    en: "Check the merchant panel first: a payment from a changed cart, or a very late one, is not seen here. Without this key or ID, payments already started with this gateway can no longer be confirmed. If refunds are sent through this connection, that stops too; refunds from the merchant panel still work.",
+    bn: "আগে মার্চেন্ট প্যানেল দেখুন: বদলানো কার্টের পেমেন্ট বা অনেক দেরিতে করা পেমেন্ট এখানে ধরা পড়ে না। এই কী বা আইডি ছাড়া এই গেটওয়েতে শুরু হওয়া পেমেন্ট আর নিশ্চিত করা যাবে না। এই সংযোগ দিয়ে রিফান্ড পাঠানো হলে সেটিও বন্ধ হবে; মার্চেন্ট প্যানেল থেকে রিফান্ড করা যাবে।",
+  },
+  couriers: {
+    en: "Booking and parcel updates through this courier stop until this is filled in again. Booking by hand still works.",
+    bn: "আবার পূরণ না করা পর্যন্ত এই কুরিয়ারে বুকিং ও পার্সেলের আপডেট বন্ধ থাকবে। হাতে বুকিং করা যাবে।",
+  },
+  messaging: {
+    en: "The shop sends no email, password resets included, until this is filled in again.",
+    bn: "আবার পূরণ না করা পর্যন্ত দোকান থেকে কোনো ইমেইল যাবে না, পাসওয়ার্ড রিসেটও না।",
+  },
+  security: {
+    en: "New staff are no longer let through to the admin automatically, and people who leave are no longer taken out, until this is filled in again.",
+    bn: "আবার পূরণ না করা পর্যন্ত নতুন স্টাফ নিজে থেকে অ্যাডমিনে ঢোকার অনুমতি পাবেন না, আর যারা চলে যান তাদের অনুমতিও নিজে থেকে বাতিল হবে না।",
+  },
+  analytics: {
+    en: "Its numbers are no longer updated until this is filled in again.",
+    bn: "আবার পূরণ না করা পর্যন্ত এর সংখ্যাগুলো আর আপডেট হবে না।",
+  },
+};
+
+const stopsText = (category: string | undefined): Text =>
+  REMOVAL_STOPS[category ?? ""] ?? {
+    en: "This connection stops working until it is filled in again.",
+    bn: "আবার পূরণ না করা পর্যন্ত এই সংযোগ কাজ করবে না।",
+  };
+
+/**
+ * The confirm box before a save that empties a required box of a working connection (its sender
+ * email, for example), which stops it as removing a key does. Null when nothing stops.
+ */
+export function clearingText(
+  item: { name: string; category?: string; configured: boolean; fields: IntegrationField[] },
+  values: Record<string, string>,
+): { title: Text; description: Text } | null {
+  const cleared = item.fields.filter((f) => f.required && f.value && values[f.key] === "");
+  if (!item.configured || !cleared.length) return null;
+  const names = (label: (f: IntegrationField) => string) =>
+    cleared.map((f) => `"${label(f)}"`).join(", ");
+  return {
+    title: {
+      en: `${item.name}: save without ${names((f) => f.label)}?`,
+      bn: `${item.name}: ${names((f) => f.label_bn ?? f.label)} ছাড়া সেভ করবেন?`,
+    },
+    description: stopsText(item.category),
+  };
+}
+
+/**
+ * Whether shoppers are offered this gateway in its test mode now. Read from the saved card, never
+ * from what is picked and not saved yet: checkout follows what is saved.
+ */
+export function testModeAtCheckout(item: {
+  category?: string;
+  configured: boolean;
+  fields: IntegrationField[];
+}): boolean {
+  const saved = (key: string) => item.fields.find((f) => f.key === key)?.value;
+  return (
+    item.category === "payments" &&
+    item.configured &&
+    saved("enabled") === "on" &&
+    saved("mode") === "sandbox"
+  );
+}
+
+/** The confirm box for removing a key: which key, what stops working, and what to do outside. */
+export function keyRemovalText(
+  item: { name: string; category?: string },
+  field: IntegrationField,
+): { title: Text; description: Text } {
+  const stops: Text = field.required
+    ? stopsText(item.category)
+    : {
+        en: "This key is optional: the connection keeps working without it, as the label of the box says.",
+        bn: "এই কী আবশ্যক নয়: ঘরের লেবেলে যেমন লেখা আছে, এটি ছাড়াও সংযোগটি কাজ করবে।",
+      };
+  return {
+    title: {
+      en: `${item.name}: remove "${field.label}"?`,
+      bn: `${item.name}: "${field.label_bn ?? field.label}" মুছবেন?`,
+    },
+    description: {
+      en: `${stops.en} The saved key is deleted here and cannot be brought back. Cancel the key at the provider too: there it stays valid until you do.`,
+      bn: `${stops.bn} সেভ করা কী এখান থেকে মুছে যাবে, আর ফেরত আনা যাবে না। প্রোভাইডারের কাছেও কী-টি বাতিল করুন: না করলে সেখানে এটি চালু থাকবে।`,
+    },
+  };
+}
 
 /**
  * Body for POST /admin/integrations/:slug: changed fields only. A secret left blank is not sent,

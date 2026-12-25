@@ -280,8 +280,10 @@ medusaIntegrationTestRunner({
         spy.mockRestore();
         errors.mockRestore();
         expect(attempts).toBe(5); // first try + 3 retries + the minimal entry
-        expect(alert).toMatch(/action=product-categories.create/);
-        expect(alert).not.toMatch(/Still saved|db down/); // no values in the alert line
+        // The whole line: the action and the record id, no values and nobody's name or id.
+        expect(alert).toBe(
+          "[audit] ALERT: entry lost after 5 attempts: action=product-categories.create id=none",
+        );
         const [category] = await container
           .resolve(Modules.PRODUCT)
           .listProductCategories({ name: "Still saved" });

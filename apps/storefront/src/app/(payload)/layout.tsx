@@ -13,6 +13,7 @@ import type { ServerFunctionClient } from "payload";
 import type { ReactNode } from "react";
 import { cmsAdminTheme } from "../../payload/admin-theme.ts";
 import { cmsAdminRequest } from "../../payload/enabled.ts";
+import { schedulePublish } from "../../payload/schedule-publish.ts";
 import { importMap } from "./cms/importMap.ts";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +21,12 @@ export const dynamic = "force-dynamic";
 const serverFunction: ServerFunctionClient = async function (args) {
   "use server";
   if (!cmsAdminRequest(await headers())) notFound();
-  return handleServerFunctions({ ...args, config, importMap });
+  return handleServerFunctions({
+    ...args,
+    config,
+    importMap,
+    serverFunctions: { "schedule-publish": schedulePublish },
+  });
 };
 
 export default async function Layout({ children }: { children: ReactNode }) {

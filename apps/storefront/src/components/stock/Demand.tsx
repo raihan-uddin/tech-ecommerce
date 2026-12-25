@@ -16,8 +16,10 @@ import { IconBell, IconCheck, IconPackage } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { notifyMe, requestProduct, type DemandState } from "../../lib/actions/demand.ts";
+import { keepTyped, safeAction } from "../../lib/safe-action.ts";
 import { dhakaLatest, dhakaToday, type FieldError } from "../../lib/demand.ts";
 import { StickyBuyBar, type StickyProduct } from "../product/StickyBuyBar.tsx";
+import { AlertOwnNote, alertWaits } from "./AlertOwnNote.tsx";
 import { Turnstile } from "../Turnstile.tsx";
 import { track } from "../analytics/track.ts";
 
@@ -89,16 +91,26 @@ export function NotifyForm({ variantId }: { variantId: string }) {
   const t = useTranslations("stock");
   const toast = useOptionalToast();
   const err = useErrorText();
-  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(notifyMe, IDLE);
+  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(
+    safeAction(notifyMe, () => ({ status: "failed" }), keepTyped),
+    IDLE,
+  );
   const toasted = useRef(false);
   useEffect(() => {
     if (state.status === "sent" && !toasted.current) {
       toasted.current = true;
       // GA4 generate_lead (issue 552). Nothing the shopper typed is sent.
       track("generate_lead", { lead_source: "notify_me" });
-      toast?.({ variant: "success", tone: "dark", message: t("notifySent") });
+      if (!state.own) toast?.({ variant: "success", tone: "dark", message: t("notifySent") });
     }
-  }, [state.status, toast, t]);
+  }, [state.status, state.own, toast, t]);
+  if (state.status === "sent" && state.own) {
+    return (
+      <Alert variant={alertWaits(state.own) ? "warning" : "success"} live>
+        {t("notifySent")} <AlertOwnNote own={state.own} />
+      </Alert>
+    );
+  }
   if (state.status === "sent") {
     // The toast (P-27) announces it; the inline note stays for sighted users but is not a second
     // live region, so screen readers hear it once (review of #962).
@@ -171,7 +183,10 @@ function RequestForm({
 }: RequestProductProps & { firstField: RefObject<HTMLInputElement | null>; onDone: () => void }) {
   const t = useTranslations("stock");
   const err = useErrorText();
-  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(requestProduct, IDLE);
+  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(
+    safeAction(requestProduct, () => ({ status: "failed" }), keepTyped),
+    IDLE,
+  );
   const sent = state.status === "sent";
   // The form (and its focused submit button) is removed when sent: hand focus to Keep shopping.
   const sentPanel = useRef<HTMLDivElement>(null);
@@ -193,6 +208,11 @@ function RequestForm({
             <p className="text-body text-fg-secondary">
               {state.phone ? t("requestSentCall", { phone: state.phone }) : t("requestSentText")}
             </p>
+            {state.own ? (
+              <p className="text-body text-fg-secondary">
+                <AlertOwnNote own={state.own} />
+              </p>
+            ) : null}
             <Button variant="secondary" size="cta" onClick={onDone}>
               {t("keepShopping")}
             </Button>

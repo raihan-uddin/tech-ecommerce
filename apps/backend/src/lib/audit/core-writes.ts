@@ -210,11 +210,25 @@ export const SNAPSHOTS: Snapshot[] = [
 
 /** Our routes audit inside their workflows (fail-closed); the middleware skips them. */
 export const SELF_AUDITED = [
+  "/admin/unsettled-payments/:id/count", // payment.counted_for_order (issue 518)
+  "/admin/unsettled-payments/:id/refund-sent", // payment.refund_sent_by_hand
+  "/admin/unsettled-payments/:id/refunds/:refund_id/answer", // the same, or payment.refund_not_sent
+  "/admin/unsettled-payments/notes/:id/settle", // the entry's own action with _settled
   "/admin/users/:id/role",
+  "/admin/roles/:key", // role.* in their workflows (#287)
+  "/admin/roles/:key/duplicate",
+  "/admin/roles/:key/mfa",
+  "/admin/roles/:key/permissions",
+  "/admin/roles/:key/reset",
   "/admin/users/:id/disable",
   "/admin/users/:id/enable",
+  "/admin/users/:id/mfa/reset", // user.mfa_reset in its workflow (issue 289)
+  "/admin/users/:id/support-access", // breakglass.start in its workflow (issue 291)
+  "/admin/users/:id/support-access/end", // breakglass.end
+  "/admin/users/:id/unlock", // user.unlock in its workflow (issue 288)
   "/admin/variants/:id/cost",
   "/admin/integrations/:slug", // names-only entry from update-integration-connector (#432)
+  "/admin/integrations/:slug/secrets/:field", // integration.key_removed in its workflow
   "/admin/settings/:key",
   "/admin/theme/draft", // settings.theme_draft.save / discard in its workflow (issue 354)
   "/admin/theme/publish", // settings.theme.publish in publish-theme
@@ -224,16 +238,39 @@ export const SELF_AUDITED = [
   "/admin/settings/payments/logo", // media.upload in the route, names and sizes only (issue 1115)
   "/admin/demand/alerts/:id",
   "/admin/demand/requests/:id",
+  "/admin/demand/leads/:id", // demand.lead.update in its workflow (issue 610)
+  "/admin/demand/deletion-requests/:id", // customer.deletion_request.close (issue 223)
+  "/admin/demand/tickets/:id", // demand.ticket.update in its workflow
+  "/admin/quotations", // quotation.create in createStaffQuotation (issue 607)
+  "/admin/quotations/:id/cancel", // quotation.cancel in cancelQuotation
+  "/admin/quotations/:id/share-link", // quotation.share_link.create in newQuotationLink
+  "/admin/quotations/:id/share-link/withdraw", // quotation.share_link.withdraw (issue 1786)
   "/admin/reviews/:id", // review.moderate in its workflow (issue 903)
   "/admin/questions/:id", // question.answer in its workflow
   "/admin/reviews/bulk/approve", // review.moderate per review (issue 326)
   "/admin/review-blocks", // review_block.create in its workflow
   "/admin/review-blocks/:id", // review_block.delete in its workflow
   "/admin/orders/:id/cod-call",
+  "/admin/payments/:id/refund", // payment.refund, saved with the order's entry (issue 2118)
+  "/admin/orders/:id/cash-collected", // payment.cash_received in recordCollected (issue 1845)
+  "/admin/draft-orders/:id/payment-method", // the choice, in the route (issue 1934)
+  "/admin/draft-orders/:id/convert-to-order", // the choice and the amount, in the route
+  "/admin/orders/:id/advance", // payment.advance_received in recordAdvance (issue 1921)
+  "/admin/orders/:id/late-cash", // payment.late_cash_received in recordLateCash (issue 1965)
   "/admin/orders/:id/notes", // order.note in its workflow (#755)
+  "/admin/cod-cash", // payment.cash_received, one entry per batch (issue 499)
   "/admin/orders/:id/tracking", // order.tracking in its workflow, milestones only (issue 789)
   "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking", // courier.book, ids only
+  "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel", // courier.cancel
+  "/admin/returns/:id/not-coming", // order.return_not_coming in lib/replacement-return (#2003)
+  "/admin/returns/:id/not-charged", // order.return_not_charged, there too
+  "/admin/orders/:id/fulfillments/:fulfillment_id/events", // parcel.event_add
+  "/admin/orders/:id/fulfillments/:fulfillment_id/events/:event_id", // parcel.event_withdraw
+  "/admin/returns/:id/notice", // order.return_notice in lib/return-notice, never the text (#1835)
+  "/admin/courier-bookings", // courier.book per parcel
+  "/admin/integrations/:slug/test", // integration.test, slug and result only
   "/admin/staff/invites",
+  "/admin/staff/invites/:id/link", // staff.invite_link in the route
   "/admin/brands",
   "/admin/brands/:id",
   "/admin/brands/:id/content", // brand.content.update in its workflow (#164)
@@ -257,6 +294,7 @@ export const SELF_AUDITED = [
   "/admin/products/:id/details",
   "/admin/products/:id/documents", // product.documents.update in its workflow (issue 808)
   "/admin/products/:id/discontinued",
+  "/admin/products/:id/stock-threshold", // product.stock_threshold.update in its workflow
   "/admin/products/:id/seo",
   "/admin/categories/:id/content",
   "/admin/filter-pages", // filter_page.create / update / delete in their workflows (#859)
@@ -264,11 +302,19 @@ export const SELF_AUDITED = [
   "/admin/comparisons", // comparison.create / update / delete in their workflows (#194)
   "/admin/comparisons/:id",
   "/admin/variants/:id/pricing",
+  "/admin/variants/:id/sale-unit", // variant.sale_unit.update in its workflow (issue 840)
   "/admin/variants/:id/quantity-prices", // price.bulk.update in its workflow
   "/admin/price-lists/:id/flash-deal", // price_list.flash_deal.update in its workflow
   "/admin/stock-count/preview", // reads only
   "/admin/stock-count/apply", // one entry per changed level, in apply-stock-count
-  "/admin/customers/:id/erase", // customer.erase in the route, before anything changes
+  "/admin/email-opt-outs", // email_opt_out.create in the route, before anything changes
+  "/admin/stock-transfers", // stock.transfer in its workflow (issue 317)
+  "/admin/reorder-points", // reorder_point.set / clear in its workflow (issue 316)
+  "/admin/expected-restocks", // expected_restock.* in their workflows (issue 319)
+  "/admin/expected-restocks/:id",
+  "/admin/expected-restocks/:id/cancel",
+  "/admin/expected-restocks/:id/receive",
+  "/admin/customers/:id/erase", // customer.erase in lib/personal-data.ts, with the erase
 ];
 
 /**
@@ -392,7 +438,7 @@ export async function auditCoreWrites(
   // Read before the handler runs, so `before` is the state before this change.
   const before = found ? await found.snap.read(container, ctxOf()).catch(() => null) : undefined;
 
-  const record = async () => {
+  const record = async (onRetry: () => void) => {
     const ctx = ctxOf();
     let input: AuditInput;
     if (found) {
@@ -414,7 +460,7 @@ export async function auditCoreWrites(
         after: auditBody(path, ctx.body),
       };
     }
-    await recordAuditWithRetry(container, input);
+    await recordAuditWithRetry(container, input, undefined, onRetry);
   };
 
   // Fire once, when the handler sends its response (also if the client has gone away).
@@ -423,8 +469,13 @@ export async function auditCoreWrites(
   res.end = ((...args: unknown[]) => {
     if (!fired) {
       fired = true;
-      // Kept for holdStockLock, which releases the stock lock once "after" has been read.
-      if (res.statusCode < 400) (res.locals as { auditWritten?: unknown }).auditWritten = record();
+      // Kept for holdStockLock, which releases the stock lock once "after" has been read and the
+      // entry was tried once: the retries (6 s and more) run without the lock (issue 1726).
+      if (res.statusCode < 400) {
+        (res.locals as { auditWritten?: unknown }).auditWritten = new Promise<void>((done) => {
+          void record(done).finally(done);
+        });
+      }
     }
     return end(...args);
   }) as typeof res.end;

@@ -147,6 +147,74 @@ test.describe("on", () => {
     await noForbiddenText(page);
   });
 
+  // The drawer lives in the locale layout, which sends the browser only the texts it lists: a
+  // missing one shows as "cart.packagePart" (issue 1716).
+  for (const [prefix, add, part] of [
+    ["", "Add package to cart", "Part of a package: change or remove it in the cart"],
+    ["/bn", "প্যাকেজ কার্টে যোগ করুন", "প্যাকেজের অংশ: কার্টে গিয়ে বদলান বা সরান"],
+  ] as const) {
+    test(`${prefix || "/en"} cart drawer: every package part shows its text and quantity (issue 1716)`, async ({
+      page,
+    }) => {
+      await page.goto(`${prefix}/package-builder/quick-quote`);
+      const summary = page.getByTestId("package-summary");
+      await expect(summary.getByTestId("package-total")).toContainText("৳");
+      await summary.getByRole("button", { name: add }).click();
+      const drawer = page.getByRole("dialog");
+      await expect(drawer).toBeVisible();
+      const lines = drawer.getByTestId("drawer-line");
+      await expect(lines.first()).toBeVisible();
+      for (const line of await lines.all()) {
+        await expect(line.getByText(part, { exact: true })).toBeVisible();
+        await expect(line.getByText(/^× [1-9]\d*$/)).toBeVisible();
+      }
+      // No raw message key anywhere in the drawer.
+      expect(await drawer.innerText()).not.toMatch(/\bcart\.\w/);
+    });
+  }
+
+  // The builder's add reloads the page's data (`refresh`), which must not start the wait again.
+  test.describe("the drawer's script is late or missing", () => {
+    const drawerToast = (page: Page) =>
+      page.getByTestId("toast").filter({ hasText: "Added to your cart" });
+    const openBuilder = async (page: Page) => {
+      await page.goto("/package-builder/quick-quote", { waitUntil: "networkidle" });
+      const summary = page.getByTestId("package-summary");
+      await expect(summary.getByTestId("package-total")).toContainText("৳");
+      return summary.getByRole("button", { name: "Add package to cart" });
+    };
+
+    test("a late script: the message after two seconds, and no drawer later", async ({ page }) => {
+      const add = await openBuilder(page);
+      let arrived = 0;
+      await page.route(/\/_next\/static\/.+\.js/, async (route) => {
+        await new Promise((r) => setTimeout(r, 4000));
+        await route.continue();
+        arrived++;
+      });
+      await add.click();
+      await expect(drawerToast(page)).toBeVisible();
+      expect(arrived).toBe(0);
+      await expect.poll(() => arrived, { timeout: 10_000 }).toBeGreaterThan(0);
+      await page.waitForTimeout(1000);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(drawerToast(page)).toHaveCount(1);
+    });
+
+    test("no script: one message, also after a second add", async ({ page }) => {
+      const add = await openBuilder(page);
+      await page.route(/\/_next\/static\/.+\.js/, (r) => r.fulfill({ status: 404, body: "" }));
+      await add.click();
+      await expect(drawerToast(page)).toHaveCount(1);
+      const count = page.getByTestId("cart-count").first();
+      const once = await count.getAttribute("data-count");
+      await add.click();
+      await expect(count).not.toHaveAttribute("data-count", once!);
+      await page.waitForTimeout(1000);
+      await expect(drawerToast(page)).toHaveCount(1);
+    });
+  });
+
   test("cart: the package is one group, edited in the builder, removed whole (P-09)", async ({
     page,
   }) => {
@@ -177,6 +245,58 @@ test.describe("on", () => {
     await expect(edit).toHaveAttribute("href", /\/package-builder\/cctv\?p=/);
     await group.getByRole("button", { name: /^Remove package/ }).click();
     await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+  });
+
+  // Issue 1775: the package's camera and the same camera on its own share one stock.
+  test("cart: a product in the package and on its own says which line has to go down, and to what", async ({
+    page,
+  }) => {
+    await page.goto("/package-builder/quick-quote");
+    const summary = page.getByTestId("package-summary");
+    await summary.getByRole("button", { name: "Add package to cart" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    const id = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+    const { cart } = (await (await page.request.get(`${MOCK}/store/carts/${id}`)).json()) as {
+      cart: { items: { variant_id: string; product_id: string; quantity: number }[] };
+    };
+    const { variant_id, product_id, quantity: inPackage } = cart.items[0]!;
+    const added = await page.request.post(`${MOCK}/store/carts/${id}/line-items`, {
+      data: { variant_id, quantity: 3 },
+    });
+    expect(added.status()).toBe(200);
+    const stock = (query = "") =>
+      page.request.post(`${MOCK}/__mock/stock?product=${product_id}${query}`);
+    const issue = page.getByTestId("line-stock");
+    try {
+      const left = inPackage + 1;
+      await stock(`&state=low&left=${left}`);
+      await page.goto("/bn/cart");
+      await expect(issue).toHaveText(
+        `আপনার প্যাকেজেরগুলো ধরে মাত্র ${left}টি বাকি। চালিয়ে যেতে এই পণ্যের পরিমাণ কমিয়ে 1 করুন।`,
+      );
+      await page.goto("/cart");
+      // One message, on the line of its own: the package is not the one to change.
+      await expect(issue).toHaveText(
+        `Only ${left} left, including the ones in your package. Lower this item to 1 to continue.`,
+      );
+      const line = page.getByTestId("cart-line");
+      await line.getByRole("button", { name: "Decrease quantity" }).click();
+      await expect(issue).toHaveCount(0);
+      await expect(page.locator("a[aria-disabled=true]", { hasText: "Checkout" })).toHaveCount(0);
+
+      await stock(`&state=low&left=${inPackage}`);
+      await page.reload();
+      await expect(issue).toHaveText(
+        `Only ${inPackage} left, and your package needs them. Remove this item to continue.`,
+      );
+      await page
+        .getByRole("button", { name: /^Remove / })
+        .last()
+        .click();
+      await expect(issue).toHaveCount(0);
+    } finally {
+      await stock();
+    }
   });
 
   test("order summary and checkout show the package as one line, EN and বাংলা, desktop and mobile (#1351)", async ({
@@ -254,9 +374,9 @@ test.describe("on", () => {
     try {
       const checks: [string, number, number, string][] = [
         ["", 1440, 900, "Download PDF quote of this cart"],
-        ["/bn", 1440, 900, "এই কার্টের PDF কোটেশন ডাউনলোড করুন"],
+        ["/bn", 1440, 900, "কার্টের PDF কোটেশন ডাউনলোড"],
         ["", 390, 844, "Download PDF quote of this cart"],
-        ["/bn", 390, 844, "এই কার্টের PDF কোটেশন ডাউনলোড করুন"],
+        ["/bn", 390, 844, "কার্টের PDF কোটেশন ডাউনলোড"],
       ];
       for (const [prefix, width, height, name] of checks) {
         await page.setViewportSize({ width, height });
@@ -1030,7 +1150,7 @@ test.describe("on", () => {
 
       const words = [
         ["", "Installation", "Paid at installation. Not part of this order.", "Total"],
-        ["/bn", "ইনস্টলেশন", "ইনস্টলেশনের সময় পরিশোধ করবেন। এই অর্ডারের অংশ নয়।", "মোট"],
+        ["/bn", "ইনস্টলেশন", "ইনস্টলেশনের সময় পেমেন্ট করবেন। এই অর্ডারের মধ্যে এটি ধরা নেই।", "মোট"],
       ] as const;
       for (const [prefix, label, note, totalLabel] of words) {
         await page.goto(`${prefix}/cart`);
@@ -2084,6 +2204,159 @@ test.describe("on", () => {
     await expect(side.getByRole("heading", { name: "Your package" })).toBeVisible();
     await expect(side.getByRole("button", { name: "Add package to cart" })).toBeVisible();
   });
+
+  // Issue 2102: the engine answers late or not at all (the mock's builder-evaluate hook).
+  const engine = (request: APIRequestContext, body?: object) =>
+    request.post(`${MOCK}/__mock/builder-evaluate`, body ? { data: body } : {});
+  // Also when a test ends early (a time limit closes its own request context before `finally`):
+  // the next test never meets a slow or failing engine.
+  test.afterEach(async ({ playwright }) => {
+    const api = await playwright.request.newContext();
+    await api.post(`${MOCK}/__mock/builder-evaluate`);
+    await api.dispose();
+  });
+  /** The price on screen is the engine's price for the answers in the URL, and nothing waits. */
+  async function pricedForUrl(page: Page, request: APIRequestContext, phone: boolean) {
+    await expect(page.locator('aside[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+    const { answers, picks } = JSON.parse(
+      Buffer.from(new URL(page.url()).searchParams.get("p")!, "base64url").toString(),
+    ) as { answers: object; picks: object };
+    const total = phone
+      ? page.getByTestId("phone-bar-total")
+      : page.locator("aside").getByTestId("package-total");
+    expect(taka(await total.innerText())).toBe(await engineTotal(request, { answers, picks }));
+  }
+  const office6 = (step: number) =>
+    `/package-builder/cctv?p=${p({ answers: { place: "office", cameras: { indoor: 6, outdoor: 2 } }, picks: {}, step })}`;
+
+  for (const width of [1440, 390]) {
+    const phone = width < 768;
+    test(`a slow price (issue 2102), ${width} px: Next before it arrives still prices the last answers`, async ({
+      page,
+      request,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const next = () =>
+        phone
+          ? page.getByTestId("phone-package-bar").getByRole("button", { name: "Next" })
+          : page
+              .locator("main")
+              .getByRole("button", { name: /^Next: / })
+              .first();
+      try {
+        // Step 1: two places one after the other, then Next at once.
+        await page.goto(
+          `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } }, picks: {}, step: 1 })}`,
+        );
+        await pricedForUrl(page, request, phone);
+        await engine(request, { delay: 1500 });
+        await page.getByRole("button", { name: /^Office Reception/ }).click();
+        // Longer than the debounce: the Office price is asked for, and is late.
+        await page.waitForTimeout(500);
+        await page.getByRole("button", { name: /^Factory/ }).click();
+        await next().click();
+        await expect(page.locator("main header p").first()).toContainText("16 cameras");
+        await pricedForUrl(page, request, phone);
+        const shown = phone
+          ? page.getByTestId("phone-bar-total")
+          : page.locator("aside").getByTestId("package-total");
+        const settled = await shown.innerText();
+        // The late Office answer never replaces it.
+        await page.waitForTimeout(2000);
+        await expect(shown).toHaveText(settled);
+
+        // Step 6 to Review: the button says why it waits, then adds the last answers' package.
+        await engine(request);
+        await page.goto(office6(6));
+        await pricedForUrl(page, request, phone);
+        await engine(request, { delay: 2500 });
+        await page
+          .getByTestId("addons")
+          .locator('[data-addon="rack"]')
+          .getByRole("checkbox")
+          .check();
+        await next().click();
+        const scope = phone ? page.getByTestId("phone-package-bar") : page.locator("aside");
+        const waiting = scope.getByRole("button", { name: "Updating prices…" });
+        await expect(waiting).toBeDisabled();
+        await expect(
+          scope.getByRole("button", { name: phone ? "Add all to cart" : "Add package to cart" }),
+        ).toBeEnabled({ timeout: 15_000 });
+        await expect(waiting).toHaveCount(0);
+        await pricedForUrl(page, request, phone);
+      } finally {
+        await engine(request);
+      }
+    });
+
+    for (const [prefix, failedText, again, add] of [
+      [
+        "",
+        "Prices couldn't be loaded",
+        "Try again",
+        phone ? "Add all to cart" : "Add package to cart",
+      ],
+      [
+        "/bn",
+        "দাম আনা যায়নি",
+        "আবার চেষ্টা করুন",
+        phone ? "সব কার্টে যোগ করুন" : "প্যাকেজ কার্টে যোগ করুন",
+      ],
+    ] as const) {
+      test(`a failed price (issue 2102), ${width} px ${prefix || "/en"}: a message and Try again`, async ({
+        page,
+        request,
+      }) => {
+        await page.setViewportSize({ width, height: 844 });
+        try {
+          await page.goto(`${prefix}${office6(6)}`);
+          await pricedForUrl(page, request, phone);
+          await engine(request, { fail: true });
+          await page
+            .getByTestId("addons")
+            .locator('[data-addon="rack"]')
+            .getByRole("checkbox")
+            .check();
+          await (
+            phone
+              ? page.getByTestId("phone-package-bar").getByRole("button").last()
+              : page
+                  .locator("main")
+                  .getByRole("button", { name: /Review|রিভিউ/ })
+                  .last()
+          ).click();
+          await expect(page.getByTestId("step-progress")).toContainText(/Review|রিভিউ/);
+          const main = page.locator("main");
+          // Review says so (the sidebar too, from lg up), with no stale total and no add button.
+          await expect(main.getByText(failedText).first()).toBeVisible();
+          const retry = main.getByRole("button", { name: again }).first();
+          await expect(retry).toBeVisible();
+          if (phone) {
+            const bar = page.getByTestId("phone-package-bar");
+            await expect(bar.getByTestId("phone-bar-total")).toHaveText("—");
+            await expect(bar.getByRole("button", { name: add })).toBeDisabled();
+          } else
+            await expect(page.locator("aside").getByRole("button", { name: add })).toHaveCount(0);
+
+          // Still failing: the message comes back. Working again: the last answers' package.
+          // The engine is put back only after the server answered this try: the button is still
+          // on screen for a moment after the click, so seeing it proves nothing.
+          const answered = page.waitForResponse((r) => !!r.request().headers()["next-action"]);
+          await retry.click();
+          await answered;
+          await expect(retry).toBeVisible();
+          await engine(request);
+          await retry.click();
+          await expect(main.getByText(failedText)).toHaveCount(0);
+          const scope = phone ? page.getByTestId("phone-package-bar") : page.locator("aside");
+          await expect(scope.getByRole("button", { name: add })).toBeEnabled();
+          await pricedForUrl(page, request, phone);
+        } finally {
+          await engine(request);
+        }
+      });
+    }
+  }
 
   test("sidebar (#1407): passing checks fold behind a toggle that opens and closes; a problem keeps them open", async ({
     page,

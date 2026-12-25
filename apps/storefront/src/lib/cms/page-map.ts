@@ -6,6 +6,8 @@ import type { CmsInShort, CmsPageLocale, CmsSection } from "./page-source.ts";
 
 export interface MappedPage {
   slug: string;
+  /** When the published page last changed (ISO). */
+  updatedAt?: string;
   en: CmsPageLocale | null;
   bn: CmsPageLocale | null;
 }
@@ -78,6 +80,13 @@ function oneLocale(doc: Record<string, unknown>, locale: "en" | "bn"): CmsPageLo
 export function mapPublishedPages(docs: readonly unknown[]): MappedPage[] {
   return docs.flatMap((doc) => {
     if (!isRecord(doc) || typeof doc.slug !== "string" || !doc.slug) return [];
-    return [{ slug: doc.slug, en: oneLocale(doc, "en"), bn: oneLocale(doc, "bn") }];
+    return [
+      {
+        slug: doc.slug,
+        ...(typeof doc.updatedAt === "string" ? { updatedAt: doc.updatedAt } : {}),
+        en: oneLocale(doc, "en"),
+        bn: oneLocale(doc, "bn"),
+      },
+    ];
   });
 }

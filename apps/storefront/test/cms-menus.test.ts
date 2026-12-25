@@ -8,7 +8,8 @@ import {
 } from "../src/lib/cms/menu-target.ts";
 import { presentMenu } from "../src/lib/cms/menu-view.ts";
 import { CATALOGUE_PAGE_SIZE, everyRow } from "../src/payload/menu-catalogue.ts";
-import { revalidateMenus } from "../src/payload/revalidate-content.ts";
+import { noteDraftMenus, revalidateMenus } from "../src/payload/revalidate-content.ts";
+import { signalTimes } from "../src/payload/shop-signal.ts";
 
 const pages = emptyCatalogue({
   publishedPages: new Set(["privacy", "terms"]),
@@ -42,10 +43,10 @@ describe("menu links", () => {
   it("refuses a draft page and an unknown slug", () => {
     expect(checkMenuTarget({ type: "page", value: "returns" }, pages).ok).toBe(false);
     expect(checkMenuTarget({ type: "page", value: "returns" }, pages)).toMatchObject({
-      message: expect.stringMatching(/not published/),
+      message: { en: expect.stringMatching(/not published/) },
     });
     expect(checkMenuTarget({ type: "page", value: "not-a-page" }, pages)).toMatchObject({
-      message: expect.stringMatching(/shop's pages/),
+      message: { en: expect.stringMatching(/shop's pages/) },
     });
   });
 
@@ -77,16 +78,16 @@ describe("menu links", () => {
     expect(checkMenuTarget({ type: "path", value: "/author/rafiq" }, pages).ok).toBe(true);
     expect(checkMenuTarget({ type: "path", value: "/stores/dhaka" }, pages).ok).toBe(true);
     expect(checkMenuTarget({ type: "path", value: "https://example.com" }, pages)).toMatchObject({
-      message: expect.stringMatching(/starts with/),
+      message: { en: expect.stringMatching(/starts with/) },
     });
     expect(normalizeInternalPath("/../admin")).toMatchObject({
-      error: expect.stringMatching(/not a public page/),
+      error: { en: expect.stringMatching(/not a public page/) },
     });
     expect(checkMenuTarget({ type: "path", value: "/no-such-page" }, pages)).toMatchObject({
-      message: expect.stringMatching(/not a page/),
+      message: { en: expect.stringMatching(/not a page/) },
     });
     expect(checkMenuTarget({ type: "category", value: "missing" }, pages)).toMatchObject({
-      message: expect.stringMatching(/no category/),
+      message: { en: expect.stringMatching(/no category/) },
     });
   });
 });
@@ -207,21 +208,32 @@ describe("menu cache refresh only on publish or unpublish (review M1)", () => {
 
   it("pings the shop on publish and unpublish, never on a draft autosave", async () => {
     vi.stubEnv("STOREFRONT_INTERNAL_URL", "http://shop.internal");
-    vi.stubEnv("REVALIDATE_SECRET", "x".repeat(32));
+    vi.stubEnv("CMS_REVALIDATE_SECRET", "x".repeat(32));
+    signalTimes.pause = 0;
     const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const run = (doc: unknown, previousDoc: unknown) =>
-      revalidateMenus({ context: {}, doc, previousDoc } as never);
+    const updatedAt = new Date().toISOString();
+    const findGlobal = vi.fn(async () => ({ updatedAt }));
+    // As a real save runs: beforeOperation notes the kind of save, afterChange reads it.
+    const run = async (_status: string, args: object, operation = "update") => {
+      const req = { context: {}, payload: { findGlobal } };
+      await noteDraftMenus({ args, operation, req } as never);
+      return revalidateMenus({ context: req.context, doc: { _status, updatedAt }, req } as never);
+    };
 
-    await run({ _status: "draft" }, { _status: "draft" });
+    await run("draft", { draft: true, autosave: true });
     await new Promise((r) => setTimeout(r, 50));
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(findGlobal).not.toHaveBeenCalled(); // nothing waits for an autosave
 
-    await run({ _status: "published" }, { _status: "draft" });
+    await run("published", {});
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    await run({ _status: "draft" }, { _status: "published" });
+    await run("draft", {}); // an unpublish
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    // An old version put back as a draft replaces the live menus.
+    await run("draft", { draft: true }, "restoreVersion");
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     const [, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
-    expect(JSON.parse(String(init.body))).toEqual({ tags: ["cms:menus"], paths: ["/"] });
+    expect(JSON.parse(String(init.body))).toEqual({ tags: ["cms:menus"] });
   });
 });

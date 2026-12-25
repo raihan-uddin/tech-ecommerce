@@ -1,3 +1,4 @@
+import { DOOR_RELAY, SECURITY_ATTRIBUTE_VALUES } from "@technova/clients/builder-security";
 import { describe, expect, it } from "vitest";
 import { AttributeFixError, loadAttributeFixes } from "../src/attribute-fixes.ts";
 import { parseCsv } from "../src/csv.ts";
@@ -59,6 +60,18 @@ describe("loadAttributeFixes", () => {
       storage_tb: 0.128,
     });
     expect(fixes.get(3)).toEqual({ hdd_surveillance: true });
+  });
+
+  it("takes every door access value of the Security builder, and no other (issue 606)", () => {
+    for (const [key, values] of Object.entries(SECURITY_ATTRIBUTE_VALUES)) {
+      for (const v of values)
+        expect(loadAll(`1,${key},${v},datasheet`).get(1)).toEqual({ [key]: v });
+      expect(() => loadAll(`1,${key},other,datasheet`)).toThrow(/is not a valid/);
+    }
+    expect(loadAll("1,terminal_functions,access/attendance,datasheet").get(1)).toEqual({
+      terminal_functions: "access/attendance",
+    });
+    expect(loadAll(`1,${DOOR_RELAY},true,datasheet`).get(1)).toEqual({ [DOOR_RELAY]: true });
   });
 
   it.each(["1,hdd_surveillance,yes,x", "1,hdd_surveillance,True,x", "1,hdd_surveillance,1,x"])(

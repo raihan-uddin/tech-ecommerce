@@ -8,6 +8,7 @@ import {
   PAGE_SIZE,
   parseQuestion,
   parseReview,
+  withPublicNames,
   type FieldError,
   type OwnReview,
   type Question,
@@ -95,7 +96,11 @@ export async function askQuestion(
   }
 }
 
-async function more<T>(productId: string, kind: "reviews" | "questions", offset: number) {
+async function more<T extends Review | Question>(
+  productId: string,
+  kind: "reviews" | "questions",
+  offset: number,
+) {
   if (!isProductId(productId) || !Number.isInteger(offset) || offset < 0 || offset > 10_000) {
     return [];
   }
@@ -104,7 +109,7 @@ async function more<T>(productId: string, kind: "reviews" | "questions", offset:
       `/store/products/${productId}/${kind}`,
       { method: "GET", query: { limit: PAGE_SIZE, offset }, cache: "no-store" },
     );
-    return res[kind] ?? [];
+    return withPublicNames(res[kind] ?? []);
   } catch (err) {
     console.error(`${kind} page read failed`, err);
     return [];

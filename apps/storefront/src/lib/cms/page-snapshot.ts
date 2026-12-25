@@ -42,7 +42,9 @@ export async function loadPageSnapshot(payload: Payload): Promise<CmsPageSnapsho
       overrideAccess: true,
       pagination: false,
       where: { "version._status": { equals: "published" } },
-      select: { parent: true },
+      // `version` is named, or Payload reads every version's blocks too: slow, and the shop's role
+      // may not read them (infra/postgres/payload-shop.sql).
+      select: { parent: true, version: { _status: true } },
     }),
   ]);
   const pages = mapPublishedPages(published.docs);

@@ -1,4 +1,5 @@
 import { richTextPlain, SLUG } from "../../payload/text.ts";
+import { publicStaffName } from "@technova/clients/staff-name";
 import { allowedMediaUrl } from "./media-url.ts";
 import {
   GUIDE_TYPES,
@@ -111,7 +112,9 @@ export function mapPost(raw: unknown): CmsPost | null {
   const slug = typeof raw.slug === "string" ? raw.slug : "";
   if (!SLUG.test(slug) || slug === "page" || slug === "type") return null;
   if (typeof raw.type !== "string" || !TYPES.has(raw.type)) return null;
-  const author = isRecord(raw.author) ? raw.author : null;
+  // An author whose name cannot be shown (an email, issue 1736) reads as no author at all.
+  const authorName = isRecord(raw.author) ? publicStaffName(raw.author.name) : null;
+  const author = isRecord(raw.author) && authorName ? raw.author : null;
   const body = localizedValue(raw.body);
   const updatedAt =
     dateOf(raw.contentUpdatedAt) ?? dateOf(raw.updatedAt) ?? dateOf(raw.publishedAt);
@@ -124,7 +127,7 @@ export function mapPost(raw: unknown): CmsPost | null {
     publishedAt: dateOf(raw.publishedAt),
     updatedAt,
     authorSlug: author && typeof author.slug === "string" ? author.slug : null,
-    authorName: author && typeof author.name === "string" ? author.name : null,
+    authorName,
     title: localizedString(raw.title),
     excerpt: localizedString(raw.shortAnswer),
     readingMinutes: localizedNumber(raw.readingTime),
@@ -161,7 +164,7 @@ function tagsOf(value: unknown): Localized<string[]> {
 export function mapAuthor(raw: unknown): CmsAuthor | null {
   if (!isRecord(raw)) return null;
   const slug = typeof raw.slug === "string" ? raw.slug : "";
-  const name = typeof raw.name === "string" ? raw.name.trim() : "";
+  const name = publicStaffName(raw.name);
   if (!SLUG.test(slug) || !name) return null;
   const social = isRecord(raw.social) ? raw.social : {};
   const count = (value: unknown) => (typeof value === "number" && value >= 0 ? value : 0);

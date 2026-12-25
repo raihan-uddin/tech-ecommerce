@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isTagFreePath,
+  pauseGaOnPrivatePages,
   CONSENT_KEY,
   gtagQueue,
   readConsent,
@@ -107,6 +108,10 @@ describe("tag-free pages (PR 736 review, L3)", () => {
       "/account/reset-password/",
       "/account/confirm-email",
       "/bn/account/confirm-email",
+      "/email-preferences",
+      "/bn/email-preferences",
+      `/b/${"C".repeat(22)}`,
+      `/bn/b/${"C".repeat(22)}`,
     ])
       expect(isTagFreePath(p)).toBe(true);
     for (const p of [
@@ -115,8 +120,60 @@ describe("tag-free pages (PR 736 review, L3)", () => {
       "/account/login",
       "/bn/account/reset-password-x",
       "/account/confirm-email-x",
+      "/email-preferences-x",
+      "/b",
+      "/brand/x",
       null,
     ])
       expect(isTagFreePath(p)).toBe(false);
+  });
+
+  /** A page whose moves are noted as "<path> <GA4 on or off at that moment>". */
+  const page = (path: string) => {
+    const seen: string[] = [];
+    let onPopstate = () => {};
+    const go = (_state: unknown, _unused: string, url?: string | URL | null) => {
+      if (url) w.location.href = new URL(url, w.location.href).href;
+      note();
+    };
+    const w = {
+      location: { href: `https://shop.test${path}` },
+      history: { pushState: go, replaceState: go },
+      addEventListener: (_type: string, listener: () => void) => (onPopstate = listener),
+    } as unknown as Parameters<typeof pauseGaOnPrivatePages>[0];
+    const note = () => {
+      const off = (w as unknown as Record<string, unknown>)[`ga-disable-${ID}`];
+      seen.push(`${new URL(w.location.href).pathname} ${off ? "off" : "on"}`);
+    };
+    pauseGaOnPrivatePages(w, ID);
+    /** Back and forward: the address has changed already when the listener runs. */
+    const back = (to: string) => {
+      w.location.href = `https://shop.test${to}`;
+      onPopstate();
+      note();
+    };
+    return { history: w.history, back, seen };
+  };
+
+  it("moves inside the site: GA4 is off before the address is a private page's", () => {
+    const { history, back, seen } = page("/account/packages");
+    history.pushState(null, "", "/cart?x=1");
+    back("/");
+    history.pushState(null, "", "/bn/b/CODE");
+    history.replaceState(null, "", undefined);
+    expect(seen).toEqual(["/cart on", "/ on", "/bn/b/CODE off", "/bn/b/CODE off"]);
+  });
+
+  it("private page, then Back or a link before the reload: GA4 stays off in this document", () => {
+    const { history, back, seen } = page("/account/packages");
+    history.pushState(null, "", "/b/CODE");
+    back("/account/packages");
+    history.pushState(null, "", "/cart");
+    expect(seen).toEqual(["/b/CODE off", "/account/packages off", "/cart off"]);
+
+    const forward = page("/cart");
+    forward.back("/b/CODE");
+    forward.back("/cart");
+    expect(forward.seen).toEqual(["/b/CODE off", "/cart off"]);
   });
 });

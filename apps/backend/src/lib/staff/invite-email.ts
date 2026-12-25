@@ -2,6 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { sendBrevoEmail, type BrevoConfig } from "../email/brevo";
 import { storeInfo } from "../email/order-emails";
+import { countUnsentEmail } from "../email/outbox";
 import { renderStaffInvite } from "../email/templates";
 import {
   dispatchTextChannels,
@@ -19,10 +20,10 @@ import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 
 /**
  * A page of the admin app: the admin host (`admin.<shop domain>`, the Caddy and Cloudflare
- * Access layout) under `/app`, with `?token=`. Locally (a localhost shop) the backend serves the
+ * Access layout) under `/app`, with `?token=` when there is one. Locally (a localhost shop) the backend serves the
  * admin itself. Null without a shop address.
  */
-export function adminAppUrl(env: NodeJS.ProcessEnv, path: string, token: string): string | null {
+export function adminAppUrl(env: NodeJS.ProcessEnv, path: string, token?: string): string | null {
   let shop: URL;
   try {
     shop = new URL(env.STOREFRONT_URL ?? "");
@@ -35,7 +36,7 @@ export function adminAppUrl(env: NodeJS.ProcessEnv, path: string, token: string)
     ? (env.MEDUSA_BACKEND_URL ?? "http://localhost:9000")
     : `https://admin.${host}`;
   const url = new URL(`/app${path}`, base);
-  url.searchParams.set("token", token);
+  if (token) url.searchParams.set("token", token);
   return url.href;
 }
 
@@ -57,7 +58,7 @@ function inviteDeadline(expiresAt: Date): string {
 /**
  * Email a staff invite's accept link (invite.created / invite.resent). Goes straight to Brevo:
  * the token is never stored elsewhere or logged. No email connector → a warning, and staff
- * use "Copy invite link" under Settings → Users. A saved template can replace the wording.
+ * use "Copy link" under Roles & staff → Waiting invites; it counts as an email not sent. A saved template can replace the wording.
  * Email switched off sends nothing; SMS and push are logged only (no provider).
  */
 export async function sendStaffInviteEmail(
@@ -107,7 +108,8 @@ export async function sendStaffInviteEmail(
     .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
     .getConfig("email");
   if (!email) {
-    logger.warn("staff invite: the email connector is not configured; use Copy invite link");
+    logger.warn("staff invite: the email connector is not configured; use Copy link");
+    await countUnsentEmail(container, "staff-invite");
     if (textOn && url) {
       const role = await inviteRole(container, inviteId);
       const store = await storeInfo(container, "en");
@@ -117,6 +119,7 @@ export async function sendStaffInviteEmail(
   }
   if (!url) {
     logger.error("staff invite: STOREFRONT_URL is not set; no link sent");
+    await countUnsentEmail(container, "staff-invite");
     return "no_url";
   }
 
@@ -151,9 +154,30 @@ export async function sendStaffInviteEmail(
     to: [{ email: invite.email }],
     ...message,
     tags: ["staff-invite"],
+  }).catch(async (e) => {
+    await countUnsentEmail(container, "staff-invite");
+    throw e;
   });
   await sides(role ?? "", store.name);
   return "sent";
+}
+
+/** Whether an invite sent now goes out by email. When not, staff copy the link themselves. */
+export async function inviteEmailReady(
+  container: MedusaContainer,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<boolean> {
+  try {
+    const saved = await loadNotifications(container);
+    if (emailOverrideNeeded(saved, "staff_invite", "en") === "skip") return false;
+    const email = await container
+      .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
+      .getConfig("email");
+    return !!email && adminAppUrl(env, "/invite") !== null;
+  } catch {
+    // The saved key cannot be read: nothing goes out.
+    return false;
+  }
 }
 
 async function inviteRole(container: MedusaContainer, inviteId: string): Promise<string | null> {

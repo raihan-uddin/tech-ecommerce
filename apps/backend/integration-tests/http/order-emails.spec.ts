@@ -1,8 +1,11 @@
-import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { medusaIntegrationTestRunner, TestEventUtils } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { asValue } from "@medusajs/framework/awilix";
 import { Modules } from "@medusajs/framework/utils";
 import { BREVO_API } from "../../src/lib/email/brevo";
+import { cancelOrderWorkflow } from "@medusajs/medusa/core-flows";
+import pickupReadyEmail from "../../src/subscribers/pickup-ready-email";
+import { emailDataFor } from "../../src/lib/email/order-emails";
 import { retryFailedEmails } from "../../src/jobs/retry-failed-emails";
 import {
   COD_PROVIDER,
@@ -15,7 +18,7 @@ import { prepareValues } from "../../src/modules/integrations/service";
 import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
 import { seedSettings } from "../../src/lib/settings/seed-settings";
 import { loadAllClients } from "../helpers/clients";
-import { placeOrder } from "../helpers/checkout";
+import { placeOrder as placeOrderOnly } from "../helpers/checkout";
 
 jest.setTimeout(180 * 1000);
 
@@ -56,6 +59,27 @@ async function waitForNotifications(container: MedusaContainer, n: number, timeo
   }
   return (await service.listNotifications({})) as unknown as Row[];
 }
+
+/** The retry job as it runs `min` minutes from now. */
+const inMinutes = (min: number) => new Date(Date.now() + min * 60_000);
+
+/**
+ * Resolves when the `order.placed` subscribers have finished. They send the customer's email, then
+ * the shop's: a test that goes on after the first one leaves the second to the next test.
+ */
+const orderEmailsSent = (container: MedusaContainer) =>
+  TestEventUtils.waitSubscribersExecution(
+    "order.placed",
+    container.resolve(Modules.EVENT_BUS) as never,
+  );
+
+/** Places an order and waits for all of its emails. */
+const placeOrder: typeof placeOrderOnly = async (api, container, input) => {
+  const emails = orderEmailsSent(container);
+  const placed = await placeOrderOnly(api, container, input);
+  await emails;
+  return placed;
+};
 
 medusaIntegrationTestRunner({
   env: {},
@@ -139,9 +163,61 @@ medusaIntegrationTestRunner({
         expect(sent.find((s) => s.to === "staff@example.test")!.text).toContain("01700000000");
 
         // The same event again sends nothing new (idempotent).
+        const again = orderEmailsSent(container);
         await container
           .resolve(Modules.EVENT_BUS)
           .emit({ name: "order.placed", data: { id: order.id } });
+        await again;
+        expect(sent).toHaveLength(2);
+      });
+
+      it("order without an email: the staff alert to every address, once; nothing to the customer", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        const noEmail = () =>
+          placeOrder(api, container, {
+            option: DELIVERY_DHAKA,
+            provider: COD_PROVIDER,
+            email: null,
+          });
+
+        // No alert address: no email at all.
+        await noEmail();
+        expect(await waitForNotifications(container, 0)).toEqual([]);
+
+        alertEmails = ["one@example.test"];
+        const { order } = await noEmail();
+        await waitForNotifications(container, 1);
+        expect(sent.map((s) => s.to)).toEqual(["one@example.test"]);
+        expect(sent[0]!.subject).toContain(`New order #${order.display_id}`);
+        expect(sent[0]!.text).toMatch(/^Customer: Test Shopper · 01700000000$/m);
+
+        sent = [];
+        alertEmails = ["one@example.test", "two@example.test"];
+        const { order: second } = await noEmail();
+        const rows = await waitForNotifications(container, 3);
+        expect(rows.map((r) => [r.template, r.status])).toEqual(
+          Array(3).fill(["staff-new-order", "success"]),
+        );
+        expect(sent.map((s) => s.to).sort()).toEqual(alertEmails);
+
+        // The same event again sends nothing twice.
+        const again = orderEmailsSent(container);
+        await container
+          .resolve(Modules.EVENT_BUS)
+          .emit({ name: "order.placed", data: { id: second.id } });
+        await again;
+        expect(sent).toHaveLength(2);
+
+        // The other staff emails can be built; a customer email never is.
+        for (const template of ["staff-customer-cancel", "staff-return-request"]) {
+          const data = await emailDataFor(container, { order_id: second.id }, template);
+          expect(data.order).toMatchObject({ email: null, phone: "01700000000" });
+        }
+        await expect(
+          emailDataFor(container, { order_id: second.id }, "order-shipped"),
+        ).rejects.toThrow("has no email address");
+        await cancelOrderWorkflow(container).run({ input: { order_id: second.id } });
         await new Promise((r) => setTimeout(r, 1000));
         expect(sent).toHaveLength(2);
       });
@@ -191,18 +267,99 @@ medusaIntegrationTestRunner({
         expect(row!.status).toBe("failure"); // not configured yet
 
         await configureEmail(container);
-        await retryFailedEmails(container);
+        await retryFailedEmails(container, inMinutes(5)); // too early: not tried
+        expect((await waitForNotifications(container, 1))[0]!.data).not.toHaveProperty("_attempts");
+        await retryFailedEmails(container, inMinutes(10));
         [row] = await waitForNotifications(container, 1);
         expect(row!.status).toBe("failure"); // configured, but Brevo is down
 
         brevoDown = false;
-        await retryFailedEmails(container);
+        await retryFailedEmails(container, inMinutes(20)); // the next step is 30 minutes
+        expect(sent).toHaveLength(0);
+        await retryFailedEmails(container, inMinutes(30));
         [row] = await waitForNotifications(container, 1);
         expect(row!.status).toBe("success");
         expect(sent).toHaveLength(1);
 
-        await retryFailedEmails(container); // nothing left to retry
+        await retryFailedEmails(container, inMinutes(60)); // nothing left to retry
         expect(sent).toHaveLength(1);
+      });
+
+      it("order placed, sent after the pickup is ready: the receipt without old next steps", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        brevoDown = true;
+        const { order } = await placeOrder(api, container, {
+          option: STORE_PICKUP,
+          provider: SHOWROOM_PROVIDER,
+        });
+        await container
+          .resolve(Modules.ORDER)
+          .updateOrders([{ id: order.id, metadata: { pickup_ready: true } }]);
+
+        brevoDown = false;
+        await retryFailedEmails(container, inMinutes(10));
+        const receipt = sent.find((s) => s.subject === `Order #${order.display_id} received`)!;
+        expect(receipt.text).toContain("Thank you, your order is placed");
+        expect(receipt.text).not.toMatch(/We'll tell you when|Pay at the showroom/);
+
+        // "Ready" queued while Brevo is down; staff take the mark off, a retry comes, and they
+        // set it again: the customer gets the email, once.
+        const orders = container.resolve(Modules.ORDER);
+        const ready = async (on: boolean) => {
+          const metadata = { pickup_ready: on ? { at: new Date().toISOString() } : null };
+          await orders.updateOrders([{ id: order.id, metadata }]);
+          const event = { name: "order.updated", data: { id: order.id }, metadata: {} };
+          await pickupReadyEmail({ event, container, pluginOptions: {} } as never);
+        };
+        const readyEmails = () => sent.filter((s) => /ready/i.test(s.subject));
+        brevoDown = true;
+        await ready(true);
+        brevoDown = false;
+        await ready(false);
+        await retryFailedEmails(container, inMinutes(10));
+        expect(readyEmails()).toEqual([]);
+        await ready(true);
+        await ready(true);
+        expect(readyEmails()).toHaveLength(1);
+
+        // A delivery from before issue 483 that staff had marked "out for delivery" as an order.
+        brevoDown = true;
+        const { order: delivery } = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+        });
+        await container.resolve(Modules.ORDER).updateOrders(delivery.id, {
+          metadata: { tracking: { out_for_delivery_at: new Date().toISOString() } },
+        });
+        brevoDown = false;
+        await retryFailedEmails(container, inMinutes(10));
+        const late = sent.find((s) => s.subject === `Order #${delivery.display_id} received`)!;
+        expect(late.text).toContain("Thank you, your order is placed");
+        expect(late.text).not.toMatch(/We'll call you|Pay cash/);
+      });
+
+      it("cancelled during an outage: only the cancellation goes out, the rest is skipped", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        alertEmails = ["staff@example.test"];
+        brevoDown = true;
+        const { order } = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+        });
+        await waitForNotifications(container, 2);
+        await cancelOrderWorkflow(container).run({ input: { order_id: order.id } });
+        const failed = await waitForNotifications(container, 3);
+        expect(failed.map((r) => r.status)).toEqual(["failure", "failure", "failure"]);
+
+        brevoDown = false;
+        await retryFailedEmails(container, inMinutes(30));
+        const rows = await waitForNotifications(container, 3);
+        expect(rows.map((r) => r.status)).toEqual(["success", "success", "success"]);
+        expect(sent.map((s) => s.subject)).toEqual([
+          `Order #${order.display_id} has been cancelled`,
+        ]);
       });
     });
   },

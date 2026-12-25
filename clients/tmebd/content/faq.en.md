@@ -21,7 +21,7 @@ Add the product to your cart, open the cart and go to checkout. Enter your name,
 
 The payment methods you can use are shown at checkout. They include:
 
-- **Cash on delivery:** pay the courier in cash when you receive your parcel.
+- **Cash on delivery:** pay the delivery person in cash when you receive your parcel.
 - **Pay at showroom:** choose **Store pickup** and pay when you collect your order. We accept cash at the showroom; if you want to pay another way, please ask us before you come.
 
 ### Do you charge VAT?
@@ -46,7 +46,7 @@ Pickup from our showroom is free. The charge is shown at checkout before you pla
 
 ### How long does delivery take?
 
-It depends on your address and the courier. We do not promise a fixed time on the website: we tell you when to expect the parcel when we call to confirm your order.
+It depends on your address and on who delivers the parcel. We do not promise a fixed time on the website: we tell you when to expect the parcel when we call to confirm your order.
 
 ### Can I collect my order from the showroom?
 
@@ -82,7 +82,7 @@ The manufacturer's terms decide what is covered. A warranty normally does not co
 
 ### How do I track my order?
 
-If you have an account, sign in with your mobile number and password and open **My account → My orders**. If you ordered without an account, use the [Track order](/track-order) page with your order number and the mobile number you ordered with. Once your order ships, the courier's tracking number is shown with it.
+If you have an account, sign in with your mobile number and password and open **My account → My orders**. If you ordered without an account, use the [Track order](/track-order) page with your order number and the mobile number you ordered with. Once your order ships by courier, the courier's tracking number is shown with it. If our own team delivers it, there is no tracking number, but you can see the status in the same place.
 
 ### How do I contact you about an order?
 

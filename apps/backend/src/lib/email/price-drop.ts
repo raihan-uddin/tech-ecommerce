@@ -54,11 +54,14 @@ export async function priceDropData(
   };
 }
 
-/** Ends a `sending` alert: `notified` once the email is out, `failed` after the last retry. */
+/**
+ * Ends a `sending` alert: `notified` once the email is out, `failed` after the last retry,
+ * `cancelled` when the address stopped alert emails in between (issue 1718).
+ */
 export async function settlePriceAlert(
   container: MedusaContainer,
   id: string,
-  status: "notified" | "failed",
+  status: "notified" | "failed" | "cancelled",
 ) {
   const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
   const [alert] = await demand.listPriceAlerts(

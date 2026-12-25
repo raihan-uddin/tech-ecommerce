@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { comparisons } from "../mock/fixtures.ts";
+import { comparisons, settings } from "../mock/fixtures.ts";
 import { axeViolations } from "./helpers.ts";
 
 // "X vs Y" comparison pages (issue 194) on the mock Store API (E2E_MOCK=1): the canonical path
@@ -118,6 +118,28 @@ test("no written content (and a product without a photo): noindex and out of the
   const sitemap = await (await request.get("/sitemaps/pages.xml")).text();
   expect(sitemap).toContain(indexable!.path);
   expect(sitemap).not.toContain(hidden!.path);
+});
+
+test("an author name that is an email is never shown: the shop signs the page, without a link", async ({
+  page,
+  request,
+}) => {
+  for (const [prefix, by] of [
+    ["", `By ${settings.trading_name.en}`],
+    ["/bn", settings.trading_name.bn],
+  ] as const) {
+    await page.goto(`${prefix}${hidden!.path}`);
+    const byline = page.getByTestId("byline");
+    await expect(byline).toContainText(by);
+    await expect(byline.getByRole("link")).toHaveCount(0);
+    await expect(page.locator(`a[href="${hidden!.author_url}"]`)).toHaveCount(0);
+    const article = (await jsonLd(page)).find((x) => x["@type"] === "Article");
+    expect(article?.author.name).toBe(settings.trading_name[prefix ? "bn" : "en"]);
+    expect(article?.author).not.toHaveProperty("url");
+    expect(await (await request.get(`${prefix}${hidden!.path}`)).text()).not.toContain(
+      hidden!.author_name,
+    );
+  }
 });
 
 test("/bn: Bangla title, verdict, badges and the staff's Bangla words", async ({ page }) => {

@@ -2,12 +2,15 @@
 // (apps/backend src/api/store/products/[id]). User text is plain text: it is printed as text,
 // never as HTML, and links in it are never made clickable.
 
+import { publicCustomerName } from "@technova/clients/customer-name";
+import { publicStaffName } from "@technova/clients/staff-name";
+
 export interface Review {
   id: string;
   rating: number;
   title: string | null;
   text: string;
-  /** Public name ("Rahim U."); null when the account has no first name. */
+  /** Public name ("Rahim U."); null when there is none that can be shown (`withPublicNames`). */
   author: string | null;
   verified_purchase: boolean;
   created_at: string;
@@ -33,6 +36,8 @@ export interface Question {
   created_at: string;
   answer: string;
   answered_at: string | null;
+  /** The staff member's display name; null or absent when the shop answered (issue 327). */
+  answered_by?: string | null;
 }
 
 export interface ReviewPage {
@@ -45,6 +50,9 @@ export interface QuestionPage {
   questions: Question[];
   count: number;
 }
+
+/** Questions in the product FAQ block (issue 327). */
+export const FAQ_MAX = 20;
 
 /** Reviews and questions shown at first and added by each "Show more". */
 export const PAGE_SIZE = 5;
@@ -71,6 +79,21 @@ export const STARS = [5, 4, 3, 2, 1] as const;
 export function barPercent(summary: RatingSummary, star: number): number {
   const n = summary.distribution[String(star)] ?? 0;
   return summary.count > 0 ? Math.round((n / summary.count) * 100) : 0;
+}
+
+/**
+ * The rows with only names that can be public (issue 1736): run on everything read from the
+ * backend, before it reaches the page's HTML, its data or the JSON-LD, so a cached answer from
+ * before the rule is covered too.
+ */
+export function withPublicNames<T extends { author: string | null; answered_by?: string | null }>(
+  rows: T[],
+): T[] {
+  return rows.map((r) => ({
+    ...r,
+    author: publicCustomerName(r.author),
+    ...("answered_by" in r ? { answered_by: publicStaffName(r.answered_by) } : {}),
+  }));
 }
 
 /** First letter of the public name for the avatar; "?" when there is no name. */
@@ -119,9 +142,13 @@ export function parseQuestion(form: FormData): Parsed<{ question: string }> {
 
 /**
  * schema.org `aggregateRating` and `review` for the Product JSON-LD, or nothing when the product
- * has no approved review (never a rating without reviews behind it).
+ * has no approved review (never a rating without reviews behind it). `customer` is the word for a
+ * reviewer without a public name, in the page's language.
  */
-export function reviewJsonLd({ reviews, summary }: ReviewPage): {
+export function reviewJsonLd(
+  { reviews, summary }: ReviewPage,
+  customer = "Customer",
+): {
   aggregateRating?: Record<string, unknown>;
   review?: Record<string, unknown>[];
 } {
@@ -144,13 +171,59 @@ export function reviewJsonLd({ reviews, summary }: ReviewPage): {
               bestRating: 5,
               worstRating: 1,
             },
-            author: { "@type": "Person", name: r.author ?? "Customer" },
+            author: { "@type": "Person", name: r.author ?? customer },
             datePublished: r.created_at.slice(0, 10),
             ...(r.title ? { name: r.title } : {}),
             reviewBody: r.text,
           })),
         }
       : {}),
+  };
+}
+
+/** One row of the product FAQ block (issue 327): exactly the text the page prints. */
+export interface FaqEntry {
+  id: string;
+  question: string;
+  answer: string;
+  /** The staff member's display name, or the shop's name. */
+  answeredBy: string;
+  byStaff: boolean;
+}
+
+/**
+ * The product FAQ rows from the questions staff marked for it. `store` is the shop's name, shown
+ * when the shop itself answered. A row without a question or an answer is left out.
+ */
+export function productFaq(questions: Question[], store: string): FaqEntry[] {
+  return questions.slice(0, FAQ_MAX).flatMap((q) => {
+    const question = q.question?.trim();
+    const answer = q.answer?.trim();
+    if (!question || !answer) return [];
+    const staff = publicStaffName(q.answered_by);
+    return [{ id: q.id, question, answer, answeredBy: staff || store, byStaff: !!staff }];
+  });
+}
+
+/**
+ * schema.org FAQPage for the product FAQ block, or null without rows. Built from the rows the
+ * block prints and nothing else, so the markup never says more than the page. The values are
+ * plain text; the page escapes "<" when it writes the script element.
+ */
+export function productFaqJsonLd(entries: FaqEntry[]): Record<string, unknown> | null {
+  if (!entries.length) return null;
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: entries.map((e) => ({
+      "@type": "Question",
+      name: e.question,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: e.answer,
+        author: { "@type": e.byStaff ? "Person" : "Organization", name: e.answeredBy },
+      },
+    })),
   };
 }
 

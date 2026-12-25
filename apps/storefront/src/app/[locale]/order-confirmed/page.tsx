@@ -1,20 +1,24 @@
-import { withoutPaymentFee } from "@technova/clients/payment-fee";
-import { ButtonLink, cx, EmptyState, formatPrice, OrderSummary } from "@technova/ui";
+import { orderAmounts } from "@technova/clients/order-amounts";
+import { Alert, ButtonLink, cx, EmptyState, formatPrice, OrderSummary } from "@technova/ui";
 import { IconCheck, IconMapPin, IconPhone } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import type { ReactNode } from "react";
+import { cache, type ReactNode } from "react";
 import { currentCustomer } from "../../../lib/account.ts";
 import { storedAddressText } from "../../../lib/addresses.ts";
 import { areaName } from "../../../lib/area-names.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { addressLine, getBusinessSettings, type Weekday } from "../../../lib/data/settings.ts";
-import { getPlacedOrder, onlinePayment } from "../../../lib/order.ts";
+import { getPlacedOrder, onlinePayment, PLACED_READ_LIMIT_MS } from "../../../lib/order.ts";
 import { orderDiscount, timeline } from "../../../lib/orders.ts";
+import { withReadLimit } from "../../../lib/read-limit.ts";
 import { routes } from "../../../lib/routes.ts";
 import { purchaseOnceKey, purchaseParams } from "../../../lib/analytics.ts";
+import { FocusedAlert } from "../../../components/FocusedAlert.tsx";
 import { TrackEvent } from "../../../components/analytics/TrackEvent.tsx";
+import { PlacedOrderRefresh } from "../../../components/checkout/PlacedOrderRefresh.tsx";
+import { DropQueryParam } from "../../../components/DropQueryParam.tsx";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
 export const dynamic = "force-dynamic";
@@ -28,10 +32,21 @@ export const dynamic = "force-dynamic";
 
 type Props = PageProps<"/[locale]/order-confirmed">;
 
+/** One read of the order for the tab's title and the page. */
+const placedOrder = cache(getPlacedOrder);
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
-  const t = await getTranslations({ locale: locale as Locale, namespace: "order" });
-  return { title: t("title"), robots: { index: false, follow: false } };
+  const [t, placed] = await Promise.all([
+    getTranslations({ locale: locale as Locale, namespace: "order" }),
+    // The tab's title follows the page (issue 2106). Without an answer it stays as it was.
+    placedOrder().catch(() => null),
+  ]);
+  const order = placed ? placed.order : null;
+  return {
+    title: order?.status === "canceled" ? t("cancelledPageTitle") : t("title"),
+    robots: { index: false, follow: false },
+  };
 }
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -43,18 +58,21 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export default async function OrderConfirmedPage({ params }: Props) {
+export default async function OrderConfirmedPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
+  // The shopper had cancelled this payment, but it was already taken (issue 1887).
+  const late = (await searchParams).payment === "late";
   setRequestLocale(locale);
   const [t, tAccount, tDays, placed, settings, customer] = await Promise.all([
     getTranslations({ locale, namespace: "order" }),
     getTranslations({ locale, namespace: "account" }),
     getTranslations({ locale, namespace: "days" }),
-    getPlacedOrder(),
+    placedOrder(),
     getBusinessSettings(),
     // The account lookup only decides the invoice link: if it fails, the shopper is treated as
-    // a guest and the confirmation of a placed order is still shown.
-    currentCustomer().catch(() => null),
+    // a guest and the confirmation of a placed order is still shown. Not waited for longer
+    // than for the order itself.
+    withReadLimit(PLACED_READ_LIMIT_MS, () => currentCustomer().catch(() => null)),
   ]);
 
   if (!placed) {
@@ -71,20 +89,57 @@ export default async function OrderConfirmedPage({ params }: Props) {
     );
   }
 
+  // Placed, but the backend does not answer (issue 2109): never "try again", which reads like
+  // "order again". The page asks for the details by itself, and with the button.
+  if (!placed.order) {
+    return (
+      <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-6 pb-12">
+        <section
+          data-testid="order-placed-waiting"
+          className="flex flex-col items-center gap-4 rounded-card border border-line-default bg-surface-card px-4 py-8 text-center md:px-6 md:py-12"
+        >
+          <span
+            aria-hidden
+            className="flex size-19 items-center justify-center rounded-full bg-status-success-soft text-status-success-text md:size-21"
+          >
+            <IconCheck size={44} />
+          </span>
+          <h1 className="text-h1 text-fg-primary">{t("placedTitle")}</h1>
+          <p role="status" className="max-w-prose text-body-lg text-fg-secondary">
+            {t("placedText")}
+          </p>
+          <PlacedOrderRefresh label={t("placedShow")} />
+        </section>
+      </main>
+    );
+  }
+
   const { order, pickup } = placed;
   const gateway = onlinePayment(order);
   const paid = !!gateway;
   const a = order.shipping_address;
   const phone = a?.phone ?? "";
-  const shipping = order.shipping_total ?? 0;
-  // The online-payment fee (issue 494): a totals line, not a product.
-  const { items: productLines, fee: payFee, percent: feePercent } = withoutPaymentFee(order.items);
-  // The coupon (issue 917): `item_total` is after it, so the subtotal adds it back.
-  const { discount, coupon } = orderDiscount(order);
+  // As on the invoice and in the emails (issue 2122); the payment fee is a totals line, not a product.
+  const amounts = orderAmounts(order);
+  const { coupon } = orderDiscount(order);
   const showroom = settings ? addressLine(settings, locale) : undefined;
   const hours = settings?.opening_hours ?? [];
   const hotline = settings?.hotline;
   const address = a ? storedAddressText(a, locale, areaName) : "";
+  // Cancelled since it was placed (issue 2106): the page no longer says "confirmed".
+  if (order.status === "canceled") {
+    return (
+      <main id="main" className="mx-auto max-w-page px-gutter py-8">
+        <EmptyState
+          className="rounded-card border border-line-default bg-surface-card"
+          headingLevel={1}
+          title={t("cancelledTitle", { number: String(order.display_id) })}
+          description={tAccount("cancelledNotice")}
+          action={<ButtonLink href={href("/", locale)}>{t("continue")}</ButtonLink>}
+        />
+      </main>
+    );
+  }
   // Just placed: nothing is shipped, ready or delivered yet.
   const steps = timeline(
     {
@@ -99,10 +154,23 @@ export default async function OrderConfirmedPage({ params }: Props) {
   );
   const current = steps.findLastIndex((s) => s.done);
   const ownOrder = !!customer && order.customer_id === customer.id;
-  const purchase = purchaseParams(order, { coupon, items: productLines, fee: payFee });
+  const purchase = purchaseParams(order, {
+    coupon,
+    items: amounts.items.map((i) => i.line),
+    fee: amounts.fee?.amount ?? 0,
+  });
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-6 pb-12">
+      {/* The invoice link came back without the PDF (issue 2113). */}
+      {(await searchParams).invoice === "failed" ? (
+        <>
+          <Alert variant="error" live>
+            {tAccount("invoiceFailed")}
+          </Alert>
+          <DropQueryParam name="invoice" />
+        </>
+      ) : null}
       {/* GA4 purchase (issue 552): from the order the backend just returned, once per order in
           this browser (a reload or a second visit sends nothing), and only with consent. */}
       <TrackEvent
@@ -110,6 +178,16 @@ export default async function OrderConfirmedPage({ params }: Props) {
         once={purchaseOnceKey(purchase.transaction_id)}
         params={purchase}
       />
+      {late && paid ? (
+        <FocusedAlert variant="info">
+          {hotline
+            ? t.rich("latePaidCall", {
+                phone: hotline,
+                tel: (number) => <span className="whitespace-nowrap">{number}</span>,
+              })
+            : t("latePaid")}
+        </FocusedAlert>
+      ) : null}
       <section
         data-testid="order-hero"
         className="flex flex-col items-center gap-4 rounded-card border border-line-default bg-surface-card px-4 py-8 text-center md:min-h-112.5 md:justify-center md:px-6 md:pt-12 md:pb-10"
@@ -187,7 +265,9 @@ export default async function OrderConfirmedPage({ params }: Props) {
 
         <p className="max-w-prose text-body text-fg-secondary">
           {pickup ? t("pickupCall", { phone }) : t("codCall", { phone })}
-          {order.email ? <> {t("emailSent", { email: order.email })}</> : null}
+          {order.email ? (
+            <> {t(pickup ? "emailSentPickup" : "emailSent", { email: order.email })}</>
+          ) : null}
         </p>
 
         <div className="mt-2 flex w-full flex-col items-center justify-center gap-3 md:w-auto md:flex-row">
@@ -200,10 +280,9 @@ export default async function OrderConfirmedPage({ params }: Props) {
           </ButtonLink>
           {ownOrder ? (
             <ButtonLink
-              href={`/api/account/orders/${encodeURIComponent(order.id)}/invoice?locale=${locale}`}
+              href={`/api/account/orders/${encodeURIComponent(order.id)}/invoice?locale=${locale}&back=confirmed`}
               variant="secondary"
               size="lg"
-              download
               className="w-full md:w-auto"
             >
               {t("downloadInvoice")}
@@ -240,33 +319,46 @@ export default async function OrderConfirmedPage({ params }: Props) {
         <OrderSummary
           title={t("summary")}
           lines={[
-            {
-              label: t("subtotal"),
-              amount: (order.item_total ?? order.total - shipping - payFee) - payFee + discount,
-            },
-            ...(discount > 0
+            { label: t("subtotal"), amount: amounts.subtotal },
+            ...(amounts.discount > 0
               ? [
                   {
                     label: coupon ? t("couponLine", { code: coupon }) : t("discount"),
-                    amount: -discount,
+                    amount: -amounts.discount,
                   },
                 ]
               : []),
-            shipping
-              ? { label: t("delivery"), amount: shipping }
+            amounts.delivery
+              ? { label: t("delivery"), amount: amounts.delivery }
               : {
                   label: t("delivery"),
                   display: (
                     <span className="font-semibold text-status-success-text">{t("free")}</span>
                   ),
                 },
-            ...(payFee > 0
-              ? [{ label: t("paymentFee", { percent: feePercent }), amount: payFee }]
+            ...(amounts.fee
+              ? [
+                  {
+                    label: t("paymentFee", { percent: amounts.fee.percent }),
+                    amount: amounts.fee.amount,
+                  },
+                ]
               : []),
           ]}
           totalLabel={t("total")}
-          total={order.total}
-        />
+          total={amounts.total}
+        >
+          {/* Part of the total, not added to it. */}
+          {amounts.vat.map((v) => (
+            <p
+              key={v.rate_pct}
+              className="flex justify-between gap-3 text-caption text-fg-secondary"
+            >
+              <span>{t("vatIncluded", { rate: v.rate_pct })}</span>
+              <span className="tabular-nums">{formatPrice(v.amount)}</span>
+            </p>
+          ))}
+        </OrderSummary>
       </div>
 
       {showroom ? (

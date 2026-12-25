@@ -1,15 +1,18 @@
 "use server";
 
+import { maskAddress } from "@technova/clients/private-paths";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { DEFAULT_STATE, decodeState, encodeState } from "../builder/state.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
-import { usableCart } from "../cart-session.ts";
+import { settlePaymentFirst, usableCart } from "../cart-session.ts";
 import { serverEnv } from "../env.ts";
 import { routes } from "../routes.ts";
 import type { SavedPackage } from "../builder/account-view.ts";
 import { SHARE_CODE, sharedPath } from "../builder/shared.ts";
 import { addBuilderPackage } from "./cart.ts";
+import { backendUrl } from "../backend-path.ts";
+import { isId } from "../id.ts";
 
 // Saved packages and quotations in the account (issue 925; backend: issues 225 and 607). Forms
 // post here and come back to the page with `?done=` or `?error=`, so they work without JavaScript.
@@ -27,7 +30,7 @@ type Answer = { status: number; body: Record<string, unknown> };
 const localeOf = (form: FormData): Locale => (form.get("locale") === "bn" ? "bn" : "en");
 const idOf = (form: FormData) => {
   const id = form.get("id");
-  return typeof id === "string" && /^[\w-]{1,64}$/.test(id) ? id : null;
+  return isId(id) ? id : null;
 };
 
 /** Back to `path` with these query values (`?error=unavailable`, `?done=renamed`, …). */
@@ -50,7 +53,7 @@ async function call(
 ): Promise<Answer> {
   const env = serverEnv();
   try {
-    const res = await fetch(`${env.MEDUSA_BACKEND_URL}${path}`, {
+    const res = await fetch(backendUrl(path), {
       method,
       headers: {
         ...(await backendClientHeaders()),
@@ -68,7 +71,7 @@ async function call(
       body: ((await res.json().catch(() => ({}))) ?? {}) as Answer["body"],
     };
   } catch (err) {
-    console.error(`account: ${method} ${path} failed`, err);
+    console.error(`account: ${method} ${maskAddress(path)} failed`, err);
     return { status: 0, body: {} };
   }
 }
@@ -126,7 +129,9 @@ export async function quotePackage(form: FormData): Promise<void> {
   // 409: blocked or incomplete; 429: 20 new quotations a day; 503: the PDF renderer is busy.
   const error =
     answer.status === 409
-      ? "not_ready"
+      ? answer.body.code === "package_deleted" || answer.body.code === "package_changed"
+        ? answer.body.code
+        : "not_ready"
       : answer.status === 429
         ? "limit"
         : answer.status === 503
@@ -145,7 +150,10 @@ export async function addSavedPackage(form: FormData): Promise<void> {
   if (answer.status !== 200) failed(locale, routes.accountPackages, answer);
   const pkg = answer.body.package as SavedPackage | undefined;
   if (!pkg?.request) back(locale, routes.accountPackages, { error: "unavailable" });
-  const added = await addBuilderPackage({ answers: pkg.request.answers, picks: pkg.request.picks });
+  const added = await addBuilderPackage(
+    { answers: pkg.request.answers, picks: pkg.request.picks },
+    locale,
+  );
   if (added.status !== "added") {
     // `partial`: a part changed or sold out since it was priced (409); else the cart failed.
     back(locale, routes.accountPackages, {
@@ -197,12 +205,14 @@ export async function acceptQuotation(form: FormData): Promise<void> {
     const headers = await backendClientHeaders();
     cartId = await usableCart(headers);
   } catch (err) {
+    settlePaymentFirst(err, locale);
     unstable_rethrow(err);
     console.error("account: no cart for accept", err);
     back(locale, routes.accountQuotations, { error: "unavailable" });
   }
   // The backend only fills the customer's own cart: a guest cart becomes theirs first.
   const owned = await call(`/store/carts/${encodeURIComponent(cartId)}/customer`, "POST");
+  if (owned.body.code === "cart_payment_open") redirect(localePath(routes.cart, locale));
   if (owned.status !== 200) failed(locale, routes.accountQuotations, owned);
   const answer = await call(
     `/store/customers/me/quotations/${encodeURIComponent(id)}/accept`,
@@ -230,6 +240,7 @@ export async function acceptQuotation(form: FormData): Promise<void> {
         "quotation_cancelled",
         "quotation_accepted",
         "lines_unavailable",
+        "out_of_stock",
       ].includes(code)
         ? code
         : "not_ready",
@@ -271,7 +282,7 @@ export async function saveBuilderPackage(_prev: SaveState, form: FormData): Prom
 }
 
 export type EmailQuoteState =
-  | { status: "idle" | "no_email" | "limit" | "not_ready" | "error" }
+  | { status: "idle" | "no_email" | "email_not_confirmed" | "limit" | "not_ready" | "error" }
   | { status: "sent"; to: string; at: number };
 
 /**
@@ -304,7 +315,8 @@ export async function emailBuilderQuote(
   }
   if (answer.status === 401) toSignIn();
   if (answer.status === 409) {
-    return { status: answer.body.code === "no_email" ? "no_email" : "not_ready" };
+    const { code } = answer.body;
+    return { status: code === "no_email" || code === "email_not_confirmed" ? code : "not_ready" };
   }
   if (answer.status === 429) return { status: "limit" };
   return { status: "error" };

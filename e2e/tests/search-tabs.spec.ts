@@ -95,3 +95,36 @@ test("search suggestions: brands with counts (index)", async ({ page, isMobile }
   const brand = panel.getByRole("option", { name: /^Dahua\s*8$/ });
   await expect(brand).toHaveAttribute("href", "/search?q=dahua&brand=dahua");
 });
+
+// Issue 1714: a product with a Bangla name (uniview-ipc2126-4mp) is found by it and, on /bn, shown
+// under it; English pages and products without one keep the English name.
+test("Bangla product name: found and shown in search and suggestions on /bn", async ({
+  page,
+  request,
+}) => {
+  const name = "ইউনিভিউ IPC2126-4MP আইপি ক্যামেরা";
+  const english = "Uniview IPC2126-4MP IP Camera";
+  type Suggestions = { products: { title: string; lang: string }[] };
+  const suggest = async (q: string, locale: string) =>
+    (
+      (await (
+        await request.get(`/api/search/suggest?${new URLSearchParams({ q, locale })}`)
+      ).json()) as Suggestions
+    ).products.map((p) => [p.title, p.lang]);
+  // By the English model, with or without the index.
+  await page.goto("/bn/search?q=IPC2126");
+  await expect(titles(page)).toHaveText([name]);
+  await page.goto("/search?q=IPC2126");
+  await expect(titles(page)).toHaveText([english]);
+  expect(await suggest("IPC2126", "bn")).toEqual([[name, "bn"]]);
+  expect(await suggest("IPC2126", "en")).toEqual([[english, "en"]]);
+  // Without a Bangla name: the English one on /bn too.
+  await page.goto("/bn/search?q=IPC2121");
+  await expect(titles(page)).toHaveText([/^Uniview IPC2121/]);
+  // By the Bangla name: the index only (the Store API searches English text).
+  if (indexed) {
+    await page.goto(`/bn/search?${new URLSearchParams({ q: "ইউনিভিউ" })}`);
+    await expect(titles(page)).toHaveText([name]);
+    expect(await suggest("ইউনিভিউ", "en")).toEqual([[english, "en"]]);
+  }
+});

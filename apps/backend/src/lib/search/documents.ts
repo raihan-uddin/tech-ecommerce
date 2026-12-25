@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, Modules, QueryContext } from "@medusajs/fram
 import { isRedirectedToSuccessor } from "../discontinued";
 import { quantityRule, saleUnit, type SaleUnit } from "../sale-unit";
 import { withExpectedDates } from "../expected-restock";
+import { banglaWords } from "./bangla";
 import { getStockState, type StockState } from "../stock-state";
 
 /**
@@ -14,9 +15,17 @@ export type SearchDocument = {
   id: string;
   handle: string;
   title: string;
+  /** `metadata.title_bn` (issue 303), composed Unicode; absent when the product has none. */
+  title_bn?: string;
+  /** What a search reads of `title_bn` (`banglaWords`): never shown. */
+  title_bn_words?: string;
   model_number: string | null;
   /** model without `-`, `/`, `.` and spaces, lower case: `ipc3612` finds `IPC3612LB-AF28K-DL`. */
   model_compact: string | null;
+  /** The SKU of every variant (issue 2103): the product number the product page shows. */
+  skus: string[];
+  /** The same without separators, lower case: `shop0188` finds `SHOP-0188`. */
+  skus_compact: string[];
   brand: string | null;
   brand_handle: string | null;
   /** The product's categories and all their ancestors. */
@@ -135,6 +144,7 @@ type ProductRow = {
   attribute_values?: AttrValue[];
   variants?: {
     id?: string;
+    sku?: string | null;
     metadata?: Record<string, unknown> | null;
     calculated_price?: CalculatedPrice | null;
     price_info?: { call_for_price?: boolean | null } | null;
@@ -159,6 +169,7 @@ const PRODUCT_FIELDS = [
   "attribute_values.attribute.key",
   "attribute_values.attribute.type",
   "variants.id",
+  "variants.sku",
   "variants.metadata",
   "variants.price_info.call_for_price",
 ];
@@ -179,6 +190,14 @@ export function keySpecs(metadata: Record<string, unknown> | null | undefined): 
     .filter(([, v]) => typeof v === "string" || typeof v === "number")
     .slice(0, 3)
     .map(([k, v]) => `${k}: ${v}`);
+}
+
+/** `metadata.title_bn` as it is searched and shown (NFC, whoever wrote it); undefined when none. */
+export function banglaTitle(
+  metadata: Record<string, unknown> | null | undefined,
+): string | undefined {
+  const title = metadata?.title_bn;
+  return typeof title === "string" ? title.normalize("NFC").trim() || undefined : undefined;
 }
 
 /** `metadata.warranty` in months, or null when there is none. */
@@ -322,12 +341,21 @@ export async function buildSearchDocuments(
     const variantId = soleVariantId(p.variants);
     const unit = cardSaleUnit(p.variants, meta);
     const quantity = quantityRule(unit);
+    const titleBn = banglaTitle(meta);
+    const titleBnWords = titleBn && banglaWords(titleBn);
+    const skus = [
+      ...new Set((p.variants ?? []).flatMap((v) => (v.sku?.trim() ? [v.sku.trim()] : []))),
+    ];
     return {
       id: p.id,
       handle: p.handle,
       title: p.title,
+      ...(titleBn ? { title_bn: titleBn } : {}),
+      ...(titleBnWords ? { title_bn_words: titleBnWords } : {}),
       model_number: model,
       model_compact: compactModel(model),
+      skus,
+      skus_compact: skus.flatMap((sku) => compactModel(sku) ?? []),
       brand: p.brand?.name ?? null,
       brand_handle: p.brand?.handle ?? null,
       category_ids: cats.map((c) => c.id),

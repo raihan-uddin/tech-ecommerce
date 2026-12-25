@@ -62,6 +62,47 @@ test.describe("cache headers", () => {
     });
   }
 
+  // Issue 1098. The test and the server under test need the same EDGE_STALE_PAGES: `home,category`
+  // or nothing. CI runs one client with it on and one with it off, as production is.
+  test("the edge may serve an old copy of the home and category pages, only when switched on", async ({
+    request,
+  }) => {
+    const edge = async (path: string, headers: Record<string, string> = {}) => {
+      const res = await request.get(path, {
+        headers: { Accept: "text/html", ...headers },
+        maxRedirects: 0,
+      });
+      return res.headers()["cloudflare-cdn-cache-control"];
+    };
+    const stale = process.env.EDGE_STALE_PAGES
+      ? "public, max-age=60, stale-while-revalidate=300"
+      : undefined;
+    for (const path of ["/", "/bn", "/cctv-camera", "/bn/cctv-camera", "/cctv-camera/ip-camera"])
+      expect([path, await edge(path)]).toEqual([path, stale]);
+    for (const path of [
+      "/hikvision-ipc2102-4mp",
+      "/brand/dahua",
+      "/price-list/cctv-camera",
+      "/cctv-camera?sort=price_asc",
+      // Ad tags too: such a copy is one that a purge by URL never reaches.
+      "/?utm_source=x",
+      "/cctv-camera?utm_source=x",
+      "/cctv-camera?fbclid=x",
+      "/cctv-camera/made-up",
+      "/made-up",
+      "/en",
+      "/cart",
+      "/checkout",
+      "/account",
+      "/search?q=camera",
+    ])
+      expect([path, await edge(path)]).toEqual([path, undefined]);
+    // A theme preview is this browser's own; the App Router's requests are not pages.
+    expect(await edge("/", { cookie: "tn_theme_preview=x" })).toBeUndefined();
+    expect(await edge("/", { "Sec-Fetch-Dest": "empty" })).toBeUndefined();
+    expect(await edge("/", { RSC: "1", Accept: "*/*" })).toBeUndefined();
+  });
+
   test("a router (RSC) request is never marked shareable", async ({ request }) => {
     const routerHeaders: Record<string, string>[] = [
       { RSC: "1" },

@@ -171,6 +171,21 @@ describe("specRows", () => {
     ],
   });
 
+  it("what a lock does in a power cut stays off the page until its wording is approved (issue 606)", () => {
+    const lock = base({
+      metadata: {},
+      attribute_values: [
+        {
+          value_text: "fail_safe",
+          attribute: { key: "lock_fail_mode", label: { en: "Door in a power cut" }, type: "enum" },
+        },
+        { value_text: "lock", attribute: { key: "door_part", label: { en: "Part of a door" } } },
+        { value_text: "u", attribute: { key: "bracket_type", label: { en: "Bracket type" } } },
+      ],
+    });
+    expect(specRows(lock, "en").map((r) => r.label)).toEqual(["Bracket type"]);
+  });
+
   it("typed attributes first (with unit), then key_specs not already listed", () => {
     expect(specRows(record, "en")).toEqual([
       { label: "Resolution", value: "2 MP" },

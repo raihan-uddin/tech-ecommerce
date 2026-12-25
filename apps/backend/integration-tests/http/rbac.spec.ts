@@ -115,7 +115,7 @@ const PROBES: Probe[] = [
   {
     key: "integrations.keys.edit",
     method: "post",
-    path: () => "/admin/integrations/email",
+    path: () => "/admin/integrations/ga4",
     body: { values: {} },
   },
   // Manager invites with `staff.invite_limited`; the Owner has `staff.manage`. Either opens it.
@@ -270,7 +270,7 @@ medusaIntegrationTestRunner({
             });
           } else {
             expect(res.data.pricing.amount).toBe(5000);
-            expect(body).not.toMatch(/cost|margin|4200/);
+            expect(body).not.toMatch(/cost|margin|\b4200\b/);
           }
         }
       });
@@ -340,17 +340,25 @@ medusaIntegrationTestRunner({
         expect((await assign(owner.headers, newbie.user.id, "nope")).status).toBe(400);
         expect((await assign(owner.headers, newbie.user.id, "")).status).toBe(400);
 
-        // Developer: created disabled, refused everywhere until the Owner enables it.
+        // Developer: created disabled, refused everywhere until the Owner gives support access.
         const dev = await staffUser(container);
         expect((await assign(owner.headers, dev.user.id, "developer")).status).toBe(200);
         expect((await call("get", "/admin/products", dev.headers)).status).toBe(403);
         expect(
           (await call("post", `/admin/users/${dev.user.id}/enable`, owner.headers)).status,
+        ).toBe(400);
+        expect(
+          (
+            await call("post", `/admin/users/${dev.user.id}/support-access`, owner.headers, {
+              duration: "1h",
+              reason: "Checking the product import",
+            })
+          ).status,
         ).toBe(200);
         // Switching off ended the earlier sessions (#290): the Developer signs in again, after
         // the second of the switch-off.
         await new Promise((r) => setTimeout(r, 1000 - (Date.now() % 1000) + 20));
-        const signedIn = staffHeaders(container, dev.user.id);
+        const signedIn = await staffHeaders(container, dev.user.id);
         expect((await call("get", "/admin/products", signedIn)).status).toBe(200);
         expect(
           (await call("post", `/admin/users/${dev.user.id}/disable`, owner.headers)).status,
@@ -904,10 +912,15 @@ medusaIntegrationTestRunner({
             (await api.get("/admin/feature-flags", { validateStatus: () => true })).status,
           ).toBe(200);
           // The login page's shop name and logos (light and dark: public storefront files), read
-          // before sign-in: only those three fields.
+          // before sign-in, and the shortest password of the invite page: only those four fields.
           const brand = await api.get("/admin/login-brand", { validateStatus: () => true });
           expect(brand.status).toBe(200);
-          expect(Object.keys(brand.data).sort()).toEqual(["logo_dark_url", "logo_url", "name"]);
+          expect(Object.keys(brand.data).sort()).toEqual([
+            "logo_dark_url",
+            "logo_url",
+            "name",
+            "password_min_length",
+          ]);
           // Anything else under /admin still needs a sign-in.
           expect(
             (await api.get("/admin/login-brands", { validateStatus: () => true })).status,

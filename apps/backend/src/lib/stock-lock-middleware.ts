@@ -92,8 +92,8 @@ export async function stockWriteItems(req: MedusaRequest): Promise<string[]> {
 /**
  * Core stock routes (`/admin/inventory-items/...location-levels...`, issue 1622): holds the stock
  * lock of the items the request names from before the audit reads "before" until the core
- * handler has answered and the audit has read "after" (`res.locals.auditWritten`, set by
- * auditCoreWrites), so the handler's read and write and both audit snapshots see no other stock
+ * handler has answered and the audit has read "after" and tried to write its entry once
+ * (`res.locals.auditWritten`, set by auditCoreWrites), so the handler's read and write and both audit snapshots see no other stock
  * write. Goes before auditCoreWrites in the `/admin/*` chain. 409 when the lock stays taken.
  */
 export async function holdStockLock(

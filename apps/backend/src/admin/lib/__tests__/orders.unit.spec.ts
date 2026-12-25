@@ -4,6 +4,7 @@ import {
   milestones,
   timelineClosed,
   callBy,
+  cashChange,
   cashToRecord,
   codCallBody,
   codCalls,
@@ -13,6 +14,8 @@ import {
   courierStatus,
   courierToSave,
   defaultCourier,
+  earlierParcel,
+  type Fulfillment,
   customerCancel,
   customerNote,
   hiddenCoreLabels,
@@ -21,6 +24,8 @@ import {
   isShowroomOrder,
   pickupReady,
   safeTrackingHref,
+  ownCarrier,
+  ownDeliveryBody,
   shipmentBody,
   staffNotes,
   trackingNumberError,
@@ -112,7 +117,14 @@ describe("manual courier", () => {
     expect(trackingNumberError("")).toBeNull();
     expect(trackingNumberError(" PA1234 ")).toBeNull();
     expect(trackingNumberError("NA")?.en).toMatch(/at least 6/);
-    expect(trackingNumberError(" PA123 ")?.bn).toMatch(/৬/);
+    expect(trackingNumberError(" PA123 ")?.bn).toMatch(/6/);
+  });
+  it("tracking number: no spaces or other characters inside (issue 1710)", () => {
+    for (const typed of ["PA 1234", "PA12\u200b34", "পিএ১২৩৪", "x".repeat(65)]) {
+      expect(trackingNumberError(typed)?.en).toMatch(/no spaces/);
+      expect(trackingNumberError(typed)?.bn).toMatch(/ফাঁকা/);
+    }
+    expect(trackingNumberError("DH-12/34_a")).toBeNull();
   });
   it("makes a link only of an http(s) tracking URL (security review L1)", () => {
     expect(safeTrackingHref(" https://steadfast.com.bd/t/123 ")).toBe(
@@ -149,6 +161,26 @@ describe("manual courier", () => {
       additional_data: { courier: "Steadfast" },
     });
   });
+  it("own delivery: no label, and who carries it only when typed", () => {
+    const f = { id: "ful_1", items: [{ line_item_id: "li_1", quantity: 2 }] };
+    expect(ownDeliveryBody(f, "  ")).toEqual({
+      items: [{ id: "li_1", quantity: 2 }],
+      labels: [],
+      additional_data: { courier: "own_delivery" },
+    });
+    expect(ownDeliveryBody(f, " Test Carrier ").additional_data).toEqual({
+      courier: "own_delivery",
+      carried_by: "Test Carrier",
+    });
+    expect(ownDeliveryBody(f, "", true).additional_data).toEqual({
+      courier: "own_delivery",
+      checked: true,
+    });
+    const saved = (metadata: Record<string, unknown>) => ownCarrier({ ...f, metadata });
+    expect(saved({ courier: "own_delivery", carried_by: "Test Carrier" })).toBe("Test Carrier");
+    expect(saved({ courier: "own_delivery" })).toBe("");
+    expect(saved({ courier: "Pathao" })).toBeNull();
+  });
   it("saves the listed courier name, or the typed name for Other", () => {
     const listed = { code: "redx", name: "RedX", tracking_url_template: null };
     const other = { code: "other", name: "Other", tracking_url_template: null };
@@ -180,6 +212,41 @@ describe("cashToRecord", () => {
         { id: "pay_3", amount: 10, canceled_at: "2026-12-10T06:00:00Z" },
       ]),
     ).toEqual([pay]);
+  });
+});
+
+describe("cashChange (issue 1845)", () => {
+  const pay = { id: "pay_1", amount: 15080, captures: [{ amount: 10080 }] };
+  const cash = (open: number, owed: number, kind: "first" | "rest" | "all", amount: number) => ({
+    open,
+    owed,
+    record: { kind, amount },
+    waiting: false,
+  });
+  it("no change of the total after the parcel left: the usual texts", () => {
+    expect(cashChange(pay, cash(10080, 10080, "all", 10080))).toBeNull();
+    expect(cashChange(pay, cash(10080, 10080, "first", 10080))).toBeNull();
+  });
+  it("up: what was to be collected first, then the rest", () => {
+    expect(cashChange(pay, cash(15080, 15080, "first", 10080))).toEqual({
+      kind: "up",
+      amount: 10080,
+      other: 5000,
+    });
+    expect(cashChange(pay, cash(5000, 5000, "rest", 5000))).toEqual({
+      kind: "rest",
+      amount: 5000,
+      other: 10080,
+    });
+  });
+  it("down: all that is open with a refund, or only what is owed now", () => {
+    expect(cashChange(pay, cash(15080, 5080, "first", 10080))).toEqual({
+      kind: "down",
+      amount: 15080,
+      other: 10000,
+      lower: 5080,
+    });
+    expect(cashChange(pay, cash(10080, 0, "all", 10080))).toMatchObject({ other: 10080, lower: 0 });
   });
 });
 
@@ -242,21 +309,22 @@ describe("codCallBody (#760)", () => {
   });
 });
 
-describe("hiddenCoreLabels (issue 842)", () => {
-  it("hides Capture payment from a role without payments.mark_paid", () => {
-    expect(hiddenCoreLabels({ courierForm: false, canMarkPaid: false })).toEqual([
-      "Capture payment",
-    ]);
+describe("hiddenCoreLabels (issues 842, 1921)", () => {
+  const o = { courierForm: false, canMarkPaid: true, cod: false, delivered: false };
+  const MONEY = ["Capture payment", "Mark as paid"];
+  it("hides the buttons that record money from a role without payments.mark_paid", () => {
+    expect(hiddenCoreLabels({ ...o, canMarkPaid: false })).toEqual(MONEY);
+    expect(
+      hiddenCoreLabels({ ...o, canMarkPaid: false, cod: true, delivered: true, courierForm: true }),
+    ).toEqual(["Mark as shipped", ...MONEY]);
   });
-  it("leaves it for a role that may record a payment", () => {
-    expect(hiddenCoreLabels({ courierForm: false, canMarkPaid: true })).toEqual([]);
+  it("leaves them on an order paid online or at the showroom", () => {
+    expect(hiddenCoreLabels(o)).toEqual([]);
+    expect(hiddenCoreLabels({ ...o, courierForm: true })).toEqual(["Mark as shipped"]);
   });
-  it("still hides Mark as shipped while the courier form is shown", () => {
-    expect(hiddenCoreLabels({ courierForm: true, canMarkPaid: true })).toEqual(["Mark as shipped"]);
-    expect(hiddenCoreLabels({ courierForm: true, canMarkPaid: false })).toEqual([
-      "Mark as shipped",
-      "Capture payment",
-    ]);
+  it("cash on delivery: none before the delivery; Mark as paid stays after it", () => {
+    expect(hiddenCoreLabels({ ...o, cod: true })).toEqual(MONEY);
+    expect(hiddenCoreLabels({ ...o, cod: true, delivered: true })).toEqual(["Capture payment"]);
   });
 });
 
@@ -288,5 +356,26 @@ describe("delivery timeline (issue 789)", () => {
   });
   it("today in Dhaka", () => {
     expect(dhakaToday(new Date("2026-12-21T18:00:00Z"))).toBe("2026-12-22");
+  });
+});
+
+describe("earlierParcel: a cancelled parcel the courier may still hold", () => {
+  const f = (extra: object) =>
+    ({ id: "ful_1", canceled_at: "2026-12-05", ...extra }) as Fulfillment;
+  const booked = (status: string) => ({
+    metadata: { courier_booking: { courier: "pathao", tracking_number: "T1", status } },
+  });
+  it.each([
+    [
+      "an attempt without an answer",
+      f({ metadata: { courier_booking_pending: { reference: "42" } } }),
+      "42",
+    ],
+    ["an open booking", f(booked("packed")), "T1"],
+    ["cancelled at the courier too", f(booked("cancelled")), null],
+    ["never sent anywhere", f({ metadata: null }), null],
+    ["not cancelled here", f({ ...booked("packed"), canceled_at: null }), null],
+  ])("%s", (_name, one, expected) => {
+    expect(earlierParcel([one])).toBe(expected);
   });
 });

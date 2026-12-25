@@ -10,9 +10,11 @@ Short step lists for running one client installation. Design and background: `in
 | [monitoring.md](monitoring.md) | How the free uptime checks work, adding a live shop, getting the alert email (issue 110) |
 | [deploy.md](deploy.md) | Releasing a version to staging, then production |
 | [rollback.md](rollback.md) | A release is bad |
+| [security-builder.md](security-builder.md) | Before switching on the Security builder, and before going back to a release that does not have its saved packages (issue 609) |
 | [maintenance.md](maintenance.md) | Closing the shop for a short time (planned work) |
 | [backups.md](backups.md) | The "no successful backup" email arrived; setting up backup retention in R2; checking that backups run |
 | [restore.md](restore.md) | Data is lost or wrong, or for the restore drill |
+| [new-client.md](new-client.md) | Setting up a shop for a new client: accounts, server, the first day in the admin (issue 2143), and the checks that shops cannot open each other (issue 128) |
 | [catalogue-first-import.md](catalogue-first-import.md) | Loading the catalogue into a new installation on a server (first import) |
 | [catalogue-reimport.md](catalogue-reimport.md) | Refreshing prices from the ERP **before** launch |
 | [search-reindex.md](search-reindex.md) | After a deploy or import, or when search shows stale products |
@@ -21,15 +23,21 @@ Short step lists for running one client installation. Design and background: `in
 | [theme-preview.md](theme-preview.md) | A theme preview link does not open, was shared by mistake, or the preview bar stays |
 | [rotate-secrets.md](rotate-secrets.md) | Someone leaves, a secret may have leaked, or once a year |
 | [order-emails.md](order-emails.md) | Customers or staff say order emails do not arrive |
+| [half-cancelled-orders.md](half-cancelled-orders.md) | A cancel or refund ended with an error; once after deploying the fix for it (issue 230) |
+| [unfinished-orders.md](unfinished-orders.md) | Staff are told that an order was not finished (issue 1976) |
+| [products-without-shipping-profile.md](products-without-shipping-profile.md) | A product, and every cart with it, cannot be ordered; once after deploying the fix for it (issue 1866) |
+| [deleted-locations.md](deleted-locations.md) | System status says that a deleted location is still linked; once after deploying the fix for it (issue 2027) |
+| [unused-private-files.md](unused-private-files.md) | List files in the private storage that no ticket or quotation uses (only lists, issue 1954) |
 | [courier-api.md](courier-api.md) | Switching Pathao or Steadfast booking on or off; a booking fails |
-| [go-live-arvex.md](go-live-arvex.md) | Opening a shop to the public (single server, lock removed); also the TMEBD template |
+| [couriers-go-live.md](couriers-go-live.md) | A courier's merchant account is ready: keys to get, where to enter them, test checklist |
+| [go-live.md](go-live.md) | Opening a shop to the public (single server, lock removed), for every client |
 | [admin-access.md](admin-access.md) | **Admin access:** the admin address, first login, password reset, and where Cloudflare Access fits (issue 277) |
 | [cloudflare-access.md](cloudflare-access.md) | Giving or removing admin access; staff cannot open the admin |
 | [security-scan.md](security-scan.md) | Before launch and after big releases: dependency audit and a ZAP baseline scan of staging |
 | [personal-data-requests.md](personal-data-requests.md) | A customer asks for a copy of their data, or for it to be deleted |
 | [google-sign-in.md](google-sign-in.md) | Turning on "Continue with Google" for customers: the Google OAuth client and its redirect URI |
 | [product-feeds.md](product-feeds.md) | Connecting Google Merchant Center or the Meta catalogue to the shop's product feeds |
-| [meta-pixel.md](meta-pixel.md) | Turning the Meta Pixel and Conversions API on or off for a shop (issue 558) |
+| [analytics-go-live.md](analytics-go-live.md) | Switching on GA4, the Meta Pixel + Conversions API and Merchant Center for a shop: which IDs to create, where to enter them, GA4 custom dimensions, how to test |
 | [ga4-ai-channel.md](ga4-ai-channel.md) | Once per shop after GA4 is live: the "AI answers" channel, AI source dimension and saved explorations (issue 561) |
 | [ga4-web-vitals.md](ga4-web-vitals.md) | Once per shop after GA4 is live: custom definitions and the "Web Vitals by page type" report (issue 555) |
 | [seo-weekly.md](seo-weekly.md) | Every week once a shop is live: Search Console, Bing, SEO Center checks (issue 562) |

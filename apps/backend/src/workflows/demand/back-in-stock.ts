@@ -10,7 +10,13 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { emitEventStep } from "@medusajs/medusa/core-flows";
 import { demandSettings } from "../../lib/demand-settings";
-import { sendableAlerts } from "../../lib/email-confirmation";
+import {
+  sellableLocations,
+  VARIANT_QTY_FIELDS,
+  variantQty,
+  type VariantLevels,
+} from "../../lib/stock-state";
+import { alertsToSend, giveBack, withinDailyLimit } from "../../lib/alert-emails";
 import { revalidateWaitingCount } from "../../lib/waiting-count";
 import { DEMAND_MODULE } from "../../modules/demand";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
@@ -27,40 +33,26 @@ import { DEMAND_EVENTS } from "./store-demand";
 // Alerts exist only while people wait for stock, so "has active alerts and now has stock" is the
 // 0 → >0 change; once marked, an alert is not active, so a second stock update sends nothing.
 
-type VariantStock = {
-  id: string;
-  manage_inventory: boolean;
-  inventory_items?: {
-    required_quantity: number;
-    inventory?: { location_levels?: { available_quantity: number }[] };
-  }[];
-};
-
-/** Units of each variant that can be sold now, summed over all stock locations. */
+/**
+ * Units of each variant that can be sold now (lib/stock-state, the shop's own count; Infinity
+ * when stock is not tracked). Empty while no location is linked to the shop's sales channel
+ * (issue 1761): nothing can be bought, so no email goes out and the alerts stay `active`.
+ */
 export async function availableQuantities(container: MedusaContainer, variantIds: string[]) {
-  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "product_variant",
-    fields: [
-      "id",
-      "manage_inventory",
-      "inventory_items.required_quantity",
-      "inventory_items.inventory.location_levels.available_quantity",
-    ],
-    filters: { id: variantIds },
-  });
-  return new Map(
-    (data as VariantStock[]).map((v) => {
-      if (!v.manage_inventory) return [v.id, Infinity];
-      const items = v.inventory_items ?? [];
-      const units = items.map((i) => {
-        const sum = (i.inventory?.location_levels ?? []).reduce(
-          (n, l) => n + Number(l.available_quantity ?? 0),
-          0,
-        );
-        return Math.floor(sum / (Number(i.required_quantity) || 1));
-      });
-      return [v.id, units.length ? Math.max(0, Math.min(...units)) : 0];
+  const [locations, { data }] = await Promise.all([
+    sellableLocations(container),
+    container.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "product_variant",
+      fields: ["id", ...VARIANT_QTY_FIELDS],
+      filters: { id: variantIds },
     }),
+  ]);
+  if (!locations) return new Map<string, number>();
+  return new Map(
+    (data as (VariantLevels & { id: string })[]).map((v) => [
+      v.id,
+      variantQty(v, locations) ?? Infinity,
+    ]),
   );
 }
 
@@ -74,17 +66,20 @@ const markStep = createStep(
     if (!(await demandSettings(container)).notify_me) return new StepResponse(none, [] as string[]);
     const alerts = await demand.listStockAlerts(
       { variant_id: variant_ids, status: "active" },
-      { select: ["id", "variant_id", "customer_id", "email"] },
+      {
+        select: ["id", "variant_id", "customer_id", "email"],
+        order: { created_at: "ASC", id: "ASC" },
+      },
     );
     if (!alerts.length) return new StepResponse(none, [] as string[]);
     const stock = await availableQuantities(container, [
       ...new Set(alerts.map((a) => a.variant_id)),
     ]);
     const stocked = [...stock].filter(([, n]) => n > 0).map(([id]) => id);
-    // An account's alert goes only to its confirmed address (issue 1588): until then it stays
-    // `active` and goes out with a later run.
-    const waiting = await sendableAlerts(
+    // The ones that may not be emailed (yet) stay `active` for a later run (issues 1588, 1718).
+    const waiting = await alertsToSend(
       container,
+      "stock",
       alerts.filter((a) => stocked.includes(a.variant_id)),
     );
     if (!waiting.length) return new StepResponse(none, [] as string[]);
@@ -100,7 +95,11 @@ const markStep = createStep(
       return new StepResponse(none, [] as string[]);
     }
     // One atomic claim (issue 857): with several workers, each alert is claimed by one run only.
-    const claimed = await demand.claimStockAlerts(waiting.map((a) => a.id));
+    // The ones over their address's limit for the day wait for a later run, which looks at the
+    // stock and at the stops again (issue 1718).
+    const due = await withinDailyLimit(waiting);
+    const claimed = await demand.claimStockAlerts(due.map((a) => a.id));
+    await giveBack(due, claimed);
     const ids = claimed.map((a) => a.id);
     // They no longer wait: the product pages' waiting count follows (issue 817).
     await revalidateWaitingCount(container, [...new Set(claimed.map((a) => a.product_id))]);

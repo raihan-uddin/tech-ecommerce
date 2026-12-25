@@ -4,12 +4,18 @@ import { FetchError } from "@medusajs/js-sdk";
 import type { HttpTypes } from "@medusajs/types";
 import type { CctvAnswers, Picks } from "@technova/clients/builder";
 import { refresh } from "next/cache";
-import { cookies } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
-import { CART_COOKIE } from "../cart.ts";
-import { newCart, usableCart } from "../cart-session.ts";
+import { cartGone, cartId as cartInBrowser, cartRefusal } from "../cart.ts";
+import {
+  keepCart,
+  newCart,
+  onOwnCart,
+  renewCart,
+  settlePaymentFirst,
+  usableCart,
+} from "../cart-session.ts";
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { toCartView, type CartView } from "../cart-view.ts";
 import { packageMeta } from "../builder/cart-package.ts";
@@ -17,11 +23,16 @@ import { routing } from "../../i18n/routing.ts";
 import { listWishlist } from "../account.ts";
 import { toCardProduct } from "../catalog/products.ts";
 import { getOnlyVariantId, getProductsByIds } from "../data/products.ts";
+import { backendUrl } from "../backend-path.ts";
 import { serverEnv } from "../env.ts";
+import { isId } from "../id.ts";
+import { ONCE_FIELD } from "../form-once.ts";
 import { medusa } from "../medusa.ts";
+import { addOnce, onceId } from "../once.ts";
 import { buyAgainLines } from "../orders.ts";
 import { routes } from "../routes.ts";
 import { previewTokenHeaders } from "../theme-preview.ts";
+import { isTryAgain } from "../try-again.ts";
 import { wishlistCartPlan } from "../wishlist.ts";
 
 // Cart server actions (#199): add (product page, similar-in-stock rows), change quantity, remove.
@@ -39,7 +50,9 @@ export interface AddedLineInfo {
 }
 
 export type AddToCartState =
-  | { status: "idle" | "error" }
+  /** `stock`: refused because there are not that many, counting what the cart already has. */
+  /** `lost`: no answer came (lib/safe-action.ts); a toast says what the cart shows. */
+  | { status: "idle" | "error"; stock?: boolean; lost?: number }
   | { status: "added"; cart: CartView; addedLine?: AddedLineInfo; at: number };
 
 /**
@@ -71,25 +84,34 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
     const item = { variant_id: variantId, quantity };
     // The shopper's IP (per-shopper rate limit) and customer session, not the server's.
     const headers = await backendClientHeaders();
-    const existing = (await cookies()).get(CART_COOKIE)?.value;
-    let cart;
-    try {
-      ({ cart } = await medusa().store.cart.createLineItem(
-        existing ?? (await newCart(headers)),
-        item,
-        {},
-        headers,
-      ));
-    } catch (err) {
-      // A cart that was completed or deleted: start a new one once.
-      if (!(existing && err instanceof FetchError && err.status === 404)) throw err;
-      ({ cart } = await medusa().store.cart.createLineItem(
-        await newCart(headers),
-        item,
-        {},
-        headers,
-      ));
-    }
+    const existing = await cartInBrowser();
+    const add = async () => {
+      try {
+        return (
+          await onOwnCart(existing ?? (await newCart(headers)), headers, (id) =>
+            medusa().store.cart.createLineItem(id, item, {}, headers),
+          )
+        ).cart;
+      } catch (err) {
+        // A cart that was completed or deleted: start a new one once.
+        if (!(existing && cartGone(err))) throw err;
+        return (await medusa().store.cart.createLineItem(await newCart(headers), item, {}, headers))
+          .cart;
+      }
+    };
+    // Two quick taps before the page is ready send the form twice (issue 1832).
+    const cart = await addOnce(
+      {
+        id: onceId(form.get(ONCE_FIELD)),
+        cart: existing,
+        session: headers.authorization,
+        what: `${variantId} ${quantity} ${form.get("intent") === "buy" ? "buy" : "add"}`,
+      },
+      add,
+      async (id) => (await medusa().store.cart.retrieve(id, {}, headers)).cart,
+    );
+    // A repeat's browser may have no cart yet, or the one the first add replaced.
+    if (cart.id !== existing) await keepCart(cart.id);
     // "Buy now" (issue 170) goes on to the checkout below, after the line is saved.
     if (form.get("intent") !== "buy") {
       const view = toCartView(cart);
@@ -106,6 +128,8 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
       return { status: "added", cart: view, ...(addedLine ? { addedLine } : {}), at: Date.now() };
     }
   } catch (err) {
+    settlePaymentFirst(err, form.get("locale") === "bn" ? "bn" : "en");
+    if (isStockError(err)) return { status: "error", stock: true };
     console.error("add to cart failed", err);
     return { status: "error" };
   }
@@ -115,14 +139,29 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
 }
 
 /**
+ * The backend said no to this line (sold out, no longer sold, call for price): a 4xx. Not a 401
+ * (the session), a 409 (the cart was busy) or a 429 (too many requests): those say nothing about
+ * the product, and the customer tries again.
+ */
+const isRefusal = (err: unknown) =>
+  err instanceof FetchError &&
+  err.status !== undefined &&
+  err.status >= 400 &&
+  err.status < 500 &&
+  ![401, 409, 429].includes(err.status);
+
+/**
  * Put a delivered order's lines back in the cart and open the cart. A line the backend refuses
  * (sold out, no longer sold, call for price) is skipped and counted: the cart says how many
- * (`?skipped=n`), and when nothing could be added the orders page says so instead.
+ * (`?skipped=n`), and when nothing could be added the orders page says so instead: `again=failed`
+ * when the backend refused every line, `again=error` when it gave no usable answer (a 5xx, no
+ * connection), which says nothing about the products.
  */
 export async function buyAgain(form: FormData): Promise<void> {
   const locale = form.get("locale") === "bn" ? "bn" : "en";
   const lines = buyAgainLines(form.getAll("variant_id"), form.getAll("quantity"));
   let added = 0;
+  let broke = false;
   if (lines.length) {
     try {
       const headers = await backendClientHeaders();
@@ -132,14 +171,20 @@ export async function buyAgain(form: FormData): Promise<void> {
           await medusa().store.cart.createLineItem(cartId, item, {}, headers);
           added++;
         } catch (err) {
+          if (!isRefusal(err)) broke = true;
           console.error("buy again line skipped", err);
+          if (isTryAgain(err)) break; // the next line would wait for the same answer
         }
       }
     } catch (err) {
+      settlePaymentFirst(err, locale);
+      broke = true;
       console.error("buy again failed", err);
     }
   }
-  if (!added) redirect(`${localePath(routes.accountOrders, locale)}?again=failed`);
+  if (!added) {
+    redirect(`${localePath(routes.accountOrders, locale)}?again=${broke ? "error" : "failed"}`);
+  }
   const skipped = lines.length - added;
   redirect(`${localePath(routes.cart, locale)}${skipped ? `?skipped=${skipped}` : ""}`);
 }
@@ -162,7 +207,10 @@ export async function addBundleToCart(_prev: BundleState, form: FormData): Promi
     ...new Set(form.getAll("variant_id").filter((v): v is string => typeof v === "string" && !!v)),
   ];
   if (!ids.length || ids.length > BUNDLE_MAX) return { status: "error" };
-  return addLines(ids.map((variant_id) => ({ variant_id, quantity: 1 })));
+  return addLines(
+    ids.map((variant_id) => ({ variant_id, quantity: 1 })),
+    form.get("locale") === "bn" ? "bn" : "en",
+  );
 }
 
 export type WishlistCartState =
@@ -193,7 +241,7 @@ export async function addWishlistToCart(
     const cartId = await usableCart(headers);
     let cart: HttpTypes.StoreCart | undefined;
     let added = 0;
-    for (const { variant_id, quantity, title } of lines) {
+    for (const [i, { variant_id, quantity, title }] of lines.entries()) {
       try {
         ({ cart } = await medusa().store.cart.createLineItem(
           cartId,
@@ -203,7 +251,13 @@ export async function addWishlistToCart(
         ));
         added++;
       } catch (err) {
+        if (!added && isTryAgain(err)) throw err; // none of them sold out: "try again", not "none"
         console.error("wishlist line skipped", err);
+        if (isTryAgain(err)) {
+          // The next line would wait for the same answer.
+          skipped.push(...lines.slice(i).map((l) => l.title));
+          break;
+        }
         skipped.push(title);
       }
     }
@@ -212,6 +266,7 @@ export async function addWishlistToCart(
   } catch (err) {
     // The sign-in redirect of an expired session is passed on.
     unstable_rethrow(err);
+    settlePaymentFirst(err, locale);
     console.error("add wishlist to cart failed", err);
     return { status: "error" };
   }
@@ -233,10 +288,13 @@ export interface PackageInput {
 /**
  * A builder package into the cart (issues 582, 594): the backend prices it again and adds the
  * parts as one group (never an installation line, #1328), all or nothing, and names it and makes
- * its "Edit in builder" link itself. A 409: a part changed since the package was priced (sold
- * out): nothing was added.
+ * its "Edit in builder" link itself. A 409 (a part changed since the package was priced) or no
+ * stock for a part next to what the cart already has: nothing was added.
  */
-export async function addBuilderPackage(input: PackageInput): Promise<PackageState> {
+export async function addBuilderPackage(
+  input: PackageInput,
+  locale: "en" | "bn",
+): Promise<PackageState> {
   try {
     const headers = await backendClientHeaders();
     const cartId = await usableCart(headers);
@@ -253,7 +311,10 @@ export async function addBuilderPackage(input: PackageInput): Promise<PackageSta
     refresh();
     return { status: "added", cart: toCartView(cart), at: Date.now() };
   } catch (err) {
-    if (err instanceof FetchError && err.status === 409) return { status: "error", partial: true };
+    settlePaymentFirst(err, locale);
+    if ((err instanceof FetchError && err.status === 409) || isStockError(err)) {
+      return { status: "error", partial: true };
+    }
     console.error("add package failed", err);
     return { status: "error" };
   }
@@ -261,21 +322,24 @@ export async function addBuilderPackage(input: PackageInput): Promise<PackageSta
 
 /** "Remove package" (P-09): every line of the package goes, never one part alone. */
 export async function removePackage(_prev: LineState, form: FormData): Promise<LineState> {
-  const cartId = (await cookies()).get(CART_COOKIE)?.value;
+  const cartId = await cartInBrowser();
   const id = form.get("package_id");
   if (!cartId || typeof id !== "string" || !/^pkg_[a-f0-9]{8,32}$/.test(id)) {
     return { status: "error" };
   }
   try {
     const headers = await backendClientHeaders();
-    await medusa().client.fetch(`/store/carts/${cartId}/packages/${id}`, {
-      method: "DELETE",
-      headers,
+    const { cart } = await onOwnCart(cartId, headers, async (own) => {
+      await medusa().client.fetch(`/store/carts/${own}/packages/${id}`, {
+        method: "DELETE",
+        headers,
+      });
+      return medusa().store.cart.retrieve(own, {}, headers);
     });
-    const { cart } = await medusa().store.cart.retrieve(cartId, {}, headers);
     refresh();
     return { status: "idle", cart: toCartView(cart) };
   } catch (err) {
+    if (cartRefusal(err) === "open") refresh();
     console.error("remove package failed", err);
     return { status: "error", at: Date.now() };
   }
@@ -283,6 +347,7 @@ export async function removePackage(_prev: LineState, form: FormData): Promise<L
 
 async function addLines(
   lines: readonly { variant_id: string; quantity: number }[],
+  locale: "en" | "bn",
 ): Promise<BundleState> {
   try {
     const headers = await backendClientHeaders();
@@ -295,6 +360,7 @@ async function addLines(
         added++;
       } catch (err) {
         console.error("bundle line skipped", err);
+        if (isTryAgain(err)) break; // the next line would wait for the same answer
       }
     }
     if (!cart) return { status: "error" };
@@ -306,6 +372,7 @@ async function addLines(
       ...(skipped ? { skipped } : {}),
     };
   } catch (err) {
+    settlePaymentFirst(err, locale);
     console.error("add bundle failed", err);
     return { status: "error" };
   }
@@ -319,15 +386,18 @@ async function lineCall(
     h: Record<string, string>,
   ) => Promise<HttpTypes.StoreCart | undefined>,
 ): Promise<LineState> {
-  const cartId = (await cookies()).get(CART_COOKIE)?.value;
+  const cartId = await cartInBrowser();
   const lineId = form.get("line_id");
-  if (!cartId || typeof lineId !== "string" || !lineId) return { status: "error" };
+  if (!cartId || !isId(lineId)) return { status: "error" };
   try {
-    const cart = await call(cartId, lineId, await backendClientHeaders());
+    const headers = await backendClientHeaders();
+    const cart = await onOwnCart(cartId, headers, (id, line) => call(id, line(lineId), headers));
     refresh();
     return { status: "idle", ...(cart ? { cart: toCartView(cart) } : {}) };
   } catch (err) {
     if (isStockError(err)) return { status: "stock", at: Date.now() };
+    // A payment was opened in another tab: the page now shows it, and what to do.
+    if (cartRefusal(err) === "open") refresh();
     console.error("cart line update failed", err);
     return { status: "error", at: Date.now() };
   }
@@ -353,11 +423,14 @@ export async function removeLine(_prev: LineState, form: FormData): Promise<Line
 
 /** Removes every line item in the current cart (T-06 "Clear Cart" action, #908). */
 export async function clearCart(): Promise<LineState> {
-  const cartId = (await cookies()).get(CART_COOKIE)?.value;
-  if (!cartId) return { status: "idle" };
+  const existing = await cartInBrowser();
+  if (!existing) return { status: "idle" };
   try {
     const headers = await backendClientHeaders();
-    const { cart } = await medusa().store.cart.retrieve(cartId, {}, headers);
+    const { cart } = await onOwnCart(existing, headers, (id) =>
+      medusa().store.cart.retrieve(id, {}, headers),
+    );
+    const cartId = cart.id;
     let latest: HttpTypes.StoreCart | undefined = cart;
     const lines = withoutPaymentFee(cart.items).items;
     // A builder package goes as a whole (its lines cannot be removed one by one, issue 594).
@@ -384,21 +457,27 @@ export async function clearCart(): Promise<LineState> {
   }
 }
 
+type CouponReason =
+  "invalid" | "expired" | "minimum" | "notApplicable" | "buyGet" | "login" | "quotation";
+
 /** Why a coupon was not applied; `minimum` (taka) only with "minimum". */
 export type CouponState =
   | { status: "idle" }
   | {
       status: "error";
-      reason: "invalid" | "expired" | "minimum" | "notApplicable" | "rate" | "failed";
+      reason: CouponReason | "rate" | "failed";
       minimum?: number;
       at: number;
     };
 
-const COUPON_REASONS: Record<string, "invalid" | "expired" | "minimum" | "notApplicable"> = {
+const COUPON_REASONS: Record<string, CouponReason> = {
   coupon_invalid: "invalid",
   coupon_expired: "expired",
   coupon_min_spend: "minimum",
   coupon_not_applicable: "notApplicable",
+  coupon_buy_get: "buyGet",
+  coupon_login: "login",
+  coupon_quotation: "quotation",
   coupon_already_applied: "notApplicable",
 };
 
@@ -406,28 +485,29 @@ const COUPON_REASONS: Record<string, "invalid" | "expired" | "minimum" | "notApp
  * POST or DELETE /store/carts/:id/coupon (issue 912). Not through the SDK: its error keeps only
  * the message, and the reason (`code`) and `minimum` of a refused coupon are in the body.
  */
-async function couponCall(method: "POST" | "DELETE", code?: string): Promise<CouponState> {
+async function couponCall(
+  method: "POST" | "DELETE",
+  code?: string,
+  renewed?: string,
+): Promise<CouponState> {
   const failed = (): CouponState => ({ status: "error", reason: "failed", at: Date.now() });
-  const cartId = (await cookies()).get(CART_COOKIE)?.value;
+  const cartId = renewed ?? (await cartInBrowser());
   if (!cartId) return failed();
   try {
     const env = serverEnv();
-    const res = await fetch(
-      `${env.MEDUSA_BACKEND_URL}/store/carts/${encodeURIComponent(cartId)}/coupon`,
-      {
-        method,
-        cache: "no-store",
-        headers: {
-          "content-type": "application/json",
-          ...(env.MEDUSA_PUBLISHABLE_KEY
-            ? { "x-publishable-api-key": env.MEDUSA_PUBLISHABLE_KEY }
-            : {}),
-          // The shopper's IP: the backend limits wrong codes per shopper, not per server.
-          ...(await backendClientHeaders()),
-        },
-        ...(code === undefined ? {} : { body: JSON.stringify({ code }) }),
+    const res = await fetch(backendUrl(`/store/carts/${encodeURIComponent(cartId)}/coupon`), {
+      method,
+      cache: "no-store",
+      headers: {
+        "content-type": "application/json",
+        ...(env.MEDUSA_PUBLISHABLE_KEY
+          ? { "x-publishable-api-key": env.MEDUSA_PUBLISHABLE_KEY }
+          : {}),
+        // The shopper's IP: the backend limits wrong codes per shopper, not per server.
+        ...(await backendClientHeaders()),
       },
-    );
+      ...(code === undefined ? {} : { body: JSON.stringify({ code }) }),
+    });
     if (res.ok) {
       refresh();
       return { status: "idle" };
@@ -437,6 +517,11 @@ async function couponCall(method: "POST" | "DELETE", code?: string): Promise<Cou
       code?: unknown;
       minimum?: unknown;
     } | null;
+    if (body?.code === "cart_payment_open") refresh();
+    if (body?.code === "cart_not_yours" && !renewed) {
+      const { cart_id } = await renewCart(cartId, await backendClientHeaders());
+      return await couponCall(method, code, cart_id);
+    }
     const reason = typeof body?.code === "string" ? COUPON_REASONS[body.code] : undefined;
     if (res.status !== 400 || !reason) {
       console.error("coupon call failed", res.status);

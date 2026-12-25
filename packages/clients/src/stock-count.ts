@@ -71,29 +71,43 @@ export type CountProblem =
   | "not_published"
   | "negative"
   | "not_a_whole_number"
+  | "too_large"
   | "duplicate_sku"
-  | "wrong_location";
+  | "wrong_location"
+  | "ambiguous_location";
 
 export type CountIssue = { line: number; sku: string; problem: CountProblem; value: string };
 
-export type CountedRow = { line: number; sku: string; location: string; quantity: number };
+export type CountLocation = { id: string; name: string };
+/** `location` is the name, `location_id` what tells two locations with one name apart. */
+export type CountedRow = {
+  line: number;
+  sku: string;
+  location: string;
+  location_id: string;
+  quantity: number;
+};
+
+/** The most that can be counted for one product at one location. */
+export const MAX_COUNT_QUANTITY = 1_000_000;
 
 /**
  * Checks filled sheet rows. Rows never create products. A blank quantity means "not counted" and
  * is skipped; a SKU filled twice for the same location is a problem (all those rows rejected);
- * quantities are whole numbers from 0 (digits only). The location may be left blank when there is
- * only one; otherwise it must name one of `locations` (any case). A rejected row is never counted
- * as 0. The result depends only on the inputs.
+ * quantities are whole numbers from 0 (digits only) to MAX_COUNT_QUANTITY. The location may be left
+ * blank when there is only one; otherwise it must be the ID or the name (any case) of one of
+ * `locations`. A name that more than one location has is a problem (`ambiguous_location`): only the
+ * ID says which one is meant. A rejected row is never counted as 0. The result depends only on the inputs.
  *
  * `skuStatus` says whether a SKU can be counted; `problems` lists the SKUs with a rejected row.
  */
 export function checkCountRows(
   rows: CountRow[],
   skuStatus: (sku: string) => "ok" | "unknown_sku" | "not_published",
-  locations: readonly string[],
+  locations: readonly CountLocation[],
 ): { counted: CountedRow[]; issues: CountIssue[]; problems: Set<string> } {
   const issues: CountIssue[] = [];
-  const filled = new Map<string, { row: CountRow; location: string | undefined }[]>();
+  const filled = new Map<string, { row: CountRow; found: CountLocation[] }[]>();
   for (const r of rows) {
     const sku = r.sku.trim();
     const value = r.quantity.trim();
@@ -105,14 +119,15 @@ export function checkCountRows(
     }
     if (value === "") continue;
     const where = r.location.trim();
-    const location = where
-      ? locations.find((l) => l.toLowerCase() === where.toLowerCase())
-      : locations.length === 1
-        ? locations[0]
-        : undefined;
-    const key = `${sku}\n${(location ?? where).toLowerCase()}`;
+    const byId = locations.filter((l) => l.id === where);
+    const found = byId.length
+      ? byId
+      : locations.filter((l) =>
+          where ? l.name.toLowerCase() === where.toLowerCase() : locations.length === 1,
+        );
+    const key = `${sku}\n${found.length === 1 ? found[0]!.id : where.toLowerCase()}`;
     const row = { ...r, sku, location: where, quantity: value };
-    filled.set(key, [...(filled.get(key) ?? []), { row, location }]);
+    filled.set(key, [...(filled.get(key) ?? []), { row, found }]);
   }
   const counted: CountedRow[] = [];
   const problems = new Set<string>();
@@ -121,14 +136,24 @@ export function checkCountRows(
     problems.add(r.sku);
   };
   for (const list of filled.values()) {
+    if (list[0]!.found.length > 1) {
+      for (const { row } of list) reject(row, "ambiguous_location", row.location);
+      continue;
+    }
     if (list.length > 1) {
       for (const { row } of list) reject(row, "duplicate_sku", row.quantity);
       continue;
     }
-    const { row, location } = list[0]!;
+    const { row, found } = list[0]!;
+    const location = found[0];
     if (!location) reject(row, "wrong_location", row.location);
     else if (/^\d+$/.test(row.quantity)) {
-      counted.push({ line: row.line, sku: row.sku, location, quantity: Number(row.quantity) });
+      const quantity = Number(row.quantity);
+      if (quantity > MAX_COUNT_QUANTITY) reject(row, "too_large", row.quantity);
+      else {
+        const { id: location_id, name } = location;
+        counted.push({ line: row.line, sku: row.sku, location: name, location_id, quantity });
+      }
     } else {
       reject(row, /^-\d+$/.test(row.quantity) ? "negative" : "not_a_whole_number", row.quantity);
     }

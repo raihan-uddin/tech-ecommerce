@@ -6,13 +6,14 @@ import { medusa } from "../../../lib/medusa.ts";
 
 // GET /api/wishlist (issue 196): the signed-in customer's saved variant ids, for the header count
 // and the hearts (the session cookie is httpOnly, and the header sits on cached pages). No
-// session: an empty list without a backend call. Never cached.
+// session: 401 without a backend call, never an empty list: that would count as loaded, and the
+// saved products stay away after the next sign-in. Never cached.
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
 export async function GET() {
   if (!(await cookies()).has(AUTH_COOKIE)) {
-    return NextResponse.json({ variant_ids: [] }, { headers: NO_STORE });
+    return NextResponse.json({ variant_ids: [] }, { status: 401, headers: NO_STORE });
   }
   try {
     const { items } = await medusa().client.fetch<{ items: { variant_id: string }[] }>(

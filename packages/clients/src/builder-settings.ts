@@ -1,5 +1,6 @@
 import { z } from "zod";
-import type { BuilderSettings } from "./builder.ts";
+import { DEFAULT_BUILDER_SETTINGS, type BuilderSettings } from "./builder.ts";
+import { DOOR_TYPES, type DoorType } from "./builder-security.ts";
 
 /**
  * The Builder rules setting (Admin → Builder rules, B15; shop setting key `builder`, issue 566):
@@ -41,6 +42,25 @@ export const siteSurveySchema = z
     path: ["fee"],
   });
 export type SiteSurvey = z.output<typeof siteSurveySchema>;
+
+const doorHardware = z.strictObject({ lock: variant, bracket: variant });
+
+/** The Security builder's part of the setting (issue 606). */
+const securitySettingsSchema = z.strictObject({
+  doors: z.strictObject(
+    Object.fromEntries(DOOR_TYPES.map((d) => [d, doorHardware])) as Record<
+      DoorType,
+      typeof doorHardware
+    >,
+  ),
+  accessories: z.strictObject({
+    exit_button: variant,
+    power_supply: variant,
+    backup_battery: variant,
+  }),
+  cable_m_per_door: z.number().int().min(1).max(500).nullable(),
+  installation_per_door: wholeTaka.nullable(),
+});
 
 export const builderSettingsSchema = z.strictObject({
   bitrate_mbps: z
@@ -90,6 +110,10 @@ export const builderSettingsSchema = z.strictObject({
       }),
     above_15ft_per_camera: wholeTaka,
   }),
+  /** Absent in values saved before it: nothing chosen. A fresh copy each time. */
+  security: securitySettingsSchema.default(() =>
+    structuredClone(DEFAULT_BUILDER_SETTINGS.security),
+  ),
 }) satisfies z.ZodType<BuilderSettings>;
 
 export type BuilderSettingsInput = z.input<typeof builderSettingsSchema>;
