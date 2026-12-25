@@ -11,6 +11,7 @@
 | [`suppliers.md`](suppliers.md) | who the shop buys from (issue 420): design, tables, rights; not built |
 | [`environments.md`](environments.md) | local, staging, production; env vars and secrets; deploy; backups; isolation |
 | [`payment-check.md`](payment-check.md) | the job that asks the gateways about started payments (issue 521): design, table, staff list |
+| [`purchase-orders.md`](purchase-orders.md) | orders to suppliers (issue 423): design, tables, statuses; not built |
 | [`adr/`](adr/) | decision records 0001–0008 (index below) |
 
 ## 1. In one paragraph
