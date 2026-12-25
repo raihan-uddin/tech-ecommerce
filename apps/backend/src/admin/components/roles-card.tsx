@@ -62,7 +62,7 @@ function DuplicateDrawer({ role, onClose }: { role: RoleInfo; onClose: () => voi
       toast.success(t({ en: "Role duplicated", bn: "রোলের কপি তৈরি হয়েছে" }), {
         ...(left_out.length && {
           description: `${t({ en: "Not copied, because only default roles can have this", bn: "কপি হয়নি, কারণ এগুলো শুধু ডিফল্ট রোলে থাকতে পারে" })}: ${left_out
-            .map((k) => keyLabel(k, lang))
+            .map((k) => keyLabel(k)[lang])
             .join(", ")}`,
         }),
       });
@@ -176,8 +176,8 @@ function PermissionsDrawer({ role, onClose }: { role: RoleInfo; onClose: () => v
               />
               {added.length > 0 && (
                 <Help
-                  en={`Switched on here, but not saved yet: ${added.map((k) => keyLabel(k, "en")).join(", ")}. This role needs it for what it may already do. Press “Save” to keep it.`}
-                  bn={`এখানে চালু করা হয়েছে, কিন্তু এখনো সেভ হয়নি: ${added.map((k) => keyLabel(k, "bn")).join(", ")}। এই রোলে যা যা করা যায়, তার জন্য এটি লাগে। রাখতে “সেভ করুন” চাপুন।`}
+                  en={`Switched on here, but not saved yet: ${added.map((k) => keyLabel(k).en).join(", ")}. This role needs it for what it may already do. Press “Save” to keep it.`}
+                  bn={`এখানে চালু করা হয়েছে, কিন্তু এখনো সেভ হয়নি: ${added.map((k) => keyLabel(k).bn).join(", ")}। এই রোলে যা যা করা যায়, তার জন্য এটি লাগে। রাখতে “সেভ করুন” চাপুন।`}
                 />
               )}
               <div className="flex flex-col divide-y">
@@ -186,7 +186,7 @@ function PermissionsDrawer({ role, onClose }: { role: RoleInfo; onClose: () => v
                     {group.map((key) => (
                       <div key={key} className="flex items-center justify-between gap-x-4">
                         <Label size="small" htmlFor={`perm-${key}`}>
-                          {keyLabel(key, lang)}
+                          {keyLabel(key)[lang]}
                         </Label>
                         <Switch
                           id={`perm-${key}`}
@@ -203,7 +203,7 @@ function PermissionsDrawer({ role, onClose }: { role: RoleInfo; onClose: () => v
                   en: "Never possible in a role made by the shop",
                   bn: "দোকানের তৈরি রোলে কখনো দেওয়া যায় না",
                 })}
-                : {DENIED_CUSTOM_KEYS.map((k) => keyLabel(k, lang)).join(", ")}
+                : {DENIED_CUSTOM_KEYS.map((k) => keyLabel(k)[lang]).join(", ")}
               </Text>
             </>
           )}

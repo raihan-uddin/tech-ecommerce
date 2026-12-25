@@ -67,7 +67,6 @@ export function needsLocation(role: Pick<RoleInfo, "key" | "base_role_key"> | un
 }
 
 const LABELS = matrix.key_labels as Record<string, Text>;
-export const keyLabel = (key: string, locale: Lang) => LABELS[key]?.[locale] ?? key;
 
 /** Keys the shop's own roles never get (#287); the server refuses them too. */
 export const DENIED_CUSTOM_KEYS = matrix.custom_role_denied;
@@ -103,7 +102,7 @@ export const keyLabel = (key: string): Text => LABELS[key] ?? { en: key, bn: key
 /** "This person can / can't …" sentences for a role, in matrix key order. */
 export function canCant(role: RoleInfo, locale: Lang): { can: string[]; cannot: string[] } {
   const granted = new Set(role.permissions);
-  const label = (k: string) => keyLabel(k, locale);
+  const label = (k: string) => keyLabel(k)[locale];
   return {
     can: matrix.keys.filter((k) => granted.has(k)).map(label),
     cannot: matrix.keys.filter((k) => !granted.has(k)).map(label),
