@@ -137,3 +137,10 @@ Phase 4 moves them: an import script reads each client's Markdown and creates Pa
    - `PAYLOAD_S3_ENDPOINT`, `PAYLOAD_S3_BUCKET`, `PAYLOAD_S3_ACCESS_KEY_ID`, `PAYLOAD_S3_SECRET_ACCESS_KEY`, `PAYLOAD_S3_FILE_URL`
    - optional: `STOREFRONT_CMS_MEM_LIMIT` (default 1024m), `STOREFRONT_CMS_HEAP_MB` (default 640)
    - `PAYLOAD_SERVER_URL`, `PAYLOAD_ENABLED` and `PAYLOAD_ADMIN` are set by compose for `storefront-cms`; nothing to add.
+
+**Staging run with real R2, before the CMS is switched on for any shop.** CI tries images against MinIO only.
+
+- [ ] With all five `PAYLOAD_S3_*` values set: no `CMS image storage: …` line in `dc logs storefront-cms`, and no warning at the end of the deploy.
+- [ ] In the admin: upload an image, crop it, duplicate it, delete it. The files appear in and disappear from the bucket; the public addresses work.
+- [ ] Deploy again: the images are still there.
+- [ ] Take one image through every step of "Deleting an image for privacy or legal reasons" (`docs/runbooks/deploy.md`).
