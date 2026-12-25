@@ -266,6 +266,20 @@ medusaIntegrationTestRunner({
         }
       });
 
+      // The storefront starts a new cart only on this text (src/lib/cart.ts cartGone, issue 2060).
+      it("a cart that does not exist: 404 in the words the storefront knows", async () => {
+        const gone = "/store/carts/cart_gone";
+        const answers = [
+          await send("get", gone, store),
+          await send("post", `${gone}/renew`, store),
+          await send("post", `${gone}/line-items`, store, { variant_id: variantId, quantity: 1 }),
+        ];
+        for (const res of answers) {
+          expect(res.status).toBe(404);
+          expect(res.data.message).toMatch(/^cart (with )?id\b.*not found/i);
+        }
+      });
+
       it("the owner, signed out, goes on as a guest and signs in again: one cart, theirs", async () => {
         const a = await customer("a@example.test");
         const cartId = await cartOf(a);

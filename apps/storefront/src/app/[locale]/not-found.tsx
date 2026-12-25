@@ -6,15 +6,15 @@ import { statusLinks } from "../../components/status/links.ts";
 import { buildCategoryTree, href } from "../../lib/catalog/categories.ts";
 import { linkablePages } from "../../lib/data/cms-pages.ts";
 import { listCategories } from "../../lib/data/categories.ts";
-import { MedusaUnavailableError } from "../../lib/data/store.ts";
 import { routes } from "../../lib/routes.ts";
 import { site } from "../../lib/site.ts";
+import { isMedusaUnavailable } from "../../lib/unavailable.ts";
 
 async function categoryTree(locale: Locale) {
   try {
     return buildCategoryTree(await listCategories(), locale);
   } catch (err) {
-    if (!(err instanceof MedusaUnavailableError)) console.error(err);
+    if (!isMedusaUnavailable(err)) console.error(err);
     return [];
   }
 }
