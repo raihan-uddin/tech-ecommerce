@@ -1,7 +1,6 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../../lib/audit/actor";
-import { releaseCartOf } from "../../../../../../lib/cart-owner";
 import { can, deny, staffAccess } from "../../../../../../lib/rbac/guard";
 import { settleNote } from "../../../../../../lib/payments/staff-notes";
 import { refuseUnlessStaff } from "../../../staff-only";
@@ -26,7 +25,6 @@ export async function POST(
     return deny(req, res, `Your role (${access.role}) does not allow this.`, ["refunds.create"]);
   }
   if (result === "settled") {
-    await releaseCartOf(req.scope, { entryId: req.params.id! });
     res.json({ ok: true });
     return;
   }

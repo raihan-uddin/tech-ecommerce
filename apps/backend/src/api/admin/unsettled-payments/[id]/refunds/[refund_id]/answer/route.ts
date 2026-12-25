@@ -1,6 +1,5 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "@medusajs/framework/zod";
-import { releaseCartOf } from "../../../../../../../lib/cart-owner";
 import { auditActor } from "../../../../../../../lib/audit/actor";
 import { answerUnclearRefund } from "../../../../../../../lib/payments/unclear-refunds";
 import { refuseUnlessStaff } from "../../../../staff-only";
@@ -47,7 +46,6 @@ export async function POST(
     actor,
   );
   if (result === "recorded") {
-    if (body.sent) await releaseCartOf(req.scope, { paymentId: req.params.id! });
     res.json({ ok: true });
     return;
   }

@@ -738,68 +738,22 @@ async function closePayments(scope: MedusaContainer, cartId: string, sessions: S
  * Staff have dealt with money that no order used: they settled its `payment.refund_needed` entry,
  * or recorded the whole refund of a saved payment. That payment no longer holds its cart, so the
  * shopper can order again (issue 1795). The shopper's own cancel could never do this: the gateway
- * goes on saying "paid". Never throws: what staff did is saved already.
+ * goes on saying "paid". Only the payment's place on the cart goes: Medusa's payment, its refunds
+ * and the staff history stay. The caller still holds the cart's lock from before the staff action,
+ * so no answer of the gateway comes in between. Never throws: what staff did is saved already.
  */
-export async function releaseCartOf(
-  scope: MedusaContainer,
-  dealtWith: { entryId: string } | { paymentId: string },
-) {
+export async function freeCartOf(scope: MedusaContainer, cartId: string, sessionId: string) {
   try {
-    const found =
-      "entryId" in dealtWith
-        ? await sessionOfEntry(scope, dealtWith.entryId)
-        : await sessionOfRefunded(scope, dealtWith.paymentId);
-    if (!found?.sessionId || !found.cartId) return;
-    const { sessionId, cartId } = found;
-    await scope.resolve(Modules.LOCKING).execute(
-      cartId,
-      async () => {
-        const cart = await readCart(scope, cartId);
-        const held = cart && !cart.completed_at ? gatewayPayments(cart) : [];
-        const done = held.filter((s) => s.id === sessionId);
-        if (done.length) await closePayments(scope, cartId, done);
-      },
-      { timeout: CANCEL_LOCK_S },
-    );
+    const cart = await readCart(scope, cartId);
+    const held = cart && !cart.completed_at ? gatewayPayments(cart) : [];
+    const done = held.filter((s) => s.id === sessionId);
+    if (done.length) await closePayments(scope, cartId, done);
   } catch (err) {
     // Not the message: a database error can hold customer data.
     scope
       .resolve(ContainerRegistrationKeys.LOGGER)
       .error(
-        `[payments] ${Object.values(dealtWith)[0]} is dealt with, but its cart is not free: ` +
-          (err as Error).name,
+        `[payments] ${sessionId} is dealt with, but its cart is not free: ${(err as Error).name}`,
       );
   }
-}
-
-async function sessionOfEntry(scope: MedusaContainer, id: string) {
-  const [entry] = await scope
-    .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
-    .listAuditEntries({ id, action: "payment.refund_needed" }, { take: 1 });
-  const { cart_id } = (entry?.after ?? {}) as { cart_id?: string };
-  return entry && { sessionId: entry.entity_id, cartId: cart_id };
-}
-
-/** Nothing while a part of the payment is not refunded. */
-async function sessionOfRefunded(scope: MedusaContainer, id: string) {
-  const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "payment",
-    fields: ["amount", "refunds.amount", "payment_session.id", "payment_collection.cart.id"],
-    filters: { id },
-  });
-  const payment = data[0] as unknown as
-    | {
-        amount: BigNumberInput;
-        refunds?: ({ amount: BigNumberInput } | null)[] | null;
-        payment_session?: { id: string } | null;
-        payment_collection?: { cart?: { id: string } | null } | null;
-      }
-    | undefined;
-  if (!payment) return undefined;
-  const back = (payment.refunds ?? []).reduce(
-    (sum, r) => sum + new BigNumber(r?.amount ?? 0).numeric,
-    0,
-  );
-  if (back < new BigNumber(payment.amount).numeric) return undefined;
-  return { sessionId: payment.payment_session?.id, cartId: payment.payment_collection?.cart?.id };
 }

@@ -227,7 +227,7 @@ import { keepProductsDeliverable, notePickupProfiles } from "../lib/shop-shippin
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
 import { container } from "@medusajs/framework";
-import { MedusaError } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { stripSuccessorKeys } from "../lib/discontinued";
 import { checkProductText } from "../lib/product-text-guard";
 import { answerImportProblems, recheckImport } from "../workflows/hooks/product-import-check";

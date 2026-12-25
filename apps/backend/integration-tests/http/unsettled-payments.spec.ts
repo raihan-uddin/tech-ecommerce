@@ -293,6 +293,95 @@ medusaIntegrationTestRunner({
         expect(await list()).toEqual([]);
       });
 
+      /** A payment that is recorded as refunded, and one the shop never saved, settled by staff. */
+      const dealtWith = [
+        {
+          how: "recorded as refunded",
+          open: async () => {
+            const { cart, ref, id, total } = await taken();
+            return { cart, ref, act: () => sent(id, total) };
+          },
+        },
+        {
+          how: "settled with a note",
+          open: async () => {
+            const cart = await gatewayCart(api, container);
+            await cart.startPayment(PROVIDER);
+            const { ref, amount } = (await cart.session()).data as { ref: string; amount: string };
+            ssl.attempt(ref, { status: "VALID", amount });
+            await tellRefundNeeded({ gateway: "sslcommerz", ref, reference: ref, amount });
+            const { notes } = (await api.get("/admin/unsettled-payments", { headers: owner })).data;
+            const act = () =>
+              post(`/admin/unsettled-payments/notes/${notes[0].id}/settle`, { note: "Sent back" });
+            return { cart, ref, act };
+          },
+        },
+      ];
+
+      it.each(dealtWith)(
+        "$how: the cart is free in the same hold of its lock, so nothing comes in between",
+        async ({ open }) => {
+          const { cart, act } = await open();
+          const locking = container.resolve(Modules.LOCKING);
+          const execute = locking.execute.bind(locking);
+          let holds = 0;
+          let late: ReturnType<typeof cart.complete> | undefined;
+          const spy = jest.spyOn(locking, "execute").mockImplementation((keys, job, args) => {
+            if (keys !== cart.cartId || holds++) return execute(keys, job, args);
+            return execute(
+              keys,
+              async (signal?: AbortSignal) => {
+                // The gateway's answer arrives now, and waits for the lock.
+                late = cart.complete();
+                await sleep(500);
+                const result = await job(signal);
+                expect(await cart.session()).toBeUndefined();
+                return result;
+              },
+              args,
+            );
+          });
+          try {
+            expect((await act()).status).toBe(200);
+            expect(late).toBeDefined();
+            expect((await late!).type).toBe("refused");
+          } finally {
+            spy.mockRestore();
+          }
+          expect(await orderOf(cart.cartId)).toBeUndefined();
+        },
+      );
+
+      it.each(dealtWith)(
+        "$how: a late notification makes no order and no refund, and the staff entry stays as it is",
+        async ({ open }) => {
+          const { cart, ref, act } = await open();
+          expect((await act()).status).toBe(200);
+          const books = () =>
+            Promise.all([
+              sql(`select id, canceled_at from payment where payment_session_id = ?`, [
+                `payses_${ref}`,
+              ]),
+              sql(`select id, amount from refund where deleted_at is null`),
+              sql(`select id, action from audit_entry where entity_type = 'payment' order by id`),
+            ]);
+          const before = await books();
+          const asked = ssl.requests.length;
+          expect((await notify(ref)).status).toBe(200);
+          await sleep(8_000);
+          expect(await sql(`select outcome from webhook_event where reference = ?`, [ref])).toEqual(
+            [{ outcome: "unmatched" }],
+          );
+          expect(await books()).toEqual(before);
+          expect(ssl.requests).toHaveLength(asked);
+          expect(await orderOf(cart.cartId)).toBeUndefined();
+          const { notes, payments } = (
+            await api.get("/admin/unsettled-payments", { headers: owner })
+          ).data;
+          expect([notes, payments]).toEqual([[], []]);
+        },
+      );
+
       it("staff were told to refund a payment that was never confirmed: no order from it any more", async () => {
         const cart = await gatewayCart(api, container);
         await cart.startPayment(PROVIDER);
