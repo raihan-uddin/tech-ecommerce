@@ -267,11 +267,11 @@ medusaIntegrationTestRunner({
             refunds: 0,
             credits: [],
           });
-          // Not asked for any more, and not "received" either.
-          expect(await customerReads(o.id)).toEqual({
-            to_return: [],
-            money: { to_return: 0, paid: 5080, due: 5000 },
-          });
+          // Not asked for any more, and not "received" either. No amount while staff read "Check"
+          // for a parcel: the new one is under way and does not collect what is owed now.
+          const cash = (await get(`/admin/orders/${o.id}/parcel-cash`)).parcels;
+          expect(cash.map((p: { cod_amount: number | null }) => p.cod_amount)).toContain(null);
+          expect(await customerReads(o.id)).toEqual({ to_return: [], money: null });
           // No parcel asks for more than before.
           for (const [i, amount] of (await parcels(o.id)).entries()) {
             expect(amount).toBeLessThanOrEqual(before.parcels[i]!);
