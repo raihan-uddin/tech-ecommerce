@@ -3,6 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
+  EDIT_PRICES_CSS,
+  editPricesRedirect,
   menuCss,
   myPermissions,
   NEVER_OFFERED_MENU,
@@ -24,8 +26,11 @@ const SETTINGS_LINK = 'a[href="/app/settings"]';
  * And takes someone who still has to set up two-factor authentication to their profile (issue 289).
  */
 const MenuGuard = () => {
-  const { me } = usePermissions();
-  const css = menuCss([...(me?.hidden_menu ?? []), ...NEVER_OFFERED_MENU]);
+  const { me, can } = usePermissions();
+  const noPrices = !!me && !can("prices.edit");
+  const css =
+    menuCss([...(me?.hidden_menu ?? []), ...NEVER_OFFERED_MENU]) +
+    (noPrices ? EDIT_PRICES_CSS : "");
   useEffect(() => {
     let style = document.getElementById(STYLE_ID);
     if (!style) {
@@ -54,7 +59,10 @@ const MenuGuard = () => {
   // A direct load of Settings (hard reload, bookmark) never meets the click listener above: send
   // it to the same page, replacing the history entry so Back does not return to "Access Denied".
   const { pathname } = useLocation();
-  const redirect = twoFactorRedirect(pathname, me) ?? settingsRedirect(pathname, me?.hidden_menu);
+  const redirect =
+    twoFactorRedirect(pathname, me) ??
+    settingsRedirect(pathname, me?.hidden_menu) ??
+    (noPrices ? editPricesRedirect(pathname) : null);
   useEffect(() => {
     if (redirect) navigate(redirect, { replace: true });
   }, [pathname, redirect, navigate]);

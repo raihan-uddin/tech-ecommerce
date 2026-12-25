@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useActionState } from "react";
 import { localePath } from "../../i18n/alternates.ts";
 import { emailBuilderQuote, type EmailQuoteState } from "../../lib/actions/builder-account.ts";
+import { keepTyped, safeAction } from "../../lib/safe-action.ts";
 import { encodeState, type BuilderState } from "../../lib/builder/state.ts";
 import { routes } from "../../lib/routes.ts";
 import { PendingSubmit } from "../account/PendingSubmit.tsx";
@@ -23,9 +24,12 @@ const focus =
 export function EmailQuote({ state, signedIn }: { state: BuilderState; signedIn: boolean }) {
   const t = useTranslations("builder");
   const locale = useLocale() as "en" | "bn";
-  const [sent, action] = useActionState<EmailQuoteState, FormData>(emailBuilderQuote, {
-    status: "idle",
-  });
+  const [sent, action] = useActionState<EmailQuoteState, FormData>(
+    safeAction(emailBuilderQuote, () => ({ status: "error" }), keepTyped),
+    {
+      status: "idle",
+    },
+  );
   const p = encodeState(state);
   const link = cx("font-semibold text-brand-primary-text underline", focus);
   const next = `${localePath(`${routes.builder}/cctv`, locale)}?p=${p}`;

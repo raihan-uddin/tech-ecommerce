@@ -60,6 +60,9 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  // src/lib/plain-path.ts (issue 2031)
+  "Someone else, or the shop itself, is working on this right now. Wait a moment and reload the page. Is it already done? Then do not do it again. If not, try again.":
+    "এই মুহূর্তে অন্য কেউ বা শপ নিজেই এটি নিয়ে কাজ করছে। একটু অপেক্ষা করে পেজটি রিলোড করুন। কাজটি কি হয়ে গেছে? তাহলে আবার করবেন না। না হয়ে থাকলে আবার চেষ্টা করুন।",
   "An email is being sent, try again in a minute.":
     "একটি ইমেইল পাঠানো হচ্ছে, এক মিনিট পরে আবার চেষ্টা করুন।",
   "Nothing was erased. This customer started a payment less than an hour ago, and it may still go through. Try again in an hour.":
@@ -81,8 +84,8 @@ const KNOWN_BN: Record<string, string> = {
   "A parcel your own team brings has no tracking number. Leave it out.":
     "নিজেদের টিম যে পার্সেল নিয়ে যায় তার কোনো ট্র্যাকিং নম্বর নেই। ঘরটি ফাঁকা রাখুন।",
   // The courier messages of lib/courier-api/booking.ts (COD_UNSURE and the ones after it).
-  "It is not certain how much cash this parcel must collect: another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, or the order's total or payment changed. Check with the office, then book this parcel by hand with the right amount.":
-    "এই পার্সেলে কত টাকা ক্যাশ নিতে হবে তা নিশ্চিত নয়: এই অর্ডারের আরেকটি পার্সেল বাতিল হয়েছে, ফেরত এসেছে, টেস্ট মোডে বুক হয়েছে বা সেটি নিয়ে কুরিয়ারের স্পষ্ট উত্তর পাওয়া যায়নি, অথবা অর্ডারের মোট টাকা বা পেমেন্ট বদলেছে। অফিসে জেনে নিয়ে সঠিক টাকার অঙ্ক দিয়ে পার্সেলটি কুরিয়ারের ওয়েবসাইটে বুক করুন।",
+  "It is not certain how much cash this parcel must collect: another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, or the order's total or payment changed. Is cash from an earlier parcel in the shop, but not recorded yet? Record it first, then try again. If not, check with the office, then book this parcel by hand with the right amount.":
+    "এই পার্সেলে কত টাকা ক্যাশ নিতে হবে তা নিশ্চিত নয়: এই অর্ডারের আরেকটি পার্সেল বাতিল হয়েছে, ফেরত এসেছে, টেস্ট মোডে বুক হয়েছে বা সেটি নিয়ে কুরিয়ারের স্পষ্ট উত্তর পাওয়া যায়নি, অথবা অর্ডারের মোট টাকা বা পেমেন্ট বদলেছে। আগের কোনো পার্সেলের টাকা দোকানে এসেছে, কিন্তু এখনো রেকর্ড হয়নি? আগে সেটি রেকর্ড করুন, তারপর আবার চেষ্টা করুন। তা না হলে অফিসের সাথে কথা বলে নিন, তারপর সঠিক টাকার অঙ্ক দিয়ে পার্সেলটি নিজে বুক করুন।",
   "An earlier parcel of this order was cancelled here but may still be at the courier. Check the courier portal before booking again.":
     "এই অর্ডারের আগের একটি পার্সেল এখানে বাতিল করা হয়েছে, কিন্তু কুরিয়ারের কাছে এখনো থাকতে পারে। আবার বুক করার আগে কুরিয়ার পোর্টালে দেখে নিন।",
   "This parcel has a test booking that was not finished. Click the courier's Book button to finish it, or cancel this parcel here and pack it again.":
@@ -199,12 +202,12 @@ const KNOWN_BN: Record<string, string> = {
   "Your role cannot change the door fields of a product. Ask the Owner if you need it.":
     "আপনার রোলে পণ্যের দরজার ঘরগুলো বদলানো যায় না। দরকার হলে মালিককে বলুন।",
   // src/lib/rbac/product-write.ts (issue 287)
-  "Nothing was saved: your role cannot change prices. It needs the permission “Change selling prices”. Ask the Owner if you need it.":
-    "কিছু সেভ হয়নি: আপনার রোলে দাম বদলানো যায় না। এর জন্য “বিক্রির দাম বদলানো” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
+  "Nothing was saved: your role cannot change prices, or whether a product is sold by the piece or by the metre. It needs the permission “Change selling prices”. Ask the Owner if you need it.":
+    "কিছু সেভ হয়নি: আপনার রোলে দাম বদলানো যায় না। পণ্য পিস হিসেবে না মিটার হিসেবে বিক্রি হবে, তা-ও বদলানো যায় না। এর জন্য “বিক্রির দাম বদলানো” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
   "Nothing was saved: your role cannot change stock settings. It needs the permission “Adjust and count stock”. Ask the Owner if you need it.":
     "কিছু সেভ হয়নি: আপনার রোলে স্টকের সেটিংস বদলানো যায় না। এর জন্য “স্টক সমন্বয় ও গণনা করা” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
-  "Nothing was saved: your role cannot change prices and stock settings. It needs the permissions “Change selling prices” and “Adjust and count stock”. Ask the Owner if you need them.":
-    "কিছু সেভ হয়নি: আপনার রোলে দাম ও স্টকের সেটিংস বদলানো যায় না। এর জন্য “বিক্রির দাম বদলানো” ও “স্টক সমন্বয় ও গণনা করা” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
+  "Nothing was saved: your role cannot change prices, stock settings, or whether a product is sold by the piece or by the metre. It needs the permissions “Change selling prices” and “Adjust and count stock”. Ask the Owner if you need them.":
+    "কিছু সেভ হয়নি: আপনার রোলে দাম ও স্টকের সেটিংস বদলানো যায় না। পণ্য পিস হিসেবে না মিটার হিসেবে বিক্রি হবে, তা-ও বদলানো যায় না। এর জন্য “বিক্রির দাম বদলানো” ও “স্টক সমন্বয় ও গণনা করা” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
   // src/lib/stock-lock.ts (issue 1622)
   "Someone else is changing this stock right now. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",
@@ -215,6 +218,15 @@ const KNOWN_BN: Record<string, string> = {
   "The quantity must be a whole number from 0 to 1,000,000.":
     "পরিমাণ 0 থেকে 10,00,000 এর মধ্যে একটি পূর্ণ সংখ্যা হতে হবে।",
   // src/workflows/stock/transfer-stock.ts (issue 317) and the location rule in src/lib/rbac/guard.ts
+  "An earlier try of this transfer went through with other values. Nothing was moved now. Reload the page and check the stock before you transfer more.":
+    "এই স্থানান্তরটি আগের চেষ্টায় অন্য তথ্য দিয়ে হয়ে গেছে। এখন কোনো স্টক সরানো হয়নি। আরও স্টক সরানোর আগে পেজটি রিলোড করে স্টক দেখে নিন।",
+  // src/workflows/stock/expected-restock.ts (issue 319)
+  "This record is already received and can no longer be changed.":
+    "এই স্টক আগেই বুঝে নেওয়া হয়েছে, এটি আর বদলানো যায় না।",
+  "This record is already cancelled and can no longer be changed.":
+    "এই আসন্ন স্টক আগেই বাতিল করা হয়েছে, এটি আর বদলানো যায় না।",
+  "This record was changed meanwhile. Reload the page.":
+    "এর মধ্যে এই রেকর্ডটি বদলে গেছে। পেজটি রিলোড করুন।",
   "Pick two different locations.": "দুটি আলাদা লোকেশন বেছে নিন।",
   "Stock location not found.": "স্টক লোকেশনটি পাওয়া যায়নি।",
   "Product variant not found": "পণ্যটি পাওয়া যায়নি।",

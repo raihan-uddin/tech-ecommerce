@@ -326,6 +326,7 @@ medusaIntegrationTestRunner({
             [{ prices: [{ id: price.id, amount: 1 }] }, "prices.edit"],
             [{ prices: [] }, "prices.edit"],
             [{ prices: [...taka(5000), { ...taka(4000)[0], min_quantity: 10 }] }, "prices.edit"],
+            [{ metadata: { sold_by: "metre" } }, "prices.edit"],
             [{ manage_inventory: false }, "stock.edit"],
             [{ manage_inventory: "FALSE" }, "stock.edit"],
             [{ allow_backorder: true }, "stock.edit"],
@@ -340,6 +341,17 @@ medusaIntegrationTestRunner({
             { prices: taka(1), allow_backorder: true },
             ["prices.edit", "stock.edit"],
           );
+          // Piece or metre changes what the same price buys: also on the product, and on its own
+          // route.
+          const unit = { metadata: { unit: "m" } };
+          await refused(who, base, unit, ["prices.edit"]);
+          await refused(who, "/admin/products/batch", { update: [{ id: product.id, ...unit }] }, [
+            "prices.edit",
+          ]);
+          const saleUnit = `/admin/variants/${variant}/sale-unit`;
+          const metre = { sold_by: "metre", metre_min: 1, metre_step: 1 };
+          expect((await who.post(saleUnit, metre)).status).toBe(403);
+          expect((await who.get(saleUnit)).data.sale_unit.sold_by).toBe("piece");
           const link = { inventory_item_id: item, required_quantity: 1 };
           for (const url of [
             `${base}/variants/${variant}/inventory-items`,
@@ -361,6 +373,7 @@ medusaIntegrationTestRunner({
           for (const same of [
             { prices: [{ id: price.id, currency_code: "bdt", amount: 5000 }] },
             { prices: taka(5000), manage_inventory: true, allow_backorder: false },
+            { metadata: { note: "a", sold_by: "" } },
             {},
           ]) {
             for (const [url, body] of edits(base, product.id, variant, {
@@ -437,6 +450,9 @@ medusaIntegrationTestRunner({
           const path = `${prices.base}/variants/${prices.variant}`;
           expect((await prices.who.post(path, { prices: taka(1) })).status).toBe(200);
           await refused(prices.who, path, { allow_backorder: true }, ["stock.edit"]);
+          const metre = { sold_by: "metre", metre_min: 5, metre_step: 5 };
+          const unit = await prices.who.post(`/admin/variants/${prices.variant}/sale-unit`, metre);
+          expect([unit.status, unit.data.sale_unit?.sold_by]).toEqual([200, "metre"]);
           const { headers } = await staffUser(getContainer(), "manager");
           const change = { prices: taka(2), allow_backorder: true, manage_inventory: false };
           for (const [url, body] of edits(prices.base, prices.product.id, prices.variant, change)) {
@@ -479,11 +495,19 @@ medusaIntegrationTestRunner({
                 "Product Id,Product Handle,Product Title,Variant Id,Variant Title,Variant Manage Inventory,Variant Allow Backorder,Variant Price BDT,Variant Option 1 Name,Variant Option 1 Value",
                 `${product.id},${product.handle},${title},${variant},Default,TRUE,${backorder},${amount},Default,Default`,
               ].join("\n");
+            // Behind a no-break space the check at the upload reads a JSON cell too.
+            const withMetadata = (column: string, metadata: object, pad = "\u00a0") => {
+              const cell = `"${pad}${JSON.stringify(metadata).replaceAll('"', '""')}"`;
+              return csv("A", "5000").replace("\n", `,${column} Metadata\n`) + `,${cell}`;
+            };
             for (const [content, missing] of [
               [csv("A", "1"), ["prices.edit"]],
               // An empty price in the file takes the price away.
               [csv("A", ""), ["prices.edit"]],
               [csv("A", "5000", "TRUE"), ["stock.edit"]],
+              // Piece or metre, set on the variant or on its product.
+              [withMetadata("Variant", { sold_by: "metre" }), ["prices.edit"]],
+              [withMetadata("Product", { unit: "m" }), ["prices.edit"]],
             ] as const) {
               const res = await upload(route, headers, content);
               expect([res.status, res.data.message]).toEqual([403, missingRights([...missing])]);
@@ -515,9 +539,28 @@ medusaIntegrationTestRunner({
               title: "From a file",
               variants: [{ id: variant, prices: [{ amount: 5000 }] }],
             });
-            // The Owner's own import is not held up (and must not be left waiting).
-            const confirmed = await boss().post(`${route}/${other.data.transaction_id}/confirm`);
-            expect(confirmed.status).toBe(202);
+            // A plain JSON cell: refused at the confirm.
+            const plain = withMetadata("Variant", { sold_by: "metre" }, "");
+            const hidden = await upload(route, headers, plain);
+            expect(hidden.status).toBe(202);
+            const { transaction_id } = hidden.data;
+            const late = await confirm(transaction_id);
+            expect([late.status, late.data.message]).toEqual([403, missingRights(["prices.edit"])]);
+            const kept = await boss().get(`/admin/variants/${variant}/sale-unit`);
+            expect(kept.data.sale_unit.sold_by).toBe("piece");
+            expect((await variantOf(base)).title).toBe("From a file");
+
+            // The Owner's own import is not held up (and none must be left waiting).
+            for (const id of [other.data.transaction_id, transaction_id]) {
+              const start = () => boss().post(`${route}/${id}/confirm`);
+              let started = await start();
+              // One import at a time: the one before may still be writing.
+              for (let i = 0; i < 50 && started.status === 409; i++) {
+                await new Promise((r) => setTimeout(r, 200));
+                started = await start();
+              }
+              expect(started.status).toBe(202);
+            }
           },
         );
       });

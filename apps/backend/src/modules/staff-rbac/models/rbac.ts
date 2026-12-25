@@ -90,7 +90,7 @@ export const StaffSignInLog = model
     action: model.text(), // auth.login | auth.login_failed | auth.lockout | auth.password_reset_* | auth.session_expired | auth.entries_left_out (detail: which and how many)
     user_id: model.text().nullable(),
     email_hash: model.text().nullable(),
-    detail: model.text().nullable(), // wrong_password | locked | network | account | idle | absolute | two_factor_pending | two_factor
+    detail: model.text().nullable(), // wrong_password | locked | network | account | idle | absolute | two_factor_pending | two_factor | switched_off
     ip: model.text().nullable(),
     user_agent: model.text().nullable(),
   })

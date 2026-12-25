@@ -1,14 +1,14 @@
-# Go live: production cut-over (single server, Arvex first)
+# Go live: opening a shop to the public (single server)
 
-Issues #104 (cut-over) and #628 (pre-launch lock). Written 12 Dec 2026 for **Arvex**; the same steps serve **TMEBD** later. Replace the variables:
+Issues #104 (cut-over) and #628 (pre-launch lock). The same steps for every client. Replace the variables:
 
-| Variable | Arvex | TMEBD (later) |
+| Variable | What | Example |
 |---|---|---|
-| `{DOMAIN}` | `arvexit.com` | the client's domain |
-| `{PROJECT}` | `arvex-prod` (folder `/srv/arvex-prod`) | `tmebd-prod` |
-| `{CLIENT}` | Arvex | TMEBD |
+| `{DOMAIN}` | the shop's own domain | `example.com` |
+| `{PROJECT}` | the installation, folder `/srv/{PROJECT}` | `<client>-prod` |
+| `{CLIENT}` | the client's name | |
 
-Source: `docs/HANDOFF.md` (12 Dec decisions), `infra/README.md`, and the runbooks linked below. **Status: not yet rehearsed.** No host exists yet. Every step is a best reading of the scripts and docs; fix this runbook in the same sitting when a step turns out different. Helper `dc` and the rules that apply to every runbook: [README.md](README.md).
+Source: `docs/HANDOFF.md` (12 Dec decisions), `infra/README.md`, and the runbooks linked below. **Status:** first written on 12 Dec 2026, before the first server existed. Deploy, rollback, reindex and Cloudflare Access have since been run on the first live installation ([README.md](README.md)); the other steps are a best reading of the scripts and docs. Fix this runbook in the same sitting when a step turns out different. Helper `dc` and the rules that apply to every runbook: [README.md](README.md).
 
 ## How the single server works
 
@@ -24,7 +24,7 @@ Source: `docs/HANDOFF.md` (12 Dec decisions), `infra/README.md`, and the runbook
 | Go-live lead | Lead developer | Runs the steps, decides go or stop |
 | Owner | {CLIENT} owner | Gives the go, holds the Cloudflare and vault logins |
 | Tester | {CLIENT} staff | Runs the smoke orders and the check list |
-| Scribe | Anyone | Writes the time of each step in the launch log (an issue comment on #104) |
+| Scribe | Anyone | Writes the time of each step in the launch log (a comment on the client's go-live issue) |
 
 Production changes need the **owner's approval** (README rule). Ask for it at the start of the day and again right before step 6.
 
@@ -40,13 +40,13 @@ Do these at least two days before the go-live day. Tick them in the issue.
 - [ ] **Backups work and a restore was tried** once ([restore.md](restore.md)): a backup only counts once restored. The `age` private key is in the owner's vault, not on the server.
 - [ ] **Cloudflare:** zone for `{DOMAIN}` active; tunnel running (`dc ps cloudflared` healthy); public hostnames `{DOMAIN}`, `www`, `api`, `admin`, `cms` all point to `http://caddy:8080`; SSL mode Full (strict); the two **media response-header rules** are set (`infra/README.md` §5); the one rate limiting rule is set (§5b: 50 requests in 10 seconds per IP → Block for 10 seconds, on `(http.request.uri.path wildcard "/search") or (http.request.uri.path wildcard "/bn/search") or (http.request.uri.path wildcard "/store/*") or (http.request.uri.path wildcard "/auth/*")`). HSTS stays off in Cloudflare (Caddy sets it).
 - [ ] **Cloudflare Access:** an application for `admin.{DOMAIN}` (it also covers the content admin at `/cms`) with named staff emails; an application for the **shop hostnames** (`{DOMAIN}`, `www.{DOMAIN}`, and `api.{DOMAIN}` if the shop's own pages need it) with the testers' emails. Keep the shop application **separate** from the admin application so unlocking the shop never touches the admin. If you want the origin to re-check tokens, see the end of [cloudflare-access.md](cloudflare-access.md).
-- [ ] **Admin settings filled in** (Settings → Business & legal): business details with the **Bangla address fields**, phones, order alert emails, delivery fees (and free-delivery amount if any), VAT, low-stock threshold. The contact email is the one the owner confirmed (HANDOFF: the mailbox is still to be confirmed).
+- [ ] **The first day in the admin is done:** every line of [new-client.md § 4](new-client.md#4-the-first-day-in-the-admin), among them the order alert addresses, the Bangla address, the return days and the promises on the home page. The delivery **charges** are in Settings → **Locations & Shipping**; the free-delivery amount, VAT and the low-stock limit are in Settings → Business & legal. The contact email is the one the owner confirmed.
 - [ ] **Email:** Brevo key and sender saved under Integrations → Transactional email, mode **live**; the domain is authenticated (SPF, DKIM, DMARC pass on a test mail: [order-emails.md](order-emails.md), `infra/email-dns.md`). A placed test order sends its email.
-- [ ] **Payments:** at launch Arvex probably has **cash on delivery and showroom pickup only** (no trade licence yet). Check Settings → Integrations: online gateways are **off** unless the owner has live keys. If one is on, do step 7's real-money orders.
+- [ ] **Payments:** a shop without live gateway keys opens with **cash on delivery and showroom pickup only**. Check Settings → Integrations: online gateways are **off** unless the owner has live keys. If one is on, do step 7's real-money orders.
 - [ ] **Couriers** booked by hand (API keys off).
 - [ ] **Turnstile on (#1179):** `TURNSTILE_SITE_KEY` (storefront) and `TURNSTILE_SECRET_KEY` (medusa-server) are set. The public forms take files (the contact form accepts one 5 MB file, #851) and are only rate-limited per IP without it (contact: 40 posts and 5 with a file per hour). Check: the contact page shows the Cloudflare check.
-- [ ] **Catalogue and copy:** all products have Arvex's own approved descriptions (owner's rule, HANDOFF 12 Dec); bulk prices and flash deals the owner wants are entered; Featured products switched on.
-- [ ] **Stock** counted by Arvex staff and uploaded (Inventory → Stock count). Arvex gets no TMEBD stock ([../uat/02-admin.md](../uat/02-admin.md) A2).
+- [ ] **Catalogue and copy:** all products have {CLIENT}'s own approved descriptions (owner's rule, HANDOFF 12 Dec); bulk prices and flash deals the owner wants are entered; Featured products switched on.
+- [ ] **Stock** counted by {CLIENT} staff and uploaded (Inventory → Stock count). A shop never gets another shop's stock ([../uat/02-admin.md](../uat/02-admin.md) A2).
 - [ ] **Search** reindexed ([search-reindex.md](search-reindex.md)) and the category filters (for example Resolution) show.
 - [ ] **Monitoring:** `SENTRY_DSN` set (error test seen in the dashboard), `HEARTBEAT_URL` and the log-alert email (`ALERT_*`) set, an uptime check on `https://{DOMAIN}/` is created but **paused** until step 8, and one on `https://api.{DOMAIN}/health`.
 - [ ] **What does `{DOMAIN}` serve today?** Open it in a browser and with `dig {DOMAIN}`. If an old site or parked page is there, write down its current DNS records. **Keep every mail record** (MX, SPF, DKIM, DMARC, mail CNAMEs) untouched through the whole cut-over.
@@ -64,7 +64,7 @@ Do these at least two days before the go-live day. Tick them in the issue.
 
 Only if the catalogue or its prices changed since the last load. **Read the one rule** in [catalogue-reimport.md](catalogue-reimport.md): a re-import writes the file's prices over the shop's. Once staff have started editing prices or specs in the admin, **do not re-import**.
 
-For Arvex the catalogue file is TMEBD's catalogue without cost or stock, built locally (`catalogueFrom: "tmebd"`, HANDOFF §0-dec12-plan). If a refresh is needed:
+A client with `catalogueFrom` in its `import.json` sells another client's catalogue: its file is built locally, without the other client's cost and stock ([catalogue-first-import.md](catalogue-first-import.md)). If a refresh is needed:
 
 1. On the laptop, build the merged file (`catalogue-first-import.md`, "Build the file").
 2. Copy it to `/srv/{PROJECT}/import/`.
@@ -74,7 +74,7 @@ For Arvex the catalogue file is TMEBD's catalogue without cost or stock, built l
 6. After a catalogue import, run once `medusa exec ./src/scripts/price-history-baseline.ts` inside the backend container (the same way the first-import runbook runs the load; locally it is `pnpm --filter @technova/backend price-history:baseline`), so each variant's price history starts from the new price.
 7. Spot-check ten products against the owner's price list, including one with a bulk price and one call-for-price product.
 
-Note: the loader writes product names and descriptions only when it **creates** a product. A re-import will **not** replace Arvex's approved descriptions already in the shop, and Arvex's copy loading path is an open decision (see Gaps in the PR). Do not rely on a re-import to load copy.
+Note: the loader writes product names and descriptions only when it **creates** a product. A re-import will **not** replace the approved descriptions already in the shop, and how new copy is loaded later is an open decision (see [Gaps](#gaps-found-while-writing-this-open-for-the-lead)). Do not rely on a re-import to load copy.
 
 If nothing changed: write "no refresh needed" in the log and go on.
 
@@ -112,11 +112,12 @@ Do every line. `{SHOP}` = `https://{DOMAIN}`.
 - [ ] A category with filters, a brand page, search (a name, a model).
 - [ ] A product: price, stock badge, specs, bulk price table (if any), photos load from `media.{DOMAIN}`.
 - [ ] Cart, a valid coupon, **checkout with cash on delivery** to the end. The order shows in the admin Order queue. The confirmation email arrives (and the shop's alert email).
+- [ ] The same order again **without an email address** (the box is optional). It shows in the Order queue and the shop's alert email arrives. Releases without #2135 send no alert for such an order: then the staff must watch the Order queue all day.
 - [ ] **Showroom pickup** order to the end.
 - [ ] Order tracking page finds the order.
 - [ ] Sign up with a phone number, sign in, see the order.
 - [ ] Admin: sign in through Access, open Order queue, mark one order packed and shipped with a fake tracking number, mark delivered, then cancel the test order.
-- [ ] Info pages open (About, Delivery, Terms, Privacy, Contact, Warranty). They show Arvex's name and details, not another company's.
+- [ ] Info pages open (About, Delivery, Terms, Privacy, Contact, Warranty). They show {CLIENT}'s name and details, not another company's.
 - [ ] If online payment is on: **real small orders** (a few taka each) by bKash and card, then refund each by hand at the payment company ([online-payments.md](online-payments.md)). Skip if no gateway is on.
 
 **Search engine view (after unlock only):**
@@ -166,7 +167,7 @@ No DNS record is changed at go-live; the lock was the only gate. Check, in the C
 - [ ] **GA4:** the measurement id is in Settings → Integrations; GA4 only loads on the production domain **after the visitor accepts cookies**: open the shop, accept, and see the visit in GA4's Realtime. Check the browser console for blocked scripts once. Then set up the AI answers channel and explorations: [ga4-ai-channel.md](ga4-ai-channel.md).
 - [ ] Google Business Profile: website link points to `https://{DOMAIN}`.
 - [ ] Tell the owner and staff in writing: **the shop is live**. From now on all stock, price and content changes are made in the admin.
-- [ ] Update `docs/HANDOFF.md` and close the go-live note on #104 and #628 (only when every acceptance box is true).
+- [ ] Update `docs/HANDOFF.md` and close the client's go-live issue (only when every acceptance box is true).
 
 ---
 
@@ -197,7 +198,7 @@ Put the lock back (A), restore the pre-import manual backup ([restore.md](restor
 
 The records do not change at go-live, so this is not expected. If the tunnel is down: `dc ps cloudflared`, `dc logs --since 10m cloudflared`, restart it with `dc up -d cloudflared`; otherwise [incident.md](incident.md).
 
-**There is no "DNS back to the old site" rollback for Arvex** because no DNS switch happens: the lock is the switch. (The TMEBD plan of pointing DNS back to its old site only applies if TMEBD has a live site to return to; decide it when TMEBD's cut-over is written.)
+**There is no "DNS back to the old site" rollback** while the records already point to the tunnel: the lock is the switch. Does the client still have an old site on `{DOMAIN}`? Then its records change when the zone is set up. Decide with the owner **before** that day whether you can go back to the old site, and keep the old records written down (step 0).
 
 ---
 
@@ -226,7 +227,7 @@ Someone from our side and one from {CLIENT} are on call from go-live until the s
 
 - [ ] The nightly backup runs at 02:00 Dhaka time. Next morning check the new dump in R2 and the `HEARTBEAT_URL` ping.
 - [ ] Count: orders, any failed or abandoned checkouts, any error spike.
-- [ ] Write the day's summary in #104: what broke, what was fixed, what is open.
+- [ ] Write the day's summary in the go-live issue: what broke, what was fixed, what is open.
 - [ ] Decide with the owner: keep the freeze (fixes only) for the first 2 days.
 
 **Week one**
@@ -243,7 +244,9 @@ Tick every line before saying "go".
 - [ ] UAT signed off, no Critical or High bug open
 - [ ] Release live on the server, `deploy.log` ends with "is live"
 - [ ] Backup made today; a restore has been tried once
-- [ ] Admin settings, Bangla address and email in **live** mode
+- [ ] First day in the admin done ([new-client.md § 4](new-client.md#4-the-first-day-in-the-admin)); Bangla address filled in; email in **live** mode
+- [ ] Order alerts arrive at an address that somebody reads all day
+- [ ] Every promise on the home page and in the footer confirmed by the owner
 - [ ] Stock counted and uploaded; prices checked by the owner
 - [ ] UAT test data removed; product, price and stock counts unchanged
 - [ ] Mail records safe; test mail works both ways
@@ -256,7 +259,7 @@ Tick every line before saying "go".
 
 1. **No pre-launch flag.** `robots.txt` and the noindex header depend only on the host name. A production host behind Access serves `Allow: /` and no noindex; only Access keeps crawlers out. #628's "robots.txt disallows all before unlock" cannot be demonstrated and is not needed while Access is on. If the owner wants a belt-and-braces switch, it needs a small change to `apps/storefront/src/app/robots.ts` and `proxy.ts` (for example an env flag); we did not invent it here.
 2. **No UAT-data wipe script** (#628 criterion 3). Step 3 gives three manual options. A script that removes test orders, customers, alerts, reviews and questions while keeping products, prices and stock, with a before/after count, is still to be written.
-3. **Arvex's own product copy** is loaded only when a product is created; there is no copy refresh in the loader (HANDOFF §0-dec12-plan). Decide whether copy is loaded before the first import or the loader gets a refresh.
+3. **A client's own product copy** is loaded only when a product is created; there is no copy refresh in the loader (HANDOFF §0-dec12-plan). Decide whether copy is loaded before the first import or the loader gets a refresh.
 4. **Personal data requests** are done by the Owner on the customer page ([personal-data-requests.md](personal-data-requests.md)); nothing left to build here.
-5. **Never run on a real host:** the GHCR pull, `deploy.sh` end to end, the tunnel and Access in front of Caddy, R2 and backups. Step 0 is the first real test of all of them.
+5. **R2 on a new installation:** the product file import and the backups are first tried on the client's own buckets in step 0 and on the first day ([new-client.md § 4](new-client.md#4-the-first-day-in-the-admin)).
 6. **Dashboard names** for Cloudflare Access and the tunnel are from the design docs, not a live session: verify and correct this runbook after the first use.

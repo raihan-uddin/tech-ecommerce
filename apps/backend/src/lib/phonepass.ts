@@ -56,6 +56,7 @@ export function identifierKey(raw: unknown): string | null {
 }
 
 export const PHONEPASS_LOGIN_PHONE = "phonepass_login_phone";
+export const ACCOUNT_EMAIL = "account_email";
 
 export type PhonepassAccount = { phone: string; customerId: string | null };
 
@@ -287,5 +288,42 @@ export async function adminPhonepassPhoneGuard(
     message:
       "This customer signs in with this mobile number, so it cannot be changed here. " +
       "Ask the customer to register again with the new number, or contact a developer.",
+  });
+}
+
+/**
+ * POST /admin/customers/:id: nobody in the admin sets, changes or clears the email of a customer
+ * with an account. Password reset links go to that address, so only the customer changes it, with
+ * the current password and a link to the new address (lib/customer-credentials.ts). Guest
+ * customers have no login: their email stays editable. The refusal is written to the audit log.
+ */
+export async function adminAccountEmailGuard(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const body = (req.body ?? {}) as { email?: unknown };
+  const id = (req.params as { id?: string }).id;
+  if (!("email" in body) || !id) return next();
+
+  const [customer] = await req.scope
+    .resolve(Modules.CUSTOMER)
+    .listCustomers({ id, has_account: true }, { select: ["id", "email"], take: 1 });
+  if (!customer || (body.email ?? null) === (customer.email ?? null)) return next();
+
+  // Field names only: an email address is personal data and stays out of the log.
+  await recordAuditWithRetry(req.scope, {
+    actor: auditActor(req),
+    action: "customer.email_edit_refused",
+    entity_type: "customer",
+    entity_id: id,
+    after: { reason: "account_email", fields: ["email"] },
+  });
+  res.status(400).json({
+    type: "invalid_data",
+    code: ACCOUNT_EMAIL,
+    message:
+      "This customer has an account, so the email cannot be changed here. " +
+      "The customer changes it in the shop, on their Profile page.",
   });
 }

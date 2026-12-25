@@ -17,6 +17,7 @@ import { sessionProblem } from "../staff/sessions";
 import { OWNER_ROLE } from "./matrix";
 import { missingRights } from "./product-write";
 import { fileNeed, findRule, paramsOf, resolveNeed, type ResolvedNeed } from "./route-table";
+import { maySelectBy, visibleFields } from "./answer-fields";
 
 /**
  * Response fields that carry cost price or margin. They are removed from every admin response
@@ -303,7 +304,9 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
       }
       return deny(req, res, "Your role can change stock at your own location only.");
     }
-    if ("blocked" in need) return deny(req, res, need.blocked);
+    if ("blocked" in need) {
+      return deny(req, res, (access.role === OWNER_ROLE && need.ownerReads) || need.blocked);
+    }
     // Someone who may edit products, but not the price or stock setting they changed (#287).
     if ("all" in need && need.all.includes("catalogue.edit") && can(access, "catalogue.edit")) {
       const missing = need.all.filter((k) => !can(access, k));
@@ -312,6 +315,18 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
     return "owner" in need
       ? deny(req, res, "Only the Owner can do this.")
       : deny(req, res, `Your role (${access.role}) does not allow this.`, requiredKeys(need));
+  }
+
+  // A list answers only with data the role may view.
+  if (access.role !== OWNER_ROLE) {
+    const query = req.query as Record<string, unknown>;
+    const may = (k: string) => can(access, k);
+    if (!maySelectBy(path, query, may)) {
+      return deny(req, res, `Your role (${access.role}) does not allow this.`);
+    }
+    const fields = visibleFields(path, query.fields, may);
+    if (fields === undefined) delete query.fields;
+    else query.fields = fields;
   }
 
   if (

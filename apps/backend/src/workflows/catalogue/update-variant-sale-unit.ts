@@ -10,8 +10,8 @@ import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import { saleUnit } from "../../lib/sale-unit";
 
-// How one variant is sold (issue 840, `catalogue.edit`): by the metre with a minimum and a step,
-// or as one piece. Kept in the variant's metadata (`sold_by`, `metre_min`, `metre_step`), which
+// How one variant is sold (issue 840, `catalogue.edit` and `prices.edit`): by the metre with a
+// minimum and a step, or as one piece. Kept in the variant's metadata (`sold_by`, `metre_min`, `metre_step`), which
 // the cart hooks, the search index and the storefront read. Medusa's own variant update emits
 // the event the search index and the storefront cache follow, and its undo puts the metadata
 // back; the audit entry is written last, so a failed audit write undoes the change.

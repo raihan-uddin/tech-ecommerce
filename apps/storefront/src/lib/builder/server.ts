@@ -119,7 +119,8 @@ export async function sharedPackage(code: string): Promise<SharedPackage | null>
 }
 
 /** A shopper's package, asked with the shopper's IP. */
-export const evaluate = async (req: EvaluateRequest) => evaluateWith(req, await shopperHeaders());
+export const evaluate = async (req: EvaluateRequest, signal?: AbortSignal) =>
+  evaluateWith(req, await shopperHeaders(), signal);
 
 /**
  * The installation amount of each cart package priced by bands, by package id (issue 592): the

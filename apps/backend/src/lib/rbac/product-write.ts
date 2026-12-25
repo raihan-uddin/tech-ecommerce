@@ -5,13 +5,14 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
  * Prices and stock settings need their own right, on every way to save a product (#287): a role
  * made by the shop can have `catalogue.edit` without `prices.edit` or `stock.edit`. Every product
  * and variant write, and both steps of a product import, ask `extraRights` what else they need.
- * Only a change counts: Medusa's edit forms send back values nobody touched.
+ * Only a change counts: Medusa's edit forms send back values nobody touched. Piece or metre
+ * (lib/sale-unit.ts) counts as a price: the same amount then buys something else.
  */
 export const PRICES = "prices.edit";
 export const STOCK = "stock.edit";
 
 type Fields = Record<string, unknown>;
-export type Variants = { create: Fields[]; update: Fields[] };
+export type Variants = { create: Fields[]; update: Fields[]; products?: Fields[] };
 /** The body of `POST /admin/products/batch`, and what a product import file is read into. */
 export type ProductBatch = { create?: unknown; update?: unknown };
 
@@ -30,7 +31,10 @@ export const newProduct = (body: unknown): Variants => ({
   create: list(fields(body).variants),
   update: [],
 });
-export const productEdit = (body: unknown): Variants => inUpdate(fields(body).variants);
+export const productEdit = (body: unknown, id: string): Variants => ({
+  ...inUpdate(fields(body).variants),
+  products: [{ ...fields(body), id }],
+});
 export const newVariant = (body: unknown): Variants => ({ create: [fields(body)], update: [] });
 export const variantEdit = (body: unknown, id: string): Variants => ({
   create: [],
@@ -48,6 +52,7 @@ export function productBatch(body: ProductBatch | null | undefined): Variants {
       ...updates.flatMap((v) => v.create),
     ],
     update: updates.flatMap((v) => v.update),
+    products: list(body?.update),
   };
 }
 
@@ -64,6 +69,7 @@ type StoredVariant = {
   id: string;
   manage_inventory: boolean;
   allow_backorder: boolean;
+  metadata?: Fields | null;
   price_set?: { prices?: StoredPrice[] | null } | null;
 };
 
@@ -109,10 +115,16 @@ function pricesChanged(sent: unknown, stored: StoredPrice[]): boolean {
 const flagChanged = (sent: unknown, stored: boolean | undefined) =>
   sent !== undefined && String(sent).toLowerCase() !== String(stored);
 
+/** Medusa merges metadata: a key left out stays, an empty text removes it, null removes all. */
+const setsKey = (sent: unknown, key: string) =>
+  sent === null || (typeof sent === "object" && key in sent);
+const keyChanged = (sent: unknown, stored: Fields | null | undefined, key: string) =>
+  setsKey(sent, key) && (fields(sent)[key] ?? "") !== (stored?.[key] ?? "");
+
 const hasEntries = (value: unknown) =>
   value !== undefined && (!Array.isArray(value) || value.length > 0);
 
-/** `prices.edit` and/or `stock.edit`, when these new and changed variants need them. */
+/** `prices.edit` and/or `stock.edit`, when these products and variants need them. */
 export async function extraRights(scope: MedusaContainer, variants: Variants): Promise<string[]> {
   const rights = new Set<string>();
   for (const v of variants.create) {
@@ -121,9 +133,23 @@ export async function extraRights(scope: MedusaContainer, variants: Variants): P
     if (hasEntries(v.prices)) rights.add(PRICES);
     if (flagChanged(v.allow_backorder, false) || hasEntries(v.inventory_items)) rights.add(STOCK);
   }
+  const products = (variants.products ?? []).filter((p) => setsKey(p.metadata, "unit"));
+  if (products.length) {
+    const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "product",
+      fields: ["id", "metadata"],
+      filters: { id: [...new Set(products.map((p) => String(p.id)))] },
+    });
+    const stored = new Map(data.map((p) => [p.id, p.metadata]));
+    // Variants without a `sold_by` of their own follow it.
+    if (products.some((p) => keyChanged(p.metadata, stored.get(String(p.id)), "unit"))) {
+      rights.add(PRICES);
+    }
+  }
   const asked = variants.update.filter(
     (v) =>
       v.prices !== undefined ||
+      setsKey(v.metadata, "sold_by") ||
       v.manage_inventory !== undefined ||
       v.allow_backorder !== undefined ||
       v.inventory_items !== undefined,
@@ -135,6 +161,7 @@ export async function extraRights(scope: MedusaContainer, variants: Variants): P
       "id",
       "manage_inventory",
       "allow_backorder",
+      "metadata",
       "price_set.prices.*",
       "price_set.prices.price_rules.*",
     ],
@@ -145,7 +172,9 @@ export async function extraRights(scope: MedusaContainer, variants: Variants): P
     // A variant that is not found has nothing to compare with: every value counts as changed.
     const old = stored.get(String(v.id));
     const own = (old?.price_set?.prices ?? []).filter((p) => p && !p.price_list_id);
-    if (pricesChanged(v.prices, own)) rights.add(PRICES);
+    if (pricesChanged(v.prices, own) || keyChanged(v.metadata, old?.metadata, "sold_by")) {
+      rights.add(PRICES);
+    }
     if (
       flagChanged(v.manage_inventory, old?.manage_inventory) ||
       flagChanged(v.allow_backorder, old?.allow_backorder) ||
@@ -161,9 +190,9 @@ export async function extraRights(scope: MedusaContainer, variants: Variants): P
 export function missingRights(missing: string[]): string {
   const what =
     missing.length > 1
-      ? "prices and stock settings. It needs the permissions “Change selling prices” and “Adjust and count stock”"
+      ? "prices, stock settings, or whether a product is sold by the piece or by the metre. It needs the permissions “Change selling prices” and “Adjust and count stock”"
       : missing[0] === PRICES
-        ? "prices. It needs the permission “Change selling prices”"
+        ? "prices, or whether a product is sold by the piece or by the metre. It needs the permission “Change selling prices”"
         : "stock settings. It needs the permission “Adjust and count stock”";
   const them = missing.length > 1 ? "them" : "it";
   return `Nothing was saved: your role cannot change ${what}. Ask the Owner if you need ${them}.`;
