@@ -56,6 +56,8 @@ export type PlaceOrderState =
   | { status: "stock" }
   /** Store pickup was switched off after this page was rendered (issue 1462). */
   | { status: "pickupOff"; lost?: AnswerLost }
+  /** Home delivery to this district has no price in the admin. */
+  | { status: "zoneOff"; district: string; lost?: AnswerLost }
   | { status: "error" }
   /** Prices are not what the page showed (issue 1814): nothing is placed until confirmed. */
   | {
@@ -379,8 +381,11 @@ async function tryOrder(
         ? choices.find((c) => !c.pickup && c.code === deliveryCodeFor(v.address!.district))
         : choices.find((c) => c.pickup && c.id === v.method);
     if (!option) {
+      if (v.method === "delivery") {
+        return { status: "zoneOff", district: v.address!.district, lost };
+      }
       // The page still showed pickup, but the backend no longer offers it (issue 1462).
-      return v.method !== "delivery" && !choices.some((c) => c.pickup)
+      return !choices.some((c) => c.pickup)
         ? { status: "pickupOff", lost }
         : { status: "invalid", errors: { method: "invalid" }, lost };
     }

@@ -855,7 +855,7 @@ function DeliverySection({ canEdit }: { canEdit: boolean }) {
     queryFn: () =>
       apiGet<{
         value: DeliverySettings | null;
-        unequal_prices: { name: string; plain: number; region: number }[];
+        unequal_prices: { id: string; name: string; plain: number; region: number }[];
       }>("/admin/settings/delivery"),
   });
   const saved = q.data?.value ?? { free_over: null };
@@ -892,7 +892,7 @@ function DeliverySection({ canEdit }: { canEdit: boolean }) {
         <div className="flex flex-col gap-y-3 px-6 py-4">
           {q.data?.unequal_prices.map((p) => (
             <InlineTip
-              key={p.name}
+              key={p.id}
               variant="warning"
               label={t({ en: "Two different prices", bn: "দুটি আলাদা দাম" })}
             >

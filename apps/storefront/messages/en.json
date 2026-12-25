@@ -1052,6 +1052,8 @@
     "formError": "Please check the highlighted fields.",
     "stock": "Some items are no longer available in that quantity. Please review your cart.",
     "pickupOff": "Store pickup is not available right now. Please choose home delivery.",
+    "zoneOff": "We cannot deliver to this district right now. Choose store pickup if it is offered here, or contact us.",
+    "noMethods": "Sorry, ordering on our website is not possible right now. Your cart is saved. Please contact us and we will help you order.",
     "error": "We could not place your order. Please try again or call us.",
     "unfinished": "We could not finish your order. Please call us before you order again.",
     "unsure": "Your order may already have been placed. Please call us before you order again.",

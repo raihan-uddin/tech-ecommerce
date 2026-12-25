@@ -42,6 +42,8 @@ type Cart = {
   gateway?: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received";
   /** Which gateways the hook switched on for this cart (codes); SSLCOMMERZ when not said. */
   gateways?: string[];
+  /** Options without a price for this cart (POST /__mock/carts/:id/no-price, codes). */
+  noPrice?: string[];
   /** Completing takes this long (ms; test hook), and holds the cart meanwhile. */
   slow?: number;
   completing?: boolean;
@@ -648,6 +650,17 @@ export function handleCarts(
     });
   }
 
+  // Test hook (checkout.spec.ts): staff left both price boxes of these options (type codes) empty.
+  const noPrice = /^\/__mock\/carts\/([^/]+)\/no-price$/.exec(path);
+  if (noPrice && method === "POST") {
+    return run((body) => {
+      const c = carts.get(noPrice[1]!);
+      if (!c) return json(res, 404, { type: "not_found", message: "cart" });
+      c.noPrice = (body.codes as string[]).map(String);
+      json(res, 200, { ok: true });
+    });
+  }
+
   // Test hook (#1847): completing this cart takes `ms`. GET says whether it is being completed.
   const slow = /^\/__mock\/carts\/([^/]+)\/slow$/.exec(path);
   if (slow) {
@@ -724,7 +737,10 @@ export function handleCarts(
       json(res, 200, {
         shipping_options: shippingOptions
           .filter((o) => pickupOn || o.service_zone.fulfillment_set.type !== "pickup")
-          .map((o) => ({ ...o, amount: feeFor(o, item_total) })),
+          .map((o) => ({
+            ...o,
+            amount: cart.noPrice?.includes(o.type.code) ? null : feeFor(o, item_total),
+          })),
       }),
       true
     );

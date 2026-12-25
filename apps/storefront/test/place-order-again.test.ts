@@ -74,7 +74,9 @@ beforeEach(() => {
     if (answer) return answer();
     if (pathname === "/store/shipping-options") {
       const service_zone = { fulfillment_set: { type: "pickup" } };
-      return json({ shipping_options: [{ id: "so_1", name: "Showroom", service_zone }] });
+      return json({
+        shipping_options: [{ id: "so_1", name: "Showroom", amount: 0, service_zone }],
+      });
     }
     if (pathname === `${CART}/payment-methods`) {
       return json({ payment_methods: [{ provider_id: "pp_system_default", code: "showroom" }] });
