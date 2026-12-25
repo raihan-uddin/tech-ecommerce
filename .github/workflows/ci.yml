@@ -7,9 +7,10 @@ name: CI
 # costs a few seconds. infra/ (except infra/postgres) and the other workflows run lint and build
 # only. Areas (owner, 17 Dec): backend integration and the admin e2e (issue 853)
 # run for backend, shared packages, client config, e2e/admin or anything unrecognised; e2e and the CMS smoke run for storefront,
-# apps/admin runs in the lint job (its Playwright smoke too) and does not by itself start those suites;
 # UI, tokens, shared packages, client config, e2e or anything unrecognised. A push to main
 # runs everything it has.
+# apps/admin (the B · Modern admin) starts neither suite: its own Playwright smoke runs in the lint
+# job, also for UI, tokens, shared packages, client config, the lockfile or anything unrecognised.
 #
 # A draft pull request runs only the lint/typecheck/test/build job (and the guardrails workflow).
 # Its heavy jobs are skipped and both gate jobs fail, so a draft never looks tested. "Ready for
@@ -61,7 +62,7 @@ jobs:
               [ -z "$f" ] && continue
               case "$f" in
                 # Before *.md: clients/<id>/content/*.md is the text of the shop's own pages.
-                clients/*) code=true backend=true storefront=true visual=true ;;
+                clients/*) code=true backend=true storefront=true visual=true admin=true ;;
                 docs/staff-guide/11-menu-by-role.md) code=true ;; # read by a backend unit test
                 docs/* | *.md) ;;
                 apps/backend/*) code=true backend=true ;;
@@ -75,17 +76,18 @@ jobs:
                 # helpers beside them; the cms-* tests need the CMS job's database.
                 apps/storefront/test/cms-*) code=true storefront=true ;;
                 apps/storefront/test/*.test.ts | apps/storefront/test/*.test.tsx) code=true ;;
-                apps/storefront/* | packages/ui/* | packages/tokens/*) code=true storefront=true visual=true ;;
+                packages/ui/* | packages/tokens/*) code=true storefront=true visual=true admin=true ;;
+                apps/storefront/*) code=true storefront=true visual=true ;;
                 # Run by cms-shop-role.test.ts in the CMS smoke job (issue 586).
                 infra/postgres/payload-shop.sql) code=true storefront=true ;;
                 # An integration spec runs the SQL in infra/postgres (audit-db-role.spec.ts). The
                 # rest of infra/ and the other workflows are read by unit tests and the Compose
                 # check only, so lint and build are enough.
                 infra/postgres/*) code=true backend=true ;;
-                .github/workflows/ci.yml) code=true backend=true storefront=true visual=true ;;
+                .github/workflows/ci.yml) code=true backend=true storefront=true visual=true admin=true ;;
                 infra/* | .github/workflows/*) code=true ;;
                 # Shared code, client config and anything else (lockfile, scripts): all.
-                *) code=true backend=true storefront=true visual=true ;;
+                *) code=true backend=true storefront=true visual=true admin=true ;;
               esac
             done <<< "$files"
           fi
@@ -175,7 +177,7 @@ jobs:
           done
 
       # The B · Modern app's sign-in smoke (issue 375). The build above leaves the last
-      # client's output, which this start uses. Skipped when the PR did not touch apps/admin.
+      # client's output, which this start uses. Skipped when nothing the app is built from changed.
       - name: Admin Playwright smoke
         if: needs.changes.outputs.admin != 'false'
         run: |

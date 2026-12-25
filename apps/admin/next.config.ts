@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { loadClient } from "@technova/clients";
 import type { NextConfig } from "next";
@@ -25,18 +25,19 @@ export default nextConfig;
 function loadTheme(): { palette: string; appearance: string; css: string } {
   const empty = { palette: "", appearance: "light", css: "" };
   if (process.env.TN_TYPEGEN || !process.env.CLIENT) return empty;
-  try {
-    const client = loadClient();
-    const preset = client.theme.preset;
-    if (!/^[a-z0-9-]+$/.test(preset)) return empty;
-    const file = fileURLToPath(
-      new URL(`../../packages/tokens/dist/themes/${preset}.css`, import.meta.url),
+  // A theme that cannot be read stops the build: an admin without its colours must not ship.
+  const client = loadClient();
+  const preset = client.theme.preset;
+  const file = fileURLToPath(
+    new URL(`../../packages/tokens/dist/themes/${preset}.css`, import.meta.url),
+  );
+  if (!/^[a-z0-9-]+$/.test(preset) || !existsSync(file)) {
+    throw new Error(
+      `The theme "${preset}" has no built CSS. Run: pnpm --filter @technova/tokens build`,
     );
-    const css = readFileSync(file, "utf8")
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/\s*\n\s*/g, "");
-    return { palette: preset, appearance: client.theme.appearance, css };
-  } catch {
-    return empty;
   }
+  const css = readFileSync(file, "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\s*\n\s*/g, "");
+  return { palette: preset, appearance: client.theme.appearance, css };
 }
