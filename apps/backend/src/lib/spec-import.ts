@@ -33,6 +33,9 @@ export interface SpecRow {
   values: Record<string, SpecRaw>;
 }
 
+/** A line that failed on our side; the cause is in the log. Bangla: `KNOWN_BN` in admin/lib/sdk.ts. */
+export const ROW_NOT_SAVED = "Could not be saved. Try this line again later.";
+
 export interface SpecRowError {
   line: number;
   ref: string;

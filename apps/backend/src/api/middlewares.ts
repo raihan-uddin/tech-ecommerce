@@ -209,7 +209,8 @@ import { SettleNoteBody } from "./admin/unsettled-payments/notes/[id]/settle/rou
 import { hideMark, refuseMarkedCode } from "../lib/payments/kept-discount";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
-import { handleError, plainPathOnly, validPathOnly } from "../lib/plain-path";
+import { webhookFailureAnswer } from "../lib/payments/webhook-answer";
+import { handleError, noNulCharacter, plainPathOnly, validPathOnly } from "../lib/plain-path";
 import { maskRequestLog } from "../lib/request-log";
 import { rateLimit } from "../lib/rate-limit";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
@@ -855,8 +856,8 @@ const IN_AND_OUT = [
 export default defineMiddlewares({
   errorHandler: handleError,
   routes: [
-    // Stays first: request paths must be valid, on every route.
-    { matcher: "/", middlewares: [validPathOnly] },
+    // Stays first: request paths must be valid, and texts without a NUL character, on every route.
+    { matcher: "/", middlewares: [validPathOnly, noNulCharacter] },
     // A customer token or session issued before a password change or an email change (issue 789)
     // is refused on every store route; core Medusa checks this only when a token is refreshed.
     // customerFacingAnswers: store answers carry only customer-facing order fields and product
@@ -1886,6 +1887,7 @@ export default defineMiddlewares({
       matcher: "/hooks/payment/:provider",
       methods: ["POST"],
       middlewares: [
+        webhookFailureAnswer,
         rateLimit({
           name: "payment-ipn",
           windowSec: 900,

@@ -76,6 +76,11 @@ const KNOWN_BN: Record<string, string> = {
     "আপনি শুধু সেলস / শোরুম বা ওয়্যারহাউস / স্টক রোলের আমন্ত্রণের লিংক কপি করতে পারেন।",
   "The link could not be copied. Try again, or use another browser.":
     "লিংক কপি করা যায়নি। আবার চেষ্টা করুন, অথবা অন্য ব্রাউজার ব্যবহার করুন।",
+  // src/lib/spec-import.ts (issue 2142)
+  "Could not be saved. Try this line again later.": "সেভ করা যায়নি। পরে এই লাইনটি আবার চেষ্টা করুন।",
+  // src/lib/plain-path.ts (issue 2142)
+  "The text has a character that cannot be saved. Type it again instead of pasting it.":
+    "লেখায় এমন একটি অক্ষর আছে, যা সেভ করা যায় না। পেস্ট না করে লেখাটি আবার টাইপ করুন।",
   // src/lib/product-import-template.ts (issue 1994)
   "The template cannot be made yet: your shop has no default currency or sales channel. Set them in Settings → Store.":
     "টেমপ্লেটটি এখনো তৈরি করা যাচ্ছে না: আপনার দোকানে ডিফল্ট মুদ্রা বা Sales channel ঠিক করা নেই। Settings → Store পেজে ঠিক করুন।",
