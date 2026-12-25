@@ -35,8 +35,11 @@ async function uploaded(req: MedusaRequest): Promise<ProductBatch> {
   const { result, errors } = await withoutStripNotes(() =>
     readProductImport(req.scope).run({ input: content.toString("utf-8"), throwOnError: false }),
   );
-  // The upload itself refuses a file that cannot be read, with the list of its problems.
-  return errors.length ? {} : (result as ProductBatch);
+  if (!errors.length) return result as ProductBatch;
+  // The upload itself refuses a file that cannot be read, with the list of its problems. That list
+  // names stored prices.
+  if (can(staffAccess(req), "prices.view")) return {};
+  throw errors[0]!.error;
 }
 
 /** The products a waiting import will write: what Medusa read at the upload and kept. */

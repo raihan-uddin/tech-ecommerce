@@ -288,6 +288,7 @@ medusaIntegrationTestRunner({
           return {
             who: as(headers),
             headers,
+            roleKey: role.key,
             product,
             base: `/admin/products/${product.id}`,
             variant: product.variants[0]!.id,
@@ -489,7 +490,7 @@ medusaIntegrationTestRunner({
         it.each(["/admin/products/import", "/admin/products/imports"])(
           "%s: checked at the upload and again at the confirm",
           async (route) => {
-            const { who, headers, base, product, variant } = await shop();
+            const { who, headers, roleKey, base, product, variant } = await shop();
             const csv = (title: string, amount: string, backorder = "FALSE") =>
               [
                 "Product Id,Product Handle,Product Title,Variant Id,Variant Title,Variant Manage Inventory,Variant Allow Backorder,Variant Price BDT,Variant Option 1 Name,Variant Option 1 Value",
@@ -512,6 +513,31 @@ medusaIntegrationTestRunner({
               const res = await upload(route, headers, content);
               expect([res.status, res.data.message]).toEqual([403, missingRights([...missing])]);
             }
+
+            // A file that cannot be read: the list of its problems names stored prices, so only
+            // who may view them gets it.
+            const { data } = await boss().post("/admin/products", {
+              title: "Second",
+              options: [{ title: "Default", values: ["Default"] }],
+              variants: [{ title: "Default", options, prices: taka(7000) }],
+            });
+            const second = data.product;
+            const unreadable = [
+              csv("A", "abc"),
+              `${second.id},${second.handle},Second,${second.variants[0].id},Default,TRUE,FALSE,,Default,Default`,
+            ].join("\n");
+            const listed = await upload(route, headers, unreadable);
+            expect(listed.status).toBe(400);
+            expect(JSON.stringify(listed.data.problems)).toContain("7000");
+            const set = (permissions: string[]) =>
+              boss().post(`/admin/roles/${roleKey}/permissions`, { permissions });
+            expect((await set(["catalogue.view", "catalogue.edit"])).status).toBe(200);
+            const plainError = await upload(route, headers, unreadable);
+            expect(plainError.status).toBe(400);
+            expect(plainError.data.message).toContain("abc");
+            expect(JSON.stringify(plainError.data)).not.toMatch(/7000|5000/);
+            const again = ["catalogue.view", "prices.view", "stock.view", "catalogue.edit"];
+            expect((await set(again)).status).toBe(200);
 
             const same = await upload(route, headers, csv("From a file", "5000"));
             expect(same.status).toBe(202);
