@@ -30,11 +30,19 @@ export type PromotionRow = {
   code: string;
   status?: string;
   is_automatic?: boolean;
+  /** Uses for everybody together ("Usage Limit" in the admin), and how many are gone. */
+  limit?: number | null;
+  used?: number | null;
   metadata?: Record<string, unknown> | null;
   campaign?: {
     starts_at?: string | Date | null;
     ends_at?: string | Date | null;
-    budget?: { limit?: number | null; used?: number | null } | null;
+    budget?: {
+      type?: string;
+      attribute?: string | null;
+      limit?: number | null;
+      used?: number | null;
+    } | null;
   } | null;
   application_method?: {
     type?: string;
@@ -53,7 +61,10 @@ export function publicCoupon(p: PromotionRow, now: Date, currency: string): Publ
   // Any condition but the minimum order limits who can use it: not a public code.
   if ((p.rules ?? []).some((r) => r.attribute !== MIN_SPEND_ATTRIBUTE)) return null;
   const budget = p.campaign?.budget;
-  if (budget?.limit != null && (budget.used ?? 0) >= budget.limit) return null;
+  if (p.limit != null && (p.used ?? 0) >= p.limit) return null;
+  // A limit per customer: `used` counts everybody together, so it says nothing about this shopper.
+  const perCustomer = budget?.type?.endsWith("_by_attribute");
+  if (!perCustomer && budget?.limit != null && (budget.used ?? 0) >= budget.limit) return null;
   const m = p.application_method;
   const value = Number(m?.value);
   if (!m || !(value > 0)) return null;
@@ -84,9 +95,12 @@ export async function listPublicCoupons(
       "code",
       "status",
       "is_automatic",
+      "limit",
+      "used",
       "metadata",
       "campaign.starts_at",
       "campaign.ends_at",
+      "campaign.budget.type",
       "campaign.budget.limit",
       "campaign.budget.used",
       "application_method.type",

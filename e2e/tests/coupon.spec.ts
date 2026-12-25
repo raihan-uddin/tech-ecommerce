@@ -190,6 +190,10 @@ test("cart: a wrong, an expired and an under-the-minimum code each say why; noth
   await page.getByTestId("cart-line").getByRole("button", { name: "Decrease quantity" }).click();
   await expect(page.getByText("Subtotal (1 item)")).toBeVisible();
   await expect(coupon.getByLabel("Coupon code")).toBeVisible();
+  // And the cart says so (issue 2106), until a code is typed again.
+  await expect(coupon.getByTestId("coupon-dropped")).toHaveText(
+    "Coupon BIG500 no longer fits this cart and was removed.",
+  );
   expect(taka(await cartTotal(page, isMobile).textContent())).toBe(3200);
 });
 
@@ -297,6 +301,12 @@ test("/bn cart: the coupon field, its messages and the applied line are in Bangl
   await coupon.getByRole("button", { name: "প্রয়োগ করুন" }).click();
   await expect(coupon.getByRole("alert")).toHaveText(
     "এই কুপনের জন্য কমপক্ষে ৳5,000 মূল্যের অর্ডার করতে হবে।",
+  );
+  // Limited per customer, and this shopper is a guest.
+  await field.fill("ONCE10");
+  await coupon.getByRole("button", { name: "প্রয়োগ করুন" }).click();
+  await expect(coupon.getByRole("alert")).toHaveText(
+    "এই কুপন প্রতি গ্রাহক নির্দিষ্ট সংখ্যক বার ব্যবহার করতে পারেন। ব্যবহার করতে লগইন করুন।",
   );
   await field.fill("SAVE10");
   await coupon.getByRole("button", { name: "প্রয়োগ করুন" }).click();

@@ -169,6 +169,14 @@ test("category strip: equal columns fill the card, top-level categories only", a
       expect(m.firstRowSpan, `spread at ${width}`).toBeGreaterThan(m.inner - 2);
       for (const lines of m.labelLines) expect(lines, `label lines at ${width}`).toBe(1);
       expect(m.scroll, `sideways scroll at ${width}`).toBe(0);
+      // A slow connection shows the first tiles before the rest arrives: they already have their
+      // final width, so nothing jumps (hero-rules.spec.ts saw it as a layout shift).
+      const early = await list.evaluate((el) => {
+        while (el.children.length > 3) el.lastElementChild!.remove();
+        return [...el.children].map((e) => Math.round(e.getBoundingClientRect().width));
+      });
+      for (const w of early)
+        expect(Math.abs(w - m.widths[0]!), `early tile at ${width}`).toBeLessThanOrEqual(1);
     }
 });
 

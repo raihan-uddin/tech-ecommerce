@@ -11,6 +11,7 @@ import {
 } from "./courier-api/booking";
 import { isOwnDelivery, OWN_DELIVERY } from "./couriers";
 import { withOrderMetadataLock } from "./order-metadata";
+import { endEmptyChange } from "./order-empty-change";
 import { openOrderChange } from "./order-return";
 
 // Order route guards from the issue 1554 and issue 230 security reviews.
@@ -35,8 +36,15 @@ const read = async (req: MedusaRequest, entity: string, field: string) =>
       .graph({ entity, fields: [field], filters: { id: req.params.id! } })
   ).data[0] as unknown;
 
-export const orderOfReturn: OrderIdOf = async (req) =>
-  ((await read(req, "return", "order_id")) as { order_id?: string } | undefined)?.order_id;
+/** Returns, claims and exchanges each carry their order's id. */
+const orderOf =
+  (entity: "return" | "order_claim" | "order_exchange"): OrderIdOf =>
+  async (req) =>
+    ((await read(req, entity, "order_id")) as { order_id?: string } | undefined)?.order_id;
+
+export const orderOfReturn = orderOf("return");
+export const orderOfClaim = orderOf("order_claim");
+export const orderOfExchange = orderOf("order_exchange");
 
 export const orderOfPayment: OrderIdOf = async (req) =>
   (
@@ -86,6 +94,8 @@ export function dropServerParcelKeys(
  * - everything that BEGINS an order change (edit, return, receiving a return, claim, exchange,
  *   transfer): core checks for an open change and then writes without a lock, so two at once
  *   could both open and one confirm the other (security review of PR 1680);
+ * - adding a line to such a change: not between the check that it is empty and its end (issue 2087);
+ * - confirming or cancelling such a change: with `keepCashOpenAfter` (issue 1845);
  * - payment capture and marking a collection as paid: no money is taken between a cancel's check
  *   and its end;
  * - refunds, credit lines, the staff cancel and the transfer to a guest, with `refuseOpenChange`
@@ -125,8 +135,78 @@ export function holdOrderLock(orderIdOf: OrderIdOf) {
 }
 
 /**
- * After `holdOrderLock` on the core routes that write a refund, a credit line, a cancel or a guest
- * transfer: 409 while a change is open on the order. Core saves the refund (or cancels the unpaid
+ * For a step that Medusa refuses while a change is open on the order: `holdOrderLock`, then a
+ * change without any action is ended (issue 2087). Not on the routes that fill, confirm or cancel
+ * a change.
+ */
+export const nextOrderStep = (orderIdOf: OrderIdOf) => [
+  holdOrderLock(orderIdOf),
+  async (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
+    const orderId = res.locals.lockedOrderId as string | undefined;
+    if (orderId) await endEmptyChange(req.scope, orderId, auditActor(req));
+    next();
+  },
+];
+
+/**
+ * For the steps of a form that fills, confirms or cancels a change: `holdOrderLock`, then 409 when
+ * that change is no longer open, in words staff can use. Another staff member's step ended it
+ * while it was empty (issue 2087), or it was confirmed or cancelled elsewhere.
+ */
+export const stepOfOpenChange = (
+  orderIdOf: OrderIdOf,
+  idField?: "return_id" | "claim_id" | "exchange_id", // none: an order edit, one per order
+) => [
+  holdOrderLock(orderIdOf),
+  async (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
+    const orderId = res.locals.lockedOrderId as string | undefined;
+    const open = orderId ? await openOrderChange(req.scope, orderId) : null;
+    if (open && (idField ? open[idField] === req.params.id : open.change_type === "edit")) {
+      return next();
+    }
+    res.status(409).json({
+      type: "not_allowed",
+      code: "order_change_closed",
+      message:
+        "Nothing was saved: this form is already closed. Reload the page and start again. / কিছু সেভ হয়নি: এই ফর্মটি আগেই বন্ধ হয়ে গেছে। পেজটি আবার লোড করে নতুন করে শুরু করুন।",
+    });
+  },
+];
+
+/** The same on a route whose handler takes the order's lock itself, or runs without it. */
+export const endEmptyChangeFirst =
+  (orderIdOf: OrderIdOf) =>
+  async (req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) => {
+    const orderId = await orderIdOf(req);
+    if (orderId) {
+      await withOrderMetadataLock(req.scope, orderId, () =>
+        endEmptyChange(req.scope, orderId, auditActor(req)),
+      );
+    }
+    next();
+  };
+
+/** What staff have to finish first, by Medusa's `change_type`. */
+const OPEN_CHANGE: Record<string, [en: string, bn: string]> = {
+  edit: ["order edit", "অর্ডার এডিট"],
+  return_request: ["return", "রিটার্ন"],
+  return_receive: ["receiving returned products", "ফেরত আসা পণ্য বুঝে নেওয়া"],
+  exchange: ["exchange", "এক্সচেঞ্জ"],
+  claim: ["claim", "ক্লেইম"],
+};
+
+function openChangeText(type: string | undefined): string {
+  // Only the other customer can accept a transfer; staff can only cancel it.
+  if (type === "transfer") {
+    return "This order is waiting for another customer to accept it (Transfer ownership). Wait for that, or cancel the transfer in the order's activity list first. / অর্ডারটি অন্য গ্রাহকের নামে করার অনুরোধ এখনো চলমান (Transfer ownership)। তিনি মেনে নেওয়া পর্যন্ত অপেক্ষা করুন, অথবা আগে অর্ডারের Activity তালিকা থেকে অনুরোধটি বাতিল করুন।";
+  }
+  const [en, bn] = OPEN_CHANGE[type ?? ""] ?? ["change", "পরিবর্তন"];
+  return `One step on this order is not finished yet: ${en}. Confirm or cancel it first. / এই অর্ডারের একটি কাজ এখনো শেষ হয়নি: ${bn}। আগে সেটি কনফার্ম বা বাতিল করুন।`;
+}
+
+/**
+ * After `nextOrderStep` on the core routes that write a refund, a credit line, a cancel or a guest
+ * transfer, that pack, and that make a draft an order: 409 while a change is open on the order. Core saves the refund (or cancels the unpaid
  * payment) first and only then refuses its own order change, with no undo: staff see an error,
  * the refund row stays and a retry records a second one (security review of PR 1680).
  */
@@ -136,12 +216,12 @@ export async function refuseOpenChange(
   next: MedusaNextFunction,
 ) {
   const orderId = res.locals.lockedOrderId as string | undefined;
-  if (!orderId || !(await openOrderChange(req.scope, orderId))) return next();
+  const open = orderId && (await openOrderChange(req.scope, orderId));
+  if (!open) return next();
   res.status(409).json({
     type: "not_allowed",
     code: "order_change_open",
-    message:
-      "Confirm or cancel the open return or change first. / এই অর্ডারে একটি রিটার্ন বা পরিবর্তন এখনো চলমান। আগে সেটি কনফার্ম বা বাতিল করুন।",
+    message: openChangeText(open.change_type),
   });
 }
 

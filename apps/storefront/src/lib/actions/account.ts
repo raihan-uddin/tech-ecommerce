@@ -18,7 +18,7 @@ import {
 import { BackendError, post, SESSION_MAX_AGE } from "../auth-session.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "../backend-headers.ts";
 import { emailConfirmation } from "../email-confirmation.ts";
-import { startGoogle } from "../google-sign-in.ts";
+import { deletionWith, startGoogle } from "../google-sign-in.ts";
 import { medusa } from "../medusa.ts";
 import { cancelReason, postCancel, type CancelResult } from "../order-cancel.ts";
 import {
@@ -79,17 +79,47 @@ export async function saveAddress(_prev: AddressState, form: FormData): Promise<
   redirect(localePath(routes.accountAddresses, locale));
 }
 
+/**
+ * Deletes a saved address. When that leaves addresses but no default (the default was the one
+ * deleted), the first one left becomes the default, so the checkout still starts filled in
+ * (issue 2113). `removed`: the page says so and moves focus there (the focused card is gone).
+ */
 export async function deleteAddress(form: FormData): Promise<void> {
   const locale = localeOf(form);
   const id = idOf(form);
-  try {
-    if (id) await medusa().store.customer.deleteAddress(id, await backendClientHeaders());
-  } catch (err) {
-    if (status(err) === 401) toLogin(locale, routes.accountAddresses);
-    // Already deleted (a second click, another tab): the list shows the truth.
-    if (status(err) !== 404) throw err;
+  let moved = false;
+  if (id) {
+    const headers = await backendClientHeaders();
+    try {
+      await medusa().store.customer.deleteAddress(id, headers);
+    } catch (err) {
+      if (status(err) === 401) toLogin(locale, routes.accountAddresses);
+      // Already deleted (a second click, another tab): the list shows the truth, and the
+      // default still moves if that deletion left none.
+      if (status(err) !== 404) throw err;
+    }
+    moved = await keepDefaultAddress(headers);
   }
-  redirect(localePath(routes.accountAddresses, locale));
+  redirect(`${localePath(routes.accountAddresses, locale)}?removed=${moved ? "default" : "1"}`);
+}
+
+/** True when it made another address the default. The address is deleted either way. */
+async function keepDefaultAddress(headers: Record<string, string>): Promise<boolean> {
+  try {
+    const { addresses } = await medusa().store.customer.listAddress({ limit: 50 }, headers);
+    const next = addresses[0];
+    if (!next || addresses.some((a) => a.is_default_shipping)) return false;
+    await medusa().store.customer.updateAddress(
+      next.id,
+      { is_default_shipping: true },
+      {},
+      headers,
+    );
+    return true;
+  } catch (err) {
+    console.error("default address not moved", status(err));
+    return false;
+  }
 }
 
 /** Cancels one of the customer's own waiting stock or price alerts (issues 925, 905). */
@@ -488,4 +518,60 @@ export async function setEmailPreference(
     console.error("email preference failed", err instanceof BackendError ? err.status : err);
     return { status: "error", receive: prev.receive };
   }
+}
+
+export type DeletionRequestState = {
+  status: "idle" | "invalid" | "wrong" | "rate" | "error";
+};
+
+/**
+ * "Send request" on Profile's "Delete account" card (issue 223): the current password, then the
+ * request is open. Nothing is deleted by it; staff check and erase. Redirects on success.
+ */
+export async function requestAccountDeletion(
+  _prev: DeletionRequestState,
+  form: FormData,
+): Promise<DeletionRequestState> {
+  const locale = localeOf(form);
+  const raw = form.get("current_password");
+  const current_password = typeof raw === "string" ? raw.slice(0, 128) : "";
+  if (!current_password) return { status: "invalid" };
+  try {
+    await post(
+      "/store/customers/me/deletion-request",
+      { current_password, locale },
+      await backendClientHeaders(),
+    );
+  } catch (err) {
+    if (err instanceof BackendError) {
+      if (err.status === 401 && err.code === "wrong_password") return { status: "wrong" };
+      if (err.status === 401) toLogin(locale, routes.accountProfile);
+      if (err.status === 429) return { status: "rate" };
+    }
+    console.error("deletion request failed", err instanceof BackendError ? err.status : err);
+    return { status: "error" };
+  }
+  redirect(deletionWith("sent", localePath(routes.accountProfile, locale)));
+}
+
+/** The same request for an account without a password: Google confirms who asks. */
+export async function requestAccountDeletionWithGoogle(form: FormData): Promise<void> {
+  redirect(await startGoogle(localePath(routes.accountProfile, localeOf(form)), "delete"));
+}
+
+/** Takes the open request back; no password needed. Safe to press twice. */
+export async function withdrawAccountDeletion(form: FormData): Promise<void> {
+  const locale = localeOf(form);
+  let outcome: "withdrawn" | "failed" = "withdrawn";
+  try {
+    await medusa().client.fetch("/store/customers/me/deletion-request", {
+      method: "DELETE",
+      headers: await backendClientHeaders(),
+    });
+  } catch (err) {
+    if (status(err) === 401) toLogin(locale, routes.accountProfile);
+    console.error("withdraw deletion request failed", status(err));
+    outcome = "failed";
+  }
+  redirect(deletionWith(outcome, localePath(routes.accountProfile, locale)));
 }

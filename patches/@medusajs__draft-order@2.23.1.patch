@@ -1,0 +1,76 @@
+diff --git a/.medusa/server/src/admin/index.js b/.medusa/server/src/admin/index.js
+index ff416fbfb682d9b22fd807f49d2b7c39a3de7009..6e766ee388a69f90b2be412e2fa5eca431d4abd1 100644
+--- a/.medusa/server/src/admin/index.js
++++ b/.medusa/server/src/admin/index.js
+@@ -739,6 +739,7 @@ var useDraftOrderConfirmEdit = (id, options) => {
+ 	return (0, _tanstack_react_query.useMutation)({
+ 		mutationFn: () => sdk.admin.draftOrder.confirmEdit(id),
+ 		onSuccess: (data, variables, onMutateResult, context) => {
++			CHANGE_ENDED = true; // technova patch (issue 2087): before the preview is read again
+ 			queryClient.invalidateQueries({ queryKey: ordersQueryKeys.preview(id) });
+ 			queryClient.invalidateQueries({ queryKey: ordersQueryKeys.changes(id) });
+ 			queryClient.invalidateQueries({ queryKey: ordersQueryKeys.details() });
+@@ -6177,6 +6178,7 @@ var useCancelOrderEdit = ({ preview }) => {
+ 	return { onCancel: (0, react.useCallback)(async () => {
+ 		if (!preview) return true;
+ 		let res = false;
++		CHANGE_ENDED = true; // technova patch (issue 2087)
+ 		await cancelOrderEdit(void 0, {
+ 			onError: (e) => {
+ 				_medusajs_ui.toast.error(e.message);
+@@ -6190,12 +6192,16 @@ var useCancelOrderEdit = ({ preview }) => {
+ };
+ // src/admin/hooks/order-edits/use-initiate-order-edit.tsx
+ var IS_REQUEST_RUNNING = false;
++var CHANGE_ENDED = false; // technova patch (issue 2087): the page may not begin a second, empty edit
+ var useInitiateOrderEdit = ({ preview }) => {
+ 	const navigate = (0, react_router_dom.useNavigate)();
+ 	const { mutateAsync } = useDraftOrderBeginEdit(preview?.id);
++	(0, react.useEffect)(() => {
++		CHANGE_ENDED = false; // technova patch (issue 2087)
++	}, []);
+ 	(0, react.useEffect)(() => {
+ 		async function run() {
+-			if (IS_REQUEST_RUNNING || !preview) return;
++			if (CHANGE_ENDED || IS_REQUEST_RUNNING || !preview) return;
+ 			if (preview.order_change) return;
+ 			IS_REQUEST_RUNNING = true;
+ 			await mutateAsync(void 0, { onError: (e) => {
+diff --git a/.medusa/server/src/admin/index.mjs b/.medusa/server/src/admin/index.mjs
+index dc6c964ba7eaaf8d0180fb600096f12c31713b59..aef79b5ff4d30e50ed37c3837f580e7f1dd64c70 100644
+--- a/.medusa/server/src/admin/index.mjs
++++ b/.medusa/server/src/admin/index.mjs
+@@ -714,6 +714,7 @@ var useDraftOrderConfirmEdit = (id, options) => {
+ 	return useMutation({
+ 		mutationFn: () => sdk.admin.draftOrder.confirmEdit(id),
+ 		onSuccess: (data, variables, onMutateResult, context) => {
++			CHANGE_ENDED = true; // technova patch (issue 2087): before the preview is read again
+ 			queryClient.invalidateQueries({ queryKey: ordersQueryKeys.preview(id) });
+ 			queryClient.invalidateQueries({ queryKey: ordersQueryKeys.changes(id) });
+ 			queryClient.invalidateQueries({ queryKey: ordersQueryKeys.details() });
+@@ -6152,6 +6153,7 @@ var useCancelOrderEdit = ({ preview }) => {
+ 	return { onCancel: useCallback(async () => {
+ 		if (!preview) return true;
+ 		let res = false;
++		CHANGE_ENDED = true; // technova patch (issue 2087)
+ 		await cancelOrderEdit(void 0, {
+ 			onError: (e) => {
+ 				toast.error(e.message);
+@@ -6165,12 +6167,16 @@ var useCancelOrderEdit = ({ preview }) => {
+ };
+ // src/admin/hooks/order-edits/use-initiate-order-edit.tsx
+ var IS_REQUEST_RUNNING = false;
++var CHANGE_ENDED = false; // technova patch (issue 2087): the page may not begin a second, empty edit
+ var useInitiateOrderEdit = ({ preview }) => {
+ 	const navigate = useNavigate();
+ 	const { mutateAsync } = useDraftOrderBeginEdit(preview?.id);
++	useEffect(() => {
++		CHANGE_ENDED = false; // technova patch (issue 2087)
++	}, []);
+ 	useEffect(() => {
+ 		async function run() {
+-			if (IS_REQUEST_RUNNING || !preview) return;
++			if (CHANGE_ENDED || IS_REQUEST_RUNNING || !preview) return;
+ 			if (preview.order_change) return;
+ 			IS_REQUEST_RUNNING = true;
+ 			await mutateAsync(void 0, { onError: (e) => {

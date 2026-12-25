@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 import { apiGet } from "./sdk";
 
 export type MyPermissions = {
@@ -70,18 +70,43 @@ export function settingsRedirect(pathname: string, hidden: string[] | undefined)
 }
 
 /**
+ * "Edit prices" of a product and of a variant (Medusa's own pages): only for a role that may save
+ * prices. A direct load goes to the product or variant instead.
+ */
+export const EDIT_PRICES_CSS = 'a[href^="/app/products/"][href$="/prices"]{display:none!important}';
+const EDIT_PRICES = /^(\/products\/[^/]+(?:\/variants\/[^/]+)?)\/prices\/*$/;
+export const editPricesRedirect = (pathname: string): string | null =>
+  EDIT_PRICES.exec(pathname)?.[1] ?? null;
+
+/**
  * Menu links nobody on a self-hosted installation can use: "Announcements" belongs to Medusa
  * Cloud (#854). Hidden for every role, on top of the role's own `hidden_menu`.
  */
 export const NEVER_OFFERED_MENU = ["/settings/announcements"];
 
+/** The signal ends a question nobody waits for any more, so a hanging server collects none. */
+export const myPermissions = queryOptions({
+  queryKey: ["me-permissions"],
+  queryFn: ({ signal }) => apiGet<MyPermissions>("/admin/me/permissions", undefined, signal),
+  staleTime: 60_000,
+});
+
+/**
+ * Asks "who am I?" again every `everyMs` until there is an answer, also when the last question
+ * still hangs: that one is ended first. Returns the function that stops it.
+ */
+export function askWhoAgain(queries: QueryClient, everyMs: number): () => void {
+  const query = { queryKey: myPermissions.queryKey };
+  const timer = setInterval(() => {
+    if (queries.getQueryData(myPermissions.queryKey)) return clearInterval(timer);
+    void queries.cancelQueries(query).then(() => queries.refetchQueries(query));
+  }, everyMs);
+  return () => clearInterval(timer);
+}
+
 /** The signed-in staff member's role and keys (`GET /admin/me/permissions`). */
 export function usePermissions() {
-  const { data, isLoading } = useQuery({
-    queryKey: ["me-permissions"],
-    queryFn: () => apiGet<MyPermissions>("/admin/me/permissions"),
-    staleTime: 60_000,
-  });
+  const { data, isLoading } = useQuery(myPermissions);
   return {
     me: data,
     isLoading,
