@@ -141,7 +141,7 @@ The Owner does this, not we. First, in every case: sign in at `https://admin.<do
 1. Settings → Roles & staff: switch the own account **off**, then **on** again. This removes the second step, ends every open session of the account, and cancels its unused reset links and the invites it sent that are still waiting (send those again later).
 2. Sign out. Sign in with the own address and password: no code is asked.
 3. In the profile, set up two-factor sign-in with the new phone, and put the new recovery codes in the vault.
-4. Sign out and in once more: now the code of the new app is asked. "Too many requests" means more than 5 two-factor steps in a minute: wait a minute.
+4. Sign out and in once more: now the code of the new app is asked. "Too many requests" means more than 5 two-factor steps in a minute from one connection: wait a minute, then type the code the app shows **now**. With *Two-factor required* on for the Owner role, two accounts are set up here, so expect it once or twice. When it comes at the recovery codes, wait with the window open and try again: without the codes the set-up is not finished.
 
 **Password forgotten and the shop sends no email:** repair the connector first (Settings → Business & legal → Integrations → transactional email). Then sign out and use *Forgot password* for the own address. Is the phone gone as well? Then do the four steps above too.
 
@@ -191,7 +191,7 @@ It ends with `… is switched off and signed out everywhere.` After an error, ru
 3. Switch the false caller's helper account off with the two commands above, with **its** address as `H`. *Active Owners after this* now names the real Owner's new address.
 4. The real Owner signs in with the new address and switches their old account **on** again. Then go on with steps 3 and 4, and read the activity log as above.
 
-Run from start to finish on a local shop with made-up accounts on 25 Dec 2026 (phone and codes lost), the admin's steps through its API. **Unverified**: the other two cases, this part ("When it goes wrong"; its script has tests), and all of it on a server.
+Run from start to finish on a local shop with made-up accounts on 25 Dec 2026 (phone and codes lost), the admin's steps through its API; the same day again with *Two-factor required* on for the Owner role, that time with this part ("When it goes wrong") too. **Unverified**: the other two cases (password forgotten, mailbox gone), Cloudflare Access, and all of it on a server.
 
 ## Staff sign-in log
 
