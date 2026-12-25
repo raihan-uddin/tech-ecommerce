@@ -169,7 +169,14 @@ export type OrderRow = {
       captures?: { amount: unknown }[] | null;
       refunds?: { amount: unknown }[] | null;
     }[];
-    payment_sessions?: { id: string; provider_id: string; status: string }[] | null;
+    payment_sessions?:
+      | {
+          id: string;
+          provider_id: string;
+          status: string;
+          data?: Record<string, unknown> | null;
+        }[]
+      | null;
   }[];
   /** The order's present version: one more after every change. */
   version?: number;
@@ -216,6 +223,7 @@ export const PARCEL_COD_FIELDS = [
   "payment_collections.payment_sessions.id",
   "payment_collections.payment_sessions.provider_id",
   "payment_collections.payment_sessions.status",
+  "payment_collections.payment_sessions.data",
 ];
 
 const ORDER_FIELDS = [
@@ -503,23 +511,26 @@ export const balanceOf = (order: Pick<CodOrder, "items" | "returns" | "summary" 
 export const BY_HAND = [COD_PROVIDER, SHOWROOM_PROVIDER];
 
 /**
- * Money of another method than cash on delivery may still arrive: a payment that is not received and
- * not cancelled, or an online one that was started and has no answer yet. Until then nobody can say
- * how much cash is due.
+ * Money of another method than `own` may still arrive: a payment that is not received and not
+ * cancelled, or an online one that was started and has no answer yet, or that the customer paid with
+ * another amount (`mismatch`, set by gateway-provider.ts). Until then nobody can say how much cash is due.
  */
-export function otherMoneyUnsure(order: Pick<CodOrder, "payment_collections">): boolean {
+export function otherMoneyUnsure(
+  order: Pick<CodOrder, "payment_collections">,
+  own = COD_PROVIDER,
+): boolean {
   const collections = order.payment_collections ?? [];
   const payments = collections.flatMap((c) => c.payments ?? []);
   const answered = new Set(payments.map((p) => p.payment_session_id));
   return (
-    payments.some((p) => p.provider_id !== COD_PROVIDER && !p.captured_at && !p.canceled_at) ||
+    payments.some((p) => p.provider_id !== own && !p.captured_at && !p.canceled_at) ||
     collections
       .flatMap((c) => c.payment_sessions ?? [])
       .some(
         (s) =>
           !BY_HAND.includes(s.provider_id) &&
           !answered.has(s.id) &&
-          !["error", "canceled"].includes(s.status),
+          (!["error", "canceled"].includes(s.status) || !!s.data?.mismatch),
       )
   );
 }

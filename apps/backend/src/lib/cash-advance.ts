@@ -1,5 +1,6 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
+import { auditActor } from "./audit/actor";
 import { formatPrice } from "./email/format";
 import { type AuditActor, recordAuditWithRetry } from "./audit/record";
 import { bookCaptures, captureCash, LOOK_FIRST } from "./capture-cash";
@@ -9,11 +10,13 @@ import {
   CASH_CHANGED,
   cashOutBefore,
   openExactly,
+  openWhatIsOwed,
   readCash,
+  refuse,
 } from "./cash-payment";
 import { canHoldCash, cashMayBeOut, sentCod } from "./courier-api/booking";
 import { openAmount } from "./open-amount";
-import { COD_PROVIDER } from "./seed-store";
+import { COD_PROVIDER, SHOWROOM_PROVIDER } from "./seed-store";
 
 // Money on a cash on delivery order before its delivery (issue 1921): only an advance that staff
 // record on purpose. Medusa's own buttons would mark an order paid that nobody paid.
@@ -76,13 +79,66 @@ const ONLINE_UNSURE =
   "Nothing was recorded: an online payment for this order was started, but it is not known yet if the money arrived. So the cash to collect is not certain either. Look in the payment company's merchant panel, or ask the Owner to look. This works again once the shop knows the result of that payment. Is the result clear there, but this message stays? Tell our support. / " +
   "কিছু রেকর্ড হয়নি: এই অর্ডারের একটি অনলাইন পেমেন্ট শুরু হয়েছিল, কিন্তু টাকা এসেছে কি না এখনো জানা যায়নি। তাই কত ক্যাশ নিতে হবে, তাও নিশ্চিত নয়। পেমেন্ট কোম্পানির মার্চেন্ট প্যানেলে দেখুন, অথবা মালিককে দেখতে বলুন। শপ ওই পেমেন্টের ফলাফল জানার পরে এখানে আবার রেকর্ড করা যাবে। সেখানে ফলাফল পরিষ্কার, কিন্তু এই মেসেজ থেকেই যাচ্ছে? আমাদের সাপোর্টকে জানান।";
 
+/** An open showroom payment beside the cash one: no online payment, and nothing arrives by itself. */
+const SHOWROOM_OPEN =
+  "Nothing was recorded: this order also has an open payment at the showroom, so the cash to collect is not certain. Ask the Owner which of the two is right. / " +
+  "কিছু রেকর্ড হয়নি: এই অর্ডারে শোরুমে দেওয়ার একটি পেমেন্টও খোলা আছে, তাই কত ক্যাশ নিতে হবে তা নিশ্চিত নয়। দুটির মধ্যে কোনটি ঠিক, মালিককে জিজ্ঞেস করুন।";
+
+const ONLINE_REFUNDED =
+  "Nothing was recorded: money of the online payment was given back, so it is not certain how much the customer still has to pay. Ask the Owner. / " +
+  "কিছু রেকর্ড হয়নি: অনলাইন পেমেন্টের টাকা ফেরত দেওয়া হয়েছে, তাই গ্রাহকের আর কত টাকা দিতে হবে তা নিশ্চিত নয়। মালিককে জিজ্ঞেস করুন।";
+
+const paymentsOf = ({ order }: Cash) =>
+  (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
+
+/** The parcel says "Check" then: a refund does not say whether the customer still owes that money. */
+const onlineRefunded = (cash: Cash) =>
+  paymentsOf(cash).some((p) => !BY_HAND.includes(p.provider_id) && !!p.refunds?.length);
+
+/** Why the cash to collect is not certain; null when it is. */
+function unsureText(cash: Cash): string | null {
+  if (!cash.unsure) return null;
+  const showroom = paymentsOf(cash).some(
+    (p) => p.provider_id === SHOWROOM_PROVIDER && !p.captured_at && !p.canceled_at,
+  );
+  return showroom && cash.provider !== SHOWROOM_PROVIDER ? SHOWROOM_OPEN : ONLINE_UNSURE;
+}
+
+const USE_CASH_RECEIVED =
+  "Nothing was recorded: the amount here is not what is still to pay. Load this page again and use “Cash received” under “Order handling”: it has the right amount. No such button? Then nothing is left to pay, or the amount is not certain: look at the payments of this order. / " +
+  "কিছু রেকর্ড হয়নি: এখানকার টাকার অঙ্ক বাকি টাকার সমান নয়। পেজটি আবার লোড করুন, তারপর “অর্ডার হ্যান্ডলিং” অংশের “ক্যাশ পেয়েছি” ব্যবহার করুন: সেখানে সঠিক অঙ্ক আছে। বাটনটি নেই? তাহলে আর কোনো টাকা বাকি নেই, অথবা অঙ্কটি নিশ্চিত নয়: এই অর্ডারের পেমেন্টগুলো দেখুন।";
+
+/**
+ * After `refuseBeforeDelivery` on Medusa's "Mark as paid", which records the collection's stored amount
+ * whatever is owed: only when that is exactly what is owed and nothing else is open. Else the open
+ * payment is made what is owed, and staff record it with "Cash received".
+ */
+export async function refuseOtherAmount(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const orderId = res.locals.lockedOrderId as string | undefined;
+  const cash = orderId ? await readCash(req.scope, orderId) : null;
+  if (!orderId || !cash) return next();
+  const unsure = unsureText(cash);
+  if (unsure) return refuse(res, "online_unsure", unsure);
+  const asked = cash.order.payment_collections?.find((c) => c.id === req.params.id);
+  const owed = Math.round(cash.owed);
+  if (!cash.open.length && owed > 0 && Math.round(Number(asked?.amount)) === owed) return next();
+  await openWhatIsOwed(req.scope, orderId, auditActor(req));
+  refuse(res, "cash_changed", USE_CASH_RECEIVED);
+}
+
 /** Why no advance can be recorded on an order that is not delivered; null when one can. */
 function noAdvance(cash: Cash): { code: string; message: string } | null {
   if (cashMayBeOut(cash.order)) {
     const out = cashOutBefore(cash);
     return { code: "parcel_sent", message: alreadySent(out === null ? null : Math.round(out)) };
   }
-  if (cash.unsure) return { code: "online_unsure", message: ONLINE_UNSURE };
+  const unsure = unsureText(cash);
+  if (unsure) return { code: "online_unsure", message: unsure };
+  if (onlineRefunded(cash)) return { code: "online_refunded", message: ONLINE_REFUNDED };
   return Math.round(cash.owed) > 0 ? null : { code: "cash_changed", message: CASH_CHANGED };
 }
 
@@ -91,7 +147,7 @@ type Booked = { amount: unknown; created_at?: string | Date };
 /**
  * For the card on the order page, of a cash on delivery order; null for any other:
  * - `received`: what was recorded before the delivery, less what was refunded before it.
- * - `open`: what is still to pay. `packed`: a label may show an older amount.
+ * - `open`: what is still to pay; not certain when `refunded`: online money was given back. `packed`: a label may show an older amount.
  * - `can`: an advance can be recorded now: not delivered, and nothing in `noAdvance`.
  */
 export async function advanceState(container: MedusaContainer, orderId: string) {
@@ -103,11 +159,11 @@ export async function advanceState(container: MedusaContainer, orderId: string) 
     (rows ?? [])
       .filter((r) => +new Date(r.created_at!) < (delivered ?? Infinity))
       .reduce((n, r) => n + Number(r.amount), 0);
-  const payments = (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
   return {
     open: Math.round(cash.owed),
+    refunded: onlineRefunded(cash),
     received: Math.round(
-      payments.reduce(
+      paymentsOf(cash).reduce(
         (n, p) => n + before(p.captures as Booked[]) - before(p.refunds as Booked[]),
         0,
       ),

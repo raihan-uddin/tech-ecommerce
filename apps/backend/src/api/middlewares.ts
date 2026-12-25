@@ -85,7 +85,7 @@ import { CashCollectedBody } from "./admin/orders/[id]/cash-collected/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
 import { bookCapturesAround } from "../lib/capture-cash";
-import { refuseBeforeDelivery } from "../lib/cash-advance";
+import { refuseBeforeDelivery, refuseOtherAmount } from "../lib/cash-advance";
 import { keepCashOpenAfter, refuseMoreThanCollected } from "../lib/cash-payment";
 import { isOwnDelivery } from "../lib/couriers";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
@@ -1404,6 +1404,7 @@ export default defineMiddlewares({
         holdOrderLock(orderOfPaymentCollection),
         bookCapturesAround,
         refuseBeforeDelivery,
+        refuseOtherAmount,
       ],
     },
     {

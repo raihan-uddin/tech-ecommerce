@@ -237,7 +237,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     return {
       status:
         verdict.state === "pending" ? PaymentSessionStatus.PENDING : PaymentSessionStatus.ERROR,
-      data: { ...data, no_answer },
+      data: { ...data, no_answer, ...(verdict.state === "mismatch" && { mismatch: true }) },
     };
   }
 

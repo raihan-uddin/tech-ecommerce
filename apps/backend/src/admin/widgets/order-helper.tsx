@@ -1064,12 +1064,15 @@ function AdvanceSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
   });
   const advance = q.data?.advance;
   if (!advance) return null;
-  const { open, received, packed, delivered } = advance;
+  const { open, received, packed, delivered, refunded } = advance;
   const form = advance.can && canEdit && open > 0;
   if (!form && received <= 0) return null;
   const x = formatTaka(received);
   const recorded: Pair = { en: `Advance recorded: ${x}.`, bn: `অগ্রিম রেকর্ড হয়েছে: ${x}।` };
-  if (!delivered) {
+  if (refunded) {
+    recorded.en += " Money of the online payment was given back: check what is left to collect.";
+    recorded.bn += " অনলাইন পেমেন্টের টাকা ফেরত দেওয়া হয়েছে: আর কত টাকা নেওয়া বাকি, যাচাই করুন।";
+  } else if (!delivered) {
     const r = formatTaka(open);
     recorded.en +=
       open > 0
