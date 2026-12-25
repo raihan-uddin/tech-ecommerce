@@ -32,6 +32,7 @@ Rolling back one module's migration by hand (`npx medusa db:rollback <module>`, 
 **Security builder packages (issue 609).** A release from before them cannot read a saved, shared or quoted door package. Before you go back to one, follow [security-builder.md](security-builder.md).
 
 **Emails people stopped (`email_opt_out`, issues 1738, 1718).** Once anyone has used a stop link or the account switch:
+- Never run the `down` of `Migration20261224233000` (module `shipping`, issue 483) to go back a release: it deletes every parcel update and note staff entered. An older release runs with the table there.
 - Never run the `down` of `Migration20261224190000` (module `email_change`): it deletes the table, and with it every person's choice.
 - Do not leave a release running that is older than the one that checks the table before alert and review request emails (issue 1718, part 2): it ignores the stops. If such a roll back cannot be avoided, first switch off email for back in stock, price drop and review request (admin → Settings → Notifications) and keep it off until the newer release is back.
 

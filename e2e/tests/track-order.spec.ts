@@ -382,6 +382,31 @@ for (const prefix of ["", "/bn"] as const) {
     await submit.click();
     await expect(parcel).toContainText(tracking);
     await expect(result.getByTestId("courier-status")).toHaveCount(0);
+    await expect(result.getByTestId("parcel-events")).toHaveCount(0);
+
+    // What our own team entered about the parcel (issue 483).
+    const at = "2026-12-05T04:00:00.000Z";
+    const events = [
+      { status: "at_hub", at: "2026-12-05T03:05:00.000Z", branch: "Sylhet", note: null },
+      { status: "out_for_delivery", at, branch: null, note: "Please keep your phone on" },
+    ];
+    await request.post(`${MOCK}/__mock/orders/${order.id}`, {
+      data: { shipments: [{ ...shipment, events }] },
+    });
+    await submit.click();
+    const updates = parcel.getByTestId("parcel-events");
+    await expect(updates.getByRole("listitem")).toHaveCount(2);
+    await expect(updates.getByRole("listitem").first()).toContainText("Please keep your phone on");
+    await expect(updates).toContainText(
+      bn ? "ডেলিভারি ব্রাঞ্চে আছে · Sylhet" : "At the delivery branch · Sylhet",
+    );
+    await expect(
+      result.getByTestId("timeline-step").filter({
+        hasText: bn ? "ডেলিভারি দিতে বের হয়েছে" : "Out for delivery",
+      }),
+    ).toHaveAttribute("data-done", "true");
+    expect(await updates.innerText()).not.toMatch(/[০-৯]/);
+    expect(await axeViolations(page)).toEqual([]);
 
     // Five misses for one tracking number, then the same "wait" message as for an order number.
     await mobile.fill("01811111111");

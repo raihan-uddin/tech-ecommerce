@@ -659,6 +659,18 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/orders/:id/fulfillments/:fulfillment_id/mark-as-delivered",
     need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
   },
+  // What staff enter about a parcel (issue 483): adding and withdrawing at the parcel's location.
+  { methods: ["GET"], path: "/admin/orders/:id/parcel-events", need: key("orders.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/orders/:id/fulfillments/:fulfillment_id/events",
+    need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
+  },
+  {
+    methods: ["DELETE"],
+    path: "/admin/orders/:id/fulfillments/:fulfillment_id/events/:event_id",
+    need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
+  },
   // Several parcels at once: the same key at every parcel's own location.
   {
     methods: ["POST"],
