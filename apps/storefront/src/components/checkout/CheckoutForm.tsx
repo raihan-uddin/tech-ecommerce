@@ -45,6 +45,7 @@ import { groupCartLines } from "../../lib/builder/cart-package.ts";
 import type { CartLineView } from "../../lib/cart-view.ts";
 import type { PaymentCode, PaymentOption, ShippingChoice } from "../../lib/checkout-data.ts";
 import {
+  answerLost,
   DHAKA_DISTRICT,
   findPlace,
   groupPayments,
@@ -94,9 +95,10 @@ export interface CheckoutFormProps {
   payment: { delivery: PaymentOption[]; pickup: PaymentOption[] };
   /**
    * Whether the client has a terms / refund-policy / privacy page to link to (lib/content.ts).
-   * Refund is the warranty page's #refund section (issue 1549).
+   * Refund is the warranty page's #refund section (issue 1549). "words": staff unpublished the
+   * page, so the customer still agrees to it, without a link that opens a 404 (issue 1981).
    */
-  legalPages: { terms: boolean; refund: boolean; privacy: boolean };
+  legalPages: Record<"terms" | "refund" | "privacy", boolean | "words">;
   /** The shop's VAT line (issue 627); absent when it charges no VAT. */
   vatNote?: string;
   /** Existing `builder.installationPhone` text for phone-priced package lines (issue 1351). */
@@ -125,6 +127,8 @@ export interface CheckoutDefaults {
 }
 
 const FORM_ID = "checkout-form";
+/** An order that takes longer than this: the shopper is asked to keep the page open. */
+const SLOW_MS = 5000;
 /** The heading id of step 3 (`Section`), where "Change Payment Method" goes. */
 const PAYMENT_STEP = "step-3";
 const FIELD_ORDER: CheckoutField[] = [
@@ -220,7 +224,7 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
     safeAction(
       placeOrder,
       // Without an answer, now or to an earlier press, the order may exist all the same.
-      (prev, lost) => ({ status: lost || prev.status === "noAnswer" ? "noAnswer" : "error" }),
+      (prev, lost) => ({ status: answerLost(prev) ?? (lost ? "noAnswer" : "error") }),
       reloadWithDetails,
     ),
     {
@@ -330,6 +334,16 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
   }, [gatewayUrl]);
   const busy = pending || !!gatewayUrl;
 
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [pending]);
+
   const errors = clientErrors ?? (state.status === "invalid" ? state.errors : {});
   // "Terms, Refund & Privacy policies" (Figma 198:7906). A page the client does not have is left
   // out with its wording; with none left the plain sentence stays. New tab: reading a policy must
@@ -342,11 +356,15 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
     ] as const
   )
     .filter(([, , exists]) => exists)
-    .map(([key, href]) => (
-      <Link key={key} href={href} target="_blank" rel="noopener" className="underline">
-        {t(key)}
-      </Link>
-    ));
+    .map(([key, href, exists]) =>
+      exists === "words" ? (
+        <span key={key}>{t(key)}</span>
+      ) : (
+        <Link key={key} href={href} target="_blank" rel="noopener" className="underline">
+          {t(key)}
+        </Link>
+      ),
+    );
   const [first, second, third] = policyLinks;
   const termsLabel = !first
     ? t.rich("terms", { terms: (c) => c, privacy: (c) => c })
@@ -527,8 +545,10 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
           ? t("error")
           : state.status === "unavailable"
             ? t("unavailable", { products: state.products.join(", ") })
-            : state.status === "noAnswer"
-              ? t("noAnswer")
+            : state.status === "noAnswer" ||
+                state.status === "unsure" ||
+                state.status === "unfinished"
+              ? t(state.status)
               : state.status === "gateway"
                 ? t("gateway")
                 : state.status === "empty"
@@ -867,12 +887,30 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
           {failure ? (
             <Alert variant="error" live>
               {failure}
+              {(state.status === "unsure" || state.status === "unfinished") && p.help?.phone ? (
+                <>
+                  {" "}
+                  <a
+                    href={`tel:${p.help.phone.replace(/[^\d+]/g, "")}`}
+                    className="font-semibold whitespace-nowrap underline"
+                  >
+                    {p.help.phone}
+                  </a>
+                </>
+              ) : null}
             </Alert>
           ) : p.reloaded ? (
             <Alert variant="info" live>
               {t("reloaded")}
             </Alert>
           ) : null}
+          {/* Phones: above the sticky bar, where the pressed button is. */}
+          <div
+            role="status"
+            className="empty:sr-only max-md:fixed max-md:inset-x-gutter max-md:bottom-24 max-md:z-30"
+          >
+            {slow ? <Alert variant="info">{t("slow")}</Alert> : null}
+          </div>
           {/* Desktop and tablet (TT-04 full-width bottom CTA); phones use the 84 px sticky bar. */}
           <div className="hidden md:block">{place("w-full")}</div>
           {p.vatNote ? (

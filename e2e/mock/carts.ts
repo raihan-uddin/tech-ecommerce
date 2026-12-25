@@ -861,6 +861,24 @@ export function handleCarts(
     });
   }
 
+  // The order of this browser's cart after a lost answer (issue 1847, apps/backend
+  // src/api/store/orders/placed): a customer's only signed in, a guest's by the phone; else 404.
+  if (path === "/store/orders/placed" && method === "POST") {
+    return run((body) => {
+      const o = orders.get(carts.get(String(body.cart_id))?.completed_order_id ?? "");
+      const own = o?.customer_id
+        ? customerFor(req)?.id === o.customer_id
+        : (o?.shipping_address as Json | null | undefined)?.phone === body.phone;
+      if (!o || !own)
+        return json(res, 404, {
+          type: "not_found",
+          code: "no_placed_order",
+          message: "Order not found",
+        });
+      json(res, 200, { order_id: o.id, order_token: orderToken(o.id), pickup: o._pickup });
+    });
+  }
+
   // Customer self-cancel (issue 1554, apps/backend src/api/store/orders/[id]/cancel): the
   // order's customer or the lookup's `x-order-cancel-token`, else 404; 409 once packed or
   // cancelled.
@@ -978,7 +996,14 @@ export function handleCarts(
   if (!m) return false;
   const c = carts.get(m[1]!);
   if (!c)
-    return (json(res, 404, { type: "not_found", message: `Cart id ${m[1]} not found` }), true);
+    return (
+      json(res, 404, {
+        type: "not_found",
+        ...(m[2] === "prices" && { code: "no_open_cart" }),
+        message: `Cart id ${m[1]} not found`,
+      }),
+      true
+    );
   const [, , sub, lineId] = m;
 
   // Like the backend (its src/lib/cart-owner.ts): a customer's cart is theirs alone. Anyone else

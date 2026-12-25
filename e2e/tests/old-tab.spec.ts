@@ -15,8 +15,9 @@ const newPhone = () => `017${String(Math.floor(Math.random() * 1e8)).padStart(8,
 /** The server does not know the page's actions; `until` a reload, or for good. */
 async function oldTab(page: Page, until: "reload" | "forever" = "reload") {
   let old = true;
-  if (until === "reload") page.on("framenavigated", () => (old = false));
   await page.route("**/*", async (route) => {
+    // Not `framenavigated`: Next's own address change when it starts on the page counts there too.
+    if (until === "reload" && route.request().isNavigationRequest()) old = false;
     const id = route.request().headers()["next-action"];
     if (!old || !id) return route.fallback();
     const unknown = id.slice(0, 2) + id.slice(2).replace(/./g, (c) => (c === "0" ? "1" : "0"));
@@ -32,15 +33,16 @@ const addButton = (page: Page) => addNamed(page, "Add to Cart");
 const count = (page: Page) => page.getByTestId("cart-count").first();
 const errorPage = (page: Page) => page.getByRole("heading", { name: "Something went wrong" });
 
-async function fillCheckout(page: Page, phone: string) {
-  await page.getByLabel("Full name").fill("Rahim Ahmed");
-  await page.getByLabel("Mobile number").fill(phone);
-  await page.getByLabel("Special instructions").fill("Ring twice");
-  await page.getByLabel("Division").selectOption("dhaka");
-  await page.getByLabel("District").selectOption("dhaka");
-  await typeArea(page, "Upazila / Thana", "Mirpur");
-  await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
-  await page.getByLabel(/I agree/).check();
+/** By field name, so it fills the Bangla page too; only the area field needs its label. */
+async function fillCheckout(page: Page, phone: string, area = "Upazila / Thana") {
+  await page.locator("[name=name]").fill("Rahim Ahmed");
+  await page.locator("[name=phone]").fill(phone);
+  await page.locator("[name=note]").fill("Ring twice");
+  await page.locator("[name='address.division']").selectOption("dhaka");
+  await page.locator("[name='address.district']").selectOption("dhaka");
+  await typeArea(page, area, "Mirpur");
+  await page.locator("[name='address.line']").fill("House 12, Road 4, Section 10");
+  await page.locator("[name=terms]").check();
 }
 async function checkFilled(page: Page, phone: string) {
   await expect(page.locator("[name=name]")).toHaveValue("Rahim Ahmed");
@@ -64,7 +66,11 @@ test.describe("old tab", () => {
       "Add to Cart",
       "The shop was just updated, so your last step did not go through. Please try again.",
     ],
-    ["/bn", "কার্টে যোগ করুন", "শপটি এইমাত্র আপডেট হয়েছে, তাই আপনার শেষ কাজটি হয়নি। আবার চেষ্টা করুন।"],
+    [
+      "/bn",
+      "কার্টে যোগ করুন",
+      "ওয়েবসাইটটি এইমাত্র আপডেট হয়েছে, তাই আপনার শেষ কাজটি হয়নি। আবার চেষ্টা করুন।",
+    ],
   ] as const) {
     test(`${prefix || "/en"}: Add to Cart loads the page again once, says so, and adds once`, async ({
       page,
@@ -214,7 +220,7 @@ test.describe("old tab", () => {
 test.describe("no connection", () => {
   for (const [prefix, button, text] of [
     ["", "Add to Cart", "No answer from the shop. Check your internet connection"],
-    ["/bn", "কার্টে যোগ করুন", "শপ থেকে কোনো উত্তর আসেনি।"],
+    ["/bn", "কার্টে যোগ করুন", "দোকান থেকে কোনো উত্তর আসেনি।"],
   ] as const) {
     test(`${prefix || "/en"}: Add to Cart says that no answer came, and works once back online`, async ({
       page,
@@ -277,7 +283,11 @@ async function loseAnswer(page: Page, how: "cut" | "502" = "cut") {
   await page.route("**/*", async (route) => {
     if (lost || !route.request().headers()["next-action"]) return route.fallback();
     lost = true;
+    const before = await page.context().cookies();
     await route.fetch({ maxRedirects: 0 });
+    // The browser never saw the answer, so it does not have its cookies either.
+    await page.context().clearCookies();
+    await page.context().addCookies(before);
     if (how === "cut") await route.abort("connectionreset");
     else await route.fulfill({ status: 502, contentType: "text/html", body: "Bad gateway" });
   });
@@ -347,10 +357,20 @@ test.describe("lost answer", () => {
   });
 
   for (const how of ["cut", "502"] as const) {
-    test(`Place Order (${how}): never says that there is no order, and makes one only`, async ({
+    test(`Place Order (${how}): never says that there is no order; pressed again, that one order`, async ({
       page,
       isMobile,
     }) => {
+      // Every purchase event this browser would send.
+      await page.addInitScript(() => {
+        Object.assign(window, {
+          __tnGaReady: true,
+          gtag: (_: string, name: string) => {
+            if (name !== "purchase") return;
+            localStorage.setItem("sent", `${localStorage.getItem("sent") ?? ""}${name} `);
+          },
+        });
+      });
       const phone = newPhone();
       await addFromProductPage(page, PRODUCT, isMobile);
       await page.goto("/checkout", { waitUntil: "networkidle" });
@@ -361,10 +381,43 @@ test.describe("lost answer", () => {
       await expect(page.getByText("We could not place your order")).toHaveCount(0);
       expect(await orders(page, phone)).toBe(1);
       await placeOrder(page);
-      await expect(page.getByText("this order was already placed")).toBeVisible();
+      await expect(page).toHaveURL(/\/order-confirmed$/);
+      await expect(page.getByText("House 12, Road 4, Section 10")).toBeVisible();
+      await page.reload();
+      await expect(page.getByText("House 12, Road 4, Section 10")).toBeVisible();
       expect(await orders(page, phone)).toBe(1);
+      await expect.poll(() => page.evaluate(() => localStorage.getItem("sent"))).toBe("purchase ");
     });
   }
+
+  test("Place Order: another browser with the same cart id gets nothing of the order", async ({
+    page,
+    browser,
+    isMobile,
+  }) => {
+    const phone = newPhone();
+    await addFromProductPage(page, PRODUCT, isMobile);
+    await page.goto("/checkout");
+    await fillCheckout(page, phone);
+    const cart = (await page.context().cookies()).find((c) => c.name === "tn_cart")!;
+    await loseAnswer(page);
+    await placeOrder(page);
+    await expect(page.getByText("Your order may already have been placed")).toBeVisible();
+
+    // A cart of its own first, for a checkout page; then the other browser's cart id.
+    const context = await browser.newContext({ baseURL: new URL(page.url()).origin });
+    const other = await context.newPage();
+    await addFromProductPage(other, PRODUCT, false);
+    await other.goto("/checkout");
+    await fillCheckout(other, newPhone());
+    await context.addCookies([cart]);
+    await placeOrder(other);
+    await expect(other.getByText("this order was already placed")).toBeVisible();
+    expect((await context.cookies()).some((c) => c.name === "tn_order")).toBe(false);
+    await expect(other.getByText("House 12, Road 4, Section 10")).toHaveCount(0);
+    await context.close();
+    expect(await orders(page, phone)).toBe(1);
+  });
 });
 
 test("Place Order again while the first order is still being placed: never says that it failed", async ({
@@ -373,17 +426,19 @@ test("Place Order again while the first order is still being placed: never says 
 }) => {
   const phone = newPhone();
   await addFromProductPage(page, PRODUCT, isMobile);
-  const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+  const before = await page.context().cookies();
+  const cartId = before.find((c) => c.name === "tn_cart")!.value;
   const slow = `${MOCK}/__mock/carts/${cartId}/slow`;
   await page.request.post(slow, { data: { ms: 6000 } });
   await page.goto("/checkout", { waitUntil: "networkidle" });
   await fillCheckout(page, phone);
   // The connection drops while the order is being placed.
   let dropped = false;
+  let first: Promise<unknown> | undefined;
   await page.route("**/*", async (route) => {
     if (dropped || !route.request().headers()["next-action"]) return route.fallback();
     dropped = true;
-    void route.fetch({ maxRedirects: 0 }).catch(() => undefined);
+    first = route.fetch({ maxRedirects: 0 }).catch(() => undefined);
     const completing = async () =>
       ((await (await page.request.get(slow)).json()) as { completing: boolean }).completing;
     await expect.poll(completing).toBe(true);
@@ -400,10 +455,35 @@ test("Place Order again while the first order is still being placed: never says 
   await expect(unsure).toBeVisible();
   await expect(page.getByText("We could not place your order")).toHaveCount(0);
   await expect.poll(() => orders(page, phone), { timeout: 10_000 }).toBe(1);
+  // The browser never saw the first answer, so it does not have its cookies either.
+  await first;
+  await page.context().clearCookies();
+  await page.context().addCookies(before);
   await placeOrder(page);
-  await expect(page.getByText("this order was already placed")).toBeVisible();
+  await expect(page).toHaveURL(/\/order-confirmed$/);
   expect(await orders(page, phone)).toBe(1);
 });
+
+for (const [prefix, slow, button, area] of [
+  ["", "This is taking longer than usual. Please keep this page open.", "Place Order", undefined],
+  ["/bn", "একটু বেশি সময় লাগছে। অনুগ্রহ করে পেজটি খোলা রাখুন।", "অর্ডার করুন", "উপজেলা / থানা"],
+] as const) {
+  test(`${prefix || "/"}: an order that takes longer than 5 seconds says so, then it is placed`, async ({
+    page,
+    isMobile,
+  }) => {
+    await addFromProductPage(page, PRODUCT, isMobile);
+    const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+    await page.request.post(`${MOCK}/__mock/carts/${cartId}/slow`, { data: { ms: 8000 } });
+    await page.goto(`${prefix}/checkout`, { waitUntil: "networkidle" });
+    await fillCheckout(page, newPhone(), area);
+    const notice = page.getByRole("status").filter({ hasText: slow });
+    await expect(notice).toHaveCount(0);
+    await page.getByRole("button", { name: button }).click();
+    await expect(notice).toBeInViewport({ timeout: 8000 });
+    await expect(page).toHaveURL(/\/order-confirmed$/, { timeout: 15_000 });
+  });
+}
 
 test("lost answer, online payment: pressing again opens the payment page, and one order comes of it", async ({
   page,
@@ -442,30 +522,32 @@ test("checkout: details kept for a reload are gone once another page opens, or w
   isMobile,
 }) => {
   await addFromProductPage(page, PRODUCT, isMobile);
-  const keep = (age: number) =>
-    page.evaluate((at) => {
-      sessionStorage.setItem("tn-reloaded", "1");
-      sessionStorage.setItem(
-        "tn-checkout-unsent",
-        JSON.stringify({ at, details: { name: "Rahim Ahmed", phone: "", email: "" } }),
-      );
-    }, Date.now() - age);
+  // `?kept=<age in ms>`: kept before that page's own scripts run. Written on the page before it,
+  // they could be taken there, by a checkout that was still starting.
+  await page.addInitScript(() => {
+    const age = new URLSearchParams(location.search).get("kept");
+    if (age === null) return;
+    sessionStorage.setItem("tn-reloaded", "1");
+    sessionStorage.setItem(
+      "tn-checkout-unsent",
+      JSON.stringify({
+        at: Date.now() - Number(age),
+        details: { name: "Rahim Ahmed", phone: "", email: "" },
+      }),
+    );
+  });
   const kept = () => page.evaluate(() => sessionStorage.getItem("tn-checkout-unsent"));
   const name = page.locator("[name=name]");
 
-  await page.goto("/checkout");
-  await keep(0);
-  await page.goto("/checkout");
+  await page.goto("/checkout?kept=0");
   await expect(name).toHaveValue("Rahim Ahmed");
   expect(await kept()).toBeNull();
 
-  await keep(3 * 60_000);
-  await page.goto("/checkout");
+  await page.goto(`/checkout?kept=${3 * 60_000}`);
   await expect.poll(kept).toBeNull();
   await expect(name).toHaveValue("");
 
-  await keep(0);
-  await page.goto("/cart");
+  await page.goto("/cart?kept=0");
   await expect.poll(kept).toBeNull();
 });
 

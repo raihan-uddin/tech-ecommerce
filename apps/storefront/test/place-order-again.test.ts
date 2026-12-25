@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PlaceOrderState } from "../src/lib/actions/checkout.ts";
 
 // Issue 1847: Place Order pressed again after the first answer was lost. The page must not say
 // that there is no order while the first press may still make one.
@@ -39,7 +40,14 @@ const locked = () => json({ type: "unknown_error", message: "An unknown error oc
 const completed = () =>
   json({ type: "invalid_data", message: "Cart cart_1 is already completed." }, 400);
 const refused = () => json({ type: "not_allowed", message: "Cart is empty" }, 400);
+const none = () => json({ type: "not_found", code: "no_placed_order", message: "" }, 404);
+const found = () => json({ order_id: "order_1", order_token: "t", pickup: true });
 const ordered = () => json({ type: "order", order: { id: "order_1" }, order_token: "t" });
+
+const PLACED = "POST /store/orders/placed";
+const lost = () => {
+  throw new TypeError("fetch failed");
+};
 
 /** Answers that differ from a cart that can be ordered, by "METHOD path". */
 let answers: Record<string, () => Response>;
@@ -75,6 +83,7 @@ beforeEach(() => {
       return json({ payment_collection: { id: "pay_1" } });
     }
     if (pathname === `${CART}/complete`) return ordered();
+    if (pathname === "/store/orders/placed") return none();
     return json({ cart });
   });
 });
@@ -96,18 +105,20 @@ const cartWith = (coupon?: string) => ({
   payment_collection: { id: "pay_1" },
 });
 
-const pressed = (prev: "idle" | "noAnswer") => {
+const filled = (change: Record<string, string> = {}) => {
   const form = new FormData();
   const fields = { name: "Rahim Ahmed", phone: "01712345678", method: "so_1", terms: "on" };
-  for (const [k, v] of Object.entries(fields)) form.set(k, v);
-  return placeOrder({ status: prev }, form);
+  for (const [k, v] of Object.entries({ ...fields, ...change })) form.set(k, v);
+  return form;
 };
 /** The state the page gets, or where it goes. */
-const press = (prev: "idle" | "noAnswer") =>
-  pressed(prev).then(
+const press = (prev: "idle" | "noAnswer" | "unsure" | "unfinished" | PlaceOrderState) => {
+  const state = typeof prev === "string" ? { status: prev } : prev;
+  return placeOrder(state, filled()).then(
     (s) => s.status,
     (e: { to?: string }) => e.to ?? Promise.reject(e),
   );
+};
 
 describe("Place Order", () => {
   it("places the order", async () => {
@@ -124,6 +135,7 @@ describe("Place Order", () => {
 
     it(`${step}: the first press became the order: the shopper sees it`, async () => {
       answers[step] = completed;
+      answers[PLACED] = found;
       expect(await press("noAnswer")).toBe("/order-confirmed");
       expect(jar.has("tn_cart")).toBe(false);
     });
@@ -131,9 +143,55 @@ describe("Place Order", () => {
 
   it("the order exists but cannot be shown now: never that there is none", async () => {
     answers[`POST ${CART}`] = completed;
-    answers[`POST ${CART}/complete`] = locked;
-    expect(await press("idle")).toBe("noAnswer");
+    answers[PLACED] = locked;
+    expect(await press("idle")).toBe("unsure");
   });
+
+  // The last step: the connection is lost, or the backend fails (issue 1976).
+  it.each([
+    ["finished", found, "/order-confirmed"],
+    ["running", () => json({ status: "running" }), "noAnswer"],
+    ["unfinished", () => json({ status: "unfinished" }), "unfinished"],
+    ["not there", none, "noAnswer"],
+    ["not known (no connection)", lost, "unsure"],
+    ["not known (asked too often)", () => json({ message: "" }, 429), "unsure"],
+    ["not known (unclear answer)", () => json({}), "unsure"],
+  ])("no answer to the last step, and the order is %s", async (_name, state, shown) => {
+    for (const silent of [lost, locked]) {
+      jar.set("tn_cart", "cart_1");
+      let asked = 0;
+      answers[`POST ${CART}/complete`] = silent;
+      answers[PLACED] = () => (asked++, state());
+      expect(await press("idle")).toBe(shown);
+      expect(asked).toBe(1);
+    }
+  });
+
+  it.each([
+    ["running", "noAnswer"],
+    ["unfinished", "unfinished"],
+  ])("the cart answers with an earlier order that is %s: not shown as placed", async (p, shown) => {
+    answers[`POST ${CART}/complete`] = () =>
+      json({ type: "order", order: { id: "order_1" }, order_token: "t", order_progress: p });
+    expect(await press("idle")).toBe(shown);
+    expect(jar.has("tn_order")).toBe(false);
+  });
+
+  it("Medusa answers with the cart instead of an order: failed, unless something is left of it", async () => {
+    answers[`POST ${CART}/complete`] = () =>
+      json({ type: "cart", cart: {}, error: { message: "Payment authorization failed" } });
+    expect(await press("idle")).toBe("error");
+    answers[PLACED] = () => json({ status: "unfinished" });
+    expect(await press("idle")).toBe("unfinished");
+  });
+
+  it.each(["unsure", "unfinished"] as const)(
+    "after %s, a press that fails early keeps the message",
+    async (prev) => {
+      answers[`POST ${CART}/prices`] = locked;
+      expect(await press(prev)).toBe(prev);
+    },
+  );
 
   it("the price check meets the first press: no answer yet, or its order", async () => {
     answers[`POST ${CART}/prices`] = locked;
@@ -141,8 +199,19 @@ describe("Place Order", () => {
     expect(await press("idle")).toBe("error");
     answers[`POST ${CART}/prices`] = conflict;
     expect(await press("idle")).toBe("noAnswer");
-    answers[`POST ${CART}/prices`] = () => json({ type: "not_found", message: "" }, 404);
+    answers[`POST ${CART}/prices`] = () =>
+      json({ type: "not_found", code: "no_open_cart", message: "" }, 404);
+    answers[PLACED] = found;
     expect(await press("noAnswer")).toBe("/order-confirmed");
+  });
+
+  it.each([
+    ["without the code", () => json({ type: "not_found", message: "Cart not found" }, 404)],
+    ["with an HTML body", () => new Response("<html>Cannot POST</html>", { status: 404 })],
+  ])("another backend's 404 to the price check, %s: try again", async (_name, answer) => {
+    answers[`POST ${CART}/prices`] = answer;
+    answers[PLACED] = answer;
+    expect(await press("idle")).toBe("error");
   });
 
   it("another request is completing the cart: no answer yet", async () => {
@@ -196,16 +265,116 @@ describe("Place Order", () => {
       return json({ type: "not_allowed", code, message }, status);
     };
     answers[`POST ${CART}/prices`] = () => json({ items_total: onCart ? 90 : 100 });
-    expect(await pressed("idle")).toMatchObject({
+    expect(await placeOrder({ status: "idle" }, filled())).toMatchObject({
       status: "price_changed",
       changes: { coupon: "LAST10" },
     });
+  });
+
+  it("a price question in between does not forget the lost answer", async () => {
+    const ask = async (status: "noAnswer" | "unsure" | "unfinished" | "idle") => {
+      answers = {
+        [`POST ${CART}/prices`]: () =>
+          json(
+            {
+              type: "not_allowed",
+              code: "price_changed",
+              message: "",
+              changes: [],
+              items_total: { from: 90, to: 100 },
+            },
+            409,
+          ),
+      };
+      const asked = await placeOrder({ status }, filled());
+      expect(asked.status).toBe("price_changed");
+      answers = { [`POST ${CART}`]: locked };
+      return press(asked);
+    };
+    for (const status of ["noAnswer", "unsure", "unfinished"] as const) {
+      expect(await ask(status)).toBe(status);
+    }
+    expect(await ask("idle")).toBe("error");
   });
 
   it("the stock ran out instead: it says so, and does not ask about prices", async () => {
     answers[`POST ${CART}/complete`] = () =>
       json({ type: "not_allowed", message: "Not enough stock for this cart." }, 400);
     expect(await press("idle")).toBe("stock");
+  });
+
+  for (const change of [{ phone: "12" }, { method: "so_gone" }, { payment: "gone" }] as Record<
+    string,
+    string
+  >[]) {
+    it(`a field error (${Object.keys(change)}) in between does not forget the lost answer`, async () => {
+      const after = await placeOrder({ status: "noAnswer" }, filled(change));
+      expect(after.status).toBe("invalid");
+      const again = await placeOrder(after, filled(change));
+      answers[`POST ${CART}`] = locked;
+      expect(await press(again)).toBe("noAnswer");
+      // Without a lost answer a field error is only that.
+      delete answers[`POST ${CART}`];
+      const plain = await placeOrder({ status: "idle" }, filled(change));
+      answers[`POST ${CART}`] = locked;
+      expect(await press(plain)).toBe("error");
+    });
+  }
+
+  // What is known stays known, not only that something is (issue 1976).
+  it.each(["unsure", "unfinished"] as const)(
+    "after %s: a field error, pickup switched off or a product not sold in between keeps it",
+    async (status) => {
+      const between: [string, Record<string, string>, Record<string, () => Response>][] = [
+        ["invalid", { phone: "12" }, {}],
+        ["pickupOff", {}, { "GET /store/shipping-options": () => json({ shipping_options: [] }) }],
+        [
+          "unavailable",
+          {},
+          {
+            [`POST ${CART}/prices`]: () =>
+              json(
+                {
+                  type: "not_allowed",
+                  code: "lines_unavailable",
+                  message: "",
+                  lines: [{ title: "X" }],
+                },
+                409,
+              ),
+          },
+        ],
+      ];
+      for (const [shown, change, given] of between) {
+        answers = given;
+        const after = await placeOrder({ status }, filled(change));
+        expect(after.status).toBe(shown);
+        answers = { [`POST ${CART}`]: locked };
+        expect(await press(after)).toBe(status);
+      }
+    },
+  );
+
+  it("the last step refuses pickup: there is no order, and nothing to remember", async () => {
+    answers[`POST ${CART}/complete`] = () =>
+      json({ type: "not_allowed", message: "Store pickup is not available" }, 400);
+    const after = await placeOrder({ status: "noAnswer" }, filled());
+    expect(after.status).toBe("pickupOff");
+    answers = { [`POST ${CART}`]: locked };
+    expect(await press(after)).toBe("error");
+  });
+
+  it("the session ended meanwhile: a cart that may be an order is not copied", async () => {
+    let copies = 0;
+    answers[`GET ${CART}`] = () =>
+      json({ type: "conflict", message: "This cart belongs to another customer." }, 409);
+    answers[`POST ${CART}/renew`] = () => (copies++, json({}, 500));
+    for (const status of ["noAnswer", "unsure", "unfinished"] as const) {
+      expect(await press(status)).toBe("unsure");
+    }
+    expect(copies).toBe(0);
+    await press("idle");
+    expect(copies).toBe(1);
   });
 
   it("the backend refuses the order: there is none", async () => {
