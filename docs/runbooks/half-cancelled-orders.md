@@ -128,6 +128,6 @@ An empty list is good. For each order on it, **nobody refunds or records "the di
    dc run --rm --no-deps medusa-server medusa exec ./src/scripts/book-recorded-cash.js <order number>
    ```
 
-3. **The same amount is there twice, and the first one is missing** (for example `1000 (missing), 1000`): the customer probably paid once and it was recorded twice. The balance is right then; the payment shows too much. Nothing repairs that by itself. Do not refund it: no money came for it. If the parcel has not left, tell whoever brings it what the customer still owes. Send the order number to the lead.
+3. **The same amount is there twice, and the first one is missing** (for example `1000 (missing), 1000`): the customer probably paid once and it was recorded twice. The balance is right then; the payment shows too much. Nothing repairs that by itself, and no more cash can be recorded on the order until a developer has put it right. Do not refund it: no money came for it. If the parcel has not left, tell whoever brings it what the customer still owes. Send the order number to the lead.
 4. **More than one amount is missing** (for example `1000 (missing), 1000 (missing)`): it may be the same money twice. The parcel says "Check", and the shop records nothing on the order. Do not send the parcel. Compare with the cash book and send the order number to the lead with what the customer really paid.
 5. The cash book says something else: change nothing and ask the lead.

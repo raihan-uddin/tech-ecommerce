@@ -145,8 +145,12 @@ put right in the same press, or else at the next one or at the next change of th
 (`payment.balance_corrected` in the activity log); until then the parcel says "Check" and the log has
 `[jobs] ALERT recorded cash not in the order's balance: ids=<order>`. This covers an advance, "Cash
 received", the "Cash on delivery" page, and Medusa's "Capture" and "Mark as paid". Only a single, last
-missing capture is added. Another one may be the same money twice, so people look first
-(`docs/runbooks/half-cancelled-orders.md`, section 6): with more than one missing, nothing is recorded.
+missing capture is added. Any other may be the same money twice, so people look first
+(`docs/runbooks/half-cancelled-orders.md`, section 6): until then nothing is recorded (`look_first`).
+
+An advance and "Cash received" also send the open amount that the page showed. When that is not what is
+open now, nothing is recorded (`cash_changed`), so a second press changes nothing. Medusa's own "Capture"
+records only all that is open on the payment, never a part of it.
 
 The lock is new on these routes: before, only _beginning_ a change took it, so a capture or a parcel
 marked shipped could land in the middle of the confirm.
