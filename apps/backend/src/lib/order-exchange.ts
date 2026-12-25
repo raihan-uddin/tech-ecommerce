@@ -9,8 +9,11 @@ import {
   type CodOrder,
 } from "./courier-api/booking";
 import { trackingTemplates } from "./couriers";
+import { RETURN_NOTICE_MODULE } from "../modules/return-notice";
+import type ReturnNoticeModuleService from "../modules/return-notice/service";
 import { fulfilmentType } from "./email/order-emails";
 import { receivedUnits } from "./order-return";
+import { publicEventsOf, type PublicEvent } from "./parcel-events";
 import { COD_PROVIDER } from "./seed-store";
 import { shipmentView, type ShipmentView } from "./shipments";
 
@@ -27,7 +30,10 @@ export type OrderExchange = {
   type: "exchange" | "claim";
   begun_at: string;
   replacement: Unit[];
+  /** What is expected or arrived. Not what staff said will never come (issue 2003). */
   to_return: (Unit & { received: number })[];
+  /** Staff finished the return although a part of it never came: what is owed is not certain. */
+  missing: boolean;
   shipping_methods: { id?: string; shipping_option_id?: string | null }[];
 };
 
@@ -88,10 +94,14 @@ export async function orderExchanges(
     });
   const accepted = new Set(changes.flatMap((c) => [c.exchange_id, c.claim_id]));
   const shown = rows.filter((r) => accepted.has(r.id));
-  const received = await receivedUnits(
-    container,
-    shown.flatMap((r) => (r.return ? [r.return.id] : [])),
-  );
+  const returnIds = shown.flatMap((r) => (r.return ? [r.return.id] : []));
+  const [received, notices] = await Promise.all([
+    receivedUnits(container, returnIds),
+    container
+      .resolve<ReturnNoticeModuleService>(RETURN_NOTICE_MODULE)
+      .listReturnNotices({ return_id: returnIds }, { take: null as never }),
+  ]);
+  const finished = new Set(notices.filter((n) => n.finished_at).map((n) => n.return_id));
   const unit = (i: LineRow): Unit => ({
     item_id: i.item_id,
     title: i.item?.product_title ?? i.item?.title ?? "",
@@ -99,21 +109,28 @@ export async function orderExchanges(
   });
   const lines = (list?: (LineRow | null)[] | null) => (list ?? []).filter((i) => i !== null);
   return shown
-    .map((r) => ({
-      order_id: r.order_id,
-      type: r.type,
-      begun_at: new Date(r.created_at).toISOString(),
-      replacement: lines(r.additional_items)
-        .filter((i) => i.is_additional_item !== false)
-        .map(unit),
-      to_return: r.return?.canceled_at
+    .map((r) => {
+      const back = r.return?.canceled_at
         ? []
         : lines(r.return?.items).map((i) => ({
             ...unit(i),
             received: received.get(`${r.return!.id}:${i.item_id}`) ?? 0,
-          })),
-      shipping_methods: (r.shipping_methods ?? []).filter((m) => m !== null),
-    }))
+          }));
+      const over = !!r.return && finished.has(r.return.id);
+      return {
+        order_id: r.order_id,
+        type: r.type,
+        begun_at: new Date(r.created_at).toISOString(),
+        replacement: lines(r.additional_items)
+          .filter((i) => i.is_additional_item !== false)
+          .map(unit),
+        to_return: over
+          ? back.filter((i) => i.received > 0).map((i) => ({ ...i, quantity: i.received }))
+          : back,
+        missing: over && back.some((i) => i.received < i.quantity),
+        shipping_methods: (r.shipping_methods ?? []).filter((m) => m !== null),
+      };
+    })
     .sort((a, b) => b.begun_at.localeCompare(a.begun_at));
 }
 
@@ -135,8 +152,11 @@ export type ExchangeView = {
   begun_at: string;
   replacement: { item_id?: string; title?: string; quantity: number }[];
   to_return: { item_id?: string; title?: string; quantity: number; received: number }[];
-  /** The replacement's parcels that left the shop or were handed over at the showroom. */
-  parcels: ShipmentView[];
+  /**
+   * The replacement's parcels that left the shop or were handed over at the showroom, each with what
+   * staff entered for the customer (issue 483), as in `trackingView`.
+   */
+  parcels: (ShipmentView & { events: PublicEvent[] })[];
   /** Units that are in none of them, and whether they wait at the showroom for the customer. */
   waiting: number;
   pickup: boolean;
@@ -158,6 +178,10 @@ export async function exchangeViews(
   const gone = (order.fulfillments ?? []).filter(
     (f) => !f.canceled_at && (f.shipped_at || f.delivered_at),
   );
+  const events = await publicEventsOf(
+    container,
+    gone.map((f) => f.id),
+  );
   const readyAt = (order.metadata?.pickup_ready as { at?: unknown } | undefined)?.at;
   return Promise.all(
     exchanges.map(async (e) => {
@@ -176,7 +200,10 @@ export async function exchangeViews(
         begun_at: e.begun_at,
         replacement: e.replacement.map(shown),
         to_return: e.to_return.map(shown),
-        parcels: parcels.map((f) => shipmentView(f, templates)),
+        parcels: parcels.map((f) => ({
+          ...shipmentView(f, templates),
+          events: events.get(f.id) ?? [],
+        })),
         waiting: Math.max(0, all - parcels.reduce((n, f) => n + units(f), 0)),
         pickup,
         // "Ready" is kept once per order: only one said after the exchange began is about it.
@@ -232,7 +259,7 @@ export function exchangeMoney(order: CodOrder): ExchangeMoney | null {
 /** `exchangeMoney` of the orders that have an exchange, by order id. */
 export async function exchangeMoneyOf(
   container: MedusaContainer,
-  exchanges: Pick<OrderExchange, "order_id">[],
+  exchanges: Pick<OrderExchange, "order_id" | "missing">[],
 ): Promise<Map<string, ExchangeMoney | null>> {
   if (!exchanges.length) return new Map();
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
@@ -240,7 +267,11 @@ export async function exchangeMoneyOf(
     fields: PARCEL_COD_FIELDS,
     filters: { id: [...new Set(exchanges.map((e) => e.order_id))] },
   });
+  const unclear = new Set(exchanges.filter((e) => e.missing).map((e) => e.order_id));
   return new Map(
-    (data as unknown as (CodOrder & { id: string })[]).map((o) => [o.id, exchangeMoney(o)]),
+    (data as unknown as (CodOrder & { id: string })[]).map((o) => [
+      o.id,
+      unclear.has(o.id) ? null : exchangeMoney(o),
+    ]),
   );
 }

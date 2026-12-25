@@ -88,6 +88,37 @@ medusaIntegrationTestRunner({
           expect((await get("content_seo")).status).toBe(403);
           expect((await get("owner")).status).toBe(200);
         });
+
+        it("a role that may not change prices gets the file, and the reason when it has a price", async () => {
+          const owner = { headers: (await staffUser(getContainer(), "owner")).headers, ...ok };
+          const name = { en: "Catalogue helper", bn: "ক্যাটালগ সহকারী" };
+          const made = await api.post("/admin/roles/manager/duplicate", { name }, owner);
+          expect(made.status).toBe(201);
+          const { key } = made.data.role;
+          const permissions = [
+            "catalogue.view",
+            "prices.view",
+            "stock.view",
+            "catalogue.edit",
+            "stock.edit",
+          ];
+          const saved = await api.post(`/admin/roles/${key}/permissions`, { permissions }, owner);
+          expect(saved.status).toBe(200);
+
+          const { status, data } = await get(key);
+          expect(status).toBe(200);
+          const upload = async (csv: string) => {
+            const body = new FormData();
+            body.append("file", new Blob([csv], { type: "text/csv" }), "products.csv");
+            const { headers } = await staffUser(getContainer(), key);
+            return api.post("/admin/products/import", body, { headers, ...ok });
+          };
+          const priced = await upload(data.csv.replace(/4500 \(EXAMPLE[^)]*\)/, "4500"));
+          expect([priced.status, priced.data.message]).toEqual([
+            403,
+            "Nothing was saved: your role cannot change prices, or whether a product is sold by the piece or by the metre. It needs the permission “Change selling prices”. Ask the Owner if you need it.",
+          ]);
+        });
       },
     );
   },

@@ -1,11 +1,12 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { JOB_ALERT } from "./job-alerts";
+import { shopChannelId } from "./shop-channel";
 
 /**
  * Stock state (#182, data-model.md §2.6, modules-and-apis §1.4): the available quantity
- * (stocked − reserved, summed over the locations the shop sells from) against the product's own
- * `metadata.in_stock_min` (issue 817) or else `shop_settings.stock.in_stock_min` (default 4):
+ * (stocked − reserved, at the one location the shop sells from that has the most) against the
+ * product's own `metadata.in_stock_min` (issue 817) or else `shop_settings.stock.in_stock_min` (default 4):
  * ≥ min → in stock; 1 … min−1 → low (with the count); 0 → out of stock.
  * The exact quantity never leaves the API: customers see the state, and the count only when low.
  */
@@ -61,7 +62,7 @@ export async function outOfStockListing(container: MedusaContainer): Promise<Out
 
 /**
  * The stock locations the shop sells from (issue 1761): those linked to its own sales channel
- * (the store's default), which is what Medusa's cart counts. A deleted location, or one linked to
+ * (lib/shop-channel.ts), which is what Medusa's cart counts. A deleted location, or one linked to
  * another channel only, is not among them.
  *
  * null when there is none: the link is missing, so the cart refuses every product. That is a
@@ -75,12 +76,7 @@ let alertedAt = 0;
 
 export async function sellableLocations(container: MedusaContainer): Promise<SellableLocations> {
   const query = container.resolve(ContainerRegistrationKeys.QUERY);
-  const { data: stores } = await query.graph({
-    entity: "store",
-    fields: ["default_sales_channel_id"],
-  });
-  const id = (stores[0] as { default_sales_channel_id?: string | null } | undefined)
-    ?.default_sales_channel_id;
+  const id = await shopChannelId(container);
   const { data: channels } = id
     ? await query.graph({
         entity: "sales_channel",
@@ -139,25 +135,46 @@ type VariantRow = VariantLevels & {
 
 const VARIANT_STOCK_FIELDS = ["id", "product_id", "product.metadata", ...VARIANT_QTY_FIELDS];
 
+const partQty = (
+  part: NonNullable<VariantLevels["inventory_items"]>[number],
+  at: (locationId: string) => boolean,
+) =>
+  Math.floor(
+    (part.inventory?.location_levels ?? [])
+      .filter((l) => at(l.location_id ?? ""))
+      .reduce((n, l) => n + Number(l.stocked_quantity ?? 0) - Number(l.reserved_quantity ?? 0), 0) /
+      Math.max(1, part.required_quantity ?? 1),
+  );
+
 /**
- * Units a variant can sell now at these locations (`sellableLocations`; null = every location);
- * null when its stock is not tracked. A set has as many units as its scarcest part, and each part
- * is counted over all the locations, as the cart does.
+ * Units of a variant one order line can have now (`sellableLocations`; null = every location);
+ * null when its stock is not tracked. An order line comes from one location (issue 1775), so this
+ * is the location with the most, and a set counts only where all its parts are.
  */
 export function variantQty(v: VariantLevels, locations: SellableLocations): number | null {
   if (v.manage_inventory === false) return null;
   const items = v.inventory_items ?? [];
+  const at = new Set(
+    items.flatMap((it) => (it.inventory?.location_levels ?? []).map((l) => l.location_id ?? "")),
+  );
+  return Math.max(
+    0,
+    ...[...at]
+      .filter((id) => !locations || locations.has(id))
+      .map((id) => Math.min(...items.map((it) => partQty(it, (l) => l === id)))),
+  );
+}
+
+/**
+ * Units of a variant at all these locations together, wherever its parts are: what a shop-wide
+ * reorder point compares, never what a customer can buy (`variantQty`).
+ */
+export function totalQty(v: VariantLevels, locations: SellableLocations): number {
+  const items = v.inventory_items ?? [];
   if (!items.length) return 0;
-  return Math.min(
-    ...items.map((it) => {
-      const available = (it.inventory?.location_levels ?? [])
-        .filter((l) => !locations || locations.has(l.location_id ?? ""))
-        .reduce(
-          (n, l) => n + Number(l.stocked_quantity ?? 0) - Number(l.reserved_quantity ?? 0),
-          0,
-        );
-      return Math.max(0, Math.floor(available / Math.max(1, it.required_quantity ?? 1)));
-    }),
+  return Math.max(
+    0,
+    Math.min(...items.map((it) => partQty(it, (l) => !locations || locations.has(l)))),
   );
 }
 

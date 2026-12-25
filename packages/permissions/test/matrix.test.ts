@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import matrix from "../default-matrix.json" with { type: "json" };
 import { canCant, DEFAULT_ROLES, KEY_LABELS, PERMISSION_KEYS, type RoleKey } from "../src/index.ts";
 
 // Column order of the owner-confirmed table in data-model.md §2.9.
@@ -61,6 +62,31 @@ describe("default role matrix (#281)", () => {
     expect(holders("settings.edit")).toEqual(["owner"]);
     expect(holders("integrations.keys.edit")).toEqual(["owner"]);
     expect(holders("cost.view")).toEqual(["owner", "manager", "accounts", "developer"]);
+  });
+
+  it("what a key needs is a known key, and every default role has it (#287)", () => {
+    for (const [k, needs] of Object.entries(matrix.needs)) {
+      expect(matrix.keys).toContain(k);
+      for (const n of needs) {
+        expect(matrix.keys).toContain(n);
+        for (const [role, r] of Object.entries(matrix.roles)) {
+          if (r.permissions.includes(k))
+            expect([role, r.permissions]).toEqual([role, expect.arrayContaining([n])]);
+        }
+      }
+    }
+  });
+
+  it("keys the shop's own roles never get (#287) are known keys the Developer role lacks too, but for the door facts", () => {
+    expect(matrix.custom_role_denied).toHaveLength(7);
+    for (const k of matrix.custom_role_denied) {
+      expect(PERMISSION_KEYS).toContain(k);
+      // `builder.edit` also changes what a door lock does in a power cut: Owner and our support.
+      expect([k, DEFAULT_ROLES.developer.permissions.includes(k)]).toEqual([
+        k,
+        k === "builder.edit",
+      ]);
+    }
   });
 
   it("every role and key has EN and বাংলা texts, and can / can't lists", () => {

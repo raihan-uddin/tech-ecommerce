@@ -215,8 +215,14 @@ export const SELF_AUDITED = [
   "/admin/unsettled-payments/:id/refunds/:refund_id/answer", // the same, or payment.refund_not_sent
   "/admin/unsettled-payments/notes/:id/settle", // the entry's own action with _settled
   "/admin/users/:id/role",
+  "/admin/roles/:key", // role.* in their workflows (#287)
+  "/admin/roles/:key/duplicate",
+  "/admin/roles/:key/mfa",
+  "/admin/roles/:key/permissions",
+  "/admin/roles/:key/reset",
   "/admin/users/:id/disable",
   "/admin/users/:id/enable",
+  "/admin/users/:id/mfa/reset", // user.mfa_reset in its workflow (issue 289)
   "/admin/users/:id/support-access", // breakglass.start in its workflow (issue 291)
   "/admin/users/:id/support-access/end", // breakglass.end
   "/admin/users/:id/unlock", // user.unlock in its workflow (issue 288)
@@ -250,11 +256,16 @@ export const SELF_AUDITED = [
   "/admin/draft-orders/:id/payment-method", // the choice, in the route (issue 1934)
   "/admin/draft-orders/:id/convert-to-order", // the choice and the amount, in the route
   "/admin/orders/:id/advance", // payment.advance_received in recordAdvance (issue 1921)
+  "/admin/orders/:id/late-cash", // payment.late_cash_received in recordLateCash (issue 1965)
   "/admin/orders/:id/notes", // order.note in its workflow (#755)
   "/admin/cod-cash", // payment.cash_received, one entry per batch (issue 499)
   "/admin/orders/:id/tracking", // order.tracking in its workflow, milestones only (issue 789)
   "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking", // courier.book, ids only
   "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel", // courier.cancel
+  "/admin/returns/:id/not-coming", // order.return_not_coming in lib/replacement-return (#2003)
+  "/admin/returns/:id/not-charged", // order.return_not_charged, there too
+  "/admin/orders/:id/fulfillments/:fulfillment_id/events", // parcel.event_add
+  "/admin/orders/:id/fulfillments/:fulfillment_id/events/:event_id", // parcel.event_withdraw
   "/admin/returns/:id/notice", // order.return_notice in lib/return-notice, never the text (#1835)
   "/admin/courier-bookings", // courier.book per parcel
   "/admin/integrations/:slug/test", // integration.test, slug and result only

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { UNREADABLE_TEXT } from "../../src/lib/plain-path";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
@@ -80,7 +81,7 @@ medusaIntegrationTestRunner({
             expect([path, answer.status, answer.data]).toEqual([
               path,
               400,
-              { type: "invalid_data", message: "The request has a character that is not allowed" },
+              { type: "invalid_data", message: UNREADABLE_TEXT },
             ]);
           }
         }

@@ -14,8 +14,8 @@ import { loadStockByLocation, type StockRow } from "./stock-by-location";
  * Reorder points (issue 316) on the Stock by location rows (issue 315).
  *
  * A point says "reorder when no more than this many can be sold". `location_id` null compares
- * the units that can be sold, the same quantity as the row's status; a location id compares the units
- * at that location (stocked − reserved; no level there = 0).
+ * the units at all locations the shop sells from together; a location id compares the units at
+ * that location (stocked − reserved; no level there = 0).
  *
  * A point never changes the row's status, which is the shop's stock state (issue 1676). A reached
  * point is a flag of its own: `reorder_reached`, shown as the "Reorder" badge.

@@ -260,6 +260,13 @@ describe("Place Order", () => {
     expect(orders).toBe(3);
   });
 
+  it("the backend cannot check the prices for a moment (issue 1797): try again", async () => {
+    answers[`POST ${CART}/prices`] = () =>
+      json({ type: "unexpected_state", code: "try_again", message: "" }, 503);
+    expect(await press("idle")).toBe("tryAgain");
+    expect(await press("unsure")).toBe("unsure");
+  });
+
   it.each([
     // `cartPriceGuard` and `keepDiscounts` in the backend: when a payment starts.
     ["price_changed", 409],
