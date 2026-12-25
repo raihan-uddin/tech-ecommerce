@@ -2123,6 +2123,12 @@ medusaIntegrationTestRunner({
             expect([await cart.ask(), await cart.cancel()]).toEqual(["settled", "paid"]);
           };
           await blocked();
+          // The same when that new payment has failed at the gateway.
+          const { ref, amount } = (await cart.session()).data;
+          expect(ref).not.toBe(data.ref);
+          gw.sslRows.set(ref!, [{ status: "FAILED", amount: amount! }]);
+          expect([await cart.ask(), await cart.cancel()]).toEqual(["settled", "paid"]);
+          gw.sslRows.delete(ref!);
           const [payment] = await container
             .resolve(Modules.PAYMENT)
             .listPayments({ payment_session_id: id } as never);

@@ -788,9 +788,10 @@ export async function cancelOpenPayment(
           taken = cart!.payment_collection!.id;
           return "paid";
         }
-        // Not this one, but the shop still holds the money of an earlier payment for this cart.
-        if (status === "pending" && (await refundOpen(id))) return "paid";
       }
+      // None of these, but the shop still holds the money of an earlier payment for this cart.
+      const ids = open.map((s) => s.id);
+      if (ids.length && (await refundOpen(id, ids))) return "paid";
       stopIfRedisLost();
       // Written first: afterwards the shop has nothing left of these payments.
       for (const session of open) {
@@ -799,10 +800,7 @@ export async function cancelOpenPayment(
       await closePayments(scope, id, open);
       const received = await scope
         .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
-        .listAuditEntries(
-          { entity_id: open.map((s) => s.id), action: "payment.refund_needed" },
-          { take: 1 },
-        );
+        .listAuditEntries({ entity_id: ids, action: "payment.refund_needed" }, { take: 1 });
       return received.length ? "cancelled_paid" : "cancelled";
     },
     { timeout: CANCEL_LOCK_S },
