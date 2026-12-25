@@ -4,6 +4,7 @@ import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { DELIVERY_DHAKA, seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
+import { isUnfinished } from "../../src/lib/unfinished-orders";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { loadAllClients } from "../helpers/clients";
@@ -202,6 +203,9 @@ medusaIntegrationTestRunner({
           .order.payment_collections;
         expect(collections).toHaveLength(1);
         expect(collections[0]).toMatchObject({ status: "not_paid", amount: 2 * PRICE + delivery });
+        // Unpaid, but not an order the checkout left unfinished (issue 1976).
+        const later = new Date(Date.now() + 60 * 60_000);
+        expect(await isUnfinished(container, id, later)).toBe(false);
         const markPaid = `/admin/payment-collections/${collections[0].id}/mark-as-paid`;
         expect((await post(markPaid, { order_id: id })).status).toBe(403);
         const manager = await staffUser(container, "manager");
@@ -308,6 +312,34 @@ medusaIntegrationTestRunner({
           .resolve(Modules.PRODUCT)
           .updateProductVariants(variantId, { manage_inventory: false });
         expect((await convert(id)).status).toBe(200);
+      });
+
+      it("the email is kept in small letters, typed or from the customer's record (issue 2050)", async () => {
+        const sales = as(await staffUser(container, "sales_showroom"));
+        const customers = container.resolve(Modules.CUSTOMER);
+        const customer = await customers.createCustomers({ email: "Phone.Buyer@Example.test" });
+        const draft = async (body: object) => {
+          const res = await sales.post("/admin/draft-orders", {
+            region_id: seeded.regionId,
+            sales_channel_id: seeded.salesChannelId,
+            ...body,
+          });
+          expect(res.status).toBe(200);
+          return res.data.draft_order.id as string;
+        };
+        const emailOf = async (id: string) =>
+          (await container.resolve(Modules.ORDER).retrieveOrder(id)).email;
+
+        expect(await emailOf(await draft({ customer_id: customer.id }))).toBe(
+          "phone.buyer@example.test",
+        );
+        const typed = await draft({ email: "Typed@Example.test" });
+        expect(await emailOf(typed)).toBe("typed@example.test");
+        const changed = await sales.post(`/admin/draft-orders/${typed}`, {
+          email: " Changed@Example.test ",
+        });
+        expect(changed.status).toBe(200);
+        expect(await emailOf(typed)).toBe("changed@example.test");
       });
 
       it("a role without orders.create cannot create, fill or convert a draft; nothing changes", async () => {

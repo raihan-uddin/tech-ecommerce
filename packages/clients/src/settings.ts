@@ -162,17 +162,12 @@ export const demandSettingsSchema = z.strictObject({
   waiting_count_min: z.number().int().min(2).max(1000).optional(),
 });
 
-export const checkoutSettingsSchema = z.strictObject({
-  /** Shown at checkout and in the order email: staff phone to confirm COD orders. */
-  cod_confirm_note: text(400),
-});
-
 /**
  * The payment methods the checkout can offer (#494), by the code the Store API uses. Whether a
  * method is offered at all still comes from the launch rule (COD with delivery, showroom with
  * pickup) and, for an online gateway, its switch and keys under Integrations.
  */
-export const PAYMENT_METHOD_CODES = ["cod", "showroom", "sslcommerz", "bkash"] as const;
+export const PAYMENT_METHOD_CODES = ["cod", "showroom", "sslcommerz", "bkash", "nagad"] as const;
 export type PaymentMethodCode = (typeof PAYMENT_METHOD_CODES)[number];
 
 /**
@@ -190,7 +185,7 @@ export const uploadedImageSchema = z.strictObject({
 const districtId = z.string().regex(/^[a-z][a-z-]{1,30}$/, "district id");
 const taka = z.number().int().min(1).max(100_000_000);
 /** The online methods a fee can be set on (issue 494); cash on delivery and showroom never. */
-export const FEE_METHOD_CODES: readonly PaymentMethodCode[] = ["sslcommerz", "bkash"];
+export const FEE_METHOD_CODES: readonly PaymentMethodCode[] = ["sslcommerz", "bkash", "nagad"];
 /** Online-payment fee to the customer: 0–10 %, at most 2 decimals; 0 = no fee. */
 const feePercent = z
   .number()
@@ -266,6 +261,7 @@ export const PAYMENT_METHOD_NAMES: Record<PaymentMethodCode, { en: string; bn: s
     bn: "কার্ড, মোবাইল ব্যাংকিং বা নেট ব্যাংকিং",
   },
   bkash: { en: "bKash", bn: "bKash" },
+  nagad: { en: "Nagad", bn: "Nagad" },
 };
 
 /** Every method with its built-in name and no limits, in the launch order. */
@@ -671,7 +667,6 @@ export const SETTINGS_SCHEMAS = {
   stock: stockSettingsSchema,
   pricing: pricingSettingsSchema,
   demand: demandSettingsSchema,
-  checkout: checkoutSettingsSchema,
   tax: taxSettingsSchema,
   order_alerts: orderAlertsSettingsSchema,
   couriers: couriersSettingsSchema,
@@ -760,12 +755,6 @@ export function defaultSettings(client: Client): ShopSettings {
     stock: { in_stock_min: 4, out_of_stock_listing: "last" },
     pricing: { min_margin_pct: 0 },
     demand: { notify_me: true, product_requests: true, waiting_count: false, waiting_count_min: 3 },
-    checkout: {
-      cod_confirm_note: {
-        en: "We will phone you to confirm your order before we ship it.",
-        bn: "পাঠানোর আগে আমরা ফোন করে আপনার অর্ডার নিশ্চিত করব।",
-      },
-    },
     tax: { vat_rate_pct: tax.vatRatePct, prices_include_tax: tax.pricesIncludeTax },
     order_alerts: { emails: contact.email ? [contact.email] : [] },
     couriers: { tracking_url_templates: {} },

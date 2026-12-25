@@ -39,7 +39,7 @@ import { SAFETY_TEXTS } from "./builder-security-texts.ts";
  * - A door with a lock needs a terminal known to drive one.
  * - Whatever could shut people in ends in "Ask an engineer", never in a finished package: a lock
  *   that stays locked in a power cut or whose behaviour is unknown, no exit button, and every fire
- *   or escape door (until the owner has approved the rules and `SAFETY_TEXTS`).
+ *   or escape door. The owner approved only the sentences in `SAFETY_TEXTS`, not looser rules.
  * - An out-of-stock lock is `requested`: no line, no price, in no total.
  */
 

@@ -559,6 +559,9 @@ medusaIntegrationTestRunner({
           expect(res.status).toBe(200);
           await until(4000);
           expect(await cameraPrice()).toEqual({ amount: 4000, list: id });
+          // The price is put back first, the sold-out mark goes a moment later.
+          for (let i = 0; i < 100 && Object.keys(await savedCopy(id)).length; i++)
+            await new Promise((r) => setTimeout(r, 100));
           expect(await row(camera.id)).toMatchObject({ claimed: 0, sold_out: false });
         });
       });

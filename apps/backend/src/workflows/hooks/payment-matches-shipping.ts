@@ -8,6 +8,7 @@ import {
   settleReservations,
   type StockLine,
 } from "../../lib/cart-stock";
+import { assertCartPrices } from "../../lib/cart-price";
 import { assertSaleQuantities } from "../../lib/sale-unit";
 import { saveOrderSaleUnits } from "../../lib/order-sale-unit";
 import type { BigNumberInput, MedusaContainer } from "@medusajs/framework/types";
@@ -48,7 +49,7 @@ const RULE_ERROR = {
  * payment rules (#494): min and max items total, and delivery districts.
  * Also refuses a cart holding a call-for-price item (#719; this is the hook's one handler), or
  * a line whose quantity breaks its variant's sale unit (issue 840), or lines that together need
- * more of a product than there is (issue 1775).
+ * more of a product than there is (issue 1775), or prices that are not today's (issue 1814).
  */
 completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
   const query = container.resolve(ContainerRegistrationKeys.QUERY);
@@ -120,6 +121,7 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
   // answers with its order, whose stock is already reserved), and never for an online gateway: by
   // now the shopper has paid, and refusing would leave money taken with no order.
   if (!row?.completed_at && !providers.some(isGatewayProvider)) {
+    await assertCartPrices(container, cart.id);
     await assertCartStock(container, row?.sales_channel_id, row?.items ?? []);
   }
 

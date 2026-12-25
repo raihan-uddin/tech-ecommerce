@@ -117,12 +117,19 @@ export function BuilderShell({
   const [failed, setFailed] = useState(initialResult === null);
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState(false);
-  const priced = useRef(encodeState({ ...initialState, step: 1 }));
-  // The answers `result` was priced for: until a new price comes back (or when it fails), the
-  // steps show the shopper's own answers, not the old result's.
+  // The answers and picks without the step: what a price belongs to.
+  const key = encodeState({ ...state, step: 1 });
+  // The answers `result` was priced for (set when the answer arrives, never before; null: no
+  // price yet). Until a new price comes back (or when it fails), the steps show the shopper's
+  // own answers, not the old result's.
+  const priced = useRef(initialResult ? key : null);
   const [pricedFor, setPricedFor] = useState(priced.current);
+  // "Try again" after a failed price asks once more for the same answers.
+  const [attempt, setAttempt] = useState(0);
   const shown = useRef(initialResult);
   shown.current = result;
+  const asked = useRef(state);
+  asked.current = state;
 
   // A saved package in this browser comes back when the page has no shared link.
   useEffect(() => {
@@ -131,26 +138,34 @@ export function BuilderShell({
     if (saved) setState(saved);
   }, [fromLink]);
 
-  // Each change: kept in the URL and this browser, and priced again (not on a step change only).
+  // Each change is kept in the URL and this browser.
   useEffect(() => {
-    const encoded = encodeState(state);
     const url = new URL(window.location.href);
-    url.searchParams.set("p", encoded);
+    url.searchParams.set("p", encodeState(state));
     window.history.replaceState(window.history.state, "", url);
     saveLocal(state);
-    const key = encodeState({ ...state, step: 1 });
-    if (key === priced.current) return;
-    priced.current = key;
+  }, [state]);
+
+  // New answers (not a step change) are priced again. A request is dropped only when the answers
+  // change again, so the last answers always get their price or a message (issue 2102).
+  useEffect(() => {
+    if (key === priced.current) {
+      // Back at the answers the shown package was priced for.
+      setBusy(false);
+      setFailed(false);
+      return;
+    }
     setBusy(true);
     let live = true;
     const timer = window.setTimeout(async () => {
-      const got = await evaluatePackage(
-        { answers: state.answers, picks: state.picks },
-        seenPrices(shown.current),
-      ).catch(() => ({ error: "unavailable" as const }));
+      const { answers, picks } = asked.current;
+      const got = await evaluatePackage({ answers, picks }, seenPrices(shown.current)).catch(
+        () => ({ error: "unavailable" as const }),
+      );
       if (!live) return;
       setBusy(false);
       if ("result" in got) {
+        priced.current = key;
         setResult(got.result);
         setPricedFor(key);
         setFailed(false);
@@ -160,7 +175,7 @@ export function BuilderShell({
       live = false;
       window.clearTimeout(timer);
     };
-  }, [state]);
+  }, [key, attempt]);
 
   const { answers } = state;
   const cameras = answers.cameras.indoor + answers.cameras.outdoor;
@@ -203,7 +218,7 @@ export function BuilderShell({
     });
   // The engine's answers win once they are for these answers (it can change the system from the
   // camera picks); while a new price is pending or failed, the shopper's own choices show.
-  const fresh = !failed && pricedFor === encodeState({ ...state, step: 1 });
+  const fresh = !failed && pricedFor === key;
   const shownResult =
     result && !fresh
       ? { ...result, answers: { ...result.answers, ...chosenAnswers(answers) } }
@@ -288,6 +303,25 @@ export function BuilderShell({
   // Before the customer reaches Cameras the package is the place's starting sample: say so, and
   // offer the next step instead of the cart.
   const preview = state.step < STEPS.indexOf("cameras") + 1 && !state.picks.cameras;
+  // No price for these answers: it is on its way, or it failed and can be asked again.
+  const noPrice = (
+    <div className="flex flex-col items-start gap-3">
+      <p role="status" className="text-body text-fg-secondary">
+        {busy ? t("updating") : t("unavailable")}
+      </p>
+      {busy ? null : (
+        <Button
+          variant="secondary"
+          icon={<IconRefresh size={16} />}
+          onClick={() => setAttempt((n) => n + 1)}
+        >
+          {t("retry")}
+        </Button>
+      )}
+    </div>
+  );
+  // The bars under the page never show the total of other answers.
+  const barResult = failed ? null : result;
   const summary = (id: string, collapseLines = false) =>
     result && !failed ? (
       <PackageSummary
@@ -311,6 +345,7 @@ export function BuilderShell({
             source={packageSource}
             totals={addTotals}
             disabled={busy || result.status !== "ok"}
+            label={busy ? t("updating") : t("addPackage")}
           />
         )}
         {!preview && result.status === "ok" && !busy ? (
@@ -351,7 +386,7 @@ export function BuilderShell({
         ) : null}
       </PackageSummary>
     ) : (
-      <p className="text-body text-fg-secondary">{busy ? t("updating") : t("unavailable")}</p>
+      noPrice
     );
 
   return (
@@ -519,7 +554,7 @@ export function BuilderShell({
                         source={packageSource}
                         totals={addTotals}
                         disabled={busy || result.status !== "ok"}
-                        label={t("addAll")}
+                        label={busy ? t("updating") : t("addAll")}
                         // Phones add from the bar below: one button, no double add.
                         className="max-md:hidden"
                       />
@@ -534,9 +569,7 @@ export function BuilderShell({
                   }
                 />
               ) : (
-                <p className="text-body text-fg-secondary">
-                  {busy ? t("updating") : t("unavailable")}
-                </p>
+                noPrice
               )}
             </div>
           ) : (
@@ -611,8 +644,8 @@ export function BuilderShell({
               {t("sheetBar", {
                 cameras,
                 n: formatNumber(cameras),
-                items: result?.lines.length ?? 0,
-                m: formatNumber(result?.lines.length ?? 0),
+                items: barResult?.lines.length ?? 0,
+                m: formatNumber(barResult?.lines.length ?? 0),
               })}
             </span>
             <IconChevronDown size={14} className="shrink-0 rotate-180" />
@@ -621,7 +654,7 @@ export function BuilderShell({
             data-testid="phone-bar-total"
             className="text-price-sm font-bold text-fg-inverse tabular-nums"
           >
-            {result ? formatPrice(result.totals.total) : "—"}
+            {barResult ? formatPrice(barResult.totals.total) : "—"}
           </span>
         </button>
         {state.step < STEPS.length ? (
@@ -634,8 +667,8 @@ export function BuilderShell({
             <AddPackage
               source={packageSource}
               totals={addTotals}
-              disabled={busy || !result || result.status !== "ok"}
-              label={t("addAll")}
+              disabled={busy || !barResult || barResult.status !== "ok"}
+              label={busy ? t("updating") : t("addAll")}
               block={false}
             />
           </div>
@@ -658,13 +691,13 @@ export function BuilderShell({
             {t("sheetBar", {
               cameras,
               n: formatNumber(cameras),
-              items: result?.lines.length ?? 0,
-              m: formatNumber(result?.lines.length ?? 0),
+              items: barResult?.lines.length ?? 0,
+              m: formatNumber(barResult?.lines.length ?? 0),
             })}
           </span>
           <span className="inline-flex items-center gap-1 tabular-nums">
             <IconChevronDown size={16} className="rotate-180" />
-            {result ? formatPrice(result.totals.total) : ""}
+            {barResult ? formatPrice(barResult.totals.total) : ""}
           </span>
         </button>
       </div>

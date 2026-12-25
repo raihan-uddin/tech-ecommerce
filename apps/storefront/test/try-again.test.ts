@@ -26,7 +26,10 @@ let provider = "pp_system_default";
 const cart = () => ({
   id: "cart_1",
   currency_code: "bdt",
-  items: [{ id: "line_1", quantity: 1 }],
+  items: [{ id: "line_1", quantity: 1, unit_price: 100, total: 100 }],
+  item_total: 100,
+  shipping_total: 0,
+  total: 100,
   payment_collection: {
     payment_sessions: [{ provider_id: provider, status: "pending" }],
   },
@@ -57,7 +60,9 @@ vi.mock("../src/lib/cart.ts", async (original) => ({
   ...(await original<object>()),
   getCart: async () => cart(),
 }));
+const checkCartPrices = vi.fn();
 vi.mock("../src/lib/checkout-data.ts", () => ({
+  checkCartPrices,
   listShippingChoices: async () => [{ id: "so_pickup", pickup: true, code: "PICKUP" }],
   getPaymentMethods: async () => ({
     payment_methods: [method],
@@ -84,6 +89,7 @@ beforeEach(() => {
   update.mockReset().mockResolvedValue({ cart: cart() });
   complete.mockReset().mockImplementation(busy);
   method = { code: "showroom", provider_id: "pp_system_default" };
+  checkCartPrices.mockReset().mockResolvedValue({ status: "ok", answer: null });
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
@@ -94,8 +100,22 @@ describe("the backend says: try again in a moment", () => {
     update.mockImplementation(busy);
     expect(await placeOrder({ status: "idle" }, order())).toEqual({ status: "tryAgain" });
     expect(complete).toHaveBeenCalledTimes(1);
+    checkCartPrices.mockResolvedValue({ status: "tryAgain" });
+    expect(await placeOrder({ status: "idle" }, order())).toEqual({ status: "tryAgain" });
+    expect(update).toHaveBeenCalledTimes(2);
     expect(jar.get("tn_cart")).toBe("cart_1");
   });
+
+  it.each(["noAnswer", "unsure", "unfinished"] as const)(
+    "after %s an order may exist: nobody says that it was not placed",
+    async (status) => {
+      expect(await placeOrder({ status }, order())).toEqual({ status });
+      update.mockImplementation(busy);
+      expect(await placeOrder({ status }, order())).toEqual({ status });
+      checkCartPrices.mockResolvedValue({ status: "tryAgain" });
+      expect(await placeOrder({ status }, order())).toEqual({ status });
+    },
+  );
 
   it("back from the payment page: still being confirmed, not a problem", async () => {
     provider = "pp_bkash_default";

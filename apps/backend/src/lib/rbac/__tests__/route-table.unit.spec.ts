@@ -203,7 +203,11 @@ describe("admin route table (#284)", () => {
     expect(await need("POST", "/admin/payment-collections/pc_1/mark-as-paid")).toEqual({
       all: ["payments.mark_paid"],
     });
-    expect(await need("DELETE", "/admin/customers/c_1")).toEqual({ owner: true });
+    // Nobody, and the Owner reads where to go instead (issue 2010).
+    expect(await need("DELETE", "/admin/customers/c_1")).toEqual({
+      blocked: expect.stringContaining("Tell the Owner"),
+      ownerReads: expect.stringContaining("Erase customer"),
+    });
     for (const p of ["/admin/tax-rates/t_1", "/admin/tax-regions/tr_1"]) {
       expect(await need("GET", p)).toEqual({ all: ["settings.view"] });
       for (const m of ["POST", "DELETE"]) {
@@ -480,6 +484,7 @@ describe("menu links hidden per role", () => {
         "/settings/business",
         "/settings/staff-roles",
         "/settings/activity-log",
+        "/settings/sign-in-log",
         "/settings/publishable-api-keys",
         "/settings/workflows",
       ]),
@@ -658,6 +663,7 @@ describe("Builder rules (issue 566)", () => {
     for (const [m, p] of [
       ["GET", "/admin/builder/status"],
       ["POST", "/admin/builder/cctv/run"],
+      ["POST", "/admin/builder/security/run"],
     ] as const) {
       expect(await need(m, p)).toEqual({ any: ["settings.view", "builder.edit"] });
       expect(await can("manager", m, p)).toBe(true);
