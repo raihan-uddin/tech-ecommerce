@@ -2,6 +2,7 @@ import { cx, formatDate } from "@technova/ui";
 import { useTranslations, type Locale } from "next-intl";
 import { parcelText, type Exchange } from "../../lib/orders.ts";
 import { CourierStatusLine } from "./CourierStatusLine.tsx";
+import { ParcelEvents } from "./ParcelEvents.tsx";
 
 /**
  * The accepted exchanges of an order (issue 2098), on the account order page and in the guest
@@ -89,6 +90,7 @@ export function ExchangeStates({ exchanges, locale }: { exchanges: Exchange[]; l
                     </a>
                   ) : null}
                   <CourierStatusLine shipment={p} locale={locale} />
+                  <ParcelEvents shipment={p} locale={locale} />
                 </li>
               ))}
               {e.waiting > 0 ? (

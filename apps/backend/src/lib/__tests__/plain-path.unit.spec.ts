@@ -1,8 +1,15 @@
-import { MedusaError } from "@medusajs/framework/utils";
+import { MedusaError, serializeError } from "@medusajs/framework/utils";
 import { ConnectorBusyError } from "../connector-lock";
 import { StockChangedError } from "../stock-edit-check";
 import { StockBusyError } from "../stock-lock";
-import { ALREADY_WORKING, handleError, hasValidPath } from "../plain-path";
+import {
+  ALREADY_WORKING,
+  handleError,
+  hasNul,
+  hasValidPath,
+  noNulCharacter,
+  UNREADABLE_TEXT,
+} from "../plain-path";
 
 const valid = (originalUrl: string) => hasValidPath({ originalUrl, url: originalUrl } as never);
 
@@ -49,6 +56,58 @@ describe("request paths must be valid", () => {
   });
 });
 
+describe("texts in a body", () => {
+  it("finds a NUL character in every text and key", () => {
+    for (const body of [
+      "a\0b",
+      { name: "\0" },
+      { items: [1, null, { note: "a\0" }] },
+      { metadata: { "a\0b": true } },
+    ]) {
+      expect([body, hasNul(body)]).toEqual([body, true]);
+    }
+  });
+
+  it("accepts every other body, also a deeply nested one", () => {
+    let deep: unknown = "ক্যামেরা\n\t";
+    for (let i = 0; i < 100_000; i++) deep = [deep];
+    for (const body of [undefined, null, {}, "", { a: 1, b: [true, "\\u0000", "%00"] }, deep]) {
+      expect(hasNul(body)).toBe(false);
+    }
+  });
+});
+
+describe("fields with their own rule (issue 2142)", () => {
+  const passes = (originalUrl: string, body: unknown) => {
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const next = jest.fn();
+    noNulCharacter({ originalUrl, url: originalUrl, body } as never, res as never, next);
+    expect(res.status.mock.calls).toEqual(next.mock.calls.length ? [] : [[400]]);
+    return next.mock.calls.length === 1;
+  };
+
+  it.each([
+    ["/store/products/prod_1/reviews", "text"],
+    ["/store/products/prod_1/reviews", "title"],
+    ["/store/products/prod_1/questions?x=1", "question"],
+    ["/admin/reviews/rev_1", "reply"],
+    ["/admin/questions/q_1", "answer"],
+    ["/admin/returns/return_1/notice", "message"],
+    ["/store/orders/lookup", "tracking_number"],
+    ["/store/orders/lookup/", "phone"],
+    ["/store/payment-collections/pay_1/payment-sessions", "data"],
+    ["/auth/user/emailpass", "email"],
+    ["/auth/user/emailpass/reset-password", "identifier"],
+    ["/auth/user/emailpass/register", "email"],
+    ["/auth/customer/phonepass", "identifier"],
+    ["/auth/customer/phonepass/reset-password", "identifier"],
+  ])("%s: %s is left to the route, every other field is checked", (path, field) => {
+    expect(passes(path, { [field]: "a\0b" })).toBe(true);
+    expect(passes(path, { [field]: "a", other: "a\0b" })).toBe(false);
+    expect(passes("/store/contact", { [field]: "a\0b" })).toBe(false);
+  });
+});
+
 describe("database errors in an answer", () => {
   const answer = (err: unknown) => {
     const logs: string[] = [];
@@ -89,7 +148,7 @@ describe("database errors in an answer", () => {
     ]) {
       const r = answer(err);
       expect(r.status).toBe(400);
-      expect(r.body!.message).toBe("The request has a character that is not allowed");
+      expect(r.body!.message).toBe(UNREADABLE_TEXT);
       expect(r.logs).not.toContain("who@shop.test");
     }
   });
@@ -128,6 +187,58 @@ describe("database errors in an answer", () => {
     const twice = { code: "23505", table: "cart", detail: "Key (id)=(1) already exists." };
     const dup = Object.assign(new Error("insert into cart (id) values ($1) - duplicate"), twice);
     expect(answer(dup).status).toBe(422);
+  });
+
+  it("an answer below 500 keeps its status, and the log has no statement (issue 2142)", () => {
+    const write = `update "cart" set "email" = 'who@shop.test'`;
+    const from = (code: string, why: string, fields: object = {}) =>
+      answer(serializeError(Object.assign(new Error(`${write} - ${why}`), { code, ...fields })));
+    const busy = from("40001", "could not serialize access due to concurrent update");
+    expect([busy.status, busy.body!.message]).toEqual([
+      409,
+      expect.stringContaining("conflicted with another request"),
+    ]);
+    const taken = from("23505", 'duplicate key value violates unique constraint "u"', {
+      table: "cart",
+      detail: "Key (email)=(who@shop.test) already exists.",
+    });
+    expect(taken.status).toBe(422);
+    for (const [r, code] of [
+      [busy, "40001"],
+      [taken, "23505"],
+    ] as const) {
+      expect(r.logs).toContain(`Database error ${code}, table cart: `);
+      expect(r.logs).not.toMatch(/who@shop|update "/);
+    }
+  });
+
+  it("a text about our servers is a plain 500 and an error in the log, whatever its type", () => {
+    for (const text of [
+      "connect ECONNREFUSED 127.0.0.1:5432",
+      `Could not verify: ${sql} - refused`,
+    ]) {
+      const r = answer(new MedusaError(MedusaError.Types.UNAUTHORIZED, text));
+      expect([r.status, r.body!.message]).toEqual([500, "An unknown error occurred."]);
+      expect(r.logs).not.toBe("");
+      expect(r.logs).not.toMatch(/who@shop|select/);
+    }
+    const wrong = new MedusaError(MedusaError.Types.UNAUTHORIZED, "Invalid email or password");
+    expect([answer(wrong).status, answer(wrong).body!.message]).toEqual([401, wrong.message]);
+  });
+
+  it("our own text stays when a database error caused it; the log has the cause", () => {
+    const cause = Object.assign(new Error(`${sql} - canceling statement`), { code: "57014" });
+    for (const [type, status] of [
+      [MedusaError.Types.UNEXPECTED_STATE, 500],
+      [MedusaError.Types.NOT_ALLOWED, 400],
+    ] as const) {
+      const err = Object.assign(new MedusaError(type, "The package could not be priced."), {
+        cause,
+      });
+      const r = answer(err);
+      expect([r.status, r.body!.message]).toEqual([status, "The package could not be priced."]);
+      expect(r.logs).toBe("Database error 57014, table provider_identity: canceling statement");
+    }
   });
 
   it("other errors keep Medusa's answer", () => {

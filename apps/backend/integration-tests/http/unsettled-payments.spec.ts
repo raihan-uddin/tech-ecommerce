@@ -126,7 +126,7 @@ medusaIntegrationTestRunner({
           key: "refund_desk",
           name: { en: "Refund desk", bn: "রিফান্ড ডেস্ক" },
           description: { en: "Refunds", bn: "রিফান্ড" },
-          is_default: false,
+          is_default: true, // the shop's own roles never have the refund right (#287)
         });
         await rbac.createRolePermissions(
           ["orders.view", "refunds.create"].map((permission_key) => ({

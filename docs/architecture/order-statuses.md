@@ -38,6 +38,8 @@ Notes:
   product is replaced after a showroom check and a refund is given only when it cannot be replaced
   (owner policy, 18 Dec). Customers can ask for a return on the website (issue 230); staff find
   these orders in the queue's Returns tab.
+- The return of an exchange or claim whose old product never comes is closed by staff
+  (`/admin/returns/:id/not-coming`, issue 2003): it is then cancelled, never "received".
 - Store pickup orders are never shipped: staff mark them delivered when collected (#796).
 
 ## Who uses it

@@ -257,7 +257,11 @@ medusaIntegrationTestRunner({
           await post(edit);
           // Each line alone fits in the 5 there are, so core takes them.
           expect((await post(`${edit}/items`, { items })).status).toBe(200);
+          const delivery = { shipping_option_id: deliveryOptionId };
+          expect((await post(`${edit}/shipping-methods`, delivery)).status).toBe(200);
           expect((await post(`${edit}/confirm`)).status).toBe(200);
+          const cod = { payment_method: "cod" };
+          expect((await post(`/admin/draft-orders/${id}/payment-method`, cod)).status).toBe(200);
           return id;
         };
         const convert = (id: string) => post(`/admin/draft-orders/${id}/convert-to-order`);

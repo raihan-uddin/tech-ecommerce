@@ -10,12 +10,14 @@ import { storedAddressText } from "../../../lib/addresses.ts";
 import { areaName } from "../../../lib/area-names.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { addressLine, getBusinessSettings, type Weekday } from "../../../lib/data/settings.ts";
-import { getPlacedOrder, onlinePayment } from "../../../lib/order.ts";
+import { getPlacedOrder, onlinePayment, PLACED_READ_LIMIT_MS } from "../../../lib/order.ts";
 import { orderDiscount, timeline } from "../../../lib/orders.ts";
+import { withReadLimit } from "../../../lib/read-limit.ts";
 import { routes } from "../../../lib/routes.ts";
 import { purchaseOnceKey, purchaseParams } from "../../../lib/analytics.ts";
 import { FocusedAlert } from "../../../components/FocusedAlert.tsx";
 import { TrackEvent } from "../../../components/analytics/TrackEvent.tsx";
+import { PlacedOrderRefresh } from "../../../components/checkout/PlacedOrderRefresh.tsx";
 import { DropQueryParam } from "../../../components/DropQueryParam.tsx";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
@@ -68,8 +70,9 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
     placedOrder(),
     getBusinessSettings(),
     // The account lookup only decides the invoice link: if it fails, the shopper is treated as
-    // a guest and the confirmation of a placed order is still shown.
-    currentCustomer().catch(() => null),
+    // a guest and the confirmation of a placed order is still shown. Not waited for longer
+    // than for the order itself.
+    withReadLimit(PLACED_READ_LIMIT_MS, () => currentCustomer().catch(() => null)),
   ]);
 
   if (!placed) {
@@ -82,6 +85,31 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
           description={t("missingText")}
           action={<ButtonLink href={href("/", locale)}>{t("continue")}</ButtonLink>}
         />
+      </main>
+    );
+  }
+
+  // Placed, but the backend does not answer (issue 2109): never "try again", which reads like
+  // "order again". The page asks for the details by itself, and with the button.
+  if (!placed.order) {
+    return (
+      <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-6 pb-12">
+        <section
+          data-testid="order-placed-waiting"
+          className="flex flex-col items-center gap-4 rounded-card border border-line-default bg-surface-card px-4 py-8 text-center md:px-6 md:py-12"
+        >
+          <span
+            aria-hidden
+            className="flex size-19 items-center justify-center rounded-full bg-status-success-soft text-status-success-text md:size-21"
+          >
+            <IconCheck size={44} />
+          </span>
+          <h1 className="text-h1 text-fg-primary">{t("placedTitle")}</h1>
+          <p role="status" className="max-w-prose text-body-lg text-fg-secondary">
+            {t("placedText")}
+          </p>
+          <PlacedOrderRefresh label={t("placedShow")} />
+        </section>
       </main>
     );
   }

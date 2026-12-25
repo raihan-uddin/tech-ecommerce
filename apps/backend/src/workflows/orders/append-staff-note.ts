@@ -25,7 +25,8 @@ export const STAFF_NOTE_MAX = 1000;
 
 type Input = { order_id: string; text: string; actor: AuditActor };
 
-const appendStaffNoteStep = createStep(
+/** The caller holds the order's metadata lock. */
+export const appendStaffNoteStep = createStep(
   "append-staff-note",
   async ({ order_id, text, actor }: Input, { container }) => {
     const [user] = actor.user_id

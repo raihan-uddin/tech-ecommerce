@@ -3,9 +3,14 @@ import { SUPPORT_EXTRAS as SERVER_EXTRAS } from "../../../lib/rbac/matrix";
 import {
   assignableRoles,
   canCant,
+  canDuplicate,
+  DENIED_CUSTOM_KEYS,
   inviteRoles,
   isLastActiveOwner,
   needsLocation,
+  missingNeeds,
+  PERMISSION_GROUPS,
+  switchKey,
   rowActions,
   SUPPORT_DURATIONS,
   SUPPORT_EXTRAS,
@@ -20,7 +25,7 @@ type MatrixRole = {
   permissions: string[];
 };
 const roles: RoleInfo[] = Object.entries(matrix.roles as Record<string, MatrixRole>).map(
-  ([key, r]) => ({ key, ...r }),
+  ([key, r]) => ({ key, ...r, is_default: true, base_role_key: null, mfa_required: false }),
 );
 const role = (key: string) => roles.find((r) => r.key === key)!;
 const ownerMe = { role: "owner", permissions: role("owner").permissions };
@@ -104,16 +109,50 @@ describe("rowActions", () => {
   });
 });
 
+describe("own roles (#287)", () => {
+  it("offers every key but the denied ones, once each, grouped by area", () => {
+    const offered = PERMISSION_GROUPS.flat();
+    expect([...offered, ...DENIED_CUSTOM_KEYS].sort()).toEqual([...matrix.keys].sort());
+    for (const group of PERMISSION_GROUPS) {
+      expect(new Set(group.map((k) => k.split(".")[0])).size).toBe(1);
+    }
+  });
+  it("switching a change on switches its view on; switching the view off switches it off", () => {
+    expect(switchKey([], "orders.create", true)).toEqual([
+      "orders.create",
+      "orders.view",
+      "customers.view",
+    ]);
+    expect(switchKey(["orders.view", "orders.edit", "audit.view"], "orders.view", false)).toEqual([
+      "audit.view",
+    ]);
+    expect(switchKey(["orders.view", "orders.edit"], "orders.edit", false)).toEqual([
+      "orders.view",
+    ]);
+  });
+  it("names what an older role lacks, once", () => {
+    expect(missingNeeds(["orders.edit", "orders.fulfil", "audit.view"])).toEqual(["orders.view"]);
+    expect(roles.flatMap((r) => missingNeeds(r.permissions))).toEqual([]);
+  });
+  it("the Owner and Developer roles have no copies", () => {
+    expect(roles.filter((r) => !canDuplicate(r)).map((r) => r.key)).toEqual(["owner", "developer"]);
+  });
+});
+
 describe("needsLocation (#752)", () => {
   it("requires a location only for Sales / Showroom and Warehouse / Stock", () => {
-    expect(needsLocation("sales_showroom")).toBe(true);
-    expect(needsLocation("warehouse_stock")).toBe(true);
-    expect(needsLocation("owner")).toBe(false);
-    expect(needsLocation("manager")).toBe(false);
-    expect(needsLocation("writer")).toBe(false);
-    expect(needsLocation("accounts")).toBe(false);
-    expect(needsLocation(null)).toBe(false);
+    expect(needsLocation(role("sales_showroom"))).toBe(true);
+    expect(needsLocation(role("warehouse_stock"))).toBe(true);
+    expect(needsLocation(role("owner"))).toBe(false);
+    expect(needsLocation(role("manager"))).toBe(false);
+    expect(needsLocation(role("writer"))).toBe(false);
+    expect(needsLocation(role("accounts"))).toBe(false);
     expect(needsLocation(undefined)).toBe(false);
+  });
+  it("and for a copy of one of them, by the role it was copied from (#287)", () => {
+    const copy = (base_role_key: string) => ({ key: "custom_1", base_role_key });
+    expect(needsLocation(copy("sales_showroom"))).toBe(true);
+    expect(needsLocation(copy("writer"))).toBe(false);
   });
 });
 

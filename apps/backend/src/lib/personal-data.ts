@@ -129,6 +129,10 @@ const PRICE_MATCH: Match = (table, by = "own") =>
   `(${table}.customer_id = :id or (${table}.customer_id is null
     and lower(${table}.email) = lower(:${by === "any" ? "email" : "own_email"})))`;
 const OWN_ORDERS = `(select id from "order" where customer_id = :id)`;
+/** Parcel events (issue 483) of the customer's orders: cancelled parcels and withdrawn ones too. */
+const PARCEL_EVENTS_MATCH = `fulfillment_id in
+  (select ofl.fulfillment_id from order_fulfillment ofl join "order" o on o.id = ofl.order_id
+    where o.customer_id = :id)`;
 /**
  * A cart belongs to its order: the carts of the customer's orders, and the customer's own carts
  * except one whose order is another customer's.
@@ -417,6 +421,16 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
       where note is not null group by order_number, note order by created_at`,
     { id: customerId },
   );
+  // What staff entered about the customer's parcels (issue 483), internal notes too: a note can
+  // be about the person. Withdrawn ones are still held, so they are listed.
+  const parcelEvents = await q(
+    `select o.display_id as order_number, e.status, e.branch, e.note, e.happened_at
+       from shipment_event e
+       join order_fulfillment ofl on ofl.fulfillment_id = e.fulfillment_id
+       join "order" o on o.id = ofl.order_id
+      where o.customer_id = ? order by e.happened_at, e.created_at`,
+    [customerId],
+  );
   // What staff told the customer about a return (issue 1835), also one core soft-deleted.
   const returnMessages = await q(
     `select o.display_id as order_number, n.message, n.finished_at, n.updated_at
@@ -456,6 +470,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     email_changes: emailChanges,
     email_confirmation: emailConfirmation,
     return_notes: returnNotes,
+    parcel_events: parcelEvents,
     return_messages: returnMessages,
     email_opt_outs: emailOptOuts,
     deletion_request: deletionRequest,
@@ -756,6 +771,17 @@ export async function erasePersonalData(
           where note is not null and return_id in
                 (select r.id from "return" r join "order" o on o.id = r.order_id
                   where o.customer_id = :id)`,
+        { id: customerId },
+      ));
+    // Rows that are only a note go completely, before the notes are emptied: a row needs one of the
+    // two (shipment_event_content_check). Status, time and branch stay with the order.
+    out.parcel_notes =
+      (await run(`delete from shipment_event where status is null and ${PARCEL_EVENTS_MATCH}`, {
+        id: customerId,
+      })) +
+      (await run(
+        `update shipment_event set note = null, note_public = false, updated_at = now()
+          where note is not null and ${PARCEL_EVENTS_MATCH}`,
         { id: customerId },
       ));
     // Declined requests too, which core soft-deleted: no filter on the return's `deleted_at`.

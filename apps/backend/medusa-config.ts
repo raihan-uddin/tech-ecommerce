@@ -165,6 +165,8 @@ export default defineConfig({
     { resolve: "./src/modules/product-check" },
     // The 404 log with redirect suggestions (issue 517)
     { resolve: "./src/modules/not-found-log" },
+    // Parcel events staff enter: a branch, a delivery attempt, a note (issue 483)
+    { resolve: "./src/modules/shipping" },
     // Indexable filter landing pages, kept in admin (technical-seo-spec §5)
     { resolve: "./src/modules/filter-page" },
     // "X vs Y" comparison pages (issue 194)
@@ -209,6 +211,8 @@ export default defineConfig({
           encryption_key: process.env.AUTH_MFA_ENCRYPTION_KEY,
           challenge_ttl_seconds: 300,
           challenge_max_attempts: 5,
+          // Removing one's own setup asks for a code: a session left open is not enough (issue 289).
+          disable_policy: "challenge",
         },
         providers: [
           { resolve: "@medusajs/medusa/auth-emailpass", id: "emailpass" },
