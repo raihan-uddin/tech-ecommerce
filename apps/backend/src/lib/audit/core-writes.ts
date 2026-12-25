@@ -259,6 +259,7 @@ export const SELF_AUDITED = [
   "/admin/courier-bookings", // courier.book per parcel
   "/admin/integrations/:slug/test", // integration.test, slug and result only
   "/admin/staff/invites",
+  "/admin/staff/invites/:id/link", // staff.invite_link in the route
   "/admin/brands",
   "/admin/brands/:id",
   "/admin/brands/:id/content", // brand.content.update in its workflow (#164)

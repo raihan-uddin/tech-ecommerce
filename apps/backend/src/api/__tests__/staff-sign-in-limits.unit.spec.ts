@@ -6,11 +6,11 @@ import config, {
   staffEmailpassLimits,
   staffFailedLoginLimits,
   staffMfaLimits,
-  staffRegisterLimit,
   staffSessionLimits,
   staffResetUpdateLimit,
   staffVerificationLimit,
 } from "../middlewares";
+import { staffRegisterLimit } from "../../lib/staff/invite-limit";
 import { staffLoginLockout } from "../../lib/staff/login-lockout";
 
 // Owner decision 19 Dec 2026: admin. may run without Cloudflare Access (ADMIN_ACCESS=off). The

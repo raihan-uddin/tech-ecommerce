@@ -70,6 +70,12 @@ const KNOWN_BN: Record<string, string> = {
     "বাতিল করা কোটেশনের জন্য নতুন শেয়ার লিংক তৈরি করা যায় না।",
   "Only a package builder quotation can have a share link.":
     "শুধু প্যাকেজ বিল্ডারের কোটেশনের শেয়ার লিংক থাকতে পারে।",
+  "This invite is no longer waiting. Reload the page.":
+    "এই আমন্ত্রণ আর অপেক্ষায় নেই। পেজটি আবার লোড করুন।",
+  "You can copy the link of a Sales / Showroom or Warehouse / Stock invite only.":
+    "আপনি শুধু সেলস / শোরুম বা ওয়্যারহাউস / স্টক রোলের আমন্ত্রণের লিংক কপি করতে পারেন।",
+  "The link could not be copied. Try again, or use another browser.":
+    "লিংক কপি করা যায়নি। আবার চেষ্টা করুন, অথবা অন্য ব্রাউজার ব্যবহার করুন।",
   // src/lib/product-import-template.ts (issue 1994)
   "The template cannot be made yet: your shop has no default currency or sales channel. Set them in Settings → Store.":
     "টেমপ্লেটটি এখনো তৈরি করা যাচ্ছে না: আপনার দোকানে ডিফল্ট মুদ্রা বা Sales channel ঠিক করা নেই। Settings → Store পেজে ঠিক করুন।",

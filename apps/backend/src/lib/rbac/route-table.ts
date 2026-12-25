@@ -610,6 +610,12 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/staff/invites",
     need: any("staff.manage", "staff.invite_limited"),
   },
+  // "Copy link" (issue 2137): the same rule as inviting, checked in the route.
+  {
+    methods: ["POST"],
+    path: "/admin/staff/invites/:id/link",
+    need: any("staff.manage", "staff.invite_limited"),
+  },
   { methods: ["POST"], path: "/admin/users/:id/disable", need: key("staff.manage") },
   { methods: ["POST"], path: "/admin/users/:id/enable", need: key("staff.manage") },
   // Support access for a Developer account, given and ended by the Owner (issue 291).
