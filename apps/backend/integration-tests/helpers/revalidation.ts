@@ -1,10 +1,12 @@
 import type { EventEmitter } from "node:events";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
+import { searchGathered } from "../../src/lib/search/gather";
 import { flushRevalidation } from "../../src/lib/storefront-revalidate";
 
 /**
  * Product and stock writes tell the storefront later: a subscriber runs after the write returns and
+ * marks the product, the gatherer writes the search index a moment later (issue 2105) and then
  * queues a call for REVALIDATE_DELAY_MS. `settle()` waits until the calls of all earlier writes
  * have been answered, so a test can clear its record without one landing in a later step, and can
  * count calls knowing that none is still on its way.
@@ -40,6 +42,9 @@ export function trackRevalidations(container: MedusaContainer, timeoutMs = 15_00
       await new Promise((r) => setImmediate(r)); // the bus emits a released event on the next tick
       waitingFor = () => `the subscribers of ${[...new Set(running.values())].join(", ")}`;
       while (running.size) await Promise.all(running.keys());
+      // Only waits: the gatherer has to run by itself, as in the shop.
+      waitingFor = () => "the search gatherer (products are still marked)";
+      while (!(await searchGathered())) await new Promise((r) => setTimeout(r, 20));
       waitingFor = () => "the flush of the queued revalidations";
       await flushRevalidation();
       waitingFor = () => "the answers to calls already sent";

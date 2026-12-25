@@ -43,6 +43,8 @@ export function PriceChanged({
   const ref = useRef<HTMLElement>(null);
   // It appears above the button that was pressed: bring it into view, and to a screen reader.
   useEffect(() => ref.current?.focus(), [changes]);
+  // The shopper may pick a method with a fee while the notice is open: good news only while it is.
+  const lower = changes.lower && (changes.was === undefined || total < changes.was);
   const row = "flex items-baseline justify-between gap-4";
   return (
     <section
@@ -54,11 +56,9 @@ export function PriceChanged({
     >
       <div className="flex flex-col gap-1">
         <h2 id="price-changed" className="text-h3">
-          {t(changes.lower ? "priceLowerTitle" : "priceChangedTitle")}
+          {t(lower ? "priceLowerTitle" : "priceChangedTitle")}
         </h2>
-        <p className="text-fg-secondary">
-          {t(changes.lower ? "priceLowerText" : "priceChangedText")}
-        </p>
+        <p className="text-fg-secondary">{t(lower ? "priceLowerText" : "priceChangedText")}</p>
       </div>
       <ul className="flex flex-col gap-2">
         {changes.lines.map((l, i) => (

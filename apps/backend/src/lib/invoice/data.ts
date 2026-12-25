@@ -2,6 +2,12 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { contactLines, fulfilmentType, orderCoupon } from "../email/order-emails";
 import type { Locale } from "../email/templates";
+import {
+  exchangeMoneyOf,
+  orderExchanges,
+  type ExchangeMoney,
+  type OrderExchange,
+} from "../order-exchange";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { returnedItems, withoutPaymentFee } from "../settings/schemas";
 
@@ -36,6 +42,10 @@ export type InvoiceData = {
     /** Units the shop has received back (issue 2047); `quantity` and `total` are as ordered. */
     returned: number;
     remaining: number;
+    /** Sent for another product in an exchange or a claim (issue 2098). */
+    replacement: boolean;
+    /** Units the customer still has to return for one. */
+    to_return: number;
   }[];
   /** The items as ordered, before the coupon; `discount` is what the coupon took off them. */
   subtotal: number;
@@ -55,6 +65,8 @@ export type InvoiceData = {
   /** null when the shop's VAT rate is 0: the invoice then has no VAT line. */
   vat: { rate_pct: number; amount: number; included: boolean } | null;
   total: number;
+  /** After an exchange (issue 2098); null without one, or when our records are not certain. */
+  money: ExchangeMoney | null;
 };
 
 export type LegalId = "trade_licence" | "tin" | "bin" | "dbid";
@@ -175,6 +187,8 @@ export function invoiceOf(
   business: BusinessSetting | null,
   tax: TaxSetting,
   locale: Locale,
+  exchanges: OrderExchange[] = [],
+  money: ExchangeMoney | null = null,
 ): InvoiceData {
   const a = order.shipping_address ?? {};
   const providers = (order.payment_collections ?? []).flatMap((c) =>
@@ -187,6 +201,12 @@ export function invoiceOf(
     (order.items ?? []).map((i) => ({ ...i, total: Number(i.total) })),
   );
   const back = returnedItems(items);
+  const replacements = new Set(exchanges.flatMap((e) => e.replacement.map((i) => i.item_id)));
+  const toReturn = (id: string) =>
+    exchanges
+      .flatMap((e) => e.to_return)
+      .filter((i) => i.item_id === id)
+      .reduce((n, i) => n + Math.max(0, i.quantity - i.received), 0);
   return {
     seller: sellerOf(business, locale),
     number: order.display_id,
@@ -223,6 +243,8 @@ export function invoiceOf(
         total: ordered,
         returned,
         remaining,
+        replacement: replacements.has(i.id),
+        to_return: toReturn(i.id),
       })),
     subtotal: Number(order.item_subtotal) - fee + back.subtotal,
     discount: discount + back.discount,
@@ -236,6 +258,7 @@ export function invoiceOf(
         ? { rate_pct: rate, amount: Number(order.tax_total), included: !!tax?.prices_include_tax }
         : null,
     total: Number(order.total),
+    money,
   };
 }
 
@@ -264,12 +287,29 @@ export async function buildInvoices(
     settings.getSetting("business"),
     settings.getSetting("tax"),
   ])) as [BusinessSetting | null, TaxSetting];
+  const exchanges = orders.length
+    ? await orderExchanges(
+        container,
+        orders.map((o) => o.id),
+      )
+    : [];
+  const money = await exchangeMoneyOf(container, exchanges);
   const byId = new Map(orders.map((o) => [o.id, o]));
   const invoices: InvoiceData[] = [];
   for (const id of orderIds) {
     const order = byId.get(id);
     if (!order) continue;
-    invoices.push(invoiceOf(order, await fulfilmentType(container, order), business, tax, locale));
+    invoices.push(
+      invoiceOf(
+        order,
+        await fulfilmentType(container, order),
+        business,
+        tax,
+        locale,
+        exchanges.filter((e) => e.order_id === id),
+        money.get(id),
+      ),
+    );
   }
   return invoices;
 }

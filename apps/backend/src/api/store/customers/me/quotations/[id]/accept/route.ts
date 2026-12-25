@@ -12,6 +12,8 @@ const REFUSED = {
   quotation_expired: "This quotation has expired. Ask for a new quote from your saved package.",
   quotation_accepted: "This quotation has already been accepted.",
   quotation_cancelled: "This quotation was cancelled.",
+  quotation_outdated:
+    "The package of this quotation was changed or deleted, so the quotation cannot be accepted any more. Build the package in the Package Builder and ask for a new quotation.",
 } as const;
 
 /**
@@ -21,6 +23,10 @@ const REFUSED = {
  *   the order is placed through checkout;
  * - 409 `price_changed` with the quoted and today's total and each changed line: send again with
  *   `accept_total` = today's total to confirm;
+ * - 409 `contact_needed` when a lock is asked for that is out of stock: send again with `contact`
+ *   (as in POST /store/carts/:id/packages); nothing has changed;
+ * - 409 `quotation_outdated`: it has doors, and its package was deleted or no longer answers "no"
+ *   to the fire and escape door question;
  * - 409 `quotation_expired` / `quotation_accepted` / `quotation_cancelled`, `package_not_ready`,
  *   `lines_unavailable` (a quoted product is gone or has no price), or `out_of_stock` (too few
  *   for the quotation, together with what the cart already has);
@@ -55,7 +61,16 @@ export async function POST(
         code: "package_not_ready",
         message: `The package is ${out.result.status}.`,
         status: out.result.status,
-        checks: out.result.checks.filter((c) => c.level === "block"),
+        checks: (out.result.checks as { level: string }[]).filter((c) => c.level === "block"),
+      });
+      return;
+    case "contact_needed":
+      res.status(409).json({
+        type: "not_allowed",
+        code: "contact_needed",
+        message: out.error.message,
+        text: out.error.text,
+        requested: out.error.requested,
       });
       return;
     case "unavailable":
@@ -81,6 +96,7 @@ export async function POST(
         quoted_total: out.quoted_total,
         total: out.total,
         changes: out.changes,
+        requested: out.requested,
       });
   }
 }

@@ -29,6 +29,7 @@ import type {
 import { container as appContainer } from "@medusajs/framework";
 import { currentAuditActor } from "../audit/actor";
 import { recordAudit } from "../audit/record";
+import { dropKeptDiscounts, keepDiscounts } from "./kept-discount";
 import { gatewayConfig, type GatewayConfig } from "./gateway-config";
 import {
   approvedWithoutExactAmount,
@@ -174,6 +175,8 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     const ref = sessionRef(sessionId);
     const amount = money(input.amount);
     const shopper = input.data?.shopper;
+    // Before the gateway is asked: from here on the shopper may pay this amount.
+    await keepDiscounts(appContainer, sessionId);
     try {
       const data = await this.start(cfg, {
         ref,
@@ -184,6 +187,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
       // `shopper` went to the gateway only: it is not kept with the session.
       return { id: sessionId, data: { ...data, ref, amount, shopper: null } };
     } catch (err) {
+      await this.dropDiscounts(ref);
       if (!(err instanceof GatewayError)) throw err;
       this.logger.warn(`[payments] ${this.slug}: could not start a payment: ${err.message}`);
       throw new MedusaError(
@@ -503,8 +507,18 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
             `check the merchant panel (${err instanceof GatewayError ? err.message : "check failed"})`,
         );
       }
+      await this.dropDiscounts(data.ref);
     }
     return { data };
+  }
+
+  /** The coupon of a payment that is over. Never throws: `repairKeptDiscounts` does it later. */
+  private async dropDiscounts(ref: string) {
+    try {
+      await dropKeptDiscounts(appContainer, sessionIdOf(ref));
+    } catch (err) {
+      this.logger.warn(`[payments] ${this.slug}: coupon not freed yet: ${(err as Error).message}`);
+    }
   }
   async retrievePayment(input: RetrievePaymentInput): Promise<RetrievePaymentOutput> {
     return { data: input.data ?? {} };

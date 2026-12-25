@@ -126,6 +126,10 @@ type Order = Json & {
   _return_requested?: boolean;
   /** Mock-only: its returns as the tracking answers show them (issue 230), newest first. */
   _returns?: { state: string; begun_at: string; message?: string }[];
+  /** Mock-only: its accepted exchanges as the account's tracking answer shows them (issue 2098). */
+  _exchanges?: Json[];
+  /** Mock-only: their money, signed in only (issue 2098). */
+  _money?: Json;
   /** Mock-only: staff have a change open on the order (issue 230). */
   _change_open?: boolean;
   /** Mock-only: staff declined two requests, so the next one is by phone (issue 230). */
@@ -344,6 +348,8 @@ function tracking(o: Order) {
     // Customer self-cancel (issue 1554): until packed; any fulfilment also ends it.
     can_cancel: status === "placed" && o._shipments.length === 0,
     returns: o._returns ?? [],
+    exchanges: o._exchanges ?? [],
+    money: o._money ?? null,
   };
 }
 
@@ -774,6 +780,7 @@ export function handleCarts(
   // courier_status?, courier_status_at?}],
   // return_state?: "accepted" | "received" | "declined" | "closed" (issue 230),
   // return_message? (issue 1835), return_limit? (two requests declined),
+  // exchanges?, money? (issue 2098, as in the account's tracking answer),
   // tracking?: {packed_at?, out_for_delivery_at?, eta?}} (issue 789: the delivery timeline).
   const staff = /^\/__mock\/orders\/([^/]+)$/.exec(path);
   if (staff && method === "POST") {
@@ -792,6 +799,8 @@ export function handleCarts(
           typeof body.return_message === "string" ? { message: body.return_message } : {};
         o._returns = [{ state: body.return_state, begun_at, ...message }, ...older];
       }
+      if (Array.isArray(body.exchanges)) o._exchanges = body.exchanges as Json[];
+      if (body.money) o._money = body.money as Json;
       if (body.pickup_ready) {
         o.metadata = { ...o.metadata, pickup_ready: { at: body.pickup_ready, staff_id: "user_1" } };
       }
@@ -860,7 +869,18 @@ export function handleCarts(
       }
       const ready = (o.metadata?.pickup_ready as { at?: string } | undefined)?.at;
       const view: Json = { ...tracking(o) };
+      // A guest reads no product names (issue 2098).
+      const unnamed = (units: unknown) =>
+        (units as Json[]).map(({ quantity, received }) =>
+          received === undefined ? { quantity } : { quantity, received },
+        );
+      view.exchanges = (o._exchanges ?? []).map((e) => ({
+        ...e,
+        replacement: unnamed(e.replacement),
+        to_return: unnamed(e.to_return),
+      }));
       delete view.id;
+      delete view.money;
       json(res, 200, {
         order: {
           ...view,

@@ -40,8 +40,8 @@ const NOTE_TEXT = {
     bn: "পেইড, কিন্তু যথেষ্ট স্টক নেই:",
   },
   payment_not_saved: {
-    en: "The shop could not save this payment. Look it up in the merchant panel. If it was paid and is not refunded yet, send the money back from there, once.",
-    bn: "শপ এই পেমেন্ট সেভ করতে পারেনি। মার্চেন্ট প্যানেলে খুঁজুন। টাকা এসে থাকলে এবং এখনো রিফান্ড না হয়ে থাকলে সেখান থেকে একবারই ফেরত পাঠান।",
+    en: "No order uses this payment, and the shop will not make one by itself. Look it up in the merchant panel. If it was paid and is not refunded yet, call the customer. Then either place the order by hand, or send the money back from the merchant panel, once.",
+    bn: "এই পেমেন্ট দিয়ে কোনো অর্ডার হয়নি, আর শপ নিজে থেকে অর্ডার তৈরি করবে না। মার্চেন্ট প্যানেলে খুঁজুন। টাকা এসে থাকলে এবং এখনো রিফান্ড না হয়ে থাকলে গ্রাহককে কল করুন। তারপর হয় হাতে অর্ডার তৈরি করুন, নয়তো মার্চেন্ট প্যানেল থেকে একবারই টাকা ফেরত পাঠান।",
   },
 };
 type StaffNote = {
