@@ -2,6 +2,8 @@ import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
+  EDIT_PRICES_CSS,
+  editPricesRedirect,
   menuCss,
   NEVER_OFFERED_MENU,
   settingsLanding,
@@ -19,8 +21,11 @@ const SETTINGS_LINK = 'a[href="/app/settings"]';
  * role, and sends the "Settings" link and a direct load of it to a page the role can open (#854).
  */
 const MenuGuard = () => {
-  const { me } = usePermissions();
-  const css = menuCss([...(me?.hidden_menu ?? []), ...NEVER_OFFERED_MENU]);
+  const { me, can } = usePermissions();
+  const noPrices = !!me && !can("prices.edit");
+  const css =
+    menuCss([...(me?.hidden_menu ?? []), ...NEVER_OFFERED_MENU]) +
+    (noPrices ? EDIT_PRICES_CSS : "");
   useEffect(() => {
     let style = document.getElementById(STYLE_ID);
     if (!style) {
@@ -49,7 +54,8 @@ const MenuGuard = () => {
   // A direct load of Settings (hard reload, bookmark) never meets the click listener above: send
   // it to the same page, replacing the history entry so Back does not return to "Access Denied".
   const { pathname } = useLocation();
-  const redirect = settingsRedirect(pathname, me?.hidden_menu);
+  const redirect =
+    settingsRedirect(pathname, me?.hidden_menu) ?? (noPrices ? editPricesRedirect(pathname) : null);
   useEffect(() => {
     if (redirect) navigate(redirect, { replace: true });
   }, [pathname, redirect, navigate]);
