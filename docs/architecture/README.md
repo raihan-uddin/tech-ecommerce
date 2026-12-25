@@ -8,6 +8,7 @@
 | this file | context, containers, request flows, where things run, versions |
 | [`data-model.md`](data-model.md) | Medusa entities we use, every custom module, ER diagram |
 | [`modules-and-apis.md`](modules-and-apis.md) | per module: owner, links, workflows, routes, events, jobs; storefront data layer |
+| [`suppliers.md`](suppliers.md) | who the shop buys from (issue 420): design, tables, rights; not built |
 | [`environments.md`](environments.md) | local, staging, production; env vars and secrets; deploy; backups; isolation |
 | [`payment-check.md`](payment-check.md) | the job that asks the gateways about started payments (issue 521): design, table, staff list |
 | [`adr/`](adr/) | decision records 0001–0008 (index below) |
