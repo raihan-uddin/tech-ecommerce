@@ -114,6 +114,13 @@ type Provider = keyof typeof PROVIDERS;
 /** The amount on screen, in taka: "৳3,260" → 3260. */
 const taka = (text: string | null) => Number((text ?? "").replace(/[^\d]/g, ""));
 
+const mockCart = async (page: Page, id: string) =>
+  (
+    (await (await page.request.get(`${MOCK}/store/carts/${id}`)).json()) as {
+      cart: { payment_collection: { payment_sessions: unknown[] } };
+    }
+  ).cart;
+
 /** Checkout with the gateway chosen, up to the gateway's own page. No order exists yet. */
 async function toGateway(page: Page, isMobile: boolean, provider: Provider = "sslcommerz") {
   const phone = `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
@@ -638,26 +645,57 @@ test("the gateway does not say whether it was paid: nothing changes, and a new c
   expect(await orders()).toBe(0);
 });
 
-test("the order cannot be placed after paying: the shopper is told and given the phone", async ({
-  page,
-  isMobile,
-}) => {
-  test.setTimeout(60_000);
-  const { gateway, orders } = await toGateway(page, isMobile);
-  await gateway("problem");
-  await page.goto("/checkout/payment/return");
-  await expect(
-    page.getByText(/Your payment is safe, but we could not place your order/),
-  ).toBeVisible();
-  await expect(page.getByText(/You can also call us on 01700-000000\./)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Check again" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Back to checkout/ })).toHaveCount(0);
-  expect(await orders()).toBe(0);
-  // Nobody stays with a cart that cannot be changed: staff have the payment, a new cart is free.
-  await expect(page.getByRole("link", { name: "View Cart" })).toBeVisible();
-  await page.getByRole("button", { name: "Start a new cart" }).click();
-  await expect(page.getByText("Your cart is empty")).toBeVisible();
-});
+// Also when staff placed the order by hand: no refund is recorded then, so this is the way out.
+for (const [prefix, safe, call, again, view, fresh, empty] of [
+  [
+    "",
+    /Your payment is safe, but we could not place your order/,
+    /You can also call us on 01700-000000\./,
+    "Check again",
+    "View Cart",
+    "Start a new cart",
+    "Your cart is empty",
+  ],
+  [
+    "/bn",
+    /আপনার টাকা নিরাপদ আছে, তবে অর্ডারটি নিজে থেকে করা যায়নি/,
+    /চাইলে আমাদের কল করুন/,
+    "আবার যাচাই করুন",
+    "কার্ট দেখুন",
+    "নতুন কার্ট শুরু করুন",
+    "আপনার কার্ট খালি",
+  ],
+] as const) {
+  test(`the order cannot be placed after paying: told so, the phone, and a new cart ${prefix || "/en"}`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const { gateway, orders } = await toGateway(page, isMobile);
+    await gateway("problem");
+    const held = async () => {
+      const { payment_collection } = await mockCart(page, cartId);
+      return payment_collection.payment_sessions;
+    };
+    const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+    const before = await held();
+    await page.goto(`${prefix}/checkout/payment/return`);
+    await expect(page.getByText(safe)).toBeVisible();
+    await expect(page.getByText(call)).toBeVisible();
+    await expect(page.getByRole("button", { name: again })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Back to checkout/ })).toHaveCount(0);
+    expect(await orders()).toBe(0);
+    // Nobody stays with a cart that cannot be changed: staff have the payment, a new cart is free.
+    await expect(page.getByRole("link", { name: view })).toBeVisible();
+    await page.getByRole("button", { name: fresh }).click();
+    await expect(page.getByText(empty)).toBeVisible();
+    expect((await page.context().cookies()).some((c) => c.name === "tn_cart")).toBe(false);
+    // The payment is left as it was, on the cart this browser no longer has.
+    expect(before).toHaveLength(1);
+    expect(await held()).toEqual(before);
+    expect(await orders()).toBe(0);
+  });
+}
 
 test("back more than 24 hours after the order: to order tracking, with an empty cart", async ({
   page,

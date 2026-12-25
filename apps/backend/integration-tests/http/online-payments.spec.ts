@@ -2109,9 +2109,13 @@ medusaIntegrationTestRunner({
           const blocked = async () => {
             for (const provider of [SSL_PROVIDER, COD_PROVIDER]) {
               const res = await cart.startPayment(provider);
-              expect([res.status, res.data.code]).toEqual([409, "cart_paying"]);
+              expect([res.status, res.data.code]).toEqual([409, "cart_payment_open"]);
             }
             expect((await cart.complete()).type).toBe("refused");
+            // The storefront is led to the page that says so and offers a new cart: this payment
+            // is not shown to be paid (again), and not given up.
+            expect(await cart.session()).toMatchObject({ id, status: "captured" });
+            expect([await cart.ask(), await cart.cancel()]).toEqual(["settled", "paid"]);
           };
           await blocked();
           const [payment] = await container
