@@ -164,6 +164,14 @@ medusaIntegrationTestRunner({
         expect((await o.book("pathao", sales.headers)).status).toBe(403);
         expect(courier.calls).toEqual([]);
 
+        // An empty change open on the order stops neither the booking nor the delivery (issue 2087).
+        const owner = await staffUser(o.container, "owner");
+        const beginEdit = async () =>
+          expect(
+            (await api.post("/admin/order-edits", { order_id: o.order.id }, opts(owner.headers)))
+              .status,
+          ).toBe(200);
+        await beginEdit();
         const booked = await o.book("pathao");
         expect(booked.status).toBe(200);
         expect(booked.data.booking).toMatchObject({
@@ -267,8 +275,17 @@ medusaIntegrationTestRunner({
         expect(moving.data.order.shipments[0]).toMatchObject({ courier_status: "in_transit" });
         expect(JSON.stringify(moving.data)).not.toContain("In_Transit");
 
+        await beginEdit();
         courier.state.pathaoStatus = "Delivered";
         expect(await syncCourierStatuses(o.container)).toBe(1);
+        expect(
+          (await audit.listAuditEntries({ action: "order.empty_change_ended" }))
+            .map((e) => [e.source, e.actor_user_id])
+            .sort(),
+        ).toEqual([
+          ["medusa", o.manager.user.id],
+          ["system", null],
+        ]);
         f = await o.fulfilment();
         expect(f.delivered_at).toBeTruthy();
         expect(f.metadata).toMatchObject({ courier_booking: { status: "delivered" } });
