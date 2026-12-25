@@ -17,6 +17,7 @@ import {
 import { customerCancelOrderWorkflow } from "../../src/workflows/orders/customer-cancel";
 import { expirePickupHoldWorkflow } from "../../src/workflows/orders/expire-pickup-hold";
 import { loadAllClients } from "../helpers/clients";
+import { recordAdvance } from "../helpers/checkout";
 import { gatewayCart, orderPayments } from "../helpers/gateway-cart";
 import { staffUser } from "../helpers/staff";
 
@@ -635,6 +636,23 @@ medusaIntegrationTestRunner({
           },
         );
 
+        it("recorded by hand, but it is not on the order: the next try finishes it and makes no other", async () => {
+          await switchOn();
+          const { orderId, payment } = await paidOrder();
+          const broken = jest
+            .spyOn(container.resolve(Modules.ORDER), "addOrderTransactions")
+            .mockRejectedValueOnce(new Error("database gone"));
+          expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
+          broken.mockRestore();
+          expect(await offOrder(orderId)).toEqual([]);
+          expect((await refund(payment.id, 500)).data.code).toBe("refund_finished");
+          expect((await refund(payment.id, 500)).data.code).toBe("refund_repeated");
+          expect(await offOrder(orderId)).toEqual(["-500.00"]);
+          expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(1);
+          // Staff were told once to send the money.
+          expect(logged().split("REFUND NEEDED BY HAND")).toHaveLength(2);
+        });
+
         it("the payment's id written another way in the address is the same payment", async () => {
           await switchOn({ refund_api: "on" });
           const { payment } = await paidOrder();
@@ -948,7 +966,7 @@ medusaIntegrationTestRunner({
 
         it("cash that was collected: refused, then recorded as refunded by staff, then cancelled", async () => {
           const { orderId, payment } = await cashOrder();
-          expect((await post(`/admin/payments/${payment.id}/capture`)).status).toBe(200);
+          expect((await recordAdvance(api, orderId, { headers: owner })).status).toBe(200);
           const refused = await cancel(orderId);
           expect(refused.status).toBe(409);
           expect(refused.data.message).toContain("give it back and record the refund");
