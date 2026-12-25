@@ -17,14 +17,13 @@ const MAX_CAUSES = 3;
 // An error storm must not use up the free monthly quota: at most this many events a minute.
 const MAX_PER_MINUTE = 30;
 
+/** The text without emails and phone-like numbers. */
+export const redact = (text: string) => text.replace(EMAIL, "[email]").replace(NUMBER, "[number]");
+
 /** Removes emails and phone-like numbers and cuts the text short. Addresses have no pattern:
  * they stay out because nothing but the error's own message is ever sent. */
 export function scrub(text: string): string {
-  return text
-    .slice(0, 10 * MAX_TEXT)
-    .replace(EMAIL, "[email]")
-    .replace(NUMBER, "[number]")
-    .slice(0, MAX_TEXT);
+  return redact(text.slice(0, 10 * MAX_TEXT)).slice(0, MAX_TEXT);
 }
 
 /** `https://<key>@<host>/<project>` → where to post, or null when the DSN is not usable. */

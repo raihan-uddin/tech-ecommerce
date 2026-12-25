@@ -212,6 +212,20 @@ describe("database errors in an answer", () => {
     }
   });
 
+  it("a text about our servers is a plain 500 and an error in the log, whatever its type", () => {
+    for (const text of [
+      "connect ECONNREFUSED 127.0.0.1:5432",
+      `Could not verify: ${sql} - refused`,
+    ]) {
+      const r = answer(new MedusaError(MedusaError.Types.UNAUTHORIZED, text));
+      expect([r.status, r.body!.message]).toEqual([500, "An unknown error occurred."]);
+      expect(r.logs).not.toBe("");
+      expect(r.logs).not.toMatch(/who@shop|select/);
+    }
+    const wrong = new MedusaError(MedusaError.Types.UNAUTHORIZED, "Invalid email or password");
+    expect([answer(wrong).status, answer(wrong).body!.message]).toEqual([401, wrong.message]);
+  });
+
   it("our own text stays when a database error caused it; the log has the cause", () => {
     const cause = Object.assign(new Error(`${sql} - canceling statement`), { code: "57014" });
     for (const [type, status] of [

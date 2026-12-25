@@ -197,6 +197,7 @@ import { SettleNoteBody } from "./admin/unsettled-payments/notes/[id]/settle/rou
 import { hideMark, refuseMarkedCode } from "../lib/payments/kept-discount";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
+import { webhookFailureAnswer } from "../lib/payments/webhook-answer";
 import { handleError, noNulCharacter, plainPathOnly, validPathOnly } from "../lib/plain-path";
 import { maskRequestLog } from "../lib/request-log";
 import { rateLimit } from "../lib/rate-limit";
@@ -1811,6 +1812,7 @@ export default defineMiddlewares({
       matcher: "/hooks/payment/:provider",
       methods: ["POST"],
       middlewares: [
+        webhookFailureAnswer,
         rateLimit({
           name: "payment-ipn",
           windowSec: 900,

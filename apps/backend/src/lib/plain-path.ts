@@ -6,7 +6,12 @@ import {
   type MedusaResponse,
 } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { databaseErrorForLog, isUnstorableText, safeForLog } from "./database-error";
+import {
+  databaseErrorForLog,
+  isInternalText,
+  isUnstorableText,
+  safeForLog,
+} from "./database-error";
 
 /**
  * Auth and webhook paths must be plain: every segment is a fixed word, a provider name or a
@@ -113,11 +118,18 @@ export function noNulCharacter(req: MedusaRequest, res: MedusaResponse, next: Me
 
 const coreErrorHandler = errorHandler();
 
+const GENERAL = {
+  code: "unknown_error",
+  type: "unknown_error",
+  message: "An unknown error occurred.",
+};
+
 /**
- * A database error never goes out as it is: its message holds the statement and its values. A text
- * the database cannot store is the caller's mistake (400). Any other error keeps the answer core
- * has for it (our own text, a duplicate, a missing row, a conflict), else a general one (500). The log gets the
- * code, the table and the reason. Returns whether it answered.
+ * A database error never goes out as it is: its message holds the statement and its values, or
+ * names our servers. A text the database cannot store is the caller's mistake (400). Any other
+ * error keeps the answer core has for it (our own text, a duplicate, a missing row, a conflict),
+ * else a general one (500). The log gets the code, the table and the reason. Returns whether it
+ * answered.
  */
 function answerDatabaseError(err: unknown, req: MedusaRequest, res: MedusaResponse): boolean {
   const logger = req.scope?.resolve(ContainerRegistrationKeys.LOGGER) ?? console;
@@ -127,23 +139,25 @@ function answerDatabaseError(err: unknown, req: MedusaRequest, res: MedusaRespon
     res.status(400).json({ type: "invalid_data", message: UNREADABLE_TEXT });
     return true;
   }
-  const logged = databaseErrorForLog(err);
-  if (!logged) return false;
   const { statusCode, body } = getHttpResponseFromError(err as Error);
-  // Our own text of a refusal stays, whatever caused it.
-  if (safeForLog(body.message) === body.message && !/ - detail: /.test(body.message ?? "")) {
-    if (statusCode < 500) logger.info(logged.message);
-    else logger.error(logged);
-    res.status(statusCode).json(body);
-    return true;
-  }
-  logger.error(logged);
-  res.status(500).json({
-    code: "unknown_error",
-    type: "unknown_error",
-    message: "An unknown error occurred.",
-  });
+  const internal = isInternalText(body.message);
+  const logged = databaseErrorForLog(err) ?? (internal ? (safeForLog(err) as Error) : null);
+  if (!logged) return false;
+  if (statusCode < 500 && !internal) logger.info(logged.message);
+  else logger.error(logged);
+  if (internal) res.status(500).json(GENERAL);
+  else res.status(statusCode).json(body);
   return true;
+}
+
+/**
+ * Why something was refused, in words for the person who asked: our own refusals and core's. Null
+ * for a failure on our side (the database, a bug): that belongs in the log.
+ */
+export function refusalText(err: unknown): string | null {
+  if (!err || typeof err !== "object" || databaseErrorForLog(err)) return null;
+  const { statusCode, body } = getHttpResponseFromError(err as Error);
+  return statusCode < 500 && body.message && !isInternalText(body.message) ? body.message : null;
 }
 
 /**

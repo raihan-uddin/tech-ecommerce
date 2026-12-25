@@ -1,6 +1,6 @@
 import { logger } from "@medusajs/framework/logger";
 import { safeForLog } from "./src/lib/database-error";
-import { reportError } from "./src/lib/error-tracking";
+import { redact, reportError } from "./src/lib/error-tracking";
 
 /**
  * Loaded once by `medusa start` (server and worker). Error tracking (issue 30): everything
@@ -14,6 +14,10 @@ export function register() {
   const tags = { app: "backend", mode: process.env.MEDUSA_WORKER_MODE ?? "shared" };
   const logError = logger.error.bind(logger);
   const logWarning = logger.warn.bind(logger);
+  const logInfo = logger.info.bind(logger);
+  // Medusa logs the text of a refused request here: it can name a customer's email or number.
+  logger.info = (message: string) =>
+    logInfo(typeof message === "string" ? redact(safeForLog(message) as string) : message);
   logger.warn = (message: string) => logWarning(safeForLog(message) as string);
   logger.error = (messageOrError: string | Error, error?: Error) => {
     messageOrError = safeForLog(messageOrError);

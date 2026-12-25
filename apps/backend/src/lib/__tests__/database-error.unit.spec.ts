@@ -1,5 +1,10 @@
 import { serializeError } from "@medusajs/framework/utils";
-import { databaseErrorForLog, isUnstorableText, safeForLog } from "../database-error";
+import {
+  databaseErrorForLog,
+  isInternalText,
+  isUnstorableText,
+  safeForLog,
+} from "../database-error";
 
 const failed = (statement: string, reason: string, fields: object = {}) =>
   Object.assign(new Error(`${statement} - ${reason}`), fields);
@@ -83,6 +88,16 @@ describe("a line of text for the log", () => {
     expect(safeForLog(line)).toBe(`${before}Database error, table cart: refused`);
   });
 
+  it("after a line break too, and in the message of another error", () => {
+    expect(safeForLog(`Two failed:\n${insert} - refused`)).toBe(
+      "Two failed:\nDatabase error, table cart: refused",
+    );
+    const logged = safeForLog(new Error(`Could not verify: ${insert} - refused`)) as Error;
+    expect(logged.message).toBe("Could not verify: Database error, table cart: refused");
+    expect(logged.stack).toContain("database-error.unit.spec");
+    expect(logged.stack).not.toMatch(/Rahim/);
+  });
+
   it("other lines and entries stay as they are", () => {
     const err = new Error("Something - else");
     for (const entry of [
@@ -102,4 +117,30 @@ it("a text the database cannot store is known behind another error too", () => {
   expect(isUnstorableText(new Error("The step failed", { cause: serializeError(err) }))).toBe(true);
   expect(isUnstorableText(failed(insert, "refused", pg))).toBe(false);
   expect(isUnstorableText("text")).toBe(false);
+});
+
+it("words about our own servers are not for an answer; a refusal is", () => {
+  for (const text of [
+    "Knex: Timeout acquiring a connection. The pool is probably full.",
+    "connect ECONNREFUSED 127.0.0.1:5432",
+    "getaddrinfo ENOTFOUND db",
+    'password authentication failed for user "shop"',
+    "Connection terminated unexpectedly",
+    "sorry, too many clients already",
+    "terminating connection due to administrator command",
+    "Reached the max retries per request limit (which is 20).",
+    `Could not verify: ${insert} - refused`,
+  ]) {
+    expect([text, isInternalText(text)]).toEqual([text, true]);
+  }
+  for (const text of [
+    "Invalid email or password",
+    "Authentication failed",
+    "Please connect your Google account first",
+    "Too many requests. Try later.",
+    "Customer with email: a@shop.test, already exists.",
+    undefined,
+  ]) {
+    expect([text, isInternalText(text)]).toEqual([text, false]);
+  }
 });
