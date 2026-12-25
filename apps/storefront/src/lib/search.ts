@@ -72,15 +72,21 @@ let warnedNoIndex = false;
  *
  * Bangla words are asked as they are indexed (issue 1714); only here, because the fallback and
  * the page need the typed text. If that finds nothing, the typed text is asked once: an index
- * from before the number synonyms (between a deploy and its re-index) still answers it. Both
+ * from before the number synonyms (between a deploy and its re-index) still answers it.
+ *
+ * Several words that still find nothing are asked one last time with the least known word left
+ * out (issue 2104, `relaxed`): one word the shop does not have must not empty the search. All
  * requests share one time limit.
  */
 async function queryIndex(asked: IndexQuery, cached = false): Promise<IndexResult | null> {
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   const q = asked.q && banglaQuery(asked.q);
-  if (q === asked.q) return askIndex(asked, cached, signal);
-  const result = await askIndex({ ...asked, q }, cached, signal);
-  return result?.total === 0 ? askIndex(asked, cached, signal) : result;
+  let result = await askIndex({ ...asked, q }, cached, signal);
+  if (result?.total === 0 && q !== asked.q) result = await askIndex(asked, cached, signal);
+  if (result?.total === 0 && q && /\s/.test(q)) {
+    result = await askIndex({ ...asked, q, relaxed: true }, cached, signal);
+  }
+  return result;
 }
 
 async function askIndex(
