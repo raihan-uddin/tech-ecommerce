@@ -11,6 +11,7 @@ import {
   type FetchLike,
 } from "../src/lib/medusa-auth.ts";
 import { loginPath, safeNext } from "../src/lib/paths.ts";
+import { clientIp, sameOriginJson } from "../src/lib/request.ts";
 import { replaceCookie, requestIsHttps } from "../src/lib/session-cookie.ts";
 import { themeFrom } from "../src/lib/theme-value.ts";
 import { readClaims, REFRESH_AFTER_SEC, shouldRefresh } from "../src/lib/token.ts";
@@ -35,6 +36,53 @@ describe("safeNext", () => {
     expect(safeNext("/\\evil")).toBe("/");
     expect(loginPath("/orders")).toBe("/login?next=%2Forders");
     expect(loginPath("/login")).toBe("/login");
+  });
+
+  it("keeps the query and the hash", () => {
+    expect(safeNext("/orders?from=2026-12-01&back=https://a.example#row-3")).toBe(
+      "/orders?from=2026-12-01&back=https://a.example#row-3",
+    );
+  });
+
+  it("drops control characters wherever they stand", () => {
+    for (let code = 0; code <= 0x9f; code++) {
+      if (code > 0x1f && code < 0x7f) continue;
+      const char = String.fromCharCode(code);
+      for (const value of [`/${char}/evil.example`, `${char}//evil.example`, `/orders${char}`]) {
+        expect(safeNext(value), JSON.stringify(value)).toBe("/");
+      }
+    }
+  });
+
+  it("stays on this site for every spelling, once decoded and when opened again", () => {
+    const encoded = [
+      "/%09/evil.example",
+      "/%0a/evil.example",
+      "/%0d%0a/evil.example",
+      "%2F%2Fevil.example",
+      "%2F%5Cevil.example",
+      "%5C%5Cevil.example",
+      "/%5C/evil.example",
+      "/.//evil.example",
+      "/..//evil.example",
+      "/orders/..//evil.example",
+      "/%2e//evil.example",
+      "/%2F/evil.example",
+      "/%252F%252Fevil.example",
+      "https:%2F%2Fevil.example",
+      "https:evil.example",
+      "javascript:alert(1)",
+      "/@evil.example",
+      "//user@evil.example",
+      "//[",
+    ];
+    for (const raw of encoded) {
+      for (const value of [raw, decodeURIComponent(raw)]) {
+        const opened = new URL(safeNext(value), "https://admin.shop.example");
+        expect(opened.origin, value).toBe("https://admin.shop.example");
+        expect(safeNext(value).startsWith("//"), value).toBe(false);
+      }
+    }
   });
 });
 
@@ -153,7 +201,9 @@ describe("medusa auth", () => {
     ).resolves.toMatchObject({
       ok: true,
     });
-    await endRemoteSession(fetchImpl, "http://api.test", issued, undefined);
+    await expect(endRemoteSession(fetchImpl, "http://api.test", issued, undefined)).resolves.toBe(
+      true,
+    );
     expect(calls).toEqual([
       "POST http://api.test/auth/token/refresh",
       "POST http://api.test/auth/session",
@@ -161,13 +211,43 @@ describe("medusa auth", () => {
     ]);
   });
 
+  it("marks every call as https, the way the staff member reached this app", async () => {
+    const seen: (string | null)[] = [];
+    // As the API in production: its session cookie is set only on a request marked https.
+    const fetchImpl: FetchLike = async (url, init) => {
+      const proto = new Headers(init.headers).get("x-forwarded-proto");
+      seen.push(proto);
+      const opens = init.method === "POST" && url.endsWith("/auth/session") && proto === "https";
+      return jsonResponse(200, { token: issued }, opens ? "connect.sid=abc; Secure" : undefined);
+    };
+    await signIn(fetchImpl, "http://api.test", "a@b.c", issued, undefined);
+    await refreshToken(fetchImpl, "http://api.test", issued, undefined);
+    await loadPermissions(fetchImpl, "http://api.test", issued, undefined);
+    await expect(endRemoteSession(fetchImpl, "http://api.test", issued, undefined)).resolves.toBe(
+      true,
+    );
+    expect(seen).toEqual(["https", "https", "https", "https", "https"]);
+  });
+
+  it("says so when the shop API did not end the session", async () => {
+    const noCookie: FetchLike = async () => jsonResponse(200, {});
+    await expect(endRemoteSession(noCookie, "http://api.test", issued, undefined)).resolves.toBe(
+      false,
+    );
+    const refused: FetchLike = async (_url, init) =>
+      init.method === "POST" ? jsonResponse(200, {}, "connect.sid=abc") : jsonResponse(500, {});
+    await expect(endRemoteSession(refused, "http://api.test", issued, undefined)).resolves.toBe(
+      false,
+    );
+  });
+
   it("still finishes local sign-out when the shop session cannot be opened", async () => {
     const fetchImpl: FetchLike = async () => {
       throw new Error("down");
     };
-    await expect(
-      endRemoteSession(fetchImpl, "http://api.test", issued, undefined),
-    ).resolves.toBeUndefined();
+    await expect(endRemoteSession(fetchImpl, "http://api.test", issued, undefined)).resolves.toBe(
+      false,
+    );
   });
 
   it("reads the permission payload and refuses a shaped-wrong one", async () => {
@@ -185,6 +265,36 @@ describe("medusa auth", () => {
       ok: false,
       gone: true,
     });
+  });
+});
+
+describe("the request from the browser", () => {
+  const h = (init: Record<string, string>) => new Headers(init);
+
+  it("takes Cloudflare's address first, then the last forwarded one", () => {
+    expect(
+      clientIp(h({ "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "198.51.100.1" })),
+    ).toBe("203.0.113.7");
+    expect(clientIp(h({ "x-forwarded-for": "198.51.100.1, 2001:db8::5" }))).toBe("2001:db8::5");
+    expect(clientIp(h({ "cf-connecting-ip": "nonsense", "x-forwarded-for": "10.0.0.9" }))).toBe(
+      "10.0.0.9",
+    );
+    expect(clientIp(h({ "x-forwarded-for": "10.0.0.9, unknown" }))).toBeUndefined();
+    expect(clientIp(h({}))).toBeUndefined();
+  });
+
+  it("accepts a change only as JSON from the same origin", () => {
+    const json = { "content-type": "application/json; charset=utf-8" };
+    expect(sameOriginJson(h({ ...json, "sec-fetch-site": "same-origin" }))).toBe(true);
+    for (const site of ["same-site", "cross-site", "none"]) {
+      expect(sameOriginJson(h({ ...json, "sec-fetch-site": site }))).toBe(false);
+    }
+    expect(sameOriginJson(h(json))).toBe(false);
+    for (const type of ["text/plain; application/json", "application/x-www-form-urlencoded"]) {
+      expect(sameOriginJson(h({ "content-type": type, "sec-fetch-site": "same-origin" }))).toBe(
+        false,
+      );
+    }
   });
 });
 

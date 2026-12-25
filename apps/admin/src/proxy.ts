@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { gate, type TokenState } from "./lib/gate.ts";
-import { clientAddress, medusaOrigin, refreshToken } from "./lib/medusa-auth.ts";
+import { medusaOrigin, refreshToken } from "./lib/medusa-auth.ts";
+import { clientIp } from "./lib/request.ts";
 import {
   replaceCookie,
   requestIsHttps,
@@ -30,12 +31,7 @@ export async function proxy(request: NextRequest) {
   if (decision.refresh && current) {
     const origin = medusaOrigin(process.env.MEDUSA_BACKEND_URL);
     if (origin) {
-      const refreshed = await refreshToken(
-        fetch,
-        origin,
-        current,
-        clientAddress(request.headers.get("x-forwarded-for")),
-      );
+      const refreshed = await refreshToken(fetch, origin, current, clientIp(request.headers));
       if (refreshed.ok) current = refreshed.token;
       else if (refreshed.gone) {
         current = null;

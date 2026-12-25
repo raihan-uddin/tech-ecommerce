@@ -7,7 +7,8 @@
  */
 
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { shopChannelId } from "./shop-channel";
 
 export const MAX_BYTES = 2 * 1024 * 1024;
 /** HEAD requests sent at once when a setting is saved. */
@@ -83,10 +84,7 @@ export async function bannerProductProblem(
 ): Promise<string | null> {
   const handles = [...new Set((value.heroSlides ?? []).flatMap((s) => s.product ?? []))];
   if (!handles.length) return null;
-  const [shop] = await container
-    .resolve(Modules.STORE)
-    .listStores({}, { select: ["id", "default_sales_channel_id"], take: 1 });
-  const channel = shop?.default_sales_channel_id;
+  const channel = await shopChannelId(container);
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product",
     fields: ["handle", "sales_channels.id"],

@@ -153,6 +153,12 @@ medusaIntegrationTestRunner({
         const addressed = await post(`/admin/draft-orders/${id}`, { shipping_address: address });
         expect(addressed.status).toBe(200);
 
+        // How the customer pays (issue 1934).
+        const chosen = await post(`/admin/draft-orders/${id}/payment-method`, {
+          payment_method: "cod",
+        });
+        expect(chosen.status).toBe(200);
+
         // A draft holds no stock, and is not in the order list yet.
         expect(await level()).toEqual({ stocked: 5, reserved: 0 });
         expect((await get(`/admin/orders?id=${id}`)).data.orders).toEqual([]);
@@ -196,23 +202,19 @@ medusaIntegrationTestRunner({
         });
         expect(Number(reservations[0]!.quantity)).toBe(2);
 
-        // Cash taken in the showroom. The order comes with one unpaid payment collection for
-        // its total; marking it paid needs payments.mark_paid (Manager, Owner, Accounts), which
-        // sales staff do not have.
+        // The order comes with one open payment for its total, as a shop order (issue 1934; more in
+        // draft-order-payment.spec.ts).
         const collections = (await get(`/admin/orders/${id}?fields=id,*payment_collections`)).data
           .order.payment_collections;
         expect(collections).toHaveLength(1);
-        expect(collections[0]).toMatchObject({ status: "not_paid", amount: 2 * PRICE + delivery });
-        // Unpaid, but not an order the checkout left unfinished (issue 1976).
+        expect(collections[0]).toMatchObject({
+          status: "authorized",
+          amount: 2 * PRICE + delivery,
+          captured_amount: 0,
+        });
+        // Not an order the checkout left unfinished (issue 1976).
         const later = new Date(Date.now() + 60 * 60_000);
         expect(await isUnfinished(container, id, later)).toBe(false);
-        const markPaid = `/admin/payment-collections/${collections[0].id}/mark-as-paid`;
-        expect((await post(markPaid, { order_id: id })).status).toBe(403);
-        const manager = await staffUser(container, "manager");
-        expect((await as(manager).post(markPaid, { order_id: id })).status).toBe(200);
-        expect(
-          (await get(`/admin/orders/${id}?fields=id,payment_status`)).data.order.payment_status,
-        ).toBe("captured");
 
         // Audit: one entry per write, by whom, field names only.
         for (const action of [
@@ -222,6 +224,7 @@ medusaIntegrationTestRunner({
           "draft-orders.shipping-methods",
           "draft-orders.confirm",
           "draft-orders.update",
+          "draft-orders.payment-method",
           "draft-orders.convert-to-order",
         ]) {
           expect(await auditEntry(action)).toMatchObject({
@@ -240,6 +243,84 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify(all)).not.toMatch(/Karim|01811111111|House 9|phone\.buyer/);
       });
 
+      it("a product on two lines counts once for all its lines; backorder and untracked stay free (issue 1796)", async () => {
+        const staff = await staffUser(container, "sales_showroom");
+        const { post, get } = as(staff);
+        const draftOf = async (items: object[]) => {
+          const created = await post("/admin/draft-orders", {
+            region_id: seeded.regionId,
+            sales_channel_id: seeded.salesChannelId,
+            email: "walkin@example.test",
+          });
+          const id = created.data.draft_order.id as string;
+          const edit = `/admin/draft-orders/${id}/edit`;
+          await post(edit);
+          // Each line alone fits in the 5 there are, so core takes them.
+          expect((await post(`${edit}/items`, { items })).status).toBe(200);
+          const delivery = { shipping_option_id: deliveryOptionId };
+          expect((await post(`${edit}/shipping-methods`, delivery)).status).toBe(200);
+          expect((await post(`${edit}/confirm`)).status).toBe(200);
+          const cod = { payment_method: "cod" };
+          expect((await post(`/admin/draft-orders/${id}/payment-method`, cod)).status).toBe(200);
+          return id;
+        };
+        const convert = (id: string) => post(`/admin/draft-orders/${id}/convert-to-order`);
+        const three = { variant_id: variantId, quantity: 3 };
+
+        const id = await draftOf([three, three]);
+        const res = await convert(id);
+        expect(res.status).toBe(400);
+        expect(res.data.message).toMatch(
+          /^Not enough stock\. Showroom camera: 1 short\. .* \/ যথেষ্ট স্টক নেই। Showroom camera: 1টি কম। /,
+        );
+        // Shown in the language of the staff member's admin.
+        const shown = async (cookie: string) =>
+          (
+            await api.post(
+              `/admin/draft-orders/${id}/convert-to-order`,
+              {},
+              { headers: { ...staff.headers, cookie }, validateStatus: () => true },
+            )
+          ).data.message;
+        expect(await shown("a=1; lng=bn")).toMatch(/^যথেষ্ট স্টক নেই। [^/]*$/);
+        expect(await shown("lng=en")).toMatch(/^Not enough stock\. [^/]*$/);
+        expect((await get(`/admin/draft-orders/${id}?fields=id,status`)).data.draft_order).toEqual(
+          expect.objectContaining({ status: "draft" }),
+        );
+        expect(await level()).toEqual({ stocked: 5, reserved: 0 });
+
+        // Two staff at the same moment, 3 of the 5 each: the second is checked after the first.
+        const both = [];
+        for (let i = 0; i < 2; i++) {
+          both.push(
+            await draftOf([
+              { ...three, quantity: 2 },
+              { ...three, quantity: 1 },
+            ]),
+          );
+        }
+        const statuses = (await Promise.all(both.map(convert))).map((r) => r.status);
+        expect(statuses.sort()).toEqual([200, 400]);
+        expect(await level()).toEqual({ stocked: 5, reserved: 3 });
+        await container.resolve(Modules.INVENTORY).updateInventoryLevels([
+          {
+            inventory_item_id: inventoryItemId,
+            location_id: seeded.locationIds[0]!,
+            stocked_quantity: 8,
+          },
+        ]);
+
+        // A line staff let through on backorder does not count.
+        const onBackorder = await draftOf([three, { ...three, allow_backorder: true }]);
+        expect((await convert(onBackorder)).status).toBe(200);
+
+        // Nor does a product whose stock is not tracked.
+        await container
+          .resolve(Modules.PRODUCT)
+          .updateProductVariants(variantId, { manage_inventory: false });
+        expect((await convert(id)).status).toBe(200);
+      });
+
       it("a draft becomes an order with no open edit: an empty one is ended, a real one is refused (issue 2087)", async () => {
         const { post, get } = as(await staffUser(container, "sales_showroom"));
         const created = await post("/admin/draft-orders", {
@@ -247,6 +328,7 @@ medusaIntegrationTestRunner({
           sales_channel_id: seeded.salesChannelId,
           email: "phone.buyer@example.test",
           shipping_address: address,
+          metadata: { payment_method: "cod" },
         });
         const id = created.data.draft_order.id as string;
         const edit = `/admin/draft-orders/${id}/edit`;
@@ -257,6 +339,8 @@ medusaIntegrationTestRunner({
         expect((await post(edit)).status).toBe(200);
         const line = { items: [{ variant_id: variantId, quantity: 1 }] };
         expect((await post(`${edit}/items`, line)).status).toBe(200);
+        const delivery = { shipping_option_id: deliveryOptionId };
+        expect((await post(`${edit}/shipping-methods`, delivery)).status).toBe(200);
         const refused = await convert();
         expect([refused.status, refused.data.code]).toEqual([409, "order_change_open"]);
         expect(refused.data.message).toMatch(
@@ -301,6 +385,7 @@ medusaIntegrationTestRunner({
             sales_channel_id: seeded.salesChannelId,
             email: "phone.buyer@example.test",
             shipping_address: address,
+            metadata: { payment_method: "cod" },
           });
           const id = created.data.draft_order.id as string;
           const edit = `/admin/draft-orders/${id}/edit`;
@@ -406,6 +491,9 @@ medusaIntegrationTestRunner({
             shipping_option_id: deliveryOptionId,
           }),
           "set the address": await post(`/admin/draft-orders/${id}`, { shipping_address: address }),
+          "choose the payment": await post(`/admin/draft-orders/${id}/payment-method`, {
+            payment_method: "cod",
+          }),
           convert: await post(`/admin/draft-orders/${id}/convert-to-order`),
         };
         for (const [name, res] of Object.entries(refused)) {

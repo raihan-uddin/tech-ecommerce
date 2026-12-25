@@ -137,8 +137,9 @@ test("asks about unsaved changes before it cancels the return", async ({ page })
   const { id, openChange, beginReturn } = await deliveredOrder();
   const sent = changes(page);
   const question = page.getByRole("alertdialog");
+  const quantity = page.getByRole("dialog").getByRole("spinbutton");
   const changeAndClose = async () => {
-    await page.getByRole("dialog").getByRole("switch").last().click();
+    await quantity.fill(""); // sends nothing yet
     await page.keyboard.press("Escape");
     await expect(question).toBeVisible();
     await loaded(page, "the question");
@@ -161,9 +162,12 @@ test("asks about unsaved changes before it cancels the return", async ({ page })
   await question.getByRole("button", { name: "Cancel" }).click();
   await expect(question).toBeHidden();
   expect(await openChange()).not.toBeNull();
+  await quantity.fill("1");
+  await loaded(page, "after the quantity");
   await confirmReturn(page);
   await page.waitForURL(`**/app/orders/${id}`);
   await loaded(page, "after the confirmation");
-  expect(sent).toEqual([BEGUN, CONFIRMED]);
+  // The quantity is saved as it is typed.
+  expect(sent.filter((s) => !s.includes("/request-items/"))).toEqual([BEGUN, CONFIRMED]);
   expect(await openChange()).toBeNull();
 });

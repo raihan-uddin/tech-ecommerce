@@ -76,6 +76,52 @@ test("staff can sign in, see their permissions, and sign out", async ({ page }) 
   expect(await log()).toContain("DELETE /auth/session");
 });
 
+test("the form waits for the page's script and never puts its fields in the address", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto("/login");
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeDisabled();
+  await page.getByLabel("Email").fill("staff@example.com");
+  await page.getByLabel("Password").fill("right-password");
+  await page.getByLabel("Password").press("Enter");
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.locator("form")).toHaveAttribute("method", "post");
+  await context.close();
+});
+
+test("`next` always opens a page of this app", async ({ page }) => {
+  await page.goto("/login?next=/%09/evil.example");
+  await signIn(page, "staff@example.com", "right-password");
+  await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
+  await expect(page).toHaveURL("http://127.0.0.1:3101/");
+  for (const next of [
+    "/%09/evil.example",
+    "/%0A/evil.example",
+    "/.//evil.example",
+    "%2F%2Fevil.example",
+  ]) {
+    await page.goto(`/login?next=${next}`);
+    await expect(page).toHaveURL("http://127.0.0.1:3101/");
+  }
+});
+
+test("sign-in and sign-out take JSON from this app's own pages only", async ({ request }) => {
+  for (const path of ["/api/session", "/api/session/logout"]) {
+    const refused: Record<string, string>[] = [
+      { "content-type": "application/json" },
+      { "content-type": "application/json", "sec-fetch-site": "same-site" },
+      { "content-type": "text/plain; application/json", "sec-fetch-site": "same-origin" },
+    ];
+    for (const headers of refused) {
+      const res = await request.post(path, { headers, data: "{}" });
+      expect(res.status(), `${path} ${JSON.stringify(headers)}`).toBe(403);
+    }
+  }
+  expect((await log()).filter((line) => line !== "GET /log")).toEqual([]);
+});
+
 test("a stale token is refreshed before the page loads", async ({ page, context }) => {
   await context.addCookies([
     {

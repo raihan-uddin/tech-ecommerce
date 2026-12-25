@@ -1,6 +1,8 @@
 import type { IEventBusModuleService, Logger } from "@medusajs/framework/types";
 import RedisEventBusModule from "@medusajs/medusa/event-bus-redis";
+import { eventPriority } from "../../lib/event-priority";
 import { failedEventLine } from "../../lib/job-alerts";
+import { afterRedisIfLost } from "../../lib/redis-outage";
 
 /** The part of a BullMQ job this file reads. */
 type FailedJob = {
@@ -10,6 +12,8 @@ type FailedJob = {
   finishedOn?: number;
   data: { data?: unknown; completedSubscriberIds?: string[] };
 };
+
+type Emitted = { name: string; options?: Record<string, unknown> };
 
 type RedisEventBus = new (
   ...args: ConstructorParameters<typeof RedisEventBusModule.service>
@@ -52,5 +56,33 @@ export default class RedisEventBusService extends (RedisEventBusModule.service a
         }),
       );
     });
+  }
+
+  /**
+   * Bulk catalogue events get a lower priority than the rest (issue 2105, lib/event-priority),
+   * unless the emitter chose one. Everything else is Medusa's own emit: one queue, one worker,
+   * so events of the same priority still run in the order they were sent.
+   */
+  override emit(eventsData: Emitted | Emitted[], options: Record<string, unknown> = {}) {
+    const events = (Array.isArray(eventsData) ? eventsData : [eventsData]).map((event) => {
+      const priority =
+        options.priority === undefined && event.options?.priority === undefined
+          ? eventPriority(event.name)
+          : undefined;
+      return priority === undefined ? event : { ...event, options: { ...event.options, priority } };
+    });
+    // Redis lost while a shopper's order is being made (issue 1797): the shopper does not wait for
+    // the events; they are sent, in order, once Redis is back. Everything else waits as before.
+    return afterRedisIfLost(() => super.emit(events as never, options as never));
+  }
+
+  /** As in `emit`: not waited for when Redis is lost. */
+  override releaseGroupedEvents(
+    ...args: Parameters<IEventBusModuleService["releaseGroupedEvents"]>
+  ) {
+    return afterRedisIfLost(() => super.releaseGroupedEvents(...args));
+  }
+  override clearGroupedEvents(...args: Parameters<IEventBusModuleService["clearGroupedEvents"]>) {
+    return afterRedisIfLost(() => super.clearGroupedEvents(...args));
   }
 }

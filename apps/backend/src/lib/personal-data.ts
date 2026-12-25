@@ -129,6 +129,22 @@ const PRICE_MATCH: Match = (table, by = "own") =>
   `(${table}.customer_id = :id or (${table}.customer_id is null
     and lower(${table}.email) = lower(:${by === "any" ? "email" : "own_email"})))`;
 const OWN_ORDERS = `(select id from "order" where customer_id = :id)`;
+/** Parcel events (issue 483) of the customer's orders: cancelled parcels and withdrawn ones too. */
+const PARCEL_EVENTS_MATCH = `fulfillment_id in
+  (select ofl.fulfillment_id from order_fulfillment ofl join "order" o on o.id = ofl.order_id
+    where o.customer_id = :id)`;
+/**
+ * A cart belongs to its order: the carts of the customer's orders, and the customer's own carts
+ * except one whose order is another customer's.
+ */
+const OWN_CARTS = `(
+  select cart_id from order_cart where order_id in ${OWN_ORDERS}
+  union
+  select c.id from cart c
+   where c.customer_id = :id
+     and not exists (select 1 from order_cart oc join "order" o on o.id = oc.order_id
+                      where oc.cart_id = c.id and oc.deleted_at is null
+                        and o.customer_id is distinct from :id))`;
 /**
  * Every edit of an order's address or email makes a new row or value and leaves the old one in the
  * order's change history (`details` = `{type, old, new}`), the only place that still names it.
@@ -380,7 +396,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
       )
     : [];
   const quotations = await q(
-    `select number, title, lines, subtotal, total, locale, status, quoted_at, expires_at,
+    `select number, title, builder, lines, requested, subtotal, total, locale, status, quoted_at, expires_at,
             accepted_at
        from quotation where customer_id = ? and deleted_at is null order by quoted_at`,
     [customerId],
@@ -404,6 +420,16 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
      ) notes
       where note is not null group by order_number, note order by created_at`,
     { id: customerId },
+  );
+  // What staff entered about the customer's parcels (issue 483), internal notes too: a note can
+  // be about the person. Withdrawn ones are still held, so they are listed.
+  const parcelEvents = await q(
+    `select o.display_id as order_number, e.status, e.branch, e.note, e.happened_at
+       from shipment_event e
+       join order_fulfillment ofl on ofl.fulfillment_id = e.fulfillment_id
+       join "order" o on o.id = ofl.order_id
+      where o.customer_id = ? order by e.happened_at, e.created_at`,
+    [customerId],
   );
   // What staff told the customer about a return (issue 1835), also one core soft-deleted.
   const returnMessages = await q(
@@ -444,6 +470,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     email_changes: emailChanges,
     email_confirmation: emailConfirmation,
     return_notes: returnNotes,
+    parcel_events: parcelEvents,
     return_messages: returnMessages,
     email_opt_outs: emailOptOuts,
     deletion_request: deletionRequest,
@@ -640,8 +667,8 @@ export async function erasePersonalData(
                            union select billing_address_id from "order" where customer_id = :id)
              union all
              select id, phone, first_name, address_1 from cart_address
-              where id in (select shipping_address_id from cart where customer_id = :id
-                           union select billing_address_id from cart where customer_id = :id)
+              where id in (select shipping_address_id from cart where id in ${OWN_CARTS}
+                           union select billing_address_id from cart where id in ${OWN_CARTS})
            ) known
          union
          select l.id, l.phone, l.name, l.street from loose l join own
@@ -696,8 +723,8 @@ export async function erasePersonalData(
     );
     out.cart_addresses = await run(
       `update cart_address set ${blankAddress}
-        where id in (select shipping_address_id from cart where customer_id = :id
-                     union select billing_address_id from cart where customer_id = :id)`,
+        where id in (select shipping_address_id from cart where id in ${OWN_CARTS}
+                     union select billing_address_id from cart where id in ${OWN_CARTS})`,
       { id: customerId },
     );
     // A cart that is not an order yet ends here: finished later, it would put new details on the
@@ -707,7 +734,7 @@ export async function erasePersonalData(
               metadata = jsonb_strip_nulls(jsonb_build_object('locale', metadata->'locale')),
               deleted_at = case when completed_at is null then coalesce(deleted_at, now())
                                 else deleted_at end
-        where customer_id = :id`,
+        where id in ${OWN_CARTS}`,
       { id: customerId },
     );
     // What Medusa hands a payment provider about the customer. Amounts, references and the
@@ -718,7 +745,7 @@ export async function erasePersonalData(
                 select payment_collection_id from order_payment_collection
                  where order_id in ${OWN_ORDERS}
                 union select payment_collection_id from cart_payment_collection
-                 where cart_id in (select id from cart where customer_id = :id))`,
+                 where cart_id in ${OWN_CARTS})`,
       { id: customerId },
     );
     out.account_holders = await run(
@@ -730,7 +757,7 @@ export async function erasePersonalData(
     out.checkout_runs = await run(
       `delete from workflow_execution
         where workflow_id = 'complete-cart'
-          and context->'data'->'payload'->>'id' in (select id from cart where customer_id = :id)`,
+          and context->'data'->'payload'->>'id' in ${OWN_CARTS}`,
       { id: customerId },
     );
     out.return_notes =
@@ -744,6 +771,17 @@ export async function erasePersonalData(
           where note is not null and return_id in
                 (select r.id from "return" r join "order" o on o.id = r.order_id
                   where o.customer_id = :id)`,
+        { id: customerId },
+      ));
+    // Rows that are only a note go completely, before the notes are emptied: a row needs one of the
+    // two (shipment_event_content_check). Status, time and branch stay with the order.
+    out.parcel_notes =
+      (await run(`delete from shipment_event where status is null and ${PARCEL_EVENTS_MATCH}`, {
+        id: customerId,
+      })) +
+      (await run(
+        `update shipment_event set note = null, note_public = false, updated_at = now()
+          where note is not null and ${PARCEL_EVENTS_MATCH}`,
         { id: customerId },
       ));
     // Declined requests too, which core soft-deleted: no filter on the return's `deleted_at`.
@@ -825,6 +863,15 @@ export async function erasePersonalData(
     out.saved_packages = await run(`delete from saved_package where customer_id = :id`, {
       id: customerId,
     });
+    // The links of these quotations end with them (issue 1786). A link of before that issue is one
+    // per package, so another customer may have it too: it stays, and names nobody.
+    out.quotation_links = await run(
+      `update shared_package
+          set deleted_at = now(), updated_at = now(), fingerprint = 'withdrawn:' || id
+        where deleted_at is null and fingerprint like 'quotation:%'
+          and code in (select share_code from quotation where customer_id = :id)`,
+      { id: customerId },
+    );
     // The files of exactly the rows deleted here (review L3: no quotation made in between is missed).
     const quotations = await trx.raw(
       `delete from quotation where customer_id = :id returning pdf_file_id`,

@@ -54,7 +54,10 @@ const cart = {
   item_total: 500,
   total: 500,
 };
-vi.mock("../src/lib/cart.ts", () => ({ pageCart: async () => cart }));
+vi.mock("../src/lib/cart.ts", () => ({
+  pageCart: async () => cart,
+  getShortLines: async () => [],
+}));
 vi.mock("../src/lib/account.ts", () => ({
   currentCustomer: async () => null,
   listAddresses: async () => [],

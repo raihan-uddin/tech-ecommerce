@@ -1,8 +1,17 @@
 import { completeCartWorkflow } from "@medusajs/medusa/core-flows";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { assertNotCallForPrice } from "../../lib/call-for-price";
+import { hasOrder, justCopied } from "../../lib/cart-owner";
+import {
+  assertCartStock,
+  busyAsRefusal,
+  settleReservations,
+  type StockLine,
+} from "../../lib/cart-stock";
 import { assertCartPrices } from "../../lib/cart-price";
-import { assertCartStock, type StockLine } from "../../lib/cart-stock";
+import { writeOrderMetadataKey } from "../../lib/order-metadata";
+import { missingProducts, STOCK_SHORT } from "../../lib/stock-short";
+import { refuseShortOrder } from "../../lib/payments/short-order";
 import { assertSaleQuantities } from "../../lib/sale-unit";
 import { saveOrderSaleUnits } from "../../lib/order-sale-unit";
 import type { BigNumberInput, MedusaContainer } from "@medusajs/framework/types";
@@ -13,7 +22,11 @@ import {
   paymentShippingError,
   ruleBlocks,
 } from "../../lib/payment-rule";
+import { paymentStanding } from "../../lib/payments/gateway-events";
+import { refundOpen } from "../../lib/payments/refund-needed";
+import { sessionRef } from "../../lib/payments/gateway-provider";
 import { isGatewayProvider, money, sameAmount } from "../../lib/payments/gateways";
+import { settleDiscounts, showOrderCodesOf } from "../../lib/payments/kept-discount";
 import { paymentFeeOf, paymentRules } from "../../lib/settings/schemas";
 import { PICKUP_OFF, storePickupEnabled } from "../../lib/store-pickup";
 import { SHOWROOM_PROVIDER } from "../../lib/seed-store";
@@ -60,6 +73,7 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
       "payment_collection.payment_sessions.provider_id",
       "payment_collection.payment_sessions.status",
       "payment_collection.payment_sessions.amount",
+      "payment_collection.payment_sessions.id",
       "total",
       "item_total",
       "shipping_address.city",
@@ -78,7 +92,12 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
         }[];
         shipping_methods?: { shipping_option_id?: string | null }[];
         payment_collection?: {
-          payment_sessions?: { provider_id: string; status: string; amount?: BigNumberInput }[];
+          payment_sessions?: {
+            id: string;
+            provider_id: string;
+            status: string;
+            amount?: BigNumberInput;
+          }[];
         };
         total?: BigNumberInput;
         item_total?: BigNumberInput;
@@ -117,6 +136,14 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
   if (!row?.completed_at && !providers.some(isGatewayProvider)) {
     await assertCartPrices(container, cart.id);
     await assertCartStock(container, row?.sales_channel_id, row?.items ?? []);
+  }
+
+  // Never for an online gateway: that money belongs to this cart, whoever has a copy.
+  if (!row?.completed_at && justCopied(cart.id) && !providers.some(isGatewayProvider)) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "The products of this cart are in a new cart now. Please order from there.",
+    );
   }
 
   const error = paymentShippingError(providers, fulfillmentTypes);
@@ -166,6 +193,25 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
     );
   }
 
+  // This money was sent back, or staff were told to send it back (issue 518): it cannot pay for an
+  // order any more, and while they decide the cart takes no other payment. They record that under
+  // the cart's lock, which this workflow holds too. An order placed before is only read again; the
+  // cart's mark alone does not say that there is one.
+  if (!row?.completed_at || !(await hasOrder(container, cart.id))) {
+    let returned = await refundOpen(cart.id);
+    for (const s of row?.payment_collection?.payment_sessions ?? []) {
+      returned ||=
+        isGatewayProvider(s.provider_id) &&
+        (await paymentStanding(sessionRef(s.id))) === "returned";
+    }
+    if (returned) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "This payment was refunded, or our team is refunding it. No order can be placed with it.",
+      );
+    }
+  }
+
   // An online gateway was asked for the session's amount (#491). Medusa drops a session when the
   // cart total changes; this is the second lock: a gateway payment never completes a cart whose
   // total is not exactly that amount.
@@ -189,20 +235,26 @@ type Hook<T> = (
 ) => void;
 const hooks = completeCartWorkflow.hooks as unknown as {
   beforePaymentAuthorization: Hook<{ input: { id: string } }>;
-  orderCreated: Hook<{ order_id: string }>;
+  orderCreated: Hook<{ order_id: string; cart_id: string }>;
 };
 
-// Two checkouts at the same moment can both pass the check above and then reserve one after the
-// other, each line judged alone (issue 1775). This runs right after the reservation: of two that
-// together took too much, the later one always sees it, and Medusa takes its order and
-// reservations back. Same exception for a paid online gateway.
+// Right after Medusa's reservation, which goes line by line and part by part (issue 1775): each line
+// is moved to one location that has all of it. Two checkouts at the same moment can both pass the
+// check above; of two that together took too much, the later one always sees it here, and Medusa
+// takes its order and reservations back. A cart whose money is taken at an online gateway, or may
+// be, is arranged as well as it goes and not refused (issue 1820): what is missing is written on
+// its order. This is also the last moment before bKash takes the money.
 hooks.beforePaymentAuthorization(async ({ input }, { container }) => {
+  await showOrderCodesOf(container, input.id);
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "cart",
     fields: [
       "sales_channel_id",
-      "items.variant_id",
-      "items.quantity",
+      "order.id",
+      "order.items.id",
+      "order.items.title",
+      "order.items.variant_id",
+      "order.items.quantity",
       "payment_collection.payment_sessions.provider_id",
       "payment_collection.payment_sessions.status",
     ],
@@ -210,18 +262,39 @@ hooks.beforePaymentAuthorization(async ({ input }, { container }) => {
   });
   const cart = data[0] as unknown as {
     sales_channel_id?: string | null;
-    items?: StockLine[];
+    order?: {
+      id: string;
+      items?: (StockLine & { title?: string | null })[] | null;
+    } | null;
     payment_collection?: { payment_sessions?: { provider_id: string; status: string }[] };
   };
   const online = (cart.payment_collection?.payment_sessions ?? []).some(
     (s) => s.status !== "canceled" && s.status !== "error" && isGatewayProvider(s.provider_id),
   );
-  if (!online) {
-    await assertCartStock(container, cart.sales_channel_id, cart.items ?? [], { reserved: true });
-  }
+  const short = await settleReservations(
+    container,
+    cart.sales_channel_id,
+    cart.order?.items ?? [],
+  ).catch((err: Error) => {
+    if (!online) throw busyAsRefusal(err);
+    container
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .warn(`[stock] the lines of cart ${input.id} stay where Medusa put them: ${err.message}`);
+    return null;
+  });
+  // Not known: the subscriber counts (order-paid-without-stock.ts).
+  if (!short) return;
+  if (!online && !short.length) return;
+  const refused = short.length ? await refuseShortOrder(container, input.id) : undefined;
+  if (refused) throw refused;
+  // Also when nothing is missing (an empty list): staff are told what the checkout saw, not what a
+  // later count finds. Nobody else has this order yet, so no lock.
+  await writeOrderMetadataKey(container, cart.order!.id, STOCK_SHORT, () => missingProducts(short));
 });
 
-// The unit each line was sold in stays on the order (issue 840); runs once the order exists.
-hooks.orderCreated(async ({ order_id }, { container }) => {
+// The unit each line was sold in stays on the order (issue 840), and the coupon a customer paid
+// with is counted (issue 1814); runs once the order exists.
+hooks.orderCreated(async ({ order_id, cart_id }, { container }) => {
   await saveOrderSaleUnits(container, order_id);
+  await settleDiscounts(container, order_id, cart_id);
 });

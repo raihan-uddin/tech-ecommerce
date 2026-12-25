@@ -170,9 +170,8 @@ medusaIntegrationTestRunner({
         expect((await api.get(`${PACKAGES}/${pkg.id}`, b)).data.package.name).toBe("Home kit");
         expect((await api.get(`${QUOTES}/${q.id}`, b)).data.quotation.status).toBe("quoted");
         // And B cannot accept into A's cart.
-        expect((await api.post(`${QUOTES}/${q.id}/accept`, { cart_id: aCart }, b)).status).toBe(
-          404,
-        );
+        const intoA = await api.post(`${QUOTES}/${q.id}/accept`, { cart_id: aCart }, b);
+        expect([intoA.status, intoA.data.code]).toEqual([409, "cart_not_yours"]);
       });
 
       it("guests get 401 on every route", async () => {

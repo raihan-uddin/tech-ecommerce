@@ -16,6 +16,9 @@ import { GatewayError, GatewayNoAnswer } from "../gateways";
 const CFG: BkashConfig = { mode: "sandbox", ...BKASH_KEYS };
 const REF = "01JABCDEFGHJKMNPQRSTVWXYZ0";
 
+/** The note before an execute (issue 1820) was saved. */
+const noted = async () => {};
+
 describe("bKash refunds", () => {
   let bk: Awaited<ReturnType<typeof mockBkash>>;
   let refund: Omit<BkashRefund, "amount">;
@@ -30,7 +33,7 @@ describe("bKash refunds", () => {
       payer: REF,
     });
     bk.only().payment.approved = true;
-    expect(await settlePayment(CFG, payment_id, "2000.00")).toMatchObject({ state: "paid" });
+    expect(await settlePayment(CFG, payment_id, "2000.00", noted)).toMatchObject({ state: "paid" });
     refund = {
       payment_id,
       trx_id: bk.only().trxId!,

@@ -1,6 +1,7 @@
 /** Fixed sign-in sentences. The shop API's own text is never shown: it can say whether the email exists. */
 export const SIGN_IN_ERRORS = {
   missing: "Enter an email and a password.",
+  refused: "This request was not accepted. Reload the page, or update your browser.",
   credentials: "Email or password is wrong.",
   rate: "Too many attempts. Wait and try again.",
   incomplete:

@@ -1,6 +1,7 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { loadPermissions, medusaOrigin, type StaffPermissions } from "./medusa-auth.ts";
+import { clientIp } from "./request.ts";
 import { SESSION_COOKIE } from "./session-cookie.ts";
 import { isSessionToken } from "./token.ts";
 
@@ -16,7 +17,7 @@ export async function readStaff(): Promise<StaffRead> {
   if (!token || !isSessionToken(token)) return { kind: "anonymous" };
   const origin = medusaOrigin(process.env.MEDUSA_BACKEND_URL);
   if (!origin) return { kind: "down" };
-  const me = await loadPermissions(fetch, origin, token, undefined);
+  const me = await loadPermissions(fetch, origin, token, clientIp(await headers()));
   if (!me.ok) return me.gone ? { kind: "gone" } : { kind: "down" };
   return { kind: "ok", permissions: me.permissions };
 }

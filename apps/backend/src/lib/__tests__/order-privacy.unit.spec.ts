@@ -46,6 +46,13 @@ describe("store order metadata allowlist", () => {
     });
   });
 
+  it("stock_short: only yes or no, also when the answer is reduced twice (issue 1820)", () => {
+    const short = { order: { metadata: { stock_short: [{ title: "Camera", short: 2 }] } } };
+    const once = publicOrderMetadata(short);
+    expect(once).toEqual({ order: { metadata: { stock_short: true } } });
+    expect(publicOrderMetadata(once)).toEqual(once);
+  });
+
   it("drops who packed, shipped, captured or refunded, and keeps how a line is sold (issue 1736)", () => {
     expect(
       publicOrderMetadata({
@@ -64,15 +71,15 @@ describe("store order metadata allowlist", () => {
     });
   });
 
-  it("keeps the delivery milestones' times and ETA, never who set them (issue 789)", () => {
+  it("keeps when the order was packed and the ETA, never who set them nor the old mark", () => {
     const body = {
       order: {
         metadata: {
           tracking: {
             packed_at: "2026-12-22T04:00:00.000Z",
             packed_by: "user_staff",
-            out_for_delivery_at: null,
-            out_for_delivery_by: null,
+            out_for_delivery_at: "2026-12-23T04:00:00.000Z",
+            out_for_delivery_by: "user_staff",
             eta: "2026-12-24",
             extra: "x",
           },
@@ -84,7 +91,6 @@ describe("store order metadata allowlist", () => {
         metadata: {
           tracking: {
             packed_at: "2026-12-22T04:00:00.000Z",
-            out_for_delivery_at: null,
             eta: "2026-12-24",
           },
         },

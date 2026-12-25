@@ -1,13 +1,20 @@
 /** Next sends a server error to the browser as its digest only. */
-const DIGEST = "MEDUSA_UNAVAILABLE";
+export const UNAVAILABLE_DIGEST = "MEDUSA_UNAVAILABLE";
 
 /** Medusa is down, unreachable or not configured. Pages show the "temporarily unavailable" state. */
 export class MedusaUnavailableError extends Error {
   override name = "MedusaUnavailableError";
-  digest = DIGEST;
+  digest = UNAVAILABLE_DIGEST;
   /** Asks the failed read again, uncached (last-good.ts). */
   retry?: () => Promise<unknown>;
 }
+
+/**
+ * Whether a backend read failed and none has answered since (data/last-good.ts, issue 1940): a
+ * page made now may show old prices. Here for the proxy, whose bundle cannot take that file.
+ */
+export const madeFromOldAnswers = (): boolean =>
+  !!(globalThis as { __tnLastGood?: { failed: { size: number } } }).__tnLastGood?.failed.size;
 
 /**
  * Whether `err` is one. By name, never `instanceof`: in a build each bundle has its own copy of the
@@ -22,4 +29,4 @@ export const isMedusaUnavailable = (err: unknown): err is MedusaUnavailableError
  * DYNAMIC_SERVER_USAGE.
  */
 export const isUnavailable = (error: { digest?: string | undefined }): boolean =>
-  error.digest === DIGEST || error.digest === "DYNAMIC_SERVER_USAGE";
+  error.digest === UNAVAILABLE_DIGEST || error.digest === "DYNAMIC_SERVER_USAGE";

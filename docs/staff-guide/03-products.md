@@ -98,7 +98,7 @@ The Security builder uses only products whose door fields are filled in. Open th
 ## Add a new product
 
 1. **Products → Create**. Type the title and the description. Press **Continue**.
-2. Choose the category. Leave **Sales channels** as it is. Press **Continue**.
+2. Choose the category. A new shop has no categories yet: make them first ([chapter 4](04-categories-redirects.md)). Leave **Sales channels** as it is. Press **Continue**.
 3. In the table, type the **SKU** and the price under **Price BDT**. Leave **Price Bangladesh** empty.
 4. Tick **Managed inventory**. **Without this tick the shop does not count the stock, and customers can order any number.** Leave **Allow backorder** without a tick.
 5. Press **Save as draft**. The product page opens.
@@ -131,7 +131,7 @@ The card **Possible duplicates** shows products with the same model or name. Kee
 
 ## Find products that need work
 
-Where: **Products overview**. Press a filter: **No description**, **Distributor's copy**, **Needs photo**, **Hidden from Google**, **Needs check**, **Possible duplicates** or **Low stock**. Press a product to open it. A few a day is enough.
+Where: **Products overview**. Press a filter: **No price**, **No category**, **Stock not counted**, **No description**, **Distributor's copy**, **Needs photo**, **Hidden from Google**, **Needs check**, **Possible duplicates** or **Low stock**. Press a product to open it. A few a day is enough. **Stock not counted** means that **Managed inventory** has no tick: customers can order any number, even when nothing is left.
 
 ## The Media library
 
@@ -182,13 +182,14 @@ For products that are already in the shop:
 - Open it as in steps 2 and 3 below, never with a double click. Excel can damage long barcodes and Bangla letters, or turn a SKU such as `3-12` into a date. The shop does not always notice that.
 - Change only what you need. Do not delete rows, columns or cells of these products, unless the shop's window tells you to.
 
-1. New products: ask us for a file to start from. Do not use the template on the import page: it has price columns for euro and dollar, not for taka. Products of the shop: use the file from **Products → Export**. Keep a copy of the file.
+1. New products: open **Products** and press **Download our template** below the list. Do not use the template on the import page: it has price columns for euro and dollar, not for taka. Products of the shop: use the file from **Products → Export**. Keep a copy of the file.
 2. In an empty Excel file, press **Data → From Text/CSV** and choose the file. As **File Origin** choose **65001: Unicode (UTF-8)**, and as **Data Type Detection** choose **Do not detect data types**. Then press **Transform Data**. Do not open the file with a double click: Bangla letters, signs such as "°" and long barcodes can then be damaged.
 3. A second window opens. Does the top row show "Column1" instead of the real column names? Press **Use First Row as Headers**, once. Is there a step **Changed Type** (or **Changed Type1**) in the list on the right? Delete it with the **X** beside it, because it can damage barcodes. Then press **Close & Load**.
 4. Fill in or change the products. Every product needs a **Handle** and a **SKU** that no other product has. Is a SKU only digits, or does it start with 0? Excel can change it: check it again before you save.
-   - New products: leave the columns with **Id** in the name empty.
+   - New products: leave the columns with **Id** in the name empty. Copy the value under **Product Sales Channel 1** from the example row into every row. Then delete the whole example row.
    - Products of the shop: do not change or empty the columns with **Id** in the name.
-5. Type prices only under **Variant Price BDT**.
+5. Type prices only under **Variant Price BDT**, and only the number: 4500, not 4,500 and not ৳4500. Do not add a price column for another currency: the shop saves it, and then every later file with these products needs that column too.
+   - Leave **Variant Metadata** as it is. If you type something there, the shop loses what it kept there for this variant, for example that a cable is sold by the metre. Changes in columns that start with **Variant Metadata.** (with a point), such as **Variant Metadata.sold_by**, are ignored: the shop keeps what it has.
 6. Save as **CSV UTF-8**, not as plain **CSV** and not as `.xlsx`. Do you see strange signs such as `â€“`, or a barcode such as `8.9E+12`? Do not import the file: start again from the copy.
 7. **Products → Import**. Choose the file, but do not press **Import** yet. Wait until you see how many products will be created and how many updated. In a file with new products, **"Updated" must be 0**. In a file with products of the shop, **"Created" must be 0**. Is a number wrong? Press **Cancel**. Is everything right? Press **Import**: the import then starts at once, without another question.
 8. Wait for the message under the bell. Then check a few products and their prices. New products: enter the stock too (see "The first stock of a new product").
@@ -199,8 +200,11 @@ The shop refuses a file that:
 
 - has more than 1,000 rows
 - has new products and products of the shop together
+- still has the example row of the template
 - has a price with a comma, letters or a currency sign, a price of 0 or less, or one with more than two digits after the point
-- has a SKU, barcode or **Handle** that Excel shortened, such as `8.80E+12`, or a title or description with damaged letters, such as `???`
+- has a SKU, barcode or **Handle** that Excel shortened, such as `8.80E+12`, or a title or description with damaged letters, such as `???` or `à¦•`
+- has the same column twice, or a second column with prices in taka that is not in the file from **Products → Export**
+- has something other than TRUE or FALSE under a column such as **Variant Manage Inventory**
 - has a **Variant Id** twice, or one that the product does not have
 - would remove a price, a variant or an option of a product
 - uses an option value that the product does not have, for example "a" instead of "A"
@@ -213,6 +217,8 @@ The shop refuses a file that:
 **If the file leaves out only some photos, tags or categories of a product, the import removes them.** The shop does not stop that.
 
 **The shop can't see a price that is only wrong**, for example 450 instead of 4500. Check a few prices after the import.
+
+**Is a value from your file missing in the option?** The window tells you to add it under **Manage**. Type it there. Does it say "No results"? Then several products share this option. Go to **Products → Options**, open the option, open the menu (three dots) and press **Edit**. Type the value, press Enter and save. Then go back to the product, choose the value under **Manage** and save. Now choose the file again.
 
 **If it goes wrong:**
 

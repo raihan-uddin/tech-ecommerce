@@ -133,7 +133,8 @@ test.describe("Builder rules", () => {
       value: unknown;
     };
     expect(base).toEqual(stored.value);
-    await main.getByRole("button", { name: "Cancel" }).click();
+    // With the keyboard: the message lies over the button, and stays while the mouse is on it.
+    await main.getByRole("button", { name: "Cancel" }).press("Enter");
     await expect(cable).toHaveValue("");
   });
 
