@@ -294,21 +294,100 @@ medusaIntegrationTestRunner({
         const copy = (headers: object, invite = id) =>
           api.post(`/admin/staff/invites/${invite}/link`, {}, { headers, ...ok });
         expect((await copy(writer.headers)).status).toBe(403);
-        for (const who of [owner, manager]) {
-          const res = await copy(who.headers);
-          expect(res.status).toBe(200);
-          expect(res.data).toEqual({ token: await tokenOf(id) });
-        }
+        // The same rule as inviting: a Manager may not invite a Writer, so no link either.
+        expect((await copy(manager.headers)).status).toBe(403);
+        const res = await copy(owner.headers);
+        expect(res.status).toBe(200);
+        expect(res.data).toEqual({ token: await tokenOf(id) });
         const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
         const entries = await audit.listAuditEntries({
           entity_id: id,
           action: "staff.invite_link",
         });
-        expect(entries.map((e) => e.actor_user_id).sort()).toEqual(
-          [owner.user.id, manager.user.id].sort(),
-        );
+        expect(entries.map((e) => e.actor_user_id)).toEqual([owner.user.id]);
         expect(JSON.stringify(entries)).not.toContain(await tokenOf(id));
         expect((await copy(owner.headers, "invite_none")).status).toBe(404);
+      });
+
+      it("copying an invite link follows the same rule as inviting (#2137)", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const manager = await staffUser(container, "manager");
+        const scoped = await staffUser(container, "manager");
+        const own = await createLocation("Uttara Showroom");
+        const other = await createLocation("Mirpur Showroom");
+        await rbac.setUserRole(scoped.user.id, "manager", own.id);
+        const made = async (email: string, role: string, location_id?: string) =>
+          (await invite({ email, role, location_id }, owner.headers)).data.invite.id as string;
+        const writer = await made("w@shop.test", "writer");
+        const here = await made("here@shop.test", "sales_showroom", own.id);
+        const there = await made("there@shop.test", "warehouse_stock", other.id);
+        // Made through core: no role is kept for it, so only `staff.manage` may copy it.
+        const [plain] = await container
+          .resolve(Modules.USER)
+          .createInvites([{ email: "plain@shop.test" }]);
+        const all = [writer, here, there, plain!.id];
+
+        for (const [who, may] of [
+          [owner, all],
+          [manager, [here, there]],
+          [scoped, [here]],
+        ] as const) {
+          for (const id of all) {
+            const res = await api.post(
+              `/admin/staff/invites/${id}/link`,
+              {},
+              { headers: who.headers, ...ok },
+            );
+            expect([id, res.status]).toEqual([id, may.includes(id) ? 200 : 403]);
+            if (res.status === 403) expect(res.data).not.toHaveProperty("token");
+          }
+          // The page shows the button for the same ones.
+          const list = await api.get("/admin/staff/invites", { headers: who.headers, ...ok });
+          expect(all.filter((id) => list.data.link_ids.includes(id)).sort()).toEqual(
+            may.filter((id) => id !== plain!.id).sort(),
+          );
+        }
+      });
+
+      it("core's invite answers never carry the token; the new link after a resend works", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const manager = await staffUser(container, "manager");
+        const email = "resent@shop.test";
+        const { id } = (await invite({ email, role: "writer" }, owner.headers)).data.invite;
+        const old = await tokenOf(id);
+        for (const { headers } of [owner, manager]) {
+          for (const fields of ["", "?fields=id,email,token", "?fields=%2Btoken"]) {
+            const list = await api.get(`/admin/invites${fields}`, { headers, ...ok });
+            const one = await api.get(`/admin/invites/${id}${fields}`, { headers, ...ok });
+            expect([list.status, one.status]).toEqual([200, 200]);
+            expect(list.data.invites).toContainEqual(expect.objectContaining({ id, email }));
+            expect(one.data.invite).toMatchObject({ id, email });
+            expect(JSON.stringify([list.data, one.data])).not.toContain(old);
+          }
+        }
+        const again = await api.post(
+          `/admin/invites/${id}/resend`,
+          {},
+          {
+            headers: manager.headers,
+            ...ok,
+          },
+        );
+        expect(again.status).toBe(200);
+        expect(again.data.invite).toMatchObject({ id, email });
+        expect(again.data.invite).not.toHaveProperty("token");
+        const link = await api.post(
+          `/admin/staff/invites/${id}/link`,
+          {},
+          {
+            headers: owner.headers,
+            ...ok,
+          },
+        );
+        expect(link.data.token).toBe(await tokenOf(id));
+        await accept(link.data.token, email);
       });
 
       it("accepting the invite gives the recorded role, with the invited email", async () => {

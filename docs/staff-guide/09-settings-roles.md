@@ -56,7 +56,7 @@ Not happy? In the list of versions, choose an older one and press **Roll back**.
 4. Sales / Showroom and Warehouse / Stock also need a showroom or warehouse.
 5. Press **Send invite**.
 
-The email has a link that works once, for one day. **Waiting invites** lower on the page shows who has not accepted yet: **Resend** sends a new link, **Cancel invite** stops it. If no email arrives, press **Copy link** under **Waiting invites** and send it yourself, only to that person.
+The email has a link that works once, for one day. **Waiting invites** lower on the page shows who has not accepted yet: **Resend** sends a new link, **Cancel invite** stops it. If no email arrives, press **Copy link** under **Waiting invites** and send it yourself, only to that person. You see this button for the invites whose role and location you may give yourself.
 
 **Cloudflare Access** (the email code before the admin login): once *Integrations → Cloudflare Access (staff sync)* is saved (only the Owner can change it), inviting someone lets their email through automatically. Without the sync, add the email by hand (`docs/runbooks/cloudflare-access.md`).
 

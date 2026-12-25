@@ -610,7 +610,7 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/staff/invites",
     need: any("staff.manage", "staff.invite_limited"),
   },
-  // "Copy link" (issue 2137): the token is in GET /admin/invites for the same keys.
+  // "Copy link" (issue 2137): the same rule as inviting, checked in the route.
   {
     methods: ["POST"],
     path: "/admin/staff/invites/:id/link",

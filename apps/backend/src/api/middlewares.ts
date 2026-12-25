@@ -163,6 +163,7 @@ import { staffSessionRevocation } from "../lib/staff/session-revocation";
 import { staffSessions } from "../lib/staff/sessions";
 import { authenticatorName } from "../lib/staff/authenticator-name";
 import { staffRegisterLimit } from "../lib/staff/invite-limit";
+import { hideInviteToken } from "../lib/staff/invite-link";
 import { staffTwoFactorLog } from "../lib/staff/sign-in-log";
 import {
   attachLoginPhone,
@@ -1237,6 +1238,9 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CreateStaffInviteBody)],
     },
+    { matcher: "/admin/invites", methods: ["GET"], middlewares: [hideInviteToken] },
+    { matcher: "/admin/invites/:id", methods: ["GET"], middlewares: [hideInviteToken] },
+    { matcher: "/admin/invites/:id/resend", methods: ["POST"], middlewares: [hideInviteToken] },
     // The new staff account always gets the invited email (the role is recorded per invite).
     { matcher: "/admin/invites/accept", methods: ["POST"], middlewares: [inviteEmailOnly] },
     {

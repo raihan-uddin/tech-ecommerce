@@ -64,6 +64,7 @@ test.describe("without email", () => {
   test("the owner is told, and copies the link while the notice is still there", async ({
     page,
     context,
+    browser,
   }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const email = `copy-${Date.now()}@staff.e2e.invalid`;
@@ -79,5 +80,16 @@ test.describe("without email", () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
       "/app/invite?token=",
     );
+
+    // A Manager may not invite a Writer: they see the invite, without its link.
+    const manager = await browser.newContext({ storageState: staffState("manager") });
+    const theirs = await manager.newPage();
+    await theirs.goto("/app/settings/staff-roles");
+    const row = theirs.getByRole("row", { name: email });
+    await expect(row.getByRole("button", { name: "Resend" })).toBeVisible();
+    await expect(row.getByRole("button", { name: "Copy link" })).toHaveCount(0);
+    await row.getByRole("button", { name: "Resend" }).click();
+    await expect(theirs.getByText(/Only the Owner can copy the link/)).toBeVisible();
+    await manager.close();
   });
 });
