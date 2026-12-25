@@ -7,7 +7,7 @@ import { refresh } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
-import { cartId as cartInBrowser } from "../cart.ts";
+import { cartGone, cartId as cartInBrowser } from "../cart.ts";
 import {
   keepCart,
   newCart,
@@ -93,7 +93,7 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
         ).cart;
       } catch (err) {
         // A cart that was completed or deleted: start a new one once.
-        if (!(existing && err instanceof FetchError && err.status === 404)) throw err;
+        if (!(existing && cartGone(err))) throw err;
         return (await medusa().store.cart.createLineItem(await newCart(headers), item, {}, headers))
           .cart;
       }
@@ -426,32 +426,25 @@ export async function clearCart(): Promise<LineState> {
   }
 }
 
+type CouponReason =
+  "invalid" | "expired" | "minimum" | "notApplicable" | "buyGet" | "login" | "quotation";
+
 /** Why a coupon was not applied; `minimum` (taka) only with "minimum". */
 export type CouponState =
   | { status: "idle" }
   | {
       status: "error";
-      reason:
-        | "invalid"
-        | "expired"
-        | "minimum"
-        | "notApplicable"
-        | "login"
-        | "quotation"
-        | "rate"
-        | "failed";
+      reason: CouponReason | "rate" | "failed";
       minimum?: number;
       at: number;
     };
 
-const COUPON_REASONS: Record<
-  string,
-  "invalid" | "expired" | "minimum" | "notApplicable" | "login" | "quotation"
-> = {
+const COUPON_REASONS: Record<string, CouponReason> = {
   coupon_invalid: "invalid",
   coupon_expired: "expired",
   coupon_min_spend: "minimum",
   coupon_not_applicable: "notApplicable",
+  coupon_buy_get: "buyGet",
   coupon_login: "login",
   coupon_quotation: "quotation",
   coupon_already_applied: "notApplicable",
