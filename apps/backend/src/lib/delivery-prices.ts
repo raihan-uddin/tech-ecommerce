@@ -106,22 +106,55 @@ export const NO_DELIVERY_PRICE =
   "Not saved: without a price, customers cannot order with this delivery option. Enter a price in at least one box. For free delivery, enter 0. / " +
   "সেভ হয়নি: দাম না থাকলে গ্রাহক এই ডেলিভারি অপশন দিয়ে অর্ডার করতে পারবেন না। অন্তত একটি ঘরে দাম লিখুন। ফ্রি ডেলিভারির জন্য 0 লিখুন।";
 
+export const NEGATIVE_DELIVERY_PRICE =
+  "Not saved: a delivery price cannot be less than 0. For free delivery, enter 0. / " +
+  "সেভ হয়নি: ডেলিভারির দাম 0-এর কম হতে পারে না। ফ্রি ডেলিভারির জন্য 0 লিখুন।";
+
 type PriceInput = {
+  id?: string;
   amount?: unknown;
   currency_code?: string;
   region_id?: string;
   rules?: unknown[];
 } | null;
+type StoredPrice = {
+  id: string;
+  currency_code: string;
+  price_rules?: { attribute: string }[] | null;
+};
 
-/** A price for every cart in taka: a "free delivery from" price alone leaves smaller carts without. */
-const isBasePrice = (p: PriceInput) =>
-  typeof p?.amount === "number" &&
-  !p.rules?.length &&
-  (!!p.region_id || (p.currency_code ?? CURRENCY).toLowerCase() === CURRENCY);
+const isTaka = (code: string) => code.toLowerCase() === CURRENCY;
+
+/**
+ * A price for every cart in taka: a "free delivery from" price alone leaves smaller carts without.
+ * Medusa replaces a price's rules by what is sent with its currency or region. Sent with only its
+ * id and amount, the price keeps its rules, so they are read from the `stored` one.
+ */
+function isBasePrice(p: PriceInput, stored: StoredPrice[]) {
+  if (typeof p?.amount !== "number" || p.rules?.length) return false;
+  if (p.region_id) return true;
+  if (p.currency_code) return isTaka(p.currency_code);
+  const kept = stored.find(({ id }) => id === p.id);
+  return (
+    !!kept &&
+    isTaka(kept.currency_code) &&
+    (kept.price_rules ?? []).every((r) => r.attribute === "region_id")
+  );
+}
+
+async function storedPrices(container: MedusaContainer, id: string): Promise<StoredPrice[]> {
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "shipping_option",
+    fields: ["prices.id", "prices.currency_code", "prices.price_rules.attribute"],
+    filters: { id },
+  });
+  return (data as unknown as { prices?: StoredPrice[] }[])[0]?.prices ?? [];
+}
 
 /**
  * `POST /admin/shipping-options` and `…/:id`, Medusa's own screens and the API (issue 2136): a flat
- * option is not saved without a price. 0 is a price. A save that leaves the prices out keeps them.
+ * option is not saved without a price, nor with one below 0. 0 is a price. A save that leaves the
+ * prices out keeps them.
  */
 export async function requireDeliveryPrice(
   req: MedusaRequest,
@@ -130,6 +163,9 @@ export async function requireDeliveryPrice(
 ) {
   const body = (req.body ?? {}) as { prices?: unknown; price_type?: string };
   const { id } = req.params;
+  const refuse = (message: string) => {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, message);
+  };
   let saved: { price_type: string } | undefined;
   if (id) {
     [saved] = await req.scope
@@ -138,11 +174,16 @@ export async function requireDeliveryPrice(
     if (!saved) return next(); // Medusa refuses an unknown option itself
   }
   if ((body.price_type ?? saved?.price_type) !== ShippingOptionPriceType.FLAT) return next();
-  const missing =
-    body.prices === undefined
-      ? // Was calculated by the courier until now, so it has none. A new option: Medusa's own check.
-        !!saved && saved.price_type !== ShippingOptionPriceType.FLAT
-      : Array.isArray(body.prices) && !(body.prices as PriceInput[]).some(isBasePrice);
-  if (missing) throw new MedusaError(MedusaError.Types.INVALID_DATA, NO_DELIVERY_PRICE);
+  if (body.prices === undefined) {
+    // Was calculated by the courier until now, so it has none. A new option: Medusa's own check.
+    if (saved && saved.price_type !== ShippingOptionPriceType.FLAT) refuse(NO_DELIVERY_PRICE);
+  } else if (Array.isArray(body.prices)) {
+    const prices = body.prices as PriceInput[];
+    if (prices.some((p) => typeof p?.amount === "number" && p.amount < 0)) {
+      refuse(NEGATIVE_DELIVERY_PRICE);
+    }
+    const stored = id && prices.some((p) => p?.id) ? await storedPrices(req.scope, id) : [];
+    if (!prices.some((p) => isBasePrice(p, stored))) refuse(NO_DELIVERY_PRICE);
+  }
   next();
 }
