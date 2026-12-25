@@ -52,6 +52,8 @@ function mockGateways() {
   const realFetch = global.fetch;
   const gw = {
     down: false,
+    /** So many of the next questions get no answer. */
+    unanswered: 0,
     /** Goes down when it is asked to take the money. */
     downAtExecute: false,
     /** Takes the money when it is asked to, but the answer gets lost, and it stays away. */
@@ -71,7 +73,7 @@ function mockGateways() {
     const url = String(input);
     if (!url.startsWith(SSL) && !url.startsWith(BKASH)) return realFetch(input, init);
     if (gw.downAtExecute && url.endsWith("/payment/execute")) gw.down = true;
-    if (gw.down) throw new TypeError("fetch failed");
+    if (gw.down || gw.unanswered-- > 0) throw new TypeError("fetch failed");
     const body = String(init?.body ?? "");
     gw.requests.push({ url, body, headers: (init?.headers ?? {}) as Record<string, string> });
 
@@ -1329,22 +1331,30 @@ medusaIntegrationTestRunner({
           expect(await paidWithoutStock()).toHaveLength(1);
         });
 
-        it("bKash gives no answer: with the note, or a session from before it, not refused for stock", async () => {
+        it('bKash, an execute was sent: no second one while it says "not paid" or nothing; paid is an order', async () => {
           const cart = await startBkash();
           await noteExecute(cart.data.ref!);
-          // "Not paid", it says; but one was sent, so nobody promises that no money was taken.
-          expect(await refuseShortOrder(container, cart.cartId)).toMatchObject({
-            code: "insufficient_inventory",
-          });
-          // The checkout stops there too: a second execute would take the money for nothing.
-          expect((await cart.complete()).error).toMatchObject({ code: "insufficient_inventory" });
-          expect(cart.payment.executed).toBe(0);
+          // Not "sold out", and no promise that no money was taken: the shop asks again.
+          const open = { message: expect.stringMatching(/was not authorized with the provider/) };
+          const refused = async () => {
+            expect(await refuseShortOrder(container, cart.cartId)).toMatchObject(open);
+            expect((await cart.complete()).error).toMatchObject(open);
+            expect(cart.payment.executed).toBe(0);
+          };
+          await refused();
           gw.down = true;
-          expect(await refuseShortOrder(container, cart.cartId)).toBeUndefined();
+          await refused();
+          // bKash answers again while the checkout is still going on.
+          gw.down = false;
+          for (const n of [1, 2, 3]) {
+            gw.unanswered = n;
+            expect((await cart.complete()).type).toBe("refused");
+            expect([n, cart.payment.executed]).toEqual([n, 0]);
+          }
+          gw.down = true;
+          // A session from before the note.
           await raw("update payment_session set data = data - 'execute_sent_at'");
-          expect(await refuseShortOrder(container, cart.cartId)).toBeUndefined();
-          // No answer to the payment itself either: no order yet, the payment stays open.
-          expect((await cart.complete()).type).toBe("refused");
+          await refused();
           expect((await cart.session()).status).toBe("pending");
           expect(await level()).toEqual([0, 0]);
           // bKash took it after all.

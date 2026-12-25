@@ -20,8 +20,8 @@ export const SOLD_OUT_NOT_CHARGED =
  * - SSLCOMMERZ takes the money on its own page. Refused only when it says "not paid", with the
  *   answer an unpaid payment always gets; nothing is reserved for it.
  * - bKash takes it when we send "execute", the next step of the checkout. Never sent: refused, and
- *   the shopper is told that no money was taken. Sent, and bKash says "not paid": refused. Paid, or
- *   no answer: it becomes an order.
+ *   the shopper is told that no money was taken. Sent: it becomes an order only when bKash says
+ *   "paid". For "not paid" and for no answer the payment stays open and the shop asks again.
  * - Any other gateway: refused until somebody has decided when it takes the money.
  */
 export async function refuseShortOrder(
@@ -56,12 +56,12 @@ export async function refuseShortOrder(
       );
     }
     if (gateway === "bkash") {
-      // Going on would send the next execute, and take the money for what is sold out.
-      if ((await askGateway(container, session)) === "not_paid") return notEnoughStock();
+      // Going on without a clear "paid" could send a second execute, for what is sold out.
+      if ((await askGateway(container, session)) === "paid") continue;
+    } else if ((await gatewayStatus(container, session)) !== "pending") {
+      // Another amount than ours ("error") too: the checkout refuses it and tells staff.
       continue;
     }
-    // Another amount than ours ("error") goes on to the checkout, which refuses it and tells staff.
-    if ((await gatewayStatus(container, session)) !== "pending") continue;
     // Worded as Medusa does for a payment that is not paid: the shop then asks again.
     return new MedusaError(
       MedusaError.Types.NOT_ALLOWED,
