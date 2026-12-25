@@ -4,6 +4,7 @@ import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { DELIVERY_DHAKA, seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
+import { isUnfinished } from "../../src/lib/unfinished-orders";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { loadAllClients } from "../helpers/clients";
@@ -211,6 +212,9 @@ medusaIntegrationTestRunner({
           amount: 2 * PRICE + delivery,
           captured_amount: 0,
         });
+        // Not an order the checkout left unfinished (issue 1976).
+        const later = new Date(Date.now() + 60 * 60_000);
+        expect(await isUnfinished(container, id, later)).toBe(false);
 
         // Audit: one entry per write, by whom, field names only.
         for (const action of [
