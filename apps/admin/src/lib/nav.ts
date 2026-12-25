@@ -1,0 +1,38 @@
+export type RailItem = {
+  id: string;
+  label: string;
+  href: string;
+  /** Medusa menu path. Hidden when this path is in hidden_menu. */
+  menu?: string;
+  external?: boolean;
+};
+
+/**
+ * The floating rail (B01). Items with `menu` follow GET /admin/me/permissions
+ * hidden_menu, which is the launch admin's menu table. The rest are visible
+ * to every signed-in person until those modules have a route of their own.
+ */
+export const RAIL: readonly RailItem[] = [
+  { id: "home", label: "Home", href: "/" },
+  { id: "orders", label: "Orders", href: "/orders", menu: "/orders" },
+  { id: "catalogue", label: "Catalogue", href: "/catalogue", menu: "/products" },
+  { id: "promotions", label: "Promotions", href: "/promotions", menu: "/promotions" },
+  { id: "automations", label: "Automations", href: "/automations" },
+  { id: "site-editor", label: "Site editor", href: "/site-editor" },
+  { id: "seo", label: "SEO & growth", href: "/seo", menu: "/seo" },
+  { id: "customers", label: "Customers", href: "/customers", menu: "/customers" },
+  { id: "insights", label: "Insights", href: "/insights" },
+  { id: "apps", label: "Apps", href: "/apps" },
+  { id: "settings", label: "Settings", href: "/settings", menu: "/settings/store" },
+];
+
+export function visibleRail(hidden: readonly string[]): RailItem[] {
+  const blocked = new Set(hidden);
+  return RAIL.filter((item) => !item.menu || !blocked.has(item.menu));
+}
+
+/** Payload lives on the storefront until the site editor is in this app. */
+export function siteEditorHref(storeHost: string): string | null {
+  if (!/^[a-z0-9.-]+$/.test(storeHost)) return null;
+  return `https://${storeHost}/cms`;
+}

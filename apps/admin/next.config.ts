@@ -6,7 +6,7 @@ import type { NextConfig } from "next";
 // The palette is read here, in Node, and passed in as env. A `new URL()` inside a
 // server component is traced by Turbopack as a module and fails the build. No client id
 // is written in this file: CLIENT selects the installation at build time.
-const theme = loadTheme();
+const install = loadInstall();
 
 const nextConfig: NextConfig = {
   transpilePackages: ["@technova/ui"],
@@ -14,29 +14,52 @@ const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: fileURLToPath(new URL("../../", import.meta.url)),
   env: {
-    TN_ADMIN_PALETTE: theme.palette,
-    TN_ADMIN_APPEARANCE: theme.appearance,
-    TN_ADMIN_CSS: theme.css,
+    TN_ADMIN_PALETTE: install.palette,
+    TN_ADMIN_APPEARANCE: install.appearance,
+    TN_ADMIN_CSS: install.css,
+    TN_ADMIN_STORE_HOST: install.host,
+    TN_ADMIN_MARK: install.mark,
   },
 };
 
 export default nextConfig;
 
-function loadTheme(): { palette: string; appearance: string; css: string } {
-  const empty = { palette: "", appearance: "light", css: "" };
+function loadInstall(): {
+  palette: string;
+  appearance: string;
+  css: string;
+  host: string;
+  mark: string;
+} {
+  const empty = { palette: "", appearance: "light", css: "", host: "", mark: "" };
   if (process.env.TN_TYPEGEN || !process.env.CLIENT) return empty;
   try {
     const client = loadClient();
+    const host = shopHost(client.domains[0]);
+    const mark = shopMark(client.displayName);
     const preset = client.theme.preset;
-    if (!/^[a-z0-9-]+$/.test(preset)) return empty;
+    if (!/^[a-z0-9-]+$/.test(preset)) return { ...empty, host, mark };
     const file = fileURLToPath(
       new URL(`../../packages/tokens/dist/themes/${preset}.css`, import.meta.url),
     );
     const css = readFileSync(file, "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/\s*\n\s*/g, "");
-    return { palette: preset, appearance: client.theme.appearance, css };
+    return { palette: preset, appearance: client.theme.appearance, css, host, mark };
   } catch {
     return empty;
   }
+}
+
+/** A storefront host only. Rejects paths, spaces, and a leading dot. */
+function shopHost(raw: string | undefined): string {
+  const host = (raw ?? "").trim().toLowerCase();
+  if (!/^[a-z0-9.-]+$/.test(host)) return "";
+  if (host.startsWith(".") || host.endsWith(".") || host.includes("..")) return "";
+  return host;
+}
+
+function shopMark(name: string): string {
+  const char = [...name].find((letter) => /[A-Za-z0-9]/.test(letter));
+  return char ? char.toUpperCase() : "";
 }

@@ -30,6 +30,14 @@ test("a page without a session opens the login page", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 });
 
+test("the rail stays on screen at tablet width", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto("/login");
+  await signIn(page, "staff@example.com", "right-password");
+  await expect(page.getByRole("link", { name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "SEO & growth" })).toBeVisible();
+});
+
 test("the login page is usable on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/login");
@@ -47,12 +55,20 @@ test("a wrong password uses one sentence and hides the API text", async ({ page 
 });
 
 test("staff can sign in, see their permissions, and sign out", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/login");
   await signIn(page, "staff@example.com", "right-password");
   await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
   await expect(page.getByText("Role")).toContainText("sales");
   await expect(page.getByText("Permissions 1")).toBeVisible();
-
+  await expect(page.getByRole("navigation", { name: "Admin" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Search" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copilot" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "Orders" }).click();
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Orders" })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "Home" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto("/");

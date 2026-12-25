@@ -1,0 +1,30 @@
+import type { ReactNode } from "react";
+import { siteEditorHref, visibleRail, type RailItem } from "../lib/nav.ts";
+import { Rail } from "./rail.tsx";
+import { TopBar } from "./top-bar.tsx";
+
+export function Shell({
+  hidden,
+  storeHost,
+  mark,
+  children,
+}: {
+  hidden: readonly string[];
+  storeHost: string;
+  mark: string;
+  children: ReactNode;
+}) {
+  const editor = siteEditorHref(storeHost);
+  const items: RailItem[] = visibleRail(hidden).map((item) =>
+    item.id === "site-editor" && editor ? { ...item, href: editor, external: true } : item,
+  );
+  return (
+    <div className="flex min-h-dvh items-start gap-3 bg-surface-page p-3 md:gap-4 md:p-4">
+      <Rail items={items} mark={mark} />
+      <div className="flex min-w-0 flex-1 flex-col gap-4">
+        <TopBar storeHost={storeHost} />
+        {children}
+      </div>
+    </div>
+  );
+}
