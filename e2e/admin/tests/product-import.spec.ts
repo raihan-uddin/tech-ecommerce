@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { openScreen, staffState } from "../staff.ts";
 
@@ -104,4 +105,22 @@ test("on a phone in বাংলা, with the keyboard, also when another import
   await expect(dialog).toBeHidden();
   // The file is still there, so staff can try again.
   await expect(drawer(page).getByText("p.csv", { exact: true })).toBeVisible();
+});
+
+test("the template for new products is saved as a file that Excel reads as UTF-8", async ({
+  page,
+}) => {
+  await page.goto("/app/products", { waitUntil: "domcontentloaded" });
+  const saved = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download our template" }).click();
+  const file = await saved;
+  expect(file.suggestedFilename()).toBe("new-products.csv");
+  const bytes = await readFile(await file.path());
+  expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+  expect(bytes.toString("utf8")).toContain("উদাহরণ: পণ্যের বর্ণনা এখানে লিখুন।");
+
+  // The import page sends staff to this file, not to Medusa's own one.
+  await openImport(page);
+  await expect(drawer(page)).toContainText('press "Download our template" below the product list');
+  await expect(drawer(page)).toContainText("The import starts as soon as you press Import.");
 });

@@ -1,4 +1,4 @@
-import { normalizeBdMobile } from "@technova/ui";
+import { normalizeBdMobile, toLatinDigits } from "@technova/ui";
 
 // Demand forms (#185 notify me, #186 request this product). Bodies match the backend's strict
 // store validators (#685): POST /store/demand/alerts and POST /store/demand/requests; unknown
@@ -83,7 +83,8 @@ export function parsePriceAlert(form: FormData): Parsed<PriceAlertBody> {
   const errors: Record<string, FieldError> = {};
   const variant = text(form, "variant_id");
   const email = text(form, "email");
-  const amount = text(form, "target_amount").replace(/[,\s৳]/g, "");
+  // Bangla digits are typed on /bn (issue 2113).
+  const amount = toLatinDigits(text(form, "target_amount")).replace(/[,\s৳]/g, "");
   const target = /^\d+$/.test(amount) ? Number(amount) : NaN;
   const price = Number(text(form, "price"));
   if (!email) errors.email = "required";

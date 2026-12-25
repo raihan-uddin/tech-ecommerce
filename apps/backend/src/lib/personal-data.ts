@@ -130,6 +130,18 @@ const PRICE_MATCH: Match = (table, by = "own") =>
     and lower(${table}.email) = lower(:${by === "any" ? "email" : "own_email"})))`;
 const OWN_ORDERS = `(select id from "order" where customer_id = :id)`;
 /**
+ * A cart belongs to its order: the carts of the customer's orders, and the customer's own carts
+ * except one whose order is another customer's.
+ */
+const OWN_CARTS = `(
+  select cart_id from order_cart where order_id in ${OWN_ORDERS}
+  union
+  select c.id from cart c
+   where c.customer_id = :id
+     and not exists (select 1 from order_cart oc join "order" o on o.id = oc.order_id
+                      where oc.cart_id = c.id and oc.deleted_at is null
+                        and o.customer_id is distinct from :id))`;
+/**
  * Every edit of an order's address or email makes a new row or value and leaves the old one in the
  * order's change history (`details` = `{type, old, new}`), the only place that still names it.
  */
@@ -380,7 +392,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
       )
     : [];
   const quotations = await q(
-    `select number, title, lines, subtotal, total, locale, status, quoted_at, expires_at,
+    `select number, title, builder, lines, requested, subtotal, total, locale, status, quoted_at, expires_at,
             accepted_at
        from quotation where customer_id = ? and deleted_at is null order by quoted_at`,
     [customerId],
@@ -640,8 +652,8 @@ export async function erasePersonalData(
                            union select billing_address_id from "order" where customer_id = :id)
              union all
              select id, phone, first_name, address_1 from cart_address
-              where id in (select shipping_address_id from cart where customer_id = :id
-                           union select billing_address_id from cart where customer_id = :id)
+              where id in (select shipping_address_id from cart where id in ${OWN_CARTS}
+                           union select billing_address_id from cart where id in ${OWN_CARTS})
            ) known
          union
          select l.id, l.phone, l.name, l.street from loose l join own
@@ -696,8 +708,8 @@ export async function erasePersonalData(
     );
     out.cart_addresses = await run(
       `update cart_address set ${blankAddress}
-        where id in (select shipping_address_id from cart where customer_id = :id
-                     union select billing_address_id from cart where customer_id = :id)`,
+        where id in (select shipping_address_id from cart where id in ${OWN_CARTS}
+                     union select billing_address_id from cart where id in ${OWN_CARTS})`,
       { id: customerId },
     );
     // A cart that is not an order yet ends here: finished later, it would put new details on the
@@ -707,7 +719,7 @@ export async function erasePersonalData(
               metadata = jsonb_strip_nulls(jsonb_build_object('locale', metadata->'locale')),
               deleted_at = case when completed_at is null then coalesce(deleted_at, now())
                                 else deleted_at end
-        where customer_id = :id`,
+        where id in ${OWN_CARTS}`,
       { id: customerId },
     );
     // What Medusa hands a payment provider about the customer. Amounts, references and the
@@ -718,7 +730,7 @@ export async function erasePersonalData(
                 select payment_collection_id from order_payment_collection
                  where order_id in ${OWN_ORDERS}
                 union select payment_collection_id from cart_payment_collection
-                 where cart_id in (select id from cart where customer_id = :id))`,
+                 where cart_id in ${OWN_CARTS})`,
       { id: customerId },
     );
     out.account_holders = await run(
@@ -730,7 +742,7 @@ export async function erasePersonalData(
     out.checkout_runs = await run(
       `delete from workflow_execution
         where workflow_id = 'complete-cart'
-          and context->'data'->'payload'->>'id' in (select id from cart where customer_id = :id)`,
+          and context->'data'->'payload'->>'id' in ${OWN_CARTS}`,
       { id: customerId },
     );
     out.return_notes =

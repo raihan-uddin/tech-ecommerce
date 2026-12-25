@@ -79,17 +79,47 @@ export async function saveAddress(_prev: AddressState, form: FormData): Promise<
   redirect(localePath(routes.accountAddresses, locale));
 }
 
+/**
+ * Deletes a saved address. When that leaves addresses but no default (the default was the one
+ * deleted), the first one left becomes the default, so the checkout still starts filled in
+ * (issue 2113). `removed`: the page says so and moves focus there (the focused card is gone).
+ */
 export async function deleteAddress(form: FormData): Promise<void> {
   const locale = localeOf(form);
   const id = idOf(form);
-  try {
-    if (id) await medusa().store.customer.deleteAddress(id, await backendClientHeaders());
-  } catch (err) {
-    if (status(err) === 401) toLogin(locale, routes.accountAddresses);
-    // Already deleted (a second click, another tab): the list shows the truth.
-    if (status(err) !== 404) throw err;
+  let moved = false;
+  if (id) {
+    const headers = await backendClientHeaders();
+    try {
+      await medusa().store.customer.deleteAddress(id, headers);
+    } catch (err) {
+      if (status(err) === 401) toLogin(locale, routes.accountAddresses);
+      // Already deleted (a second click, another tab): the list shows the truth, and the
+      // default still moves if that deletion left none.
+      if (status(err) !== 404) throw err;
+    }
+    moved = await keepDefaultAddress(headers);
   }
-  redirect(localePath(routes.accountAddresses, locale));
+  redirect(`${localePath(routes.accountAddresses, locale)}?removed=${moved ? "default" : "1"}`);
+}
+
+/** True when it made another address the default. The address is deleted either way. */
+async function keepDefaultAddress(headers: Record<string, string>): Promise<boolean> {
+  try {
+    const { addresses } = await medusa().store.customer.listAddress({ limit: 50 }, headers);
+    const next = addresses[0];
+    if (!next || addresses.some((a) => a.is_default_shipping)) return false;
+    await medusa().store.customer.updateAddress(
+      next.id,
+      { is_default_shipping: true },
+      {},
+      headers,
+    );
+    return true;
+  } catch (err) {
+    console.error("default address not moved", status(err));
+    return false;
+  }
 }
 
 /** Cancels one of the customer's own waiting stock or price alerts (issues 925, 905). */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDate, formatNumber, formatPrice } from "../src/format.ts";
+import { formatDate, formatNumber, formatPrice, formatPriceExact } from "../src/format.ts";
 
 describe("formatPrice", () => {
   it.each([
@@ -45,5 +45,18 @@ describe("formatDate", () => {
     expect(out).toContain("10");
     expect(out).toContain("2026");
     expect(out).not.toMatch(/[০-৯]/);
+  });
+});
+
+describe("formatPriceExact", () => {
+  it.each([
+    [500, "৳500"],
+    [100.5, "৳100.50"],
+    [1234567.05, "৳12,34,567.05"],
+    [99.999, "৳100"],
+    [0.05, "৳0.05"],
+    [-100.5, "-৳100.50"],
+  ])("shows the paisa of %s only when there are any", (amount, text) => {
+    expect(formatPriceExact(amount)).toBe(text);
   });
 });
