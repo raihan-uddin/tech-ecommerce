@@ -89,6 +89,7 @@ medusaIntegrationTestRunner({
             "last_name",
             "location_id",
             "locked",
+            "mfa",
             "role",
           ].sort(),
         );
@@ -97,6 +98,7 @@ medusaIntegrationTestRunner({
           location_id: null,
           disabled: false,
           locked: null,
+          mfa: null, // for `staff.manage` only
         });
         expect(byId[sales.user.id]).toMatchObject({ role: "sales_showroom", disabled: true });
         expect(byId[noRole.user.id]).toMatchObject({ role: null, disabled: false });
