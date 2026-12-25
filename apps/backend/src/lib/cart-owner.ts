@@ -23,8 +23,10 @@ import {
 import { CONFIRMATION_HOURS } from "./order-access";
 import { packageOf, quotationLine, quotationOf } from "./builder/cart-package";
 import { itemsTotalWithoutFee } from "./payment-rule";
+import { askGateway, inTime } from "./payments/ask-gateway";
 import { sessionRef } from "./payments/gateway-provider";
 import { paymentFeeOf } from "./settings/schemas";
+import { stopIfRedisLost } from "./redis-outage";
 
 /**
  * Whose cart is it? Core Medusa lets anyone who has a cart's id read, change, take over and
@@ -340,34 +342,12 @@ export const justCopied = (id: string, now = Date.now()) =>
 /** What the workflow engine tells about a cart's completion. */
 type Completed = {
   transaction: { hasFinished(): boolean };
-  errors?: { error?: { message?: string } }[];
+  errors?: { action?: string; handlerType?: string; error?: Failure }[];
 };
+type Failure = { message?: string; name?: string; type?: string; code?: string };
 
-/** `work`'s answer, or null when it takes longer than `SETTLE_MS`. */
-async function inTime<T>(work: Promise<T>): Promise<T | null> {
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), SETTLE_MS);
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
-}
-
-/** Is this session paid at its gateway? Only a question; null when the gateway does not say. */
-async function paidAtGateway(scope: MedusaContainer, s: Session): Promise<boolean | null> {
-  // The payment module offers no "only look" of its own, but its provider service does.
-  const { paymentProviderService_: providers } = scope.resolve(Modules.PAYMENT) as unknown as {
-    paymentProviderService_: {
-      getStatus(
-        id: string,
-        input: { data?: Session["data"] },
-      ): Promise<{ status: string; data?: Session["data"] }>;
-    };
-  };
-  const res = await inTime(
-    providers.getStatus(s.provider_id, { data: s.data ?? {} }).catch(() => null),
-  );
-  return !res || res.data?.no_answer ? null : TAKEN.has(res.status);
-}
+/** What went wrong, for the log. Never the message: a database error can hold customer data. */
+const kindOf = (e?: Failure) => e?.type ?? e?.code ?? e?.name ?? "unknown";
 
 /** Medusa's answer when the gateway was asked and has not said "paid". */
 const NOT_AUTHORIZED = /not authorized with the provider/i;
@@ -386,14 +366,19 @@ async function settlePayment(
   cart: CartRow,
 ): Promise<"done" | "late" | "busy" | "unplaced"> {
   const refs = gatewayPayments(cart).map((s) => s.id);
+  let failed: string[] = [];
   const run = await inTime<{ result: Completed | null }>(
     scope
       .resolve(Modules.WORKFLOW_ENGINE)
       .run(completeCartWorkflowId, { input: { id: cart.id }, throwOnError: false })
       .then(
         (result: Completed) => ({ result }),
-        () => ({ result: null }),
+        (err: Failure) => {
+          failed = [`not started (${kindOf(err)})`];
+          return { result: null };
+        },
       ),
+    SETTLE_MS,
   );
   let sessions: (Session | null)[] = [];
   let asked = false;
@@ -402,28 +387,48 @@ async function settlePayment(
     if (!result.transaction.hasFinished()) return "busy";
     if (!result.errors?.length) return "done";
     asked = NOT_AUTHORIZED.test(String(result.errors[0]?.error?.message));
+    const undo = result.errors.filter((e) => e.handlerType === "compensate");
+    // "Not paid" with everything undone is the normal case and needs no line.
+    if (!asked || undo.length) {
+      failed = result.errors.map(
+        (e) => `${undo.includes(e) ? "undo of " : ""}${e.action} (${kindOf(e.error)})`,
+      );
+    }
     const after = await readCart(scope, cart.id, ["payment_collection.payment_sessions.data"]);
     sessions = after?.payment_collection?.payment_sessions ?? [];
   }
+  // Lost while the order was made: nothing is wrong with it, and the shopper's next try places it.
   const logger = scope.resolve(ContainerRegistrationKeys.LOGGER);
+  stopIfRedisLost(() =>
+    logger.warn(
+      `[payments] not settled, Redis was lost, checked again on the next try, reference ` +
+        refs.map(sessionRef).join(", "),
+    ),
+  );
+  if (failed.length) {
+    logger.warn(
+      `[payments] old cart not placed as an order, reference ${refs.map(sessionRef).join(", ")}, ` +
+        `failed: ${failed.join(", ")}`,
+    );
+  }
   let unplaced = false;
   for (const id of refs) {
     const session = sessions.find((s) => s?.id === id);
     // Refused for another reason, usually before the gateway was asked: it is asked here.
-    const paid = !session
-      ? null
+    const said = !session
+      ? "unknown"
       : asked
         ? session.data?.no_answer
-          ? null
-          : false
-        : await paidAtGateway(scope, session);
-    if (paid) {
+          ? "unknown"
+          : "not_paid"
+        : await askGateway(scope, session, SETTLE_MS);
+    if (said === "paid") {
       unplaced = true;
       logger.error(
         `[payments] PAID, BUT THE ORDER COULD NOT BE PLACED, reference ${sessionRef(id)}: ` +
           `call the customer, then place the order or send the money back`,
       );
-    } else if (paid === null) {
+    } else if (said === "unknown") {
       logger.error(
         `[payments] cart renewed while a payment could not be checked, reference ` +
           `${sessionRef(id)}: check the merchant panel`,
@@ -568,6 +573,7 @@ async function copyLines(
   try {
     cartId = await create(lines.map(item));
   } catch (err) {
+    stopIfRedisLost();
     // One product that cannot be sold now must not cost the shopper the others. A package is
     // all or nothing: without one of its parts it is not a working system.
     if (!(err instanceof MedusaError) && !(err as { type?: unknown } | null)?.type) throw err;
@@ -583,6 +589,7 @@ async function copyLines(
           input: { cart_id: cartId, items: group.map(item) },
         });
       } catch {
+        stopIfRedisLost();
         skipped += group.length;
       }
     }

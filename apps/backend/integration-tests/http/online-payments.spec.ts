@@ -8,6 +8,10 @@ import {
   keepDiscounts,
   repairKeptDiscounts,
 } from "../../src/lib/payments/kept-discount";
+import { tellRefundNeeded } from "../../src/lib/payments/refund-needed";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import orderPaidWithoutStock from "../../src/subscribers/order-paid-without-stock";
 import { ipnSignature } from "../../src/lib/payments/sslcommerz";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -18,8 +22,6 @@ import {
   STORE_PICKUP,
   seedStore,
 } from "../../src/lib/seed-store";
-import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
-import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { INTEGRATIONS_MODULE } from "../../src/modules/integrations";
 import type IntegrationsModuleService from "../../src/modules/integrations/service";
 import { loadAllClients } from "../helpers/clients";
@@ -346,6 +348,39 @@ medusaIntegrationTestRunner({
         logo: null,
       };
 
+      /** The cart's product becomes a tracked one with `stocked` at the shop's location. */
+      const trackStock = async (
+        cart: { variantId: string; locationId: string },
+        stocked_quantity: number,
+        sku = "TRACKED",
+      ) => {
+        const inventory = container.resolve(Modules.INVENTORY);
+        const [item] = await inventory.createInventoryItems([{ sku }]);
+        await inventory.createInventoryLevels([
+          { inventory_item_id: item!.id, location_id: cart.locationId, stocked_quantity },
+        ]);
+        await container.resolve(ContainerRegistrationKeys.LINK).create({
+          [Modules.PRODUCT]: { variant_id: cart.variantId },
+          [Modules.INVENTORY]: { inventory_item_id: item!.id },
+          data: { required_quantity: 1 },
+        });
+        await container
+          .resolve(Modules.PRODUCT)
+          .updateProductVariants(cart.variantId, { manage_inventory: true });
+        return (stocked: number) =>
+          inventory.updateInventoryLevels([
+            {
+              inventory_item_id: item!.id,
+              location_id: cart.locationId,
+              stocked_quantity: stocked,
+            },
+          ]);
+      };
+      const paidWithoutStock = () =>
+        container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "order.paid_without_stock" });
+
       it("a payment session cannot be updated from the store; starting one works", async () => {
         const cart = await openCart();
         const long = "x".repeat(50_000);
@@ -625,6 +660,8 @@ medusaIntegrationTestRunner({
           expect(logged()).toContainEqual(
             expect.stringMatching(new RegExp(`REFUND NEEDED BY HAND.*${cart.total} BDT.*${ref}`)),
           );
+          // Their choice: the entry of the payment they gave up does not stop the cash order.
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
           expect((await cart.complete()).type).toBe("order");
         });
 
@@ -727,29 +764,36 @@ medusaIntegrationTestRunner({
           );
         });
 
-        it("paid, then too little stock for the lines together: the order is still placed (issue 1775)", async () => {
+        it("paid, then too little stock for the lines together: the order is still placed, staff are told once (issues 1775, 1795)", async () => {
           const cart = await openCart();
           const line = { variant_id: cart.variantId, quantity: 1, metadata: { gift: "x" } };
           await api.post(`/store/carts/${cart.cartId}/line-items`, line, { headers: cart.headers });
           await cart.startPayment(SSL_PROVIDER);
           // While the shopper pays, the product becomes tracked with 1 left for two lines of 1.
-          const inventory = container.resolve(Modules.INVENTORY);
-          const [item] = await inventory.createInventoryItems([{ sku: "PAID" }]);
-          await inventory.createInventoryLevels([
-            { inventory_item_id: item!.id, location_id: cart.locationId, stocked_quantity: 1 },
-          ]);
-          await container.resolve(ContainerRegistrationKeys.LINK).create({
-            [Modules.PRODUCT]: { variant_id: cart.variantId },
-            [Modules.INVENTORY]: { inventory_item_id: item!.id },
-            data: { required_quantity: 1 },
-          });
-          await container
-            .resolve(Modules.PRODUCT)
-            .updateProductVariants(cart.variantId, { manage_inventory: true });
+          await trackStock(cart, 1);
           const { ref, amount } = (await cart.session()).data;
           gw.sslRows.set(ref!, [{ status: "VALID", amount: amount! }]);
           // Refusing here would leave money taken with no order.
-          expect((await cart.complete()).type).toBe("order");
+          const { type, order } = await cart.complete();
+          expect(type).toBe("order");
+          // The event bus may deliver an event more than once, also at the same moment.
+          const again = { event: { data: { id: order!.id } }, container } as never;
+          await Promise.all([1, 2, 3].map(() => orderPaidWithoutStock(again)));
+          await new Promise((r) => setTimeout(r, 1500));
+          const { display_id } = await container.resolve(Modules.ORDER).retrieveOrder(order!.id);
+          expect(await paidWithoutStock()).toEqual([
+            expect.objectContaining({
+              entity_id: order!.id,
+              actor_user_id: null,
+              after: {
+                gateway: "sslcommerz",
+                reference: ref,
+                amount,
+                order: display_id,
+                products: [{ title: expect.stringMatching(/^Test camera/), short: 1 }],
+              },
+            }),
+          ]);
         });
 
         it("a session whose amount is not the cart total never completes the cart", async () => {
@@ -1475,6 +1519,223 @@ medusaIntegrationTestRunner({
         });
       });
 
+      it("a payment never starts for a cart without the stock, also with one line (issue 1795)", async () => {
+        await switchOn("sslcommerz", SSL_KEYS);
+        expect(
+          (await save("bkash", { enabled: "on", mode: "sandbox", ...BKASH_KEYS })).status,
+        ).toBe(200);
+        const cart = await openCart();
+        const setStock = await trackStock(cart, 0);
+        for (const provider of [SSL_PROVIDER, BKASH_PROVIDER]) {
+          const res = await cart.startPayment(provider);
+          expect([res.status, res.data.message]).toEqual([
+            400,
+            // What the storefront shows its stock message for.
+            "Some variant does not have the required inventory",
+          ]);
+        }
+        // The gateway was not asked for anything, and the cart has no payment.
+        expect(gw.requests).toEqual([]);
+        expect(await cart.session()).toBeUndefined();
+
+        // Cash on delivery as before: it starts, and the order is refused.
+        expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+        expect((await cart.complete()).type).toBe("refused");
+
+        await setStock(1);
+        expect((await cart.startPayment(SSL_PROVIDER)).status).toBe(200);
+        const { ref, amount } = (await cart.session()).data;
+        gw.sslRows.set(ref!, [{ status: "VALID", amount: amount! }]);
+        expect((await cart.complete()).type).toBe("order");
+        // The last one is not one too many.
+        await new Promise((r) => setTimeout(r, 1500));
+        expect(await paidWithoutStock()).toEqual([]);
+      });
+
+      describe("an open payment, and the last piece is sold meanwhile (issue 1795)", () => {
+        const refundNeeded = () =>
+          container
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({ action: "payment.refund_needed" });
+        /** The shopper came back, no order could be made, and they press "Place order" again. */
+        const soldOut = async (slug: string, keys: Record<string, string>, provider: string) => {
+          await switchOn(slug, keys);
+          const cart = await openCart();
+          await cart.startPayment(provider);
+          const setStock = await trackStock(cart, 0);
+          return { ...cart, setStock, again: () => cart.startPayment(provider) };
+        };
+
+        it("paid: told that the payment is safe, one entry for staff, nothing sent back", async () => {
+          const cart = await soldOut("sslcommerz", SSL_KEYS, SSL_PROVIDER);
+          const { id, data } = await cart.session();
+          gw.sslRows.set(data.ref!, [{ status: "VALID", amount: data.amount! }]);
+          expect((await cart.complete()).type).toBe("refused");
+          const starts = () => gw.requests.filter((r) => r.url.endsWith("api.php")).length;
+          const before = starts();
+          for (const res of [
+            ...(await Promise.all([cart.again(), cart.again()])),
+            await cart.again(),
+          ]) {
+            expect([res.status, res.data.code]).toEqual([409, "cart_paying"]);
+          }
+          expect(starts()).toBe(before);
+          expect(await refundNeeded()).toEqual([
+            expect.objectContaining({
+              entity_type: "payment",
+              entity_id: id,
+              after: {
+                gateway: "sslcommerz",
+                reference: data.ref,
+                amount: data.amount,
+                cart_id: cart.cartId,
+              },
+            }),
+          ]);
+          const needed = { gateway: "sslcommerz" as const, ref: data.ref!, reference: data.ref! };
+          // The other way to this entry (gateway-provider.ts) finds it: still one.
+          expect(await tellRefundNeeded({ ...needed, amount: data.amount! })).toBe(true);
+          expect(await refundNeeded()).toHaveLength(1);
+          expect(logged().filter((l) => l.includes("REFUND NEEDED BY HAND"))).toHaveLength(1);
+          // Theirs from now on: they may have sent the money back, so also with stock again no order.
+          await cart.setStock(1);
+          expect((await cart.complete()).type).toBe("refused");
+          expect(await cart.session()).toMatchObject({ id, status: "pending" });
+          // And no second payment next to the money the shop holds: not online, not in cash.
+          for (const res of [await cart.again(), await cart.startPayment(COD_PROVIDER)]) {
+            expect([res.status, res.data.code]).toEqual([409, "cart_paying"]);
+          }
+          expect(starts()).toBe(before);
+          expect(await cart.session()).toMatchObject({ id, status: "pending" });
+          // Staff sent the money back and said so: the shopper can order again.
+          const list = "/admin/unsettled-payments";
+          const { notes } = (await api.get(list, { headers: owner })).data;
+          expect(notes).toMatchObject([{ kind: "payment_not_saved", reference: data.ref }]);
+          const done = { note: "Sent back" };
+          await api.post(`${list}/notes/${notes[0].id}/settle`, done, { headers: owner });
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          expect((await cart.complete()).type).toBe("order");
+        });
+
+        it("paid, and staff were told of the payment before: no second entry", async () => {
+          const cart = await soldOut("sslcommerz", SSL_KEYS, SSL_PROVIDER);
+          const { data } = await cart.session();
+          gw.sslRows.set(data.ref!, [{ status: "VALID", amount: data.amount! }]);
+          const [ref, amount] = [data.ref!, data.amount!];
+          expect(
+            await tellRefundNeeded({ gateway: "sslcommerz", ref, reference: ref, amount }),
+          ).toBe(true);
+          const res = await cart.again();
+          expect([res.status, res.data.code]).toEqual([409, "cart_paying"]);
+          expect(await refundNeeded()).toHaveLength(1);
+          expect(logged().filter((l) => l.includes("REFUND NEEDED BY HAND"))).toHaveLength(1);
+        });
+
+        /** The last piece, and a payment of it: the cart's own order holds the stock. */
+        const lastPiece = async () => {
+          await switchOn("sslcommerz", SSL_KEYS);
+          const cart = await openCart();
+          await trackStock(cart, 1);
+          expect((await cart.startPayment(SSL_PROVIDER)).status).toBe(200);
+          const { data } = await cart.session();
+          gw.sslRows.set(data.ref!, [{ status: "VALID", amount: data.amount! }]);
+          return { ...cart, again: () => cart.startPayment(SSL_PROVIDER) };
+        };
+        const nothingForStaff = async () => {
+          expect(await refundNeeded()).toEqual([]);
+          expect(
+            logged().filter((l) => /REFUND NEEDED|COULD NOT BE PLACED|too little stock/.test(l)),
+          ).toEqual([]);
+        };
+        /** Waits until the gateway was asked `times` times about a payment. */
+        const gatewayAsked = async (times: number) => {
+          const asked = () => gw.requests.filter((r) => r.url.includes("merchantTransID")).length;
+          for (let i = 0; asked() < times && i < 200; i++) {
+            await new Promise((r) => setTimeout(r, 50));
+          }
+          expect(asked()).toBe(times);
+        };
+
+        it("pressed again while a slow gateway confirms the order: in progress, nothing for staff", async () => {
+          const cart = await lastPiece();
+          let answer!: () => void;
+          gw.slow = new Promise((r) => (answer = r));
+          const first = cart.complete();
+          await gatewayAsked(1);
+          const again = await cart.again();
+          expect([again.status, again.data.code]).toEqual([409, "cart_paying"]);
+          answer();
+          expect((await first).type).toBe("order");
+          await nothingForStaff();
+        });
+
+        it("the order is made while the gateway is asked about the payment: the same", async () => {
+          const cart = await lastPiece();
+          const inventory = container.resolve(Modules.INVENTORY);
+          // Short for a moment, as when the order's hold is saved before the cart is marked.
+          const [item] = await inventory.listInventoryItems({ sku: "TRACKED" });
+          const [held] = await inventory.createReservationItems([
+            { inventory_item_id: item!.id, location_id: cart.locationId, quantity: 1 },
+          ]);
+          let answer!: () => void;
+          gw.slow = new Promise((r) => (answer = r));
+          const again = cart.again();
+          await gatewayAsked(1);
+          await inventory.deleteReservationItems([held!.id]);
+          const first = cart.complete();
+          await gatewayAsked(2);
+          answer();
+          const res = await again;
+          expect([res.status, res.data.code]).toEqual([409, "cart_paying"]);
+          expect((await first).type).toBe("order");
+          await nothingForStaff();
+        });
+
+        it("pressed again just after the order was placed: in progress, not sold out", async () => {
+          const cart = await lastPiece();
+          expect((await cart.complete()).type).toBe("order");
+          const again = await cart.again();
+          expect([again.status, again.data.code]).toEqual([409, "cart_paying"]);
+          await nothingForStaff();
+        });
+
+        it("marked as ordered long ago, but there is no order: staff hear of the payment", async () => {
+          const cart = await soldOut("sslcommerz", SSL_KEYS, SSL_PROVIDER);
+          const { data } = await cart.session();
+          gw.sslRows.set(data.ref!, [{ status: "VALID", amount: data.amount! }]);
+          await container.resolve(Modules.CART).updateCarts(cart.cartId, {
+            completed_at: new Date(Date.now() - 11 * 60_000),
+          } as never);
+          expect((await cart.again()).data.code).toBe("cart_paying");
+          expect(await refundNeeded()).toHaveLength(1);
+        });
+
+        it("the gateway does not answer: the stock message, and the reference is in the log", async () => {
+          const cart = await soldOut("sslcommerz", SSL_KEYS, SSL_PROVIDER);
+          const { ref } = (await cart.session()).data;
+          gw.down = true;
+          const res = await cart.again();
+          expect([res.status, res.data.code]).toEqual([400, "insufficient_inventory"]);
+          expect(logged().find((l) => l.includes("could not be checked"))).toContain(ref);
+          expect(await refundNeeded()).toEqual([]);
+        });
+
+        it("not paid, or approved at bKash but not confirmed: no money is taken, nothing for staff", async () => {
+          const ssl = await soldOut("sslcommerz", SSL_KEYS, SSL_PROVIDER);
+          expect((await ssl.again()).status).toBe(400);
+          await save("bkash", { enabled: "on", mode: "sandbox", ...BKASH_KEYS });
+          const cart = await openCart();
+          await cart.startPayment(BKASH_PROVIDER);
+          const [payment] = [...gw.bkash.values()];
+          payment!.approved = true;
+          await trackStock(cart, 0, "TRACKED-2");
+          const res = await cart.startPayment(BKASH_PROVIDER);
+          expect([res.status, res.data.code]).toEqual([400, "insufficient_inventory"]);
+          expect(payment!.executed).toBe(0);
+          expect(await refundNeeded()).toEqual([]);
+        });
+      });
+
       describe("the customer's session ended while they were paying", () => {
         /** A signed-in customer's cart with a payment open at the gateway. */
         async function paying(provider: string) {
@@ -1671,7 +1932,11 @@ medusaIntegrationTestRunner({
             expect(await cart.ownOrders()).toHaveLength(0);
             const line = logged().find((l) => l.includes("COULD NOT BE PLACED"));
             expect(line).toContain(`reference ${cart.ref}: call the customer`);
-            expect(line).not.toMatch(/example\.test|Shopper|01700000000/);
+            // Why: the step and the kind of error, not its text.
+            expect(logged().find((l) => l.includes("not placed as an order"))).toMatch(
+              new RegExp(`reference ${cart.ref}, failed: [\\w-]+ \\(\\w+\\)$`),
+            );
+            expect(logged().join("\n")).not.toMatch(/example\.test|Shopper|01700000000/);
           });
 
           it("not paid, and the order could not be placed anyway: a new cart, nothing for staff", async () => {

@@ -135,6 +135,7 @@ import {
   markCartCustomer,
   markCartRead,
   markCartRenew,
+  refuseCart,
 } from "../lib/cart-owner";
 import { cartPriceGuard, CartPricesBody, priceRefusalStatus } from "../lib/cart-price";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
@@ -143,6 +144,11 @@ import { refuseDeadPromotion } from "../lib/promotion-settings";
 import { refuseTwoDeliveryDiscounts } from "../lib/draft-delivery-discounts";
 import { normalEmailBody } from "../lib/normal-email";
 import { addGuestCustomer } from "../lib/guest-customer";
+import {
+  assertDraftOrderStock,
+  assertStockBeforePayment,
+  stockBusyStatus,
+} from "../lib/cart-stock";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
 import { StoreContactMessage } from "./store/contact/validators";
 import { StoreBuilderLead } from "../lib/builder-lead";
@@ -195,13 +201,15 @@ import { DeletionRequestBody } from "./store/customers/me/deletion-request/route
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
 import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
 import { gatewayConfig } from "../lib/payments/gateway-config";
-import { GATEWAY_UNAVAILABLE, GATEWAYS } from "../lib/payments/gateways";
+import { GATEWAY_UNAVAILABLE, GATEWAYS, isGatewayProvider } from "../lib/payments/gateways";
 import {
   approveRefund,
   oneRefundAtATime,
   refuseCancelWithCapturedMoney,
   refuseRefundOfCancelledOrder,
 } from "../lib/payments/gateway-refunds";
+import { paidWithoutOrder } from "../lib/payments/paid-without-order";
+import { refundOpen } from "../lib/payments/refund-needed";
 import { refuseRefundOfUnsettled } from "../lib/payments/unsettled-payments";
 import { RefundSentBody } from "./admin/unsettled-payments/[id]/refund-sent/route";
 import { UnclearRefundBody } from "./admin/unsettled-payments/[id]/refunds/[refund_id]/answer/route";
@@ -213,6 +221,7 @@ import { webhookFailureAnswer } from "../lib/payments/webhook-answer";
 import { handleError, noNulCharacter, plainPathOnly, validPathOnly } from "../lib/plain-path";
 import { maskRequestLog } from "../lib/request-log";
 import { rateLimit } from "../lib/rate-limit";
+import { cartNeedsRedis } from "../lib/redis-outage";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
@@ -229,7 +238,7 @@ import { keepProductsDeliverable, notePickupProfiles } from "../lib/shop-shippin
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
 import { container } from "@medusajs/framework";
-import { MedusaError } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { stripSuccessorKeys } from "../lib/discontinued";
 import { checkProductText } from "../lib/product-text-guard";
 import { staffPricesIncludeVat } from "../lib/staff-prices";
@@ -598,6 +607,69 @@ function gatewaySessionGuard(req: MedusaRequest, res: MedusaResponse, next: Medu
   });
 }
 
+/** A draft order becomes an order only when there is stock for all its lines (issue 1796). */
+async function draftOrderStockGuard(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  try {
+    // The admin keeps its language in this cookie, on the backend's own address.
+    const lang = /(?:^|;\s*)lng=(en|bn)\b/.exec(req.headers.cookie ?? "")?.[1];
+    await assertDraftOrderStock(req.scope, req.params.id!, lang as "en" | "bn" | undefined);
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * No new payment of any kind, cash on delivery included, while staff decide about money the shop
+ * already holds for this cart: they may place its order by hand, or the shopper would pay twice.
+ */
+async function refundOpenGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
+  const id = req.params.id!;
+  try {
+    if (await refundOpen(id)) refuseCart(res, id, "paying");
+    else next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * An online payment never starts for a cart there is too little stock for (issue 1795). Has the
+ * shopper paid for this cart before, they are not told "sold out" but that the payment is safe.
+ */
+async function gatewayStockGuard(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
+  if (!isGatewayProvider(provider)) return next();
+  const id = req.params.id!;
+  try {
+    await assertStockBeforePayment(req.scope, id);
+    next();
+  } catch (err) {
+    const short = (err as { code?: unknown }).code === MedusaError.Codes.INSUFFICIENT_INVENTORY;
+    const paid =
+      short &&
+      (await paidWithoutOrder(req.scope, id).catch((failed: Error) => {
+        // Not the message: a database error can hold customer data.
+        req.scope
+          .resolve(ContainerRegistrationKeys.LOGGER)
+          .error(
+            `[payments] too little stock, and the earlier payments of ${id} could not be read: ${failed.name}`,
+          );
+        return false;
+      }));
+    if (paid) refuseCart(res, id, "paying");
+    else next(err);
+  }
+}
+
 /**
  * The online-payment fee (issue 494): before core opens a session, the cart gets the fee of the
  * chosen method (none for cash on delivery or pay at showroom) and the payment collection the
@@ -866,6 +938,9 @@ export default defineMiddlewares({
       matcher: "/store/*",
       middlewares: [customerFacingAnswers, rejectRevokedCustomerSession],
     },
+    // A quick "try again" while Redis is away, never half an order (issue 1797).
+    { matcher: "/store/carts*", middlewares: [cartNeedsRedis] },
+    { matcher: "/store/payment-collections*", middlewares: [cartNeedsRedis] },
     // CCTV Package Builder (#551): 404 while `features.packageBuilder` is off.
     {
       matcher: "/store/builder/cctv/evaluate",
@@ -1594,10 +1669,17 @@ export default defineMiddlewares({
     {
       // Takes the order's lock: no second `holdOrderLock` on this path or on `edit/confirm` below.
       // Two clicks make one order, and its delivery cannot change between the check and the
-      // conversion (issue 1934).
+      // conversion (issue 1934). Around it one conversion at a time, so the second is checked after
+      // the first has reserved (issue 1796). A key of its own: Medusa takes the products' stock
+      // locks itself behind this, once per request.
       matcher: "/admin/draft-orders/:id/convert-to-order",
       methods: ["POST"],
-      middlewares: [...nextOrderStep(orderInPath), refuseOpenChange],
+      middlewares: [
+        holdOrderLock(() => "draft-order-conversion"),
+        ...nextOrderStep(orderInPath),
+        refuseOpenChange,
+        draftOrderStockGuard,
+      ],
     },
     // Filling a change, or closing its form: under the lock, so that a first line is never lost to
     // a step that ends an empty change (issue 2087).
@@ -1675,7 +1757,11 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: nextOrderStep(orderInPath),
     },
-    { matcher: "/store/carts/:id/complete", methods: ["POST"], middlewares: [addOrderToken] },
+    {
+      matcher: "/store/carts/:id/complete",
+      methods: ["POST"],
+      middlewares: [addOrderToken, stockBusyStatus],
+    },
     {
       matcher: "/store/carts/:id/complete",
       methods: ["POST"],
@@ -1857,9 +1943,11 @@ export default defineMiddlewares({
       middlewares: [
         showroomSessionGuard,
         gatewaySessionGuard,
+        refundOpenGuard,
         sessionStartData,
         priceRefusalStatus,
         cartPriceGuard,
+        gatewayStockGuard,
         paymentFeeOnSession,
       ],
     },

@@ -67,6 +67,8 @@ export type CartPrices =
   | { status: "empty" }
   /** Another request holds the cart: the order may be on its way. */
   | { status: "busy" }
+  /** The backend cannot take cart changes for a moment (503, issue 1797): nothing was changed. */
+  | { status: "tryAgain" }
   /** Not known: no order at an unchecked price. */
   | { status: "error" };
 
@@ -107,6 +109,7 @@ export async function checkCartPrices(
     if (body.code === "no_open_cart") return { status: "empty" };
     // Medusa's answer while another request holds the cart.
     if (body.type === "conflict") return { status: "busy" };
+    if (body.code === "try_again") return { status: "tryAgain" };
     console.error("place order: price check refused", res.status, body.code);
   } catch (err) {
     console.error("place order: price check failed", err);

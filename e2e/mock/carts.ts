@@ -620,6 +620,10 @@ export function handleCarts(
   pricePackage: (source: unknown) => ReturnType<typeof packageForCart> = () => null,
   /** The published theme's `store_pickup` switch (issue 1434); off = no pickup, like the backend. */
   pickupOn = true,
+  /** The test's stock override of a product (`/__mock/stock`). */
+  stockNow: (
+    productId: string,
+  ) => { stock_state?: string; low_stock_qty?: number } | undefined = () => undefined,
 ): boolean {
   const path = url.pathname;
   const method = req.method ?? "GET";
@@ -776,6 +780,13 @@ export function handleCarts(
           return json(res, 400, {
             type: "not_allowed",
             message: "This payment method is not available.",
+          });
+        }
+        // Like the backend (issue 1795): never to the gateway without the stock.
+        if (c.items.some((l) => c.sold_out?.includes(l.variant_id))) {
+          return json(res, 400, {
+            type: "not_allowed",
+            message: "Some variant does not have the required inventory",
           });
         }
         c.provider_id = providerId;
@@ -1052,7 +1063,7 @@ export function handleCarts(
   }
 
   const m =
-    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|complete|customer|coupon|renew|prices)(?:\/([^/]+))?)?$/.exec(
+    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|stock|complete|customer|coupon|renew|prices)(?:\/([^/]+))?)?$/.exec(
       path,
     );
   if (!m) return false;
@@ -1344,6 +1355,43 @@ export function handleCarts(
     if (!customer) return (json(res, 401, { type: "unauthorized", message: "Unauthorized" }), true);
     c.customer_id = customer.id;
     return (json(res, 200, { cart: serialize(c) }), true);
+  }
+
+  // Like the backend (issue 1775): the lines there is too little stock for, packages first.
+  if (sub === "stock" && method === "GET") {
+    const inPackage = (l: Line) => !!l.metadata?.package;
+    const taken = new Map<string, number>();
+    const lines = [...c.items]
+      .sort((a, b) => Number(inPackage(b)) - Number(inPackage(a)))
+      .flatMap((l) => {
+        const found = stockOf(l.variant_id)!;
+        const now = stockNow(found.p.id);
+        const all =
+          now?.stock_state === "out"
+            ? 0
+            : now?.stock_state === "low"
+              ? (now.low_stock_qty ?? 1)
+              : found.stock;
+        const max = Math.max(0, all - (taken.get(l.variant_id) ?? 0));
+        taken.set(l.variant_id, (taken.get(l.variant_id) ?? 0) + Math.min(max, l.quantity));
+        if (all === 0) return [{ id: l.id, state: "out" }];
+        if (l.quantity <= max) return [];
+        const shared = max < Math.min(all, l.quantity);
+        return [
+          {
+            id: l.id,
+            state: "short",
+            ...(all < 4 && { left: all, max }),
+            ...(shared && {
+              shared:
+                !inPackage(l) && c.items.some((x) => inPackage(x) && x.variant_id === l.variant_id)
+                  ? "package"
+                  : "cart",
+            }),
+          },
+        ];
+      });
+    return (json(res, 200, { lines }), true);
   }
 
   if (sub === "payment-methods" && method === "GET") {

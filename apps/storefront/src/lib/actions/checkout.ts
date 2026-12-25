@@ -37,6 +37,7 @@ import { serverEnv } from "../env.ts";
 import { medusa } from "../medusa.ts";
 import { routes } from "../routes.ts";
 import { withReadLimit } from "../read-limit.ts";
+import { isTryAgain } from "../try-again.ts";
 
 // Place order (#209): save contact + address + locale on the cart, set the delivery method, open
 // the payment session (the launch rule's method by default, #625), then complete. Medusa
@@ -59,6 +60,8 @@ export type PlaceOrderState =
   /** Home delivery to this district has no price in the admin. */
   | { status: "zoneOff"; district: string; lost?: AnswerLost }
   | { status: "error" }
+  /** The backend cannot take orders for a moment: nothing was ordered, the cart is unchanged. */
+  | { status: "tryAgain" }
   /** Prices are not what the page showed (issue 1814): nothing is placed until confirmed. */
   | {
       status: "price_changed";
@@ -81,7 +84,7 @@ export type PlaceOrderState =
   | { status: "unfinished" }
   /** The payment provider could not start the payment: nothing was charged. */
   | { status: "gateway" }
-  /** Send the browser to the payment provider's page. */
+  /** Send the browser to the payment provider's page, or to our own return page. */
   | { status: "redirect"; url: string };
 
 /** Medusa's "… does not have the required inventory" (add, update or complete). */
@@ -152,7 +155,8 @@ type Completion =
   | Placed
   /** The gateway has not confirmed the payment: Medusa's "was not authorized with the provider". */
   | { pending: true }
-  /** Another request (the gateway's notification, a second tab) is completing this cart now. */
+  /** Another request (the gateway's notification, a second tab) is completing this cart now, or the
+   *  backend cannot take orders for a moment. */
   | { busy: true }
   /** There is no such cart any more. */
   | { gone: true }
@@ -203,7 +207,8 @@ async function completeGatewayCart(cartId: string): Promise<Completion> {
     if (cartRefusal(err) === "paid") return { received: true };
     // Another customer's cart without an open payment: the gateway said no.
     if (cartRefusal(err)) return { pending: true };
-    if (BUSY.test(err.message)) return { busy: true };
+    // Not a problem with the order: it can be completed in a moment.
+    if (BUSY.test(err.message) || isTryAgain(err)) return { busy: true };
     return NOT_AUTHORIZED.test(err.message) ? { pending: true } : { problem: err.message };
   }
 }
@@ -281,6 +286,13 @@ const hasPendingGatewayPayment = (cart: {
   );
 
 /**
+ * Not "the gateway has not confirmed": the shopper may have paid and still has no order. Staff
+ * find this line and the payment in the merchant panel (docs/runbooks/online-payments.md).
+ */
+const logUnplaced = (cartId: string, problem: string) =>
+  console.error(`[payments] cart ${cartId}: paid at gateway? completion failed: ${problem}`);
+
+/**
  * Its reads have no short limit, here and in `confirmPayment` (read-limit.ts): a cart that could
  * not be read must not let the shopper go on as if there were no payment to wait for. So "noAnswer"
  * always means that the answer was lost, never that the shop stopped waiting for it.
@@ -322,6 +334,7 @@ async function tryOrder(
       const completion = await completeGatewayCart(cart.id);
       if ("orderId" in completion) paid = completion;
       busy = "busy" in completion;
+      if ("problem" in completion) logUnplaced(cart.id, completion.problem);
       if ("unfinished" in completion) return { status: "unfinished" };
     }
   } catch (err) {
@@ -361,6 +374,8 @@ async function tryOrder(
 
   let done: { order: Placed; pickup: boolean };
   let completing = false;
+  // Not after an earlier press without an answer: that one may have placed the order.
+  const tryAgain: PlaceOrderState = { status: lost ?? "tryAgain" };
   let coupon: string | undefined;
   try {
     const cart = await getCart();
@@ -376,6 +391,7 @@ async function tryOrder(
     if (prices.status === "empty") throw ORDERED;
     // An earlier press holds the cart, or its answer was lost: there may be an order.
     if (prices.status === "busy") return { status: "noAnswer" };
+    if (prices.status === "tryAgain") return tryAgain;
     if (prices.status === "error") return failed;
     if (prices.status === "unavailable") return { ...prices, lost };
     if (prices.status === "paying") redirect(localePath(routes.paymentReturn, v.locale));
@@ -469,6 +485,14 @@ async function tryOrder(
           (s) => s.provider_id === method.provider_id && s.status === "pending",
         )?.data?.redirect_url;
       } catch (err) {
+        // An earlier payment for this cart was received, but it can't become an order now: the
+        // return page says so, and that nobody should pay again (issue 1795).
+        if (hasPayment(err)) {
+          return { status: "redirect", url: localePath(routes.paymentReturn, v.locale) };
+        }
+        // Too little stock: no new payment was started.
+        if (isStockError(err)) return { status: "stock" };
+        if (isTryAgain(err)) return tryAgain;
         // Or the cart became an order meanwhile, in another tab: below, that order is shown.
         if (isPriceRefusal(err) || (err instanceof FetchError && COMPLETED.test(err.message)))
           throw err;
@@ -507,7 +531,12 @@ async function tryOrder(
     const says = (text: RegExp) => err instanceof FetchError && text.test(err.message);
     // An earlier press became the order while this one was on its way: show that order.
     if (err === ORDERED || says(COMPLETED)) return earlierOrder(v, "empty");
+    // Staff are deciding about an earlier payment for this cart: no order in cash next to it.
+    if (hasPayment(err)) {
+      return { status: "redirect", url: localePath(routes.paymentReturn, v.locale) };
+    }
     if (isStockError(err)) return { status: "stock" };
+    if (isTryAgain(err)) return tryAgain;
     // Refused at the last step: then there certainly is no order.
     if (err instanceof FetchError && PICKUP_OFF.test(err.message))
       return { status: "pickupOff", lost: completing ? undefined : lost };
@@ -599,11 +628,7 @@ async function confirm(locale: "en" | "bn"): Promise<ConfirmPaymentState> {
     redirect(localePath(routes.trackOrder, locale));
   }
   if ("problem" in completion) {
-    // Not "the gateway has not confirmed": the shopper may have paid and still has no order.
-    // Staff find this line and the payment in the merchant panel (docs/runbooks/online-payments.md).
-    console.error(
-      `[payments] cart ${cartId}: paid at gateway? completion failed: ${completion.problem}`,
-    );
+    logUnplaced(cartId, completion.problem);
     return { status: "problem", ...(foreign ? { canLeave: true as const } : {}) };
   }
   // Busy = somebody else is completing it: "pending" makes the page ask again in a moment.
