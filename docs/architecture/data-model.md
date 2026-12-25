@@ -55,12 +55,13 @@ Launch payments use Medusa core only: COD = `pp_system_default`; "pay at showroo
 | Translation | translations for product, category and custom models | Not used for product or category text: Bangla product titles and descriptions and category names are product and category `metadata` keys (ADR 0008 §6, amended 24 Dec 2026; "Product text keys" below). |
 | File | (provider only) | R2 through the S3 file provider (#22). |
 
-Refund `metadata.gateway` (#491) is what a payment gateway's refund API answered, on the `refund` row it belongs to: Medusa has no column for it, and a failed attempt keeps its (soft-deleted) row, so no table of ours is needed. Written by `lib/payments/gateway-refunds.ts` only, under the payment's lock; absent on a refund staff sent from the merchant panel. No refund is made without a staff member's approval, so a payment with a capture and no refund row is money the shop still holds.
+Refund `metadata.gateway` (#491) is what a payment gateway's refund API answered, on the `refund` row it belongs to: Medusa has no column for it, and a failed attempt keeps its (soft-deleted) row, so no table of ours is needed. Written by `lib/payments/gateway-refunds.ts` only, under the payment's lock; absent on a refund staff sent from the merchant panel (for a payment that no order counts, #518, `refund.note` is the reference the panel gave). No refund is made without a staff member's approval, so a payment with a capture and no refund row is money the shop still holds.
 ```
 metadata.gateway: {
   state: "sending" | "sent" | "unknown" | "not_sent" | "settled",
   request_id: "R…",                                  // ours, sent to the gateway; the same on a retry
   detail?: "why it is unknown, refused or settled",
+  answered_at?: "ISO time staff answered that it was not sent",
   refund_trx_id?: "…",                               // bKash's reference of a sent refund
   refund_ref_id?: "…"                                // SSLCOMMERZ's
 }
@@ -376,7 +377,7 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | | signed_in_at | timestamptz | never moves: the absolute limit counts from it |
 | | last_seen_at | timestamptz | moved at most once a minute: the idle limit counts from it |
 | | ended_at, end_reason | timestamptz, text, null | `idle`, `absolute`, `signed_out` or `revoked` (sessions ended by a switch-off, a switch-on or a password reset); rows are pruned by the daily job once the sign-in is more than two days ago (so within three days) |
-| `staff_sign_in_log` (#288) | action | text | `auth.login`, `auth.login_failed`, `auth.lockout`, `auth.password_reset_requested`, `auth.password_reset_completed`, `auth.session_expired`. Its own table, not `audit_entry` (append-only, kept for ever): deleted after 180 days. At most 100 rows an hour, for the whole shop, on each of three counters: every row without a staff user whatever its action (`no_staff_user`), and `auth.login_failed` and `auth.password_reset_requested` of staff accounts; the rest of that hour is one row `auth.entries_left_out` per counter (`detail`: which and how many). Other rows of staff accounts are always written. `GET /admin/sign-in-log` (`staff.manage`: Owner only) |
+| `staff_sign_in_log` (#288) | action | text | `auth.login`, `auth.login_failed`, `auth.lockout`, `auth.password_reset_requested`, `auth.password_reset_completed`, `auth.session_expired`. Its own table, not `audit_entry` (append-only, kept for ever): deleted after 180 days. At most 100 rows an hour, for the whole shop, on each counter: every row without a staff user whatever its action (`no_staff_user`), `auth.login_failed` of a staff account (a counter for each account), and `auth.password_reset_requested` of staff accounts; the rest of that hour is one row `auth.entries_left_out` per counter (`detail`: which and how many). Other rows of staff accounts are always written. `GET /admin/sign-in-log` (`staff.manage`: Owner only) |
 | | user_id, email_hash | text, null | the staff user; for an address that is no staff account only the keyed hash |
 | | detail | text, null | `wrong_password`, `locked`, `network`, `account`, `idle`, `absolute`, `two_factor_pending` (password right, code still to come), `two_factor` (the code worked or was refused), `switched_off` (`auth.login`: password or code right, but the account is switched off) |
 | | ip, user_agent | text, null | of whoever submitted the form |
@@ -388,6 +389,7 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 **Launch enforcement (minimal, lead decision 3 Dec):**
 - a route table `METHOD /admin/path → permission key` covering every core and custom `/admin/*` route; unmapped routes → Owner only (deny by default)
 - cost and margin stripped from every response, export and search document for roles without `cost.view`
+- a list answers only with data the role may view (`apps/backend/src/lib/rbac/answer-fields.ts`: a permission for each type; a new module, link or route needs its line there before anyone but the Owner sees it). `GET /ready` answers 503 with `staff_lists: "down"` when that check cannot work
 - 10 roles seeded; one role per user
 - Developer accounts are created **disabled** and work only while the Owner gives them **support access** (#291): a reason and 1, 24 or 72 hours, on the server. The end time is checked on every request; a job each minute switches off what has run out and ends its sessions. `enable` refuses a Developer account, and its role cannot change while support access is stored. Start, end and everything a Developer does have `audit_entry.breakglass = true`
 
