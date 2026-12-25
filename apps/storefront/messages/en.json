@@ -206,6 +206,7 @@
     "wishlist": "Wishlist",
     "wishlistCountOne": "Wishlist, {n} item",
     "wishlistCountMany": "Wishlist, {n} items",
+    "wishlistMergeFull": "Your wishlist is full. {count, plural, one {{n} product you saved before signing in was not added.} other {{n} products you saved before signing in were not added.}} Remove some products to make room, and we will add the rest later.",
     "compare": "Compare",
     "compareCountOne": "Compare, {n} product",
     "compareCountMany": "Compare, {n} products",
@@ -740,7 +741,9 @@
     "request": "Request this product",
     "allCategories": "All",
     "category": "Category",
-    "bestMatch": "Best match"
+    "bestMatch": "Best match",
+    "awayTitle": "Search is not available right now",
+    "awayText": "Please try again in a few minutes, or browse the categories."
   },
   "cart": {
     "title": "Shopping Cart",
@@ -894,6 +897,9 @@
     "haveAccount": "Already have an account?",
     "taken": "This number already has an account.",
     "signInInstead": "Sign in instead",
+    "emailTaken": "We can't create an account with this email. If you already have an account, sign in or reset your password. If not, use another email or leave the field empty.",
+    "accountReady": "Your account is ready.",
+    "accountReadyEmail": "Your account is ready. To confirm your email address, open the link in our email. No email? Ask for a link on your account page.",
     "forgotTitle": "Reset password",
     "forgotHeading": "Reset your password",
     "forgotIntro": "Enter the email on your account and we'll send you a reset link.",
@@ -1133,7 +1139,8 @@
     "reset": "Reset",
     "showMore": "+ Show {n} more",
     "showLess": "Show less",
-    "matches": "{n} of {total} match “{q}”"
+    "matches": "{n} of {total} match “{q}”",
+    "away": "Some filters are not available right now, so this list is not filtered by them."
   },
   "consent": {
     "label": "Cookie consent",
@@ -1516,6 +1523,13 @@
     "invoiceFor": "Invoice for order {number}",
     "buyAgainFor": "Buy again: order {number}",
     "againFailed": "None of those items can be ordered right now. They may be sold out or no longer sold.",
+    "againError": "We couldn't add these items to your cart. Please try again.",
+    "addressDeleteConfirm": "Delete this address?",
+    "addressDeleteNo": "Keep",
+    "addressDeleted": "Address deleted.",
+    "addressDeletedDefault": "Address deleted. Another address is now your default.",
+    "orderMore": "+{count, number, latn} more",
+    "invoiceFailed": "We couldn't prepare your invoice. Please try again in a moment.",
     "alerts": "Price & Stock Alerts",
     "alertsIntro": "We email you once when a product you asked about is back in stock, or when it reaches the price you set.",
     "alertKind": "Back in stock",
@@ -1716,6 +1730,7 @@
     "deletionRate": "You have tried this several times. Please try again later, or call us."
   },
   "confirmEmail": {
+    "failed": "We couldn't confirm your email address just now. Please try again.",
     "noticeTitle": "Confirm your email address",
     "notice": "{email} is not confirmed yet. Open the link in the email we sent you. We email quotations and alerts only to a confirmed address; order emails are not affected.",
     "send": "Send me the link",

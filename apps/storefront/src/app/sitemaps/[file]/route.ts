@@ -15,7 +15,7 @@ import { listPricedCategoryIds, listProductsForSitemap } from "../../../lib/data
 import { getFilterPages } from "../../../lib/data/filter-pages.ts";
 import { getComparisons } from "../../../lib/data/comparisons.ts";
 import { getCachedRedirectRules } from "../../../lib/data/redirects.ts";
-import { readBusinessSettings } from "../../../lib/data/settings.ts";
+import { readBusinessSettings, readPublishedTheme } from "../../../lib/data/settings.ts";
 import type { RedirectRules } from "../../../lib/redirects.ts";
 import { guideSitemapEntries } from "../../../lib/cms/sitemap-entries.ts";
 import { guideCatalogue } from "../../../lib/data/cms.ts";
@@ -206,6 +206,9 @@ async function allPriceListUrls(
 
 async function urls(name: SitemapName): Promise<SitemapUrl[]> {
   const origin = siteUrl();
+  // Throws when the shop's switches (Bangla site, package builder) cannot be read: pages that are
+  // off must not be listed, nor pages that are on left out.
+  await readPublishedTheme();
   // English only (no hreflang, an empty bn.xml) while the Bangla site is off (issue 1435).
   const locales = await shownLocales(routing.locales);
   if (name === "pages") {

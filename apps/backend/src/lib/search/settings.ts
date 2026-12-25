@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { OutOfStockListing } from "../stock-state";
 import { BANGLA_NUMBER_SYNONYMS } from "./bangla";
+import { banglaSynonyms } from "./bangla-terms";
 
 /**
  * Common CCTV/IT terms customers type in English, Banglish and Bangla. Shared by every client;
@@ -100,11 +101,16 @@ export function indexSettings(synonyms = loadSynonyms(), outOfStock: OutOfStockL
     // that product only (search.spec: "relevance"). Then the brand, then the title. The Bangla
     // name comes last (issue 1714): its Bangla words only, which no English query reaches
     // (`banglaWords`, `withoutBanglaForLatin`), so it never changes an English search.
+    // The shop's own product number (issue 2103) comes after the model: a model that looks like
+    // a SKU still finds its own product first, and a SKU finds its product because only that
+    // product has all its words.
     searchableAttributes: [
       "category_names_en",
       "category_names_bn",
       "model_number",
       "model_compact",
+      "skus",
+      "skus_compact",
       "brand",
       "title",
       "title_bn_words",
@@ -128,11 +134,17 @@ export function indexSettings(synonyms = loadSynonyms(), outOfStock: OutOfStockL
     typoTolerance: {
       enabled: true,
       disableOnNumbers: true, // 4MP must never match 8MP
-      disableOnAttributes: ["model_compact"],
+      // A code is exact: "0189" is another product than "0188".
+      disableOnAttributes: ["model_compact", "skus", "skus_compact"],
     },
     faceting: { maxValuesPerFacet: 100 },
     pagination: { maxTotalHits: 5000 },
-    // Bangla numbers find Latin ones (৪ → 4), so a Bangla query also reads the English titles.
-    synonyms: withoutBanglaForLatin({ ...BANGLA_NUMBER_SYNONYMS, ...synonyms }),
+    // Bangla numbers find Latin ones (৪ → 4), and Bangla spellings of English words and brands
+    // find the English ones (issue 2104), so a Bangla query also reads the English titles.
+    synonyms: withoutBanglaForLatin({
+      ...BANGLA_NUMBER_SYNONYMS,
+      ...banglaSynonyms(),
+      ...synonyms,
+    }),
   };
 }

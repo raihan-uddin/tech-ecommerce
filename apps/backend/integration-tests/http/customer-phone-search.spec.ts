@@ -129,7 +129,7 @@ medusaIntegrationTestRunner({
 
       it("orders and drafts are found by the same forms of the number (#2058)", async () => {
         const address = (phone: string, first_name: string) => ({ phone, first_name });
-        const orders = await getContainer()
+        const made = await getContainer()
           .resolve(Modules.ORDER)
           .createOrders([
             { currency_code: "bdt", shipping_address: address("01712345001", "Farida") },
@@ -141,6 +141,16 @@ medusaIntegrationTestRunner({
               shipping_address: address("01712345001", "Farida"),
             } as object, // `is_draft_order` is missing in core's type
           ]);
+        // The answer can come in another order than the input.
+        const all = await getContainer()
+          .resolve(Modules.ORDER)
+          .listOrders({ id: made.map((o) => o.id) }, { relations: ["shipping_address"] });
+        const gazi = all.find((o) => o.shipping_address?.first_name === "Gazi")!;
+        const farida = (draft: boolean) =>
+          all.find(
+            (o) => o.shipping_address?.first_name === "Farida" && (o.status === "draft") === draft,
+          )!;
+        const orders = [farida(false), gazi, farida(true)];
         const owner = await staffUser(getContainer(), "owner");
         const find = async (list: "orders" | "draft-orders", q: string) => {
           const res = await api.get(`/admin/${list}?q=${encodeURIComponent(q)}`, {
@@ -149,7 +159,7 @@ medusaIntegrationTestRunner({
           });
           expect(res.status).toBe(200);
           const rows = (res.data.orders ?? res.data.draft_orders) as { id: string }[];
-          return rows.map((o) => orders.findIndex((made) => made.id === o.id));
+          return rows.map((o) => orders.findIndex((order) => order.id === o.id));
         };
         for (const q of [
           "01712345001",
