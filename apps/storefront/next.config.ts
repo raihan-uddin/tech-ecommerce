@@ -5,6 +5,7 @@ import createNextIntlPlugin from "next-intl/plugin";
 import en from "./messages/en.json" with { type: "json" };
 import { mergeMessages } from "./src/i18n/message-overrides.ts";
 import { cmsEdgeCacheRules, edgeCacheRules } from "./src/lib/query-route.ts";
+import { checkActionKey } from "./src/lib/action-key.ts";
 import { dottedPathRewrites } from "./src/lib/dotted-paths.ts";
 import { securityHeaders } from "./src/lib/security-headers.ts";
 import { siteForBrowser } from "./src/lib/site-config.ts";
@@ -19,6 +20,7 @@ import {
 // The client is chosen at build time (CLIENT=<id>). Only the public subset is inlined into the
 // app; business details (phone, address) come from admin settings at runtime (issue 367).
 const site = loadSite();
+checkActionKey(process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY);
 const messageOverrides = loadMessageOverrides(site.id);
 // Checked by loadMessageOverrides (message-checks.ts).
 const enMessages = mergeMessages(en, messageOverrides.en as Parameters<typeof mergeMessages>[1]);
@@ -81,6 +83,7 @@ const nextConfig: NextConfig = {
   // referrer. (The page also loads no third-party tags and strips ?token= once read.)
   async headers() {
     const noReferrer = [{ key: "Referrer-Policy", value: "no-referrer" }];
+    const originOnly = [{ key: "Referrer-Policy", value: "strict-origin" }];
     return [
       {
         source: "/:path*",
@@ -105,6 +108,10 @@ const nextConfig: NextConfig = {
       { source: "/email-preferences", headers: noReferrer },
       { source: "/:locale/email-preferences", headers: noReferrer },
       { source: "/api/email-opt-out", headers: noReferrer },
+      // A shared package's address: the next page gets the shop's origin only. Not "no-referrer":
+      // the page's forms still need their Origin header without JavaScript.
+      { source: "/b/:code", headers: originOnly },
+      { source: "/:locale/b/:code", headers: originOnly },
     ];
   },
   // ADR 0003 / 0006: Cache Components stays off while Payload 3.x does not support it.

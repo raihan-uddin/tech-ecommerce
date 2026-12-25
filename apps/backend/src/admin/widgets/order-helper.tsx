@@ -20,6 +20,7 @@ import { useEffect, useState } from "react";
 import { Help, PageHeader } from "../components/notices";
 import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
+import { takaTyped } from "../lib/cod-cash";
 import { formatTaka } from "../lib/money";
 import {
   bookingDestination,
@@ -69,6 +70,7 @@ import {
   type Courier,
   type Fulfillment,
   type Metadata,
+  type Advance,
   type OpenCash,
   type Payment,
 } from "../lib/orders";
@@ -872,6 +874,23 @@ const changeText = (c: CashChange): ChangeText => {
     },
   };
 };
+/** The total went down and another parcel with cash is on its way: nobody can say yet what was paid. */
+const STILL_ON_ITS_WAY: Pair = {
+  en: "Another parcel of this order is still on its way with cash to collect. Record the money after that parcel is delivered too.",
+  bn: "এই অর্ডারের আরেকটি পার্সেল এখনো পথে আছে, সেটিতেও ক্যাশ নেওয়ার কথা। ওই পার্সেলটিও ডেলিভারি হওয়ার পরে টাকা রেকর্ড করুন।",
+};
+const LOST_ASK_OWNER: Pair = {
+  en: "If that parcel gets lost or comes back to the shop, tell the Owner: only the Owner can then record what the customer paid.",
+  bn: "ওই পার্সেলটি হারিয়ে গেলে বা দোকানে ফেরত এলে মালিককে বলুন: তখন গ্রাহক কত দিয়েছেন তা শুধু মালিক রেকর্ড করতে পারেন।",
+};
+const LOST_CHOOSE: Pair = {
+  en: "If that parcel gets lost or comes back to the shop, choose below what the customer paid.",
+  bn: "ওই পার্সেলটি হারিয়ে গেলে বা দোকানে ফেরত এলে নিচে বেছে নিন গ্রাহক কত দিয়েছেন।",
+};
+const LOST_ASK: Pair = {
+  en: "Another parcel of this order is still marked as on its way. First make sure that it brings no more cash: money that comes later cannot be recorded here.",
+  bn: "এই অর্ডারের আরেকটি পার্সেল এখনো পথে আছে বলে দেখাচ্ছে। আগে নিশ্চিত হয়ে নিন যে সেটি থেকে আর কোনো ক্যাশ আসবে না: পরে টাকা এলে তা এখানে আর রেকর্ড করা যাবে না।",
+};
 const SAVED_NOTHING: Pair = {
   en: "Saved: the customer paid nothing",
   bn: "সেভ হয়েছে: গ্রাহক কোনো টাকা দেননি",
@@ -901,23 +920,32 @@ function CashSection({
   const { lang, t } = useLang();
   const prompt = usePrompt();
   const qc = useQueryClient();
+  const { can } = usePermissions();
   const { order } = data;
   const payments = (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
-  const due = cashToRecord(order.fulfillments, payments);
+  const open = cashToRecord(order.fulfillments, payments);
   // Only the server knows what the order owes. Under Medusa's own order key, as the parcels' cash.
   const state = useQuery({
     queryKey: ["orders", "detail", order.id, "cash-collected"],
     queryFn: () => apiGet<{ cash: OpenCash | null }>(`/admin/orders/${order.id}/cash-collected`),
-    enabled: due.length === 1,
+    enabled: open.length === 1,
   });
-  const paying = due.length === 1 ? payments.find((p) => p.id === due[0]!.id) : undefined;
-  const change = paying && state.data ? cashChange(paying, state.data.cash) : null;
+  const paying = open.length === 1 ? payments.find((p) => p.id === open[0]!.id) : undefined;
+  const cash = state.data?.cash;
+  // Only the Owner says that a parcel on its way brings no more cash; the server checks it too.
+  const canChoose = canEdit && (!cash?.waiting || can("refunds.create"));
+  const change = paying && cash ? cashChange(paying, cash) : null;
+  // One payment: how much of it to record, the server knows.
+  const due = change ? [{ id: open[0]!.id, amount: change.amount }] : open;
   const changed = change && changeText(change);
   const down = change?.kind === "down";
   const capture = useMutation({
     mutationFn: ({ id, amount }: CashDue) =>
       down
-        ? apiPost(`/admin/orders/${order.id}/cash-collected`, { amount })
+        ? apiPost(`/admin/orders/${order.id}/cash-collected`, {
+            amount,
+            ...(cash?.waiting && { parcel_lost: true }),
+          })
         : apiPost(`/admin/payments/${id}/capture`, { amount }),
     onSuccess: (_answer, { amount }) => {
       toast.success(t(amount === 0 ? SAVED_NOTHING : text.saved));
@@ -930,10 +958,11 @@ function CashSection({
   if (!due.length) return null;
   async function confirm(p: CashDue, only?: { title: Pair; help: Pair }) {
     const amount = formatTaka(p.amount);
+    const help = t(only?.help ?? changed?.askHelp ?? text.askHelp);
     const ok = await prompt({
       variant: "confirmation",
       title: t(only?.title ?? text.ask(amount)),
-      description: t(only?.help ?? changed?.askHelp ?? text.askHelp),
+      description: cash?.waiting ? `${t(LOST_ASK)} ${help}` : help,
       // Nothing was received, so "Cash received" would say the opposite.
       confirmText: t(p.amount === 0 ? { en: "Confirm", bn: "কনফার্ম করুন" } : text.confirm),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
@@ -948,8 +977,9 @@ function CashSection({
           {t({ en: "Not recorded yet", bn: "এখনো রেকর্ড হয়নি" })}
         </Badge>
       </div>
-      <Help {...(changed?.help ?? text.help)} />
-      {changed?.choice && (
+      <Help {...(cash?.waiting ? STILL_ON_ITS_WAY : (changed?.help ?? text.help))} />
+      {canEdit && cash?.waiting && <Help {...(canChoose ? LOST_CHOOSE : LOST_ASK_OWNER)} />}
+      {changed?.choice && canChoose && (
         <Help
           en="If it was another amount, record nothing and tell the Owner."
           bn="টাকার অঙ্ক অন্য হলে কিছু রেকর্ড করবেন না, মালিককে বলুন।"
@@ -962,7 +992,7 @@ function CashSection({
           bn="আপনার রোল থেকে পেমেন্ট রেকর্ড করা যায় না। ম্যানেজার বা অ্যাকাউন্টসকে জানান।"
         />
       )}
-      {canEdit &&
+      {canChoose &&
         due.map((p) => (
           <Button
             key={p.id}
@@ -974,10 +1004,12 @@ function CashSection({
           >
             {changed?.choice
               ? t(changed.choice.full)
-              : `${t(text.confirm)} (${formatTaka(p.amount)})`}
+              : due.length === 1 && !state.isSuccess
+                ? t(text.confirm)
+                : `${t(text.confirm)} (${formatTaka(p.amount)})`}
           </Button>
         ))}
-      {canEdit && change?.kind === "down" && changed?.choice && (
+      {canChoose && change?.kind === "down" && changed?.choice && (
         <Button
           size="small"
           className={CASH_BUTTON}
@@ -991,6 +1023,128 @@ function CashSection({
         >
           {t(changed.choice.lower)}
         </Button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Money the customer paid before the delivery (issue 1921): what was recorded, and recording it until
+ * the parcel leaves. The server knows when that is.
+ */
+function AdvanceSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
+  const { lang, t } = useLang();
+  const prompt = usePrompt();
+  const qc = useQueryClient();
+  const id = data.order.id;
+  const [typed, setTyped] = useState("");
+  const [wrong, setWrong] = useState(false);
+  // Under Medusa's own order key: read again after a parcel, an edit or a payment.
+  const q = useQuery({
+    queryKey: ["orders", "detail", id, "advance"],
+    queryFn: () => apiGet<{ advance: Advance | null }>(`/admin/orders/${id}/advance`),
+  });
+  const save = useMutation({
+    mutationFn: (body: { amount: number; open: number }) =>
+      apiPost(`/admin/orders/${id}/advance`, body),
+    onSuccess: () => {
+      toast.success(t({ en: "Advance recorded", bn: "অগ্রিম রেকর্ড হয়েছে" }));
+      setTyped("");
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+    // Also after an error: the amounts may be others now.
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["order-helper", id] });
+      qc.invalidateQueries({ queryKey: ["orders"] });
+    },
+  });
+  const advance = q.data?.advance;
+  if (!advance) return null;
+  const { open, received, packed, delivered } = advance;
+  const form = advance.can && canEdit && open > 0;
+  if (!form && received <= 0) return null;
+  const x = formatTaka(received);
+  const recorded: Pair = { en: `Advance recorded: ${x}.`, bn: `অগ্রিম রেকর্ড হয়েছে: ${x}।` };
+  if (!delivered) {
+    const r = formatTaka(open);
+    recorded.en +=
+      open > 0
+        ? ` Left to collect at the delivery: ${r}.`
+        : " Nothing is left to collect at the delivery.";
+    recorded.bn +=
+      open > 0 ? ` ডেলিভারির সময় নেওয়া বাকি: ${r}।` : " ডেলিভারির সময় আর কোনো টাকা নিতে হবে না।";
+  }
+  const limit: Pair = {
+    en: `Write a whole amount from ৳1 to ${formatTaka(open)}.`,
+    bn: `৳1 থেকে ${formatTaka(open)} পর্যন্ত পূর্ণ টাকার অঙ্ক লিখুন।`,
+  };
+  async function confirm() {
+    const amount = takaTyped(typed);
+    const ok = amount !== null && amount >= 1 && amount <= open;
+    setWrong(!ok);
+    if (!ok) return;
+    const [a, rest] = [formatTaka(amount), formatTaka(open - amount)];
+    const sure = await prompt({
+      variant: "confirmation",
+      title: t({ en: `Record ${a} as an advance?`, bn: `${a} অগ্রিম হিসেবে রেকর্ড করবেন?` }),
+      description: t({
+        en: `Confirm only when the customer paid ${a} before the delivery and the shop has the money. ${amount < open ? `${rest} is then left to collect at the delivery.` : "Nothing is then left to collect at the delivery."} This cannot be undone here.`,
+        bn: `গ্রাহক ডেলিভারির আগে ${a} দিয়ে থাকলে এবং দোকান সেই টাকা পেলে তবেই কনফার্ম করুন। ${amount < open ? `এরপর ডেলিভারির সময় ${rest} নেওয়া বাকি থাকবে।` : "এরপর ডেলিভারির সময় আর কোনো টাকা নিতে হবে না।"} এখান থেকে আর বদলানো যাবে না।`,
+      }),
+      confirmText: t({ en: "Record an advance", bn: "অগ্রিম রেকর্ড করুন" }),
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+    });
+    if (sure) save.mutate({ amount, open });
+  }
+  return (
+    <div lang={lang} className="flex flex-col gap-y-2 px-6 py-4">
+      <Text weight="plus">{t({ en: "Advance payment", bn: "অগ্রিম পেমেন্ট" })}</Text>
+      {received > 0 && <Text size="small">{t(recorded)}</Text>}
+      {packed && advance.can && canEdit && (
+        <Help
+          en="A parcel is already packed. After you record the advance, print its label again: a label printed before still shows the full amount. If you already booked it on the courier's website, correct the amount there too, otherwise the courier collects the full amount."
+          bn="পার্সেল আগেই প্যাক করা হয়েছে। অগ্রিম রেকর্ড করার পর লেবেলটি আবার প্রিন্ট করুন: আগে প্রিন্ট করা লেবেলে পুরো টাকা লেখা আছে। কুরিয়ারের ওয়েবসাইটে আগেই বুক করে থাকলে সেখানেও টাকার অঙ্ক ঠিক করুন, নইলে কুরিয়ার পুরো টাকা নেবে।"
+        />
+      )}
+      {form && (
+        <>
+          <Help
+            en="Only for money the customer paid before the delivery. Do not record cash collected at the door here: use “Cash received” after the delivery. Only the rest is then collected at the delivery."
+            bn="শুধু সেই টাকার জন্য, যা গ্রাহক ডেলিভারির আগেই দিয়েছেন। ডেলিভারির সময় নেওয়া ক্যাশ এখানে রেকর্ড করবেন না: ডেলিভারির পরে “ক্যাশ পেয়েছি” ব্যবহার করুন। অগ্রিম রেকর্ড করলে ডেলিভারির সময় শুধু বাকি টাকা নেওয়া হবে।"
+          />
+          <Label size="xsmall" htmlFor="advance-amount">
+            {t({ en: "Advance received (৳)", bn: "অগ্রিম কত টাকা পেয়েছেন (৳)" })}
+          </Label>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              id="advance-amount"
+              size="small"
+              className="w-40"
+              inputMode="numeric"
+              autoComplete="off"
+              aria-invalid={wrong}
+              aria-describedby={wrong ? "advance-wrong" : undefined}
+              value={typed}
+              onChange={(e) => {
+                setTyped(e.target.value);
+                setWrong(false);
+              }}
+            />
+            <Button
+              size="small"
+              variant="secondary"
+              disabled={!typed.trim() || save.isPending || q.isFetching}
+              onClick={confirm}
+            >
+              {t({ en: "Record an advance", bn: "অগ্রিম রেকর্ড করুন" })}
+            </Button>
+          </div>
+          {wrong && (
+            <Text id="advance-wrong" size="small" className="text-ui-fg-error" role="alert">
+              {t(limit)}
+            </Text>
+          )}
+        </>
       )}
     </div>
   );
@@ -1010,6 +1164,7 @@ function PickupSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
           {t({ en: "Ready for pickup at the showroom", bn: "শোরুম থেকে নেওয়ার জন্য প্রস্তুত" })}
         </Label>
         <Switch
+          className="shrink-0"
           id="pickup-ready"
           checked={!!ready}
           disabled={!canEdit || save.isPending}
@@ -1074,6 +1229,7 @@ function TimelineSection({
       <div className="flex items-center justify-between">
         <Label htmlFor={id}>{t(label)}</Label>
         <Switch
+          className="shrink-0"
           id={id}
           checked={!!at}
           disabled={disabled}
@@ -1261,18 +1417,27 @@ function useHideCoreButtons(labels: string[]) {
   const key = labels.join("|");
   useEffect(() => {
     if (!key) return;
-    const hidden = key.split("|");
+    const labels = key.split("|");
+    const hidden = new Set<HTMLButtonElement>();
     const hide = () => {
       for (const b of document.querySelectorAll<HTMLButtonElement>(
         "button:not([data-courier-ship])",
       )) {
-        if (hidden.includes(b.textContent?.trim() ?? "")) b.style.display = "none";
+        // Medusa draws some buttons with two texts, one for wide screens and one for phones.
+        const texts = [b, ...b.children].map((el) => el.textContent?.trim() ?? "");
+        if (hidden.has(b) || !texts.some((text) => labels.includes(text))) continue;
+        b.style.display = "none";
+        hidden.add(b);
       }
     };
     hide();
     const observer = new MutationObserver(hide);
     observer.observe(document.body, { childList: true, subtree: true });
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      // The same button may stay on the page for another order, or after the delivery.
+      for (const b of hidden) b.style.display = "";
+    };
   }, [key]);
 }
 
@@ -1296,6 +1461,8 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
       courierForm: !!d && !d.pickup,
       // Until the permissions load nothing is hidden from a role that may capture.
       canMarkPaid: !me || can("payments.mark_paid"),
+      cod: !!d?.cod,
+      delivered: !!d?.order.fulfillments?.some((f) => f.delivered_at && !f.canceled_at),
     }),
   );
   if (!can("orders.view")) return null;
@@ -1331,6 +1498,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
             <TimelineSection data={d} status={order.status} canFulfil={can("orders.fulfil")} />
           </>
         ))}
+      {d && d.cod && <AdvanceSection data={d} canEdit={can("payments.mark_paid")} />}
       {d && (d.cod || d.showroom) && (
         <CashSection
           data={d}

@@ -6,7 +6,9 @@ Mostly for the Owner and the Manager. Where: **Settings**. Only the Owner can ch
 
 ## Business & legal
 
-**Settings → Business & legal** has tabs. Each part has its own **Save** button. Fill every tab before opening the shop. `[screenshot]`
+**Settings → Business & legal** has tabs. Each part has its own **Save** button. Fill every tab before opening the shop.
+
+![The page Business & legal with its tabs](img/09-business-en.webp)
 
 | Tab | What to set |
 |---|---|
@@ -20,7 +22,7 @@ Mostly for the Owner and the Manager. Where: **Settings**. Only the Owner can ch
 | Couriers | The tracking link of each courier |
 | Integrations | Email sending (Brevo key, sender and **live** mode), Google Analytics, payment companies, couriers and Cloudflare Access |
 
-**Delivery charges** (inside and outside Dhaka) are not here. They are under **Settings → Locations & Shipping**: open your showroom, find the delivery option and press **Edit prices** in its menu. There are two columns, **Price BDT** and **Price Bangladesh**. Type the same number in both and press **Save**. The website shows the first one, and the customer pays the second one at checkout. **Never leave a box empty.** Was one of them empty before, and does your shop have free delivery? Then open **Settings → Business & legal**, tab **Delivery**. The box is empty now: type again from which order amount delivery is free (not the delivery charge) and save. Until you do, the website does not mention free delivery.
+**Delivery charges** (inside and outside Dhaka) are not here. They are under **Settings → Locations & Shipping**: open your showroom, find the delivery option and press **Edit prices** in its menu. There are two columns, **Price BDT** and **Price Bangladesh**. Type the same number in both and press **Save**. If they differ, the website and checkout both use **Price Bangladesh**, and **Settings → Business & legal**, tab **Delivery**, tells you so. **Never leave a box empty.**
 
 Bangla address fields start empty: until you fill them the Bangla shop shows the English address.
 
@@ -91,7 +93,7 @@ No codes either? The Owner does the same for you.
 - The last active Owner cannot be switched off or demoted.
 - **Have two Owners.** The second one can press **Unlock** for you and help when your phone is lost. Nobody can be invited as Owner: invite the person with another role first, then use **Change role**.
 - Our own support account (Developer role) stays switched off. You switch it on for a support session and off afterwards.
-- The **door fields** of a product (locks, exit buttons, terminals) can be changed only by roles that may change the Builder rules: the Owner and our support. Everyone else sees them but cannot change them, also not with a CSV file.
+- The **door fields** of a product (locks, exit buttons, terminals) can be changed only by roles that may change the Builder rules: the Owner and our support. Everyone else sees them but cannot change them, also not with a CSV file. The same goes for the names and options of these fields on the **Spec attributes** page.
 
 ## Activity log
 
@@ -101,6 +103,15 @@ No codes either? The Owner does the same for you.
 - **Export CSV** saves the list that you see as a file. Only the Owner and Accounts can do this.
 - Orders, products and stock pages have a **History** card with their own last 20 changes.
 - Nobody can change or delete an entry. Keys and passwords are never shown in it.
+
+## Sign-in log
+
+**Settings → Sign-in log:** who signed in to the admin, and who tried. Only the Owner can open it. Look here when an account was locked, or when you think someone else used it.
+
+- Choose a person at **Who**, or what happened. **Not a staff account** shows tries with an email address that no staff member has; the log does not say which address was typed.
+- Press a name to open that person in **Roles & staff**: there you can unlock or switch off the account.
+- The IP address and the device are a hint, not a proof: several people can share one internet connection.
+- An entry is deleted after 180 days. Passwords and codes are never in it.
 
 ## System status
 

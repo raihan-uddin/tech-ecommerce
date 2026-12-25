@@ -2,7 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { capturePaymentWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditWithRetry, type AuditActor } from "./audit/record";
-import type { PaidNothing } from "./cash-payment";
+import type { PaidLess } from "./cash-payment";
 import {
   deliveredCod,
   PARCEL_COD_FIELDS,
@@ -37,10 +37,12 @@ export type CodCashRow = {
   amount: number | null;
 };
 
-/** Staff said that the customer paid nothing (issue 1845): stays visible, as money may be missing. */
-export type PaidNothingRow = Omit<CodCashRow, "amount"> & {
+/** Staff said that the customer paid less (issue 1845): stays visible, as money may be missing. */
+export type PaidLessRow = Omit<CodCashRow, "amount"> & {
   /** What the parcel left the shop to collect. */
   to_collect: number;
+  /** What the customer paid, as staff said; 0 = nothing. */
+  paid: number;
   recorded_at: string;
   /** Email of the staff member; null when that account is gone. */
   recorded_by: string | null;
@@ -61,7 +63,7 @@ export type CodCashResult = {
 
 type CodPayment = NonNullable<
   NonNullable<OrderRow["payment_collections"]>[number]["payments"]
->[number] & { payment_session?: { metadata?: { paid_nothing?: PaidNothing } | null } | null };
+>[number] & { payment_session?: { metadata?: { paid_less?: PaidLess } | null } | null };
 
 const FIELDS = [
   ...PARCEL_COD_FIELDS,
@@ -112,31 +114,26 @@ function cashOf(order: OrderRow): { row: CodCashRow; payment?: CodPayment } | nu
   return { row: { ...rowOf(order, parcel), amount: payment ? amount : null }, payment };
 }
 
-/** null = staff did not say that this order's customer paid nothing. */
-function paidNothingOf(order: OrderRow): { row: PaidNothingRow; by: string | null } | null {
-  const note = paymentsOf(order).find(
-    (p) => p.canceled_at && p.payment_session?.metadata?.paid_nothing,
-  )?.payment_session?.metadata?.paid_nothing;
+/** Each time staff said that this order's customer paid less than was to be collected. */
+function paidLessOf(order: OrderRow): { row: PaidLessRow; by: string | null }[] {
   const parcel = order.fulfillments?.find((f) => f.delivered_at && !f.canceled_at);
-  if (!note || !parcel) return null;
-  return {
-    row: {
-      ...rowOf(order, parcel),
-      to_collect: note.to_collect,
-      recorded_at: note.at,
-      recorded_by: null,
-    },
-    by: note.by,
-  };
+  if (!parcel) return [];
+  return paymentsOf(order)
+    .filter((p) => p.canceled_at)
+    .flatMap((p) => p.payment_session?.metadata?.paid_less ?? [])
+    .map(({ at, by, to_collect, paid }) => ({
+      row: { ...rowOf(order, parcel), to_collect, paid, recorded_at: at, recorded_by: null },
+      by,
+    }));
 }
 
 /**
  * `orders`: every order whose delivered parcel's cash is not recorded, oldest delivery first.
- * `paid_nothing`: orders whose customer paid nothing, as staff said, the newest first.
+ * `paid_less`: orders whose customer paid less, as staff said, the newest first.
  */
 export async function codCash(
   container: MedusaContainer,
-): Promise<{ orders: CodCashRow[]; paid_nothing: PaidNothingRow[] }> {
+): Promise<{ orders: CodCashRow[]; paid_less: PaidLessRow[] }> {
   // From the payments not captured: every such order, however old, and none that is already paid.
   // Cancelled ones too: an order edit cancels the payment, and the cash is still to be recorded.
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
@@ -147,16 +144,15 @@ export async function codCash(
   const payments = data as unknown as { payment_collection?: { order?: { id: string } | null } }[];
   const ids = [...new Set(payments.flatMap((p) => p.payment_collection?.order?.id ?? []))];
   const orders: CodCashRow[] = [];
-  const nothing: NonNullable<ReturnType<typeof paidNothingOf>>[] = [];
+  const less: ReturnType<typeof paidLessOf> = [];
   for (let i = 0; i < ids.length; i += READ_AT_ONCE) {
     for (const order of await readOrders(container, ids.slice(i, i + READ_AT_ONCE))) {
       const cash = cashOf(order);
       if (cash) orders.push(cash.row);
-      const none = paidNothingOf(order);
-      if (none) nothing.push(none);
+      less.push(...paidLessOf(order));
     }
   }
-  const staff = [...new Set(nothing.flatMap((n) => n.by ?? []))];
+  const staff = [...new Set(less.flatMap((n) => n.by ?? []))];
   const users = staff.length
     ? await container
         .resolve(Modules.USER)
@@ -167,7 +163,7 @@ export async function codCash(
     orders: orders.sort(
       (a, b) => a.delivered_at.localeCompare(b.delivered_at) || a.display_id - b.display_id,
     ),
-    paid_nothing: nothing
+    paid_less: less
       .map(({ row, by }) => ({ ...row, recorded_by: (by && email.get(by)) || null }))
       .sort((a, b) => b.recorded_at.localeCompare(a.recorded_at)),
   };

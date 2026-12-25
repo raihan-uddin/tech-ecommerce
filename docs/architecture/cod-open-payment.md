@@ -79,17 +79,44 @@ nothing is owed any more, that second amount is 0: the customer paid nothing. Un
 "Check".
 
 Missing courier money could be hidden this way, so it stays visible. The activity log has who, the
-amount that was to be collected, what is owed and what the customer paid (`payment.cash_received`). An
-order with "paid nothing" also stays on the "Cash on delivery" page, in a list of its own, with who and
-when: `metadata.paid_nothing` on the session of the closed payment, which the Store API never returns.
+amount that was to be collected, what is owed and what the customer paid: `payment.cash_choice`, written
+before the money is recorded, and `payment.cash_received` after it. Every order where the customer paid
+less than was to be collected also stays on the "Cash on delivery" page, in a list of its own, with both
+amounts, who and when: `metadata.paid_less` on the session of the closed payment, which the Store API
+never returns.
+
+While another parcel with cash is still on its way, staff cannot choose yet. One that never arrives does
+not lock the order: the Owner (`refunds.create`) can choose in spite of it (`parcel_lost`), after a
+warning and with `parcel_not_delivered` in the log. Medusa cannot cancel a parcel that was marked as
+shipped by hand.
+
+**An accepted exchange or claim** (#2072): Medusa puts the new product on its balance at once and takes
+the old one off only when it arrives. The goods still on their way count as given back everywhere here
+(`balanceOf` in `lib/courier-api/booking.ts`: price after the discount of the order's present version × units still to come, on lines of an
+exchange's or claim's return that is `requested` or `partially_received`). So an equal price opens no
+payment and closes the collection Medusa left waiting, and a dearer product opens the difference. When the
+goods arrive nothing changes. A plain return keeps the rule above. A dearer product after a first parcel
+that brought cash still says "Check": which parcel the rest belongs to is not known.
 
 **What the server knows.** "Cash out" is the open amount just before the change, if a parcel left, was
 handed over, or may be at a courier (a booking without an answer counts). Not if it was sent out with
 nothing to collect, is coming back, or was a test booking, nor a part without delivery (a service) in an
 order with something to deliver (`canHoldCash`). It is saved on the new payment's session
-(`metadata.cash_out`), so a second change still knows it; what is recorded later is taken off. If the
-records do not say (an order with the old fault, whose parcel has no saved amount), nothing is changed
-and it stays "Check".
+(`metadata.cash_out`), so a second change still knows it; what is recorded later is taken off. Next to
+it are the parcels that are out with it, what each was sent to collect and its booking (`cash_out_parcels`). The
+amount counts only while exactly these are out (`lib/cash-out.ts`):
+
+- Another parcel with cash left later: how the cash is split is not known, so all that is open stays
+  open. "Cash received" records the first parcel's amount until the other one is delivered, then
+  everything that is open.
+- Its parcel was cancelled, is coming back, or was booked or sent again: the saved amount does not
+  count any more, and "Cash received" records everything that is open.
+
+A booking that was cancelled at the courier before the parcel left by hand says nothing about its cash
+(`carriedBy`): when that parcel is marked as shipped, the amount that is right then is saved in its place.
+
+If the records do not say (an order with the old fault, whose parcel has no saved amount), nothing is
+changed and it stays "Check".
 
 ## The change
 
@@ -194,13 +221,75 @@ What staff do with an order on the list:
 - `parcels_sent_to_collect` is there and differs from `owed`: the courier collected another amount than
   the order now says. **Do not** press "Mark as paid"; ask the lead. After the release, a line whose
   `open` equals `parcels_sent_to_collect` is right as it is (see the rule): "Cash received" records it.
+- `mark_as_paid_would_record` is empty, `received` is 0 and `open` is above `owed`: a credit line. Collect
+  `owed`, do not record the payment yet, and ask the lead.
 - `mark_as_paid_would_record` = `owed`: nothing now. "Mark as paid" when the cash arrives, as today.
 - `mark_as_paid_would_record` differs from `owed`: **do not** press it; it would record the wrong amount.
 - It is empty, `open` is 0 and `received` is above 0: the order may have been marked as paid too low.
   Compare with the cash book first.
 
+Not listed: orders paid online or in two ways, and orders without any payment row.
+
 An order that staff change again after the release is put right by that change. There is no button for the
 others: the query comes first.
+
+## Cash orders marked as paid before the delivery
+
+Before #1921 Medusa's own buttons ("Capture payment", "Mark as paid") could mark a cash on delivery
+order as paid before anything was delivered. Such an order is on no cash list, and its parcel is sent out
+to collect nothing. Now the server refuses both buttons until the delivery, and staff record only an
+advance on purpose ("Record an advance" on the order page, in the activity log as
+`payment.advance_received`).
+
+Both hold too when an online payment, received or cancelled, stands beside the cash one. An advance is
+then recorded on the open cash payment only if that is exactly what is owed; nothing is opened or closed.
+
+This **read-only** query lists the orders with money recorded before the delivery that is not such an
+advance. Nothing is changed by itself.
+
+```sql
+with delivered as (
+  select ofl.order_id, min(f.delivered_at) as at
+    from order_fulfillment ofl
+    join fulfillment f on f.id = ofl.fulfillment_id
+   where ofl.deleted_at is null and f.canceled_at is null and f.delivered_at is not null
+   group by ofl.order_id
+), early as (
+  select opc.order_id, p.id as payment_id, c.amount, c.created_at, c.created_by
+    from capture c
+    join payment p on p.id = c.payment_id and p.deleted_at is null
+    join order_payment_collection opc
+      on opc.payment_collection_id = p.payment_collection_id and opc.deleted_at is null
+    left join delivered d on d.order_id = opc.order_id
+   where c.deleted_at is null and p.provider_id = 'pp_system_default'
+     and (d.at is null or c.created_at < d.at)
+     and not exists (
+       select 1 from audit_entry a
+        where a.action = 'payment.advance_received' and a.entity_id = opc.order_id
+          and (a.after->>'advance')::numeric = round(c.amount))
+)
+select o.display_id, o.created_at, d.at as delivered_at,
+       round(sum(e.amount)) as recorded_early, min(e.created_at) as recorded_at,
+       string_agg(distinct u.email, ', ') as recorded_by,
+       (select coalesce(round(sum(r.amount)), 0) from refund r
+         where r.deleted_at is null and r.payment_id in (
+           select e2.payment_id from early e2 where e2.order_id = o.id)) as refunded
+  from early e
+  join "order" o on o.id = e.order_id
+  left join delivered d on d.order_id = o.id
+  left join "user" u on u.id = e.created_by
+ where o.status <> 'canceled' and o.deleted_at is null
+ group by o.id, o.display_id, o.created_at, d.at
+ order by o.created_at;
+```
+
+For each order the Owner compares `recorded_early` with the cash book:
+
+- The customer really paid before the delivery: nothing to do.
+- Nobody paid yet: the courier is not told to collect anything. **Do not send the parcel**; ask the lead.
+  If it was already delivered, ask the courier what was collected.
+- An order that staff made themselves (a phone or showroom order from a draft) is listed too when it was
+  marked as paid: the shop does not know how those are paid (#1934).
 
 ## What may stop saying "Check"
 

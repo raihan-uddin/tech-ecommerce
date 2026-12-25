@@ -324,6 +324,27 @@ medusaIntegrationTestRunner({
         expect(await openPayments(id)).toEqual([]);
       });
 
+      it("money before the delivery is only an advance (issue 1921), also for a service without a parcel", async () => {
+        const camera = await draft(DELIVERY_DHAKA, { payment_method: "cod" });
+        const service = await draft(null, { payment_method: "cod" }, [
+          { title: "Installation", unit_price: 1500 },
+        ]);
+        for (const [id, total, amount] of [
+          [camera, PRICE + DELIVERY, 1000],
+          [service, 1500, 1500],
+        ] as const) {
+          expect((await convert(id)).status).toBe(200);
+          const [payment] = (await read(id)).payment_collections.flatMap((c) => c.payments);
+          const capture = await post(`/admin/payments/${payment!.id}/capture`, {}, owner);
+          expect([capture.status, capture.data.code]).toEqual([409, "not_delivered"]);
+          expect(await openPayments(id)).toEqual([[COD_PROVIDER, total, 0]]);
+
+          await good(`/admin/orders/${id}/advance`, { amount, open: total }, owner);
+          expect(Number((await read(id)).summary.pending_difference)).toBe(total - amount);
+          expect(await openPayments(id)).toEqual([[COD_PROVIDER, total, 1]]);
+        }
+      });
+
       it("an edit after the conversion keeps one open payment of what is owed (issue 1845)", async () => {
         const id = await draft(DELIVERY_DHAKA, { payment_method: "cod" });
         expect((await convert(id)).status).toBe(200);
