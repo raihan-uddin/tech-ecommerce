@@ -109,6 +109,8 @@ export const Pages: CollectionConfig = {
           "পেজের ঠিকানা, দুই ভাষায় একই: /{slug}",
         ),
       },
+      // No address yet is no value: only one draft could be saved with an empty text (issue 2121).
+      hooks: { beforeValidate: [({ value }) => value || null] },
     },
     {
       name: "pageType",

@@ -25,6 +25,7 @@ import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { placeOrder, recordAdvance } from "../helpers/checkout";
 import { loadAllClients } from "../helpers/clients";
+import { openEdit } from "../helpers/order-edit";
 import { staffUser } from "../helpers/staff";
 import {
   blockFromError,
@@ -386,14 +387,14 @@ medusaIntegrationTestRunner({
       });
       const paymentOf = async (id: string) => (await trace(id)).payments[0]!.id as string;
 
-      /** The two queries of the runbook, as staff paste them. */
+      /** The runbook's first two queries, as staff paste them; the third is in refund-once.spec.ts. */
       const halfDone = async () => {
         const doc = readFileSync(
           join(__dirname, "../../../../docs/runbooks/half-cancelled-orders.md"),
           "utf8",
         );
         const queries = [...doc.matchAll(/```sql\n([\s\S]*?)```/g)].map((q) => q[1]!);
-        expect(queries).toHaveLength(2);
+        expect(queries).toHaveLength(3);
         const [refunds, payments] = [await sql(queries[0]!), await sql(queries[1]!)];
         const ids = (rows: Record<string, unknown>[]) => rows.map((r) => Number(r.display_id));
         return { refunds: ids(refunds), payments: ids(payments) };
@@ -776,7 +777,7 @@ medusaIntegrationTestRunner({
         const staff = (await staffUser(getContainer(), "owner")).headers;
         const post = (p: string, body: object = {}) => api.post(p, body, opts(staff));
         const cancelIt = () => post(`/admin/orders/${order.id}/cancel`);
-        expect((await post("/admin/order-edits", { order_id: order.id })).status).toBe(200);
+        await openEdit(api, staff, order.id);
 
         for (const paid of [false, true]) {
           if (paid) {
@@ -815,9 +816,7 @@ medusaIntegrationTestRunner({
       it("a customer's cancel of a cash-on-delivery order with a change open: 'please call us', payment kept", async () => {
         const { order, owner, cancel, reserved } = await setup();
         const staff = (await staffUser(getContainer(), "owner")).headers;
-        expect(
-          (await api.post("/admin/order-edits", { order_id: order.id }, opts(staff))).status,
-        ).toBe(200);
+        await openEdit(api, staff, order.id);
         const before = await trace(order.id);
         expect(before.payments).toEqual([expect.objectContaining({ canceled_at: null })]);
 
@@ -846,9 +845,7 @@ medusaIntegrationTestRunner({
             { email: "guest@example.test" },
             opts(staff),
           );
-        expect(
-          (await api.post("/admin/order-edits", { order_id: order.id }, opts(staff))).status,
-        ).toBe(200);
+        await openEdit(api, staff, order.id);
         const before = await trace(order.id);
         const res = await transfer();
         expect(res.status).toBe(409);
@@ -877,7 +874,8 @@ medusaIntegrationTestRunner({
             const open = now.changes.filter((c) => c.status === "pending").length;
             expect([200, 409]).toContain(cancelled!.status);
             if (cancelled!.status === 200) {
-              expect(edit!.status).toBe(400);
+              // Staff's own cancel ends an edit nobody filled in (issue 2087).
+              expect(by === "staff" ? [200, 400] : [400]).toContain(edit!.status);
               expect(now.order[0]).toMatchObject({ status: "canceled" });
               expect(open).toBe(0);
             } else {

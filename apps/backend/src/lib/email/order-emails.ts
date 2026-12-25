@@ -5,6 +5,7 @@ import {
   Modules,
   NotificationStatus,
 } from "@medusajs/framework/utils";
+import { hasExchange, lineTitle, orderEdit } from "./order-edit";
 import { interrupted, OUTDATED_ID, type NotificationRows, type SendMarks } from "./interrupted";
 import { dispatchSides, emailChannelOff, eventForQueuedTemplate } from "../notifications/gate";
 import {
@@ -35,6 +36,7 @@ import type {
   STAFF_BUILDER_LEAD,
   STAFF_CONTACT_MESSAGE,
   STAFF_PRODUCT_REQUESTS,
+  STAFF_UNFINISHED_ORDERS,
   TemplateId,
 } from "./templates";
 
@@ -236,6 +238,10 @@ export async function fulfilmentType(
     : ("delivery" as const);
 }
 
+/**
+ * null: no such order. `order.email` is null when the customer gave none (issue 2135): each customer
+ * email then skips itself, the staff emails go out.
+ */
 export async function buildOrderEmailData(
   container: MedusaContainer,
   orderId: string,
@@ -247,7 +253,7 @@ export async function buildOrderEmailData(
     filters: { id: orderId },
   });
   const order = data[0] as unknown as OrderRow | undefined;
-  if (!order?.email) return null;
+  if (!order) return null;
 
   const providers = (order.payment_collections ?? []).flatMap((c) =>
     (c.payment_sessions ?? []).map((s) => s.provider_id),
@@ -270,7 +276,7 @@ export async function buildOrderEmailData(
     order: {
       id: order.id,
       display_id: order.display_id,
-      email: order.email,
+      email: order.email || null,
       customer_name: name,
       phone: a.phone ?? null,
       fulfilment,
@@ -287,12 +293,7 @@ export async function buildOrderEmailData(
           ? "showroom"
           : "other",
       items: back.items.map(({ line: i, returned, remaining, ordered }) => ({
-        title: [
-          i.product_title ?? i.title,
-          i.variant_title && i.variant_title !== "Default" ? i.variant_title : null,
-        ]
-          .filter(Boolean)
-          .join(" · "),
+        title: lineTitle(i),
         quantity: Number(i.quantity),
         // Before the coupon, like the subtotal: the coupon is its own line.
         total: ordered,
@@ -340,6 +341,8 @@ export type EmailRef = {
   locale: Locale;
   /** Shipped (#624) and parcel status emails (issue 508): the parcel, read at send time. */
   fulfillment_id?: string;
+  /** Order edited (issue 2089): the version of the order that the edit made. */
+  version?: number;
 };
 
 /** A back-in-stock email (#496) stores the stock alert's id instead of an order's. */
@@ -348,8 +351,8 @@ export type StockAlertRef = { stock_alert_id: string; locale: Locale };
 export type PriceAlertRef = { price_alert_id: string; locale: Locale };
 /** Staff email about one contact ticket or builder lead (issue 1831): its id. */
 export type StaffEntryRef = { entry_id: string };
-/** Staff email about the product requests made in [since, until), ISO times. */
-export type ProductRequestsRef = { since: string; until: string };
+/** Staff email about what came in during [since, until), ISO times. */
+export type TimeWindowRef = { since: string; until: string };
 
 export type QueuedEmail = {
   to: string;
@@ -361,7 +364,10 @@ export type QueuedEmail = {
   | { template: typeof BACK_IN_STOCK; ref: StockAlertRef }
   | { template: typeof PRICE_DROP; ref: PriceAlertRef }
   | { template: typeof STAFF_CONTACT_MESSAGE | typeof STAFF_BUILDER_LEAD; ref: StaffEntryRef }
-  | { template: typeof STAFF_PRODUCT_REQUESTS; ref: ProductRequestsRef }
+  | {
+      template: typeof STAFF_PRODUCT_REQUESTS | typeof STAFF_UNFINISHED_ORDERS;
+      ref: TimeWindowRef;
+    }
 );
 
 /**
@@ -540,7 +546,12 @@ export async function emailDataFor(
   if (!ref?.order_id) throw new Error("Email has no order_id");
   const locale = ref.locale === "bn" || ref.locale === "en" ? ref.locale : undefined;
   const data = await buildOrderEmailData(container, ref.order_id, locale);
-  if (!data) throw new Error(`Order ${ref.order_id} has no email address`);
+  if (!data) throw new Error(`Order ${ref.order_id} not found`);
+  // Also a customer email that still waited when their data was erased: it never goes out.
+  if (!data.order.email && !template.startsWith("staff-")) {
+    throw new Error(`Order ${ref.order_id} has no email address`);
+  }
+  if (ref.version) return { ...data, edit: await orderEdit(container, ref.order_id, ref.version) };
   if (!ref.fulfillment_id) return data;
   const found = await readShipment(container, ref.fulfillment_id);
   if (!found) throw new Error("Shipment not found");
@@ -570,6 +581,8 @@ async function parcelData(container: MedusaContainer, orderId: string, fulfillme
   });
   const order = data[0] as unknown as BookingOrder;
   const { n, count } = parcelOf(order, { id: fulfillmentId });
-  const cod_amount = parcelCod(order, { id: fulfillmentId });
+  const cod_amount = (await hasExchange(container, orderId))
+    ? null
+    : parcelCod(order, { id: fulfillmentId });
   return { n, count, cod_amount, partial: count === 1 && hasUnpacked(order.items ?? []) };
 }
