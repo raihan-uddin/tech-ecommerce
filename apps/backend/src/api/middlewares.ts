@@ -204,7 +204,7 @@ import { authenticatorName } from "../lib/staff/authenticator-name";
 import { staffRegisterLimit } from "../lib/staff/invite-limit";
 import { hideInviteToken } from "../lib/staff/invite-link";
 import { staffTwoFactorLog } from "../lib/staff/sign-in-log";
-import { firstRecoveryCodesOnly, oldRecoveryCodesOut } from "../lib/staff/two-factor";
+import { noNewRecoveryCodes, oldRecoveryCodesOut } from "../lib/staff/two-factor";
 import {
   attachLoginPhone,
   loginPhoneOf,
@@ -2661,7 +2661,7 @@ export default defineMiddlewares({
     {
       matcher: "/auth/mfa/recovery-codes",
       methods: ["POST"],
-      middlewares: [firstRecoveryCodesOnly],
+      middlewares: [noNewRecoveryCodes],
     },
     {
       matcher: "/auth/mfa/factors/:id",
