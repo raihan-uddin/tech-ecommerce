@@ -688,11 +688,11 @@ medusaIntegrationTestRunner({
         const entry = decodeURIComponent(String(started.data.otpauth_url));
         expect(entry).not.toContain("Medusa");
         expect(entry).toContain(email);
-        const code = totp(String(started.data.secret));
+        const code = await totp(String(started.data.secret));
         const { id } = started.data.mfa_factor as { id: string };
         expect((await post(`/auth/mfa/factors/${id}/verify`, { code }, first)).status).toBe(200);
         // Medusa takes a code only once: the sign-in uses the app's next one.
-        const next = totp(String(started.data.secret));
+        const next = await totp(String(started.data.secret));
 
         const pending = await login(email, RIGHT);
         expect(pending.data).toMatchObject({ mfa_required: true });
@@ -747,7 +747,11 @@ medusaIntegrationTestRunner({
         const started = await post("/auth/mfa/factors", { provider: "totp" }, first);
         const code = () => totp(String(started.data.secret));
         const { id } = started.data.mfa_factor as { id: string };
-        const verified = await post(`/auth/mfa/factors/${id}/verify`, { code: code() }, first);
+        const verified = await post(
+          `/auth/mfa/factors/${id}/verify`,
+          { code: await code() },
+          first,
+        );
         expect(verified.status).toBe(200);
 
         const owner = await staffUser(getContainer(), "owner");
@@ -764,7 +768,7 @@ medusaIntegrationTestRunner({
         const { id: challenge } = pending.data.mfa_challenge as { id: string };
         const answer = await post(
           `/auth/mfa/challenges/${challenge}/verify`,
-          { method: "totp", code: code() },
+          { method: "totp", code: await code() },
           bearerOf(pending),
         );
         expect(answer.status).toBe(200);

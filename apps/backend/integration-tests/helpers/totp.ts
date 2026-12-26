@@ -7,14 +7,14 @@ const handedOut = new Map<string, number>();
 /**
  * The six digits an authenticator app shows for a base32 secret (RFC 6238): each call the next
  * code, never one handed out before. Medusa takes each code once, from the current 30 seconds or
- * the ones next to them, so a third code within 30 seconds waits for the app's next one.
+ * the ones next to them, so a third code within 30 seconds waits for the app's next one (with a
+ * timer: the server runs in the same process).
  */
-export function totp(secret: string) {
+export async function totp(secret: string) {
   const step = Math.max(Math.floor(Date.now() / PERIOD), (handedOut.get(secret) ?? -1) + 1);
-  const wait = (step - 1) * PERIOD - Date.now();
-  // Before the request that sends it, so nothing waits on the server meanwhile.
-  if (wait > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait + 50);
   handedOut.set(secret, step);
+  const wait = (step - 1) * PERIOD - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait + 50));
   const bits = [...secret]
     .map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0"))
     .join("");

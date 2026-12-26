@@ -201,7 +201,7 @@ medusaIntegrationTestRunner({
       const started = await post("/auth/mfa/factors", { provider: "totp" });
       expect(started.status).toBe(200);
       const verified = await post(`/auth/mfa/factors/${started.data.mfa_factor.id}/verify`, {
-        code: totp(String(started.data.secret)),
+        code: await totp(String(started.data.secret)),
       });
       expect(verified.status).toBe(200);
       const upgraded = bearerOf(verified.data.token);
