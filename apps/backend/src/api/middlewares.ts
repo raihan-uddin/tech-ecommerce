@@ -109,7 +109,6 @@ import { refuseQueuePackOfRefunded } from "../lib/order-queue";
 import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput, TRACKING_NUMBER, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
-import { orderBusyMessage } from "../lib/order-busy";
 import { freeCartOfDeadLinks } from "../lib/unfinished-orders";
 import {
   dropServerParcelKeys,
@@ -1122,11 +1121,6 @@ export default defineMiddlewares({
         auditCoreWrites,
       ],
     },
-    // "Try again" instead of Medusa's text when an order's lock is taken (src/lib/order-busy.ts).
-    { matcher: "/admin/orders/*", middlewares: [orderBusyMessage] },
-    { matcher: "/admin/order-edits/*", middlewares: [orderBusyMessage] },
-    { matcher: "/admin/fulfillments/*", middlewares: [orderBusyMessage] },
-    { matcher: "/admin/payments/*", middlewares: [orderBusyMessage] },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
     // A staff session or token from before the account's sessions were ended (issue 290).
     // … and one whose session is over; every staff token gets its session id (issue 288).

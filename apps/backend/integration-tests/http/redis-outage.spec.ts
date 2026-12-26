@@ -5,7 +5,7 @@ import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/fra
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import Redis from "ioredis";
-import { ORDER_BUSY_MESSAGE } from "../../src/lib/order-busy";
+import { ALREADY_WORKING } from "../../src/lib/plain-path";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
@@ -214,14 +214,15 @@ if (!url) {
           const fulfil = () =>
             post(`/admin/orders/${orderId}/fulfillments`, { items }, staff.headers);
 
-          // Medusa's own lock on the order (a refund holds it, for example).
+          // Medusa's own lock on the order (a refund holds it, for example): staff get the general
+          // text for a conflict (issue 2031).
           const locking = container.resolve(Modules.LOCKING);
           await locking.acquire(orderId, { ownerId: "someone-else", expire: 60 });
           const busy = await fulfil();
           expect([busy.status, busy.data.code, busy.data.message]).toEqual([
             409,
-            "order_busy",
-            ORDER_BUSY_MESSAGE,
+            "invalid_state_error",
+            ALREADY_WORKING,
           ]);
           await locking.release(orderId, { ownerId: "someone-else" });
           expect(await container.resolve(Modules.FULFILLMENT).listFulfillments({})).toHaveLength(0);
