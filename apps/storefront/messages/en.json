@@ -885,7 +885,7 @@
     "forgotIntro": "Enter the email on your account and we'll send you a reset link.",
     "sendLink": "Send reset link",
     "sent": "If an account uses this email, a reset link is on its way. The link works once, for 30 minutes.",
-    "noEmail": "No email on your account? Call or visit us and we'll reset it for you.",
+    "noEmail": "No email on your account? Then we can't send you a new password yet. You can still order without an account. For help with an order you already placed, contact us.",
     "call": "Call {phone}",
     "backToLogin": "Back to login",
     "stepsLabel": "Password reset steps",

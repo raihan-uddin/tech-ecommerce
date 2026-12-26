@@ -5,7 +5,7 @@
 Where: **Customers**. Search by name, phone or email. A customer page shows their orders and addresses.
 
 - Customers sign in with a **phone number** (01XXXXXXXXX) and a password. Their email is optional.
-- **Forgotten password:** the customer uses *Forgot password* on the shop and gets an email link. If the customer has **no email** on file, check who they are at the showroom (ask something only they know, or ask to see ID), add an email to their account, and then they use *Forgot password*.
+- **Forgotten password:** the customer uses *Forgot password* on the shop and gets an email link. A customer with **no email** on file cannot get the link yet; they can still order without an account.
 - Roles that cannot export customers see at most 50 rows a page. That is on purpose.
 
 ### Customer summary
