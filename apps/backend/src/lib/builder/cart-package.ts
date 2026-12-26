@@ -134,7 +134,7 @@ async function addSecurityPackage(
   quotation?: string,
 ) {
   const { answers } = request;
-  const result = await evaluateSecurityPackage(container, request);
+  const result = await evaluateSecurityPackage(container, request, undefined, !!quotation);
   if (result.status !== "ok") throw new SecurityNotReady(result);
   const { requested, lines } = result;
   await requestLocks(container, cartId, { answers, requested, contact, customerId });

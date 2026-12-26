@@ -18,6 +18,8 @@ import { Migration20261225030000 } from "../../src/modules/builder-account/migra
 import type BuilderAccountModuleService from "../../src/modules/builder-account/service";
 import { DEMAND_MODULE } from "../../src/modules/demand";
 import type DemandModuleService from "../../src/modules/demand/service";
+import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
+import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
 import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import {
@@ -574,6 +576,33 @@ medusaIntegrationTestRunner({
         expect(res.data.quotation).toMatchObject({ builder: "security", requested: null });
         const accepted = await accept(me, res.data.quotation.id, await cartOf(me));
         expect(said(accepted)).toMatch(/^200 /);
+      });
+
+      it("a new package needs the margin of its price; a quotation keeps the limit on the cost (issue 2167)", async () => {
+        const me = await signUp("01711060917");
+        const pkg = await save(me, attendance);
+        const q = (await quote(me, pkg.id)).data.quotation;
+        const line = q.lines[0] as { variant_id: string; unit_price: number };
+        const container = getContainer();
+        const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+        await settings.createShopSettings({ key: "pricing", value: { min_margin_pct: 10 } });
+        const costs = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
+        const [cost] = await costs.createVariantCosts([
+          { variant_id: line.variant_id, cost_amount: line.unit_price / 1.05, source: "manual" },
+        ]);
+        const sell = async () =>
+          api.post(
+            `/store/carts/${await cartOf(me)}/packages`,
+            { source: { kind: "security", request: attendance } },
+            me,
+          );
+        resetBuilderCache();
+        expect((await accept(me, q.id, await cartOf(me))).data.code).toBe("package_not_ready");
+        // 10.5% on the cost is 9.5% of the price
+        await costs.updateVariantCosts({ id: cost!.id, cost_amount: line.unit_price / 1.105 });
+        resetBuilderCache();
+        expect((await sell()).status).toBe(409);
+        expect(said(await accept(me, q.id, await cartOf(me)))).toMatch(/^200 /);
       });
 
       it("a lock out of stock: in the quotation without a price; accept needs a contact and stores the request", async () => {
