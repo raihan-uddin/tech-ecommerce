@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import {
   createPriceListsWorkflow,
   createProductCategoriesWorkflow,
@@ -284,6 +284,31 @@ medusaIntegrationTestRunner({
           expect((await post("promotions/none/activate", { reason: "Clearance" })).status).toBe(
             404,
           );
+        });
+
+        it("never switches on a promotion that cannot work in the shop (issue 2051)", async () => {
+          // Saved before the refusal on save existed: a delivery discount with a code.
+          const [old] = await container.resolve(Modules.PROMOTION).createPromotions([
+            {
+              code: "OLDSHIP",
+              type: "standard",
+              status: "draft",
+              is_automatic: false,
+              application_method: {
+                type: "percentage",
+                target_type: "shipping_methods",
+                allocation: "each",
+                max_quantity: 1,
+                value: 50,
+                currency_code: "bdt",
+              },
+            },
+          ]);
+          const res = await post(`promotions/${old!.id}/activate`, { reason: "Clearance" });
+          expect(res.status).toBe(400);
+          expect(res.data.message).toMatch(/free delivery promotion with a code/);
+          expect(await status(old!.id)).toBe("draft");
+          expect(await activations()).toHaveLength(0);
         });
 
         it("a price list warns only, and also as a flash deal", async () => {

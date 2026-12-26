@@ -322,13 +322,19 @@ const PROMOTION_FIELDS = [
   "code",
   "type",
   "status",
+  "is_automatic",
   "rules.*",
   "rules.values.*",
   "application_method.*",
   "application_method.target_rules.*",
   "application_method.target_rules.values.*",
 ];
-export type SavedPromotion = MarginPromotion & { id: string; code: string; status: string };
+export type SavedPromotion = MarginPromotion & {
+  id: string;
+  code: string;
+  status: string;
+  is_automatic?: boolean | null;
+};
 
 export async function savedPromotion(
   container: MedusaContainer,
