@@ -691,6 +691,8 @@ medusaIntegrationTestRunner({
         const code = totp(String(started.data.secret));
         const { id } = started.data.mfa_factor as { id: string };
         expect((await post(`/auth/mfa/factors/${id}/verify`, { code }, first)).status).toBe(200);
+        // Medusa takes a code only once: the sign-in uses the app's next one.
+        const next = totp(String(started.data.secret));
 
         const pending = await login(email, RIGHT);
         expect(pending.data).toMatchObject({ mfa_required: true });
@@ -701,9 +703,9 @@ medusaIntegrationTestRunner({
             { method: "totp", code: value },
             { ...bearerOf(pending), ...UA },
           );
-        const wrong = String((Number(code) + 1) % 1_000_000).padStart(6, "0");
+        const wrong = String((Number(next) + 1) % 1_000_000).padStart(6, "0");
         expect((await answer(wrong)).status).toBe(400);
-        expect((await answer(code)).status).toBe(200);
+        expect((await answer(next)).status).toBe(200);
 
         expect((await signIns("auth.login")).map((e) => e.detail)).toEqual([
           null,
@@ -728,7 +730,7 @@ medusaIntegrationTestRunner({
           "detail",
           "user_agent",
         )) as object[];
-        for (const secret of [code, wrong]) {
+        for (const secret of [code, next, wrong]) {
           expect(kept.flatMap((r) => Object.values(r))).not.toContain(secret);
         }
       });
