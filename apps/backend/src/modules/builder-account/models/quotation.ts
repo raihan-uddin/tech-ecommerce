@@ -1,4 +1,5 @@
 import { model } from "@medusajs/framework/utils";
+import { BUILDERS } from "../builders";
 
 export const QUOTATION_STATUSES = ["quoted", "accepted", "cancelled"] as const;
 export type QuotationStatus = (typeof QUOTATION_STATUSES)[number];
@@ -11,6 +12,10 @@ export type QuotationStatus = (typeof QUOTATION_STATUSES)[number];
  * `source = staff` and `request_id` are for staff quotes (second PR). `share_code` is the shared
  * package link (`shared_package.code`, issue 600) the PDF's QR code opens, or null when it opens
  * the builder: the cleanup job (issue 1589) never deletes a link a quotation points at.
+ * `builder` (issue 609) says which rules price `request`; null for a staff quotation, and on a
+ * builder quotation an older release saved during a deploy: read it with `builderOf()`. `requested`
+ * is what was asked for and not charged then (a lock that was out of stock): variant, product,
+ * title and quantity, in no line and no total; null when there was nothing.
  */
 export const Quotation = model
   .define("quotation", {
@@ -22,6 +27,8 @@ export const Quotation = model
     saved_package_id: model.text().nullable(),
     request_id: model.text().nullable(),
     request: model.json().nullable(), // builder answers and picks, priced again on Accept
+    builder: model.enum([...BUILDERS]).nullable(),
+    requested: model.json().nullable(),
     lines: model.json(),
     installation: model.json().nullable(),
     subtotal: model.number(),
@@ -42,4 +49,15 @@ export const Quotation = model
     { on: ["customer_id"] },
     { on: ["saved_package_id"] },
     { on: ["share_code"] },
+  ])
+  .checks([
+    {
+      name: "quotation_builder_request_check",
+      expression: (columns) => `${columns.builder} is null or ${columns.request} is not null`,
+    },
+    {
+      name: "quotation_requested_check",
+      expression: (columns) =>
+        `${columns.requested} is null or case when jsonb_typeof(${columns.requested}) = 'array' then jsonb_array_length(${columns.requested}) between 1 and 10 else false end`,
+    },
   ]);

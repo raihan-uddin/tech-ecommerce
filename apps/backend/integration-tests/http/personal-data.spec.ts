@@ -1231,6 +1231,52 @@ medusaIntegrationTestRunner({
         expect(me.status).toBe(200);
       });
 
+      it("erase: an order that was moved to the customer is erased with its checkout; its first customer's erase leaves it alone", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const { order, seeded } = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+          email: "moved@example.test",
+          note: "Ask for Nasrin",
+          address: { first_name: "Nasrin", address_1: "Lane 90", phone: "01712345090" },
+        });
+        const now = await signUp(
+          "01712345191",
+          "now@example.test",
+          "Farzana",
+          seeded.publishableKey,
+        );
+        const [{ first }] = (await sql(`select customer_id as first from "order" where id = ?`, [
+          order.id,
+        ])) as [{ first: string }];
+        expect(first).not.toBe(now.id);
+        await sql(`update "order" set customer_id = ? where id = ?`, [now.id, order.id]);
+        expect(
+          (await api.post(`/admin/orders/${order.id}/cancel`, {}, { headers: owner.headers }))
+            .status,
+        ).toBe(200);
+        const theirs = ["nasrin", "lane 90", "0171234509", "moved@example.test"];
+        const checkout = ["cart.email", "cart_address.address_1"];
+        const orderOwn = ["order.email", "order_address.address_1"];
+
+        // The first customer has no order any more: the order and its checkout are not theirs.
+        expect((await eraseCustomer(api, first, owner.headers)).status).toBe(200);
+        expect(await columnsWith(theirs)).toEqual(
+          expect.arrayContaining([...checkout, ...orderOwn]),
+        );
+
+        expect((await eraseCustomer(api, now.id, owner.headers)).status).toBe(200);
+        expect(await columnsWith(theirs)).toEqual([]);
+        const [cart] = await sql(
+          `select c.completed_at, c.deleted_at from cart c
+             join order_cart oc on oc.cart_id = c.id where oc.order_id = ?`,
+          [order.id],
+        );
+        expect(cart!.completed_at).not.toBeNull();
+        expect(cart!.deleted_at).toBeNull();
+      });
+
       it("erase: a session from before is signed out at once and adds nothing to the record", async () => {
         const container = getContainer();
         const owner = await staffUser(container, "owner");

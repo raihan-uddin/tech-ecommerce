@@ -507,3 +507,4 @@ state=live
 warn_mfa_key "$ENV_FILE"  # again: the first one is far up the screen by now
 log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME"
 cms_shop_note "$VERSION"
+cms_storage_note

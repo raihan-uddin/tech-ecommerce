@@ -34,7 +34,7 @@ import { PLACES, SeenPricesBody } from "./validators";
 const engineSpecifier: string = "@technova/clients/builder-security-engine";
 const contractSpecifier: string = "@technova/clients/builder-security";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { evaluateSecurity } = require(engineSpecifier) as {
+export const { evaluateSecurity } = require(engineSpecifier) as {
   evaluateSecurity(
     req: SecurityEvaluateRequest,
     catalogue: Part[],
@@ -83,7 +83,22 @@ export const SecurityEvaluateBody = z.strictObject({
     .optional(),
   seen_prices: SeenPricesBody.optional(),
 });
-type SecurityEvaluateBody = z.infer<typeof SecurityEvaluateBody>;
+export type SecurityEvaluateBody = z.infer<typeof SecurityEvaluateBody>;
+
+/** Answers as they go into a link or a view that opens the package again: the door question is not
+ * answered beforehand there. */
+export const withoutDoorAnswer = (answers: object): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(answers).filter(([key]) => key !== "escape_door"));
+
+/** POST /store/builder/security/share: the answers and the terminal (never prices). */
+export const SecurityShareBody = z.strictObject({ request: SecurityEvaluateBody });
+/** POST /store/builder/security/quote: the same, with the PDF's language. */
+export const SecurityQuoteBody = z.strictObject({
+  request: SecurityEvaluateBody,
+  locale: z.enum(["en", "bn"]),
+});
+
+export type SecurityQuoteBody = z.infer<typeof SecurityQuoteBody>;
 
 /** Who to call about a requested lock. */
 export const RequestContactBody = z.strictObject({

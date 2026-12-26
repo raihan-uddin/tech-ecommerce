@@ -1,8 +1,15 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../lib/audit/actor";
+import { refusalText } from "../../../lib/plain-path";
 import { can, staffAccess } from "../../../lib/rbac/guard";
-import { MAX_SPEC_CHARS, planSpecImport, type SpecRowError } from "../../../lib/spec-import";
+import {
+  MAX_SPEC_CHARS,
+  planSpecImport,
+  ROW_NOT_SAVED,
+  type SpecRowError,
+} from "../../../lib/spec-import";
 import { setProductAttributesWorkflow } from "../../../workflows/attribute/set-product-attributes";
 
 export const SpecImportBody = z
@@ -49,11 +56,9 @@ export async function POST(
       updated++;
     } catch (err) {
       // One product failing (deleted meanwhile, audit down) never stops the rest.
-      errors.push({
-        line: u.line,
-        ref: u.ref,
-        error: err instanceof Error ? err.message : "Could not be saved",
-      });
+      const refused = refusalText(err);
+      if (!refused) req.scope.resolve(ContainerRegistrationKeys.LOGGER).error(err as Error);
+      errors.push({ line: u.line, ref: u.ref, error: refused ?? ROW_NOT_SAVED });
     }
   }
   errors.sort((a, b) => a.line - b.line);

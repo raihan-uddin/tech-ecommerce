@@ -162,6 +162,14 @@ export const demandSettingsSchema = z.strictObject({
   waiting_count_min: z.number().int().min(2).max(1000).optional(),
 });
 
+export const quotationsSettingsSchema = z.strictObject({
+  /**
+   * Days after a quotation expires that its share link still opens (issue 1786); null = the link
+   * does not end by itself.
+   */
+  link_days: z.number().int().min(1).max(365).nullable(),
+});
+
 /**
  * The payment methods the checkout can offer (#494), by the code the Store API uses. Whether a
  * method is offered at all still comes from the launch rule (COD with delivery, showroom with
@@ -293,10 +301,19 @@ export function paymentRules(saved: PaymentsSettings | null | undefined): Paymen
   return [...listed, ...missing];
 }
 
-export const taxSettingsSchema = z.strictObject({
-  vat_rate_pct: z.number().min(0).max(100),
-  prices_include_tax: z.boolean(),
-});
+/** Said by the server and, in English and বাংলা, by the VAT form (issue 2122). */
+export const VAT_ON_TOP_REFUSED =
+  "VAT on top of the prices is not supported. Turn on “Prices already include VAT”, or set the rate to 0.";
+
+export const taxSettingsSchema = z
+  .strictObject({
+    vat_rate_pct: z.number().min(0).max(100),
+    prices_include_tax: z.boolean(),
+  })
+  .refine((t) => t.vat_rate_pct === 0 || t.prices_include_tax, {
+    path: ["prices_include_tax"],
+    message: VAT_ON_TOP_REFUSED,
+  });
 
 /**
  * Free home delivery (issue 964): a cart whose items total at least `free_over` whole taka pays
@@ -685,6 +702,8 @@ export const SETTINGS_SCHEMAS = {
   shop_by_need: shopByNeedSchema,
   /** Notification templates per event and channel (issue 368). {} = built-in emails, SMS and push off. */
   notifications: notificationsSettingsSchema,
+  /** When quotation share links end (issue 1786); off by default. */
+  quotations: quotationsSettingsSchema,
   /** Staff sign-in rules (issue 288). {} = the defaults. */
   staff_login: staffLoginSettingsSchema,
 } as const;
@@ -779,6 +798,7 @@ export function defaultSettings(client: Client): ShopSettings {
     }),
     shop_by_need: {},
     notifications: { templates: {} },
+    quotations: { link_days: null },
     staff_login: staffLoginSettingsSchema.parse({}),
   };
 }
