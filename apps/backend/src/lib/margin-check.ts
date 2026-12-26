@@ -28,7 +28,10 @@ export type MarginCheck = {
   products_already_below: number;
   /** Covered products with a variant that has no cost price: nothing to compare. */
   products_not_checked: number;
-  /** The lines of both furthest below the limit, worst first. Amounts are per unit. */
+  /**
+   * At most WORST_LINES lines: of `products_below` first, then of the others, each worst first.
+   * Amounts are per unit.
+   */
   worst: {
     product_id: string;
     title: string;
@@ -36,6 +39,8 @@ export type MarginCheck = {
     price: number;
     lowest_price: number;
   }[];
+  /** There are more lines than `worst` holds. */
+  worst_cut: boolean;
 };
 export const WORST_LINES = 50;
 
@@ -184,7 +189,11 @@ async function compare(
       lowest_price: lowestAllowedPrice(cost, minimum),
     });
   }
-  below.sort((a, b) => a.price / a.lowest_price - b.price / b.lowest_price);
+  below.sort(
+    (a, b) =>
+      Number(caused.has(b.product_id)) - Number(caused.has(a.product_id)) ||
+      a.price / a.lowest_price - b.price / b.lowest_price,
+  );
   return {
     unchecked: null,
     products_checked: checked.size,
@@ -192,6 +201,7 @@ async function compare(
     products_already_below: [...already].filter((id) => !caused.has(id)).length,
     products_not_checked: notChecked.size,
     worst: below.slice(0, WORST_LINES),
+    worst_cut: below.length > WORST_LINES,
   };
 }
 
@@ -225,6 +235,7 @@ const notCompared = (why: MarginCheck["unchecked"]): MarginCheck => ({
   products_already_below: 0,
   products_not_checked: 0,
   worst: [],
+  worst_cut: false,
 });
 
 /** Why this kind of promotion cannot be checked, else null. */

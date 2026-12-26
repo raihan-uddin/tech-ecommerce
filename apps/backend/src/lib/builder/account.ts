@@ -26,7 +26,13 @@ import { packageOf, quotationLine } from "./cart-line";
 import { addPackage, PackageNotReady, removePackage, type AddPackageBody } from "./cart-package";
 import { addToCartWorkflow, deleteLineItemsWorkflow } from "@medusajs/medusa/core-flows";
 import { liveLines } from "../quotation-staff";
-import { builderEnabled, engineInput, logUncosted, securityBuilderEnabled } from "./index";
+import {
+  builderEnabled,
+  engineInput,
+  logUncosted,
+  quotedContext,
+  securityBuilderEnabled,
+} from "./index";
 import {
   builderOf,
   evaluateKind,
@@ -185,14 +191,15 @@ export function assertBuilderOn(on: Record<BuilderKind, boolean>, kind: BuilderK
   if (!on[kind]) throw notFound("Package");
 }
 
-/** Prices a request with today's catalogue (never the browser's prices). */
+/** Prices a request with today's catalogue (never the browser's prices). `quoted`: to accept one. */
 export async function price(
   scope: MedusaContainer,
   kind: BuilderKind,
   request: PackageRequest,
+  quoted = false,
 ): Promise<PackageResult> {
   const { catalogue, ctx } = await engineInput(scope);
-  const result = evaluateKind(kind, request, catalogue, ctx);
+  const result = evaluateKind(kind, request, catalogue, quoted ? quotedContext(ctx) : ctx);
   if (isSecurity(result)) {
     logUncosted(scope.resolve(ContainerRegistrationKeys.LOGGER), result, catalogue);
   }
@@ -792,7 +799,7 @@ async function reprice(
   const on = await (kind === "security" ? securityBuilderEnabled : builderEnabled)(scope);
   if (!on) throw notFound("Quotation");
   const request = q.request as PackageRequest;
-  const result = await price(scope, kind, request);
+  const result = await price(scope, kind, request, true);
   if (result.status !== "ok") return { kind: "not_ready", result };
   return {
     kind: "ok",
