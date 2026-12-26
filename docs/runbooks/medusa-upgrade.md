@@ -20,7 +20,10 @@ Until Medusa 2.25 a shop with one sales channel also showed products that were i
 
 ## What else changes with 2.25.4 and 2.25.5
 - Lists in a query string are limited to 1000 entries (2.25.4, a security fix; until now our own patch).
-- Draft orders take automatic promotions, as carts do (2.25.4).
+- Draft orders take automatic promotions, as carts do (2.25.4). With two active automatic promotions that both reduce delivery, Confirm on a staff order is refused until the Owner sets one to Inactive; staff then cancel the edit and start it again.
+- Payment notifications: core answers every error as `400 Webhook error`, without the reason. Our middleware checks the provider first, so a failure still answers 500 (the gateway sends it again) and the reason is in the log as `Payment webhook error: …`.
+- Reservations: core now refuses a batch whose lines together need more than one location has. Core puts every cart line at the first location, and the shop moves lines to the locations that have them (issue 1775), so `patches/@medusajs__inventory@2.25.5.patch` keeps the check per line, as up to 2.23. Drop the patch only together with a change to how lines are placed.
+- Two-step sign-in: switching it on answers with the recovery codes and a new token; a login from before the setup is refused until the staff member signs in with a code. `POST /auth/mfa/recovery-codes` is always refused.
 - A cart refresh sets each line's compare-at price from the variant's current original price (2.25.5).
 - Deleting a variant deletes its image links; restoring it restores them (2.25.5).
 - Admin: a new Events page (`/admin/events/*`, failed and delivered events, retry and discard). Owner only, every write in the activity log.
