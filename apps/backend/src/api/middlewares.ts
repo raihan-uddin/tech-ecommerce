@@ -149,6 +149,8 @@ import {
 } from "../lib/cart-owner";
 import { cartPriceGuard, CartPricesBody, priceRefusalStatus } from "../lib/cart-price";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
+import { promotionMarginGuard, promotionRulesMarginGuard } from "../lib/promotion-margin-guard";
+import { ActivatePromotionBody } from "./admin/promotions/[id]/activate/route";
 import { refuseClashingPromotion, refuseSecondDeliveryCode } from "../lib/delivery-promotions";
 import { refuseDeadPromotion } from "../lib/promotion-settings";
 import { refuseTwoDeliveryDiscounts } from "../lib/draft-delivery-discounts";
@@ -1207,13 +1209,33 @@ export default defineMiddlewares({
       middlewares: [invoiceLimit("admin-parcel-labels")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
-    // Settings Medusa saves but that never work in the shop (issue 2051).
+    // Settings Medusa saves but that never work in the shop (issue 2051), and no promotion below
+    // cost plus the minimum margin without a reason (issue 352).
     {
       matcher: "/admin/promotions",
       methods: ["POST"],
-      middlewares: [refuseDeadPromotion, refuseClashingPromotion],
+      middlewares: [refuseDeadPromotion, refuseClashingPromotion, promotionMarginGuard],
     },
-    { matcher: "/admin/promotions/:id", methods: ["POST"], middlewares: [refuseDeadPromotion] },
+    {
+      matcher: "/admin/promotions/:id",
+      methods: ["POST"],
+      middlewares: [refuseDeadPromotion, promotionMarginGuard],
+    },
+    {
+      matcher: "/admin/promotions/:id/rules/batch",
+      methods: ["POST"],
+      middlewares: [promotionRulesMarginGuard(false)],
+    },
+    {
+      matcher: "/admin/promotions/:id/target-rules/batch",
+      methods: ["POST"],
+      middlewares: [promotionRulesMarginGuard(true)],
+    },
+    {
+      matcher: "/admin/promotions/:id/activate",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(ActivatePromotionBody)],
+    },
     // One discount on the delivery of a staff order (issue 2073).
     {
       matcher: "/admin/draft-orders",
