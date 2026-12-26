@@ -114,4 +114,23 @@ run 6 "log clean-up run"
 [ -e "$T/env/deploy.log" ] || fail "deploy.log must be kept"
 echo "✔ cron logs: 7 days kept, deploy.log untouched"
 
+# A Docker that does not answer (the time limits are one second here): the warning still goes out.
+cat > "$T/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+sleep 30
+EOF
+cat > "$T/bin/timeout" <<'EOF'
+#!/usr/bin/env bash
+while [[ $1 == -* ]]; do if [ "$1" = -k ]; then shift; fi; shift; done
+shift
+exec /usr/bin/timeout -k 1 1 "$@"
+EOF
+chmod +x "$T/bin/docker" "$T/bin/timeout"
+usage 50 40
+run 7 "back to normal"
+usage 97 40
+from=$SECONDS
+run 8 "Docker hangs: the warning is still sent"
+[ $((SECONDS - from)) -lt 15 ] || fail "it waited for Docker"
+
 echo "disk-alert.sh: all checks passed"

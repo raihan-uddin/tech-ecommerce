@@ -7,12 +7,15 @@ import { getMessages, getTranslations, setRequestLocale } from "next-intl/server
 import { AccountShell, customerName } from "../../../../components/account/AccountShell.tsx";
 import { AddressForm } from "../../../../components/account/AddressForm.tsx";
 import { listAddresses, requireCustomer } from "../../../../lib/account.ts";
-import { deleteAddress, setDefaultAddress } from "../../../../lib/actions/account.ts";
+import { AddressDeleteButton } from "../../../../components/account/AddressDeleteButton.tsx";
+import { FocusedStatus } from "../../../../components/account/FocusedStatus.tsx";
+import { setDefaultAddress } from "../../../../lib/actions/account.ts";
 import { addressText } from "../../../../lib/addresses.ts";
 import { areaName } from "../../../../lib/area-names.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { withQuery } from "../../../../lib/auth.ts";
 import { routes } from "../../../../lib/routes.ts";
+import { ActionForm } from "../../../../components/ActionForm.tsx";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
 export const dynamic = "force-dynamic";
@@ -38,6 +41,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t("addresses"), robots: { index: false, follow: false } };
 }
 
+/** The form's heading: "Edit" and "Add address" go there, or the form opens far below the cards. */
+const FORM_ID = "address-form";
+
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default async function AddressesPage({ params, searchParams }: Props) {
@@ -54,6 +60,7 @@ export default async function AddressesPage({ params, searchParams }: Props) {
   const base = href(routes.accountAddresses, locale);
   const editing = addresses.find((a) => a.id === one(sp.edit));
   const adding = !editing && one(sp.add) !== undefined;
+  const removed = one(sp.removed);
 
   return (
     <AccountShell locale={locale} customer={customer} active="addresses">
@@ -61,6 +68,18 @@ export default async function AddressesPage({ params, searchParams }: Props) {
         <h1 className="text-h1 text-fg-primary">{t("addresses")}</h1>
         <p className="text-body text-fg-secondary">{t("addressesIntro")}</p>
       </header>
+
+      {removed ? (
+        <FocusedStatus
+          // A new line per deletion: the second one takes the focus too.
+          key={addresses.length}
+          className={cx("self-start rounded-xs text-body font-medium text-fg-primary", focus)}
+        >
+          {t(
+            removed === "default" && addresses.length ? "addressDeletedDefault" : "addressDeleted",
+          )}
+        </FocusedStatus>
+      ) : null}
 
       {addresses.length || adding ? null : (
         <EmptyState
@@ -94,25 +113,24 @@ export default async function AddressesPage({ params, searchParams }: Props) {
               <p className="text-body text-fg-secondary">{text}</p>
               <div className="flex flex-wrap items-center gap-x-4">
                 <a
-                  href={`${base}?edit=${encodeURIComponent(a.id)}`}
+                  href={`${base}?edit=${encodeURIComponent(a.id)}#${FORM_ID}`}
                   aria-label={t("editFor", { address: text })}
                   className={cx(action, "inline-flex items-center text-brand-primary-text")}
                 >
                   {t("edit")}
                 </a>
-                <form action={deleteAddress}>
-                  <input type="hidden" name="locale" value={locale} />
-                  <input type="hidden" name="id" value={a.id} />
-                  <button
-                    type="submit"
-                    aria-label={t("deleteFor", { address: text })}
-                    className={cx(action, "text-status-danger-text")}
-                  >
-                    {t("delete")}
-                  </button>
-                </form>
+                <AddressDeleteButton
+                  id={a.id}
+                  locale={locale}
+                  label={t("delete")}
+                  ariaLabel={t("deleteFor", { address: text })}
+                  confirmPrompt={t("addressDeleteConfirm")}
+                  yesLabel={t("delete")}
+                  noLabel={t("addressDeleteNo")}
+                  className={cx(action, "text-status-danger-text")}
+                />
                 {a.isDefault ? null : (
-                  <form action={setDefaultAddress}>
+                  <ActionForm action={setDefaultAddress}>
                     <input type="hidden" name="locale" value={locale} />
                     <input type="hidden" name="id" value={a.id} />
                     <button
@@ -122,7 +140,7 @@ export default async function AddressesPage({ params, searchParams }: Props) {
                     >
                       {t("setDefault")}
                     </button>
-                  </form>
+                  </ActionForm>
                 )}
               </div>
             </li>
@@ -131,7 +149,7 @@ export default async function AddressesPage({ params, searchParams }: Props) {
         {adding || editing ? null : (
           <li>
             <a
-              href={`${base}?add=1`}
+              href={`${base}?add=1#${FORM_ID}`}
               data-testid="add-address"
               className={cx(
                 "flex h-address-add w-full max-w-100 flex-col items-center justify-center gap-2 rounded-card border border-dashed border-line-strong p-5 text-body font-semibold text-brand-primary-text hover:bg-surface-card",
@@ -147,10 +165,10 @@ export default async function AddressesPage({ params, searchParams }: Props) {
 
       {adding || editing ? (
         <section
-          aria-labelledby="address-form"
+          aria-labelledby={FORM_ID}
           className={cx(card, "flex flex-col gap-4 border border-line-default")}
         >
-          <h2 id="address-form" className="text-h3 text-fg-primary">
+          <h2 id={FORM_ID} className="scroll-mt-24 text-h3 text-fg-primary">
             {editing ? t("editAddress") : t("addAddress")}
           </h2>
           <NextIntlClientProvider

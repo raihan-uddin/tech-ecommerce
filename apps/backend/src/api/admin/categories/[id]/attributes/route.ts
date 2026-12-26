@@ -1,9 +1,8 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
 import { FACET_DISPLAYS } from "../../../../../lib/category-facets";
-import { revalidateStorefront } from "../../../../../lib/settings/revalidate";
+import { revalidateCategory } from "../../../../../lib/storefront-revalidate";
 import { categoryAttributeLinkWorkflow } from "../../../../../workflows/attribute/category-attribute-link";
 import { updateCategoryFacetDisplayWorkflow } from "../../../../../workflows/attribute/update-category-facet-display";
 
@@ -40,7 +39,6 @@ export async function POST(
   res: MedusaResponse,
 ) {
   const body = req.validatedBody;
-  const logger = req.scope.resolve(ContainerRegistrationKeys.LOGGER);
   if ("add" in body || "remove" in body) {
     const op = "add" in body ? "add" : "remove";
     const { result } = await categoryAttributeLinkWorkflow(req.scope).run({
@@ -51,14 +49,14 @@ export async function POST(
         actor: auditActor(req),
       },
     });
-    void revalidateStorefront([`category:${result.handle}`], logger);
+    void revalidateCategory(req.scope, { id: req.params.id!, handle: result.handle });
     res.status(op === "add" ? 201 : 200).json({ category_attribute: result.link });
     return;
   }
   const { result } = await updateCategoryFacetDisplayWorkflow(req.scope).run({
     input: { category_id: req.params.id!, ...body, actor: auditActor(req) },
   });
-  void revalidateStorefront([`category:${result.handle}`], logger);
+  void revalidateCategory(req.scope, { id: req.params.id!, handle: result.handle });
   res.json(
     "order" in body
       ? { category_attributes: result.links }

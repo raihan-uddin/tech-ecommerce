@@ -9,6 +9,7 @@ import { AuthShell } from "../../../../components/auth/AuthShell.tsx";
 import { safeNext } from "../../../../lib/auth.ts";
 import { currentCustomer } from "../../../../lib/account.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
+import { linkablePages } from "../../../../lib/data/cms-pages.ts";
 import { routes } from "../../../../lib/routes.ts";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
@@ -33,6 +34,7 @@ export default async function RegisterPage({ params, searchParams }: Props) {
   // Already signed in (a stale cookie does not count: no loop with /account).
   if (await currentCustomer().catch(() => null)) redirect(next);
   const t = await getTranslations({ locale, namespace: "auth" });
+  const linkable = await linkablePages(locale);
   return (
     <AuthShell
       locale={locale}
@@ -53,7 +55,10 @@ export default async function RegisterPage({ params, searchParams }: Props) {
       }
     >
       {googleSignInOn() ? <GoogleSignIn locale={locale} next={next} /> : null}
-      <RegisterForm next={next} />
+      <RegisterForm
+        next={next}
+        legalLinks={{ terms: linkable("terms"), privacy: linkable("privacy") }}
+      />
     </AuthShell>
   );
 }

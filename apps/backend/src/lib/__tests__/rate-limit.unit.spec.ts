@@ -13,6 +13,7 @@ import {
   rateLimit,
   resetRateLimits,
 } from "../rate-limit";
+import { accountKey } from "../staff/login-lockout";
 
 const res = () => {
   const r = {
@@ -72,7 +73,8 @@ describe("infra/scripts/clear-staff-lock.sh (security re-check of #1474)", () =>
     const out = execFileSync(process.execPath, ["-e", js!], { env, encoding: "utf8" });
     expect(out).toMatch(/^[0-9a-f]{32}$/);
     expect(out).toBe(digest(identifierKey(" Owner@Shop.example ")!));
-    expect(script).toContain('"rl:staff-login-account:id:$d"');
+    expect(out).toBe(accountKey(" Owner@Shop.example "));
+    expect(script).toContain("staff_login_lock where account_key = '$d'");
   });
 });
 

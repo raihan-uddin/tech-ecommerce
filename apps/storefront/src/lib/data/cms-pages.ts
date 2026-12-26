@@ -1,5 +1,4 @@
 import "server-only";
-import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import type { Locale } from "next-intl";
 import { contentIndexable, type ContentDoc } from "../content-doc.ts";
@@ -12,30 +11,19 @@ import {
   type PagePresence,
   type ResolvedContent,
 } from "../cms/page-source.ts";
-import { cmsEnabled } from "../../payload/enabled.ts";
-import { getContentDoc, type ContentSlug } from "../content.ts";
+import {
+  deployedUnpublished,
+  getContentDoc,
+  hasContentPage,
+  type ContentSlug,
+} from "../content.ts";
+import { CmsUnreadable, cmsReader } from "./cms-read.ts";
 import { tags } from "./tags.ts";
 
 // Published info pages (issue 530), read by `loadPageSnapshot` and cached under `cms:pages`.
 
-async function readPages(): Promise<CmsPageSnapshot> {
-  const { getPayload } = await import("payload");
-  const { default: config } = await import("@payload-config");
-  return loadPageSnapshot(await getPayload({ config }));
-}
-
-const readCached = unstable_cache(readPages, ["cms-pages"], {
-  tags: [tags.cmsPages],
-  revalidate: 600,
-});
-
-export const cmsPages = cache(async (): Promise<CmsPageSnapshot | null> => {
-  if (!cmsEnabled()) return null;
-  return readCached().catch((err: unknown) => {
-    console.error("CMS pages read failed", err);
-    return null;
-  });
-});
+/** Throws `CmsUnreadable`: an info page then keeps its last rendered copy, and the sitemap too. */
+export const cmsPages = cache(cmsReader<CmsPageSnapshot>(tags.cmsPages, loadPageSnapshot));
 
 function presenceOf(snap: CmsPageSnapshot | null, slug: string): PagePresence {
   if (!snap) return "off";
@@ -86,6 +74,38 @@ export async function contentNav(
   });
 }
 
+/** Info pages that staff unpublished: header, menus and footer leave them out (issue 1893), links
+ * in texts too (issue 1981). While the shop does not read the CMS, the list of the last deploy.
+ * None while the CMS cannot be read: a link too many is better than a shop without a page frame. */
+export async function unpublishedPages(): Promise<readonly string[]> {
+  const snap = await cmsPages().catch((err: unknown) => {
+    if (err instanceof CmsUnreadable) return null;
+    throw err;
+  });
+  if (!snap) return deployedUnpublished();
+  // /track-order always exists: it carries the guest order lookup (issue 710).
+  return Object.entries(snap.status).flatMap(([slug, status]) =>
+    status === "unpublished" && slug !== "track-order" ? [slug] : [],
+  );
+}
+
+/** Whether to link to an info page in `locale`: the shop has it and staff did not unpublish it. */
+export async function linkablePages(locale: Locale): Promise<(slug: ContentSlug) => boolean> {
+  const hidden = await unpublishedPages();
+  return (slug) => hasContentPage(slug, locale) && !hidden.includes(slug);
+}
+
+/** For a page that only quotes an info page (the home page): it goes on without it. */
+export async function quotedContentPage(
+  slug: ContentSlug,
+  locale: Locale,
+): Promise<ResolvedContent> {
+  return resolveContentPage(slug, locale).catch((err: unknown) => {
+    if (err instanceof CmsUnreadable) return { outcome: "not-found" as const };
+    throw err;
+  });
+}
+
 /**
  * Sitemap rows, by the page's own rule (`sitemapRule`): "hide" = unpublished after a publish
  * (the URL 404s); "fallback" = no CMS page or never published, use the Markdown files.
@@ -104,6 +124,7 @@ export async function sitemapContentDocs(
           title: view.title,
           status: "approved",
           body: view.body,
+          updatedAt: page?.updatedAt,
           seoTitle: view.seoTitle,
           seoDescription: view.seoDescription,
         }

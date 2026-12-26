@@ -3,6 +3,8 @@
 // order is sent there with a 301. Indexable only once staff wrote it and while both products' own
 // pages are.
 
+import { publicStaffName } from "@technova/clients/staff-name";
+
 type L10n = { en: string; bn: string };
 type L10nList = { en: string[]; bn: string[] };
 export type ComparisonBadge = "best_value" | "best_performance";
@@ -32,7 +34,8 @@ export interface Comparison {
   b: string;
   titles: [string, string];
   verdict: { en: string; bn: string };
-  author: { name: string; url: string | null };
+  /** `name` null = the saved name cannot be shown (issue 1736): the page names the shop. */
+  author: { name: string | null; url: string | null };
   /** null = not written yet: the page shows the products' own pros and cons, out of search. */
   content: ComparisonContent | null;
   updatedAt: string;
@@ -84,7 +87,10 @@ export function toComparisons(raw: unknown): Comparison[] {
         b,
         titles: [str(row.title_a) || a, str(row.title_b) || b],
         verdict: { en: str(verdict.en), bn: str(verdict.bn) || str(verdict.en) },
-        author: { name: str(row.author_name), url: url.startsWith("https://") ? url : null },
+        author: {
+          name: publicStaffName(row.author_name),
+          url: url.startsWith("https://") ? url : null,
+        },
         content: toComparisonContent(row.content),
         updatedAt: str(row.updated_at),
       },

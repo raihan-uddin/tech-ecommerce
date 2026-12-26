@@ -1,9 +1,19 @@
 import { expect, test } from "@playwright/test";
-import { createProduct, firstLocation, ok, setStock, staffApi, stockAt } from "../../api.ts";
+import {
+  createLocation,
+  createProduct,
+  deleteLocations,
+  firstLocation,
+  setStock,
+  staffApi,
+  stockAt,
+} from "../../api.ts";
 
 // Own-location stock limit (issues 853 and 1541): a location-scoped role (Warehouse / Stock,
 // seeded on the first stock location) changes stock at its own location only. The backend checks
 // every location a stock write names (lib/rbac route table and guard).
+
+test.afterEach(deleteLocations);
 
 test("a location-scoped role cannot change another location's stock (issue 1541)", async () => {
   const owner = await staffApi("owner");
@@ -11,9 +21,7 @@ test("a location-scoped role cannot change another location's stock (issue 1541)
   const sku = `E2E-LOC-${Date.now()}`;
   await createProduct(owner, { sku, manageInventory: true });
   const own = await firstLocation(owner);
-  const { stock_location: other } = await ok<{ stock_location: { id: string } }>(
-    await owner.post("/admin/stock-locations", { data: { name: `E2E other ${sku}` } }),
-  );
+  const other = await createLocation(owner, `E2E other ${sku}`);
   const item = await setStock(owner, sku, own.id, 5);
   await setStock(owner, sku, other.id, 5);
 
@@ -33,9 +41,7 @@ test("a location-scoped role reserves stock at its own location only (issue 1548
   const sku = `E2E-RES-${Date.now()}`;
   await createProduct(owner, { sku, manageInventory: true });
   const own = await firstLocation(owner);
-  const { stock_location: other } = await ok<{ stock_location: { id: string } }>(
-    await owner.post("/admin/stock-locations", { data: { name: `E2E other ${sku}` } }),
-  );
+  const other = await createLocation(owner, `E2E other ${sku}`);
   const item = await setStock(owner, sku, own.id, 5);
   await setStock(owner, sku, other.id, 5);
 

@@ -16,7 +16,7 @@ import {
   variantQty,
   type VariantLevels,
 } from "../../lib/stock-state";
-import { sendableAlerts } from "../../lib/email-confirmation";
+import { alertsToSend, giveBack, withinDailyLimit } from "../../lib/alert-emails";
 import { revalidateWaitingCount } from "../../lib/waiting-count";
 import { DEMAND_MODULE } from "../../modules/demand";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
@@ -66,17 +66,20 @@ const markStep = createStep(
     if (!(await demandSettings(container)).notify_me) return new StepResponse(none, [] as string[]);
     const alerts = await demand.listStockAlerts(
       { variant_id: variant_ids, status: "active" },
-      { select: ["id", "variant_id", "customer_id", "email"] },
+      {
+        select: ["id", "variant_id", "customer_id", "email"],
+        order: { created_at: "ASC", id: "ASC" },
+      },
     );
     if (!alerts.length) return new StepResponse(none, [] as string[]);
     const stock = await availableQuantities(container, [
       ...new Set(alerts.map((a) => a.variant_id)),
     ]);
     const stocked = [...stock].filter(([, n]) => n > 0).map(([id]) => id);
-    // An account's alert goes only to its confirmed address (issue 1588): until then it stays
-    // `active` and goes out with a later run.
-    const waiting = await sendableAlerts(
+    // The ones that may not be emailed (yet) stay `active` for a later run (issues 1588, 1718).
+    const waiting = await alertsToSend(
       container,
+      "stock",
       alerts.filter((a) => stocked.includes(a.variant_id)),
     );
     if (!waiting.length) return new StepResponse(none, [] as string[]);
@@ -92,7 +95,11 @@ const markStep = createStep(
       return new StepResponse(none, [] as string[]);
     }
     // One atomic claim (issue 857): with several workers, each alert is claimed by one run only.
-    const claimed = await demand.claimStockAlerts(waiting.map((a) => a.id));
+    // The ones over their address's limit for the day wait for a later run, which looks at the
+    // stock and at the stops again (issue 1718).
+    const due = await withinDailyLimit(waiting);
+    const claimed = await demand.claimStockAlerts(due.map((a) => a.id));
+    await giveBack(due, claimed);
     const ids = claimed.map((a) => a.id);
     // They no longer wait: the product pages' waiting count follows (issue 817).
     await revalidateWaitingCount(container, [...new Set(claimed.map((a) => a.product_id))]);

@@ -222,6 +222,7 @@ export const TEXT_ATTR_FORMATS: Record<string, RegExp> = {
    */
   power: /^(?:12v|poe|ac|solar|battery|usb_5v)(?:\/(?:12v|poe|ac|solar|battery|usb_5v))*$/,
   /** Door access (issue 606), from the maker's datasheet only (issue 1773). */
+  door_part: /^(?:exit_button|lock|bracket|power_supply|backup_battery)$/,
   lock_fail_mode: /^(?:fail_safe|fail_secure)$/,
   bracket_type: /^(?:u|l|z|zl)$/,
   terminal_functions: /^(?:access|attendance|access\/attendance)$/,

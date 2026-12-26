@@ -40,10 +40,12 @@ const view = (row: Row) =>
 
 /** A valid demand form POST. A guest's row has no customer, so no account lists it. */
 export function recordDemand(req: IncomingMessage, path: string, body: Json): void {
-  const customer = customerFor(req)?.id ?? null;
+  const account = customerFor(req);
+  const customer = account?.id ?? null;
+  // As the backend (issue 1718): a signed-in customer's alert goes to the account's own email.
+  const email = (account?.email ?? String(body.email ?? "")).toLowerCase();
   const base = { customer, created_at: new Date().toISOString() };
   if (path === "/store/demand/alerts") {
-    const email = String(body.email ?? "").toLowerCase();
     const waiting = alerts.find(
       (a) =>
         a.variant_id === body.variant_id &&
@@ -51,7 +53,7 @@ export function recordDemand(req: IncomingMessage, path: string, body: Json): vo
         (customer ? a.customer === customer : a.email === email),
     );
     if (waiting) {
-      // A customer's own alert takes the address they just gave (issue 1588); a guest's does not.
+      // A customer's own alert takes the account's address; a guest's is never changed.
       if (customer) waiting.email = email;
       return;
     }
@@ -66,7 +68,6 @@ export function recordDemand(req: IncomingMessage, path: string, body: Json): vo
       product: productOf(body.variant_id),
     });
   } else if (path === "/store/demand/price-alerts") {
-    const email = String(body.email ?? "").toLowerCase();
     const waiting = priceAlerts.find(
       (a) =>
         a.variant_id === body.variant_id &&

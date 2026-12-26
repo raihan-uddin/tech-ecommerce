@@ -37,7 +37,9 @@ async function order(
   daysAgo: number | null,
 ) {
   const post = async (path: string, data: Json = {}) =>
-    (await (await request.post(`${MOCK}${path}`, { data })).json()) as Json;
+    (await (
+      await request.post(`${MOCK}${path}`, { data, headers: { authorization: `Bearer ${token}` } })
+    ).json()) as Json;
   const { cart } = (await post("/store/carts")) as { cart: { id: string } };
   for (const variant_id of variants) {
     await post(`/store/carts/${cart.id}/line-items`, { variant_id, quantity: 1 });
@@ -129,7 +131,7 @@ test("signed out goes to login and back; a new customer sees the empty state", a
   await expect(main.getByText("No products under warranty yet")).toBeVisible();
   await expect(main.getByRole("link", { name: "New Service Request" })).toHaveAttribute(
     "href",
-    "/contact#contact-form-title",
+    "/contact?topic=warranty#contact-form-title",
   );
 });
 
@@ -165,7 +167,10 @@ test("delivered products with a warranty: covered, ending soon, expired; Claim g
   // Claim on the two still covered, none once expired.
   const claims = main.getByRole("link", { name: /^Claim warranty for / });
   await expect(claims).toHaveCount(2);
-  await expect(claims.first()).toHaveAttribute("href", "/contact#contact-form-title");
+  await expect(claims.first()).toHaveAttribute(
+    "href",
+    /^\/contact\?topic=warranty&order=\d+&product=[^#]+#contact-form-title$/,
+  );
   await expect(rows.nth(2).getByRole("link", { name: /^Claim/ })).toHaveCount(0);
 
   expect(await axeViolations(page)).toEqual([]);
@@ -176,8 +181,13 @@ test("delivered products with a warranty: covered, ending soon, expired; Claim g
     await noOverflow(page);
   }
 
+  // The contact form opens with the topic, the order number and the product filled in.
+  const asked = new URL((await claims.first().getAttribute("href"))!, page.url()).searchParams;
   await claims.first().click();
   await page.waitForURL((u) => u.pathname === "/contact");
+  await expect(page.getByLabel("Order number")).toHaveValue(asked.get("order")!);
+  await expect(page.locator('select[name="topic"]')).toHaveValue("warranty");
+  await expect(page.locator('textarea[name="message"]')).toHaveValue(`${asked.get("product")}\n`);
 });
 
 test("/bn: Bangla labels with Latin digits", async ({ page, request }) => {
@@ -195,7 +205,7 @@ test("/bn: Bangla labels with Latin digits", async ({ page, request }) => {
   await expect(states.nth(1)).toHaveText(/\(1[01] মাস বাকি\)$/);
   await expect(main.getByRole("link", { name: /ওয়ারেন্টি ক্লেইম$/ }).first()).toHaveAttribute(
     "href",
-    "/bn/contact#contact-form-title",
+    /^\/bn\/contact\?topic=warranty&order=\d+&product=[^#]+#contact-form-title$/,
   );
   await noOverflow(page);
 });

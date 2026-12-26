@@ -4316,14 +4316,12 @@
    "Holding force": "280 kg (600 lb)",
    "Input": "12 V / 24 V DC",
    "Indicator": "Red/green LED",
-   "Mode": "Fail-safe",
    "Dimensions": "500 x 47 x 26 mm"
   },
   "features": [
    "280 kg holding force",
-   "Fail-safe: releases on power loss",
    "LED status and lock signal output",
-   "For wood, metal, glass and fire doors"
+   "For wood, metal and glass doors"
   ],
   "image_url": null,
   "source_url": "https://digimarkbd.com/product/nexakey280ds280kg",
@@ -8188,13 +8186,12 @@
   "name": "ZKTeco LM-2802 Electromagnetic Lock",
   "category": "Access Control & Attendance",
   "subcategory": "Magnetic Lock",
-  "short_description": "A surface-mounted electromagnetic door lock for access control systems. It holds the door shut while powered and releases when power is cut by the controller or exit button.",
+  "short_description": "A surface-mounted electromagnetic door lock for access control systems. It holds the door shut while powered and is released by the controller or exit button.",
   "key_specs": {
-   "Type": "Electromagnetic lock (fail-safe)"
+   "Type": "Electromagnetic lock"
   },
   "features": [
-   "Works with access controllers and exit buttons",
-   "Fail-safe: releases when power is removed"
+   "Works with access controllers and exit buttons"
   ],
   "image_url": null,
   "source_url": null,
@@ -9361,7 +9358,7 @@
   "short_description": "A Z and L bracket set that lets a 280 kg magnetic lock be fitted on inward-opening doors.",
   "key_specs": {
    "Compatible lock": "280 kg electromagnetic lock",
-   "Door types": "Wood, metal, fireproof",
+   "Door types": "Wood, metal",
    "Use": "Inward-opening doors"
   },
   "features": [
@@ -10571,16 +10568,14 @@
   "name": "ZKTeco LM2805 280 kg Electromagnetic Lock",
   "category": "Access Control & Attendance",
   "subcategory": "Magnetic Lock",
-  "short_description": "A single-door fail-safe magnetic lock rated around 280 kg holding force, used with access-control readers and exit buttons.",
+  "short_description": "A single-door magnetic lock rated around 280 kg holding force, used with access-control readers and exit buttons.",
   "key_specs": {
    "Holding force": "280 kg (approx. 600 lb)",
    "Power": "12 V DC / 24 V DC",
-   "Lock type": "Fail-safe (releases when power is cut)",
    "Lock body": "250 × 47 × 25.5 mm",
    "Weight": "About 1.9 kg"
   },
   "features": [
-   "Fail-safe operation for emergency exit",
    "Works with ZKTeco and third-party access controllers",
    "Surface mount on the door frame",
    "Pairs with U or ZL brackets for glass or inward-opening doors"

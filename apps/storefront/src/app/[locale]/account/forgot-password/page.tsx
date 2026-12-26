@@ -10,9 +10,9 @@ import { getBusinessSettings } from "../../../../lib/data/settings.ts";
 import { routes } from "../../../../lib/routes.ts";
 
 // Forgot password /account/forgot-password (#216; F-24c 252:48953). The reset link is emailed.
-// Style C draws the back link and three steps for that email flow. Phone-only accounts are reset
-// at the showroom (lead, 3 Dec), so the note and the hotline from business settings stay under the
-// form even though the frame does not draw them: it is those shoppers' only way back in.
+// Style C draws the back link and three steps for that email flow. An account without an
+// email cannot get a new password yet (#2000), so the note under the form says so, with the hotline
+// from business settings when there is one. The frame draws neither.
 
 type Props = PageProps<"/[locale]/account/forgot-password">;
 

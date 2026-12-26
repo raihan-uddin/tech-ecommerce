@@ -3,10 +3,12 @@ import {
   InjectManager,
   InjectTransactionManager,
   MedusaContext,
+  MedusaError,
   MedusaService,
 } from "@medusajs/framework/utils";
 import type { EntityManager } from "@medusajs/framework/mikro-orm/knex";
 import { formatQuotationNumber } from "../../lib/quotation";
+import type { BuilderKind } from "./builders";
 import { Quotation } from "./models/quotation";
 import { SavedPackage } from "./models/saved-package";
 import { SharedPackage } from "./models/shared-package";
@@ -14,6 +16,7 @@ import { SharedPackage } from "./models/shared-package";
 type NewSavedPackage = {
   customer_id: string;
   name: string;
+  builder?: BuilderKind;
   request: Record<string, unknown>;
   total_at_save: number;
   lines_at_save: Record<string, unknown>;
@@ -60,18 +63,25 @@ class BuilderAccountModuleService extends MedusaService({
   }
 
   /**
-   * Renames a package or saves an edited one over it. Medusa merges a JSON column on update, so
+   * Renames a customer's package or saves an edited one over it; another customer's is not found. Medusa merges a JSON column on update, so
    * `request` is written whole first, in the same transaction: an answer left out must go.
    */
   @InjectTransactionManager()
   async replaceSavedPackage(
-    data: { id: string } & Partial<Omit<NewSavedPackage, "customer_id">>,
+    { customer_id, ...data }: { id: string; customer_id: string } & Partial<NewSavedPackage>,
     @MedusaContext() sharedContext: Context<EntityManager> = {},
   ) {
+    const [own] = await this.listSavedPackages(
+      { id: data.id, customer_id },
+      { select: ["id"], take: 1 },
+      sharedContext,
+    );
+    if (!own) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Package not found");
     if (data.request) {
       await sharedContext.transactionManager!.execute(
-        `update saved_package set request = cast(? as jsonb) where id = ? and deleted_at is null`,
-        [JSON.stringify(data.request), data.id],
+        `update saved_package set request = cast(? as jsonb)
+         where id = ? and customer_id = ? and deleted_at is null`,
+        [JSON.stringify(data.request), data.id, customer_id],
       );
     }
     return await this.updateSavedPackages(data, sharedContext);

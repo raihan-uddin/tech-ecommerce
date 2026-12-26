@@ -21,6 +21,11 @@ describe("bannerValues", () => {
       "delivery.outsideDhaka": undefined,
     });
     expect(bannerValues({ inside_dhaka: -1 })["delivery.insideDhaka"]).toBeUndefined();
+    // An option without a price: the API sends null, which is not ৳0.
+    expect(bannerValues({ inside_dhaka: null as never, outside_dhaka: 0 })).toEqual({
+      "delivery.insideDhaka": undefined,
+      "delivery.outsideDhaka": "৳0",
+    });
   });
 });
 

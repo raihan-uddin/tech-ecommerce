@@ -7,6 +7,7 @@ import { tags as cacheTags } from "./data/tags.ts";
 //   x-revalidate-timestamp: <unix seconds>
 //   x-revalidate-signature: sha256=<hex HMAC-SHA256 of "<timestamp>.<raw body>" with REVALIDATE_SECRET>
 //   body: {"tags": ["product:abc", "listing"]}
+// The CMS container signs with its own CMS_REVALIDATE_SECRET and may name CMS_TAGS only (issue 586).
 
 export const MAX_SKEW_SECONDS = 300;
 
@@ -26,6 +27,45 @@ export function verifySignature(
   const expected = Buffer.from(sign(secret, timestamp, body));
   const given = Buffer.from(signature);
   return expected.length === given.length && timingSafeEqual(expected, given);
+}
+
+let cmsSecretRefused = false;
+
+/**
+ * The CMS's own secret for /api/revalidate (issue 586), or undefined: not set, or refused because
+ * it is short, the example's placeholder or the backend's secret (which may drop every tag).
+ */
+export function cmsSecret(
+  env: Readonly<Record<string, string | undefined>>,
+  warn: (message: string) => void = console.warn,
+): string | undefined {
+  const secret = env.CMS_REVALIDATE_SECRET;
+  if (!secret) return undefined;
+  if (secret.length >= 32 && !secret.startsWith("change-me") && secret !== env.REVALIDATE_SECRET)
+    return secret;
+  if (!cmsSecretRefused) {
+    cmsSecretRefused = true;
+    warn("CMS_REVALIDATE_SECRET refused: it needs its own value of at least 32 characters");
+  }
+  return undefined;
+}
+
+/** All that the CMS may drop. Every page reads them, so each accepted signal is a re-render. */
+export const CMS_TAGS: readonly string[] = [
+  cacheTags.cmsPosts,
+  cacheTags.cmsPages,
+  cacheTags.cmsMenus,
+];
+
+let cmsSignals: number[] = [];
+
+/** At most 4 CMS signals a minute and 60 an hour; a refused one does not count. */
+export function cmsSignalAllowed(now = Date.now()): boolean {
+  cmsSignals = cmsSignals.filter((at) => now - at < 3_600_000);
+  if (cmsSignals.length >= 60 || cmsSignals.filter((at) => now - at < 60_000).length >= 4)
+    return false;
+  cmsSignals.push(now);
+  return true;
 }
 
 export const revalidateBody = z.strictObject({

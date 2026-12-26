@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { flushPurge } from "../../cloudflare-purge";
+import { flushPurge, PURGE_MAX_WAIT_MS, queuePurge } from "../../cloudflare-purge";
 import { revalidateStorefront, THEME_REPURGE_MS } from "../revalidate";
 
 const logger = { warn: jest.fn() } as never;
@@ -92,7 +92,7 @@ describe("storefront revalidation (#367, ADR 0006)", () => {
     });
   });
 
-  it("a theme publish purges the shop host again 10 s later (stale page at the edge, issue 1454)", async () => {
+  it("a theme publish purges the shop host again later (stale page at the edge, issue 1454)", async () => {
     jest.useFakeTimers();
     try {
       const env = {
@@ -122,6 +122,40 @@ describe("storefront revalidation (#367, ADR 0006)", () => {
       await flushPurge(env, cf as never);
       expect(jest.getTimerCount()).toBe(0);
     } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("a theme publish 5 s after another purge still gets both of its purges (issue 1823)", async () => {
+    jest.useFakeTimers({ now: Date.now() + 3_600_000 });
+    const realFetch = global.fetch;
+    const saved = { ...process.env };
+    const env = {
+      CF_ZONE_ID: "zone",
+      CF_PURGE_TOKEN: "tok",
+      STOREFRONT_URL: "https://shop.example",
+    };
+    Object.assign(process.env, env);
+    const start = Date.now();
+    const sent: number[] = [];
+    global.fetch = (async () => {
+      sent.push(Date.now() - start);
+      return new Response("{}", { status: 200 });
+    }) as never;
+    try {
+      const log = { warn: jest.fn(), info: jest.fn() } as never;
+      queuePurge(log, { urls: ["https://shop.example/a"] });
+      await flushPurge();
+      await jest.advanceTimersByTimeAsync(5000);
+      const signing = { REVALIDATE_SECRET: ["test", "key"].join("-") };
+      await revalidateStorefront(["theme"], log, { ...env, ...signing }, (async () =>
+        Response.json({ purge: [] })) as never);
+      await jest.advanceTimersByTimeAsync(120_000);
+      // The first when its turn comes; the second once the storefront has drawn the new look.
+      expect(sent).toEqual([0, PURGE_MAX_WAIT_MS, 2 * PURGE_MAX_WAIT_MS]);
+    } finally {
+      global.fetch = realFetch;
+      process.env = saved;
       jest.useRealTimers();
     }
   });

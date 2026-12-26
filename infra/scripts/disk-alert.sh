@@ -14,6 +14,7 @@
 # It also keeps the cron logs in the env dir (backup.log, log-alerts.log, disk-alert.log and
 # backup-freshness.log) to 7 days: once a day each is set aside as <name>.log.<date>, and dated
 # copies older than 7 days are deleted. deploy.log is the record of releases and is kept whole.
+# keep-logs.sh does the same for the container logs.
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -33,7 +34,10 @@ for name in backup log-alerts disk-alert backup-freshness; do
   find "$ENV_DIR" -maxdepth 1 -type f -name "$name.log.*" -mtime +7 -delete
 done
 
-docker_root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)
+# At most 5 minutes: a Docker that hangs must not keep the warning below from being sent.
+timeout -k 5 300 "$(dirname "$0")/keep-logs.sh" "$ENV_DIR" || echo "$(date -u +%FT%TZ) container logs not saved"
+
+docker_root=$(timeout -k 5 20 docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)
 paths=()
 IFS=',' read -ra wanted <<< "${ALERT_DISK_PATHS:-/,${docker_root:-/var/lib/docker},$ENV_DIR}"
 for p in "${wanted[@]}"; do

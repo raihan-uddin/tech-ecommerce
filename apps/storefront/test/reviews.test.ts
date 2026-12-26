@@ -11,6 +11,7 @@ import {
   type Question,
   ratedSummary,
   reviewJsonLd,
+  withPublicNames,
   type ReviewPage,
 } from "../src/lib/reviews.ts";
 
@@ -149,6 +150,25 @@ describe("reviewJsonLd (schema.org AggregateRating and Review)", () => {
   });
 });
 
+describe("withPublicNames (issue 1736 follow-up)", () => {
+  const named = (author: string | null) => ({ ...page.reviews[0]!, author });
+
+  it("hides an email, a phone or an id, keeps a name, and changes nothing else", () => {
+    const rows = ["buyer@example.test", "+880 1711 000100", "০১৭১১০০০১০০", "Tanvir A."].map(named);
+    expect(withPublicNames(rows)).toEqual([null, null, null, "Tanvir A."].map(named));
+    expect(withPublicNames([named(null)])[0]).not.toHaveProperty("answered_by");
+    const question = { author: "01711000100", answered_by: "staff@example.test" };
+    expect(withPublicNames([question])).toEqual([{ author: null, answered_by: null }]);
+  });
+
+  it("JSON-LD then names a neutral customer in the page's language", () => {
+    const reviews = withPublicNames([named("buyer@example.test")]);
+    expect(reviewJsonLd({ ...page, reviews }, "ক্রেতা").review).toMatchObject([
+      { author: { "@type": "Person", name: "ক্রেতা" } },
+    ]);
+  });
+});
+
 describe("ratedSummary (quick view stars, issue 849)", () => {
   it("only with an average and at least one review", () => {
     expect(ratedSummary({ average: 4.5, count: 2, distribution: {} })).toEqual({
@@ -192,6 +212,19 @@ describe("product FAQ (issue 327)", () => {
       question: "Does it work with a Dahua NVR?",
       answer: "Yes, over ONVIF.",
     });
+  });
+
+  it("an email or user id as the saved name reads as the shop, in the rows and in FAQPage (issue 1736)", () => {
+    const rows = productFaq(
+      ["staff@example.test", "Tania (staff@example.test)", "user_01JABCDEFGHJKMNPQRSTVWXYZ0"].map(
+        (answered_by, i) => question({ id: `q${i}`, answered_by }),
+      ),
+      "স্যাম্পল স্টোর",
+    );
+    expect(rows.map((r) => [r.answeredBy, r.byStaff])).toEqual(
+      Array(3).fill(["স্যাম্পল স্টোর", false]),
+    );
+    expect(JSON.stringify(productFaqJsonLd(rows))).not.toMatch(/@example|user_|Person/);
   });
 
   it("leaves out a row without a question or an answer, and stops at 20", () => {

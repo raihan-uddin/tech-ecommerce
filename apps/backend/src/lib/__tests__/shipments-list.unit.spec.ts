@@ -1,0 +1,210 @@
+import type { CourierStatus } from "../courier-api/provider";
+import {
+  codToCollect,
+  groupCounts,
+  matchesCourier,
+  toShipment,
+  type ShipmentOrder,
+} from "../shipments-list";
+
+const AT = "2026-12-20T05:00:00.000Z";
+const LATER = "2026-12-21T05:00:00.000Z";
+type Parcel = NonNullable<ShipmentOrder["fulfillments"]>[number];
+
+/** An unpaid COD order of 5,000 taka with one parcel. */
+function parcel(f: Partial<Parcel> = {}, order: Partial<ShipmentOrder> = {}) {
+  const one = { id: "ful_1", created_at: AT, ...f };
+  const all: ShipmentOrder = {
+    id: "order_1",
+    display_id: 7,
+    shipping_address: { first_name: "Test", last_name: null, city: "Dhaka", phone: "01700000000" },
+    fulfillments: [one],
+    summary: { pending_difference: 5000 },
+    payment_collections: [{ payments: [{ amount: 5000, provider_id: "pp_system_default" }] }],
+    ...order,
+  };
+  return toShipment(all, one, {});
+}
+const booked = (status: CourierStatus, raw: string | null = null, more = {}) =>
+  parcel({
+    shipped_at: AT,
+    metadata: {
+      courier: "Pathao",
+      cod_amount: 5000,
+      courier_booking: {
+        courier: "pathao",
+        consignment_id: "DX1",
+        tracking_number: "DX1",
+        status,
+        raw_status: raw,
+        booked_at: AT,
+        status_at: LATER,
+        ...more,
+      },
+    },
+  });
+const byHand = (f: Partial<Parcel> = {}, order: Partial<ShipmentOrder> = {}) =>
+  parcel(
+    {
+      shipped_at: AT,
+      metadata: { courier: "Sundarban Courier", cod_amount: 5000 },
+      labels: [{ tracking_number: "SB-1", tracking_url: "https://courier.example/SB-1" }],
+      ...f,
+    },
+    order,
+  );
+
+describe("shipment rows (#492)", () => {
+  it("a packed parcel with no courier waits and can be booked", () => {
+    expect(parcel()).toMatchObject({
+      group: "waiting",
+      status: null,
+      courier: null,
+      bookable: true,
+      by_hand: false,
+      cod_amount: 5000,
+      parcel: { n: 1, count: 1 },
+      customer: "Test",
+      area: "Dhaka",
+    });
+  });
+
+  it("a parcel sent by hand is on the way until staff mark it delivered", () => {
+    const row = byHand();
+    expect(row).toMatchObject({
+      group: "on_the_way",
+      status: "handed_to_courier",
+      by_hand: true,
+      bookable: false,
+      courier: "Sundarban Courier",
+      tracking_number: "SB-1",
+      tracking_url: "https://courier.example/SB-1",
+      raw_status: null,
+    });
+    const out = { metadata: { tracking: { out_for_delivery_at: AT } } };
+    expect(byHand({}, out)).toMatchObject({ group: "on_the_way", status: "out_for_delivery" });
+    expect(byHand({ delivered_at: LATER })).toMatchObject({
+      group: "delivered",
+      updated_at: LATER,
+    });
+  });
+
+  it.each([
+    ["packed", null, "booked"],
+    ["handed_to_courier", null, "on_the_way"],
+    ["in_transit", null, "on_the_way"],
+    ["at_hub", null, "on_the_way"],
+    ["out_for_delivery", null, "on_the_way"],
+    ["failed_attempt", "Delivery Failed", "failed"],
+    ["failed_attempt", "On_Hold", "on_hold"],
+    ["failed_attempt", "hold", "on_hold"],
+    ["returning", null, "returning"],
+    ["returned", null, "returning"],
+    ["cancelled", null, "returning"],
+    ["delivered", null, "delivered"],
+  ] as const)("booked by API, courier status %s (%s) → %s", (status, raw, group) => {
+    expect(booked(status, raw)).toMatchObject({
+      group,
+      status,
+      raw_status: raw,
+      by_hand: false,
+      courier: "Pathao",
+      updated_at: LATER,
+    });
+  });
+
+  it("own delivery is on the way, and its cash is not the couriers'", () => {
+    const own = (cod_amount: number, more = {}) =>
+      byHand({ metadata: { courier: "own_delivery", cod_amount }, labels: [], ...more });
+    expect(own(5000)).toMatchObject({
+      group: "on_the_way",
+      own_delivery: true,
+      bookable: false,
+      courier: "Own delivery",
+      tracking_number: null,
+      cod_amount: 5000,
+    });
+    expect(own(5000).carried_by).toBeNull();
+    const metadata = { courier: "own_delivery", carried_by: "Test Rider" };
+    expect(byHand({ metadata }).carried_by).toBe("Test Rider");
+    expect(byHand()).toMatchObject({ own_delivery: false, carried_by: null });
+    expect(booked("in_transit").own_delivery).toBe(false);
+    expect(matchesCourier(own(5000), "own_delivery")).toBe(true);
+    expect(matchesCourier(own(5000), "none")).toBe(false);
+    const rows = [byHand(), own(5000), own(4000), own(5000, { delivered_at: LATER })];
+    expect(codToCollect(rows)).toEqual({
+      total: 5000,
+      unsure: 0,
+      tests: 0,
+      own: { total: 5000, unsure: 1 }, // 4,000: the order's money changed on the way
+    });
+  });
+
+  it("own delivery after a booking that was cancelled at the courier: the booking is not used", () => {
+    const courier_booking = {
+      courier: "pathao",
+      consignment_id: "DX1",
+      tracking_number: "DX1",
+      status: "cancelled",
+      raw_status: "Cancelled",
+      booked_at: AT,
+      status_at: LATER,
+    };
+    const row = byHand({
+      metadata: { courier: "own_delivery", cod_amount: 5000, courier_booking },
+      labels: [],
+    });
+    expect(row).toMatchObject({
+      group: "on_the_way",
+      own_delivery: true,
+      courier: "Own delivery",
+      tracking_number: null,
+      raw_status: null,
+      cod_amount: 5000,
+      updated_at: AT,
+    });
+    expect(codToCollect([row])).toMatchObject({ total: 0, own: { total: 5000, unsure: 0 } });
+  });
+
+  it("a booking with no clear answer still waits and says so", () => {
+    const pending = { courier: "pathao", reference: "7", at: AT };
+    expect(parcel({ metadata: { courier_booking_pending: pending } })).toMatchObject({
+      group: "waiting",
+      booking_unclear: true,
+      bookable: true,
+    });
+  });
+
+  it("counts every group; the cash is what the couriers have out, test bookings left out", () => {
+    const rows = [
+      parcel(), // still in the shop
+      byHand(),
+      booked("in_transit"),
+      booked("delivered"),
+      booked("returning"),
+      booked("packed", null, { sandbox: true }),
+      byHand({ metadata: { cod_amount: 4000 } }), // the order's money changed on the way
+    ];
+    expect(groupCounts(rows)).toEqual({
+      all: 7,
+      waiting: 1,
+      booked: 1,
+      on_the_way: 3,
+      on_hold: 0,
+      failed: 0,
+      returning: 1,
+      delivered: 1,
+    });
+    const own = { total: 0, unsure: 0 };
+    expect(codToCollect(rows)).toEqual({ total: 10000, unsure: 1, tests: 1, own });
+  });
+
+  it("filters by courier code or name, and by no courier yet", () => {
+    expect(matchesCourier(booked("packed"), "pathao")).toBe(true);
+    expect(matchesCourier(booked("packed"), "Pathao")).toBe(true);
+    expect(matchesCourier(byHand(), "pathao")).toBe(false);
+    expect(matchesCourier(parcel(), "none")).toBe(true);
+    expect(matchesCourier(byHand(), "none")).toBe(false);
+    expect(matchesCourier(byHand(), undefined)).toBe(true);
+  });
+});

@@ -188,13 +188,20 @@ async function signedIn(page: Page, request: APIRequestContext) {
   const base = `/store/carts/${cart!.id}`;
   await post(`${base}/line-items`, { variant_id: "variant_2", quantity: 1 });
   await post(`${base}/customer`, {}, token);
-  await post(base, { shipping_address: address, metadata: { locale: "en" } });
-  await post(`${base}/shipping-methods`, { option_id: "so_dhaka" });
-  const { payment_collection } = await post("/store/payment-collections", { cart_id: cart!.id });
-  await post(`/store/payment-collections/${payment_collection!.id}/payment-sessions`, {
-    provider_id: "pp_system_default",
-  });
-  const { order } = await post(`${base}/complete`);
+  // From here on the cart is the customer's: only they may go on with it.
+  await post(base, { shipping_address: address, metadata: { locale: "en" } }, token);
+  await post(`${base}/shipping-methods`, { option_id: "so_dhaka" }, token);
+  const { payment_collection } = await post(
+    "/store/payment-collections",
+    { cart_id: cart!.id },
+    token,
+  );
+  await post(
+    `/store/payment-collections/${payment_collection!.id}/payment-sessions`,
+    { provider_id: "pp_system_default" },
+    token,
+  );
+  const { order } = await post(`${base}/complete`, {}, token);
 
   await page.goto("/account/login?next=/account");
   await page.getByRole("textbox", { name: "Mobile number" }).fill(phone);

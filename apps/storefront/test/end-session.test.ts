@@ -1,3 +1,4 @@
+import { FetchError } from "@medusajs/js-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // What the browser keeps of a customer after their session ends: nothing (sign-out, a session the
@@ -119,6 +120,56 @@ describe("the confirmation page's order", () => {
   });
 });
 
+describe("the confirmation page's order while the backend gives no answer (issue 2109)", () => {
+  const failing = (err: Error) => {
+    retrieveOrder.mockRejectedValueOnce(err);
+    return getPlacedOrder();
+  };
+
+  it("no answer or a failure: the order was placed, its details come later", async () => {
+    fill({ tn_order: `order_1:pickup:${TOKEN}` });
+    for (const err of [
+      new TypeError("fetch failed"),
+      new FetchError("Bad Gateway", "Bad Gateway", 502),
+      new FetchError("Service Unavailable", "Service Unavailable", 503),
+    ]) {
+      expect(await failing(err)).toEqual({ order: null, pickup: true });
+    }
+  });
+
+  it("an order the backend does not show to this visitor: nothing is claimed", async () => {
+    fill({ tn_order: GUEST_ORDER });
+    expect(await failing(new FetchError("Not Found", "Not Found", 404))).toBeNull();
+  });
+
+  it("without an order cookie: nothing is claimed, and nothing is asked", async () => {
+    fill({});
+    retrieveOrder.mockClear();
+    expect(await getPlacedOrder()).toBeNull();
+    expect(retrieveOrder).not.toHaveBeenCalled();
+  });
+
+  it("the page's own question: waiting while there is no answer, ready once the order or nothing shows", async () => {
+    const { placedOrderState } = await import("../src/lib/actions/placed-order.ts");
+    fill({ tn_order: GUEST_ORDER });
+    retrieveOrder.mockRejectedValueOnce(new TypeError("fetch failed"));
+    expect(await placedOrderState()).toBe("waiting");
+    // A failure that is not an outage is no reason to load the page into an error.
+    retrieveOrder.mockRejectedValueOnce(new FetchError("Bad Request", "Bad Request", 400));
+    expect(await placedOrderState()).toBe("waiting");
+    expect(await placedOrderState()).toBe("ready");
+    retrieveOrder.mockRejectedValueOnce(new FetchError("Not Found", "Not Found", 404));
+    expect(await placedOrderState()).toBe("ready");
+  });
+
+  it("another refusal is still an error", async () => {
+    fill({ tn_order: GUEST_ORDER });
+    await expect(failing(new FetchError("Bad Request", "Bad Request", 400))).rejects.toThrow(
+      "Bad Request",
+    );
+  });
+});
+
 describe("placing the order (back from the gateway)", () => {
   it("signed in: tied to the session, which goes on", async () => {
     fill(PRIVATE);
@@ -160,8 +211,8 @@ describe("signing in", () => {
     expect(jar.get("tn_order")).toBe(GUEST_ORDER);
   });
 
-  it("drops the order of an earlier, expired session", async () => {
-    fill({ tn_order: OWN_ORDER });
+  it.each([OWN_ORDER, `${GUEST_ORDER}:returned`])("drops a customer's order %#", async (o) => {
+    fill({ tn_order: o });
     await login();
     expect(jar.has("tn_order")).toBe(false);
   });

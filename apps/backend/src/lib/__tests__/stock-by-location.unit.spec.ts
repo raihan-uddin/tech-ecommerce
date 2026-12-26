@@ -46,7 +46,7 @@ describe("stock by location rows (issue 315)", () => {
     });
   });
 
-  it("low is about all locations together, as the shop sells them; one near-empty location is not low (issue 1676)", () => {
+  it("low is about the location with the most, as one order line comes from one (issue 1775); another near-empty one is not low", () => {
     const at = (a: number, b: number) =>
       stockRow(
         variant({
@@ -61,13 +61,13 @@ describe("stock by location rows (issue 315)", () => {
         4,
         null,
       ).status;
-    expect(at(1, 9)).toBe("in"); // one left at A, ten to buy
-    expect(at(2, 2)).toBe("in"); // two and two: four to buy
-    expect(at(2, 1)).toBe("low"); // three to buy
+    expect(at(1, 9)).toBe("in"); // one left at A, nine to buy at B
+    expect(at(2, 2)).toBe("low"); // two and two: two on one line
+    expect(at(2, 1)).toBe("low"); // two on one line
     expect(at(0, 0)).toBe("out");
   });
 
-  it("a kit with its parts at different locations has the shop's state, though no location holds a whole one", () => {
+  it("a kit with its parts at different locations is out: no location holds a whole one (issue 1775)", () => {
     const v = variant({
       inventory_items: [
         {
@@ -80,7 +80,7 @@ describe("stock by location rows (issue 315)", () => {
         },
       ],
     });
-    expect(stockRow(v, ["A", "B"], 4, null)).toMatchObject({ available: 6, status: "in" });
+    expect(stockRow(v, ["A", "B"], 4, null)).toMatchObject({ available: 6, status: "out" });
   });
 
   describe("only locations the shop sells from count (issue 1761)", () => {
@@ -418,5 +418,38 @@ describe("stock by location: every location for everyone, rows kept between requ
     await get();
     await get();
     expect(read).toHaveBeenCalledTimes(5);
+  });
+
+  it("requests at the same time share one read; a change meanwhile is read on its own; a failed read is tried again", async () => {
+    let stamp = "a";
+    const waiting: (() => void)[] = [];
+    const read = jest.fn(async (_c: unknown, ids: string[]) => {
+      await new Promise<void>((resolve) => waiting.push(resolve));
+      return rows(ids);
+    });
+    const container = containerWith(() => stamp);
+    const get = () => loadStockByLocation(container, owner, read);
+    const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+    const same = [get(), get(), get()];
+    await tick();
+    expect(read).toHaveBeenCalledTimes(1);
+    stamp = "b";
+    const newer = get();
+    await tick();
+    expect(read).toHaveBeenCalledTimes(2);
+    waiting.forEach((go) => go());
+    const [first, second, third] = await Promise.all(same);
+    expect(second!.rows).toBe(first!.rows);
+    expect(third!.rows).toBe(first!.rows);
+    expect((await newer).rows).not.toBe(first!.rows);
+
+    stamp = "c";
+    read.mockRejectedValueOnce(new Error("database"));
+    await expect(get()).rejects.toThrow("database");
+    const again = get();
+    await tick();
+    waiting.at(-1)!();
+    expect((await again).rows).toHaveLength(1);
   });
 });

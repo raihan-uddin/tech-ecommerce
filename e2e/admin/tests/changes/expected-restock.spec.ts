@@ -1,11 +1,22 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { createProduct, firstLocation, ok, setStock, staffApi, stockAt } from "../../api.ts";
+import {
+  createLocation,
+  createProduct,
+  deleteLocations,
+  firstLocation,
+  ok,
+  setStock,
+  staffApi,
+  stockAt,
+} from "../../api.ts";
 import { staffState } from "../../staff.ts";
 
 // Expected restocks on the product page (issue 319): the widget adds, edits, receives and cancels
 // the records of `/admin/expected-restocks`. Receiving adds the units to the chosen location's
 // stock and closes the record. A role without `stock.edit` sees the list and no actions, a role
 // without `stock.view` sees no widget, and the API refuses both.
+
+test.afterEach(deleteLocations);
 
 type Restock = { id: string; status: string; expected_date: string; quantity: number };
 
@@ -150,9 +161,7 @@ test.describe("limited to a location (Warehouse / Stock)", () => {
     const warehouse = await staffApi("warehouse_stock");
     const sku = `E2E-EXL-${Date.now()}`;
     const { product, variantId, location, item } = await soldOutProduct(owner, sku);
-    const { stock_location: other } = await ok<{ stock_location: { id: string; name: string } }>(
-      await owner.post("/admin/stock-locations", { data: { name: `E2E other ${sku}` } }),
-    );
+    const other = await createLocation(owner, `E2E other ${sku}`);
     const record = await addRecord(owner, variantId, 2);
 
     const refused = await warehouse.post(`/admin/expected-restocks/${record.id}/receive`, {

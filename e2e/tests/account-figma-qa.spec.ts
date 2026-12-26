@@ -32,7 +32,7 @@ const LOCALES = [
 
 async function place(request: APIRequestContext, token: string, variant: string, days: number) {
   const post = async (path: string, data: Json = {}) =>
-    (await (await request.post(`${MOCK}${path}`, { data })).json()) as Json;
+    (await (await request.post(`${MOCK}${path}`, { data, headers: as(token) })).json()) as Json;
   const { cart } = (await post("/store/carts")) as { cart: { id: string } };
   await post(`/store/carts/${cart.id}/line-items`, { variant_id: variant, quantity: 1 });
   await request.post(`${MOCK}/store/carts/${cart.id}/customer`, { headers: as(token) });

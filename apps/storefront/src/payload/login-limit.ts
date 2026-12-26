@@ -1,4 +1,6 @@
 import { isIPv4, isIPv6 } from "node:net";
+import { getRequestLanguage, parseCookies, type SanitizedConfig } from "payload";
+import { bilingual, say } from "../lib/cms/admin-text.ts";
 
 // Limits on the CMS's sign-in routes, before Payload sees them (owner decision 19 Dec 2026: admin.
 // may run without Cloudflare Access; security review of #1474). Every attempt counts, whatever the
@@ -121,6 +123,17 @@ async function bodyEmail(request: Request): Promise<string | undefined> {
   }
 }
 
+/** The language Payload would answer in: the admin's own choice (cookie), else the browser's. */
+const adminLanguage = (headers: Headers) =>
+  getRequestLanguage({
+    config: {
+      cookiePrefix: "cms",
+      i18n: { supportedLanguages: { en: {}, "bn-BD": {} }, fallbackLanguage: "en" },
+    } as unknown as SanitizedConfig,
+    cookies: parseCookies(headers),
+    headers,
+  });
+
 /** 429 for a CMS sign-in request over its limit, or null to let it through. */
 export async function limitCmsAuth(
   request: Request,
@@ -134,7 +147,19 @@ export async function limitCmsAuth(
   const wait = attempt(route, clientIp(request.headers), email);
   if (!wait) return null;
   return Response.json(
-    { errors: [{ message: "Too many attempts. Try again later." }] },
+    {
+      errors: [
+        {
+          message: say(
+            { i18n: { language: adminLanguage(request.headers) } },
+            bilingual(
+              "Too many attempts. Try again later.",
+              "অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।",
+            ),
+          ),
+        },
+      ],
+    },
     { status: 429, headers: { "retry-after": String(wait), "cache-control": "no-store" } },
   );
 }

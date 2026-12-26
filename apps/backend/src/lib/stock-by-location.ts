@@ -8,6 +8,7 @@ import {
   productInStockMin,
   sellableLocations,
   stockOf,
+  totalQty,
   variantQty,
   type SellableLocations,
   type StockState,
@@ -16,9 +17,10 @@ import {
 /**
  * Stock by location (issue 315): one row per variant with tracked stock, one quantity per stock
  * location, and the variant's stock state in the shop (lib/stock-state, the one rule for "low" in
- * the admin, issue 1676): what a customer can buy over all the locations the shop
- * sells from together (issue 1761), against the product's own low-stock level, else the shop's. One location that is nearly empty does not make
- * a row low; that location's own reorder point flags it (lib/reorder-points.ts).
+ * the admin, issue 1676): what a customer can put on one order line, from the location with the
+ * most (issue 1775), against the product's own low-stock level, else the shop's. Another location
+ * that is nearly empty does not make a row low; that location's own reorder point flags it
+ * (lib/reorder-points.ts).
  *
  * Everyone with `stock.view` sees every location (issue 1615), as on Medusa's own inventory
  * pages: a branch can tell a customer that another branch has the item. Each location says
@@ -49,12 +51,12 @@ export type StockRow = {
   /** By location id; a location without a level for this variant is absent. */
   levels: Record<string, LocationQty>;
   /**
-   * Units that can be sold now, all locations the shop sells from together: the quantity behind `status`, and what an
-   * all-locations reorder point compares. Not the sum of `levels`: a set whose parts lie at
-   * different locations can be sold, though no location holds a whole one.
+   * Units at all locations the shop sells from together: what an all-locations reorder point
+   * compares. Not the sum of `levels`: a set's parts can lie at different locations, and after a
+   * transfer they make whole ones.
    */
   available: number;
-  /** The variant's stock state in the shop: all locations together, never one location's. */
+  /** The variant's stock state in the shop: what one order line can have (issue 1775). */
   status: StockState;
 };
 
@@ -108,14 +110,15 @@ export function stockRow(
       const per = Math.max(1, it.required_quantity ?? 1);
       const stocked = Number(level.stocked_quantity ?? 0);
       const free = stocked - Number(level.reserved_quantity ?? 0);
-      return { stocked: Math.floor(stocked / per), free: Math.max(0, Math.floor(free / per)) };
+      return { stocked: Math.floor(stocked / per), free: Math.floor(free / per) };
     });
     if (!perItem.length || perItem.some((q) => q === null)) continue;
     const stocked = Math.min(...perItem.map((q) => q!.stocked));
+    // Below zero while a paid order waits for pieces that are missing (issue 1820): more is
+    // reserved than there is, and staff must see it.
     const free = Math.min(...perItem.map((q) => q!.free));
     levels[id] = { stocked, reserved: Math.max(0, stocked - free) };
   }
-  const available = variantQty(v, sellable) ?? 0;
   return {
     variant_id: v.id,
     product_id: v.product_id,
@@ -127,8 +130,9 @@ export function stockRow(
         ? items[0]!.inventory_item_id
         : null,
     levels,
-    available,
-    status: stockOf(available, productInStockMin(v.product?.metadata) ?? shopMin).stock_state,
+    available: totalQty(v, sellable),
+    status: stockOf(variantQty(v, sellable), productInStockMin(v.product?.metadata) ?? shopMin)
+      .stock_state,
   };
 }
 
@@ -211,9 +215,30 @@ const memo = ((
   globalThis as { __tnStockByLocation?: { key?: string; at: number } & Stocked }
 ).__tnStockByLocation ??= { at: 0, rows: [], sellable: null });
 
+/** Reads under way, by key: a request never waits for a read of older stock. */
+const loading = ((
+  globalThis as { __tnStockByLocationLoading?: Map<string, Promise<Stocked>> }
+).__tnStockByLocationLoading ??= new Map());
+
 /** Drops the kept rows (tests). */
 export function forgetStockByLocation(): void {
   memo.key = undefined;
+  loading.clear();
+}
+
+/** The rows of this fingerprint, read once for concurrent requests, like the products overview. */
+function readOnce(key: string, read: () => Promise<Stocked>): Promise<Stocked> {
+  let pending = loading.get(key);
+  if (!pending) {
+    pending = read()
+      .then((stock) => {
+        Object.assign(memo, { key, at: Date.now(), ...stock });
+        return stock;
+      })
+      .finally(() => loading.delete(key));
+    loading.set(key, pending);
+  }
+  return pending;
 }
 
 /**
@@ -236,9 +261,9 @@ export async function loadStockByLocation(
   const ids = places.map((l) => l.id);
   const key = stamp === null ? undefined : `${stamp}|${ids.join(",")}`;
   let stock: Stocked = memo;
-  if (!key || memo.key !== key || Date.now() - memo.at >= OVERVIEW_MAX_AGE_MS) {
-    stock = await read(container, ids);
-    Object.assign(memo, { key, at: Date.now(), ...stock });
+  if (!key) stock = await read(container, ids);
+  else if (memo.key !== key || Date.now() - memo.at >= OVERVIEW_MAX_AGE_MS) {
+    stock = await readOnce(key, () => read(container, ids));
   }
   const { rows, sellable } = stock;
   return {

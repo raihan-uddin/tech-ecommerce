@@ -12,10 +12,16 @@ module.exports = {
       { jsc: { parser: { syntax: "typescript", decorators: true } } },
     ],
   },
-  testEnvironment: "node",
+  // Jest's Node environment; for integration specs with a time limit per file in CI.
+  testEnvironment:
+    process.env.TEST_TYPE === "integration" ? "./integration-tests/file-time-limit.js" : "node",
   moduleFileExtensions: ["js", "ts", "json"],
   modulePathIgnorePatterns: ["dist/", "<rootDir>/.medusa/"],
   setupFiles: ["./integration-tests/setup.js"],
+  // Which spec runs in which CI job (--shard): by measured time.
+  ...(process.env.TEST_TYPE === "integration" && {
+    testSequencer: "./integration-tests/shard-by-time.js",
+  }),
   testMatch:
     process.env.TEST_TYPE === "integration"
       ? ["**/integration-tests/**/*.spec.[jt]s", "**/src/**/__tests__/**/*.spec.[jt]s"]

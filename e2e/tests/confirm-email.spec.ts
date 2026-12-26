@@ -1,4 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import en from "../../apps/storefront/messages/en.json" with { type: "json" };
+import bn from "../../apps/storefront/messages/bn.json" with { type: "json" };
 import { axeViolations } from "./helpers.ts";
 
 // Confirm your email (issue 1588) on the mock Store API, which follows the backend's contract
@@ -254,7 +256,7 @@ test("registering on /bn asks for the link in Bangla", async ({ page, request })
   expect((await linkFor(request, email)).locale).toBe("bn");
 });
 
-test("an alert set before the email is confirmed says it waits; a confirmed one does not", async ({
+test("a signed-in alert goes to the account's email: it says so, or why it waits", async ({
   page,
   request,
   baseURL,
@@ -270,9 +272,9 @@ test("an alert set before the email is confirmed says it waits; a confirmed one 
     await expect(page.getByTestId("price-alert")).toContainText("৳2,000 or lower");
   };
   await set(c.email);
-  const held = page.getByTestId("price-alert").getByTestId("alert-held");
-  await expect(held).toContainText("only to your account's confirmed email address");
-  await expect(held.getByRole("link")).toHaveAttribute("href", "/account/profile");
+  const note = page.getByTestId("price-alert").getByTestId("alert-own");
+  await expect(note).toContainText("once it is confirmed");
+  await expect(note.getByRole("link")).toHaveAttribute("href", "/account/profile");
   expect(await axeViolations(page)).toEqual([]);
 
   await request.post(`${MOCK}/__mock/confirm-email?email=${c.email}`);
@@ -280,18 +282,71 @@ test("an alert set before the email is confirmed says it waits; a confirmed one 
     (
       (await (await request.get(`${MOCK}/__mock/demand-emails`)).json()) as { emails: string[] }
     ).emails.includes(email);
-  // Asking again changes the address of the customer's one alert, so each answer is true of what
-  // is stored: the confirmed address is sent to, another one is not, whichever came first.
-  for (const [email, waits] of [
-    [c.email, false],
-    [`other-${c.email}`, true],
-    [c.email, false],
-  ] as const) {
-    await set(email);
-    await expect(held).toHaveCount(waits ? 1 : 0);
-    expect(await waitsFor(email)).toBe(true);
-    expect(await waitsFor(email === c.email ? `other-${c.email}` : c.email)).toBe(false);
-  }
+  await set(c.email);
+  await expect(note).toHaveCount(0);
+  // Another address typed (issue 1718): the alert still goes to the account's.
+  await set(`other-${c.email}`);
+  await expect(note).toContainText(`this goes to your account's email, ${c.email}.`);
+  expect(await waitsFor(c.email)).toBe(true);
+  expect(await waitsFor(`other-${c.email}`)).toBe(false);
+});
+
+for (const locale of ["en", "bn"] as const) {
+  const s = (locale === "bn" ? bn : en).account;
+  const at = (path: string) => `${locale === "bn" ? "/bn" : ""}${path}`;
+
+  test(`${locale}: alert emails are turned off and on in the account (issue 1718)`, async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const c = await customer(request);
+    await signedIn(page, c.session, baseURL!);
+    await page.goto(at("/account/profile"));
+    const section = page.getByRole("region", { name: s.emails });
+    await expect(section).toContainText(s.emails_confirm);
+    await expect(section.getByRole("button")).toHaveCount(0);
+
+    await request.post(`${MOCK}/__mock/confirm-email?email=${c.email}`);
+    await page.reload();
+    await expect(section).toContainText(s.alertEmailsOn);
+    await section.getByRole("button", { name: s.alertEmailsTurnOff }).focus();
+    await page.keyboard.press("Enter");
+    await expect(section.getByRole("status")).toHaveText(s.emails_saved);
+    await expect(section).toContainText(s.alertEmailsOff);
+    await expect(section.getByRole("button", { name: s.alertEmailsTurnOn })).toBeFocused();
+    expect(await axeViolations(page)).toEqual([]);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+
+    await page.reload(); // kept
+    await expect(section).toContainText(s.alertEmailsOff);
+    await section.getByRole("button", { name: s.alertEmailsTurnOn }).click();
+    await expect(section).toContainText(s.alertEmailsOn);
+
+    // Review requests have their own switch (issue 1738).
+    await section.getByRole("button", { name: s.reviewEmailsTurnOff }).click();
+    await expect(section).toContainText(s.reviewEmailsOff);
+    await page.reload();
+    await expect(section).toContainText(s.reviewEmailsOff);
+    await expect(section).toContainText(s.alertEmailsOn);
+  });
+}
+
+test("the alert email switch works without JavaScript", async ({ browser, request, baseURL }) => {
+  const c = await customer(request);
+  await request.post(`${MOCK}/__mock/confirm-email?email=${c.email}`);
+  const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
+  const page = await context.newPage();
+  await signedIn(page, c.session, baseURL!);
+  await page.goto("/account/profile");
+  const section = page.getByRole("region", { name: en.account.emails });
+  await section.getByRole("button", { name: en.account.alertEmailsTurnOff }).click();
+  await expect(section).toContainText(en.account.alertEmailsOff);
+  await page.goto("/account/profile"); // kept
+  await expect(section).toContainText(en.account.alertEmailsOff);
+  await context.close();
 });
 
 test("Skip to content keeps the link before confirming, and the answer after", async ({

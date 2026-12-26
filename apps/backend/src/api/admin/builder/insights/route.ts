@@ -54,7 +54,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
         (select count(*) from saved_package where ${in_("created_at")})::int as saved_packages,
         (select count(*) from quotation where source = 'builder' and ${in_("created_at")})::int as quotations,
         (select count(*) from quotation where source = 'builder' and ${in_("accepted_at")})::int as quotations_accepted,
-        (select count(*) from shared_package where ${in_("created_at")})::int as shared_links,
+        (select count(*) from shared_package where deleted_at is null and fingerprint not like 'quotation:%' and ${in_("created_at")})::int as shared_links,
         (select count(*) from builder_lead where kind = 'site_survey' and ${in_("created_at")})::int as site_surveys,
         (select count(*) from builder_lead where kind = 'engineer' and ${in_("created_at")})::int as engineer_requests,
         (select count(distinct metadata->'package'->>'id') from cart_line_item
@@ -74,7 +74,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
        from (
         select (os.totals->>'current_order_total')::numeric as total,
           ${packageLine()} as has_package,
-          ${packageLine(` and li.metadata->'package'->>'install' in ('band', 'survey', 'phone')`)} as installs
+          ${packageLine(` and li.metadata->'package'->>'install' in ('band', 'per_door', 'survey', 'phone')`)} as installs
         from "order" o
         left join order_summary os on os.order_id = o.id and os.version = o.version and os.deleted_at is null
         where o.deleted_at is null and o.canceled_at is null and o.is_draft_order = false

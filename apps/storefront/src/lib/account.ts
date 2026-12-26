@@ -24,6 +24,7 @@ import {
 } from "./warranty.ts";
 import { storeGet } from "./data/store.ts";
 import { tags } from "./data/tags.ts";
+import { isId } from "./id.ts";
 
 const gone = (err: unknown) =>
   err instanceof FetchError && (err.status === 401 || err.status === 403);
@@ -62,6 +63,23 @@ export async function loginMethods(): Promise<{ password: boolean; google: boole
     // Profile still works without it: no Google row, and the password row from the account.
     if (!gone(err)) console.warn("login methods unavailable", err);
     return null;
+  }
+}
+
+/**
+ * When the signed-in customer asked to have the account deleted (issue 223); null when they did
+ * not. undefined when it can't be read: Profile then shows no "Delete account" card.
+ */
+export async function deletionRequestedAt(): Promise<string | null | undefined> {
+  try {
+    const { deletion_request } = await medusa().client.fetch<{
+      deletion_request: { created_at: string } | null;
+    }>("/store/customers/me/deletion-request", { headers: await backendClientHeaders() });
+    return deletion_request?.created_at ?? null;
+  } catch (err) {
+    if (!gone(err))
+      console.warn("deletion request unavailable", (err as { status?: number }).status);
+    return undefined;
   }
 }
 
@@ -309,7 +327,7 @@ export async function getOrderDetail(
   path: string,
   id: string,
 ): Promise<OrderDetail> {
-  if (!/^[\w-]{1,64}$/.test(id)) notFound();
+  if (!isId(id)) notFound();
   return signedIn(locale, path, async () => {
     const headers = await backendClientHeaders();
     try {

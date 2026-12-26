@@ -7,6 +7,7 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { recordAudits, type AuditActor } from "../../lib/audit/record";
+import { DOOR_FACTS_MESSAGE, isDoorAttribute } from "../../lib/builder/attribute-rules";
 import { ATTRIBUTE_MODULE } from "../../modules/attribute";
 import type AttributeModuleService from "../../modules/attribute/service";
 
@@ -32,6 +33,8 @@ type Input = {
   options?: AttributeOption[];
   spec_group?: SpecGroup | null;
   actor: AuditActor;
+  /** The actor has `builder.edit`; without it a door attribute is refused (issue 606). */
+  may_edit_door_facts: boolean;
 };
 
 type Def = {
@@ -75,11 +78,18 @@ export function removedInUse(
     .map((o) => ({ value: o.value, products: used.get(o.value)! }));
 }
 
-/** JSON with object keys sorted, so the same value compares equal whatever its key order. */
+/**
+ * JSON with object keys sorted, so the same value compares equal whatever its key order. An empty
+ * Bangla label (a removed one is stored as "") equals none.
+ */
 const stable = (v: unknown): string =>
   JSON.stringify(v, (_, x) =>
     x && typeof x === "object" && !Array.isArray(x)
-      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b)))
+      ? Object.fromEntries(
+          Object.entries(x)
+            .filter(([k, value]) => !(k === "bn" && value === ""))
+            .sort(([a], [b]) => a.localeCompare(b)),
+        )
       : x,
   );
 
@@ -100,6 +110,10 @@ const updateStep = createStep(
       { select: FIELDS, take: 1 },
     )) as unknown as Def[];
     if (!def) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Attribute not found");
+    // Swapped option names would make staff fill in the wrong fact about a lock.
+    if (!input.may_edit_door_facts && isDoorAttribute(def.key)) {
+      throw new MedusaError(MedusaError.Types.FORBIDDEN, DOOR_FACTS_MESSAGE);
+    }
 
     const change: Partial<Pick<Def, "label" | "unit" | "better" | "options" | "spec_group">> = {};
     if (input.label) change.label = input.label;

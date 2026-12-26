@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 import { apiGet } from "./sdk";
 
 export type MyPermissions = {
@@ -6,6 +6,10 @@ export type MyPermissions = {
   permissions: string[];
   /** Menu links this role cannot open; missing from a server older than this screen. */
   hidden_menu?: string[];
+  /** What they still have to do before anything else: two-factor authentication (issue 289). */
+  two_factor?: "setup" | "sign_in" | null;
+  /** When the support access of a Developer account ends (issue 291); null for everyone else. */
+  support_ends_at?: string | null;
 };
 
 /** True when every key is granted. Hiding only: the server enforces every route (#284). */
@@ -69,19 +73,69 @@ export function settingsRedirect(pathname: string, hidden: string[] | undefined)
   return settingsLanding(hidden);
 }
 
+/** Until two-factor authentication is done, the profile is the only page that works (issue 289). */
+export function twoFactorRedirect(pathname: string, me: MyPermissions | undefined): string | null {
+  return me?.two_factor && !pathname.startsWith(PROFILE_PAGE) ? PROFILE_PAGE : null;
+}
+
+/** The menu's main pages, in its order: where a role that may not see Orders starts. */
+const START_PAGES = [
+  "/products",
+  "/inventory",
+  "/customers",
+  "/promotions",
+  "/price-lists",
+  "/demand",
+  "/reviews",
+];
+
+/**
+ * The dashboard starts everybody on Orders, which answers "Access Denied" for a role that cannot
+ * read them (issue 2137): the first page of the menu this role can open instead, or null.
+ */
+export function startRedirect(pathname: string, hidden: string[] | undefined): string | null {
+  if (pathname.replace(/\/+$/, "") !== "/orders" || !hidden?.includes("/orders")) return null;
+  return START_PAGES.find((p) => !hidden.includes(p)) ?? PROFILE_PAGE;
+}
+
+/**
+ * "Edit prices" of a product and of a variant (Medusa's own pages): only for a role that may save
+ * prices. A direct load goes to the product or variant instead.
+ */
+export const EDIT_PRICES_CSS = 'a[href^="/app/products/"][href$="/prices"]{display:none!important}';
+const EDIT_PRICES = /^(\/products\/[^/]+(?:\/variants\/[^/]+)?)\/prices\/*$/;
+export const editPricesRedirect = (pathname: string): string | null =>
+  EDIT_PRICES.exec(pathname)?.[1] ?? null;
+
 /**
  * Menu links nobody on a self-hosted installation can use: "Announcements" belongs to Medusa
  * Cloud (#854). Hidden for every role, on top of the role's own `hidden_menu`.
  */
 export const NEVER_OFFERED_MENU = ["/settings/announcements"];
 
+/** The signal ends a question nobody waits for any more, so a hanging server collects none. */
+export const myPermissions = queryOptions({
+  queryKey: ["me-permissions"],
+  queryFn: ({ signal }) => apiGet<MyPermissions>("/admin/me/permissions", undefined, signal),
+  staleTime: 60_000,
+});
+
+/**
+ * Asks "who am I?" again every `everyMs` until there is an answer, also when the last question
+ * still hangs: that one is ended first. Returns the function that stops it.
+ */
+export function askWhoAgain(queries: QueryClient, everyMs: number): () => void {
+  const query = { queryKey: myPermissions.queryKey };
+  const timer = setInterval(() => {
+    if (queries.getQueryData(myPermissions.queryKey)) return clearInterval(timer);
+    void queries.cancelQueries(query).then(() => queries.refetchQueries(query));
+  }, everyMs);
+  return () => clearInterval(timer);
+}
+
 /** The signed-in staff member's role and keys (`GET /admin/me/permissions`). */
 export function usePermissions() {
-  const { data, isLoading } = useQuery({
-    queryKey: ["me-permissions"],
-    queryFn: () => apiGet<MyPermissions>("/admin/me/permissions"),
-    staleTime: 60_000,
-  });
+  const { data, isLoading } = useQuery(myPermissions);
   return {
     me: data,
     isLoading,

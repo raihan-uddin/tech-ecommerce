@@ -60,6 +60,12 @@ describe('"X vs Y" pages (issue 194)', () => {
     expect(toComparisons("nope")).toEqual([]);
   });
 
+  it("an author name that cannot be shown is no name: the page signs as the shop (issue 1736)", () => {
+    for (const author_name of ["staff@example.test", "Rahim (staff@example.test)", "", null]) {
+      expect(toComparisons([row("a", "b", { author_name })])[0]!.author.name).toBeNull();
+    }
+  });
+
   it("canonical order shows the page; the reverse order redirects; anything else is not found", () => {
     expect(matchComparison(list, "tuf-f15-vs-loq-15")).toEqual({ comparison: list[0] });
     expect(matchComparison(list, "loq-15-vs-tuf-f15")).toEqual({

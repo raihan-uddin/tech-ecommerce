@@ -8,6 +8,7 @@ import { useLang, type Text as Pair } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 import { FilterTabs } from "./filter-tabs";
+import { ScrollTable } from "./scroll-table";
 
 // The issues list on SEO Center (issue 529). The report itself is built by the server;
 // this screen reads the stored snapshot and can run a new one (`content.publish`).
@@ -243,7 +244,7 @@ export function SeoIssuesSection() {
           </div>
         )}
         {rows.length > 0 && (
-          <Table>
+          <ScrollTable label={{ en: "Issues", bn: "সমস্যা" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>{t({ en: "Impact", bn: "প্রভাব" })}</Table.HeaderCell>
@@ -286,7 +287,7 @@ export function SeoIssuesSection() {
                 );
               })}
             </Table.Body>
-          </Table>
+          </ScrollTable>
         )}
         {data && data.last_outcome !== "never" && rows.length === 0 && data.generated_at && (
           <div className="px-6 py-4">

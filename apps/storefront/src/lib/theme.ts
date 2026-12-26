@@ -145,6 +145,7 @@ export function siteTheme(
       installation: flag(s.flags?.installation, defaults.installation),
       shopper_dark_mode: flag(s.flags?.shopper_dark_mode, false),
       package_builder: flag(s.flags?.package_builder, defaults.packageBuilder),
+      security_builder: flag(s.flags?.security_builder, false),
       // Default-on switches (`DEFAULT_ON_FLAGS`): a theme saved before them keeps them on.
       store_pickup: themeFlagValue(s.flags, "store_pickup"),
       wishlist: themeFlagValue(s.flags, "wishlist"),

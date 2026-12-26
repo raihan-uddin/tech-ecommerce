@@ -1,6 +1,7 @@
 import { DEFAULT_ROLES } from "@technova/permissions";
 import { type PostgresAdapter, sql } from "@payloadcms/db-postgres";
 import { APIError, type CollectionConfig, type PayloadRequest } from "payload";
+import { bilingual, say } from "../../lib/cms/admin-text.ts";
 import { can, CMS_ROLES, manageStaff, roleFieldUpdate, selfOrManager } from "../access.ts";
 
 // CMS accounts (ADR 0003 decision 10, launch stage): email + password, behind Cloudflare Access
@@ -11,7 +12,10 @@ import { can, CMS_ROLES, manageStaff, roleFieldUpdate, selfOrManager } from "../
 /** Passwords: at least 12 characters (Access is the second factor, not a reason for weak ones). */
 export const MIN_PASSWORD = 12;
 
-const LAST_OWNER = "Keep at least one owner: make someone else owner first.";
+const LAST_OWNER = bilingual(
+  "Keep at least one owner: make someone else owner first.",
+  "অন্তত একজন মালিক থাকতে হবে। আগে অন্য কাউকে মালিকের রোল দিন।",
+);
 
 /** Runs SQL in this request's own transaction. */
 async function inTransaction(req: PayloadRequest, statement: ReturnType<typeof sql>) {
@@ -44,16 +48,19 @@ async function keepAnOwner(req: PayloadRequest, id: number | string) {
   });
   const working = docs.map((doc) => String(doc.id));
   if (working.includes(String(id)) && working.every((owner) => leaving.has(owner)))
-    throw new APIError(LAST_OWNER, 400);
+    throw new APIError(say(req, LAST_OWNER), 400);
 }
 
 export const Users: CollectionConfig = {
   slug: "users",
-  labels: { singular: "Staff account", plural: "Staff accounts" },
+  labels: {
+    singular: bilingual("Staff account", "স্টাফ অ্যাকাউন্ট"),
+    plural: bilingual("Staff accounts", "স্টাফ অ্যাকাউন্ট"),
+  },
   admin: {
     useAsTitle: "email",
     defaultColumns: ["email", "name", "role", "disabled"],
-    group: "Admin",
+    group: bilingual("Admin", "অ্যাডমিন"),
   },
   auth: {
     tokenExpiration: 8 * 60 * 60,
@@ -81,18 +88,45 @@ export const Users: CollectionConfig = {
       async ({ args, operation, req }) => {
         // No mail transport yet: a reset link could not be delivered. The owner sets passwords.
         if (operation === "forgotPassword")
-          throw new APIError("Password reset by email is not available; ask the owner.", 403);
+          throw new APIError(
+            say(
+              req,
+              bilingual(
+                "Password reset by email is not available; ask the owner.",
+                "ইমেইলে পাসওয়ার্ড রিসেট করার সুবিধা নেই। মালিকের সাথে যোগাযোগ করুন।",
+              ),
+            ),
+            403,
+          );
         if (operation !== "create" && operation !== "update") return;
         const data = (args as { data?: { email?: unknown; password?: unknown } }).data ?? {};
         if (typeof data.password === "string" && data.password.length < MIN_PASSWORD)
-          throw new APIError(`Use a password of at least ${MIN_PASSWORD} characters.`, 400);
+          throw new APIError(
+            say(
+              req,
+              bilingual(
+                `Use a password of at least ${MIN_PASSWORD} characters.`,
+                `পাসওয়ার্ডে অন্তত ${MIN_PASSWORD} অক্ষর দিন।`,
+              ),
+            ),
+            400,
+          );
         // The first account (the owner) must be the address the installation named, so whoever
         // reaches an empty CMS first cannot claim it.
         if (operation === "create") {
           const { totalDocs } = await req.payload.count({ collection: "users", req });
           const owner = process.env.PAYLOAD_OWNER_EMAIL?.trim().toLowerCase();
           if (totalDocs === 0 && (!owner || String(data.email).trim().toLowerCase() !== owner))
-            throw new APIError("The first account must use the owner's address.", 403);
+            throw new APIError(
+              say(
+                req,
+                bilingual(
+                  "The first account must use the owner's address.",
+                  "প্রথম অ্যাকাউন্টটি মালিকের ইমেইল ঠিকানা দিয়ে খুলতে হবে।",
+                ),
+              ),
+              403,
+            );
         }
       },
     ],
@@ -111,7 +145,16 @@ export const Users: CollectionConfig = {
         if (req.user && !can(req.user, "staff.manage")) return data;
         const off = switched && !!data.disabled;
         if (off && req.user && String(req.user.id) === String(originalDoc.id))
-          throw new APIError("You cannot switch off your own account.", 400);
+          throw new APIError(
+            say(
+              req,
+              bilingual(
+                "You cannot switch off your own account.",
+                "নিজের অ্যাকাউন্ট নিজে বন্ধ করা যায় না।",
+              ),
+            ),
+            400,
+          );
         if (off || (roleChanged && data.role !== "owner")) await keepAnOwner(req, originalDoc.id);
         // Tells the trigger users_keep_access that this transaction really changes the value. Any
         // other write (a sign-in, a self-save) keeps what is stored, however old its read was.
@@ -130,7 +173,17 @@ export const Users: CollectionConfig = {
     beforeLogin: [
       async ({ req, user }) => {
         const now = await req.payload.findByID({ collection: "users", id: user.id, depth: 0, req });
-        if (now.disabled) throw new APIError("This account is switched off. Ask the owner.", 403);
+        if (now.disabled)
+          throw new APIError(
+            say(
+              req,
+              bilingual(
+                "This account is switched off. Ask the owner.",
+                "এই অ্যাকাউন্টটি বন্ধ করা আছে। মালিকের সাথে যোগাযোগ করুন।",
+              ),
+            ),
+            403,
+          );
       },
     ],
     afterChange: [
@@ -158,9 +211,10 @@ export const Users: CollectionConfig = {
     ],
   },
   fields: [
-    { name: "name", type: "text", required: true },
+    { name: "name", label: bilingual("Name", "নাম"), type: "text", required: true },
     {
       name: "role",
+      label: bilingual("Role", "রোল"),
       type: "select",
       required: true,
       defaultValue: "writer",

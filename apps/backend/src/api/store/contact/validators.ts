@@ -1,20 +1,8 @@
 import { z } from "@medusajs/framework/zod";
-import { normalizeBdMobile } from "../../../lib/bd-mobile";
+import { bdMobile } from "../../../lib/bd-mobile-schema";
 
 // Contact page form (#248). `website` is a honeypot: the storefront never shows it to people.
 // Every field has a length cap, and unknown keys are rejected.
-
-const bdMobile = z
-  .string()
-  .max(40)
-  .transform((v, ctx) => {
-    const phone = normalizeBdMobile(v);
-    if (!phone) {
-      ctx.addIssue({ code: "custom", message: "Enter a Bangladesh mobile number (01XXXXXXXXX)" });
-      return z.NEVER;
-    }
-    return phone;
-  });
 
 export const StoreContactMessage = z
   .object({

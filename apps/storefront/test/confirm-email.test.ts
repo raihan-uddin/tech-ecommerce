@@ -21,6 +21,7 @@ vi.mock("next/navigation", () => ({
 
 const CONFIRM = "/store/customers/email-confirm";
 const OWN = "/store/customers/me/email-confirmation";
+const EMAILS = "/store/customers/me/email-preferences";
 const QUOTE = "/store/builder/cctv/quote/email";
 type Answer = [status: number, body: unknown, headers?: Record<string, string>];
 let answers: Record<string, Answer> = {};
@@ -51,7 +52,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const { confirmEmail, sendEmailConfirmation } = await import("../src/lib/actions/account.ts");
+const { confirmEmail, sendEmailConfirmation, setEmailPreference } =
+  await import("../src/lib/actions/account.ts");
 const { notifyMe, setPriceAlert } = await import("../src/lib/actions/demand.ts");
 const { emailBuilderQuote } = await import("../src/lib/actions/builder-account.ts");
 const { encodeState, DEFAULT_STATE } = await import("../src/lib/builder/state.ts");
@@ -176,7 +178,40 @@ describe("sendEmailConfirmation: send the link again", () => {
   });
 });
 
-describe("alerts of a signed-in customer wait for the confirmed address", () => {
+describe("the email switches on the profile page (issue 1718)", () => {
+  const press = (receive: string, before: boolean) =>
+    setEmailPreference({ status: "idle", receive: before }, form({ receive, locale: "bn" }));
+
+  it("sends the choice with the session and no address", async () => {
+    cookies.set("tn_auth", "jwt");
+    answers[`POST ${EMAILS}`] = [
+      200,
+      { confirmed: true, topics: { reviews: true, alerts: false } },
+    ];
+    expect(await press("", true)).toEqual({ status: "saved", receive: false });
+    expect(JSON.parse(calls[0]!.body)).toEqual({ topic: "alerts", receive: false });
+    expect(calls[0]!.headers.get("authorization")).toBe("Bearer jwt");
+    expect(await press("1", false)).toEqual({ status: "saved", receive: true });
+    await setEmailPreference(
+      { status: "idle", receive: true },
+      form({ topic: "reviews", receive: "", locale: "en" }),
+    );
+    expect(JSON.parse(calls.at(-1)!.body)).toEqual({ topic: "reviews", receive: false });
+  });
+
+  it("not confirmed or not saved: the switch stays as it was; an ended session signs in again", async () => {
+    answers[`POST ${EMAILS}`] = [409, { code: "email_not_confirmed" }];
+    expect(await press("", true)).toEqual({ status: "confirm", receive: true });
+    answers[`POST ${EMAILS}`] = [500, {}];
+    expect(await press("1", false)).toEqual({ status: "error", receive: false });
+    answers[`POST ${EMAILS}`] = [401, {}];
+    await expect(press("", true)).rejects.toMatchObject({
+      to: "/bn/account/login?next=%2Fbn%2Faccount%2Fprofile",
+    });
+  });
+});
+
+describe("alerts of a signed-in customer go to the account's address", () => {
   const alert = { variant_id: "v1", email: "Rahim@example.test", locale: "en" };
   const price = { ...alert, price: "1000", target_amount: "900" };
   beforeEach(() => {
@@ -189,17 +224,19 @@ describe("alerts of a signed-in customer wait for the confirmed address", () => 
     expect(calls.map((c) => c.key)).toEqual(["POST /store/demand/alerts"]);
   });
 
-  it("held unless the address is the account's confirmed one", async () => {
+  it("says where it goes, or why it waits: not confirmed, or alert emails turned off", async () => {
     cookies.set("tn_auth", "jwt");
-    const cases: [string | null, boolean, boolean][] = [
-      ["rahim@example.test", true, false],
-      ["rahim@example.test", false, true],
-      ["other@example.test", true, true],
-      [null, false, true],
+    const cases: [email: string | null, confirmed: boolean, alerts: boolean, own?: unknown][] = [
+      ["rahim@example.test", true, true],
+      ["rahim@example.test", true, false, "off"],
+      ["rahim@example.test", false, true, "unconfirmed"],
+      ["other@example.test", true, true, { to: "other@example.test" }],
+      [null, false, true, "unconfirmed"],
     ];
-    for (const [email, confirmed, held] of cases) {
+    for (const [email, confirmed, alerts, own] of cases) {
       answers[`GET ${OWN}`] = [200, { email, confirmed }];
-      const flag = held ? { held: true } : {};
+      answers[`GET ${EMAILS}`] = [200, { confirmed: true, topics: { reviews: true, alerts } }];
+      const flag = own ? { own } : {};
       expect(await notifyMe(idle, form(alert))).toEqual({ status: "sent", ...flag });
       expect(await setPriceAlert(idle, form(price))).toEqual({
         status: "sent",

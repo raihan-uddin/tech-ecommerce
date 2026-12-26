@@ -21,7 +21,8 @@ import {
   renderFaq,
   type ContentSlug,
 } from "../../lib/content.ts";
-import { contentNav, resolveContentPage } from "../../lib/data/cms-pages.ts";
+import { contentNav, resolveContentPage, unpublishedPages } from "../../lib/data/cms-pages.ts";
+import { fitTitle } from "../../lib/seo-fit.ts";
 import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { faqPageJsonLd, localBusiness } from "../../lib/structured-data.ts";
@@ -72,7 +73,7 @@ export function contentRoute(slug: ContentSlug, resolve = resolveContentPage) {
       const other = locale === "en" ? "bn" : "en";
       const alt = await resolveContentPage(slug, other);
       return {
-        title,
+        title: fitTitle([title], site.name).title,
         ...(description ? { description } : {}),
         alternates: await siteAlternates(
           path,
@@ -100,8 +101,8 @@ export function contentRoute(slug: ContentSlug, resolve = resolveContentPage) {
     const title = (doc.seoTitle && fillText(doc.seoTitle, values)) || doc.title;
     const description = doc.seoDescription && fillText(doc.seoDescription, values);
     return {
-      // The layout template adds the shop's display name, as on every other page.
-      title,
+      // The layout template adds the shop's display name, as on every other page, while it fits.
+      title: fitTitle([title], site.name).title,
       ...(description ? { description } : {}),
       // hreflang only between approved (indexable) versions, as in the sitemap; none on a draft.
       alternates: await siteAlternates(
@@ -133,6 +134,7 @@ export function contentRoute(slug: ContentSlug, resolve = resolveContentPage) {
     const doc = resolved.outcome === "markdown" ? resolved.doc : undefined;
     const cms = resolved.outcome === "cms" ? resolved.view : undefined;
     setRequestLocale(locale);
+    const hidden = await unpublishedPages();
     const [{ values, settings }, t, messages] = await Promise.all([
       contentValues(locale),
       getTranslations({ locale, namespace: "content" }),
@@ -143,7 +145,7 @@ export function contentRoute(slug: ContentSlug, resolve = resolveContentPage) {
       cms?.pageType === "faq" ? { title: cms.title, status: "approved", body: cms.body } : doc;
     const faq =
       (slug === "faq" || cms?.pageType === "faq") && faqDoc?.body
-        ? renderFaq(faqDoc, values)
+        ? renderFaq(faqDoc, values, hidden)
         : undefined;
     // Policy template (252:59655): caption, "In short", then numbered sections.
     const policy = doc && !faq ? splitPolicy(doc.body) : undefined;
@@ -290,6 +292,7 @@ export function contentRoute(slug: ContentSlug, resolve = resolveContentPage) {
                         __html: renderContent(
                           { title, status: "approved", body: sectionMd },
                           values,
+                          hidden,
                         ),
                       }}
                     />
@@ -306,6 +309,7 @@ export function contentRoute(slug: ContentSlug, resolve = resolveContentPage) {
                         body: cms?.body || doc?.body || "",
                       },
                       values,
+                      hidden,
                     ),
                   }}
                 />

@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
+import { ScrollTable } from "../../components/scroll-table";
 import { shortDate } from "../../lib/dates";
 import {
   ALERT_STATUS,
@@ -22,7 +23,10 @@ import {
 import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
+import { OWNER_ROLE } from "../../lib/staff";
+import { DeletionRequestsTable } from "./deletion-requests";
 import { LeadsTable } from "./leads";
+import { QuotationsTable } from "./quotations";
 import { TicketsTable } from "./tickets";
 
 type Summary = {
@@ -219,7 +223,7 @@ function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: bool
       {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
-        <Table>
+        <ScrollTable label={{ en: "Product requests", bn: "পণ্যের অনুরোধ" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
@@ -279,7 +283,7 @@ function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: bool
               );
             })}
           </Table.Body>
-        </Table>
+        </ScrollTable>
       )}
       <Pager count={q.data?.count ?? 0} offset={offset} setOffset={setOffset} />
     </>
@@ -356,7 +360,7 @@ function AlertsTable({ contacts, canEdit }: { contacts: boolean; canEdit: boolea
       {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
-        <Table>
+        <ScrollTable label={{ en: "Notify me", bn: "স্টকে এলে জানান" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
@@ -403,7 +407,7 @@ function AlertsTable({ contacts, canEdit }: { contacts: boolean; canEdit: boolea
               </Table.Row>
             ))}
           </Table.Body>
-        </Table>
+        </ScrollTable>
       )}
       <Pager count={q.data?.count ?? 0} offset={offset} setOffset={setOffset} />
     </>
@@ -428,7 +432,7 @@ const DemandPage = () => {
       />
       <Kpis />
       <Tabs defaultValue="requests">
-        <Tabs.List className="px-6 pt-3">
+        <Tabs.List className="flex-wrap px-6 pt-3">
           <Tabs.Trigger value="requests">
             {t({ en: "Product requests", bn: "পণ্যের অনুরোধ" })}
           </Tabs.Trigger>
@@ -437,6 +441,12 @@ const DemandPage = () => {
           <Tabs.Trigger value="leads">
             {t({ en: "Builder requests", bn: "বিল্ডার অনুরোধ" })}
           </Tabs.Trigger>
+          <Tabs.Trigger value="quotations">{t({ en: "Quotations", bn: "কোটেশন" })}</Tabs.Trigger>
+          {contacts && (
+            <Tabs.Trigger value="deletion">
+              {t({ en: "Account deletion", bn: "অ্যাকাউন্ট মোছার অনুরোধ" })}
+            </Tabs.Trigger>
+          )}
         </Tabs.List>
         <Tabs.Content value="requests">
           <RequestsTable contacts={contacts} canEdit={can("demand.edit")} />
@@ -450,6 +460,14 @@ const DemandPage = () => {
         <Tabs.Content value="leads">
           <LeadsTable contacts={contacts} canEdit={can("demand.edit")} />
         </Tabs.Content>
+        <Tabs.Content value="quotations">
+          <QuotationsTable contacts={contacts} canEdit={can("demand.edit")} />
+        </Tabs.Content>
+        {contacts && (
+          <Tabs.Content value="deletion">
+            <DeletionRequestsTable owner={me?.role === OWNER_ROLE} />
+          </Tabs.Content>
+        )}
       </Tabs>
     </Container>
   );

@@ -103,7 +103,7 @@ const syncBrandRedirectsStep = createStep(
     // The storefront caches the brand list and the landing pages under `listing`. Best effort.
     if (renamed) {
       await revalidateStorefront(
-        ["listing"],
+        { tags: ["listing"], paths: [`/brand/${oldHandle}`, `/brand/${handle}`] },
         container.resolve<Logger>(ContainerRegistrationKeys.LOGGER),
       );
     }

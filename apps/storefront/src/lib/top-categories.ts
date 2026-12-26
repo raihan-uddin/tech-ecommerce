@@ -87,6 +87,11 @@ export async function getTopCategoryHandles(): Promise<ReadonlySet<string>> {
   return store.cached?.handles ?? NONE;
 }
 
+/** The top-level handles in memory, without loading (after `getTopCategoryHandles`). */
+export function knownTopCategories(): ReadonlySet<string> {
+  return store.cached?.handles ?? NONE;
+}
+
 /**
  * Drops the list after a `listing` or `catalog` revalidation (api/revalidate): the next request
  * waits (at most WAIT_MS) for a fresh one, so a new top-level category is not sent to the product

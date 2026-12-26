@@ -15,14 +15,17 @@ import {
   changePassword,
   confirmEmail,
   connectGoogleWithPassword,
+  requestAccountDeletion,
   requestEmailChange,
   updateProfile,
   type ConnectGoogleState,
+  type DeletionRequestState,
   type EmailChangeState,
   type EmailConfirmState,
   type PasswordChangeState,
   type ProfileState,
 } from "../../lib/actions/account.ts";
+import { keepTyped, reloadWithToken, safeAction } from "../../lib/safe-action.ts";
 import { isEmailToken } from "../../lib/auth.ts";
 import { SendConfirmLink } from "./SendConfirmLink.tsx";
 
@@ -34,11 +37,14 @@ import { SendConfirmLink } from "./SendConfirmLink.tsx";
 export function ProfileForm({
   locale,
   customer,
+  noPassword,
   saved,
   addPhone,
 }: {
   locale: "en" | "bn";
   customer: { first_name: string; last_name: string; phone: string; email: string };
+  /** Signs in with Google only: the number is not the login. */
+  noPassword: boolean;
   /** The page was reached right after a save. */
   saved: boolean;
   /** Sent here right after a Google sign-up: ask for the number, then go on to `next`. */
@@ -47,7 +53,7 @@ export function ProfileForm({
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
   const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm<ProfileState>(
-    updateProfile,
+    safeAction(updateProfile, () => ({ status: "error" }), keepTyped),
     { status: "idle" },
   );
   return (
@@ -90,7 +96,7 @@ export function ProfileForm({
             readOnly
             value={customer.phone}
             inputMode="tel"
-            helper={t("mobileHelp")}
+            helper={t(noPassword ? "mobileHelpGoogle" : "mobileHelp")}
           />
         ) : (
           <PhoneInput
@@ -117,7 +123,8 @@ export function ProfileForm({
           helper={t("emailHelp")}
         />
       </div>
-      {state.status === "error" ? (
+      {/* Not while a retry runs: the old error would say that it failed too (issue 2113). */}
+      {state.status === "error" && !pending ? (
         <Alert variant="error" live>
           {t("saveError")}
         </Alert>
@@ -148,7 +155,7 @@ export function ChangePasswordForm({
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
   const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm<PasswordChangeState>(
-    changePassword,
+    safeAction(changePassword, () => ({ status: "error" }), keepTyped),
     { status: "idle" },
   );
   return (
@@ -243,7 +250,7 @@ export function ChangeEmailForm({ locale, email }: { locale: "en" | "bn"; email:
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
   const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm<EmailChangeState>(
-    requestEmailChange,
+    safeAction(requestEmailChange, () => ({ status: "error" }), keepTyped),
     { status: "idle" },
   );
   return (
@@ -371,9 +378,12 @@ export function ConfirmEmailForm({ profileHref }: { profileHref: string }) {
   const tAuth = useTranslations("auth");
   const tConfirm = useTranslations("confirmEmail");
   const [token, setToken] = useState<string | null>(null);
-  const [state, action, pending] = useActionState<EmailConfirmState, FormData>(confirmEmail, {
-    status: "idle",
-  });
+  const [state, action, pending] = useActionState<EmailConfirmState, FormData>(
+    safeAction(confirmEmail, () => ({ status: "error" }), reloadWithToken),
+    {
+      status: "idle",
+    },
+  );
   useEffect(() => {
     const { hash, pathname, search } = window.location;
     setToken(new URLSearchParams(hash.slice(1)).get("token") ?? "");
@@ -458,7 +468,7 @@ export function ConfirmEmailForm({ profileHref }: { profileHref: string }) {
         </Alert>
       ) : state.status === "error" ? (
         <Alert variant="error" live>
-          {t("saveError")}
+          {tConfirm("failed")}
         </Alert>
       ) : null}
       <Button type="submit" loading={pending} disabled={!token} className="self-start">
@@ -477,7 +487,7 @@ export function ConnectGoogleForm({ locale }: { locale: "en" | "bn" }) {
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
   const [state, action, pending] = useActionState<ConnectGoogleState, FormData>(
-    connectGoogleWithPassword,
+    safeAction(connectGoogleWithPassword, () => ({ status: "error" }), keepTyped),
     { status: "idle" },
   );
   return (
@@ -523,6 +533,51 @@ export function ConnectGoogleForm({ locale }: { locale: "en" | "bn" }) {
         className="self-start"
       >
         {t("connectGoogle")}
+      </Button>
+    </form>
+  );
+}
+
+/** "Delete account" on Profile & Security (issue 223): the password, then a request to staff. */
+export function DeleteAccountForm({ locale }: { locale: "en" | "bn" }) {
+  const t = useTranslations("account");
+  const tAuth = useTranslations("auth");
+  const [state, action, pending] = useActionState<DeletionRequestState, FormData>(
+    safeAction(requestAccountDeletion, () => ({ status: "error" }), keepTyped),
+    { status: "idle" },
+  );
+  return (
+    <form action={action} noValidate className="flex flex-col gap-4">
+      <input type="hidden" name="locale" value={locale} />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Input
+          label={t("currentPassword")}
+          name="current_password"
+          type="password"
+          autoComplete="current-password"
+          required
+          error={
+            state.status === "invalid"
+              ? tAuth("required")
+              : state.status === "wrong"
+                ? t("currentPasswordWrong")
+                : undefined
+          }
+        />
+      </div>
+      {state.status === "rate" || state.status === "error" ? (
+        <Alert variant={state.status === "rate" ? "warning" : "error"} live>
+          {t(state.status === "rate" ? "deletionRate" : "deletionFailed")}
+        </Alert>
+      ) : null}
+      <Button
+        type="submit"
+        variant="secondary"
+        loading={pending}
+        disabled={pending}
+        className="self-start"
+      >
+        {t("deletionSend")}
       </Button>
     </form>
   );

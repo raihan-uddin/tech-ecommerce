@@ -301,6 +301,11 @@ for (const view of [
         // Without web fonts: their late swap nudges the header's menu by a fraction of a pixel on
         // some builds, rules or not, and would hide what this test is about.
         await p.route(/\.woff2?(\?|$)/, (route) => route.abort());
+        // And the page in one piece: a busy machine can paint a half-received page, and then the
+        // rest of the top bar moves what is there by a few thousandths, slide change or not.
+        await p.route(`${BASE}/`, async (route) =>
+          route.fulfill({ response: await route.fetch() }),
+        );
         await p.addInitScript(() => {
           const v = { cls: 0, lcp: [] as { at: number; what: string }[], swapAt: 0, first: "" };
           (window as unknown as { __v: typeof v }).__v = v;

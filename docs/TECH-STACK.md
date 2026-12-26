@@ -16,7 +16,7 @@ Staff ─▶ Medusa admin (launch) / apps/admin B · Modern (after launch)
 | Layer | Technology | Notes |
 |---|---|---|
 | Language | **TypeScript** everywhere | Node.js 26 (`engines` in package.json; Homebrew on the dev Mac) |
-| Storefront | **Next.js** (App Router, React Server Components) | `apps/storefront`; SSR/ISR for SEO; `/bn` Bangla mirror |
+| Storefront | **Next.js** (App Router, React Server Components) | `apps/storefront`; SSR/ISR for SEO; `/bn` Bangla mirror. Oldest browsers: Next.js's default, Safari / iOS 16.4 and Chrome, Edge and Firefox 111 (no `browserslist` of our own) |
 | Styling | **Tailwind CSS** + design tokens | Tokens exported from Figma variables into `packages/tokens`; one theme per client |
 | UI components | `packages/ui` (React) | Shared by storefront and admin |
 | Commerce backend | **Medusa v2** | `apps/backend`: products, prices, stock, cart, orders, payments, fulfilment; custom modules and workflows |

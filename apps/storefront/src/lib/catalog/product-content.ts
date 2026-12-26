@@ -9,6 +9,7 @@ import {
   VIEW_360_MIN,
   type ProductVideo,
 } from "@technova/clients/content-rules";
+import { publicStaffName } from "@technova/clients/staff-name";
 import { site } from "../site.ts";
 import { whatsappHref } from "../home-sections.ts";
 import type { ProductDetail, SpecRow } from "./product-detail.ts";
@@ -35,7 +36,7 @@ export interface ProductContent {
    */
   takeNote: string | null;
   takeNoteLang: "en" | "bn";
-  /** `metadata.reviewed_by`: who reviewed the product (shown publicly). */
+  /** `metadata.reviewed_by`: who reviewed the product; null for an email or an id (issue 1736). */
   reviewedBy: string | null;
   /** `metadata.reviewed_at`: a real `YYYY-MM-DD` date, or null. */
   reviewedAt: string | null;
@@ -76,6 +77,8 @@ export interface ProductContent {
 export interface ProductDownload {
   url: string;
   title: string;
+  /** The title's language: "en" on the Bangla page when there is no Bangla title. */
+  titleLang: "en" | "bn";
   bytes: number | null;
 }
 
@@ -96,10 +99,11 @@ export function productDownloads(raw: unknown, locale?: string): ProductDownload
     const url = specPdfUrl(o.url);
     const en = text(t.en);
     if (!url || !en) continue;
-    const bn = text(t.bn);
+    const bn = locale === "bn" ? text(t.bn) : null;
     out.push({
       url,
-      title: locale === "bn" && bn ? bn : en,
+      title: bn ?? en,
+      titleLang: bn ? "bn" : "en",
       bytes:
         typeof o.size_bytes === "number" && Number.isFinite(o.size_bytes) && o.size_bytes >= 0
           ? o.size_bytes
@@ -156,7 +160,7 @@ export function productContent(
     summaryBn: locale === undefined || locale === "bn" ? text(meta.summary_bn) : null,
     takeNote: noteBn ?? text(meta.take_note),
     takeNoteLang: noteBn ? "bn" : "en",
-    reviewedBy: text(meta.reviewed_by),
+    reviewedBy: publicStaffName(meta.reviewed_by),
     reviewedAt: isoDate(meta.reviewed_at),
     compareHandles: [...new Set(list(meta.compare_with))].slice(0, COMPARE_LIMIT),
     specPdf: specPdfUrl(meta.spec_pdf),
@@ -193,12 +197,13 @@ export function withPageText<P extends Pick<ProductDetail, "title" | "descriptio
 
 /**
  * Whether a product page in another language still shows English product text, so the page says
- * "some details are in English" (issue 303): the name or the description, or any specification,
- * feature, pro, con, "best for" or "in the box" line (those lists have no Bangla version, so one
- * that is written is English), or a shop note or warranty terms that fell back to English.
+ * "some details are in English" (issue 303): the name, a description that is written, any feature,
+ * pro, con, "best for" or "in the box" line (those lists have no Bangla version, so one that is
+ * written is English), a specification with English words (`englishSpec`), or a shop note,
+ * warranty terms or a PDF title that fell back to English.
  */
 export function showsEnglishText(
-  p: Pick<ProductDetail, "specs" | "features" | "content"> & {
+  p: Pick<ProductDetail, "description" | "specs" | "features" | "content"> & {
     titleLang: "en" | "bn";
     descriptionLang: "en" | "bn";
   },
@@ -206,12 +211,23 @@ export function showsEnglishText(
   const c = p.content;
   return (
     p.titleLang === "en" ||
-    p.descriptionLang === "en" ||
+    (Boolean(p.description) && p.descriptionLang === "en") ||
     (c.takeNote !== null && c.takeNoteLang === "en") ||
     (c.warrantyText !== null && c.warrantyTextLang === "en") ||
-    [p.specs, p.features, c.pros, c.cons, c.bestFor, c.inBox].some((lines) => lines.length > 0)
+    c.downloads.some((d) => d.titleLang === "en") ||
+    p.specs.some(englishSpec) ||
+    [p.features, c.pros, c.cons, c.bestFor, c.inBox].some((lines) => lines.length > 0)
   );
 }
+
+/**
+ * A specification row reads as English when its label or its group's has no Bangla, or its value
+ * has a Latin letter ("PoE", "2.8 mm"). A bare number, and Yes / No (which the page prints in its
+ * own language), are not English text.
+ */
+const englishSpec = ({ label, value, group }: SpecRow) =>
+  [label, group?.label ?? label].some((l) => !/\p{Script=Bengali}/u.test(l)) ||
+  /\p{Script=Latin}/u.test(value ?? "");
 
 /** An uploaded file is shown only from the shop's own media host (its domains or a subdomain). */
 const own = (address: string) => ownMediaHost(address, site.domains);

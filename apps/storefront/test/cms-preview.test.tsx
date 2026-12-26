@@ -209,6 +209,7 @@ describe("GET /api/cms-preview", () => {
     ]) {
       const res = await start(bad);
       expect(res.status).toBe(401);
+      expect(await res.text()).toMatch(/^This preview link has expired .*\n\nপ্রিভিউ লিংকটির মেয়াদ/);
       expect(res.headers.get("location")).toBeNull();
       expect(res.headers.get("cache-control")).toBe("private, no-store");
     }

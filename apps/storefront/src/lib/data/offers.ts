@@ -6,8 +6,9 @@ import {
   type SaleBarOffer,
 } from "../catalog/campaigns.ts";
 import { toCoupons, type Coupon } from "../catalog/coupons.ts";
-import { MedusaUnavailableError, storeGet } from "./store.ts";
+import { storeGet } from "./store.ts";
 import { tags } from "./tags.ts";
+import { isMedusaUnavailable } from "../unavailable.ts";
 
 /**
  * The public coupon codes (issue 243; GET /store/offers/coupons). Cached under `listing` with the
@@ -41,7 +42,7 @@ export async function offersLive(campaignPages: unknown, now = Date.now()): Prom
     const d = deal?.flash_deal;
     return (!!d && Date.parse(d.ends_at) > now && d.products.length > 0) || coupons.length > 0;
   } catch (err) {
-    if (err instanceof MedusaUnavailableError) return false;
+    if (isMedusaUnavailable(err)) return false;
     throw err;
   }
 }
@@ -78,7 +79,7 @@ export async function getSaleBar(
     }
     return offer;
   } catch (err) {
-    if (err instanceof MedusaUnavailableError) return null;
+    if (isMedusaUnavailable(err)) return null;
     throw err;
   }
 }

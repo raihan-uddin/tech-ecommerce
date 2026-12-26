@@ -19,7 +19,7 @@ import {
  * folder of the client named by `catalogueFrom` in its import.json), the client's own optional
  * clients/<id>/filter-pages.json (the starting filter landing pages, #859) and the data
  * engineer's catalogue_merged.json (default: `<outDir>/catalogue_merged.json`), loads them into
- * Medusa, and writes `import-report-<date>.csv` next to the merged file (git-ignored: both hold
+ * Medusa, and writes `import-report-<date>T<time>.csv` next to the merged file (git-ignored: both hold
  * prices and cost). On a server the merged file is copied in and passed as `file=<path>`
  * (docs/runbooks/catalogue-first-import.md). `copyApproved: true` in import.json (the owner
  * approved the researched copy) drops the `unchecked_copy` noindex reason, also on re-import.
@@ -85,10 +85,21 @@ export default async function importCatalogueScript({ container, args }: ExecArg
   for (const line of result.attributeOptions)
     logger.info(`${dryRun ? "[dry run] would add options " : "added options "}${line}`);
 
+  if (counts.attribute_values_refused)
+    logger.warn(
+      `${counts.attribute_values_refused} attribute values refused and left out: ` +
+        `see "attribute refused" in the report`,
+    );
+  if (counts.attribute_values_changed)
+    logger.warn(
+      `${counts.attribute_values_changed} stored spec values ${dryRun ? "would be " : ""}replaced ` +
+        `with the file's: see "spec changed" in the report for the old ones`,
+    );
+
   mkdirSync(outDir, { recursive: true });
   const report = path.join(
     outDir,
-    `import-report-${new Date().toISOString().slice(0, 10)}${dryRun ? "-dry-run" : ""}.csv`,
+    `import-report-${new Date().toISOString().slice(0, 19).replaceAll(":", "-")}${dryRun ? "-dry-run" : ""}.csv`,
   );
   writeFileSync(report, reportCsv(result.rows));
   logger.info(`Report: ${report}`);

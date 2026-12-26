@@ -4,7 +4,7 @@ slug: delivery
 locale: en
 status: approved
 seo_title: "Delivery and store pickup"
-seo_description: "Courier delivery across Bangladesh: {{delivery.insideDhaka}} inside Dhaka, {{delivery.outsideDhaka}} outside Dhaka. Free pickup from our showroom."
+seo_description: "Delivery across Bangladesh: {{delivery.insideDhaka}} inside Dhaka, {{delivery.outsideDhaka}} outside Dhaka. Free pickup from our showroom."
 ---
 
 # Delivery and store pickup
@@ -29,10 +29,10 @@ The charge is shown at checkout before you place the order.
 
 1. You place the order on the website.
 2. **We call you** on the mobile number you gave to confirm the order before we send it.
-3. We hand the parcel to a courier service and add the **courier tracking number** to your order.
-4. The courier delivers to your address. With cash on delivery you pay the courier when you receive the parcel.
+3. We send the parcel with our own team or hand it to a courier service. If it goes by courier, we add the **courier tracking number** to your order. If our own team brings it, there is no tracking number: see the status on the [Track order](/track-order) page with your order number and mobile number.
+4. The parcel is delivered to your address. With cash on delivery you pay the delivery person when you receive the parcel.
 
-Delivery time depends on your address and the courier. We tell you when to expect the parcel when we call to confirm your order.
+Delivery time depends on your address and on who delivers the parcel. We tell you when to expect the parcel when we call to confirm your order.
 
 ## Check your parcel
 
@@ -46,6 +46,6 @@ If you cannot come soon after our call, please let us know so that we can keep t
 
 ## Unable to deliver
 
-If we cannot reach you to confirm the order, or the courier cannot deliver it, we will contact you before cancelling.
+If we cannot reach you to confirm the order, or the parcel cannot be delivered, we will contact you before cancelling.
 
-Last updated: 4 December 2026
+Last updated: 24 December 2026

@@ -4,6 +4,7 @@ import { Button, Container, Heading, Input, Table, Text, toast } from "@medusajs
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Help } from "../components/notices";
+import { ScrollTable } from "../components/scroll-table";
 import { useLang } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
 import {
@@ -72,7 +73,7 @@ const ProductReorderPointsWidget = ({ data: product }: DetailWidgetProps<AdminPr
           bn="যতগুলো বিক্রি করা যায় তা এই সংখ্যায় বা তার নিচে নামলে পণ্যটি আবার অর্ডার করতে হবে। রিঅর্ডার সীমা না চাইলে ঘরটি খালি রাখুন। “সব লোকেশন” মানে দোকান যেসব লোকেশন থেকে বিক্রি করে, সেগুলোর স্টক একসাথে।"
         />
       </div>
-      <Table>
+      <ScrollTable label={{ en: "Reorder points", bn: "রিঅর্ডার সীমা" }}>
         <Table.Header>
           <Table.Row>
             <Table.HeaderCell>{t({ en: "Variant", bn: "ভ্যারিয়েন্ট" })}</Table.HeaderCell>
@@ -116,7 +117,7 @@ const ProductReorderPointsWidget = ({ data: product }: DetailWidgetProps<AdminPr
             );
           })}
         </Table.Body>
-      </Table>
+      </ScrollTable>
       {editable && (
         <div className="flex items-center gap-x-3 px-6 py-4">
           <Button

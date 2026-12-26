@@ -109,6 +109,10 @@ medusaIntegrationTestRunner({
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "order.cod_call", entity_id: o.id });
         expect(entries).toHaveLength(2);
+        // What happened and when; the note's text stays on the order only.
+        for (const e of entries) {
+          expect(e.after).toEqual({ outcome: expect.any(String), at: expect.any(String) });
+        }
         expect(entries[0]!.actor_user_id).toBe(sales.user.id);
       });
 
@@ -185,6 +189,7 @@ medusaIntegrationTestRunner({
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "order.note", entity_id: o.id });
         expect(entries).toHaveLength(2);
+        for (const e of entries) expect(e.after).toEqual({ at: expect.any(String) }); // no text
         expect(entries[0]!.actor_user_id).toBe(sales.user.id);
       });
 
@@ -233,12 +238,9 @@ medusaIntegrationTestRunner({
           text: "staff only: suspected fake",
         });
 
-        const one = await call(
-          "get",
-          `/store/orders/${o.id}?fields=+metadata,+items.metadata`,
-          headers,
-        );
+        const one = await call("get", `/store/orders/${o.id}?fields=+items.metadata`, headers);
         expect(one.status).toBe(200);
+        expect(one.data.order.metadata).toEqual({ pickup_ready: { at: "2026-12-09T10:00:00Z" } });
         // The list returns order metadata by default: only the public keys are left.
         const list = await call("get", "/store/orders", headers);
         expect(list.status).toBe(200);
@@ -305,6 +307,19 @@ medusaIntegrationTestRunner({
         expect(store.data.order.shipments).toEqual([
           expect.objectContaining({ courier: "Steadfast", tracking_number: "ST-1001" }),
         ]);
+
+        // The whole fulfilment, as the account page reads it: never who packed or shipped it.
+        const by = await container
+          .resolve(Modules.FULFILLMENT)
+          .retrieveFulfillment(fulfillment.id, { select: ["marked_shipped_by"] });
+        expect(by.marked_shipped_by).toBe(warehouse.user.id);
+        for (const path of [`/store/orders/${o.id}`, "/store/orders"]) {
+          const whole = await call("get", `${path}?fields=*fulfillments`, headers);
+          expect(whole.status).toBe(200);
+          const text = JSON.stringify(whole.data);
+          expect(text).toContain(fulfillment.id);
+          expect(text).not.toMatch(/user_|created_by|marked_shipped_by/);
+        }
       });
     });
   },

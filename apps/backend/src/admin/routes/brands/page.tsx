@@ -18,7 +18,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { BrandContentDrawer } from "../../components/brand-content";
+import { SafetyNote } from "../../components/content-fields";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
+import { ScrollTable } from "../../components/scroll-table";
 import { slugify } from "../../lib/catalogue";
 import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
@@ -139,10 +141,12 @@ function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () =>
             </Label>
             <Textarea
               id="b-desc-en"
+              aria-describedby="b-desc-en-safety"
               rows={3}
               value={desc.en}
               onChange={(e) => setD({ ...d, description: { ...desc, en: e.target.value } })}
             />
+            <SafetyNote id="b-desc-en-safety" text={desc.en} />
           </div>
           <div className="flex flex-col gap-y-1">
             <Label htmlFor="b-desc-bn">
@@ -150,11 +154,13 @@ function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () =>
             </Label>
             <Textarea
               id="b-desc-bn"
+              aria-describedby="b-desc-bn-safety"
               lang="bn"
               rows={3}
               value={desc.bn}
               onChange={(e) => setD({ ...d, description: { ...desc, bn: e.target.value } })}
             />
+            <SafetyNote id="b-desc-bn-safety" text={desc.bn} />
           </div>
           <div className="flex flex-col gap-y-1">
             <Label htmlFor="b-web">{t({ en: "Website", bn: "ওয়েবসাইট" })}</Label>
@@ -181,6 +187,7 @@ function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () =>
               {t({ en: "Show on the website", bn: "ওয়েবসাইটে দেখান" })}
             </Label>
             <Switch
+              className="shrink-0"
               id="b-active"
               checked={d.is_active}
               onCheckedChange={(v) => setD({ ...d, is_active: v })}
@@ -294,7 +301,7 @@ const BrandsPage = () => {
           <Text className="text-ui-fg-error">{t(errorText(list.error))}</Text>
         </div>
       ) : (
-        <Table>
+        <ScrollTable label={{ en: "Brands", bn: "ব্র্যান্ড" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Brand", bn: "ব্র্যান্ড" })}</Table.HeaderCell>
@@ -348,7 +355,7 @@ const BrandsPage = () => {
               </Table.Row>
             ))}
           </Table.Body>
-        </Table>
+        </ScrollTable>
       )}
       {count > PAGE && (
         <Table.Pagination

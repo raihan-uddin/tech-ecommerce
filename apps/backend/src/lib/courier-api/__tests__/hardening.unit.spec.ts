@@ -86,6 +86,22 @@ describe("callback rate limits", () => {
     expect(await callback("pathao", "198.51.100.9", 202)).toBe(202);
   });
 
+  it("another spelling of a name never starts a new count", async () => {
+    // Percent-encoded, the route still reads "pathao": the same count.
+    for (let i = 0; i < 300; i++) {
+      expect(await callback(i % 2 ? "pathao" : "%70athao", "203.0.113.7", 200)).toBe(200);
+    }
+    expect(await callback("pathao", "203.0.113.7", 200)).toBe(429);
+    // Names the route does not know share one count.
+    const unknown = ["PATHAO", "Pathao", "nobody", "%"];
+    for (let i = 0; i < 299; i++) {
+      expect(await callback(unknown[i % 4]!, "198.51.100.9", 200)).toBe(200);
+    }
+    expect(await callback("PaThAo", "198.51.100.9", 200)).toBe(200);
+    expect(await callback("somebody", "198.51.100.9", 200)).toBe(429);
+    expect(await callback("pathao", "198.51.100.9", 200)).toBe(200);
+  });
+
   it("one address is capped at 600 a minute across all couriers", async () => {
     for (const courier of ["pathao", "redx"]) {
       for (let i = 0; i < 300; i++) expect(await callback(courier, "203.0.113.7", 200)).toBe(200);

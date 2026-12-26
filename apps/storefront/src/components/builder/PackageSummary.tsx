@@ -19,7 +19,7 @@ export function useText() {
   return (t: L10n) => (locale === "bn" && t.bn ? t.bn : t.en);
 }
 
-function CheckRow({
+export function CheckRow({
   check,
   onFix,
   busy,

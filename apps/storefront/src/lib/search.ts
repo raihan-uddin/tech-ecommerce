@@ -24,6 +24,7 @@ import { rankMatches } from "./catalog/search-rank.ts";
 import { listProducts, searchProductsByText } from "./data/products.ts";
 import { getOutOfStockMode } from "./data/settings.ts";
 import { SAFETY_REVALIDATE_SECONDS } from "./data/store.ts";
+import { lastGood } from "./data/last-good.ts";
 import { tags } from "./data/tags.ts";
 import { serverEnv } from "./env.ts";
 
@@ -47,6 +48,11 @@ export interface ListingResult extends IndexResult {
    * only; a category listing has brand and price (`listCategory`), never the spec facets.
    */
   indexed: boolean;
+  /**
+   * The index is set up but gives no answer now (issue 1996). The fallback finds less than it does
+   * and leaves filters out, so the page says so instead of "no products".
+   */
+  indexDown?: boolean;
 }
 
 export interface SearchResult extends ListingResult {
@@ -65,21 +71,33 @@ export function parseQuery(raw: string | string[] | undefined): string {
 
 let warnedNoIndex = false;
 
+/** Whether the shop has an index: then a missing answer means it is away. */
+const hasIndex = () => {
+  const { MEILISEARCH_HOST: host, MEILISEARCH_SEARCH_KEY: key } = serverEnv();
+  return !!host && !!key;
+};
+
 /**
  * One index query, or null when Meilisearch is not configured or fails (logged). `cached`: the
  * clean URL of a cached page (one entry per page, tag `listing`, issue 1274).
  *
  * Bangla words are asked as they are indexed (issue 1714); only here, because the fallback and
  * the page need the typed text. If that finds nothing, the typed text is asked once: an index
- * from before the number synonyms (between a deploy and its re-index) still answers it. Both
+ * from before the number synonyms (between a deploy and its re-index) still answers it.
+ *
+ * Several words that still find nothing are asked one last time with the least known word left
+ * out (issue 2104, `relaxed`): one word the shop does not have must not empty the search. All
  * requests share one time limit.
  */
 async function queryIndex(asked: IndexQuery, cached = false): Promise<IndexResult | null> {
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   const q = asked.q && banglaQuery(asked.q);
-  if (q === asked.q) return askIndex(asked, cached, signal);
-  const result = await askIndex({ ...asked, q }, cached, signal);
-  return result?.total === 0 ? askIndex(asked, cached, signal) : result;
+  let result = await askIndex({ ...asked, q }, cached, signal);
+  if (result?.total === 0 && q !== asked.q) result = await askIndex(asked, cached, signal);
+  if (result?.total === 0 && q && /\s/.test(q)) {
+    result = await askIndex({ ...asked, q, relaxed: true }, cached, signal);
+  }
+  return result;
 }
 
 async function askIndex(
@@ -219,6 +237,7 @@ export async function searchProducts(
     facets: {},
     priceBounds: null,
     indexed: false,
+    indexDown: hasIndex(),
     categoryIds: [...new Set(shown.flatMap((p) => (p.categories ?? []).map((c) => c.id)))],
   };
 }
@@ -348,6 +367,7 @@ export async function listCategory(input: {
       mode,
     ),
     indexed: false,
+    indexDown: hasIndex(),
   };
 }
 
@@ -358,7 +378,7 @@ export async function listCategory(input: {
  * 2 MB limit (each product's metadata carries its copy), so the pages are read uncached and only
  * the cards are cached: before, every price-list render read the whole category again (issue 1306).
  */
-export const listCategoryCards = unstable_cache(
+const cachedCategoryCards = unstable_cache(
   async (categoryIds: string[]): Promise<{ card: CardProduct; brand: string | null }[]> => {
     const products = await loadProducts(categoryIds, undefined, true, true);
     return products.map((p) => ({ card: toCardProduct(p), brand: p.brand?.handle ?? null }));
@@ -366,6 +386,8 @@ export const listCategoryCards = unstable_cache(
   ["category-cards"],
   { tags: [tags.listing], revalidate: SAFETY_REVALIDATE_SECONDS },
 );
+export const listCategoryCards = (categoryIds: string[]) =>
+  lastGood(`category-cards ${categoryIds.join()}`, () => cachedCategoryCards(categoryIds));
 
 /** A brand page (/brand/{handle}): every product of the brand, from the index or Medusa. */
 export async function listBrand(
@@ -385,5 +407,6 @@ export async function listBrand(
     facets: {},
     priceBounds: null,
     indexed: false,
+    indexDown: hasIndex(),
   };
 }

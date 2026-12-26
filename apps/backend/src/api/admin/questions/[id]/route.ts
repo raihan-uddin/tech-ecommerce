@@ -1,9 +1,4 @@
-import type {
-  AuthenticatedMedusaRequest,
-  MedusaRequest,
-  MedusaResponse,
-} from "@medusajs/framework/http";
-import { MedusaError, Modules } from "@medusajs/framework/utils";
+import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../lib/audit/actor";
 import { plainText, STAFF_TEXT_MAX } from "../../../../lib/reviews";
@@ -12,6 +7,12 @@ import {
   answerQuestionWorkflow,
   deleteQuestionWorkflow,
 } from "../../../../workflows/reviews/moderate";
+import {
+  ownAnswerName,
+  publicAnswerer,
+  requireAnswerName,
+  staffAuthor,
+} from "../../reviews/helpers";
 import { QUESTION_FIELDS } from "../route";
 
 export const AnswerQuestionBody = z
@@ -32,37 +33,12 @@ export const AnswerQuestionBody = z
     message: "answer_as staff: send the answer with it",
   });
 
-const STAFF_NAME_MAX = 80;
-
-/**
- * The signed-in staff member's display name, from their profile: first and last name, never the
- * email or the id. 400 when the profile has no name, so nothing else can stand in for it.
- */
-async function staffDisplayName(req: MedusaRequest) {
-  const id = (req as AuthenticatedMedusaRequest).auth_context?.actor_id;
-  const [user] = id
-    ? await req.scope
-        .resolve(Modules.USER)
-        .listUsers({ id }, { select: ["first_name", "last_name"], take: 1 })
-    : [];
-  // Cleaned as any public text is (no control characters), since the product page prints it.
-  const name = plainText(1, STAFF_NAME_MAX).safeParse(
-    [user?.first_name, user?.last_name].filter(Boolean).join(" ").replace(/\s+/g, " "),
-  );
-  if (!name.success) {
-    throw new MedusaError(
-      MedusaError.Types.INVALID_DATA,
-      "Add your name (up to 80 characters) in your profile first: the product page shows it with the answer.",
-    );
-  }
-  return name.data;
-}
-
 /**
  * POST /admin/questions/:id {status?, answer?} (`reviews.moderate`, issue 903): answer a question
  * and publish it, or reject it. Publishing needs an answer (400 without one). `hidden` (issue 326)
  * takes it off the page and keeps it; `published` shows it again. `answer_as` (issue 327) sets the
- * name shown with the answer: `shop`, or `staff` for the signed-in staff member's display name.
+ * name shown with the answer: `shop`, or `staff` for the signed-in staff member's display name (400
+ * when the profile's name is missing, an email address or a user id, issue 1736).
  * `staff` is taken only together with `answer` (400 alone), and a new answer text sent without
  * `answer_as` goes out under the shop's name: a name is never left on text its owner did not send.
  * `show_in_faq` puts a published question in the product FAQ block and its FAQ schema (400 for any
@@ -79,14 +55,21 @@ export async function POST(
       id: req.params.id!,
       ...change,
       ...(answer_as
-        ? { answered_by: answer_as === "staff" ? await staffDisplayName(req) : null }
+        ? {
+            answered_by: answer_as === "staff" ? requireAnswerName(await ownAnswerName(req)) : null,
+          }
         : {}),
       actor: auditActor(req),
     },
   });
   const q = result as unknown as Record<string, unknown>;
   await revalidateProducts(req.scope, [q.product_id as string]);
-  res.json({ question: Object.fromEntries(QUESTION_FIELDS.map((f) => [f, q[f] ?? null])) });
+  res.json({
+    question: staffAuthor(
+      req,
+      publicAnswerer(Object.fromEntries(QUESTION_FIELDS.map((f) => [f, q[f] ?? null]))),
+    ),
+  });
 }
 
 /**

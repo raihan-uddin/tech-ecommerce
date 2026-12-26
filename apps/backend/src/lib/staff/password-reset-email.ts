@@ -1,7 +1,8 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { sendBrevoEmail, type BrevoConfig } from "../email/brevo";
 import { storeInfo } from "../email/order-emails";
+import { countUnsentEmail } from "../email/outbox";
 import { renderStaffPasswordReset } from "../email/templates";
 import {
   dispatchTextChannels,
@@ -14,7 +15,9 @@ import { INTEGRATIONS_MODULE } from "../../modules/integrations";
 import type IntegrationsModuleService from "../../modules/integrations/service";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
+import { accountOff } from "../../modules/staff-rbac/service";
 import { adminAppUrl } from "./invite-email";
+import { loginUserOf } from "./login-lockout";
 
 /** Core's reset token lasts 15 minutes (generate-reset-password-token workflow). */
 export const STAFF_RESET_TTL_MINUTES = 15;
@@ -24,7 +27,7 @@ export type PasswordResetEvent = { entity_id?: unknown; actor_type?: unknown; to
 /**
  * Email a staff member the admin's reset link (`auth.password_reset` for `user`). Core answers
  * the request the same way whether or not the account exists; this sends only to an existing,
- * switched-on staff account. Straight to Brevo: the token is never stored elsewhere or logged.
+ * switched-on staff account, and only for the login that signs it in. Straight to Brevo: the token is never stored elsewhere or logged.
  * A saved template can replace the wording. Email switched off sends nothing. The token itself
  * is created by core before this runs. SMS and push are logged only (no provider, no staff phone).
  */
@@ -36,15 +39,12 @@ export async function sendStaffPasswordReset(
   if (data.actor_type !== "user") return "skipped";
   if (typeof data.entity_id !== "string" || typeof data.token !== "string") return "skipped";
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
-  const email = data.entity_id.trim().toLowerCase();
-  const [user] = await container
-    .resolve(Modules.USER)
-    .listUsers({ email }, { select: ["id", "email"], take: 1 });
+  const user = await loginUserOf(container, data.entity_id);
   if (!user) return "skipped";
   const [security] = await container
     .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
     .listStaffSecurities({ user_id: user.id });
-  if (security?.disabled) return "skipped";
+  if (accountOff(security)) return "skipped";
 
   const saved = await loadNotifications(container);
   const need = emailOverrideNeeded(saved, "staff_password_reset", "en");
@@ -77,11 +77,13 @@ export async function sendStaffPasswordReset(
     .getConfig("email");
   if (!connector) {
     logger.warn("staff password reset: the email connector is not configured; no link sent");
+    await countUnsentEmail(container, "staff-password-reset");
     if (textOn && url) await sides((await storeInfo(container, "en")).name);
     return "no_connector";
   }
   if (!url) {
     logger.error("staff password reset: STOREFRONT_URL is not set; no link sent");
+    await countUnsentEmail(container, "staff-password-reset");
     return "no_url";
   }
   const store = await storeInfo(container, "en");
@@ -112,6 +114,9 @@ export async function sendStaffPasswordReset(
     to: [{ email: user.email }],
     ...message,
     tags: ["staff-password-reset"],
+  }).catch(async (e) => {
+    await countUnsentEmail(container, "staff-password-reset");
+    throw e;
   });
   await sides(store.name);
   return "sent";

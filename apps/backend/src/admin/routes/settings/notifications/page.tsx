@@ -127,6 +127,7 @@ function ChannelEditor(props: {
       </legend>
       <div className="flex items-center gap-x-2">
         <Switch
+          className="shrink-0"
           id={`${event}-${channel}-on`}
           checked={row.enabled}
           disabled={props.disabled}
@@ -326,11 +327,10 @@ const NotificationsPage = () => {
               value={Number.isNaN(days ?? savedDays) ? "" : (days ?? savedDays)}
               onChange={(e) => setDays(e.target.value === "" ? NaN : Number(e.target.value))}
             />
-            {/* The warning goes when customers can opt out (issue 1738). */}
             <Text size="xsmall" className="text-ui-fg-subtle">
               {t({
-                en: "Do not switch this on yet: customers cannot opt out of these emails. Off until you switch the email on. 1 to 30 days. Sent once per order delivered after you switch it on, to customers with an account, while product reviews are on.",
-                bn: "এটি এখনই চালু করবেন না: গ্রাহকদের এই ইমেইল বন্ধ করার উপায় এখনো নেই। ইমেইলটি চালু না করা পর্যন্ত বন্ধ থাকে। 1 থেকে 30 দিন। চালু করার পর ডেলিভারি হওয়া প্রতিটি অর্ডারে একবার পাঠানো হয়, অ্যাকাউন্ট আছে এমন গ্রাহককে, যতক্ষণ পণ্যের রিভিউ চালু থাকে।",
+                en: "Off until you switch the email on. 1 to 30 days. Sent once per order delivered after you switch it on, to customers with an account, while product reviews are on. Every email has a link to stop these emails.",
+                bn: "ইমেইলটি চালু না করা পর্যন্ত বন্ধ থাকে। 1 থেকে 30 দিন। চালু করার পর ডেলিভারি হওয়া প্রতিটি অর্ডারে একবার পাঠানো হয়, অ্যাকাউন্ট আছে এমন গ্রাহককে, যতক্ষণ পণ্যের রিভিউ চালু থাকে। প্রতিটি ইমেইলে এই ইমেইল বন্ধ করার লিংক থাকে।",
               })}
             </Text>
           </div>

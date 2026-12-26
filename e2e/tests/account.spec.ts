@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { accountGreeting, axeViolations, holdScripts, typeArea } from "./helpers.ts";
+import { accountGreeting, axeViolations, lowContrast, holdScripts, typeArea } from "./helpers.ts";
 
 // The account area (#220-#224, #238) on the mock Store API (E2E_MOCK=1): dashboard, my orders
 // (tabs, search, pages), order detail with the shipment timeline, address book, profile and
@@ -47,7 +47,9 @@ async function placeOrder(
   o: { variants?: string[]; pickup?: boolean } = {},
 ): Promise<Placed> {
   const post = async (path: string, data: Json = {}) =>
-    (await (await request.post(`${MOCK}${path}`, { data })).json()) as Json;
+    (await (
+      await request.post(`${MOCK}${path}`, { data, headers: { authorization: `Bearer ${token}` } })
+    ).json()) as Json;
   const { cart } = (await post("/store/carts")) as { cart: { id: string } };
   for (const variant_id of o.variants ?? ["variant_2"]) {
     await post(`/store/carts/${cart.id}/line-items`, { variant_id, quantity: 1 });
@@ -112,6 +114,12 @@ test("dashboard: a new customer sees empty states and the account menu", async (
   await expect(main).toContainText(phone);
   await expect(main.getByText("Total orders")).toBeVisible();
   await expect(main.getByRole("heading", { name: "No orders yet" })).toBeVisible();
+  // An order placed without signing in is not listed here: the way to find it (issue 2112).
+  await expect(main).toContainText("Ordered without signing in?");
+  await expect(main.getByRole("link", { name: "Track it here" })).toHaveAttribute(
+    "href",
+    "/track-order",
+  );
   await expect(main.getByRole("link", { name: "Start Shopping" })).toHaveAttribute("href", "/");
   // One menu is shown: the sidebar from tablet up, the list on phones (M10).
   const menu = main.getByRole("navigation", { name: "Account menu" });
@@ -126,6 +134,10 @@ test("dashboard: a new customer sees empty states and the account menu", async (
   await page.waitForURL((u) => u.pathname === "/account/orders");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("My Orders");
   await expect(main.getByRole("heading", { name: "No orders yet" })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Track it here" })).toHaveAttribute(
+    "href",
+    "/track-order",
+  );
   if (isMobile) {
     // Phones: back to the account menu.
     await main.getByRole("link", { name: "My Account" }).click();
@@ -336,11 +348,13 @@ test("order detail: timeline, courier and tracking link once shipped, then deliv
   await expect(steps).toHaveCount(3);
   await expect(steps.nth(0)).toContainText("Order placed");
   await expect(steps.nth(0)).toHaveAttribute("data-done", "true");
-  await expect(steps.nth(1)).toContainText("Handed to courier");
+  await expect(steps.nth(1)).toContainText("Sent");
   await expect(steps.nth(1)).toHaveAttribute("data-done", "false");
   // An order without delivery milestones (issue 789) reads exactly as before: no ETA either.
   await expect(main.getByTestId("eta")).toHaveCount(0);
-  await expect(main.getByText(/tracking number appear here when your order ships/)).toBeVisible();
+  await expect(
+    main.getByText(/Delivery details appear here when your order is sent/),
+  ).toBeVisible();
   await expect(main.getByTestId("order-item")).toHaveCount(2);
   await expect(main.getByTestId("order-item").first()).toContainText("12 months warranty");
   await expect(main.getByTestId("order-total")).toHaveText(
@@ -454,9 +468,7 @@ for (const bn of [false, true]) {
     await expect(steps.nth(3)).toContainText(bn ? "ডেলিভারি দিতে বের হয়েছে" : "Out for delivery");
     await expect(steps.nth(3)).toHaveAttribute("data-done", "true");
     await expect(steps.nth(4)).toHaveAttribute("data-done", "false");
-    await expect(main.getByTestId("order-status")).toHaveText(
-      bn ? "কুরিয়ারে দেওয়া হয়েছে" : "Shipped",
-    );
+    await expect(main.getByTestId("order-status")).toHaveText(bn ? "পাঠানো হয়েছে" : "Shipped");
     expect(await main.getByTestId("timeline-step").allInnerTexts()).not.toContainEqual(
       expect.stringMatching(/[০-৯]/),
     );
@@ -549,7 +561,7 @@ test("order detail on phones: status banner and the sticky invoice and help bar 
   const invoice = bar.getByRole("link", { name: "Download invoice" });
   await expect(invoice).toHaveAttribute(
     "href",
-    `/api/account/orders/${order.id}/invoice?locale=en`,
+    `/api/account/orders/${order.id}/invoice?locale=en&back=order`,
   );
   const help = bar.getByRole("link", { name: "Get help" });
   for (const link of [invoice, help]) {
@@ -631,10 +643,10 @@ test("/bn: dashboard, orders and order detail in Bangla with Latin digits", asyn
     .click();
   await page.waitForURL((u) => u.pathname === "/bn/account/orders");
   await expect(main.getByText("1টি অর্ডার", { exact: true })).toBeVisible();
-  await expect(main.getByRole("link", { name: "কুরিয়ারে (1)" })).toBeVisible();
+  await expect(main.getByRole("link", { name: "পাঠানো হয়েছে (1)" })).toBeVisible();
   const card = main.getByTestId("order-card");
   await expect(card.getByTestId("order-status").filter({ visible: true })).toHaveText(
-    "কুরিয়ারে দেওয়া হয়েছে",
+    "পাঠানো হয়েছে",
   );
   await expect(card).toContainText(`৳${order.total.toLocaleString("en-IN")}`);
   await card.getByRole("link", { name: "বিস্তারিত" }).click();
@@ -651,6 +663,10 @@ test("/bn: dashboard, orders and order detail in Bangla with Latin digits", asyn
 test("track-order page links to my orders (signed out: via login)", async ({ page, request }) => {
   const phone = newPhone();
   await customer(request, phone);
+  await page.goto("/bn/track-order");
+  await expect(
+    page.locator("main").getByRole("link", { name: "আপনার অর্ডার দেখুন" }),
+  ).toHaveAttribute("href", "/bn/account/orders");
   await page.goto("/track-order");
   await page.locator("main").getByRole("link", { name: "See your orders" }).click();
   await page.waitForURL((u) => u.pathname === "/account/login");
@@ -658,10 +674,6 @@ test("track-order page links to my orders (signed out: via login)", async ({ pag
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL((u) => u.pathname === "/account/orders");
-  await page.goto("/bn/track-order");
-  await expect(
-    page.locator("main").getByRole("link", { name: "আপনার অর্ডার দেখুন" }),
-  ).toHaveAttribute("href", "/bn/account/orders");
 });
 
 /** Save / set-default / delete: a server-action POST to the address page (issue 952). */
@@ -773,6 +785,8 @@ test("address book: add, set default, edit and delete", async ({ page, request }
 
   await second.getByRole("link", { name: /^Edit address/ }).click();
   await page.waitForURL((u) => u.searchParams.has("edit"));
+  // The form opens below the cards: the page goes to it (issue 2113).
+  await expect(main.getByRole("heading", { name: "Edit address" })).toBeInViewport();
   await expect(form.getByLabel("Division")).toHaveValue("chattogram");
   await expect(form.getByLabel("District")).toHaveValue("chattogram");
   await form.getByLabel("Full address").fill("Level 9, Agrabad");
@@ -783,18 +797,48 @@ test("address book: add, set default, edit and delete", async ({ page, request }
   );
   await expect(cards.first()).toContainText("Level 9, Agrabad, Sadar, Chattogram");
 
+  // Delete asks first (issue 2113): "Keep" has the focus, and Escape or "Keep" changes nothing.
   await page.goto("/account/addresses");
+  const isDefault = cards.filter({ hasText: "Level 9, Agrabad" });
+  await isDefault.getByRole("button", { name: /^Delete address/ }).click();
+  const ask = isDefault.getByRole("group", { name: "Delete this address?" });
+  await expect(ask.getByRole("button", { name: "Keep" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+  await expect(isDefault.getByRole("button", { name: /^Delete address/ })).toBeFocused();
+  await expect(cards).toHaveCount(2);
+
+  // Deleting the default: the page says so, and the address that is left becomes the default.
+  await isDefault.getByRole("button", { name: /^Delete address/ }).click();
+  await settleAddress(
+    page,
+    () => ask.getByRole("button", { name: "Delete", exact: true }).click({ noWaitAfter: true }),
+    false,
+  );
+  await expect(
+    main.getByText("Address deleted. Another address is now your default."),
+  ).toBeFocused();
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText("House 12, Road 4");
+  await expect(cards.first()).toContainText("Default");
+
+  // The last one: just "Address deleted.", and the empty state.
+  await cards
+    .first()
+    .getByRole("button", { name: /^Delete address/ })
+    .click();
   await settleAddress(
     page,
     () =>
-      cards
-        .filter({ hasText: "House 12, Road 4" })
-        .getByRole("button", { name: /^Delete address/ })
+      main
+        .getByRole("group", { name: "Delete this address?" })
+        .getByRole("button", { name: "Delete", exact: true })
         .click({ noWaitAfter: true }),
     false,
   );
-  await expect(cards).toHaveCount(1);
-  await expect(cards.first()).toContainText("Level 9, Agrabad");
+  // A second deletion in a row moves the focus to its line as well.
+  await expect(main.getByText("Address deleted.", { exact: true })).toBeFocused();
+  await expect(main.getByRole("heading", { name: "No saved addresses yet" })).toBeVisible();
 });
 
 test("checkout starts from the default saved address", async ({ page, request, isMobile }) => {
@@ -874,7 +918,12 @@ test("order confirmation: Download Invoice for the customer's own order (#916)",
   const own = orders[0]!;
   await expect(page.getByTestId("order-number")).toHaveText(`Order #${own.display_id}`);
   const invoice = page.getByRole("link", { name: "Download Invoice (PDF)" });
-  await expect(invoice).toHaveAttribute("href", `/api/account/orders/${own.id}/invoice?locale=en`);
+  await expect(invoice).toHaveAttribute(
+    "href",
+    `/api/account/orders/${own.id}/invoice?locale=en&back=confirmed`,
+  );
+  // Without `download`: when the PDF cannot be had, the answer is this page with a message.
+  await expect(invoice).not.toHaveAttribute("download");
   // The link works: this order's PDF.
   const pdf = await page.request.get((await invoice.getAttribute("href"))!);
   expect(pdf.status()).toBe(200);
@@ -1048,7 +1097,7 @@ test("Google-only account with no password sees notices instead of password/emai
   const email = `google-${Date.now()}@example.com`;
   const created = (await (
     await request.post(`${MOCK}/__mock/google-customer`, {
-      data: { email, first_name: "Nadia", last_name: "Rahman" },
+      data: { email, phone: newPhone(), first_name: "Nadia", last_name: "Rahman" },
     })
   ).json()) as { token: string };
   await page.context().addCookies([
@@ -1061,6 +1110,9 @@ test("Google-only account with no password sees notices instead of password/emai
     main.getByText("You sign in with Google, so this account has no password."),
   ).toBeVisible();
   await expect(main.getByText(/Your email comes from your Google account/)).toBeVisible();
+  // The number is not this account's login, so staff can still change it (#2000).
+  await expect(main.getByText("Call or visit us to change this number.")).toBeVisible();
+  await expect(main.getByText(/Your mobile number is your login/)).toHaveCount(0);
   await expect(main.getByTestId("password-change-form")).toHaveCount(0);
   await expect(main.getByTestId("email-change-form")).toHaveCount(0);
 });
@@ -1080,7 +1132,18 @@ test("order detail: Download invoice streams the customer's own PDF by page loca
 
   await signIn(page, phone, `/account/orders/${order.id}`);
   const link = page.locator("main").getByRole("link", { name: "Download invoice" });
-  await expect(link).toHaveAttribute("href", `/api/account/orders/${order.id}/invoice?locale=en`);
+  await expect(link).toHaveAttribute(
+    "href",
+    `/api/account/orders/${order.id}/invoice?locale=en&back=order`,
+  );
+  // Back from a download that failed: the page says so once, and the address is clean again.
+  await page.goto(`/account/orders/${order.id}?invoice=failed`);
+  await expect(page.locator("main").getByRole("alert")).toContainText("invoice");
+  await expect(page).toHaveURL((u) => !u.searchParams.has("invoice"));
+  // Another customer's order has no PDF and no way back to a page of it.
+  expect(
+    (await page.request.get(`/api/account/orders/${othersOrder.id}/invoice?back=order`)).status(),
+  ).toBe(404);
   const en = await page.request.get((await link.getAttribute("href"))!);
   expect(en.status()).toBe(200);
   expect(en.headers()["content-type"]).toBe("application/pdf");
@@ -1294,13 +1357,19 @@ for (const bn of [false, true]) {
           wrong: "ভুল পণ্য এসেছে",
           note: "নোট (ঐচ্ছিক)",
           submit: "রিটার্নের অনুরোধ পাঠান",
-          invalid: "অন্তত একটি পণ্য ও একটি কারণ বেছে নিন।",
-          sent: /আপনার রিটার্নের অনুরোধ আমরা পেয়েছি/,
+          itemRequired: "রিটার্নের জন্য অন্তত একটি পণ্য বেছে নিন।",
+          reasonRequired: "একটি কারণ বেছে নিন।",
+          sent: "আপনার রিটার্নের অনুরোধ পাঠানো হয়েছে।",
           policyNote: "পাঠানোর আগে আমাদের রিটার্ন ও ওয়ারেন্টি নীতি পড়ে নিন।",
           policyLink: "রিটার্ন ও ওয়ারেন্টি নীতি",
           changeOpen: /এই অর্ডারে একটি পরিবর্তনের কাজ আগে থেকেই চলছে/,
-          pending: /এই অর্ডারের জন্য রিটার্নের অনুরোধ করা হয়েছে/,
+          asked: /রিটার্নের অনুরোধ আমরা পেয়েছি.*রিফান্ড নিশ্চিত হয় না/,
+          accepted: /এই রিটার্নের পণ্য ফেরত দিতে পারবেন.*রিফান্ড নিশ্চিত হয় না/,
+          received: /এই রিটার্নের পণ্য আমরা পেয়েছি/,
+          declined: /এই রিটার্নের অনুরোধটি আমরা গ্রহণ করতে পারিনি/,
+          stateClosed: /এই রিটার্নটি বন্ধ করা হয়েছে/,
           closed: /রিটার্নের সময় শেষ হয়ে গেছে/,
+          limit: /আপনার আগের রিটার্নের অনুরোধগুলো আমরা গ্রহণ করতে পারিনি/,
         }
       : {
           button: "Request return",
@@ -1311,13 +1380,19 @@ for (const bn of [false, true]) {
           wrong: "Wrong item received",
           note: "Note (optional)",
           submit: "Send return request",
-          invalid: "Choose at least one item and a reason.",
-          sent: /We have your return request/,
+          itemRequired: "Choose at least one item to return.",
+          reasonRequired: "Choose a reason.",
+          sent: "Your return request has been sent.",
           policyNote: "Please read our return and warranty policy before you send this.",
           policyLink: "return and warranty policy",
           changeOpen: /We are already processing a change on this order\. Please call us\./,
-          pending: /A return has been requested for this order/,
+          asked: /We have your return request.*does not confirm a return or a refund/,
+          accepted: /This return has been accepted.*does not confirm a refund/,
+          received: /We have received products from this return/,
+          declined: /We could not accept this return request/,
+          stateClosed: /This return was closed/,
           closed: /The return period for this order has ended/,
+          limit: /We could not accept your earlier return requests for this order/,
         };
     const orderPath = (id: string) => `${prefix}/account/orders/${id}`;
     await signIn(page, phone, orderPath(delivered.id), bn);
@@ -1331,7 +1406,7 @@ for (const bn of [false, true]) {
     await expect(policy).toHaveAttribute("href", `${prefix}/warranty`);
     expect(await axeViolations(page)).toEqual([]);
 
-    // The form: both lines, nothing ticked. Without an item the request is refused with a message.
+    // The form: both lines, nothing ticked.
     await button.click();
     await page.waitForURL((u) => u.pathname === `${orderPath(delivered.id)}/return`);
     await noindex(page);
@@ -1346,17 +1421,39 @@ for (const bn of [false, true]) {
       `${prefix}/warranty`,
     );
     const reason = main.getByLabel(words.reason, { exact: true });
-    await reason.selectOption({ label: words.wrong });
+    const note = main.getByLabel(words.note);
+    const submit = main.getByRole("button", { name: words.submit });
+    const box = rows.first().getByRole("checkbox");
     expect(await axeViolations(page)).toEqual([]);
-    await main.getByRole("button", { name: words.submit }).click();
-    await expect(main.getByRole("alert")).toHaveText(words.invalid);
+    expect(await lowContrast(page, "form:has([name=reason_id])")).toEqual([]);
+
+    // Keyboard only. Nothing chosen: each field has its own error, and focus is on the first one.
+    await note.fill("The box held another model");
+    await submit.focus();
+    await page.keyboard.press("Enter");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveAccessibleDescription(words.itemRequired);
+    await expect(reason).toHaveAccessibleDescription(words.reasonRequired);
+    expect(await axeViolations(page)).toEqual([]);
+    // Ticked: its error goes. The reason is still missing, so focus goes there; the note is kept.
+    await page.keyboard.press("Space");
+    await expect(main.getByText(words.itemRequired)).toHaveCount(0);
+    await submit.focus();
+    await page.keyboard.press("Enter");
+    await expect(reason).toBeFocused();
+    await expect(reason).toHaveAccessibleDescription(words.reasonRequired);
+    await expect(box).toBeChecked();
+    await expect(note).toHaveValue("The box held another model");
 
     // Staff opened a change on the order meanwhile: a clear message, here and on the order page.
     await staff(request, delivered.id, { change_open: true });
-    await rows.first().getByRole("checkbox").check();
     await reason.selectOption({ label: words.wrong });
-    await main.getByRole("button", { name: words.submit }).click();
-    await expect(main.getByText(words.changeOpen)).toBeVisible();
+    await submit.focus();
+    await page.keyboard.press("Enter");
+    const refusal = main.getByRole("alert").filter({ hasText: words.changeOpen });
+    await expect(refusal).toBeFocused();
+    await expect(box).toBeChecked();
+    expect(await lowContrast(page, "form:has([name=reason_id])")).toEqual([]);
     await page.goto(orderPath(delivered.id));
     await expect(block).toContainText(words.changeOpen);
     await expect(button).toHaveCount(0);
@@ -1364,21 +1461,63 @@ for (const bn of [false, true]) {
     await page.goto(`${orderPath(delivered.id)}/return`);
 
     // One of the two lines, with a reason and a note.
-    await rows.first().getByRole("checkbox").check();
+    await box.check();
     await reason.selectOption({ label: words.wrong });
-    await main.getByLabel(words.note).fill("The box held another model");
-    await main.getByRole("button", { name: words.submit }).click();
+    await note.fill("The box held another model");
+    await submit.click();
     await page.waitForURL(
       (u) => u.pathname === orderPath(delivered.id) && u.searchParams.get("return") === "requested",
     );
-    await expect(main.getByText(words.sent)).toBeVisible();
+    await expect(main.getByRole("status").filter({ hasText: words.sent })).toBeFocused();
     // One request at a time: it waits for staff, so nothing more can be asked for.
-    await expect(block).toContainText(words.pending);
+    await expect(block).toContainText(words.asked);
+    expect(await axeViolations(page)).toEqual([]);
+    expect(await lowContrast(page, "[data-testid=return-request]")).toEqual([]);
     await expect(button).toHaveCount(0);
     await expect(main).not.toContainText(/[০-৯]/);
     // The form is gone too: its address goes back to the order.
     await page.goto(`${orderPath(delivered.id)}/return`);
     await page.waitForURL((u) => u.pathname === orderPath(delivered.id));
+
+    // Staff decide: every state has its own text, and only one at a time. After a refusal the
+    // customer may ask again.
+    for (const state of ["accepted", "received", "declined", "closed"] as const) {
+      await staff(request, delivered.id, { return_state: state });
+      await page.goto(orderPath(delivered.id));
+      const texts = {
+        asked: words.asked,
+        accepted: words.accepted,
+        received: words.received,
+        declined: words.declined,
+        closed: words.stateClosed,
+      };
+      for (const [name, text] of Object.entries(texts)) {
+        if (name === state) await expect(block).toContainText(text);
+        else await expect(block).not.toContainText(text);
+      }
+      await expect(main.getByText(words.sent)).toHaveCount(0);
+      await expect(button).toBeVisible();
+    }
+
+    // Staff declined two requests: the last refusal shows only when it has the shop's message.
+    const why = "The lens is scratched";
+    for (const message of [why, undefined]) {
+      await staff(request, delivered.id, {
+        return_state: "declined",
+        return_limit: true,
+        return_message: message,
+      });
+      await page.goto(orderPath(delivered.id));
+      await expect(block).toContainText(words.limit);
+      await expect(button).toHaveCount(0);
+      if (message) {
+        await expect(block).toContainText(words.declined);
+        await expect(block).toContainText(why);
+      } else {
+        await expect(block).not.toContainText(words.declined);
+        await expect(block).not.toContainText(why);
+      }
+    }
 
     // Not delivered yet: nothing about returns.
     await page.goto(orderPath(placed.id));
@@ -1410,5 +1549,68 @@ for (const bn of [false, true]) {
 
     // Someone else's delivered order: not found.
     expect((await page.goto(`${orderPath(theirs.id)}/return`))?.status()).toBe(404);
+  });
+}
+
+// An exchange (issue 2098): signed in, the replacement and the product to return are named, and
+// marked on the order's own lines.
+for (const bn of [false, true]) {
+  test(`${bn ? "/bn " : ""}order detail: the replacement and the product to return`, async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    const token = await customer(request, phone);
+    const order = await placeOrder(request, token, { variants: ["variant_2", "variant_6"] });
+    const { order: read } = (await (
+      await request.get(`${MOCK}/store/orders/${order.id}`, {
+        headers: { authorization: `Bearer ${token}` },
+      })
+    ).json()) as { order: { items: { id: string; title: string }[] } };
+    const [old, fresh] = read.items;
+    const at = "2026-12-20T06:00:00.000Z";
+    const parcel = { courier: "Pathao", tracking_url: null, shipped_at: at, delivered_at: null };
+    await staff(request, order.id, {
+      shipments: [{ ...parcel, tracking_number: "PA-FIRST", delivered_at: at }],
+      exchanges: [
+        {
+          type: "exchange",
+          begun_at: at,
+          replacement: [{ item_id: fresh!.id, title: "New camera", quantity: 1 }],
+          to_return: [{ item_id: old!.id, title: "Old camera", quantity: 1, received: 0 }],
+          parcels: [{ ...parcel, tracking_number: "PA-NEW" }],
+          waiting: 0,
+          pickup: false,
+          pickup_ready: false,
+        },
+      ],
+      money: { to_return: 5000, paid: 5080, due: 2000 },
+    });
+    await signIn(page, phone, `${bn ? "/bn" : ""}/account/orders/${order.id}`, bn);
+    const main = page.locator("main");
+    const block = main.getByTestId("exchange-states");
+    await expect(block).toContainText(
+      bn ? "ফেরত দিন: Old camera (1টি)" : "Please return: Old camera (1)",
+    );
+    await expect(block).toContainText(
+      bn ? "রিপ্লেসমেন্ট: New camera (1টি)" : "Replacement: New camera (1)",
+    );
+    await expect(block.getByTestId("replacement-parcel")).toContainText("PA-NEW");
+    // The first delivery keeps its own parcel only.
+    await expect(main.getByTestId("shipment")).toHaveCount(1);
+    const lines = main.getByTestId("order-item");
+    await expect(lines.nth(0)).toContainText(bn ? "ফেরত দিতে হবে: 1" : "To return: 1");
+    await expect(lines.nth(1)).toContainText(bn ? "রিপ্লেসমেন্ট পণ্য" : "Replacement");
+    await expect(lines.nth(0)).not.toContainText(bn ? "রিপ্লেসমেন্ট" : "Replacement");
+    // What is paid and still to pay, under the total.
+    const totals = main.locator("section[aria-labelledby=payment]");
+    await expect(totals).toContainText(
+      bn ? "যে পণ্য ফেরত দেবেন− ৳5,000" : "Items to return− ৳5,000",
+    );
+    await expect(totals).toContainText(bn ? "পেমেন্ট হয়েছে৳5,080" : "Paid৳5,080");
+    await expect(totals).toContainText(bn ? "দেওয়া বাকি৳2,000" : "Still to pay৳2,000");
+    expect(await axeViolations(page)).toEqual([]);
+    expect(await lowContrast(page, "[data-testid=exchange-states]")).toEqual([]);
+    expect(await lowContrast(page, "section[aria-labelledby=payment]")).toEqual([]);
   });
 }

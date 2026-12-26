@@ -73,6 +73,8 @@ export async function quickQuotePackage(req: QuickAnswers): Promise<BuilderAnswe
   return answer(() => quickPackage(checked));
 }
 
+const EVALUATE_TIMEOUT_MS = 15_000;
+
 /** The full builder (P-02): the answers and picks, checked field by field, then priced. */
 export async function evaluatePackage(
   state: unknown,
@@ -92,7 +94,9 @@ export async function evaluatePackage(
     ...(Object.keys(picks).length ? { picks } : {}),
     ...(seen_prices && Object.keys(seen_prices).length ? { seen_prices } : {}),
   };
-  return answer(() => evaluate(req));
+  // An answer that takes this long counts as failed: the builder then says so and offers
+  // "Try again", and the shopper's next change is not kept waiting behind it (issue 2102).
+  return answer(() => evaluate(req, AbortSignal.timeout(EVALUATE_TIMEOUT_MS)));
 }
 
 const OPTION_STEPS = new Set<OptionStep>(["cameras", "recorder", "disk", "poe_switch"]);
@@ -124,6 +128,7 @@ export async function addPackageToCart(
     | { kind: "quick"; req: QuickAnswers }
     | { kind: "full"; state: unknown }
     | { kind: "preset"; id: string },
+  locale: "en" | "bn",
 ): Promise<PackageState> {
   const preset = source?.kind === "preset" ? readyPackage(source.id) : null;
   const quick = source?.kind === "quick" ? quickRequest(source.req) : null;
@@ -152,9 +157,8 @@ export async function addPackageToCart(
       : parseState(source?.kind === "full" ? source.state : null).answers;
   // "Edit in builder" then Add: the cart package being edited is replaced (issue 594).
   const replace = source?.kind === "full" ? parseState(source.state).replace : undefined;
-  return addBuilderPackage({
-    answers,
-    picks: picksOf(got.result),
-    ...(replace ? { replace } : {}),
-  });
+  return addBuilderPackage(
+    { answers, picks: picksOf(got.result), ...(replace ? { replace } : {}) },
+    locale === "bn" ? "bn" : "en",
+  );
 }

@@ -8,6 +8,7 @@ import {
   type TimelineStep,
 } from "../../lib/orders.ts";
 import { CourierStatusLine } from "./CourierStatusLine.tsx";
+import { ParcelEvents } from "./ParcelEvents.tsx";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
@@ -45,7 +46,11 @@ export function GuestStepper({
               data-testid="shipment"
               className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-fg-secondary"
             >
-              {s.courier ? <span>{t("courier", { name: s.courier })}</span> : null}
+              {s.own_delivery ? (
+                <span>{t("ownDelivery")}</span>
+              ) : s.courier ? (
+                <span>{t("courier", { name: s.courier })}</span>
+              ) : null}
               {s.tracking_number ? (
                 <span className="font-semibold text-fg-primary tabular-nums">
                   {t("trackingNumber", { number: s.tracking_number })}
@@ -66,6 +71,7 @@ export function GuestStepper({
                 </a>
               ) : null}
               <CourierStatusLine shipment={s} locale={locale} />
+              <ParcelEvents shipment={s} locale={locale} />
             </li>
           ))}
         </ul>

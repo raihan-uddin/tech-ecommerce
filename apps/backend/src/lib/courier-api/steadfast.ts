@@ -12,8 +12,10 @@ import {
 /**
  * Steadfast Courier API v1 (#471), from Steadfast's own API document
  * (https://docs.google.com/document/d/e/2PACX-1vTi0sTyR353xu1AK0nR8E_WKe5onCkUXGEf8ch8uoJy9qxGfgGnboSIkNosjQ0OOdXkJhgGuAsWxnIh/pub):
- * `create_order` and `status_by_cid`, with the `Api-Key` and `Secret-Key` headers. The document
- * has no test environment and no webhook, so status comes from the status job.
+ * `create_order`, `status_by_cid` and `get_balance` (the harmless call behind "Test connection"),
+ * with the `Api-Key` and `Secret-Key` headers. The document has no test environment, no webhook,
+ * no cancel and no price call, so status comes from the status job and a parcel is cancelled on
+ * Steadfast's website.
  */
 export const STEADFAST_BASE = "https://portal.packzy.com/api/v1";
 
@@ -38,6 +40,26 @@ export const steadfastProvider: ProviderFactory = (v) => {
   const headers = { "Api-Key": v.api_key!, "Secret-Key": v.secret_key! };
 
   return {
+    async check() {
+      const { status, body } = await courierFetch(
+        "Steadfast",
+        `${STEADFAST_BASE}/get_balance`,
+        { method: "GET", headers },
+        { retries: true },
+      );
+      if (status === 401 || status === 403) {
+        throw new CourierError(
+          "Steadfast did not accept the saved keys. Check them under Settings → Integrations.",
+          true,
+        );
+      }
+      if (status !== 200 || body.current_balance === undefined) {
+        throw new CourierError(
+          `Steadfast did not answer the test. ${courierReasons(body) || `(HTTP ${status})`}`,
+        );
+      }
+    },
+
     async book(p) {
       const { status, body } = await courierFetch("Steadfast", `${STEADFAST_BASE}/create_order`, {
         method: "POST",

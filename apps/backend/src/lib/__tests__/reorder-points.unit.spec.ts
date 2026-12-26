@@ -1,4 +1,10 @@
-import { reorderHits, withReorderPoints, type Point } from "../reorder-points";
+import {
+  capPerLocation,
+  removeOrphanPoints,
+  reorderHits,
+  withReorderPoints,
+  type Point,
+} from "../reorder-points";
 import { queryStock, stockRow, type StockRow } from "../stock-by-location";
 
 const row = (
@@ -56,7 +62,7 @@ describe("reorder points on the stock rows (issue 316)", () => {
   });
 
   // The page's badge and the daily list both come from reorderHits.
-  it("a set with its parts at different locations: the all-locations point counts what the shop sells", () => {
+  it("a set with its parts at different locations: the all-locations point counts them together, though the shop cannot sell it (issue 1775)", () => {
     const part = (id: string, location_id: string) => ({
       inventory_item_id: id,
       inventory: { location_levels: [{ location_id, stocked_quantity: 6 }] },
@@ -69,9 +75,39 @@ describe("reorder points on the stock rows (issue 316)", () => {
     );
     const hits = (reorderAt: number) =>
       reorderHits(withReorderPoints([set], [point("set", null, reorderAt)], [A, B])[0]!);
-    expect(set).toMatchObject({ status: "in", available: 6 });
+    expect(set).toMatchObject({ status: "out", available: 6 });
     expect(hits(5)).toEqual([]);
     expect(hits(6)).toEqual([{ location_id: null, available: 6, reorder_at: 6 }]);
+  });
+
+  it("more reserved than there is (a paid order, issue 1820): both numbers are shown", () => {
+    const level = (stocked_quantity: number, reserved_quantity: number) =>
+      stockRow(
+        {
+          id: "v",
+          product_id: "p",
+          inventory_items: [
+            {
+              inventory_item_id: "i",
+              inventory: {
+                location_levels: [{ location_id: A, stocked_quantity, reserved_quantity }],
+              },
+            },
+          ],
+        },
+        [A],
+        4,
+        null,
+      );
+    expect(level(1, 3)).toMatchObject({
+      status: "out",
+      levels: { [A]: { stocked: 1, reserved: 3 } },
+    });
+    // Packed before the missing piece was counted in.
+    expect(level(-1, 0)).toMatchObject({
+      status: "out",
+      levels: { [A]: { stocked: -1, reserved: 0 } },
+    });
   });
 
   it("a location's point looks at that location alone; a location without a level has 0", () => {
@@ -102,6 +138,15 @@ describe("reorder points on the stock rows (issue 316)", () => {
       { location_id: null, available: 2, reorder_at: 2 },
       { location_id: A, available: 1, reorder_at: 1 },
     ]);
+  });
+
+  it("the stored list is capped per location: one location's lines never push out another's (issue 1736)", () => {
+    const items = [A, A, null, A, null, null, B].map((location_id, n) => ({ location_id, n }));
+    const { counts, items: kept } = capPerLocation(items, 2);
+    expect(counts).toEqual({ [A]: 3, "": 3, [B]: 1 });
+    expect(kept.map((i) => i.n)).toEqual([0, 1, 2, 4, 6]);
+    // The first lines over all locations are always among them, so the whole list reads the same.
+    expect(kept.slice(0, 2)).toEqual(items.slice(0, 2));
   });
 
   it("a point of a location that is not shown is left out", () => {
@@ -144,5 +189,35 @@ describe("reorder points on the stock rows (issue 316)", () => {
     // The filter keeps both kinds.
     const kept = queryStock(out, { q: "", low: true, limit: 50, offset: 0 });
     expect(kept.rows.map((r) => r.variant_id)).toEqual(["three", "two", "five"]);
+  });
+});
+
+describe("points of removed variants (issue 1736)", () => {
+  /** The catalogue answers each read with the next list of variant ids. */
+  const run = async (...answers: string[][]) => {
+    const softDeleteReorderPoints = jest.fn();
+    const warn = jest.fn();
+    const services: Record<string, unknown> = {
+      reorder_point: {
+        listReorderPoints: async () =>
+          ["a", "b", "c"].map((v) => ({ id: `rop_${v}`, variant_id: v })),
+        softDeleteReorderPoints,
+      },
+      product: { listProductVariants: async () => (answers.shift() ?? []).map((id) => ({ id })) },
+      logger: { warn },
+    };
+    const container = { resolve: (key: string) => services[key] };
+    const removed = await removeOrphanPoints(container as never);
+    return { removed, deleted: softDeleteReorderPoints.mock.calls, warned: warn.mock.calls.length };
+  };
+
+  it("deletes only the points of variants missing from two reads", async () => {
+    expect(await run(["a", "b"], [])).toEqual({ removed: 1, deleted: [[["rop_c"]]], warned: 0 });
+    expect(await run(["a", "b", "c"])).toEqual({ removed: 0, deleted: [], warned: 0 });
+  });
+
+  it("deletes nothing and warns when no variant comes back, or an answer was incomplete", async () => {
+    expect(await run([])).toEqual({ removed: 0, deleted: [], warned: 1 });
+    expect(await run(["a"], ["b"])).toEqual({ removed: 0, deleted: [], warned: 1 });
   });
 });

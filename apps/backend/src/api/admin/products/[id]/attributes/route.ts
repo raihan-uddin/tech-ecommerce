@@ -3,7 +3,12 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
-import { ROLE_ATTRIBUTES } from "../../../../../lib/builder/attribute-rules";
+import {
+  DOOR_ATTRIBUTES,
+  isDoorAttribute,
+  ROLE_ATTRIBUTES,
+} from "../../../../../lib/builder/attribute-rules";
+import { can, staffAccess } from "../../../../../lib/rbac/guard";
 import { ATTRIBUTE_MODULE } from "../../../../../modules/attribute";
 import type AttributeModuleService from "../../../../../modules/attribute/service";
 import { setProductAttributesWorkflow } from "../../../../../workflows/attribute/set-product-attributes";
@@ -14,9 +19,16 @@ export const ATTRIBUTE_FIELDS = ["id", "key", "label", "type", "unit", "options"
  * The attributes a product can have (those of its categories, in facet order; then the builder
  * attributes of its builder role that the category does not list, issue 1518: a PoE switch's
  * uplink ports and speed; then any other attribute it already has a value for, so a full replace
- * never drops a value the editor did not show) and its current values.
+ * never drops a value the editor did not show) and its current values. Door products (issue 606)
+ * have no category of their own to say so: once a product has one door value it lists all door
+ * attributes; until then they are in `door_attributes`, for staff to open. Without `builder.edit`
+ * the door attributes are in `read_only` and not offered.
  */
-async function productAttributes(container: MedusaContainer, productId: string) {
+async function productAttributes(
+  container: MedusaContainer,
+  productId: string,
+  mayEditDoorFacts: boolean,
+) {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product",
     fields: ["id", "categories.id"],
@@ -43,6 +55,13 @@ async function productAttributes(container: MedusaContainer, productId: string) 
       ...values.map((v) => v.attribute_id),
     ]),
   ];
+  const door = await service.listAttributes(
+    { key: [...DOOR_ATTRIBUTES], is_builder_attr: true },
+    { select: [...ATTRIBUTE_FIELDS] },
+  );
+  door.sort((a, b) => doorRank(a.key) - doorRank(b.key));
+  const isDoorProduct = door.some((a) => ids.includes(a.id));
+  if (isDoorProduct) ids.push(...door.map((a) => a.id).filter((id) => !ids.includes(id)));
   const attributes = ids.length
     ? await service.listAttributes({ id: ids }, { select: [...ATTRIBUTE_FIELDS] })
     : [];
@@ -50,6 +69,10 @@ async function productAttributes(container: MedusaContainer, productId: string) 
   attributes.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
   return {
     attributes,
+    door_attributes: isDoorProduct || !mayEditDoorFacts ? [] : door,
+    read_only: mayEditDoorFacts
+      ? []
+      : attributes.filter((a) => isDoorAttribute(a.key)).map((a) => a.id),
     values: values.map((v) => ({
       attribute_id: v.attribute_id,
       value_text: v.value_text,
@@ -59,6 +82,8 @@ async function productAttributes(container: MedusaContainer, productId: string) 
     })),
   };
 }
+
+const doorRank = (key: string) => (DOOR_ATTRIBUTES as readonly string[]).indexOf(key);
 
 /**
  * Builder attributes of the product's role beyond its category's (issue 1518). A PoE switch: a
@@ -84,9 +109,11 @@ async function roleAttributeIds(
   });
 }
 
+const mayEditDoorFacts = (req: MedusaRequest) => can(staffAccess(req), "builder.edit");
+
 /** GET /admin/products/:id/attributes (`catalogue.view`, #302). */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  res.json(await productAttributes(req.scope, req.params.id!));
+  res.json(await productAttributes(req.scope, req.params.id!, mayEditDoorFacts(req)));
 }
 
 export const SetProductAttributesBody = z
@@ -108,7 +135,8 @@ export const SetProductAttributesBody = z
 /**
  * POST /admin/products/:id/attributes {values:[{attribute_id, value}]} (`catalogue.edit_content`):
  * **full replace**: attributes not in the list are cleared. Each value is checked against its
- * attribute's type and options; any error is a 400 and nothing changes. Audited; emits
+ * attribute's type and options; any error is a 400 and nothing changes. A changed door fact
+ * (issue 606) also needs `builder.edit`, else 403. Audited; emits
  * `attribute.product.updated`. Answers like GET.
  */
 export async function POST(
@@ -139,7 +167,8 @@ export async function POST(
       product_id: productId,
       values: Object.fromEntries(values.map((v) => [keyOf.get(v.attribute_id)!, v.value])),
       actor: auditActor(req),
+      may_edit_door_facts: mayEditDoorFacts(req),
     },
   });
-  res.json(await productAttributes(req.scope, productId));
+  res.json(await productAttributes(req.scope, productId, mayEditDoorFacts(req)));
 }

@@ -1,3 +1,4 @@
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
@@ -58,10 +59,27 @@ medusaIntegrationTestRunner({
         }
       });
 
-      it.each([
-        ["/auth/user/emailpass", { email: "owner@example.test" }],
-        ["/auth/customer/phonepass", { identifier: "01712345678" }],
-      ])(
+      it("a staff sign-in on a path that is not plain never reaches the lockout counter", async () => {
+        const counted = async () =>
+          Number(
+            (await getContainer()
+              .resolve(ContainerRegistrationKeys.PG_CONNECTION)("staff_login_lock")
+              .count("id as n")
+              .first())!.n,
+          );
+        const path = "/auth/user/emailpass";
+        const body = { email: "owner@example.test", password: `wrong-${Date.now()}` };
+        for (const n of [1, 2]) {
+          expect((await api.post(notPlain(path, n), body, ok)).status).toBe(404);
+        }
+        expect(await counted()).toBe(0);
+        // The plain path is counted: per network and over all networks.
+        expect((await api.post(path, body, ok)).status).toBe(401);
+        expect(await counted()).toBe(2);
+      });
+
+      // Staff sign-in is locked, not limited, per email: staff-login.spec.ts (issue 288).
+      it.each([["/auth/customer/phonepass", { identifier: "01712345678" }]])(
         "%s: plain, trailing-slash and upper-case paths share one failed-login limit",
         async (path, who) => {
           const upper = path.replace("/auth/", "/AUTH/");
@@ -85,6 +103,14 @@ medusaIntegrationTestRunner({
         const made = await register(path, "01712345678", "camera-1234");
         expect(made.status).toBe(200);
         expect(made.data.token).toBeTruthy();
+      });
+
+      it("setting a new password from a reset link is limited per IP; a few mistakes are fine", async () => {
+        for (const path of ["/auth/user/emailpass/update", "/auth/customer/phonepass/update"]) {
+          const update = () => api.post(path, { token: "x", password: "camera-1234" }, ok);
+          for (let i = 0; i < 10; i++) expect([path, (await update()).status]).toEqual([path, 401]);
+          expect([path, (await update()).status]).toEqual([path, 429]);
+        }
       });
 
       it("a query string is not checked, and other store paths are not affected", async () => {

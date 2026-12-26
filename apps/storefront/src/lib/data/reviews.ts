@@ -4,6 +4,7 @@ import {
   NO_QUESTIONS,
   NO_REVIEWS,
   PAGE_SIZE,
+  withPublicNames,
   type Question,
   type QuestionPage,
   type ReviewPage,
@@ -23,7 +24,7 @@ export async function getReviews(productId: string, handle: string): Promise<Rev
     query: { limit: PAGE_SIZE },
     tags: [tags.product(handle)],
   });
-  return res?.summary ? res : NO_REVIEWS;
+  return res?.summary ? { ...res, reviews: withPublicNames(res.reviews) } : NO_REVIEWS;
 }
 
 export async function getQuestions(productId: string, handle: string): Promise<QuestionPage> {
@@ -32,7 +33,9 @@ export async function getQuestions(productId: string, handle: string): Promise<Q
     query: { limit: PAGE_SIZE },
     tags: [tags.product(handle)],
   });
-  return res?.questions ? res : NO_QUESTIONS;
+  return res?.questions
+    ? { ...res, questions: withPublicNames(res.questions) }
+    : NO_QUESTIONS;
 }
 
 /** The answered questions staff marked "Show in product FAQ" (issue 327), cached as the lists. */
@@ -42,5 +45,5 @@ export async function getProductFaq(productId: string, handle: string): Promise<
     query: { faq: 1, limit: FAQ_MAX },
     tags: [tags.product(handle)],
   });
-  return res?.questions ?? [];
+  return withPublicNames(res?.questions ?? []);
 }

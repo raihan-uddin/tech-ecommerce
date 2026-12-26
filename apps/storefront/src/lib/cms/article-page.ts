@@ -7,6 +7,7 @@ import { localePath, localeUrl } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
 import { SLUG } from "../../payload/text.ts";
 import { guideCatalogue } from "../data/cms.ts";
+import { fitTitle } from "../seo-fit.ts";
 import { socialMetadata } from "../seo-metadata.ts";
 import { site, siteUrl } from "../site.ts";
 import { articleLocales, articleView, articleWithoutBangla, type ArticleView } from "./article.ts";
@@ -52,7 +53,7 @@ export async function articleMetadata(locale: Locale, slug: string): Promise<Met
   const image = view.post.shareImage[locale] ?? view.post.cover;
   const locales = articleLocales(view.post).filter((code) => LOCALES.includes(code));
   return {
-    title,
+    title: fitTitle([title], site.name).title,
     description,
     alternates: await siteAlternates(view.path, locale, origin, locales),
     ...socialMetadata({

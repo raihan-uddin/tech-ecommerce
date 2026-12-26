@@ -3,7 +3,7 @@ import { REVIEWS_MODULE } from "../../../modules/reviews";
 import { REVIEW_STATUSES } from "../../../modules/reviews/models/review";
 import type ReviewsModuleService from "../../../modules/reviews/service";
 import { likePattern, listParams, productIdsMatching } from "../demand/helpers";
-import { withAuthorBlocked, withProduct } from "./helpers";
+import { staffAuthor, withAuthorBlocked, withProduct } from "./helpers";
 
 export const REVIEW_FIELDS = [
   "id",
@@ -22,8 +22,8 @@ export const REVIEW_FIELDS = [
 /**
  * GET /admin/reviews?status&q&limit&offset (`reviews.moderate`, issue 903): newest first.
  * `status` may be a comma list. `q` matches the review text, its title or the product. Rows hold
- * the public name only, no customer id or contact details; `author_blocked` says whether the
- * author is on the block list (issue 326).
+ * no customer id, and a name that is an email, a phone number or an id only with `customers.view`
+ * (`staffAuthor`); `author_blocked` says whether the author is on the block list (issue 326).
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const { status, q, limit, offset } = listParams(req.query, REVIEW_STATUSES);
@@ -44,5 +44,5 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     skip: offset,
   });
   const reviews = await withProduct(req.scope, await withAuthorBlocked(service, rows));
-  res.json({ reviews, count, limit, offset });
+  res.json({ reviews: reviews.map((r) => staffAuthor(req, r)), count, limit, offset });
 }

@@ -5,6 +5,7 @@ import { IconChevronLeft, IconChevronRight, IconRefresh, IconX } from "@technova
 import Image from "next/image";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { RECENT_SEARCHES_KEY } from "../../lib/recent-searches.ts";
 import { normaliseSuggestQuery } from "../../lib/suggest-query.ts";
 import type { SearchSuggestions } from "../../app/api/search/suggest/route.ts";
 import { NoPhoto } from "../product/NoPhoto.tsx";
@@ -33,7 +34,6 @@ export interface SearchSuggestLabels {
   clear: string;
 }
 
-const RECENT_KEY = "tn_recent_searches";
 const RECENT_MAX = 5;
 const MIN_QUERY = 2;
 /** Wait after the last keystroke before asking (issue 162). */
@@ -48,7 +48,7 @@ const fill = (template: string, values: Record<string, string>) =>
 
 function readRecent(): string[] {
   try {
-    const list: unknown = JSON.parse(window.localStorage.getItem(RECENT_KEY) ?? "[]");
+    const list: unknown = JSON.parse(window.localStorage.getItem(RECENT_SEARCHES_KEY) ?? "[]");
     return Array.isArray(list)
       ? list.filter((x): x is string => typeof x === "string").slice(0, RECENT_MAX)
       : [];
@@ -59,7 +59,7 @@ function readRecent(): string[] {
 
 function writeRecent(list: string[]) {
   try {
-    window.localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, RECENT_MAX)));
+    window.localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(list.slice(0, RECENT_MAX)));
   } catch {
     // Private mode or a full store: recent searches are a convenience only.
   }

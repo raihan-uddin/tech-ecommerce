@@ -6,6 +6,7 @@ import { useLang, type Text as Pair } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText, isApiMissing } from "../lib/sdk";
 import { PageHeader } from "./notices";
+import { ScrollTable } from "./scroll-table";
 
 /**
  * Search metrics on the stacked SEO page (issue 587).
@@ -249,7 +250,7 @@ export function SeoMetricsSection() {
               onChange={(e) => setDraftKeywords(e.target.value)}
             />
             {data.keywords.length > 0 && (
-              <Table>
+              <ScrollTable label={{ en: "Keywords", bn: "কীওয়ার্ড" }}>
                 <Table.Header>
                   <Table.Row>
                     <Table.HeaderCell>{t({ en: "Keyword", bn: "কীওয়ার্ড" })}</Table.HeaderCell>
@@ -272,7 +273,7 @@ export function SeoMetricsSection() {
                     );
                   })}
                 </Table.Body>
-              </Table>
+              </ScrollTable>
             )}
           </div>
 
@@ -281,7 +282,7 @@ export function SeoMetricsSection() {
               <Text size="small" weight="plus">
                 {t({ en: "Top queries", bn: "শীর্ষ কুয়েরি" })}
               </Text>
-              <Table>
+              <ScrollTable label={{ en: "Top queries", bn: "শীর্ষ কুয়েরি" }}>
                 <Table.Header>
                   <Table.Row>
                     <Table.HeaderCell>{t({ en: "Query", bn: "কুয়েরি" })}</Table.HeaderCell>
@@ -298,7 +299,7 @@ export function SeoMetricsSection() {
                     </Table.Row>
                   ))}
                 </Table.Body>
-              </Table>
+              </ScrollTable>
             </div>
           )}
 

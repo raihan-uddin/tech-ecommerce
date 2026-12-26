@@ -14,10 +14,10 @@ describe("GET /admin/builder/variants ids", () => {
     expect(BUILDER_ACCESSORY_KEYS).toHaveLength(7);
   });
 
-  it("takes all 7 saved accessories, not one more", () => {
-    const all = VariantsQuery.safeParse({ ids: ids(7) });
+  it("takes all 18 saved products (7 accessories, 11 door products), not one more", () => {
+    const all = VariantsQuery.safeParse({ ids: ids(18) });
     expect(all.success).toBe(true);
-    expect(all.success && all.data.ids).toHaveLength(7);
-    expect(VariantsQuery.safeParse({ ids: ids(8) }).success).toBe(false);
+    expect(all.success && all.data.ids).toHaveLength(18);
+    expect(VariantsQuery.safeParse({ ids: ids(19) }).success).toBe(false);
   });
 });

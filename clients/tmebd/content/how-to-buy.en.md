@@ -12,7 +12,7 @@ seo_description: "Order online and pay cash on delivery, or pick up and pay at o
 ## In short
 
 - Add the product to the cart and check out. We call you to confirm the order.
-- Choose how to pay at checkout: cash to the courier, or at the showroom when you collect.
+- Choose how to pay at checkout: cash when you receive the parcel, or at the showroom when you collect.
 - We do not charge VAT on the prices shown.
 
 ## Order online
@@ -31,7 +31,7 @@ The payment methods you can use are shown at checkout. They include:
 
 ### Cash on delivery
 
-Pay the courier in cash when you receive your parcel. Please keep the exact amount ready if you can.
+Pay the delivery person in cash when you receive your parcel. Please keep the exact amount ready if you can.
 
 ### Pay at showroom
 
@@ -53,4 +53,4 @@ We sell only what is in stock. On an out-of-stock product, click **Notify me** a
 
 You receive an order confirmation by email if you gave an email address, and an invoice with the product. Keep the invoice: you need it for a warranty claim.
 
-Last updated: 4 December 2026
+Last updated: 24 December 2026

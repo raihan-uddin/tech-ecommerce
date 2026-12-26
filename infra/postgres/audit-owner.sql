@@ -273,7 +273,8 @@ BEGIN
      OR EXISTS (SELECT 1 FROM pg_catalog.pg_policy WHERE polrelid = tbl) THEN
     RAISE EXCEPTION 'audit log: the table has row security or policies';
   END IF;
-  IF EXISTS (SELECT 1 FROM pg_catalog.pg_constraint WHERE conrelid = tbl AND contype NOT IN ('p', 'c', 'u')) THEN
+  -- 'n': Postgres 18 stores NOT NULL as a constraint too; it runs no code.
+  IF EXISTS (SELECT 1 FROM pg_catalog.pg_constraint WHERE conrelid = tbl AND contype NOT IN ('p', 'c', 'u', 'n')) THEN
     RAISE EXCEPTION 'audit log: the table has foreign-key, exclusion or trigger constraints';
   END IF;
   SELECT pg_catalog.string_agg(DISTINCT pg_catalog.pg_describe_object(d.refclassid, d.refobjid, 0), ', ') INTO bad

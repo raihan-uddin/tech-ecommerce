@@ -1,6 +1,23 @@
+import { createRequire } from "node:module";
 import { BigNumber } from "@medusajs/framework/utils";
 import { courierName } from "../../workflows/hooks/shipment-courier";
 import { customerFacing, customerFacingAnswers, publicOrderMetadata } from "../order-privacy";
+
+// Medusa's inventory module and the links between its modules, as this version ships them.
+const inventoryPath = require.resolve("@medusajs/medusa/inventory");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const inventoryModule = require(inventoryPath).default;
+const linksPath = createRequire(inventoryPath).resolve("@medusajs/link-modules");
+type Link = {
+  relationships?: { serviceName: string }[];
+  extends?: {
+    serviceName: string;
+    fieldAlias?: Record<string, unknown>;
+    relationship: { alias: string };
+  }[];
+};
+const linkDefinitions = createRequire(linksPath)("./definitions") as Record<string, Link>;
+const SCALARS = new Set(["ID", "String", "Int", "Float", "Boolean", "DateTime", "JSON"]);
 
 describe("store order metadata allowlist", () => {
   it("keeps courier and pickup_ready.at only, at any depth", () => {
@@ -29,15 +46,40 @@ describe("store order metadata allowlist", () => {
     });
   });
 
-  it("keeps the delivery milestones' times and ETA, never who set them (issue 789)", () => {
+  it("stock_short: only yes or no, also when the answer is reduced twice (issue 1820)", () => {
+    const short = { order: { metadata: { stock_short: [{ title: "Camera", short: 2 }] } } };
+    const once = publicOrderMetadata(short);
+    expect(once).toEqual({ order: { metadata: { stock_short: true } } });
+    expect(publicOrderMetadata(once)).toEqual(once);
+  });
+
+  it("drops who packed, shipped, captured or refunded, and keeps how a line is sold (issue 1736)", () => {
+    expect(
+      publicOrderMetadata({
+        order: {
+          items: [{ sale_unit: { sold_by: "metre" } }],
+          fulfillments: [{ id: "f1", created_by: "user_a", marked_shipped_by: "user_b" }],
+          payments: [{ captures: [{ amount: 5, created_by: "user_a" }], refunds: [] }],
+        },
+      }),
+    ).toEqual({
+      order: {
+        items: [{ sale_unit: { sold_by: "metre" } }],
+        fulfillments: [{ id: "f1" }],
+        payments: [{ captures: [{ amount: 5 }], refunds: [] }],
+      },
+    });
+  });
+
+  it("keeps when the order was packed and the ETA, never who set them nor the old mark", () => {
     const body = {
       order: {
         metadata: {
           tracking: {
             packed_at: "2026-12-22T04:00:00.000Z",
             packed_by: "user_staff",
-            out_for_delivery_at: null,
-            out_for_delivery_by: null,
+            out_for_delivery_at: "2026-12-23T04:00:00.000Z",
+            out_for_delivery_by: "user_staff",
             eta: "2026-12-24",
             extra: "x",
           },
@@ -49,7 +91,6 @@ describe("store order metadata allowlist", () => {
         metadata: {
           tracking: {
             packed_at: "2026-12-22T04:00:00.000Z",
-            out_for_delivery_at: null,
             eta: "2026-12-24",
           },
         },
@@ -147,7 +188,7 @@ describe("store answers carry only customer-facing order fields", () => {
 
   it("a credit line keeps its amount, without its references, on an order and on a cart", () => {
     const line = { id: "cl1", amount: new BigNumber(100) };
-    const credit_lines = [{ ...line, reference: "x", reference_id: "x" }];
+    const credit_lines = [{ ...line, reference: "x", reference_id: "x", metadata: { note: "x" } }];
     const shown = { credit_lines: [{ ...line, amount: 100 }] };
     expect(
       customerFacing({
@@ -254,6 +295,77 @@ describe("store answers carry only customer-facing order fields", () => {
       payment_sessions: sessions,
     });
     expect(publicOrderMetadata({ order: new Entity(order) })).toEqual({ order: publicOrder });
+  });
+
+  it("a public answer carries only the stock state, at any depth", () => {
+    const variant = {
+      id: "v1",
+      inventory_quantity: 7,
+      inventory_items: [{ inventory: { location_levels: [{ stocked_quantity: 7 }] } }],
+      location_levels: [],
+    };
+    const shown = { id: "v1", stock_state: "in" };
+    expect(
+      customerFacing({
+        products: [{ stock_state: "low", low_stock_qty: 2, variants: [{ ...variant, ...shown }] }],
+        order: { items: [{ quantity: 2, variant }] },
+      }),
+    ).toEqual({
+      products: [{ stock_state: "low", low_stock_qty: 2, variants: [shown] }],
+      order: { items: [{ quantity: 2, variant: { id: "v1" } }] },
+    });
+  });
+
+  it("covers every stock name Medusa has, also one a later version adds", () => {
+    const { schema, alias } = inventoryModule.service.prototype.__joinerConfig() as {
+      schema: string;
+      alias: { name: string[] }[];
+    };
+    const names = new Set(alias.flatMap((a) => a.name));
+    for (const [, type, body] of schema.matchAll(/type (\w+) \{([^}]*)\}/g)) {
+      for (const [, field, of] of body!.matchAll(/(\w+): \[?(\w+)/g)) {
+        // A cart line has a `quantity` too; a reservation's goes with the reservation.
+        if (type === "ReservationItem" && field === "quantity") continue;
+        if (of === "Float") names.add(field!).add(`raw_${field}`);
+        else if (/^[A-Z]/.test(of!) && !SCALARS.has(of!)) names.add(field!);
+      }
+    }
+    // The names a variant reaches it by.
+    const extended = Object.values(linkDefinitions)
+      .filter((link) => link.relationships?.some((r) => r.serviceName === "inventory"))
+      .flatMap((link) => link.extends ?? [])
+      .filter((e) => e.serviceName !== "inventory");
+    for (const e of extended) {
+      names.add(e.relationship.alias);
+      for (const name of Object.keys(e.fieldAlias ?? {})) names.add(name);
+    }
+    expect([...names]).toEqual(
+      expect.arrayContaining([
+        "inventory",
+        "inventory_items",
+        "reservations",
+        "available_quantity",
+      ]),
+    );
+    const kept = [...names].filter((n) => n in (customerFacing({ [n]: 57 }) as object));
+    expect(kept).toEqual([]);
+  });
+
+  it.each([
+    [{ order: "variants.inventory.stocked_quantity" }, false],
+    [{ order: "-variants.inventory_items.id" }, false],
+    [{ order: { inventory_quantity: "ASC" } }, false],
+    [{ order: ["title"] }, false],
+    [{ variants: { inventory: { stocked_quantity: { $gt: "5" } } } }, false],
+    [{ $and: [{ "variants.inventory_quantity": "5" }] }, false],
+    [{ order: "-created_at", q: "inventory", fields: "+variants.inventory_quantity" }, true],
+    [{}, true],
+  ])("sorting and filtering %j: goes on %s", (query, goesOn) => {
+    const res = { json: jest.fn(), status: jest.fn().mockReturnThis() };
+    const next = jest.fn();
+    customerFacingAnswers({ query } as never, res as never, next);
+    expect(next).toHaveBeenCalledTimes(goesOn ? 1 : 0);
+    expect(res.status.mock.calls).toEqual(goesOn ? [] : [[400]]);
   });
 
   it("filters the JSON answer only: a file or an empty answer is not touched", () => {

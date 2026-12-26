@@ -3,6 +3,8 @@ import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/fra
 import { REVIEWS_MODULE } from "../../modules/reviews";
 import type ReviewsModuleService from "../../modules/reviews/service";
 import { linkLocale } from "../bangla-site";
+import { parcelBooking } from "../couriers";
+import { stoppedEmails } from "../email-opt-out";
 import {
   emailChannelOff,
   loadNotifications,
@@ -56,10 +58,13 @@ const ORDER_FIELDS = [
   "customer.first_name",
   "customer.last_name",
   "items.product_id",
+  "fulfillments.shipped_at",
   "fulfillments.delivered_at",
   "fulfillments.canceled_at",
   "fulfillments.metadata",
   "returns.canceled_at",
+  "returns.exchange.canceled_at",
+  "returns.claim.canceled_at",
   "payment_collections.payments.refunds.id",
 ];
 
@@ -77,11 +82,16 @@ export type ReviewOrder = {
   } | null;
   items?: ({ product_id?: string | null } | null)[];
   fulfillments?: ({
+    shipped_at?: string | Date | null;
     delivered_at?: string | Date | null;
     canceled_at?: unknown;
     metadata?: Record<string, unknown> | null;
   } | null)[];
-  returns?: ({ canceled_at?: unknown } | null)[];
+  returns?: ({
+    canceled_at?: unknown;
+    exchange?: { canceled_at?: unknown } | null;
+    claim?: { canceled_at?: unknown } | null;
+  } | null)[];
   payment_collections?: ({
     payments?: ({ refunds?: ({ id: string } | null)[] | null } | null)[] | null;
   } | null)[];
@@ -92,19 +102,29 @@ const RETURN_STATUSES = ["returning", "returned"];
 /**
  * When the whole order was delivered: the latest parcel's time, once every parcel that is not
  * cancelled is delivered. null for a cancelled order, an order with a return or a refund (in full
- * or in part), a parcel the courier is bringing back, and an order still on its way.
+ * or in part), a parcel the courier is bringing back or that was only a test booking, and an order
+ * still on its way.
  */
 export function orderDeliveredAt(order: ReviewOrder): Date | null {
   if (order.status === "canceled") return null;
-  if ((order.returns ?? []).some((r) => r && !r.canceled_at)) return null;
+  // Also a return that staff closed because the old product never came (issue 2003): its exchange or
+  // claim went ahead.
+  const wentAhead = (x?: { canceled_at?: unknown } | null) => !!x && !x.canceled_at;
+  if (
+    (order.returns ?? []).some(
+      (r) => r && (!r.canceled_at || wentAhead(r.exchange) || wentAhead(r.claim)),
+    )
+  )
+    return null;
   const payments = (order.payment_collections ?? []).flatMap((c) => c?.payments ?? []);
   if (payments.some((p) => p?.refunds?.length)) return null;
   const parcels = (order.fulfillments ?? []).filter((f) => f && !f.canceled_at);
   if (!parcels.length) return null;
   let latest = 0;
   for (const f of parcels) {
-    const booking = f!.metadata?.courier_booking as { status?: unknown } | undefined;
-    if (!f!.delivered_at || RETURN_STATUSES.includes(String(booking?.status))) return null;
+    const booking = parcelBooking(f);
+    if (!f!.delivered_at || booking?.sandbox || RETURN_STATUSES.includes(String(booking?.status)))
+      return null;
     latest = Math.max(latest, new Date(f!.delivered_at).getTime());
   }
   return new Date(latest);
@@ -270,6 +290,8 @@ export async function queueReviewRequests(container: MedusaContainer, now = new 
     const delivered = orderDeliveredAt(order);
     // A later parcel of the same order restarts the wait.
     if (!delivered || delivered > until) continue;
+    // Asked again when the email is sent; here so that it takes no place in today's limit.
+    if ((await stoppedEmails(container, [order.email!], "reviews")).size) continue;
     const locale = localeOf(order);
     if (!(await productsToReview(container, order, locale)).length) continue;
     await queueEmail(container, {

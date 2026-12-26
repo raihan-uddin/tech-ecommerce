@@ -30,15 +30,19 @@ export function checkProductText(holder: { metadata?: unknown } | null | undefin
 }
 
 /**
- * A product whose description changes is no longer the text staff marked (issue 303): the mark
- * is cleared (`""` removes the key) unless the same write sets it. Returns whether to clear.
+ * A product whose description changes is no longer the text staff marked (issue 303). Returns
+ * whether the stored mark is outdated: the write changes the description and sets no other mark.
+ * A mark equal to the stored one says nothing about the new text, because an exported file
+ * carries it in every row (issue 1739).
  */
 export function descriptionOutdatesStatus(
   stored: { description?: string | null; metadata?: Record<string, unknown> | null } | undefined,
   body: { description?: unknown; metadata?: unknown } | null | undefined,
 ): boolean {
-  if (!stored?.metadata?.content_status || !body || !("description" in body)) return false;
+  const mark = stored?.metadata?.content_status;
+  if (!mark || !body || !("description" in body)) return false;
   const meta = body.metadata;
-  if (meta && typeof meta === "object" && "content_status" in meta) return false;
-  return (stored.description ?? "") !== (body.description ?? "");
+  if (meta && typeof meta === "object" && "content_status" in meta && meta.content_status !== mark)
+    return false;
+  return (stored?.description ?? "") !== (body.description ?? "");
 }

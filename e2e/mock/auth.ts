@@ -1,6 +1,6 @@
 // Customer auth routes of the mock Store API, in memory, following the merged `phonepass`
 // contract (#213 / #734, apps/backend/README.md "Customer login"):
-// - register {phone, password, email?} → 200 {token} | 409 {code: "phone_taken"};
+// - register {phone, password, email?} → 200 {token} | 409 {code: "phone_taken" | "email_in_use"};
 // - POST /store/customers with that token (no phone needed: it comes from the login; email
 //   optional, null when left out);
 // - login {identifier (phone in any format, or email), password} → 200 {token} | 401 (same for
@@ -63,6 +63,10 @@ const emailChanges = new Map<
   string,
   { customer: string; oldEmail: string | null; newEmail: string; locale: string }
 >();
+/** Open requests to delete the account (issue 223): when, per customer id. */
+const deletionRequests = new Map<string, string>();
+/** `<topic> <address>` of the emails turned off in the account. */
+const emailsOff = new Set<string>();
 /** The pending confirm-your-email link per customer id. */
 const emailConfirms = new Map<string, { token: string; email: string; locale: string }>();
 /** Links sent per address (a day), and requests per customer (15 minutes). */
@@ -200,7 +204,7 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         .toLowerCase();
       const c: Customer = {
         id: nextId("cus"),
-        phone: "",
+        phone: String(b.phone ?? ""),
         email,
         first_name: String(b.first_name ?? "Google"),
         last_name: String(b.last_name ?? "User"),
@@ -252,6 +256,10 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
           message: "This mobile number is already registered.",
         });
       }
+      const email = b.email ? String(b.email).toLowerCase() : null;
+      if (email && [...customers.values()].some((c) => c.email === email)) {
+        return json(res, 409, { type: "conflict", code: "email_in_use", message: "Taken" });
+      }
       const token = nextId("reg");
       registrations.set(token, {
         phone,
@@ -277,6 +285,9 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         return json(res, 409, { type: "conflict", code: "phone_taken", message: "taken" });
       }
       const email = typeof b.email === "string" ? b.email.toLowerCase() : null;
+      if (email && [...customers.values()].some((other) => other.email === email)) {
+        return json(res, 409, { type: "conflict", code: "email_in_use", message: "Taken" });
+      }
       const c: Customer = {
         id: nextId("cus"),
         phone: reg.phone,
@@ -315,6 +326,36 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         : json(res, 401, { type: "unauthorized", message: "Unauthorized" }),
       true
     );
+  }
+
+  // A request to delete the account (issue 223): the password, or Google's answer (code "wrong":
+  // another Google account).
+  if (path === "/store/customers/me/deletion-request") {
+    const c = customerFor(req);
+    if (!c) return (json(res, 401, { type: "unauthorized", message: "Unauthorized" }), true);
+    const open = () => {
+      const created_at = deletionRequests.get(c.id);
+      return { deletion_request: created_at ? { created_at } : null };
+    };
+    if (method === "GET") return (json(res, 200, open()), true);
+    if (method === "DELETE") {
+      deletionRequests.delete(c.id);
+      return (json(res, 200, open()), true);
+    }
+    return run((b) => {
+      const refuse = (status: number, code: string) =>
+        json(res, status, { type: "not_allowed", code, message: code });
+      if (b.google) {
+        if (c.password !== null) return refuse(409, "password_required");
+        if ((b.google as Json).code === "wrong") return refuse(403, "wrong_google");
+      } else {
+        if (c.password === null) return refuse(409, "no_password");
+        if (b.current_password !== c.password) return refuse(401, "wrong_password");
+      }
+      const isNew = !deletionRequests.has(c.id);
+      if (isNew) deletionRequests.set(c.id, new Date().toISOString());
+      json(res, isNew ? 201 : 200, open());
+    });
   }
 
   // Password change with current password (issue 789).
@@ -403,6 +444,38 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         return json(res, 429, { ...tooMany, code: "recipient_limit" }, { "retry-after": "86400" });
       }
       json(res, 200, { status: "sent" });
+    });
+  }
+
+  // The alert and review emails this account's address gets (issues 1738, 1718).
+  if (path === "/store/customers/me/email-preferences") {
+    const c = customerFor(req);
+    if (!c) return (json(res, 401, { type: "unauthorized", message: "Unauthorized" }), true);
+    const mine = () =>
+      emailConfirmed(c)
+        ? {
+            confirmed: true,
+            topics: {
+              reviews: !emailsOff.has(`reviews ${c.email}`),
+              alerts: !emailsOff.has(`alerts ${c.email}`),
+            },
+          }
+        : { confirmed: false };
+    if (method === "GET") return (json(res, 200, mine()), true);
+    return run((b) => {
+      if (
+        !["alerts", "reviews"].includes(String(b.topic)) ||
+        typeof b.receive !== "boolean" ||
+        Object.keys(b).length !== 2
+      ) {
+        return json(res, 400, { type: "invalid_data", message: "Invalid" });
+      }
+      if (!emailConfirmed(c)) {
+        return json(res, 409, { type: "not_allowed", code: "email_not_confirmed" });
+      }
+      if (b.receive) emailsOff.delete(`${b.topic} ${c.email}`);
+      else emailsOff.add(`${b.topic} ${c.email}`);
+      json(res, 200, mine());
     });
   }
 

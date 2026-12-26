@@ -70,6 +70,26 @@ describe("the builder setting's products exist", () => {
   });
 });
 
+describe("a product already saved in the same place", () => {
+  it("is not checked, so a deleted one does not stop another change; anywhere else it is", async () => {
+    const { container } = fake([{ id: A, title: "x" }]);
+    const saved = setting({ balun: B }, { metal: { lock: B } });
+    const problem = (...args: Parameters<typeof setting>) =>
+      builderSettingsProblem(container, setting(...args), saved);
+    expect(await problem({ balun: B, cat6_per_m: A }, { metal: { lock: B } })).toBeNull();
+    expect(await problem({ balun: null }, { metal: { lock: B } })).toBeNull();
+    expect(await problem({ balun: B }, { wooden: { lock: B } })).toBe(
+      "security.doors.wooden.lock: this product variant does not exist",
+    );
+    expect(await problem({ balun: B, rack: B })).toBe(
+      "accessories.rack: this product variant does not exist",
+    );
+    // A value saved before the Security builder has no `security`.
+    const old = { accessories: { balun: B } } as unknown as typeof saved;
+    expect(await builderSettingsProblem(container, setting({ balun: B }), old)).toBeNull();
+  });
+});
+
 describe("accessory picker lookups", () => {
   it("by id: the saved variants with their product's name", async () => {
     const { container } = fake([

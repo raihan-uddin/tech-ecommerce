@@ -1,6 +1,7 @@
 import ok from "./fixtures/brevo-send-201.json";
 import unauthorized from "./fixtures/brevo-send-401.json";
-import { BREVO_API, sendBrevoEmail, type BrevoConfig } from "../brevo";
+import { BREVO_API, BrevoOutcomeUnknown, sendBrevoEmail, type BrevoConfig } from "../brevo";
+import { sendKey } from "../interrupted";
 
 // Contract test for the Brevo provider (#487): the request we send and how we read the reply.
 // External API mocked with fixtures; never a real key or a real call.
@@ -97,5 +98,54 @@ describe("Brevo transactional email contract (#487)", () => {
     expect(err.message).toBe("Brevo send failed (HTTP 401, unauthorized)");
     expect(err.message).not.toContain("Key not found"); // Brevo's message can quote an address
     expect(err.message).not.toContain(KEY);
+  });
+
+  it("idempotency key: a UUID in the body's headers, another one for each try", async () => {
+    const f = mockFetch(ok);
+    const idempotency_key = sendKey({ idempotency_key: "order-placed:order_1", data: {} })!;
+    await sendBrevoEmail(cfg, { ...msg, idempotency_key }, f as unknown as typeof fetch);
+    expect(JSON.parse(f.mock.calls[0]![1]!.body as string).headers).toEqual({
+      idempotencyKey: expect.stringMatching(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/,
+      ),
+    });
+    const key = (k: string, _attempts?: number) =>
+      sendKey({ idempotency_key: k, data: { _attempts } });
+    expect(key("order-placed:order_1", 1)).toBe(idempotency_key);
+    expect(key("order-placed:order_1", 2)).not.toBe(idempotency_key);
+    expect(key("order-placed:order_2", 1)).not.toBe(idempotency_key);
+    expect(sendKey({ data: {} })).toBeUndefined();
+  });
+
+  it("a key Brevo already has counts as sent; without a key it is an error", async () => {
+    const f = mockFetch({ status: 400, body: { code: "duplicate_parameter" } });
+    const send = (key?: string) =>
+      sendBrevoEmail(cfg, { ...msg, idempotency_key: key }, f as unknown as typeof fetch);
+    expect(await send("k")).toEqual({ messageId: "" });
+    await expect(send()).rejects.toThrow("HTTP 400, duplicate_parameter");
+  });
+
+  it("no clear answer is unknown; a refusal or no connection is not sent", async () => {
+    const outcome = async (reply: () => Promise<Response>) => {
+      const err = await sendBrevoEmail(cfg, msg, reply as unknown as typeof fetch).catch((e) => e);
+      return err instanceof BrevoOutcomeUnknown;
+    };
+    const status = (n: number, code?: string) => async () =>
+      new Response(JSON.stringify({ code }), { status: n });
+    const fails = (err: Error) => () => Promise.reject(err);
+    expect(await outcome(fails(new DOMException("slow", "TimeoutError")))).toBe(true);
+    const reset = new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
+    expect(await outcome(fails(reset))).toBe(true);
+    expect(await outcome(status(504))).toBe(true);
+    expect(await outcome(status(400, "duplicate_request"))).toBe(true);
+    const refused = new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
+    expect(await outcome(fails(refused))).toBe(false);
+    expect(await outcome(status(503))).toBe(false);
+    expect(await outcome(status(401))).toBe(false);
+    // Accepted, but the answer broke off: sent.
+    const half = async () => new Response("{", { status: 201 });
+    expect(await sendBrevoEmail(cfg, msg, half as unknown as typeof fetch)).toEqual({
+      messageId: "",
+    });
   });
 });

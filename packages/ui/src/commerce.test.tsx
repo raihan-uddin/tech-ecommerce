@@ -33,11 +33,11 @@ describe("Price", () => {
         card={2990}
         compareAt={3100}
         compareAtLabel="আগের দাম"
-        cashLabel="নগদ / অনলাইন মূল্য"
+        cashLabel="ক্যাশ / অনলাইন মূল্য"
         cardLabel="নিয়মিত মূল্য"
       />,
     );
-    expect(screen.getByText("নগদ / অনলাইন মূল্য")).toBeInTheDocument();
+    expect(screen.getByText("ক্যাশ / অনলাইন মূল্য")).toBeInTheDocument();
     expect(screen.getByText("৳2,990")).toBeInTheDocument();
     expect(document.querySelector("s")).not.toBeNull();
   });

@@ -61,6 +61,7 @@ export interface Config {
   user: User;
   jobs: {
     tasks: {
+      deleteOldImageFiles: TaskDeleteOldImageFiles;
       schedulePublish: TaskSchedulePublish;
       inline: {
         input: unknown;
@@ -238,6 +239,9 @@ export interface Post {
  */
 export interface Author {
   id: number;
+  /**
+   * Customers see this name. An email address is never shown.
+   */
   name: string;
   /**
    * URL: /author/{slug}. Made from the name if empty.
@@ -273,6 +277,8 @@ export interface Author {
 export interface Media {
   id: number;
   alt?: string | null;
+  prefix?: string | null;
+  _objectKey?: string | null;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -412,7 +418,7 @@ export interface PayloadJob {
     | {
         executedAt: string;
         completedAt: string;
-        taskSlug: 'inline' | 'schedulePublish';
+        taskSlug: 'inline' | 'deleteOldImageFiles' | 'schedulePublish';
         taskID: string;
         input?:
           | {
@@ -445,7 +451,7 @@ export interface PayloadJob {
         id?: string | null;
       }[]
     | null;
-  taskSlug?: ('inline' | 'schedulePublish') | null;
+  taskSlug?: ('inline' | 'deleteOldImageFiles' | 'schedulePublish') | null;
   queue?: string | null;
   waitUntil?: string | null;
   processing?: boolean | null;
@@ -643,6 +649,8 @@ export interface AuthorsSelect<T extends boolean = true> {
  */
 export interface MediaSelect<T extends boolean = true> {
   alt?: T;
+  prefix?: T;
+  _objectKey?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;
@@ -934,6 +942,17 @@ export interface CollectionsWidget {
     [k: string]: unknown;
   };
   width: 'full';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDeleteOldImageFiles".
+ */
+export interface TaskDeleteOldImageFiles {
+  input: {
+    image: number;
+    files: string[];
+  };
+  output?: unknown;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

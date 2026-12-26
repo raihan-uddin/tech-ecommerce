@@ -22,6 +22,7 @@ import { href } from "../../../../lib/catalog/categories.ts";
 import { formatDealEnd } from "../../../../lib/catalog/flash-deal.ts";
 import { getCampaignProducts, getCampaigns } from "../../../../lib/data/campaigns.ts";
 import { routes } from "../../../../lib/routes.ts";
+import { excerpt, fitTitle } from "../../../../lib/seo-fit.ts";
 import { socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
 import { breadcrumbListJsonLd } from "../../../../lib/structured-data.ts";
@@ -54,14 +55,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { campaign, now } = await load(slug);
   const t = await getTranslations({ locale, namespace: "campaign" });
   const title = campaign.title[locale];
+  const intro = ownText(campaign.intro, locale);
   const description =
-    ownText(campaign.intro, locale)?.slice(0, 160) ??
-    t("metaDescription", { title, store: site.name });
+    (intro && excerpt(intro)) || t("metaDescription", { title, store: site.name });
   const indexable = campaignIndexable(campaign, now);
   const path = campaignPath(campaign.slug);
   const origin = siteUrl();
   return {
-    title,
+    title: fitTitle([title], site.name).title,
     description,
     // No hreflang set on a noindex page.
     alternates: await siteAlternates(path, locale, origin, indexable ? routing.locales : []),

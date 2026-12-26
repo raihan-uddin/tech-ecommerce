@@ -8,6 +8,7 @@ import type {
   Place,
   QuickQuoteRequest,
 } from "@technova/clients/builder";
+import { maskAddress } from "@technova/clients/private-paths";
 import { unstable_cache } from "next/cache";
 import { backendClientHeaders } from "../backend-headers.ts";
 import { MedusaUnavailableError } from "../data/store.ts";
@@ -58,7 +59,9 @@ async function post<T>(
   } catch (err) {
     if (err instanceof FetchError && err.status === 404) return null;
     if (err instanceof TypeError || (err instanceof FetchError && (err.status ?? 500) >= 500)) {
-      throw new MedusaUnavailableError(`Medusa ${path}: ${(err as Error).message}`, { cause: err });
+      throw new MedusaUnavailableError(`Medusa ${maskAddress(path)}: ${(err as Error).message}`, {
+        cause: err,
+      });
     }
     throw err;
   }
@@ -107,14 +110,17 @@ export async function sharedPackage(code: string): Promise<SharedPackage | null>
   } catch (err) {
     if (err instanceof FetchError && err.status === 404) return null;
     if (err instanceof TypeError || (err instanceof FetchError && (err.status ?? 500) >= 500)) {
-      throw new MedusaUnavailableError(`Medusa ${path}: ${(err as Error).message}`, { cause: err });
+      throw new MedusaUnavailableError(`Medusa ${maskAddress(path)}: ${(err as Error).message}`, {
+        cause: err,
+      });
     }
     throw err;
   }
 }
 
 /** A shopper's package, asked with the shopper's IP. */
-export const evaluate = async (req: EvaluateRequest) => evaluateWith(req, await shopperHeaders());
+export const evaluate = async (req: EvaluateRequest, signal?: AbortSignal) =>
+  evaluateWith(req, await shopperHeaders(), signal);
 
 /**
  * The installation amount of each cart package priced by bands, by package id (issue 592): the

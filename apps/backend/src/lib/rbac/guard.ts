@@ -10,9 +10,14 @@ import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 import type { StaffAccess } from "../../modules/staff-rbac/service";
 import { auditActor } from "../audit/actor";
 import { recordAuditWithRetry } from "../audit/record";
+import { hasValidPath } from "../plain-path";
+import { TWO_FACTOR_MESSAGE, twoFactorStep } from "../staff/two-factor";
 import { issuedBeforeRevoke, type StaffSession } from "../staff/session-revocation";
+import { sessionProblem } from "../staff/sessions";
 import { OWNER_ROLE } from "./matrix";
+import { missingRights } from "./product-write";
 import { fileNeed, findRule, paramsOf, resolveNeed, type ResolvedNeed } from "./route-table";
+import { maySelectBy, visibleFields } from "./answer-fields";
 
 /**
  * Response fields that carry cost price or margin. They are removed from every admin response
@@ -39,6 +44,13 @@ export const PUBLIC_ADMIN_PATHS = [
   "/admin/feature-flags",
   "/admin/login-brand",
 ];
+
+/**
+ * All that stays open to someone whose role requires two-factor authentication until they have it
+ * (issue 289): who they are, and the shop's name, without which the admin shell does not draw.
+ * The set-up itself is Medusa's own /auth/mfa.
+ */
+const BEFORE_TWO_FACTOR = ["/admin/users/me", "/admin/me/permissions", "/admin/stores"];
 
 export function stripCost(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stripCost);
@@ -133,6 +145,9 @@ export function satisfies(access: StaffAccess, need: ResolvedNeed): boolean {
   return need.anyOf.some((group) => group.every((k) => can(access, k)));
 }
 
+/** Asked again and again by an open page. */
+const ASKED_BY_ITSELF = ["/admin/notifications", "/admin/me/permissions"];
+
 const ACCESS = Symbol("staffAccess");
 type WithAccess = { [ACCESS]?: StaffAccess };
 
@@ -148,6 +163,8 @@ export function peekStaffAccess(req: MedusaRequest): StaffAccess | undefined {
   return (req as unknown as WithAccess)[ACCESS];
 }
 
+const TYPES: Record<number, string> = { 401: "unauthorized", 403: "not_allowed" };
+
 /**
  * Refuses the request and logs one line for monitoring (`[rbac] denied …`; devops alerts on
  * bursts of it). Only ids, the role, the method, the path (no query string) and the keys: never
@@ -159,6 +176,7 @@ export function deny(
   message: string,
   required: string[] = [],
   status = 403,
+  code?: string,
 ) {
   const actor = (req as AuthenticatedMedusaRequest).auth_context;
   const role =
@@ -173,9 +191,7 @@ export function deny(
       `[rbac] denied user=${actor?.actor_id ?? "-"} role=${role} ${req.method} ${path} ` +
         `required=${required.join(",") || "-"} status=${status}`,
     );
-  res
-    .status(status)
-    .json({ type: status === 403 ? "not_allowed" : "invalid_data", message, required });
+  res.status(status).json({ type: TYPES[status] ?? "invalid_data", message, required, code });
 }
 
 function requiredKeys(need: ResolvedNeed): string[] {
@@ -190,11 +206,13 @@ function requiredKeys(need: ResolvedNeed): string[] {
 export const PRIVATE_UPLOAD_PATH = /^\/admin\/uploads\/private%2f[a-z0-9_-][a-z0-9._-]*$/i;
 
 /**
- * The request path as the router sees it, or null when it is ambiguous. Encoded slashes or
+ * The request path as the router sees it, or null when it is not valid (lib/plain-path.ts, asked
+ * here too so this check stands on its own) or ambiguous. Encoded slashes or
  * dots, backslashes, `;` parameters and empty segments are refused, so the rule table and
  * Medusa's router can never disagree about which route a path is.
  */
 export function requestPath(req: MedusaRequest): string | null {
+  if (!hasValidPath(req)) return null;
   const raw = (req.originalUrl ?? req.url).split("?")[0]!;
   // One exception: reading a private file by its id, which contains one encoded "/" (#22).
   if (req.method === "GET" && PRIVATE_UPLOAD_PATH.test(raw)) return raw;
@@ -243,8 +261,21 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
   const fromCookie = session?.auth_context === actor ? session : undefined;
   if (issuedBeforeRevoke(access.sessions_revoked_at, actor, fromCookie))
     return deny(req, res, "Your session has ended. Sign in again.", [], 401);
+  // Idle for too long, or signed in too long ago (issue 288). What the admin asks by itself
+  // (new notifications, and whether two-factor is set up by now) is not the person being there.
+  const active = !(req.method === "GET" && ASKED_BY_ITSELF.includes(path.toLowerCase()));
+  if (await sessionProblem(req, actor, { bearer: !fromCookie, active }))
+    return deny(req, res, "Your session has ended. Sign in again.", [], 401);
   if (!access.role)
     return deny(req, res, "This account has no role yet. Ask the Owner to assign one.");
+  if (
+    access.mfa_required &&
+    !(req.method === "GET" && BEFORE_TWO_FACTOR.includes(path.toLowerCase())) &&
+    !PUBLIC_ADMIN_PATHS.includes(path.toLowerCase())
+  ) {
+    const step = await twoFactorStep(req.scope, actor);
+    if (step) return deny(req, res, TWO_FACTOR_MESSAGE[step], [], 403, `two_factor_${step}`);
+  }
 
   const rule = findRule(req.method, path);
   const need: ResolvedNeed = rule
@@ -256,20 +287,46 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
     : { owner: true };
   if (!satisfies(access, need)) {
     if ("atLocations" in need && satisfies(access, need.need)) {
-      // The keys are there; the location is not theirs (issue 1541). Kept in the activity log.
-      await recordAuditWithRetry(req.scope, {
-        actor: auditActor(req),
-        action: "stock.location_denied",
-        entity_type: "stock_location",
-        entity_id: access.location_id ?? null,
-        after: { method: req.method, path, locations: need.atLocations, unknown: !!need.unknown },
-      });
+      // The keys are there; the location is not theirs (issue 1541). Kept in the activity log,
+      // unless the request only has a mistake in it and names no other location.
+      if (!need.invalid || need.atLocations.some((id) => outsideOwnLocation(access, id))) {
+        await recordAuditWithRetry(req.scope, {
+          actor: auditActor(req),
+          action: "stock.location_denied",
+          entity_type: "stock_location",
+          entity_id: access.location_id ?? null,
+          after: { method: req.method, path, locations: need.atLocations, unknown: !!need.unknown },
+        });
+      }
+      if (need.invalid) {
+        res.status(400).json({ type: "invalid_data", message: need.invalid });
+        return;
+      }
       return deny(req, res, "Your role can change stock at your own location only.");
     }
-    if ("blocked" in need) return deny(req, res, need.blocked);
+    if ("blocked" in need) {
+      return deny(req, res, (access.role === OWNER_ROLE && need.ownerReads) || need.blocked);
+    }
+    // Someone who may edit products, but not the price or stock setting they changed (#287).
+    if ("all" in need && need.all.includes("catalogue.edit") && can(access, "catalogue.edit")) {
+      const missing = need.all.filter((k) => !can(access, k));
+      return deny(req, res, missingRights(missing), missing);
+    }
     return "owner" in need
       ? deny(req, res, "Only the Owner can do this.")
       : deny(req, res, `Your role (${access.role}) does not allow this.`, requiredKeys(need));
+  }
+
+  // A list answers only with data the role may view.
+  if (access.role !== OWNER_ROLE) {
+    const query = req.query as Record<string, unknown>;
+    const may = (k: string) => can(access, k);
+    if (!maySelectBy(path, query, may)) {
+      return deny(req, res, `Your role (${access.role}) does not allow this.`);
+    }
+    const fields = visibleFields(path, query.fields, may);
+    if (fields === undefined) delete query.fields;
+    else query.fields = fields;
   }
 
   if (

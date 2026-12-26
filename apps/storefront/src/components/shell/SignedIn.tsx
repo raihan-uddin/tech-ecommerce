@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname } from "../../i18n/navigation.ts";
 import { clearEndedSession } from "../../lib/actions/auth.ts";
+import { clearRecentSearches } from "../../lib/recent-searches.ts";
 import { SIGNED_IN_COOKIE } from "../../lib/signed-in.ts";
 
 const CHANGED = "tn-signed-in";
@@ -30,7 +31,9 @@ export function SignedIn({ yes, no }: { yes: ReactNode; no: ReactNode }) {
 export function ClearSignedIn({ ended }: { ended: boolean }) {
   useEffect(() => {
     // Best effort: the next visit to this page tries again.
-    if (ended) clearEndedSession().catch(() => {});
+    if (!ended) return;
+    clearRecentSearches();
+    clearEndedSession().catch(() => {});
   }, [ended]);
   useEffect(() => {
     if (!signedIn()) return;

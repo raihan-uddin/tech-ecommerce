@@ -73,11 +73,14 @@ export async function backInStockData(
 export const backInStockKey = (alert: { id: string; rearm_count: number }) =>
   `${BACK_IN_STOCK}:${alert.id}${alert.rearm_count ? `:${alert.rearm_count}` : ""}`;
 
-/** Ends a `sending` alert: `notified` once the email is out, `failed` after the last retry. */
+/**
+ * Ends a `sending` alert: `notified` once the email is out, `failed` after the last retry,
+ * `cancelled` when the address stopped alert emails in between (issue 1718).
+ */
 export async function settleStockAlert(
   container: MedusaContainer,
   id: string,
-  status: "notified" | "failed",
+  status: "notified" | "failed" | "cancelled",
 ) {
   const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
   const data = { status, ...(status === "notified" && { notified_at: new Date() }) };

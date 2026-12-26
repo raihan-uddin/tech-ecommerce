@@ -1,6 +1,6 @@
 # ADR 0005: Admin is Medusa admin + extensions at launch, B · Modern later, API-first
 
-- **Status:** Proposed (3 Dec 2026). Details HANDOFF decision 9 and §7 decision 3 (owner-approved); it does not reopen them.
+- **Status:** Proposed (3 Dec 2026). Details HANDOFF §2 decision 9 (owner-approved); it does not reopen them.
 - **Issues:** #274–#279 (admin setup), #280–#296 (access), #297–#372 (launch admin features), #374 (B · Modern shell and cutover, P4), #379–#469 (B · Modern screens)
 
 ## Context
@@ -16,7 +16,7 @@ Facts (ADR 0002):
 ## Options
 | Option | Verdict |
 |---|---|
-| Build B · Modern before launch | Rejected by the owner (HANDOFF §7 decision 3): it would add many sprints to launch. |
+| Build B · Modern before launch | Rejected by the owner (HANDOFF §2 decision 9): it would add many sprints to launch. |
 | **Medusa admin + extensions now; extensions are thin UIs over our own Admin API routes; B · Modern later uses the same routes** | **Chosen** |
 | Put business logic in admin extension components | Rejected: the B · Modern admin could not reuse it, and the server would not enforce it. |
 
@@ -82,4 +82,4 @@ flowchart LR
 
 ## Sources
 - Medusa admin widgets, UI routes, translations, `admin.backendUrl`: see the ADR 0002 sources table (docs v2.23.1, checked 3 Dec 2026).
-- HANDOFF §2 decision 9; §7 decision 3; WORKFLOW §2.
+- HANDOFF §2 decision 9; WORKFLOW §2.

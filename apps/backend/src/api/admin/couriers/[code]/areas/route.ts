@@ -3,7 +3,7 @@ import { courierLookup } from "../../../../../lib/courier-api/lookups";
 import { CourierError } from "../../../../../lib/courier-api/provider";
 
 /**
- * GET /admin/couriers/:code/areas?… (`orders.view`): the places the courier delivers to,
+ * GET /admin/couriers/:code/areas?… (`orders.fulfil`): the places the courier delivers to,
  * asked from the courier's API with the courier's own query names (docs/runbooks/couriers-go-live.md).
  * 400 when the courier is off or has no such lookup, 422 with the courier's reason when it fails.
  */

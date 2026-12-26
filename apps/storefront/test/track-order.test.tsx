@@ -9,6 +9,7 @@ import { TrackOrderForm } from "../src/components/track/TrackOrderForm.tsx";
 import {
   COURIER_STATUSES,
   courierStatusOf,
+  RETURN_STATE_MESSAGE_KEYS,
   TRACKING_MESSAGE_KEYS,
   type Shipment,
 } from "../src/lib/orders.ts";
@@ -30,8 +31,12 @@ const messages = (locale: "en" | "bn") => {
     track: m.track,
     turnstile: m.turnstile,
     cancelOrder: m.cancelOrder,
+    exchange: m.exchange,
     // What the page passes: only the listed "account" messages.
     account: Object.fromEntries(TRACKING_MESSAGE_KEYS.map((k) => [k, m.account[k]])),
+    returnRequest: Object.fromEntries(
+      RETURN_STATE_MESSAGE_KEYS.map((k) => [k, m.returnRequest[k]]),
+    ),
   };
 };
 const render = (locale: "en" | "bn", children: ReturnType<typeof createElement>) =>
@@ -114,6 +119,36 @@ describe.each([
     expect(bangla).toContain("কুরিয়ারের স্ট্যাটাস: পথে আছে");
     expect(bangla).toMatch(/<time[^>]*>আপডেট [^<]*9:05/);
     expect(bangla).not.toMatch(/[০-৯]/);
+  });
+
+  it("own delivery: our own team brings it, no courier, number or link (issue 483)", () => {
+    const own = shipment({ courier: "Own delivery", tracking_number: null, own_delivery: true });
+    const html = stepper("en", [own]);
+    expect(html).toContain("Delivery by our own team");
+    expect(html).not.toMatch(/Own delivery|Courier:|Tracking number|<a /);
+    const bangla = stepper("bn", [own]);
+    expect(bangla).toContain("ডেলিভারির দায়িত্বে: আমাদের নিজস্ব টিম");
+    expect(bangla).not.toMatch(/Own delivery|কুরিয়ার:|ট্র্যাকিং নম্বর/);
+  });
+
+  it("updates from our team: newest first, notes as plain text (issue 483)", () => {
+    const events = [
+      { status: "at_hub", at: "2026-12-24T03:05:00.000Z", branch: "Sylhet", note: null },
+      { status: null, at: "2026-12-24T04:00:00.000Z", branch: null, note: "<b>Call</b> us" },
+      { status: "failed_attempt", at: "2026-12-24T05:00:00.000Z", branch: null, note: null },
+      { status: "teleported", at: "2026-12-24T06:00:00.000Z", branch: null, note: null },
+    ];
+    const html = stepper("en", [shipment({ events })]);
+    expect(html).toContain("Updates from our team");
+    expect(html).toContain("At the delivery branch · Sylhet");
+    expect(html).toContain("&lt;b&gt;Call&lt;/b&gt; us");
+    expect(html).not.toContain("teleported");
+    expect(html.indexOf("Delivery attempt failed")).toBeLessThan(html.indexOf("Sylhet"));
+    const bangla = stepper("bn", [shipment({ events })]);
+    expect(bangla).toContain("আমাদের টিমের দেওয়া আপডেট");
+    expect(bangla).toContain("ডেলিভারি দেওয়া যায়নি");
+    expect(bangla).not.toMatch(/[০-৯]/);
+    expect(stepper("en", [shipment({ events: [] })])).not.toContain("parcel-events");
   });
 
   it("shows nothing extra for a parcel booked by hand or an unknown status", () => {

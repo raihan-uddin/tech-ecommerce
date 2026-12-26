@@ -6,6 +6,7 @@ import {
   englishPath,
   isBanglaPath,
   mayBeBanglaOnly,
+  metaPixelSaved,
 } from "./lib/bangla-site-proxy.ts";
 import { isProductionHost } from "./lib/hosts.ts";
 import { indexNowKeyFile } from "./lib/indexnow.ts";
@@ -13,6 +14,11 @@ import { gonePageHtml } from "./lib/gone-page.ts";
 import {
   catalogueRoutePath,
   contentRoutePath,
+  EDGE_AWAY,
+  EDGE_STALE,
+  EDGE_STALE_HEADER,
+  edgePage,
+  edgeStalePages,
   hasPageQuery,
   isInternalPath,
   missingRoute,
@@ -20,13 +26,19 @@ import {
   QUERY_SEGMENT,
 } from "./lib/query-route.ts";
 import { getGonePaths, getRedirectRules, isGone, redirectLocation } from "./lib/redirects.ts";
+import { contentSecurityPolicy } from "./lib/security-headers.ts";
 import { site } from "./lib/site.ts";
 import { cmsActionIds } from "./payload/action-ids.ts";
 import { cmsContainerPath } from "./payload/enabled.ts";
-import { categoryHandles, getTopCategoryHandles } from "./lib/top-categories.ts";
+import {
+  categoryHandles,
+  getTopCategoryHandles,
+  knownTopCategories,
+} from "./lib/top-categories.ts";
 import { productExists } from "./lib/product-exists.ts";
 import { productHandles } from "./lib/product-handles.ts";
 import { CMS_PREVIEW_COOKIE, isCmsPreviewPath } from "./lib/cms/preview-core.ts";
+import { madeFromOldAnswers } from "./lib/unavailable.ts";
 import { knownGuides, knownStores } from "./lib/known-slugs.ts";
 import {
   BYPASS_COOKIE,
@@ -138,13 +150,16 @@ const NO_STORE = "private, no-cache, no-store, max-age=0, must-revalidate";
  * A known product's clean URL goes to its cached twin, All Brands with `?q=` to its per-request
  * twin (lib/query-route.ts, issue 1274), a guide, author or showroom path that is not a published
  * one to its per-request twin (issue 1484). Every method, so a server action re-renders the same
- * route the page came from. The locale redirects next-intl decided (e.g. /en/… to /…) are kept.
+ * route the page came from. The locale redirect next-intl decided (/en/… to /…) is kept, as a 308.
  */
 async function catalogueRoute(
   request: NextRequest,
   intlResponse: NextResponse,
 ): Promise<NextResponse> {
-  if (intlResponse.headers.has("location")) return intlResponse;
+  // English has no prefix for good, so the redirect is permanent (issue 1645); next-intl sends 307.
+  if (intlResponse.headers.has("location")) {
+    return new NextResponse(null, { status: 308, headers: intlResponse.headers });
+  }
   const { pathname, searchParams } = request.nextUrl;
   const catalogue = catalogueRoutePath(
     pathname,
@@ -185,6 +200,36 @@ async function catalogueRoute(
   return response;
 }
 
+/**
+ * Lets Cloudflare answer with the old copy while it fetches a new one (issue 1098), on the page
+ * types of `EDGE_STALE_PAGES` only. Only for a page load that may be shared: not a redirect, a
+ * `no-store` answer (a preview, a session's own page) or a request of the App Router, which the
+ * proxy tells by its fetch headers (see notFoundRoute). And only without any query, ad tags
+ * included: Cloudflare keeps each query as a copy of its own, which a purge by URL never reaches.
+ */
+function allowStaleAtEdge(request: NextRequest, response: NextResponse): void {
+  if (request.method !== "GET" && request.method !== "HEAD") return;
+  if (response.headers.has("location") || response.headers.has("cache-control")) return;
+  if (request.nextUrl.search) return;
+  const dest = request.headers.get("sec-fetch-dest");
+  if (dest && dest !== "document") return;
+  if (!request.headers.get("accept")?.includes("text/html")) return;
+  const page = edgePage(
+    request.nextUrl.pathname,
+    routing.locales,
+    routing.defaultLocale,
+    knownTopCategories(),
+    categoryHandles(),
+    productHandles(),
+  );
+  // Made while the backend is away: nothing purges it at the return, so the edge keeps it shortly.
+  if (page && madeFromOldAnswers()) {
+    response.headers.set("Cache-Control", EDGE_AWAY);
+  } else if (page && edgeStalePages(process.env.EDGE_STALE_PAGES).has(page)) {
+    response.headers.set(EDGE_STALE_HEADER, EDGE_STALE);
+  }
+}
+
 export default async function proxy(request: NextRequest) {
   // The CMS container serves the CMS only (issue 1303, payload/enabled.ts), and runs Payload's own
   // server actions only: Next would run a shop action posted to /cms too (payload/action-ids.ts).
@@ -217,6 +262,14 @@ export default async function proxy(request: NextRequest) {
   if (!production) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
   }
+  // A shop with a Meta pixel id saved (issue 558): the policy that also allows Meta's hosts, in
+  // place of next.config's. Every visitor of the shop gets the same one (ADR 0006).
+  if (production && !plain && (await metaPixelSaved())) {
+    response.headers.set(
+      "Content-Security-Policy",
+      contentSecurityPolicy(site.domains, false, true),
+    );
+  }
   // An admin's theme preview (issue 358): whatever this browser gets is its own, never shared
   // by a cache, never indexed. These win over next.config's edge `s-maxage` rules.
   // The same for a staff member's CMS draft preview (issue 580), and for its routes and page
@@ -245,6 +298,8 @@ export default async function proxy(request: NextRequest) {
       });
     }
   }
+  // Last: every `Cache-Control` above has been set by now.
+  if (!plain) allowStaleAtEdge(request, response);
   return response;
 }
 
