@@ -27,6 +27,9 @@ patchedDependencies:
   '@medusajs/draft-order@2.25.5':
     hash: 6e43a03b57a1c65670f8cb85e1270081a359f9d604a4731474b5ca8ff80ff964
     path: patches/@medusajs__draft-order@2.25.5.patch
+  '@medusajs/inventory@2.25.5':
+    hash: 75d2813391bf2aecc1d1ec032ee39162529297823e4b0c698c3a2b81fce04674
+    path: patches/@medusajs__inventory@2.25.5.patch
   '@medusajs/promotion@2.25.5':
     hash: fe3aa9a9b946959141a8995b0338e8bb11f3f32ad2463e833ea98884b7cf2cff
     path: patches/@medusajs__promotion@2.25.5.patch
@@ -12684,7 +12687,7 @@ snapshots:
     dependencies:
       '@medusajs/framework': 2.25.5(@medusajs/cli@2.25.5(@types/node@26.6.12))(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.7)
 
-  '@medusajs/inventory@2.25.5(@medusajs/framework@2.25.5(@medusajs/cli@2.25.5(@types/node@26.6.12))(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.7))':
+  '@medusajs/inventory@2.25.5(patch_hash=75d2813391bf2aecc1d1ec032ee39162529297823e4b0c698c3a2b81fce04674)(@medusajs/framework@2.25.5(@medusajs/cli@2.25.5(@types/node@26.6.12))(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.7))':
     dependencies:
       '@medusajs/framework': 2.25.5(@medusajs/cli@2.25.5(@types/node@26.6.12))(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.7)
 
@@ -12749,7 +12752,7 @@ snapshots:
       '@medusajs/fulfillment': 2.25.5(@medusajs/framework@2.25.5(@medusajs/cli@2.25.5(@types/node@26.6.12))(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.7))
       '@medusajs/fulfillment-manual': 2.25.5(@medusajs/framework@2.25.5(@medusajs/cli@2.25.5(@types/node@26.6.12))(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.7))
       '@medusajs/index': 2.25.5(@medusajs/framework@2.25.5(@medusajs/cli@2.25.5(@types/node@26.6.12))(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.7))
-      '@medusajs/inventory': 2.25.5(@medusajs/framework@2.25.5(@medusajs/cli@2.25.5(@types/node@26.6.12))(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.7))
+      '@medusajs/inventory': 2.25.5(patch_hash=75d2813391bf2aecc1d1ec032ee39162529297823e4b0c698c3a2b81fce04674)(@medusajs/framework@2.25.5(@medusajs/cli@2.25.5(@types/node@26.6.12))(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.7))
       '@medusajs/link-modules': 2.25.5(@medusajs/framework@2.25.5(@medusajs/cli@2.25.5(@types/node@26.6.12))(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.7))
       '@medusajs/locking': 2.25.5(@medusajs/framework@2.25.5(@medusajs/cli@2.25.5(@types/node@26.6.12))(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.7))
       '@medusajs/locking-postgres': 2.25.5(@medusajs/framework@2.25.5(@medusajs/cli@2.25.5(@types/node@26.6.12))(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.7))

@@ -1,0 +1,26 @@
+diff --git a/dist/services/inventory-module.js b/dist/services/inventory-module.js
+index 98180b5f836d803f5af79fa607187698489806c7..762f25c41323e3170db860451a0cd8569c513ee7 100644
+--- a/dist/services/inventory-module.js
++++ b/dist/services/inventory-module.js
+@@ -76,17 +76,16 @@ class InventoryModuleService extends (0, utils_1.MedusaService)({
+             throw new utils_1.MedusaError(utils_1.MedusaError.Types.NOT_FOUND, error);
+         }
+         if (validateQuantityAtLocation) {
+-            const requestedQuantities = new Map();
++            // TechNova (issue 1775): each reservation is checked on its own, as up to 2.23. Core puts
++            // every cart line at the first location; the shop then moves lines to the locations
++            // that have them (settleReservations), after judging all lines together.
+             for (const item of data) {
+                 if (!!item.allow_backorder) {
+                     continue;
+                 }
+                 const locations = inventoryLevelItemLocationMap.get(item.inventory_item_id);
+                 const level = locations?.get(item.location_id);
+-                const key = `${item.inventory_item_id}:${item.location_id}`;
+-                const requestedQuantity = utils_1.MathBN.add(requestedQuantities.get(key) ?? 0, item.quantity ?? 0);
+-                requestedQuantities.set(key, requestedQuantity);
+-                if (utils_1.MathBN.lt(level.available_quantity, requestedQuantity)) {
++                if (utils_1.MathBN.lt(level.available_quantity, item.quantity)) {
+                     throw new utils_1.MedusaError(utils_1.MedusaError.Types.NOT_ALLOWED, `Not enough stock available for item ${item.inventory_item_id} at location ${item.location_id}`);
+                 }
+             }
