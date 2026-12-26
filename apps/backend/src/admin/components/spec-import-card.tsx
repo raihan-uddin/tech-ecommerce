@@ -109,7 +109,8 @@ export function SpecImportCard({ onDone }: { onDone: () => void }) {
           </Text>
           {report.errors.slice(0, 50).map((e) => (
             <Text key={`${e.line}-${e.ref}`} size="small" className="text-ui-fg-error">
-              {t({ en: `Line ${e.line}`, bn: `লাইন ${e.line}` })}: {e.ref || "—"}: {e.error}
+              {t({ en: `Line ${e.line}`, bn: `লাইন ${e.line}` })}: {e.ref || "—"}:{" "}
+              {t(errorText(new Error(e.error)))}
             </Text>
           ))}
           {report.errors.length > 50 && (

@@ -1,10 +1,21 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
+import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
+import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 import type { StaffAccess } from "../../modules/staff-rbac/service";
 import { outsideOwnLocation } from "./guard";
-import { LOCATION_SCOPED_ROLES } from "./matrix";
+import { isLocationScoped } from "./matrix";
 
 export type ScopeProblem = { status: 400 | 403; message: string };
+
+/** Whether the role with this key is scoped to a location, a copy of such a role too (#287). */
+export async function roleIsScoped(container: MedusaContainer, key: string): Promise<boolean> {
+  if (!key.startsWith("custom_")) return isLocationScoped({ key });
+  const [role] = await container
+    .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
+    .listRoles({ key }, { take: 1 });
+  return !!role && isLocationScoped(role);
+}
 
 /**
  * Whether giving `role` with `locationId` is allowed for `actor` (#752): a Sales / Showroom or
@@ -22,7 +33,7 @@ export async function locationScopeProblem(
   /** A location-scoped role must come with a location (an invite always; see the role change). */
   required = true,
 ): Promise<ScopeProblem | null> {
-  const scoped = LOCATION_SCOPED_ROLES.includes(role);
+  const scoped = await roleIsScoped(container, role);
   if (scoped && !locationId && required)
     return { status: 400, message: "A location is required for this role." };
   if (!scoped && locationId) {

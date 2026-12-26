@@ -3,6 +3,10 @@ import type { Payload } from "payload";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+// Every test here talks to a real database: on a busy machine one can take longer than Vitest's
+// 5 s without anything being wrong (issue 2084). Tests with their own limit keep it.
+vi.setConfig({ testTimeout: 30_000 });
+
 // Local smoke test of the CMS against a real, throwaway Postgres (issue 1303). Skipped unless
 // PAYLOAD_SMOKE_DATABASE_URL points at an EMPTY database (it runs the migrations and creates
 // the first account). See apps/storefront/README.md "CMS (Payload)".
@@ -184,6 +188,58 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
       }),
     ).rejects.toThrow(/not allowed/i);
   });
+
+  it.each(["posts", "pages"] as const)(
+    "%s: any number of drafts without an address; publishing one is refused (issue 2121)",
+    async (collection) => {
+      const editor = await user(`content_seo-${run}@example.test`);
+      const as = { collection, user: editor, overrideAccess: false } as const;
+      // What the "Create" page saves when it opens, in either language, and an emptied field.
+      const drafts = [];
+      for (const [locale, data] of [
+        ["en", {}],
+        ["en", {}],
+        ["bn", { title: "ক্যামেরা" }],
+        ["en", { slug: "" }],
+      ] as const)
+        drafts.push(await payload.create({ ...as, locale, draft: true, data: data as never }));
+      expect(drafts.map((doc) => doc.slug)).toEqual([null, null, null, null]);
+
+      const { id } = drafts[0]!;
+      const publish = payload.update({
+        ...as,
+        id,
+        locale: "bn",
+        data: { title: "ক্যামেরা", _status: "published" } as never,
+      });
+      await expect(publish).rejects.toMatchObject({
+        data: { errors: expect.arrayContaining([expect.objectContaining({ path: "slug" })]) },
+      });
+
+      // An address stays when a later save does not send it.
+      const slug = collection === "posts" ? "first-camera" : "about";
+      await payload.update({ ...as, id, locale: "en", draft: true, data: { slug } as never });
+      const data = { title: "Another title" } as never;
+      const saved = await payload.update({ ...as, id, locale: "en", draft: true, data });
+      expect(saved.slug).toBe(slug);
+
+      // Saved with an empty address before issue 2121: it still opens and saves.
+      const old = drafts[1]!.id;
+      const { drizzle } = payload.db as unknown as {
+        drizzle: { execute(sql: string): Promise<unknown> };
+      };
+      await drizzle.execute(`UPDATE ${collection} SET slug = '' WHERE id = ${old}`);
+      await drizzle.execute(
+        `UPDATE _${collection}_v SET version_slug = '' WHERE parent_id = ${old}`,
+      );
+      expect((await payload.findByID({ ...as, id: old, draft: true })).slug).toBe("");
+      const again = { ...as, id: old, locale: "bn", draft: true } as const;
+      const resaved = await payload.update({ ...again, data: { title: "ক্যামেরা" } as never });
+      expect(resaved.slug).toBeNull();
+      for (const doc of drafts) await payload.delete({ collection, id: doc.id });
+    },
+    30_000,
+  );
 
   it("publishes only with a real author and an Updated date, then visitors see it", async () => {
     const editor = await user(`content_seo-${run}@example.test`);

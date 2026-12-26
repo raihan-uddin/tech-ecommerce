@@ -11,6 +11,7 @@ import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
+import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 
@@ -70,13 +71,15 @@ medusaIntegrationTestRunner({
             variant[p.title] = p.variants[0]!.id;
             product[p.title] = p.id;
           }
-          await container.resolve(PRICING_EXTRAS_MODULE).createVariantCosts(
-            Object.entries({ Camera: 800, Recorder: 1300, Hidden: 900 }).map(([title, cost]) => ({
-              variant_id: variant[title]!,
-              cost_amount: cost,
-              source: "manual" as const,
-            })),
-          );
+          await container
+            .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
+            .createVariantCosts(
+              Object.entries({ Camera: 800, Recorder: 1300, Hidden: 900 }).map(([title, cost]) => ({
+                variant_id: variant[title]!,
+                cost_amount: cost,
+                source: "manual" as const,
+              })),
+            );
           const saved = await post("settings/pricing", { value: { min_margin_pct: 10 } });
           expect(saved.status).toBe(200);
         });
@@ -316,7 +319,7 @@ medusaIntegrationTestRunner({
 
         it("products already below count apart, unless it takes them below cost", async () => {
           await container
-            .resolve(PRICING_EXTRAS_MODULE)
+            .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
             .createVariantCosts([
               { variant_id: variant.Cable!, cost_amount: 480, source: "manual" as const },
             ]);
@@ -337,7 +340,7 @@ medusaIntegrationTestRunner({
 
         it("one that sells below cost already: shown with its price, refused only at nothing", async () => {
           await container
-            .resolve(PRICING_EXTRAS_MODULE)
+            .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
             .createVariantCosts([
               { variant_id: variant.Cable!, cost_amount: 510, source: "manual" as const },
             ]);

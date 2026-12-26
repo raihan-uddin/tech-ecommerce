@@ -1,0 +1,73 @@
+diff --git a/dist/services/promotion-module.js b/dist/services/promotion-module.js
+index 4274d6053b1335fa07f3085c6eb27819a0e966ce..4ac4d13d8391d1d343f314c006c1f6ba3b0bfc34 100644
+--- a/dist/services/promotion-module.js
++++ b/dist/services/promotion-module.js
+@@ -593,7 +593,10 @@ class PromotionModuleService extends (0, utils_1.MedusaService)({
+             }
+             const isBudgetExceeded = promotionActions.some((action) => action.action === utils_1.ComputedActions.CAMPAIGN_BUDGET_EXCEEDED);
+             if (!isBudgetExceeded) {
+-                computedActions.push(...promotionActions);
++                // TechNova (issue 2046): whole taka. Not on a placed order, whose edits pass this flag.
++                computedActions.push(...(skipUsageLimitChecks
++                    ? promotionActions
++                    : inWholeTaka(promotionActions, promotion, [...items, ...shippingMethods], methodIdPromoValueMap, appliedValuesSnapshot, budgetAllottedAmounts, budgetAllottedAmountsSnapshot, campaignBudgetUsagePerAttribute)));
+                 continue;
+             }
+             // The helpers already recorded the adjustments that fit, so undo them
+@@ -1331,4 +1334,56 @@ __decorate([
+     __metadata("design:paramtypes", [Object, Object]),
+     __metadata("design:returntype", Promise)
+ ], PromotionModuleService.prototype, "removePromotionsFromCampaign_", null);
++/**
++ * TechNova (issue 2046): one promotion's amounts in whole taka. Their sum goes up to the next taka
++ * (down when that would pass the campaign's spending budget) and is divided over the lines, the
++ * largest fraction first and then by line id, so every refresh gives the same. A line gets at most
++ * what earlier promotions left of it. The two maps that the next promotion and the budget check
++ * read get the whole amounts too. Lines with VAT or paisa in the price: Medusa's own amounts.
++ */
++function inWholeTaka(actions, promotion, lines, applied, appliedBefore, allotted, allottedBefore, attributeUsage) {
++    const { add, sub, gt, convert } = utils_1.MathBN;
++    const [CEIL, FLOOR] = [2, 3]; // bignumber.js rounding modes
++    const clean = (n) => convert(n, 6); // 100.00000000000001 is 100
++    const total = (amounts) => amounts.reduce((sum, n) => add(sum, n), convert(0));
++    const idOf = (action) => action.item_id ?? action.shipping_method_id;
++    const byId = new Map(lines.map((line) => [line.id, line]));
++    const discounts = actions.filter((action) => action.amount !== undefined);
++    const whole = (line) => clean(line.subtotal).isInteger() &&
++        clean(line.original_total ?? line.subtotal).eq(clean(line.subtotal));
++    if (!discounts.length || !discounts.every((action) => whole(byId.get(idOf(action))))) {
++        return actions;
++    }
++    const sum = clean(total(discounts.map((action) => action.amount)));
++    let target = sum.integerValue(CEIL);
++    const budget = promotion.campaign?.budget;
++    const isSpend = budget?.type === utils_1.CampaignBudgetType.SPEND ||
++        budget?.type === utils_1.CampaignBudgetType.SPEND_BY_ATTRIBUTE;
++    if (isSpend && budget.limit) {
++        const used = budget.type === utils_1.CampaignBudgetType.SPEND ? budget.used : attributeUsage?.used;
++        if (gt(add(used ?? 0, allottedBefore.get(budget.id) ?? 0, target), budget.limit)) {
++            target = sum.integerValue(FLOOR);
++        }
++    }
++    const parts = discounts.map((action) => {
++        const id = idOf(action);
++        const amount = clean(action.amount);
++        const before = appliedBefore.get(id) ?? 0;
++        return { action, id, before, amount: amount.integerValue(FLOOR), rest: amount.modulo(1), left: clean(sub(byId.get(id).subtotal, before)) };
++    });
++    let missing = sub(target, total(parts.map((part) => part.amount)));
++    parts.sort((a, b) => b.rest.comparedTo(a.rest) || (a.id < b.id ? -1 : 1));
++    for (const part of parts) {
++        if (gt(missing, 0) && !gt(add(part.amount, 1), part.left)) {
++            part.amount = add(part.amount, 1);
++            missing = sub(missing, 1);
++        }
++        part.action.amount = part.amount;
++        applied.set(part.id, add(part.before, part.amount));
++    }
++    if (isSpend) {
++        allotted.set(budget.id, add(allottedBefore.get(budget.id) ?? 0, total(parts.map((part) => part.amount))));
++    }
++    return actions.filter((action) => action.amount === undefined || gt(action.amount, 0));
++}
+ //# sourceMappingURL=promotion-module.js.map
