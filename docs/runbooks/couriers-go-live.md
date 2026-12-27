@@ -29,8 +29,9 @@ collects nothing. The amount is saved when the parcel leaves and the order page 
 While that money is due, a parcel is **refused** when the parcel that collects it was cancelled
 (or its cancel got no clear answer), is coming back or was returned, got
 no clear answer, or was booked in the other mode (sandbox or live), and when the order's total or
-payment changed: the store cannot know what this parcel must collect. Book it by hand with the
-right amount to collect. The printed label uses the same rule and then says "Check with the
+payment changed: the store cannot know what this parcel must collect. Was the booking of the other
+parcel cancelled before it left? Book that parcel again first, then this one. Otherwise book it by
+hand with the right amount to collect. The printed label uses the same rule and then says "Check with the
 office".
 
 When a packed parcel was cancelled in the store but may still be at the courier, booking the
@@ -88,6 +89,10 @@ goods again needs "I checked the courier portal", also when the order is paid.
 6. Delivered on the courier's side → the parcel is marked delivered and the Cash on Delivery
    reminder starts.
 7. Cancel the test parcel (from the order page where the table says yes, else on the portal).
+   Then book one more test parcel with the same reference (the order number, "-n" from the second
+   parcel on), on the portal if the order page does not allow it: a courier that wants a new number
+   for every booking refuses it. If it does, tell the lead before you go on: staff could not book
+   again after a cancel.
 8. Only then set Mode to `Live` with the live keys, and repeat steps 2 to 4 on one real order. The
    customer now gets the shipped email with the tracking number.
 9. Book one parcel by hand as before, to see that the manual form is unchanged.
