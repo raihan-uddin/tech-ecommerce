@@ -561,6 +561,20 @@ medusaIntegrationTestRunner({
             .raw(query, bindings as never)
         ).rows;
 
+      /** What `giveUpDelivery` keeps on the order's closed payment (issue 1942). */
+      const paidLess = (note?: string) => ({
+        paid_less: { by: "user_1", to_collect: 5080, paid: 0, given_up: { amount: 80, note } },
+      });
+      const giveUp = (orderId: string, note: string) =>
+        sql(`update payment_session set metadata = ? where ${OF_ORDER}`, [
+          JSON.stringify(paidLess(note)),
+          orderId,
+        ]);
+      const givenUp = (orderId: string) =>
+        sql(`select metadata from payment_session where ${OF_ORDER}`, [orderId]);
+      const OF_ORDER = `payment_collection_id in
+        (select payment_collection_id from order_payment_collection where order_id = ?)`;
+
       /** `table.column` of every text or JSON column in the database that holds one of the values. */
       async function columnsWith(values: string[]) {
         const columns = await sql(
@@ -1134,6 +1148,8 @@ medusaIntegrationTestRunner({
         const { fingerprint, unpaid } = await points();
         expect(unpaid).toEqual([{ order: order.display_id, amount: 5080 }]);
 
+        await giveUp(order.id, "Nasrin refused the parcel");
+        await giveUp(other.id, "Kamal refused the parcel");
         const theirs = ["nasrin", "lane 91", "lane 92"];
         expect(await columnsWith(theirs)).toEqual(
           expect.arrayContaining([
@@ -1143,16 +1159,26 @@ medusaIntegrationTestRunner({
             "order_change_action.details",
             "order_claim_item.note",
             "order_exchange_item.note",
+            "payment_session.metadata",
           ]),
         );
         const emit = jest.spyOn(container.resolve(Modules.EVENT_BUS), "emit");
-        const done = await erase(order.id, { open_points_seen: fingerprint });
-        expect(done.status).toBe(200);
+        // Sent twice together: one erases, the other finds the record that one made.
+        const both = await Promise.all(
+          [1, 2].map(() => erase(order.id, { open_points_seen: fingerprint })),
+        );
+        expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+        expect(both.find((r) => r.status === 409)!.data.message).toMatch(/already erased/);
+        expect(Number((await count("customer"))!.count)).toBe(Number(customers!.count) + 1);
         const events = emit.mock.calls.flatMap(([e]) => e as { name: string } | { name: string }[]);
         emit.mockRestore();
         expect(events.filter((e) => e.name.includes("customer"))).toEqual([]);
 
         expect(await columnsWith(theirs)).toEqual([]);
+        expect(await givenUp(order.id)).toEqual([{ metadata: paidLess() }]);
+        expect(await givenUp(other.id)).toEqual([
+          { metadata: paidLess("Kamal refused the parcel") },
+        ]);
         const [row] = await sql(
           `select o.customer_id, c.customer_id as cart_customer, a.phone, a.city from "order" o
              join order_address a on a.id = o.shipping_address_id
@@ -1310,6 +1336,7 @@ medusaIntegrationTestRunner({
               [order.id],
             ),
           });
+          await giveUp(order.id, "Zahidul refused the parcel");
           const before = await kept();
           // The search finds them where they are now, so an empty answer below means something.
           expect(await columnsWith(theirs)).toEqual(
@@ -1320,6 +1347,7 @@ medusaIntegrationTestRunner({
               "order_address.address_1",
               "order_change_action.details",
               "payment_session.context",
+              "payment_session.metadata",
             ]),
           );
 
@@ -1330,6 +1358,7 @@ medusaIntegrationTestRunner({
           expect(done.status).toBe(200);
           expect(await columnsWith(theirs)).toEqual([]);
           expect(await kept()).toEqual(before);
+          expect(await givenUp(order.id)).toEqual([{ metadata: paidLess() }]);
           const [row] = await sql(`select metadata from "order" where id = ?`, [order.id]);
           expect(row!.metadata).toEqual({
             locale: "en",

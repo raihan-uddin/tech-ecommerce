@@ -1339,8 +1339,8 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/erase",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(EraseOrderBody)],
-      },
-      {
+    },
+    {
       matcher: "/admin/customers/:id/email-recovery",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(RecoverEmailBody)],

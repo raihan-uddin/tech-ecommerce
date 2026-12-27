@@ -827,9 +827,11 @@ export async function erasePersonalData(
       { id: customerId },
     );
     // What Medusa hands a payment provider about the customer. Amounts, references and the
-    // provider's own data stay (refunds, the accounts).
+    // provider's own data stay (refunds, the accounts). Also the Owner's note on a delivery charge that
+    // was given up (issue 1942); its amount stays.
     out.payment_sessions = await run(
-      `update payment_session set context = cast('{}' as jsonb), updated_at = now()
+      `update payment_session set context = cast('{}' as jsonb), updated_at = now(),
+              metadata = metadata #- '{paid_less,given_up,note}'
         where payment_collection_id in (
                 select payment_collection_id from order_payment_collection
                  where order_id in ${OWN_ORDERS}
