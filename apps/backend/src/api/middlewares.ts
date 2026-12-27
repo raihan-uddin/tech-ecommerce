@@ -76,6 +76,7 @@ import { NotComingBody } from "./admin/returns/[id]/not-coming/route";
 import { ReturnNoticeBody } from "./admin/returns/[id]/notice/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
+import { NotArrivedBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/not-arrived/route";
 import { ParcelEventBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/events/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
 import { categoryHandleGuard } from "../lib/category-handle";
@@ -1731,6 +1732,15 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/cancel",
       methods: ["POST"],
       middlewares: [holdOrderLock(orderInPath), refuseCancelWhileBooking],
+    },
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/not-arrived",
+      methods: ["POST"],
+      middlewares: [
+        validateAndTransformBody(NotArrivedBody),
+        holdOrderLock(orderInPath),
+        refuseOpenChange,
+      ],
     },
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/mark-as-delivered",

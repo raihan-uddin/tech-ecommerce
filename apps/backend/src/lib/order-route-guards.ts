@@ -60,8 +60,8 @@ export const orderOfPaymentCollection: OrderIdOf = async (req) =>
   )?.order?.id;
 
 /**
- * Fulfilment metadata only the server writes: the parcel's cash, its courier booking, and who
- * brings it (saved when it is marked shipped, with that route's checks).
+ * Fulfilment metadata only the server writes: the parcel's cash, its courier booking, who
+ * brings it (saved when it is marked shipped, with that route's checks), and that it did not arrive.
  */
 const SERVER_PARCEL_KEYS = [
   "cod_amount",
@@ -69,6 +69,7 @@ const SERVER_PARCEL_KEYS = [
   "courier_booking_pending",
   "courier",
   "carried_by",
+  "not_arrived",
 ];
 
 /** The core routes that create a fulfilment take any `metadata`: those keys are dropped from it. */

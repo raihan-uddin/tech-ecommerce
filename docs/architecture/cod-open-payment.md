@@ -94,10 +94,10 @@ one of them changed, also through "Cash received", 409 `cash_changed` and nothin
 before the money is saved closes the new payment and its collection; one left open by a server stop is closed by the next try.
 The log has `payment.late_cash_received`. The order can be overpaid afterwards; the Owner decides.
 
-While another parcel with cash is still on its way, staff cannot choose yet. One that never arrives does
-not lock the order: the Owner (`refunds.create`) can choose in spite of it (`parcel_lost`), after a
-warning and with `parcel_not_delivered` in the log. Medusa cannot cancel a parcel that was marked as
-shipped by hand.
+While another parcel with cash is still on its way, staff cannot choose yet. When it came back or is lost,
+staff say so on the order page first (issue 1965, `lib/parcel-not-arrived.ts`): the parcel is closed and
+holds no cash any more, and the money can be recorded. The Owner (`refunds.create`) can also choose in
+spite of it (`parcel_lost`), after a warning and with `parcel_not_delivered` in the log.
 
 **The delivery charge is given up** (#1942). All goods came back, the customer paid nothing, and only
 the delivery charge is still owed: `POST /admin/orders/:id/give-up-delivery {amount, note}`, for the
