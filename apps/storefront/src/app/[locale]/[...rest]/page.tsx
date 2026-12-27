@@ -747,6 +747,10 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
             />
           </div>
           {filterChips}
+          {listing.indexDown && Object.keys(extra.attrs).length ? (
+            // The fallback cannot filter by spec (issue 1996).
+            <p className="text-body text-fg-secondary">{tFilters("away")}</p>
+          ) : null}
 
           {listing.items.length ? (
             <ListingBusy>

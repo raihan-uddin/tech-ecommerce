@@ -43,12 +43,14 @@ Record the money only like this:
 
 Do not use a refund to undo it. The order does not go back to "unpaid" after a refund.
 
-**Orders you create yourself**, for example for a customer on the phone: our screens do not know how these are paid. The box **Cash on Delivery money** and the page **Orders → Cash on delivery** do not show them.
+**Orders you create yourself**, for example for a customer on the phone, now work like the ones from the website: see "Phone and showroom orders you make yourself" below. Only for the older ones, made before staff chose **How does the customer pay?**, our screens do not know how they are paid. The box **Cash on Delivery money** and the page **Orders → Cash on delivery** do not show those:
 
 1. Write a note on the order: how the customer pays and how much must be collected.
 2. Keep your own list of these orders until the money is in the shop.
 3. Is **Mark as paid** on the order? Owner, Manager or Accounts press it only when the money is in the shop.
 4. Is it not there? Write in a note how much money came in and tell the Owner.
+
+There is no payment link to send to the customer: the shop's website has no page where a customer pays an order that staff made. The customer pays the way you agreed on the phone, for example cash on delivery or in the showroom, and you record it with the steps above.
 
 An advance cannot be recorded on these orders: write it in the note.
 
@@ -95,6 +97,8 @@ Owner, Manager or Accounts:
 
    **Your own people bring the parcel?** Choose **Own delivery** instead of a courier. There is no tracking number to type. You can write who brings it; only staff see that name. Press **Mark as sent**. The customer reads that your own team brings the order.
 
+   **What happened to the parcel?** Under **Parcel updates**, choose what happened: at the delivery branch, out for delivery, or a failed attempt. The customer sees it on the website, and gets an email when it goes out for delivery or an attempt fails. You can add a branch and a note. The customer sees the branch too, so write only its name. A note is for staff only, unless you tick **The customer sees this note**: then do not write a phone number, address or name. Then press **Save**. Wrong entry? Press **Remove** and enter it again. For a parcel booked from here with a courier, the status comes by itself and you can only add notes. Before the parcel is marked as sent, you can also only add notes.
+
 ## Where is a parcel?
 
 Open **Orders → Shipments**. Every packed parcel is there, also the ones you booked by hand; showroom pickups are not. The numbers on the tabs count the parcels:
@@ -135,6 +139,15 @@ If nothing is to be paid any more, not even the delivery charge, the second butt
 
 After **Paid only ৳…: no refund** or **Paid nothing: no refund** the order stays in the list **Customer paid less than was to be collected** on the page **Orders → Cash on delivery**, with the email of the person who recorded it.
 
+**More of that money comes in later?** Owner, Manager or Accounts:
+
+1. Wait until the shop has the money, and count it.
+2. Open **Orders → Cash on delivery** and find the order in that list.
+3. Press **Record later money** and write the amount. The page shows how much is missing.
+4. Press **Record later money** again. This cannot be undone here.
+
+The list then shows both amounts. Did more come in than is missing? Record nothing and ask the Owner. Nothing is refunded by itself: if the customer has now paid too much, tell the Owner, who decides.
+
 **No box after the delivery?** It is probably an older order that was edited. Owner, Manager or Accounts:
 
 1. Count the money.
@@ -150,6 +163,21 @@ If your role cannot record payments, the box says so. Tell the Manager or Accoun
   - If a courier takes its own charge off before it pays you, the counted cash is lower although the customers paid in full. If the difference is exactly the charge on the courier's statement, confirm: the orders are recorded in full, and you keep the statement for your accounts. If it is any other amount, do not confirm; ask the courier first.
   - Ticked the wrong order? Tell the Owner. Do not use a refund to undo it: the order never comes back to this list, so its real cash could not be recorded here later.
 
+## Phone and showroom orders you make yourself
+
+Where: **Orders → Draft Orders**. Your role needs *Create phone and showroom orders*.
+
+1. Create the draft: the customer, the products and the address. Add a **shipping option**: home delivery, or **Store pickup**. Only an order without products to deliver, such as an installation, can do without.
+2. In the box **How does the customer pay?** choose **Cash on delivery** (home delivery) or **Pay at showroom** (store pickup). It is saved at once, and you can change it until the next step. `[screenshot]`
+3. Press **Convert to order**. Without a choice, or with one that does not fit the shipping option, the shop refuses and says what to change. No money is recorded now.
+
+From here on it is the same as an order from the website: pack it, send it, and record the money when it is in the shop's hands. After the conversion the way of paying cannot be changed.
+
+- **The customer pays something in advance** (bKash by hand, bank), **home delivery**: choose **Cash on delivery** and convert the draft. When the money is in the shop, and before you send or book the parcel, record it as described in "The customer pays an advance". The courier then collects only the rest. Never use it for cash that was taken at the delivery.
+- **In advance, with Store pickup:** an advance cannot be recorded there. Write the amount in a note on the order and take only the rest at the counter. When the shop has all the money, record it once with **Payment received**.
+- **Store pickup switched off** in Theme & layout is only for customers on the website. You can still choose **Pay at showroom** for somebody who is in the showroom.
+- A draft holds no stock, and no money can be recorded on it.
+
 ## Showroom pickup orders
 
 1. Pack the order and put it at the counter.
@@ -164,7 +192,7 @@ Sales / Showroom can do steps 2 and 3, but not press the buttons in steps 4 and 
 
 The box **Delivery timeline** on the order page is what the customer sees on **Track order**.
 
-1. Your own people leave with the parcel: switch on **Out for delivery**. The customer gets an email. Pack the order first: without a parcel no email is sent.
+1. Mark the parcel as sent, then choose **Out for delivery** under **Parcel updates** and press **Save**. The customer gets an email.
 2. You know the day: choose the **Estimated delivery date** and press **Save**.
 
 Once the order is delivered or cancelled, the box cannot be changed any more.
@@ -255,6 +283,17 @@ Customers with an account can ask for a return on their order page. This works o
 8. Replace the product, or refund it as the policy says.
 
 After two refused requests the customer can no longer ask on the website for this order and is told to call the shop.
+
+### The old product of an exchange or claim does not come back
+
+Only the Owner can do this. Be sure that the product will never come: you cannot undo it.
+
+1. Open the order and find the returns card.
+2. Choose the reason and press **The old product will not come back**. The order no longer has the status “Return”. It now says that the customer still has to pay for the old product. Is the parcel with the old product marked as sent back to us? Then first ask the courier. Only if it is lost, choose **It was lost on the way** and write what the courier said.
+3. Must the customer pay? Call them and agree how: nothing is collected by itself.
+4. Does the customer not have to pay? Choose the reason and press **The customer does not pay for it**.
+
+Does the product arrive later after all? Make a new return.
 
 ## Online payment orders
 

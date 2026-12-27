@@ -8,6 +8,7 @@ import {
 import { actorEmail, recordAuditInTransaction, type AuditActor } from "./audit/record";
 import { withOrderMetadataLock } from "./order-metadata";
 import { RETURN_ROW_FIELDS, returnState, type ReturnRow } from "./order-return";
+import type { NotComing } from "./replacement-return";
 
 /** Characters, as Postgres counts them (`return_notice_message_check`). */
 export const RETURN_MESSAGE_MAX = 500;
@@ -17,14 +18,22 @@ const TOO_LONG = "The message can have at most 500 characters.";
 const NOT_FOR_THIS =
   "A message is only for a return the customer asked for, after it was declined or cancelled.";
 const NOT_RECEIVED = "Only a return with received products can be marked as finished.";
+const NO_REASON = "Choose why the rest will never arrive.";
 
 type Pg = {
   raw: (sql: string, bindings: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
   transaction: <T>(fn: (trx: Pg) => Promise<T>) => Promise<T>;
 };
 
-/** `message`: text, or null to remove it. `finished`: staff are done, or not after all. */
-export type ReturnNoticeChange = { message?: string | null; finished?: boolean };
+/**
+ * `message`: text, or null to remove it. `finished`: staff are done, or not after all. `reason`: why
+ * the rest of an exchange's or claim's old products does not come (issue 2003), for the log only.
+ */
+export type ReturnNoticeChange = {
+  message?: string | null;
+  finished?: boolean;
+  reason?: NotComing;
+};
 
 /** The return with those core soft-deleted: `query.graph` leaves a declined request out. */
 async function returnOf(container: MedusaContainer, returnId: string) {
@@ -69,8 +78,16 @@ export async function saveReturnNotice(
     if (text && state !== "declined" && state !== "closed") {
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_FOR_THIS);
     }
-    if (change.finished && state !== "received") {
+    // The customer never reads about the return of an exchange or claim, so it has no state.
+    const partOfReplacement =
+      !!(row.exchange_id || row.claim_id) &&
+      !row.canceled_at &&
+      row.status === "partially_received";
+    if (change.finished && state !== "received" && !partOfReplacement) {
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_RECEIVED);
+    }
+    if (change.finished && partOfReplacement && !change.reason) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, NO_REASON);
     }
     return pg.transaction(async (trx) => {
       const { rows } = await trx.raw(
@@ -116,6 +133,7 @@ export async function saveReturnNotice(
                     ? "set"
                     : "changed",
               finished: now.finished,
+              ...(change.reason && { reason: change.reason }),
             },
           },
           email,

@@ -210,6 +210,10 @@ describe("Offer shipping and return policy (issue 1410, Search Console Merchant 
     expect(
       offerOf(productJsonLd(p, { ...opts, delivery: { freeOver: null } })).shippingDetails,
     ).toBeUndefined();
+    // The inside-Dhaka fee is not the fee for the whole country (issue 2021).
+    expect(
+      offerOf(productJsonLd(p, { ...opts, delivery: { inside: 80, freeOver: 0 } })).shippingDetails,
+    ).toBeUndefined();
   });
 
   it("states the return policy: none without a period, a window with one", () => {

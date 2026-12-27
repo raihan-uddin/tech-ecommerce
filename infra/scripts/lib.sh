@@ -106,6 +106,34 @@ admin_off_problem() { # <cms users> <no mfa>
   return 0
 }
 
+# Before every deploy after the first (Medusa 2.25 shows less than older versions did): prints what
+# customers would not see and returns 1 to stop the deploy. <lines>: the output of
+# infra/postgres/shop-visibility.sql; <read ok>: "yes" when that query ran.
+# Products stop the deploy, unless ALLOW_HIDDEN_PRODUCTS=yes. Subcategories are only a warning:
+# switching one off is something staff do on purpose.
+shop_visibility_problem() { # <lines> <read ok>
+  local products categories n
+  if [ "${2:-}" != yes ]; then
+    echo "⚠⚠⚠ could not check which published products the shop leaves out: look at the shop after the deploy (docs/runbooks/medusa-upgrade.md)"
+    return 0
+  fi
+  products=$(sed -n 's/^product|//p' <<< "$1")
+  categories=$(sed -n 's/^category|//p' <<< "$1")
+  if [ -n "$categories" ]; then
+    n=$(wc -l <<< "$categories" | tr -d ' ')
+    echo "⚠⚠⚠ $n switched-off or internal subcategories are not shown in the shop: $(first_names "$categories")"
+  fi
+  [ -n "$products" ] || return 0
+  n=$(wc -l <<< "$products" | tr -d ' ')
+  if [ "${ALLOW_HIDDEN_PRODUCTS:-}" = yes ]; then
+    echo "⚠⚠⚠ ALLOW_HIDDEN_PRODUCTS=yes: $n published product(s) are not shown in the shop: $(first_names "$products")"
+    return 0
+  fi
+  echo "$n published product(s) are in no sales channel of the shop, so customers would not see them: $(first_names "$products"). Add them to the sales channel in admin (or unpublish them), or set ALLOW_HIDDEN_PRODUCTS=yes to go on (docs/runbooks/medusa-upgrade.md)"
+  return 1
+}
+first_names() { awk 'NR <= 10 { printf "%s%s", (NR > 1 ? ", " : ""), $0 } END { if (NR > 10) printf ", and %d more", NR - 10 }' <<< "$1"; }
+
 # AUTH_MFA_ENCRYPTION_KEY empty (issue 2138): staff cannot set up two-factor sign-in. deploy.sh says
 # so in every deploy and goes on: a shop that already runs must stay deployable. Only
 # ADMIN_ACCESS=off is refused without the key (admin_off_problem). Never prints the key.

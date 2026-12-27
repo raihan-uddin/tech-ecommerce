@@ -232,12 +232,29 @@ medusaIntegrationTestRunner({
         expect((await save({ merchant_id: "../../x" })).status).toBe(400);
       });
 
-      it("the cart changes while Nagad's page is open: staff are told to look later", async () => {
+      it("cancelled while Nagad's page is open: the cart is free, and staff are told to look later", async () => {
         await switchOn();
         const cart = await atNagad();
         const { orderId } = nagad.only().order;
-        expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+        expect((await cart.startPayment(COD_PROVIDER)).status).toBe(409);
+        expect(await cart.cancel()).toBe("cancelled");
         expect(logged()).toContain(`PAYMENT PAGE LEFT OPEN for reference ${orderId}`);
+        expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+        expect((await cart.complete()).type).toBe("order");
+      });
+
+      it("paid or silent when the shopper cancels: nothing is changed, and paid becomes the order", async () => {
+        await switchOn();
+        const cart = await atNagad();
+        shopper("Success");
+        nagad.state.down = true;
+        expect(await cart.cancel()).toBe("unknown");
+        nagad.state.down = false;
+        expect(await cart.cancel()).toBe("paid");
+        expect((await cart.session()).status).toBe("pending");
+        const done = await cart.complete();
+        expect(done.type).toBe("order");
+        expect(await orderPayments(container, done.order!.id)).toHaveLength(1);
       });
 
       it("refunds are by hand: recorded, staff are told, Nagad is not called; one nobody approved is not recorded", async () => {
@@ -252,7 +269,10 @@ medusaIntegrationTestRunner({
         const page = await api.get(`/admin/orders/${done.order!.id}/refunds-by-hand`, {
           headers: owner,
         });
-        expect(page.data).toEqual({ payments: [{ gateway: "Nagad", reference: orderId }] });
+        expect(page.data).toEqual({
+          payments: [{ gateway: "Nagad", reference: orderId }],
+          unsettled: 0,
+        });
         const refund = () =>
           api.post(
             `/admin/payments/${payment.id}/refund`,

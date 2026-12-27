@@ -601,10 +601,12 @@ medusaIntegrationTestRunner({
           remove: await del(pickup),
           zone: await del(`/admin/fulfillment-sets/${set.id}/service-zones/${zone}`),
           set: await del(`/admin/fulfillment-sets/${set.id}`),
-          location: await del(`/admin/stock-locations/${seeded.locationIds[0]}`),
           // Delivery back on, with a profile that the products do not have.
           deliveryOn: await admin(outside, { shipping_profile_id: heavy, rules: ON }),
         });
+        // The whole location: refused as long as it has any delivery option (issue 2027).
+        const location = await del(`/admin/stock-locations/${seeded.locationIds[0]}`);
+        expect([location.status, location.data.code]).toEqual([409, "location_in_use"]);
         expect((await fulfillment.listShippingOptions({})).length).toBe(before.length);
         expect((await admin(outside, { rules: ON })).status).toBe(200);
         expect(

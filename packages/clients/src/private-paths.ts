@@ -13,7 +13,7 @@ export const isPrivatePage = (pathname: string | null | undefined): boolean =>
 
 /** The path segment to hide follows one of these; a full address may stand in front. */
 const PRIVATE_SEGMENT =
-  /^((?:https?:\/\/[^/?#]+)?(?:(?:\/[a-z]{2})?\/b|\/store\/builder\/cctv\/share|\/store\/carts)\/)[^/?#]+/i;
+  /^((?:https?:\/\/[^/?#]+)?(?:(?:\/[a-z]{2})?\/b|\/store\/builder(?:\/cctv)?\/share|\/store\/carts)\/)[^/?#]+/i;
 
 /**
  * An address as it may be written to a log: without its query string (tokens, search terms) and

@@ -50,6 +50,13 @@ describe("orderDeliveredAt (issue 559)", () => {
     const delivered = [parcel("2026-12-01T10:00:00Z")];
     expect(orderDeliveredAt(order({ status: "canceled", fulfillments: delivered }))).toBeNull();
     expect(orderDeliveredAt(order({ fulfillments: delivered, returns: [{}] }))).toBeNull();
+    // Closed because the old product of an exchange or claim never came (issue 2003).
+    for (const kind of ["exchange", "claim"]) {
+      const closed = (x: object) =>
+        order({ fulfillments: delivered, returns: [{ canceled_at: "2026-12-02", [kind]: x }] });
+      expect(orderDeliveredAt(closed({ canceled_at: null }))).toBeNull();
+      expect(orderDeliveredAt(closed({ canceled_at: "2026-12-02" }))).not.toBeNull();
+    }
     // Refunded, in full or in part, without a return.
     const refunded = [{ payments: [{ refunds: [{ id: "ref_1" }] }] }];
     expect(
