@@ -203,7 +203,8 @@ export function addressPreview(a: AddressText | undefined): string {
  */
 export function repeatedInStreet(a: AddressText | undefined): string[] {
   const street = a?.street?.trim().toLowerCase() ?? "";
-  const edge = "[^\\p{L}\\p{N}]";
+  // Marks too: a Bangla vowel sign belongs to its word ("তল" is not in "তলা").
+  const edge = "[^\\p{L}\\p{M}\\p{N}]";
   return [a?.shop, a?.floor, a?.building]
     .map((p) => p?.trim() ?? "")
     .filter((p) => {

@@ -42,7 +42,7 @@ export type VersionLine = {
 };
 
 /** What Medusa names the only variant of a product without options: it says nothing. */
-const NO_VARIANT = new Set(["Default", "Default variant"]);
+export const NO_VARIANT = new Set(["Default", "Default variant"]);
 
 export const lineTitle = (i: {
   title: string;

@@ -9,6 +9,7 @@ import {
 import { placeLines, type Free } from "./place-lines";
 import { TRY_AGAIN } from "./redis-outage";
 import { StockBusyError, withStockLock } from "./stock-lock";
+import { NO_VARIANT } from "./email/order-edit";
 
 /**
  * Medusa checks stock one cart line at a time, in the cart and again when it reserves at
@@ -388,7 +389,7 @@ export async function assertDraftOrderStock(
   const shortages = await stockShortages(container, order.sales_channel_id, lines);
   if (!shortages.length) return;
   const name = (l: OrderLine) =>
-    l.variant_title && l.variant_title !== "Default"
+    l.variant_title && !NO_VARIANT.has(l.variant_title)
       ? `${l.title} (${l.variant_title})`
       : `${l.title}`;
   const short = new Map<string, number>();

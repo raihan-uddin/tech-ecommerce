@@ -147,6 +147,11 @@ describe("businessErrors (shared schema)", () => {
     // Whole words only: floor "1" is not the "1" of "12", and a bracket is plain text.
     const fine = { ...blank, shop: "Shop 2", floor: "1", building: "Tower (A)", street: "Road 12" };
     expect(repeatedInStreet(fine)).toEqual([]);
+    // A Bangla vowel sign is part of its word.
+    expect(repeatedInStreet({ ...blank, floor: "তল", street: "৩য় তলা, রোড ১২" })).toEqual([]);
+    expect(repeatedInStreet({ ...blank, floor: "৩য় তলা", street: "৩য় তলা, রোড ১২" })).toEqual([
+      "৩য় তলা",
+    ]);
     expect(repeatedInStreet({ ...fine, street: "Tower (A), Road 12" })).toEqual(["Tower (A)"]);
     expect(repeatedInStreet(undefined)).toEqual([]);
     expect(addressPreview(undefined)).toBe("");

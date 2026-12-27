@@ -6,6 +6,7 @@ import { CURRENCY } from "../seed-store";
 import { linkLocale } from "../bangla-site";
 import { storeInfo, type StockAlertRef } from "./order-emails";
 import { BACK_IN_STOCK, type BackInStockData } from "./templates";
+import { NO_VARIANT } from "./order-edit";
 
 // Back-in-stock email of a "notify me" sign-up (#496). The notification row stores the alert id
 // only; the product name, price and link are read when the email is sent (first try or a retry).
@@ -56,7 +57,7 @@ export async function backInStockData(
     locale,
     store,
     product: {
-      title: [v.product.title, v.title && v.title !== "Default" ? v.title : null]
+      title: [v.product.title, v.title && !NO_VARIANT.has(v.title) ? v.title : null]
         .filter(Boolean)
         .join(" · "),
       price: v.price_info?.call_for_price || !amounts.length ? null : Math.min(...amounts),
