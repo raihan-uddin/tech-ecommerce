@@ -255,8 +255,10 @@ medusaIntegrationTestRunner({
           const id = created.data.draft_order.id as string;
           const edit = `/admin/draft-orders/${id}/edit`;
           await post(edit);
-          // Each line alone fits in the 5 there are, so core takes them.
-          expect((await post(`${edit}/items`, { items })).status).toBe(200);
+          // Each line alone fits in the 5 there are, so core takes them. Since Medusa 2.25 core
+          // checks the lines of one request together, so each line comes on its own.
+          for (const item of items)
+            expect((await post(`${edit}/items`, { items: [item] })).status).toBe(200);
           const delivery = { shipping_option_id: deliveryOptionId };
           expect((await post(`${edit}/shipping-methods`, delivery)).status).toBe(200);
           expect((await post(`${edit}/confirm`)).status).toBe(200);

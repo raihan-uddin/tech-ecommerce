@@ -203,12 +203,12 @@ medusaIntegrationTestRunner({
       expect(started.status).toBe(200);
       const code = () => totp(String(started.data.secret));
       const factor = `/auth/mfa/factors/${started.data.mfa_factor.id}/verify`;
-      expect((await post(factor, { code: code() }, first)).status).toBe(200);
+      expect((await post(factor, { code: await code() }, first)).status).toBe(200);
       const bothSteps = async () => {
         const pending = await signInNow();
         expect(pending.data).toMatchObject({ mfa_required: true });
         const path = `/auth/mfa/challenges/${pending.data.mfa_challenge.id}/verify`;
-        const answer = await post(path, { method: "totp", code: code() }, bearer(pending));
+        const answer = await post(path, { method: "totp", code: await code() }, bearer(pending));
         expect(answer.status).toBe(200);
         return logged();
       };

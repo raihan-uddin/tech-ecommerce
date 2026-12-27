@@ -203,7 +203,7 @@ import { authenticatorName } from "../lib/staff/authenticator-name";
 import { staffRegisterLimit } from "../lib/staff/invite-limit";
 import { hideInviteToken } from "../lib/staff/invite-link";
 import { staffTwoFactorLog } from "../lib/staff/sign-in-log";
-import { firstRecoveryCodesOnly, oldRecoveryCodesOut } from "../lib/staff/two-factor";
+import { noNewRecoveryCodes, oldRecoveryCodesOut } from "../lib/staff/two-factor";
 import {
   attachLoginPhone,
   loginPhoneOf,
@@ -235,6 +235,7 @@ import { handleError, noNulCharacter, plainPathOnly, validPathOnly } from "../li
 import { maskRequestLog } from "../lib/request-log";
 import { rateLimit } from "../lib/rate-limit";
 import { cartNeedsRedis } from "../lib/redis-outage";
+import { signInNeedsRedis } from "../lib/sign-in-redis";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
@@ -2644,11 +2645,18 @@ export default defineMiddlewares({
     },
     // Two-factor enrolment and sign-in (Medusa 2.23 core MFA; Caddy passes them on admin. only).
     { matcher: "/auth/mfa/*", methods: ["POST", "DELETE"], middlewares: staffMfaLimits },
+    // Refused with a clear message while Redis is down (src/lib/sign-in-redis.ts). Customers' own
+    // sign-in with a mobile number and password does not need Redis and goes on.
+    { matcher: "/auth/user/emailpass", methods: ["POST"], middlewares: [signInNeedsRedis] },
+    { matcher: "/auth/session", methods: ["POST"], middlewares: [signInNeedsRedis] },
+    { matcher: "/auth/mfa/*", methods: ["POST", "DELETE"], middlewares: [signInNeedsRedis] },
+    { matcher: "/auth/customer/google", middlewares: [signInNeedsRedis] },
+    { matcher: "/auth/customer/google/callback", middlewares: [signInNeedsRedis] },
     { matcher: "/auth/mfa/factors", methods: ["POST"], middlewares: [authenticatorName] },
     {
       matcher: "/auth/mfa/recovery-codes",
       methods: ["POST"],
-      middlewares: [firstRecoveryCodesOnly],
+      middlewares: [noNewRecoveryCodes],
     },
     {
       matcher: "/auth/mfa/factors/:id",
