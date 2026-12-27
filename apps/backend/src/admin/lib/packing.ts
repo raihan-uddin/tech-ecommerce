@@ -11,6 +11,10 @@ export type PackingLocations = {
   /** `name: null`: the location was deleted. */
   locations: { id: string; name: string | null; editable: boolean }[];
   form_location_id: string | null;
+  /** Packing it takes pieces reserved for another order: staff must allow it first (issue 2169). */
+  takes_reserved: boolean;
+  /** Titles of lines whose reserved pieces are not all there. */
+  without_stock: string[];
 };
 /** Moving stock needs rights that staff of one location do not have. Follows the steps for them. */
 export const ASK_OWNER = {

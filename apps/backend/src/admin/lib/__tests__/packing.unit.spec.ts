@@ -21,6 +21,8 @@ const data = (...lines: PackingLocations["lines"]): PackingLocations => ({
     .filter((l) => lines.some((x) => x.location_ids.includes(l.id)))
     .map((l) => ({ ...l })),
   form_location_id: "a",
+  takes_reserved: false,
+  without_stock: [],
 });
 
 it("moving stock needs the right to edit it at every location of the order (issue 1779)", () => {

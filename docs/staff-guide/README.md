@@ -2,7 +2,7 @@
 
 Issue #103. For the owner, the manager and the showroom staff. It tells you how to do each daily job in the admin, in the order a normal week needs them. It is not a list of every button. If a screen does not match this guide, tell us: the admin changes with each release, and this guide is kept up to date from the project notes.
 
-**Status:** written from the project notes, not yet checked step by step on the live server. Places marked `[screenshot]` need a picture taken on the real admin during training. The Bangla pages (বাংলা) are in the folder `bn`; the chapters that have one link to it at the top.
+**Status:** written from the project notes, not yet checked step by step on the live server. The pictures come from a local test shop with made-up data. The Bangla pages (বাংলা) are in the folder `bn`; the chapters that have one link to it at the top.
 
 `{ADMIN}` below means your admin address (for example `https://admin.<your domain>`). `{SHOP}` is your shop address.
 
