@@ -31,6 +31,8 @@ test("checkout offers one payment method while no gateway is switched on", async
 test("opened by hand without a cart: nothing to confirm, no order", async ({ page, isMobile }) => {
   await page.goto("/checkout/payment/return?paymentID=TR0011abc&status=success&tran_id=x");
   await expect(page.getByRole("heading", { name: "Confirming your payment" })).toBeVisible();
+  // The gateway's parameters leave the address (issue 558).
+  await expect(page).toHaveURL(/\/checkout\/payment\/return$/);
   // The header steps (desktop) name this page's step, Payment, not Checkout.
   const steps = page.getByRole("navigation", { name: "Checkout steps" });
   if (isMobile) await expect(steps).toHaveCount(0);
@@ -558,8 +560,14 @@ test("a payment is open: the cart is locked, and the shopper cancels it, changes
   ).toBeFocused();
   // Said once: the address does not keep it for a reload or a bookmark.
   await expect(page).toHaveURL(/\/cart$/);
+  // The number changes at once; leaving before the shop has saved it would open checkout with the
+  // old total, and the order would rightly stop with "Prices have changed".
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/cart",
+  );
   await line.getByRole("button", { name: "Increase quantity" }).click();
   await expect(line.getByRole("spinbutton")).toHaveAttribute("aria-valuenow", "2");
+  expect(await (await saved).finished()).toBeNull();
 
   // The same cart, with what was typed before, goes on to cash on delivery.
   await page.goto("/checkout");

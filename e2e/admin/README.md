@@ -41,6 +41,9 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   server's answer is played in the browser (issue 2051).
   `tests/changes/promotion-subcategories.spec.ts`: a promotion's page names the subcategories its
   condition leaves out and adds them (issue 2048).
+  `tests/changes/promotion-margin.spec.ts`: a promotion below cost plus the minimum margin is
+  refused in Medusa's edit and create form with a notice that stays, and goes on with a reason in
+  the Margin card (issue 352).
   `tests/changes/stop-emails.spec.ts`: the form under the customer list starts with nothing ticked.
   `tests/changes/support-access.spec.ts`: the Developer's sign-in is refused without support
   access and works with it (issue 291).

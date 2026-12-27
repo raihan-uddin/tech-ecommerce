@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
 exports[`admin route table (#284) core Medusa admin routes: mapped requirement or Owner only (snapshot, review on upgrade) 1`] = `
 {

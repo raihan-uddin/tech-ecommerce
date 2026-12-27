@@ -194,7 +194,8 @@ test("the old product of an exchange was lost: closed with a note, then not char
   const close = button(page, "The old product will not come back");
   await expect(close).toBeDisabled();
   await page.getByLabel("Why does it not come back?").click();
-  await page.getByRole("option", { name: "It was lost on the way" }).click();
+  // With the keyboard: content that loads late can move the open list out of the window.
+  await page.getByRole("option", { name: "It was lost on the way" }).press("Enter");
   await expect(close).toBeDisabled();
   await page.getByLabel(/What did the courier say/).fill("Not found");
   await close.click();
@@ -214,7 +215,7 @@ test("the old product of an exchange was lost: closed with a note, then not char
   expect(box.x + box.width).toBeLessThanOrEqual(390);
   await expect(free).toBeDisabled();
   await page.getByLabel("Why does the customer not pay?").click();
-  await page.getByRole("option", { name: "It was lost on the way" }).click();
+  await page.getByRole("option", { name: "It was lost on the way" }).press("Enter");
   await free.click();
   await dialog.getByRole("button", { name: "Take off ৳5,000" }).click();
   await expect(page.getByText("৳5,000 was taken off.")).toBeVisible();

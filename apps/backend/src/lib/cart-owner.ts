@@ -24,7 +24,7 @@ import { AUDIT_LOG_MODULE } from "../modules/audit-log";
 import type AuditLogModuleService from "../modules/audit-log/service";
 import { recordAudit } from "./audit/record";
 import { CONFIRMATION_HOURS } from "./order-access";
-import { packageOf, quotationLine, quotationOf } from "./builder/cart-package";
+import { packageOf, quotationLine, quotationOf } from "./builder/cart-line";
 import { itemsTotalWithoutFee } from "./payment-rule";
 import { askGateway, gatewayStatus, inTime } from "./payments/ask-gateway";
 import { executeMayBeSent } from "./payments/execute-note";
