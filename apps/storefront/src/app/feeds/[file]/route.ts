@@ -1,12 +1,5 @@
-import { connection } from "next/server";
 import { buildFeed } from "../../../lib/feed-report.ts";
-import {
-  FEEDS,
-  googleFeedXml,
-  metaFeedCsv,
-  type FeedName,
-  type FeedSummary,
-} from "../../../lib/feeds.ts";
+import { FEEDS, googleFeedXml, metaFeedCsv, type FeedSummary } from "../../../lib/feeds.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 import { isMedusaUnavailable } from "../../../lib/unavailable.ts";
 
@@ -15,13 +8,10 @@ import { isMedusaUnavailable } from "../../../lib/unavailable.ts";
 // (tag `listing`), so a price or stock change refreshes them like the sitemaps. Shipping rows
 // are the same inside and outside Dhaka fees as checkout, and only on the Google feed.
 
-export const dynamicParams = false;
-// Static, refreshed by the `listing` tag; this is the safety net (store.ts SAFETY_REVALIDATE_SECONDS).
-export const revalidate = 600;
-
-export function generateStaticParams() {
-  return FEEDS.map((file) => ({ file }));
-}
+// Per request, whatever the build had: release images are built without a backend and already ran
+// this way. A build with one stored the feed, and a stored route can only answer 500 while the
+// backend is away, not the 503 below. The reads stay cached (data/products.ts).
+export const dynamic = "force-dynamic";
 
 function shippingOf(summary: FeedSummary): { inside: number; outside: number } | null {
   return summary.shipping === "shown" && summary.inside !== null && summary.outside !== null
@@ -30,7 +20,9 @@ function shippingOf(summary: FeedSummary): { inside: number; outside: number } |
 }
 
 export async function GET(_request: Request, { params }: RouteContext<"/feeds/[file]">) {
-  const name = (await params).file as FeedName;
+  const { file } = await params;
+  const name = FEEDS.find((feed) => feed === file);
+  if (!name) return new Response("Not found", { status: 404 });
   try {
     const origin = siteUrl();
     const summary = await buildFeed(origin);
@@ -46,9 +38,8 @@ export async function GET(_request: Request, { params }: RouteContext<"/feeds/[f
         });
   } catch (err) {
     if (!isMedusaUnavailable(err)) throw err;
-    // Backend down: answer per request (never cache an empty feed, which would delist every
-    // product); Merchant Center and Meta retry later.
-    await connection();
+    // Backend down: never an empty feed, which would delist every product; Merchant Center and
+    // Meta retry later.
     console.error(err);
     return new Response("Feed temporarily unavailable", {
       status: 503,

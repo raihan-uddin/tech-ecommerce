@@ -6,18 +6,27 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const listProductsForFeed = vi.fn();
 const listCategories = vi.fn();
 const getStorefrontSettings = vi.fn();
-vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("../src/lib/data/products.ts", () => ({ listProductsForFeed }));
 vi.mock("../src/lib/data/categories.ts", () => ({ listCategories }));
 vi.mock("../src/lib/data/settings.ts", () => ({ getStorefrontSettings }));
 
 const { MedusaUnavailableError } = await import("../src/lib/data/store.ts");
-const { GET } = await import("../src/app/feeds/[file]/route.ts");
+const { dynamic, GET } = await import("../src/app/feeds/[file]/route.ts");
 
 const call = (file: string) =>
   GET(new Request(`https://shop.test/feeds/${file}`), {
     params: Promise.resolve({ file }),
   } as never);
+
+// A stored route handler answers 500, not 503, while the backend is away (e2e: backend-away.spec.ts).
+it("is made per request, also when the build had a backend", () => {
+  expect(dynamic).toBe("force-dynamic");
+});
+
+it("a name that is no feed is a 404 and reads nothing", async () => {
+  expect((await call("nope.xml")).status).toBe(404);
+  expect(listProductsForFeed).not.toHaveBeenCalled();
+});
 
 describe("GET /feeds/[file]", () => {
   beforeEach(() => {
