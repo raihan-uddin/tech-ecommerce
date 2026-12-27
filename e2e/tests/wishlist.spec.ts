@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { axeViolations, newCustomer, signIn } from "./helpers.ts";
+import { axeViolations, newCustomer, sendAddsTwice, signIn } from "./helpers.ts";
 
 // Wishlist (issue 196) on the mock Store API (E2E_MOCK=1): a guest's hearts are kept in the
 // browser and merged into the account at sign-in (no duplicates); /account/wishlist lists the
@@ -185,6 +185,8 @@ test("Add All to Cart names what it skipped; Share List copies the list; বা�
   await signIn(page, phone, "/account/wishlist");
   await expect(page.getByTestId("product-grid").locator(":scope > li")).toHaveCount(2);
 
+  // The network repeats the press (issue 2083): added once, and the repeat names the rest too.
+  const presses = await sendAddsTwice(page);
   await page.getByRole("button", { name: "Add All to Cart" }).click();
   await expect(page.getByTestId("wishlist-actions-status")).toHaveText(
     `1 item added to your cart. Not added (out of stock or call for price): ${soldOut.title}.`,
@@ -194,6 +196,8 @@ test("Add All to Cart names what it skipped; Share List copies the list; বা�
   const lines = page.getByTestId("cart-line");
   await expect(lines).toHaveCount(1);
   await expect(lines.first()).toContainText(inStock.title);
+  await expect(page.getByText("Subtotal (1 item)").first()).toBeVisible();
+  expect(presses()).toBe(1);
   await page.goto("/account/wishlist");
 
   await page.getByRole("button", { name: "Share List" }).click();
