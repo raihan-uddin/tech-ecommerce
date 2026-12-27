@@ -1,6 +1,6 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 27 Dec 2026, evening. Read this first in any new session, then `docs/WORKFLOW.md`. Start with §0-dec27, then §0-dec24; the older §0 sections hold rules that still apply, by date. What each release brought: `gh release view <tag>`.
+**Last updated:** 27 Dec 2026, night. Read this first in any new session, then `docs/WORKFLOW.md`. Start with §0-dec27, then §0-dec24; the older §0 sections hold rules that still apply, by date. What each release brought: `gh release view <tag>`.
 
 ## 0-dec27. State, order of work and new rules (27 Dec 2026, evening)
 
@@ -10,7 +10,13 @@
 - **TMEBD** is not live and has no server yet (#96). The planned day, 10 Dec, has passed; the owner sets a new one.
 - bKash, Nagad and SSLCOMMERZ are built and **off** at both shops. Courier APIs, the CMS and the Security builder are off too.
 
-**Work is paused.** On 27 Dec the owner said to start no new task. Open work was finished; new issues and PRs wait for the owner's word.
+**Work goes on.** The owner lifted the pause of 27 Dec the same night. Helper agents run on Opus, never on Fable (owner, 27 Dec).
+
+**Owner's answers of 27 Dec (issue 1; one question is left there, the import-brand questions for Arvex)**
+- **Dropped for good:** reward and loyalty points, gift vouchers, refer a friend, newsletter signup, live chat, and a dealer or wholesale mode for Arvex. Where Figma draws one, the shop leaves it out. The `dealerMode` flag is still in the client schema, off for both shops.
+- **After launch, as planned:** B2B quotations and accounts, warranty and service claims, notifications centre, passkey, two-step verification, order bump.
+- **Builder:** TMEBD confirms the installation price by phone, like Arvex (preset in `client.json`, PR 2262; a setting saved before that still wins, so check Admin → Builder rules on an installation that was seeded earlier). The installation day is agreed on the call after the order; checkout has no date step. The shop's engineers do site surveys; the admin handles call-backs, with no response time promised. A quotation is not a price hold: it can be accepted for 7 days and is priced again then. No PM-03 frame.
+- **POS (#400):** the owner wants the screens designed now; the build stays after launch. Recommendation (build on Medusa in our own admin, online only) and 14 screen specs are in `docs/pos/`. Open: the owner's answers to the 12 questions in `docs/pos/README.md` §5, then the Figma frames.
 
 **Next, in this order**
 1. **Postgres 18 (#2042):** reviewed and green, held on purpose. Merge it alone, only when v0.39.0 is live and the owner agrees: a shop's data has to be moved with its own script, so it must not slip into a normal update. Once opened with 18 the shop does not go back to 17 by itself.
@@ -66,6 +72,7 @@
 - Results of the last deploys: the checks in the deploy text, and whether both Turnstile keys are active, and whether the repair in `docs/runbooks/products-without-shipping-profile.md` was run once at Arvex.
 - Two optional GitHub secrets, `NEXT_ACTIONS_KEY_TMEBD` and `NEXT_ACTIONS_KEY_ARVEX` (steps in PR #1878): without them open tabs load again once after each deploy.
 - The accountant's VAT rate; the wording and facts for door products; one real courier payout statement (#499, stays on the owner's computer); Figma access (#1609).
+- POS: the 12 questions in `docs/pos/README.md` §5 (#400). Quotation PDF: it prints "Valid until", the account page "Accept by"; reword the PDF or leave it.
 
 ## 0-dec24. Decisions and rules (24 Dec 2026, evening)
 
