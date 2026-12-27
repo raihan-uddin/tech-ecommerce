@@ -2,7 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { recordAuditWithRetry, type AuditActor } from "./audit/record";
 import { bookCaptures, captureCash } from "./capture-cash";
-import type { PaidLess } from "./cash-payment";
+import type { GivenUp, PaidLess } from "./cash-payment";
 import {
   deliveredCod,
   PARCEL_COD_FIELDS,
@@ -44,6 +44,8 @@ export type PaidLessRow = Omit<CodCashRow, "amount"> & {
   to_collect: number;
   /** What the customer paid, as staff said; 0 = nothing. */
   paid: number;
+  /** The delivery charge that the Owner gave up, and why (issue 1942). */
+  given_up: GivenUp | null;
   /** What came in after that (issue 1965). */
   late: number;
   /** All the cash recorded on the order: sent back with later money (issue 1965). */
@@ -131,12 +133,12 @@ function paidLessOf(order: OrderRow): { row: PaidLessRow; by: string | null }[] 
     .flatMap((p) => {
       const note = p.payment_session?.metadata?.paid_less;
       if (!note) return [];
-      const { at, by, to_collect, paid } = note;
+      const { at, by, to_collect, paid, given_up = null } = note;
       const late = cameLater(payments, p.id!);
       const recorded = recordedCash(
         (order.payment_collections ?? []).flatMap((c) => c.payments ?? []),
       );
-      const amounts = { to_collect, paid, late, recorded, payment_id: p.id! };
+      const amounts = { to_collect, paid, late, recorded, given_up, payment_id: p.id! };
       return {
         row: { ...rowOf(order, parcel), ...amounts, recorded_at: at, recorded_by: null },
         by,
@@ -222,37 +224,63 @@ async function receiveOne(
   }
 }
 
+/** What staff counted for the confirmed orders, and why it is more or less than their total. */
+export type CashInHand = { in_hand: number; reason?: string };
+export const expectedCash = (orders: { amount: number }[]) =>
+  orders.reduce((sum, o) => sum + o.amount, 0);
+
 /**
  * Records the cash of several orders, one after the other, and one audit entry for all of them
- * (`capture` keeps who and when per order). An order that fails does not stop the others.
+ * (`capture` keeps who and when per order). An order that fails does not stop the others. `cash`: what
+ * staff counted, kept in that entry with the difference to the confirmed orders, why, and which of
+ * them were not recorded (issue 2088); the orders are recorded in full all the same.
  */
 export async function receiveCodCash(
   container: MedusaContainer,
   orders: { order_id: string; amount: number }[],
   actor: AuditActor,
+  cash?: CashInHand,
 ): Promise<CodCashResult[]> {
   const results: CodCashResult[] = [];
   for (const order of orders) results.push(await receiveOne(container, order, actor));
   const recorded = results.filter((r) => r.result === "recorded");
   const failed = results.filter((r) => r.result === "failed");
+  const skipped = results.filter((r) => !recorded.includes(r) && !failed.includes(r));
+  const numbers = (list: CodCashResult[]) => list.map((r) => r.display_id ?? r.order_id);
   if (recorded.length || failed.length) {
     // The money is recorded by now, so a failing log must not turn the answer into an error.
     const total = recorded.reduce((sum, r) => sum + r.amount, 0);
+    const expected = expectedCash(orders);
     const stored = await recordAuditWithRetry(container, {
       actor,
       action: "payment.cash_received",
       entity_type: "payment",
       after: {
         total,
+        ...(cash
+          ? {
+              expected,
+              in_hand: cash.in_hand,
+              difference: cash.in_hand - expected,
+              ...(cash.reason && { reason: cash.reason }),
+              ...(skipped.length && { not_recorded: numbers(skipped) }),
+            }
+          : { in_hand: "not counted" }),
         orders: recorded.map((r) => ({ order: r.display_id, amount: r.amount })),
-        ...(failed.length && { failed: failed.map((r) => r.display_id ?? r.order_id) }),
+        ...(failed.length && { failed: numbers(failed) }),
       },
     });
     if (stored !== "stored") {
-      const numbers = [...recorded, ...failed].map((r) => r.display_id ?? r.order_id).join(", ");
+      // Without the reason: staff typed it, and it may name someone.
+      const counted = cash
+        ? `cash in hand ${cash.in_hand}, difference ${cash.in_hand - expected}`
+        : "cash in hand not counted";
       container
         .resolve(ContainerRegistrationKeys.LOGGER)
-        .error(`[cod-cash] audit entry incomplete: total ${total}, orders ${numbers}`);
+        .error(
+          `[cod-cash] audit entry incomplete: total ${total}, ${counted}, ` +
+            `orders ${numbers([...recorded, ...failed]).join(", ")}`,
+        );
     }
   }
   return results;

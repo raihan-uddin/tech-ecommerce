@@ -94,6 +94,7 @@ import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_
 import { ReceiveCodCashBody } from "./admin/cod-cash/validators";
 import { AdvanceBody } from "./admin/orders/[id]/advance/route";
 import { CashCollectedBody } from "./admin/orders/[id]/cash-collected/route";
+import { GiveUpDeliveryBody } from "./admin/orders/[id]/give-up-delivery/route";
 import { LateCashBody } from "./admin/orders/[id]/late-cash/route";
 import { DraftPaymentMethodBody } from "./admin/draft-orders/[id]/payment-method/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
@@ -154,6 +155,7 @@ import { ActivatePromotionBody } from "./admin/promotions/[id]/activate/route";
 import { refuseClashingPromotion, refuseSecondDeliveryCode } from "../lib/delivery-promotions";
 import { refuseDeadPromotion } from "../lib/promotion-settings";
 import { refuseTwoDeliveryDiscounts } from "../lib/draft-delivery-discounts";
+import { COUPON_USES } from "../lib/draft-coupon-uses";
 import { normalEmailBody } from "../lib/normal-email";
 import { addGuestCustomer } from "../lib/guest-customer";
 import {
@@ -315,6 +317,7 @@ const SERVER_ORDER_METADATA_KEYS = [
   STOCK_SHORT,
   STOCK_SHORT_SOLVED,
   USE_RESERVED,
+  COUPON_USES,
 ];
 
 // `__proto__` never counts: JSON.parse keeps it as an own key, a validator's parse drops it.
@@ -1757,6 +1760,15 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(CashCollectedBody), holdOrderLock(orderInPath)],
     },
     {
+      matcher: "/admin/orders/:id/give-up-delivery",
+      methods: ["POST"],
+      middlewares: [
+        validateAndTransformBody(GiveUpDeliveryBody),
+        holdOrderLock(orderInPath),
+        refuseOpenChange,
+      ],
+    },
+    {
       matcher: "/admin/orders/:id/advance",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(AdvanceBody), holdOrderLock(orderInPath)],
@@ -2799,7 +2811,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id",
       methods: ["POST"],
-      middlewares: [guardServerOrderMetadata, holdOrderMetadataLock],
+      middlewares: [normalEmailBody, guardServerOrderMetadata, holdOrderMetadataLock],
     },
     {
       matcher: "/admin/draft-orders/:id",

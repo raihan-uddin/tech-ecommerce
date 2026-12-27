@@ -21,6 +21,8 @@ export type CodCashRow = {
 export type PaidLessRow = Omit<CodCashRow, "amount"> & {
   to_collect: number;
   paid: number;
+  /** The Owner gave up the delivery charge (issue 1942). */
+  given_up: { amount: number; note: string } | null;
   late: number;
   /** All the cash recorded on the order. */
   recorded: number;
@@ -76,6 +78,10 @@ export function takaTyped(text: string): number | null {
   const digits = toLatinDigits(text).replace(/[৳,\s]/g, "");
   return /^\d{1,9}$/.test(digits) ? Number(digits) : null;
 }
+
+/** As the server asks for a reason (src/api/admin/cod-cash/validators.ts). */
+export const MIN_REASON = 3;
+export const MAX_REASON = 200;
 
 /** Why an order was not recorded. */
 export const NOT_RECORDED: Record<Exclude<CodCashResult["result"], "recorded">, Text> = {
