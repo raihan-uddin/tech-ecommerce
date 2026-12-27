@@ -39,8 +39,8 @@ let added: string[];
 let sent: { body: { source: object }; token: string | null }[];
 /** The customer's saved package. */
 let saved: object;
-/** The backend's answers to the next lines, in order; then 200. */
-let answers: number[];
+/** The backend's answers to the next lines, in order; then 200. A text is a 409 that says so. */
+let answers: (number | string)[];
 let carts: number;
 /** Reading the cart fails. */
 let unreadable: boolean;
@@ -79,6 +79,7 @@ beforeEach(() => {
         sent.push({ body: JSON.parse(raw) as { source: object }, token });
       }
       const status = answers.shift() ?? 200;
+      if (typeof status === "string") return json({ type: "not_allowed", message: status }, 409);
       if (status !== 200) return json({ type: "not_allowed", message: "no" }, status);
       added.push((JSON.parse(raw) as { variant_id?: string }).variant_id ?? "package");
     } else if (unreadable && method === "GET" && added.length) {
@@ -214,6 +215,24 @@ describe("several lines, and one was refused", () => {
     answers = [200, 400];
     const both = await Promise.all([said(buyAgain(form(id))), said(buyAgain(form(id)))]);
     expect(both).toEqual(["/cart?skipped=1", "/cart?skipped=1"]);
+  });
+});
+
+describe("a payment for the cart began just before the first line", () => {
+  const lines = ["Frequently Bought Together", "the wishlist", "buy again"] as const;
+  it.each(
+    lines.flatMap((way) => [
+      [way, "An online payment for this cart is open.", "/cart"] as const,
+      [way, "A payment for this cart is in progress.", "/checkout/payment/return"] as const,
+    ]),
+  )("%s: %s Leads to %s, and the repeat too", async (way, refusal, to) => {
+    const id = newOnceId();
+    answers = [refusal];
+    expect(await Promise.all([said(WAYS[way].press(id)), said(WAYS[way].press(id))])).toEqual([
+      to,
+      to,
+    ]);
+    expect(added).toEqual([]);
   });
 });
 

@@ -170,13 +170,13 @@ describe("addOnce with the form's id", () => {
     expect(next).toHaveBeenCalledTimes(1);
   });
 
-  it("waits ten seconds at most, then adds itself", async () => {
+  it("waits 25 seconds at most, then adds itself", async () => {
     const id = newId();
     const { add } = backend();
     void addOnce({ id, cart: "cart_1", what }, add);
     const own = vi.fn(async () => ({ id: "cart_1" }));
     const second = addOnce({ id, cart: "cart_1", what }, own);
-    await vi.advanceTimersByTimeAsync(9_000);
+    await vi.advanceTimersByTimeAsync(24_000);
     expect(own).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1_000);
     expect(await second).toEqual({ id: "cart_1" });

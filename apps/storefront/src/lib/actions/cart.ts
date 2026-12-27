@@ -29,7 +29,7 @@ import { serverEnv } from "../env.ts";
 import { isId } from "../id.ts";
 import { ONCE_FIELD } from "../form-once.ts";
 import { medusa } from "../medusa.ts";
-import { addOnce, onceId } from "../once.ts";
+import { addOnce, onceId, WAIT_MS } from "../once.ts";
 import { buyAgainLines } from "../orders.ts";
 import { routes } from "../routes.ts";
 import { previewTokenHeaders } from "../theme-preview.ts";
@@ -155,7 +155,7 @@ class NothingAdded extends Error {
 
 /** An add of several lines waits up to this long for the same one that is still running. */
 const LINE_WAIT_MS = 5_000;
-const linesWait = (lines: number) => Math.min(10_000 + lines * LINE_WAIT_MS, 60_000);
+const linesWait = (lines: number) => Math.min(WAIT_MS + lines * LINE_WAIT_MS, 60_000);
 
 /**
  * Fills the shopper's cart with several lines (issue 2083). The same press that arrives twice does
@@ -230,6 +230,7 @@ export async function buyAgain(form: FormData): Promise<void> {
             ({ cart } = await medusa().store.cart.createLineItem(cartId, item, {}, headers));
             note++;
           } catch (err) {
+            if (!note && cartRefusal(err)) throw err; // its payment first: see `settlePaymentFirst`
             if (!isRefusal(err)) failed = true;
             console.error("buy again line skipped", err);
             if (isTryAgain(err)) break; // the next line would wait for the same answer
@@ -315,7 +316,8 @@ export async function addWishlistToCart(
           ));
           added++;
         } catch (err) {
-          if (!added && isTryAgain(err)) throw err; // none of them sold out: "try again", not "none"
+          // No line can go in: the cart's payment first (`settlePaymentFirst`), or "try again".
+          if (!added && (cartRefusal(err) || isTryAgain(err))) throw err;
           console.error("wishlist line skipped", err);
           if (isTryAgain(err)) {
             // The next line would wait for the same answer.
@@ -483,6 +485,7 @@ async function addLines(
           ({ cart } = await medusa().store.cart.createLineItem(cartId, line, {}, headers));
           added++;
         } catch (err) {
+          if (!added && cartRefusal(err)) throw err; // its payment first: see `settlePaymentFirst`
           console.error("bundle line skipped", err);
           if (isTryAgain(err)) break; // the next line would wait for the same answer
         }

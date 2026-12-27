@@ -7,8 +7,12 @@ import { createHash } from "node:crypto";
 
 /** How long a finished add is remembered for its id. */
 const KEEP_MS = 30_000;
-/** How long a repeat waits for the first, by default; after that it runs itself. */
-const WAIT_MS = 10_000;
+/**
+ * How long a repeat waits for the first, by default; after that it runs itself. Longer than the 20
+ * seconds a cart change can wait in the backend for its turn (issue 1999), so the first has its
+ * answer by then.
+ */
+export const WAIT_MS = 25_000;
 const MAX = 1_000;
 
 interface Run {
