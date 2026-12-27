@@ -1,10 +1,11 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { MeiliConfig } from "../meili";
-import { refusedLine, writeDocuments } from "../sync";
+import { MAX_REFUSED, refusedLine, writeDocuments } from "../sync";
 
 // A stand-in search server: a write that holds a product of `refused` fails as a whole, as in
-// Meilisearch; `down` answers everything with 503; `disk` fails every write for lack of space.
+// Meilisearch; `down` answers everything with 503; `disk` fails every write for lack of space,
+// `internal` with an error of the server's own.
 describe("writing many documents (issue 2199)", () => {
   let server: Server;
   let cfg: MeiliConfig;
@@ -13,6 +14,7 @@ describe("writing many documents (issue 2199)", () => {
   let writes: number;
   let downAfter: number;
   let disk: boolean;
+  let internal: boolean;
   const errors = new Map<number, string | null>();
 
   beforeAll(async () => {
@@ -27,10 +29,18 @@ describe("writing many documents (issue 2199)", () => {
         const task = /^\/tasks\/(\d+)/.exec(req.url!);
         if (task) {
           const code = errors.get(Number(task[1]));
-          return send(200, code ? { status: "failed", error: { code } } : { status: "succeeded" });
+          return send(
+            200,
+            code
+              ? {
+                  status: "failed",
+                  error: { code, type: code === "internal" ? "internal" : "invalid_request" },
+                }
+              : { status: "succeeded" },
+          );
         }
         const ids = (JSON.parse(body) as { id: string }[]).map((d) => d.id);
-        const bad = disk ? "no_space_left_on_device" : null;
+        const bad = disk ? "no_space_left_on_device" : internal ? "internal" : null;
         const code = bad ?? (ids.some((id) => refused.has(id)) ? "invalid_document_id" : null);
         writes += 1;
         errors.set(writes, code);
@@ -52,6 +62,7 @@ describe("writing many documents (issue 2199)", () => {
     writes = 0;
     downAfter = Infinity;
     disk = false;
+    internal = false;
   });
 
   const docs = [...Array(1100).keys()].map((i) => ({ id: `prod_${i}` }));
@@ -88,6 +99,30 @@ describe("writing many documents (issue 2199)", () => {
     writes = 0;
     await expect(writeDocuments(cfg, docs)).rejects.toThrow("no_space_left_on_device");
     expect(writes).toBe(1);
+  });
+
+  it("an error of the server's own is not a refused product: the run ends at once", async () => {
+    internal = true;
+    await expect(writeDocuments(cfg, docs)).rejects.toThrow("failed: internal");
+    expect(writes).toBe(1);
+  });
+
+  it("20 refused products are skipped; with the 21st the run gives up and says why", async () => {
+    expect(MAX_REFUSED).toBe(20);
+    refused = new Set(docs.slice(-20).map((d) => d.id));
+    expect(await writeDocuments(cfg, docs)).toHaveLength(20);
+    expect(written).toHaveLength(1080);
+    refused = new Set(docs.slice(-21).map((d) => d.id));
+    await expect(writeDocuments(cfg, docs)).rejects.toThrow(
+      /^more than 20 products refused, the first: meilisearch task \d+ failed: invalid_document_id$/,
+    );
+  });
+
+  it("everything refused: gives up after a few writes", async () => {
+    refused = new Set(docs.map((d) => d.id));
+    await expect(writeDocuments(cfg, docs)).rejects.toThrow("more than 20 products refused");
+    expect(written).toEqual([]);
+    expect(writes).toBeLessThanOrEqual(60);
   });
 
   it("the line names ten products at most", () => {

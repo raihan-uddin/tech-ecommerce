@@ -17,7 +17,15 @@ export function meiliConfig(env = process.env): MeiliConfig | null {
   };
 }
 
-export class MeiliError extends Error {}
+export class MeiliError extends Error {
+  constructor(
+    message: string,
+    /** Of a failed task: `invalid_request` (the documents), `internal` or `system` (the server). */
+    readonly type?: string,
+  ) {
+    super(message);
+  }
+}
 
 /** The longest one request may take (issue 2105); a task is waited for separately. */
 export const REQUEST_TIMEOUT_MS = 30_000;
@@ -80,7 +88,10 @@ export function noAnswer(err: unknown): boolean {
 }
 
 type Task = { taskUid: number };
-type TaskStatus = { status: string; error?: { code?: string; message?: string } | null };
+type TaskStatus = {
+  status: string;
+  error?: { code?: string; type?: string; message?: string } | null;
+};
 
 /** Waits for an enqueued task; throws if it failed. */
 export async function waitForTask(cfg: MeiliConfig, task: Task, timeoutMs = 60_000) {
@@ -89,7 +100,10 @@ export async function waitForTask(cfg: MeiliConfig, task: Task, timeoutMs = 60_0
     const t = await meili<TaskStatus>(cfg, "GET", `/tasks/${task.taskUid}`);
     if (t.status === "succeeded") return;
     if (t.status === "failed" || t.status === "canceled") {
-      throw new MeiliError(`meilisearch task ${task.taskUid} ${t.status}: ${t.error?.code ?? ""}`);
+      throw new MeiliError(
+        `meilisearch task ${task.taskUid} ${t.status}: ${t.error?.code ?? ""}`,
+        t.error?.type,
+      );
     }
     await new Promise((r) => setTimeout(r, delay));
   }

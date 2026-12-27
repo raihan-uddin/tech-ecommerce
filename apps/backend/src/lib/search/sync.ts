@@ -24,29 +24,38 @@ async function upsertAll(cfg: MeiliConfig, docs: object[]) {
   for (let i = 0; i < docs.length; i += BATCH) await upsertDocuments(cfg, docs.slice(i, i + BATCH));
 }
 
+/** With more refused products than this in one run, the trouble is not the products'. */
+export const MAX_REFUSED = 20;
+
 /**
  * Writes the documents and returns the ones the search server refuses (issue 2199). It takes or
  * refuses a write as a whole, so a refused one is halved until the refused product is alone.
- * Trouble of the server itself (no answer, a wrong key, not healthy) ends the run at once.
+ * Trouble of the server itself (no answer, a wrong key, an error of its own, not healthy) ends
+ * the run at once, and so does the refusal after `MAX_REFUSED`.
  */
-export async function writeDocuments<T extends { id: string }>(
-  cfg: MeiliConfig,
-  docs: T[],
-): Promise<{ id: string; error: string }[]> {
-  if (docs.length > BATCH) {
-    const first = await writeDocuments(cfg, docs.slice(0, BATCH));
-    return [...first, ...(await writeDocuments(cfg, docs.slice(BATCH)))];
-  }
-  try {
-    await upsertDocuments(cfg, docs);
-    return [];
-  } catch (err) {
-    if (!(err instanceof MeiliError) || noAnswer(err) || !(await searchHealthy(cfg))) throw err;
-    if (docs.length === 1) return [{ id: docs[0]!.id, error: err.message }];
-    const half = Math.ceil(docs.length / 2);
-    const first = await writeDocuments(cfg, docs.slice(0, half));
-    return [...first, ...(await writeDocuments(cfg, docs.slice(half)))];
-  }
+export async function writeDocuments(cfg: MeiliConfig, docs: { id: string }[]) {
+  const refused: { id: string; error: string }[] = [];
+  const write = async (part: { id: string }[]): Promise<void> => {
+    try {
+      await upsertDocuments(cfg, part);
+    } catch (err) {
+      if (!(err instanceof MeiliError) || err.type === "internal" || noAnswer(err)) throw err;
+      if (!(await searchHealthy(cfg))) throw err;
+      if (part.length > 1) {
+        const half = Math.ceil(part.length / 2);
+        await write(part.slice(0, half));
+        await write(part.slice(half));
+        return;
+      }
+      if (refused.length === MAX_REFUSED)
+        throw new MeiliError(
+          `more than ${MAX_REFUSED} products refused, the first: ${refused[0]!.error}`,
+        );
+      refused.push({ id: part[0]!.id, error: err.message });
+    }
+  };
+  for (let i = 0; i < docs.length; i += BATCH) await write(docs.slice(i, i + BATCH));
+  return refused;
 }
 
 /**
@@ -80,7 +89,8 @@ export async function syncSearchProducts(
  *
  * A product the search server refuses does not stop the run (issue 2199): the others are
  * written, its older document stays, and its id comes back in `refused` with a warning in the
- * log. The caller reports it (`alertRefused`).
+ * log. The caller reports it (`alertRefused`). More than `MAX_REFUSED` of them end the run
+ * with an error, and with `settingsLast` the settings stay as they were.
  */
 export async function reindexSearch(
   container: MedusaContainer,

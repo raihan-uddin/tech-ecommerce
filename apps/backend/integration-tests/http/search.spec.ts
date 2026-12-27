@@ -1144,6 +1144,35 @@ medusaIntegrationTestRunner({
         expect(await inIndex()).toEqual(good);
         expect(await searchSettingsApplied(cfg, await wantedSearchSettings(container))).toBe(true);
         expect(said()).toEqual([alert("rebuild after an update")]);
+
+        // Every product is refused (22 here): the run fails, the settings stay as they were, and
+        // the next round tries again.
+        await onlyStray();
+        await updateSettings(cfg, { synonyms: { a: ["b"] } });
+        errors.mockClear();
+        const realFetch = globalThis.fetch;
+        let writes = 0;
+        const spy = jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+          if (init?.method !== "POST" || !String(input).includes("/documents?"))
+            return realFetch(input as never, init);
+          writes += 1;
+          const docs = JSON.parse(String(init.body)) as { id: string }[];
+          const body = JSON.stringify(docs.map((d) => ({ ...d, id: `${d.id} x` })));
+          return realFetch(input as never, { ...init, body });
+        });
+        await searchSettingsJob(container);
+        spy.mockRestore();
+        expect(writes).toBeLessThanOrEqual(43);
+        expect(said()).toEqual([
+          expect.stringMatching(
+            /^\[search\] settings rebuild failed: more than 20 products refused, the first: .*invalid_document_id$/,
+          ),
+        ]);
+        expect(await searchSettingsApplied(cfg, await wantedSearchSettings(container))).toBe(false);
+        expect(await inIndex()).toEqual(["prod_stray3"]);
+        await searchSettingsJob(container);
+        expect(await inIndex()).toEqual(good);
+        expect(await searchSettingsApplied(cfg, await wantedSearchSettings(container))).toBe(true);
         errors.mockRestore();
       });
     });
