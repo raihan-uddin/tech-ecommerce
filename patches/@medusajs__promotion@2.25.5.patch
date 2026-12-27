@@ -1,11 +1,11 @@
 diff --git a/dist/services/promotion-module.js b/dist/services/promotion-module.js
-index 4274d6053b1335fa07f3085c6eb27819a0e966ce..4ac4d13d8391d1d343f314c006c1f6ba3b0bfc34 100644
+index e22ab1eb0de4e526226658bacca22101aa8e2203..2efcf03bbb36fb3050b4f43aa6c3818746b274c3 100644
 --- a/dist/services/promotion-module.js
 +++ b/dist/services/promotion-module.js
-@@ -593,7 +593,10 @@ class PromotionModuleService extends (0, utils_1.MedusaService)({
-             }
-             const isBudgetExceeded = promotionActions.some((action) => action.action === utils_1.ComputedActions.CAMPAIGN_BUDGET_EXCEEDED);
-             if (!isBudgetExceeded) {
+@@ -600,7 +600,10 @@ class PromotionModuleService extends (0, utils_1.MedusaService)({
+                         budgetType === utils_1.CampaignBudgetType.USE_BY_ATTRIBUTE)) {
+                     budgetAllottedAmounts.set(budgetId, utils_1.MathBN.add(budgetAllottedAmounts.get(budgetId) ?? 0, 1));
+                 }
 -                computedActions.push(...promotionActions);
 +                // TechNova (issue 2046): whole taka. Not on a placed order, whose edits pass this flag.
 +                computedActions.push(...(skipUsageLimitChecks
@@ -14,7 +14,7 @@ index 4274d6053b1335fa07f3085c6eb27819a0e966ce..4ac4d13d8391d1d343f314c006c1f6ba
                  continue;
              }
              // The helpers already recorded the adjustments that fit, so undo them
-@@ -1331,4 +1334,56 @@ __decorate([
+@@ -1345,4 +1348,56 @@ __decorate([
      __metadata("design:paramtypes", [Object, Object]),
      __metadata("design:returntype", Promise)
  ], PromotionModuleService.prototype, "removePromotionsFromCampaign_", null);

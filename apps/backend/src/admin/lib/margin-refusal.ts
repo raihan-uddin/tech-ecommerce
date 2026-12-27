@@ -7,8 +7,8 @@ import { errorMessage, errorText, MARGIN_REFUSAL } from "./sdk";
 const watched = new WeakSet<QueryClient>();
 
 /**
- * Says why a promotion was not saved (issue 352): Medusa's edit form shows nothing when the server
- * refuses, and its create form only for a few seconds. Opening the promotions list or a promotion
+ * Says why a promotion was not saved (issue 352): Medusa's edit and create forms show it only for a
+ * few seconds. Opening the promotions list or a promotion
  * starts it once; it then also covers the create form, where no widget of ours is mounted.
  */
 export function useMarginRefusal() {
