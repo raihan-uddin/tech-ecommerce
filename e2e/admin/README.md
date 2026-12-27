@@ -10,7 +10,8 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   `<role>@staff.e2e.invalid`, password from `E2E_ADMIN_PASSWORD`. Location-scoped roles get the
   first stock location. It also adds three spec attributes (`e2e_filter_a|b|c`) for the category
   filters spec, ten waiting reviews (made-up customers) for `tests/changes/reviews.spec.ts` and a
-  customer deleted from the list, with an order, for `tests/changes/account-deletion.spec.ts`.
+  customer deleted from the list, with an order, and two orders without a customer record, for
+  `tests/changes/account-deletion.spec.ts`.
 - `tests/sign-in.setup.ts`: the Owner signs in through the login form; the other roles sign in
   through the API, the Developer after the Owner has given it support access for 24 hours (issue
   291). Each role signs in once (staff sign-in allows 10 a minute per IP).
