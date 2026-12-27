@@ -247,6 +247,7 @@ import {
   mediaLibraryDeletesOnly,
   privatePresignedOnly,
 } from "../lib/upload-types";
+import { keepGatewaysInRegion } from "../lib/payments/region-gateways";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { keepProductsDeliverable, notePickupProfiles } from "../lib/shop-shipping-profile";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
@@ -1210,6 +1211,12 @@ export default defineMiddlewares({
       middlewares: [invoiceLimit("admin-parcel-labels")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
+    // An online gateway stays in its region (issue 2174).
+    {
+      matcher: "/admin/regions/:id",
+      methods: ["POST", "DELETE"],
+      middlewares: [keepGatewaysInRegion],
+    },
     // Settings Medusa saves but that never work in the shop (issue 2051), and no promotion below
     // cost plus the minimum margin without a reason (issue 352).
     {
