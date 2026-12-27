@@ -62,7 +62,7 @@ for (const c of [
     await expect(main.getByRole("heading", { level: 2 })).toHaveText(c.name);
     await expect(main).toContainText(c.address);
     await expect(main).toContainText(c.hours);
-    await expect(main).toContainText("10:00–20:00");
+    await expect(main).toContainText("10:00 AM – 8:00 PM");
     await expect(main).toContainText(c.friday);
     await expect(main).toContainText(c.closed);
     await expect(main.getByTestId("store-status")).toHaveText(
@@ -94,7 +94,7 @@ for (const c of [
     await expect(main).toContainText(c.address);
     await expect(main).toContainText(c.tagline);
     await expect(main.getByTestId("store-hours")).toContainText(c.hours);
-    await expect(main.getByTestId("store-hours")).toContainText("10:00–20:00");
+    await expect(main.getByTestId("store-hours")).toContainText("10:00 AM – 8:00 PM");
     await expect(main.getByTestId("store-hours")).toContainText(c.closed);
     for (const call of await main.getByRole("link", { name: "01700-000000" }).all())
       await expect(call).toHaveAttribute("href", "tel:01700000000");
