@@ -1086,8 +1086,10 @@ function AdvanceSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
   const x = formatTaka(received);
   const recorded: Pair = { en: `Advance recorded: ${x}.`, bn: `অগ্রিম রেকর্ড হয়েছে: ${x}।` };
   if (refunded) {
-    recorded.en += " Money of the online payment was given back: check what is left to collect.";
-    recorded.bn += " অনলাইন পেমেন্টের টাকা ফেরত দেওয়া হয়েছে: আর কত টাকা নেওয়া বাকি, যাচাই করুন।";
+    recorded.en +=
+      " Some or all of the online payment was given back: ask the Owner how much is left to collect.";
+    recorded.bn +=
+      " অনলাইন পেমেন্টের কিছু বা পুরো টাকা ফেরত দেওয়া হয়েছে: আর কত টাকা নিতে হবে, মালিককে জিজ্ঞেস করুন।";
   } else if (!delivered) {
     const r = formatTaka(open);
     recorded.en +=

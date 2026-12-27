@@ -1835,7 +1835,10 @@ medusaIntegrationTestRunner({
           expect((await audits(id)).map((e) => e.after)).toEqual([
             { owed: 10080, open: 10080, cash_out: 10080, closed: [2000] },
           ]);
-          expect(refusedAs(await markPaid(id, old!))).toEqual([409, "cash_changed"]);
+          const refused = await markPaid(id, old!);
+          expect(refusedAs(refused)).toEqual([409, "cash_changed"]);
+          expect(refused.data.message).toContain("use “Cash received” under");
+          expect(refused.data.message).toContain("“ক্যাশ পেয়েছি”");
           expect((await capture(id)).status).toBe(200);
           expect(refusedAs(await markPaid(id, old!))).toEqual([409, "cash_changed"]);
           expect(await money(id)).toMatchObject({ owed: 0, open: [], recorded: 10080 });
@@ -1865,6 +1868,19 @@ medusaIntegrationTestRunner({
           expect(await money(id)).toMatchObject({ owed: 8000, open: [8000], recorded: 2000 });
           expect((await capture(id)).status).toBe(200);
           expect(await money(id)).toMatchObject({ owed: 0, open: [], recorded: 10000 });
+        });
+
+        it("a showroom order: Mark as paid with another amount names the showroom card's button", async () => {
+          const id = await newOrder(2, SHOWROOM_PROVIDER, STORE_PICKUP);
+          await (
+            await startBkash(id, 2000)
+          )(false);
+          const refused = await markPaid(id, (await left(id))[0]!);
+          expect(refusedAs(refused)).toEqual([409, "cash_changed"]);
+          expect(refused.data.message).toContain("use “Payment received” under");
+          expect(refused.data.message).toContain("“পেমেন্ট পেয়েছি”");
+          expect(refused.data.message).not.toContain("Cash received");
+          expect(await money(id)).toMatchObject({ owed: 10000, open: [10000], recorded: 0 });
         });
 
         it("a showroom payment that is more than what is owed: put right first, not recorded", async () => {

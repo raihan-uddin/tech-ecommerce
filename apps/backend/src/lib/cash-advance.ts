@@ -81,12 +81,12 @@ const ONLINE_UNSURE =
 
 /** An open showroom payment beside the cash one: no online payment, and nothing arrives by itself. */
 const SHOWROOM_OPEN =
-  "Nothing was recorded: this order also has an open payment at the showroom, so the cash to collect is not certain. Ask the Owner which of the two is right. / " +
-  "কিছু রেকর্ড হয়নি: এই অর্ডারে শোরুমে দেওয়ার একটি পেমেন্টও খোলা আছে, তাই কত ক্যাশ নিতে হবে তা নিশ্চিত নয়। দুটির মধ্যে কোনটি ঠিক, মালিককে জিজ্ঞেস করুন।";
+  "Nothing was recorded: this order has two open ways to pay, cash on delivery and payment at the showroom. So the cash to collect is not certain. Ask the Owner which of the two is right. / " +
+  "কিছু রেকর্ড হয়নি: এই অর্ডারে টাকা দেওয়ার দুটি উপায়ই খোলা আছে, ক্যাশ অন ডেলিভারি ও শোরুমে পেমেন্ট। তাই কত ক্যাশ নিতে হবে তা নিশ্চিত নয়। কোনটি ঠিক, মালিককে জিজ্ঞেস করুন।";
 
 const ONLINE_REFUNDED =
-  "Nothing was recorded: money of the online payment was given back, so it is not certain how much the customer still has to pay. Ask the Owner. / " +
-  "কিছু রেকর্ড হয়নি: অনলাইন পেমেন্টের টাকা ফেরত দেওয়া হয়েছে, তাই গ্রাহকের আর কত টাকা দিতে হবে তা নিশ্চিত নয়। মালিককে জিজ্ঞেস করুন।";
+  "Nothing was recorded: some or all of the online payment was given back, so it is not certain how much the customer still has to pay. Ask the Owner. / " +
+  "কিছু রেকর্ড হয়নি: অনলাইন পেমেন্টের কিছু বা পুরো টাকা ফেরত দেওয়া হয়েছে, তাই গ্রাহকের আর কত টাকা দিতে হবে তা নিশ্চিত নয়। মালিককে জিজ্ঞেস করুন।";
 
 const paymentsOf = ({ order }: Cash) =>
   (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
@@ -104,14 +104,22 @@ export function unsureText(cash: Cash): string | null {
   return showroom && cash.provider !== SHOWROOM_PROVIDER ? SHOWROOM_OPEN : ONLINE_UNSURE;
 }
 
-const USE_CASH_RECEIVED =
-  "Nothing was recorded: the amount here is not what is still to pay. Load this page again and use “Cash received” under “Order handling”: it has the right amount. No such button? Then nothing is left to pay, or the amount is not certain: look at the payments of this order. / " +
-  "কিছু রেকর্ড হয়নি: এখানকার টাকার অঙ্ক বাকি টাকার সমান নয়। পেজটি আবার লোড করুন, তারপর “অর্ডার হ্যান্ডলিং” অংশের “ক্যাশ পেয়েছি” ব্যবহার করুন: সেখানে সঠিক অঙ্ক আছে। বাটনটি নেই? তাহলে আর কোনো টাকা বাকি নেই, অথবা অঙ্কটি নিশ্চিত নয়: এই অর্ডারের পেমেন্টগুলো দেখুন।";
+/** Names the button of the order's card, as in order-helper.tsx (`CASH_TEXT`). */
+const recordOnCard = ({ provider }: Cash) => {
+  const [en, bn] =
+    provider === SHOWROOM_PROVIDER
+      ? ["Payment received", "পেমেন্ট পেয়েছি"]
+      : ["Cash received", "ক্যাশ পেয়েছি"];
+  return (
+    `Nothing was recorded: the amount here is not what is still to pay. Load this page again and use “${en}” under “Order handling”: it has the right amount. No such button? Then nothing is left to pay, or the amount is not certain: ask the Owner before you record anything. / ` +
+    `কিছু রেকর্ড হয়নি: এখানকার টাকার অঙ্ক বাকি টাকার সমান নয়। পেজটি আবার লোড করুন, তারপর “অর্ডার হ্যান্ডলিং” অংশের “${bn}” ব্যবহার করুন: সেখানে সঠিক অঙ্ক আছে। বাটনটি নেই? তাহলে আর কোনো টাকা বাকি নেই, অথবা অঙ্কটি নিশ্চিত নয়: কিছু রেকর্ড করার আগে মালিককে জিজ্ঞেস করুন।`
+  );
+};
 
 /**
  * After `refuseBeforeDelivery` on Medusa's "Mark as paid", which records the collection's stored amount
  * whatever is owed: only when that is exactly what is owed and nothing else is open. Else the open
- * payment is made what is owed, and staff record it with "Cash received".
+ * payment is made what is owed, and staff record it on the order's card.
  */
 export async function refuseOtherAmount(
   req: MedusaRequest,
@@ -127,7 +135,7 @@ export async function refuseOtherAmount(
   const owed = Math.round(cash.owed);
   if (!cash.open.length && owed > 0 && Math.round(Number(asked?.amount)) === owed) return next();
   await openWhatIsOwed(req.scope, orderId, auditActor(req));
-  refuse(res, "cash_changed", USE_CASH_RECEIVED);
+  refuse(res, "cash_changed", recordOnCard(cash));
 }
 
 /** Why no advance can be recorded on an order that is not delivered; null when one can. */
