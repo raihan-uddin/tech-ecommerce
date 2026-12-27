@@ -1,6 +1,6 @@
 # Payment check job (issue 521)
 
-**Status:** design accepted, 24 Dec 2026. Not built. Build it after #1826, #1841, #518 (PR #1949) and #1887 (PR #1950) are on `main` (#1696, #1701, #1703 and #1976 are), and have it live before the first payment gateway is switched on.
+**Status:** built (issue 521): `lib/payments/payment-checks.ts` (the table), `lib/payments/check-payments.ts` (the job), `lib/payments/staff-notes.ts` (the staff list), `jobs/payment-check.ts` and `jobs/payment-check-daily.ts`. It must be live before the first payment gateway is switched on, together with the repair of #2119.
 
 A shopper can pay on a gateway's page while the shop never hears of it. This job asks the gateway about every payment that was started, places the order when the payment arrived and the order is missing, and tells staff about everything it cannot settle.
 
@@ -57,14 +57,14 @@ In the `integrations` module, next to `webhook_event`. One row per payment start
 | `reference` | text, unique (our session's own random id) |
 | `cart_id` | text, null, no foreign key |
 | `amount` | `model.bigNumber()`: `numeric` and `raw_amount` |
-| `gateway_ids` | jsonb: only `payment_id` or `payment_ref_id`, and for bKash `account`, the short hash of mode and app key that the session has too; never the page's address or the shopper's data |
+| `gateway_ids` | jsonb: only `payment_id` or `payment_ref_id` (`{}` for SSLCOMMERZ, which has no id of its own at the start), and for bKash `account`, the short hash of mode and app key that the session has too; never the page's address or the shopper's data |
 | `state` | text, check `waiting`, `settled`, `not_paid`, `paid_without_order`, `unclear` |
 | `asks` | integer, default 0: answered asks only |
 | `place_tries` | integer, not null, default 0: how often the job tried to place the order |
 | `last_asked_at`, `next_check_at`, `emailed_at` | timestamptz, null |
 | `created_at`, `updated_at`, `deleted_at` | Medusa's own; `created_at` starts the 24 and 72 hours |
 
-- Check: `(state = 'waiting') = (next_check_at is not null)`.
+- Checks: `(state = 'waiting') = (next_check_at is not null)`; `amount > 0`; `asks` and `place_tries` never below 0.
 - One partial index on `next_check_at` where it is not null. Medusa adds `deleted_at is null` to it, so every query must say that too. No other index.
 - Rows are created through the module service, which fills `raw_amount`.
 - `execute_sent_at` of #1820 stays in the session and is not stored here.
@@ -124,7 +124,7 @@ It throws only when the database fails: the row keeps its lease and is tried aga
 
 | Answer | What happens |
 |---|---|
-| Paid, session there, no order on the cart, no order of the same shopper placed after the payment was started, younger than 24 hours, same total | `complete-cart`. A session in `error` is first set back to `pending`, or Medusa refuses it. `place_tries` goes up by one first, under the lease, so a crash counts too. If it fails, the row keeps its lease and is tried again when those ten minutes end. At 2, the next paid answer goes to staff |
+| Paid, session there, no order on the cart, no order of the same shopper placed after the payment was started, younger than 24 hours, same total | `complete-cart`. A session in `error` is first opened again (`reopenFailedPayment()`, #2101), or Medusa refuses it. `place_tries` goes up by one first, under the lease, so a crash counts too. If it fails, the row keeps its lease and is tried again when those ten minutes end. At 2, the next paid answer goes to staff |
 | Paid, and the cart has an order | `finishPaidOrder()` first, as in step 2 |
 | Paid in any other case: session gone without an order, the same shopper has ordered since, another total, older than 24 hours | `paid_without_order` at once |
 | Paid, but another amount or currency than was asked for | `paid_without_order` at once |
@@ -157,7 +157,7 @@ There is one staff list for payments that need a person, on the order queue: `st
   - It does not say "the shop has not sent any money back": staff may already have approved a refund of a payment that was saved without an order.
 - **The life of an unclear entry** has its own section below.
 - **Email:** each run emails the "order alerts" addresses about every `paid_without_order` and `unclear` row whose `emailed_at` is empty, then sets it. So a server that stops in between tells them at the next run; one that stops right after sending tells them twice. An entry staff have already settled, or a shop without an "order alerts" address, gets `emailed_at` without an email: the list shows the payment. One email per run, up to 10 payments, sent with the retries of the other staff emails (#1864).
-- Once a day, one log line with the counts per gateway: orders placed, not paid, told to staff, still waiting, no answer.
+- Once a day, one log line with the counts per gateway and state.
 
 ## The entry `payment.unclear`
 
@@ -206,9 +206,9 @@ Nobody knows yet whether the shop holds this money, so the entry stops no order,
 
 ## Keeping and deleting
 
-- A daily job deletes rows that are not `waiting` and were last changed more than 90 days ago, but never a staff row whose `emailed_at` is empty, nor an `unclear` one whose entry is still open. The activity entry stays.
-- Privacy: no name, phone or email, but the cart and gateway ids lead to a person. It is personal data, kept 90 days after closing (a line in `privacy-data-map.md`). An erase leaves these rows alone.
-- Runbook: do not change a gateway's merchant account until 72 hours after its last payment. The new account answers "no such payment" about the old one's.
+- A daily job deletes (never a soft delete) rows that are not `waiting` and were last changed more than 90 days ago, but never a staff row whose `emailed_at` is empty, nor an `unclear` one whose entry is still open. The activity entry stays.
+- Privacy: no name, phone or email, but the cart and gateway ids lead to a person. It is personal data, kept 90 days after closing, longer while its `unclear` entry is open or its email was not sent (a line in `privacy-data-map.md`). An erase leaves these rows alone.
+- Runbook: rolling the code back while a gateway is on means that payments started in that time are never checked. Do not change a gateway's merchant account until 72 hours after its last payment. The new account answers "no such payment" about the old one's.
 
 ## Tests, against the mock gateways
 
