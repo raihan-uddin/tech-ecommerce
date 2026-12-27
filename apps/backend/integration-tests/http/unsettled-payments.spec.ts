@@ -675,8 +675,10 @@ medusaIntegrationTestRunner({
       });
 
       describe("delivered without cash (issue 1978)", () => {
+        const byOwner = (id: string, says: object, headers: object = owner) =>
+          post(`/admin/unsettled-payments/${id}/count-by-owner`, says, headers);
         const countDelivered = (id: string, headers: object = owner) =>
-          post(`/admin/unsettled-payments/${id}/count-delivered`, {}, headers);
+          byOwner(id, { no_cash_collected: true }, headers);
         const ship = async (orderId: string, parcel: string) => {
           const { data } = await api.get(`/admin/orders/${orderId}?fields=*items`, {
             headers: owner,
@@ -750,7 +752,7 @@ medusaIntegrationTestRunner({
           expect(ssl.requests).toHaveLength(asked);
         });
 
-        it("refused when cash is recorded: only a refund is left", async () => {
+        it("refused when cash was recorded after the delivery: only a refund is left", async () => {
           const { id, total, orderId } = await paidTwice();
           const parcel = await pack(orderId);
           await ship(orderId, parcel);
@@ -763,6 +765,48 @@ medusaIntegrationTestRunner({
           expect(await audits("payment.counted_for_order")).toEqual([]);
           expect((await sent(id, total)).status).toBe(200);
           expect(await list()).toEqual([]);
+        });
+
+        it("an advance from before the delivery stays: the online payment covers the rest", async () => {
+          const { id, total, orderId } = await paidTwice();
+          const advance = await recordAdvance(api, orderId, { headers: owner }, 1000);
+          expect([advance.status, advance.data.message]).toEqual([200, undefined]);
+          const parcel = await pack(orderId);
+          await ship(orderId, parcel);
+          await deliver(orderId, parcel);
+          expect(await due(orderId)).toBe(total - 1000);
+          expect((await countDelivered(id)).data).toEqual({ ok: true });
+          expect(await due(orderId)).toBe(0);
+          expect(await openCash(orderId)).toEqual([]);
+          expect(await cashList()).toEqual([]);
+          expect(await list()).toMatchObject([{ id, amount: 1000 }]);
+        });
+
+        it("a cancelled parcel that may still be at the courier: only the Owner, who checked there", async () => {
+          const { id, total, orderId } = await paidTwice();
+          const parcel = await pack(orderId);
+          // Booked without an answer from the courier, then cancelled in the admin.
+          await sql(
+            `update fulfillment set canceled_at = now(), metadata = coalesce(metadata, '{}'::jsonb) ||
+                 '{"courier_booking_pending":{"courier":"pathao","reference":"T-1","at":"2026-12-01T00:00:00Z"}}'::jsonb
+              where id = ?`,
+            [parcel],
+          );
+          const { headers } = await staffUser(container, "accounts");
+          expect((await count(id, headers)).data.code).toBe("parcel_unclear");
+          expect((await byOwner(id, { parcel_cancelled: true }, headers)).status).toBe(403);
+          expect((await byOwner(id, {})).data).toEqual({ ok: false, warning: "parcel_unclear" });
+          expect((await byOwner(id, { parcel_cancelled: false })).status).toBe(400);
+          expect(await due(orderId)).toBe(total);
+          expect(await openCash(orderId)).toEqual([total]);
+          expect(await audits("payment.counted_for_order")).toEqual([]);
+
+          expect((await byOwner(id, { parcel_cancelled: true })).data).toEqual({ ok: true });
+          expect(await due(orderId)).toBe(0);
+          expect(await openCash(orderId)).toEqual([]);
+          expect(await audits("payment.counted_for_order")).toMatchObject([
+            { after: { order_id: orderId, parcel_cancelled_at_courier: true } },
+          ]);
         });
       });
 

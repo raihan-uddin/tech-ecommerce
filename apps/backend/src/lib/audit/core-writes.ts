@@ -211,7 +211,7 @@ export const SNAPSHOTS: Snapshot[] = [
 /** Our routes audit inside their workflows (fail-closed); the middleware skips them. */
 export const SELF_AUDITED = [
   "/admin/unsettled-payments/:id/count", // payment.counted_for_order (issue 518)
-  "/admin/unsettled-payments/:id/count-delivered", // the same (issue 1978)
+  "/admin/unsettled-payments/:id/count-by-owner", // the same (issue 1978)
   "/admin/unsettled-payments/:id/refund-sent", // payment.refund_sent_by_hand
   "/admin/unsettled-payments/:id/refunds/:refund_id/answer", // the same, or payment.refund_not_sent
   "/admin/unsettled-payments/notes/:id/settle", // the entry's own action with _settled

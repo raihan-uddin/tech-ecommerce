@@ -772,7 +772,7 @@ export const ROUTE_TABLE: Rule[] = [
     need: key("payments.mark_paid"),
   },
   // Delivered without cash (issue 1978): nobody looks for that cash any more.
-  { methods: ["POST"], path: "/admin/unsettled-payments/:id/count-delivered", need: OWNER },
+  { methods: ["POST"], path: "/admin/unsettled-payments/:id/count-by-owner", need: OWNER },
   {
     methods: ["POST"],
     path: "/admin/unsettled-payments/:id/refund-sent",

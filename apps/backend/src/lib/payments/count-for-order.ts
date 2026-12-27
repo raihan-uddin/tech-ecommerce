@@ -2,7 +2,8 @@ import { container as appContainer } from "@medusajs/framework";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import type { AuditActor } from "../audit/record";
 import { bookCaptures } from "../capture-cash";
-import { BY_HAND } from "../cash-payment";
+import { deliveredAt } from "../cash-advance";
+import { BY_HAND, type Cash } from "../cash-payment";
 import {
   balanceOf,
   bookingOf,
@@ -56,10 +57,17 @@ export type CountResult =
   | "sent_out"
   | "cash_recorded"
   | "parcel_out"
+  | "parcel_unclear"
   | "look_first"
   | "does_not_fit"
   | "unclear"
   | "already_sent";
+
+/**
+ * What only the Owner can say (issue 1978): no cash was collected at the delivery; and each cancelled
+ * parcel is cancelled at its courier too, without cash taken. Both go into the activity log.
+ */
+export type OwnerSays = { no_cash_collected?: boolean; parcel_cancelled?: boolean };
 
 /**
  * Staff count this online payment for the order of the same cart, so its courier collects
@@ -68,18 +76,18 @@ export type CountResult =
  * refunded. An advance in cash stays on the payment it was recorded on; the rest of that payment is
  * closed. Another online payment that is not captured is left alone: only its gateway can end it.
  *
- * `delivered` (issue 1978): the parcel is delivered, and the Owner says that no cash was collected.
- *
  * - `sent_out`: a parcel is booked, shipped or handed over with the cash to collect.
- * - `cash_recorded`, `parcel_out`: only with `delivered`. Cash of the order is recorded; nothing is
- *   delivered, or another parcel may still collect cash.
+ * - `cash_recorded`, `parcel_out`: only with `no_cash_collected`. Cash was recorded since the
+ *   delivery (an advance from before it does not count); nothing is delivered, or another parcel may
+ *   still collect cash.
+ * - `parcel_unclear`: a cancelled parcel may still be at its courier and collect cash.
  * - `look_first`: recorded cash is missing in the order's balance, so what is due is not known.
  * - `does_not_fit`: the order needs no money, or more than this payment.
  */
 export async function countForOrder(
   paymentId: string,
   actor: AuditActor,
-  delivered = false,
+  says: OwnerSays = {},
 ): Promise<CountResult> {
   const result = await withPayment(paymentId, async (row): Promise<CountResult> => {
     if (!row.order_id) return "no_order";
@@ -94,6 +102,7 @@ export async function countForOrder(
         "currency_code",
         "payment_collections.payments.id",
         "payment_collections.payments.captures.id",
+        "payment_collections.payments.captures.created_at",
       ],
       filters: { id: row.order_id },
     });
@@ -102,16 +111,20 @@ export async function countForOrder(
     const payments = (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
     const cash = payments.filter((p) => BY_HAND.includes(p.provider_id ?? ""));
     const parcels = (order.fulfillments ?? []).filter((f) => !f.canceled_at);
-    if (delivered) {
-      if (cash.some((p) => p.captures?.length)) return "cash_recorded";
-      if (!parcels.some((f) => f.delivered_at) || cashParcels(order).some((f) => !f.delivered_at)) {
+    const withCash = cashParcels(order);
+    if (says.no_cash_collected) {
+      const since = deliveredAt({ order } as unknown as Cash);
+      const captures = cash.flatMap((p) => p.captures ?? []) as { created_at?: string }[];
+      if (since === null || withCash.some((f) => !f.delivered_at && !f.canceled_at)) {
         return "parcel_out";
       }
+      if (captures.some((c) => +new Date(c.created_at!) >= since)) return "cash_recorded";
     } else if (
       parcels.some((f) => f.shipped_at || f.delivered_at || bookingOf(f) || pendingOf(f))
     ) {
       return "sent_out";
     }
+    if (!says.parcel_cancelled && withCash.some((f) => f.canceled_at)) return "parcel_unclear";
     const due = Number(money(balanceOf(order) || 0));
     if (!(due > 0) || due > Number(row.amount)) return "does_not_fit";
 
@@ -133,7 +146,8 @@ export async function countForOrder(
       await auditPayment(trx, "payment.counted_for_order", row, staff, {
         amount: money(due),
         order_id: row.order_id,
-        ...(delivered && { delivered_without_cash: true }),
+        ...(says.no_cash_collected && { delivered_without_cash: true }),
+        ...(says.parcel_cancelled && { parcel_cancelled_at_courier: true }),
       });
     });
     return "counted";
