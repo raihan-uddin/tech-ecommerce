@@ -267,6 +267,77 @@ medusaIntegrationTestRunner({
         expect(await metadata()).toEqual({ channel: "phone", floor: "2" });
       });
 
+      it("staff cannot tag a line as a builder package; a real package line keeps its data (issue 609)", async () => {
+        const { post, get } = as(await staffUser(container, "owner"));
+        const pkg = (id: string) => ({ id, requested: [{ title: "Lock", quantity: 1 }] });
+        const forged = (note: string) => ({ note, package: pkg("pkg_00000000000000ff") });
+        const line = (note: string) => ({
+          variant_id: variantId,
+          quantity: 1,
+          metadata: forged(note),
+        });
+        const created = await post("/admin/draft-orders", {
+          region_id: seeded.regionId,
+          sales_channel_id: seeded.salesChannelId,
+          email: "phone.buyer@example.test",
+          shipping_address: address,
+          items: [line("created")],
+        });
+        expect(created.status).toBe(200);
+        const id = created.data.draft_order.id as string;
+        const items = async (path: string, key: string) =>
+          ((await get(`${path}/${id}?fields=id,*items`)).data[key].items as Line[])
+            .map((i) => ({ id: i.id, metadata: i.metadata }))
+            .sort((x, y) => String(x.metadata?.note).localeCompare(String(y.metadata?.note)));
+        type Line = { id: string; metadata: Record<string, unknown> | null };
+        const [first] = await items("/admin/draft-orders", "draft_order");
+        expect(first!.metadata).toEqual({ note: "created" });
+
+        // As an order from the cart has it: on the line and on its order item, Medusa writes both.
+        const real = pkg("pkg_0123456789abcdef");
+        const metadata = { note: "created", package: real };
+        const orders = container.resolve(Modules.ORDER);
+        await orders.updateOrderLineItems(first!.id, { metadata });
+        await orders.updateOrderItem({ item_id: first!.id }, { metadata });
+
+        const edit = `/admin/draft-orders/${id}/edit`;
+        expect((await post(edit)).status).toBe(200);
+        expect((await post(`${edit}/items`, { items: [line("drafted")] })).status).toBe(200);
+        const delivery = { shipping_option_id: deliveryOptionId };
+        expect((await post(`${edit}/shipping-methods`, delivery)).status).toBe(200);
+        const changed = { quantity: 2, metadata: forged("changed") };
+        expect((await post(`${edit}/items/item/${first!.id}`, changed)).status).toBe(200);
+        expect((await post(`${edit}/confirm`)).status).toBe(200);
+        // Clearing the metadata keeps what the line has; the quantity still changes.
+        const cleared = { quantity: 1, metadata: null };
+        expect((await post(edit)).status).toBe(200);
+        expect((await post(`${edit}/items/item/${first!.id}`, cleared)).status).toBe(200);
+        expect((await post(`${edit}/confirm`)).status).toBe(200);
+        expect((await items("/admin/draft-orders", "draft_order")).map((i) => i.metadata)).toEqual([
+          { note: "changed", package: real },
+          { note: "drafted" },
+        ]);
+
+        const how = { payment_method: "cod" };
+        expect((await post(`/admin/draft-orders/${id}/payment-method`, how)).status).toBe(200);
+        expect((await post(`/admin/draft-orders/${id}/convert-to-order`)).status).toBe(200);
+        expect((await post("/admin/order-edits", { order_id: id })).status).toBe(200);
+        const orderEdit = `/admin/order-edits/${id}`;
+        expect((await post(`${orderEdit}/items`, { items: [line("edited")] })).status).toBe(200);
+        const again = { quantity: 1, metadata: forged("changed again") };
+        expect((await post(`${orderEdit}/items/item/${first!.id}`, again)).status).toBe(200);
+        expect((await post(`${orderEdit}/confirm`)).status).toBe(200);
+        expect((await post("/admin/order-edits", { order_id: id })).status).toBe(200);
+        const nulled = { quantity: 2, metadata: null };
+        expect((await post(`${orderEdit}/items/item/${first!.id}`, nulled)).status).toBe(200);
+        expect((await post(`${orderEdit}/confirm`)).status).toBe(200);
+        expect((await items("/admin/orders", "order")).map((i) => i.metadata)).toEqual([
+          { note: "changed again", package: real },
+          { note: "drafted" },
+          { note: "edited" },
+        ]);
+      });
+
       it("a product on two lines counts once for all its lines; backorder and untracked stay free (issue 1796)", async () => {
         const staff = await staffUser(container, "sales_showroom");
         const { post, get } = as(staff);

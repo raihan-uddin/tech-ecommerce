@@ -8,7 +8,7 @@ import {
   type Weekday,
 } from "../../lib/data/settings.ts";
 import { hasShowroomInfo, whatsappHref } from "../../lib/home-sections.ts";
-import { formatClock, rowDays, showroomHoursRows } from "../../lib/opening-hours.ts";
+import { formatHours, rowDays, showroomHoursRows } from "../../lib/opening-hours.ts";
 import { telHref } from "../../lib/showrooms.ts";
 import { OpenNowStatus, type OpenNowLabels } from "./OpenNowStatus.tsx";
 
@@ -104,9 +104,7 @@ export function ShowroomSection({
             <li key={`${r.from}-${r.to}`} className="flex flex-wrap justify-between gap-x-4">
               <span className="font-medium text-fg-primary">{days}</span>
               <span className="tabular-nums">
-                {r.closed
-                  ? labels.closed
-                  : `${formatClock(r.open!, bn ? "bn" : "en")} – ${formatClock(r.close!, bn ? "bn" : "en")}`}
+                {r.closed ? labels.closed : formatHours(r.open!, r.close!, locale)}
               </span>
             </li>
           );

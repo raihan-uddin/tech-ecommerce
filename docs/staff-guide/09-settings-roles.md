@@ -55,7 +55,10 @@ Not happy? In the list of versions, choose an older one and press **Roll back**.
 
 1. Press **Invite staff**.
 2. Type the person's own email. Use named accounts only. No shared logins.
-3. Pick **one role**. The window shows what the role can and cannot do. `[screenshot]`
+3. Pick **one role**. The window shows what the role can and cannot do.
+
+   ![The window Invite staff with a role chosen, and what this role can and cannot do](img/09-invite-en.webp)
+
 4. Sales / Showroom and Warehouse / Stock also need a showroom or warehouse.
 5. Press **Send invite**.
 

@@ -26,6 +26,9 @@ export const strongPassword = (p: string) => p.length >= 10 && p.length <= 128 &
 /** The token in an email link to /account/confirm-email: 32 random bytes, base64url. */
 export const isEmailToken = (token: string) => /^[\w-]{43}$/.test(token);
 
+/** The token of a link that staff started, opened on /account/add-email (issue 2000). */
+export const isStaffEmailToken = (token: string) => /^s\.[\w-]{43}$/.test(token);
+
 /** The backend's rate-limit windows are 15 minutes. */
 const DEFAULT_WAIT_MINUTES = 15;
 

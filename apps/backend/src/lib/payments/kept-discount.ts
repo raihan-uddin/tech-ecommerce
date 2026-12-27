@@ -43,9 +43,9 @@ export const KEPT_HOURS = 24;
  */
 const OPEN_MINUTES = 30;
 
-type Raw = <T>(sql: string, bindings?: unknown[]) => Promise<{ rows: T[] }>;
+export type Raw = <T>(sql: string, bindings?: unknown[]) => Promise<{ rows: T[] }>;
 type Pg = { raw: Raw; transaction<T>(work: (trx: { raw: Raw }) => Promise<T>): Promise<T> };
-const pgOf = (container: MedusaContainer) =>
+export const pgOf = (container: MedusaContainer) =>
   container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
 
 /** The discounts on a cart, per table: on its products and on its delivery. */
@@ -123,7 +123,7 @@ export async function keepDiscounts(container: MedusaContainer, sessionId: strin
 export const PRICES_CHANGED_TEXT =
   "Prices in this cart have changed. Confirm today's total to continue.";
 
-type Use = { promotion_id: string; amount: number };
+export type Use = { promotion_id: string; amount: number };
 
 /** Takes the mark off a cart's discounts, and answers which had one. */
 async function unmark(on: { raw: Raw }, cartIds: string, bindings: unknown[]): Promise<Use[]> {
@@ -219,7 +219,8 @@ export async function settleDiscounts(container: MedusaContainer, orderId: strin
       const uses = await unmark(trx, "?", [cartId]);
       if (!uses.length) return [];
       await showOrderCodes(trx, cartId);
-      const over = await countUse(trx, uses, orderId);
+      const { refused } = await countUse(trx, uses, orderId);
+      const over = refused.map((r) => r.code);
       if (over.length) {
         await recordAuditInTransaction(trx, {
           actor: { user_id: null, role: null },
@@ -294,19 +295,28 @@ const byAmount = (b: Budget) => b.type.startsWith("spend");
 const personOf = (b: Budget, who: Person | undefined) =>
   (b.attribute === "customer_id" ? who?.customer_id : who?.email) || null;
 
+/** What `countUse` wrote for one coupon, so that `takeBackUse` can take back just that. */
+export type Counted = {
+  promotion_id: string;
+  /** Counted for the coupon's own limit. */
+  limit: boolean;
+  budget?: { id: string; by: number; usage_id: string | null };
+};
+
 /**
- * What Medusa's `registerUsage` writes, also for a coupon that it would refuse. Answers the codes
- * it would have refused: not active any more, or over a limit with this use. By the coupon's id: a
+ * What Medusa's `registerUsage` writes, also for a coupon that it would refuse. Answers what it
+ * would have refused: not active any more, or `over` a limit with this use. By the coupon's id: a
  * code may have belonged to a deleted coupon before.
  */
-async function countUse(trx: { raw: Raw }, uses: Use[], orderId: string) {
+export async function countUse(trx: { raw: Raw }, uses: Use[], orderId: string) {
   const { rows: orders } = await trx.raw<Person>(
     `select customer_id, email from "order" where id = ?`,
     [orderId],
   );
   const sums = new Map<string, number>();
   for (const u of uses) sums.set(u.promotion_id, (sums.get(u.promotion_id) ?? 0) + u.amount);
-  const refused: string[] = [];
+  const refused: { code: string; over: boolean }[] = [];
+  const counted: Counted[] = [];
   for (const p of await holdLimits(trx, [...sums.keys()])) {
     let over = false;
     if (p.limit !== null) {
@@ -316,13 +326,52 @@ async function countUse(trx: { raw: Raw }, uses: Use[], orderId: string) {
       ]);
       over = (p.used ?? 0) + 1 > p.limit;
     }
-    if (p.budget && (await countBudget(trx, p.budget, sums.get(p.id)!, orders[0]))) over = true;
-    if (p.ended || over) refused.push(p.code);
+    const budget = p.budget && (await countBudget(trx, p.budget, sums.get(p.id)!, orders[0]));
+    if (budget?.over) over = true;
+    if (p.ended || over) refused.push({ code: p.code, over });
+    counted.push({
+      promotion_id: p.id,
+      limit: p.limit !== null,
+      ...(budget && { budget: { id: p.budget!.id, by: budget.by, usage_id: budget.usage_id } }),
+    });
   }
-  return refused;
+  return { refused, counted };
 }
 
-/** The campaign's budget, and its count per customer or email. True when that is over its limit. */
+/** Takes back what `countUse` wrote: the order was not made after all. */
+export async function takeBackUse(trx: { raw: Raw }, counted: Counted[]) {
+  await holdLimits(
+    trx,
+    counted.map((c) => c.promotion_id),
+  );
+  for (const { promotion_id, limit, budget } of counted) {
+    if (limit) {
+      await trx.raw(
+        "update promotion set used = greatest(coalesce(used, 0) - 1, 0), updated_at = now() where id = ?",
+        [promotion_id],
+      );
+    }
+    if (!budget) continue;
+    const rows = [
+      ["promotion_campaign_budget", budget.id],
+      ["promotion_campaign_budget_usage", budget.usage_id],
+    ];
+    for (const [table, id] of rows) {
+      if (!id) continue;
+      await trx.raw(
+        `update ${table} set used = greatest(used - ?, 0), updated_at = now(),
+                raw_used = jsonb_build_object('value', greatest(used - ?, 0)::text, 'precision', 20)
+          where id = ?`,
+        [budget.by, budget.by, id],
+      );
+    }
+  }
+}
+
+/**
+ * The campaign's budget, and its count per customer or email (`usage_id`). `over`: that is over its
+ * limit. Undefined when the budget counts per person and the order has none.
+ */
 async function countBudget(
   trx: { raw: Raw },
   budget: Budget,
@@ -331,7 +380,7 @@ async function countBudget(
 ) {
   const by = byAmount(budget) ? amount : 1;
   const person = perPerson(budget) ? personOf(budget, who) : null;
-  if (perPerson(budget) && !person) return false;
+  if (perPerson(budget) && !person) return undefined;
   const add = `used = used + ?, raw_used = jsonb_build_object('value', (used + ?)::text, 'precision', 20),
                updated_at = now()`;
   const { rows: total } = await trx.raw<{ used: string }>(
@@ -339,22 +388,24 @@ async function countBudget(
     [by, by, budget.id],
   );
   let used = Number(total[0]?.used);
+  let usage_id: string | null = null;
   if (person) {
-    const { rows: own } = await trx.raw<{ used: string }>(
+    const { rows: own } = await trx.raw<{ id: string; used: string }>(
       `update promotion_campaign_budget_usage set ${add}
-        where budget_id = ? and attribute_value = ? and deleted_at is null returning used`,
+        where budget_id = ? and attribute_value = ? and deleted_at is null returning id, used`,
       [by, by, budget.id, person],
     );
+    usage_id = own[0]?.id ?? generateEntityId(undefined, "probudgus");
     if (!own.length) {
       await trx.raw(
         `insert into promotion_campaign_budget_usage (id, budget_id, attribute_value, used, raw_used)
          values (?, ?, ?, ?, jsonb_build_object('value', ?::text, 'precision', 20))`,
-        [generateEntityId(undefined, "probudgus"), budget.id, person, by, String(by)],
+        [usage_id, budget.id, person, by, String(by)],
       );
     }
     used = own.length ? Number(own[0]!.used) : by;
   }
-  return !!Number(budget.limit) && used > Number(budget.limit);
+  return { over: !!Number(budget.limit) && used > Number(budget.limit), by, usage_id };
 }
 
 /** SQL: a cart that has a use of its coupon: ordered, paid, or being paid since `time`. */

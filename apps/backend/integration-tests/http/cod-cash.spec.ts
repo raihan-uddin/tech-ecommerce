@@ -186,6 +186,7 @@ medusaIntegrationTestRunner({
           actor_role: "accounts",
           after: {
             total: rows[0]!.amount! + rows[1]!.amount!,
+            in_hand: "not counted",
             orders: rows.map((r) => ({ order: r.display_id, amount: r.amount })),
           },
         });
@@ -194,6 +195,88 @@ medusaIntegrationTestRunner({
         expect(resultsOf(await receive(rows))).toEqual(["nothing_open", "nothing_open"]);
         expect((await recorded(first.id)).captures).toHaveLength(1);
         expect(await audits()).toHaveLength(1);
+      });
+
+      it("the cash in hand, the difference and why are in the activity log (#2088)", async () => {
+        const send = (rows: CodCashRow[], cash: object) =>
+          api.post(
+            "/admin/cod-cash",
+            { orders: rows.map(({ order_id, amount }) => ({ order_id, amount })), cash },
+            opts(accounts),
+          );
+        for (const n of [1, 2, 3, 4, 5]) await delivered("Pathao", `PATHAO-${n}`);
+        const [one, two, three, four, five] = (await list()) as [
+          CodCashRow,
+          CodCashRow,
+          CodCashRow,
+          CodCashRow,
+          CodCashRow,
+        ];
+        const expected = one.amount! + two.amount!;
+
+        const reason = "The courier took its charge";
+        for (const bad of [
+          { in_hand: expected - 493 },
+          { in_hand: expected - 493, reason: "  a " },
+          { in_hand: expected + 1, reason: "x".repeat(201) },
+          { in_hand: -1, reason },
+          { in_hand: 10.5, reason },
+          { reason },
+        ]) {
+          expect((await send([one, two], bad)).status).toBe(400);
+        }
+        // The same order twice would double the total.
+        expect((await send([one, one], { in_hand: expected, reason })).status).toBe(400);
+        expect(await list()).toHaveLength(5);
+        expect(await audits()).toEqual([]);
+
+        const short = { in_hand: expected - 493, reason: ` ${reason} ` };
+        expect(resultsOf(await send([one, two], short))).toEqual(["recorded", "recorded"]);
+        // Paid in full as before: nothing less is recorded, and nothing is refunded.
+        for (const r of [one, two]) {
+          expect(await recorded(r.order_id)).toEqual({
+            captures: [r.amount],
+            transactions: [r.amount],
+          });
+        }
+        expect(resultsOf(await send([three], { in_hand: three.amount! }))).toEqual(["recorded"]);
+        const more = { in_hand: four.amount! + 50, reason: "A tip for the shop" };
+        expect(resultsOf(await send([four], more))).toEqual(["recorded"]);
+        // An order that was not recorded is named: its money is in the counted cash.
+        const both = { in_hand: one.amount! + five.amount! };
+        expect(resultsOf(await send([one, five], both))).toEqual(["nothing_open", "recorded"]);
+        const after = (await audits()).map((e) => e.after as { orders: unknown });
+        expect(after).toHaveLength(4);
+        expect(after).toContainEqual({
+          total: four.amount,
+          expected: four.amount,
+          ...more,
+          difference: 50,
+          orders: [{ order: four.display_id, amount: four.amount }],
+        });
+        expect(after).toContainEqual({
+          total: five.amount,
+          expected: both.in_hand,
+          ...both,
+          difference: 0,
+          not_recorded: [one.display_id],
+          orders: [{ order: five.display_id, amount: five.amount }],
+        });
+        expect(after).toContainEqual({
+          total: expected,
+          expected,
+          in_hand: expected - 493,
+          difference: -493,
+          reason,
+          orders: [one, two].map((r) => ({ order: r.display_id, amount: r.amount })),
+        });
+        expect(after).toContainEqual({
+          total: three.amount,
+          expected: three.amount,
+          in_hand: three.amount,
+          difference: 0,
+          orders: [{ order: three.display_id, amount: three.amount }],
+        });
       });
 
       it("two people at the same time, or the order page's own button, record it once", async () => {
@@ -273,25 +356,21 @@ medusaIntegrationTestRunner({
           [edited.id, null],
           [good.id, before[1]!.amount],
         ]);
+        const other = { ...before[1]!, amount: before[1]!.amount! + 1 };
+        expect(resultsOf(await receive([other]))).toEqual(["changed"]);
         const res = await receive([
           before[0]!,
           { order_id: cancelled.id, amount: 5000 },
           { order_id: "order_unknown", amount: 5000 },
-          { ...before[1]!, amount: before[1]!.amount! + 1 },
           before[1]!,
         ]);
-        expect(resultsOf(res)).toEqual([
-          "check",
-          "nothing_open",
-          "nothing_open",
-          "changed",
-          "recorded",
-        ]);
+        expect(resultsOf(res)).toEqual(["check", "nothing_open", "nothing_open", "recorded"]);
         expect((await recorded(edited.id)).captures).toEqual([]);
         expect((await recorded(cancelled.id)).captures).toEqual([]);
         const [entry] = await audits();
         expect(entry!.after).toEqual({
           total: before[1]!.amount,
+          in_hand: "not counted",
           orders: [{ order: good.display_id, amount: before[1]!.amount }],
         });
 

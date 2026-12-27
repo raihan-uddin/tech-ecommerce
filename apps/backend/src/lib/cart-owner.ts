@@ -170,19 +170,23 @@ const gatewayPayments = (cart: CartRow) =>
     (s): s is Session => !!s && atGateway(s),
   );
 
+/** In paisa: sums of taka with decimals are not exact. */
 const sum = (rows: ({ amount: BigNumberInput } | null)[] | null | undefined) =>
-  (rows ?? []).reduce((total, r) => total + (r ? new BigNumber(r.amount).numeric : 0), 0);
+  (rows ?? []).reduce(
+    (total, r) => total + (r ? Math.round(new BigNumber(r.amount).numeric * 100) : 0),
+    0,
+  );
 
 /**
- * The shop holds money of an earlier payment for a cart that has no order, and the paid session is
- * gone (while it is there, completing the cart still makes the order). A refund that is still on its
- * way does not count. Read from Medusa's own rows, so it holds without an entry for staff
+ * The shop holds money of an earlier payment for this cart, and the paid session is gone (while it
+ * is there, completing the cart still makes the order). For a cart without an order: the caller
+ * looks at that, because `completed_at` alone does not say it (`hasOrder`). A refund that is still
+ * on its way does not count. Read from Medusa's own rows, so it holds without an entry for staff
  * (`refundOpen`) as well.
  */
-export function moneyHeld(cart: Pick<CartRow, "completed_at" | "payment_collection">): boolean {
+export function moneyHeld(cart: Pick<CartRow, "payment_collection">): boolean {
   const { payment_sessions, payments } = cart.payment_collection ?? {};
-  if (cart.completed_at || payment_sessions?.some((s) => s && atGateway(s) && TAKEN.has(s.status)))
-    return false;
+  if (payment_sessions?.some((s) => s && atGateway(s) && TAKEN.has(s.status))) return false;
   return (payments ?? []).some(
     (p) =>
       !!p &&
@@ -371,17 +375,19 @@ const guard = (cartIdOf: (req: MedusaRequest) => unknown, pays = false) =>
         const changes = !asks && (!route || route === "customer");
         const myTurn = turnOf.get(req) === cart.id;
         if (!completes && !changes) return next();
-        if (cart.completed_at) {
-          if (!pays) return next();
-          // Core would open a payment for it. Paid online: the return page shows the order, also
-          // when it is still being made. Marked, but without an order: completed again later.
-          if (gatewayPayments(cart).length) return refuseCart(res, cart.id, "paying");
-          if (await hasOrder(req.scope, cart.id)) return refuseCart(res, cart.id, "ordered");
-        }
+        if (cart.completed_at && !pays) return next();
         // Already open when it arrives: the shopper is back from the gateway, and completing asks
         // it. A payment that opened while an order waited for its turn is another matter.
         if (gatewayPayments(cart).length) {
-          return completes && !myTurn ? next() : refuseCart(res, cart.id, "open");
+          if (completes && !myTurn) return next();
+          // Completed, and paid online: the return page shows the order, also when it is still
+          // being made.
+          return refuseCart(res, cart.id, cart.completed_at ? "paying" : "open");
+        }
+        // Core would open a payment for an ordered cart. Not read from `completed_at`: either can
+        // be there without the other after the server stopped.
+        if (pays && myTurn && (await hasOrder(req.scope, cart.id))) {
+          return refuseCart(res, cart.id, "ordered");
         }
         // Orders and payments have their own check, after they looked at what the gateway says
         // (hooks/payment-matches-shipping.ts, `refundOpenGuard` in api/middlewares.ts).
@@ -882,8 +888,9 @@ export async function cancelOpenPayment(
   const result = await locked(async () => {
     const cart = await readCart(scope, id, ["payment_collection.payment_sessions.data"]);
     const open = cart ? gatewayPayments(cart) : [];
-    if (open.some((s) => TAKEN.has(s.status)) || (cart && moneyHeld(cart))) return "paid";
+    if (open.some((s) => TAKEN.has(s.status))) return "paid";
     if (cart?.completed_at) return "ordered";
+    if (cart && moneyHeld(cart)) return "paid";
     const over: string[] = [];
     for (const session of open) {
       const status = await openStatus(scope, session);

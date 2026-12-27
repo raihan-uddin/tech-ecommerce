@@ -6,13 +6,23 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow, updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows";
 import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
+import { JOB_ALERT } from "../../src/lib/job-alerts";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
-import { meili, meiliConfig, searchIndex, type MeiliConfig } from "../../src/lib/search/meili";
+import {
+  allDocumentIds,
+  deleteDocuments,
+  meili,
+  meiliConfig,
+  searchIndex,
+  updateSettings,
+  upsertDocuments,
+  type MeiliConfig,
+} from "../../src/lib/search/meili";
 import importPageContent from "../../src/scripts/import-page-content";
 import { banglaQuery } from "../../src/lib/search/bangla";
-import { flushSearch, resetSearchGathering } from "../../src/lib/search/gather";
+import { flushSearch, resetSearchGathering, searchGathered } from "../../src/lib/search/gather";
 import {
   reindexSearch,
   searchSettingsApplied,
@@ -29,6 +39,7 @@ import { staffUser } from "../helpers/staff";
 import { createWorkflow, WorkflowResponse } from "@medusajs/framework/workflows-sdk";
 import { syncSearchStep } from "../../src/workflows/search/sync-search-step";
 import searchReindexJob, { config as searchJobConfig } from "../../src/jobs/search-reindex";
+import searchReindexScript from "../../src/scripts/search-reindex";
 import searchSettingsJob, { config as settingsJobConfig } from "../../src/jobs/search-settings";
 
 jest.setTimeout(180 * 1000);
@@ -814,8 +825,8 @@ medusaIntegrationTestRunner({
         await new Promise((r) => setTimeout(r, 500));
         const first = await reindexSearch(container);
         const second = await reindexSearch(container);
-        expect(first).toEqual({ indexed: 0, removed: 1 });
-        expect(second).toEqual({ indexed: 0, removed: 0 });
+        expect(first).toEqual({ indexed: 0, removed: 1, refused: [] });
+        expect(second).toEqual({ indexed: 0, removed: 0, refused: [] });
       });
 
       it("store products: stock_state (+ low_stock_qty when low), never inventory_quantity", async () => {
@@ -1077,6 +1088,92 @@ medusaIntegrationTestRunner({
         await searchReindexJob(container);
         expect(await doc("prod_stray2")).toBeUndefined();
         expect(searchJobConfig.schedule).toBe("0 21 * * *");
+      });
+
+      it("one product the search server refuses does not stop a full reindex (issue 2199)", async () => {
+        const container = getContainer();
+        const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+        const products = container.resolve(Modules.PRODUCT);
+        // Meilisearch takes no space in a document's id: it refuses the whole write with it.
+        const bad = "prod_refused one";
+        const ids = [...Array(20).keys()].map((i) => `prod_among_${i}`);
+        ids.splice(7, 0, bad);
+        await products.createProducts(
+          ids.map((id) => ({
+            id,
+            title: id,
+            handle: id.replace(/[_ ]/g, "-"),
+            status: "published",
+          })) as never,
+        );
+        // Marked by the events of the creation: written by the gatherer, not by this test.
+        await waitFor(async () => ((await searchGathered()) ? true : undefined));
+        const good = [productId, ...ids.filter((id) => id !== bad)].sort();
+        const inIndex = async () => (await allDocumentIds(cfg)).sort();
+        const onlyStray = async () => {
+          await deleteDocuments(cfg, good);
+          await upsertDocuments(cfg, [{ id: "prod_stray3" }]);
+        };
+        const errors = jest.spyOn(logger, "error");
+        const said = () => errors.mock.calls.map((c) => String(c[0]));
+        const alert = (run: string) =>
+          `${JOB_ALERT} search: ${run}: 21 products written, 1 not written: ids=${bad}`;
+
+        // At night: the others are written, what is gone is removed, one alert names the product.
+        await onlyStray();
+        errors.mockClear();
+        await searchReindexJob(container);
+        expect(await inIndex()).toEqual(good);
+        expect(said()).toEqual([alert("nightly reindex")]);
+
+        // By hand: the same, and the command fails.
+        await onlyStray();
+        await expect(searchReindexScript({ container, args: [] })).rejects.toThrow(
+          `21 products written, 1 not written: ids=${bad}`,
+        );
+        expect(await inIndex()).toEqual(good);
+
+        // After an update that changed the settings: they are applied, and the rebuild is not
+        // repeated every five minutes because of one product.
+        await searchSettingsJob(container); // nothing to do: forgets what another test left
+        await onlyStray();
+        await updateSettings(cfg, { synonyms: { a: ["b"] } });
+        errors.mockClear();
+        await searchSettingsJob(container);
+        await searchSettingsJob(container);
+        expect(await inIndex()).toEqual(good);
+        expect(await searchSettingsApplied(cfg, await wantedSearchSettings(container))).toBe(true);
+        expect(said()).toEqual([alert("rebuild after an update")]);
+
+        // Every product is refused (22 here): the run fails, the settings stay as they were, and
+        // the next round tries again.
+        await onlyStray();
+        await updateSettings(cfg, { synonyms: { a: ["b"] } });
+        errors.mockClear();
+        const realFetch = globalThis.fetch;
+        let writes = 0;
+        const spy = jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+          if (init?.method !== "POST" || !String(input).includes("/documents?"))
+            return realFetch(input as never, init);
+          writes += 1;
+          const docs = JSON.parse(String(init.body)) as { id: string }[];
+          const body = JSON.stringify(docs.map((d) => ({ ...d, id: `${d.id} x` })));
+          return realFetch(input as never, { ...init, body });
+        });
+        await searchSettingsJob(container);
+        spy.mockRestore();
+        expect(writes).toBeLessThanOrEqual(43);
+        expect(said()).toEqual([
+          expect.stringMatching(
+            /^\[search\] settings rebuild failed: more than 20 products refused, the first: .*invalid_document_id$/,
+          ),
+        ]);
+        expect(await searchSettingsApplied(cfg, await wantedSearchSettings(container))).toBe(false);
+        expect(await inIndex()).toEqual(["prod_stray3"]);
+        await searchSettingsJob(container);
+        expect(await inIndex()).toEqual(good);
+        expect(await searchSettingsApplied(cfg, await wantedSearchSettings(container))).toBe(true);
+        errors.mockRestore();
       });
     });
   },

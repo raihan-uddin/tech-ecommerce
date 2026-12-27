@@ -145,6 +145,13 @@ async function addSecurityPackage(
     label: securityLabel(answers),
     edit: Buffer.from(JSON.stringify(state)).toString("base64url"),
     install: result.installation.mode,
+    ...(requested.length && {
+      requested: requested.map(({ variant_id, title, quantity }) => ({
+        variant_id,
+        title,
+        quantity,
+      })),
+    }),
   };
   await addLines(container, cartId, pkg, lines, replace, quotation);
   return { package_id: id, requested };
@@ -217,6 +224,7 @@ export async function packageLineGuard(
 /**
  * Only the package route may tag a line (#594, security review): `metadata.package` is removed
  * from every line a shopper sends, on cart create (`items[i].metadata`), line add and line update,
+ * and from every line staff add to or change on a draft or an order edit,
  * in both `req.body` and `req.validatedBody` (whichever runs first, core validation or this).
  */
 export function stripPackageMetadata(
@@ -234,6 +242,22 @@ export function stripPackageMetadata(
     strip(b?.metadata);
     if (Array.isArray(b?.items))
       for (const item of b.items) strip((item as { metadata?: unknown })?.metadata);
+  }
+  next();
+}
+
+/**
+ * `metadata: null` on one line of a draft or an order edit would clear all it carries, a package's
+ * data too, so it is taken out of the request: the line keeps what it has.
+ */
+export function keepLineMetadata(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  for (const body of [req.body, (req as { validatedBody?: unknown }).validatedBody]) {
+    const b = body as { metadata?: unknown } | undefined;
+    if (b?.metadata === null) delete b.metadata;
   }
   next();
 }

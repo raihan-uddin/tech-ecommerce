@@ -6,6 +6,7 @@ import {
   UNFINISHED_SIGNUP_DAYS,
 } from "../../src/jobs/prune-unfinished-signups";
 import { BREVO_API } from "../../src/lib/email/brevo";
+import { adminAccountEmailGuard } from "../../src/lib/phonepass";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
@@ -701,15 +702,20 @@ medusaIntegrationTestRunner({
             (await edit(phoneOnly.id, { email: "new@example.test" }, warehouse.headers)).status,
           ).toBe(403);
 
-          const refused: [string, unknown][] = [
-            [phoneOnly.id, "new@example.test"],
-            [withEmail.id, "new@example.test"],
-            [withEmail.id, "Rahim@example.test"],
-            [withEmail.id, null],
+          const changed = /^The email was not changed: .* only the customer can change it/;
+          const refused: [string, unknown, RegExp][] = [
+            [
+              phoneOnly.id,
+              "new@example.test",
+              /^The email was not added: .*the Owner uses the card/,
+            ],
+            [withEmail.id, "new@example.test", changed],
+            [withEmail.id, "Rahim@example.test", changed],
+            [withEmail.id, null, changed],
           ];
           for (const role of ["owner", "manager", "order_manager", "sales_showroom"]) {
             const { headers } = await staffUser(container, role);
-            for (const [id, email] of refused) {
+            for (const [id, email, message] of refused) {
               // Another field in the same request does not carry it through, or get saved.
               const res = await edit(id, { first_name: "Karim", email }, headers);
               expect([role, email, res.status, res.data.code]).toEqual([
@@ -718,6 +724,7 @@ medusaIntegrationTestRunner({
                 400,
                 "account_email",
               ]);
+              expect(res.data.message).toMatch(message);
             }
             // Other fields, and the email as it is, go through.
             expect((await edit(phoneOnly.id, { last_name: role }, headers)).status).toBe(200);
@@ -733,6 +740,30 @@ medusaIntegrationTestRunner({
           const entries = await audit.listAuditEntries({ action: "customer.email_edit_refused" });
           expect(entries).toHaveLength(16);
           expect(JSON.stringify(entries)).not.toMatch(/(new|rahim)@example\.test/i);
+        });
+
+        it("an account's email sent back unchanged is left out of the save", async () => {
+          const scope = getContainer();
+          const { id } = await signUp("01712345678", "rahim@example.test");
+          const guest = await scope
+            .resolve(Modules.CUSTOMER)
+            .createCustomers({ email: "guest@example.test" });
+          const saved = async (customer: string, email: string) => {
+            const req = {
+              scope,
+              params: { id: customer },
+              body: { email, first_name: "Karim" },
+              validatedBody: { email, first_name: "Karim" },
+            };
+            const next = jest.fn();
+            await adminAccountEmailGuard(req as never, {} as never, next);
+            expect(next).toHaveBeenCalledTimes(1);
+            return [req.body, req.validatedBody];
+          };
+          const name = { first_name: "Karim" };
+          expect(await saved(id, "rahim@example.test")).toEqual([name, name]);
+          const all = { ...name, email: "guest@example.test" };
+          expect(await saved(guest.id, "guest@example.test")).toEqual([all, all]);
         });
 
         it("a guest customer's email stays editable, also when an account has the same address", async () => {

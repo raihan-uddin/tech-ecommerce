@@ -436,6 +436,18 @@ describe("order email templates (#487)", () => {
     expect(m.subject).toBe("New order #1042: ৳1,25,060, COD");
     expect(m.text).toContain("01700000000");
     expect(m.text).toContain("call the customer to confirm");
+    expect(m.text).not.toContain("Lock missing");
+  });
+
+  it("staff alert names a lock that was asked for and is missing (issue 609)", () => {
+    const missing_locks = [{ title: "Lock <b>600</b>", quantity: 2 }];
+    const data = { ...base, order: { ...base.order, missing_locks } };
+    const staff = renderEmail("staff-new-order", data);
+    expect(staff.text).toContain(
+      "Lock missing (not enough in stock), call the customer: 2 × Lock <b>600</b>",
+    );
+    expect(staff.html).not.toContain("<b>600");
+    expect(renderEmail("order-placed", data).text).not.toContain("600");
   });
 
   it("staff emails read well without the customer's email, and after an erase (issue 2135)", () => {

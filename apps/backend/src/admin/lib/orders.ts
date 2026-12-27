@@ -316,6 +316,8 @@ export type OpenCash = {
   owed: number;
   record: { kind: "first" | "rest" | "all"; amount: number };
   waiting: boolean;
+  /** The delivery charge that the Owner may give up (issue 1942), or null. */
+  give_up: number | null;
 };
 
 /**
@@ -490,6 +492,8 @@ export function hiddenCoreLabels(o: {
 /** `GET /admin/orders/:id/advance`: whole taka (src/lib/cash-advance.ts). */
 export type Advance = {
   open: number;
+  /** Online money was given back: `open` is not certain. */
+  refunded: boolean;
   received: number;
   packed: boolean;
   delivered: boolean;

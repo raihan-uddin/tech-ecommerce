@@ -97,6 +97,13 @@ describe("Place Order while another tab uses the cart", () => {
     expect(complete).not.toHaveBeenCalled();
   });
 
+  it("bkash, but another request held the cart too long: try again in a moment", async () => {
+    start.mockImplementation(
+      refused("The request conflicted with another request. You may retry the request"),
+    );
+    expect(await order("bkash")).toMatchObject({ status: "tryAgain" });
+  });
+
   it("pay at showroom, but an online payment was just opened: checkout shows it", async () => {
     complete.mockImplementation(refused(OPEN));
     await expect(order("showroom")).rejects.toMatchObject({ to: "/checkout" });
