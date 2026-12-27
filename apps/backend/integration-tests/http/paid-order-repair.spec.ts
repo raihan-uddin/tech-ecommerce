@@ -11,7 +11,7 @@ import {
   savePaymentForOrder,
 } from "../../src/lib/payments/finish-paid-order";
 import { tellRefundNeeded } from "../../src/lib/payments/refund-needed";
-import { countForOrder } from "../../src/lib/payments/unsettled-payments";
+import { countForOrder } from "../../src/lib/payments/count-for-order";
 import { recordAudit } from "../../src/lib/audit/record";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -572,6 +572,31 @@ medusaIntegrationTestRunner({
           expect(await rows(`select 1 from payment`)).toHaveLength(1);
           expect(await rows(`select 1 from refund`)).toHaveLength(0);
           expect(await finishPaidOrder(container, cart)).toBe("complete");
+        });
+
+        it("counted a moment after the saving, then the server stops: the job sends the messages, once", async () => {
+          const cart = await sslStopped();
+          cart.pay();
+          // The repair leaves such an order to staff.
+          await rows(`update payment_session set status = 'error'`);
+          await settle("payment.refund_needed", cart.sessionId);
+          const { paymentId } = (await savePaymentForOrder(container, await asked(cart))) as {
+            paymentId: string;
+          };
+          const count = (more = {}) => countForOrder(paymentId, nobody, {}, more);
+          expect(await count()).toBe("gone");
+          await rows(`update "order" set status = 'canceled'`);
+          expect(await count({ now: true })).toBe("no_order");
+          expect(await actions()).toEqual([]);
+          await rows(`update "order" set status = 'pending'`);
+
+          expect(await count({ now: true })).toBe("counted");
+          expect(await actions()).toEqual(["order.late_payment_found"]);
+          expect(placed).toEqual([]);
+          expect(await runLater()).toBe(1);
+          await finished(cart);
+          expect(await runLater()).toBe(0);
+          expect(placed).toHaveLength(1);
         });
 
         it("bKash, its session deleted: asked again, saved, never confirmed a second time", async () => {

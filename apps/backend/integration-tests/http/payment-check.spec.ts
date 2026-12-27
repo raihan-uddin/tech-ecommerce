@@ -3,15 +3,22 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import job, { emailPaymentChecks } from "../../src/jobs/payment-check";
 import { resetBkashTokens } from "../../src/lib/payments/bkash";
+import { PAYMENT_UNCLEAR } from "../../src/lib/erase-refusals";
 import { checkPayments, resetPausedGateways } from "../../src/lib/payments/check-payments";
 import * as paidOrder from "../../src/lib/payments/finish-paid-order";
-import { claimDue, mayBePaid, pruneChecks, saveCheck } from "../../src/lib/payments/payment-checks";
+import { claimDue, pruneChecks, saveCheck } from "../../src/lib/payments/payment-checks";
 import { tellRefundNeeded } from "../../src/lib/payments/refund-needed";
+import {
+  EMAIL_BEING_SENT,
+  PAID_WITHOUT_ORDER,
+  PAYMENT_IN_PROGRESS,
+} from "../../src/lib/personal-data";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
 import { BKASH_KEYS, mockBkash } from "../helpers/bkash-mock";
 import { loadAllClients } from "../helpers/clients";
+import { eraseCustomer } from "../helpers/erase";
 import { gatewayCart } from "../helpers/gateway-cart";
 import { mockNagad, NAGAD_KEYS } from "../helpers/nagad-mock";
 import { mockSslcommerz, SSL_KEYS } from "../helpers/sslcommerz-mock";
@@ -389,6 +396,10 @@ medusaIntegrationTestRunner({
             const it = await staffDecide();
             const res = await count(it.noteId);
             expect([res.status, res.data]).toEqual([200, { ok: true }]);
+            // Saved a moment ago, when the list of payments does not show it yet.
+            expect(
+              await sql(`select 1 from payment where captured_at > now() - interval '2 minutes'`),
+            ).toHaveLength(1);
             expect(save).toHaveBeenCalledWith(expect.anything(), {
               orderId: it.orderId,
               cartId: it.cartId,
@@ -426,6 +437,38 @@ medusaIntegrationTestRunner({
             const { payments, notes: open } = await lists();
             expect([payments, open]).toEqual([[], []]);
             expect(await audits("payment.counted_for_order")).toHaveLength(1);
+          });
+
+          it("an order without a customer record is not erased while it is on the list (issue 2059)", async () => {
+            const { orderId, cartId } = await staffDecide();
+            await sql(`update "order" set customer_id = null, status = 'canceled' where id = ?`, [
+              orderId,
+            ]);
+            await sql(`update cart set customer_id = null where id = ?`, [cartId]);
+            const path = `/admin/orders/${orderId}`;
+            const erase = async () => {
+              for (let i = 0; ; i++) {
+                const { data } = await api.get(`${path}/open-points`, { headers: owner });
+                const seen = data.open_points.fingerprint;
+                const res = await post(`${path}/erase`, {
+                  confirm: "ERASE",
+                  ...(seen && { open_points_seen: seen }),
+                });
+                if (res.data.message !== EMAIL_BEING_SENT || i > 100) return res;
+                await new Promise((r) => setTimeout(r, 500));
+              }
+            };
+            expect((await erase()).data.message).toBe(PAYMENT_UNCLEAR);
+            expect(await sql(`select customer_id from "order" where id = ?`, [orderId])).toEqual([
+              { customer_id: null },
+            ]);
+            await settle({ outcome: "send_back", confirmed: true });
+            expect((await notes()).map((n) => n.kind)).toEqual(["payment_to_do"]);
+            expect((await erase()).data.message).toBe(PAYMENT_UNCLEAR);
+            await settle();
+            expect(await notes()).toEqual([]);
+            const res = await erase();
+            expect([res.status, res.data.message]).toEqual([200, undefined]);
           });
 
           it("started in another mode than the shop has now: not asked, staff try again", async () => {
@@ -669,46 +712,70 @@ medusaIntegrationTestRunner({
         });
       });
 
-      describe("may a payment of this customer still turn out paid", () => {
-        const of = async (cartId: string) => {
-          await sql(`update cart set customer_id = 'cus_test' where id = ?`, [cartId]);
-          return () => mayBePaid("cus_test", 24);
+      describe("erasing the customer while a payment has no answer", () => {
+        const eraseOf = async (id: string) => {
+          const res = await eraseCustomer(api, id, owner);
+          return res.status === 200 ? "erased" : res.data.message;
         };
-        const no = { waiting: false, unclear: false };
+        const newCustomer = async () =>
+          (await container.resolve(Modules.CUSTOMER).createCustomers([{ first_name: "Rahim" }]))[0]!
+            .id;
+        /** The payment belongs to a customer, and its session is gone from the cart. */
+        const ofCustomer = async () => {
+          const cart = await withSsl();
+          const id = await newCustomer();
+          await sql(`update cart set customer_id = ? where id = ?`, [id, cart.cartId]);
+          await removeSession(cart.ref);
+          return { ...cart, erase: () => eraseOf(id) };
+        };
+        const unclear = async () => {
+          const cart = await ofCustomer();
+          cart.ssl.attempt(cart.ref, { status: "SOMETHING_NEW", amount: cart.amount });
+          expect(await run(cart.ref, 73)).toBe("unclear");
+          return cart;
+        };
+        const kinds = async () => (await notes()).map((n) => n.kind);
 
-        it("yes for 24 hours, also when the session is gone; not another customer's", async () => {
-          const { ref, cartId } = await withSsl();
-          const ask = await of(cartId);
-          await removeSession(ref);
-          expect(await ask()).toEqual({ waiting: true, unclear: false });
-          expect(await mayBePaid("cus_other", 24)).toEqual(no);
+        it("waits for 24 hours; the payment of somebody else does not matter", async () => {
+          const { ref, erase } = await ofCustomer();
+          expect(await eraseOf(await newCustomer())).toBe("erased");
+          expect(await erase()).toBe(PAYMENT_IN_PROGRESS);
           await age(ref, 25);
-          expect(await ask()).toEqual(no);
+          expect(await erase()).toBe("erased");
         });
 
-        it("inside a transaction it reads what that transaction has done", async () => {
-          const { cartId } = await withSsl();
-          await of(cartId);
-          const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as any;
-          await pg.transaction(async (trx: any) => {
-            await trx.raw(`update payment_check set state = 'not_paid', next_check_at = null`);
-            expect(await mayBePaid("cus_test", 24, trx)).toEqual(no);
-            expect((await mayBePaid("cus_test", 24)).waiting).toBe(true);
-          });
+        it("unclear, then not paid: erased once it has left the list", async () => {
+          const { erase } = await unclear();
+          expect(await kinds()).toEqual(["payment_unclear"]);
+          expect(await erase()).toBe(PAYMENT_UNCLEAR);
+          await settle({ outcome: "not_paid", confirmed: true });
+          expect(await kinds()).toEqual([]);
+          expect(await erase()).toBe("erased");
         });
 
-        it("unclear: until staff have closed it and done what was left", async () => {
-          const { cartId, ref } = await withSsl();
-          const ask = await of(cartId);
-          await removeSession(ref);
-          await age(ref, 73);
-          await sql(`update payment_check set mode = 'live'`);
-          expect(await run(ref, 73)).toBe("unclear");
-          expect(await ask()).toEqual({ waiting: false, unclear: true });
-          expect((await settle({ outcome: "send_back" })).data).toEqual({ ok: true });
-          expect((await ask()).unclear).toBe(true);
+        it.each(["send_back", "by_hand"])(
+          "unclear, then %s: only after it is done and has left the list",
+          async (outcome) => {
+            const { erase } = await unclear();
+            await settle({ outcome, confirmed: true });
+            expect(await kinds()).toEqual(["payment_to_do"]);
+            expect(await erase()).toBe(PAYMENT_UNCLEAR);
+            expect((await settle()).data).toEqual({ ok: true });
+            expect(await kinds()).toEqual([]);
+            expect(await erase()).toBe("erased");
+          },
+        );
+
+        it("closed as not paid, and the money comes after all: until that has left the list", async () => {
+          const { ref, ssl, paid, erase } = await unclear();
+          await settle({ outcome: "not_paid", confirmed: true });
+          paid();
+          await notify(ssl, ref);
+          expect(await kinds()).toHaveLength(1);
+          expect(await erase()).toBe(PAID_WITHOUT_ORDER);
           expect((await settle()).data).toEqual({ ok: true });
-          expect(await ask()).toEqual(no);
+          expect(await kinds()).toEqual([]);
+          expect(await erase()).toBe("erased");
         });
       });
 

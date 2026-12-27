@@ -186,8 +186,16 @@ export async function stillOpen(ids: string[]): Promise<PaymentCheckRow[]> {
 export const markEmailed = (ids: string[]) =>
   pg().raw(`update payment_check set emailed_at = now() where id = any(?)`, [ids]);
 
-/** An unclear row `c` that needs nobody any more. */
-const CLOSED = `(exists (
+/**
+ * Deletes closed rows last changed before `before`; the number deleted. Kept: one staff have not
+ * had their email about, and an unclear one whose entry is still open.
+ */
+export async function pruneChecks(before: Date): Promise<number> {
+  const { rows } = await pg().raw(
+    `delete from payment_check c
+      where c.state <> 'waiting' and c.updated_at < ?
+        and not (c.${FOR_STAFF} and c.emailed_at is null)
+        and (c.state <> 'unclear' or exists (
           -- Saved since: the payment shows by itself what is left to do.
           select 1 from payment p
            where p.payment_session_id = 'payses_' || c.reference and p.deleted_at is null) or (
@@ -199,48 +207,34 @@ const CLOSED = `(exists (
                     and not bool_or(s.action = 'payment.unclear_settled')
             from audit_entry s
            where s.entity_type = 'payment' and s.entity_id = 'payses_' || c.reference
-             and s.deleted_at is null))`;
-
-/**
- * Deletes closed rows last changed before `before`; the number deleted. Kept: one staff have not
- * had their email about, and an unclear one whose entry is still open.
- */
-export async function pruneChecks(before: Date): Promise<number> {
-  const { rows } = await pg().raw(
-    `delete from payment_check c
-      where c.state <> 'waiting' and c.updated_at < ?
-        and not (c.${FOR_STAFF} and c.emailed_at is null)
-        and (c.state <> 'unclear' or ${CLOSED})
+             and s.deleted_at is null))
      returning c.id`,
     [before.toISOString()],
   );
   return rows.length;
 }
 
-/**
- * Whether an online payment of this customer's carts and orders may still turn out paid, also one
- * that is off its cart: Medusa deletes that session, but the shopper may still have the gateway's
- * page open. `waiting`: no clear answer yet, started less than `hours` ago. `unclear`: nobody could
- * say, and staff have not closed it. `on`: inside a transaction, as the erase needs it.
- */
-export async function mayBePaid(
-  customerId: string,
-  hours: number,
-  on: Db = pg(),
-): Promise<{ waiting: boolean; unclear: boolean }> {
-  const { rows } = await on.raw(
-    `select coalesce(bool_or(c.state = 'waiting'
-                             and c.created_at > now() - make_interval(hours => ?::int)), false) as waiting,
-            coalesce(bool_or(c.state = 'unclear' and ${CLOSED} is not true), false) as unclear
-       from payment_check c
-      where c.deleted_at is null and c.state in ('waiting', 'unclear') and c.cart_id in (
+/** SQL: the carts of a customer and of their orders. The customer's id twice. */
+export const CARTS_OF_CUSTOMER = `(
         select id from cart where customer_id = ?
         union
         select oc.cart_id from order_cart oc join "order" o on o.id = oc.order_id
-         where o.customer_id = ? and oc.deleted_at is null)`,
+         where o.customer_id = ? and oc.deleted_at is null)`;
+
+/**
+ * Whether a payment of this customer that was started less than `hours` ago has no clear answer yet,
+ * also one that is off its cart: Medusa deletes that session, but the shopper may still have the
+ * gateway's page open. `on`: the transaction of the erase.
+ */
+export async function paymentWaiting(customerId: string, hours: number, on: Db): Promise<boolean> {
+  const { rows } = await on.raw(
+    `select 1 from payment_check
+      where state = 'waiting' and deleted_at is null
+        and created_at > now() - make_interval(hours => ?::int)
+        and cart_id in ${CARTS_OF_CUSTOMER} limit 1`,
     [hours, customerId, customerId],
   );
-  return rows[0] as { waiting: boolean; unclear: boolean };
+  return rows.length > 0;
 }
 
 /** For the daily log line: payments of each gateway that ended since then or still wait. */

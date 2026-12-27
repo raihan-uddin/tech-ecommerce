@@ -254,7 +254,15 @@ export async function settlePayment(
    */
   beforeExecute: (() => Promise<unknown>) | null,
   /** `executed`: kept from an earlier check that ended without knowing (`keep`). */
-  { executed = false, past = false }: { executed?: boolean; past?: boolean } = {},
+  {
+    executed = false,
+    past = false,
+    ref,
+  }: {
+    executed?: boolean;
+    past?: boolean;
+    /** Our reference, sent as the invoice. */ ref?: string;
+  } = {},
 ): Promise<BkashVerdict> {
   /** What execute itself said: undefined when it did not answer (it may still go through). */
   let answer: Record<string, unknown> | undefined;
@@ -281,6 +289,10 @@ export async function settlePayment(
     throw err;
   });
   if (q.paymentId === paymentId && q.transactionStatus === "Completed") {
+    // An invoice that is not ours: the payment of another checkout. The name of this field is to be
+    // confirmed in bKash's sandbox; an answer without it is taken as before.
+    const invoice = q.merchantInvoice ?? q.merchantInvoiceNumber;
+    if (ref && invoice && invoice !== ref) return { state: "mismatch" };
     if (q.currency !== "BDT" || !sameAmount(q.amount, amount)) return { state: "mismatch" };
     return { state: "paid", data: { trx_id: q.trxId, paid_amount: q.amount } };
   }

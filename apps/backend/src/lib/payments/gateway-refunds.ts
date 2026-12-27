@@ -320,13 +320,18 @@ export type OpenRefund = {
 /**
  * Refunds a gateway was asked to send that staff must close, oldest first: nobody knows the
  * outcome, or the gateway sent it (`sent`) and the shop could not save it. Of one payment, or of all. The full list leaves out one that may still be running; whoever asks about
- * one payment holds its lock, so nothing of it is running. `anyAge`: list those too.
+ * one payment holds its lock, so nothing of it is running. `anyAge`: list those too. `customerId`: only
+ * the payments of this customer's orders, and of their carts without an order; `on`: in a transaction.
  */
 export async function openRefundsOf(
   paymentId?: string,
-  { anyAge = false } = {},
+  {
+    anyAge = false,
+    customerId,
+    on = pg(),
+  }: { anyAge?: boolean; customerId?: string; on?: Pick<Knex, "raw"> } = {},
 ): Promise<OpenRefund[]> {
-  const { rows } = await pg().raw(
+  const { rows } = await on.raw(
     `select r.id, r.payment_id, p.provider_id, p.data, round(r.amount, 2)::text as amount,
             r.created_at as asked_at, r.deleted_at is null as live,
             r.metadata -> 'gateway' as gateway, o.id as order_id, o.display_id
@@ -345,8 +350,19 @@ export async function openRefundsOf(
         and (r.payment_id = ?
              or ?::text is null and (?::boolean or r.deleted_at is not null
                or r.updated_at < now() - ?::int * interval '1 millisecond'))
+        and (?::text is null or ? = case when o.id is null then (
+               select cart.customer_id from cart_payment_collection cpc join cart on cart.id = cpc.cart_id
+                where cpc.payment_collection_id = p.payment_collection_id and cpc.deleted_at is null
+                limit 1) else o.customer_id end)
       order by r.created_at, r.id`,
-    [paymentId ?? null, paymentId ?? null, anyAge, RUNNING_MS],
+    [
+      paymentId ?? null,
+      paymentId ?? null,
+      anyAge,
+      RUNNING_MS,
+      customerId ?? null,
+      customerId ?? null,
+    ],
   );
   return (rows as OpenRefund[]).filter((r) => isGatewayProvider(r.provider_id));
 }

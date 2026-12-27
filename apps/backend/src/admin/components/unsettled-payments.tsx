@@ -8,6 +8,7 @@ import { useLang } from "../lib/i18n";
 import { formatTakaExact } from "../lib/money";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
+import { OWNER_ROLE } from "../lib/staff";
 import { Help, PageHeader } from "./notices";
 
 type Payment = {
@@ -18,7 +19,7 @@ type Payment = {
   paid_at: string;
   customer: string | null;
   phone: string | null;
-  order: (OrderRef & { cancelled: boolean }) | null;
+  order: (OrderRef & { cancelled: boolean; delivered: boolean }) | null;
   newer_order: OrderRef | null;
 };
 type OrderRef = { id: string; display_id: number };
@@ -101,13 +102,32 @@ type StaffNote = {
   closed: { outcome: string | null; note: string | null; by: string | null; at: string } | null;
 };
 type Lists = { payments: Payment[]; unclear_refunds: UnclearRefund[]; notes: StaffNote[] };
-type Saved = { ok: boolean; warning?: "not_listed" | keyof typeof CONFIRM };
+type Saved = {
+  ok: boolean;
+  warning?: "not_listed" | "parcel_unclear" | keyof typeof CONFIRM;
+};
 const KEY = ["unsettled-payments"];
 /** Not "Cancel": next to a refund or an order that could mean cancelling it. */
 const GO_BACK = { en: "Go back", bn: "ফিরে যান" };
 /** The buttons of an unclear refund, and the confirm button of the question each one asks. */
 const WAS_SENT = { en: "Record: it was sent", bn: "পাঠানো হয়েছে, রেকর্ড করুন" };
 const NOT_SENT = { en: "Record: it was not sent", bn: "পাঠানো হয়নি, রেকর্ড করুন" };
+
+/** Counted by the Owner while a cancelled parcel may still be at its courier (issue 1978). */
+const cancelledParcel = (order: OrderRef | null) => ({
+  title: {
+    en: `Order #${order?.display_id}: is the cancelled parcel really cancelled at the courier?`,
+    bn: `অর্ডার #${order?.display_id}: বাতিল করা পার্সেলটি কি কুরিয়ারের কাছেও বাতিল হয়েছে?`,
+  },
+  description: {
+    en: "Nothing is saved yet. A cancelled parcel of this order may still be at the courier and collect cash. Look in the courier portal. Is there more than one? Check each of them. Is it not cancelled there? Go back and cancel it there first. Count the payment only if the parcel is cancelled there and no cash was taken. Your answer is written into the activity log, and it cannot be undone.",
+    bn: "এখনো কিছু সেভ হয়নি। এই অর্ডারের একটি বাতিল পার্সেল এখনো কুরিয়ারের কাছে থাকতে পারে এবং কুরিয়ার ক্যাশ নিতে পারে। কুরিয়ার পোর্টালে দেখুন। একাধিক থাকলে প্রতিটি দেখুন। সেখানে বাতিল হয়নি? ফিরে গিয়ে আগে সেখানে বাতিল করুন। পার্সেলটি সেখানে বাতিল হয়ে থাকলে এবং কোনো ক্যাশ নেওয়া না হয়ে থাকলে তবেই পেমেন্টটি ধরুন। আপনার উত্তর অ্যাক্টিভিটি লগে লেখা থাকবে, আর এটি ফেরানো যাবে না।",
+  },
+  confirm: {
+    en: "Cancelled there, no cash taken: count it",
+    bn: "সেখানে বাতিল, ক্যাশ নেওয়া হয়নি: পেমেন্ট ধরুন",
+  },
+});
 
 /**
  * Saves one answer of the box and reloads everything that shows it. When the gateway does not
@@ -122,6 +142,17 @@ function useSettle(order: OrderRef | null, gateway: string) {
       const send = (more: object = {}) =>
         apiPost<Saved>(`/admin/unsettled-payments/${path}`, { ...body, ...more });
       const first = await send();
+      if (first.warning === "parcel_unclear") {
+        const ask = cancelledParcel(order);
+        const checked = await prompt({
+          variant: "confirmation",
+          title: t(ask.title),
+          description: t(ask.description),
+          confirmText: t(ask.confirm),
+          cancelText: t(GO_BACK),
+        });
+        return checked ? send({ parcel_cancelled: true }) : first;
+      }
       if (!first.warning) return first;
       if (first.warning !== "not_listed") {
         const ask = CONFIRM[first.warning];
@@ -206,7 +237,8 @@ function useAskCount() {
 
 function PaymentRow({ p }: { p: Payment }) {
   const { lang, t } = useLang();
-  const { can } = usePermissions();
+  const { can, me } = usePermissions();
+  const owner = me?.role === OWNER_ROLE;
   const prompt = usePrompt();
   const [reference, setReference] = useState("");
   const [amount, setAmount] = useState(String(p.amount));
@@ -237,8 +269,30 @@ function PaymentRow({ p }: { p: Payment }) {
       });
     }
   };
+  /** Delivered already: only the Owner can say that no cash was collected (issue 1978). */
+  const countDelivered = async () => {
+    const ok = await prompt({
+      variant: "confirmation",
+      title: t({
+        en: `Order #${p.order?.display_id}: was cash collected at the delivery?`,
+        bn: `অর্ডার #${p.order?.display_id}: ডেলিভারির সময় কি ক্যাশ নেওয়া হয়েছে?`,
+      }),
+      description: t({
+        en: "Ask the courier or the person who delivered it before you answer. If no cash was collected, the online payment is counted for this order, and nobody will look for its cash any more. If cash was collected, go back and record it. Then send back only what the customer paid more than the order costs. If the payment is more than the order still needs, the rest stays in this list to be refunded. No money is sent from here. Once counted, it cannot be undone.",
+        bn: "উত্তর দেওয়ার আগে কুরিয়ার বা যিনি ডেলিভারি দিয়েছেন তাঁকে জিজ্ঞেস করুন। ক্যাশ নেওয়া না হয়ে থাকলে অনলাইন পেমেন্টটি এই অর্ডারের পেমেন্ট হিসেবে ধরা হবে, আর এর ক্যাশের খোঁজ কেউ করবে না। ক্যাশ নেওয়া হয়ে থাকলে ফিরে গিয়ে তা রেকর্ড করুন। তারপর গ্রাহক অর্ডারের দামের চেয়ে যতটুকু বেশি দিয়েছেন, শুধু ততটুকু ফেরত পাঠান। পেমেন্টটি অর্ডারের বাকি টাকার চেয়ে বেশি হলে বাড়তি টাকা রিফান্ডের জন্য এই তালিকায় থাকবে। এখান থেকে কোনো টাকা পাঠানো হয় না। একবার ধরা হলে আর ফেরানো যাবে না।",
+      }),
+      confirmText: t({
+        en: "No cash collected: count it",
+        bn: "ক্যাশ নেওয়া হয়নি: পেমেন্ট ধরুন",
+      }),
+      cancelText: t({ en: "Collected, or not sure", bn: "নেওয়া হয়েছে, বা নিশ্চিত নই" }),
+    });
+    if (ok) settle.mutate({ path: `${p.id}/count-by-owner`, body: { no_cash_collected: true } });
+  };
   const count = async () => {
-    if (await askCount(p.order!)) settle.mutate({ path: `${p.id}/count` });
+    if (await askCount(p.order!)) {
+      settle.mutate({ path: `${p.id}/${owner ? "count-by-owner" : "count"}` });
+    }
   };
 
   return (
@@ -268,7 +322,11 @@ function PaymentRow({ p }: { p: Payment }) {
       </div>
       <div className="flex flex-wrap items-end gap-2">
         {p.order && !p.order.cancelled && can("payments.mark_paid") && (
-          <Button size="small" disabled={settle.isPending} onClick={count}>
+          <Button
+            size="small"
+            disabled={settle.isPending}
+            onClick={p.order.delivered && owner ? countDelivered : count}
+          >
             {t({ en: "Count it for this order", bn: "এই অর্ডারের পেমেন্ট হিসেবে ধরুন" })}
           </Button>
         )}

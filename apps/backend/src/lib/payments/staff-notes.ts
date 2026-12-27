@@ -9,11 +9,11 @@ import {
 import { freeCartOf, takeOffCart } from "../cart-owner";
 import { askAbout, standingOf, startedOf } from "./check-payments";
 import { sessionRef } from "./gateway-provider";
+import { countAndAnnounce, type CountResult } from "./count-for-order";
 import { savePaymentForOrder, type SavePaymentResult } from "./finish-paid-order";
 import { GATEWAYS } from "./gateways";
 import { newerOrder } from "./newer-order";
-import { checkOf } from "./payment-checks";
-import { countAndAnnounce, type CountResult } from "./unsettled-payments";
+import { checkOf, CARTS_OF_CUSTOMER } from "./payment-checks";
 
 // What else about online money needs a person, and that the payments themselves do not show
 // (issue 518): entries of the activity log that stay in the staff list until staff settle them
@@ -106,11 +106,15 @@ type Knex = {
 const pg = () => appContainer.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Knex;
 
 /** The newest entry of each payment or order that is not settled since. */
-async function rows(id?: string): Promise<Row[]> {
-  const found = await pg().raw(
+async function rows(
+  id?: string,
+  { customerId, on = pg() }: { customerId?: string; on?: Pick<Knex, "raw"> } = {},
+): Promise<Row[]> {
+  const found = await on.raw(
     `select * from (
        select distinct on (e.action, e.entity_id)
               e.id, e.action, e.entity_type, e.entity_id, e.created_at, e.after,
+              coalesce(pc.cart_id, e.after ->> 'cart_id') as cart_id,
               o.id as order_id, o.display_id, o.status as order_status,
               paid.id is not null as saved, closed.outcome as closed_outcome,
               closed.note as closed_note, closed.by as closed_by, closed.at as closed_at,
@@ -176,9 +180,17 @@ async function rows(id?: string): Promise<Row[]> {
           end
         order by e.action, e.entity_id, e.created_at desc
      ) open
-     where ?::text is null or id = ?
+     where (?::text is null or id = ?)
+       and (?::text is null or (entity_type = 'payment' and cart_id in ${CARTS_OF_CUSTOMER}))
      order by created_at`,
-    [Object.keys(KINDS), id ?? null, id ?? null],
+    [
+      Object.keys(KINDS),
+      id ?? null,
+      id ?? null,
+      customerId ?? null,
+      customerId ?? null,
+      customerId ?? null,
+    ],
   );
   return found.rows as Row[];
 }
@@ -214,6 +226,22 @@ export const staffNotes = async (): Promise<StaffNote[]> =>
         }
       : null,
   }));
+
+/**
+ * What this list says about the payments of a customer's carts and orders, for the erase and in its
+ * transaction: afterwards nobody could call the customer. `paid`: money arrived without an order.
+ * `unclear`: nobody could say, or staff said what they will do and have not done it. A payment that
+ * became an order is that order's own money.
+ */
+export async function openPaymentsOf(customerId: string, on: Pick<Knex, "raw">) {
+  const kinds = (await rows(undefined, { customerId, on })).map(kindOf);
+  return {
+    paid: kinds.includes("payment_not_saved"),
+    unclear: kinds.some((k) =>
+      ["payment_unclear", "payment_for_order", "payment_to_do"].includes(k),
+    ),
+  };
+}
 
 export type SettleResult =
   | "settled"
@@ -350,7 +378,7 @@ export async function countNote(id: string, actor: AuditActor): Promise<CountNot
     ...(started && { started }),
   });
   if ("refused" in saved) return `save_${saved.refused}`;
-  const result = await countAndAnnounce(saved.paymentId, actor, { now: true });
+  const result = await countAndAnnounce(saved.paymentId, actor, {}, { now: true });
   if (result !== "counted") return result;
   const { gateway, reference, amount } = found.after ?? {};
   await recordAudit(appContainer, {

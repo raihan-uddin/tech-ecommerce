@@ -330,6 +330,19 @@ describe("bKash", () => {
     });
   });
 
+  it("an answer that names another invoice is not this payment; without one it is taken", async () => {
+    for (const [named, state] of [
+      [{ merchantInvoice: "other" }, "mismatch"],
+      [{ merchantInvoiceNumber: "other" }, "mismatch"],
+      [{ merchantInvoice: REF }, "paid"],
+      [{}, "paid"],
+    ] as const) {
+      bkash(completed, { ...completed, merchantInvoice: undefined, ...named });
+      expect((await settlePayment(BKASH, ID, "5060.00", noted, { ref: REF })).state).toBe(state);
+      jest.restoreAllMocks();
+    }
+  });
+
   it("a repeat (already completed) and an execute timeout are settled by the query", async () => {
     bkash({ externalCode: "2062" }, completed);
     expect((await settlePayment(BKASH, ID, "5060.00", noted)).state).toBe("paid");
