@@ -527,7 +527,8 @@ export const BY_HAND = [COD_PROVIDER, SHOWROOM_PROVIDER];
 /**
  * Money of another method than `own` may still arrive: a payment that is not received and not
  * cancelled, or an online one that was started and has no answer yet, or that the customer paid with
- * another amount (`mismatch`, set by gateway-provider.ts). Until then nobody can say how much cash is due.
+ * another amount (`mismatch`, set by gateway-provider.ts). Until then nobody can say how much cash is
+ * due.
  */
 export function otherMoneyUnsure(
   order: Pick<CodOrder, "payment_collections">,

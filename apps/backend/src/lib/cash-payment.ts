@@ -132,6 +132,7 @@ const FIELDS = [
   "currency_code",
   "payment_collections.id",
   "payment_collections.status",
+  "payment_collections.amount",
   "payment_collections.payments.*",
   "payment_collections.payments.payment_session.metadata",
   "payment_collections.payments.captures.created_at",
@@ -142,8 +143,9 @@ const FIELDS = [
  * The money of an order paid by hand; null for any other. The one rule for what a cash on delivery
  * order is: it ever had a cash on delivery payment, also a cancelled one, and also with an online
  * payment beside it (or a showroom one, while the cash one is not cancelled). A showroom order is the same
- * with an online payment beside it. `open` is then the part paid by hand only, and `owed` what the order owes after all money received. `unsure`: money of the
- * other payment may still arrive, so no cash payment is opened or closed.
+ * with an online payment beside it. `open` is then the part paid by hand only, and `owed` what the order
+ * owes after all money received. `unsure`: money of the other payment may still arrive, so no cash
+ * payment is opened or closed.
  */
 export async function readCash(container: MedusaContainer, orderId: string) {
   const { data } = await container

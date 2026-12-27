@@ -147,7 +147,8 @@ type Booked = { amount: unknown; created_at?: string | Date };
 /**
  * For the card on the order page, of a cash on delivery order; null for any other:
  * - `received`: what was recorded before the delivery, less what was refunded before it.
- * - `open`: what is still to pay; not certain when `refunded`: online money was given back. `packed`: a label may show an older amount.
+ * - `open`: what is still to pay; not certain when `refunded`: online money was given back.
+ * - `packed`: a label may show an older amount.
  * - `can`: an advance can be recorded now: not delivered, and nothing in `noAdvance`.
  */
 export async function advanceState(container: MedusaContainer, orderId: string) {
