@@ -24,6 +24,7 @@ const BKASH_PROVIDER = "pp_bkash_default";
 const [client] = loadAllClients();
 
 medusaIntegrationTestRunner({
+  env: { BACKEND_PUBLIC_URL: "https://api.shop.test" },
   testSuite: ({ api, getContainer }) => {
     describe("one open payment per cart (issue 1999)", () => {
       let container: MedusaContainer;
