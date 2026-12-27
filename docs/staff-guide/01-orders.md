@@ -27,7 +27,7 @@ The order page has a box **Payments**. On a pay-at-showroom order it has Medusa'
 
 **After an order was edited**, for example during the confirmation call, the same rule holds. Our own buttons then show the new total. On some older orders Medusa shows **Mark as paid** at the bottom of the box with the order's totals, where **Outstanding amount** is shown. It does the same as **Capture payment**. Do not press it before the parcel is delivered and the money is in the shop.
 
-A product added later to an order that is already placed gets no discount.
+A product added later to an order that is already placed gets no coupon or promotion discount.
 
 Record the money only like this:
 
@@ -235,7 +235,7 @@ There is **no automatic refund**. The policy (owner, 18 Dec 2026) is the one on 
 - **New product cheaper:** collect nothing. The Owner decides about the difference.
 - **New product dearer:** collect only the difference, plus the delivery charge if you added one for this parcel.
 
-**Exchange accepted after packing, but before the first parcel was sent or booked from our admin?** Then the first parcel collects the new total, and the replacement parcel collects nothing. Tell the customer when you call. Did you already print the label of the first parcel? Print it again. Was the first parcel already booked from our admin? Then the labels of both parcels say **Check with the office**: ask the Owner before one leaves.
+**Exchange accepted after packing, but before the first parcel was sent or booked from our admin?** With cash on delivery, the first parcel then collects the new product, the other products of the order and delivery, without the old product. The replacement parcel collects nothing. Tell the customer the amount after **Cash to collect** on the order page, not the total of the order: that still contains the old product until it is back. Was the order already paid? Then at most the difference is collected. Did you already print the label of the first parcel? Print it again. Was the first parcel already booked from our admin, and did the amount change? Then the labels of both parcels say **Check with the office**: ask the Owner before one leaves. If the amount is the same, the first label stays right and the replacement says **Collect no cash**.
 
 **The label of the replacement parcel says "Check with the office"?** Then the shop cannot work out the amount by itself. This happens when the first parcel brought cash. Do not send the parcel yet:
 
