@@ -122,6 +122,15 @@ medusaIntegrationTestRunner({
         const { order } = await first.cart.complete();
         expect(order).toBeTruthy();
         await sql(`update payment set deleted_at = null where id = ?`, [first.id]);
+        // Back in sight, its money counts again: Medusa works the status out when a payment changes.
+        await sql(
+          `update payment_collection pc
+              set status = 'completed', captured_amount = p.amount, raw_captured_amount = p.raw_amount,
+                  completed_at = now()
+             from payment p
+            where p.id = ? and pc.id = p.payment_collection_id and p.amount >= pc.amount`,
+          [first.id],
+        );
         return { ...first, orderId: order!.id };
       };
       /** An order paid with SSLCOMMERZ, as usual. */
@@ -836,6 +845,7 @@ medusaIntegrationTestRunner({
               )
             )[0]!.status;
           const before = await collection();
+          expect(before).toBe("completed");
           await oneMore(orderId);
           expect(await allOpenCash(orderId)).toEqual([await due(orderId)]);
           expect(await collection()).toBe(before);
