@@ -10,6 +10,7 @@ Source: the upgrade PR (replaces #1727), `infra/scripts/deploy.sh`. The upgrade 
    dc exec -T postgres psql -U postgres -d medusa -At -v key="$KEY" -f - < ~/tech-ecommerce/infra/postgres/shop-visibility.sql
    ```
    Nothing printed = nothing disappears.
+3. Do not deploy around 02:00: the nightly backup reads the same tables, and the migrations and the shop would wait for it.
 
 ## Products and categories the shop leaves out
 Until Medusa 2.25 a shop with one sales channel also showed products that were in no sales channel. Now they are gone from the shop, from search and from the feeds.
@@ -27,7 +28,7 @@ Until Medusa 2.25 a shop with one sales channel also showed products that were i
 - A cart refresh sets each line's compare-at price from the variant's current original price (2.25.5).
 - Deleting a variant deletes its image links; restoring it restores them (2.25.5).
 - Admin: a new Events page (`/admin/events/*`, failed and delivered events, retry and discard). Owner only, every write in the activity log.
-- No new migration for us: the only new ones are in `event-bus-postgres`, which the shop does not use.
+- Database, 2.23.1 to 2.25.5: two new columns (`product_product_option.rank`, `promotion_application_method.line_item_min_quantity`). The other new migrations belong to `event-bus-postgres` and `workflows`, which the shop does not use. Leave the feature flag `workflow_engine_v2` off: it would create six more tables.
 
 ## Rolling back
 The database change is two new columns with a default, so the older version runs on the new schema: roll the code back as in [rollback.md](rollback.md), without a restore. Two-step sign-ins that were open at that moment have to be started again.
