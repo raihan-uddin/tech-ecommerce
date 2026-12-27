@@ -96,16 +96,19 @@ medusaIntegrationTestRunner({
       /**
        * Paid online, no order, and ordered with cash on delivery. The shop itself prevents this since
        * issue 1887, so the payment is taken off the cart by hand: older carts can still be like it.
+       * It is out of sight while the order is placed: with it the cart takes no order (issue 1999).
        */
       const paidTwice = async ({ paid = 1, ordered = 1 } = {}) => {
         const first = await taken(20, paid);
         await container.resolve(Modules.PAYMENT).deletePaymentSession(`payses_${first.ref}`);
+        await sql(`update payment set deleted_at = now() where id = ?`, [first.id]);
         await setQuantity(first.cart.cartId, 3);
         await setQuantity(first.cart.cartId, ordered);
         const cod = await first.cart.startPayment(COD_PROVIDER);
         expect([cod.status, cod.data.message]).toEqual([200, undefined]);
         const { order } = await first.cart.complete();
         expect(order).toBeTruthy();
+        await sql(`update payment set deleted_at = null where id = ?`, [first.id]);
         return { ...first, orderId: order!.id };
       };
       /** An order paid with SSLCOMMERZ, as usual. */

@@ -2,7 +2,7 @@ import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusaj
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { refuseCart } from "../cart-owner";
 import { rateLimit } from "../rate-limit";
-import { hasFailedPayment, reopenFailedPayment } from "./failed-payment";
+import { hasFailedPayment, reopenFailedPayment, reopenInTurn } from "./failed-payment";
 
 /** The cart that is asked about: one limit for it, whichever route asks. */
 type Asked = MedusaRequest & { failedPaymentCart?: string };
@@ -16,23 +16,27 @@ const failedPaymentLimit = rateLimit({
   identifiers: (req) => [(req as Asked).failedPaymentCart],
 });
 
-/** Asks the gateway about the failed payment of a cart, if it has one; `then(true)`: open again. */
+/** Within the limit, asks about the failed payment of a cart, if it has one (cash never waits). */
 async function askFirst(
   req: MedusaRequest,
   res: MedusaResponse,
   next: MedusaNextFunction,
   cartId: string,
+  reopen: typeof reopenFailedPayment,
   then: (reopened: boolean) => void,
 ) {
   if (!(await hasFailedPayment(req.scope, cartId))) return next();
   (req as Asked).failedPaymentCart = cartId;
   await failedPaymentLimit(req, res, (err?: unknown) => {
     if (err) return next(err);
-    reopenFailedPayment(req.scope, cartId).then(then).catch(next);
+    reopen(req.scope, cartId).then(then).catch(next);
   });
 }
 
-/** Before POST /store/carts/:id/complete, and before the cart's owner is checked. */
+/**
+ * Before POST /store/carts/:id/complete, and before the cart's owner is checked (that check takes
+ * the turn again). A payment that is open when the request arrives there is completed, not refused.
+ */
 export async function reopenBeforeComplete(
   req: MedusaRequest,
   res: MedusaResponse,
@@ -40,7 +44,7 @@ export async function reopenBeforeComplete(
 ) {
   if (req.method !== "POST") return next();
   try {
-    await askFirst(req, res, next, req.params.id!, () => next());
+    await askFirst(req, res, next, req.params.id!, reopenInTurn, () => next());
   } catch (err) {
     next(err);
   }
@@ -48,7 +52,8 @@ export async function reopenBeforeComplete(
 
 /**
  * Before a payment of any kind starts, cash too (POST /store/payment-collections/:id/payment-sessions):
- * the new one would replace the failed one. 409 `cart_payment_open` when that one is open again.
+ * the new one would replace the failed one. `collectionOwnerGuard` ran before it, so the request
+ * holds the cart's turn. 409 `cart_payment_open` when that one is open again.
  */
 export async function askBeforePaymentStart(
   req: MedusaRequest,
@@ -63,7 +68,7 @@ export async function askBeforePaymentStart(
     });
     const cartId = (data[0] as { cart?: { id?: string } | null } | undefined)?.cart?.id;
     if (!cartId) return next();
-    await askFirst(req, res, next, cartId, (reopened) =>
+    await askFirst(req, res, next, cartId, reopenFailedPayment, (reopened) =>
       reopened ? refuseCart(res, cartId, "open") : next(),
     );
   } catch (err) {

@@ -1,5 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { inTurn } from "../cart-owner";
 import { gatewayStatus } from "./ask-gateway";
 import { REOPENED } from "./execute-note";
 import { isGatewayProvider } from "./gateways";
@@ -52,6 +53,8 @@ export const hasFailedPayment = async (scope: MedusaContainer, cartId: string) =
  * opens it too, because nobody knows whether money was taken. This is the only place that sets a
  * failed payment back; anything else that has to do so calls it.
  *
+ * The caller holds the cart's turn (`inTurn`); this never takes it.
+ *
  * Only a question: no money is taken here. A cart that is ordered, or has another payment, is left
  * alone. True when a session was opened again.
  */
@@ -80,14 +83,11 @@ export async function reopenFailedPayment(scope: MedusaContainer, cartId: string
   return false;
 }
 
-/** The same for the cart of a payment session, when only the session is known (a notification). */
-export async function reopenFailedSession(scope: MedusaContainer, sessionId: string) {
-  const { rows } = await pgOf(scope).raw<{ cart_id: string }>(
-    `select l.cart_id from payment_session s
-       join cart_payment_collection l on l.payment_collection_id = s.payment_collection_id
-        and l.deleted_at is null
-      where s.id = ? and s.status = 'error' and s.deleted_at is null`,
-    [sessionId],
-  );
-  return rows[0] ? reopenFailedPayment(scope, rows[0].cart_id) : false;
+/**
+ * The same in the cart's turn (`inTurn`), so that no other payment starts meanwhile. Over when it
+ * resolves: what comes next takes its own turn. Never for a caller that holds the turn already.
+ */
+export async function reopenInTurn(scope: MedusaContainer, cartId: string) {
+  if (!(await hasFailedPayment(scope, cartId))) return false;
+  return inTurn(scope, cartId, () => reopenFailedPayment(scope, cartId));
 }
