@@ -67,7 +67,7 @@ export async function standingOf(
             exists (select 1 from audit_entry e
                      where e.entity_type = 'payment' and e.entity_id = k.id
                        and e.action = 'payment.refund_needed' and e.deleted_at is null) as told,
-            -- Either link is enough, as in \`hasOrder\` (lib/cart-owner.ts).
+            -- Either link is enough, as in hasOrder (lib/cart-owner.ts).
             (select o.id from "order" o
               where o.deleted_at is null and o.id in (
                 select order_id from order_cart where cart_id = k.cart_id and deleted_at is null

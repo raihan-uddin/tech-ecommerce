@@ -221,6 +221,45 @@ medusaIntegrationTestRunner({
           expect(await orders()).toHaveLength(1);
         });
 
+        it("a failed payment is paid while another start is under way: not opened next to it, staff are told", async () => {
+          const { ref, ssl, paid, startPayment, session } = await withSsl();
+          const old = `payses_${ref}`;
+          await sql(`update payment_session set status = 'error' where id = ?`, [old]);
+          const payments = container.resolve(Modules.PAYMENT);
+          let begun = () => {};
+          let go = () => {};
+          const started = new Promise<void>((r) => (begun = r));
+          const gate = new Promise<void>((r) => (go = r));
+          // Medusa deletes the old payment first, then makes the new one.
+          const remove = payments.deletePaymentSession.bind(payments);
+          jest.spyOn(payments, "deletePaymentSession").mockImplementation(async (...args) => {
+            begun();
+            await gate;
+            return remove(...args);
+          });
+          // The gateway still said "failed" to this start: it has the cart's turn now.
+          ssl.attempt(ref, { status: "FAILED", amount: "1.00" });
+          const start = startPayment(SSL);
+          await started;
+          paid();
+          const job = run(ref);
+          try {
+            await new Promise((r) => setTimeout(r, 1500));
+            expect(await sql(`select 1 from payment_session where status = 'pending'`)).toEqual([]);
+          } finally {
+            go();
+          }
+          expect((await start).status).toBe(200);
+          expect(await job).toBe("waiting");
+          expect((await session()).id).not.toBe(old);
+          expect(await sql(`select 1 from payment_session where deleted_at is null`)).toHaveLength(
+            1,
+          );
+          expect(await orders()).toEqual([]);
+          expect(await run(ref)).toBe("paid_without_order");
+          expect(await audits("payment.refund_needed")).toHaveLength(1);
+        });
+
         it("bKash is not executed while unpaid; taken with its answer lost, it becomes one order", async () => {
           const { ref, bk, payment, complete, executes } = await withBkash();
           payment.approved = true;

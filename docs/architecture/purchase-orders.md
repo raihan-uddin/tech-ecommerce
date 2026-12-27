@@ -8,13 +8,13 @@ A purchase order is the shop's own order to a supplier: lines, a cost, freight, 
 
 Nothing in this database is a purchase order. Checked the custom modules and their migrations on `main` (`cb293dc2d`).
 
-| Table                                     | What it holds                                                                                              | Why it stays as it is                                                                                                |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `expected_restock`                        | variant, quantity, a day, a free-text supplier name, a reference, status `open` / `received` / `cancelled` | The storefront "Expected" date reads this table only. **This issue does not read it, write it, copy it or drop it.** |
-| `variant_cost`                            | One cost per variant in whole taka (`cost_amount` is an integer), including a future source `po_landed`    | Not a purchase order. Issue 426 writes the cost.                                                                     |
-| `reorder_point`                           | A stock threshold                                                                                          | Not an order. Issue 433 suggests reorders.                                                                           |
-| Medusa `inventory_level`                  | Units at a location                                                                                        | Receiving (issue 430) is what changes it, and that path takes `withStockLock`.                                       |
-| `supplier` (issue 420, not on `main` yet) | Who the shop buys from                                                                                     | A draft points at that id only. The name is copied when the order is sent: see "What the order keeps".               |
+| Table | What it holds | Why it stays as it is |
+|---|---|---|
+| `expected_restock` | variant, quantity, a day, a free-text supplier name, a reference, status `open` / `received` / `cancelled` | The storefront "Expected" date reads this table only. **This issue does not read it, write it, copy it or drop it.** |
+| `variant_cost` | One cost per variant in whole taka (`cost_amount` is an integer), including a future source `po_landed` | Not a purchase order. Issue 426 writes the cost. |
+| `reorder_point` | A stock threshold | Not an order. Issue 433 suggests reorders. |
+| Medusa `inventory_level` | Units at a location | Receiving (issue 430) is what changes it, and that path takes `withStockLock`. |
+| `supplier` (issue 420, not on `main` yet) | Who the shop buys from | A draft points at that id only. The name is copied when the order is sent: see "What the order keeps". |
 
 Medusa's `incoming_quantity` stays unused.
 
@@ -28,36 +28,36 @@ Depends on the supplier id from issue 420. The code PR waits until that module i
 
 ### `purchase_order`
 
-| Column                                                                | Type                        | Rule                                                                                                                                                                                                        |
-| --------------------------------------------------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                                                                  | text                        | prefix `po`, primary key                                                                                                                                                                                    |
-| `number`                                                              | text                        | `PO-YYYY-NNNN`. Year in Asia/Dhaka. The sequence `purchase_order_no_seq` is global, padded to 4 digits, and grows past 9999. Same idea as `contact_ticket_no_seq`                                           |
-| `supplier_id`                                                         | text                        | `supplier.id` from module `supplier`. No foreign key                                                                                                                                                        |
-| `status`                                                              | text                        | `draft`, `sent`, `confirmed`, `partially_received`, `received`, `closed`, `cancelled`. Default `draft`                                                                                                      |
-| `currency_code`                                                       | text                        | three lower-case letters. Copied from the supplier when the draft is created. Editable while `draft`                                                                                                        |
-| `fx_rate`                                                             | numeric (`bigNumber`), null | How many taka one unit of `currency_code` is worth, at most 6 decimals. Always `1` for `bdt`. Empty in a draft in another currency until somebody enters it; required before `sent`, and fixed from then on |
-| `freight_amount`                                                      | numeric (`bigNumber`)       | In `currency_code`, at most 2 decimals; whole for `bdt`. Default 0                                                                                                                                          |
-| `expected_date`                                                       | text, null                  | `YYYY-MM-DD`. Required before `sent`. Today or later, in Asia/Dhaka, when leaving `draft`                                                                                                                   |
-| `location_id`                                                         | text, null                  | Medusa `stock_location.id`. No foreign key. Required before `sent`, and the location must exist                                                                                                             |
-| `supplier_name`                                                       | text, null                  | Copied from the supplier when the order is sent. Empty in a draft                                                                                                                                           |
-| `cancel_reason`                                                       | text, null                  | 1–500 characters, required to cancel                                                                                                                                                                        |
-| `sent_at`, `confirmed_at`, `received_at`, `closed_at`, `cancelled_at` | timestamptz, null           | Set once, when the status first reaches that point                                                                                                                                                          |
-| `created_at`, `updated_at`, `deleted_at`                              | timestamptz                 | Medusa's own                                                                                                                                                                                                |
+| Column | Type | Rule |
+|---|---|---|
+| `id` | text | prefix `po`, primary key |
+| `number` | text | `PO-YYYY-NNNN`. Year in Asia/Dhaka. The sequence `purchase_order_no_seq` is global, padded to 4 digits, and grows past 9999. Same idea as `contact_ticket_no_seq` |
+| `supplier_id` | text | `supplier.id` from module `supplier`. No foreign key |
+| `status` | text | `draft`, `sent`, `confirmed`, `partially_received`, `received`, `closed`, `cancelled`. Default `draft` |
+| `currency_code` | text | three lower-case letters. Copied from the supplier when the draft is created. Editable while `draft` |
+| `fx_rate` | numeric (`bigNumber`), null | How many taka one unit of `currency_code` is worth, at most 6 decimals. Always `1` for `bdt`. Empty in a draft in another currency until somebody enters it; required before `sent`, and fixed from then on |
+| `freight_amount` | numeric (`bigNumber`) | In `currency_code`, at most 2 decimals; whole for `bdt`. Default 0 |
+| `expected_date` | text, null | `YYYY-MM-DD`. Required before `sent`. Today or later, in Asia/Dhaka, when leaving `draft` |
+| `location_id` | text, null | Medusa `stock_location.id`. No foreign key. Required before `sent`, and the location must exist |
+| `supplier_name` | text, null | Copied from the supplier when the order is sent. Empty in a draft |
+| `cancel_reason` | text, null | 1–500 characters, required to cancel |
+| `sent_at`, `confirmed_at`, `received_at`, `closed_at`, `cancelled_at` | timestamptz, null | Set once, when the status first reaches that point |
+| `created_at`, `updated_at`, `deleted_at` | timestamptz | Medusa's own |
 
 Named checks:
 
-| Check                                 | Rule                                                                                                                                                        |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `purchase_order_status_check`         | `status` is one of the seven above                                                                                                                          |
-| `purchase_order_currency_code_check`  | `currency_code ~ '^[a-z]{3}$'`                                                                                                                              |
-| `purchase_order_fx_rate_check`        | `fx_rate > 0 and fx_rate <= 1000000 and fx_rate = round(fx_rate, 6)`                                                                                        |
-| `purchase_order_bdt_rate_check`       | `currency_code <> 'bdt' or (fx_rate is not null and fx_rate = 1)`                                                                                           |
-| `purchase_order_freight_amount_check` | `freight_amount >= 0 and freight_amount <= 1000000000 and freight_amount = round(freight_amount, 2)`                                                        |
-| `purchase_order_bdt_freight_check`    | `currency_code <> 'bdt' or freight_amount = trunc(freight_amount)`                                                                                          |
-| `purchase_order_expected_date_check`  | `expected_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`, as in `expected_restock`                                                                                  |
-| `purchase_order_sent_check`           | `status = 'draft' or (sent_at is not null and supplier_name is not null and fx_rate is not null and expected_date is not null and location_id is not null)` |
-| `purchase_order_cancelled_check`      | `(status = 'cancelled') = (cancelled_at is not null) and (status <> 'cancelled' or cancel_reason is not null)`                                              |
-| `purchase_order_cancel_reason_check`  | `char_length(cancel_reason) between 1 and 500`                                                                                                              |
+| Check | Rule |
+|---|---|
+| `purchase_order_status_check` | `status` is one of the seven above |
+| `purchase_order_currency_code_check` | `currency_code ~ '^[a-z]{3}$'` |
+| `purchase_order_fx_rate_check` | `fx_rate > 0 and fx_rate <= 1000000 and fx_rate = round(fx_rate, 6)` |
+| `purchase_order_bdt_rate_check` | `currency_code <> 'bdt' or (fx_rate is not null and fx_rate = 1)` |
+| `purchase_order_freight_amount_check` | `freight_amount >= 0 and freight_amount <= 1000000000 and freight_amount = round(freight_amount, 2)` |
+| `purchase_order_bdt_freight_check` | `currency_code <> 'bdt' or freight_amount = trunc(freight_amount)` |
+| `purchase_order_expected_date_check` | `expected_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`, as in `expected_restock` |
+| `purchase_order_sent_check` | `status = 'draft' or (sent_at is not null and supplier_name is not null and fx_rate is not null and expected_date is not null and location_id is not null)` |
+| `purchase_order_cancelled_check` | `(status = 'cancelled') = (cancelled_at is not null) and (status <> 'cancelled' or cancel_reason is not null)` |
+| `purchase_order_cancel_reason_check` | `char_length(cancel_reason) between 1 and 500` |
 
 Indexes, all `where deleted_at is null`:
 
@@ -69,24 +69,24 @@ No index is added for the storefront. The storefront does not query this table.
 
 ### `purchase_order_line`
 
-| Column                                   | Type                  | Rule                                                                                                                                                                                                          |
-| ---------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                                     | text                  | prefix `pol`, primary key                                                                                                                                                                                     |
-| `purchase_order_id`                      | text                  | `purchase_order.id` in this module. Foreign key `purchase_order_line_purchase_order_id_foreign`, `on update cascade on delete cascade`: a line is nothing without its order. No route really deletes an order |
-| `variant_id`                             | text                  | Medusa `product_variant.id`. No foreign key. The variant must exist, and its product must be one this supplier supplies (issue 420)                                                                           |
-| `sku`, `title`                           | text, null            | The variant's SKU and the product's title, copied when the order is sent. Empty in a draft                                                                                                                    |
-| `quantity`                               | integer               | 1 to 100000                                                                                                                                                                                                   |
-| `unit_cost`                              | numeric (`bigNumber`) | In the order's currency, at most 2 decimals (12.35 fits); whole for `bdt`                                                                                                                                     |
-| `received_quantity`                      | integer               | Default 0. Only issue 430 writes it                                                                                                                                                                           |
-| `created_at`, `updated_at`, `deleted_at` | timestamptz           | Medusa's own                                                                                                                                                                                                  |
+| Column | Type | Rule |
+|---|---|---|
+| `id` | text | prefix `pol`, primary key |
+| `purchase_order_id` | text | `purchase_order.id` in this module. Foreign key `purchase_order_line_purchase_order_id_foreign`, `on update cascade on delete cascade`: a line is nothing without its order. No route really deletes an order |
+| `variant_id` | text | Medusa `product_variant.id`. No foreign key. The variant must exist, and its product must be one this supplier supplies (issue 420) |
+| `sku`, `title` | text, null | The variant's SKU and the product's title, copied when the order is sent. Empty in a draft |
+| `quantity` | integer | 1 to 100000 |
+| `unit_cost` | numeric (`bigNumber`) | In the order's currency, at most 2 decimals (12.35 fits); whole for `bdt` |
+| `received_quantity` | integer | Default 0. Only issue 430 writes it |
+| `created_at`, `updated_at`, `deleted_at` | timestamptz | Medusa's own |
 
 Named checks:
 
-| Check                                         | Rule                                                                             |
-| --------------------------------------------- | -------------------------------------------------------------------------------- |
-| `purchase_order_line_quantity_check`          | `quantity > 0 and quantity <= 100000`                                            |
-| `purchase_order_line_unit_cost_check`         | `unit_cost >= 0 and unit_cost <= 1000000000 and unit_cost = round(unit_cost, 2)` |
-| `purchase_order_line_received_quantity_check` | `received_quantity >= 0 and received_quantity <= quantity`                       |
+| Check | Rule |
+|---|---|
+| `purchase_order_line_quantity_check` | `quantity > 0 and quantity <= 100000` |
+| `purchase_order_line_unit_cost_check` | `unit_cost >= 0 and unit_cost <= 1000000000 and unit_cost = round(unit_cost, 2)` |
+| `purchase_order_line_received_quantity_check` | `received_quantity >= 0 and received_quantity <= quantity` |
 
 Indexes, all `where deleted_at is null`:
 
@@ -112,15 +112,15 @@ After that a deleted variant, location or supplier takes nothing away: the order
 
 Forward only. A status is not moved backward.
 
-| From                                | To                   | When                                                                                                                                     | Issue |
-| ----------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `draft`                             | `sent`               | At least one line, a live supplier, a currency, a rate, an expected day and a location. Copies the names                                 | 423   |
-| `sent`                              | `confirmed`          | Staff confirm the supplier accepted it                                                                                                   | 423   |
-| `sent` or `confirmed`               | `cancelled`          | The supplier refused it, or the shop no longer wants it. A reason is required                                                            | 423   |
-| `confirmed`                         | `partially_received` | Some units are received, and not all of them                                                                                             | 430   |
-| `confirmed` or `partially_received` | `received`           | Every line has `received_quantity = quantity`. Sets `received_at`                                                                        | 430   |
-| `received` or `partially_received`  | `closed`             | Staff close it, including a delivery that will not be completed. Sets `closed_at`                                                        | 430   |
-| `confirmed`                         | `closed`             | Only for an order whose units staff already put into stock by hand. Adds no stock, leaves `received_quantity` as it is, sets `closed_at` | 430   |
+| From | To | When | Issue |
+|---|---|---|---|
+| `draft` | `sent` | At least one line, a live supplier, a currency, a rate, an expected day and a location. Copies the names | 423 |
+| `sent` | `confirmed` | Staff confirm the supplier accepted it | 423 |
+| `sent` or `confirmed` | `cancelled` | The supplier refused it, or the shop no longer wants it. A reason is required | 423 |
+| `confirmed` | `partially_received` | Some units are received, and not all of them | 430 |
+| `confirmed` or `partially_received` | `received` | Every line has `received_quantity = quantity`. Sets `received_at` | 430 |
+| `received` or `partially_received` | `closed` | Staff close it, including a delivery that will not be completed. Sets `closed_at` | 430 |
+| `confirmed` | `closed` | Only for an order whose units staff already put into stock by hand. Adds no stock, leaves `received_quantity` as it is, sets `closed_at` | 430 |
 
 A `draft` can be archived (soft-deleted). An order that was sent cannot; it is cancelled, or later closed. A cancelled order is history: nothing about it can be changed, except that the text of its reason can be replaced by a neutral one on request, because it can name a person.
 
@@ -134,16 +134,16 @@ Every write on an order (the draft and its lines, send, confirm, cancel, archive
 
 Same keys as issue 420, and `cost.view` where a cost is written. Deny by default.
 
-| Route                                     | Key                               | Audit action                                     |
-| ----------------------------------------- | --------------------------------- | ------------------------------------------------ |
-| `GET /admin/purchase-orders`              | `purchasing.view`                 | —                                                |
-| `GET /admin/purchase-orders/:id`          | `purchasing.view`                 | —                                                |
-| `POST /admin/purchase-orders`             | `purchasing.edit` and `cost.view` | `purchase_order.create`                          |
-| `POST /admin/purchase-orders/:id`         | `purchasing.edit` and `cost.view` | `purchase_order.update` (draft fields and lines) |
-| `POST /admin/purchase-orders/:id/send`    | `purchasing.edit`                 | `purchase_order.send`                            |
-| `POST /admin/purchase-orders/:id/confirm` | `purchasing.edit`                 | `purchase_order.confirm`                         |
-| `POST /admin/purchase-orders/:id/cancel`  | `purchasing.edit`                 | `purchase_order.cancel`                          |
-| `POST /admin/purchase-orders/:id/archive` | `purchasing.edit`                 | `purchase_order.archive` (draft only)            |
+| Route | Key | Audit action |
+|---|---|---|
+| `GET /admin/purchase-orders` | `purchasing.view` | — |
+| `GET /admin/purchase-orders/:id` | `purchasing.view` | — |
+| `POST /admin/purchase-orders` | `purchasing.edit` and `cost.view` | `purchase_order.create` |
+| `POST /admin/purchase-orders/:id` | `purchasing.edit` and `cost.view` | `purchase_order.update` (draft fields and lines) |
+| `POST /admin/purchase-orders/:id/send` | `purchasing.edit` | `purchase_order.send` |
+| `POST /admin/purchase-orders/:id/confirm` | `purchasing.edit` | `purchase_order.confirm` |
+| `POST /admin/purchase-orders/:id/cancel` | `purchasing.edit` | `purchase_order.cancel` |
+| `POST /admin/purchase-orders/:id/archive` | `purchasing.edit` | `purchase_order.archive` (draft only) |
 
 ### Who sees a cost
 
@@ -172,12 +172,12 @@ The rule of stock writes applies (`stockAt` in `lib/rbac/route-table.ts`, `outsi
 
 Nothing here is written down as done before the code is there.
 
-| Place                                                                                            | Change                                                                                                                                                                                                                              |
-| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lib/rbac/guard.ts`                                                                              | The four names in `COST_FIELDS`                                                                                                                                                                                                     |
-| `lib/rbac/route-table.ts`, `lib/rbac/menu.ts`, `docs/staff-guide/11-menu-by-role.md` (and `bn/`) | The routes with their keys and location; the menu link and who sees it                                                                                                                                                              |
-| `docs/architecture/data-model.md`                                                                | A section for the two tables; §5 purchase orders no longer in "Left out on purpose" (landed cost stays); the note at `expected_restock` that purchase orders replace it: not yet                                                    |
-| `docs/privacy-data-map.md`                                                                       | A row in §7: the supplier's name copied onto an order and the reason of a cancellation, both of which can name a person; admin API only; kept with the order; not in the activity log except the supplier's name in its own entries |
+| Place | Change |
+|---|---|
+| `lib/rbac/guard.ts` | The four names in `COST_FIELDS` |
+| `lib/rbac/route-table.ts`, `lib/rbac/menu.ts`, `docs/staff-guide/11-menu-by-role.md` (and `bn/`) | The routes with their keys and location; the menu link and who sees it |
+| `docs/architecture/data-model.md` | A section for the two tables; §5 purchase orders no longer in "Left out on purpose" (landed cost stays); the note at `expected_restock` that purchase orders replace it: not yet |
+| `docs/privacy-data-map.md` | A row in §7: the supplier's name copied onto an order and the reason of a cancellation, both of which can name a person; admin API only; kept with the order; not in the activity log except the supplier's name in its own entries |
 
 No new rights and no role step: both keys come with issue 420.
 
