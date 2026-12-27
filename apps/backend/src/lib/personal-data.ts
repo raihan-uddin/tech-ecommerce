@@ -28,7 +28,7 @@ export const EMAIL_BEING_SENT = "An email is being sent, try again in a minute."
 export const PAYMENT_IN_PROGRESS =
   "Nothing was erased. This customer started a payment less than an hour ago, and it may still go through. Try again in an hour.";
 export const PAID_WITHOUT_ORDER =
-  "Nothing was erased. This customer paid, but no order was made. The money must be dealt with first. You can look it up in Settings → Activity log: under “What changed”, choose “Payments and refunds”. Then tell the developer, who has to close this payment. After that you can erase.";
+  "Nothing was erased. This customer paid online, but no order was made. Go to Orders → Order queue and find the payment at the top. Have you sent all the money back? Then press “Record: I have sent this refund”. If the button there is “Done, remove from the list”, write what you did and press that. After that you can erase. A new payment can take 15 minutes to appear. If it is still not there, tell the developer.";
 export const CHECKOUT_RUNNING =
   "Nothing was erased. This customer is placing an order right now. Try again in a minute.";
 export const ERASE_TOO_SLOW =

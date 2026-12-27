@@ -7,6 +7,7 @@ import { fakeCouriers, STEADFAST_VALUES } from "../../src/lib/courier-api/__test
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { tellRefundNeeded } from "../../src/lib/payments/refund-needed";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { PAID_WITHOUT_ORDER } from "../../src/lib/personal-data";
 import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
@@ -659,10 +660,7 @@ medusaIntegrationTestRunner({
           const customer = await customerOf(cart.cartId);
           const tick = await refusedUntilSeen(customer, [{ order: null, amount: total }]);
           const held = await eraseCustomer(api, customer, owner, tick);
-          expect([held.status, held.data.message]).toEqual([
-            400,
-            expect.stringContaining("This customer paid, but no order was made."),
-          ]);
+          expect([held.status, held.data.message]).toEqual([400, PAID_WITHOUT_ORDER]);
           expect((await sent(id, total)).status).toBe(200);
           expect((await readOpenPoints(api, customer, owner)).points.owed).toEqual([]);
           expect((await eraseCustomer(api, customer, owner)).status).toBe(200);

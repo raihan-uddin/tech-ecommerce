@@ -97,8 +97,8 @@ const KNOWN_BN: Record<string, string> = {
     "একটি ইমেইল পাঠানো হচ্ছে, এক মিনিট পরে আবার চেষ্টা করুন।",
   "Nothing was erased. This customer started a payment less than an hour ago, and it may still go through. Try again in an hour.":
     "কিছুই মোছা হয়নি। এই গ্রাহক এক ঘণ্টার মধ্যে একটি পেমেন্ট শুরু করেছেন, সেটি এখনো সম্পন্ন হতে পারে। এক ঘণ্টা পরে আবার চেষ্টা করুন।",
-  "Nothing was erased. This customer paid, but no order was made. The money must be dealt with first. You can look it up in Settings → Activity log: under “What changed”, choose “Payments and refunds”. Then tell the developer, who has to close this payment. After that you can erase.":
-    "কিছুই মোছা হয়নি। এই গ্রাহক টাকা দিয়েছেন, কিন্তু কোনো অর্ডার তৈরি হয়নি। আগে এই টাকার ব্যবস্থা করতে হবে। পেমেন্টটি দেখতে সেটিংস → অ্যাক্টিভিটি লগ (Activity log) খুলে “কী বদলেছে” ঘরে “পেমেন্ট ও রিফান্ড” বেছে নিন। তারপর ডেভেলপারকে জানান: পেমেন্টটি শুধু তিনিই বন্ধ করতে পারেন। এরপর তথ্য মুছতে পারবেন।",
+  "Nothing was erased. This customer paid online, but no order was made. Go to Orders → Order queue and find the payment at the top. Have you sent all the money back? Then press “Record: I have sent this refund”. If the button there is “Done, remove from the list”, write what you did and press that. After that you can erase. A new payment can take 15 minutes to appear. If it is still not there, tell the developer.":
+    "কিছুই মোছা হয়নি। এই গ্রাহক অনলাইনে টাকা দিয়েছেন, কিন্তু কোনো অর্ডার তৈরি হয়নি। Orders → Order queue পেজে গিয়ে ওপরের তালিকায় পেমেন্টটি খুঁজুন। পুরো টাকা ফেরত পাঠিয়েছেন? তাহলে “রিফান্ড পাঠিয়েছি, রেকর্ড করুন” চাপুন। সেখানে “কাজ শেষ, তালিকা থেকে সরান” বাটন থাকলে কী করেছেন তা লিখে সেটি চাপুন। এরপর তথ্য মুছতে পারবেন। নতুন পেমেন্ট তালিকায় আসতে 15 মিনিট লাগতে পারে। তারপরও না পেলে ডেভেলপারকে জানান।",
   "Nothing was erased. This customer is placing an order right now. Try again in a minute.":
     "কিছুই মোছা হয়নি। এই গ্রাহক এই মুহূর্তে একটি অর্ডার করছেন। এক মিনিট পরে আবার চেষ্টা করুন।",
   "The erase took too long and was stopped. Nothing was erased. Try again later. If it happens again, tell the developer.":
