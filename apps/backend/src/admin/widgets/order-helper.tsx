@@ -23,7 +23,7 @@ import { Help, PageHeader } from "../components/notices";
 import { ParcelEvents } from "../components/parcel-events";
 import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
-import { takaTyped } from "../lib/cod-cash";
+import { NO_CUSTOMER_DETAILS, takaTyped } from "../lib/cod-cash";
 import { formatTaka, formatTakaExact } from "../lib/money";
 import {
   bookingDestination,
@@ -983,6 +983,7 @@ function GiveUpDelivery({ orderId, amount }: { orderId: string; amount: number }
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />
+      <Help {...NO_CUSTOMER_DETAILS} />
       <Button
         size="small"
         variant="secondary"

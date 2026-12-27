@@ -35,17 +35,21 @@ export function fingerprintOf(p: Warnings): string | null {
 
 /**
  * One query after the other: a transaction has one connection. Every query is bound to this
- * customer's id and starts from IDX_order_customer_id.
+ * customer's id and starts from IDX_order_customer_id, or to one order (issue 2059).
  */
-export async function warningsOf(pg: Pg, customerId: string): Promise<Warnings> {
+export async function warningsOf(
+  pg: Pg,
+  of: { customerId: string } | { orderId: string },
+): Promise<Warnings> {
+  const [whose, id] = "orderId" in of ? ["o.id", of.orderId] : ["o.customer_id", of.customerId];
   const rows = async (sql: string, bindings: unknown[]) => (await pg.raw(sql, bindings)).rows;
   const returns = await rows(
     `select distinct o.display_id from "return" r join "order" o on o.id = r.order_id
-        where o.customer_id = ? and o.deleted_at is null and o.is_draft_order = false
+        where ${whose} = ? and o.deleted_at is null and o.is_draft_order = false
           and r.deleted_at is null and r.canceled_at is null
           and r.status in ('open', 'requested', 'partially_received')
         order by o.display_id`,
-    [customerId],
+    [id],
   );
   // A cancelled order has nothing left to pay, but may still hold the customer's money.
   const money = await rows(
@@ -58,9 +62,9 @@ export async function warningsOf(pg: Pg, customerId: string): Promise<Warnings> 
            from "order" o
            join order_summary s
              on s.order_id = o.id and s.version = o.version and s.deleted_at is null
-          where o.customer_id = ? and o.deleted_at is null and o.is_draft_order = false
+          where ${whose} = ? and o.deleted_at is null and o.is_draft_order = false
        ) t where due <> 0 order by display_id`,
-    [customerId],
+    [id],
   );
   // The storefront's rule (lib/warranty.ts): whole months from the first delivery, a Dhaka day.
   // No months, or something that is not a number, gives no date.
@@ -83,14 +87,14 @@ export async function warningsOf(pg: Pg, customerId: string): Promise<Warnings> 
             and oi.delivered_quantity > oi.return_received_quantity
            join order_line_item li on li.id = oi.item_id
            join product p on p.id = li.product_id
-          where o.customer_id = ? and o.deleted_at is null and o.is_draft_order = false
+          where ${whose} = ? and o.deleted_at is null and o.is_draft_order = false
             and o.canceled_at is null
        ) t
         where until >= (now() at time zone 'Asia/Dhaka')::date
         order by t.until desc, display_id, title`,
-    [customerId],
+    [id],
   );
-  const uncounted = await uncountedOf(customerId, pg);
+  const uncounted = await uncountedOf("orderId" in of ? { orderIds: [of.orderId] } : of, pg);
   const amounts = money.map((r) => ({ order: Number(r.display_id), amount: Number(r.due) }));
   return {
     open_returns: returns.map((r) => Number(r.display_id)),

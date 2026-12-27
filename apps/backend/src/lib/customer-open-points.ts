@@ -9,8 +9,10 @@ import { fingerprintOf, warningsOf, type Pg, type Warnings } from "./customer-wa
 import {
   ADDRESSES_WITH_PHONE,
   keptForOthers,
+  MOBILE,
   named,
   openOrders,
+  orderWithoutCustomer,
   personalDataCustomer,
   SAME_EMAIL,
   SAME_PHONE,
@@ -48,21 +50,68 @@ export type OpenPoints = Warnings & {
   email_unconfirmed: boolean;
 };
 
+const pgOf = (container: MedusaContainer) =>
+  container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+
 /** 404 when there is no such customer. */
-export async function customerOpenPoints(
+export const customerOpenPoints = async (container: MedusaContainer, customerId: string) =>
+  openPointsOf(container, await personalDataCustomer(container, customerId));
+
+/** Another order with the same mobile, for the Owner to compare: it may be somebody else's. */
+type OtherOrder = { id: string; display_id: number; name: string; city: string };
+
+/**
+ * The same for one order without a customer record (issue 2059), and the other orders with a mobile
+ * of its addresses: those stay. 404 for no such order, 409 when it has a customer.
+ */
+export async function orderOpenPoints(
   container: MedusaContainer,
-  customerId: string,
+  orderId: string,
+): Promise<OpenPoints & { other_orders: OtherOrder[] }> {
+  const pg = pgOf(container);
+  await orderWithoutCustomer(pg, orderId);
+  const nobody = { id: "", email: null, phone: null, deleted_at: null, metadata: null };
+  const { rows } = await pg.raw(
+    `with matching as materialized (
+       select id from order_address where ${MOBILE("phone")} in (
+         select ${MOBILE("a.phone")} from "order" o
+           join order_address a on a.id in (o.shipping_address_id, o.billing_address_id)
+          where o.id = :id))
+     select o.id, o.display_id, concat_ws(' ', a.first_name, a.last_name) as name, a.city
+       from "order" o left join order_address a on a.id = o.shipping_address_id
+      where o.id <> :id and o.deleted_at is null and o.is_draft_order = false
+        and (o.shipping_address_id in (select id from matching)
+             or o.billing_address_id in (select id from matching))
+      order by o.display_id desc`,
+    { id: orderId },
+  );
+  return {
+    ...(await openPointsOf(container, nobody, orderId)),
+    other_orders: rows.map((r) => ({
+      id: String(r.id),
+      display_id: Number(r.display_id),
+      name: String(r.name ?? ""),
+      city: String(r.city ?? ""),
+    })),
+  };
+}
+
+/** Of all orders of the customer, or of `orderId` only. */
+async function openPointsOf(
+  container: MedusaContainer,
+  customer: Awaited<ReturnType<typeof personalDataCustomer>>,
+  orderId?: string,
 ): Promise<OpenPoints> {
-  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
-  const customer = await personalDataCustomer(container, customerId);
+  const pg = pgOf(container);
+  const customerId = customer.id;
   const who = named(customer);
   const rows = async (sql: string, bindings: unknown) => (await pg.raw(sql, bindings)).rows;
 
   const [request, mail, open, warnings, others, [last], kept] = await Promise.all([
     openDeletionRequest(container, customerId),
-    requestEmail(container, customerId),
-    openOrders(pg, customerId),
-    warningsOf(pg, customerId),
+    orderId ? { can_email: false, unconfirmed: false } : requestEmail(container, customerId),
+    orderId ? openOrders(pg, orderId, "o.id") : openOrders(pg, customerId),
+    warningsOf(pg, orderId ? { orderId } : { customerId }),
     rows(
       `select id, has_account, deleted_at is not null as deleted,
               case when deleted_at is not null then

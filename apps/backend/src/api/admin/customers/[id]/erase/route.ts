@@ -19,7 +19,7 @@ export const EraseCustomerBody = z
   .strict();
 
 /** Medusa's error handler puts its own text on every 409: the Owner has to read ours. */
-const conflict = (res: MedusaResponse, message: string) =>
+export const conflict = (res: MedusaResponse, message: string) =>
   void res.status(409).json({ type: "conflict", message });
 
 /**

@@ -223,11 +223,15 @@ export async function unsettledOf(orderIds: string[]): Promise<Map<string, numbe
 }
 
 /**
- * The customer's online money that no order counts, in taka; `order` is null when there is none.
+ * The online money of a customer, or of these orders, that no order counts, in taka; `order` is null
+ * when there is none.
  * Money of a cancelled order that the order did count is on its own books, so it is not in here.
  */
-export const uncountedOf = async (customerId: string, on?: Pick<Knex, "raw">) =>
-  (await rows({ customerId, now: true }, on))
+export const uncountedOf = async (
+  of: { customerId: string } | { orderIds: string[] },
+  on?: Pick<Knex, "raw">,
+) =>
+  (await rows({ ...of, now: true }, on))
     .map((row) => ({
       order: row.order_id ? Number(row.display_id) : null,
       amount: Number(row.uncounted),

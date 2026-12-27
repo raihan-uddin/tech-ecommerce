@@ -63,6 +63,7 @@ describe("errorText (server errors in the chosen language)", () => {
       expect(bn).toMatch(/^কিছুই মোছা হয়নি।/);
       expect(bn.includes("#1042")).toBe(en.includes("#1042"));
       expect(bn.includes("15 মিনিট")).toBe(en.includes("15 minutes"));
+      expect(bn.includes("10 মিনিট")).toBe(en.includes("10 minutes"));
     },
   );
 

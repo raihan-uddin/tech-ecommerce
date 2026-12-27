@@ -67,6 +67,7 @@ export type CountResult =
   | "parcel_out"
   | "parcel_unclear"
   | "look_first"
+  | "cash_returned"
   | "does_not_fit"
   | "unclear"
   | "already_sent";
@@ -89,8 +90,8 @@ export type OwnerSays = { no_cash_collected?: boolean; parcel_cancelled?: boolea
  *   delivery (an advance from before it does not count); nothing is delivered, or another parcel may
  *   still collect cash.
  * - `parcel_unclear`: a cancelled parcel may still be at its courier and collect cash.
- * - `look_first`: recorded cash is missing in the order's balance, or cash was given back, so what is
- *   due is not known.
+ * - `look_first`: recorded cash is missing in the order's balance, so what is due is not known.
+ * - `cash_returned`: cash was given back, so what is due is not known either.
  * - `does_not_fit`: the order needs no money, or more than this payment.
  */
 export async function countForOrder(
@@ -135,7 +136,7 @@ export async function countForOrder(
       return "sent_out";
     }
     // After cash was given back, the balance does not say how much of it the customer owes again.
-    if (cash.some((p) => (p as { refunds?: unknown[] }).refunds?.length)) return "look_first";
+    if (cash.some((p) => (p as { refunds?: unknown[] }).refunds?.length)) return "cash_returned";
     if (!says.parcel_cancelled && withCash.some((f) => f.canceled_at)) return "parcel_unclear";
     const due = Number(money(balanceOf(order) || 0));
     if (!(due > 0) || due > Number(row.amount)) return "does_not_fit";

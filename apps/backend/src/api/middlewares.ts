@@ -61,6 +61,7 @@ import { RolePermissionsBody } from "./admin/roles/[key]/permissions/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import { SupportAccessBody } from "./admin/users/[id]/support-access/route";
 import { EraseCustomerBody } from "./admin/customers/[id]/erase/route";
+import { EraseOrderBody } from "./admin/orders/[id]/erase/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
 import { SetFlashDealBody } from "./admin/price-lists/[id]/flash-deal/route";
 import { SetPriceInfoBody } from "./admin/variants/[id]/pricing/route";
@@ -1365,6 +1366,11 @@ export default defineMiddlewares({
       matcher: "/admin/customers/:id/erase",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(EraseCustomerBody)],
+    },
+    {
+      matcher: "/admin/orders/:id/erase",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(EraseOrderBody)],
     },
     {
       matcher: "/admin/customers/:id/email-recovery",
