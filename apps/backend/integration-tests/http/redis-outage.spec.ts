@@ -267,6 +267,10 @@ if (!url) {
             await signIn(),
             await verify(),
             await post("/auth/session", {}, first),
+            await api.delete(`/auth/mfa/factors/${factor.data.mfa_factor.id}`, {
+              ...any,
+              headers: first,
+            }),
           ]) {
             expect([res.status, res.data.message]).toEqual([503, SIGN_IN_UNAVAILABLE]);
           }

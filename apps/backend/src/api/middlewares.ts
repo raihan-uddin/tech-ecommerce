@@ -2648,7 +2648,7 @@ export default defineMiddlewares({
     // sign-in with a mobile number and password does not need Redis and goes on.
     { matcher: "/auth/user/emailpass", methods: ["POST"], middlewares: [signInNeedsRedis] },
     { matcher: "/auth/session", methods: ["POST"], middlewares: [signInNeedsRedis] },
-    { matcher: "/auth/mfa/*", methods: ["POST"], middlewares: [signInNeedsRedis] },
+    { matcher: "/auth/mfa/*", methods: ["POST", "DELETE"], middlewares: [signInNeedsRedis] },
     { matcher: "/auth/customer/google", middlewares: [signInNeedsRedis] },
     { matcher: "/auth/customer/google/callback", middlewares: [signInNeedsRedis] },
     { matcher: "/auth/mfa/factors", methods: ["POST"], middlewares: [authenticatorName] },
