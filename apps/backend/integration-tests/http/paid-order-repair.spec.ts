@@ -1,10 +1,18 @@
+import type { EventEmitter } from "node:events";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import runJob from "../../src/jobs/unfinished-orders";
 import { resetBkashTokens } from "../../src/lib/payments/bkash";
-import { finishPaidOrder, finishPaidOrders } from "../../src/lib/payments/finish-paid-order";
+import {
+  announceCountedOrder,
+  finishPaidOrder,
+  finishPaidOrders,
+  savePaymentForOrder,
+} from "../../src/lib/payments/finish-paid-order";
 import { tellRefundNeeded } from "../../src/lib/payments/refund-needed";
+import { countForOrder } from "../../src/lib/payments/unsettled-payments";
+import { recordAudit } from "../../src/lib/audit/record";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
@@ -38,7 +46,23 @@ medusaIntegrationTestRunner({
       let mock: { close: () => Promise<void> } | undefined;
       /** The orders the repair sent `order.placed` for; a checkout keeps its own until it ends. */
       let placed: string[];
+      /** Listeners at work, of `order.placed` above all. */
+      const listening = new Set<Promise<unknown>>();
 
+      beforeAll(() => {
+        const { eventEmitter_: bus } = getContainer().resolve(Modules.EVENT_BUS) as unknown as {
+          eventEmitter_: EventEmitter;
+        };
+        for (const name of bus.eventNames()) {
+          for (const listener of bus.listeners(name)) {
+            bus.off(name, listener as () => void);
+            bus.on(name, (...a) => {
+              const run = Promise.resolve(listener(...a)).finally(() => listening.delete(run));
+              listening.add(run);
+            });
+          }
+        }
+      });
       beforeEach(async () => {
         container = getContainer();
         resetBkashTokens();
@@ -60,6 +84,10 @@ medusaIntegrationTestRunner({
         }) as never);
       });
       afterEach(async () => {
+        // The next test gets a new database: a listener still at work would lose its connection,
+        // and that test could get it.
+        await wait(20);
+        while (listening.size) await Promise.all(listening);
         jest.restoreAllMocks();
         await mock?.close();
         mock = undefined;
@@ -169,6 +197,19 @@ medusaIntegrationTestRunner({
         expect(await finishPaidOrder(container, cart)).toBe("complete");
         return ids[0]!;
       };
+      /** SSLCOMMERZ's message. Medusa answers at once and handles it some seconds later. */
+      const messages = (cart: Cart) => {
+        const payments = container.resolve(Modules.PAYMENT);
+        const handled = jest.spyOn(payments, "getWebhookActionAndData");
+        return async (nth: number) => {
+          await api.post("/hooks/payment/sslcommerz_default", ssl.ipn(cart.ref, "VALID"), {
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+          });
+          for (let i = 0; handled.mock.calls.length < nth && i < 200; i++) await wait(100);
+          expect(handled).toHaveBeenCalledTimes(nth);
+          await handled.mock.results[nth - 1]!.value;
+        };
+      };
       const untouched = async () => {
         expect(await orderIds()).toHaveLength(1);
         expect(await rows(`select 1 from payment`)).toHaveLength(0);
@@ -198,17 +239,7 @@ medusaIntegrationTestRunner({
       it("SSLCOMMERZ's message finishes it; sent again it changes nothing", async () => {
         const cart = await sslStopped();
         cart.pay();
-        const payments = container.resolve(Modules.PAYMENT);
-        const handled = jest.spyOn(payments, "getWebhookActionAndData");
-        /** Medusa answers at once and handles the message some seconds later. */
-        const ipn = async (nth: number) => {
-          await api.post("/hooks/payment/sslcommerz_default", ssl.ipn(cart.ref, "VALID"), {
-            headers: { "content-type": "application/x-www-form-urlencoded" },
-          });
-          for (let i = 0; handled.mock.calls.length < nth && i < 200; i++) await wait(100);
-          expect(handled).toHaveBeenCalledTimes(nth);
-          await handled.mock.results[nth - 1]!.value;
-        };
+        const ipn = messages(cart);
         await ipn(1);
         await finished(cart);
         await ipn(2);
@@ -232,7 +263,7 @@ medusaIntegrationTestRunner({
         expect(await finishPaidOrder(container, cart)).toBe("unclear");
         ssl.state.down = false;
         cart.pay("10.00");
-        expect(await finishPaidOrder(container, cart)).toBe("not_paid");
+        expect(await finishPaidOrder(container, cart)).toBe("staff");
         await untouched();
         cart.pay();
         expect(await finishPaidOrder(container, cart)).toBe("repaired");
@@ -311,14 +342,81 @@ medusaIntegrationTestRunner({
         expect(placed).toEqual([]);
       });
 
-      it("failed at first: stays with staff; another total or a cancelled order: not for that order", async () => {
+      it("a stop after the payment was saved: the job counts it and the order is announced", async () => {
+        const cart = await open("sslcommerz");
+        cart.pay();
+        await stopAt(cart, container.resolve(Modules.ORDER), "addOrderTransactions");
+        expect(await Promise.all([runLater(), runLater()])).toContain(1);
+        await finished(cart);
+        expect(await runLater()).toBe(0);
+      });
+
+      it.each(["still open", "saved"])(
+        "an order with another total or none, its payment %s: staff decide, never a refund",
+        async (state) => {
+          const cart = await open("sslcommerz");
+          cart.pay();
+          await (state === "saved"
+            ? stopAt(cart, container.resolve(Modules.ORDER), "addOrderTransactions")
+            : stopAt(cart, provider(), "authorizePayment"));
+          await rows(
+            `update order_summary set totals = totals || '{"current_order_total": 4000}'::jsonb`,
+          );
+          expect(await finishPaidOrder(container, cart)).toBe("staff");
+          await rows(`update order_summary set totals = totals - 'current_order_total'`);
+          expect(await finishPaidOrder(container, cart)).toBe("staff");
+          expect(await runLater()).toBe(0);
+          expect(placed).toEqual([]);
+          expect(await actions()).toEqual([]);
+        },
+      );
+
+      it("a payment of another cart: staff, also when this order is cancelled", async () => {
+        const cart = await sslStopped();
+        const other = await gatewayCart(api, container);
+        expect((await other.startPayment(SSL)).status).toBe(200);
+        const { id: sessionId } = await other.session();
+        await rows(`update payment_session set amount = 10 where id = ?`, sessionId);
+        const asked = { cartId: cart.cartId, sessionId };
+        expect(await finishPaidOrder(container, asked)).toBe("staff");
+        await rows(`update "order" set status = 'canceled'`);
+        expect(await finishPaidOrder(container, asked)).toBe("staff");
+        await untouched();
+      });
+
+      it("paid after the order was cancelled: staff are told once, nothing is placed", async () => {
+        const cart = await sslStopped();
+        await rows(`update "order" set status = 'canceled'`);
+        cart.pay();
+        const ipn = messages(cart);
+        await ipn(1);
+        await ipn(2);
+        expect(await actions()).toEqual(["payment.refund_needed"]);
+        expect(await rows(`select 1 from payment`)).toHaveLength(0);
+        expect(placed).toEqual([]);
+      });
+
+      it("cancelled while the gateway is asked: no order messages", async () => {
+        const cart = await sslStopped();
+        cart.pay();
+        const payments = container.resolve(Modules.PAYMENT);
+        const real = payments.authorizePaymentSession.bind(payments);
+        jest.spyOn(payments, "authorizePaymentSession").mockImplementation(async (...a) => {
+          await rows(`update "order" set status = 'canceled'`);
+          return real(...a);
+        });
+        expect(await finishPaidOrder(container, cart)).toBe("not_for_order");
+        expect(await rows(`select 1 from payment`)).toHaveLength(1);
+        expect(placed).toEqual([]);
+        expect(await actions()).toEqual(["order.late_payment_found"]);
+      });
+
+      it("failed at first: stays with staff; a cancelled order: not for that order", async () => {
         const cart = await sslStopped();
         cart.pay();
         await rows(`update payment_session set status = 'error'`);
         expect(await finishPaidOrder(container, cart)).toBe("staff");
-        await rows(`update payment_session set status = 'pending', amount = amount - 1`);
-        expect(await finishPaidOrder(container, cart)).toBe("not_for_order");
-        await rows(`update payment_session set amount = amount + 1`);
+        await rows(`update payment_session set status = 'pending'`);
         await rows(`update "order" set status = 'canceled'`);
         expect(await finishPaidOrder(container, cart)).toBe("not_for_order");
         await untouched();
@@ -388,6 +486,239 @@ medusaIntegrationTestRunner({
         expect((await tidyUpUnfinished(container, later())).carts).toBe(0);
         await rows(`update payment_session set status = 'pending'`);
         expect((await tidyUpUnfinished(container, later())).carts).toBe(1);
+      });
+
+      it("a wrong amount first, then paid right: finished", async () => {
+        const cart = await sslStopped();
+        cart.pay("10.00");
+        const payments = container.resolve(Modules.PAYMENT);
+        await expect(payments.authorizePaymentSession(cart.sessionId, {})).rejects.toThrow();
+        expect((await cart.session()).data.mismatch).toBe(true);
+        await rows(`update payment_session set status = 'pending'`);
+        expect(await finishPaidOrder(container, cart)).toBe("staff");
+        cart.pay();
+        expect(await finishPaidOrder(container, cart)).toBe("repaired");
+        await finished(cart);
+      });
+
+      describe("staff say that the payment belongs to the order (issue 521)", () => {
+        const nobody = { user_id: null, role: null };
+        const asked = async (cart: Cart) => ({
+          orderId: (await orderIds())[0]!,
+          cartId: cart.cartId,
+          sessionId: cart.sessionId,
+        });
+        /** The customer chose another payment: Medusa deletes this one. Returns what #521 keeps. */
+        const giveUp = async (cart: Cart, provider_id: string) => {
+          const { data } = await cart.session();
+          await container.resolve(Modules.PAYMENT).deletePaymentSession(cart.sessionId);
+          expect(await rows(`select 1 from payment_session`)).toHaveLength(0);
+          return {
+            provider_id,
+            amount: cart.total,
+            currency_code: "bdt" as const,
+            data: {
+              ref: data.ref,
+              amount: data.amount,
+              created_at: later().toISOString(),
+              executed: false,
+              ...(data.payment_id && { payment_id: data.payment_id, account: data.account }),
+            },
+          };
+        };
+        const nothingSaved = async (sessions: number) => {
+          expect(await rows(`select 1 from payment`)).toHaveLength(0);
+          expect(await rows(`select 1 from payment_session`)).toHaveLength(sessions);
+          expect(placed).toEqual([]);
+        };
+        const settle = (action: string, sessionId: string, after: object = {}) =>
+          recordAudit(container, {
+            actor: nobody,
+            action,
+            entity_type: "payment",
+            entity_id: sessionId,
+            after,
+            source: "system",
+          });
+
+        it("failed at first: saved once, counted, and the order messages go out once", async () => {
+          const cart = await sslStopped();
+          cart.pay();
+          await rows(`update payment_session set status = 'error'`);
+          const input = await asked(cart);
+          const [one, two] = await Promise.all([
+            savePaymentForOrder(container, input),
+            savePaymentForOrder(container, input),
+          ]);
+          const { paymentId } = one as { paymentId: string };
+          expect(paymentId).toMatch(/^pay_/);
+          expect(two).toEqual(one);
+          // Only saved: no count, no entry, no messages.
+          expect(await rows(`select 1 from order_transaction`)).toHaveLength(0);
+          expect(await actions()).toEqual([]);
+          expect(placed).toEqual([]);
+
+          await rows(`update payment set captured_at = now() - interval '1 hour'`);
+          expect(await countForOrder(paymentId, nobody)).toBe("counted");
+          expect(
+            await Promise.all([
+              announceCountedOrder(container, input.orderId),
+              announceCountedOrder(container, input.orderId),
+            ]),
+          ).toEqual(expect.arrayContaining([true, false]));
+          expect(await announceCountedOrder(container, input.orderId)).toBe(false);
+          expect(placed).toEqual([input.orderId]);
+          expect(await savePaymentForOrder(container, input)).toEqual(one);
+          expect(await rows(`select 1 from payment`)).toHaveLength(1);
+          expect(await rows(`select 1 from refund`)).toHaveLength(0);
+          expect(await finishPaidOrder(container, cart)).toBe("complete");
+        });
+
+        it("bKash, its session deleted: asked again, saved, never confirmed a second time", async () => {
+          const cart = await open("bkash");
+          cart.pay();
+          await stopAt(cart, provider(), "authorizePayment", true);
+          const started = await giveUp(cart, BKASH);
+          const input = await asked(cart);
+          expect(await savePaymentForOrder(container, input)).toEqual({ refused: "unclear" });
+          await nothingSaved(0);
+          const saved = await savePaymentForOrder(container, { ...input, started });
+          expect(saved).toEqual({ paymentId: expect.stringMatching(/^pay_/) });
+          expect(await savePaymentForOrder(container, { ...input, started })).toEqual(saved);
+          const [payment] = await orderPayments(container, input.orderId);
+          expect(payment.captures).toHaveLength(1);
+          expect(Number(payment.amount).toFixed(2)).toBe(cart.total);
+          const session = await cart.session();
+          expect(session.id).toBe(cart.sessionId);
+          expect(session.data).toMatchObject({ executed: true, trx_id: expect.any(String) });
+          expect(session.data.created_at).toBeUndefined();
+          expect(bk.sent("/payment/execute")).toHaveLength(1);
+          expect(bk.sent("/refund/payment/transaction")).toHaveLength(0);
+        });
+
+        it("SSLCOMMERZ, its session deleted: what the shop kept is no proof of payment", async () => {
+          const cart = await sslStopped();
+          const started = await giveUp(cart, SSL);
+          const input = { ...(await asked(cart)), started };
+          const save = () => savePaymentForOrder(container, input);
+          // The caller says "paid": only the gateway can.
+          Object.assign(started.data, { paid_amount: cart.total, val_id: "x" });
+          expect(await save()).toEqual({ refused: "not_paid" });
+          ssl.state.down = true;
+          expect(await save()).toEqual({ refused: "unclear" });
+          ssl.state.down = false;
+          cart.pay("10.00");
+          expect(await save()).toEqual({ refused: "not_paid" });
+          await nothingSaved(0);
+          cart.pay();
+          // Asked twice; the second time there is no clear answer: the session does not come back.
+          const spy = jest
+            .spyOn(
+              provider() as { authorizePayment: () => Promise<{ status: string; data: object }> },
+              "authorizePayment",
+            )
+            .mockResolvedValue({ status: "pending", data: {} });
+          expect(await save()).toEqual({ refused: "unclear" });
+          await nothingSaved(0);
+          spy.mockRestore();
+          expect(await save()).toEqual({ paymentId: expect.stringMatching(/^pay_/) });
+          expect(await actions()).toEqual([]);
+        });
+
+        it("bKash not confirmed: unclear when an execute may have been sent, else not paid", async () => {
+          const cart = await open("bkash");
+          await stopAt(cart, provider(), "authorizePayment");
+          const input = await asked(cart);
+          expect(await savePaymentForOrder(container, input)).toEqual({ refused: "not_paid" });
+          const started = await giveUp(cart, BKASH);
+          expect(await savePaymentForOrder(container, { ...input, started })).toEqual({
+            refused: "unclear",
+          });
+          await nothingSaved(0);
+          expect(bk.sent("/payment/execute")).toHaveLength(0);
+        });
+
+        it.each([
+          ["payment.refund_needed_settled", {}],
+          ["payment.unclear_settled", { outcome: "send_back" }],
+          ["payment.unclear_settled", { outcome: "by_hand" }],
+        ])("staff closed it before (%s %j): settled", async (action, after) => {
+          const cart = await sslStopped();
+          cart.pay();
+          await settle(action, cart.sessionId, after);
+          expect(await savePaymentForOrder(container, await asked(cart))).toEqual({
+            refused: "settled",
+          });
+          if (action === "payment.unclear_settled") {
+            expect(await finishPaidOrder(container, cart)).toBe("staff");
+          }
+          await nothingSaved(1);
+        });
+
+        it("an open unclear entry stops nothing; neither does another total of the order", async () => {
+          const cart = await sslStopped();
+          cart.pay();
+          await settle("payment.unclear", cart.sessionId);
+          await settle("payment.unclear_settled", cart.sessionId, { outcome: "not_paid" });
+          await rows(
+            `update order_summary set totals = totals || '{"current_order_total": 4000}'::jsonb`,
+          );
+          expect(await finishPaidOrder(container, cart)).toBe("staff");
+          expect(await savePaymentForOrder(container, await asked(cart))).toEqual({
+            paymentId: expect.stringMatching(/^pay_/),
+          });
+        });
+
+        it("a cancelled order, a payment of another cart, an order of another cart: refused", async () => {
+          const cart = await sslStopped();
+          cart.pay();
+          const input = await asked(cart);
+          const other = await gatewayCart(api, container);
+          expect((await other.startPayment(SSL)).status).toBe(200);
+          const foreign = (await other.session()).id;
+          const refused = { refused: "not_for_order" };
+          expect(await savePaymentForOrder(container, { ...input, sessionId: foreign })).toEqual(
+            refused,
+          );
+          expect(await savePaymentForOrder(container, { ...input, cartId: other.cartId })).toEqual(
+            refused,
+          );
+          expect(await savePaymentForOrder(container, { ...input, orderId: "order_x" })).toEqual(
+            refused,
+          );
+          await rows(`update "order" set status = 'canceled'`);
+          expect(await savePaymentForOrder(container, input)).toEqual(refused);
+          expect(await announceCountedOrder(container, input.orderId)).toBe(false);
+          await nothingSaved(2);
+        });
+
+        it("an order placed with cash: not for it, and its messages are not sent again", async () => {
+          const cart = await open("sslcommerz");
+          const started = await giveUp(cart, SSL);
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          expect((await cart.complete()).type).toBe("order");
+          cart.pay();
+          const input = { ...(await asked(cart)), started };
+          expect(await savePaymentForOrder(container, input)).toEqual({
+            refused: "not_for_order",
+          });
+          expect(await announceCountedOrder(container, input.orderId)).toBe(false);
+          expect(placed).toEqual([]);
+        });
+
+        it("the cart is in use: unclear, and nothing is asked", async () => {
+          const cart = await sslStopped();
+          cart.pay();
+          const before = ssl.requests.length;
+          const locking = container.resolve(Modules.LOCKING);
+          await locking.acquire(cart.cartId, { ownerId: "checkout", expire: 60 });
+          expect(await savePaymentForOrder(container, await asked(cart))).toEqual({
+            refused: "unclear",
+          });
+          await locking.release(cart.cartId, { ownerId: "checkout" });
+          expect(ssl.requests).toHaveLength(before);
+          await nothingSaved(1);
+        });
       });
     });
   },

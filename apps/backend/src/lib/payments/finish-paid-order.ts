@@ -7,8 +7,9 @@ import {
 } from "@medusajs/framework/utils";
 import { recordAudit } from "../audit/record";
 import { saveOrderSaleUnits } from "../order-sale-unit";
-import { gatewayStatus } from "./ask-gateway";
+import { gatewayAnswer } from "./ask-gateway";
 import { EXECUTE_NOTE, executeMayBeSent } from "./execute-note";
+import { sessionRef } from "./gateway-provider";
 import { GATEWAYS, money, panelReference, sameAmount } from "./gateways";
 import { settleDiscounts } from "./kept-discount";
 
@@ -23,11 +24,11 @@ import { settleDiscounts } from "./kept-discount";
  * - `complete`: the order had this payment already. Nothing to do.
  * - `not_paid`: the gateway says so. Nothing changed; it may still be paid.
  * - `unclear`: no clear answer, or the cart is in use. Nothing changed; ask again later.
- * - `not_for_order`: this money cannot belong to that order: it is paid in another way, cancelled,
- *   or costs something else. Only here "refund needed" is right, and only if the money arrived:
- *   this result does not say that it did.
- * - `staff`: a person decides. The order may need this money, so never "refund needed". Also for a
- *   payment that failed at first (session `error`) and one that staff were told about before.
+ * - `not_for_order`: the order is paid in another way, or cancelled. Only here "refund needed" is
+ *   right, and only if the money arrived: this result does not say that it did.
+ * - `staff`: a person decides. The order may need this money, so never "refund needed". For an
+ *   amount that is not the order's, or not the one we asked the gateway for; a payment of another
+ *   cart; one that failed at first (session `error`); and one that staff were told about before.
  */
 export type PaidOrderResult =
   "no_order" | "repaired" | "complete" | "not_paid" | "unclear" | "not_for_order" | "staff";
@@ -83,25 +84,39 @@ async function withCart<T>(
  * - `paymentId`: saved now, or it was saved before.
  * - `not_paid`: the gateway says so, or it was another amount or currency.
  * - `unclear`: no clear answer, or the cart is in use. Staff try again later.
- * - `not_for_order`: the order is cancelled, paid in another way or has another total, or the
- *   payment belongs to another cart or order.
+ * - `not_for_order`: the order is cancelled or paid in another way, or the payment belongs to
+ *   another cart or order.
  * - `settled`: staff dealt with this money before, or a refund of it is recorded.
  */
 export type SavePaymentResult =
   { paymentId: string } | { refused: "not_paid" | "unclear" | "not_for_order" | "settled" };
 
 /**
+ * What the shop kept of a payment when it was started. Medusa deletes a session that was given up,
+ * while its page can still be paid. `data`: what the gateway is asked with.
+ */
+export type StartedPayment = {
+  provider_id: string;
+  /** "5120.00" */
+  amount: string;
+  currency_code: "bdt";
+  data: Record<string, unknown>;
+};
+
+/**
  * For a payment `finishPaidOrder` answers `staff` for, when a staff member says that it belongs to
- * this order: asks the gateway again and saves the payment only when it is paid with our reference,
- * amount and currency, also when it is gone from the cart. Nothing is counted, noted or sent: the
- * caller checks the right, then calls `countForOrder` and `announceCountedOrder`.
+ * this order: asks the gateway again and saves the payment only when it is paid with our reference
+ * and amount. `started` is used when its session is gone; it only says what to ask, and is never a
+ * proof of payment. The order's total is not compared: `countForOrder` does that. Nothing is
+ * counted, noted or sent: the caller checks the right, then calls `countForOrder` and
+ * `announceCountedOrder`.
  *
  * Takes the cart's lock: the caller must not hold it. Safe when pressed twice. Throws only when the
  * database fails.
  */
 export async function savePaymentForOrder(
   container: MedusaContainer,
-  input: { orderId: string; cartId: string; sessionId: string },
+  input: { orderId: string; cartId: string; sessionId: string; started?: StartedPayment },
 ): Promise<SavePaymentResult> {
   // Longer than a gateway takes to answer: a colleague may have pressed at the same moment.
   const saved = await withCart(container, input.cartId, 20, () => saveForOrder(container, input));
@@ -143,9 +158,7 @@ export async function announceCountedOrder(
                and p.provider_id not in (${marks(ONLINE)}))`,
       [orderId, ...ONLINE],
     );
-    if (!orders[0]) return false;
-    await announce(container, orderId, { order: orders[0].display_id });
-    return true;
+    return !!orders[0] && announce(container, orderId, { order: orders[0].display_id });
   };
   // The repair takes the same lock, so only one of them sends.
   const cartId = rows[0]?.cart_id;
@@ -182,6 +195,8 @@ type SessionRow = {
   amount: string;
   data: Record<string, unknown> | null;
   collection_id: string;
+  /** Started for this cart. */
+  of_cart: boolean;
   /** Still the payment of this cart. */
   on_cart: boolean;
   /** Staff were told to send this money back, or said what they do about it. */
@@ -233,15 +248,16 @@ async function look(
 
   const { rows: sessions } = await raw<SessionRow>(
     `select ps.id, ps.provider_id, ps.status, ps.amount, ps.data,
-            ps.payment_collection_id as collection_id,
-            ps.deleted_at is null and ps.status <> 'canceled' and exists (
-              select 1 from cart_payment_collection cpc
-               where cpc.payment_collection_id = ps.payment_collection_id
-                 and cpc.cart_id = ? and cpc.deleted_at is null) as on_cart,
+            ps.payment_collection_id as collection_id, of_cart,
+            of_cart and ps.deleted_at is null and ps.status <> 'canceled' as on_cart,
             exists (select 1 from audit_entry e
                      where e.entity_type = 'payment' and e.entity_id = ps.id
                        and (e.action = 'payment.refund_needed' or ${SENT_BACK})) as told
        from payment_session ps
+       cross join lateral (select exists (
+         select 1 from cart_payment_collection cpc
+          where cpc.payment_collection_id = ps.payment_collection_id
+            and cpc.cart_id = ? and cpc.deleted_at is null) as of_cart) c
       where ps.id = ? or (ps.deleted_at is null and ps.payment_collection_id in (
         select payment_collection_id from cart_payment_collection
          where cart_id = ? and deleted_at is null))`,
@@ -280,13 +296,16 @@ async function look(
   }
   // A cash order, finished or not: nothing here is about an online payment.
   if (!sessionId && !session) return paidOtherwise ? "complete" : "staff";
+  // Of another cart: another order may need it.
+  if (session && !session.of_cart) return "staff";
   if (paidOtherwise || order.status === "canceled") return "not_for_order";
   // Medusa deletes a session that was given up: the order may still need its money.
   if (!session) return "staff";
   if (order.status !== "pending" || order.is_draft_order || session.told) return "staff";
   if (payment && (payment.canceled || payment.refunded || !payment.captures)) return "staff";
+  // Not known, or staff edited the order.
   if (order.total === null || !sameAmount(money(order.total), money(session.amount))) {
-    return "not_for_order";
+    return "staff";
   }
   if (!session.on_cart || live.length > 1 || session.status === "error") return "staff";
   return { order, session, payment };
@@ -311,11 +330,12 @@ async function repair(
   if (!gateway) return "staff";
 
   if (!found.payment) {
-    const status = await gatewayStatus(container, session);
-    if (!status) return "unclear";
-    if (status !== "captured") {
+    const answer = await gatewayAnswer(container, session);
+    if (!answer) return "unclear";
+    if (answer.mismatch) return "staff";
+    if (answer.status !== "captured") {
       // Confirmed at bKash, or may be: "not paid" can still turn into "paid" (issue 1820).
-      const sent = gateway.slug === "bkash" && status === "pending";
+      const sent = gateway.slug === "bkash" && answer.status === "pending";
       return sent && (await executeMayBeSent(session.id)) ? "unclear" : "not_paid";
     }
   }
@@ -376,8 +396,8 @@ async function repair(
   await saveOrderSaleUnits(container, order.id);
   await settleDiscounts(container, order.id, cartId);
 
-  await announce(container, order.id, facts);
-  return "repaired";
+  // Cancelled while the gateway was asked: staff see the saved payment.
+  return (await announce(container, order.id, facts)) ? "repaired" : "not_for_order";
 }
 
 const note = (
@@ -395,14 +415,22 @@ const note = (
     source: "system",
   });
 
-/** `order.placed`, which sends the order messages. The caller holds the cart's lock. */
+/**
+ * `order.placed`, which sends the order messages. False, and nothing is sent, when the order was
+ * cancelled meanwhile. The caller holds the cart's lock.
+ */
 async function announce(
   container: MedusaContainer,
   orderId: string,
   facts: Record<string, unknown>,
 ) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
-  const held = await stockHeld(bound(container).raw, orderId);
+  const { raw } = bound(container);
+  const { rows } = await raw<{ status: string }>(`select status from "order" where id = ?`, [
+    orderId,
+  ]);
+  if (rows[0]?.status === "canceled") return false;
+  const held = await stockHeld(raw, orderId);
   if (!held) {
     logger.error(
       `[payments] order ${orderId} is paid, but no stock is held for all of it: check the stock before packing`,
@@ -414,65 +442,75 @@ async function announce(
   // Last: until it is there, the event is sent again.
   await note(container, orderId, FINISHED, { ...facts, stock_held: held });
   logger.info(`[payments] order ${orderId} was paid and is finished now`);
+  return true;
 }
 
-type Saving = {
-  /** On the payment of this cart, and of no other order. */
-  fits: boolean;
-  canceled: boolean;
-  total: string | null;
-  provider_id: string;
-  amount: string;
-  data: Record<string, unknown> | null;
-  collection_id: string;
-  settled: boolean;
-};
 /** Medusa's payment module, with the shared context its own methods pass on. */
-type Trx = { raw: (sql: string, bindings: unknown[]) => Promise<unknown> };
-type Manager = { getTransactionContext: () => Trx };
+type Manager = {
+  getTransactionContext: () => { raw: (sql: string, bindings: unknown[]) => Promise<unknown> };
+};
+type Shared = { transactionManager: Manager };
 type Payments = {
   baseRepository_: { transaction: <T>(fn: (m: Manager) => Promise<T>) => Promise<T> };
-  authorizePaymentSession: (
-    id: string,
-    context: object,
-    shared: { transactionManager: Manager },
-  ) => Promise<{ id: string }>;
+  paymentSessionService_: { create: (row: object, shared: Shared) => Promise<unknown> };
+  authorizePaymentSession: (id: string, context: object, shared: Shared) => Promise<{ id: string }>;
 };
 
 /** The caller holds the cart's lock. */
 async function saveForOrder(
   container: MedusaContainer,
-  { orderId, cartId, sessionId }: { orderId: string; cartId: string; sessionId: string },
+  { orderId, cartId, sessionId, started }: Parameters<typeof savePaymentForOrder>[1],
 ): Promise<SavePaymentResult> {
   const { raw } = bound(container);
-  const { rows } = await raw<Saving>(
-    `select ps.provider_id, ps.amount, ps.data, ps.payment_collection_id as collection_id,
-            o.status = 'canceled' as canceled,
-            (select s.totals->>'current_order_total' from order_summary s
-              where s.order_id = o.id and s.deleted_at is null
-              order by s.version desc limit 1) as total,
-            not o.is_draft_order
-              and (exists (select 1 from order_cart oc
-                            where oc.order_id = o.id and oc.cart_id = cpc.cart_id
-                              and oc.deleted_at is null)
-                   or exists (select 1 from order_payment_collection opc
-                               where opc.order_id = o.id and opc.deleted_at is null
-                                 and opc.payment_collection_id = ps.payment_collection_id))
-              and not exists (select 1 from order_payment_collection opc
-                               where opc.order_id <> o.id and opc.deleted_at is null
-                                 and opc.payment_collection_id = ps.payment_collection_id) as fits,
-            exists (select 1 from audit_entry e
-                     where e.entity_type = 'payment' and e.entity_id = ps.id
-                       and (e.action = 'payment.refund_needed_settled' or ${SENT_BACK})) as settled
-       from payment_session ps
-       join cart_payment_collection cpc
-         on cpc.payment_collection_id = ps.payment_collection_id and cpc.deleted_at is null
-       join "order" o on o.id = ? and o.deleted_at is null
-      where ps.id = ? and cpc.cart_id = ? and ps.provider_id in (${marks(ONLINE)})`,
-    [orderId, sessionId, cartId, ...ONLINE],
+  // The session's own payment collection, or the cart's when the session is gone.
+  const { rows: places } = await raw<{
+    collection_id: string;
+    known: boolean;
+    provider_id: string;
+    amount: string;
+    data: Record<string, unknown> | null;
+    of_cart: boolean;
+    of_order: boolean;
+    of_other_order: boolean;
+  }>(
+    `select k.collection_id, ps.id is not null as known, ps.provider_id, ps.amount, ps.data,
+            exists (select 1 from cart_payment_collection cpc
+                     where cpc.payment_collection_id = k.collection_id and cpc.cart_id = ?
+                       and cpc.deleted_at is null) as of_cart,
+            exists (select 1 from order_payment_collection opc
+                     where opc.payment_collection_id = k.collection_id and opc.order_id = ?
+                       and opc.deleted_at is null) as of_order,
+            exists (select 1 from order_payment_collection opc
+                     where opc.payment_collection_id = k.collection_id and opc.order_id <> ?
+                       and opc.deleted_at is null) as of_other_order
+       from (select coalesce(
+               (select payment_collection_id from payment_session where id = ?),
+               (select payment_collection_id from cart_payment_collection
+                 where cart_id = ? and deleted_at is null
+                 order by created_at desc limit 1)) as collection_id) k
+       left join payment_session ps on ps.id = ?
+      where k.collection_id is not null`,
+    [cartId, orderId, orderId, sessionId, cartId, sessionId],
   );
-  const session = rows[0];
-  if (!session?.fits || session.canceled) return { refused: "not_for_order" };
+  const { rows: orders } = await raw<{ open: boolean; of_cart: boolean }>(
+    `select o.status <> 'canceled' and not o.is_draft_order as open,
+            exists (select 1 from order_cart oc
+                     where oc.order_id = o.id and oc.cart_id = ? and oc.deleted_at is null) as of_cart
+       from "order" o where o.id = ? and o.deleted_at is null`,
+    [cartId, orderId],
+  );
+  const place = places[0];
+  const order = orders[0];
+  if (!order?.open || !(order.of_cart || place?.of_order)) return { refused: "not_for_order" };
+  if (!place) return { refused: "unclear" };
+  if (!place.of_cart || place.of_other_order) return { refused: "not_for_order" };
+
+  const { rows: settled } = await raw(
+    `select 1 from audit_entry e
+      where e.entity_type = 'payment' and e.entity_id = ?
+        and (e.action = 'payment.refund_needed_settled' or ${SENT_BACK}) limit 1`,
+    [sessionId],
+  );
   const { rows: payments } = await raw<{
     id: string;
     mine: boolean;
@@ -490,50 +528,72 @@ async function saveForOrder(
         p.payment_collection_id = ? or p.payment_collection_id in (
           select payment_collection_id from order_payment_collection
            where order_id = ? and deleted_at is null))`,
-    [sessionId, session.collection_id, orderId],
+    [sessionId, place.collection_id, orderId],
   );
   const mine = payments.find((p) => p.mine);
-  if (session.settled || mine?.canceled || mine?.returned) return { refused: "settled" };
+  if (settled.length || mine?.canceled || mine?.returned) return { refused: "settled" };
   if (payments.some((p) => !p.mine && !p.canceled)) return { refused: "not_for_order" };
   if (mine) {
     if (!mine.captured) return { refused: "unclear" };
-    await linkUp(container, cartId, orderId, session.collection_id);
+    await linkUp(container, cartId, orderId, place.collection_id);
     return { paymentId: mine.id };
   }
-  if (session.total === null || !sameAmount(money(session.total), money(session.amount))) {
-    return { refused: "not_for_order" };
+
+  const ask: { provider_id: string; amount: string; data: Record<string, unknown> } | undefined =
+    place.known
+      ? { ...place, data: place.data ?? {} }
+      : started && {
+          ...started,
+          data: { ...started.data, ref: sessionRef(sessionId), amount: money(started.amount) },
+        };
+  if (!ask || !ONLINE.some((id) => id === ask.provider_id)) return { refused: "unclear" };
+  const bkash = ask.provider_id === BKASH;
+  const answer = await gatewayAnswer(container, ask);
+  if (!answer) return { refused: "unclear" };
+  if (answer.status !== "captured") {
+    // As in `repair`. Without a session nobody knows whether an execute was sent.
+    const sent = bkash && ask.data[EXECUTE_NOTE] !== null;
+    return { refused: answer.status === "pending" && sent ? "unclear" : "not_paid" };
   }
 
-  const status = await gatewayStatus(container, session);
-  if (!status) return { refused: "unclear" };
-  if (status !== "captured") {
-    // As in `repair`: read here, because the note's own reader does not see a payment that is gone.
-    const sent = session.provider_id === BKASH && session.data?.[EXECUTE_NOTE] !== null;
-    return { refused: status === "pending" && sent ? "unclear" : "not_paid" };
-  }
-
-  const module = container.resolve(Modules.PAYMENT) as unknown as Payments;
+  const service = container.resolve(Modules.PAYMENT) as unknown as Payments;
+  // bKash said that this payment is completed. Marked so, it is never confirmed a second time.
+  const mark = bkash ? { executed: true } : {};
   let paymentId: string;
   try {
-    // One transaction: a payment that is gone from the cart comes back only together with its money.
-    ({ id: paymentId } = await module.baseRepository_.transaction(async (transactionManager) => {
-      await transactionManager.getTransactionContext().raw(
-        `update payment_session
-            set deleted_at = null, updated_at = now()${
-              session.provider_id === BKASH
-                ? `, data = coalesce(data, '{}'::jsonb) || '{"executed": true}'`
-                : ""
-            }
-          where id = ?`,
-        [sessionId],
-      );
-      return module.authorizePaymentSession(sessionId, {}, { transactionManager });
+    // One transaction: a session that was gone comes back only together with its money.
+    ({ id: paymentId } = await service.baseRepository_.transaction(async (transactionManager) => {
+      const shared = { transactionManager };
+      if (place.known) {
+        await transactionManager.getTransactionContext().raw(
+          `update payment_session
+              set data = coalesce(data, '{}'::jsonb) || ?::jsonb, deleted_at = null, updated_at = now()
+            where id = ?`,
+          [JSON.stringify(mark), sessionId],
+        );
+      } else {
+        const data: Record<string, unknown> = { ...ask.data, ...mark };
+        // Not the payment's start (issue 521), so it is not kept.
+        delete data.created_at;
+        await service.paymentSessionService_.create(
+          {
+            id: sessionId,
+            payment_collection_id: place.collection_id,
+            provider_id: ask.provider_id,
+            amount: Number(ask.amount),
+            currency_code: "bdt",
+            data,
+          },
+          shared,
+        );
+      }
+      return service.authorizePaymentSession(sessionId, {}, shared);
     }));
   } catch (err) {
     if ((err as MedusaError).type === MedusaError.Types.NOT_ALLOWED) return { refused: "unclear" };
     throw err;
   }
-  await linkUp(container, cartId, orderId, session.collection_id);
+  await linkUp(container, cartId, orderId, place.collection_id);
   await saveOrderSaleUnits(container, orderId);
   await settleDiscounts(container, orderId, cartId);
   return { paymentId };
@@ -604,8 +664,8 @@ const BATCH = 50;
 const RUN_MS = 2 * 60 * 1000;
 
 /**
- * For the job: orders placed before `before` whose online payment is still open, and repairs that
- * were cut off. In no fixed order, so that one that stays unclear does not keep others waiting.
+ * For the job: orders placed before `before` whose online payment is still open, or saved and not
+ * counted by the order, and repairs that were cut off. In no fixed order, so that one that stays unclear does not keep others waiting.
  * Returns how many are finished now.
  */
 export async function finishPaidOrders(container: MedusaContainer, before: string) {
@@ -620,9 +680,18 @@ export async function finishPaidOrders(container: MedusaContainer, before: strin
           and ps.provider_id in (${marks(ONLINE)})
         where o.status = 'pending' and not o.is_draft_order and o.deleted_at is null
           and o.created_at < ? and o.created_at > ?::timestamptz - interval '${ASK_HOURS} hours'
-          and not exists (
-            select 1 from payment p
-             where p.payment_collection_id = cpc.payment_collection_id and p.deleted_at is null)
+          and (not exists (
+                 select 1 from payment p
+                  where p.payment_collection_id = cpc.payment_collection_id
+                    and p.deleted_at is null)
+               or exists (
+                 select 1 from payment p
+                   join capture c on c.payment_id = p.id and c.deleted_at is null
+                  where p.payment_session_id = ps.id and p.deleted_at is null
+                    and not exists (
+                      select 1 from order_transaction ot
+                       where ot.order_id = o.id and ot.reference_id = c.id
+                         and ot.deleted_at is null)))
        union
        select e.after->>'cart_id'
          from audit_entry e
