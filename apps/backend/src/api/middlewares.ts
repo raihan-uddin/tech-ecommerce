@@ -155,6 +155,7 @@ import { ActivatePromotionBody } from "./admin/promotions/[id]/activate/route";
 import { refuseClashingPromotion, refuseSecondDeliveryCode } from "../lib/delivery-promotions";
 import { refuseDeadPromotion } from "../lib/promotion-settings";
 import { refuseTwoDeliveryDiscounts } from "../lib/draft-delivery-discounts";
+import { COUPON_USES } from "../lib/draft-coupon-uses";
 import { normalEmailBody } from "../lib/normal-email";
 import { addGuestCustomer } from "../lib/guest-customer";
 import {
@@ -315,6 +316,7 @@ const SERVER_ORDER_METADATA_KEYS = [
   STOCK_SHORT,
   STOCK_SHORT_SOLVED,
   USE_RESERVED,
+  COUPON_USES,
 ];
 
 // `__proto__` never counts: JSON.parse keeps it as an own key, a validator's parse drops it.
@@ -2785,7 +2787,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id",
       methods: ["POST"],
-      middlewares: [guardServerOrderMetadata, holdOrderMetadataLock],
+      middlewares: [normalEmailBody, guardServerOrderMetadata, holdOrderMetadataLock],
     },
     {
       matcher: "/admin/draft-orders/:id",
