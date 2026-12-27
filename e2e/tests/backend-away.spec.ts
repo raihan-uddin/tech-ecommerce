@@ -110,6 +110,7 @@ test("a sitemap or feed is the full one or a 503, never an empty list", async ({
     ),
     "/feeds/google.xml",
     "/feeds/meta.csv",
+    "/feeds/status",
   ];
   const entries = async (path: string) => {
     const res = await request.get(path);
@@ -125,6 +126,10 @@ test("a sitemap or feed is the full one or a 503, never an empty list", async ({
     before.set(path, file.entries);
   }
   expect(before.get("/sitemaps/categories.xml")).toBeGreaterThan(0);
+  // Only these names, however the shop was built.
+  for (const path of ["/sitemaps/nope.xml", "/feeds/nope.xml"]) {
+    expect((await request.get(path)).status(), path).toBe(404);
+  }
   await drop(request);
   await away(request, "on");
   for (const path of files) {
