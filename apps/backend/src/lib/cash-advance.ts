@@ -6,6 +6,7 @@ import { bookCaptures, captureCash, LOOK_FIRST } from "./capture-cash";
 import { BY_HAND, type Cash, cashOutBefore, openExactly, readCash } from "./cash-payment";
 import { canHoldCash, cashMayBeOut, deliveryToCome, sentCod } from "./courier-api/booking";
 import { openAmount } from "./open-amount";
+import { didNotArrive } from "./parcel-state";
 import { COD_PROVIDER } from "./seed-store";
 
 // Money on a cash on delivery order before its delivery (issue 1921): only an advance that staff
@@ -13,14 +14,17 @@ import { COD_PROVIDER } from "./seed-store";
 
 /**
  * When the customer got the parcel that brings the cash; null = not yet. A delivered parcel that was
- * sent to collect nothing counts only once no other parcel is on its way or still to be packed (the
- * one with the cash may have come back or be lost, issue 1965).
+ * sent to collect nothing counts only once no other parcel is on its way, and not while the products of
+ * the one with the cash, which came back or is lost, are still to be packed again (issue 1965).
  */
 export function deliveredAt({ order }: Cash): number | null {
   const parcels = (order.fulfillments ?? []).filter((f) => !f.canceled_at && canHoldCash(order, f));
   const done = parcels.filter((f) => f.delivered_at);
   const withCash = done.filter((f) => sentCod(f) !== 0);
-  const all = done.length === parcels.length && !deliveryToCome(order);
+  const cashToCome =
+    deliveryToCome(order) &&
+    (order.fulfillments ?? []).some((f) => didNotArrive(f) && sentCod(f) !== 0);
+  const all = done.length === parcels.length && !cashToCome;
   const counted = withCash.length ? withCash : all ? done : [];
   return counted.length
     ? Math.min(...counted.map((f) => +new Date(f.delivered_at as string)))

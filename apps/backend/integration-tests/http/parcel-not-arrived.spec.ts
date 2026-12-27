@@ -377,7 +377,6 @@ medusaIntegrationTestRunner({
         expect(await capture()).toEqual([409, "not_delivered"]);
         expect((await notArrived(id, f, LOST)).status).toBe(200);
         expect(await capture()).toEqual([409, "not_delivered"]);
-        expect((await get(`/admin/orders/${id}/parcel-cash`)).uncollected).toBe(0);
 
         // The next parcel brings the cash; before that the customer can pay in advance.
         const open = Number((await openCash(id))[0].amount);

@@ -631,8 +631,7 @@ export function uncollectedCod(order: CodOrder): number | null {
   if (parcels.some((f) => f.canceled_at || pendingOf(f) || cancelUnclear(f))) return null;
   // Its parcel is not packed yet, or has not left: that one takes the money.
   const holders = parcels.filter((f) => canHoldCash(order, f));
-  const carriesNone = holders.every((f) => sentCod(f) === 0);
-  if (!parcels.length || (carriesNone && deliveryToCome(order))) return 0;
+  if (!parcels.length || (!holders.length && deliveryToCome(order))) return 0;
   if (holders.some((f) => !handedOver(order, f))) return 0;
   let carried = 0;
   const gone = parcels.filter((f) => handedOver(order, f));
