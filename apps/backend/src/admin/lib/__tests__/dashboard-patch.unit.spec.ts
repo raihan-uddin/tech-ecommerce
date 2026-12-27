@@ -53,9 +53,13 @@ describe("after a confirmed or cancelled change the page may not begin another o
   });
 
   it.each(Object.entries(CANCELS))("%s asks before it cancels", (page, cancel) => {
-    const asks = new RegExp(
-      `if \\(isSubmitSuccessful === undefined && form\\.formState\\.isDirty\\) return;\\n[\\s\\S]{0,300}?${cancel}\\(`,
-    );
+    // Since Medusa 2.25 the return form cancels only when its page is gone, so it asks first itself.
+    const asks =
+      page === "order-create-return"
+        ? /shouldCancelOnUnmount\.current = !isSubmitSuccessful;/
+        : new RegExp(
+            `if \\(isSubmitSuccessful === undefined && form\\.formState\\.isDirty\\) return;\\n[\\s\\S]{0,300}?${cancel}\\(`,
+          );
     expect(read(files.find((f) => f.startsWith(`${page}-`) && f.endsWith(".mjs"))!)).toMatch(asks);
     expect(app).toMatch(asks);
   });

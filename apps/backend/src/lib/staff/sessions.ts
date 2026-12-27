@@ -116,14 +116,18 @@ export async function pruneSessions(pg: Pg, now = Date.now()) {
 const pathOf = (req: MedusaRequest) =>
   (req.originalUrl ?? req.url).split("?")[0]!.replace(/\/+$/, "").toLowerCase();
 
+/** Switching on two-step sign-in: the code that turns the new authenticator on. */
+const MFA_ENABLED = /^\/auth\/mfa\/factors\/[^/]+\/verify$/;
+
 const isStaff = (ctx: SessionCtx | null | undefined): ctx is SessionCtx =>
   ctx?.actor_type === "user" && !!ctx.actor_id;
 
 /**
  * /auth/*, after `staffSessionRevocation`. Drops a staff login whose session is over, missing or
  * not its own; ends the session on sign-out; and gives every staff token Medusa answers with its
- * `sid`: the session of the login it was refreshed from (POST /auth/token/refresh), a new session
- * for every other way of signing in.
+ * `sid`: the session of the login it was refreshed from (POST /auth/token/refresh) or that switched
+ * on two-step sign-in (POST /auth/mfa/factors/:id/verify), a new session for every other way of
+ * signing in.
  */
 export async function staffSessions(
   req: MedusaRequest,
@@ -170,10 +174,11 @@ export async function staffSessions(
     const minted = verified(`Bearer ${token}`);
     if (!isStaff(minted)) return body;
     const now = staffClock.now();
+    // A refresh, and switching on two-step sign-in (Medusa answers with a new token), go on in
+    // the same session.
+    const sameLogin = path === "/auth/token/refresh" || MFA_ENABLED.test(path);
     const refreshed =
-      path === "/auth/token/refresh" && current && current.actor_id === minted.actor_id
-        ? (current.sid as string)
-        : null;
+      sameLogin && current && current.actor_id === minted.actor_id ? (current.sid as string) : null;
     const sid = refreshed ?? (await startSession(pgOf(req.scope), minted.actor_id!, now));
     // Signed again as Medusa signs it, with the session id; the registered claims are set anew.
     const claims: Record<string, unknown> = { ...minted, sid, iat: Math.floor(now / 1000) };

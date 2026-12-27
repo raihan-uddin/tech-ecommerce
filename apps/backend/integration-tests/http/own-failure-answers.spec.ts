@@ -105,6 +105,26 @@ medusaIntegrationTestRunner({
         expect(errors).toEqual([
           `[payments] a notification could not be taken: Database error, table payment_provider: ${NO_DATABASE}`,
         ]);
+
+        // Taken by core, which then fails: since Medusa 2.25 it says only "Webhook error".
+        jest.restoreAllMocks();
+        errors.length = 0;
+        const logger = getContainer().resolve(ContainerRegistrationKeys.LOGGER);
+        jest.spyOn(logger, "error").mockImplementation(((e: unknown) => {
+          errors.push(String(e));
+        }) as never);
+        jest
+          .spyOn(getContainer().resolve(Modules.EVENT_BUS), "emit")
+          .mockRejectedValue(new Error("Redis is down"));
+        const lost = await notify("system_default");
+        expect([lost.status, lost.data]).toEqual([
+          500,
+          { type: "unknown_error", message: GENERAL },
+        ]);
+        expect(errors).toEqual([
+          "Payment webhook error: Redis is down",
+          '[payments] a notification could not be taken: see Medusa\'s "Payment webhook error" before this line',
+        ]);
       });
 
       it("a spec import: the line that failed says so, its cause is in the log", async () => {

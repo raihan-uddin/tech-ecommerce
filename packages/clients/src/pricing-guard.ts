@@ -1,6 +1,7 @@
 /**
  * Margin guard (#753, #1079): a price is "too low" when it is below cost plus the shop's minimum
- * margin (`pricing.min_margin_pct`). Margin is (price − cost) / price, as in the margin figure
+ * margin (`pricing.min_margin_pct`). One formula for the price warnings, the promotion check (#352)
+ * and the Package Builder (#2167). Margin is (price − cost) / price, as in the margin figure
  * of the pricing widget, so the lowest allowed price is cost / (1 − pct/100). Integer
  * arithmetic only, to avoid rounding noise at the boundary.
  */

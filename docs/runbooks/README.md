@@ -9,6 +9,7 @@ Short step lists for running one client installation. Design and background: `in
 | [incident.md](incident.md) | Something is wrong and you need to know where to start |
 | [monitoring.md](monitoring.md) | How the free uptime checks work, adding a live shop, getting the alert email (issue 110) |
 | [deploy.md](deploy.md) | Releasing a version to staging, then production |
+| [medusa-upgrade.md](medusa-upgrade.md) | Releasing the Medusa 2.25.5 upgrade; the deploy stops because of products the shop would leave out; an order's amount due is wrong after a refund |
 | [rollback.md](rollback.md) | A release is bad |
 | [postgres-upgrade.md](postgres-upgrade.md) | `deploy.sh` says the release brings a newer Postgres; going back after that move; deleting the old data |
 | [security-builder.md](security-builder.md) | Before switching on the Security builder, and before going back to a release that does not have its saved packages (issue 609) |

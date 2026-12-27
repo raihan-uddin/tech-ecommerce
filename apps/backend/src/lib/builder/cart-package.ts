@@ -9,7 +9,7 @@ import type { SecurityResult } from "@technova/clients/builder-security" with {
   "resolution-mode": "import",
 };
 import { type CartPackageMeta, PACKAGE_ID, packageOf, quotationLine } from "./cart-line";
-import { engine, engineInput } from "./index";
+import { engine, engineInput, quotedContext } from "./index";
 import { packageLabel, securityLabel } from "./label";
 import { reopenPicks } from "./quote";
 import { keptRequest } from "./kinds";
@@ -96,7 +96,8 @@ export async function addPackage(
   if (body.source.kind === "security") {
     return addSecurityPackage(container, cartId, body.source, body.replace, customerId, quotation);
   }
-  const { catalogue, ctx } = await engineInput(container);
+  const { catalogue, ctx: shop } = await engineInput(container);
+  const ctx = quotation ? quotedContext(shop) : shop;
   const result =
     body.source.kind === "quick"
       ? engine.quickQuote(body.source.request, catalogue, ctx)
@@ -133,7 +134,7 @@ async function addSecurityPackage(
   quotation?: string,
 ) {
   const { answers } = request;
-  const result = await evaluateSecurityPackage(container, request);
+  const result = await evaluateSecurityPackage(container, request, undefined, !!quotation);
   if (result.status !== "ok") throw new SecurityNotReady(result);
   const { requested, lines } = result;
   await requestLocks(container, cartId, { answers, requested, contact, customerId });

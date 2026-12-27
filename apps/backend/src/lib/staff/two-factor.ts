@@ -38,26 +38,12 @@ export async function twoFactorStep(
 }
 
 /**
- * `POST /auth/mfa/recovery-codes`: only the first codes of a setup, within 10 minutes after it was
- * switched on, as the last step of Medusa's own window. Core asks for no code here, so a session
- * left open could otherwise make codes and remove the setup with one. New codes come with a new
- * setup: removing the old one asks for a code from the app. The switch-on time is the stored one, never one the browser sends.
+ * `POST /auth/mfa/recovery-codes`: refused. Since Medusa 2.25 switching two-step sign-in on
+ * answers with the recovery codes, and they are shown only then. New codes come with a new setup:
+ * removing the old one asks for a code from the app. (Medusa would make new ones for anyone with a
+ * code from the app.)
  */
-export async function firstRecoveryCodesOnly(
-  req: MedusaRequest,
-  res: MedusaResponse,
-  next: MedusaNextFunction,
-) {
-  const { rows } = await pgOf(req.scope).raw(
-    `select 1 from auth_mfa_factor f
-      where f.auth_identity_id = ? and f.status = 'enabled' and f.deleted_at is null
-        and f.updated_at > now() - interval '10 minutes'
-        and not exists (select 1 from auth_mfa_recovery_code c
-          where c.auth_identity_id = f.auth_identity_id and c.deleted_at is null
-            and c.created_at >= f.updated_at)`,
-    [(req as AuthenticatedMedusaRequest).auth_context?.auth_identity_id ?? null],
-  );
-  if (rows.length) return next();
+export function noNewRecoveryCodes(_req: MedusaRequest, res: MedusaResponse) {
   res.status(403).json({
     type: "not_allowed",
     message:

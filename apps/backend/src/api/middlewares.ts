@@ -149,6 +149,8 @@ import {
 } from "../lib/cart-owner";
 import { cartPriceGuard, CartPricesBody, priceRefusalStatus } from "../lib/cart-price";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
+import { promotionMarginGuard, promotionRulesMarginGuard } from "../lib/promotion-margin-guard";
+import { ActivatePromotionBody } from "./admin/promotions/[id]/activate/route";
 import { refuseClashingPromotion, refuseSecondDeliveryCode } from "../lib/delivery-promotions";
 import { refuseDeadPromotion } from "../lib/promotion-settings";
 import { refuseTwoDeliveryDiscounts } from "../lib/draft-delivery-discounts";
@@ -201,7 +203,7 @@ import { authenticatorName } from "../lib/staff/authenticator-name";
 import { staffRegisterLimit } from "../lib/staff/invite-limit";
 import { hideInviteToken } from "../lib/staff/invite-link";
 import { staffTwoFactorLog } from "../lib/staff/sign-in-log";
-import { firstRecoveryCodesOnly, oldRecoveryCodesOut } from "../lib/staff/two-factor";
+import { noNewRecoveryCodes, oldRecoveryCodesOut } from "../lib/staff/two-factor";
 import {
   attachLoginPhone,
   loginPhoneOf,
@@ -233,6 +235,7 @@ import { handleError, noNulCharacter, plainPathOnly, validPathOnly } from "../li
 import { maskRequestLog } from "../lib/request-log";
 import { rateLimit } from "../lib/rate-limit";
 import { cartNeedsRedis } from "../lib/redis-outage";
+import { signInNeedsRedis } from "../lib/sign-in-redis";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
@@ -1207,13 +1210,33 @@ export default defineMiddlewares({
       middlewares: [invoiceLimit("admin-parcel-labels")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
-    // Settings Medusa saves but that never work in the shop (issue 2051).
+    // Settings Medusa saves but that never work in the shop (issue 2051), and no promotion below
+    // cost plus the minimum margin without a reason (issue 352).
     {
       matcher: "/admin/promotions",
       methods: ["POST"],
-      middlewares: [refuseDeadPromotion, refuseClashingPromotion],
+      middlewares: [refuseDeadPromotion, refuseClashingPromotion, promotionMarginGuard],
     },
-    { matcher: "/admin/promotions/:id", methods: ["POST"], middlewares: [refuseDeadPromotion] },
+    {
+      matcher: "/admin/promotions/:id",
+      methods: ["POST"],
+      middlewares: [refuseDeadPromotion, promotionMarginGuard],
+    },
+    {
+      matcher: "/admin/promotions/:id/rules/batch",
+      methods: ["POST"],
+      middlewares: [promotionRulesMarginGuard(false)],
+    },
+    {
+      matcher: "/admin/promotions/:id/target-rules/batch",
+      methods: ["POST"],
+      middlewares: [promotionRulesMarginGuard(true)],
+    },
+    {
+      matcher: "/admin/promotions/:id/activate",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(ActivatePromotionBody)],
+    },
     // One discount on the delivery of a staff order (issue 2073).
     {
       matcher: "/admin/draft-orders",
@@ -2621,11 +2644,18 @@ export default defineMiddlewares({
     },
     // Two-factor enrolment and sign-in (Medusa 2.23 core MFA; Caddy passes them on admin. only).
     { matcher: "/auth/mfa/*", methods: ["POST", "DELETE"], middlewares: staffMfaLimits },
+    // Refused with a clear message while Redis is down (src/lib/sign-in-redis.ts). Customers' own
+    // sign-in with a mobile number and password does not need Redis and goes on.
+    { matcher: "/auth/user/emailpass", methods: ["POST"], middlewares: [signInNeedsRedis] },
+    { matcher: "/auth/session", methods: ["POST"], middlewares: [signInNeedsRedis] },
+    { matcher: "/auth/mfa/*", methods: ["POST", "DELETE"], middlewares: [signInNeedsRedis] },
+    { matcher: "/auth/customer/google", middlewares: [signInNeedsRedis] },
+    { matcher: "/auth/customer/google/callback", middlewares: [signInNeedsRedis] },
     { matcher: "/auth/mfa/factors", methods: ["POST"], middlewares: [authenticatorName] },
     {
       matcher: "/auth/mfa/recovery-codes",
       methods: ["POST"],
-      middlewares: [firstRecoveryCodesOnly],
+      middlewares: [noNewRecoveryCodes],
     },
     {
       matcher: "/auth/mfa/factors/:id",
