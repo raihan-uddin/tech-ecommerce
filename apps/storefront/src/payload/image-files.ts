@@ -204,8 +204,6 @@ export function imageFiles(bucket: string, config: S3ClientConfig) {
     const before = seen;
     seen = new Set();
     const { drizzle } = payload.db as unknown as PostgresAdapter;
-    const stop = (why: string) =>
-      payload.logger.error({ msg: `CMS images: ${why}. Nothing was deleted.` });
     // After a restore the old database stays for some days, and may be put back (restore.sh).
     const { rows: copies } = await drizzle.execute(
       sql`SELECT datname FROM pg_database
@@ -213,7 +211,9 @@ export function imageFiles(bucket: string, config: S3ClientConfig) {
              OR starts_with(datname::text, current_database() || '_restore_')`,
     );
     if (copies.length)
-      return stop(`the database ${String(copies[0]!.datname)} of a restore is still there`);
+      return payload.logger.error({
+        msg: `CMS images: the database ${String(copies[0]!.datname)} of a restore is still there. Nothing was deleted.`,
+      });
 
     client ??= new S3(config);
     const files: { name: string; old: boolean }[] = [];
@@ -240,27 +240,25 @@ export function imageFiles(bucket: string, config: S3ClientConfig) {
     // Counted in the bucket: with another installation's bucket or database, none is known.
     const knownHere = files.filter(({ name }) => known.has(name)).length;
     if (unknown.length > knownHere)
-      return stop(
-        `${unknown.length} files in the storage have no image, and only ${knownHere} have one. Is this the right database and bucket?`,
-      );
+      return payload.logger.error({
+        msg: `CMS images: ${unknown.length} files in the storage have no image, and only ${knownHere} have one. Is this the right database and bucket? Nothing was deleted.`,
+      });
     if (unknown.length > MAX_UNKNOWN_FILES)
-      return stop(
-        `${unknown.length} files in the storage have no image, more than ${MAX_UNKNOWN_FILES} at once: ${unknown.join(", ")}`,
-      );
+      return payload.logger.error({
+        msg: `CMS images: ${unknown.length} files in the storage have no image, more than ${MAX_UNKNOWN_FILES} at once: ${unknown.join(", ")}. Nothing was deleted.`,
+      });
 
     const due = unknown.filter((file) => before.has(file));
     const left = new Set(await remove(payload, due));
     seen = new Set(unknown.filter((file) => !before.has(file) || left.has(file)));
-    const names = (what: string, list: string[]) =>
-      list.length && payload.logger.warn({ msg: `CMS images: ${what}: ${list.join(", ")}` });
-    names(
-      "deleted, no image used them",
-      due.filter((file) => !left.has(file)),
-    );
-    names(
-      "no image uses these files, the check in a day deletes them",
-      unknown.filter((file) => !before.has(file)),
-    );
+    const gone = due.filter((file) => !left.has(file));
+    if (gone.length)
+      payload.logger.warn({ msg: `CMS images: deleted, no image used them: ${gone.join(", ")}` });
+    const found = unknown.filter((file) => !before.has(file));
+    if (found.length)
+      payload.logger.warn({
+        msg: `CMS images: no image uses these files, the check in a day deletes them: ${found.join(", ")}`,
+      });
   }
 
   let nextCheck = 0;

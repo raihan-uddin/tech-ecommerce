@@ -467,7 +467,7 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
       await check(0);
       await check(25);
       expect(there(names)).toEqual(names);
-      expect(errors()).toMatch(/2 files .* only 0 have one.*\. Nothing was deleted\./);
+      expect(errors()).toMatch(/2 files .* only 0 have one.*bucket\? Nothing was deleted\./);
       files.clear();
       for (const [name, data] of own) files.set(name, data);
     }, 60_000);
