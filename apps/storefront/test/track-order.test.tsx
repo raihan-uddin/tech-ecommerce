@@ -121,7 +121,7 @@ describe.each([
     expect(bangla).not.toMatch(/[০-৯]/);
   });
 
-  it("a parcel that came back or is lost: says so, not that nothing was sent yet (#1965)", () => {
+  it("a parcel that came back or is lost: says so, not that nothing was sent yet (issue 1965)", () => {
     const html = (locale: "en" | "bn", didNotArrive: boolean) =>
       render(
         locale,

@@ -806,7 +806,7 @@ medusaIntegrationTestRunner({
 
       it("a second parcel that is lost is closed first; then the Manager records the money (#1965)", async () => {
         const { id, second } = await twoParcels();
-        expect((await capture(id, 10080)).status).toBe(200);
+        expect((await collected(id, 10080)).status).toBe(200);
         await second.ship();
         await credit(id, 5000);
         expect(await next(id)).toMatchObject({ open: 5000, owed: 0, waiting: true });
@@ -816,12 +816,7 @@ medusaIntegrationTestRunner({
         });
         expect(await next(id)).toMatchObject({ open: 5000, owed: 0, waiting: false });
         const manager = await staffUser(getContainer(), "manager");
-        const { status } = await api.post(
-          `/admin/orders/${id}/cash-collected`,
-          { amount: 0 },
-          { headers: manager.headers, validateStatus: () => true },
-        );
-        expect(status).toBe(200);
+        expect((await collected(id, 0, manager)).status).toBe(200);
         expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 10080, waiting: 0 });
       });
 
