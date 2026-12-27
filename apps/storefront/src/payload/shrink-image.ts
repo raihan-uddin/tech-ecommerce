@@ -6,6 +6,7 @@ import {
 } from "payload";
 import sharp, { type Metadata } from "sharp";
 import { bilingual, say } from "../lib/cms/admin-text.ts";
+import { can } from "./access.ts";
 
 // Every uploaded image is made smaller before Payload works on it (issue 2028). Payload makes the
 // sizes from the original, with its database transaction open: a large image took over a minute.
@@ -29,7 +30,10 @@ const avifTooLarge = bilingual(
 );
 
 let last: Promise<unknown> = Promise.resolve();
-/** One image at a time: the CMS container has 1 GB. */
+/**
+ * One image at a time: the CMS container has 1 GB. A waiting upload keeps one of the CMS's five
+ * database connections: with five uploads at once a page save waited 0.9 s, with eight 5 s.
+ */
 function inTurn<T>(work: () => Promise<T>): Promise<T> {
   const mine = last.then(work);
   last = mine.catch(() => undefined);
@@ -61,8 +65,8 @@ export const shrinkImage: CollectionBeforeOperationHook = async ({
 }) => {
   const { file } = req;
   if (!file || (operation !== "create" && operation !== "update")) return;
-  // Payload checks the rights after this hook: no work for a visitor.
-  if (!req.user && !overrideAccess) return;
+  // Payload checks the rights after this hook: no work for somebody who may not add images.
+  if (!overrideAccess && !can(req.user, "content.edit")) return;
   // Only reads the header.
   const meta: Metadata | null = await sharp(file.data, { limitInputPixels: false })
     .metadata()
@@ -84,6 +88,7 @@ export const shrinkImage: CollectionBeforeOperationHook = async ({
       .rotate() // as the camera was held
       .resize({ width: MAX_SIDE, height: MAX_SIDE, fit: "inside", withoutEnlargement: true })
       .webp({ quality: 90 })
+      .timeout({ seconds: 60 }) // the others wait for this one
       .toBuffer({ resolveWithObject: true }),
   ).catch((err: unknown) => {
     req.payload.logger.error({ err, msg: "CMS images: not readable" });

@@ -15,13 +15,15 @@ const plain = (width: number, height: number) =>
 
 async function upload(
   data: Buffer,
-  { name = "gate.jpg", query = {}, language = "en", staff = true } = {},
+  { name = "gate.jpg", query = {}, language = "en", role = "content_seo" } = {},
 ) {
   const req = {
     file: { data, name, size: data.length, mimetype: "image/jpeg" },
     query,
-    user: staff ? { id: 1 } : null,
+    user: role ? { id: 1, role } : null,
     i18n: { language },
+    t: (key: string) => key,
+    payload: { logger: { error: () => {} } },
   } as unknown as PayloadRequest;
   await shrinkImage({ operation: "create", overrideAccess: false, req } as never);
   return { ...req.file!, query: req.query, meta: await sharp(req.file!.data).metadata() };
@@ -99,10 +101,18 @@ describe("CMS images are made smaller first", () => {
     );
   }, 60_000);
 
-  it("leaves other files and visitors' requests to Payload's own checks", async () => {
+  it("refuses a broken picture, and goes on with the next one", async () => {
+    const photo = await plain(3000, 2000).jpeg().toBuffer();
+    const broken = upload(photo.subarray(0, photo.length / 2));
+    const next = upload(photo);
+    await expect(broken).rejects.toThrow("problemUploadingFile");
+    expect((await next).meta.width).toBe(MAX_SIDE);
+  }, 30_000);
+
+  it("leaves other files, and people who may not add images, to Payload's own checks", async () => {
     const gif = await plain(10, 10).gif().toBuffer();
     expect((await upload(gif)).data).toBe(gif);
     const jpeg = await plain(10, 10).jpeg().toBuffer();
-    expect((await upload(jpeg, { staff: false })).data).toBe(jpeg);
+    for (const role of ["", "support_readonly"]) expect((await upload(jpeg, { role })).data).toBe(jpeg);
   });
 });

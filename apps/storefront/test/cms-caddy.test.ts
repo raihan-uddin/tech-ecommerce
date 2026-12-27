@@ -59,7 +59,10 @@ describe("CMS routing in Caddy", () => {
   });
 
   it("only the admin host takes bodies as large as a photo", async () => {
-    expect(shop).toMatch(/^\trequest_body \{\s*max_size 10MiB\s*\}$/m);
+    expect(shop).toMatch(/^\trequest_body @no_length \{\s*max_size 10MiB\s*\}$/m);
+    expect(shop).toContain("int({header.Content-Length}) > 10485760");
+    // It would keep every error of the shop, such as a 502, out of the error log.
+    expect(shop).not.toMatch(/^\s*handle_errors/m);
     // Nothing on the CMS's host or the backend's: photos and the import file keep their limits.
     expect(admin).not.toMatch(/request_body/);
     expect(site("http://api.{$DOMAIN}:8080")).not.toMatch(/request_body/);

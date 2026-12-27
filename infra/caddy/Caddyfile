@@ -160,15 +160,19 @@ http://{$DOMAIN}:8080 {
 	# which come through admin. only; nothing sent to the shop is near this.
 	# The contact form checks its attachment (5 MB) before it sends it: this is for a browser
 	# without JavaScript. The same 10 MiB as Next.js's own limit before.
-	request_body {
+	@no_length header !Content-Length
+	request_body @no_length {
 		max_size 10MiB
 	}
-	handle_errors 413 {
+	# Browsers state the length, and get a sentence. Not with handle_errors: with it, no error of
+	# this site, such as a 502 of the shop, would reach the error log.
+	@too_large expression `{header.Content-Length} != "" && int({header.Content-Length}) > 10485760`
+	handle @too_large {
 		header Content-Type "text/plain; charset=utf-8"
 		header Cache-Control no-store
 		respond "That file is larger than 5 MB. Choose a smaller PNG, JPEG, WebP or PDF.
 
-ফাইলটি 5 MB-এর বেশি। আরও ছোট PNG, JPEG, WebP বা PDF বেছে নিন।"
+ফাইলটি 5 MB-এর বেশি। আরও ছোট PNG, JPEG, WebP বা PDF বেছে নিন।" 413
 	}
 	# One JSON line per request with its status, size and `duration` (seconds at the origin), so a
 	# slow page can be told apart from a slow edge or tunnel (issue 1582):
