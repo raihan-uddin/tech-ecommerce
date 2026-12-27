@@ -51,7 +51,7 @@ Send the file to the customer by the channel you checked in step 1. Do not keep 
 
 1. Compare the name, phone and address on the order with the person who asks.
 2. The card lists other orders with the same mobile, with name and city. The shop cannot know whether they are the same person's: they are never erased together. Open and compare each one, and erase it on its own page only when it belongs to this person.
-3. Read what is still open and confirm as for a customer. The same refusals apply: order not finished, payment under way, message being sent.
+3. Read what is still open and confirm as for a customer. The same refusals apply: order not finished, online money or a refund not settled, a payment started in the last 24 hours, a message being sent.
 4. Look in **Demand** for messages, requests and alerts with this mobile. They do not belong to an order and stay. There is no tool yet to clear a single one (issue #2040).
 
 The erase clears the same fields as a customer's, on this order, its checkout cart, deliveries, returns, claims and exchanges, and in the log of the emails and texts sent about it. The number, products and amounts stay. The order gets an empty customer record without a name, email or mobile, which stays in the customer list. Its page has **Erase remaining data**, for example after a restored backup from after the erase. Was the backup made before the erase? Then the order has no record again: erase it on its page once more. The Activity log line is `customer.erase` with the order's id under **Details** (`order_id`).
