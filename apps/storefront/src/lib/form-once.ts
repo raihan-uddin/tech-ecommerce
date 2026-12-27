@@ -4,14 +4,27 @@
 // cached and the same for everybody. It is added to what is sent, not to the page, so the browser
 // has no old value to restore; a page the browser kept and shows again (back, forward) gets a new one.
 //
-// A send that React answers carries no id: its button is busy while an add runs, so a second add
-// there is always meant. Unless the browser has sent a form of this page view itself: the page then
+// A send that React answers gets no id here but a new one of its own (`withOnce`, issue 2083): its
+// button is busy while an add runs, so a second add there is always meant, and only the network can
+// repeat one. Unless the browser has sent a form of this page view itself: the page then
 // waits for that answer, and the next tap, which React takes, is the repeat, with the same id. Only
 // that one: after a loading that was stopped, the customer goes on adding on this page.
 // React calls preventDefault before it reads the form.
 
 /** The form field, also the attribute (`data-once`) of the forms that get it. */
 export const ONCE_FIELD = "once";
+
+/** A new id for one press. */
+export const newOnceId = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+
+/** Gives what React sends an id, unless the script below gave it the one of the page view. */
+export function withOnce(form: FormData): FormData {
+  if (!form.has(ONCE_FIELD)) form.set(ONCE_FIELD, newOnceId());
+  return form;
+}
 
 /** Inline in <body> (app/[locale]/layout.tsx); static text, like all inline scripts here. */
 export const FORM_ONCE_SCRIPT =

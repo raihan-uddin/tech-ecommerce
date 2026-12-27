@@ -573,8 +573,8 @@ test("footer about: the shop's text where written, else that language's tagline"
 // Owner bug, 5 Dec: one row per day with the times far to the right. Days with the same hours
 // are one row, and each time sits right after its day.
 for (const [locale, heading, rows] of [
-  ["en", "Opening hours", ["Sat–Thu", "10:00–20:00", "Fri", "Closed"]],
-  ["bn", "খোলার সময়", ["শনি–বৃহস্পতি", "10:00–20:00", "শুক্র", "বন্ধ"]],
+  ["en", "Opening hours", ["Sat–Thu", "10:00 AM – 8:00 PM", "Fri", "Closed"]],
+  ["bn", "খোলার সময়", ["শনি–বৃহস্পতি", "10:00 AM – 8:00 PM", "শুক্র", "বন্ধ"]],
 ] as const) {
   test(`footer opening hours (${locale}): day ranges in compact rows`, async ({ page }) => {
     test.skip(!mock, "needs settings (E2E_MOCK=1)");

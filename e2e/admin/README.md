@@ -46,6 +46,8 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   refused in Medusa's edit and create form with a notice that stays, and goes on with a reason in
   the Margin card (issue 352).
   `tests/changes/stop-emails.spec.ts`: the form under the customer list starts with nothing ticked.
+  `tests/changes/customer-email-recovery.spec.ts`: the Owner's card for an account without an email
+  (issue 2000).
   `tests/changes/support-access.spec.ts`: the Developer's sign-in is refused without support
   access and works with it (issue 291).
   `tests/changes/shipments.spec.ts`: the Shipments screen (issues 492 and 856) with a parcel sent

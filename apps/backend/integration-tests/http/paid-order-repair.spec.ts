@@ -4,6 +4,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import runJob from "../../src/jobs/unfinished-orders";
 import { resetBkashTokens } from "../../src/lib/payments/bkash";
+import { countForOrder } from "../../src/lib/payments/count-for-order";
 import {
   announceCountedOrder,
   finishPaidOrder,
@@ -11,7 +12,6 @@ import {
   savePaymentForOrder,
 } from "../../src/lib/payments/finish-paid-order";
 import { tellRefundNeeded } from "../../src/lib/payments/refund-needed";
-import { countForOrder } from "../../src/lib/payments/count-for-order";
 import { recordAudit } from "../../src/lib/audit/record";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";

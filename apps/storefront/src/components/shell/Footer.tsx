@@ -14,7 +14,7 @@ import {
 import { serviceHighlights } from "../highlights.ts";
 import { knownMarks, MARKS, MASTERCARD_DISCS, securedGateway } from "./payment-marks.ts";
 import { hasContentPage } from "../../lib/content.ts";
-import { openingHoursRows } from "../../lib/opening-hours.ts";
+import { formatHours, openingHoursRows } from "../../lib/opening-hours.ts";
 import { routes } from "../../lib/routes.ts";
 
 export type FooterT = Awaited<ReturnType<typeof getTranslations<"footer">>>;
@@ -258,7 +258,7 @@ export function Footer({
                   <div key={h.from} className="contents">
                     <dt>{h.from === h.to ? days(h.from) : `${days(h.from)}–${days(h.to)}`}</dt>
                     <dd className="tabular-nums">
-                      {h.closed ? t("closed") : `${h.open}–${h.close}`}
+                      {h.closed ? t("closed") : formatHours(h.open!, h.close!, locale)}
                     </dd>
                   </div>
                 ))}
@@ -303,7 +303,7 @@ export function Footer({
                       <div key={h.from} className="contents">
                         <dt>{h.from === h.to ? days(h.from) : `${days(h.from)}–${days(h.to)}`}</dt>
                         <dd className="tabular-nums">
-                          {h.closed ? t("closed") : `${h.open}–${h.close}`}
+                          {h.closed ? t("closed") : formatHours(h.open!, h.close!, locale)}
                         </dd>
                       </div>
                     ))}

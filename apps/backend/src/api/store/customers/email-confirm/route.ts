@@ -10,19 +10,21 @@ import {
 } from "../../../../lib/email-confirmation";
 
 /**
- * POST /store/customers/email-confirm {token}: the page both kinds of link open.
+ * POST /store/customers/email-confirm {token, phone?}: the pages these email links open.
  * - An email-change link (issue 789): consumes the single-use token, changes the customer's
  *   email, signs the customer out everywhere else and notifies the old address. A sign-in is
  *   optional; the same customer's browser gets a fresh `token` back. `kind: "changed"`.
+ *   A link that staff started (issue 2000; its token begins with "s.") also needs `phone`, the
+ *   number the customer signs in with. After five wrong numbers the link stops working.
  * - A confirm-your-email link (issue 1588): marks the account's email confirmed.
  *   `kind: "confirmed"`.
- * A token that is neither, used or expired: the same 400 `invalid_token`.
+ * A token that is neither, used or expired, or a wrong number: the same 400 `invalid_token`.
  */
 export async function POST(req: AuthenticatedMedusaRequest<ConfirmEmailBody>, res: MedusaResponse) {
-  const { token } = req.validatedBody;
+  const { token, phone } = req.validatedBody;
   try {
     res.json({
-      ...(await confirmCustomerEmailChange(req.scope, token, req.auth_context)),
+      ...(await confirmCustomerEmailChange(req.scope, token, req.auth_context, phone)),
       kind: "changed",
     });
   } catch (err) {

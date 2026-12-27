@@ -132,7 +132,9 @@ export async function StoreLocator({
     getTranslations({ locale, namespace: "category" }),
   ]);
   const dayLabel: DayLabel = (day) => days(day);
-  const summary = outlet ? hoursSummary(outlet.hours, dayLabel, tFooter("closed")) : undefined;
+  const summary = outlet
+    ? hoursSummary(outlet.hours, dayLabel, tFooter("closed"), locale)
+    : undefined;
   const state = outlet ? openState(outlet.hours, now) : undefined;
   const crumbs = [
     { name: tCommon("home"), path: "/" },
@@ -227,7 +229,7 @@ export async function ShowroomDetail({
   const state = openState(outlet.hours, now);
   const path = storePath(outlet.slug);
   const dayLabel: DayLabel = (day) => days(day);
-  const hours = hoursSummary(outlet.hours, dayLabel, tFooter("closed"));
+  const hours = hoursSummary(outlet.hours, dayLabel, tFooter("closed"), locale);
   const crumbs = [
     { name: tCommon("home"), path: "/" },
     { name: t("title"), path: routes.stores },

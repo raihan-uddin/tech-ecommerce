@@ -1,7 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
-import { COUPON_USES, countDraftUses } from "../../src/lib/draft-coupon-uses";
+import { COUPON_USES, countDraftUses, takeBackDraftUses } from "../../src/lib/draft-coupon-uses";
 import { buildOrderEmailData } from "../../src/lib/email/order-emails";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import {
@@ -513,6 +513,28 @@ medusaIntegrationTestRunner({
           const again = await withCode("STOP50");
           await countDraftUses(getContainer(), again);
           expect((await convert(again)).status).toBe(200);
+          expect(await usedOf(id)).toEqual({ used: 1 });
+        });
+
+        it("a coupon that others hold: still a draft, staff read why, and the next try works", async () => {
+          const id = await coupon("BUSY50", { limit: 1 });
+          const order = await withCode("BUSY50");
+          const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          await pg.transaction(
+            async (trx: { raw: (sql: string, b: string[]) => Promise<unknown> }) => {
+              await trx.raw("select id from promotion where id = ? for update", [id]);
+              const refused = await convert(order);
+              expect(refused.status).toBe(400);
+              expect(refused.data.message).toMatch(
+                /^The order was not created.* \/ অর্ডারটি তৈরি হয়নি/,
+              );
+            },
+          );
+          expect((await read(order)).metadata).toEqual({ payment_method: "cod" });
+          expect((await convert(order)).status).toBe(200);
+          expect(await usedOf(id)).toEqual({ used: 1 });
+          // An order by now: its use is never taken back.
+          await takeBackDraftUses(getContainer(), order);
           expect(await usedOf(id)).toEqual({ used: 1 });
         });
 

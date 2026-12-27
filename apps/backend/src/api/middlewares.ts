@@ -41,6 +41,7 @@ import {
 import { requireThemeFlag } from "../lib/theme-flags";
 import {
   AddPackageBody,
+  keepLineMetadata,
   packageLineGuard,
   stripPackageMetadata,
 } from "../lib/builder/cart-package";
@@ -194,7 +195,12 @@ import {
 } from "../lib/phonepass";
 import { normaliseCustomerPhoneBody, normalisePhoneSearch } from "../lib/customer-phone";
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
-import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
+import {
+  ChangeEmailBody,
+  ChangePasswordBody,
+  ConfirmEmailBody,
+  RecoverEmailBody,
+} from "../lib/customer-credentials";
 import { RequestEmailConfirmationBody } from "../lib/email-confirmation";
 import { EmailOptOutBody, EmailPreferenceBody } from "../lib/email-opt-out";
 import { refuseRevokedRefresh, rejectRevokedCustomerSession } from "../lib/session-revocation";
@@ -1115,6 +1121,16 @@ export default defineMiddlewares({
         validateAndTransformBody(SecurityEvaluateBody),
       ],
     },
+    {
+      matcher: "/store/builder/security/terminals",
+      methods: ["POST"],
+      middlewares: [
+        securityBuilderOn,
+        builderBurst,
+        builderLimit,
+        validateAndTransformBody(SecurityEvaluateBody),
+      ],
+    },
     // Its PDF quote and shared link (issue 609): the same caps as the CCTV ones.
     {
       matcher: "/store/builder/security/quote",
@@ -1323,6 +1339,27 @@ export default defineMiddlewares({
       methods: ["POST" as const],
       middlewares: [staffPricesIncludeVat],
     })),
+    // Only the cart's package route tags a line (issues 594, 609), also not on a staff order. An
+    // update is merged into the line, so a real package keeps its own data.
+    ...[
+      "/admin/draft-orders",
+      "/admin/draft-orders/:id/edit/items",
+      "/admin/draft-orders/:id/edit/items/item/:item_id",
+      "/admin/order-edits/:id/items",
+      "/admin/order-edits/:id/items/item/:item_id",
+    ].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [stripPackageMetadata],
+    })),
+    ...[
+      "/admin/draft-orders/:id/edit/items/item/:item_id",
+      "/admin/order-edits/:id/items/item/:item_id",
+    ].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [keepLineMetadata],
+    })),
     // The email of a staff order in small letters (issue 2050); on create: hooks/normal-email.ts.
     { matcher: "/admin/draft-orders/:id", methods: ["POST"], middlewares: [normalEmailBody] },
     // Customer phone numbers: search by local or +880 form (orders and drafts too, #2058), and save
@@ -1357,6 +1394,11 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/erase",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(EraseOrderBody)],
+    },
+    {
+      matcher: "/admin/customers/:id/email-recovery",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(RecoverEmailBody)],
     },
     {
       matcher: "/admin/products",

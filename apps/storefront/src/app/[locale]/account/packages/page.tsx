@@ -16,8 +16,14 @@ import {
   renamePackage,
   sharePackage,
 } from "../../../../lib/actions/builder-account.ts";
-import { deltaDirection, editHref, lineSummary } from "../../../../lib/builder/account-view.ts";
-import { builderOn } from "../../../../lib/builder/server.ts";
+import {
+  asksDoor,
+  deltaDirection,
+  editHref,
+  lineSummary,
+  requestedSummary,
+} from "../../../../lib/builder/account-view.ts";
+import { anyBuilderOn, builderOn } from "../../../../lib/builder/server.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { routes } from "../../../../lib/routes.ts";
 import { ActionForm } from "../../../../components/ActionForm.tsx";
@@ -58,11 +64,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function PackagesPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  if (!(await builderOn())) notFound();
+  if (!(await anyBuilderOn())) notFound();
   const query = await searchParams;
   const here = withQuery(routes.accountPackages, query);
   const customer = await requireCustomer(locale, here);
-  const [t, tProduct, read] = await Promise.all([
+  const [cctv, t, tProduct, read] = await Promise.all([
+    builderOn(),
     getTranslations({ locale, namespace: "account" }),
     getTranslations({ locale, namespace: "product" }),
     listSavedPackages(locale, here),
@@ -83,7 +90,7 @@ export default async function PackagesPage({ params, searchParams }: Props) {
             <h1 className="text-h1 text-fg-primary">{t("packages")}</h1>
             <p className="text-body text-fg-secondary">{t("packagesIntro")}</p>
           </div>
-          <ButtonLink href={href(`${routes.builder}/cctv`, locale)}>
+          <ButtonLink href={href(`${routes.builder}/${cctv ? "cctv" : "security"}`, locale)}>
             <IconPlus size={16} />
             {t("packagesNew")}
           </ButtonLink>
@@ -115,10 +122,14 @@ export default async function PackagesPage({ params, searchParams }: Props) {
       ) : packages.length ? (
         <ul className="flex flex-col gap-5 max-md:gap-3">
           {packages.map((pkg) => {
-            const ok = pkg.current.status === "ok";
+            // null: today's price is not known, so what was saved is shown, without an amount.
+            const { current } = pkg;
+            const ok = current?.status === "ok";
+            // A fire or escape door is asked about first: quote, link and cart are in the builder.
+            const ready = ok && !asksDoor(pkg);
             // A price change only means something between two complete packages.
             const direction =
-              ok && pkg.saved.status === "ok" ? deltaDirection(pkg.current.delta) : null;
+              ok && pkg.saved.status === "ok" ? deltaDirection(current.delta) : null;
             const quote = pkg.quotation;
             return (
               <li
@@ -149,10 +160,17 @@ export default async function PackagesPage({ params, searchParams }: Props) {
                     </span>
                   </p>
                   <p className="line-clamp-2 text-body text-fg-secondary">
-                    {lineSummary(pkg.current.lines)}
+                    {lineSummary((current ?? pkg.saved).lines)}
                   </p>
-                  {ok ? null : (
-                    <p className="text-caption text-fg-secondary">{t("packageDraftNote")}</p>
+                  {current?.requested?.length ? (
+                    <p data-testid="package-requested" className="text-caption text-fg-secondary">
+                      {t("requestedItems", { items: requestedSummary(current.requested) })}
+                    </p>
+                  ) : null}
+                  {ready ? null : (
+                    <p data-testid="package-note" className="text-caption text-fg-secondary">
+                      {t(!current ? "packageNoPrice" : ok ? "packageDoorNote" : "packageDraftNote")}
+                    </p>
                   )}
                   {direction ? (
                     <p
@@ -165,7 +183,7 @@ export default async function PackagesPage({ params, searchParams }: Props) {
                       )}
                     >
                       {t(direction === "down" ? "packageDown" : "packageUp", {
-                        amount: formatPrice(Math.abs(pkg.current.delta)),
+                        amount: formatPrice(Math.abs(current!.delta)),
                       })}
                     </p>
                   ) : null}
@@ -233,8 +251,8 @@ export default async function PackagesPage({ params, searchParams }: Props) {
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-2 max-md:w-full max-md:items-stretch">
                   {/* An incomplete package has no total yet: no "৳0". */}
-                  {pkg.current.total > 0 ? (
-                    <Price amount={pkg.current.total} size="row" className="max-md:self-end" />
+                  {current && current.total > 0 ? (
+                    <Price amount={current.total} size="row" className="max-md:self-end" />
                   ) : null}
                   <div className="flex flex-wrap gap-2 max-md:[&>*]:flex-1">
                     <ButtonLink
@@ -244,7 +262,7 @@ export default async function PackagesPage({ params, searchParams }: Props) {
                     >
                       {t("packageEdit")}
                     </ButtonLink>
-                    {ok ? (
+                    {ready ? (
                       <>
                         <ActionForm action={quotePackage} className="flex">
                           <input type="hidden" name="locale" value={locale} />
@@ -268,7 +286,7 @@ export default async function PackagesPage({ params, searchParams }: Props) {
                             {t("packageShare")}
                           </PendingSubmit>
                         </ActionForm>
-                        <ActionForm action={addSavedPackage} className="flex">
+                        <ActionForm action={addSavedPackage} adds className="flex">
                           <input type="hidden" name="locale" value={locale} />
                           <input type="hidden" name="id" value={pkg.id} />
                           <PendingSubmit

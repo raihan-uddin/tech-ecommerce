@@ -4,7 +4,7 @@ import type { Locale } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { latestSavedPackage } from "../../lib/account.ts";
 import { editHref, lineSummary } from "../../lib/builder/account-view.ts";
-import { builderOn } from "../../lib/builder/server.ts";
+import { anyBuilderOn } from "../../lib/builder/server.ts";
 import { href } from "../../lib/catalog/categories.ts";
 import { routes } from "../../lib/routes.ts";
 
@@ -19,14 +19,15 @@ const focus =
  * the page.
  */
 export async function SavedPackageCard({ locale }: { locale: Locale }) {
-  if (!(await builderOn())) return null;
+  if (!(await anyBuilderOn())) return null;
   const pkg = await latestSavedPackage();
   if (!pkg) return null;
   const [t, tAccount] = await Promise.all([
     getTranslations({ locale, namespace: "cart" }),
     getTranslations({ locale, namespace: "account" }),
   ]);
-  const ok = pkg.current.status === "ok";
+  const { current } = pkg;
+  const ok = current?.status === "ok";
   return (
     <section
       aria-labelledby="saved-package-heading"
@@ -57,12 +58,12 @@ export async function SavedPackageCard({ locale }: { locale: Locale }) {
             </span>
           </p>
           <p className="line-clamp-1 text-body-sm text-fg-secondary">
-            {lineSummary(pkg.current.lines)}
+            {lineSummary((current ?? pkg.saved).lines)}
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-2 max-md:w-full max-md:items-stretch">
-          {pkg.current.total > 0 ? (
-            <Price amount={pkg.current.total} size="md" className="max-md:self-end" />
+          {current && current.total > 0 ? (
+            <Price amount={current.total} size="md" className="max-md:self-end" />
           ) : null}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 max-md:justify-between">
             <a
