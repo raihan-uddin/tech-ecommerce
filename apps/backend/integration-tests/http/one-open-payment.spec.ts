@@ -257,6 +257,18 @@ medusaIntegrationTestRunner({
           expect(ssl.state.sessions.size).toBe(0);
         });
 
+        it("the order is there but the cart is not marked as ordered: the same answer", async () => {
+          const cart = await openCart();
+          await cart.startPayment(COD_PROVIDER);
+          expect((await order(cart)).data.type).toBe("order");
+          // As after a stop of the server in between.
+          await container
+            .resolve(Modules.CART)
+            .updateCarts(cart.cartId, { completed_at: null } as never);
+          expect((await cart.startPayment(SSL_PROVIDER)).data.code).toBe("cart_ordered");
+          expect(ssl.state.sessions.size).toBe(0);
+        });
+
         it("the payment came first: the order is told that a payment is open", async () => {
           const cart = await openCart();
           await cart.startPayment(COD_PROVIDER);

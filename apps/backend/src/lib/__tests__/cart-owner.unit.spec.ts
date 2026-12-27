@@ -20,13 +20,12 @@ const access = (c: Parameters<typeof cartAccess>[0], actor?: string) => {
 
 describe("money of an earlier payment without an order", () => {
   const paid = { provider_id: "pp_bkash_default", captures: [{ amount: 500 }] };
-  const held = (payment: object, status = "pending", extra = {}) =>
+  const held = (payment: object, status = "pending") =>
     moneyHeld({
       payment_collection: {
         payment_sessions: [session("pp_bkash_default", status)],
         payments: [{ ...paid, ...payment }],
       },
-      ...extra,
     });
 
   it("is held until all of it is refunded", () => {
@@ -43,8 +42,15 @@ describe("money of an earlier payment without an order", () => {
     ).toBe(false);
   });
 
-  it("not with an order, with the paid session still there, or without a gateway", () => {
-    expect(held({}, "pending", { completed_at: "2026-12-24" })).toBe(false);
+  it("refunded in parts, to the paisa", () => {
+    const captures = [{ amount: 500.3 }];
+    const refunds = (last: number) =>
+      [200.1, last].map((amount) => ({ amount, status: "succeeded" }));
+    expect(held({ captures, refunds: refunds(300.2) })).toBe(false);
+    expect(held({ captures, refunds: refunds(300.19) })).toBe(true);
+  });
+
+  it("not with the paid session still there, or without a gateway", () => {
     expect(held({}, "authorized")).toBe(false);
     expect(held({ provider_id: "pp_system_default" })).toBe(false);
     expect(held({ captures: [] })).toBe(false);
