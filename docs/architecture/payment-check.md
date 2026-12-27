@@ -112,7 +112,7 @@ In this order, or a payment staff were told about could close without the email.
 | `not_paid` | Asks again at the next step |
 | `unclear` | Asks again; once 72 hours have passed `unclear` |
 | `not_for_order`: paid another way, cancelled, another total | `paid_without_order`, only because the job's own question said paid |
-| `staff`: a person decides, the order may need this money | `unclear` at once, with a sentence of its own. Never "refund needed". No second entry when staff already have one about this payment |
+| `staff`: a person decides, the order may need this money | `unclear` at once, with a text of its own (see "The entry `payment.unclear`"). Never "refund needed". No second entry when staff already have one about this payment |
 
 It throws only when the database fails: the row keeps its lease and is tried again, and staff are told nothing yet.
 
@@ -173,6 +173,13 @@ Nobody knows yet whether the shop holds this money, so the entry stops no order,
 
 **Placing that order fails.** The payment gets its `payment.refund_needed` entry. From then on only that one is listed.
 
+**The payment arrived and its cart has an order, but a person has to decide** (`staff` from `finishPaidOrder()`, and the job's own question said paid; without that the normal text is used). The entry keeps the order's id and shows its number, with this text:
+
+- EN: "The shop received this payment, but cannot tell whether it is for this order. Do not send the money back yet. Check in the merchant panel that it was not refunded, then open the order. If nothing else was paid for the order, this money is for the order: do not ask the customer to pay again. Press “Count it for this order”. If the order was paid in another way, or is cancelled, ask the Owner about a refund. The shop does not send money back by itself."
+- BN: "শপ এই পেমেন্টের টাকা পেয়েছে, কিন্তু টাকাটি এই অর্ডারের কি না তা বুঝতে পারেনি। এখনই টাকা ফেরত পাঠাবেন না। মার্চেন্ট প্যানেলে দেখে নিন এটি রিফান্ড হয়ে গেছে কি না, তারপর অর্ডারটি খুলুন। অর্ডারটির জন্য আর কোনো টাকা না এসে থাকলে এই টাকা এই অর্ডারেরই: গ্রাহকের কাছে আবার টাকা চাইবেন না। “এই অর্ডারের পেমেন্ট হিসেবে ধরুন” চাপুন। অর্ডারের পেমেন্ট অন্যভাবে হয়ে থাকলে বা অর্ডারটি বাতিল হলে রিফান্ডের ব্যাপারে মালিকের সাথে কথা বলুন। শপ নিজে থেকে টাকা ফেরত পাঠায় না।"
+- "Count it for this order" must work here, or the order stays unpaid and the courier still collects cash. `countForOrder()` (#518) cannot do it alone: it needs a payment that is saved and captured, and here there is none. So the button first asks the gateway again and, only on a paid answer with our reference, amount and currency, saves the payment on the order's collection; then it calls `countForOrder()` with it and closes the entry with the outcome `counted`. A stop in between leaves a saved payment that is not counted, which the list shows by itself. The same rights as for that button today.
+- `by_hand` is not offered: the order is there already.
+
 **Staff close it without an order.** They choose one of three outcomes, shown with the entry and saved with their note in `payment.unclear_settled`:
 
 | Outcome | EN | BN |
@@ -184,7 +191,7 @@ Nobody knows yet whether the shop holds this money, so the entry stops no order,
 `settleNote()` then works in one hold of the cart's lock:
 
 1. It looks for the order again. If one is there now, nothing is closed and the list loads again. Staff read: "Nothing was saved: this payment has become an order in the meantime. Read the entry again." (BN: "কিছু সেভ হয়নি: এর মধ্যে এই পেমেন্ট দিয়ে অর্ডার হয়ে গেছে। এন্ট্রিটি আবার পড়ুন।")
-2. It asks the gateway, outside any database transaction, with the ids in the `payment_check` row when the session is already gone. For `not_paid`: if the answer is paid, also with another amount, nothing is closed and nothing leaves the cart. Staff read: "Nothing was saved: the gateway says that this payment was made. Choose whether you will send the money back or place the order by hand." (BN: "কিছু সেভ হয়নি: গেটওয়ে বলছে, এই পেমেন্টের টাকা এসেছে। টাকা ফেরত পাঠাবেন, না হাতে অর্ডার তৈরি করবেন, তা বেছে নিন।") No clear answer does not stop them, because they have looked in the merchant panel, but they confirm it first: "The gateway gave no clear answer. Close this only if the merchant panel shows no payment." The closing entry keeps that the answer was unclear. For the other two a paid answer is expected and writes no second entry. For `by_hand` a clear "not paid" is shown, and staff confirm that they still want to place the order.
+2. It asks the gateway, outside any database transaction, with the ids in the `payment_check` row when the session is already gone. For `not_paid`: if the answer is paid, also with another amount, nothing is closed and nothing leaves the cart. Staff read: "Nothing was saved: the gateway says that this payment was made. Choose whether you will send the money back or place the order by hand." (BN: "কিছু সেভ হয়নি: গেটওয়ে বলছে, এই পেমেন্টের টাকা এসেছে। টাকা ফেরত পাঠাবেন, না হাতে অর্ডার তৈরি করবেন, তা বেছে নিন।") No clear answer does not stop them, because they have looked in the merchant panel, but they confirm it first: "The gateway gave no clear answer. Close this only if you have looked in the merchant panel and no money was received for this payment." (BN: "গেটওয়ে স্পষ্ট উত্তর দেয়নি। মার্চেন্ট প্যানেলে দেখে এই পেমেন্টের কোনো টাকা না এসে থাকলে তবেই এন্ট্রিটি বন্ধ করুন।") The closing entry keeps that the answer was unclear. For the other two a paid answer is expected and writes no second entry. For `by_hand` after a clear "not paid", staff confirm: "The gateway says that this payment was not made. If you place the order by hand, the customer still has to pay for it. Do you still want to place it?" (BN: "গেটওয়ে বলছে, এই পেমেন্টের টাকা আসেনি। হাতে অর্ডার তৈরি করলে গ্রাহককে এর টাকা দিতে হবে। তবুও কি অর্ডারটি তৈরি করতে চান?")
 3. It takes the payment off the cart, so money that staff send back never becomes an order later. If that fails, the entry stays open. Staff read: "Your choice was not saved. Do not send money back or place an order yet. Try again." (BN: "আপনি যা বেছে নিয়েছেন তা সেভ হয়নি। এখনই টাকা ফেরত পাঠাবেন না বা অর্ডার তৈরি করবেন না। আবার চেষ্টা করুন।") (`freeCartOf()` only logs a failure today, which is enough for `payment_not_saved`: its entry alone stops an order.) A second try also takes the payment fee off the cart when the session is already gone.
 4. It writes the closing entry in a short transaction, under the lock per reference that `tellRefundNeeded()` takes. Taking the payment off asks the gateway again, and a notification can arrive, so a `payment.refund_needed` may have been written since step 2. For `send_back` and `by_hand` it is settled in the same transaction. For `not_paid` it stays open, and staff read that the payment was made.
 
@@ -195,7 +202,7 @@ Nobody knows yet whether the shop holds this money, so the entry stops no order,
 - `not_paid`: it writes `payment.refund_needed`, and the list shows the earlier closing and its note beside it.
 - `send_back` or `by_hand`: staff are already dealing with this money. No new entry on the list, so nobody sends it back twice: `payment.unclear_paid` in the activity log, shown with the closed entry.
 
-**For the code:** every step of the new query says `deleted_at is null`, or the partial indexes are not used. The reads of `payment` and `audit_entry` in `staffNotes()` and the "already told?" check in `tellRefundNeeded()` get it too. The two confirmations in step 2 still need their Bangla. A message from the server needs its exact English sentence as the key in `apps/backend/src/admin/lib/sdk.ts`.
+**For the code:** every step of the new query says `deleted_at is null`, or the partial indexes are not used. The reads of `payment` and `audit_entry` in `staffNotes()` and the "already told?" check in `tellRefundNeeded()` get it too. A message from the server needs its exact English sentence as the key in `apps/backend/src/admin/lib/sdk.ts`.
 
 ## Keeping and deleting
 
@@ -216,6 +223,7 @@ Nobody knows yet whether the shop holds this money, so the entry stops no order,
 - `paidWithoutOrder()` and the job find the same payment: one entry.
 - Paid, and the cart has an order without a payment: repaired, `settled`, no staff entry. The same when the session is no longer on the cart.
 - One test per answer of `finishPaidOrder()`. `not_for_order`: one `payment.refund_needed`. `staff`: one `payment.unclear`, never `payment.refund_needed`, and none when staff already have an entry. It throws: no entry, tried again after the lease.
+- The `staff` entry: "Count it for this order" saves the payment once, the order owes nothing, no cash is collected and the entry is closed. Refused when the gateway does not say paid, when a parcel is already booked or sent, and without the right. A stop after the saving: listed as not counted, and counted at the second try.
 - The repair and the job's step under the cart's lock never wait for each other.
 - Closing an unclear entry without the right to refund: refused.
 - Another amount; the cart's total changed; paid after 24 hours: staff, no order.
