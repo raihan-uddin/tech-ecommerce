@@ -8,6 +8,7 @@ import { localePath } from "../../i18n/alternates.ts";
 import { parseAddress, toCustomerAddress, type AddressErrors } from "../addresses.ts";
 import {
   isEmailToken,
+  isStaffEmailToken,
   parseEmailChange,
   parsePasswordChange,
   safeNext,
@@ -408,6 +409,48 @@ export type EmailConfirmState =
   | { status: "taken" }
   | { status: "rate"; minutes: number }
   | { status: "error" };
+
+export type AddEmailState =
+  | { status: "idle" }
+  | { status: "invalid"; errors: Errors<"phone"> }
+  | { status: "done" }
+  /** A wrong number or a link that no longer works: the backend answers both the same. */
+  | { status: "refused" }
+  | { status: "taken" }
+  | { status: "rate"; minutes: number }
+  | { status: "error" };
+
+/**
+ * /account/add-email, the link that staff started for an account without an email (issue 2000):
+ * the email is added only with the mobile number the customer signs in with.
+ */
+export async function addEmailWithNumber(
+  _prev: AddEmailState,
+  form: FormData,
+): Promise<AddEmailState> {
+  const token = form.get("token");
+  const rawPhone = form.get("phone");
+  if (typeof token !== "string" || !isStaffEmailToken(token)) return { status: "refused" };
+  const phone = typeof rawPhone === "string" ? normalizeBdMobile(rawPhone.slice(0, 40)) : null;
+  if (!phone) return { status: "invalid", errors: { phone: "invalid" } };
+  try {
+    const res = await post<{ ok: true; token?: string }>(
+      "/store/customers/email-confirm",
+      { token, phone },
+      await backendClientHeaders(),
+    );
+    if (res.token) await setSessionCookie(res.token);
+    return { status: "done" };
+  } catch (err) {
+    if (err instanceof BackendError) {
+      if (err.status === 400) return { status: "refused" };
+      if (err.status === 409 && err.code === "email_in_use") return { status: "taken" };
+      if (err.status === 429) return { status: "rate", minutes: err.minutes };
+    }
+    console.error("add email failed", err instanceof BackendError ? err.status : err);
+    return { status: "error" };
+  }
+}
 
 /**
  * The button on /account/confirm-email: uses up the link's single-use token, for an email change

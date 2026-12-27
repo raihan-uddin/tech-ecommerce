@@ -129,6 +129,8 @@ export async function addPackageToCart(
     | { kind: "full"; state: unknown }
     | { kind: "preset"; id: string },
   locale: "en" | "bn",
+  /** The press (lib/form-once.ts); a page from an older release sends none. */
+  once?: string,
 ): Promise<PackageState> {
   const preset = source?.kind === "preset" ? readyPackage(source.id) : null;
   const quick = source?.kind === "quick" ? quickRequest(source.req) : null;
@@ -160,5 +162,6 @@ export async function addPackageToCart(
   return addBuilderPackage(
     { answers, picks: picksOf(got.result), ...(replace ? { replace } : {}) },
     locale === "bn" ? "bn" : "en",
+    once,
   );
 }

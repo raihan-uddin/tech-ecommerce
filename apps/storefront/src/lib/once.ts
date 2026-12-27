@@ -5,18 +5,19 @@ import { createHash } from "node:crypto";
 // it relies on a shop running ONE storefront process (infra/compose.prod.yaml). With several, or
 // after a restart, a repeat counts as a second add, which the shopper sees in the cart.
 
-/** How long a finished add is remembered for its form's id. */
+/** How long a finished add is remembered for its id. */
 const KEEP_MS = 30_000;
-/** How long a repeat waits for the first; after that it runs itself. */
+/** How long a repeat waits for the first, by default; after that it runs itself. */
 const WAIT_MS = 10_000;
 const MAX = 1_000;
 
 interface Run {
   /** The cart cookie the first one came with. */
   cart: string | undefined;
-  at: number;
+  /** Forgotten after this. */
+  until: number;
   /** The id only: a whole cart is large and can hold a name and an address. */
-  answer: Promise<string>;
+  answer: Promise<{ id: string; note: unknown }>;
 }
 const runs = new Map<string, Run>();
 
@@ -26,23 +27,33 @@ export const onceId = (value: unknown): string | null =>
 
 /**
  * Runs `add`, or answers with the cart of the same add (`what`) that is running or has just run,
- * which `read` gets anew by its id.
+ * which `read` gets anew by its id. `note`: what a repeat has to say as well, such as the lines that
+ * were left out; kept in memory, so short and nothing about the customer.
  *
- * With the form's id: for 30 seconds, and for the same browser only, which has the cart cookie
+ * With an id: for 30 seconds after it is done, and for the same browser only, which has the cart cookie
  * that the first one had or got (or still none). Without an id (no JavaScript): only on the same
  * cart and while the first is still running. Always for the same `session` (the customer's token)
  * only: the backend checks whose cart it is, and a repeat does not get there. A failed add is
  * forgotten at once; who waited for it gets the same error. Never log the id or the session.
  */
-export async function addOnce<T extends { id: string }>(
+export async function addOnce<T extends { id: string }, N = undefined>(
   {
     id,
     cart,
     session,
     what,
-  }: { id: string | null; cart: string | undefined; session?: string; what: string },
+    waitMs = WAIT_MS,
+  }: {
+    id: string | null;
+    cart: string | undefined;
+    session?: string;
+    what: string;
+    /** An add of many lines takes longer. */
+    waitMs?: number;
+  },
   add: () => Promise<T>,
-  read: (id: string) => Promise<T>,
+  read: (id: string, note: N) => Promise<T>,
+  note?: (added: T) => N,
 ): Promise<T> {
   if (!id && !cart) return add();
   // Hashed: no session stays in memory.
@@ -50,31 +61,37 @@ export async function addOnce<T extends { id: string }>(
     .update(JSON.stringify([id, id ? null : cart, session, what]))
     .digest("base64");
   const first = runs.get(key);
-  if (first && Date.now() - first.at < KEEP_MS) {
+  if (first && Date.now() < first.until) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<null>((resolve) => {
-      timer = setTimeout(resolve, WAIT_MS, null);
+      timer = setTimeout(resolve, waitMs, null);
     });
     const answer = await Promise.race([first.answer, late]).finally(() => clearTimeout(timer));
-    if (answer && (cart === first.cart || cart === answer)) return read(answer);
+    if (answer && (cart === first.cart || cart === answer.id)) {
+      return read(answer.id, answer.note as N);
+    }
     return add();
   }
   const added = add();
-  const run: Run = { cart, at: Date.now(), answer: added.then((c) => c.id) };
+  const run: Run = {
+    cart,
+    until: Date.now() + waitMs + KEEP_MS,
+    answer: added.then((c) => ({ id: c.id, note: note?.(c) })),
+  };
   forgetOld();
   runs.delete(key);
   runs.set(key, run);
   const forget = () => {
     if (runs.get(key) === run) runs.delete(key);
   };
-  run.answer.then(id ? undefined : forget, forget);
+  run.answer.then(id ? () => (run.until = Date.now() + KEEP_MS) : forget, forget);
   return added;
 }
 
 /** Oldest first, as a Map keeps them. */
 function forgetOld() {
   for (const [key, run] of runs) {
-    if (runs.size < MAX && Date.now() - run.at < KEEP_MS) return;
+    if (runs.size < MAX && Date.now() < run.until) return;
     runs.delete(key);
   }
 }

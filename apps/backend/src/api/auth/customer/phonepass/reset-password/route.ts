@@ -28,8 +28,8 @@ export const RESET_TTL_SECONDS = 30 * 60;
  * the status nor the time tells whether the account exists.
  *
  * Only accounts with an email get a link, unless SMS or push is switched on for this event.
- * Phone-only accounts are otherwise reset with staff help at the showroom. There is no SMS
- * provider: an enabled SMS template is logged and not delivered. No channel switched on means
+ * For an account without an email the Owner can start a link that adds one (issue 2000,
+ * POST /admin/customers/:id/email-recovery). There is no SMS provider: an enabled SMS template is logged and not delivered. No channel switched on means
  * no token is created.
  *
  * The token is core's reset JWT (purpose "reset", jti stored hashed in

@@ -52,7 +52,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const { confirmEmail, sendEmailConfirmation, setEmailPreference } =
+const { addEmailWithNumber, confirmEmail, sendEmailConfirmation, setEmailPreference } =
   await import("../src/lib/actions/account.ts");
 const { alertAccount, notifyMe, setPriceAlert } = await import("../src/lib/actions/demand.ts");
 const { emailBuilderQuote } = await import("../src/lib/actions/builder-account.ts");
@@ -138,6 +138,32 @@ describe("confirmEmail: the button on the page an email link opens", () => {
     expect(await confirm()).toEqual({ status: "rate", minutes: 15 });
     answers[`POST ${CONFIRM}`] = [502, {}];
     expect(await confirm()).toEqual({ status: "error" });
+  });
+});
+
+describe("addEmailWithNumber: a link that staff started asks for the number (issue 2000)", () => {
+  const staff = `s.${token}`;
+  const add = (phone: string, t = staff) => addEmailWithNumber(idle, form({ token: t, phone }));
+
+  it("sends the number with the token, and names each answer", async () => {
+    answers[`POST ${CONFIRM}`] = [200, { ok: true, kind: "changed" }];
+    expect(await add("+880 1712-345678")).toEqual({ status: "done" });
+    expect(JSON.parse(calls[0]!.body)).toEqual({ token: staff, phone: "01712345678" });
+    answers[`POST ${CONFIRM}`] = [400, { code: "invalid_token" }];
+    expect(await add("01712345678")).toEqual({ status: "refused" });
+    answers[`POST ${CONFIRM}`] = [409, { code: "email_in_use" }];
+    expect(await add("01712345678")).toEqual({ status: "taken" });
+    answers[`POST ${CONFIRM}`] = [429, {}, { "retry-after": "900" }];
+    expect(await add("01712345678")).toEqual({ status: "rate", minutes: 15 });
+    answers[`POST ${CONFIRM}`] = [502, {}];
+    expect(await add("01712345678")).toEqual({ status: "error" });
+  });
+
+  it("a number that is not one, or another kind of token, is not sent", async () => {
+    expect(await add("12345")).toEqual({ status: "invalid", errors: { phone: "invalid" } });
+    expect(await add("01712345678", token)).toEqual({ status: "refused" });
+    expect(await confirm(staff)).toEqual({ status: "invalid" });
+    expect(calls).toEqual([]);
   });
 });
 

@@ -1010,7 +1010,11 @@ test("profile: change the name; mobile and email are read-only; password by emai
   const mobile = main.getByLabel("Mobile number");
   await expect(mobile).toHaveValue(phone);
   await expect(mobile).not.toBeEditable();
-  await expect(main.getByText(/Your mobile number is your login/)).toBeVisible();
+  await expect(
+    main.getByText(
+      "Your mobile number is your login and can't be changed. To use another number, create a new account.",
+    ),
+  ).toBeVisible();
   await expect(main.getByLabel("Email", { exact: true })).not.toBeEditable();
   await expect(main.getByLabel("Email", { exact: true })).toHaveValue(email);
 
