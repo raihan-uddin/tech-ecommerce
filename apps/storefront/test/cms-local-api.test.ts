@@ -3,6 +3,10 @@ import type { Payload } from "payload";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+// Every test here talks to a real database: on a busy machine one can take longer than Vitest's
+// 5 s without anything being wrong (issue 2084). Tests with their own limit keep it.
+vi.setConfig({ testTimeout: 30_000 });
+
 // Local smoke test of the CMS against a real, throwaway Postgres (issue 1303). Skipped unless
 // PAYLOAD_SMOKE_DATABASE_URL points at an EMPTY database (it runs the migrations and creates
 // the first account). See apps/storefront/README.md "CMS (Payload)".

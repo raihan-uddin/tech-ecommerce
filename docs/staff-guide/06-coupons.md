@@ -6,6 +6,8 @@ Where: **Promotions**. Only the Owner can open it. Customers type the code in th
 
 **For now, do not make a coupon with a limit**, neither a limit for everybody together nor one per customer. We tell you when you can. Use an end date and a minimum order instead.
 
+Only one promotion that reduces the delivery charge can be active at a time. This also applies when the two are for different customer groups. For a second one, choose dates that don't overlap.
+
 ## Create a coupon
 
 1. **Promotions → Create**.
@@ -38,6 +40,15 @@ Did you choose **Amount off order**? Then always set a minimum order, well above
 
 A coupon also works on a bulk price. Do you have a flash deal or bulk prices? Test the coupon with such a product, so that the discount does not become too large.
 
+## The Margin card
+
+The card **Margin** on the page of the promotion compares the prices after the discount with your cost prices plus the minimum margin from **Settings → Business & legal → Pricing**. It also says how many products it could not check because they have no cost price.
+
+- If the discount takes a product below that limit, you cannot save the promotion as **Active**. Set **Status** to **Draft**, save, and look at the products in the card. Then make the discount smaller, or set a higher minimum order for **Amount off order** (that does not help here if even one product on the shop has **Discountable** switched off).
+- Do you want the discount all the same, for example to clear old stock? Type the reason in the card and press **Switch on anyway**. The reason goes to the activity log, so do not write cost prices there.
+- **Already below without this promotion, and even cheaper with it** counts products whose price today is too low even without this discount. It can also be a flash deal or a bulk price. They do not stop the promotion, unless it would give one away for ৳0. The table shows what they would sell for. Check their prices.
+- The card uses today's prices and looks at this promotion only. Look again when you start a flash deal, lower a price or enter a higher cost price.
+
 ## Show the code on the shop
 
 In the card **Offers page**, switch on **Publish this code on the Offers & Deals page** and press **Save**. Every visitor then sees the code. Leave it off for a code that only some customers should get. A code with conditions, for example for a customer group, is never listed there.
@@ -52,7 +63,7 @@ This is how a limit works, for when we tell you that you can use it:
 
 - **Usage Limit** counts all customers together. `100` means: after 100 orders the code stops. `1` means one single order in the whole shop, **not** one per customer.
 - For a limit per customer, choose **Usage** under **Campaign Budget**, type the **Limit**, and choose **Customer** under **Limit usage per**.
-- A limit per customer counts per account, not per phone number. A customer who is not logged in is asked to log in. A guest who already typed an email address at checkout can use the code too, once per email address. So somebody with several email addresses can use it several times.
+- A limit per customer counts per account, not per phone number. A customer who is not logged in is asked to log in.
 - A use counts when the order is placed. A cancelled order still counts as a use.
 
 ## Good habits

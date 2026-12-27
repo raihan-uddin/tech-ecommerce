@@ -1,6 +1,7 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external";
+import { READ_LIMIT_MS, withReadLimit } from "../read-limit.ts";
 import { tags } from "./tags.ts";
 import { isMedusaUnavailable } from "../unavailable.ts";
 
@@ -114,18 +115,20 @@ export async function checkReturn(drop: () => Promise<void>): Promise<void> {
       state.since = state.back = undefined;
       return;
     }
+    // Taken before asking: a read that fails meanwhile is watched on, its page is not stored yet.
+    const asked = new Map(state.failed);
     const answered = await Promise.all(
       [...state.failed].slice(0, PROBES).map(async ([key, retry]) => {
         put(state.failed, key, retry); // to the end: others get their turn
         try {
-          await retry();
+          await withReadLimit(READ_LIMIT_MS, retry);
           return true;
         } catch (err) {
           return !isMedusaUnavailable(err);
         }
       }),
     );
-    if (answered.includes(true)) state.back = new Map(state.failed);
+    if (answered.includes(true)) state.back = asked;
   } finally {
     state.checking = false;
   }

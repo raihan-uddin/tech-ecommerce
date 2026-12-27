@@ -29,19 +29,28 @@ type RawOption = {
   service_zone?: { fulfillment_set?: { type?: string } | null } | null;
 };
 
-/** `GET /store/shipping-options?cart_id=` (core): delivery inside / outside Dhaka and pickup. */
+/**
+ * `GET /store/shipping-options?cart_id=` (core): delivery inside / outside Dhaka and pickup. An
+ * option without a price is left out: Medusa lists it, but refuses it on the cart.
+ */
 export async function listShippingChoices(cartId: string): Promise<ShippingChoice[]> {
   const { shipping_options } = (await medusa().store.fulfillment.listCartOptions(
     { cart_id: cartId },
     await backendClientHeaders(),
   )) as unknown as { shipping_options: RawOption[] };
-  return shipping_options.map((o) => ({
-    id: o.id,
-    name: o.name,
-    code: o.type?.code,
-    pickup: o.service_zone?.fulfillment_set?.type === "pickup",
-    amount: o.calculated_price?.calculated_amount ?? o.amount ?? 0,
-  }));
+  return shipping_options.flatMap((o) => {
+    const amount = o.calculated_price?.calculated_amount ?? o.amount;
+    if (typeof amount !== "number") return [];
+    return [
+      {
+        id: o.id,
+        name: o.name,
+        code: o.type?.code,
+        pickup: o.service_zone?.fulfillment_set?.type === "pickup",
+        amount,
+      },
+    ];
+  });
 }
 
 /** Longer than the backend waits for another request about the same cart (10 s). */
@@ -54,10 +63,14 @@ export type CartPrices =
   | { status: "unavailable"; products: string[] }
   /** The money for this cart is already taken. */
   | { status: "paying" }
+  /** An online payment for this cart is open: nothing changes the cart. */
+  | { status: "open" }
   /** No open cart. */
   | { status: "empty" }
   /** Another request holds the cart: the order may be on its way. */
   | { status: "busy" }
+  /** The backend cannot take cart changes for a moment (503, issue 1797): nothing was changed. */
+  | { status: "tryAgain" }
   /** Not known: no order at an unchecked price. */
   | { status: "error" };
 
@@ -94,6 +107,8 @@ export async function checkCartPrices(
       return { status: "unavailable", products: (body.lines ?? []).map((l) => l.title) };
     }
     if (body.code === "cart_paying") return { status: "paying" };
+    if (body.code === "cart_payment_open") return { status: "open" };
+    if (res.status === 503) return { status: "tryAgain" };
     // Not every 404: a backend that does not have this route yet says nothing about the cart.
     if (body.code === "no_open_cart") return { status: "empty" };
     // Medusa's answer while another request holds the cart.
@@ -103,6 +118,31 @@ export async function checkCartPrices(
     console.error("place order: price check failed", err);
   }
   return { status: "error" };
+}
+
+/** Longer than the backend waits for the gateway (6 s). */
+const OPEN_PAYMENT_TIMEOUT_MS = 10_000;
+
+/**
+ * What the gateway says about the payment that is open for this cart, asked before the shopper is
+ * offered to pay it (issue 1887): "open" = not paid, "settled" = paid or over, "unknown" = nobody
+ * could say.
+ */
+export async function askOpenPayment(cartId: string): Promise<"open" | "settled" | "unknown"> {
+  try {
+    const { status } = await medusa().client.fetch<{ status?: unknown }>(
+      `/store/carts/${encodeURIComponent(cartId)}/open-payment`,
+      {
+        headers: await backendClientHeaders(),
+        cache: "no-store",
+        signal: AbortSignal.timeout(OPEN_PAYMENT_TIMEOUT_MS),
+      },
+    );
+    return status === "open" || status === "settled" ? status : "unknown";
+  } catch (err) {
+    console.error("open payment: could not ask the gateway", err);
+    return "unknown";
+  }
 }
 
 export type { PaymentCode };

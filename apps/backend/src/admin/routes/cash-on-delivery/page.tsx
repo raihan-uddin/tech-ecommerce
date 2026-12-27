@@ -15,6 +15,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { LateCash } from "../../components/late-cash";
 import { Help, NoAccess, PageHeader } from "../../components/notices";
 import { ScrollTable } from "../../components/scroll-table";
 import {
@@ -23,6 +24,7 @@ import {
   carrierText,
   certain,
   MAX_ORDERS,
+  missingOf,
   NOT_RECORDED,
   takaTyped,
   totalOf,
@@ -354,8 +356,8 @@ const CashOnDeliveryPage = () => {
           <div className="flex flex-col gap-y-1 px-6 py-4">
             <Text weight="plus">{t(PAID_LESS)}</Text>
             <Help
-              en="Compare these orders with the courier's statement. Staff recorded that the customer paid nothing or only a part; the latest are first. If the statement shows more money for one of them than this list, tell the Owner. Did more money come in later? It cannot be recorded any more. Tell the Owner or Manager: they write the amount and the date under “Internal notes” on the order's page."
-              bn="এই অর্ডারগুলো কুরিয়ারের স্টেটমেন্টের সাথে মিলিয়ে দেখুন। স্টাফ রেকর্ড করেছেন যে এগুলোতে গ্রাহক কোনো টাকা দেননি বা কম দিয়েছেন; সবশেষে রেকর্ড করা অর্ডার আগে। কোনো অর্ডারে স্টেটমেন্টের টাকা এই তালিকার চেয়ে বেশি হলে মালিককে বলুন। পরে আরও টাকা এসেছে? তা আর রেকর্ড করা যায় না। মালিক বা ম্যানেজারকে বলুন: তাঁরা অর্ডারের পেজে “অভ্যন্তরীণ নোট” অংশে টাকার অঙ্ক ও তারিখ লিখে রাখবেন।"
+              en="Compare these orders with the courier's statement. Staff recorded that the customer paid nothing or only a part; the latest are first. If the statement shows more money for one of them than this list, tell the Owner. Did the shop get more of the money only after this was recorded? Then press “Record later money”."
+              bn="এই অর্ডারগুলো কুরিয়ারের স্টেটমেন্টের সাথে মিলিয়ে দেখুন। স্টাফ রেকর্ড করেছেন যে এগুলোতে গ্রাহক কোনো টাকা দেননি বা কম দিয়েছেন; সবশেষে রেকর্ড করা অর্ডার আগে। কোনো অর্ডারে স্টেটমেন্টের টাকা এই তালিকার চেয়ে বেশি হলে মালিককে বলুন। এটি রেকর্ড করার পরে দোকানে আরও টাকা এসেছে? তাহলে “পরে আসা টাকা রেকর্ড করুন” চাপুন।"
             />
           </div>
           <ScrollTable label={PAID_LESS}>
@@ -375,6 +377,7 @@ const CashOnDeliveryPage = () => {
                 <Table.HeaderCell>
                   {t({ en: "Customer paid", bn: "গ্রাহক দিয়েছেন" })}
                 </Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Came in later", bn: "পরে এসেছে" })}</Table.HeaderCell>
                 <Table.HeaderCell>{t({ en: "Recorded by", bn: "রেকর্ড করেছেন" })}</Table.HeaderCell>
               </Table.Row>
             </Table.Header>
@@ -391,6 +394,12 @@ const CashOnDeliveryPage = () => {
                   <Table.Cell>{r.tracking_number ?? "—"}</Table.Cell>
                   <Table.Cell>{formatTaka(r.to_collect)}</Table.Cell>
                   <Table.Cell>{formatTaka(r.paid)}</Table.Cell>
+                  <Table.Cell>
+                    <div className="flex items-center gap-2 py-1">
+                      {r.late > 0 && formatTaka(r.late)}
+                      {missingOf(r) > 0 && <LateCash row={r} />}
+                    </div>
+                  </Table.Cell>
                   <Table.Cell>
                     {`${r.recorded_by ?? "—"} · ${shortDate(r.recorded_at, lang)}`}
                   </Table.Cell>

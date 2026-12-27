@@ -204,7 +204,13 @@ function ReviewForm({
     );
   }
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4" data-testid="review-form">
+    <form
+      onSubmit={onSubmit}
+      // The checks are the action's, so their messages come in the page's language (issue 2113).
+      noValidate
+      className="flex flex-col gap-4"
+      data-testid="review-form"
+    >
       <input type="hidden" name="product_id" value={productId} />
       {own?.status === "pending" ? <Alert variant="info">{t("pendingNote")}</Alert> : null}
       {own?.status === "rejected" ? <Alert variant="warning">{t("rejectedNote")}</Alert> : null}
@@ -499,7 +505,12 @@ function QuestionForm({ productId, onCancel }: { productId: string; onCancel: ()
     );
   }
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4" data-testid="question-form">
+    <form
+      onSubmit={onSubmit}
+      noValidate
+      className="flex flex-col gap-4"
+      data-testid="question-form"
+    >
       <input type="hidden" name="product_id" value={productId} />
       <FormProblem state={state} />
       <TextArea
