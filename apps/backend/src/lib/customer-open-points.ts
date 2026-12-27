@@ -9,8 +9,10 @@ import {
 import {
   ADDRESSES_WITH_PHONE,
   keptForOthers,
+  MOBILE,
   named,
   openOrders,
+  orderWithoutCustomer,
   personalDataCustomer,
   SAME_EMAIL,
   SAME_PHONE,
@@ -72,27 +74,75 @@ export function fingerprintOf(p: Warnings): string | null {
   return createHash("sha256").update(JSON.stringify(points)).digest("hex");
 }
 
+const pgOf = (container: MedusaContainer) =>
+  container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+
 /** 404 when there is no such customer. */
-export async function customerOpenPoints(
+export const customerOpenPoints = async (container: MedusaContainer, customerId: string) =>
+  openPointsOf(container, await personalDataCustomer(container, customerId));
+
+/** Another order with the same mobile, for the Owner to compare: it may be somebody else's. */
+type OtherOrder = { id: string; display_id: number; name: string; city: string };
+
+/**
+ * The same for one order without a customer record (issue 2059), and the other orders with a mobile
+ * of its addresses: those stay. 404 for no such order, 409 when it has a customer.
+ */
+export async function orderOpenPoints(
   container: MedusaContainer,
-  customerId: string,
+  orderId: string,
+): Promise<OpenPoints & { other_orders: OtherOrder[] }> {
+  const pg = pgOf(container);
+  await orderWithoutCustomer(pg, orderId);
+  const nobody = { id: "", email: null, phone: null, deleted_at: null, metadata: null };
+  const { rows } = await pg.raw(
+    `with matching as materialized (
+       select id from order_address where ${MOBILE("phone")} in (
+         select ${MOBILE("a.phone")} from "order" o
+           join order_address a on a.id in (o.shipping_address_id, o.billing_address_id)
+          where o.id = :id))
+     select o.id, o.display_id, concat_ws(' ', a.first_name, a.last_name) as name, a.city
+       from "order" o left join order_address a on a.id = o.shipping_address_id
+      where o.id <> :id and o.deleted_at is null and o.is_draft_order = false
+        and (o.shipping_address_id in (select id from matching)
+             or o.billing_address_id in (select id from matching))
+      order by o.display_id desc`,
+    { id: orderId },
+  );
+  return {
+    ...(await openPointsOf(container, nobody, orderId)),
+    other_orders: rows.map((r) => ({
+      id: String(r.id),
+      display_id: Number(r.display_id),
+      name: String(r.name ?? ""),
+      city: String(r.city ?? ""),
+    })),
+  };
+}
+
+/** Of all orders of the customer, or of `orderId` only. */
+async function openPointsOf(
+  container: MedusaContainer,
+  customer: Awaited<ReturnType<typeof personalDataCustomer>>,
+  orderId?: string,
 ): Promise<OpenPoints> {
-  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
-  const customer = await personalDataCustomer(container, customerId);
+  const pg = pgOf(container);
+  const customerId = customer.id;
+  const [whose, key] = orderId ? ["o.id", orderId] : ["o.customer_id", customerId];
   const who = named(customer);
   const rows = async (sql: string, bindings: unknown) => (await pg.raw(sql, bindings)).rows;
 
   const [request, mail, open, returns, money, warranty, others, [last], kept] = await Promise.all([
     openDeletionRequest(container, customerId),
-    requestEmail(container, customerId),
-    openOrders(pg, customerId),
+    orderId ? { can_email: false, unconfirmed: false } : requestEmail(container, customerId),
+    openOrders(pg, key, whose),
     rows(
       `select distinct o.display_id from "return" r join "order" o on o.id = r.order_id
-        where o.customer_id = ? and o.deleted_at is null and o.is_draft_order = false
+        where ${whose} = ? and o.deleted_at is null and o.is_draft_order = false
           and r.deleted_at is null and r.canceled_at is null
           and r.status in ('open', 'requested', 'partially_received')
         order by o.display_id`,
-      [customerId],
+      [key],
     ),
     // A cancelled order has nothing left to pay, but may still hold the customer's money.
     rows(
@@ -105,9 +155,9 @@ export async function customerOpenPoints(
            from "order" o
            join order_summary s
              on s.order_id = o.id and s.version = o.version and s.deleted_at is null
-          where o.customer_id = ? and o.deleted_at is null and o.is_draft_order = false
+          where ${whose} = ? and o.deleted_at is null and o.is_draft_order = false
        ) t where due <> 0 order by display_id`,
-      [customerId],
+      [key],
     ),
     // The storefront's rule (lib/warranty.ts): whole months from the first delivery, a Dhaka day.
     // No months, or something that is not a number, gives no date.
@@ -130,12 +180,12 @@ export async function customerOpenPoints(
             and oi.delivered_quantity > oi.return_received_quantity
            join order_line_item li on li.id = oi.item_id
            join product p on p.id = li.product_id
-          where o.customer_id = ? and o.deleted_at is null and o.is_draft_order = false
+          where ${whose} = ? and o.deleted_at is null and o.is_draft_order = false
             and o.canceled_at is null
        ) t
         where until >= (now() at time zone 'Asia/Dhaka')::date
         order by t.until desc, display_id, title`,
-      [customerId],
+      [key],
     ),
     rows(
       `select id, has_account, deleted_at is not null as deleted,

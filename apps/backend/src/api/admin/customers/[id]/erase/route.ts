@@ -19,8 +19,11 @@ export const EraseCustomerBody = z
   })
   .strict();
 
+export const POINTS_NOT_SEEN =
+  "This customer still has open returns, warranties or amounts. Read them and confirm first.";
+
 /** Medusa's error handler puts its own text on every 409: the Owner has to read ours. */
-const conflict = (res: MedusaResponse, message: string) =>
+export const conflict = (res: MedusaResponse, message: string) =>
   void res.status(409).json({ type: "conflict", message });
 
 /**
@@ -46,10 +49,7 @@ export async function POST(
   const { request_id, open_points_seen } = req.validatedBody;
   const points = await customerOpenPoints(req.scope, id);
   if (!points.open_orders.length && points.fingerprint && points.fingerprint !== open_points_seen) {
-    return conflict(
-      res,
-      "This customer still has open returns, warranties or amounts. Read them and confirm first.",
-    );
+    return conflict(res, POINTS_NOT_SEEN);
   }
   let done: Awaited<ReturnType<typeof erasePersonalData>>;
   try {

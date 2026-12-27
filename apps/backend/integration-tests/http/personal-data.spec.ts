@@ -1013,6 +1013,207 @@ medusaIntegrationTestRunner({
         expect(await columnsWith(["Tahmina", same.email, same.phone, "Uttara"])).toEqual([]);
       });
 
+      it("an order without a customer record: the Owner erases it, and only it (issue 2059)", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const staff = { headers: owner.headers, ...ok };
+        const guest = (first_name: string, address_1: string, city: string) =>
+          placeOrder(api, container, {
+            option: DELIVERY_DHAKA,
+            provider: COD_PROVIDER,
+            email: null,
+            note: `Ring ${first_name}'s bell`,
+            address: { first_name, last_name: "Akter", address_1, city, phone: "01712345090" },
+          });
+        const { order } = await guest("Nasrin", "Lane 91", "Dhaka");
+        const { order: other } = await guest("Kamal", "Lane 95", "Sylhet");
+        const path = `/admin/orders/${order.id}`;
+        await api.post(path, { shipping_address: { address_1: "Lane 92" } }, staff);
+        await api.post(`${path}/notes`, { text: "Nasrin's gate is green" }, staff);
+        await sql(
+          `insert into notification (id, "to", channel, resource_type, resource_id, status, created_at)
+           values ('noti_own', '+8801712345090', 'sms', 'order', ?, 'success', now() - interval '1 day'),
+                  ('noti_staff', '01899999999', 'sms', 'order', ?, 'success', now() - interval '1 day'),
+                  ('noti_other', '01712345090', 'sms', 'order', ?, 'success', now() - interval '1 day')`,
+          [order.id, order.id, other.id],
+        );
+        const [line] = await sql(`select item_id from order_item where order_id = ?`, [order.id]);
+        for (const kind of ["exchange", "claim"]) {
+          const type = kind === "claim" ? ["type, ", "'replace', "] : ["", ""];
+          await sql(
+            `insert into order_${kind} (id, ${type[0]}order_id, order_version) values (?, ${type[1]}?, 1)`,
+            [`${kind}_1`, order.id],
+          );
+          await sql(
+            `insert into order_${kind}_item (id, ${kind}_id, item_id, quantity, raw_quantity, note)
+             values (?, ?, ?, 1, '{"value":"1"}', 'Nasrin waits for it')`,
+            [`${kind}_item_1`, `${kind}_1`, line!.item_id],
+          );
+        }
+        const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+        await demand.createContactTickets({
+          ticket_number: await demand.nextTicketNumber(),
+          name: "Somebody",
+          phone: "01712345090",
+          topic: "order",
+          message: "Call me",
+        });
+
+        const count = async (table: string) => (await sql(`select count(*) from ${table}`))[0];
+        const customers = await count("customer");
+        const erase = async (
+          id = order.id,
+          more: object = {},
+        ): Promise<Awaited<ReturnType<typeof api.post>>> => {
+          for (let waited = 0; ; waited += 500) {
+            const res = await api.post(
+              `/admin/orders/${id}/erase`,
+              { confirm: "ERASE", ...more },
+              staff,
+            );
+            if (res.data?.message !== EMAIL_BEING_SENT || waited >= 90_000) return res;
+            await new Promise((r) => setTimeout(r, 500));
+          }
+        };
+
+        for (const role of ["manager", "support_readonly"] as const) {
+          const headers = { headers: (await staffUser(container, role)).headers, ...ok };
+          expect((await api.get(`${path}/open-points`, headers)).status).toBe(403);
+          expect((await api.post(`${path}/erase`, { confirm: "ERASE" }, headers)).status).toBe(403);
+        }
+        for (const body of [{}, { confirm: "ERASE", request_id: "x" }]) {
+          expect((await api.post(`${path}/erase`, body, staff)).status).toBe(400);
+        }
+
+        // Still open: refused, and the record made for it is gone again.
+        const points = async () => (await api.get(`${path}/open-points`, staff)).data.open_points;
+        expect(await points()).toMatchObject({
+          open_orders: [order.display_id],
+          other_orders: [
+            { id: other.id, display_id: other.display_id, name: "Kamal Akter", city: "Sylhet" },
+          ],
+          other_records: [],
+        });
+        const early = await erase();
+        expect([early.status, early.data.message]).toEqual([
+          400,
+          expect.stringMatching(/not delivered or cancelled/),
+        ]);
+        expect(await count("customer")).toEqual(customers);
+        expect(await sql(`select customer_id from "order" where id = ?`, [order.id])).toEqual([
+          { customer_id: null },
+        ]);
+
+        // Delivered, the cash not recorded yet: the Owner has to read that first.
+        const { items } = (await api.get(`${path}?fields=items.id,items.quantity`, staff)).data
+          .order;
+        const lines = items.map((i: { id: string; quantity: number }) => ({
+          id: i.id,
+          quantity: i.quantity,
+        }));
+        const packed = await api.post(`${path}/fulfillments`, { items: lines }, staff);
+        expect(packed.status).toBe(200);
+        const [parcel] = await sql(
+          `select fulfillment_id as id from order_fulfillment where order_id = ?`,
+          [order.id],
+        );
+        expect(
+          (
+            await api.post(
+              `${path}/fulfillments/${parcel!.id as string}/mark-as-delivered`,
+              {},
+              staff,
+            )
+          ).status,
+        ).toBe(200);
+        const unseen = await erase();
+        expect([unseen.status, unseen.data.message]).toEqual([
+          409,
+          expect.stringMatching(/Read them and confirm first/),
+        ]);
+        const { fingerprint, unpaid } = await points();
+        expect(unpaid).toEqual([{ order: order.display_id, amount: 5080 }]);
+
+        const theirs = ["nasrin", "lane 91", "lane 92"];
+        expect(await columnsWith(theirs)).toEqual(
+          expect.arrayContaining([
+            "fulfillment_address.first_name",
+            "order.metadata",
+            "order_address.address_1",
+            "order_change_action.details",
+            "order_claim_item.note",
+            "order_exchange_item.note",
+          ]),
+        );
+        const emit = jest.spyOn(container.resolve(Modules.EVENT_BUS), "emit");
+        const done = await erase(order.id, { open_points_seen: fingerprint });
+        expect(done.status).toBe(200);
+        const events = emit.mock.calls.flatMap(([e]) => e as { name: string } | { name: string }[]);
+        emit.mockRestore();
+        expect(events.filter((e) => e.name.includes("customer"))).toEqual([]);
+
+        expect(await columnsWith(theirs)).toEqual([]);
+        const [row] = await sql(
+          `select o.customer_id, c.customer_id as cart_customer, a.phone, a.city from "order" o
+             join order_address a on a.id = o.shipping_address_id
+             join order_cart oc on oc.order_id = o.id join cart c on c.id = oc.cart_id
+            where o.id = ?`,
+          [order.id],
+        );
+        const id = row!.customer_id as string;
+        expect(row).toEqual({ customer_id: id, cart_customer: id, phone: null, city: "Dhaka" });
+        const [record] = await container.resolve(Modules.CUSTOMER).listCustomers({ id });
+        expect(record).toMatchObject({
+          email: null,
+          phone: null,
+          has_account: false,
+          metadata: { erased_at: expect.any(String) },
+        });
+        const page = await api.get(`${path}?fields=display_id,total`, staff);
+        expect(page.data.order).toMatchObject({ display_id: order.display_id, total: 5080 });
+        const [entry] = await audit("customer.erase");
+        expect(entry).toMatchObject({
+          entity_id: id,
+          after: { order_id: order.id },
+          actor_user_id: owner.user.id,
+        });
+
+        // By the order, never by the number: the other order and the message stay.
+        expect(
+          await sql(
+            `select id, "to" from notification where id like 'noti_%' and channel = 'sms' order by id`,
+          ),
+        ).toEqual([
+          { id: "noti_other", to: "01712345090" },
+          { id: "noti_own", to: "erased" },
+          { id: "noti_staff", to: "01899999999" },
+        ]);
+        const [kept] = await sql(
+          `select o.customer_id, o.metadata->>'note' as note, a.first_name, a.phone, a.address_1
+             from "order" o join order_address a on a.id = o.shipping_address_id where o.id = ?`,
+          [other.id],
+        );
+        expect(kept).toMatchObject({
+          customer_id: null,
+          first_name: "Kamal",
+          phone: "01712345090",
+          address_1: "Lane 95",
+        });
+        expect(await sql(`select phone from contact_ticket`)).toEqual([{ phone: "01712345090" }]);
+
+        // It has a record now, whose page has the card for what is left.
+        for (const res of [await erase(), await api.get(`${path}/open-points`, staff)]) {
+          expect([res.status, res.data.message]).toEqual([
+            409,
+            expect.stringMatching(/already erased/),
+          ]);
+        }
+        expect(
+          (await eraseCustomer(api, id, owner.headers, { open_points_seen: fingerprint })).status,
+        ).toBe(200);
+        expect((await erase("order_missing")).status).toBe(404);
+      });
+
       // Also when the record was deleted before (issue 2010): that hides rows, but keeps their texts.
       it.each([
         ["a customer", false],
