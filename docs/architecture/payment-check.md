@@ -124,7 +124,7 @@ It throws only when the database fails: the row keeps its lease and is tried aga
 
 | Answer | What happens |
 |---|---|
-| Paid, session there, no order on the cart, no order of the same shopper placed after the payment was started, younger than 24 hours, same total | `complete-cart`. A session in `error` is first opened again (`reopenInTurn()`, #2101), or Medusa refuses it. `place_tries` goes up by one first, under the lease, so a crash counts too. If it fails, the row keeps its lease and is tried again when those ten minutes end. At 2, the next paid answer goes to staff |
+| Paid, session there, no order on the cart, no order of the same shopper placed after the payment was started, younger than 24 hours, same total | `complete-cart`. A session in `error` is first opened again (`reopenInTurn()`, #2101), or Medusa refuses it. If the shopper has started another payment by then, nothing is completed. `place_tries` goes up by one first, under the lease, so a crash counts too. If it fails, the row keeps its lease and is tried again when those ten minutes end. At 2, the next paid answer goes to staff |
 | Paid, and the cart has an order | `finishPaidOrder()` first, as in step 2 |
 | Paid in any other case: session gone without an order, the same shopper has ordered since, another total, older than 24 hours | `paid_without_order` at once |
 | Paid, but another amount or currency than was asked for | `paid_without_order` at once |

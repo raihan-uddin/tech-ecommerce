@@ -260,6 +260,40 @@ medusaIntegrationTestRunner({
           expect(await audits("payment.refund_needed")).toHaveLength(1);
         });
 
+        it("replaced by a new payment while the job waits: that one is not executed, and the shopper finishes it", async () => {
+          const { ref, ssl, paid, startPayment, complete } = await withSsl();
+          const bk = await mockBkash();
+          close.push(() => bk.close());
+          resetBkashTokens();
+          await switchOn("bkash", BKASH_KEYS);
+          await sql(`update payment_session set status = 'error' where id = ?`, [`payses_${ref}`]);
+          ssl.attempt(ref, { status: "FAILED", amount: "1.00" });
+          const executes = () => bk.requests.filter((r) => r.path.endsWith("/execute")).length;
+          const payments = container.resolve(Modules.PAYMENT);
+          const remove = payments.deletePaymentSession.bind(payments);
+          let job: Promise<string> | undefined;
+          // The start has the cart's turn here; the old payment turns out paid, and the job waits.
+          jest.spyOn(payments, "deletePaymentSession").mockImplementation(async (...args) => {
+            if (!job) {
+              paid();
+              job = run(ref);
+              await new Promise((r) => setTimeout(r, 1500));
+            }
+            return remove(...args);
+          });
+          expect((await startPayment(BKASH)).status).toBe(200);
+          expect(await job).toBe("waiting");
+          expect((await rowOf(ref)).place_tries).toBe(1);
+          expect(executes()).toBe(0);
+          expect(await orders()).toEqual([]);
+
+          bk.only().payment.approved = true;
+          expect((await complete()).type).toBe("order");
+          expect(executes()).toBe(1);
+          expect(await run(ref)).toBe("paid_without_order");
+          expect(await orders()).toHaveLength(1);
+        });
+
         it("bKash is not executed while unpaid; taken with its answer lost, it becomes one order", async () => {
           const { ref, bk, payment, complete, executes } = await withBkash();
           payment.approved = true;

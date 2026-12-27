@@ -238,6 +238,9 @@ async function place(container: MedusaContainer, row: Claimed, cartId: string) {
   if (!(await saveCheck(row, { place_tries: row.place_tries + 1 }))) return;
   // Medusa refuses a session whose last check failed, although it was paid after all.
   await reopenInTurn(container, cartId);
+  // Replaced while this waited for the turn: the cart now holds a payment the shopper has yet to
+  // approve, and completing would use that one. The next run decides about this one.
+  if (!(await standingOf(container, row)).session) return;
   await container
     .resolve(Modules.WORKFLOW_ENGINE)
     .run(completeCartWorkflowId, { input: { id: cartId }, throwOnError: false });
