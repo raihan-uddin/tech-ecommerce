@@ -327,11 +327,12 @@ const TURN_WAIT_S = 20;
 /** Starting a payment asks the gateway twice at most (`GATEWAY_TIMEOUT_MS` each). */
 const MAX_TURN_MS = 90_000;
 
+/** The lock of `inTurn`, for who takes several carts at once. */
+export const turnKey = (cartId: string) => `cart-payment:${cartId}`;
 /**
  * One at a time per cart. Not the cart's own lock (its id): Medusa's cart workflows take that one
  * themselves and would wait for this request. Whoever needs both takes this one first.
  */
-export const turnKey = (cartId: string) => `cart-payment:${cartId}`;
 export const inTurn = <T>(scope: MedusaContainer, cartId: string, work: () => Promise<T>) =>
   scope.resolve(Modules.LOCKING).execute(turnKey(cartId), work, { timeout: TURN_WAIT_S });
 
