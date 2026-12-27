@@ -28,6 +28,22 @@ it("a name that is no feed is a 404 and reads nothing", async () => {
   expect(listProductsForFeed).not.toHaveBeenCalled();
 });
 
+// Cloudflare keeps a .csv without this header: old prices and stock.
+it("no answer is kept by a cache: 200, 404, 503, and the counts", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  listCategories.mockResolvedValue([]);
+  getStorefrontSettings.mockResolvedValue(null);
+  const { GET: counts } = await import("../src/app/feeds/status/route.ts");
+  const answers = async () =>
+    (await Promise.all([call("google.xml"), call("meta.csv"), call("nope.csv"), counts()])).map(
+      (res) => [res.status, res.headers.get("cache-control")],
+    );
+  listProductsForFeed.mockResolvedValue([]);
+  expect(await answers()).toEqual([200, 200, 404, 200].map((s) => [s, "no-store"]));
+  listProductsForFeed.mockRejectedValue(new MedusaUnavailableError("down"));
+  expect(await answers()).toEqual([503, 503, 404, 503].map((s) => [s, "no-store"]));
+});
+
 describe("GET /feeds/[file]", () => {
   beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => {});

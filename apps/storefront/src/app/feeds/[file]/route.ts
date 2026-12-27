@@ -12,6 +12,9 @@ import { isMedusaUnavailable } from "../../../lib/unavailable.ts";
 // this way. A build with one stored the feed, and a stored route can only answer 500 while the
 // backend is away, not the 503 below. The reads stay cached (data/products.ts).
 export const dynamic = "force-dynamic";
+// Next sends no header for such a route, and Cloudflare keeps a .csv by default when there is none:
+// the feed could show old prices and stock.
+const NO_STORE = { "cache-control": "no-store" };
 
 function shippingOf(summary: FeedSummary): { inside: number; outside: number } | null {
   return summary.shipping === "shown" && summary.inside !== null && summary.outside !== null
@@ -22,7 +25,7 @@ function shippingOf(summary: FeedSummary): { inside: number; outside: number } |
 export async function GET(_request: Request, { params }: RouteContext<"/feeds/[file]">) {
   const { file } = await params;
   const name = FEEDS.find((feed) => feed === file);
-  if (!name) return new Response("Not found", { status: 404 });
+  if (!name) return new Response("Not found", { status: 404, headers: NO_STORE });
   try {
     const origin = siteUrl();
     const summary = await buildFeed(origin);
@@ -30,11 +33,11 @@ export async function GET(_request: Request, { params }: RouteContext<"/feeds/[f
       ? new Response(
           googleFeedXml(summary.items, { title: site.name, link: origin }, shippingOf(summary)),
           {
-            headers: { "content-type": "application/xml; charset=utf-8" },
+            headers: { "content-type": "application/xml; charset=utf-8", ...NO_STORE },
           },
         )
       : new Response(metaFeedCsv(summary.items), {
-          headers: { "content-type": "text/csv; charset=utf-8" },
+          headers: { "content-type": "text/csv; charset=utf-8", ...NO_STORE },
         });
   } catch (err) {
     if (!isMedusaUnavailable(err)) throw err;
@@ -43,7 +46,7 @@ export async function GET(_request: Request, { params }: RouteContext<"/feeds/[f
     console.error(err);
     return new Response("Feed temporarily unavailable", {
       status: 503,
-      headers: { "retry-after": "600" },
+      headers: { "retry-after": "600", ...NO_STORE },
     });
   }
 }
