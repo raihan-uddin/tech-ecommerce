@@ -68,6 +68,16 @@ describe("diffRows", () => {
       { key: "disabled", before: "false", after: "true" },
     ]);
   });
+  it("shows the cash staff counted in taka (#2088)", () => {
+    const after = { total: 1500, expected: 1500, in_hand: 1450, difference: -50 };
+    expect(Object.entries(after).map(([k, v]) => show(k, v))).toEqual([
+      "৳1,500",
+      "৳1,500",
+      "৳1,450",
+      "-৳50",
+    ]);
+    expect(show("in_hand", "not counted")).toBe("not counted");
+  });
   it("shows lists as JSON and blanks as a dash", () => {
     expect(show("tags", ["a"])).toBe('["a"]');
     expect(show("note", "")).toBe("—");
