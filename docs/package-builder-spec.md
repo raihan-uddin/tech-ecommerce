@@ -59,7 +59,7 @@ The prototype is wired: the hub leads into every builder, every step has Next/Ba
    - A package is one group in the cart: edit it in the builder, or remove the whole package.
    - Stock is re-checked when the cart opens and again at checkout.
 9. **Quotation:**
-   - number, date, no validity period (a quotation is not a price hold, owner 27 Dec 2026), company/BIN fields, terms, a QR code to the shared link
+   - number, date, no price hold (owner, 27 Dec 2026): a quotation saved to an account can be accepted for 7 days, at the prices of the day it is accepted, company/BIN fields, terms, a QR code to the shared link
    - VAT "as applicable"
 10. **EMI is an optional add-on.** EMI text appears only when the store has turned the EMI add-on on in Admin → Payments.
 
