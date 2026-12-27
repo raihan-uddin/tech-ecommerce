@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { createServer } from "node:http";
+import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Payload } from "payload";
 import sharp from "sharp";
@@ -13,10 +13,30 @@ const url = process.env.PAYLOAD_TIMEOUT_DATABASE_URL;
 describe.skipIf(!url)("CMS images, a store that fails", () => {
   let payload: Payload;
   const files = new Map<string, Buffer>();
+  /** Files that are older than a few seconds, by name. */
+  const dates = new Map<string, Date>();
   /** What the store does with a request; "ok" unless a test says otherwise. */
   let answer: (method: string, file: string) => "ok" | "500" | "silent" = () => "ok";
   /** Uploads since the test began, with the S3 client's own repeats. */
   let puts = 0;
+  /** One file a page, to see that every page is read. */
+  const list = (res: ServerResponse, url: string) => {
+    const from = Number(new URL(url, "http://store").searchParams.get("continuation-token"));
+    const name = [...files.keys()][from];
+    const more = from + 1 < files.size;
+    const modified = (dates.get(name ?? "") ?? new Date()).toISOString();
+    res
+      .writeHead(200, { "content-type": "application/xml" })
+      .end(
+        `<?xml version="1.0"?><ListBucketResult><IsTruncated>${more}</IsTruncated>${
+          more ? `<NextContinuationToken>${from + 1}</NextContinuationToken>` : ""
+        }${
+          name
+            ? `<Contents><Key>${name}</Key><LastModified>${modified}</LastModified></Contents>`
+            : ""
+        }</ListBucketResult>`,
+      );
+  };
   const store = createServer((req, res) => {
     const { pathname } = new URL(req.url!, "http://store");
     const file = decodeURIComponent(pathname.replace("/images/", ""));
@@ -30,6 +50,7 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
       if (req.method === "PUT") files.set(file, Buffer.concat(body));
       if (req.method === "DELETE") files.delete(file);
       if (req.method !== "GET") return res.writeHead(req.method === "PUT" ? 200 : 204).end();
+      if (pathname === "/images" || pathname === "/images/") return list(res, req.url!);
       const found = files.get(file);
       return res.writeHead(found ? 200 : 404, { "content-type": "image/png" }).end(found);
     });
@@ -374,6 +395,69 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
     expect(there(old)).toEqual([]);
     expect(there(namesOf(other))).toEqual(namesOf(other));
   }, 60_000);
+
+  describe("files that nothing knows (issue 2170)", () => {
+    const HOUR = 60 * 60_000;
+    const dailyCheck = async (now = Date.now()) => {
+      const { imageFiles } = await import("../src/payload/image-files.ts");
+      const { protocol, host } = new URL(process.env.PAYLOAD_S3_ENDPOINT!);
+      await imageFiles("images", {
+        endpoint: `${protocol}//${host}`,
+        region: "auto",
+        forcePathStyle: true,
+        credentials: { accessKeyId: "x", secretAccessKey: "x" },
+      }).dailyCheck(payload, now);
+    };
+    const put = (name: string, hours: number) => {
+      files.set(name, Buffer.from("x"));
+      dates.set(name, new Date(Date.now() - hours * HOUR));
+    };
+
+    it("deletes them after a day, and never a file of an image or of a waiting job", async () => {
+      const [doc, cropped] = [await upload(), await upload(60)];
+      const old = namesOf(cropped);
+      const now = namesOf(await crop(cropped.id));
+      for (const name of [...namesOf(doc), ...old, ...now])
+        dates.set(name, new Date(Date.now() - 48 * HOUR));
+      put("left-v0a1b2c.webp", 25);
+      put("folder/left-v0a1b2c.webp", 25);
+      put("new-v0a1b2c.webp", 23);
+      const warn = vi.spyOn(payload.logger, "warn");
+      await dailyCheck();
+      expect(there(["left-v0a1b2c.webp", "folder/left-v0a1b2c.webp", "new-v0a1b2c.webp"])).toEqual([
+        "new-v0a1b2c.webp",
+      ]);
+      expect(there([...namesOf(doc), ...old, ...now])).toHaveLength(
+        namesOf(doc).length + old.length + now.length,
+      );
+      expect(JSON.stringify(warn.mock.calls)).toMatch(
+        /deleted, no image used them: left-v0a1b2c\.webp, folder\/left-v0a1b2c\.webp/,
+      );
+      files.delete("new-v0a1b2c.webp");
+    }, 60_000);
+
+    it("deletes nothing when more files are unknown than known: the wrong database", async () => {
+      const names = Array.from({ length: files.size + 1 }, (_, i) => `other-${i}.webp`);
+      for (const name of names) put(name, 48);
+      const errors = logged();
+      await dailyCheck();
+      expect(there(names)).toEqual(names);
+      expect(errors()).toContain("Nothing was deleted");
+      for (const name of names) files.delete(name);
+    }, 60_000);
+
+    it("runs with the CMS's other jobs, once a day, and does not hold them up", async () => {
+      put("left-v0a1b2c.webp", 25);
+      const tick = () => payload.config.jobs.shouldAutoRun!(payload);
+      expect(await tick()).toBe(true);
+      await vi.waitFor(() => expect(there(["left-v0a1b2c.webp"])).toEqual([]), 10_000);
+      put("left-v0a1b2c.webp", 25);
+      await tick();
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(there(["left-v0a1b2c.webp"])).toHaveLength(1);
+      files.delete("left-v0a1b2c.webp");
+    }, 60_000);
+  });
 
   it("a new image never takes the name of an old file that waits", async () => {
     const doc = await upload();

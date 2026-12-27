@@ -29,6 +29,8 @@ import { bilingual, say, type AdminText } from "../lib/cms/admin-text.ts";
 // - Two changes to one image wait for each other. Otherwise the second would work with the old
 //   names, and the first one's files would stay in the storage without an entry.
 // - Which files belong to an image is never taken from a request.
+// - A CMS that is stopped in the middle of a save leaves files that nothing knows. Once a day they
+//   are looked for and deleted (issue 2170).
 
 const notDeleted = bilingual(
   "The image was not deleted. Try again later.",
@@ -65,6 +67,8 @@ const filesOf = (image: Image | null | undefined): string[] => {
 const OLD_FILES_WAIT_MS = 60 * 60_000;
 /** After a save that failed. The client may still be sending the other files, for up to 47 s. */
 const FAILED_FILES_WAIT_MS = 5 * 60_000;
+/** Files that nothing knows are left alone for this long: a save may still be going on. */
+const UNKNOWN_FILES_WAIT_MS = 24 * 60 * 60_000;
 const JOB = "deleteOldImageFiles";
 /** Not "default": a release from before this job marks a job it does not know as failed. */
 export const IMAGE_QUEUE = "images";
@@ -187,6 +191,52 @@ export function imageFiles(bucket: string, config: S3ClientConfig) {
       return { output: {} };
     },
   };
+
+  /** Deletes the files in the bucket that no image and no waiting job has, and logs their names. */
+  async function deleteUnknownFiles(payload: Payload, now: number) {
+    client ??= new S3(config);
+    const old: string[] = [];
+    let ContinuationToken: string | undefined;
+    do {
+      const page = await client.listObjectsV2({ Bucket: bucket, ContinuationToken });
+      for (const { Key, LastModified } of page.Contents ?? [])
+        if (Key && LastModified && now - LastModified.getTime() > UNKNOWN_FILES_WAIT_MS)
+          old.push(Key);
+      ContinuationToken = page.NextContinuationToken;
+    } while (ContinuationToken);
+    // The images before the jobs: a crop saves its new names and the job for the old files at the
+    // same moment, so the old names are always in one of the two.
+    const { docs } = await payload.find({ collection: "media", depth: 0, pagination: false });
+    const used = docs.flatMap((doc) => filesOf(doc as Image));
+    const { rows } = await (payload.db as unknown as PostgresAdapter).drizzle.execute(
+      sql`SELECT input FROM payload_jobs WHERE task_slug = ${JOB}`,
+    );
+    const waiting = (rows as { input: { files: string[] } }[]).flatMap((job) => job.input.files);
+    const known = new Set([...used, ...waiting]);
+    const unknown = old.filter((file) => !known.has(file));
+    if (!unknown.length) return;
+    // A few files are left over now and then. This many means another database, or an old backup.
+    if (unknown.length > used.length) {
+      payload.logger.error({
+        msg: `CMS images: ${unknown.length} files in the storage have no image, more than the ${used.length} that have one. Nothing was deleted. Is this the right database and bucket?`,
+      });
+      return;
+    }
+    const left = new Set(await remove(payload, unknown));
+    const gone = unknown.filter((file) => !left.has(file));
+    if (gone.length)
+      payload.logger.warn({ msg: `CMS images: deleted, no image used them: ${gone.join(", ")}` });
+  }
+
+  let nextCheck = 0;
+  /** Called before each check of the queue, every minute: works at the start, then once a day. */
+  async function dailyCheck(payload: Payload, now = Date.now()): Promise<void> {
+    if (now < nextCheck) return;
+    nextCheck = now + 24 * 60 * 60_000;
+    await deleteUnknownFiles(payload, now).catch((err: unknown) =>
+      payload.logger.error({ err, msg: "CMS images: not checked for files without an image" }),
+    );
+  }
 
   // One image: its files go last (afterDelete), when Payload has checked that nobody else is
   // editing it; an error undoes the rest. Several at once: Payload has checked that already, and
@@ -328,5 +378,5 @@ export function imageFiles(bucket: string, config: S3ClientConfig) {
       };
     };
 
-  return { strict, task };
+  return { strict, task, dailyCheck };
 }
