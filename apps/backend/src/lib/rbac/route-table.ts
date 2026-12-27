@@ -784,6 +784,11 @@ export const ROUTE_TABLE: Rule[] = [
     need: key("payments.mark_paid"),
   },
   {
+    methods: ["POST"],
+    path: "/admin/unsettled-payments/notes/:id/count",
+    need: key("payments.mark_paid"),
+  },
+  {
     methods: ["GET"],
     path: "/admin/order-queue/export",
     need: all("orders.view", "customers.export"),

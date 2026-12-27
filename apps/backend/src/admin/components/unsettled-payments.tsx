@@ -184,6 +184,26 @@ function NewerOrder({ order }: { order: OrderRef }) {
   );
 }
 
+/** Asked before a payment is counted for its order. */
+function useAskCount() {
+  const { t } = useLang();
+  const prompt = usePrompt();
+  return (order: OrderRef) =>
+    prompt({
+      variant: "confirmation",
+      title: t({
+        en: `Count this payment for order #${order.display_id}?`,
+        bn: `এই টাকা অর্ডার #${order.display_id}-এর পেমেন্ট হিসেবে ধরবেন?`,
+      }),
+      description: t({
+        en: "The order is then paid online and no cash is collected for it. If the payment is more than the order still needs, the rest stays in this list to be refunded. No money is sent from here, and it cannot be undone.",
+        bn: "এতে অর্ডারটি অনলাইনে পেইড হবে এবং এর জন্য আর কোনো ক্যাশ নেওয়া হবে না। পেমেন্টটি অর্ডারের বাকি টাকার চেয়ে বেশি হলে বাড়তি টাকা রিফান্ডের জন্য এই তালিকায় থাকবে। এখান থেকে কোনো টাকা পাঠানো হয় না, আর এটি ফেরানো যাবে না।",
+      }),
+      confirmText: t({ en: "Count it", bn: "পেমেন্ট হিসেবে ধরুন" }),
+      cancelText: t(GO_BACK),
+    });
+}
+
 function PaymentRow({ p }: { p: Payment }) {
   const { lang, t } = useLang();
   const { can } = usePermissions();
@@ -191,6 +211,7 @@ function PaymentRow({ p }: { p: Payment }) {
   const [reference, setReference] = useState("");
   const [amount, setAmount] = useState(String(p.amount));
   const settle = useSettle(p.order, p.gateway);
+  const askCount = useAskCount();
   const sum = Number(amount);
   const cancelText = t(GO_BACK);
 
@@ -217,20 +238,7 @@ function PaymentRow({ p }: { p: Payment }) {
     }
   };
   const count = async () => {
-    const ok = await prompt({
-      variant: "confirmation",
-      title: t({
-        en: `Count this payment for order #${p.order?.display_id}?`,
-        bn: `এই টাকা অর্ডার #${p.order?.display_id}-এর পেমেন্ট হিসেবে ধরবেন?`,
-      }),
-      description: t({
-        en: "The order is then paid online and no cash is collected for it. If the payment is more than the order still needs, the rest stays in this list to be refunded. No money is sent from here, and it cannot be undone.",
-        bn: "এতে অর্ডারটি অনলাইনে পেইড হবে এবং এর জন্য আর কোনো ক্যাশ নেওয়া হবে না। পেমেন্টটি অর্ডারের বাকি টাকার চেয়ে বেশি হলে বাড়তি টাকা রিফান্ডের জন্য এই তালিকায় থাকবে। এখান থেকে কোনো টাকা পাঠানো হয় না, আর এটি ফেরানো যাবে না।",
-      }),
-      confirmText: t({ en: "Count it", bn: "পেমেন্ট হিসেবে ধরুন" }),
-      cancelText,
-    });
-    if (ok) settle.mutate({ path: `${p.id}/count` });
+    if (await askCount(p.order!)) settle.mutate({ path: `${p.id}/count` });
   };
 
   return (
@@ -413,6 +421,7 @@ function NoteRow({ n }: { n: StaffNote }) {
   const { lang, t } = useLang();
   const { can } = usePermissions();
   const settle = useSettle(n.order, n.gateway);
+  const askCount = useAskCount();
   const [note, setNote] = useState("");
   // A payment is a customer's money: the refund right as well.
   const maySettle =
@@ -429,6 +438,9 @@ function NoteRow({ n }: { n: StaffNote }) {
       path: `notes/${n.id}/settle`,
       body: { note: note.trim(), ...(outcome && { outcome }) },
     });
+  const count = async (order: OrderRef) => {
+    if (await askCount(order)) settle.mutate({ path: `notes/${n.id}/count` });
+  };
   return (
     <li className="flex flex-col gap-y-3 px-6 py-3">
       <div className="flex flex-col">
@@ -469,6 +481,13 @@ function NoteRow({ n }: { n: StaffNote }) {
         )}
         {n.newer_order && <NewerOrder order={n.newer_order} />}
       </div>
+      {n.kind === "payment_for_order" && n.order && can("payments.mark_paid") && (
+        <div>
+          <Button size="small" isLoading={settle.isPending} onClick={() => count(n.order!)}>
+            {t({ en: "Count it for this order", bn: "এই অর্ডারের পেমেন্ট হিসেবে ধরুন" })}
+          </Button>
+        </div>
+      )}
       {maySettle && (
         <div className="flex flex-wrap items-end gap-2">
           <div className="flex flex-col gap-y-1">

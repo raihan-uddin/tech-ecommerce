@@ -11,6 +11,7 @@ import { freeCartOf } from "../cart-owner";
 import { bookingOf, pendingOf, type FulfilmentRow } from "../courier-api/booking";
 import { formatPriceExact } from "../email/format";
 import { withOrderMetadataLock } from "../order-metadata";
+import { announceCountedOrder } from "./finish-paid-order";
 import { openRefundReason, openRefundsOf } from "./gateway-refunds";
 import { GATEWAYS, money, panelReference } from "./gateways";
 import { refundListed } from "./listed-refunds";
@@ -438,6 +439,27 @@ export async function countForOrder(paymentId: string, actor: AuditActor): Promi
     return "counted";
   });
   return result ?? "gone";
+}
+
+/**
+ * `countForOrder`, and then the usual order messages, when this order never got them: its checkout
+ * stopped before it saved the payment (issue 2119). The count stands when they cannot be sent.
+ */
+export async function countAndAnnounce(paymentId: string, actor: AuditActor): Promise<CountResult> {
+  const result = await countForOrder(paymentId, actor);
+  if (result !== "counted") return result;
+  try {
+    const { order_id } = await paymentNow(paymentId);
+    if (order_id) await announceCountedOrder(appContainer, order_id);
+  } catch (err) {
+    // Not the message: a database error can hold customer data.
+    appContainer
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .error(
+        `[payments] ${paymentId} is counted, but its order messages are not sent: ${(err as Error).name}`,
+      );
+  }
+  return result;
 }
 
 const SETTLE_IN_BOX =

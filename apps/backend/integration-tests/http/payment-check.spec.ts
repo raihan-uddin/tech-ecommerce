@@ -4,7 +4,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import job, { emailPaymentChecks } from "../../src/jobs/payment-check";
 import { resetBkashTokens } from "../../src/lib/payments/bkash";
 import { checkPayments, resetPausedGateways } from "../../src/lib/payments/check-payments";
-import { finishPaidOrder } from "../../src/lib/payments/finish-paid-order";
+import * as paidOrder from "../../src/lib/payments/finish-paid-order";
 import { claimDue, pruneChecks, saveCheck } from "../../src/lib/payments/payment-checks";
 import { tellRefundNeeded } from "../../src/lib/payments/refund-needed";
 import { resetRateLimits } from "../../src/lib/rate-limit";
@@ -20,7 +20,12 @@ import { staffUser } from "../helpers/staff";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 jest.setTimeout(300 * 1000);
 // The repair of an order whose payment is open is issue 2119; here only what its answers lead to.
-jest.mock("../../src/lib/payments/finish-paid-order", () => ({ finishPaidOrder: jest.fn() }));
+jest.mock("../../src/lib/payments/finish-paid-order", () => ({
+  ...jest.requireActual("../../src/lib/payments/finish-paid-order"),
+  finishPaidOrder: jest.fn(),
+  savePaymentForOrder: jest.fn(),
+  announceCountedOrder: jest.fn(),
+}));
 
 // The payment check job (issue 521), against the mock gateways on this machine.
 
@@ -28,7 +33,10 @@ const SSL = "pp_sslcommerz_default";
 const BKASH = "pp_bkash_default";
 const NAGAD = "pp_nagad_default";
 const [client] = loadAllClients();
-const repair = jest.mocked(finishPaidOrder);
+const actual = jest.requireActual<typeof paidOrder>("../../src/lib/payments/finish-paid-order");
+const repair = jest.mocked(paidOrder.finishPaidOrder);
+const save = jest.mocked(paidOrder.savePaymentForOrder);
+const announce = jest.mocked(paidOrder.announceCountedOrder);
 
 medusaIntegrationTestRunner({
   testSuite: ({ api, getContainer }) => {
@@ -42,6 +50,8 @@ medusaIntegrationTestRunner({
         resetRateLimits();
         resetPausedGateways();
         repair.mockReset().mockResolvedValue("no_order");
+        save.mockReset().mockImplementation(actual.savePaymentForOrder);
+        announce.mockReset().mockImplementation(actual.announceCountedOrder);
         await seedRoles(container);
         owner = (await staffUser(container, "owner")).headers;
         await seedStore(container, client!);
@@ -356,8 +366,116 @@ medusaIntegrationTestRunner({
             [minutes, orderId],
           );
           cart.paid();
+          repair.mockClear(); // the checkout above asks it too
           return { ...cart, orderId };
         };
+
+        describe("count it for this order", () => {
+          const staffDecide = async () => {
+            const order = await withOrder(30);
+            repair.mockResolvedValue("staff");
+            expect(await run(order.ref)).toBe("unclear");
+            const [note] = await notes();
+            expect(note.kind).toBe("payment_for_order");
+            return { ...order, sessionId: `payses_${order.ref}`, noteId: note.id as string };
+          };
+          const count = (noteId: string, headers: object = owner) =>
+            post(`/admin/unsettled-payments/notes/${noteId}/count`, {}, headers);
+          const lists = async () =>
+            (await api.get("/admin/unsettled-payments", { headers: owner })).data;
+
+          it("saved, counted once, the order owes nothing, and the entry is closed", async () => {
+            const it = await staffDecide();
+            const res = await count(it.noteId);
+            expect([res.status, res.data]).toEqual([200, { ok: true }]);
+            expect(save).toHaveBeenCalledWith(expect.anything(), {
+              orderId: it.orderId,
+              cartId: it.cartId,
+              sessionId: it.sessionId,
+            });
+            const { data } = await api.get(
+              `/admin/orders/${it.orderId}?fields=summary.pending_difference`,
+              { headers: owner },
+            );
+            expect(Number(data.order.summary.pending_difference)).toBe(0);
+            expect(announce.mock.calls.map(([, id]) => id)).toEqual([it.orderId]);
+            expect(await audits("payment.counted_for_order")).toHaveLength(1);
+            expect(await audits("payment.unclear_settled")).toEqual([
+              expect.objectContaining({
+                entity_id: it.sessionId,
+                after: expect.objectContaining({ outcome: "counted", order_id: it.orderId }),
+              }),
+            ]);
+            expect(await lists()).toMatchObject({ payments: [], notes: [] });
+            const again = await count(it.noteId);
+            expect([again.status, again.data.code]).toEqual([409, "gone"]);
+            expect(await audits("payment.counted_for_order")).toHaveLength(1);
+          });
+
+          it.each(["not_paid", "unclear", "not_for_order", "settled"] as const)(
+            "%s: nothing is counted and the entry stays",
+            async (refused) => {
+              const { noteId } = await staffDecide();
+              save.mockResolvedValue({ refused });
+              const res = await count(noteId);
+              expect([res.status, res.data.code]).toEqual([409, `save_${refused}`]);
+              expect(res.data.message).toMatch(/^Not counted: .+ \/ পেমেন্ট হিসেবে ধরা হয়নি: /);
+              expect(await audits("payment.counted_for_order")).toHaveLength(0);
+              expect(announce).not.toHaveBeenCalled();
+              expect((await notes()).map((n) => n.id)).toEqual([noteId]);
+            },
+          );
+
+          it("a stop after the saving: listed from its own data, and counted there", async () => {
+            const it = await staffDecide();
+            save.mockImplementationOnce(async (...a) => {
+              await actual.savePaymentForOrder(...a);
+              throw new Error("the server stopped");
+            });
+            expect((await count(it.noteId)).status).toBe(500);
+            await sql(`update payment set captured_at = now() - interval '5 minutes'`);
+            const { payments, notes: open } = await lists();
+            expect(open).toEqual([]);
+            expect(payments).toEqual([
+              expect.objectContaining({ order: expect.objectContaining({ id: it.orderId }) }),
+            ]);
+            const res = await post(`/admin/unsettled-payments/${payments[0].id}/count`);
+            expect(res.data).toEqual({ ok: true });
+            expect(announce).toHaveBeenCalledTimes(1);
+            expect((await lists()).payments).toEqual([]);
+          });
+
+          it("a parcel is on its way with the cash to collect: saved, not counted", async () => {
+            const it = await staffDecide();
+            const { items } = await container
+              .resolve(Modules.ORDER)
+              .retrieveOrder(it.orderId, { relations: ["items"] });
+            const packed = await post(`/admin/orders/${it.orderId}/fulfillments`, {
+              items: items!.map((i) => ({ id: i.id, quantity: 1 })),
+            });
+            expect(packed.status).toBe(200);
+            await sql(`update fulfillment set shipped_at = now()`);
+            const res = await count(it.noteId);
+            expect([res.status, res.data.code]).toEqual([409, "sent_out"]);
+            expect(await audits("payment.counted_for_order")).toHaveLength(0);
+            expect(announce).not.toHaveBeenCalled();
+          });
+
+          it("the messages cannot be sent: counted all the same", async () => {
+            const it = await staffDecide();
+            announce.mockRejectedValue(new Error("queue gone"));
+            expect((await count(it.noteId)).data).toEqual({ ok: true });
+            expect(await audits("payment.counted_for_order")).toHaveLength(1);
+          });
+
+          it("needs the right to mark an order paid, and an entry of this kind", async () => {
+            const { noteId } = await staffDecide();
+            const { headers } = await staffUser(container, "warehouse_stock");
+            expect((await count(noteId, headers)).status).toBe(403);
+            expect((await count("audent_unknown")).data.code).toBe("gone");
+            expect(save).not.toHaveBeenCalled();
+          });
+        });
 
         it("younger than ten minutes: it may still be under way, nobody is told", async () => {
           const { ref } = await withOrder(1);

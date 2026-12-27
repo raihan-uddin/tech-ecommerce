@@ -1,10 +1,10 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditActor } from "../../../../../lib/audit/actor";
-import { countForOrder, type CountResult } from "../../../../../lib/payments/unsettled-payments";
+import { countAndAnnounce, type CountResult } from "../../../../../lib/payments/unsettled-payments";
 import { SENT_NOT_RECORDED } from "../../../../../lib/payments/section-titles";
 import { refuseUnlessStaff } from "../../staff-only";
 
-const REFUSED: Record<Exclude<CountResult, "counted">, string> = {
+export const COUNT_REFUSED: Record<Exclude<CountResult, "counted">, string> = {
   gone:
     "Nothing of this payment is left to count: it was already counted or refunded. Reload the page. / " +
     "এই পেমেন্টের আর কিছু বাকি নেই: আগেই অর্ডারে ধরা বা রিফান্ড করা হয়েছে। পেজটি রিলোড করুন।",
@@ -33,10 +33,10 @@ const REFUSED: Record<Exclude<CountResult, "counted">, string> = {
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const actor = auditActor(req);
   if (refuseUnlessStaff(actor, res)) return;
-  const result = await countForOrder(req.params.id!, actor);
+  const result = await countAndAnnounce(req.params.id!, actor);
   if (result === "counted") {
     res.json({ ok: true });
     return;
   }
-  res.status(409).json({ type: "not_allowed", code: result, message: REFUSED[result] });
+  res.status(409).json({ type: "not_allowed", code: result, message: COUNT_REFUSED[result] });
 }

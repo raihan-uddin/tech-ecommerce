@@ -213,6 +213,7 @@ export const SELF_AUDITED = [
   "/admin/unsettled-payments/:id/count", // payment.counted_for_order (issue 518)
   "/admin/unsettled-payments/:id/refund-sent", // payment.refund_sent_by_hand
   "/admin/unsettled-payments/:id/refunds/:refund_id/answer", // the same, or payment.refund_not_sent
+  "/admin/unsettled-payments/notes/:id/count", // payment.counted_for_order, payment.unclear_settled
   "/admin/unsettled-payments/notes/:id/settle", // the entry's own action with _settled
   "/admin/users/:id/role",
   "/admin/roles/:key", // role.* in their workflows (#287)

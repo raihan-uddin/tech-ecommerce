@@ -9,9 +9,11 @@ import {
 import { freeCartOf, takeOffCart } from "../cart-owner";
 import { askAbout, standingOf } from "./check-payments";
 import { sessionRef } from "./gateway-provider";
+import { savePaymentForOrder, type SavePaymentResult } from "./finish-paid-order";
 import { GATEWAYS } from "./gateways";
 import { newerOrder } from "./newer-order";
 import { checkOf } from "./payment-checks";
+import { countAndAnnounce, type CountResult } from "./unsettled-payments";
 
 // What else about online money needs a person, and that the payments themselves do not show
 // (issue 518): entries of the activity log that stay in the staff list until staff settle them
@@ -320,6 +322,37 @@ async function settleUnclear(
   };
   if (!cartId) return work();
   return appContainer.resolve(Modules.LOCKING).execute(cartId, work, { timeout: 30 });
+}
+
+type SaveRefusal = Extract<SavePaymentResult, { refused: string }>["refused"];
+export type CountNoteResult = CountResult | `save_${SaveRefusal}`;
+
+/**
+ * Counts the payment of a `payment_for_order` entry for its order (issue 521): the gateway is asked
+ * once more, the payment is saved, the order counts it and the entry is closed. When it stops after
+ * the saving, or cannot be counted then, the payment is listed from its own data instead.
+ */
+export async function countNote(id: string, actor: AuditActor): Promise<CountNoteResult> {
+  const [found] = await rows(id);
+  const cartId = found?.after?.cart_id;
+  if (!found?.order_id || !cartId || kindOf(found) !== "payment_for_order") return "gone";
+  const saved = await savePaymentForOrder(appContainer, {
+    orderId: found.order_id,
+    cartId,
+    sessionId: found.entity_id,
+  });
+  if ("refused" in saved) return `save_${saved.refused}`;
+  const result = await countAndAnnounce(saved.paymentId, actor);
+  if (result !== "counted") return result;
+  const { gateway, reference, amount } = found.after ?? {};
+  await recordAudit(appContainer, {
+    actor,
+    action: "payment.unclear_settled",
+    entity_type: "payment",
+    entity_id: found.entity_id,
+    after: { gateway, reference, amount, outcome: "counted", order_id: found.order_id },
+  });
+  return result;
 }
 
 /**

@@ -195,7 +195,10 @@ export async function pruneChecks(before: Date): Promise<number> {
     `delete from payment_check c
       where c.state <> 'waiting' and c.updated_at < ?
         and not (c.${FOR_STAFF} and c.emailed_at is null)
-        and (c.state <> 'unclear' or (
+        and (c.state <> 'unclear' or exists (
+          -- Saved since: the payment shows by itself what is left to do.
+          select 1 from payment p
+           where p.payment_session_id = 'payses_' || c.reference and p.deleted_at is null) or (
           select bool_or(s.action = 'payment.unclear_done'
                          or s.action = 'payment.unclear_settled'
                             and coalesce(s.after ->> 'outcome', '') not in ('send_back', 'by_hand'))
