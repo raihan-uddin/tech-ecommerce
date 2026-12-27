@@ -101,7 +101,20 @@ The ten minutes are a lease. Every result is saved `where id = ? and next_check_
 
 In this order, or a payment staff were told about could close without the email. A cancelled payment that was never captured closes nothing: it says nothing about the gateway. If the order was paid another way, the job goes on asking. `paymentStanding` (#1703) does not answer this alone: it says `unknown` for a deleted session and `ordered` for any order on the cart.
 
-**Is an order being made right now?** An order on the cart without a payment record may still get it: `orderProgress()` (`lib/unfinished-orders.ts`, #1976) answers `running` for its first 10 minutes. The row then waits for the next run, and nobody is told anything. `unfinished` is an order on the cart that this payment did not pay for: if the gateway says paid, staff are told.
+**Is an order being made right now?** An order on the cart without a payment record may still get it: `orderProgress()` (`lib/unfinished-orders.ts`, #1976) answers `running` for its first 10 minutes. The row then waits for the next run, and nobody is told anything. `unfinished` is an order on the cart without this payment: it is repaired first.
+
+**An order whose payment is still open** (#2119). When the gateway says paid and the cart already has an order, the money may belong to that order, so "refund needed" could make staff send back the money of a good order. The job first calls `finishPaidOrder()` (`lib/payments/finish-paid-order.ts`), always with the session id, also when that session is no longer on the cart. It takes the cart's lock itself, so the job calls it before its own locked step, never inside it. It never takes, sends back or cancels money.
+
+| Answer | What the job does |
+|---|---|
+| `no_order` | Goes on as below |
+| `repaired`, `complete` | `settled` |
+| `not_paid` | Asks again at the next step |
+| `unclear` | Asks again; once 72 hours have passed `unclear` |
+| `not_for_order`: paid another way, cancelled, another total | `paid_without_order`, only because the job's own question said paid |
+| `staff`: a person decides, the order may need this money | `unclear` at once, with a sentence of its own. Never "refund needed". No second entry when staff already have one about this payment |
+
+It throws only when the database fails: the row keeps its lease and is tried again, and staff are told nothing yet.
 
 **3. Same account?** The gateway is asked only when the row's `mode` is the connector's mode now. A cancel by the shopper (#1887) closes nothing either: the row goes on waiting, because the gateway's page may still be open. A sandbox row in a live shop closes silently as `not_paid`. A live row while the shop is in sandbox is not asked about and waits; after 72 hours it becomes `unclear`.
 
@@ -112,7 +125,8 @@ In this order, or a payment staff were told about could close without the email.
 | Answer | What happens |
 |---|---|
 | Paid, session there, no order on the cart, no order of the same shopper placed after the payment was started, younger than 24 hours, same total | `complete-cart`. A session in `error` is first set back to `pending`, or Medusa refuses it. `place_tries` goes up by one first, under the lease, so a crash counts too. If it fails, the row keeps its lease and is tried again when those ten minutes end. At 2, the next paid answer goes to staff |
-| Paid in any other case: session gone, order paid another way, the same shopper has ordered since, another total, older than 24 hours | `paid_without_order` at once |
+| Paid, and the cart has an order | `finishPaidOrder()` first, as in step 2 |
+| Paid in any other case: session gone without an order, the same shopper has ordered since, another total, older than 24 hours | `paid_without_order` at once |
 | Paid, but another amount or currency than was asked for | `paid_without_order` at once |
 | Not paid | Asked again at the next step; once 72 hours have passed `not_paid`, silently |
 | Unclear, or no answer | Asked again; once 72 hours have passed `unclear`. A bKash payment that may have been taken: 10 minutes after its 24 hours, because nobody can pay with its id any more |
@@ -200,6 +214,9 @@ Nobody knows yet whether the shop holds this money, so the entry stops no order,
 - SSLCOMMERZ's notification arrives after the shopper ordered again: no second order, staff told once.
 - An order without its payment record: younger than 10 minutes nobody is told, older staff are told.
 - `paidWithoutOrder()` and the job find the same payment: one entry.
+- Paid, and the cart has an order without a payment: repaired, `settled`, no staff entry. The same when the session is no longer on the cart.
+- One test per answer of `finishPaidOrder()`. `not_for_order`: one `payment.refund_needed`. `staff`: one `payment.unclear`, never `payment.refund_needed`, and none when staff already have an entry. It throws: no entry, tried again after the lease.
+- The repair and the job's step under the cart's lock never wait for each other.
 - Closing an unclear entry without the right to refund: refused.
 - Another amount; the cart's total changed; paid after 24 hours: staff, no order.
 - An invented status from each gateway: `unknown`, never `not_paid`; it counts in `asks` and the gateway's other payments are still asked about.
