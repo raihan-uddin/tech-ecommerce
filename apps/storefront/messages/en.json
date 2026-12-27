@@ -1511,6 +1511,7 @@
     },
     "newTab": "opens in a new tab",
     "noShipmentYet": "Delivery details appear here when your order is sent. If it goes by courier, the tracking number is shown too.",
+    "parcelDidNotArrive": "The parcel could not be delivered to you. We will call you about the next step.",
     "pickupNote": "We call you when your order is ready to collect at the showroom.",
     "items": "Items ({count, number, latn})",
     "qty": "Qty {count, number, latn}",

@@ -699,6 +699,25 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel",
     need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
   },
+  // A sent parcel came back, or is lost (issue 1965): "lost" writes goods off, so also the key that
+  // records money.
+  {
+    methods: ["POST"],
+    path: "/admin/orders/:id/fulfillments/:fulfillment_id/not-arrived",
+    need: {
+      check: ({ body }) =>
+        stockAt(
+          (body as { result?: unknown } | null)?.result === "came_back"
+            ? key("orders.fulfil")
+            : all("orders.fulfil", "payments.mark_paid"),
+          async (ctx) =>
+            both(
+              bodyLocation(ctx.body, false),
+              await located(fulfilment, "fulfillment_id", true)(ctx),
+            ),
+        ),
+    },
+  },
   // Replaces core's route, with the rule of every other fulfilment route (issue 1890).
   {
     methods: ["POST"],

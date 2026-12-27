@@ -267,6 +267,7 @@ export const SELF_AUDITED = [
   "/admin/orders/:id/tracking", // order.tracking in its workflow, milestones only (issue 789)
   "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking", // courier.book, ids only
   "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel", // courier.cancel
+  "/admin/orders/:id/fulfillments/:fulfillment_id/not-arrived", // order.parcel_* in its transaction (#1965)
   "/admin/returns/:id/not-coming", // order.return_not_coming in lib/replacement-return (#2003)
   "/admin/returns/:id/not-charged", // order.return_not_charged, there too
   "/admin/orders/:id/fulfillments/:fulfillment_id/events", // parcel.event_add

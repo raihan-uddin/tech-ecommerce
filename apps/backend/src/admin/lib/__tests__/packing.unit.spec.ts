@@ -10,6 +10,7 @@ const line = (id: string, ...location_ids: string[]) => ({
   quantity: 1,
   requires_shipping: true,
   location_ids,
+  short: 0,
 });
 const digital = (id: string, ...location_ids: string[]) => ({
   ...line(id, ...location_ids),

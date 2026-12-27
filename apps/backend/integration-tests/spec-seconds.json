@@ -106,6 +106,7 @@
   "integration-tests/http/parcel-events.spec.ts": 30,
   "integration-tests/http/parcel-label.spec.ts": 73,
   "integration-tests/http/payment-check.spec.ts": 210,
+  "integration-tests/http/parcel-not-arrived.spec.ts": 40,
   "integration-tests/http/payment-logos.spec.ts": 10,
   "integration-tests/http/payment-methods.spec.ts": 13,
   "integration-tests/http/personal-data.spec.ts": 81,

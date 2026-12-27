@@ -133,6 +133,21 @@ const KNOWN_BN: Record<string, string> = {
     "কিছুই মোছা হয়নি। এই গ্রাহক এই মুহূর্তে একটি অর্ডার করছেন। এক মিনিট পরে আবার চেষ্টা করুন।",
   "The erase took too long and was stopped. Nothing was erased. Try again later. If it happens again, tell the developer.":
     "মুছতে বেশি সময় লাগায় কাজটি থামানো হয়েছে। কিছুই মোছা হয়নি। পরে আবার চেষ্টা করুন। আবারও এমন হলে ডেভেলপারকে জানান।",
+  // src/lib/not-arrived.ts (issue 1965)
+  "This parcel is not on its way any more. Open the order again to see its status.":
+    "এই পার্সেলটি আর পথে নেই। এখনকার অবস্থা দেখতে অর্ডারটি আবার খুলুন।",
+  "The courier still has a booking for this parcel. Cancel it in the courier portal first, then try again.":
+    "এই পার্সেলের বুকিং এখনো কুরিয়ারের কাছে আছে। আগে কুরিয়ার পোর্টালে সেটি বাতিল করুন, তারপর আবার চেষ্টা করুন।",
+  "A parcel of this order is being booked with a courier right now. Wait two minutes, then try again.":
+    "এই অর্ডারের একটি পার্সেল এই মুহূর্তে কুরিয়ারে বুক করা হচ্ছে। দুই মিনিট পরে আবার চেষ্টা করুন।",
+  "The stock location where this parcel was packed was deleted. Choose the location the order will be packed from now.":
+    "যে স্টক লোকেশনে পার্সেলটি প্যাক করা হয়েছিল, সেটি মুছে ফেলা হয়েছে। এখন কোন লোকেশন থেকে অর্ডারটি প্যাক করবেন, তা বেছে নিন।",
+  "This stock location does not exist any more. Choose another one.":
+    "এই স্টক লোকেশনটি আর নেই। অন্য একটি বেছে নিন।",
+  "Products of this parcel are on a return. Cancel that return first, then try again.":
+    "এই পার্সেলের পণ্য একটি রিটার্নে আছে। আগে রিটার্নটি বাতিল করুন, তারপর আবার চেষ্টা করুন।",
+  "The order was changed after this parcel left, so this cannot be recorded here. Ask the Owner.":
+    "পার্সেলটি পাঠানোর পরে অর্ডারটি বদলানো হয়েছে, তাই এখানে এটি রেকর্ড করা যাচ্ছে না। মালিককে বলুন।",
   // src/lib/return-notice.ts (issue 1835)
   "The message can have at most 500 characters.": "মেসেজ সর্বোচ্চ 500 অক্ষরের হতে পারে।",
   "A message is only for a return the customer asked for, after it was declined or cancelled.":
