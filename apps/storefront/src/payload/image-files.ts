@@ -69,6 +69,8 @@ const OLD_FILES_WAIT_MS = 60 * 60_000;
 const FAILED_FILES_WAIT_MS = 5 * 60_000;
 /** Files that nothing knows are left alone for this long: a save may still be going on. */
 const UNKNOWN_FILES_WAIT_MS = 24 * 60 * 60_000;
+/** An upload that was cut off leaves up to four. More than this at once needs a person to look. */
+const MAX_UNKNOWN_FILES = 20;
 const JOB = "deleteOldImageFiles";
 /** Not "default": a release from before this job marks a job it does not know as failed. */
 export const IMAGE_QUEUE = "images";
@@ -192,44 +194,77 @@ export function imageFiles(bucket: string, config: S3ClientConfig) {
     },
   };
 
-  /** Deletes the files in the bucket that no image and no waiting job has, and logs their names. */
+  /** What the last check found and did not delete. In memory: a restart only delays a delete. */
+  let seen = new Set<string>();
+  /**
+   * Finds the files in the bucket that no image and no waiting job has, and logs their names. The
+   * next check, a day later, deletes those that still have none.
+   */
   async function deleteUnknownFiles(payload: Payload, now: number) {
+    const before = seen;
+    seen = new Set();
+    const { drizzle } = payload.db as unknown as PostgresAdapter;
+    const stop = (why: string) =>
+      payload.logger.error({ msg: `CMS images: ${why}. Nothing was deleted.` });
+    // After a restore the old database stays for some days, and may be put back (restore.sh).
+    const { rows: copies } = await drizzle.execute(
+      sql`SELECT datname FROM pg_database
+          WHERE starts_with(datname::text, current_database() || '_before_')
+             OR starts_with(datname::text, current_database() || '_restore_')`,
+    );
+    if (copies.length)
+      return stop(`the database ${String(copies[0]!.datname)} of a restore is still there`);
+
     client ??= new S3(config);
-    const old: string[] = [];
+    const files: { name: string; old: boolean }[] = [];
     let ContinuationToken: string | undefined;
     do {
       const page = await client.listObjectsV2({ Bucket: bucket, ContinuationToken });
       for (const { Key, LastModified } of page.Contents ?? [])
-        if (Key && LastModified && now - LastModified.getTime() > UNKNOWN_FILES_WAIT_MS)
-          old.push(Key);
+        if (Key && LastModified)
+          files.push({ name: Key, old: now - LastModified.getTime() > UNKNOWN_FILES_WAIT_MS });
       ContinuationToken = page.NextContinuationToken;
     } while (ContinuationToken);
     // The images before the jobs: a crop saves its new names and the job for the old files at the
     // same moment, so the old names are always in one of the two.
     const { docs } = await payload.find({ collection: "media", depth: 0, pagination: false });
-    const used = docs.flatMap((doc) => filesOf(doc as Image));
-    const { rows } = await (payload.db as unknown as PostgresAdapter).drizzle.execute(
+    const { rows } = await drizzle.execute(
       sql`SELECT input FROM payload_jobs WHERE task_slug = ${JOB}`,
     );
-    const waiting = (rows as { input: { files: string[] } }[]).flatMap((job) => job.input.files);
-    const known = new Set([...used, ...waiting]);
-    const unknown = old.filter((file) => !known.has(file));
+    const known = new Set([
+      ...docs.flatMap((doc) => filesOf(doc as Image)),
+      ...(rows as { input: { files: string[] } }[]).flatMap((job) => job.input.files),
+    ]);
+    const unknown = files.filter(({ name, old }) => old && !known.has(name)).map((f) => f.name);
     if (!unknown.length) return;
-    // A few files are left over now and then. This many means another database, or an old backup.
-    if (unknown.length > used.length) {
-      payload.logger.error({
-        msg: `CMS images: ${unknown.length} files in the storage have no image, more than the ${used.length} that have one. Nothing was deleted. Is this the right database and bucket?`,
-      });
-      return;
-    }
-    const left = new Set(await remove(payload, unknown));
-    const gone = unknown.filter((file) => !left.has(file));
-    if (gone.length)
-      payload.logger.warn({ msg: `CMS images: deleted, no image used them: ${gone.join(", ")}` });
+    // Counted in the bucket: with another installation's bucket or database, none is known.
+    const knownHere = files.filter(({ name }) => known.has(name)).length;
+    if (unknown.length > knownHere)
+      return stop(
+        `${unknown.length} files in the storage have no image, and only ${knownHere} have one. Is this the right database and bucket?`,
+      );
+    if (unknown.length > MAX_UNKNOWN_FILES)
+      return stop(
+        `${unknown.length} files in the storage have no image, more than ${MAX_UNKNOWN_FILES} at once: ${unknown.join(", ")}`,
+      );
+
+    const due = unknown.filter((file) => before.has(file));
+    const left = new Set(await remove(payload, due));
+    seen = new Set(unknown.filter((file) => !before.has(file) || left.has(file)));
+    const names = (what: string, list: string[]) =>
+      list.length && payload.logger.warn({ msg: `CMS images: ${what}: ${list.join(", ")}` });
+    names(
+      "deleted, no image used them",
+      due.filter((file) => !left.has(file)),
+    );
+    names(
+      "no image uses these files, the check in a day deletes them",
+      unknown.filter((file) => !before.has(file)),
+    );
   }
 
   let nextCheck = 0;
-  /** Called before each check of the queue, every minute: works at the start, then once a day. */
+  /** Called before each check of the queue, every minute: looks at the start, then once a day. */
   async function dailyCheck(payload: Payload, now = Date.now()): Promise<void> {
     if (now < nextCheck) return;
     nextCheck = now + 24 * 60 * 60_000;
