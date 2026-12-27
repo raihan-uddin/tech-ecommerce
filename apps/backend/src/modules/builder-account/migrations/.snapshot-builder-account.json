@@ -132,6 +132,38 @@
           "enumItems": [],
           "mappedType": "json"
         },
+        "builder": {
+          "name": "builder",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": ["cctv", "security"],
+          "mappedType": "enum"
+        },
+        "requested": {
+          "name": "requested",
+          "type": "jsonb",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "json"
+        },
         "lines": {
           "name": "lines",
           "type": "jsonb",
@@ -462,7 +494,18 @@
           "unique": true
         }
       ],
-      "checks": [],
+      "checks": [
+        {
+          "name": "quotation_builder_request_check",
+          "expression": "builder is null or request is not null",
+          "definition": "check ((builder is null or request is not null))"
+        },
+        {
+          "name": "quotation_requested_check",
+          "expression": "requested is null or case when jsonb_typeof(requested) = 'array' then jsonb_array_length(requested) between 1 and 10 else false end",
+          "definition": "check ((requested is null or case when jsonb_typeof(requested) = 'array' then jsonb_array_length(requested) between 1 and 10 else false end))"
+        }
+      ],
       "foreignKeys": {},
       "nativeEnums": {}
     },
@@ -529,7 +572,7 @@
           "scale": null,
           "default": "'cctv'",
           "comment": null,
-          "enumItems": ["cctv"],
+          "enumItems": ["cctv", "security"],
           "mappedType": "enum"
         },
         "request": {
@@ -742,7 +785,7 @@
           "scale": null,
           "default": "'cctv'",
           "comment": null,
-          "enumItems": ["cctv"],
+          "enumItems": ["cctv", "security"],
           "mappedType": "enum"
         },
         "request": {

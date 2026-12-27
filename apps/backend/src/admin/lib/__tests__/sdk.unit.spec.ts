@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FetchError } from "@medusajs/js-sdk";
 import * as notArrived from "../../../lib/not-arrived";
+import { UNREADABLE_TEXT } from "../../../lib/plain-path";
 import { errorText } from "../sdk";
 
 /** The source of the courier messages: a text we translate must be one it sends. */
@@ -15,6 +16,18 @@ describe("errorText (server errors in the chosen language)", () => {
       en: "Only the Owner can do this.",
       bn: "শুধু মালিক এটি করতে পারেন।",
     });
+  });
+
+  it("translates the answer to a text with a NUL character (issue 2142)", () => {
+    expect(errorText(new FetchError(UNREADABLE_TEXT, "Bad Request", 400)).bn).toMatch(/^লেখায়/);
+  });
+
+  it("translates the sentence for a conflict (issue 2031)", () => {
+    const source = readFileSync(join(__dirname, "../../../lib/plain-path.ts"), "utf8");
+    const en =
+      "Someone else, or the shop itself, is working on this right now. Wait a moment and reload the page. Is it already done? Then do not do it again. If not, try again.";
+    expect(source).toContain(en);
+    expect(errorText(new FetchError(en, "Conflict", 409)).bn).toMatch(/^এই মুহূর্তে অন্য কেউ/);
   });
 
   it("translates every reason an erase is refused, as the server words it", () => {

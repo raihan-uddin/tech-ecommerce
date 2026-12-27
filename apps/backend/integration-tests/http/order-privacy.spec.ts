@@ -238,12 +238,9 @@ medusaIntegrationTestRunner({
           text: "staff only: suspected fake",
         });
 
-        const one = await call(
-          "get",
-          `/store/orders/${o.id}?fields=+metadata,+items.metadata`,
-          headers,
-        );
+        const one = await call("get", `/store/orders/${o.id}?fields=+items.metadata`, headers);
         expect(one.status).toBe(200);
+        expect(one.data.order.metadata).toEqual({ pickup_ready: { at: "2026-12-09T10:00:00Z" } });
         // The list returns order metadata by default: only the public keys are left.
         const list = await call("get", "/store/orders", headers);
         expect(list.status).toBe(200);
@@ -304,14 +301,12 @@ medusaIntegrationTestRunner({
         expect(saved.metadata).toEqual({ courier: "Steadfast" });
         expect(saved.shipped_at).toBeTruthy();
 
-        // The customer sees the courier name on their order.
-        const store = await call(
-          "get",
-          `/store/orders/${o.id}?fields=+fulfillments.metadata`,
-          headers,
-        );
+        // The customer sees the courier's name and number with their order.
+        const store = await call("get", `/store/orders/${o.id}/tracking`, headers);
         expect(store.status).toBe(200);
-        expect(store.data.order.fulfillments[0].metadata).toEqual({ courier: "Steadfast" });
+        expect(store.data.order.shipments).toEqual([
+          expect.objectContaining({ courier: "Steadfast", tracking_number: "ST-1001" }),
+        ]);
 
         // The whole fulfilment, as the account page reads it: never who packed or shipped it.
         const by = await container

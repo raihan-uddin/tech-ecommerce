@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import {
   createStep,
@@ -67,13 +68,24 @@ const setValuesStep = createStep(
         throw new MedusaError(MedusaError.Types.FORBIDDEN, DOOR_FACTS_MESSAGE);
       }
     })) as unknown as Row[];
-    return new StepResponse({ rows, before, after: snapshot(rows) }, { product_id, before });
+    const after = snapshot(rows);
+    return new StepResponse({ rows, before, after }, { product_id, before, after });
   },
   async (undo, { container }) => {
     if (!undo) return;
+    // Only while the values are still the ones this save wrote: somebody else's save in between
+    // stays (issue 1997). Compared in the write's own transaction.
     await container
       .resolve<AttributeModuleService>(ATTRIBUTE_MODULE)
-      .setProductAttributeValues(undo.product_id, undo.before);
+      .setProductAttributeValues(undo.product_id, undo.before, (existing) => {
+        if (isDeepStrictEqual(snapshot(existing as Row[]), undo.after)) return true;
+        container
+          .resolve(ContainerRegistrationKeys.LOGGER)
+          .warn(
+            `[attributes] a failed save of product ${undo.product_id} was not undone: its values were saved again since`,
+          );
+        return false;
+      });
   },
 );
 

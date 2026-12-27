@@ -41,6 +41,10 @@ test("a filter ticked before the scripts are ready is applied", async ({ page, i
   await expect(page).toHaveURL(/in_stock=1/);
   release();
   await expect(page.getByRole("checkbox", { name: /^In Stock/ })).toBeChecked();
+  // Back is a page load here: the browser may fill in the tick again (issue 1983).
+  await page.goBack();
+  await expect(page).not.toHaveURL(/in_stock/);
+  await expect(page.getByRole("checkbox", { name: /^In Stock/ })).not.toBeChecked();
 });
 
 test("a tap on Filters before the scripts are ready opens the sheet", async ({
@@ -175,4 +179,5 @@ test("once the scripts are ready a ticked filter is sent once", async ({ page, i
   expect(loads).toEqual([]);
   await page.goBack();
   await expect(page).not.toHaveURL(/in_stock/);
+  await expect(box).not.toBeChecked();
 });

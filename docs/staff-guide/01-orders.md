@@ -43,12 +43,14 @@ Record the money only like this:
 
 Do not use a refund to undo it. The order does not go back to "unpaid" after a refund.
 
-**Orders you create yourself**, for example for a customer on the phone: our screens do not know how these are paid. The box **Cash on Delivery money** and the page **Orders → Cash on delivery** do not show them.
+**Orders you create yourself**, for example for a customer on the phone, now work like the ones from the website: see "Phone and showroom orders you make yourself" below. Only for the older ones, made before staff chose **How does the customer pay?**, our screens do not know how they are paid. The box **Cash on Delivery money** and the page **Orders → Cash on delivery** do not show those:
 
 1. Write a note on the order: how the customer pays and how much must be collected.
 2. Keep your own list of these orders until the money is in the shop.
 3. Is **Mark as paid** on the order? Owner, Manager or Accounts press it only when the money is in the shop.
 4. Is it not there? Write in a note how much money came in and tell the Owner.
+
+There is no payment link to send to the customer: the shop's website has no page where a customer pays an order that staff made. The customer pays the way you agreed on the phone, for example cash on delivery or in the showroom, and you record it with the steps above.
 
 An advance cannot be recorded on these orders: write it in the note.
 
@@ -94,6 +96,8 @@ Owner, Manager or Accounts:
    ![The box Courier booking (manual) with courier and tracking number](img/01-courier-en.webp)
 
    **Your own people bring the parcel?** Choose **Own delivery** instead of a courier. There is no tracking number to type. You can write who brings it; only staff see that name. Press **Mark as sent**. The customer reads that your own team brings the order.
+
+   **What happened to the parcel?** Under **Parcel updates**, choose what happened: at the delivery branch, out for delivery, or a failed attempt. The customer sees it on the website, and gets an email when it goes out for delivery or an attempt fails. You can add a branch and a note. The customer sees the branch too, so write only its name. A note is for staff only, unless you tick **The customer sees this note**: then do not write a phone number, address or name. Then press **Save**. Wrong entry? Press **Remove** and enter it again. For a parcel booked from here with a courier, the status comes by itself and you can only add notes. Before the parcel is marked as sent, you can also only add notes.
 
 ## Where is a parcel?
 
@@ -159,6 +163,21 @@ If your role cannot record payments, the box says so. Tell the Manager or Accoun
   - If a courier takes its own charge off before it pays you, the counted cash is lower although the customers paid in full. If the difference is exactly the charge on the courier's statement, confirm: the orders are recorded in full, and you keep the statement for your accounts. If it is any other amount, do not confirm; ask the courier first.
   - Ticked the wrong order? Tell the Owner. Do not use a refund to undo it: the order never comes back to this list, so its real cash could not be recorded here later.
 
+## Phone and showroom orders you make yourself
+
+Where: **Orders → Draft Orders**. Your role needs *Create phone and showroom orders*.
+
+1. Create the draft: the customer, the products and the address. Add a **shipping option**: home delivery, or **Store pickup**. Only an order without products to deliver, such as an installation, can do without.
+2. In the box **How does the customer pay?** choose **Cash on delivery** (home delivery) or **Pay at showroom** (store pickup). It is saved at once, and you can change it until the next step. `[screenshot]`
+3. Press **Convert to order**. Without a choice, or with one that does not fit the shipping option, the shop refuses and says what to change. No money is recorded now.
+
+From here on it is the same as an order from the website: pack it, send it, and record the money when it is in the shop's hands. After the conversion the way of paying cannot be changed.
+
+- **The customer pays something in advance** (bKash by hand, bank), **home delivery**: choose **Cash on delivery** and convert the draft. When the money is in the shop, and before you send or book the parcel, record it as described in "The customer pays an advance". The courier then collects only the rest. Never use it for cash that was taken at the delivery.
+- **In advance, with Store pickup:** an advance cannot be recorded there. Write the amount in a note on the order and take only the rest at the counter. When the shop has all the money, record it once with **Payment received**.
+- **Store pickup switched off** in Theme & layout is only for customers on the website. You can still choose **Pay at showroom** for somebody who is in the showroom.
+- A draft holds no stock, and no money can be recorded on it.
+
 ## Showroom pickup orders
 
 1. Pack the order and put it at the counter.
@@ -173,7 +192,7 @@ Sales / Showroom can do steps 2 and 3, but not press the buttons in steps 4 and 
 
 The box **Delivery timeline** on the order page is what the customer sees on **Track order**.
 
-1. Your own people leave with the parcel: switch on **Out for delivery**. The customer gets an email. Pack the order first: without a parcel no email is sent.
+1. Mark the parcel as sent, then choose **Out for delivery** under **Parcel updates** and press **Save**. The customer gets an email.
 2. You know the day: choose the **Estimated delivery date** and press **Save**.
 
 Once the order is delivered or cancelled, the box cannot be changed any more.
@@ -229,6 +248,17 @@ Not sure about the amount? Ask the Owner before the parcel leaves.
 
 **Refund.** Only when a faulty product cannot be replaced, within 3 to 10 working days. **The Owner approves it** (the `refunds.create` permission). The customer is paid back by the method the Owner chooses, recorded in the order's notes. The payment service's refund fee is deducted for online payments only.
 
+**A refund ended with an error, or you are not sure that it was saved?** Do not press **Refund** again yet.
+
+1. Open **Settings → Activity log** and choose **Payments and refunds** under **What changed**, or ask the Owner if you cannot open that page.
+2. Look for a line with exactly `payment.refund` at that time, and press **Details** to compare the amount. Is it there? Then the refund is recorded: do not press again. Lines such as `payment.refund_failed` do not count. (Lines from before version 0.36.0 show the amount of the payment, not of the refund.)
+3. Is it not there? Reload the order and press **Refund** with the same amount. If one of these messages comes, no new refund was made:
+   - **No new refund was made. An earlier refund … has been added now.** Your first try is on the order now. Make sure the customer really got this money, and only once.
+   - **Another refund of this payment was just made.** Reload the order and check it.
+   - **Nothing was refunded now. An earlier refund has not finished.** Wait 10 minutes and begin again with step 1.
+
+The order page can also list a refund that has not finished. So trust the activity log, not the order page.
+
 **Not covered.**
 
 - A product that works but is no longer wanted, or does not suit the customer's setup, is not taken back.
@@ -243,16 +273,27 @@ Customers with an account can ask for a return on their order page. This works o
 
 **The policy above decides, not the request.** All staff who can see orders can read the request. Only the Owner can accept, refuse or receive it.
 
-1. Open the order. At the top it says **Return initiated**.
+1. You find the order in **Order queue**, tab **Returns**. Some roles see only the last 31 days: for an older order, choose earlier dates. Open the order. At the top it says **Return initiated**.
 2. Check the claim: the time, the video, the box. Call the customer. Write the result in a note.
 3. Is the cash of this order recorded? If not, look where the money is. It is in the shop: record it first with **Cash received** (showroom orders: **Payment received**). It is not in the shop yet: wait with accepting until it is.
 4. **Refuse:** press **Cancel Return**. Call the customer and say why.
 5. **Accept:** press **Continue**. A window opens. **Do not close it with the cross, the Esc key or Cancel Return, and do not go back: that deletes the request, and it counts as refused.** Not sure yet? Close the whole browser tab. The request then stays. Check the products, the reason and the location. Press **Confirm Return**, then **Continue**.
 6. Does the order still say **Return initiated** after that? Load the page again, press **Continue** and look into the window. No products in it: this is an empty second return. Close the window with the cross. That removes it, and the accepted return stays. Products in it: this is a real request. Do step 5 again.
-7. The product is back in the shop: press **Receive items**. The number you enter goes back on sale at once. A faulty product must not be sold again: leave only the good ones in the first box, press the button with the broken heart, and type the faulty number there. Then press **Save**.
+7. The product is back in the shop: press **Receive items**. The number you enter goes back on sale at once. A faulty product must not be sold again: leave only the good ones in the first box, press the button with the broken heart, and type the faulty number there. Then press **Save**. The order is no longer in the tab **Returns** now. Finish step 8 first.
 8. Replace the product, or refund it as the policy says.
 
 After two refused requests the customer can no longer ask on the website for this order and is told to call the shop.
+
+### The old product of an exchange or claim does not come back
+
+Only the Owner can do this. Be sure that the product will never come: you cannot undo it.
+
+1. Open the order and find the returns card.
+2. Choose the reason and press **The old product will not come back**. The order no longer has the status “Return”. It now says that the customer still has to pay for the old product. Is the parcel with the old product marked as sent back to us? Then first ask the courier. Only if it is lost, choose **It was lost on the way** and write what the courier said.
+3. Must the customer pay? Call them and agree how: nothing is collected by itself.
+4. Does the customer not have to pay? Choose the reason and press **The customer does not pay for it**.
+
+Does the product arrive later after all? Make a new return.
 
 ## Online payment orders
 

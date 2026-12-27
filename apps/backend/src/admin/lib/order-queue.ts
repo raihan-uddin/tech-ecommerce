@@ -26,9 +26,9 @@ export type QueueRow = {
   courier: string | null;
   tracking_number: string | null;
   status: QueueStatus;
+  /** Products are missing: paid without enough stock, or its reserved pieces are not there. */
+  stock_short: boolean;
   to_pack: { id: string; quantity: number }[];
-  /** Not enough left on the shelf after a lost or damaged parcel; `to_pack` is then empty (#1965). */
-  short: { title: string; quantity: number }[];
 };
 
 export type QueueResponse = {
@@ -46,7 +46,7 @@ export type QueueResponse = {
 
 type Color = "grey" | "green" | "orange" | "red" | "blue" | "purple";
 
-/** Tabs in working order. Returns are not handled in the shop yet, so there is no Returns tab. */
+/** Tabs in working order. "Returns" = a return is not over yet (server: lib/order-status.ts). */
 export const QUEUE_TABS: { tab: QueueTab; label: Text }[] = [
   { tab: "all", label: { en: "All", bn: "সব" } },
   { tab: "new", label: { en: "New", bn: "নতুন" } },
@@ -54,6 +54,7 @@ export const QUEUE_TABS: { tab: QueueTab; label: Text }[] = [
   { tab: "packed", label: { en: "Packed", bn: "প্যাক হয়েছে" } },
   { tab: "shipped", label: { en: "Shipped", bn: "পাঠানো হয়েছে" } },
   { tab: "delivered", label: { en: "Delivered", bn: "ডেলিভারি হয়েছে" } },
+  { tab: "returns", label: { en: "Returns", bn: "রিটার্ন" } },
   { tab: "cancelled", label: { en: "Cancelled", bn: "বাতিল" } },
 ];
 
@@ -145,9 +146,10 @@ export function exportUrl(f: QueueFilters): string {
   return `/admin/order-queue/export${query ? `?${query}` : ""}`;
 }
 
-/** The chosen rows that still have lines to pack. */
-export function packable(rows: QueueRow[], selected: ReadonlySet<string>): QueueRow[] {
-  return rows.filter((r) => selected.has(r.id) && r.to_pack.length > 0);
+/** The chosen rows that still have lines to pack; those with missing stock are packed one by one. */
+export function packable(rows: QueueRow[], selected: ReadonlySet<string>) {
+  const open = rows.filter((r) => selected.has(r.id) && r.to_pack.length > 0);
+  return { toPack: open.filter((r) => !r.stock_short), short: open.filter((r) => r.stock_short) };
 }
 
 /** "2 x Camera, 1 x Cable", cut after `max` lines with "+N". */

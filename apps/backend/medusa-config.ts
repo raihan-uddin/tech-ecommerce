@@ -108,12 +108,32 @@ const redisModules = redisUrl
         },
       },
       {
+        // Two-step sign-in (open challenges, wrong-code counts) and Google's one-time `state`: all
+        // of it short-lived (at most 20 minutes, set per entry by core's Auth Module). Its own key
+        // prefix, so nothing here touches the queues, locks, sessions or rate limits in the same
+        // Redis. Queries are not cached (that is Medusa's "caching" flag, off).
+        key: Modules.CACHING,
+        resolve: "@medusajs/medusa/caching",
+        options: {
+          providers: [
+            {
+              resolve: "@medusajs/medusa/caching-redis",
+              id: "caching-redis",
+              is_default: true,
+              // `ttl` in seconds: only for an entry stored without its own.
+              options: { redisUrl, prefix: "medusa-cache:", ttl: 900 },
+            },
+          ],
+        },
+      },
+      {
         key: Modules.LOCKING,
         resolve: "@medusajs/medusa/locking",
         options: {
           providers: [
             {
-              resolve: "@medusajs/medusa/locking-redis",
+              // Medusa's Redis locks with an answer for shoppers when Redis is lost (issue 1797).
+              resolve: "./src/modules/locking-redis",
               id: "locking-redis",
               is_default: true,
               options: { redisUrl },
@@ -164,6 +184,8 @@ export default defineConfig({
     { resolve: "./src/modules/product-check" },
     // The 404 log with redirect suggestions (issue 517)
     { resolve: "./src/modules/not-found-log" },
+    // Parcel events staff enter: a branch, a delivery attempt, a note (issue 483)
+    { resolve: "./src/modules/shipping" },
     // Indexable filter landing pages, kept in admin (technical-seo-spec §5)
     { resolve: "./src/modules/filter-page" },
     // "X vs Y" comparison pages (issue 194)
@@ -208,6 +230,8 @@ export default defineConfig({
           encryption_key: process.env.AUTH_MFA_ENCRYPTION_KEY,
           challenge_ttl_seconds: 300,
           challenge_max_attempts: 5,
+          // Removing one's own setup asks for a code: a session left open is not enough (issue 289).
+          disable_policy: "challenge",
         },
         providers: [
           { resolve: "@medusajs/medusa/auth-emailpass", id: "emailpass" },

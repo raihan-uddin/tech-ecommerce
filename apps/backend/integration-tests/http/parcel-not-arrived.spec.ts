@@ -269,7 +269,7 @@ medusaIntegrationTestRunner({
           (await get("/admin/order-queue")).orders.find((r: any) => r.id === id);
         expect(await queued()).toMatchObject({
           status: "new",
-          short: [],
+          stock_short: false,
           to_pack: [{ quantity: 2 }],
         });
         const again = await pack(id, 2);
@@ -319,7 +319,7 @@ medusaIntegrationTestRunner({
           products: [{ sku: "BACK-A", units: 2, back_in_stock: 0 }],
         });
         const row = (await get("/admin/order-queue")).orders[0];
-        expect(row).toMatchObject({ short: [{ title: "Alpha camera", quantity: 1 }], to_pack: [] });
+        expect(row).toMatchObject({ status: "new", stock_short: true });
         expect((await get(`/admin/orders/${id}/packing-locations`)).lines[0].short).toBe(1);
         const refused = await pack(id, 2);
         expect([refused.answer.status, refused.answer.data.code]).toEqual([409, "short"]);

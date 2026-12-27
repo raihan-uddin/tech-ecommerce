@@ -26,7 +26,7 @@ const row = (id: string, toPack: number): QueueRow => ({
   courier: null,
   tracking_number: null,
   status: toPack ? "new" : "packed",
-  short: [],
+  stock_short: false,
   to_pack: toPack ? [{ id: `item_${id}`, quantity: toPack }] : [],
 });
 
@@ -71,8 +71,14 @@ describe("order queue screen helpers", () => {
 
   it("only chosen orders with lines left are packed", () => {
     const rows = [row("a", 2), row("b", 0), row("c", 1)];
-    expect(packable(rows, new Set(["a", "b"])).map((r) => r.id)).toEqual(["a"]);
-    expect(packable(rows, new Set())).toEqual([]);
+    expect(packable(rows, new Set(["a", "b"])).toPack.map((r) => r.id)).toEqual(["a"]);
+    expect(packable(rows, new Set())).toEqual({ toPack: [], short: [] });
+  });
+
+  it("an order with missing products is left out, and named (issue 2169)", () => {
+    const rows = [row("a", 2), { ...row("b", 1), stock_short: true }];
+    const { toPack, short } = packable(rows, new Set(["a", "b"]));
+    expect([toPack, short].map((l) => l.map((r) => r.id))).toEqual([["a"], ["b"]]);
   });
 
   it("the item line is cut with a count of what is left out", () => {
@@ -81,7 +87,7 @@ describe("order queue screen helpers", () => {
     expect(itemsLine(items.slice(0, 1))).toBe("1 x Camera");
   });
 
-  it("filters offer 'not called yet' and every call result; there is no Returns tab yet", () => {
+  it("filters offer 'not called yet' and every call result; the tabs have every status", () => {
     expect(COD_CALL_FILTER.map((c) => c.value)).toEqual([
       "none",
       "confirmed",
@@ -96,6 +102,7 @@ describe("order queue screen helpers", () => {
       "packed",
       "shipped",
       "delivered",
+      "returns",
       "cancelled",
     ]);
   });

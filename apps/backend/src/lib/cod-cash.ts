@@ -1,7 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
-import { capturePaymentWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditWithRetry, type AuditActor } from "./audit/record";
+import { bookCaptures, captureCash } from "./capture-cash";
 import type { PaidLess } from "./cash-payment";
 import {
   deliveredCod,
@@ -11,7 +11,7 @@ import {
   type OrderRow,
 } from "./courier-api/booking";
 import { courierName, isOwnDelivery } from "./couriers";
-import { cameLater } from "./late-cash";
+import { cameLater, recordedCash } from "./late-cash";
 import { withOrderMetadataLock } from "./order-metadata";
 import { COD_PROVIDER } from "./seed-store";
 
@@ -46,6 +46,8 @@ export type PaidLessRow = Omit<CodCashRow, "amount"> & {
   paid: number;
   /** What came in after that (issue 1965). */
   late: number;
+  /** All the cash recorded on the order: sent back with later money (issue 1965). */
+  recorded: number;
   /** The closed payment: which row later money belongs to. */
   payment_id: string;
   recorded_at: string;
@@ -131,7 +133,10 @@ function paidLessOf(order: OrderRow): { row: PaidLessRow; by: string | null }[] 
       if (!note) return [];
       const { at, by, to_collect, paid } = note;
       const late = cameLater(payments, p.id!);
-      const amounts = { to_collect, paid, late, payment_id: p.id! };
+      const recorded = recordedCash(
+        (order.payment_collections ?? []).flatMap((c) => c.payments ?? []),
+      );
+      const amounts = { to_collect, paid, late, recorded, payment_id: p.id! };
       return {
         row: { ...rowOf(order, parcel), ...amounts, recorded_at: at, recorded_by: null },
         by,
@@ -185,11 +190,12 @@ export async function codCash(
 async function receiveOne(
   container: MedusaContainer,
   { order_id, amount }: { order_id: string; amount: number },
-  capturedBy: string | null,
+  actor: AuditActor,
 ): Promise<CodCashResult> {
   let display_id: number | null = null;
   try {
     return await withOrderMetadataLock(container, order_id, async () => {
+      const { unclear } = await bookCaptures(container, order_id, actor);
       const [order] = await readOrders(container, [order_id]);
       display_id = order?.display_id ?? null;
       const answer = (result: CodCashResult["result"]) => ({
@@ -200,17 +206,12 @@ async function receiveOne(
       });
       const cash = order && cashOf(order);
       if (!cash) return answer("nothing_open");
-      if (!cash.payment) return answer("check");
+      if (!cash.payment || unclear) return answer("check");
       if (cash.row.amount !== amount) return answer("changed");
       const { payment } = cash;
       const got = (payment.captures ?? []).reduce((sum, c) => sum + Number(c.amount), 0);
-      await capturePaymentWorkflow(container).run({
-        input: {
-          payment_id: payment.id!,
-          amount: Number(payment.amount) - got,
-          ...(capturedBy && { captured_by: capturedBy }),
-        },
-      });
+      const money = { payment_id: payment.id!, amount: Number(payment.amount) - got };
+      await captureCash(container, order_id, money, actor);
       return answer("recorded");
     });
   } catch (err) {
@@ -231,7 +232,7 @@ export async function receiveCodCash(
   actor: AuditActor,
 ): Promise<CodCashResult[]> {
   const results: CodCashResult[] = [];
-  for (const order of orders) results.push(await receiveOne(container, order, actor.user_id));
+  for (const order of orders) results.push(await receiveOne(container, order, actor));
   const recorded = results.filter((r) => r.result === "recorded");
   const failed = results.filter((r) => r.result === "failed");
   if (recorded.length || failed.length) {

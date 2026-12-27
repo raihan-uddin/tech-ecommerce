@@ -80,6 +80,28 @@ medusaIntegrationTestRunner({
         settings = container.resolve(SHOP_SETTINGS_MODULE);
       });
 
+      it("a stored `checkout` value of an older version does no harm: start, read and save work", async () => {
+        const container = getContainer();
+        const value = { cod_confirm_note: { en: "Old note", bn: "" } };
+        await settings.createShopSettings([{ key: "checkout", value, updated_by: null }]);
+        expect((await seedSettings(container, client)).created).toEqual([]);
+        expect((await api.get("/store/settings/storefront", { headers: store })).status).toBe(200);
+
+        const { headers } = await staffUser(container, "owner");
+        const stock = { in_stock_min: 6, out_of_stock_listing: "last" };
+        expect(
+          (await api.post("/admin/settings/stock", { value: stock }, { headers })).status,
+        ).toBe(200);
+        expect(await settings.getSetting("stock")).toEqual(stock);
+        const gone = await api.get("/admin/settings/checkout", {
+          headers,
+          validateStatus: () => true,
+        });
+        expect([gone.status, gone.data.message]).toEqual([400, "Unknown setting: checkout"]);
+        // Left as it is, not deleted.
+        expect(await settings.getSetting("checkout")).toEqual(value);
+      });
+
       it.each(clients.map((c) => [c.id, c]))(
         "%s: seeded from client.json; re-seeding never overwrites",
         async (_id, c) => {
@@ -90,7 +112,6 @@ medusaIntegrationTestRunner({
             "stock",
             "pricing",
             "demand",
-            "checkout",
             "tax",
             "order_alerts",
             "couriers",
@@ -104,6 +125,7 @@ medusaIntegrationTestRunner({
             "campaign_pages",
             "shop_by_need",
             "notifications",
+            "quotations",
             "staff_login",
           ]);
           // Theme & Layout starts as the look the client was built with (issue 356).
@@ -402,15 +424,21 @@ medusaIntegrationTestRunner({
         expect(cart.tax_total).toBeCloseTo(75, 0);
       });
 
-      it("tax: prices_include_tax=false adds 7.5 % on top (region and currency preferences follow)", async () => {
+      it("tax: a rate with prices without VAT is refused; without a rate it can be saved (#2122)", async () => {
         const container = getContainer();
         const owner = await staffUser(container, "owner");
-        const res = await postSetting(
-          "tax",
-          { vat_rate_pct: 7.5, prices_include_tax: false },
-          owner.headers,
-        );
-        expect(res.status).toBe(200);
+        const save = (vat_rate_pct: number, prices_include_tax: boolean) =>
+          postSetting("tax", { vat_rate_pct, prices_include_tax }, owner.headers);
+        const refused = await save(7.5, false);
+        expect(refused.status).toBe(400);
+        expect(refused.data.message).toContain("VAT on top of the prices is not supported");
+        expect(await settings.getSetting("tax")).toEqual({
+          vat_rate_pct: 0,
+          prices_include_tax: true,
+        });
+
+        // The region and currency preferences follow, and no amount changes without a rate.
+        expect((await save(0, false)).status).toBe(200);
         const prefs = await container
           .resolve(Modules.PRICING)
           .listPricePreferences({ attribute: ["region_id", "currency_code"] });
@@ -419,8 +447,12 @@ medusaIntegrationTestRunner({
           expect.objectContaining({ is_tax_inclusive: false }),
         ]);
         const cart = await cartWithItem(1000);
-        expect(cart.total).toBe(1075);
-        expect(cart.tax_total).toBeCloseTo(75, 0);
+        expect([cart.total, cart.tax_total]).toEqual([1000, 0]);
+
+        // Such a shop can save everything else, and go on to prices with VAT included.
+        const alerts = await postSetting("order_alerts", { emails: [] }, owner.headers);
+        expect(alerts.status).toBe(200);
+        expect((await save(7.5, true)).status).toBe(200);
       });
 
       it("fail-closed: if the audit entry cannot be written, the setting and the VAT rate stay", async () => {
@@ -1001,7 +1033,7 @@ medusaIntegrationTestRunner({
       it("couriers: seeded empty; settings.edit sets https tracking templates (#624)", async () => {
         const container = getContainer();
         expect(await settings.getSetting("couriers")).toEqual({ tracking_url_templates: {} });
-        const developer = await staffUser(container, "developer");
+        const developer = await staffUser(container, "developer", ["settings.edit"]);
         const orders = await staffUser(container, "order_manager");
         const value = {
           tracking_url_templates: { pathao: "https://track.example.test/p?id={tracking_number}" },
@@ -1031,7 +1063,7 @@ medusaIntegrationTestRunner({
         const manager = await staffUser(container, "manager");
         const orders = await staffUser(container, "order_manager");
         const seo = await staffUser(container, "content_seo");
-        const developer = await staffUser(container, "developer");
+        const developer = await staffUser(container, "developer", ["settings.edit"]);
         expect((await getSetting("notifications", orders.headers)).status).toBe(403);
         expect((await getSetting("notifications", manager.headers)).data.value).toEqual({
           templates: {},
@@ -1080,7 +1112,7 @@ medusaIntegrationTestRunner({
       it("notifications (issue 368 review): reset and invite templates are Owner only and must keep the link", async () => {
         const container = getContainer();
         const owner = await staffUser(container, "owner");
-        const developer = await staffUser(container, "developer");
+        const developer = await staffUser(container, "developer", ["settings.edit"]);
         const reset = (body: string) => ({
           email: {
             enabled: true,

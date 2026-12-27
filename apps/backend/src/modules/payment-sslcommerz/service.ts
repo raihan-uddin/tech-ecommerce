@@ -14,15 +14,24 @@ import {
   type StartInput,
   type Verdict,
 } from "../../lib/payments/gateway-provider";
-import { GatewayError, storefrontUrl, text, webhookUrl, whole } from "../../lib/payments/gateways";
+import {
+  GatewayError,
+  money,
+  storefrontUrl,
+  text,
+  webhookUrl,
+  whole,
+} from "../../lib/payments/gateways";
 import { gatewayConfig } from "../../lib/payments/gateway-config";
 import {
   closeHandedOver,
   eventOutcome,
   handOver,
   keepGatewayEvent,
+  paymentSaved,
   paymentStanding,
 } from "../../lib/payments/gateway-events";
+import { tellRefundNeeded } from "../../lib/payments/refund-needed";
 import {
   checkPayment,
   createSession,
@@ -166,8 +175,18 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
     const standing = await paymentStanding(ref);
     if (standing === "unknown") {
       await eventOutcome(event, "unmatched");
-      // Signed by SSLCOMMERZ, but the shopper's cart no longer has this payment (they started
-      // another one): if money was taken, only staff can match it.
+      // Signed by SSLCOMMERZ, but the shopper's cart no longer has this payment (it was cancelled,
+      // or staff dealt with it): if money was taken, only staff can match it. Told once: an entry
+      // they closed stays closed, and a saved payment is on their list itself.
+      if (!(await paymentSaved(ref))) {
+        const { amount } = signedFields(fields);
+        await tellRefundNeeded({
+          gateway: this.slug,
+          ref,
+          reference: ref,
+          amount: Number(amount) > 0 ? money(Number(amount)) : "?",
+        });
+      }
       this.logger.warn(
         `[payments] sslcommerz: a signed payment notification for a payment the shop no longer ` +
           `has, reference ${ref}: check the merchant panel`,
