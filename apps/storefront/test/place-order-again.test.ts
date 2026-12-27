@@ -442,6 +442,71 @@ describe("Place Order", () => {
     });
   });
 
+  describe("the last payment failed: it is asked about before anything changes (issue 2101)", () => {
+    const changed = vi.fn();
+    /** The state of the payment after the backend asked the gateway. */
+    let now: string;
+    let asked: boolean;
+    beforeEach(() => {
+      changed.mockReset();
+      now = "error";
+      asked = false;
+      answers[`GET ${CART}`] = () =>
+        json({
+          cart: {
+            ...cartWith(),
+            payment_collection: {
+              id: "pay_1",
+              payment_sessions: [
+                { provider_id: "pp_nagad_default", status: asked ? now : "error" },
+              ],
+            },
+          },
+        });
+      const ask =
+        (body: object, status = 200) =>
+        () => ((asked = true), json(body, status));
+      answers[`POST ${CART}/complete`] = ask({ type: "cart", cart: {} });
+      for (const step of [CART, `${CART}/prices`, `${CART}/shipping-methods`]) {
+        answers[`POST ${step}`] = () => (changed(), json({ items_total: 100, cart: cartWith() }));
+      }
+    });
+
+    it("paid after all: that order is shown", async () => {
+      answers[`POST ${CART}/complete`] = ordered;
+      expect(await press("idle")).toBe("/order-confirmed");
+      expect(changed).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["no clear answer", undefined],
+      ["paid, but the order cannot be placed", refused],
+      ["the shop does not answer", lost],
+      ["the shop fails before it asked", locked],
+    ])("%s: checkout, and nothing changes", async (_name, answer) => {
+      now = "pending";
+      if (answer) answers[`POST ${CART}/complete`] = () => ((asked = answer === refused), answer());
+      if (answer === locked) answers[`GET ${CART}/open-payment`] = locked;
+      expect(await press("idle")).toBe("/checkout");
+      expect(changed).not.toHaveBeenCalled();
+    });
+
+    it("asked too often: the page that asks again, and nothing changes", async () => {
+      answers[`POST ${CART}/complete`] = () => json({ message: "" }, 429);
+      expect(await press("idle")).toBe("/checkout/payment/return");
+      expect(changed).not.toHaveBeenCalled();
+    });
+
+    it("still failed: the order goes on", async () => {
+      const still = answers[`POST ${CART}/complete`]!;
+      let completes = 0;
+      answers[`POST ${CART}/complete`] = () => (completes++ ? ordered() : still());
+      expect(await press("idle")).toBe("/order-confirmed");
+      expect(completes).toBe(2);
+      expect(changed).toHaveBeenCalled();
+    });
+  });
+
   it("the session ended while an order of this cart is being placed: no answer yet", async () => {
     answers[`GET ${CART}`] = () =>
       json({ type: "conflict", message: "This cart belongs to another customer." }, 409);

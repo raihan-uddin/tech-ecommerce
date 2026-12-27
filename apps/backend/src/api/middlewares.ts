@@ -227,7 +227,7 @@ import { refuseRefundOfUnsettled } from "../lib/payments/unsettled-payments";
 import { RefundSentBody } from "./admin/unsettled-payments/[id]/refund-sent/route";
 import { UnclearRefundBody } from "./admin/unsettled-payments/[id]/refunds/[refund_id]/answer/route";
 import { SettleNoteBody } from "./admin/unsettled-payments/notes/[id]/settle/route";
-import { reopenBeforeComplete } from "../lib/payments/failed-payment";
+import { askBeforePaymentStart, reopenBeforeComplete } from "../lib/payments/failed-payment-routes";
 import { hasLimitedCoupon, hideMark, refuseMarkedCode } from "../lib/payments/kept-discount";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
@@ -716,6 +716,10 @@ async function couponStartLimit(req: MedusaRequest, res: MedusaResponse, next: M
     }
     const starts = await hit(`rl:coupon-start:ip:${ipKey(req.ip)}`, 3600);
     if (starts <= COUPON_STARTS_PER_HOUR) return next();
+    // Many customers can share an address: staff see how often it happens.
+    req.scope
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .warn("[payments] a payment with a limited coupon was refused: 10 started from one address");
     res.setHeader("Retry-After", "3600");
     res.status(429).json({
       type: "too_many_requests",
@@ -2059,6 +2063,7 @@ export default defineMiddlewares({
       middlewares: [
         showroomSessionGuard,
         gatewaySessionGuard,
+        askBeforePaymentStart,
         refundOpenGuard,
         sessionStartData,
         priceRefusalStatus,

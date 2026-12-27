@@ -1,4 +1,3 @@
-import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { gatewayStatus } from "./ask-gateway";
@@ -12,6 +11,28 @@ type Row = {
   data: Record<string, unknown> | null;
 };
 type Pg = { raw<T>(sql: string, bindings: unknown[]): Promise<{ rows: T[] }> };
+
+const pgOf = (scope: MedusaContainer) =>
+  scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+
+/** The payments an open cart has, without the cancelled ones: none when one of them is not failed. */
+async function failedPayments(scope: MedusaContainer, cartId: string): Promise<Row[]> {
+  const { rows } = await pgOf(scope).raw<Row>(
+    `select s.id, s.provider_id, s.status, s.data
+       from cart c
+       join cart_payment_collection l on l.cart_id = c.id and l.deleted_at is null
+       join payment_session s on s.payment_collection_id = l.payment_collection_id
+        and s.deleted_at is null and s.status <> 'canceled'
+      where c.id = ? and c.completed_at is null and c.deleted_at is null
+      order by s.created_at desc`,
+    [cartId],
+  );
+  if (rows.some((s) => s.status !== "error")) return [];
+  return rows.filter((s) => isGatewayProvider(s.provider_id));
+}
+
+export const hasFailedPayment = async (scope: MedusaContainer, cartId: string) =>
+  (await failedPayments(scope, cartId)).length > 0;
 
 /**
  * A payment the gateway once called failed can be paid after all: the shopper tries again on the
@@ -27,31 +48,23 @@ type Pg = { raw<T>(sql: string, bindings: unknown[]): Promise<{ rows: T[] }> };
  * alone. True when a session was opened again.
  */
 export async function reopenFailedPayment(scope: MedusaContainer, cartId: string) {
-  const pg = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
-  const { rows } = await pg.raw<Row>(
-    `select s.id, s.provider_id, s.status, s.data
-       from cart c
-       join cart_payment_collection l on l.cart_id = c.id and l.deleted_at is null
-       join payment_session s on s.payment_collection_id = l.payment_collection_id
-        and s.deleted_at is null and s.status <> 'canceled'
-      where c.id = ? and c.completed_at is null and c.deleted_at is null
-      order by s.created_at desc`,
-    [cartId],
-  );
-  if (rows.some((s) => s.status !== "error")) return false;
-  for (const session of rows) {
-    if (!isGatewayProvider(session.provider_id)) continue;
+  for (const session of await failedPayments(scope, cartId)) {
     const says = await gatewayStatus(scope, {
       ...session,
       data: { ...session.data, [REOPENED]: true },
     });
     if (says === "error" || says === "canceled") continue;
     // Not when another request replaced or settled it while the gateway was asked.
-    const { rows: opened } = await pg.raw<{ id: string }>(
+    const { rows: opened } = await pgOf(scope).raw<{ id: string }>(
       `update payment_session
           set status = 'pending', updated_at = now(),
               data = coalesce(data, '{}'::jsonb) || jsonb_build_object('${REOPENED}', true)
-        where id = ? and status = 'error' and deleted_at is null returning id`,
+        where id = ? and status = 'error' and deleted_at is null
+          and not exists (
+            select 1 from payment_session o
+             where o.payment_collection_id = payment_session.payment_collection_id
+               and o.deleted_at is null and o.status not in ('error', 'canceled'))
+        returning id`,
       [session.id],
     );
     if (opened.length) return true;
@@ -59,16 +72,14 @@ export async function reopenFailedPayment(scope: MedusaContainer, cartId: string
   return false;
 }
 
-/** Before POST /store/carts/:id/complete, and before the cart's owner is checked. */
-export async function reopenBeforeComplete(
-  req: MedusaRequest,
-  _res: MedusaResponse,
-  next: MedusaNextFunction,
-) {
-  try {
-    if (req.method === "POST") await reopenFailedPayment(req.scope, req.params.id!);
-    next();
-  } catch (err) {
-    next(err);
-  }
+/** The same for the cart of a payment session, when only the session is known (a notification). */
+export async function reopenFailedSession(scope: MedusaContainer, sessionId: string) {
+  const { rows } = await pgOf(scope).raw<{ cart_id: string }>(
+    `select l.cart_id from payment_session s
+       join cart_payment_collection l on l.payment_collection_id = s.payment_collection_id
+        and l.deleted_at is null
+      where s.id = ? and s.status = 'error' and s.deleted_at is null`,
+    [sessionId],
+  );
+  return rows[0] ? reopenFailedPayment(scope, rows[0].cart_id) : false;
 }
