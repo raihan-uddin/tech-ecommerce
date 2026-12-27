@@ -8,7 +8,7 @@ import {
 import { recordAudit } from "../audit/record";
 import { saveOrderSaleUnits } from "../order-sale-unit";
 import { gatewayStatus } from "./ask-gateway";
-import { executeMayBeSent } from "./execute-note";
+import { EXECUTE_NOTE, executeMayBeSent } from "./execute-note";
 import { GATEWAYS, money, panelReference, sameAmount } from "./gateways";
 import { settleDiscounts } from "./kept-discount";
 
@@ -50,19 +50,31 @@ export async function finishPaidOrder(
   const first = await look(container, cartId, sessionId);
   // Decided without a lock: nothing here changes any more, or nothing is there yet.
   if (typeof first === "string") return first;
+  return (
+    (await withCart(container, cartId, 1, () => repair(container, cartId, sessionId))) ?? "unclear"
+  );
+}
+
+/** Null when the cart stays in use for `seconds`: the checkout itself may still be running. */
+async function withCart<T>(
+  container: MedusaContainer,
+  cartId: string,
+  seconds: number,
+  work: () => Promise<T>,
+): Promise<T | null> {
   let free = false;
   try {
     return await container.resolve(Modules.LOCKING).execute(
       cartId,
       () => {
         free = true;
-        return repair(container, cartId, sessionId);
+        return work();
       },
-      { timeout: 1 },
+      { timeout: seconds },
     );
   } catch (err) {
-    // The checkout itself may still be running. Each lock provider has its own error for it.
-    if (!free && /timed-out acquiring lock/i.test((err as Error).message)) return "unclear";
+    // Each lock provider has its own error for it.
+    if (!free && /timed-out acquiring lock/i.test((err as Error).message)) return null;
     throw err;
   }
 }
@@ -88,10 +100,12 @@ export type SavePaymentResult =
  * database fails.
  */
 export async function savePaymentForOrder(
-  _container: MedusaContainer,
-  _input: { orderId: string; cartId: string; sessionId: string },
+  container: MedusaContainer,
+  input: { orderId: string; cartId: string; sessionId: string },
 ): Promise<SavePaymentResult> {
-  throw new Error("savePaymentForOrder: not built yet (issue 2119)");
+  // Longer than a gateway takes to answer: a colleague may have pressed at the same moment.
+  const saved = await withCart(container, input.cartId, 20, () => saveForOrder(container, input));
+  return saved ?? { refused: "unclear" };
 }
 
 /**
@@ -99,10 +113,45 @@ export async function savePaymentForOrder(
  * only when they were never sent for this order. True when they are sent now. Safe to call again.
  */
 export async function announceCountedOrder(
-  _container: MedusaContainer,
-  _orderId: string,
+  container: MedusaContainer,
+  orderId: string,
 ): Promise<boolean> {
-  throw new Error("announceCountedOrder: not built yet (issue 2119)");
+  const { raw } = bound(container);
+  const { rows } = await raw<{ cart_id: string }>(
+    `select cart_id from order_cart where order_id = ? and deleted_at is null
+      union
+     select cpc.cart_id from order_payment_collection opc
+       join cart_payment_collection cpc on cpc.payment_collection_id = opc.payment_collection_id
+      where opc.order_id = ? and opc.deleted_at is null and cpc.deleted_at is null limit 1`,
+    [orderId, orderId],
+  );
+  const work = async () => {
+    // Any of these: the messages were sent, or a checkout got to its end and sent them.
+    const { rows: orders } = await raw<{ display_id: number }>(
+      `select o.display_id from "order" o
+        where o.id = ? and o.status <> 'canceled' and not o.is_draft_order and o.deleted_at is null
+          and not exists (select 1 from audit_entry e
+                           where e.entity_type = 'order' and e.entity_id = o.id
+                             and e.action = '${FINISHED}')
+          and not exists (select 1 from notification n
+                           where n.idempotency_key = 'order-placed:' || o.id
+                              or starts_with(n.idempotency_key, 'staff-new-order:' || o.id || ':'))
+          and not exists (
+            select 1 from order_payment_collection opc
+              join payment p on p.payment_collection_id = opc.payment_collection_id
+             where opc.order_id = o.id and opc.deleted_at is null and p.deleted_at is null
+               and p.provider_id not in (${marks(ONLINE)}))`,
+      [orderId, ...ONLINE],
+    );
+    if (!orders[0]) return false;
+    await announce(container, orderId, { order: orders[0].display_id });
+    return true;
+  };
+  // The repair takes the same lock, so only one of them sends.
+  const cartId = rows[0]?.cart_id;
+  return cartId
+    ? container.resolve(Modules.LOCKING).execute(cartId, work, { timeout: 30 })
+    : work();
 }
 
 /** Written before the payment is saved: a repair that is cut off is found again by it. */
@@ -114,6 +163,7 @@ type Raw = <T>(sql: string, bindings?: unknown[]) => Promise<{ rows: T[] }>;
 const pgOf = (container: MedusaContainer) =>
   container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as { raw: Raw };
 const ONLINE = GATEWAYS.map((g) => g.provider_id);
+const BKASH = GATEWAYS.find((g) => g.slug === "bkash")!.provider_id;
 const marks = (list: readonly unknown[]) => list.map(() => "?").join(", ");
 
 type OrderRow = {
@@ -134,7 +184,7 @@ type SessionRow = {
   collection_id: string;
   /** Still the payment of this cart. */
   on_cart: boolean;
-  /** Staff were told to send this money back, or did it. */
+  /** Staff were told to send this money back, or said what they do about it. */
   told: boolean;
 };
 type PaymentRow = {
@@ -146,6 +196,9 @@ type PaymentRow = {
   /** Captures the order does not count. */
   uncounted: number;
 };
+/** Staff closed an unclear payment (issue 521): they send it back, or place an order by hand. */
+const SENT_BACK = `(e.action = 'payment.unclear_settled'
+                            and e.after->>'outcome' in ('send_back', 'by_hand'))`;
 type Case = { order: OrderRow; session: SessionRow; payment?: PaymentRow | undefined };
 
 /** The result when it is certain without asking the gateway, else what there is to repair. */
@@ -187,7 +240,7 @@ async function look(
                  and cpc.cart_id = ? and cpc.deleted_at is null) as on_cart,
             exists (select 1 from audit_entry e
                      where e.entity_type = 'payment' and e.entity_id = ps.id
-                       and e.action = 'payment.refund_needed') as told
+                       and (e.action = 'payment.refund_needed' or ${SENT_BACK})) as told
        from payment_session ps
       where ps.id = ? or (ps.deleted_at is null and ps.payment_collection_id in (
         select payment_collection_id from cart_payment_collection
@@ -274,17 +327,8 @@ async function repair(
     order: order.display_id,
     cart_id: cartId,
   };
-  const note = (action: string, after: Record<string, unknown>) =>
-    recordAudit(container, {
-      actor: { user_id: null, role: null },
-      action,
-      entity_type: "order",
-      entity_id: order.id,
-      after,
-      source: "system",
-    });
   // First: when this cannot be written, nothing is saved, and the next try starts again.
-  if (!order.begun) await note(FOUND, facts);
+  if (!order.begun) await note(container, order.id, FOUND, facts);
 
   const payments = container.resolve(Modules.PAYMENT);
   if (!found.payment) {
@@ -332,23 +376,173 @@ async function repair(
   await saveOrderSaleUnits(container, order.id);
   await settleDiscounts(container, order.id, cartId);
 
+  await announce(container, order.id, facts);
+  return "repaired";
+}
+
+const note = (
+  container: MedusaContainer,
+  orderId: string,
+  action: string,
+  after: Record<string, unknown>,
+) =>
+  recordAudit(container, {
+    actor: { user_id: null, role: null },
+    action,
+    entity_type: "order",
+    entity_id: orderId,
+    after,
+    source: "system",
+  });
+
+/** `order.placed`, which sends the order messages. The caller holds the cart's lock. */
+async function announce(
+  container: MedusaContainer,
+  orderId: string,
+  facts: Record<string, unknown>,
+) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
-  const held = await stockHeld(raw, order.id);
+  const held = await stockHeld(bound(container).raw, orderId);
   if (!held) {
     logger.error(
-      `[payments] order ${order.id} is paid, but no stock is held for all of it: check the stock before packing`,
+      `[payments] order ${orderId} is paid, but no stock is held for all of it: check the stock before packing`,
     );
   }
   await container
     .resolve(Modules.EVENT_BUS)
-    .emit({ name: OrderWorkflowEvents.PLACED, data: { id: order.id } });
-  // Last: until it is there, the job sends the event again.
-  await note(FINISHED, { ...facts, stock_held: held });
-  logger.info(`[payments] order ${order.id} was paid and is finished now`);
-  return "repaired";
+    .emit({ name: OrderWorkflowEvents.PLACED, data: { id: orderId } });
+  // Last: until it is there, the event is sent again.
+  await note(container, orderId, FINISHED, { ...facts, stock_held: held });
+  logger.info(`[payments] order ${orderId} was paid and is finished now`);
 }
 
-/** The links and the mark a checkout leaves; a stop may have come before one of them. */
+type Saving = {
+  /** On the payment of this cart, and of no other order. */
+  fits: boolean;
+  canceled: boolean;
+  total: string | null;
+  provider_id: string;
+  amount: string;
+  data: Record<string, unknown> | null;
+  collection_id: string;
+  settled: boolean;
+};
+/** Medusa's payment module, with the shared context its own methods pass on. */
+type Trx = { raw: (sql: string, bindings: unknown[]) => Promise<unknown> };
+type Manager = { getTransactionContext: () => Trx };
+type Payments = {
+  baseRepository_: { transaction: <T>(fn: (m: Manager) => Promise<T>) => Promise<T> };
+  authorizePaymentSession: (
+    id: string,
+    context: object,
+    shared: { transactionManager: Manager },
+  ) => Promise<{ id: string }>;
+};
+
+/** The caller holds the cart's lock. */
+async function saveForOrder(
+  container: MedusaContainer,
+  { orderId, cartId, sessionId }: { orderId: string; cartId: string; sessionId: string },
+): Promise<SavePaymentResult> {
+  const { raw } = bound(container);
+  const { rows } = await raw<Saving>(
+    `select ps.provider_id, ps.amount, ps.data, ps.payment_collection_id as collection_id,
+            o.status = 'canceled' as canceled,
+            (select s.totals->>'current_order_total' from order_summary s
+              where s.order_id = o.id and s.deleted_at is null
+              order by s.version desc limit 1) as total,
+            not o.is_draft_order
+              and (exists (select 1 from order_cart oc
+                            where oc.order_id = o.id and oc.cart_id = cpc.cart_id
+                              and oc.deleted_at is null)
+                   or exists (select 1 from order_payment_collection opc
+                               where opc.order_id = o.id and opc.deleted_at is null
+                                 and opc.payment_collection_id = ps.payment_collection_id))
+              and not exists (select 1 from order_payment_collection opc
+                               where opc.order_id <> o.id and opc.deleted_at is null
+                                 and opc.payment_collection_id = ps.payment_collection_id) as fits,
+            exists (select 1 from audit_entry e
+                     where e.entity_type = 'payment' and e.entity_id = ps.id
+                       and (e.action = 'payment.refund_needed_settled' or ${SENT_BACK})) as settled
+       from payment_session ps
+       join cart_payment_collection cpc
+         on cpc.payment_collection_id = ps.payment_collection_id and cpc.deleted_at is null
+       join "order" o on o.id = ? and o.deleted_at is null
+      where ps.id = ? and cpc.cart_id = ? and ps.provider_id in (${marks(ONLINE)})`,
+    [orderId, sessionId, cartId, ...ONLINE],
+  );
+  const session = rows[0];
+  if (!session?.fits || session.canceled) return { refused: "not_for_order" };
+  const { rows: payments } = await raw<{
+    id: string;
+    mine: boolean;
+    canceled: boolean;
+    returned: boolean;
+    captured: boolean;
+  }>(
+    `select p.id, p.payment_session_id = ? as mine, p.canceled_at is not null as canceled,
+            exists (select 1 from refund r
+                     where r.payment_id = p.id and r.deleted_at is null) as returned,
+            exists (select 1 from capture c
+                     where c.payment_id = p.id and c.deleted_at is null) as captured
+       from payment p
+      where p.deleted_at is null and (
+        p.payment_collection_id = ? or p.payment_collection_id in (
+          select payment_collection_id from order_payment_collection
+           where order_id = ? and deleted_at is null))`,
+    [sessionId, session.collection_id, orderId],
+  );
+  const mine = payments.find((p) => p.mine);
+  if (session.settled || mine?.canceled || mine?.returned) return { refused: "settled" };
+  if (payments.some((p) => !p.mine && !p.canceled)) return { refused: "not_for_order" };
+  if (mine) {
+    if (!mine.captured) return { refused: "unclear" };
+    await linkUp(container, cartId, orderId, session.collection_id);
+    return { paymentId: mine.id };
+  }
+  if (session.total === null || !sameAmount(money(session.total), money(session.amount))) {
+    return { refused: "not_for_order" };
+  }
+
+  const status = await gatewayStatus(container, session);
+  if (!status) return { refused: "unclear" };
+  if (status !== "captured") {
+    // As in `repair`: read here, because the note's own reader does not see a payment that is gone.
+    const sent = session.provider_id === BKASH && session.data?.[EXECUTE_NOTE] !== null;
+    return { refused: status === "pending" && sent ? "unclear" : "not_paid" };
+  }
+
+  const module = container.resolve(Modules.PAYMENT) as unknown as Payments;
+  let paymentId: string;
+  try {
+    // One transaction: a payment that is gone from the cart comes back only together with its money.
+    ({ id: paymentId } = await module.baseRepository_.transaction(async (transactionManager) => {
+      await transactionManager.getTransactionContext().raw(
+        `update payment_session
+            set deleted_at = null, updated_at = now()${
+              session.provider_id === BKASH
+                ? `, data = coalesce(data, '{}'::jsonb) || '{"executed": true}'`
+                : ""
+            }
+          where id = ?`,
+        [sessionId],
+      );
+      return module.authorizePaymentSession(sessionId, {}, { transactionManager });
+    }));
+  } catch (err) {
+    if ((err as MedusaError).type === MedusaError.Types.NOT_ALLOWED) return { refused: "unclear" };
+    throw err;
+  }
+  await linkUp(container, cartId, orderId, session.collection_id);
+  await saveOrderSaleUnits(container, orderId);
+  await settleDiscounts(container, orderId, cartId);
+  return { paymentId };
+}
+
+/**
+ * The links and the mark a checkout leaves; a stop may have come before one of them. A cart that
+ * points to another order as well keeps that link.
+ */
 async function linkUp(
   container: MedusaContainer,
   cartId: string,
@@ -363,8 +557,8 @@ async function linkUp(
     ["order_payment_collection", "payment_collection_id", collectionId, Modules.PAYMENT],
   ] as const) {
     const { rows } = await raw(
-      `select 1 from ${table} where order_id = ? and ${column} = ? and deleted_at is null`,
-      [orderId, id],
+      `select 1 from ${table} where ${column} = ? and deleted_at is null`,
+      [id],
     );
     if (!rows.length) await link.create({ ...order, [module]: { [column]: id } });
   }
