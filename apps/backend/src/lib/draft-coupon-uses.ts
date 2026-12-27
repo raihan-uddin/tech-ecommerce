@@ -18,6 +18,12 @@ async function noteOf(trx: { raw: Raw }, orderId: string) {
   return rows[0]?.note ?? [];
 }
 
+const BUSY =
+  "The order was not created, and the draft has not changed: other orders with the same promotion are being placed right now. Try again in a moment. / " +
+  "অর্ডারটি তৈরি হয়নি, খসড়াটি আগের মতোই আছে: এই মুহূর্তে একই প্রমোশনে অন্য অর্ডার হচ্ছে। একটু পরে আবার চেষ্টা করুন।";
+/** Postgres: a coupon was held by others for longer than `holdLimits` waits. */
+const isBusy = (err: unknown) => (err as { code?: string } | null)?.code === "55P03";
+
 const usedUp = (codes: string) =>
   `Not converted: the promotion ${codes} has reached its limit, for everybody or for this customer. Remove it from the order, or ask the Owner to raise the limit. / ` +
   `অর্ডার তৈরি হয়নি: ${codes} প্রমোশনের লিমিট শেষ, সবার জন্য অথবা এই গ্রাহকের জন্য। অর্ডার থেকে প্রমোশনটি সরিয়ে দিন, অথবা মালিককে লিমিট বাড়াতে বলুন।`;
@@ -46,7 +52,7 @@ export async function countDraftUses(container: MedusaContainer, orderId: string
     .flatMap(({ promotion_id, amount, version }) =>
       promotion_id && version === order.version ? [{ promotion_id, amount: Number(amount) }] : [],
     );
-  await pgOf(container).transaction(async (trx) => {
+  const count = async (trx: { raw: Raw }) => {
     const before = await noteOf(trx, orderId);
     if (!before.length && !uses.length) return;
     // Counted by a try that stopped; the draft may have changed since.
@@ -59,12 +65,25 @@ export async function countDraftUses(container: MedusaContainer, orderId: string
         where id = ?`,
       [JSON.stringify(counted), orderId],
     );
-  });
+  };
+  await pgOf(container)
+    .transaction(count)
+    .catch((err: unknown) => {
+      throw isBusy(err) ? new MedusaError(MedusaError.Types.NOT_ALLOWED, BUSY) : err;
+    });
 }
 
-/** The draft did not become an order: takes back what `countDraftUses` counted, once. */
+/**
+ * The draft did not become an order: takes back what `countDraftUses` counted, once. When it is an
+ * order after all (Medusa could not undo the conversion), the use stays counted.
+ */
 export async function takeBackDraftUses(container: MedusaContainer, orderId: string) {
   await pgOf(container).transaction(async (trx) => {
+    const { rows } = await trx.raw(
+      `select 1 from "order" where id = ? and is_draft_order for update`,
+      [orderId],
+    );
+    if (!rows.length) return;
     await takeBackUse(trx, await noteOf(trx, orderId));
     await trx.raw(`update "order" set metadata = metadata - '${COUPON_USES}' where id = ?`, [
       orderId,
