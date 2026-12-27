@@ -254,6 +254,7 @@ export const SELF_AUDITED = [
   "/admin/orders/:id/cod-call",
   "/admin/payments/:id/refund", // payment.refund, saved with the order's entry (issue 2118)
   "/admin/orders/:id/cash-collected", // payment.cash_received in recordCollected (issue 1845)
+  "/admin/orders/:id/give-up-delivery", // payment.delivery_given_up in giveUpDelivery (issue 1942)
   "/admin/draft-orders/:id/payment-method", // the choice, in the route (issue 1934)
   "/admin/draft-orders/:id/convert-to-order", // the choice and the amount, in the route
   "/admin/orders/:id/advance", // payment.advance_received in recordAdvance (issue 1921)

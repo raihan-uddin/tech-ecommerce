@@ -123,10 +123,13 @@ function flatten(v: unknown, prefix = "", out: Record<string, unknown> = {}) {
   return out;
 }
 
+/** Money by its name; whole names, since other entries count things ("total" of a list). */
+const MONEY = /amount|price|cost|^(total|expected|in_hand|difference)$/;
+
 /** Shown value: money fields as ৳, objects/arrays as JSON, empty as "—". */
 export function show(key: string, v: unknown): string {
   if (v === null || v === undefined || v === "") return "—";
-  if (typeof v === "number" && /(amount|price|cost)/.test(key)) return formatTaka(v);
+  if (typeof v === "number" && MONEY.test(key)) return formatTaka(v);
   return typeof v === "object" ? JSON.stringify(v) : String(v);
 }
 
