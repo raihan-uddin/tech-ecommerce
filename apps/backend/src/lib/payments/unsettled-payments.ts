@@ -85,8 +85,8 @@ type Knex = {
 const pg = () => appContainer.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Knex;
 
 /**
- * SQL: a later order (`newer`) with the same phone or email as the cart (`cart`, with its
- * addresses `sa` and `ba`) whose payment has no order.
+ * SQL: a later order (`newer`) of the same customer, or with the same phone or email as the cart
+ * (`cart`, with its addresses `sa` and `ba`) whose payment has no order.
  */
 export const newerOrder = (since: string, when: string) => `left join lateral (
          select n.id, n.display_id
@@ -94,12 +94,28 @@ export const newerOrder = (since: string, when: string) => `left join lateral (
            left join order_address na on na.id = n.shipping_address_id
           where ${when} and n.created_at > ${since} and n.deleted_at is null
             and n.status <> 'canceled'
-            and (lower(n.email) = lower(cart.email)
+            and (n.customer_id = cart.customer_id or lower(n.email) = lower(cart.email)
                  or (length(regexp_replace(na.phone, '[^0-9]', '', 'g')) >= 10
                      and right(regexp_replace(na.phone, '[^0-9]', '', 'g'), 10)
                        = right(regexp_replace(coalesce(sa.phone, ba.phone), '[^0-9]', '', 'g'), 10)))
           order by n.created_at limit 1
        ) newer on true`;
+
+/**
+ * The shopper of this cart has ordered with another one since: no second order may be placed for
+ * them without a person who asks (issue 521).
+ */
+export async function orderedSince(cartId: string, since: Date): Promise<boolean> {
+  const { rows } = await pg().raw(
+    `select newer.id from cart
+       left join cart_address sa on sa.id = cart.shipping_address_id
+       left join cart_address ba on ba.id = cart.billing_address_id
+       ${newerOrder("?::timestamptz", "true")}
+      where cart.id = ? and newer.id is not null`,
+    [since.toISOString(), cartId],
+  );
+  return rows.length > 0;
+}
 
 type Filter = { paymentId?: string; orderIds?: string[]; now?: boolean; settled?: boolean };
 
