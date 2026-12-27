@@ -2,6 +2,7 @@ import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusaj
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { gatewayStatus } from "./ask-gateway";
+import { REOPENED } from "./execute-note";
 import { isGatewayProvider } from "./gateways";
 
 type Row = {
@@ -40,11 +41,16 @@ export async function reopenFailedPayment(scope: MedusaContainer, cartId: string
   if (rows.some((s) => s.status !== "error")) return false;
   for (const session of rows) {
     if (!isGatewayProvider(session.provider_id)) continue;
-    const says = await gatewayStatus(scope, session);
+    const says = await gatewayStatus(scope, {
+      ...session,
+      data: { ...session.data, [REOPENED]: true },
+    });
     if (says === "error" || says === "canceled") continue;
     // Not when another request replaced or settled it while the gateway was asked.
     const { rows: opened } = await pg.raw<{ id: string }>(
-      `update payment_session set status = 'pending', updated_at = now()
+      `update payment_session
+          set status = 'pending', updated_at = now(),
+              data = coalesce(data, '{}'::jsonb) || jsonb_build_object('${REOPENED}', true)
         where id = ? and status = 'error' and deleted_at is null returning id`,
       [session.id],
     );
@@ -60,7 +66,7 @@ export async function reopenBeforeComplete(
   next: MedusaNextFunction,
 ) {
   try {
-    await reopenFailedPayment(req.scope, req.params.id!);
+    if (req.method === "POST") await reopenFailedPayment(req.scope, req.params.id!);
     next();
   } catch (err) {
     next(err);

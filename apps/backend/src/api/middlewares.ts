@@ -2858,16 +2858,15 @@ export default defineMiddlewares({
     { matcher: "/store/carts*", middlewares: [hideMark] },
     { matcher: "/store/payment-collections*", middlewares: [hideMark] },
     { matcher: "/admin/promotions*", methods: ["POST"], middlewares: [refuseMarkedCode] },
-    // A payment that failed is asked about once more, before the guard reads whether one is open.
+    // A payment that failed is asked about once more, before the guard reads whether one is
+    // open: no `methods` here, or the guard runs first.
     // The marks must stay above "/store/carts/:id/*", and "/store/carts/:id" needs its
     // `methods`: without them it would also match, and run before, everything below it.
     { matcher: "/store/carts/:id/renew", middlewares: [markCartRenew] },
     {
       matcher: "/store/carts/:id/complete",
-      methods: ["POST"],
-      middlewares: [reopenBeforeComplete],
+      middlewares: [reopenBeforeComplete, markCartComplete],
     },
-    { matcher: "/store/carts/:id/complete", middlewares: [markCartComplete] },
     { matcher: "/store/carts/:id/cancel-payment", middlewares: [markCartCancelPayment] },
     { matcher: "/store/carts/:id/customer", middlewares: [markCartCustomer] },
     { matcher: "/store/carts/:id/*", middlewares: [cartOwnerGuard] },

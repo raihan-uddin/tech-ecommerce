@@ -13,6 +13,12 @@ import { sessionIdOf } from "./gateway-provider";
  */
 export const EXECUTE_NOTE = "execute_sent_at";
 
+/**
+ * In the `data` of a payment that failed and was opened again (failed-payment.ts). bKash has
+ * refused to take its money then, so it is only asked from now on: no second execute.
+ */
+export const REOPENED = "reopened";
+
 type Raw = (
   sql: string,
   bindings?: unknown[],

@@ -2102,14 +2102,12 @@ medusaIntegrationTestRunner({
             gw.down = false;
             // Nobody pays twice meanwhile.
             expect((await cart.startPayment(COD_PROVIDER)).status).toBe(409);
-            if (gateway === "sslcommerz") {
-              expect((await cart.complete()).type).toBe("refused");
-              expect((await cart.session()).status).toBe("error");
-            }
+            expect((await cart.complete()).type).toBe("refused");
+            expect((await cart.session()).status).toBe("error");
             cart.pay();
-            // bKash: no second execute after one that may have been sent; it went through.
-            for (const p of gw.bkash.values()) p.executed = 1;
             expect((await cart.complete()).type).toBe("order");
+            // bKash refused to take the money once: it was only asked after that.
+            for (const p of gw.bkash.values()) expect(p.executed).toBe(1);
           },
         );
 
