@@ -942,6 +942,47 @@ medusaIntegrationTestRunner({
             expect(await orderPayment(orderId!)).toHaveLength(1);
           });
 
+          it.each(["cart", "payment"])(
+            "a failed payment whose cart has an order (by its %s link): left to staff (issue 2101)",
+            async (by) => {
+              const cart = await openCart();
+              await cart.startPayment(SSL_PROVIDER);
+              const ref = (await cart.session()).data.ref!;
+              gw.sslRows.set(ref, [{ status: "FAILED", amount: cart.total }]);
+              expect((await cart.complete()).type).toBe("refused");
+
+              // The order exists, and the cart is not marked as ordered.
+              const other = await openCart();
+              await other.startPayment(COD_PROVIDER);
+              const orderId = (await other.complete()).order!.id;
+              const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+              if (by === "cart") {
+                await pg.raw("update order_cart set cart_id = ? where order_id = ?", [
+                  cart.cartId,
+                  orderId,
+                ]);
+              } else {
+                await pg.raw(
+                  `update order_payment_collection set payment_collection_id =
+                     (select payment_collection_id from cart_payment_collection where cart_id = ?)
+                    where order_id = ?`,
+                  [cart.cartId, orderId],
+                );
+              }
+              const orders = async () =>
+                (await pg.raw('select count(*)::int as n from "order"')).rows[0].n;
+              const before = await orders();
+
+              gw.sslRows.set(ref, [{ status: "VALID", amount: cart.total }]);
+              const paid = { status: "VALID", tran_id: ref, amount: cart.total };
+              expect((await ipn(paid)).status).toBe(200);
+              await sleep(8_000);
+              expect(await reopenFailedPayment(container, cart.cartId)).toBe(false);
+              expect((await cart.session()).status).toBe("error");
+              expect(await orders()).toBe(before);
+            },
+          );
+
           describe("a coupon is kept for the payment that was started with it (issue 1814)", () => {
             type Cart = Awaited<ReturnType<typeof openCart>>;
             const pg = () => container.resolve(ContainerRegistrationKeys.PG_CONNECTION);

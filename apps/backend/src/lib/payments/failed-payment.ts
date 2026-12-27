@@ -15,7 +15,10 @@ type Pg = { raw<T>(sql: string, bindings: unknown[]): Promise<{ rows: T[] }> };
 const pgOf = (scope: MedusaContainer) =>
   scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
 
-/** The payments an open cart has, without the cancelled ones: none when one of them is not failed. */
+/**
+ * The payments an open cart has, without the cancelled ones: none when one of them is not failed.
+ * None when the cart has an order, which can exist before the cart is marked: staff look at that.
+ */
 async function failedPayments(scope: MedusaContainer, cartId: string): Promise<Row[]> {
   const { rows } = await pgOf(scope).raw<Row>(
     `select s.id, s.provider_id, s.status, s.data
@@ -24,6 +27,11 @@ async function failedPayments(scope: MedusaContainer, cartId: string): Promise<R
        join payment_session s on s.payment_collection_id = l.payment_collection_id
         and s.deleted_at is null and s.status <> 'canceled'
       where c.id = ? and c.completed_at is null and c.deleted_at is null
+        and not exists (select 1 from order_cart oc
+                         where oc.cart_id = c.id and oc.deleted_at is null)
+        and not exists (select 1 from order_payment_collection opc
+                         where opc.payment_collection_id = l.payment_collection_id
+                           and opc.deleted_at is null)
       order by s.created_at desc`,
     [cartId],
   );
