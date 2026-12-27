@@ -3,6 +3,7 @@
 import { FetchError } from "@medusajs/js-sdk";
 import type { HttpTypes } from "@medusajs/types";
 import type { CctvAnswers, Picks } from "@technova/clients/builder";
+import type { SecurityEvaluateRequest } from "@technova/clients/builder-security";
 import { refresh } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
@@ -33,6 +34,7 @@ import { buyAgainLines } from "../orders.ts";
 import { routes } from "../routes.ts";
 import { previewTokenHeaders } from "../theme-preview.ts";
 import { isTryAgain } from "../try-again.ts";
+import { TURNSTILE_FIELD, turnstileHeader } from "../turnstile.ts";
 import { wishlistCartPlan } from "../wishlist.ts";
 
 // Cart server actions (#199): add (product page, similar-in-stock rows), change quantity, remove.
@@ -344,12 +346,22 @@ export type PackageState = BundleState & {
   partial?: boolean;
 };
 
-/** What the builder sends to add a package (contract: backend `AddPackageBody`). */
+/** What the CCTV builder sends to add a package (contract: backend `AddPackageBody`). */
 export interface PackageInput {
   answers: CctvAnswers;
   picks: Picks;
   /** The cart package this one replaces ("Edit in builder"). */
   replace?: string;
+}
+
+/** The same for the Security builder (issue 609). */
+export interface SecurityPackageInput {
+  request: SecurityEvaluateRequest;
+  replace?: string;
+  /** Who to call about a lock that is out of stock; needed only when the package asks for one. */
+  contact?: { name: string; phone: string; locale: "en" | "bn" };
+  /** The bot check's token that goes with `contact`. */
+  turnstile?: string;
 }
 
 /**
@@ -364,6 +376,29 @@ export async function addBuilderPackage(
   /** The id of the press (lib/form-once.ts), checked here. */
   once?: unknown,
 ): Promise<PackageState> {
+  const { answers, picks, replace } = input;
+  return postPackage({ kind: "evaluate", request: { answers, picks } }, replace, locale, once);
+}
+
+/** As `addBuilderPackage`, for a Security package. */
+export async function addSecurityPackage(
+  { request, contact, replace, turnstile }: SecurityPackageInput,
+  locale: "en" | "bn",
+  once?: unknown,
+): Promise<PackageState> {
+  return postPackage({ kind: "security", request }, replace, locale, once, { contact, turnstile });
+}
+
+async function postPackage(
+  source: object,
+  replace: string | undefined,
+  locale: "en" | "bn",
+  once: unknown,
+  /** Sent too, but never part of what tells a repeat: it is about the visitor. */
+  { contact, turnstile }: Pick<SecurityPackageInput, "contact" | "turnstile"> = {},
+): Promise<PackageState> {
+  const form = new FormData();
+  if (turnstile) form.set(TURNSTILE_FIELD, turnstile);
   try {
     const headers = await backendClientHeaders();
     const existing = await cartInBrowser();
@@ -372,10 +407,10 @@ export async function addBuilderPackage(
       await medusa().client.fetch(`/store/carts/${id}/packages`, {
         method: "POST",
         // In an admin's draft preview the builder may be on for them only (issue 1423).
-        headers: { ...headers, ...(await previewTokenHeaders()) },
+        headers: { ...headers, ...(await previewTokenHeaders()), ...turnstileHeader(form) },
         body: {
-          source: { kind: "evaluate", request: { answers: input.answers, picks: input.picks } },
-          ...(input.replace ? { replace: input.replace } : {}),
+          source: { ...source, ...(contact ? { contact } : {}) },
+          ...(replace ? { replace } : {}),
         },
       });
       return { id };
@@ -385,8 +420,10 @@ export async function addBuilderPackage(
       id: onceId(once),
       cart: existing,
       session: headers.authorization,
-      what: `package ${JSON.stringify(input)}`,
+      what: `package ${JSON.stringify({ source, replace })}`,
       waitMs: linesWait(4),
+      // A bot check's token works once.
+      neverAgain: Boolean(turnstile),
     };
     const { id: cartId } = press.id
       ? await addOnce(press, add, async (id) => ({ id }))

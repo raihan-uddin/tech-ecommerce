@@ -14,6 +14,7 @@ const PACKAGE_BUILDER_GA4 = /package-builder-ga4\.spec\.ts$/;
 const META_PIXEL = /meta-pixel\.spec\.ts$/;
 const BUILDER_ACCOUNT = /builder-account\.spec\.ts$/;
 const BUILDER_SHARE = /builder-share\.spec\.ts$/;
+const SECURITY_ACCOUNT = /security-account\.spec\.ts$/;
 const ACCOUNT_FIGMA_QA = /account-figma-qa\.spec\.ts$/;
 const CAMPAIGNS = /campaigns\.spec\.ts$/;
 const VISUAL = /visual\.spec\.ts$/;
@@ -33,6 +34,7 @@ const SHOP_SETTINGS = [
   META_PIXEL,
   BUILDER_ACCOUNT,
   BUILDER_SHARE,
+  SECURITY_ACCOUNT,
   ACCOUNT_FIGMA_QA,
   CAMPAIGNS,
   VISUAL,
@@ -161,11 +163,18 @@ const config = defineConfig({
       dependencies: ["builder-account"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
+    // Security packages in the account and shared (issue 609): switches both builders on.
+    {
+      name: "security-account",
+      testMatch: SECURITY_ACCOUNT,
+      dependencies: ["builder-share"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
     // Account pages against Figma at three widths (issue 925): also switches the builder on.
     {
       name: "account-figma-qa",
       testMatch: ACCOUNT_FIGMA_QA,
-      dependencies: ["builder-share"],
+      dependencies: ["security-account"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     {

@@ -1,3 +1,4 @@
+import type { SecurityEvaluateRequest } from "@technova/clients/builder-security";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newOnceId, ONCE_FIELD, withOnce } from "../src/lib/form-once.ts";
 import { onceId } from "../src/lib/once.ts";
@@ -34,6 +35,10 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 /** What the cart was given, in order: a variant or "package". */
 let added: string[];
+/** What the package route got, refused or not. */
+let sent: { body: { source: object }; token: string | null }[];
+/** The customer's saved package. */
+let saved: object;
 /** The backend's answers to the next lines, in order; then 200. */
 let answers: number[];
 let carts: number;
@@ -46,6 +51,7 @@ beforeEach(() => {
   jar.clear();
   jar.set("tn_cart", "cart_1");
   added = [];
+  sent = [];
   answers = [];
   carts = 1;
   unreadable = false;
@@ -57,6 +63,7 @@ beforeEach(() => {
     // Every answer takes a moment, so two requests really overlap.
     await new Promise((resolve) => setTimeout(resolve, 5));
     if (pathname === "/store/customers/me/wishlist") return json({ items: [], count: 0 });
+    if (pathname === "/store/customers/me/packages/savpkg_1") return json({ package: saved });
     if (pathname === "/store/regions") {
       return json({
         regions: [{ id: "reg_1", currency_code: "bdt", countries: [{ iso_2: "bd" }] }],
@@ -66,9 +73,13 @@ beforeEach(() => {
       return json({ cart: { id: `cart_${++carts}`, items: [], currency_code: "bdt" } });
     }
     if (pathname.endsWith("/line-items") || pathname.endsWith("/packages")) {
+      const raw = request ? await request.text() : String(init?.body);
+      if (pathname.endsWith("/packages")) {
+        const token = new Headers(request?.headers ?? init?.headers).get("x-turnstile-token");
+        sent.push({ body: JSON.parse(raw) as { source: object }, token });
+      }
       const status = answers.shift() ?? 200;
       if (status !== 200) return json({ type: "not_allowed", message: "no" }, status);
-      const raw = request ? await request.text() : String(init?.body);
       added.push((JSON.parse(raw) as { variant_id?: string }).variant_id ?? "package");
     } else if (unreadable && method === "GET" && added.length) {
       return json({ message: "down" }, 500);
@@ -82,8 +93,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const { addBuilderPackage, addBundleToCart, addToCart, addWishlistToCart, buyAgain } =
-  await import("../src/lib/actions/cart.ts");
+const {
+  addBuilderPackage,
+  addBundleToCart,
+  addSecurityPackage,
+  addToCart,
+  addWishlistToCart,
+  buyAgain,
+} = await import("../src/lib/actions/cart.ts");
+const { addSavedPackage } = await import("../src/lib/actions/builder-account.ts");
+const { addPackageToCart } = await import("../src/lib/actions/builder.ts");
 
 const form = (once?: string) => {
   const f = new FormData();
@@ -95,6 +114,14 @@ const form = (once?: string) => {
   return f;
 };
 const pkg = { answers: {}, picks: {} } as unknown as Parameters<typeof addBuilderPackage>[0];
+const attendance = {
+  answers: { need: "attendance", staff: 20 },
+} as unknown as SecurityEvaluateRequest;
+const savedForm = (once?: string) => {
+  const f = form(once);
+  f.set("id", "savpkg_1");
+  return f;
+};
 const idle = { status: "idle" } as const;
 /** The answer without its time and cart, or where the page goes. */
 const said = (p: Promise<unknown>) =>
@@ -112,6 +139,24 @@ const WAYS = {
   "the wishlist": { press: (id?: string) => addWishlistToCart(idle, form(id)), adds: ["v1", "v2"] },
   "the package builder": {
     press: (id?: string) => addBuilderPackage(pkg, "en", id),
+    adds: ["package"],
+  },
+  "the security builder and a shared link": {
+    press: (id?: string) => addPackageToCart({ kind: "security", request: attendance }, "en", id),
+    adds: ["package"],
+  },
+  "a saved CCTV package": {
+    press: (id?: string) => {
+      saved = { builder: "cctv", request: pkg };
+      return addSavedPackage(savedForm(id));
+    },
+    adds: ["package"],
+  },
+  "a saved attendance package": {
+    press: (id?: string) => {
+      saved = { builder: "security", request: attendance };
+      return addSavedPackage(savedForm(id));
+    },
     adds: ["package"],
   },
   "buy again": { press: (id?: string) => buyAgain(form(id)), adds: ["v1", "v2"] },
@@ -179,6 +224,45 @@ it("the package is in, but the cart cannot be read: the repeat does not add it a
   unreadable = false;
   expect(await said(addBuilderPackage(pkg, "en", id))).toMatchObject({ status: "added" });
   expect(added).toEqual(["package"]);
+});
+
+describe("a security package with a bot check and someone to call", () => {
+  const press = (id: string, turnstile: string, name = "Visitor") =>
+    said(
+      addSecurityPackage(
+        { request: attendance, contact: { name, phone: "01700000000", locale: "en" }, turnstile },
+        "en",
+        id,
+      ),
+    );
+
+  it("both are sent, once; they do not tell a repeat from the first", async () => {
+    const id = newOnceId();
+    const both = await Promise.all([press(id, "first"), press(id, "second", "Other")]);
+    expect(both[0]).toMatchObject({ status: "added" });
+    expect(both[1]).toEqual(both[0]);
+    expect(sent).toEqual([
+      {
+        body: {
+          source: {
+            kind: "security",
+            request: attendance,
+            contact: { name: "Visitor", phone: "01700000000", locale: "en" },
+          },
+        },
+        token: "first",
+      },
+    ]);
+  });
+
+  it("the first failed: a later repeat fails too, a new press tries again", async () => {
+    const id = newOnceId();
+    answers = [400];
+    expect(await press(id, "first")).toMatchObject({ status: "error" });
+    expect(await press(id, "first")).toMatchObject({ status: "error" });
+    expect(await press(newOnceId(), "second")).toMatchObject({ status: "added" });
+    expect(sent.map((s) => s.token)).toEqual(["first", "second"]);
+  });
 });
 
 it("without an id (no JavaScript) several lines are added every time, as before", async () => {

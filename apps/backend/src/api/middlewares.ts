@@ -41,6 +41,7 @@ import {
 import { requireThemeFlag } from "../lib/theme-flags";
 import {
   AddPackageBody,
+  keepLineMetadata,
   packageLineGuard,
   stripPackageMetadata,
 } from "../lib/builder/cart-package";
@@ -1096,6 +1097,16 @@ export default defineMiddlewares({
         validateAndTransformBody(SecurityEvaluateBody),
       ],
     },
+    {
+      matcher: "/store/builder/security/terminals",
+      methods: ["POST"],
+      middlewares: [
+        securityBuilderOn,
+        builderBurst,
+        builderLimit,
+        validateAndTransformBody(SecurityEvaluateBody),
+      ],
+    },
     // Its PDF quote and shared link (issue 609): the same caps as the CCTV ones.
     {
       matcher: "/store/builder/security/quote",
@@ -1303,6 +1314,27 @@ export default defineMiddlewares({
       matcher,
       methods: ["POST" as const],
       middlewares: [staffPricesIncludeVat],
+    })),
+    // Only the cart's package route tags a line (issues 594, 609), also not on a staff order. An
+    // update is merged into the line, so a real package keeps its own data.
+    ...[
+      "/admin/draft-orders",
+      "/admin/draft-orders/:id/edit/items",
+      "/admin/draft-orders/:id/edit/items/item/:item_id",
+      "/admin/order-edits/:id/items",
+      "/admin/order-edits/:id/items/item/:item_id",
+    ].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [stripPackageMetadata],
+    })),
+    ...[
+      "/admin/draft-orders/:id/edit/items/item/:item_id",
+      "/admin/order-edits/:id/items/item/:item_id",
+    ].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [keepLineMetadata],
     })),
     // The email of a staff order in small letters (issue 2050); on create: hooks/normal-email.ts.
     { matcher: "/admin/draft-orders/:id", methods: ["POST"], middlewares: [normalEmailBody] },

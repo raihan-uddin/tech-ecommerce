@@ -35,6 +35,9 @@ export const onceId = (value: unknown): string | null =>
  * cart and while the first is still running. Always for the same `session` (the customer's token)
  * only: the backend checks whose cart it is, and a repeat does not get there. A failed add is
  * forgotten at once; who waited for it gets the same error. Never log the id or the session.
+ *
+ * `neverAgain`: `add` sends something that works once. A repeat then never runs it: it gets the
+ * first one's answer, its error too, or fails when there is none for it.
  */
 export async function addOnce<T extends { id: string }, N = undefined>(
   {
@@ -43,6 +46,7 @@ export async function addOnce<T extends { id: string }, N = undefined>(
     session,
     what,
     waitMs = WAIT_MS,
+    neverAgain = false,
   }: {
     id: string | null;
     cart: string | undefined;
@@ -50,6 +54,7 @@ export async function addOnce<T extends { id: string }, N = undefined>(
     what: string;
     /** An add of many lines takes longer. */
     waitMs?: number;
+    neverAgain?: boolean;
   },
   add: () => Promise<T>,
   read: (id: string, note: N) => Promise<T>,
@@ -70,6 +75,7 @@ export async function addOnce<T extends { id: string }, N = undefined>(
     if (answer && (cart === first.cart || cart === answer.id)) {
       return read(answer.id, answer.note as N);
     }
+    if (neverAgain) throw new Error("the first add has no answer for this repeat");
     return add();
   }
   const added = add();
@@ -84,7 +90,10 @@ export async function addOnce<T extends { id: string }, N = undefined>(
   const forget = () => {
     if (runs.get(key) === run) runs.delete(key);
   };
-  run.answer.then(id ? () => (run.until = Date.now() + KEEP_MS) : forget, forget);
+  const keep = () => {
+    run.until = Date.now() + KEEP_MS;
+  };
+  run.answer.then(id ? keep : forget, id && neverAgain ? keep : forget);
   return added;
 }
 
