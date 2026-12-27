@@ -393,7 +393,18 @@ const CashOnDeliveryPage = () => {
                   <Table.Cell>{t(carrierText(r))}</Table.Cell>
                   <Table.Cell>{r.tracking_number ?? "—"}</Table.Cell>
                   <Table.Cell>{formatTaka(r.to_collect)}</Table.Cell>
-                  <Table.Cell>{formatTaka(r.paid)}</Table.Cell>
+                  <Table.Cell>
+                    {formatTaka(r.paid)}
+                    {r.given_up && (
+                      <div className="max-w-64 whitespace-normal break-words pb-2">
+                        {t({
+                          en: `Given up: ${formatTaka(r.given_up.amount)}. Note: `,
+                          bn: `ছেড়ে দেওয়া হয়েছে: ${formatTaka(r.given_up.amount)}। নোট: `,
+                        })}
+                        {r.given_up.note}
+                      </div>
+                    )}
+                  </Table.Cell>
                   <Table.Cell>
                     <div className="flex items-center gap-2 py-1">
                       {r.late > 0 && formatTaka(r.late)}
