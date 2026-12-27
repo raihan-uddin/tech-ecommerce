@@ -1,7 +1,12 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { meiliConfig } from "../lib/search/meili";
-import { reindexSearch, searchSettingsApplied, wantedSearchSettings } from "../lib/search/sync";
+import {
+  alertRefused,
+  reindexSearch,
+  searchSettingsApplied,
+  wantedSearchSettings,
+} from "../lib/search/sync";
 import { revalidateStorefront } from "../lib/settings/revalidate";
 
 /**
@@ -19,7 +24,8 @@ let warned = false;
  * updated in place, so the shop keeps answering as before the update while the documents are
  * rewritten, 500 at a time; the new settings are written last, and from then on the new fields
  * and words are found for every product at once. A rebuild that fails or is stopped halfway
- * leaves the old settings, so the next round repeats it.
+ * leaves the old settings, so the next round repeats it. A product that the search server
+ * refuses is reported and does not hold the new settings back (issue 2199).
  */
 export default async function searchSettingsJob(container: MedusaContainer) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
@@ -42,6 +48,7 @@ export default async function searchSettingsJob(container: MedusaContainer) {
     const r = await reindexSearch(container, cfg, { settingsLast: true });
     if (!(await searchSettingsApplied(cfg, want))) rebuiltFor = key;
     logger.info(`[search] settings changed: ${r.indexed} indexed, ${r.removed} removed`);
+    alertRefused(logger, "rebuild after an update", r);
     // The storefront keeps the clean listings' index answers (#1274): drop them now.
     await revalidateStorefront(["listing"], logger);
   } catch (err) {

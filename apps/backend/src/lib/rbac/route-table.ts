@@ -737,6 +737,8 @@ export const ROUTE_TABLE: Rule[] = [
           : key("payments.mark_paid"),
     },
   },
+  // The delivery charge of an order that brought nothing (issue 1942).
+  { methods: ["POST"], path: "/admin/orders/:id/give-up-delivery", need: OWNER },
   // Money a customer paid before the delivery (issue 1921).
   { methods: ["GET"], path: "/admin/orders/:id/advance", need: key("orders.view") },
   { methods: ["POST"], path: "/admin/orders/:id/advance", need: key("payments.mark_paid") },
@@ -771,6 +773,8 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/unsettled-payments/:id/count",
     need: key("payments.mark_paid"),
   },
+  // Delivered without cash (issue 1978): nobody looks for that cash any more.
+  { methods: ["POST"], path: "/admin/unsettled-payments/:id/count-by-owner", need: OWNER },
   {
     methods: ["POST"],
     path: "/admin/unsettled-payments/:id/refund-sent",

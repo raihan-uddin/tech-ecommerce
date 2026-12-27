@@ -54,7 +54,7 @@ afterEach(() => {
 
 const { confirmEmail, sendEmailConfirmation, setEmailPreference } =
   await import("../src/lib/actions/account.ts");
-const { notifyMe, setPriceAlert } = await import("../src/lib/actions/demand.ts");
+const { alertAccount, notifyMe, setPriceAlert } = await import("../src/lib/actions/demand.ts");
 const { emailBuilderQuote } = await import("../src/lib/actions/builder-account.ts");
 const { encodeState, DEFAULT_STATE } = await import("../src/lib/builder/state.ts");
 
@@ -222,6 +222,22 @@ describe("alerts of a signed-in customer go to the account's address", () => {
   it("a guest is not asked anything", async () => {
     expect(await notifyMe(idle, form(alert))).toEqual({ status: "sent" });
     expect(calls.map((c) => c.key)).toEqual(["POST /store/demand/alerts"]);
+    expect(await alertAccount()).toBeNull();
+  });
+
+  it("the form can ask before sending: the address, or why the alert would wait (issue 2141)", async () => {
+    cookies.set("tn_auth", "jwt");
+    answers[`GET ${EMAILS}`] = [200, { confirmed: true, topics: { reviews: true, alerts: true } }];
+    answers[`GET ${OWN}`] = [200, { email: "rahim@example.test", confirmed: true }];
+    expect(await alertAccount()).toEqual({ to: "rahim@example.test" });
+    answers[`GET ${OWN}`] = [200, { email: "rahim@example.test", confirmed: false }];
+    expect(await alertAccount()).toBe("unconfirmed");
+    answers[`GET ${OWN}`] = [200, { email: "rahim@example.test", confirmed: true }];
+    answers[`GET ${EMAILS}`] = [200, { confirmed: true, topics: { reviews: true, alerts: false } }];
+    expect(await alertAccount()).toBe("off");
+    // Not known: the guest's form.
+    answers[`GET ${OWN}`] = [500, {}];
+    expect(await alertAccount()).toBeNull();
   });
 
   it("says where it goes, or why it waits: not confirmed, or alert emails turned off", async () => {

@@ -49,6 +49,8 @@ test("guest hearts are merged at sign-in; the account page lists, badges and rem
   await heart.click();
   await expect(heart).toHaveAttribute("aria-pressed", "true");
   if (!isMobile) {
+    // One link at this width; two for a moment would fail toBeVisible as "two elements".
+    await expect(page.getByRole("link", { name: "Wishlist, 1 item" })).toHaveCount(1);
     await expect(page.getByRole("link", { name: "Wishlist, 1 item" })).toBeVisible();
   }
 
@@ -61,6 +63,8 @@ test("guest hearts are merged at sign-in; the account page lists, badges and rem
   );
   if (!isMobile) {
     // The header counts the account's list now (merged, so still one).
+    // One link at this width; two for a moment would fail toBeVisible as "two elements".
+    await expect(page.getByRole("link", { name: "Wishlist, 1 item" })).toHaveCount(1);
     await expect(page.getByRole("link", { name: "Wishlist, 1 item" })).toBeVisible();
   }
   const card = page.getByTestId("product-grid").locator(":scope > li");
@@ -155,6 +159,8 @@ test("a heart tapped while the account's list is still loading removes or saves,
     await expect(heart).toHaveAttribute("aria-pressed", "true");
   });
   if (!isMobile) {
+    // One link at this width; two for a moment would fail toBeVisible as "two elements".
+    await expect(page.getByRole("link", { name: "Wishlist, 1 item" })).toHaveCount(1);
     await expect(page.getByRole("link", { name: "Wishlist, 1 item" })).toBeVisible();
   }
   await expect(heart).toHaveAttribute("aria-pressed", "true");
@@ -213,6 +219,20 @@ test("Add All to Cart names what it skipped; Share List copies the list; বা�
   );
   await expect(page.getByRole("button", { name: "সব কার্টে যোগ করুন" })).toBeVisible();
   await expect(page.getByRole("button", { name: "তালিকা শেয়ার করুন" })).toBeVisible();
+  // Every button of a card stays inside it, the heart beside a long Bangla label too (issue 2141).
+  const outside = await page
+    .getByTestId("product-grid")
+    .locator(":scope > li")
+    .evaluateAll((cards) =>
+      cards.flatMap((card) => {
+        const edge = card.getBoundingClientRect().right + 0.5;
+        return [...card.querySelectorAll("a, button")]
+          .filter((el) => el.getBoundingClientRect().width > 0)
+          .filter((el) => el.getBoundingClientRect().right > edge)
+          .map((el) => el.getAttribute("aria-label") ?? el.textContent);
+      }),
+    );
+  expect(outside).toEqual([]);
   expect(await axeViolations(page)).toEqual([]);
 });
 

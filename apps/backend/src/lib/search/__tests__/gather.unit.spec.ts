@@ -70,6 +70,7 @@ describe("whose fault a failed write is (issue 2105)", () => {
       new MeiliError("meilisearch POST /indexes/p/documents → 403 invalid_api_key"),
       new MeiliError("meilisearch POST /indexes/p/documents → 404 index_not_found"),
       new MeiliError("meilisearch POST /indexes/p/documents → 429 too_many_requests"),
+      new MeiliError("meilisearch task 7 failed: no_space_left_on_device"),
     ])
       expect([err.message, noAnswer(err)]).toEqual([err.message, true]);
   });
