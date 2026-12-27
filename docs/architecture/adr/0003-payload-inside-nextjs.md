@@ -82,7 +82,7 @@ sequenceDiagram
 - **Fail closed:** off unless `PAYLOAD_ENABLED=on` (+ `PAYLOAD_ADMIN=on` for the admin), a secret of 32+ characters that is not a placeholder, a database URL, `PAYLOAD_SERVER_URL=https://admin.<domain>` (also the only CSRF origin), and the request's host is that host. Payload's colour-scheme client hints are set on `/cms` only.
 - **Migrations (decision 2):** committed, applied by `prodMigrations` when Payload first initialises in `storefront-cms` (no CLI in the standalone image); `deploy.sh` already backs up `payload` first. No dev push.
 - **Roles (decision 10):** the role select offers the matrix roles with `content.view` except the off-by-default developer. The first account must be `PAYLOAD_OWNER_EMAIL` and becomes the owner; the last owner cannot be removed or demoted; only the owner unlocks; passwords 12+. Without `content.publish` every update or restore must be a draft save, and authors and images cannot be changed.
-- **Media (decision 8):** a separate R2 bucket and token for CMS images (`PAYLOAD_S3_*`), not the product bucket under `cms/`; images made smaller to 2560 px and stored as WebP at upload (EXIF dropped), max 52 megapixels (AVIF 16) and 30 MB (issue 2028).
+- **Media (decision 8):** a separate R2 bucket and token for CMS images (`PAYLOAD_S3_*`), not the product bucket under `cms/`; images made smaller to 2560 px and stored as WebP at upload (EXIF dropped), max 52 megapixels (AVIF 13) and 30 MB (issue 2028).
 
 ## Consequences
 - One Node process serves both the storefront and the CMS. A heavy CMS action (bulk upload) uses the storefront's memory. That is acceptable at our size; the storefront container gets 1.5 GB (ADR 0006).

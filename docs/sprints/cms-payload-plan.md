@@ -72,7 +72,7 @@ Everyone sees and edits only their own account (name, password); only `staff.man
 |---|---|---|
 | **Posts** (#516) | title (EN/BN), slug (one for both languages), type (Buying guide, Comparison, Review, How-to, Tech news, Deals, Methodology), author (required to publish), Published date (stamped on first publish), **Updated** date (required to publish, set by the editor, the date readers see), cover image, short answer (EN/BN), body (Lexical, EN/BN), reading time (computed per language), FAQ (per language), related product handles, SEO title / description / share image (EN/BN) | 0 |
 | **Authors** (#516) | name, slug, photo, role (EN/BN), bio (EN/BN), expertise tags, products tested / questions answered (manual), LinkedIn / YouTube / X (https only), "How we review" (EN/BN). Article count is computed on the author page. | 0 |
-| **Media** | image + alt (EN required, BN optional), focal point, 3 sizes; made smaller to 2560 px and stored as WebP (no EXIF/GPS), max 52 megapixels (AVIF 16) and 30 MB | 0 |
+| **Media** | image + alt (EN required, BN optional), focal point, 3 sizes; made smaller to 2560 px and stored as WebP (no EXIF/GPS), max 52 megapixels (AVIF 13) and 30 MB | 0 |
 | **Users** | email, password, name, role | 0 |
 | Posts body blocks | **Product card** (Medusa product picker by handle/SKU; live price and stock read at render, never stored), comparison table, callout, FAQ accordion | 2 |
 | **Pages** (#530) | title, slug, page type, "In short" bullets, sections, Last updated, SEO; seeded as empty drafts per client, never shared text | 4 |
