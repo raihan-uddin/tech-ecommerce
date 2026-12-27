@@ -149,24 +149,26 @@ medusaIntegrationTestRunner({
         expect((await books()).transactions).toEqual([-500, -300]);
       });
 
+      /** The database itself refuses a new row in `table` until the returned function is called. */
+      const refuse = async (table: string) => {
+        await sql(`create or replace function refuse_row() returns trigger language plpgsql as
+          $$ begin raise exception 'refused by the test'; end $$`);
+        await sql(`create trigger refuse_row before insert on "${table}"
+          for each row execute function refuse_row()`);
+        return () => sql(`drop trigger refuse_row on "${table}"`);
+      };
+
       // What a stop leaves behind: every write from that moment on is missing.
       it.each([
-        ["the order's entry", "addOrderTransactions"],
-        ["the credit line", "createOrderChange"],
-        ["the order's new total", "confirmOrderChange"],
-        ["the log entry", null],
-      ] as const)("stopped before %s: the next try finishes that refund", async (_, method) => {
-        if (method) {
-          jest
-            .spyOn(getContainer().resolve(Modules.ORDER) as never, method as never)
-            .mockRejectedValueOnce(new Error("database gone") as never);
-        } else {
-          await sql(
-            "alter table audit_entry add constraint stopped check (action <> 'payment.refund') not valid",
-          );
-        }
-        expect((await refund(500)).status).toBeGreaterThanOrEqual(400);
-        if (!method) await sql("alter table audit_entry drop constraint stopped");
+        ["the order's entry", "order_transaction"],
+        ["the order change", "order_change"],
+        ["the change's action", "order_change_action"],
+        ["the credit line", "order_credit_line"],
+        ["the log entry", "audit_entry"],
+      ])("stopped before %s: the next try finishes that refund", async (_, table) => {
+        const allow = await refuse(table);
+        expect((await refund(500)).status).toBe(500);
+        await allow();
         const left = { refunds: [500], transactions: [], credits: [], logged: [], owed: 0 };
         expect(await books()).toEqual(left);
         expect(await missing()).toEqual([

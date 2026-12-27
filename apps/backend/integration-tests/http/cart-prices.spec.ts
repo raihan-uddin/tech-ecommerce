@@ -601,7 +601,7 @@ medusaIntegrationTestRunner({
           .update({ provider_id: SSL_PROVIDER });
         await setPrice(a, 2900);
         const res = await check(cartId, await seenNow(cartId));
-        expect([res.status, res.data.code]).toEqual([409, "cart_paying"]);
+        expect([res.status, res.data.code]).toEqual([409, "cart_payment_open"]);
         expect((await read(cartId)).items[0]!.unit_price).toBe(2500);
       });
 

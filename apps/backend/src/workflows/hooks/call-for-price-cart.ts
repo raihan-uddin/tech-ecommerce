@@ -5,7 +5,7 @@ import {
 } from "@medusajs/medusa/core-flows";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, isPresent, MedusaError } from "@medusajs/framework/utils";
-import { packageOf } from "../../lib/builder/cart-package";
+import { packageOf } from "../../lib/builder/cart-line";
 import { assertNotCallForPrice } from "../../lib/call-for-price";
 import { assertCartStock } from "../../lib/cart-stock";
 import { paymentFeeOf } from "../../lib/settings/schemas";

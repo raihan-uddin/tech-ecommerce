@@ -373,8 +373,17 @@ medusaIntegrationTestRunner({
           expect(await left()).toEqual(expected);
         };
 
-        // A stock location: its points go, the others stay.
+        // A stock location: its points go, the others stay. It must be empty first (issue 2027).
         const del = (path: string) => api.delete(path, { headers: owner, ...ok });
+        const inventory = getContainer().resolve(Modules.INVENTORY);
+        const levels = await inventory.listInventoryLevels({ location_id: other });
+        await inventory.updateInventoryLevels(
+          levels.map(({ inventory_item_id }) => ({
+            inventory_item_id,
+            location_id: other,
+            stocked_quantity: 0,
+          })),
+        );
         expect((await del(`/admin/stock-locations/${other}`)).status).toBe(200);
         await gone(["ROP-A@all", `ROP-C@${own}`]);
 

@@ -1,4 +1,3 @@
-import { connection } from "next/server";
 import { routing } from "../../../i18n/routing.ts";
 import { buildCategoryTree, categoriesWithProducts } from "../../../lib/catalog/categories.ts";
 import type { FilterPage } from "../../../lib/catalog/filter-pages.ts";
@@ -15,7 +14,7 @@ import { listPricedCategoryIds, listProductsForSitemap } from "../../../lib/data
 import { getFilterPages } from "../../../lib/data/filter-pages.ts";
 import { getComparisons } from "../../../lib/data/comparisons.ts";
 import { getCachedRedirectRules } from "../../../lib/data/redirects.ts";
-import { readBusinessSettings } from "../../../lib/data/settings.ts";
+import { readBusinessSettings, readPublishedTheme } from "../../../lib/data/settings.ts";
 import type { RedirectRules } from "../../../lib/redirects.ts";
 import { guideSitemapEntries } from "../../../lib/cms/sitemap-entries.ts";
 import { guideCatalogue } from "../../../lib/data/cms.ts";
@@ -51,13 +50,10 @@ import { isMedusaUnavailable } from "../../../lib/unavailable.ts";
 // issue 852): EN sitemaps list EN URLs with hreflang alternates; bn.xml lists indexable /bn URLs
 // only. Built from cached Store API data (tag `listing`), so catalogue changes refresh them too.
 
-export const dynamicParams = false;
-// Static, refreshed by the `listing` tag; this is the safety net (store.ts SAFETY_REVALIDATE_SECONDS).
-export const revalidate = 600;
-
-export function generateStaticParams() {
-  return SITEMAPS.map((name) => ({ file: `${name}.xml` }));
-}
+// Per request, whatever the build had: release images are built without a backend and already ran
+// this way. A build with one stored the sitemap, and a stored route can only answer 500 while the
+// backend is away, not the 503 below. The reads stay cached (data/products.ts).
+export const dynamic = "force-dynamic";
 
 async function infoEntries(locales: readonly Locale[]): Promise<ContentEntry[]> {
   const entries: ContentEntry[] = [];
@@ -206,6 +202,9 @@ async function allPriceListUrls(
 
 async function urls(name: SitemapName): Promise<SitemapUrl[]> {
   const origin = siteUrl();
+  // Throws when the shop's switches (Bangla site, package builder) cannot be read: pages that are
+  // off must not be listed, nor pages that are on left out.
+  await readPublishedTheme();
   // English only (no hreflang, an empty bn.xml) while the Bangla site is off (issue 1435).
   const locales = await shownLocales(routing.locales);
   if (name === "pages") {
@@ -272,7 +271,9 @@ async function urls(name: SitemapName): Promise<SitemapUrl[]> {
 }
 
 export async function GET(_request: Request, { params }: RouteContext<"/sitemaps/[file]">) {
-  const name = (await params).file.replace(/\.xml$/, "") as SitemapName;
+  const { file } = await params;
+  const name = SITEMAPS.find((sitemap) => file === `${sitemap}.xml`);
+  if (!name) return new Response("Not found", { status: 404 });
   try {
     return new Response(urlsetXml(await urls(name)), {
       headers: { "content-type": "application/xml; charset=utf-8" },
@@ -280,8 +281,7 @@ export async function GET(_request: Request, { params }: RouteContext<"/sitemaps
   } catch (err) {
     if (!(isMedusaUnavailable(err) || err instanceof CmsUnreadable)) throw err;
     // Backend down, or a CMS that cannot be read and was not read before (issue 1891): the pages
-    // that staff unpublished are not known then. Answer per request (never cache an empty sitemap); crawlers retry later.
-    await connection();
+    // that staff unpublished are not known then. Never an empty sitemap; crawlers retry later.
     console.error(err);
     return new Response("Sitemap temporarily unavailable", {
       status: 503,

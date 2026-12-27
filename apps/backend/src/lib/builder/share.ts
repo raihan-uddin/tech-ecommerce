@@ -8,7 +8,7 @@ import type { Swap, L10n } from "@technova/clients/builder" with {
 import type { Part } from "@technova/clients/builder-parts" with { "resolution-mode": "import" };
 import { BUILDER_ACCOUNT_MODULE } from "../../modules/builder-account";
 import type BuilderAccountModuleService from "../../modules/builder-account/service";
-import { lineChanges, storedLines, type StoredLine } from "../quotation";
+import { lineChanges, linkEndsAt, storedLines, type StoredLine } from "../quotation";
 import { engineInput } from "./index";
 import {
   evaluateKind,
@@ -22,6 +22,7 @@ import {
   type PackageRequest,
   type PackageResult,
 } from "./kinds";
+import { linkDays } from "../quotation-settings";
 import { EvaluateBody } from "./validators";
 
 /**
@@ -134,9 +135,18 @@ export function stockFlags(
   return flags;
 }
 
+/**
+ * The fingerprint of a quotation's own link (issue 1786): not made from the content, so no other
+ * quotation or shopper is given the same link, and withdrawing it ends only this one.
+ */
+const OWN_LINK = "quotation:";
+export const quotationFingerprint = (number: string) => `${OWN_LINK}${number}`;
+export const isOwnLink = (fingerprint: string) => fingerprint.startsWith(OWN_LINK);
+
 type SharedRow = {
   id: string;
   code: string;
+  fingerprint: string;
   builder: string;
   request: Record<string, unknown>;
   total_at_share: number;
@@ -184,17 +194,38 @@ async function byFingerprint(scope: MedusaContainer, fingerprint: string) {
  * Stores the package as the engine priced it (`result` must be `ok`) and answers its code. The
  * same package at the same prices answers the code it already has. Kept: the answers and the
  * parts the engine chose (so it reopens as the same package), and the lines and total now.
+ * `quotation` (its number) makes a link of its own, never shared with another (issue 1786).
  */
 export async function createShare(
   scope: MedusaContainer,
   request: PackageRequest,
   result: PackageResult,
+  quotation?: string,
 ): Promise<{ code: string }> {
-  const kind: BuilderKind = isSecurity(result) ? "security" : "cctv";
-  const kept = keptRequest(request, result) as Record<string, unknown>;
-  const lines = storedLines(result.lines);
-  const total = result.totals.total;
-  const fingerprint = shareFingerprint(kept, lines, total, kind);
+  const kind = isSecurity(result) ? "security" : "cctv";
+  return storeShare(
+    scope,
+    kind,
+    request,
+    storedLines(result.lines),
+    result.totals.total,
+    quotation,
+  );
+}
+
+/** `createShare` for lines and a total already priced: a stored quotation's. */
+export async function storeShare(
+  scope: MedusaContainer,
+  kind: BuilderKind,
+  request: PackageRequest,
+  lines: StoredLine[],
+  total: number,
+  quotation?: string,
+): Promise<{ code: string }> {
+  const kept = keptRequest(request, { builder: kind, lines }) as Record<string, unknown>;
+  const fingerprint = quotation
+    ? quotationFingerprint(quotation)
+    : shareFingerprint(kept, lines, total, kind);
   const existing = await byFingerprint(scope, fingerprint);
   if (existing) {
     // A new PDF or message now carries this code: it counts as used (issue 1589), which keeps it
@@ -222,9 +253,25 @@ export async function createShare(
 }
 
 /**
- * The shared package priced again now, or null for an unknown code and for a package of a builder
- * that is not in `kinds` (the ones switched on). `current` is null when it cannot be priced now:
- * what was shared is still shown. Nothing about who shared or saved it.
+ * Whether a quotation's own link is past its end (issue 1786: `quotations` setting, off by
+ * default). A shopper's link, and one made before quotations had their own, never ends this way.
+ */
+async function hasEnded(scope: MedusaContainer, row: SharedRow) {
+  if (!isOwnLink(row.fingerprint)) return false;
+  const days = await linkDays(scope);
+  if (days === null) return false;
+  const [q] = await service(scope).listQuotations(
+    { share_code: row.code },
+    { select: ["id", "expires_at"], take: 1 },
+  );
+  return linkEndsAt(q?.expires_at ?? row.created_at, row.created_at, days) <= new Date();
+}
+
+/**
+ * The shared package priced again now, or null for a code that is unknown, withdrawn or past its
+ * end, and for a package of a builder that is not in `kinds` (the ones switched on). `current` is
+ * null when it cannot be priced now: what was shared is still shown. Nothing about who shared or
+ * saved it.
  */
 export async function shareView(
   scope: MedusaContainer,
@@ -237,6 +284,7 @@ export async function shareView(
   const row = found as unknown as SharedRow;
   const kind = row.builder;
   if (!isKnownBuilder(kind) || !kinds.includes(kind)) return null;
+  if (await hasEnded(scope, row)) return null;
   await noteViewed(scope, row);
   const { catalogue, ctx } = await engineInput(scope);
   const request = row.request as PackageRequest;

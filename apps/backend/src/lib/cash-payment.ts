@@ -6,12 +6,11 @@ import {
   PaymentCollectionStatus,
   PaymentSessionStatus,
 } from "@medusajs/framework/utils";
-import {
-  capturePaymentWorkflow,
-  createOrderPaymentCollectionWorkflow,
-} from "@medusajs/medusa/core-flows";
+import { createOrderPaymentCollectionWorkflow } from "@medusajs/medusa/core-flows";
 import { auditActor } from "./audit/actor";
 import { type AuditActor, recordAuditWithRetry } from "./audit/record";
+import { bookCaptures, captureCash, LOOK_FIRST } from "./capture-cash";
+import { deliveredAt } from "./cash-advance";
 import { cashOut, cashOutOf, hasSavedOut, nextToRecord } from "./cash-out";
 import { openAmount, type PaymentWithCash } from "./open-amount";
 import {
@@ -197,14 +196,22 @@ export function cashOutBefore(cash: Cash): number | null {
  */
 export type PaidLess = { at: string; by: string | null; to_collect: number; paid: number };
 
-/** Closes open payments; money received on one stays on it. `canceled_at` last: then it is closed. */
-async function closePayments(
+/**
+ * Closes open payments; money received on one stays on it. `canceled_at` last: then it is closed. Not
+ * `paid_less` on one that a stopped try to record later money left open (`late_for`, lib/late-cash.ts):
+ * that money is missing on another payment already.
+ */
+export async function closePayments(
   payments: IPaymentModuleService,
   open: Payment[],
   paid_less?: PaidLess,
 ) {
   for (const p of open) {
-    await closeSession(payments, p, { ...p.payment_session?.metadata, paid_less });
+    const was = p.payment_session?.metadata;
+    await closeSession(payments, p, {
+      ...was,
+      ...(paid_less && !was?.late_for && { paid_less }),
+    });
     await payments.updatePaymentCollections(p.payment_collection_id, {
       status: p.captures?.length
         ? PaymentCollectionStatus.PARTIALLY_CAPTURED
@@ -335,7 +342,8 @@ export async function keepCashOpen(
 /**
  * After `holdOrderLock`, on every route that changes what an order owes: `keepCashOpen` runs inside
  * the same lock, before the answer is sent. Also after a refusal or an error, as a change that
- * Medusa undid leaves the payment cancelled.
+ * Medusa undid leaves the payment cancelled. Not when the order's balance lacks recorded cash and that
+ * cannot be put right (`bookCaptures`): then no cash payment is opened, and the parcel says "Check".
  */
 export async function keepCashOpenAfter(
   req: MedusaRequest,
@@ -343,8 +351,13 @@ export async function keepCashOpenAfter(
   next: MedusaNextFunction,
 ) {
   const orderId = res.locals.lockedOrderId as string | undefined;
-  const before = orderId ? await readCash(req.scope, orderId) : null;
-  if (!orderId || !before) return next();
+  if (!orderId) return next();
+  const unclear = await bookCaptures(req.scope, orderId, auditActor(req)).then(
+    (balance) => balance.unclear,
+    () => true,
+  );
+  const before = unclear ? null : await readCash(req.scope, orderId);
+  if (!before) return next();
   const json = res.json.bind(res);
   res.json = ((body: unknown) => {
     res.json = json;
@@ -363,10 +376,10 @@ const refuse = (res: MedusaResponse, code: string, message: string) =>
   void res.status(409).json({ type: "not_allowed", code, message });
 
 /**
- * `POST /admin/payments/:id/capture` on an order whose total changed after its parcel left: only the
- * amount that was to be collected then, all of it. Medusa's own button asks for the whole payment,
- * which is more when the total went up. When it went down, another amount would leave a rest open
- * that nobody owes (`recordCollected` takes the lower one).
+ * `POST /admin/payments/:id/capture`: only all that is open on the payment. A part of it pressed twice
+ * would be recorded twice, so where the total changed after the parcel left, `recordCollected` records
+ * the money; Medusa's own button asks for the whole payment there. When the total went down, all that
+ * was to be collected leaves nothing open, so it can be recorded here too.
  */
 export async function refuseMoreThanCollected(
   req: MedusaRequest,
@@ -377,12 +390,21 @@ export async function refuseMoreThanCollected(
   const cash = orderId ? await readCash(req.scope, orderId) : null;
   const payment = cash?.open.find((p) => p.id === req.params.id);
   if (!cash || !payment) return next();
+  const asked = (req.body as { amount?: unknown } | undefined)?.amount;
   const down = wentDown(cash);
   const record = nextToRecord(cash.order, payment);
-  if (!down && record.kind !== "first") return next();
   const amount = Math.round(down ? cash.openTotal : record.amount);
-  const asked = (req.body as { amount?: unknown } | undefined)?.amount;
-  if (same(Number(asked ?? payment.amount), amount) && !(down && notAllIn(cash))) return next();
+  if (down && same(Number(asked ?? payment.amount), amount) && !notAllIn(cash)) return next();
+  if (!down && record.kind !== "first") {
+    const whole = asked === undefined || same(Number(asked), amount);
+    if (record.kind === "all" && whole) return next();
+    return refuse(
+      res,
+      "collected_less",
+      `Nothing was recorded. Use the button under “Order handling” on this page: it records the ${amount} taka still to be paid. / ` +
+        `কিছু রেকর্ড হয়নি। এই পেজের “অর্ডার হ্যান্ডলিং” অংশের বাটনটি ব্যবহার করুন: এতে বাকি ${amount} টাকা রেকর্ড হবে।`,
+    );
+  }
   refuse(
     res,
     "collected_less",
@@ -409,31 +431,44 @@ export async function openCash(container: MedusaContainer, orderId: string) {
 }
 
 /**
- * The order's total went down after its parcel left, and staff say what the customer paid: all that
+ * "Cash received", once: `amount` whole taka, and `open` = what the page showed as open. When that
+ * changed, or on a repeat, nothing is recorded. null = recorded. After the delivery the amount is what
+ * `openCash` says to record next.
+ *
+ * But when the order's total went down after its parcel left, staff say what the customer paid: all that
  * was to be collected then, or only the new amount. For the new one the open payment is replaced
  * first, so nothing nobody owes stays open; 0 = the customer paid nothing. The choice is logged before
  * the money is recorded: when that fails, what was to be collected is still known. The caller holds the
- * order's lock. Any other amount, a second time, or a parcel still on its way, is false: nothing is
- * recorded. `parcelLost`: the Owner chooses in spite of that parcel, as one sent by hand that never
- * arrives cannot be cancelled. Never refunds.
+ * order's lock. Any other amount, or a parcel still on its way: nothing is recorded. `parcel_lost`: the
+ * Owner chooses in spite of that parcel, as one sent by hand that never arrives cannot be cancelled.
+ * Never refunds.
  */
 export async function recordCollected(
   container: MedusaContainer,
   orderId: string,
-  amount: number,
+  { amount, open, parcel_lost }: { amount: number; open: number; parcel_lost?: boolean },
   actor: AuditActor,
-  parcelLost = false,
-): Promise<boolean> {
+): Promise<{ code: string; message: string } | null> {
+  if ((await bookCaptures(container, orderId, actor)).unclear) {
+    return { code: "look_first", message: LOOK_FIRST };
+  }
+  const changed = { code: "cash_changed", message: CASH_CHANGED };
   const before = await readCash(container, orderId);
   const delivered = before?.order.fulfillments?.some((f) => f.delivered_at && !f.canceled_at);
-  if (!before || !delivered || before.open.length !== 1 || !wentDown(before)) return false;
-  const waiting = notAllIn(before);
-  if (waiting && !parcelLost) return false;
-  const full = same(amount, before.openTotal);
-  if (!full && !same(amount, before.owed)) return false;
-
+  if (!before || !delivered || before.open.length !== 1) return changed;
+  if (!same(open, before.openTotal)) return changed;
   const old = before.open[0]!;
-  const to_collect = Math.round(before.openTotal);
+  const down = wentDown(before);
+  const next = nextToRecord(before.order, old);
+  // As `refuseBeforeDelivery`: a parcel that brought no cash does not count while another is to come.
+  if (!down && before.provider === COD_PROVIDER && deliveredAt(before) === null) return changed;
+  if (!down && !same(amount, next.amount)) return changed;
+  const waiting = down && notAllIn(before);
+  if (waiting && !parcel_lost) return changed;
+  const full = !down || same(amount, before.openTotal);
+  if (!full && !same(amount, before.owed)) return changed;
+
+  const to_collect = Math.round(down ? before.openTotal : next.amount);
   const paidLess = { at: new Date().toISOString(), by: actor.user_id, to_collect, paid: amount };
   let payment: Payment | undefined = old;
   if (!full) {
@@ -461,15 +496,10 @@ export async function recordCollected(
       before: { to_collect, owed: Math.round(before.owed) },
       after: { customer_paid: amount, ...(waiting && { parcel_not_delivered: true }) },
     });
-  await log("payment.cash_choice");
-  if (!payment || amount === 0) return true;
-  await capturePaymentWorkflow(container).run({
-    input: {
-      payment_id: payment.id,
-      amount: openAmount(payment),
-      ...(actor.user_id && { captured_by: actor.user_id }),
-    },
-  });
+  if (down) await log("payment.cash_choice");
+  if (!payment || amount === 0) return null;
+  const money = { payment_id: payment.id, amount: down ? openAmount(payment) : next.amount };
+  await captureCash(container, orderId, money, actor);
   await log("payment.cash_received");
-  return true;
+  return null;
 }

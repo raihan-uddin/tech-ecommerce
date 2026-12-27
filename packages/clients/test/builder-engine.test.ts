@@ -18,6 +18,7 @@ import {
   type EngineContext,
   type Part,
 } from "../src/builder-engine.ts";
+import { belowMinMargin, lowestAllowedPrice } from "../src/pricing-guard.ts";
 
 // CCTV Package Builder engine (issues 551, 554, 557, 560; spec §2). The fixture catalogue has
 // real-shaped products: the attribute keys and values the import writes, today's taka prices.
@@ -881,12 +882,31 @@ describe("margin guard (#560)", () => {
     CATALOGUE.map((p) => (p.variant_id === variant ? { ...p, cost } : p));
 
   it("a package priced below cost + the minimum margin is blocked, with an engineer offered", () => {
-    // The XVR sells at ৳3,300; a cost of ৳3,200 + 8% = ৳3,456 is more than that.
+    // The XVR sells at ৳3,300; a cost of ৳3,200 with 8% margin needs ৳3,479.
     const r = evaluate({ answers: home(4) }, withCost("var_xvr1b04", 3200), ctx());
     expect(r.checks.filter((c) => c.id === "margin").map((c) => c.level)).toEqual(["block"]);
     expect(r.status).toBe("blocked");
     expect(r.actions).toEqual(["ask_engineer"]);
     expect(JSON.stringify(r)).not.toContain("3200");
+  });
+
+  it("has the same limit as the price warnings and the promotion check, by the selling price", () => {
+    // The XVR sells at ৳3,300. At 8% that allows a cost of ৳3,036 (3,036 / 0.92 = 3,300).
+    const blocked = (cost: number, min_margin_pct: number) =>
+      !!check(
+        evaluate({ answers: home(4) }, withCost("var_xvr1b04", cost), { ...ctx(), min_margin_pct }),
+        "margin",
+      );
+    for (const [cost, pct, tooLow] of [
+      [3036, 8, false],
+      [3037, 8, true],
+      [3300, 0, false],
+      [3301, 0, true],
+    ] as const) {
+      expect(blocked(cost, pct)).toBe(tooLow);
+      expect(belowMinMargin(3300, cost, pct)).toBe(tooLow);
+      expect(lowestAllowedPrice(cost, pct) > 3300).toBe(tooLow);
+    }
   });
 
   it("parts without a cost: nothing about it in the answer (staff see it in the server log)", () => {

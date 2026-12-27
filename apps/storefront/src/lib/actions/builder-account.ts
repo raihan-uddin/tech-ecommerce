@@ -221,6 +221,7 @@ async function accept(form: FormData, contact?: LockContact): Promise<Answer> {
   }
   // The backend only fills the customer's own cart: a guest cart becomes theirs first.
   const owned = await call(`/store/carts/${encodeURIComponent(cartId)}/customer`, "POST");
+  if (owned.body.code === "cart_payment_open") redirect(localePath(routes.cart, locale));
   if (owned.status !== 200) failed(locale, routes.accountQuotations, owned);
   const answer = await call(
     `/store/customers/me/quotations/${encodeURIComponent(id)}/accept`,
@@ -249,6 +250,7 @@ async function accept(form: FormData, contact?: LockContact): Promise<Answer> {
         "quotation_accepted",
         "quotation_outdated",
         "lines_unavailable",
+        "out_of_stock",
       ].includes(code)
         ? code
         : "not_ready",

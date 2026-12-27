@@ -21,7 +21,7 @@ import { createProductRequestWorkflow } from "../../workflows/demand/store-deman
 import { bdMobile } from "../bd-mobile-schema";
 import { assertDemandOn } from "../demand-settings";
 import { digest } from "../rate-limit";
-import { engineInput, logUncosted } from "./index";
+import { engineInput, logUncosted, quotedContext } from "./index";
 import { securityLabel } from "./label";
 import { PLACES, SeenPricesBody } from "./validators";
 
@@ -116,15 +116,17 @@ export type RequestContact = z.infer<typeof RequestContactBody>;
 
 /**
  * The package for these answers, from today's catalogue, prices and stock. `draft`: the rules of
- * an admin "Test a build" instead of the saved ones.
+ * an admin "Test a build" instead of the saved ones. `quoted`: to accept a quotation, with the
+ * margin limit it was sent under (issue 2167).
  */
 export async function evaluateSecurityPackage(
   container: MedusaContainer,
   body: SecurityEvaluateBody,
   draft?: BuilderSettings,
+  quoted = false,
 ): Promise<SecurityResult> {
   const { catalogue, ctx } = await engineInput(container, draft);
-  const result = evaluateSecurity(body, catalogue, ctx);
+  const result = evaluateSecurity(body, catalogue, quoted ? quotedContext(ctx) : ctx);
   logUncosted(container.resolve(ContainerRegistrationKeys.LOGGER), result, catalogue);
   return result;
 }

@@ -62,7 +62,7 @@ describe("reorder points on the stock rows (issue 316)", () => {
   });
 
   // The page's badge and the daily list both come from reorderHits.
-  it("a set with its parts at different locations: the all-locations point counts what the shop sells", () => {
+  it("a set with its parts at different locations: the all-locations point counts them together, though the shop cannot sell it (issue 1775)", () => {
     const part = (id: string, location_id: string) => ({
       inventory_item_id: id,
       inventory: { location_levels: [{ location_id, stocked_quantity: 6 }] },
@@ -75,9 +75,39 @@ describe("reorder points on the stock rows (issue 316)", () => {
     );
     const hits = (reorderAt: number) =>
       reorderHits(withReorderPoints([set], [point("set", null, reorderAt)], [A, B])[0]!);
-    expect(set).toMatchObject({ status: "in", available: 6 });
+    expect(set).toMatchObject({ status: "out", available: 6 });
     expect(hits(5)).toEqual([]);
     expect(hits(6)).toEqual([{ location_id: null, available: 6, reorder_at: 6 }]);
+  });
+
+  it("more reserved than there is (a paid order, issue 1820): both numbers are shown", () => {
+    const level = (stocked_quantity: number, reserved_quantity: number) =>
+      stockRow(
+        {
+          id: "v",
+          product_id: "p",
+          inventory_items: [
+            {
+              inventory_item_id: "i",
+              inventory: {
+                location_levels: [{ location_id: A, stocked_quantity, reserved_quantity }],
+              },
+            },
+          ],
+        },
+        [A],
+        4,
+        null,
+      );
+    expect(level(1, 3)).toMatchObject({
+      status: "out",
+      levels: { [A]: { stocked: 1, reserved: 3 } },
+    });
+    // Packed before the missing piece was counted in.
+    expect(level(-1, 0)).toMatchObject({
+      status: "out",
+      levels: { [A]: { stocked: -1, reserved: 0 } },
+    });
   });
 
   it("a location's point looks at that location alone; a location without a level has 0", () => {
