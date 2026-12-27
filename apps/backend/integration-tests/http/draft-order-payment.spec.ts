@@ -1,6 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { COUPON_USES, countDraftUses } from "../../src/lib/draft-coupon-uses";
 import { buildOrderEmailData } from "../../src/lib/email/order-emails";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import {
@@ -343,6 +344,198 @@ medusaIntegrationTestRunner({
           expect(Number((await read(id)).summary.pending_difference)).toBe(total - amount);
           expect(await openPayments(id)).toEqual([[COD_PROVIDER, total, 1]]);
         }
+      });
+
+      describe("coupons with a limit (issue 2049)", () => {
+        const promotions = () => getContainer().resolve(Modules.PROMOTION);
+        type Budget = { type: string; limit: number; attribute?: string };
+        const coupon = async (
+          code: string,
+          { limit, budget, on = "items" }: { limit?: number; budget?: Budget; on?: string } = {},
+        ) => {
+          const [made] = (await promotions().createPromotions([
+            {
+              code,
+              type: "standard",
+              status: "active",
+              ...(limit && { limit }),
+              ...(budget && {
+                campaign: {
+                  name: code,
+                  campaign_identifier: code,
+                  budget: { ...budget, currency_code: "bdt" },
+                },
+              }),
+              application_method: {
+                type: "fixed",
+                target_type: on,
+                allocation: "each",
+                max_quantity: 1,
+                value: 50,
+                currency_code: "bdt",
+              },
+            },
+          ] as unknown as Parameters<
+            ReturnType<typeof promotions>["createPromotions"]
+          >[0])) as unknown as { id: string }[];
+          return made!.id;
+        };
+        const usedOf = async (id: string) => {
+          const p = await promotions().retrievePromotion(id, {
+            relations: ["campaign.budget.usages"],
+          });
+          const budget = p.campaign?.budget as unknown as
+            { used: number; usages: { attribute_value: string; used: number }[] } | undefined;
+          return {
+            used: p.used ?? 0,
+            ...(budget && {
+              budget: Number(budget.used),
+              people: budget.usages.map((u) => [u.attribute_value, Number(u.used)]),
+            }),
+          };
+        };
+        const withCode = async (code: string) => {
+          const id = await draft(DELIVERY_DHAKA, { payment_method: "cod" });
+          await codes(id, [code]);
+          return id;
+        };
+        const codes = async (
+          id: string,
+          promo_codes: string[],
+          method: "post" | "delete" = "post",
+        ) => {
+          const edit = `/admin/draft-orders/${id}/edit`;
+          await good(edit, {}, owner);
+          const res = await api.request({
+            method,
+            url: `${edit}/promotions`,
+            data: { promo_codes },
+            headers: owner.headers,
+            validateStatus: () => true,
+          });
+          expect([res.status, res.status === 200 ? "" : res.data]).toEqual([200, ""]);
+          await good(`${edit}/confirm`, {}, owner);
+        };
+
+        it("the last use goes to one order; the next draft stays a draft, and staff read why", async () => {
+          const id = await coupon("ONCE50", { limit: 1 });
+          const [first, second] = [await withCode("ONCE50"), await withCode("ONCE50")];
+          // Edited once more: only the discount of the order's present version counts.
+          await deliver(first, DELIVERY_DHAKA);
+          expect(await usedOf(id)).toEqual({ used: 0 });
+          expect((await convert(first)).status).toBe(200);
+          expect(await usedOf(id)).toEqual({ used: 1 });
+          expect((await convert(first)).status).toBe(400);
+
+          const refused = await convert(second);
+          expect(refused.status).toBe(400);
+          expect(refused.data.message).toMatch(
+            /ONCE50 has reached its limit.* \/ .*ONCE50 প্রমোশনের/,
+          );
+          expect(await read(second)).toMatchObject({ is_draft_order: true, status: "draft" });
+          expect((await read(second)).metadata).toEqual({ payment_method: "cod" });
+          expect(await usedOf(id)).toEqual({ used: 1 });
+          expect(placed.map((p) => p.id)).toEqual([first]);
+
+          await codes(second, ["ONCE50"], "delete");
+          expect((await convert(second)).status).toBe(200);
+          expect(await usedOf(id)).toEqual({ used: 1 });
+        });
+
+        it("two presses count once; two drafts at once share the last use", async () => {
+          const id = await coupon("TWICE50", { limit: 2 });
+          const [a, b, c] = [
+            await withCode("TWICE50"),
+            await withCode("TWICE50"),
+            await withCode("TWICE50"),
+          ];
+          const same = await Promise.all([convert(a), convert(a)]);
+          expect(same.map((r) => r.status).sort()).toEqual([200, 400]);
+          expect(await usedOf(id)).toEqual({ used: 1 });
+          const both = await Promise.all([convert(b), convert(c)]);
+          expect(both.map((r) => r.status).sort()).toEqual([200, 400]);
+          expect(await usedOf(id)).toEqual({ used: 2 });
+        });
+
+        it.each([
+          ["usage", { type: "usage", limit: 1 }, 1, []],
+          ["spend", { type: "spend", limit: 60 }, 50, []],
+          [
+            "per customer",
+            { type: "use_by_attribute", attribute: "customer_email", limit: 1 },
+            1,
+            [["phone.buyer@example.test", 1]],
+          ],
+        ])(
+          "a campaign's budget (%s) counts too, also on the delivery",
+          async (_n, budget, used, people) => {
+            const id = await coupon("BUDGET50", { budget, on: "shipping_methods" });
+            const [first, second] = [await withCode("BUDGET50"), await withCode("BUDGET50")];
+            expect((await convert(first)).status).toBe(200);
+            expect(await usedOf(id)).toEqual({ used: 0, budget: used, people });
+            expect((await convert(second)).status).toBe(400);
+            expect(await usedOf(id)).toEqual({ used: 0, budget: used, people });
+          },
+        );
+
+        it("an order that fails later gives the use back, and the second try counts once", async () => {
+          const id = await coupon("BACK50", {
+            limit: 1,
+            budget: { type: "use_by_attribute", attribute: "customer_email", limit: 1 },
+          });
+          const order = await withCode("BACK50");
+          const spy = jest
+            .spyOn(getContainer().resolve(Modules.PAYMENT), "authorizePaymentSession")
+            .mockRejectedValue(new Error("payment is down"));
+          expect((await convert(order)).status).toBe(500);
+          spy.mockRestore();
+          const buyer = "phone.buyer@example.test";
+          expect(await usedOf(id)).toEqual({ used: 0, budget: 0, people: [[buyer, 0]] });
+          expect((await read(order)).metadata).toEqual({ payment_method: "cod" });
+          expect((await convert(order)).status).toBe(200);
+          expect(await usedOf(id)).toEqual({ used: 1, budget: 1, people: [[buyer, 1]] });
+        });
+
+        it("a stop of the server after counting: the next try does not count twice", async () => {
+          const [id, other] = [
+            await coupon("STOP50", { limit: 1 }),
+            await coupon("OTHER50", { limit: 1 }),
+          ];
+          const order = await withCode("STOP50");
+          await countDraftUses(getContainer(), order);
+          expect(await usedOf(id)).toEqual({ used: 1 });
+          // Changed before the second try: the first coupon's use comes back.
+          await codes(order, ["STOP50"], "delete");
+          await codes(order, ["OTHER50"]);
+          expect((await convert(order)).status).toBe(200);
+          expect([await usedOf(id), await usedOf(other)]).toEqual([{ used: 0 }, { used: 1 }]);
+
+          const again = await withCode("STOP50");
+          await countDraftUses(getContainer(), again);
+          expect((await convert(again)).status).toBe(200);
+          expect(await usedOf(id)).toEqual({ used: 1 });
+        });
+
+        it("a coupon that ended since staff added it keeps its price; staff cannot write the note", async () => {
+          const id = await coupon("ENDED50", { limit: 5 });
+          const order = await withCode("ENDED50");
+          await promotions().updatePromotions([{ id, status: "inactive" }]);
+          const forged = { [COUPON_USES]: [{ promotion_id: id, limit: true }] };
+          await good(`/admin/draft-orders/${order}`, { metadata: { ...forged, a: "b" } }, owner);
+          expect((await read(order)).metadata).toEqual({ payment_method: "cod", a: "b" });
+          expect((await convert(order)).status).toBe(200);
+          expect(await usedOf(id)).toEqual({ used: 1 });
+        });
+      });
+
+      it("the order route keeps the email of a draft in small letters too (issue 2050)", async () => {
+        const id = await draft(DELIVERY_DHAKA);
+        const { order } = await good(
+          `/admin/orders/${id}`,
+          { email: "New.Buyer@Example.test" },
+          owner,
+        );
+        expect(order.email).toBe("new.buyer@example.test");
       });
 
       it("an edit after the conversion keeps one open payment of what is owed (issue 1845)", async () => {

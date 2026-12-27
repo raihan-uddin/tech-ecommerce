@@ -154,6 +154,7 @@ import { ActivatePromotionBody } from "./admin/promotions/[id]/activate/route";
 import { refuseClashingPromotion, refuseSecondDeliveryCode } from "../lib/delivery-promotions";
 import { refuseDeadPromotion } from "../lib/promotion-settings";
 import { refuseTwoDeliveryDiscounts } from "../lib/draft-delivery-discounts";
+import { COUPON_USES, dropCouponUses } from "../lib/draft-coupon-uses";
 import { normalEmailBody } from "../lib/normal-email";
 import { addGuestCustomer } from "../lib/guest-customer";
 import {
@@ -306,7 +307,13 @@ export function linkedStoreFields(fieldsParam: unknown): string[] {
  * unchanged on every save, so refusing would block it), and a null, empty or non-object
  * `metadata`, which Medusa would write as the whole object, is refused.
  */
-const SERVER_ORDER_METADATA_KEYS = ["staff_notes", "cod_call", "tracking", STOCK_SHORT];
+const SERVER_ORDER_METADATA_KEYS = [
+  "staff_notes",
+  "cod_call",
+  "tracking",
+  STOCK_SHORT,
+  COUPON_USES,
+];
 
 export function guardServerOrderMetadata(
   req: MedusaRequest,
@@ -1262,6 +1269,11 @@ export default defineMiddlewares({
     })),
     // The email of a staff order in small letters (issue 2050); on create: hooks/normal-email.ts.
     { matcher: "/admin/draft-orders/:id", methods: ["POST"], middlewares: [normalEmailBody] },
+    ...["/admin/draft-orders", "/admin/draft-orders/:id"].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [dropCouponUses],
+    })),
     // Customer phone numbers: search by local or +880 form (orders and drafts too, #2058), and save
     // staff-typed numbers the same way the store does ("01XXXXXXXXX", #333).
     ...["/admin/customers", "/admin/orders", "/admin/draft-orders"].map((matcher) => ({
@@ -2744,7 +2756,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id",
       methods: ["POST"],
-      middlewares: [guardServerOrderMetadata, holdOrderMetadataLock],
+      middlewares: [normalEmailBody, guardServerOrderMetadata, holdOrderMetadataLock],
     },
     {
       matcher: "/admin/draft-orders/:id",
