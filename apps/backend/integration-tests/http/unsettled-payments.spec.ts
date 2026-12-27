@@ -7,11 +7,13 @@ import { fakeCouriers, STEADFAST_VALUES } from "../../src/lib/courier-api/__test
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { tellRefundNeeded } from "../../src/lib/payments/refund-needed";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { moneyOfOrder, PAID_WITHOUT_ORDER, refundOpen } from "../../src/lib/personal-data";
 import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { recordAdvance } from "../helpers/checkout";
 import { loadAllClients } from "../helpers/clients";
+import { eraseCustomer, readOpenPoints } from "../helpers/erase";
 import { gatewayCart, orderPayments } from "../helpers/gateway-cart";
 import { pdfText } from "../helpers/pdf-text";
 import { mockSslcommerz, SSL_KEYS } from "../helpers/sslcommerz-mock";
@@ -782,6 +784,25 @@ medusaIntegrationTestRunner({
           expect(await list()).toMatchObject([{ id, amount: 1000 }]);
         });
 
+        it("an advance that was given back in cash: people look first, before and after the delivery", async () => {
+          const { id, total, orderId } = await paidTwice();
+          const advance = await recordAdvance(api, orderId, { headers: owner }, 1000);
+          expect([advance.status, advance.data.message]).toEqual([200, undefined]);
+          const cod = (await orderPayments(container, orderId)).find(
+            (p) => p.provider_id === COD_PROVIDER,
+          );
+          const back = await post(`/admin/payments/${cod.id}/refund`, { amount: 1000 });
+          expect([back.status, back.data.message]).toEqual([200, undefined]);
+          expect((await count(id)).data.code).toBe("look_first");
+          const parcel = await pack(orderId);
+          await ship(orderId, parcel);
+          await deliver(orderId, parcel);
+          expect((await countDelivered(id)).data.code).toBe("look_first");
+          expect(await openCash(orderId)).toEqual([total]);
+          expect(await audits("payment.counted_for_order")).toEqual([]);
+          expect(await list()).toMatchObject([{ id, amount: total }]);
+        });
+
         it("a cancelled parcel that may still be at the courier: only the Owner, who checked there", async () => {
           const { id, total, orderId } = await paidTwice();
           const parcel = await pack(orderId);
@@ -885,6 +906,109 @@ medusaIntegrationTestRunner({
         expect(await list()).toEqual([]);
         expect(await booked(orderId)).toEqual([-100, -(total - 100)]);
         expect(ssl.requests).toHaveLength(asked);
+      });
+
+      describe("erasing the customer: online money comes first (issue 2203)", () => {
+        const customerOf = async (cartId: string) =>
+          (await sql(`select customer_id from cart where id = ?`, [cartId]))[0]!
+            .customer_id as string;
+        const numberOf = async (orderId: string) =>
+          Number(
+            (await sql(`select display_id from "order" where id = ?`, [orderId]))[0]!.display_id,
+          );
+        /** As an order that was cancelled before the payment came in. */
+        const cancelled = (orderId: string) =>
+          sql(`update "order" set status = 'canceled', canceled_at = now() where id = ?`, [
+            orderId,
+          ]);
+        /** The points name the money, and with the right tick the erase is refused all the same. */
+        const refusedWith = async (customer: string, why: string, owed?: object[]) => {
+          const { points, tick } = await readOpenPoints(api, customer, owner);
+          if (owed) expect(points.owed).toEqual(owed);
+          const res = await eraseCustomer(api, customer, owner, points.fingerprint ? tick : {});
+          expect([res.status, res.data.message]).toEqual([400, why]);
+          expect(await audits("customer.erase")).toEqual([]);
+        };
+        const erased = async (customer: string) => {
+          const { points, tick } = await readOpenPoints(api, customer, owner);
+          const res = await eraseCustomer(api, customer, owner, points.fingerprint ? tick : {});
+          expect([res.status, res.data.message]).toEqual([200, undefined]);
+        };
+
+        it("a cancelled order that did not count it: refused until all of it is recorded as sent back", async () => {
+          const { cart, id, total, orderId } = await paidTwice();
+          await cancelled(orderId);
+          const customer = await customerOf(cart.cartId);
+          const order = await numberOf(orderId);
+          await refusedWith(customer, moneyOfOrder(order), [{ order, amount: total }]);
+          expect((await sent(id, 100)).status).toBe(200);
+          await refusedWith(customer, moneyOfOrder(order), [{ order, amount: total - 100 }]);
+          expect((await sent(id, total - 100, owner, "RF-124")).status).toBe(200);
+          expect((await readOpenPoints(api, customer, owner)).points.owed).toEqual([]);
+          await erased(customer);
+        });
+
+        it("a cancelled order that did count it, named once; a new payment may not be listed yet", async () => {
+          const { id, orderId, total } = await paidOrder();
+          await cancelled(orderId);
+          const order = await numberOf(orderId);
+          const [row] = await sql(`select customer_id from "order" where id = ?`, [orderId]);
+          await refusedWith(row!.customer_id, moneyOfOrder(order), [{ order, amount: total }]);
+          await age(id, 1);
+          await refusedWith(row!.customer_id, moneyOfOrder(order, false));
+        });
+
+        it("paid twice, and the order is delivered", async () => {
+          const { cart, orderId } = await paidTwice();
+          const parcel = await pack(orderId);
+          const path = `/admin/orders/${orderId}/fulfillments/${parcel}`;
+          await sql(`update fulfillment set shipped_at = now() where id = ?`, [parcel]);
+          expect((await post(`${path}/mark-as-delivered`)).status).toBe(200);
+          await refusedWith(await customerOf(cart.cartId), moneyOfOrder(await numberOf(orderId)));
+        });
+
+        it("paid, no order: also when the cart is marked as ordered", async () => {
+          const { cart, id, total } = await taken();
+          const customer = await customerOf(cart.cartId);
+          await refusedWith(customer, PAID_WITHOUT_ORDER, [{ order: null, amount: total }]);
+          await sql(`update cart set completed_at = now() where id = ?`, [cart.cartId]);
+          await refusedWith(customer, PAID_WITHOUT_ORDER, [{ order: null, amount: total }]);
+          await sql(`update cart set completed_at = null where id = ?`, [cart.cartId]);
+          expect((await sent(id, total)).status).toBe(200);
+          expect((await readOpenPoints(api, customer, owner)).points.owed).toEqual([]);
+          await erased(customer);
+        });
+
+        it("a refund without a known outcome, or cut off while it was sent", async () => {
+          const { cart, id, total, orderId } = await paidTwice();
+          const customer = await customerOf(cart.cartId);
+          const refund = (state: string, live: boolean) =>
+            sql(
+              `insert into refund (id, payment_id, amount, raw_amount, metadata, deleted_at)
+               values ('ref_open', ?, ?::numeric, jsonb_build_object('value', ?::text, 'precision', 20),
+                       jsonb_build_object('gateway', jsonb_build_object('state', ?::text)),
+                       case when ?::boolean then null else now() end)
+               on conflict (id) do update set metadata = excluded.metadata, deleted_at = excluded.deleted_at`,
+              [id, total, String(total), state, live],
+            );
+          await cancelled(orderId);
+          const why = refundOpen(await numberOf(orderId));
+          await refund("unknown", false);
+          await refusedWith(customer, why);
+          // Still on the books as sent back: nothing else would show this money.
+          await refund("sending", true);
+          await refusedWith(customer, why, []);
+          await sql(`delete from order_payment_collection where order_id = ?`, [orderId]);
+          await refusedWith(customer, refundOpen(null));
+        });
+
+        it("the money of an order that has no customer is not shown as theirs", async () => {
+          const { cart, orderId } = await paidTwice();
+          await cancelled(orderId);
+          const customer = await customerOf(cart.cartId);
+          await sql(`update "order" set customer_id = null where id = ?`, [orderId]);
+          expect((await readOpenPoints(api, customer, owner)).points.owed).toEqual([]);
+        });
       });
 
       describe("a refund the gateway never confirmed", () => {
