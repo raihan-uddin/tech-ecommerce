@@ -114,10 +114,11 @@ type Filter = {
  * Gateway payments with money left that no order needs, oldest first. `now`: do not wait;
  * `settled`: also a payment with nothing left.
  */
-async function rows({ paymentId, orderIds, customerId, now, settled }: Filter = {}): Promise<
-  Row[]
-> {
-  const found = await pg().raw(
+async function rows(
+  { paymentId, orderIds, customerId, now, settled }: Filter = {},
+  on: Pick<Knex, "raw"> = pg(),
+): Promise<Row[]> {
+  const found = await on.raw(
     `select p.id, p.payment_session_id as session_id, p.provider_id, p.data,
             p.captured_at as paid_at,
             (m.taken - m.returned - m.needed)::text as amount,
@@ -159,7 +160,7 @@ async function rows({ paymentId, orderIds, customerId, now, settled }: Filter = 
         and p.captured_at <= now() - make_interval(mins => case when o.id is null then ?::int else ?::int end)
         and (?::text is null or p.id = ?)
         and (?::text[] is null or o.id = any(?))
-        and (?::text is null or coalesce(o.customer_id, cart.customer_id) = ?)
+        and (?::text is null or case when o.id is null then cart.customer_id else o.customer_id end = ?)
         and (?::boolean or m.taken > m.returned + m.needed)
       order by p.captured_at, p.id`,
     [
@@ -225,13 +226,27 @@ export async function unsettledOf(orderIds: string[]): Promise<Map<string, numbe
  * The customer's online money that no order counts, in taka; `order` is null when there is none.
  * Money of a cancelled order that the order did count is on its own books, so it is not in here.
  */
-export const uncountedOf = async (customerId: string) =>
-  (await rows({ customerId, now: true }))
+export const uncountedOf = async (customerId: string, on?: Pick<Knex, "raw">) =>
+  (await rows({ customerId, now: true }, on))
     .map((row) => ({
       order: row.order_id ? Number(row.display_id) : null,
       amount: Number(row.uncounted),
     }))
     .filter((r) => r.amount > 0);
+
+/**
+ * The customer's online money that staff have not settled: of a cancelled order, without an order, or
+ * paid twice. The oldest, or undefined. `listed`: it is in the list by now. `on`: the erase's transaction.
+ */
+export async function heldOf(customerId: string, on: Pick<Knex, "raw">) {
+  const [row] = await rows({ customerId, now: true }, on);
+  if (!row) return undefined;
+  const wait = row.order_id ? WAIT_MINUTES_ORDERED : WAIT_MINUTES;
+  return {
+    order: row.order_id ? Number(row.display_id) : null,
+    listed: Date.now() - new Date(row.paid_at).getTime() >= wait * 60_000,
+  };
+}
 
 /** The warning on the label, the order page and a refused booking. */
 export const settleFirst = (amount: number) => ({
