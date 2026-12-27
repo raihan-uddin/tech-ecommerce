@@ -102,7 +102,7 @@ import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/
 import { z } from "@medusajs/framework/zod";
 import { bookCapturesAround } from "../lib/capture-cash";
 import { chargeArrivedAfter } from "../lib/return-arrived";
-import { refuseBeforeDelivery } from "../lib/cash-advance";
+import { refuseBeforeDelivery, refuseOtherAmount } from "../lib/cash-advance";
 import { keepCashOpenAfter, refuseMoreThanCollected } from "../lib/cash-payment";
 import { isOwnDelivery } from "../lib/couriers";
 import { refuseMoneyOnDraft } from "../lib/draft-payment";
@@ -1759,6 +1759,7 @@ export default defineMiddlewares({
         refuseMoneyOnDraft,
         bookCapturesAround,
         refuseBeforeDelivery,
+        refuseOtherAmount,
       ],
     },
     {
