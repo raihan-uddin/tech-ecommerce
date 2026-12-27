@@ -243,6 +243,30 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify(all)).not.toMatch(/Karim|01811111111|House 9|phone\.buyer/);
       });
 
+      it("a draft cannot bring what only the server writes about an order (issue 2169)", async () => {
+        const { post, get } = as(await staffUser(container, "owner"));
+        const mark = { at: "2026-12-01T00:00:00.000Z", by: "user_made_up" };
+        const forged = {
+          stock_short: [{ title: "Showroom camera", short: 1 }],
+          stock_short_solved: mark,
+          use_reserved_pieces: mark,
+          staff_notes: [],
+        };
+        const created = await post("/admin/draft-orders", {
+          region_id: seeded.regionId,
+          sales_channel_id: seeded.salesChannelId,
+          email: "phone.buyer@example.test",
+          metadata: { channel: "phone", ...forged },
+        });
+        expect(created.status).toBe(200);
+        const path = `/admin/draft-orders/${created.data.draft_order.id}`;
+        const metadata = async () =>
+          (await get(`${path}?fields=id,metadata`)).data.draft_order.metadata;
+        expect(await metadata()).toEqual({ channel: "phone" });
+        expect((await post(path, { metadata: { floor: "2", ...forged } })).status).toBe(200);
+        expect(await metadata()).toEqual({ channel: "phone", floor: "2" });
+      });
+
       it("a product on two lines counts once for all its lines; backorder and untracked stay free (issue 1796)", async () => {
         const staff = await staffUser(container, "sales_showroom");
         const { post, get } = as(staff);

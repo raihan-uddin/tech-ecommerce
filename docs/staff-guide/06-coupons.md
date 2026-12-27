@@ -12,7 +12,7 @@ Only one promotion that reduces the delivery charge can be active at a time. Thi
 
 1. **Promotions → Create**.
 2. Choose **Percentage off order** (for example 10%) or **Amount off order** (for example ৳300). Press **Continue**.
-3. **Method**: leave it on **Promotion code**. With **Automatic**, every customer gets the discount without a code. It also comes on top of a coupon.
+3. **Method**: leave it on **Promotion code**. With **Automatic**, every customer gets the discount without a code. It also comes on top of a coupon, and it lowers the phone and showroom orders that staff make.
 4. **Status**: leave it on **Draft** until everything is ready.
 5. **Code**: short and easy to read aloud on the phone, for example `WELCOME10`.
 6. Only for **Amount off order**: next to **Currency Code**, choose **Bangladeshi Taka**. The form shows dollars until you do.
@@ -53,6 +53,16 @@ The card **Margin** on the page of the promotion compares the prices after the d
 
 In the card **Offers page**, switch on **Publish this code on the Offers & Deals page** and press **Save**. Every visitor then sees the code. Leave it off for a code that only some customers should get. A code with conditions, for example for a customer group, is never listed there.
 
+## Other kinds of promotions
+
+In step 2 you can also choose other kinds. Test each one as described above.
+
+- **Free shipping**: set **Method** to **Automatic** here. The admin refuses free shipping with a code. Every customer then gets free delivery without a code, so give it an end date. Do you want free delivery only from a certain amount? Then fill in **Free delivery on orders from (৳)** in **Settings → Business & legal → Delivery** instead.
+- **Amount off products** and **Percentage off product**: **Maximum Quantity** starts at 1. Then only one piece gets the discount, also when the customer buys three. Type a higher number yourself.
+- **Buy X Get Y**: the free product is not added by itself. Tell customers to put it in the cart too. Does a customer return the product they bought? Before you approve the refund, check whether the free product came back too. The admin does not check this: it shows the full price as the refund, also when the customer keeps the free product.
+
+**A condition with Product Category**, in any promotion or coupon: products that are only in one of its subcategories do not count. After you save, the page of the promotion names the subcategories that are missing. Press **Add subcategories** there.
+
 ## Stop a coupon
 
 Press **Edit** in the menu of the first box, set **Status** to **Inactive** and press **Save**. The code stops working at once. A coupon with an end date stops by itself on that date.
@@ -65,6 +75,7 @@ This is how a limit works, for when we tell you that you can use it:
 - For a limit per customer, choose **Usage** under **Campaign Budget**, type the **Limit**, and choose **Customer** under **Limit usage per**.
 - A limit per customer counts per account, not per phone number. A customer who is not logged in is asked to log in.
 - A use counts when the order is placed. A cancelled order still counts as a use.
+- Orders that staff make are not counted. The code can then be used more often than the limit says.
 
 ## Good habits
 
