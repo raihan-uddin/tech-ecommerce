@@ -10,13 +10,29 @@ export interface LockContact {
   locale: "en" | "bn";
 }
 
-/** The few "builder" messages the fields need, for a page outside the builder. */
-export const lockContactMessages = <M extends object>(builder: M): M =>
-  Object.fromEntries(
-    ["leadName", "leadPhone", "leadErrorRequired", "leadErrorPhone", "leadBot", "leadLimited"].map(
-      (key) => [key, builder[key as keyof M]],
-    ),
-  ) as M;
+const FIELDS = [
+  "leadName",
+  "leadPhone",
+  "leadErrorRequired",
+  "leadErrorPhone",
+  "leadBot",
+  "leadLimited",
+];
+const ACCEPT = [
+  "quoteAccept",
+  "quoteAcceptFor",
+  "quoteConfirmTitle",
+  "quoteConfirmText",
+  "quoteConfirmYes",
+];
+const only = <M extends object>(messages: M, keys: string[]): M =>
+  Object.fromEntries(keys.map((key) => [key, messages[key as keyof M]])) as M;
+
+/** The few messages `AcceptWithContact` needs in the browser, not the whole two groups. */
+export const acceptMessages = <A extends object, B extends object>(messages: {
+  account: A;
+  builder: B;
+}) => ({ account: only(messages.account, ACCEPT), builder: only(messages.builder, FIELDS) });
 
 export function parseLockContact(
   form: FormData,

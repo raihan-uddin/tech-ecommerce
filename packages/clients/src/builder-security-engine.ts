@@ -19,6 +19,7 @@ import {
 import { marginGuard, priceChanges, stockAcrossLines, type State } from "./builder-checks.ts";
 import {
   cheapest,
+  costOf,
   lineOf,
   notEnough,
   sellable,
@@ -247,7 +248,7 @@ export function securityTerminals(
           ...{ product_id, variant_id, title, path, thumbnail, brand, price, stock, functions },
           disabled: !!reason,
           ...(reason ? { disabled_reason: reason } : {}),
-          price_difference: price === null || !current ? null : price * count - current.total,
+          price_difference: price === null || !current ? null : costOf(p, count) - current.total,
         },
       ];
     })

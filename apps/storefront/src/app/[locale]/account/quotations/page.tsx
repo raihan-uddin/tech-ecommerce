@@ -13,7 +13,7 @@ import { RequestProductButton } from "../../../../components/stock/Demand.tsx";
 import { listQuotations, listRequests, requireCustomer } from "../../../../lib/account.ts";
 import { withQuery } from "../../../../lib/auth.ts";
 import { builderOn, securityOn } from "../../../../lib/builder/server.ts";
-import { lockContactMessages } from "../../../../lib/builder/lock-contact.ts";
+import { acceptMessages } from "../../../../lib/builder/lock-contact.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { getStorefrontSettings } from "../../../../lib/data/settings.ts";
 import { demandFlags } from "../../../../lib/demand.ts";
@@ -151,12 +151,7 @@ export default async function QuotationsPage({ params, searchParams }: Props) {
           ) : (
             <>
               <p className="text-body-sm text-fg-secondary">{t("quoteAcceptNote")}</p>
-              <NextIntlClientProvider
-                messages={{
-                  account: messages.account,
-                  builder: lockContactMessages(messages.builder),
-                }}
-              >
+              <NextIntlClientProvider messages={acceptMessages(messages)}>
                 <QuotationsTable
                   locale={locale}
                   quotations={quoteList}

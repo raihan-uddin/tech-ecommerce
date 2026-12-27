@@ -543,6 +543,20 @@ describe("the terminals to choose from (issue 609)", () => {
     expect(options).toHaveLength(4);
   });
 
+  it("quantity prices count: the chosen one costs nothing more, as in the package", () => {
+    const parts = stock({
+      terminal: { tiers: [{ min_quantity: 2, amount: 8000 }] },
+      "terminal-dear": { tiers: [{ min_quantity: 2, amount: 11000 }] },
+    });
+    const two = new Map(list(access(door("wooden", 2)), parts).map((o) => [o.variant_id, o]));
+    expect(two.get("terminal")!.price_difference).toBe(0);
+    expect(two.get("terminal-dear")!.price_difference).toBe(2 * 11000 - 2 * 8000);
+    // One door is below that quantity: the single price.
+    const one = new Map(list(access(door("wooden")), parts).map((o) => [o.variant_id, o]));
+    expect(one.get("terminal")!.price_difference).toBe(0);
+    expect(one.get("terminal-dear")!.price_difference).toBe(12000 - 9000);
+  });
+
   it("too few in stock or no price: shown, with the reason, not choosable", () => {
     const answers = access(door("wooden", 2));
     const parts = stock({ terminal: { available: 1 }, "terminal-dear": { price: null } });

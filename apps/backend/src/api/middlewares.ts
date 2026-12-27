@@ -1300,6 +1300,19 @@ export default defineMiddlewares({
       methods: ["POST" as const],
       middlewares: [staffPricesIncludeVat],
     })),
+    // Only the cart's package route tags a line (issues 594, 609), also not on a staff order. An
+    // update is merged into the line, so a real package keeps its own data.
+    ...[
+      "/admin/draft-orders",
+      "/admin/draft-orders/:id/edit/items",
+      "/admin/draft-orders/:id/edit/items/item/:item_id",
+      "/admin/order-edits/:id/items",
+      "/admin/order-edits/:id/items/item/:item_id",
+    ].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [stripPackageMetadata],
+    })),
     // The email of a staff order in small letters (issue 2050); on create: hooks/normal-email.ts.
     { matcher: "/admin/draft-orders/:id", methods: ["POST"], middlewares: [normalEmailBody] },
     // Customer phone numbers: search by local or +880 form (orders and drafts too, #2058), and save

@@ -224,6 +224,7 @@ export async function packageLineGuard(
 /**
  * Only the package route may tag a line (#594, security review): `metadata.package` is removed
  * from every line a shopper sends, on cart create (`items[i].metadata`), line add and line update,
+ * and from every line staff add to or change on a draft or an order edit,
  * in both `req.body` and `req.validatedBody` (whichever runs first, core validation or this).
  */
 export function stripPackageMetadata(
