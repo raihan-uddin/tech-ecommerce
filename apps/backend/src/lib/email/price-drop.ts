@@ -6,6 +6,7 @@ import { currentPrices } from "../price-history";
 import { linkLocale } from "../bangla-site";
 import { storeInfo, type PriceAlertRef } from "./order-emails";
 import type { PriceDropData } from "./templates";
+import { NO_VARIANT } from "./order-edit";
 
 // Price-drop email of a price alert (issue 905), like the back-in-stock one next door. The
 // notification row stores the alert id only; the product, its price now and the link are read
@@ -43,7 +44,7 @@ export async function priceDropData(
     locale,
     store,
     product: {
-      title: [v.product.title, v.title && v.title !== "Default" ? v.title : null]
+      title: [v.product.title, v.title && !NO_VARIANT.has(v.title) ? v.title : null]
         .filter(Boolean)
         .join(" · "),
       price,

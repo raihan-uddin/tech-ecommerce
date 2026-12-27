@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { WorkflowManager } from "@medusajs/framework/orchestration";
-import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { medusaIntegrationTestRunner, TestEventUtils } from "@medusajs/test-utils";
 import {
   ContainerRegistrationKeys,
   generateJwtToken,
@@ -394,7 +394,7 @@ medusaIntegrationTestRunner({
           "utf8",
         );
         const queries = [...doc.matchAll(/```sql\n([\s\S]*?)```/g)].map((q) => q[1]!);
-        expect(queries).toHaveLength(4);
+        expect(queries).toHaveLength(5);
         const [refunds, payments] = [await sql(queries[0]!), await sql(queries[1]!)];
         const ids = (rows: Record<string, unknown>[]) => rows.map((r) => Number(r.display_id));
         return { refunds: ids(refunds), payments: ids(payments) };
@@ -712,7 +712,13 @@ medusaIntegrationTestRunner({
           const { order } = await setup();
           const gateway = await paymentOf(order.id);
           if (captured) {
+            // The subscriber that opens what is owed must be done before the payment becomes another.
+            const done = TestEventUtils.waitSubscribersExecution(
+              "payment.captured",
+              container.resolve(Modules.EVENT_BUS) as never,
+            );
             expect((await recordAdvance(api, order.id, { headers: staff })).status).toBe(200);
+            await done;
           }
           // As an online payment, with 100 more due in cash.
           await sql(`update payment set provider_id = 'pp_sslcommerz_default' where id = ?`, [

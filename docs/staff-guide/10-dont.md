@@ -15,3 +15,4 @@
 11. **Do not open the admin on a shared or public computer.** If you must, sign out and clear the browser.
 12. **Do not ignore an odd message.** Take a screenshot and ask.
 13. **Do not write anything confidential in the CMS** (guides, info pages, menus, image descriptions), not even in a draft or an unpublished page. It is made for public text. Private notes, purchase prices and customer data do not belong there.
+14. **Never delete a stock location** (Settings → Locations & Shipping). Ask us first. Without its delivery options, customers cannot order ([chapter 2](02-stock.md)).

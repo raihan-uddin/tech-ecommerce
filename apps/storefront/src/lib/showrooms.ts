@@ -9,7 +9,7 @@ import {
   type Weekday,
 } from "./data/settings.ts";
 import { whatsappHref } from "./home-sections.ts";
-import { openingHoursRows } from "./opening-hours.ts";
+import { formatHours, openingHoursRows } from "./opening-hours.ts";
 export { openState, type OpenState } from "./open-state.ts";
 
 // The showroom for the store locator (issue 932): the one shop in business settings (the same
@@ -110,11 +110,15 @@ export function showroomFromSettings(
   };
 }
 
-/** Compact hours line: "Sat–Thu 10:00–20:00 · Fri Closed". Empty when nothing was published. */
+/**
+ * Compact hours line: "Sat–Thu 10:00 AM – 8:00 PM · Fri Closed". Empty when nothing was
+ * published.
+ */
 export function hoursSummary(
   hours: readonly OpeningHours[],
   dayLabel: (day: Weekday) => string,
   closedLabel: string,
+  locale: string,
 ): string | undefined {
   const rows = openingHoursRows(hours);
   if (!rows.length) return undefined;
@@ -122,7 +126,9 @@ export function hoursSummary(
     .map((row) => {
       const label =
         row.from === row.to ? dayLabel(row.from) : `${dayLabel(row.from)}–${dayLabel(row.to)}`;
-      return row.closed ? `${label} ${closedLabel}` : `${label} ${row.open}–${row.close}`;
+      return row.closed
+        ? `${label} ${closedLabel}`
+        : `${label} ${formatHours(row.open!, row.close!, locale)}`;
     })
     .join(" · ");
 }

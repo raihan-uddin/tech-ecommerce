@@ -294,7 +294,9 @@ test("forgot password by email, then a new password; the link works once", async
   await page.goto("/account/forgot-password");
   // An account without an email cannot get a new password yet (#2000): the page says so.
   await expect(
-    page.getByText(/No email on your account\? Then we can't send you a new password yet/),
+    page.getByText(
+      /No email on your account\? Contact us\. We call the mobile number of your account/,
+    ),
   ).toBeVisible();
   await expect(page.locator("main").getByRole("link", { name: /^Call / })).toHaveAttribute(
     "href",

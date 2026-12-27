@@ -21,7 +21,11 @@ export type CodCashRow = {
 export type PaidLessRow = Omit<CodCashRow, "amount"> & {
   to_collect: number;
   paid: number;
+  /** The Owner gave up the delivery charge (issue 1942). */
+  given_up: { amount: number; note: string } | null;
   late: number;
+  /** Came in after the charge was given up: the customer has paid too much. */
+  overpaid: boolean;
   /** All the cash recorded on the order. */
   recorded: number;
   payment_id: string;
@@ -76,6 +80,15 @@ export function takaTyped(text: string): number | null {
   const digits = toLatinDigits(text).replace(/[৳,\s]/g, "");
   return /^\d{1,9}$/.test(digits) ? Number(digits) : null;
 }
+
+/** As the server asks for a reason (src/api/admin/cod-cash/validators.ts). */
+export const MIN_REASON = 3;
+export const MAX_REASON = 200;
+/** At every reason that the activity log keeps for ever: an erase cannot remove it there. */
+export const NO_CUSTOMER_DETAILS: Text = {
+  en: "No customer names, phone numbers or addresses: the reason stays in the activity log.",
+  bn: "গ্রাহকের নাম, ফোন নম্বর বা ঠিকানা লিখবেন না: কারণটি অ্যাক্টিভিটি লগে থেকে যায়।",
+};
 
 /** Why an order was not recorded. */
 export const NOT_RECORDED: Record<Exclude<CodCashResult["result"], "recorded">, Text> = {

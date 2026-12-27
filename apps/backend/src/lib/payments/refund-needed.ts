@@ -31,9 +31,9 @@ export type RefundNeeded = {
  *
  * A payment the shop saved counts while a part of its money is here, also when Medusa has replaced
  * its session. Any other counts while its session is on the cart: without one the shopper gave it
- * up, and chose to order in another way.
+ * up, and chose to order in another way. `except`: sessions whose own entry does not count.
  */
-export async function refundOpen(id: string): Promise<boolean> {
+export async function refundOpen(id: string, except: string[] = []): Promise<boolean> {
   const pg = appContainer.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Knex;
   const { rows } = await pg.raw(
     `select 1 from cart_payment_collection cpc
@@ -50,6 +50,7 @@ export async function refundOpen(id: string): Promise<boolean> {
           group by p.id
        ) money on true
       where (cpc.cart_id = ? or cpc.payment_collection_id = ?) and cpc.deleted_at is null
+        and e.entity_id <> all(?::text[])
         and not exists (
           select 1 from audit_entry s
            where s.entity_type = e.entity_type and s.entity_id = e.entity_id
@@ -59,7 +60,7 @@ export async function refundOpen(id: string): Promise<boolean> {
                  else exists (select 1 from payment_session ps
                                where ps.id = e.entity_id and ps.deleted_at is null) end
       limit 1`,
-    [id, id],
+    [id, id, except],
   );
   return !!rows.length;
 }
@@ -69,6 +70,10 @@ export async function refundOpen(id: string): Promise<boolean> {
  * told in the log and the activity log, once per payment reference however often this is called.
  * From then on the payment is theirs (`paymentStanding`). The staff list on the order queue shows
  * it from the payment itself or, when the shop has none, from this entry (`staffNotes`).
+ *
+ * Staff who closed an unclear entry of this payment (`payment.unclear_settled`) and said that they
+ * send the money back or place the order by hand are dealing with it already: then the activity log
+ * says that the money arrived (`payment.unclear_paid`), and there is nothing new on their list.
  *
  * True when the entry exists afterwards, written now or before; false when it could not be written
  * (then only the log line is there, and the caller may try again). Never throws.
@@ -92,12 +97,22 @@ export async function tellRefundNeeded(needed: RefundNeeded): Promise<boolean> {
       );
       const told = await trx.raw(
         `select 1 from audit_entry
-          where entity_type = 'payment' and entity_id = ? and action = 'payment.refund_needed' limit 1`,
+          where entity_type = 'payment' and entity_id = ? and deleted_at is null
+            and action in ('payment.refund_needed', 'payment.unclear_paid') limit 1`,
         [entity_id],
       );
       if (told.rows.length) return true;
-      log();
-      logged = true;
+      const handled = await trx.raw(
+        `select 1 from audit_entry
+          where entity_type = 'payment' and entity_id = ? and deleted_at is null
+            and action = 'payment.unclear_settled'
+            and after ->> 'outcome' in ('send_back', 'by_hand') limit 1`,
+        [entity_id],
+      );
+      if (!handled.rows.length) {
+        log();
+        logged = true;
+      }
       const { rows } = await trx.raw(
         `select cpc.cart_id from payment_session ps
            join cart_payment_collection cpc on cpc.payment_collection_id = ps.payment_collection_id
@@ -108,7 +123,7 @@ export async function tellRefundNeeded(needed: RefundNeeded): Promise<boolean> {
       const actor = currentAuditActor();
       await recordAudit(appContainer, {
         actor,
-        action: "payment.refund_needed",
+        action: handled.rows.length ? "payment.unclear_paid" : "payment.refund_needed",
         entity_type: "payment",
         entity_id,
         after: { gateway, reference, amount, ...(cart_id ? { cart_id } : {}) },

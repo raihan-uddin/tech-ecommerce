@@ -30,6 +30,7 @@ Theme: `<html data-theme>` = `client.json` `theme.preset`; the locale layouts in
 ## Server actions
 
 - From the browser, call an action through `src/lib/safe-action.ts` (`safeAction`, `safeAdd` for the cart, `ActionForm` for a form without its own message): without an answer the page stays and says so, and a lost answer is never shown as "it failed" when the cart or an order may have changed (issue 1847).
+- **Everything that adds to the cart sends the id of its press** (`once`, `lib/form-once.ts`; `safeAdd` and `ActionForm adds` do it), and its action goes through `addOnce` (`lib/once.ts`) or `fillOnce` for several lines: the same request that arrives twice adds once and gets the same answer (issues 1832 and 2083).
 - An action keeps its id from release to release, so **a page from an older release still calls it, with the old fields**. When an action gets a new input, it must check it: refuse a missing one, or fall back to what the old page meant.
 - No inline `"use server"` in a component: what it captures travels to the browser, encrypted with a key that is in the image. Write a module in `src/lib/actions/` (`test/inline-actions.test.ts`).
 

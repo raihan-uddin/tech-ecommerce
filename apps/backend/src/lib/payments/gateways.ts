@@ -65,6 +65,13 @@ export class GatewayError extends Error {
  * For a call that moves money this is "outcome unknown", never "not done".
  */
 export class GatewayNoAnswer extends GatewayError {}
+/**
+ * The gateway answered about this one payment, but not whether it is paid: a status or an error code
+ * we do not know. Never "not paid"; its other payments can still be asked about (issue 521).
+ */
+export class GatewayUnclear extends GatewayError {}
+/** The gateway refused our keys: it cannot be asked about any payment until they are corrected. */
+export class GatewayKeysRefused extends GatewayError {}
 
 /** Far above any real answer (SSLCOMMERZ's list of banks is the longest). */
 const MAX_ANSWER_BYTES = 256 * 1024;

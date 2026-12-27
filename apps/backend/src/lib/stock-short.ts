@@ -7,6 +7,23 @@ import type { Shortage, StockLine } from "./cart-stock";
 export const STOCK_SHORT = "stock_short";
 export type MissingProduct = { title: string; short: number };
 
+/**
+ * Order metadata, written by the server only: the missing stock is dealt with (issue 2169), since
+ * when and by whom. `by` null: the products were packed. Then no one is reminded of it any more.
+ */
+export const STOCK_SHORT_SOLVED = "stock_short_solved";
+export type StaffMark = { at: string; by: string | null };
+
+/**
+ * Order metadata, written by the server only: staff let this order take pieces that other orders
+ * have reserved (issue 2169), since when and by whom.
+ */
+export const USE_RESERVED = "use_reserved_pieces";
+
+/** What staff still have to deal with; empty when nothing was missing or it is solved. */
+export const openStockShort = (metadata: Record<string, unknown> | null | undefined) =>
+  metadata?.[STOCK_SHORT_SOLVED] ? [] : stockShortOf(metadata);
+
 /** The missing pieces per product. */
 export function missingProducts(
   shortages: Shortage<StockLine & { title?: string | null }>[],

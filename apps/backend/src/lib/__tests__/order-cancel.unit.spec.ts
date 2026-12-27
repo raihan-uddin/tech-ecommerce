@@ -26,6 +26,8 @@ describe("cancelBlock", () => {
       { metadata: { tracking: { out_for_delivery_at: T } } },
       { metadata: { pickup_ready: { at: T } } },
       { fulfillments: [{ canceled_at: null }] },
+      // Came back or is lost: staff decide with the customer (issue 1965).
+      { fulfillments: [{ shipped_at: T, canceled_at: T }] },
       { status: "completed" },
       { status: "archived" },
     ]) {

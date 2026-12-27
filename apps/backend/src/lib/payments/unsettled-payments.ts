@@ -7,13 +7,13 @@ import {
   Modules,
 } from "@medusajs/framework/utils";
 import { actorEmail, recordAuditInTransaction, type AuditActor } from "../audit/record";
-import { freeCartOf } from "../cart-owner";
-import { bookingOf, pendingOf, type FulfilmentRow } from "../courier-api/booking";
+import { freeCartOf, inTurn } from "../cart-owner";
 import { formatPriceExact } from "../email/format";
 import { withOrderMetadataLock } from "../order-metadata";
 import { openRefundReason, openRefundsOf } from "./gateway-refunds";
 import { GATEWAYS, money, panelReference } from "./gateways";
 import { refundListed } from "./listed-refunds";
+import { newerOrder } from "./newer-order";
 import { addRefundToOrder, creditFor, together, type Trx } from "./order-refund";
 
 // Money a gateway took that no order counts (issue 518): the cart never became an order, or it
@@ -49,7 +49,7 @@ export type UnsettledPayment = {
   customer: string | null;
   phone: string | null;
   /** The order of the same cart, which another payment pays for. */
-  order: { id: string; display_id: number; cancelled: boolean } | null;
+  order: { id: string; display_id: number; cancelled: boolean; delivered: boolean } | null;
   /** Paid, no order: a later order with the same phone or email. A hint, nothing more. */
   newer_order: { id: string; display_id: number } | null;
 };
@@ -73,6 +73,8 @@ export type Row = {
   order_id: string | null;
   display_id: number | null;
   order_status: string | null;
+  /** A parcel of the order is delivered. */
+  delivered: boolean;
   currency_code: string | null;
   collection_id: string;
   newer_id: string | null;
@@ -84,31 +86,23 @@ type Knex = {
 };
 const pg = () => appContainer.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Knex;
 
-/**
- * SQL: a later order (`newer`) with the same phone or email as the cart (`cart`, with its
- * addresses `sa` and `ba`) whose payment has no order.
- */
-export const newerOrder = (since: string, when: string) => `left join lateral (
-         select n.id, n.display_id
-           from "order" n
-           left join order_address na on na.id = n.shipping_address_id
-          where ${when} and n.created_at > ${since} and n.deleted_at is null
-            and n.status <> 'canceled'
-            and (lower(n.email) = lower(cart.email)
-                 or (length(regexp_replace(na.phone, '[^0-9]', '', 'g')) >= 10
-                     and right(regexp_replace(na.phone, '[^0-9]', '', 'g'), 10)
-                       = right(regexp_replace(coalesce(sa.phone, ba.phone), '[^0-9]', '', 'g'), 10)))
-          order by n.created_at limit 1
-       ) newer on true`;
-
-type Filter = { paymentId?: string; orderIds?: string[]; now?: boolean; settled?: boolean };
+type Filter = {
+  paymentId?: string;
+  orderIds?: string[];
+  customerId?: string;
+  now?: boolean;
+  settled?: boolean;
+};
 
 /**
  * Gateway payments with money left that no order needs, oldest first. `now`: do not wait;
  * `settled`: also a payment with nothing left.
  */
-async function rows({ paymentId, orderIds, now, settled }: Filter = {}): Promise<Row[]> {
-  const found = await pg().raw(
+async function rows(
+  { paymentId, orderIds, customerId, now, settled }: Filter = {},
+  on: Pick<Knex, "raw"> = pg(),
+): Promise<Row[]> {
+  const found = await on.raw(
     `select p.id, p.payment_session_id as session_id, p.provider_id, p.data,
             p.captured_at as paid_at,
             (m.taken - m.returned - m.needed)::text as amount,
@@ -118,6 +112,10 @@ async function rows({ paymentId, orderIds, now, settled }: Filter = {}): Promise
             coalesce(sa.last_name, ba.last_name) as last_name,
             coalesce(sa.phone, ba.phone) as phone,
             cpc.cart_id, o.id as order_id, o.display_id, o.status as order_status, o.currency_code,
+            exists (select 1 from order_fulfillment ofl
+                      join fulfillment f on f.id = ofl.fulfillment_id and f.deleted_at is null
+                     where ofl.order_id = o.id and ofl.deleted_at is null
+                       and f.delivered_at is not null and f.canceled_at is null) as delivered,
             p.payment_collection_id as collection_id,
             newer.id as newer_id, newer.display_id as newer_display_id
        from payment p
@@ -146,6 +144,7 @@ async function rows({ paymentId, orderIds, now, settled }: Filter = {}): Promise
         and p.captured_at <= now() - make_interval(mins => case when o.id is null then ?::int else ?::int end)
         and (?::text is null or p.id = ?)
         and (?::text[] is null or o.id = any(?))
+        and (?::text is null or case when o.id is null then cart.customer_id else o.customer_id end = ?)
         and (?::boolean or m.taken > m.returned + m.needed)
       order by p.captured_at, p.id`,
     [
@@ -156,6 +155,8 @@ async function rows({ paymentId, orderIds, now, settled }: Filter = {}): Promise
       paymentId ?? null,
       orderIds ?? null,
       orderIds ?? null,
+      customerId ?? null,
+      customerId ?? null,
       !!settled,
     ],
   );
@@ -183,6 +184,7 @@ export const unsettledPayments = async (): Promise<UnsettledPayment[]> =>
           id: row.order_id,
           display_id: Number(row.display_id),
           cancelled: row.order_status === "canceled",
+          delivered: row.delivered,
         }
       : null,
     newer_order: row.newer_id
@@ -202,6 +204,36 @@ export async function unsettledOf(orderIds: string[]): Promise<Map<string, numbe
     sums.set(row.order_id!, (sums.get(row.order_id!) ?? 0) + Number(row.amount));
   }
   return sums;
+}
+
+/**
+ * The online money of a customer, or of these orders, that no order counts, in taka; `order` is null
+ * when there is none.
+ * Money of a cancelled order that the order did count is on its own books, so it is not in here.
+ */
+export const uncountedOf = async (
+  of: { customerId: string } | { orderIds: string[] },
+  on?: Pick<Knex, "raw">,
+) =>
+  (await rows({ ...of, now: true }, on))
+    .map((row) => ({
+      order: row.order_id ? Number(row.display_id) : null,
+      amount: Number(row.uncounted),
+    }))
+    .filter((r) => r.amount > 0);
+
+/**
+ * The customer's online money that staff have not settled: of a cancelled order, without an order, or
+ * paid twice. The oldest, or undefined. `listed`: it is in the list by now. `on`: the erase's transaction.
+ */
+export async function heldOf(customerId: string, on: Pick<Knex, "raw">) {
+  const [row] = await rows({ customerId, now: true }, on);
+  if (!row) return undefined;
+  const wait = row.order_id ? WAIT_MINUTES_ORDERED : WAIT_MINUTES;
+  return {
+    order: row.order_id ? Number(row.display_id) : null,
+    listed: Date.now() - new Date(row.paid_at).getTime() >= wait * 60_000,
+  };
 }
 
 /** The warning on the label, the order page and a refused booking. */
@@ -240,10 +272,16 @@ export async function withPayment<T>(
         return again ? fn(again) : null;
       });
     });
-  return found.cart_id ? locking.execute(found.cart_id, locked, { timeout: 30 }) : locked();
+  const cartId = found.cart_id;
+  if (!cartId) return locked();
+  return inTurn(appContainer, cartId, () => locking.execute(cartId, locked, { timeout: 30 }));
 }
 
 /** Written in the transaction of the change it records. `email`: the staff member's. */
+export const namesOf = (row: Row) => ({
+  gateway: gatewayOf(row).slug,
+  reference: referenceOf(row),
+});
 export const auditPayment = (
   trx: Trx,
   action: string,
@@ -258,7 +296,7 @@ export const auditPayment = (
       action,
       entity_type: "payment",
       entity_id: row.session_id,
-      after: { gateway: gatewayOf(row).slug, reference: referenceOf(row), ...after },
+      after: { ...namesOf(row), ...after },
     },
     email,
   );
@@ -373,87 +411,6 @@ export async function recordRefund(
   if (!row.order_id && row.cart_id && row.session_id && taka >= Number(row.held)) {
     await freeCartOf(appContainer, row.cart_id, row.session_id);
   }
-}
-
-export type CountResult =
-  "counted" | "gone" | "no_order" | "sent_out" | "does_not_fit" | "unclear" | "already_sent";
-
-/**
- * Staff count this online payment for the order of the same cart, so its courier collects
- * nothing: the order's open payments (cash on delivery) are cancelled and the money due is
- * written to the order as captured. In that order: if the server stops in between, no cash is
- * asked for, the payment is still unsettled and staff can do it again. Money beyond what is due
- * stays unsettled, to be refunded.
- *
- * - `sent_out`: a parcel is booked, shipped or handed over with the cash to collect.
- * - `does_not_fit`: the order needs no money, or more than this payment.
- */
-export async function countForOrder(paymentId: string, actor: AuditActor): Promise<CountResult> {
-  const result = await withPayment(paymentId, async (row): Promise<CountResult> => {
-    if (!row.order_id) return "no_order";
-    const reason = openRefundReason(await openRefundsOf(paymentId));
-    if (reason) return reason;
-    const { data } = await appContainer.resolve(ContainerRegistrationKeys.QUERY).graph({
-      entity: "order",
-      fields: [
-        "status",
-        "currency_code",
-        "summary.*",
-        "fulfillments.id",
-        "fulfillments.shipped_at",
-        "fulfillments.delivered_at",
-        "fulfillments.canceled_at",
-        "fulfillments.metadata",
-        "payment_collections.payments.id",
-        "payment_collections.payments.canceled_at",
-        "payment_collections.payments.captures.id",
-      ],
-      filters: { id: row.order_id },
-    });
-    const order = data[0] as unknown as {
-      status: string;
-      currency_code: string;
-      summary?: { pending_difference?: unknown } | null;
-      fulfillments?: FulfilmentRow[];
-      payment_collections?: {
-        payments?: { id: string; canceled_at?: unknown; captures?: { id: string }[] }[];
-      }[];
-    };
-    if (order.status === "canceled") return "no_order";
-    const parcels = (order.fulfillments ?? []).filter((f) => !f.canceled_at);
-    if (parcels.some((f) => f.shipped_at || f.delivered_at || bookingOf(f) || pendingOf(f))) {
-      return "sent_out";
-    }
-    const due = Number(money(Number(order.summary?.pending_difference ?? 0)));
-    if (!(due > 0) || due > Number(row.amount)) return "does_not_fit";
-
-    const payments = (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
-    const module = appContainer.resolve(Modules.PAYMENT);
-    const staff = await staffOf(actor);
-    for (const p of payments) {
-      if (p.id !== paymentId && !p.canceled_at && !p.captures?.length) {
-        await module.cancelPayment(p.id);
-      }
-    }
-    await together(async (orders, context, trx) => {
-      await orders.addOrderTransactions(
-        {
-          order_id: row.order_id,
-          amount: due,
-          currency_code: order.currency_code,
-          reference: "capture",
-          reference_id: payments.find((p) => p.id === paymentId)!.captures![0]!.id,
-        },
-        context,
-      );
-      await auditPayment(trx, "payment.counted_for_order", row, staff, {
-        amount: money(due),
-        order_id: row.order_id,
-      });
-    });
-    return "counted";
-  });
-  return result ?? "gone";
 }
 
 const SETTLE_IN_BOX =

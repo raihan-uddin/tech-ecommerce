@@ -10,7 +10,8 @@ import { recordAudit, recordAuditWithRetry, type AuditActor } from "../audit/rec
 import { normalizeBdMobile } from "../bd-mobile";
 import { COURIERS, isOwnDelivery, parcelBooking } from "../couriers";
 import { isFailedAttempt, queueParcelStatusEmail } from "../email/delivery-status-emails";
-import { COD_PROVIDER } from "../seed-store";
+import { didNotArrive } from "../parcel-state";
+import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { endEmptyChange } from "../order-empty-change";
 import { withOrderMetadataLock } from "../order-metadata";
 import { paymentFeeOf } from "../settings/schemas";
@@ -167,9 +168,18 @@ export type OrderRow = {
       provider_id?: string;
       captured_at?: unknown;
       canceled_at?: unknown;
+      payment_session_id?: string;
       captures?: { amount: unknown }[] | null;
       refunds?: { amount: unknown }[] | null;
     }[];
+    payment_sessions?:
+      | {
+          id: string;
+          provider_id: string;
+          status: string;
+          data?: Record<string, unknown> | null;
+        }[]
+      | null;
   }[];
   /** The order's present version: one more after every change. */
   version?: number;
@@ -212,6 +222,11 @@ export const PARCEL_COD_FIELDS = [
   "payment_collections.payments.canceled_at",
   "payment_collections.payments.captures.amount",
   "payment_collections.payments.refunds.amount",
+  "payment_collections.payments.payment_session_id",
+  "payment_collections.payment_sessions.id",
+  "payment_collections.payment_sessions.provider_id",
+  "payment_collections.payment_sessions.status",
+  "payment_collections.payment_sessions.data",
 ];
 
 const ORDER_FIELDS = [
@@ -286,11 +301,12 @@ export const OTHER_MODE =
 
 /**
  * A parcel booked for a fulfilment that was cancelled since, which the courier may still hold: its
- * booking got no answer, or was never cancelled there. Booking the goods again could send two.
+ * booking got no answer, or was never cancelled there. Booking the goods again could send two. Not one
+ * that staff said came back or is lost.
  */
 function maybeThere(order: Pick<OrderRow, "fulfillments">, f: { id: string }) {
   for (const x of order.fulfillments ?? []) {
-    if (x.id === f.id || !x.canceled_at) continue;
+    if (x.id === f.id || !x.canceled_at || didNotArrive(x)) continue;
     const pending = pendingOf(x);
     const b = bookingOf(x);
     if (pending) return { ...pending, fulfillment_id: x.id };
@@ -316,7 +332,12 @@ export async function courierMayHold(
 ) {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "order",
-    fields: ["fulfillments.id", "fulfillments.canceled_at", "fulfillments.metadata"],
+    fields: [
+      "fulfillments.id",
+      "fulfillments.shipped_at",
+      "fulfillments.canceled_at",
+      "fulfillments.metadata",
+    ],
     filters: { id: orderId },
   });
   const order = data[0] as unknown as Pick<OrderRow, "fulfillments"> | undefined;
@@ -458,11 +479,12 @@ const cancelUnclear = (f: FulfilmentRow) => !!carriedBy(f)?.cancel_unclear;
 
 /**
  * The parcel left, or may have, with cash to collect, or brought it in (also a pickup handed over).
- * Not one that was sent out to collect nothing, is coming back, was booked in test mode, or never
- * has the cash (`canHoldCash`).
+ * Not one that was sent out to collect nothing, is coming back, did not arrive, was booked in test
+ * mode, or never has the cash (`canHoldCash`).
  */
 const hasCashOut = (order: CodOrder, f: FulfilmentRow): boolean =>
   sentCod(f) !== 0 &&
+  !didNotArrive(f) &&
   canHoldCash(order, f) &&
   (f.canceled_at
     ? !!pendingOf(f) || (!!carriedBy(f) && !comingBack(f) && !carriedBy(f)!.sandbox)
@@ -473,9 +495,14 @@ export const cashParcels = (order: CodOrder) =>
   (order.fulfillments ?? []).filter((f) => hasCashOut(order, f));
 export const cashMayBeOut = (order: CodOrder): boolean => cashParcels(order).length > 0;
 
-/** The order's parcels; a cancelled one only while a courier may still hold a parcel for it. */
+/**
+ * The order's parcels; a cancelled one only while a courier may still hold a parcel for it. Not one
+ * that staff said came back or is lost (lib/parcel-not-arrived.ts).
+ */
 const parcelsOf = (order: CodOrder) =>
-  (order.fulfillments ?? []).filter((f) => !f.canceled_at || !!carriedBy(f) || !!pendingOf(f));
+  (order.fulfillments ?? []).filter(
+    (f) => !f.canceled_at || (!didNotArrive(f) && (!!carriedBy(f) || !!pendingOf(f))),
+  );
 
 /**
  * What the goods are worth that a customer sends back for an accepted exchange or claim and that have
@@ -507,6 +534,35 @@ function valueComingBack(order: Pick<CodOrder, "items" | "returns" | "version">)
 export const balanceOf = (order: Pick<CodOrder, "items" | "returns" | "summary" | "version">) =>
   Number(order.summary?.pending_difference ?? NaN) - valueComingBack(order);
 
+/** Paid by hand: opening or closing a payment calls no gateway. */
+export const BY_HAND = [COD_PROVIDER, SHOWROOM_PROVIDER];
+
+/**
+ * Money of another method than `own` may still arrive: a payment that is not received and not
+ * cancelled, or an online one that was started and has no answer yet, or that the customer paid with
+ * another amount (`mismatch`, set by gateway-provider.ts). Until then nobody can say how much cash is
+ * due.
+ */
+export function otherMoneyUnsure(
+  order: Pick<CodOrder, "payment_collections">,
+  own = COD_PROVIDER,
+): boolean {
+  const collections = order.payment_collections ?? [];
+  const payments = collections.flatMap((c) => c.payments ?? []);
+  const answered = new Set(payments.map((p) => p.payment_session_id));
+  return (
+    payments.some((p) => p.provider_id !== own && !p.captured_at && !p.canceled_at) ||
+    collections
+      .flatMap((c) => c.payment_sessions ?? [])
+      .some(
+        (s) =>
+          !BY_HAND.includes(s.provider_id) &&
+          !answered.has(s.id) &&
+          (!["error", "canceled"].includes(s.status) || !!s.data?.mismatch),
+      )
+  );
+}
+
 /**
  * The Cash on Delivery money of an order that is not recorded yet (an advance is taken off), or
  * null when it is not certain. It must agree with the order's balance: after an order edit or a
@@ -534,6 +590,7 @@ function openCod(order: CodOrder): { due: number | null; advance: boolean } {
   const balance = Math.round(balanceOf(order));
   if (sum("back") > 0 && (due > 0 || sum("back") >= sum("got"))) return { due: null, advance };
   if (balance <= 0 && sum("open") === 0) return { due: 0, advance }; // all paid, or overpaid
+  if (cod.length && otherMoneyUnsure(order)) return { due: null, advance };
   // Also when the balance was not read (NaN).
   return { due: balance === sum("open") ? due : null, advance };
 }
@@ -568,6 +625,7 @@ export const canHoldCash = (order: CodOrder, f: FulfilmentRow) =>
  *   one that has not left takes over.
  * - A part packed without delivery never collects it when the order has something to deliver
  *   (`canHoldCash`).
+ * - One that came back or is lost collects nothing any more.
  * - What a parcel was sent out with stays with it (`sentCod`). Asked later it says the same, 0
  *   once the money is recorded, or null if the money changed on the way.
  *
@@ -578,7 +636,7 @@ export function parcelCod(order: CodOrder, f: { id: string }, sandbox?: boolean)
   const own = (order.fulfillments ?? []).find((x) => x.id === f.id);
   if (!own) return null;
   const sent = sentCod(own);
-  if (sent === 0) return 0;
+  if (sent === 0 || didNotArrive(own)) return 0;
   const { due, advance } = openCod(order);
   if (!due) return due;
 
@@ -617,7 +675,9 @@ export function uncollectedCod(order: CodOrder): number | null {
   if (parcels.some((f) => f.canceled_at || pendingOf(f) || cancelUnclear(f))) return null;
   // Its parcel is not packed yet, or has not left: that one takes the money.
   const holders = parcels.filter((f) => canHoldCash(order, f));
-  if (!parcels.length || (!holders.length && deliveryToCome(order))) return 0;
+  const lost = (order.fulfillments ?? []).some((f) => didNotArrive(f) && sentCod(f) !== 0);
+  const none = lost ? holders.every((f) => sentCod(f) === 0) : !holders.length;
+  if (!parcels.length || (none && deliveryToCome(order))) return 0;
   if (holders.some((f) => !handedOver(order, f))) return 0;
   let carried = 0;
   const gone = parcels.filter((f) => handedOver(order, f));
@@ -1054,13 +1114,15 @@ export async function refreshStatus(
   const changed = await locking.execute(`courier-status:${fulfillmentId}`, async () => {
     const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "fulfillment",
-      fields: ["id", "metadata", "delivered_at", "order.id"],
+      fields: ["id", "metadata", "shipped_at", "delivered_at", "canceled_at", "order.id"],
       filters: { id: fulfillmentId },
     });
     const f = data[0] as unknown as
       (FulfilmentRow & { delivered_at?: unknown; order?: { id: string } | null }) | undefined;
     const booking = f && bookingOf(f);
     if (!f || !booking || FINAL_STATUSES.includes(booking.status)) return false;
+    // Staff said that it came back or is lost: the order went on without it.
+    if (didNotArrive(f)) return false;
     // Only the server the parcel was booked on knows it: the other one may hold another parcel
     // under the same number.
     if (!!booking.sandbox !== provider.sandbox) return false;

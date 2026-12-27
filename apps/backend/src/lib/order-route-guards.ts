@@ -13,6 +13,7 @@ import { isOwnDelivery, OWN_DELIVERY } from "./couriers";
 import { withOrderMetadataLock } from "./order-metadata";
 import { endEmptyChange } from "./order-empty-change";
 import { openOrderChange } from "./order-return";
+import { untilAnswered } from "./until-answered";
 
 // Order route guards from the issue 1554 and issue 230 security reviews.
 
@@ -59,8 +60,8 @@ export const orderOfPaymentCollection: OrderIdOf = async (req) =>
   )?.order?.id;
 
 /**
- * Fulfilment metadata only the server writes: the parcel's cash, its courier booking, and who
- * brings it (saved when it is marked shipped, with that route's checks).
+ * Fulfilment metadata only the server writes: the parcel's cash, its courier booking, who
+ * brings it (saved when it is marked shipped, with that route's checks), and that it did not arrive.
  */
 const SERVER_PARCEL_KEYS = [
   "cod_amount",
@@ -68,6 +69,7 @@ const SERVER_PARCEL_KEYS = [
   "courier_booking_pending",
   "courier",
   "carried_by",
+  "not_arrived",
 ];
 
 /** The core routes that create a fulfilment take any `metadata`: those keys are dropped from it. */
@@ -110,24 +112,10 @@ export function holdOrderLock(orderIdOf: OrderIdOf) {
       const orderId = await orderIdOf(req);
       if (!orderId) return next();
       res.locals.lockedOrderId = orderId;
-      await withOrderMetadataLock(
-        req.scope,
-        orderId,
-        () =>
-          new Promise<void>((resolve) => {
-            entered = true;
-            const cap = setTimeout(resolve, MAX_HOLD_MS);
-            cap.unref();
-            const end = res.end.bind(res) as (...args: unknown[]) => MedusaResponse;
-            res.end = ((...args: unknown[]) => {
-              const out = end(...args);
-              clearTimeout(cap);
-              resolve();
-              return out;
-            }) as typeof res.end;
-            next();
-          }),
-      );
+      await withOrderMetadataLock(req.scope, orderId, () => {
+        entered = true;
+        return untilAnswered(res, MAX_HOLD_MS, next);
+      });
     } catch (err) {
       if (!entered) next(err);
     }

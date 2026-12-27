@@ -21,6 +21,7 @@ const WAIT_MS = 3000;
 type Status = ConfirmPaymentState["status"] | "checking";
 const VARIANT = {
   pending: "warning",
+  unsure: "warning",
   problem: "warning",
   soldOut: "warning",
   none: "info",
@@ -28,6 +29,7 @@ const VARIANT = {
 } as const;
 const TEXT = {
   pending: "payPending",
+  unsure: "payUnsure",
   problem: "payProblem",
   soldOut: "paySoldOut",
   none: "payNone",
@@ -50,6 +52,7 @@ export function PaymentReturn({
 }) {
   const t = useTranslations("checkout");
   const [status, setStatus] = useState<Status>("checking");
+  const waiting = status === "pending" || status === "unsure";
   /** "Back to checkout" while the payment is unknown warns first: paying again charges twice. */
   const [leaving, setLeaving] = useState(false);
   const [canLeave, setCanLeave] = useState(false);
@@ -134,17 +137,17 @@ export function PaymentReturn({
       ) : (
         <Alert variant={VARIANT[status]} live className="self-stretch">
           {t(TEXT[status])}
-          {(status === "problem" || status === "pending") && phone ? (
+          {(status === "problem" || waiting) && phone ? (
             <> {t("payProblemCall", { phone })}</>
           ) : null}
         </Alert>
       )}
-      {status === "pending" || status === "problem" ? (
+      {waiting || status === "problem" ? (
         <div className="flex flex-col gap-3 self-stretch">
           <Button size="lg" onClick={check}>
             {t("payCheckAgain")}
           </Button>
-          {status === "pending" && !leaving ? (
+          {waiting && !leaving ? (
             <Button size="lg" variant="secondary" onClick={() => setLeaving(true)}>
               {t("payBack")}
             </Button>
@@ -178,7 +181,7 @@ export function PaymentReturn({
           {t("payCart")}
         </ButtonLink>
       ) : null}
-      {status === "pending" && leaving ? (
+      {waiting && leaving ? (
         <Alert variant="warning" live className="self-stretch">
           <span className="flex flex-col items-start gap-3">
             {t("payBackWarn")}

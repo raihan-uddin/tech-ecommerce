@@ -211,8 +211,10 @@ export const SNAPSHOTS: Snapshot[] = [
 /** Our routes audit inside their workflows (fail-closed); the middleware skips them. */
 export const SELF_AUDITED = [
   "/admin/unsettled-payments/:id/count", // payment.counted_for_order (issue 518)
+  "/admin/unsettled-payments/:id/count-by-owner", // the same (issue 1978)
   "/admin/unsettled-payments/:id/refund-sent", // payment.refund_sent_by_hand
   "/admin/unsettled-payments/:id/refunds/:refund_id/answer", // the same, or payment.refund_not_sent
+  "/admin/unsettled-payments/notes/:id/count", // payment.counted_for_order, payment.unclear_settled
   "/admin/unsettled-payments/notes/:id/settle", // the entry's own action with _settled
   "/admin/users/:id/role",
   "/admin/roles/:key", // role.* in their workflows (#287)
@@ -253,15 +255,19 @@ export const SELF_AUDITED = [
   "/admin/orders/:id/cod-call",
   "/admin/payments/:id/refund", // payment.refund, saved with the order's entry (issue 2118)
   "/admin/orders/:id/cash-collected", // payment.cash_received in recordCollected (issue 1845)
+  "/admin/orders/:id/give-up-delivery", // payment.delivery_given_up in giveUpDelivery (issue 1942)
   "/admin/draft-orders/:id/payment-method", // the choice, in the route (issue 1934)
   "/admin/draft-orders/:id/convert-to-order", // the choice and the amount, in the route
   "/admin/orders/:id/advance", // payment.advance_received in recordAdvance (issue 1921)
   "/admin/orders/:id/late-cash", // payment.late_cash_received in recordLateCash (issue 1965)
   "/admin/orders/:id/notes", // order.note in its workflow (#755)
+  "/admin/orders/:id/stock-short/solved", // order.stock_short_solved in its workflow (issue 2169)
+  "/admin/orders/:id/use-reserved-pieces", // order.use_reserved_pieces in the same workflow
   "/admin/cod-cash", // payment.cash_received, one entry per batch (issue 499)
   "/admin/orders/:id/tracking", // order.tracking in its workflow, milestones only (issue 789)
   "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking", // courier.book, ids only
   "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel", // courier.cancel
+  "/admin/orders/:id/fulfillments/:fulfillment_id/not-arrived", // order.parcel_* in its transaction (#1965)
   "/admin/returns/:id/not-coming", // order.return_not_coming in lib/replacement-return (#2003)
   "/admin/returns/:id/not-charged", // order.return_not_charged, there too
   "/admin/orders/:id/fulfillments/:fulfillment_id/events", // parcel.event_add
@@ -316,6 +322,8 @@ export const SELF_AUDITED = [
   "/admin/expected-restocks/:id/cancel",
   "/admin/expected-restocks/:id/receive",
   "/admin/customers/:id/erase", // customer.erase in lib/personal-data.ts, with the erase
+  "/admin/orders/:id/erase", // the same (issue 2059)
+  "/admin/customers/:id/email-recovery", // customer.email_recovery_started in the route, before anything changes
 ];
 
 /**

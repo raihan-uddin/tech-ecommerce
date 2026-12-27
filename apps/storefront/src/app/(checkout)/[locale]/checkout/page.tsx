@@ -86,19 +86,27 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CheckoutPage({ params }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const loaded = await pageCart(locale, "checkout");
+  let loaded = await pageCart(locale, "checkout");
   if (!loaded?.items?.length) redirect(href(routes.cart, locale));
+  // Asked before the shopper is offered to pay it. Paid or over: the return page places the order
+  // and shows it, or says what is wrong.
+  // One that failed is asked about too: it is open again unless it still failed (issue 2101).
+  const before = gatewayPayment(loaded);
+  const answer = before ? await askOpenPayment(loaded.id) : null;
+  if (before === "failed") {
+    loaded = await pageCart(locale, "checkout", true);
+    if (!loaded?.items?.length) redirect(href(routes.cart, locale));
+  }
   // Read before the failed payment's fee line (and with it the session) goes (issue 494).
   const failed = gatewayPayment(loaded) === "failed";
   const paying = gatewayPayment(loaded) === "pending";
-  // Asked before the shopper is offered to pay it. Paid or over: the return page places the order
-  // and shows it, or says what is wrong.
-  const asked = paying ? await askOpenPayment(loaded.id) : null;
+  const asked = paying ? answer : null;
   if (asked === "settled") redirect(href(routes.paymentReturn, locale));
   // Only placing an order puts a delivery method on the cart, so the shopper filled the form in
   // for this cart before: a payment was refused or cancelled, or something had sold out.
   const typed = failed || !!loaded.shipping_methods?.length;
-  const raw = await withoutFailedPaymentFee(loaded);
+  // Not asked (no answer from the shop): the payment stays as it is.
+  const raw = failed && answer === "unknown" ? loaded : await withoutFailedPaymentFee(loaded);
   const cart = toCartView(raw);
   const [
     t,
@@ -217,7 +225,12 @@ export default async function CheckoutPage({ params }: Props) {
             pickupAddress={settings ? addressLine(settings, locale) : undefined}
             pickupHours={
               settings?.opening_hours
-                ? hoursSummary(settings.opening_hours, (day) => days(day), tFooter("closed"))
+                ? hoursSummary(
+                    settings.opening_hours,
+                    (day) => days(day),
+                    tFooter("closed"),
+                    locale,
+                  )
                 : undefined
             }
             help={checkoutHelp(settings)}

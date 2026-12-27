@@ -15,7 +15,14 @@ import {
 import { IconBell, IconCheck, IconPackage } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
-import { notifyMe, requestProduct, type DemandState } from "../../lib/actions/demand.ts";
+import {
+  alertAccount,
+  notifyMe,
+  requestProduct,
+  type AlertOwn,
+  type DemandState,
+} from "../../lib/actions/demand.ts";
+import { SIGNED_IN_COOKIE } from "../../lib/signed-in.ts";
 import { keepTyped, safeAction } from "../../lib/safe-action.ts";
 import { dhakaLatest, dhakaToday, type FieldError } from "../../lib/demand.ts";
 import { StickyBuyBar, type StickyProduct } from "../product/StickyBuyBar.tsx";
@@ -86,11 +93,37 @@ function HiddenFields() {
   );
 }
 
-/** Signed-out Notify me (S-06 #2, P-27 #901): email required, mobile optional. Email only at launch. */
+/**
+ * Where a signed-in customer's alert goes, asked once the form is in the browser (the page is
+ * cached and the same for everyone). Undefined for a guest, and until the answer is there.
+ */
+function useAlertAccount(): AlertOwn | undefined {
+  const [own, setOwn] = useState<AlertOwn>();
+  useEffect(() => {
+    if (!document.cookie.split("; ").includes(`${SIGNED_IN_COOKIE}=1`)) return;
+    let live = true;
+    alertAccount().then(
+      (answer) => live && answer && setOwn(answer),
+      () => {}, // Not known: the form is the guest's, and the answer after sending still says it.
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return own;
+}
+
+/**
+ * Notify me (S-06 #2, P-27 #901): email required, mobile optional. Email only at launch. A
+ * signed-in customer sees the account's address in the field from the start, because that is
+ * where the alert goes whatever is typed (issues 1718, 2141).
+ */
 export function NotifyForm({ variantId }: { variantId: string }) {
   const t = useTranslations("stock");
   const toast = useOptionalToast();
   const err = useErrorText();
+  const own = useAlertAccount();
+  const to = typeof own === "object" ? own.to : undefined;
   const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(
     safeAction(notifyMe, () => ({ status: "failed" }), keepTyped),
     IDLE,
@@ -133,10 +166,14 @@ export function NotifyForm({ variantId }: { variantId: string }) {
       <input type="hidden" name="variant_id" value={variantId} />
       <HiddenFields />
       <Input
+        // Mounted again with the account's address once it is known.
+        key={to ?? ""}
         name="email"
         type="email"
         autoComplete="email"
         required
+        defaultValue={to}
+        readOnly={!!to}
         label={t("email")}
         error={err(errors, "email")}
       />
@@ -153,7 +190,9 @@ export function NotifyForm({ variantId }: { variantId: string }) {
           {t("notifySubmit")}
         </Button>
       </div>
-      <p className="text-caption text-fg-muted">{t("notifyHelp")}</p>
+      <p className="text-caption text-fg-muted">
+        {own ? <AlertOwnNote own={own} /> : t("notifyHelp")}
+      </p>
     </form>
   );
 }

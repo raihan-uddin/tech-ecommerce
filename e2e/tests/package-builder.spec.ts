@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { addFromProductPage, axeViolations, axeSource, freshen } from "./helpers.ts";
+import { addFromProductPage, axeViolations, axeSource, freshen, sendAddsTwice } from "./helpers.ts";
 
 // CCTV Package Builder, customer flow (issues 575, 578, 582) against the mock's builder routes
 // (e2e/mock/builder.ts). The builder is off for both clients: every page is a 404 and nothing
@@ -145,6 +145,22 @@ test.describe("on", () => {
     await expect(drawer).toBeVisible();
     await expect(drawer).toContainText("NVR4131");
     await noForbiddenText(page);
+  });
+
+  test("a press that the network repeats adds the package once, the next press adds another (issue 2083)", async ({
+    page,
+  }) => {
+    const presses = await sendAddsTwice(page);
+    for (const packages of [1, 2]) {
+      await page.goto("/package-builder/quick-quote", { waitUntil: "networkidle" });
+      const summary = page.getByTestId("package-summary");
+      await expect(summary.getByTestId("package-total")).toContainText("৳");
+      await summary.getByRole("button", { name: "Add package to cart" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await page.goto("/cart");
+      await expect(page.getByTestId("cart-package")).toHaveCount(packages);
+    }
+    expect(presses()).toBe(2);
   });
 
   // The drawer lives in the locale layout, which sends the browser only the texts it lists: a

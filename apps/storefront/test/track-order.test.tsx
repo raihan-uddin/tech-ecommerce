@@ -121,6 +121,27 @@ describe.each([
     expect(bangla).not.toMatch(/[০-৯]/);
   });
 
+  it("a parcel that came back or is lost: says so, not that nothing was sent yet (issue 1965)", () => {
+    const html = (locale: "en" | "bn", didNotArrive: boolean) =>
+      render(
+        locale,
+        createElement(Stepper, {
+          steps: [{ key: "placed", at: "2026-12-22T06:00:00.000Z", done: true }],
+          shipments: [],
+          status: "processing",
+          pickup: false,
+          locale,
+          didNotArrive,
+        }),
+      );
+    for (const [locale, m] of [["en", en] as const, ["bn", bn] as const]) {
+      expect(html(locale, true)).toContain(m.account.parcelDidNotArrive);
+      expect(html(locale, true)).not.toContain(m.account.noShipmentYet);
+      expect(html(locale, false)).toContain(m.account.noShipmentYet);
+      expect(html(locale, false)).not.toContain(m.account.parcelDidNotArrive);
+    }
+  });
+
   it("own delivery: our own team brings it, no courier, number or link (issue 483)", () => {
     const own = shipment({ courier: "Own delivery", tracking_number: null, own_delivery: true });
     const html = stepper("en", [own]);

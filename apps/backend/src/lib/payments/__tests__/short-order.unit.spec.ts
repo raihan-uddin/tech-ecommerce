@@ -10,7 +10,7 @@ const cartWith = (provider_id: string) => {
   return { resolve: () => ({ graph }) } as unknown as MedusaContainer;
 };
 
-// Issue 1820. The two gateways themselves: integration-tests/http/online-payments.spec.ts.
+// Issue 1820. The two gateways themselves: integration-tests/http/online-payments-stock.spec.ts.
 describe("too little stock for a cart that is paid online", () => {
   it("only a payment that cannot become the order is given to staff to send back", () => {
     expect(GATEWAYS.map((g) => [g.slug, ordersWithoutStock(g.slug)])).toEqual(
