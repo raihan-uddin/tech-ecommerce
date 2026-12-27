@@ -94,7 +94,7 @@ export default async function CheckoutPage({ params }: Props) {
   const before = gatewayPayment(loaded);
   const answer = before ? await askOpenPayment(loaded.id) : null;
   if (before === "failed") {
-    loaded = await pageCart(locale, "checkout");
+    loaded = await pageCart(locale, "checkout", true);
     if (!loaded?.items?.length) redirect(href(routes.cart, locale));
   }
   // Read before the failed payment's fee line (and with it the session) goes (issue 494).
