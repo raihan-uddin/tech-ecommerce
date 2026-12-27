@@ -8,6 +8,12 @@ import { errorText } from "../sdk";
 const booking = readFileSync(join(__dirname, "../../../lib/courier-api/booking.ts"), "utf8");
 const erase = readFileSync(join(__dirname, "../../../lib/personal-data.ts"), "utf8");
 
+/** The refusals on a customer's page, with the sentences the source joins with `+`. */
+const phonepass = readFileSync(join(__dirname, "../../../lib/phonepass.ts"), "utf8").replace(
+  /" \+\n\s*"/g,
+  "",
+);
+
 describe("errorText (server errors in the chosen language)", () => {
   it("translates a known server message", () => {
     const err = new FetchError("Only the Owner can do this.", "Forbidden", 403);
@@ -15,6 +21,16 @@ describe("errorText (server errors in the chosen language)", () => {
       en: "Only the Owner can do this.",
       bn: "শুধু মালিক এটি করতে পারেন।",
     });
+  });
+
+  it.each([
+    "The email was not changed: this customer has an account, so only the customer can change it. They do that in the shop, under Profile & Security.",
+    "The email was not added: this customer has an account, so only the customer can add it. They do that in the shop, under Profile & Security. Did they forget the password? Then the Owner uses the card “Forgot the password, no email” on this customer's page.",
+    "The email was not changed: this customer signs in with Google, and the email comes from there.",
+    "This customer signs in with this mobile number, so it cannot be changed here. Ask the customer to register again with the new number, or contact a developer.",
+  ])("translates a refused change of a customer's sign-in details: %s", (en) => {
+    expect(phonepass).toContain(en);
+    expect(errorText(new FetchError(en, "Bad Request", 400)).bn).toMatch(/^[\u0980-\u09ff]/);
   });
 
   it("translates the answer to a text with a NUL character (issue 2142)", () => {
