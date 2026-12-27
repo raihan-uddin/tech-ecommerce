@@ -679,6 +679,9 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/orders/:id/cod-call", need: key("orders.edit") },
   // Internal staff notes (#755): the same key as a COD call note.
   { methods: ["POST"], path: "/admin/orders/:id/notes", need: key("orders.edit") },
+  // Paid without enough stock (issue 2169): it is dealt with; it may take reserved pieces.
+  { methods: ["POST"], path: "/admin/orders/:id/stock-short/solved", need: key("orders.edit") },
+  { methods: ["POST"], path: "/admin/orders/:id/use-reserved-pieces", need: key("orders.edit") },
   // Delivery milestones (issue 789): packed and out for delivery are fulfilment steps.
   { methods: ["POST"], path: "/admin/orders/:id/tracking", need: key("orders.fulfil") },
   // Courier API booking (#468, #471): the same key as marking a parcel shipped by hand, and
@@ -734,6 +737,8 @@ export const ROUTE_TABLE: Rule[] = [
           : key("payments.mark_paid"),
     },
   },
+  // The delivery charge of an order that brought nothing (issue 1942).
+  { methods: ["POST"], path: "/admin/orders/:id/give-up-delivery", need: OWNER },
   // Money a customer paid before the delivery (issue 1921).
   { methods: ["GET"], path: "/admin/orders/:id/advance", need: key("orders.view") },
   { methods: ["POST"], path: "/admin/orders/:id/advance", need: key("payments.mark_paid") },
@@ -768,6 +773,8 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/unsettled-payments/:id/count",
     need: key("payments.mark_paid"),
   },
+  // Delivered without cash (issue 1978): nobody looks for that cash any more.
+  { methods: ["POST"], path: "/admin/unsettled-payments/:id/count-by-owner", need: OWNER },
   {
     methods: ["POST"],
     path: "/admin/unsettled-payments/:id/refund-sent",

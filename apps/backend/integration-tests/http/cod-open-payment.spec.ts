@@ -259,6 +259,7 @@ medusaIntegrationTestRunner({
               owed: 5080,
               record: { kind: "first", amount: 15080 },
               waiting: false,
+              give_up: null,
             },
           });
           // No other amount, here or with Medusa's own route: that would leave a rest open.
@@ -387,6 +388,190 @@ medusaIntegrationTestRunner({
           owed: now.owed,
         });
         expect((await list()).paid_less).toMatchObject([shown]);
+      });
+
+      const giveUp = (id: string, body: object, staff = owner) =>
+        api.post(`/admin/orders/${id}/give-up-delivery`, body, {
+          headers: staff.headers,
+          validateStatus: () => true,
+        });
+      const offered = async (id: string) =>
+        (await api.get(`/admin/orders/${id}/cash-collected`, opts())).data.cash?.give_up;
+      const NOTE = "Refused at the door";
+
+      it("the Owner gives up the delivery charge: once, with a note, and everything adds up (issue 1942)", async () => {
+        const { order, orderToken, headers } = await placeOrder(api, getContainer(), {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+          quantity: 2,
+        });
+        const { id } = order;
+        const parcel = await pack(id, 2);
+        await parcel.ship();
+        await parcel.deliver();
+        await bringBack(id, 1);
+        // Goods are still with the customer: not a way to lower an order.
+        expect(await offered(id)).toBeNull();
+        expect((await giveUp(id, { amount: 5080, note: NOTE })).status).toBe(409);
+        await bringBack(id, 1);
+        expect(await money(id)).toEqual({ owed: 80, open: [10080], recorded: 0, waiting: 0 });
+        expect(await offered(id)).toBe(80);
+
+        for (const role of ["manager", "accounts"] as const) {
+          const staff = await staffUser(getContainer(), role);
+          expect((await giveUp(id, { amount: 80, note: NOTE }, staff)).status).toBe(403);
+        }
+        for (const body of [
+          { amount: 80 },
+          { amount: 80, note: "  " },
+          { amount: 0, note: NOTE },
+        ]) {
+          expect((await giveUp(id, body)).status).toBe(400);
+        }
+        expect((await giveUp(id, { amount: 79, note: NOTE })).status).toBe(409);
+        expect(await money(id)).toEqual({ owed: 80, open: [10080], recorded: 0, waiting: 0 });
+
+        const mails = async () =>
+          (await getContainer().resolve(Modules.NOTIFICATION).listNotifications({})).length;
+        const mailsBefore = await mails();
+        const refund = jest.spyOn(getContainer().resolve(Modules.PAYMENT), "refundPayment");
+        const answers = await Promise.all([1, 2].map(() => giveUp(id, { amount: 80, note: NOTE })));
+        expect(answers.map((a) => a.status).sort()).toEqual([200, 409]);
+        expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 0, waiting: 0 });
+        expect((await giveUp(id, { amount: 80, note: NOTE })).status).toBe(409);
+        expect(refund).not.toHaveBeenCalled();
+        await new Promise((r) => setTimeout(r, 1000));
+        expect(await mails()).toBe(mailsBefore);
+
+        const log = await getContainer()
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "payment.delivery_given_up", entity_id: id });
+        expect(log.map((e) => [e.before, e.after, e.actor_user_id])).toEqual([
+          [{ to_collect: 10080, owed: 80 }, { given_up: 80, note: NOTE }, owner.user.id],
+        ]);
+        expect((await api.get("/admin/cod-cash", opts())).data).toMatchObject({
+          orders: [],
+          paid_less: [
+            {
+              order_id: id,
+              to_collect: 10080,
+              paid: 0,
+              given_up: { amount: 80, note: NOTE },
+              recorded_by: owner.user.email,
+            },
+          ],
+        });
+
+        // Invoice, customer and admin say the same; the note is for staff only.
+        const [invoice] = await buildInvoices(getContainer(), [id], "en");
+        expect(invoice).toMatchObject({
+          subtotal: 10000,
+          returned: 10000,
+          shipping: 80,
+          adjustment: -80,
+          total: 0,
+        });
+        const seen = await api.get(
+          `/store/orders/${id}?fields=total,credit_line_total,payment_status,*credit_lines`,
+          { headers: { ...headers, "x-order-token": orderToken } },
+        );
+        expect(seen.data.order).toMatchObject({ total: 0, credit_line_total: 80 });
+        expect(seen.data.order.payment_status).not.toMatch(/refund/);
+        expect(JSON.stringify(seen.data)).not.toMatch(/given_up|Refused at/);
+        const admin = (
+          await api.get(`/admin/orders/${id}?fields=total,payment_status,*summary`, opts())
+        ).data.order;
+        expect(admin.total).toBe(0);
+        expect(admin.payment_status).toBe(seen.data.order.payment_status);
+        expect(admin.summary.refunded_total ?? 0).toBe(0);
+
+        // Changed again: only what is new is open; the 80 is not asked for again.
+        await edit(id, 3);
+        expect(await money(id)).toEqual({ owed: 5000, open: [5000], recorded: 0, waiting: 0 });
+        expect(await offered(id)).toBeNull();
+      });
+
+      it("the same with a discount on the goods: the lines still add up to 0", async () => {
+        await getContainer()
+          .resolve(Modules.PROMOTION)
+          .createPromotions({
+            code: "GOODS10",
+            type: "standard",
+            status: "active",
+            is_automatic: true,
+            application_method: {
+              type: "percentage",
+              target_type: "order",
+              allocation: "across",
+              value: 10,
+              currency_code: "bdt",
+            },
+          });
+        const id = await lowered(1, 0);
+        expect(await money(id)).toMatchObject({ owed: 80, open: [4580] });
+        expect((await giveUp(id, { amount: 80, note: NOTE })).status).toBe(200);
+        const [i] = await buildInvoices(getContainer(), [id], "en");
+        expect(i).toMatchObject({ discount: 500, shipping: 80, adjustment: -80, total: 0 });
+        expect(i!.subtotal - i!.discount - i!.returned + i!.shipping + i!.adjustment).toBe(0);
+      });
+
+      it("an amount that is not whole taka: exactly what is owed is given up", async () => {
+        const id = await lowered(1, 0);
+        // The cart rounds discounts (issue 2046); a change of a placed order does not.
+        await credit(id, 0.4);
+        expect((await money(id)).owed).toBe(79.6);
+        expect(await offered(id)).toBe(80);
+        expect((await giveUp(id, { amount: 80, note: NOTE })).status).toBe(200);
+        expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 0, waiting: 0 });
+        const [i] = await buildInvoices(getContainer(), [id], "en");
+        expect(i!.total).toBe(0);
+        expect(await lessRow(id)).toMatchObject({ given_up: { amount: 80, note: NOTE } });
+      });
+
+      it("giving up is not offered with money received, a parcel on its way, or for a showroom order", async () => {
+        const paid = await newOrder(1);
+        expect((await advance(paid, 50)).status).toBe(200);
+        const parcel = await pack(paid, 1);
+        await parcel.ship();
+        await parcel.deliver();
+        await bringBack(paid, 1);
+        expect(await offered(paid)).toBeNull();
+        expect((await giveUp(paid, { amount: 30, note: NOTE })).status).toBe(409);
+
+        const way = await newOrder(2);
+        const first = await pack(way, 1);
+        const second = await pack(way, 1);
+        await first.ship();
+        await second.ship();
+        await first.deliver();
+        await bringBack(way, 1);
+        await credit(way, 5000);
+        expect((await money(way)).owed).toBe(80);
+        expect(await offered(way)).toBeNull();
+        expect((await giveUp(way, { amount: 80, note: NOTE })).status).toBe(409);
+
+        const shop = await newOrder(1, SHOWROOM_PROVIDER, STORE_PICKUP);
+        await (await pack(shop, 1)).deliver();
+        await credit(shop, 4920);
+        expect(await offered(shop)).toBeNull();
+        expect((await giveUp(shop, { amount: 80, note: NOTE })).status).toBe(409);
+      });
+
+      it("a stop after the credit line: “Paid nothing” finishes it, and nothing is given up twice", async () => {
+        const id = await lowered(1, 0);
+        const module = getContainer().resolve(Modules.PAYMENT);
+        jest.spyOn(module, "cancelPayment").mockRejectedValue(new Error("stopped"));
+        expect((await giveUp(id, { amount: 80, note: NOTE })).status).toBeGreaterThanOrEqual(500);
+        jest.restoreAllMocks();
+        expect(await money(id)).toEqual({ owed: 0, open: [5080], recorded: 0, waiting: 0 });
+        expect((await giveUp(id, { amount: 80, note: NOTE })).status).toBe(409);
+        expect((await collected(id, 0)).status).toBe(200);
+        expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 0, waiting: 0 });
+        expect(await lessRow(id)).toMatchObject({
+          paid: 0,
+          given_up: { amount: 80, note: NOTE },
+          overpaid: false,
+        });
       });
 
       it("showroom, all of it returned and nothing paid: nothing stays open", async () => {
@@ -582,6 +767,20 @@ medusaIntegrationTestRunner({
           { headers: staff.headers, validateStatus: () => true },
         );
       };
+
+      it("money that comes in after the delivery charge was given up is recorded, and nothing is asked for", async () => {
+        const id = await lowered(1, 0);
+        expect((await giveUp(id, { amount: 80, note: NOTE })).status).toBe(200);
+        expect((await later(id, 80, 5080)).status).toBe(200);
+        expect(await money(id)).toEqual({ owed: -80, open: [], recorded: 80, waiting: 0 });
+        expect(await lessRow(id)).toMatchObject({
+          paid: 0,
+          late: 80,
+          given_up: { amount: 80, note: NOTE },
+          overpaid: true,
+        });
+        expect((await giveUp(id, { amount: 80, note: NOTE })).status).toBe(409);
+      });
 
       it("later money: in parts, never more than is missing, no refund, and in the log", async () => {
         const id = await lowered(3, 1);

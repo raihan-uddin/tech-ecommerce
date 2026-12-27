@@ -96,11 +96,17 @@ export async function deleteAddress(form: FormData): Promise<void> {
       if (status(err) === 401) toLogin(locale, routes.accountAddresses);
       // Already deleted (a second click, another tab): the list shows the truth, and the
       // default still moves if that deletion left none.
-      if (status(err) !== 404) throw err;
+      if (status(err) !== 404) addressFailed(locale, "delete", err);
     }
     moved = await keepDefaultAddress(headers);
   }
   redirect(`${localePath(routes.accountAddresses, locale)}?removed=${moved ? "default" : "1"}`);
+}
+
+/** The backend failed: back to the list, which says "That didn't work" (not the error page). */
+function addressFailed(locale: "en" | "bn", what: string, err: unknown): never {
+  console.error(`address ${what} failed`, status(err) ?? err);
+  redirect(`${localePath(routes.accountAddresses, locale)}?failed=1`);
 }
 
 /** True when it made another address the default. The address is deleted either way. */
@@ -161,7 +167,7 @@ export async function setDefaultAddress(form: FormData): Promise<void> {
     }
   } catch (err) {
     if (status(err) === 401) toLogin(locale, routes.accountAddresses);
-    if (status(err) !== 404) throw err;
+    if (status(err) !== 404) addressFailed(locale, "default", err);
   }
   redirect(localePath(routes.accountAddresses, locale));
 }

@@ -14,10 +14,23 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { openByHand } from "../../lib/cash-payment";
+import { countDraftUses, takeBackDraftUses } from "../../lib/draft-coupon-uses";
 import { CHOICES, PAYMENT_CHOICE, type PaymentChoice } from "../../lib/draft-payment";
 import { restoreOrderMetadataKey } from "../../lib/order-metadata";
 
 type Input = { id: string; choice: PaymentChoice };
+
+/** First, so that nothing else has happened when a promotion has no use left (issue 2049). */
+const countCouponUsesStep = createStep(
+  "count-draft-coupon-uses",
+  async ({ id }: Input, { container }) => {
+    await countDraftUses(container, id);
+    return new StepResponse(undefined, id);
+  },
+  async (id, { container }) => {
+    if (id) await takeBackDraftUses(container, id);
+  },
+);
 
 /** From here on the payment says how the order is paid: a second place could differ from it. */
 const removeChoiceNoteStep = createStep(
@@ -98,6 +111,7 @@ const openPaymentStep = createStep(
 export const convertDraftOrderWithPaymentWorkflow = createWorkflow(
   "convert-draft-order-with-payment",
   (input: Input) => {
+    countCouponUsesStep(input);
     convertDraftOrderWorkflow.runAsStep({ input: { id: input.id } });
     removeChoiceNoteStep(input);
     return new WorkflowResponse(openPaymentStep(input));

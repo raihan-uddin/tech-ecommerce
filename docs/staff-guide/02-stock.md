@@ -76,6 +76,10 @@ Only the Owner can change these settings.
 
 On the product page, the card **Discontinued by the maker** marks a product the maker no longer makes. You keep selling it while you have stock. The shop says that it is a discontinued model, and **Notify me** disappears when it is sold out. You can choose the newer model as **Successor product**.
 
+## Never delete a stock location
+
+Your showrooms and warehouses are in **Settings → Locations & Shipping**. **Never delete one. Ask us first**, also when you closed or moved it. The delivery options of the shop belong to a location. Without them, customers cannot order.
+
 ## Things to know
 
 - Stock is the shop's own number. It does not come from any other program.
