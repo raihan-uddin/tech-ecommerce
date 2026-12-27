@@ -756,6 +756,8 @@ export const ROUTE_TABLE: Rule[] = [
           : key("payments.mark_paid"),
     },
   },
+  // The delivery charge of an order that brought nothing (issue 1942).
+  { methods: ["POST"], path: "/admin/orders/:id/give-up-delivery", need: OWNER },
   // Money a customer paid before the delivery (issue 1921).
   { methods: ["GET"], path: "/admin/orders/:id/advance", need: key("orders.view") },
   { methods: ["POST"], path: "/admin/orders/:id/advance", need: key("payments.mark_paid") },
@@ -790,6 +792,8 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/unsettled-payments/:id/count",
     need: key("payments.mark_paid"),
   },
+  // Delivered without cash (issue 1978): nobody looks for that cash any more.
+  { methods: ["POST"], path: "/admin/unsettled-payments/:id/count-by-owner", need: OWNER },
   {
     methods: ["POST"],
     path: "/admin/unsettled-payments/:id/refund-sent",
@@ -1427,6 +1431,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/customers/:id/personal-data", need: OWNER },
   { methods: ["GET"], path: "/admin/customers/:id/open-points", need: OWNER },
   { methods: ["POST"], path: "/admin/customers/:id/erase", need: OWNER },
+  // A forgotten password on an account without an email (issue 2000).
+  { methods: ["POST"], path: "/admin/customers/:id/email-recovery", need: OWNER },
   // Figures for the customer page (#334); the route leaves out what the role's keys do not open.
   { methods: ["GET"], path: "/admin/customers/:id/summary", need: key("customers.view") },
   // Someone asked for no more review or alert emails (issues 1738, 1718): as editing a customer.

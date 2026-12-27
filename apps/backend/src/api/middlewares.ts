@@ -95,6 +95,7 @@ import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_
 import { ReceiveCodCashBody } from "./admin/cod-cash/validators";
 import { AdvanceBody } from "./admin/orders/[id]/advance/route";
 import { CashCollectedBody } from "./admin/orders/[id]/cash-collected/route";
+import { GiveUpDeliveryBody } from "./admin/orders/[id]/give-up-delivery/route";
 import { LateCashBody } from "./admin/orders/[id]/late-cash/route";
 import { DraftPaymentMethodBody } from "./admin/draft-orders/[id]/payment-method/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
@@ -155,6 +156,7 @@ import { ActivatePromotionBody } from "./admin/promotions/[id]/activate/route";
 import { refuseClashingPromotion, refuseSecondDeliveryCode } from "../lib/delivery-promotions";
 import { refuseDeadPromotion } from "../lib/promotion-settings";
 import { refuseTwoDeliveryDiscounts } from "../lib/draft-delivery-discounts";
+import { COUPON_USES } from "../lib/draft-coupon-uses";
 import { normalEmailBody } from "../lib/normal-email";
 import { addGuestCustomer } from "../lib/guest-customer";
 import {
@@ -192,7 +194,12 @@ import {
 } from "../lib/phonepass";
 import { normaliseCustomerPhoneBody, normalisePhoneSearch } from "../lib/customer-phone";
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
-import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
+import {
+  ChangeEmailBody,
+  ChangePasswordBody,
+  ConfirmEmailBody,
+  RecoverEmailBody,
+} from "../lib/customer-credentials";
 import { RequestEmailConfirmationBody } from "../lib/email-confirmation";
 import { EmailOptOutBody, EmailPreferenceBody } from "../lib/email-opt-out";
 import { refuseRevokedRefresh, rejectRevokedCustomerSession } from "../lib/session-revocation";
@@ -225,6 +232,7 @@ import {
 import { paidWithoutOrder } from "../lib/payments/paid-without-order";
 import { refundOpen } from "../lib/payments/refund-needed";
 import { refuseRefundOfUnsettled } from "../lib/payments/unsettled-payments";
+import { CountByOwnerBody } from "./admin/unsettled-payments/[id]/count-by-owner/route";
 import { RefundSentBody } from "./admin/unsettled-payments/[id]/refund-sent/route";
 import { UnclearRefundBody } from "./admin/unsettled-payments/[id]/refunds/[refund_id]/answer/route";
 import { SettleNoteBody } from "./admin/unsettled-payments/notes/[id]/settle/route";
@@ -315,6 +323,7 @@ const SERVER_ORDER_METADATA_KEYS = [
   STOCK_SHORT,
   STOCK_SHORT_SOLVED,
   USE_RESERVED,
+  COUPON_USES,
 ];
 
 // `__proto__` never counts: JSON.parse keeps it as an own key, a validator's parse drops it.
@@ -1186,6 +1195,11 @@ export default defineMiddlewares({
       ],
     },
     {
+      matcher: "/admin/unsettled-payments/:id/count-by-owner",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CountByOwnerBody)],
+    },
+    {
       matcher: "/admin/unsettled-payments/:id/refund-sent",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(RefundSentBody)],
@@ -1320,6 +1334,11 @@ export default defineMiddlewares({
       matcher: "/admin/customers/:id/erase",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(EraseCustomerBody)],
+    },
+    {
+      matcher: "/admin/customers/:id/email-recovery",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(RecoverEmailBody)],
     },
     {
       matcher: "/admin/products",
@@ -1742,6 +1761,15 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/cash-collected",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CashCollectedBody), holdOrderLock(orderInPath)],
+    },
+    {
+      matcher: "/admin/orders/:id/give-up-delivery",
+      methods: ["POST"],
+      middlewares: [
+        validateAndTransformBody(GiveUpDeliveryBody),
+        holdOrderLock(orderInPath),
+        refuseOpenChange,
+      ],
     },
     {
       matcher: "/admin/orders/:id/advance",
@@ -2785,7 +2813,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id",
       methods: ["POST"],
-      middlewares: [guardServerOrderMetadata, holdOrderMetadataLock],
+      middlewares: [normalEmailBody, guardServerOrderMetadata, holdOrderMetadataLock],
     },
     {
       matcher: "/admin/draft-orders/:id",

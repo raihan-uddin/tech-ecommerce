@@ -6,8 +6,13 @@ import {
   PaymentCollectionStatus,
   PaymentSessionStatus,
 } from "@medusajs/framework/utils";
-import { createOrderPaymentCollectionWorkflow } from "@medusajs/medusa/core-flows";
+import {
+  createOrderCreditLinesWorkflow,
+  createOrderPaymentCollectionWorkflow,
+} from "@medusajs/medusa/core-flows";
 import { auditActor } from "./audit/actor";
+import { AUDIT_LOG_MODULE } from "../modules/audit-log";
+import type AuditLogModuleService from "../modules/audit-log/service";
 import { type AuditActor, recordAuditWithRetry } from "./audit/record";
 import { bookCaptures, captureCash, LOOK_FIRST } from "./capture-cash";
 import { deliveredAt } from "./cash-advance";
@@ -194,7 +199,15 @@ export function cashOutBefore(cash: Cash): number | null {
  * payment's session, which the customer's own order never shows, and read by the "Cash on delivery"
  * list (lib/cod-cash.ts): the difference may be missing money.
  */
-export type PaidLess = { at: string; by: string | null; to_collect: number; paid: number };
+export type PaidLess = {
+  at: string;
+  by: string | null;
+  to_collect: number;
+  paid: number;
+  /** The delivery charge that the Owner gave up, and why (issue 1942). */
+  given_up?: GivenUp;
+};
+export type GivenUp = { amount: number; note: string };
 
 /**
  * Closes open payments; money received on one stays on it. `canceled_at` last: then it is closed. Not
@@ -427,7 +440,114 @@ export async function openCash(container: MedusaContainer, orderId: string) {
     owed: Math.round(cash.owed),
     record: { kind: next.kind, amount: Math.round(next.amount) },
     waiting: wentDown(cash) && notAllIn(cash),
+    give_up: await deliveryToGiveUp(container, cash),
   };
+}
+
+/**
+ * The delivery charge that the Owner may give up (issue 1942), or null: a cash on delivery order that
+ * was delivered, all its goods came back, nothing was ever paid, and no more than the delivery is
+ * still owed. Not a general way to lower an order.
+ */
+async function deliveryToGiveUp(container: MedusaContainer, cash: Cash): Promise<number | null> {
+  const { order, provider, open } = cash;
+  const owed = Math.round(cash.owed);
+  if (provider !== COD_PROVIDER || open.length !== 1 || owed <= 0 || !wentDown(cash)) return null;
+  if (!order.fulfillments?.some((f) => f.delivered_at && !f.canceled_at)) return null;
+  const payments = (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
+  if (notAllIn(cash) || payments.some((p) => p.captures?.length)) return null;
+  // Read on its own: next to a total, Medusa works out the balance anew (see FIELDS).
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "order",
+    fields: [
+      "shipping_total",
+      "items.quantity",
+      "items.detail.return_received_quantity",
+      "items.detail.return_dismissed_quantity",
+    ],
+    filters: { id: order.id },
+  });
+  const { shipping_total, items } = data[0] as unknown as {
+    shipping_total: unknown;
+    items: { quantity: unknown; detail: Record<string, unknown> }[];
+  };
+  const back = items.every(
+    ({ quantity, detail }) =>
+      Number(detail.return_received_quantity) + Number(detail.return_dismissed_quantity) >=
+      Number(quantity),
+  );
+  return back && owed <= Math.round(Number(shipping_total)) ? owed : null;
+}
+
+/** `reference` of the credit line: staff only, the customer's order never shows it. */
+export const GIVEN_UP = "delivery_given_up";
+const GIVEN_UP_ACTION = `payment.${GIVEN_UP}`;
+
+/**
+ * What a stopped `giveUpDelivery` had given up: its credit line is on the order, but no closed payment
+ * says so yet. The note comes from the activity log, where it is written before the credit line.
+ */
+async function unsavedGiveUp(
+  container: MedusaContainer,
+  { order }: Cash,
+): Promise<GivenUp | undefined> {
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "order",
+    fields: ["credit_lines.amount", "credit_lines.reference"],
+    filters: { id: order.id },
+  });
+  const lines = (
+    data[0] as unknown as { credit_lines?: { amount: unknown; reference: string | null }[] }
+  ).credit_lines;
+  const line = lines?.find((l) => l.reference === GIVEN_UP);
+  const saved = (order.payment_collections ?? [])
+    .flatMap((c) => c.payments ?? [])
+    // On one still open it is what the stopped try had begun to write.
+    .filter((p) => p.canceled_at)
+    .some((p) => (p.payment_session?.metadata?.paid_less as PaidLess | undefined)?.given_up);
+  if (!line || saved) return undefined;
+  const [entry] = await container
+    .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+    .listAuditEntries(
+      { action: GIVEN_UP_ACTION, entity_id: order.id },
+      { order: { created_at: "DESC" }, take: 1 },
+    );
+  const note = (entry?.after as { note?: string } | null | undefined)?.note ?? "";
+  return { amount: Math.round(Number(line.amount)), note };
+}
+
+/**
+ * The Owner gives up the delivery charge of an order that brought nothing (issue 1942): `amount`, as
+ * the page showed it in whole taka, becomes a credit line of exactly what is owed, so the order owes nothing, and its open payment closes as
+ * with "paid nothing". The caller holds the order's lock. Another amount by now, or a second time, is
+ * false: nothing is saved. When the server stops after the credit line, "Paid nothing" on the order
+ * page does the rest. Nothing is refunded or recorded as received.
+ */
+export async function giveUpDelivery(
+  container: MedusaContainer,
+  orderId: string,
+  { amount, note }: GivenUp,
+  actor: AuditActor,
+): Promise<boolean> {
+  const cash = await readCash(container, orderId);
+  if (!cash || (await deliveryToGiveUp(container, cash)) !== amount) return false;
+  await recordAuditWithRetry(container, {
+    actor,
+    action: GIVEN_UP_ACTION,
+    entity_type: "order",
+    entity_id: orderId,
+    before: { to_collect: Math.round(cash.openTotal), owed: amount },
+    after: { given_up: amount, note },
+  });
+  await createOrderCreditLinesWorkflow(container).run({
+    input: {
+      id: orderId,
+      credit_lines: [{ amount: cash.owed, reference: GIVEN_UP, reference_id: actor.user_id ?? "" }],
+    },
+  });
+  const open = Math.round(cash.openTotal);
+  const given_up = { amount, note };
+  return !(await recordCollected(container, orderId, { amount: 0, open }, actor, given_up));
 }
 
 /**
@@ -441,13 +561,14 @@ export async function openCash(container: MedusaContainer, orderId: string) {
  * the money is recorded: when that fails, what was to be collected is still known. The caller holds the
  * order's lock. Any other amount, or a parcel still on its way: nothing is recorded. `parcel_lost`: the
  * Owner chooses in spite of that parcel, as one sent by hand that never arrives cannot be cancelled.
- * Never refunds.
+ * Never refunds. `given_up`: from `giveUpDelivery`, kept with the choice; one that stopped is found here.
  */
 export async function recordCollected(
   container: MedusaContainer,
   orderId: string,
   { amount, open, parcel_lost }: { amount: number; open: number; parcel_lost?: boolean },
   actor: AuditActor,
+  given_up?: GivenUp,
 ): Promise<{ code: string; message: string } | null> {
   if ((await bookCaptures(container, orderId, actor)).unclear) {
     return { code: "look_first", message: LOOK_FIRST };
@@ -469,7 +590,15 @@ export async function recordCollected(
   if (!full && !same(amount, before.owed)) return changed;
 
   const to_collect = Math.round(down ? before.openTotal : next.amount);
-  const paidLess = { at: new Date().toISOString(), by: actor.user_id, to_collect, paid: amount };
+  const gave =
+    given_up ?? (down && amount === 0 ? await unsavedGiveUp(container, before) : undefined);
+  const paidLess: PaidLess = {
+    at: new Date().toISOString(),
+    by: actor.user_id,
+    to_collect,
+    paid: amount,
+    ...(gave && { given_up: gave }),
+  };
   let payment: Payment | undefined = old;
   if (!full) {
     for (let tried = 1; ; tried++) {

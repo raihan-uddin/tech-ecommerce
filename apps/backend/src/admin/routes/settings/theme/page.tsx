@@ -688,8 +688,15 @@ const ThemePage = () => {
                   maxLength={MAX_NOTE_LENGTH}
                   placeholder={t({ en: "e.g. Eid colours", bn: "যেমন: ঈদের রং" })}
                   disabled={busy}
+                  aria-describedby="theme-note-hint"
                   onChange={(e) => setNote(e.target.value)}
                 />
+                <Text id="theme-note-hint" size="xsmall" className="text-ui-fg-subtle">
+                  {t({
+                    en: "Needed to publish: a few words on what changed.",
+                    bn: "প্রকাশ করতে এটি লাগবে: কী বদলেছে তা অল্প কথায় লিখুন।",
+                  })}
+                </Text>
               </div>
               <Button
                 size="small"

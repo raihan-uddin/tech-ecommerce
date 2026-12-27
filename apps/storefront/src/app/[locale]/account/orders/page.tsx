@@ -228,7 +228,7 @@ function OrderCard({
           {t("invoice")}
         </ButtonLink>
       ) : action === "again" && o.lines.length ? (
-        <ActionForm action={buyAgain}>
+        <ActionForm action={buyAgain} adds>
           <input type="hidden" name="locale" value={locale} />
           {o.lines.map((line, index) => (
             <span key={`${line.variantId}-${index}`}>

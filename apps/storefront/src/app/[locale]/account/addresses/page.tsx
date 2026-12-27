@@ -9,6 +9,8 @@ import { AddressForm } from "../../../../components/account/AddressForm.tsx";
 import { listAddresses, requireCustomer } from "../../../../lib/account.ts";
 import { AddressDeleteButton } from "../../../../components/account/AddressDeleteButton.tsx";
 import { FocusedStatus } from "../../../../components/account/FocusedStatus.tsx";
+import { DropQueryParam } from "../../../../components/DropQueryParam.tsx";
+import { FocusedAlert } from "../../../../components/FocusedAlert.tsx";
 import { setDefaultAddress } from "../../../../lib/actions/account.ts";
 import { addressText } from "../../../../lib/addresses.ts";
 import { areaName } from "../../../../lib/area-names.ts";
@@ -61,6 +63,7 @@ export default async function AddressesPage({ params, searchParams }: Props) {
   const editing = addresses.find((a) => a.id === one(sp.edit));
   const adding = !editing && one(sp.add) !== undefined;
   const removed = one(sp.removed);
+  const failed = one(sp.failed) !== undefined;
 
   return (
     <AccountShell locale={locale} customer={customer} active="addresses">
@@ -69,6 +72,12 @@ export default async function AddressesPage({ params, searchParams }: Props) {
         <p className="text-body text-fg-secondary">{t("addressesIntro")}</p>
       </header>
 
+      {failed ? (
+        <>
+          <FocusedAlert variant="error">{t("accountError.unavailable")}</FocusedAlert>
+          <DropQueryParam name="failed" />
+        </>
+      ) : null}
       {removed ? (
         <FocusedStatus
           // A new line per deletion: the second one takes the focus too.

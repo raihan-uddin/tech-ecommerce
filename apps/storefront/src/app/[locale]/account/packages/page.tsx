@@ -268,7 +268,7 @@ export default async function PackagesPage({ params, searchParams }: Props) {
                             {t("packageShare")}
                           </PendingSubmit>
                         </ActionForm>
-                        <ActionForm action={addSavedPackage} className="flex">
+                        <ActionForm action={addSavedPackage} adds className="flex">
                           <input type="hidden" name="locale" value={locale} />
                           <input type="hidden" name="id" value={pkg.id} />
                           <PendingSubmit

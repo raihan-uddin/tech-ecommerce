@@ -217,7 +217,12 @@ export default async function CheckoutPage({ params }: Props) {
             pickupAddress={settings ? addressLine(settings, locale) : undefined}
             pickupHours={
               settings?.opening_hours
-                ? hoursSummary(settings.opening_hours, (day) => days(day), tFooter("closed"))
+                ? hoursSummary(
+                    settings.opening_hours,
+                    (day) => days(day),
+                    tFooter("closed"),
+                    locale,
+                  )
                 : undefined
             }
             help={checkoutHelp(settings)}

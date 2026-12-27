@@ -79,6 +79,25 @@ export async function signIn(page: Page, phone: string, next: string) {
 }
 
 /**
+ * From now on every press that adds to the cart reaches the server twice, as when the browser sends
+ * a lost request again (issue 2083), and the page gets the answer to the second one. Returns how
+ * many presses there were.
+ */
+export async function sendAddsTwice(page: Page): Promise<() => number> {
+  let presses = 0;
+  await page.route("**/*", async (route) => {
+    const req = route.request();
+    // An action with the id of a press.
+    const adds = req.headers()["next-action"] && /\b[0-9a-f]{32}\b/.test(req.postData() ?? "");
+    if (req.method() !== "POST" || !adds) return route.fallback();
+    presses++;
+    const answers = await Promise.all([route.fetch(), route.fetch()]);
+    await route.fulfill({ response: answers[1]! });
+  });
+  return () => presses;
+}
+
+/**
  * Stall script responses until `release`. The document still renders, so a shopper can change a
  * server-rendered control before React hydrates (issue 1044). Call `release` when that choice is
  * made; a second call does nothing.

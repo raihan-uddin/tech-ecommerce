@@ -948,6 +948,84 @@ const SAVED_NOTHING: Pair = {
   bn: "সেভ হয়েছে: গ্রাহক কোনো টাকা দেননি",
 };
 
+/**
+ * The goods came back, the customer paid nothing and only the delivery charge is still owed (issue
+ * 1942): the Owner may give it up, with a note. The server checks both again.
+ */
+function GiveUpDelivery({ orderId, amount }: { orderId: string; amount: number }) {
+  const { t } = useLang();
+  const prompt = usePrompt();
+  const qc = useQueryClient();
+  const { me } = usePermissions();
+  const [note, setNote] = useState("");
+  const a = formatTaka(amount);
+  const save = useMutation({
+    mutationFn: () =>
+      apiPost(`/admin/orders/${orderId}/give-up-delivery`, { amount, note: note.trim() }),
+    onSuccess: () =>
+      toast.success(
+        t({
+          en: `Saved: the customer paid nothing. The ${a} is given up.`,
+          bn: `সেভ হয়েছে: গ্রাহক কোনো টাকা দেননি। ${a} ছেড়ে দেওয়া হয়েছে।`,
+        }),
+      ),
+    onError: (e) => toast.error(t(errorText(e))),
+    // Also after an error: the amounts may be others now.
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["order-helper", orderId] });
+      qc.invalidateQueries({ queryKey: ["orders"] });
+    },
+  });
+  if (me?.role !== "owner") {
+    return (
+      <Help
+        en="If the customer paid nothing at all, record nothing and tell the Owner. Only the Owner can give up the delivery charge."
+        bn="গ্রাহক কোনো টাকাই না দিয়ে থাকলে কিছু রেকর্ড করবেন না, মালিককে বলুন। ডেলিভারি চার্জ শুধু মালিক ছেড়ে দিতে পারেন।"
+      />
+    );
+  }
+  async function confirm() {
+    const ok = await prompt({
+      variant: "confirmation",
+      title: t({ en: `Give up ${a}?`, bn: `${a} ছেড়ে দেবেন?` }),
+      description: t({
+        en: `Confirm only when you are sure that the customer paid nothing, not even to the courier. The order's total goes down by ${a}, and nobody asks the customer for it any more. This cannot be undone here.`,
+        bn: `গ্রাহক কুরিয়ারকেও কোনো টাকা দেননি, এটা নিশ্চিত হলে তবেই কনফার্ম করুন। অর্ডারের মোট টাকা ${a} কমে যাবে, গ্রাহকের কাছে এই টাকা আর চাওয়া হবে না। এখান থেকে আর বদলানো যাবে না।`,
+      }),
+      confirmText: t({ en: `Give up ${a}`, bn: `${a} ছেড়ে দিন` }),
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+    });
+    if (ok) save.mutate();
+  }
+  return (
+    <div className="flex flex-col gap-y-2">
+      <Help
+        en={`Did the customer pay nothing at all? Then you, the Owner, can give up the delivery charge of ${a}. Write down why.`}
+        bn={`গ্রাহক কি কোনো টাকাই দেননি? তাহলে মালিক হিসেবে আপনি ডেলিভারি চার্জের ${a} ছেড়ে দিতে পারেন। কেন ছাড়ছেন, তা লিখুন।`}
+      />
+      <Label size="xsmall" htmlFor="give-up-note">
+        {t({ en: "Note (only staff see this)", bn: "নোট (শুধু স্টাফরা দেখতে পাবেন)" })}
+      </Label>
+      <Textarea
+        id="give-up-note"
+        rows={2}
+        maxLength={500}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
+      <Button
+        size="small"
+        variant="secondary"
+        className={CASH_BUTTON}
+        disabled={!note.trim() || save.isPending}
+        onClick={confirm}
+      >
+        {t({ en: `Paid nothing, give up ${a}`, bn: `কোনো টাকা দেননি, ${a} ছেড়ে দিন` })}
+      </Button>
+    </div>
+  );
+}
+
 /** `button` is the button's own Bangla text: Cash on Delivery and showroom have different ones. */
 const cashUnsure = (button: string) => ({
   en: "It is not certain that the cash is recorded. Load this page again. If the button is still here, try again. If the button is gone and the order still shows money to pay, tell the developer.",
@@ -1080,6 +1158,7 @@ function CashSection({
           {t(changed.choice.lower)}
         </Button>
       )}
+      {!!cash?.give_up && <GiveUpDelivery orderId={order.id} amount={cash.give_up} />}
     </div>
   );
 }

@@ -64,6 +64,28 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  // The emailed link for an account without an email, and the guards on a customer's page (#2000).
+  "Another account uses this email address.": "অন্য একটি অ্যাকাউন্টে এই ইমেইল ঠিকানা আছে।",
+  "This account has an email. The customer can press “Forgot password?” on the login page of the shop.":
+    "এই অ্যাকাউন্টে ইমেইল আছে। গ্রাহক ওয়েবসাইটের লগইন পেজে “পাসওয়ার্ড ভুলে গেছেন?” চাপতে পারেন।",
+  "This account signs in with Google and has no password.":
+    "এই অ্যাকাউন্টে Google দিয়ে লগইন করা হয়, তাই কোনো পাসওয়ার্ড নেই।",
+  "The link was not sent. Try again later. If it happens again, tell the developer.":
+    "লিংকটি পাঠানো যায়নি। পরে আবার চেষ্টা করুন। আবারও এমন হলে ডেভেলপারকে জানান।",
+  "The link was not sent. Too many wrong mobile numbers were entered for this account today. Try again tomorrow.":
+    "লিংকটি পাঠানো হয়নি। আজ এই অ্যাকাউন্টের জন্য অনেকবার ভুল মোবাইল নম্বর লেখা হয়েছে। আগামীকাল আবার চেষ্টা করুন।",
+  "This address has had its links for today. Try again tomorrow.":
+    "এই ঠিকানায় আজ আর লিংক পাঠানো যাবে না। আগামীকাল আবার চেষ্টা করুন।",
+  "You can send 5 of these links an hour. Try again later.":
+    "ঘণ্টায় এমন 5টি লিংক পাঠানো যায়। একটু পরে আবার চেষ্টা করুন।",
+  "The email was not changed: this customer has an account, so only the customer can change it. They do that in the shop, under Profile & Security.":
+    'ইমেইল বদলানো হয়নি: এই গ্রাহকের অ্যাকাউন্ট আছে, তাই শুধু গ্রাহক নিজে এটি বদলাতে পারেন। ওয়েবসাইটে লগইন করে "প্রোফাইল ও নিরাপত্তা" পেজ থেকে বদলাতে হবে।',
+  "The email was not added: this customer has an account, so only the customer can add it. They do that in the shop, under Profile & Security. Did they forget the password? Then the Owner uses the card “Forgot the password, no email” on this customer's page.":
+    'ইমেইল যোগ হয়নি: এই গ্রাহকের অ্যাকাউন্ট আছে, তাই শুধু গ্রাহক নিজে এটি যোগ করতে পারেন। ওয়েবসাইটে লগইন করে "প্রোফাইল ও নিরাপত্তা" পেজ থেকে যোগ করতে হবে। পাসওয়ার্ড ভুলে গেছেন? তাহলে মালিক এই গ্রাহকের পেজে “পাসওয়ার্ড ভুলে গেছেন, ইমেইল নেই” কার্ডটি ব্যবহার করবেন।',
+  "The email was not changed: this customer signs in with Google, and the email comes from there.":
+    "ইমেইল বদলানো হয়নি: এই গ্রাহক Google দিয়ে লগইন করেন, ইমেইলটি সেখান থেকেই আসে।",
+  "This customer signs in with this mobile number, so it cannot be changed here. Ask the customer to register again with the new number, or contact a developer.":
+    "এই গ্রাহক এই মোবাইল নম্বর দিয়ে লগইন করেন, তাই এখানে এটি বদলানো যায় না। গ্রাহককে নতুন নম্বর দিয়ে আবার অ্যাকাউন্ট খুলতে বলুন, অথবা ডেভেলপারকে জানান।",
   // api/admin/orders/[id]/use-reserved-pieces, workflows/orders/mark-short-order.ts (issue 2169)
   "Nothing was changed: this order does not need pieces reserved for another order, or there are not enough of them.":
     "কিছু বদলানো হয়নি: এই অর্ডারের জন্য অন্য অর্ডারের রিজার্ভ করা পণ্য লাগবে না, অথবা যথেষ্ট পণ্য নেই।",

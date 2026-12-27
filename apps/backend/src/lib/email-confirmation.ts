@@ -145,6 +145,18 @@ export async function sendableAlerts<T extends { customer_id?: string | null; em
   return alerts.filter((a) => !a.customer_id || confirmed.get(a.customer_id) === lower(a.email));
 }
 
+const linkKey = (address: string) => `rl:email-confirm:to:${digest(address)}`;
+
+/**
+ * Counts one link to `address` (lower case). False once the address has had its links for the
+ * day, whichever account or staff member asked.
+ */
+export const takeEmailLink = async (address: string) =>
+  (await hit(linkKey(address), DAY_SECONDS)) <= EMAIL_CONFIRM_MAX_PER_ADDRESS;
+
+/** The link was not sent: the count is given back. */
+export const giveBackEmailLink = (address: string) => unhit(linkKey(address));
+
 const unavailable = () =>
   new EmailConfirmationError(
     "email_unavailable",
@@ -187,8 +199,7 @@ export async function sendEmailConfirmation(
 
   // Per address, not per account: the address is not known to be the account holder's yet.
   const address = lower(email);
-  const toKey = `rl:email-confirm:to:${digest(address)}`;
-  if ((await hit(toKey, DAY_SECONDS)) > EMAIL_CONFIRM_MAX_PER_ADDRESS) {
+  if (!(await takeEmailLink(address))) {
     throw new EmailConfirmationError("recipient_limit", 429, "Too many requests. Try later.");
   }
 
@@ -229,7 +240,7 @@ export async function sendEmailConfirmation(
     // Nothing went out: the count is given back. Brevo's error carries no address or key
     // (brevo.ts).
     logger.warn(`customer email confirmation: link not sent: ${(err as Error).message}`);
-    await unhit(toKey);
+    await giveBackEmailLink(address);
     throw unavailable();
   }
   return { status: "sent" };
