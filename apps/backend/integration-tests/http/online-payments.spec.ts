@@ -221,8 +221,8 @@ medusaIntegrationTestRunner({
         signedIn: { authorization?: string } = {},
         /** Of another cart's product; else a new product. */
         sameVariant?: string,
-        /** The quantity of each line, all of the one product. */
-        lines = [1],
+        /** The quantity of each line of the one product, or one piece of another variant (its id). */
+        lines: (number | string)[] = [1],
       ) {
         const seeded = await seedStore(container, client);
         const {
@@ -262,9 +262,9 @@ medusaIntegrationTestRunner({
               country_code: "bd",
               phone: "01700000000",
             },
-            items: lines.map((quantity, line) => ({
-              variant_id: sameVariant ?? product!.variants[0]!.id,
-              quantity,
+            items: lines.map((of, line) => ({
+              variant_id: typeof of === "string" ? of : (sameVariant ?? product!.variants[0]!.id),
+              quantity: typeof of === "string" ? 1 : of,
               ...(line && { metadata: { line } }),
             })),
           },
@@ -2295,7 +2295,7 @@ medusaIntegrationTestRunner({
           slug: string,
           keys: Record<string, string>,
           provider: string,
-          lines?: number[],
+          lines?: (number | string)[],
         ) => {
           await switchOn(slug, keys);
           await api.post(
@@ -2308,7 +2308,8 @@ medusaIntegrationTestRunner({
           const setStock = await trackStock(cart, 0);
           return { ...cart, setStock, data: (await cart.session()).data };
         };
-        const startSsl = (lines?: number[]) => start("sslcommerz", SSL_KEYS, SSL_PROVIDER, lines);
+        const startSsl = (lines?: (number | string)[]) =>
+          start("sslcommerz", SSL_KEYS, SSL_PROVIDER, lines);
         /** Approved on bKash's page; the next execute takes the money. */
         const startBkash = async () => {
           const cart = await start("bkash", BKASH_KEYS, BKASH_PROVIDER);
@@ -2407,7 +2408,7 @@ medusaIntegrationTestRunner({
         });
 
         /** A paid order whose piece is missing, and what staff do with it (issue 2169). */
-        const shortOrder = async (lines?: number[]) => {
+        const shortOrder = async (lines?: (number | string)[]) => {
           const cart = await startSsl(lines);
           gw.sslRows.set(cart.data.ref!, [{ status: "VALID", amount: cart.data.amount! }]);
           const order_id = (await cart.complete()).order!.id;
@@ -2422,6 +2423,7 @@ medusaIntegrationTestRunner({
           return {
             ...cart,
             order_id,
+            lineOf: (variantId: string) => items!.findIndex((i) => i.variant_id === variantId),
             /** `packed`: [line, quantity], one line and one piece when left out. */
             pack: (...packed: [number, number][]) =>
               post("fulfillments", {
@@ -2571,6 +2573,20 @@ medusaIntegrationTestRunner({
           expect(await level()).toEqual([2, 3]);
           expect((await order.pack([0, 1])).status).toBe(200);
           expect(await level()).toEqual([1, 2]);
+        });
+
+        it("staff: a product that is there is packed while another one of the order is missing", async () => {
+          const there = await openCart();
+          await trackStock(there, 5, "THERE");
+          const order = await shortOrder([1, there.variantId]);
+          await order.setStock(2);
+          await sellTo(order.variantId);
+          await order.setStock(0);
+          const [missing, good] = [order.lineOf(order.variantId), order.lineOf(there.variantId)];
+          expect((await order.pack([missing, 1])).status).toBe(409);
+          expect((await order.pack([missing, 1], [good, 1])).status).toBe(409);
+          expect((await order.pack([good, 1])).status).toBe(200);
+          expect(await level()).toEqual([0, 2]);
         });
 
         it("staff: too few pieces for the whole order: no button is named; a line sent twice is refused", async () => {

@@ -202,8 +202,8 @@ type Body = { location_id?: unknown; items?: unknown } | undefined;
 
 /** No button of ours sends it, and only one of the two would be checked. */
 const LINE_TWICE =
-  "Not packed: the same product line was sent twice. Reload the page and try again. / " +
-  "প্যাক হয়নি: একই পণ্যের লাইন দুবার পাঠানো হয়েছে। পেজটি রিলোড করে আবার চেষ্টা করুন।";
+  "Not packed: the same order line is listed twice. Reload the page and try again. / " +
+  "প্যাক হয়নি: অর্ডারের একই লাইন দুবার এসেছে। পেজটি আবার লোড করে চেষ্টা করুন।";
 /** Too few pieces for this order at all: staff cannot allow anything. */
 const TOO_FEW: Refusal = {
   code: "takes_reserved",
@@ -264,7 +264,8 @@ export async function takesReserved(
     { take: null },
   );
   const conflicts = levels.flatMap((l) => {
-    if (!held.has(at(l))) return [];
+    // Only what is packed now: a missing product does not hold up one that is there.
+    if (!taken.get(at(l))) return [];
     const others = Number(l.reserved_quantity) - held.get(at(l))!;
     const left = Number(l.stocked_quantity) - taken.get(at(l))!;
     return others > 0 && left < others ? [left] : [];
