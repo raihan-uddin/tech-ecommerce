@@ -10,6 +10,7 @@ import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
+import { recordAdvance } from "../helpers/checkout";
 import { loadAllClients } from "../helpers/clients";
 import { gatewayCart, orderPayments } from "../helpers/gateway-cart";
 import { pdfText } from "../helpers/pdf-text";
@@ -94,11 +95,12 @@ medusaIntegrationTestRunner({
         return { cart, ref, id: payment!.id, total: Number(amount) };
       };
       /**
-       * Paid online, no order (say, out of stock); the shopper changes the cart, which makes Medusa
-       * forget the payment, and orders it with cash on delivery.
+       * Paid online, no order, and ordered with cash on delivery. The shop itself prevents this since
+       * issue 1887, so the payment is taken off the cart by hand: older carts can still be like it.
        */
       const paidTwice = async ({ paid = 1, ordered = 1 } = {}) => {
         const first = await taken(20, paid);
+        await container.resolve(Modules.PAYMENT).deletePaymentSession(`payses_${first.ref}`);
         await setQuantity(first.cart.cartId, 3);
         await setQuantity(first.cart.cartId, ordered);
         const cod = await first.cart.startPayment(COD_PROVIDER);
@@ -125,7 +127,7 @@ medusaIntegrationTestRunner({
           key: "refund_desk",
           name: { en: "Refund desk", bn: "রিফান্ড ডেস্ক" },
           description: { en: "Refunds", bn: "রিফান্ড" },
-          is_default: false,
+          is_default: true, // the shop's own roles never have the refund right (#287)
         });
         await rbac.createRolePermissions(
           ["orders.view", "refunds.create"].map((permission_key) => ({
@@ -277,17 +279,109 @@ medusaIntegrationTestRunner({
 
       it("once refunded, neither a notification nor the shopper's return places an order", async () => {
         const { cart, ref, id, total } = await taken();
-        expect((await sent(id, total)).status).toBe(200);
+        // A part of it does not free the cart.
+        expect((await sent(id, 100, owner, "RF-1")).status).toBe(200);
+        expect((await cart.startPayment(COD_PROVIDER)).data.code).toBe("cart_payment_open");
+        expect((await sent(id, total - 100, owner, "RF-2")).status).toBe(200);
         expect((await notify(ref)).status).toBe(200);
         expect((await cart.complete()).type).toBe("refused");
         await sleep(8_000);
         expect(await orderOf(cart.cartId)).toBeUndefined();
-        expect(await refunds(id)).toHaveLength(1);
+        expect(await refunds(id)).toHaveLength(2);
         // The shopper can still order the cart in another way.
         expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
         expect((await cart.complete()).type).toBe("order");
         expect(await list()).toEqual([]);
       });
+
+      /** A payment that is recorded as refunded, and one the shop never saved, settled by staff. */
+      const dealtWith = [
+        {
+          how: "recorded as refunded",
+          open: async () => {
+            const { cart, ref, id, total } = await taken();
+            return { cart, ref, act: () => sent(id, total) };
+          },
+        },
+        {
+          how: "settled with a note",
+          open: async () => {
+            const cart = await gatewayCart(api, container);
+            await cart.startPayment(PROVIDER);
+            const { ref, amount } = (await cart.session()).data as { ref: string; amount: string };
+            ssl.attempt(ref, { status: "VALID", amount });
+            await tellRefundNeeded({ gateway: "sslcommerz", ref, reference: ref, amount });
+            const { notes } = (await api.get("/admin/unsettled-payments", { headers: owner })).data;
+            const act = () =>
+              post(`/admin/unsettled-payments/notes/${notes[0].id}/settle`, { note: "Sent back" });
+            return { cart, ref, act };
+          },
+        },
+      ];
+
+      it.each(dealtWith)(
+        "$how: the cart is free in the same hold of its lock, so nothing comes in between",
+        async ({ open }) => {
+          const { cart, act } = await open();
+          const locking = container.resolve(Modules.LOCKING);
+          const execute = locking.execute.bind(locking);
+          let holds = 0;
+          let late: ReturnType<typeof cart.complete> | undefined;
+          const spy = jest.spyOn(locking, "execute").mockImplementation((keys, job, args) => {
+            if (keys !== cart.cartId || holds++) return execute(keys, job, args);
+            return execute(
+              keys,
+              async (signal?: AbortSignal) => {
+                // The gateway's answer arrives now, and waits for the lock.
+                late = cart.complete();
+                await sleep(500);
+                const result = await job(signal);
+                expect(await cart.session()).toBeUndefined();
+                return result;
+              },
+              args,
+            );
+          });
+          try {
+            expect((await act()).status).toBe(200);
+            expect(late).toBeDefined();
+            expect((await late!).type).toBe("refused");
+          } finally {
+            spy.mockRestore();
+          }
+          expect(await orderOf(cart.cartId)).toBeUndefined();
+        },
+      );
+
+      it.each(dealtWith)(
+        "$how: a late notification makes no order and no refund, and the staff entry stays as it is",
+        async ({ open }) => {
+          const { cart, ref, act } = await open();
+          expect((await act()).status).toBe(200);
+          const books = () =>
+            Promise.all([
+              sql(`select id, canceled_at from payment where payment_session_id = ?`, [
+                `payses_${ref}`,
+              ]),
+              sql(`select id, amount from refund where deleted_at is null`),
+              sql(`select id, action from audit_entry where entity_type = 'payment' order by id`),
+            ]);
+          const before = await books();
+          const asked = ssl.requests.length;
+          expect((await notify(ref)).status).toBe(200);
+          await sleep(8_000);
+          expect(await sql(`select outcome from webhook_event where reference = ?`, [ref])).toEqual(
+            [{ outcome: "unmatched" }],
+          );
+          expect(await books()).toEqual(before);
+          expect(ssl.requests).toHaveLength(asked);
+          expect(await orderOf(cart.cartId)).toBeUndefined();
+          const { notes, payments } = (
+            await api.get("/admin/unsettled-payments", { headers: owner })
+          ).data;
+          expect([notes, payments]).toEqual([[], []]);
+        },
+      );
 
       it("staff were told to refund a payment that was never confirmed: no order from it any more", async () => {
         const cart = await gatewayCart(api, container);
@@ -484,36 +578,100 @@ medusaIntegrationTestRunner({
         for (const table of ["order_transaction", "audit_entry"]) {
           expect((await whileBroken(table, "insert", () => count(id))).status).toBe(500);
           expect(await openCash(orderId)).toEqual([total]);
+          expect(await waiting(orderId)).toHaveLength(1);
         }
         expect((await sent(id, total)).status).toBe(200);
         expect(await due(orderId)).toBe(total);
         expect(await openCash(orderId)).toEqual([total]);
       });
 
+      /** The order's sessions and collections that still wait for cash. */
+      const waiting = async (orderId: string) =>
+        sql(
+          `select ps.status::text as status from order_payment_collection opc
+             join payment_session ps on ps.payment_collection_id = opc.payment_collection_id
+            where opc.order_id = ? and ps.provider_id = ? and ps.deleted_at is null
+              and ps.status <> 'canceled'
+           union all
+           select pc.status::text from order_payment_collection opc
+             join payment_collection pc on pc.id = opc.payment_collection_id
+            where opc.order_id = ? and pc.status in ('not_paid', 'awaiting')`,
+          [orderId, COD_PROVIDER, orderId],
+        );
+
       it("an advance in cash was recorded: the online payment covers the rest, and no cash stays open", async () => {
+        const { id, total, orderId } = await paidTwice();
+        const advance = await recordAdvance(api, orderId, { headers: owner }, 1000);
+        expect([advance.status, advance.data.message]).toEqual([200, undefined]);
+        // Left to be paid by an order change: "Mark as paid" would offer it.
+        await sql(
+          `insert into payment_collection (id, currency_code, amount, raw_amount, status)
+           values ('paycol_left', 'bdt', 500, '{"value":"500","precision":20}', 'not_paid')`,
+        );
+        await sql(
+          `insert into order_payment_collection (id, order_id, payment_collection_id)
+           values ('ordpay_left', ?, 'paycol_left')`,
+          [orderId],
+        );
+        expect(await due(orderId)).toBe(total - 1000);
+        expect(await waiting(orderId)).toHaveLength(2);
+        expect((await count(id)).status).toBe(200);
+        expect(await due(orderId)).toBe(0);
+        expect(await openCash(orderId)).toEqual([]);
+        expect(await waiting(orderId)).toEqual([]);
+        // The advance stays recorded, and what is left of the online payment is to be refunded.
+        const cod = (await orderPayments(container, orderId)).find(
+          (p) => p.provider_id === COD_PROVIDER,
+        );
+        expect(
+          await sql(`select amount::float as amount from capture where payment_id = ?`, [cod.id]),
+        ).toEqual([{ amount: 1000 }]);
+        expect(await refunds(cod.id)).toEqual([]);
+        expect(await list()).toMatchObject([{ id, amount: 1000 }]);
+      });
+
+      it("another online payment that is not captured is left alone, and no gateway is asked", async () => {
+        const { id, total, orderId } = await paidTwice();
+        await sql(
+          `insert into payment_session (id, currency_code, amount, raw_amount, provider_id, data, status, payment_collection_id)
+           select 'payses_open', currency_code, amount, raw_amount, provider_id, '{"ref":"open"}', 'authorized', payment_collection_id
+             from payment where id = ?`,
+          [id],
+        );
+        await sql(
+          `insert into payment (id, currency_code, amount, raw_amount, provider_id, data, payment_collection_id, payment_session_id)
+           select 'pay_open', currency_code, amount, raw_amount, provider_id, '{"ref":"open"}', payment_collection_id, 'payses_open'
+             from payment where id = ?`,
+          [id],
+        );
+        const asked = ssl.requests.length;
+        expect((await count(id)).status).toBe(200);
+        expect(await due(orderId)).toBe(0);
+        expect(await openCash(orderId)).toEqual([]);
+        expect(
+          await sql(
+            `select p.amount::float as amount, p.canceled_at, p.captured_at, ps.status::text as status
+               from payment p join payment_session ps on ps.id = p.payment_session_id
+              where p.id = 'pay_open'`,
+          ),
+        ).toEqual([{ amount: total, canceled_at: null, captured_at: null, status: "authorized" }]);
+        expect(ssl.requests).toHaveLength(asked);
+      });
+
+      it("recorded cash that the order's balance does not show: people look first", async () => {
         const { id, total, orderId } = await paidTwice();
         const cod = (await orderPayments(container, orderId)).find(
           (p) => p.provider_id === COD_PROVIDER,
         );
-        await container
-          .resolve(Modules.PAYMENT)
-          .capturePayment({ payment_id: cod.id, amount: 1000 });
-        await sql(
-          `insert into order_transaction (id, order_id, version, amount, raw_amount, currency_code, reference, reference_id)
-           select 'ordtrx_t', ?, o.version, 1000, '{"value":"1000","precision":20}', 'bdt', 'capture', c.id
-             from "order" o, capture c where o.id = ? and c.payment_id = ?`,
-          [orderId, orderId, cod.id],
-        );
-        await sql(
-          `update order_summary set totals = totals || jsonb_build_object('pending_difference', ?::numeric)
-            where order_id = ?`,
-          [total - 1000, orderId],
-        );
-        expect(await due(orderId)).toBe(total - 1000);
-        expect((await count(id)).status).toBe(200);
-        expect(await due(orderId)).toBe(0);
-        expect(await openCash(orderId)).toEqual([]);
-        expect(await list()).toMatchObject([{ id, amount: 1000 }]);
+        // Twice, and neither on the order's books: perhaps the same money.
+        for (let i = 0; i < 2; i++) {
+          await container
+            .resolve(Modules.PAYMENT)
+            .capturePayment({ payment_id: cod.id, amount: 1000 });
+        }
+        expect((await count(id)).data.code).toBe("look_first");
+        expect(await openCash(orderId)).toEqual([total]);
+        expect(await audits("payment.counted_for_order")).toEqual([]);
       });
 
       describe("delivered without cash (issue 1978)", () => {

@@ -36,6 +36,7 @@ type BuiltinEmail = import("@technova/clients/notifications", {
 /** The queued email template ids that follow a notification event. Staff "new order" does not. */
 const TEMPLATE_EVENTS = {
   "order-placed": "order_placed",
+  "order-edited": "order_edited",
   "order-shipped": "order_shipped",
   "order-out-for-delivery": "order_out_for_delivery",
   "order-delivered": "order_delivered",

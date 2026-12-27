@@ -24,6 +24,10 @@ test.describe("Builder rules", () => {
     await expect(main.getByRole("button", { name: "Save changes" })).toBeEnabled();
 
     // Guards are on every tab.
+    // The margin guard also works at 0 %, the seeded setting (issue 2167).
+    await expect(main.getByTestId("builder-guards").getByRole("listitem").first()).toContainText(
+      /^On.*Never sell a package (below its cost price|with a margin below \d+%)/,
+    );
     await expect(main.getByTestId("builder-guards")).toContainText(
       "Checkout is blocked while a red compatibility check fails",
     );
@@ -133,7 +137,8 @@ test.describe("Builder rules", () => {
       value: unknown;
     };
     expect(base).toEqual(stored.value);
-    await main.getByRole("button", { name: "Cancel" }).click();
+    // With the keyboard: the message lies over the button, and stays while the mouse is on it.
+    await main.getByRole("button", { name: "Cancel" }).press("Enter");
     await expect(cable).toHaveValue("");
   });
 

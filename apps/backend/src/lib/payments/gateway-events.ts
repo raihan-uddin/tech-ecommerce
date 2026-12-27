@@ -145,3 +145,13 @@ export async function paymentStanding(reference: string): Promise<PaymentStandin
   if (at.refunded || at.canceled_at) return "returned";
   return at.captured ? "taken" : "odd";
 }
+
+/** Medusa has a payment of it, whether or not its session is still on a cart. */
+export async function paymentSaved(reference: string): Promise<boolean> {
+  const pg = appContainer.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Knex;
+  const { rows } = await pg.raw(
+    `select 1 from payment where payment_session_id = ? and deleted_at is null limit 1`,
+    [sessionIdOf(reference)],
+  );
+  return rows.length > 0;
+}

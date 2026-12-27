@@ -21,4 +21,7 @@ process.env.PGOPTIONS = "-c technova.audit_allow_truncate=on";
 if (process.env.REDIS_URL) process.env.TEST_REDIS_URL ??= process.env.REDIS_URL;
 delete process.env.REDIS_URL;
 
-if (process.env.TEST_TYPE === "integration") require("./helpers/save-in-turn").saveInTurn();
+if (process.env.TEST_TYPE === "integration") {
+  require("./helpers/save-in-turn").saveInTurn();
+  require("./helpers/no-schedules").noSchedules();
+}

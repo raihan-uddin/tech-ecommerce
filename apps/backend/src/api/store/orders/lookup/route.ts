@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { normalizeBdMobile } from "../../../../lib/bd-mobile";
 import { orderCancelToken } from "../../../../lib/order-access";
+import { exchangeViews, orderExchanges } from "../../../../lib/order-exchange";
 import { orderReturnStates } from "../../../../lib/order-return";
 import {
   lookupInput,
@@ -108,14 +109,17 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     return;
   }
   const ready = (order.metadata?.pickup_ready as { at?: unknown } | undefined)?.at;
-  const [view, returns] = await Promise.all([
-    trackingView(req.scope, order),
+  const accepted = await orderExchanges(req.scope, [order.id]);
+  const [view, returns, exchanges] = await Promise.all([
+    trackingView(req.scope, order, accepted),
     orderReturnStates(req.scope, order),
+    exchangeViews(req.scope, order, accepted, false),
   ]);
   res.json({
     order: {
       ...view,
       returns,
+      exchanges,
       placed_at: new Date(order.created_at).toISOString(),
       pickup_ready_at: typeof ready === "string" ? ready : null,
       // Guest self-cancel (issue 1554): while it can be cancelled, the order id and a 30-minute

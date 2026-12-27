@@ -1,5 +1,6 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditActor } from "../../../../../lib/audit/actor";
+import { LOOK_FIRST } from "../../../../../lib/capture-cash";
 import { countForOrder, type CountResult } from "../../../../../lib/payments/unsettled-payments";
 import { SENT_NOT_RECORDED } from "../../../../../lib/payments/section-titles";
 import { refuseUnlessStaff } from "../../staff-only";
@@ -20,6 +21,7 @@ const REFUSED: Record<Exclude<CountResult, "counted">, string> = {
   parcel_out:
     "Nothing was changed: a parcel of this order is not delivered yet and may still collect cash. Try again after the delivery. / " +
     "কিছু বদলায়নি: এই অর্ডারের একটি পার্সেল এখনো ডেলিভারি হয়নি, সেটি ক্যাশ নিতে পারে। ডেলিভারির পরে আবার চেষ্টা করুন।",
+  look_first: LOOK_FIRST,
   does_not_fit:
     "The order has nothing left to pay, or more than this payment covers. Send the payment back from the merchant panel, then record it here. / " +
     "অর্ডারে কোনো টাকা বাকি নেই, অথবা বাকি টাকা এই পেমেন্টের চেয়ে বেশি। পেমেন্টটি মার্চেন্ট প্যানেল থেকে ফেরত পাঠান, তারপর এখানে রেকর্ড করুন।",

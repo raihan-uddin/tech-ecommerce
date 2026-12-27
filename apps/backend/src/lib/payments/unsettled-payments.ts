@@ -7,7 +7,11 @@ import {
   Modules,
 } from "@medusajs/framework/utils";
 import { actorEmail, recordAuditInTransaction, type AuditActor } from "../audit/record";
+import { bookCaptures } from "../capture-cash";
+import { freeCartOf } from "../cart-owner";
+import { BY_HAND } from "../cash-payment";
 import {
+  balanceOf,
   bookingOf,
   cashParcels,
   PARCEL_COD_FIELDS,
@@ -17,7 +21,7 @@ import {
 import { formatPriceExact } from "../email/format";
 import { withOrderMetadataLock } from "../order-metadata";
 import { openRefundReason, openRefundsOf } from "./gateway-refunds";
-import { GATEWAYS, isGatewayProvider, money, panelReference } from "./gateways";
+import { GATEWAYS, money, panelReference } from "./gateways";
 import { refundListed } from "./listed-refunds";
 import { addRefundToOrder, creditFor, together, type Trx } from "./order-refund";
 
@@ -337,7 +341,7 @@ export async function referenceUsed(paymentId: string, reference: string): Promi
  * owe the refunded money again, and its courier would ask for it.
  *
  * One transaction (`together`), with `close` in it: what the caller changes on the unclear refund
- * that this one answers.
+ * that this one answers. With nothing left of the payment, its cart is free again.
  */
 export async function recordRefund(
   row: Row,
@@ -382,7 +386,40 @@ export async function recordRefund(
       refund_reference: reference,
     });
   });
+  if (!row.order_id && row.cart_id && row.session_id && taka >= Number(row.held)) {
+    await freeCartOf(appContainer, row.cart_id, row.session_id);
+  }
 }
+
+/**
+ * What `closePayments` (lib/cash-payment.ts) does, for an order that owes nothing any more, in the
+ * transaction of the caller: the rows themselves, as cash has no gateway to ask. A collection left to
+ * be paid is closed too, or "Mark as paid" would offer it. Not the one of the online payment itself.
+ */
+const closeCash = (trx: Trx, row: Row, paymentIds: string[]) =>
+  trx.raw(
+    `with closed as (
+       update payment set canceled_at = now(), updated_at = now()
+        where id = any(?) and canceled_at is null and captured_at is null
+        returning payment_session_id, payment_collection_id
+     ), sessions as (
+       update payment_session set status = 'canceled', updated_at = now()
+        where id in (select payment_session_id from closed)
+     )
+     update payment_collection pc
+        set updated_at = now(),
+            status = case when exists (
+              select 1 from payment p join capture c on c.payment_id = p.id and c.deleted_at is null
+               where p.payment_collection_id = pc.id) then 'partially_captured' else 'canceled' end
+      where pc.id <> ?
+        and (pc.id in (select payment_collection_id from closed)
+             or (pc.status in ('not_paid', 'awaiting')
+                 and pc.id in (select payment_collection_id from order_payment_collection
+                                where order_id = ? and deleted_at is null)
+                 and not exists (select 1 from payment_session ps
+                                  where ps.payment_collection_id = pc.id and ps.deleted_at is null)))`,
+    [paymentIds, row.collection_id, row.order_id],
+  );
 
 export type CountResult =
   | "counted"
@@ -391,6 +428,7 @@ export type CountResult =
   | "sent_out"
   | "cash_recorded"
   | "parcel_out"
+  | "look_first"
   | "does_not_fit"
   | "unclear"
   | "already_sent";
@@ -399,13 +437,15 @@ export type CountResult =
  * Staff count this online payment for the order of the same cart, so its courier collects
  * nothing: the order's open cash payment is closed and the money due is written to the order as
  * captured, in one transaction (issue 2016). Money beyond what is due stays unsettled, to be
- * refunded.
+ * refunded. An advance in cash stays on the payment it was recorded on; the rest of that payment is
+ * closed. Another online payment that is not captured is left alone: only its gateway can end it.
  *
  * `delivered` (issue 1978): the parcel is delivered, and the Owner says that no cash was collected.
  *
  * - `sent_out`: a parcel is booked, shipped or handed over with the cash to collect.
  * - `cash_recorded`, `parcel_out`: only with `delivered`. Cash of the order is recorded; nothing is
  *   delivered, or another parcel may still collect cash.
+ * - `look_first`: recorded cash is missing in the order's balance, so what is due is not known.
  * - `does_not_fit`: the order needs no money, or more than this payment.
  */
 export async function countForOrder(
@@ -417,6 +457,7 @@ export async function countForOrder(
     if (!row.order_id) return "no_order";
     const reason = openRefundReason(await openRefundsOf(paymentId));
     if (reason) return reason;
+    if ((await bookCaptures(appContainer, row.order_id, actor)).unclear) return "look_first";
     const { data } = await appContainer.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "order",
       fields: [
@@ -431,7 +472,7 @@ export async function countForOrder(
     const order = data[0] as unknown as OrderRow & { status: string; currency_code: string };
     if (order.status === "canceled") return "no_order";
     const payments = (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
-    const cash = payments.filter((p) => !isGatewayProvider(p.provider_id ?? ""));
+    const cash = payments.filter((p) => BY_HAND.includes(p.provider_id ?? ""));
     const parcels = (order.fulfillments ?? []).filter((f) => !f.canceled_at);
     if (delivered) {
       if (cash.some((p) => p.captures?.length)) return "cash_recorded";
@@ -443,19 +484,14 @@ export async function countForOrder(
     ) {
       return "sent_out";
     }
-    const due = Number(money(Number(order.summary?.pending_difference ?? 0)));
+    const due = Number(money(balanceOf(order) || 0));
     if (!(due > 0) || due > Number(row.amount)) return "does_not_fit";
 
     const capture = payments.find((p) => p.id === paymentId)!.captures![0] as { id?: string };
-    const open = cash.filter((p) => !p.canceled_at && !p.captured_at).map((p) => p.id);
+    const open = cash.filter((p) => !p.canceled_at && !p.captured_at).map((p) => p.id!);
     const staff = await staffOf(actor);
     await together(async (orders, context, trx) => {
-      // The row itself, not Medusa's cancel: that one saves on its own, and cash has no gateway.
-      await trx.raw(
-        `update payment set canceled_at = now(), updated_at = now()
-          where id = any(?) and canceled_at is null and captured_at is null`,
-        [open],
-      );
+      await closeCash(trx, row, open);
       await orders.addOrderTransactions(
         {
           order_id: row.order_id,
