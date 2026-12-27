@@ -302,6 +302,31 @@ CMS (articles, pages, menus; issue 1804):
 | layout (the blocks of a page) | পেজের অংশ | |
 | where a link goes | লিংক কোথায় যাবে | গন্তব্য |
 
+Point of sale (proposed, issue 400):
+
+| English | বাংলা | not |
+| --- | --- | --- |
+| counter | কাউন্টার | |
+| shift; open / close shift | শিফট; শিফট শুরু করুন / শিফট বন্ধ করুন | |
+| cash drawer | ড্রয়ার | |
+| hold / held sale / resume | হোল্ড করুন / হোল্ড করা বিক্রি / আবার চালু করুন | |
+| receipt | রসিদ | |
+| amount received | গ্রাহক দিয়েছেন (receipt line: ক্যাশ দিয়েছেন) | |
+| change due (change to give back) | গ্রাহক ফেরত পাবেন (receipt line: ফেরত) | ফেরত দিন (reads as "return it") |
+| still to pay | আরও দিতে হবে | বাকি (in a shop: sold on credit) |
+| split payment | ভাগ করে পেমেন্ট | |
+| walk-in customer | সাধারণ গ্রাহক | শোরুমের গ্রাহক |
+| cash in / cash out | ক্যাশ জমা / ক্যাশ তোলা | |
+| should be / counted / difference (cash count) | ক্যাশ থাকার কথা / গুনে পাওয়া ক্যাশ / পার্থক্য | |
+| short / over (cash count) | কম / বেশি | |
+| exchange | এক্সচেঞ্জ | |
+| ask for approval | অনুমোদন চান | |
+| refund approval / waiting for refund approval | রিফান্ড অনুমোদন / রিফান্ড অনুমোদনের অপেক্ষায় | |
+| refund approved by | রিফান্ড অনুমোদন করেছেন | |
+| serial number | সিরিয়াল নম্বর | |
+
+The return and warranty sentences on the receipt are not in this list: they need the client's approved text (§8).
+
 Brand and product names stay Latin here too: WhatsApp, Google, Google Maps, Pathao, Steadfast. Medusa's own button names stay in English and are quoted: _আগে ওপরে "Fulfill items" দিয়ে পণ্য প্যাক করুন_.
 
 ## 10. Emails and messages to customers

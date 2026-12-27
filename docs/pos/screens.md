@@ -89,7 +89,7 @@ Until #380 exists this row is **not shown**. In that time a line has an optional
 - Product names, brands, models, SKUs and serial numbers stay in English.
 - Cash reads **Cash** in English and **ক্যাশ** in বাংলা. The wallets are written **bKash** and **Nagad** in Latin letters.
 - Words from the glossary: sale total মোট, subtotal সাবটোটাল, quantity পরিমাণ, discount ছাড়, customer গ্রাহক, payment পেমেন্ট, invoice ইনভয়েস, warranty ওয়ারেন্টি, refund রিফান্ড, showroom শোরুম, VAT ভ্যাট, cancelled বাতিল, search খুঁজুন.
-- **New words, proposed, to be confirmed by the localization specialist and then added to the glossary:** counter কাউন্টার, shift শিফট, open shift শিফট শুরু করুন, close shift শিফট বন্ধ করুন, hold হোল্ড, held sales হোল্ড করা বিক্রি, sale বিক্রি, receipt রসিদ, amount received গ্রাহক দিয়েছেন, change to give back ফেরত দিন, split payment ভাগ করে পেমেন্ট, card কার্ড, reference রেফারেন্স, exchange এক্সচেঞ্জ, counted ক্যাশ গুনে পেয়েছি, difference পার্থক্য.
+- **New words, proposed, to be confirmed by the localization specialist and then added to the glossary:** counter কাউন্টার, shift শিফট, open shift শিফট শুরু করুন, close shift শিফট বন্ধ করুন, hold হোল্ড করুন, held sales হোল্ড করা বিক্রি, sale বিক্রি, receipt রসিদ, amount received গ্রাহক দিয়েছেন, change to give back গ্রাহক ফেরত পাবেন, split payment ভাগ করে পেমেন্ট, card কার্ড, reference রেফারেন্স, exchange এক্সচেঞ্জ, counted গুনে পাওয়া ক্যাশ, difference পার্থক্য.
 
 ---
 
@@ -136,7 +136,7 @@ Until #380 exists this row is **not shown**. In that time a line has an optional
 
 **Activity log.** `pos.shift.open` with counter, location, opening cash, the difference from what the last shift left and its reason.
 
-**Bangla.** "Cash in the drawer now" → ড্রয়ারে এখন ক্যাশ (proposal).
+**Bangla.** "Cash in the drawer now" → ড্রয়ারে এখন কত ক্যাশ আছে (proposal).
 
 ---
 
@@ -210,7 +210,7 @@ At tablet width in portrait the cart becomes a bottom sheet with the total and P
 
 **Activity log.** Building a cart writes nothing. Written: `pos.sale.hold`, `pos.sale.line_removed_after_approval` (a line with an approved discount removed), and the discount entries of POS-04.
 
-**Bangla.** Product names stay English; "Here: 6" → এখানে: 6; "Walk-in customer" → শোরুমের গ্রাহক (proposal). The Pay button must fit "পেমেন্ট নিন ৳1,25,000".
+**Bangla.** Product names stay English; "Here: 6" → এখানে: 6; "Walk-in customer" → সাধারণ গ্রাহক (proposal). The Pay button must fit "পেমেন্ট নিন ৳1,25,000".
 
 ---
 
@@ -330,7 +330,7 @@ At tablet width in portrait the cart becomes a bottom sheet with the total and P
 
 **Activity log.** `pos.sale.complete` (order, counter, shift, total, each way to pay with its amount; the reference of a wallet or card payment masked to its last characters), written last in the same transaction.
 
-**Bangla.** "Amount received" → গ্রাহক দিয়েছেন; "Change to give back" → ফেরত দিন; "Still to pay" → বাকি (proposals). The number pad has Latin digits in both languages.
+**Bangla.** "Amount received" → গ্রাহক দিয়েছেন; "Change to give back" → গ্রাহক ফেরত পাবেন; "Still to pay" → আরও দিতে হবে (proposals). The number pad has Latin digits in both languages.
 
 ---
 
@@ -604,7 +604,7 @@ Below the form: the list of this shift's cash entries with time, person, directi
 
 **Activity log.** `pos.shift.close` (should be, counted, difference, reason, left in the drawer, taken out, the tick for wallets and card), `pos.shift.close_for_other`, `pos.shift.difference_approve`, `pos.shift.note`, `pos.report.export`.
 
-**Bangla.** "Should be" → থাকার কথা, "Counted" → গুনে পেয়েছি, "Short / Over" → কম / বেশি (proposals).
+**Bangla.** "Should be" → ক্যাশ থাকার কথা, "Counted" → গুনে পাওয়া ক্যাশ, "Short / Over" → কম / বেশি (proposals).
 
 ---
 
