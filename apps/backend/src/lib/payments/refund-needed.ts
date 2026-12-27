@@ -31,9 +31,9 @@ export type RefundNeeded = {
  *
  * A payment the shop saved counts while a part of its money is here, also when Medusa has replaced
  * its session. Any other counts while its session is on the cart: without one the shopper gave it
- * up, and chose to order in another way.
+ * up, and chose to order in another way. `except`: sessions whose own entry does not count.
  */
-export async function refundOpen(id: string): Promise<boolean> {
+export async function refundOpen(id: string, except: string[] = []): Promise<boolean> {
   const pg = appContainer.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Knex;
   const { rows } = await pg.raw(
     `select 1 from cart_payment_collection cpc
@@ -50,6 +50,7 @@ export async function refundOpen(id: string): Promise<boolean> {
           group by p.id
        ) money on true
       where (cpc.cart_id = ? or cpc.payment_collection_id = ?) and cpc.deleted_at is null
+        and e.entity_id <> all(?::text[])
         and not exists (
           select 1 from audit_entry s
            where s.entity_type = e.entity_type and s.entity_id = e.entity_id
@@ -59,7 +60,7 @@ export async function refundOpen(id: string): Promise<boolean> {
                  else exists (select 1 from payment_session ps
                                where ps.id = e.entity_id and ps.deleted_at is null) end
       limit 1`,
-    [id, id],
+    [id, id, except],
   );
   return !!rows.length;
 }
