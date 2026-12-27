@@ -2061,6 +2061,48 @@ medusaIntegrationTestRunner({
           expect(await money(id)).toMatchObject({ owed: 3000, recorded: 12080 });
         });
 
+        it("the parcel's cash is settled, then an edit beside new online money: only what is owed opens", async () => {
+          const id = await newOrder(2);
+          const parcel = await pack(id, 2);
+          await parcel.ship();
+          await paidBkash(id, 10080);
+          await heard("delivery.created", parcel.deliver);
+          expect((await collected(id, 0)).status).toBe(200);
+          expect(await money(id)).toMatchObject({ owed: 0, open: [] });
+          const answer = await startBkash(id, 1000);
+          await edit(id, 3);
+          expect(await money(id)).toMatchObject({ owed: 5000, open: [] });
+          await answer(true);
+          expect(await money(id)).toMatchObject({ owed: 4000, open: [4000], recorded: 11080 });
+          expect((await capture(id)).status).toBe(200);
+          expect(await money(id)).toMatchObject({ owed: 0, open: [], recorded: 15080 });
+        });
+
+        it("the same with a new parcel on its way: what that one collects stays open", async () => {
+          const id = await newOrder(2);
+          const parcel = await pack(id, 2);
+          await parcel.ship();
+          await paidBkash(id, 10080);
+          await heard("delivery.created", parcel.deliver);
+          expect((await collected(id, 0)).status).toBe(200);
+          await edit(id, 3);
+          expect(await money(id)).toMatchObject({ owed: 5000, open: [5000] });
+          const second = await pack(id, 1);
+          await second.ship();
+          await getContainer()
+            .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+            .raw(
+              `update fulfillment set metadata = metadata || '{"cod_amount": 5000}' where id = ?`,
+              [second.id],
+            );
+          const answer = await startBkash(id, 1000);
+          await edit(id, 4);
+          await answer(true);
+          expect(await money(id)).toMatchObject({ owed: 9000, open: [9000], recorded: 11080 });
+          await paidBkash(id, 8000);
+          expect(await money(id)).toMatchObject({ owed: 1000, open: [5000], recorded: 19080 });
+        });
+
         it("a showroom order beside online money: only the rest is recorded", async () => {
           const id = await newOrder(2, SHOWROOM_PROVIDER, STORE_PICKUP);
           await paidBkash(id, 2000);

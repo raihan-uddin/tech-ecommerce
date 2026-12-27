@@ -198,6 +198,25 @@ const notAllIn = (cash: Cash) =>
 /** More is open than the order owes: its total went down after a parcel left to collect more. */
 const wentDown = (cash: Cash) => Math.round(cash.openTotal) > Math.round(cash.owed);
 
+/** On a closed cash payment's session: the time when an online payment was counted instead of its cash. */
+export const CASH_SETTLED = "cash_settled_at";
+
+/**
+ * What the parcels delivered until then collected is answered: staff said that the customer paid less
+ * (`paid_less`), or an online payment was counted instead (`CASH_SETTLED`). 0 = not answered.
+ */
+const settledAt = (cash: Cash) =>
+  Math.max(
+    0,
+    ...paymentsOf(cash.order)
+      .filter((p) => p.provider_id === cash.provider && p.canceled_at)
+      .flatMap(({ payment_session }) => [
+        (payment_session?.metadata?.paid_less as PaidLess | undefined)?.at,
+        payment_session?.metadata?.[CASH_SETTLED],
+      ])
+      .map((at) => Date.parse(String(at)) || 0),
+  );
+
 /**
  * The cash that parcels are out with, or have brought in, and that is not recorded yet. Read before
  * the order changes: Medusa then lowers or raises what is owed, but the courier was told the amount
@@ -214,8 +233,13 @@ export function cashOutBefore(cash: Cash): number | null {
   // all of it stays open until staff say what came in.
   if (cash.open.some(hasSavedOut)) return cash.openTotal;
   if (same(cash.openTotal, cash.owed)) return cash.openTotal;
-  // An order that an edit left without its payment before issue 1845.
-  const sent = parcels.filter((f) => !f.canceled_at).map(sentCod);
+  // An order that an edit left without its payment: before issue 1845, or while online money was unsure.
+  const settled = settledAt(cash);
+  const unsettled = parcels.filter(
+    (f) => !f.canceled_at && !(f.delivered_at && +new Date(f.delivered_at as string) <= settled),
+  );
+  if (!unsettled.length) return 0;
+  const sent = unsettled.map(sentCod);
   if (sent.some((amount) => amount === null)) return null;
   const out = sent.reduce<number>((sum, amount) => sum + amount!, 0);
   // Online money that came since changes what is owed, not what the parcel left to collect.
@@ -242,7 +266,8 @@ export type PaidLess = {
 export type GivenUp = { amount: number; note: string };
 
 /**
- * Closes open payments; money received on one stays on it. `canceled_at` last: then it is closed. Not
+ * Closes open payments; money received on one stays on it, and a collection that also holds another
+ * payment with money is left as it is. `canceled_at` last: then it is closed. Not
  * `paid_less` on one that a stopped try to record later money left open (`late_for`, lib/late-cash.ts):
  * that money is missing on another payment already.
  */
@@ -257,11 +282,16 @@ export async function closePayments(
       ...was,
       ...(paid_less && !was?.late_for && { paid_less }),
     });
-    await payments.updatePaymentCollections(p.payment_collection_id, {
-      status: p.captures?.length
-        ? PaymentCollectionStatus.PARTIALLY_CAPTURED
-        : PaymentCollectionStatus.CANCELED,
+    const { payments: beside } = await payments.retrievePaymentCollection(p.payment_collection_id, {
+      relations: ["payments", "payments.captures"],
     });
+    if (!beside?.some((other) => other.id !== p.id && other.captures?.length)) {
+      await payments.updatePaymentCollections(p.payment_collection_id, {
+        status: p.captures?.length
+          ? PaymentCollectionStatus.PARTIALLY_CAPTURED
+          : PaymentCollectionStatus.CANCELED,
+      });
+    }
     await payments.cancelPayment(p.id);
   }
 }

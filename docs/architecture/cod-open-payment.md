@@ -294,6 +294,13 @@ Example: 10,080 in cash, then 2,000 is received online: 8,080 is open, and the l
 parcel already left with 10,080 to collect, that stays open, and after the delivery staff say what the
 customer paid ("Total down after the parcel left").
 
+Once that is answered, the cash of the parcels delivered until then is **settled** (`settledAt`): a later
+change opens only what is owed now, never what those parcels once left to collect. The mark is on the closed
+cash payment's session: `paid_less`, or `cash_settled_at` when an online payment was counted for the order
+instead (`lib/payments/count-for-order.ts`). A parcel with cash that is still on its way counts as before.
+
+A collection that also holds another payment with money keeps its status when the cash payment in it closes.
+
 **While the online money may still arrive** (a payment that was started and has no result, one that is
 approved but not received, or one that was paid with another amount) nobody knows how much cash is due.
 The parcel says "Check" (`otherMoneyUnsure` in `lib/courier-api/booking.ts`), no cash payment is opened,
