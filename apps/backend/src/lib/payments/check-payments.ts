@@ -161,7 +161,8 @@ async function checkOne(
     else await later();
     return;
   }
-  if (said.said === "mismatch") return tell(container, row, at, "?", answered);
+  // Another amount or currency: never placed, and staff read the amount in the merchant panel.
+  const amount = said.said === "mismatch" ? "?" : row.amount;
 
   if (at.order_id && row.cart_id) {
     const repaired = await finishPaidOrder(container, {
@@ -172,15 +173,24 @@ async function checkOne(
       return void (await saveCheck(row, { ...answered, state: "settled", next_check_at: null }));
     }
     if (repaired === "staff") return unclear(row, answered, at.order_id);
-    if (repaired === "not_for_order") return tell(container, row, at, row.amount, answered);
+    if (repaired === "not_for_order") return tell(container, row, at, amount, answered);
+    // The order may need this money: a person decides, never "refund needed".
+    if (said.said === "mismatch" && repaired !== "no_order") {
+      return unclear(row, answered, at.order_id);
+    }
     if (repaired !== "no_order") {
       return void (over ? await unclear(row, answered, at.order_id) : await later());
     }
   }
-  if (at.session && row.cart_id && (await mayPlace(container, row, row.cart_id, age))) {
+  if (
+    said.said === "paid" &&
+    at.session &&
+    row.cart_id &&
+    (await mayPlace(container, row, row.cart_id, age))
+  ) {
     return place(container, row, row.cart_id);
   }
-  return tell(container, row, at, row.amount, answered);
+  return tell(container, row, at, amount, answered);
 }
 
 async function mayPlace(container: MedusaContainer, row: Claimed, cartId: string, age: number) {

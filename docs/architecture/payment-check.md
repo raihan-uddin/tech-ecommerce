@@ -222,7 +222,7 @@ Nobody knows yet whether the shop holds this money, so the entry stops no order,
 - An order without its payment record: younger than 10 minutes nobody is told, older staff are told.
 - `paidWithoutOrder()` and the job find the same payment: one entry.
 - Paid, and the cart has an order without a payment: repaired, `settled`, no staff entry. The same when the session is no longer on the cart.
-- One test per answer of `finishPaidOrder()`. `not_for_order`: one `payment.refund_needed`. `staff`: one `payment.unclear`, never `payment.refund_needed`, and none when staff already have an entry. It throws: no entry, tried again after the lease.
+- One test per answer of `finishPaidOrder()`. `not_for_order`: one `payment.refund_needed`. `staff`, also when another amount arrived: one `payment.unclear`, never `payment.refund_needed`, and none when staff already have an entry. It throws: no entry, tried again after the lease.
 - The `staff` entry: "Count it for this order" saves the payment once, the order owes nothing, no cash is collected and the entry is closed. Refused when the gateway does not say paid, when a parcel is already booked or sent, and without the right. A stop after the saving: listed as not counted, and counted at the second try.
 - The repair and the job's step under the cart's lock never wait for each other.
 - Closing an unclear entry without the right to refund: refused.

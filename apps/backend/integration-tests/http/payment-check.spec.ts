@@ -512,6 +512,19 @@ medusaIntegrationTestRunner({
           }
         });
 
+        it.each([
+          ["staff", "unclear", 0, 1],
+          ["not_paid", "unclear", 0, 1],
+          ["not_for_order", "paid_without_order", 1, 0],
+        ] as const)("another amount arrived, %s: %s", async (answer, state, refund, unclear) => {
+          const { ref, ssl } = await withOrder(30);
+          ssl.attempt(ref, { status: "VALID", amount: "10.00" });
+          repair.mockResolvedValue(answer);
+          expect(await run(ref, 0.1)).toBe(state);
+          expect(await audits("payment.refund_needed")).toHaveLength(refund);
+          expect(await audits("payment.unclear")).toHaveLength(unclear);
+        });
+
         it("the repair fails: nobody is told, and it is tried again", async () => {
           const { ref } = await withOrder(30);
           repair.mockRejectedValueOnce(new Error("database gone"));
