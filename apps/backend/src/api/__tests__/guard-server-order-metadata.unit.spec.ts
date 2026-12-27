@@ -44,10 +44,26 @@ describe("guardServerOrderMetadata", () => {
 
   it("drops server-owned keys from both bodies and keeps the rest", () => {
     const validated: Record<string, unknown> = {
-      metadata: { staff_notes: [], cod_call: [], tracking: {}, custom_key: "x" },
+      metadata: {
+        staff_notes: [],
+        cod_call: [],
+        tracking: {},
+        stock_short_solved: {},
+        use_reserved_pieces: {},
+        custom_key: "x",
+      },
     };
     const t = run(
-      { metadata: { staff_notes: [], cod_call: [], tracking: {}, custom_key: "x" } },
+      {
+        metadata: {
+          staff_notes: [],
+          cod_call: [],
+          tracking: {},
+          stock_short_solved: {},
+          use_reserved_pieces: {},
+          custom_key: "x",
+        },
+      },
       validated,
     );
     expect(t.next).toHaveBeenCalledTimes(1);

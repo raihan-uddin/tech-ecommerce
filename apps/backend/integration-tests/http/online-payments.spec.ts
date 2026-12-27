@@ -219,6 +219,10 @@ medusaIntegrationTestRunner({
         option = DELIVERY_DHAKA,
         client = clients[0]!,
         signedIn: { authorization?: string } = {},
+        /** Of another cart's product; else a new product. */
+        sameVariant?: string,
+        /** The quantity of each line of the one product, or one piece of another variant (its id). */
+        lines: (number | string)[] = [1],
       ) {
         const seeded = await seedStore(container, client);
         const {
@@ -258,7 +262,11 @@ medusaIntegrationTestRunner({
               country_code: "bd",
               phone: "01700000000",
             },
-            items: [{ variant_id: product!.variants[0]!.id, quantity: 1 }],
+            items: lines.map((of, line) => ({
+              variant_id: typeof of === "string" ? of : (sameVariant ?? product!.variants[0]!.id),
+              quantity: typeof of === "string" ? 1 : of,
+              ...(line && { metadata: { line } }),
+            })),
           },
           { headers },
         );
@@ -2078,6 +2086,12 @@ medusaIntegrationTestRunner({
             expect(await tellRefundNeeded({ ...needed, amount: data.amount! })).toBe(true);
             expect([await cart.ask(), await cart.cancel()]).toEqual(["settled", "paid"]);
           }
+          // Also while the gateway says "not paid yet" about the payment staff were told of.
+          const rows = gw.sslRows.get(data.ref!)!;
+          gw.sslRows.set(data.ref!, [{ status: "PENDING", amount: data.amount! }]);
+          expect([await cart.ask(), await cart.cancel()]).toEqual(["settled", "paid"]);
+          expect(await cart.session()).toMatchObject({ id, status: "pending" });
+          gw.sslRows.set(data.ref!, rows);
           expect(await refundNeeded()).toEqual([
             expect.objectContaining({
               entity_type: "payment",
@@ -2149,6 +2163,12 @@ medusaIntegrationTestRunner({
             expect([await cart.ask(), await cart.cancel()]).toEqual(["settled", "paid"]);
           };
           await blocked();
+          // The same when that new payment has failed at the gateway.
+          const { ref, amount } = (await cart.session()).data;
+          expect(ref).not.toBe(data.ref);
+          gw.sslRows.set(ref!, [{ status: "FAILED", amount: amount! }]);
+          expect([await cart.ask(), await cart.cancel()]).toEqual(["settled", "paid"]);
+          gw.sslRows.delete(ref!);
           const [payment] = await container
             .resolve(Modules.PAYMENT)
             .listPayments({ payment_session_id: id } as never);
@@ -2318,19 +2338,25 @@ medusaIntegrationTestRunner({
       });
 
       describe("the stock runs out while the shopper pays, one line (issue 1820)", () => {
-        const start = async (slug: string, keys: Record<string, string>, provider: string) => {
+        const start = async (
+          slug: string,
+          keys: Record<string, string>,
+          provider: string,
+          lines?: (number | string)[],
+        ) => {
           await switchOn(slug, keys);
           await api.post(
             "/admin/settings/order_alerts",
             { value: { emails: ["staff@example.test"] } },
             { headers: owner },
           );
-          const cart = await openCart();
+          const cart = await openCart(DELIVERY_DHAKA, clients[0]!, {}, undefined, lines);
           expect((await cart.startPayment(provider)).status).toBe(200);
           const setStock = await trackStock(cart, 0);
           return { ...cart, setStock, data: (await cart.session()).data };
         };
-        const startSsl = () => start("sslcommerz", SSL_KEYS, SSL_PROVIDER);
+        const startSsl = (lines?: (number | string)[]) =>
+          start("sslcommerz", SSL_KEYS, SSL_PROVIDER, lines);
         /** Approved on bKash's page; the next execute takes the money. */
         const startBkash = async () => {
           const cart = await start("bkash", BKASH_KEYS, BKASH_PROVIDER);
@@ -2426,6 +2452,218 @@ medusaIntegrationTestRunner({
           expect(await level()).toEqual([-1, 0]);
           expect(await paidWithoutStock()).toHaveLength(1);
           expect(await staffEmails()).toHaveLength(1);
+        });
+
+        /** A paid order whose piece is missing, and what staff do with it (issue 2169). */
+        const shortOrder = async (lines?: (number | string)[]) => {
+          const cart = await startSsl(lines);
+          gw.sslRows.set(cart.data.ref!, [{ status: "VALID", amount: cart.data.amount! }]);
+          const order_id = (await cart.complete()).order!.id;
+          const { items } = await container
+            .resolve(Modules.ORDER)
+            .retrieveOrder(order_id, { relations: ["items"] });
+          const post = (path: string, body: object, headers = owner) =>
+            api.post(`/admin/orders/${order_id}/${path}`, body, {
+              headers,
+              validateStatus: () => true,
+            });
+          return {
+            ...cart,
+            order_id,
+            lineOf: (variantId: string) => items!.findIndex((i) => i.variant_id === variantId),
+            /** `packed`: [line, quantity], one line and one piece when left out. */
+            pack: (...packed: [number, number][]) =>
+              post("fulfillments", {
+                items: (packed.length ? packed : [[0, 1] as const]).map(([line, quantity]) => ({
+                  id: items![line]!.id,
+                  quantity,
+                })),
+              }),
+            solve: (headers = owner) => post("stock-short/solved", {}, headers),
+            use: (headers = owner) => post("use-reserved-pieces", {}, headers),
+            queued: async (id = order_id) =>
+              (await api.get("/admin/order-queue", { headers: owner })).data.orders.find(
+                (o: { id: string }) => o.id === id,
+              ).stock_short,
+            /** In "Paid online: needs your attention" on the order queue. */
+            listed: async () =>
+              (await api.get("/admin/unsettled-payments", { headers: owner })).data.notes.some(
+                (n: { order: { id: string } | null }) => n.order?.id === order_id,
+              ),
+          };
+        };
+        /** Another customer's order, paid on delivery, has this many of its pieces reserved. */
+        const sellTo = async (variantId: string, quantity = 1) => {
+          const cart = await openCart(DELIVERY_DHAKA, clients[0]!, {}, variantId, [quantity]);
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          expect((await cart.complete()).type).toBe("order");
+        };
+        const audited = (action: string) =>
+          container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE).listAuditEntries({ action });
+
+        it("staff: another order's piece is not packed until they allow it; that order shows it", async () => {
+          const order = await shortOrder();
+          const seen = async (id: string) =>
+            (await api.get(`/admin/orders/${id}/packing-locations`, { headers: owner })).data;
+          expect(await order.queued()).toBe(true);
+          await settled();
+          expect(await order.listed()).toBe(true);
+          expect(await seen(order.order_id)).toMatchObject({
+            takes_reserved: false,
+            without_stock: [expect.stringMatching(/^Test camera/)],
+          });
+          expect((await order.use()).status).toBe(400);
+          // Two pieces came in: one waits for this order, the other one is sold to a second order.
+          await order.setStock(2);
+          const second = await openCart(DELIVERY_DHAKA, clients[0]!, {}, order.variantId);
+          expect((await second.startPayment(COD_PROVIDER)).status).toBe(200);
+          const other = (await second.complete()).order!.id;
+          expect(await level()).toEqual([2, 2]);
+          expect(await seen(other)).toMatchObject({ takes_reserved: false, without_stock: [] });
+          // One of them is broken.
+          await order.setStock(1);
+          expect(await seen(order.order_id)).toMatchObject({ takes_reserved: true });
+          const refused = await order.pack();
+          expect([refused.status, refused.data.code]).toEqual([409, "takes_reserved"]);
+          expect(await level()).toEqual([1, 2]);
+
+          // Solved ends the notice and the customer's message, not this check.
+          const viewer = (await staffUser(container, "support_readonly")).headers;
+          expect((await order.solve(viewer)).status).toBe(403);
+          expect(await order.listed()).toBe(true);
+          const [first, again] = [await order.solve(), await order.solve()];
+          expect([first.status, again.status]).toEqual([200, 200]);
+          expect(again.data).toEqual(first.data);
+          expect(await order.listed()).toBe(false);
+          expect(first.data.stock_short_solved).toEqual({
+            at: expect.any(String),
+            by: expect.any(String),
+          });
+          expect(await audited("order.stock_short_solved")).toEqual([
+            expect.objectContaining({
+              actor_user_id: first.data.stock_short_solved.by,
+              after: { products: [expect.objectContaining({ short: 1 })], how: "by staff" },
+            }),
+          ]);
+          expect((await order.pack()).status).toBe(409);
+          // None at all: no button that cannot help, and the refusal does not name it.
+          await order.setStock(0);
+          expect(await seen(order.order_id)).toMatchObject({ takes_reserved: false });
+          expect((await order.use()).status).toBe(400);
+          const none = await order.pack();
+          expect(none.status).toBe(409);
+          expect(none.data.message).not.toContain("Use reserved pieces");
+          expect(refused.data.message).toContain("Use reserved pieces");
+          await order.setStock(1);
+
+          expect((await order.use(viewer)).status).toBe(403);
+          const allowed = await order.use();
+          expect(allowed.status).toBe(200);
+          const twice = await order.use();
+          expect([twice.status, twice.data]).toEqual([200, allowed.data]);
+          expect(await seen(order.order_id)).toMatchObject({
+            takes_reserved: false,
+            without_stock: [],
+          });
+          expect(await order.queued()).toBe(false);
+          expect(await audited("order.use_reserved_pieces")).toEqual([
+            expect.objectContaining({
+              entity_id: order.order_id,
+              actor_user_id: allowed.data.use_reserved_pieces.by,
+              after: { products: [expect.objectContaining({ short: 1 })] },
+            }),
+          ]);
+          expect((await order.pack()).status).toBe(200);
+          expect(await level()).toEqual([0, 1]);
+          expect(await seen(other)).toMatchObject({
+            takes_reserved: false,
+            without_stock: [expect.stringMatching(/^Test camera/)],
+          });
+          expect(await order.queued(other)).toBe(true);
+          expect(await order.queued()).toBe(false);
+        });
+
+        it("staff: the piece is there and packed, so the notice goes by itself, once", async () => {
+          const order = await shortOrder();
+          await order.setStock(1);
+          expect((await order.pack()).status).toBe(200);
+          await settled();
+          expect(await order.queued()).toBe(false);
+          expect(await order.listed()).toBe(false);
+          expect((await order.solve()).status).toBe(200);
+          expect(await audited("order.stock_short_solved")).toEqual([
+            expect.objectContaining({ after: expect.objectContaining({ how: "packed" }) }),
+          ]);
+        });
+
+        it("staff: two lines of one product in the same order are not in each other's way", async () => {
+          const order = await shortOrder([1, 1]);
+          await order.setStock(1);
+          expect(await level()).toEqual([1, 2]);
+          expect((await order.pack([0, 1])).status).toBe(200);
+          expect(await level()).toEqual([0, 1]);
+          // The second line's piece came in, and one more that is another order's.
+          await order.setStock(2);
+          await sellTo(order.variantId);
+          expect((await order.pack([1, 1])).status).toBe(200);
+          expect(await level()).toEqual([1, 1]);
+        });
+
+        it("staff: both lines packed at once count together, one alone is fine", async () => {
+          const order = await shortOrder([1, 1]);
+          await order.setStock(3);
+          await sellTo(order.variantId);
+          await order.setStock(2);
+          const both = await order.pack([0, 1], [1, 1]);
+          expect([both.status, both.data.code]).toEqual([409, "takes_reserved"]);
+          expect(both.data.message).toContain("Use reserved pieces");
+          expect(await level()).toEqual([2, 3]);
+          expect((await order.pack([0, 1])).status).toBe(200);
+          expect(await level()).toEqual([1, 2]);
+        });
+
+        it("staff: a product that is there is packed while another one of the order is missing", async () => {
+          const there = await openCart();
+          await trackStock(there, 5, "THERE");
+          const order = await shortOrder([1, there.variantId]);
+          await order.setStock(2);
+          await sellTo(order.variantId);
+          await order.setStock(0);
+          const [missing, good] = [order.lineOf(order.variantId), order.lineOf(there.variantId)];
+          expect((await order.pack([missing, 1])).status).toBe(409);
+          expect((await order.pack([missing, 1], [good, 1])).status).toBe(409);
+          expect((await order.pack([good, 1])).status).toBe(200);
+          expect(await level()).toEqual([0, 2]);
+        });
+
+        it("staff: too few pieces for the whole order: no button is named; a line sent twice is refused", async () => {
+          const order = await shortOrder([2]);
+          await order.setStock(3);
+          await sellTo(order.variantId);
+          await order.setStock(1);
+          const part = await order.pack([0, 1]);
+          expect([part.status, part.data.code]).toEqual([409, "takes_reserved"]);
+          expect(part.data.message).not.toContain("Use reserved pieces");
+          expect((await order.use()).status).toBe(400);
+          await order.setStock(2);
+          expect((await order.pack([0, 2])).status).toBe(409);
+          const twice = await order.pack([0, 1], [0, 1]);
+          expect([twice.status, twice.data.type]).toEqual([400, "invalid_data"]);
+          expect(await level()).toEqual([2, 3]);
+        });
+
+        it("nothing was missing: there is nothing to solve, and packing asks nothing", async () => {
+          const cart = await startSsl();
+          await cart.setStock(1);
+          gw.sslRows.set(cart.data.ref!, [{ status: "VALID", amount: cart.data.amount! }]);
+          const { order } = await cart.complete();
+          const res = await api.post(
+            `/admin/orders/${order!.id}/stock-short/solved`,
+            {},
+            { headers: owner, validateStatus: () => true },
+          );
+          expect(res.status).toBe(400);
+          expect(await audited("order.stock_short_solved")).toEqual([]);
         });
 
         it("SSLCOMMERZ, not paid or no answer: no order, nothing held; paid later it is one", async () => {

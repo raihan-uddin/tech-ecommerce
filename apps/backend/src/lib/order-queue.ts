@@ -11,7 +11,9 @@ import {
   type StatusSource,
   type StoreStatus,
 } from "./order-status";
+import { linesWithoutStock } from "./packing-location";
 import { paymentFeeOf } from "./settings/schemas";
+import { openStockShort, USE_RESERVED } from "./stock-short";
 import {
   COD_PROVIDER,
   DELIVERY_DHAKA,
@@ -55,6 +57,11 @@ export type QueueRow = {
   courier: string | null;
   tracking_number: string | null;
   status: StoreStatus;
+  /**
+   * Products are missing (issue 2169): it was paid without enough stock and nobody has dealt with
+   * it yet, or pieces reserved for it are not there and staff did not let it use others.
+   */
+  stock_short: boolean;
   /**
    * Lines still to pack, as the core fulfilment route takes them; empty once packed. A cancelled
    * parcel's lines are to pack again. Not on a cancelled order, one with an open return, or one
@@ -180,7 +187,12 @@ export async function refuseQueuePackOfRefunded(
 }
 
 /** One queue row from an order; `optionCodes` maps shipping option id → its type code. */
-export function toRow(order: QueueOrder, optionCodes: Map<string, string>): QueueRow {
+export function toRow(
+  order: QueueOrder,
+  optionCodes: Map<string, string>,
+  /** Lines whose reserved pieces are not all there (`linesWithoutStock`). */
+  withoutStock: ReadonlySet<string> = new Set(),
+): QueueRow {
   const a = order.shipping_address ?? {};
   const providers = (order.payment_collections ?? []).flatMap((c) =>
     (c.payment_sessions ?? []).map((s) => s.provider_id),
@@ -229,6 +241,10 @@ export function toRow(order: QueueOrder, optionCodes: Map<string, string>): Queu
       shipments.flatMap((f) => f.labels ?? []).find((l) => l.tracking_number)?.tracking_number ??
       null,
     status,
+    stock_short:
+      status !== "cancelled" &&
+      (openStockShort(order.metadata).length > 0 ||
+        (!order.metadata?.[USE_RESERVED] && products.some((i) => withoutStock.has(i.id)))),
     to_pack:
       status !== "cancelled" && status !== "returns" && !refundedBeforeSending(order)
         ? products
@@ -335,8 +351,9 @@ export async function loadQueue(
     (o.returns ?? []).filter((r) => r.status === "partially_received").map((r) => r.id!),
   );
   const over = await overReturns(container, partly);
+  const withoutStock = await linesWithoutStock(container);
   const rows = orders.map((o) =>
-    toRow({ ...o, returns: o.returns?.filter((r) => !over.has(r.id!)) }, codes),
+    toRow({ ...o, returns: o.returns?.filter((r) => !over.has(r.id!)) }, codes, withoutStock),
   );
   return { rows, capped: metadata.count > orders.length };
 }

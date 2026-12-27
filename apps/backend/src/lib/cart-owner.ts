@@ -884,6 +884,7 @@ export async function cancelOpenPayment(
     const open = cart ? gatewayPayments(cart) : [];
     if (open.some((s) => TAKEN.has(s.status)) || (cart && moneyHeld(cart))) return "paid";
     if (cart?.completed_at) return "ordered";
+    const over: string[] = [];
     for (const session of open) {
       const status = await openStatus(scope, session);
       if (!status) {
@@ -894,9 +895,12 @@ export async function cancelOpenPayment(
         taken = cart!.payment_collection!.id;
         return "paid";
       }
-      // Not this one, but the shop still holds the money of an earlier payment for this cart.
-      if (status === "pending" && (await refundOpen(id))) return "paid";
+      if (status !== "pending") over.push(session.id);
     }
+    // The shop still holds money for this cart. Not counted: the entry of a payment that is over
+    // now, which is told below (another amount).
+    const ids = open.map((s) => s.id);
+    if (ids.length && (await refundOpen(id, over))) return "paid";
     stopIfRedisLost();
     // Written first: afterwards the shop has nothing left of these payments.
     for (const session of open) {
@@ -905,10 +909,7 @@ export async function cancelOpenPayment(
     await closePayments(scope, id, open);
     const received = await scope
       .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
-      .listAuditEntries(
-        { entity_id: open.map((s) => s.id), action: "payment.refund_needed" },
-        { take: 1 },
-      );
+      .listAuditEntries({ entity_id: ids, action: "payment.refund_needed" }, { take: 1 });
     return received.length ? "cancelled_paid" : "cancelled";
   });
   // Without the lock: it asks the gateway again, and the order may be on its way.

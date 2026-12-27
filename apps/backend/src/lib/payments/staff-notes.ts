@@ -91,7 +91,11 @@ async function rows(id?: string): Promise<Row[]> {
           and not exists (
             select 1 from audit_entry s
              where s.entity_type = e.entity_type and s.entity_id = e.entity_id
-               and s.action = e.action || '_settled' and s.created_at >= e.created_at)
+               and (s.action = e.action || '_settled'
+                    -- "Solved" on the order, or its products were packed (issue 2169)
+                    or e.action = 'order.paid_without_stock'
+                       and s.action = 'order.stock_short_solved')
+               and s.created_at >= e.created_at)
         order by e.action, e.entity_id, e.created_at desc
      ) open
      where ?::text is null or id = ?
