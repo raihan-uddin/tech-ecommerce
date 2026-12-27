@@ -12,6 +12,7 @@ import { z } from "@medusajs/framework/zod";
 import { decryptSecret, encryptSecret } from "../../lib/secrets/encryption";
 import { connectorDef, CONNECTORS, type ConnectorDef, type FieldDef } from "./catalog";
 import { IntegrationConnector } from "./models/integration-connector";
+import { PaymentCheck } from "./models/payment-check";
 import { WebhookEvent } from "./models/webhook-event";
 
 export type Values = Record<string, string>;
@@ -147,6 +148,7 @@ export function publicView(slug: string, def: ConnectorDef, row: ConnectorRow | 
  */
 class IntegrationsModuleService extends MedusaService({
   IntegrationConnector,
+  PaymentCheck,
   WebhookEvent,
 }) {
   async getRow(slug: string): Promise<ConnectorRow | null> {
