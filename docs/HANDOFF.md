@@ -1,13 +1,73 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 24 Dec 2026, evening. Read this first in any new session, then `docs/WORKFLOW.md`. Start with §0-dec24; the older §0 sections hold rules that still apply, by date. What each release brought: `gh release view <tag>`.
+**Last updated:** 27 Dec 2026, evening. Read this first in any new session, then `docs/WORKFLOW.md`. Start with §0-dec27, then §0-dec24; the older §0 sections hold rules that still apply, by date. What each release brought: `gh release view <tag>`.
 
-## 0-dec24. State, decisions, rules and open questions (24 Dec 2026, evening)
+## 0-dec27. State, order of work and new rules (27 Dec 2026, evening)
 
-**Live**
-- **Arvex** runs **v0.35.0**. **v0.35.2** is released and waits for its deploy: v0.35.1 plus the fix that gives every new product the shop's shipping profile (#1866). After that deploy run the repair once per shop, dry run first: `docs/runbooks/products-without-shipping-profile.md`.
-- **TMEBD** is not live; its server is not decided (#96).
-- Most of what was merged from the evening of 24 Dec on (own delivery, SSLCOMMERZ refunds, return texts, the stop link in review request emails, the cash rule of #1873) is **not in v0.35.2**. It goes out with the next release. For that one: before the update staff record any cash already taken for a part of an order; afterwards they print the labels again of mixed orders (products with and without delivery) that have not left.
+**Live and released**
+- **Arvex:** the owner deployed on 27 Dec: first v0.37.0 (Medusa 2.25.5), then the next update. **v0.38.0 and v0.39.0 are both released; check which one runs** (`cat /srv/arvex-prod/current-release`) before you plan the next step.
+- **v0.38.0:** cash and parcel handling for staff, repair of half-finished paid orders, staff guide. No migration. **v0.39.0** adds the payment check (#521) with one new table, `payment_check`.
+- **TMEBD** is not live and has no server yet (#96). The planned day, 10 Dec, has passed; the owner sets a new one.
+- bKash, Nagad and SSLCOMMERZ are built and **off** at both shops. Courier APIs, the CMS and the Security builder are off too.
+
+**Work is paused.** On 27 Dec the owner said to start no new task. Open work was finished; new issues and PRs wait for the owner's word.
+
+**Next, in this order**
+1. **Postgres 18 (#2042):** reviewed and green, held on purpose. Merge it alone, only when v0.39.0 is live and the owner agrees: a shop's data has to be moved with its own script, so it must not slip into a normal update. Once opened with 18 the shop does not go back to 17 by itself.
+2. **Meilisearch 1.60:** after that, also alone (local branch `feat/1723-meilisearch-1.60`).
+3. **What TMEBD needs to open:** milestone "TMEBD launch", and the list below.
+4. **What the gateways still need**, see below.
+
+**Releases:** one session only makes tags. The tag starts `release.yml`; the owner's deploy session installs it with a written text (look, install, check, go back). Never move a tag.
+
+**Before you switch something on** (replaces the older lists)
+- **Any online gateway:** v0.39.0 live; the rest of #2119, #1977 and #2233; the lead's private list; then `docs/runbooks/payments-go-live.md` and #863 with the client's keys: one sandbox payment per gateway, and for bKash the exact name and value of the invoice field.
+- **A courier's API:** #1925, the lead's private list, then `docs/runbooks/couriers-go-live.md`.
+- **CMS:** the rest of #2028, #292 and a trial on staging with the real bucket; an own `CMS_REVALIDATE_SECRET` per installation.
+- **Security builder:** its storefront pages, the owner's answers about doors and #1988; then `docs/runbooks/security-builder.md`.
+- **A VAT rate:** enter none until the lead confirms it. VAT on top of prices stays refused while a rate is set.
+- **New admin (`apps/admin`, #375, #376):** the shell exists, it is not deployed; hosting is not designed yet.
+- **Before TMEBD opens:** the server; the `age` step in the runbooks checked with the version installed there; the bucket's CORS tried; the default promises confirmed by the owner; then the catalogue load and **once** `import-page-content`.
+- **Product import on a live shop:** still not allowed, until the owner and the lead lift it together.
+- **Unchanged:** review request emails (#1760), `EDGE_STALE_PAGES` (`docs/runbooks/cache-purge.md`), the Google product feed (after the stock count).
+
+**Payments**
+- **The payment check (#521, `docs/architecture/payment-check.md`)** asks the gateway about every payment that was started, places the order when the money came and the order is missing, and tells staff the rest. It never refunds.
+- **One open payment per cart, always for its total (#1999).** Everything that starts, changes, cancels or completes takes the cart's turn (`inTurn`, never nested). Order of locks: turn → cart → refund → order. A failed payment is opened again only through `reopenInTurn`.
+- **Unsettled payments** (Order queue): what the shop can't settle by itself. The list records what staff did; it never sends money.
+
+**Cash on delivery (`docs/architecture/cod-open-payment.md`)**
+- After an edit, return, claim, exchange or credit line, a cash order has one open payment of the right amount. If the total went down after the parcel left, staff say what the customer paid. Lower amounts stay on Orders → Cash on delivery.
+- Before its delivery a cash order takes money only as an advance that staff record; Medusa's own buttons are refused. An order that ever had a cash payment is a cash order.
+- Only a parcel that came back or got lost can be closed as such; the next parcel then collects the amount.
+
+**Staff, rights and accounts**
+- **Default rights (#2032):** changing a default role needs a step file in `apps/backend/src/migration-scripts`; the deploy prints `[roles]`.
+- **Support access (#291):** our support account (Developer role) works only while the Owner gives it access in Settings → Roles & staff, for 1, 24 or 72 hours, with a reason and up to three extra rights. Never refunds or staff management. Page changes in the CMS are not in the activity log yet (#292).
+- **Sign-in log (#1922):** Settings → Sign-in log, Owner only, kept 180 days.
+- **Account deletion is a request (#223):** the customer asks in Profile & Security; the Owner erases with the personal-data tool. Open orders, unsettled money and refunds refuse the erase. Runbook: `personal-data-requests.md`.
+- **Unfinished sign-ups (#2164):** a phone login without a customer account is deleted after a day (`jobs/prune-unfinished-signups.ts`); `POST /store/customers` has a limit per login and per address. Sign-up refuses an email in use (409 `email_in_use`).
+
+**Catalogue, stock and content**
+- **Stock transfer and delivery received (#2018, #2019):** stock, record and activity entry are one database transaction (`lib/stock-transaction.ts`). `POST /admin/stock-transfers` needs `transfer_id`; the same one again moves nothing.
+- **Purchase orders (#423):** module `purchase-order`, draft → sent → confirmed; receiving and closing come with #430. Costs need `cost.view`. It does not touch `expected_restock`, which alone gives the storefront's expected date.
+- **Search (#2105):** writes run beside the event queue; a product refused 7 times gives one `[jobs] ALERT` email. SKU and Bangla spellings find products (#2131).
+- **Images and PDFs (#1992):** a new field that stores a file's address goes into `lib/media-places.ts`, or the file counts as unused. A logo in a kept theme version (last 20) can't be deleted until that version drops off.
+- **CMS bucket (#2170):** only for the CMS; files that no image uses are deleted a day after they are first named in the log.
+- **TMEBD category intros (#553)** are in `clients/tmebd/import/page-content.json`. Guides and comparisons wait for the CMS.
+
+**Quotations and emails**
+- **Share links (#1786):** each quotation has its own link, for Security packages too; staff withdraw it or make a new one under Demand → Quotations. Quotations from before that can share one. The end period is `quotations.link_days`, off by default.
+- **"Order changed" email (#2089):** one per confirmed order edit, only with "notify customer" on, with a switch under Settings → Notifications. "Mark as delivered" follows "notify customer" too. Emails for returns, exchanges and claims are designed, not built (#2092).
+- **Meta Pixel (#1692):** behind its own cookie consent.
+
+**Waiting for the owner**
+- TMEBD: server (#96), domain and business email (#85), legal details (#86), brand logos (#90), showroom parking and staff names, stock count, new opening day.
+- Results of the last deploys: the checks in the deploy text, and whether both Turnstile keys are active, and whether the repair in `docs/runbooks/products-without-shipping-profile.md` was run once at Arvex.
+- Two optional GitHub secrets, `NEXT_ACTIONS_KEY_TMEBD` and `NEXT_ACTIONS_KEY_ARVEX` (steps in PR #1878): without them open tabs load again once after each deploy.
+- The accountant's VAT rate; the wording and facts for door products; one real courier payout statement (#499, stays on the owner's computer); Figma access (#1609).
+
+## 0-dec24. Decisions and rules (24 Dec 2026, evening)
 
 **Decisions that hold**
 - **Refunds (owner):** nothing is refunded automatically, at any gateway. Staff check and approve every refund; "Send approved refunds through …" only decides who sends the money, and stays off.
@@ -19,8 +79,6 @@
 - **Security builder (owner):** the six safety sentences in `builder-security-texts.ts` are approved word for word. That is not an approval of looser rules: a fire or escape door always goes to an engineer.
 - **Connection cards** for email, payments, couriers and Cloudflare Access can be changed by the Owner only (#1756, #1767).
 - **Cash from a courier:** an order is recorded in full when the difference is exactly the charge on the courier's statement; otherwise staff first find out why (#499).
-- **Medusa 2.25.3** (#1783): not before 31 Dec, as a release of its own.
-- **No product re-import on a live shop until #1824 is live.** With it, a spec the file doesn't have is kept.
 - **Bangla:** cash is "ক্যাশ", never "নগদ", which reads as the wallet Nagad; analog HD is "HD অ্যানালগ" (`docs/l10n/glossary.md`).
 
 **Rules for code**
@@ -28,25 +86,9 @@
 - **Shipping profile:** Medusa counts a product without one as "without delivery", so "no parcel needs delivery" does not mean "nothing to send". Code that creates products must leave them with the shop's profile (#1866).
 - **Own delivery** (#483, #492): `metadata.courier` = `own_delivery`; who carries it is in `metadata.carried_by`, for staff only, never in a store answer, an email or on the label. On **Orders → Shipments** it has its own filter and its own cash line: never add it to what couriers owe.
 - **Refund rules for staff** are one list, in this order: the entry `/admin/payments/:id/refund` in `api/middlewares.ts` (right, one at a time, order lock, no open change, no cancelled order, approval last). A new refund rule goes there, not into a gateway.
-- **`settlePaymentFirst`** (`lib/cart-session.ts` in the storefront; comes with #1867, still open): every new way to fill a cart must call it, so that a cart with a payment is settled before it changes.
-- **Door products:** safety words in texts are checked by one list, `safety-wording.ts` (comes with #1874, in the admin with #1881; both still open). Never derive "opens in a power cut" from a text.
+- **`settlePaymentFirst`** (`lib/cart-session.ts` in the storefront, #1867): every new way to fill a cart must call it, so that a cart with a payment is settled before it changes.
+- **Door products:** safety words in texts are checked by one list, `safety-wording.ts` (#1874, in the admin #1881). Never derive "opens in a power cut" from a text.
 - **Cache purge** (#1823): at most 5 calls a minute to Cloudflare; always through `lib/cloudflare-purge.ts`, never from new code.
-
-**Before you switch something on**
-- **A new release (v0.36.0):** staff sign in once more; server steps are in the runbooks and with the lead.
-- **Online payments:** first a release with #1795 (PR #1841), #1797 (PR #1826), #1814 (PR #1850), #1820, #521 and the staff list of refunds that are still needed (#518), and the staff list of #518 connected with the customer erase (#223). Then the client's sandbox checks: `docs/runbooks/payments-go-live.md`, #863. Nagad is not merged (#503).
-- **A courier's API:** first a release with #1836 and #1873, then #1882. Then the checklist per courier: `docs/runbooks/couriers-go-live.md`.
-- **Review request emails:** first a release with #1851 (the stop link) and the owner's check in #1760. See `docs/runbooks/order-emails.md`.
-- **`EDGE_STALE_PAGES`:** first the Cloudflare rule and the check in `docs/runbooks/cache-purge.md`.
-- **CMS accounts and pages:** an own `CMS_REVALIDATE_SECRET` per installation; `docs/runbooks/cache-purge.md`, `rollback.md`.
-- **Google product feed:** not submitted before the stock count.
-
-**Open questions for the owner**
-- TMEBD: the server (#96); domain and business email (#85); legal details (#86); brand logos (#90); the stock count.
-- Security builder: the wording of the question about fire and escape doors, and the facts about one door lock (#1874).
-- One real courier payout statement, for matching payouts with orders (#499). It stays on the owner's computer, never on GitHub.
-- Connecting Figma to Claude, for the open design checks (#1609).
-- Two GitHub secrets once #1878 is merged (steps in that PR).
 
 **Open milestones:** TMEBD launch, S5 (payments, couriers, orders) and S8 (hardening and launch) come first; then P4 admin growth and P3 other builders. Numbers: `python3 tools/status/status.py`.
 
@@ -670,7 +712,7 @@ Prototype links are wired for TMEBD and Arvex. Export settings (PDF + SVG) are o
 - **Values to confirm later:** installation band values, PSU specs. (Arvex baluns are sold per pair, #116.)
 
 ## 6. Next steps
-Work comes from the milestones in §0-dec24 and their issues. The lead runs `python3 tools/status/status.py` at the start of each session, briefs agents, reviews and merges (`docs/WORKFLOW.md`).
+New work is paused (§0-dec27). After that it comes from the milestones in §0-dec24 and their issues. The lead runs `python3 tools/status/status.py` at the start of each session, briefs agents, reviews and merges (`docs/WORKFLOW.md`).
 
 ## 7. Gotchas for the backend, GitHub and Figma (3 Dec 2026)
 - Medusa v2 core RBAC and audit logs need a **paid Enterprise licence**; under the no-paid rule we build a minimal RBAC + audit ourselves. Staff log in by email; core has staff MFA (TOTP). Customer phone login is a custom `phonepass` provider.
