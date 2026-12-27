@@ -5,7 +5,8 @@
 // Safe to re-run: users that exist are left alone (their role is set again).
 // Also three spec attributes (`e2e_filter_a|b|c`) for the category filters spec: the store seed
 // has none, and attribute definitions otherwise come only from a catalogue import.
-// Also ten waiting reviews for the Reviews screen, and a customer deleted from the list with an order.
+// Also ten waiting reviews for the Reviews screen, a customer deleted from the list with an order,
+// and an online payment without an order.
 // Plain CommonJS with no imports: `medusa exec` requires this from outside the backend package,
 // so modules are resolved from the container by their registration keys.
 
@@ -72,7 +73,41 @@ async function seedStaff({ container }) {
   if (missing.length) await attributes.createAttributes(missing);
   console.log(`attributes: ${FILTER_ATTRIBUTES.map((a) => a.key).join(", ")}`);
   await seedReviews(container);
+  await seedPaidWithoutOrder(container);
   await seedDeletedCustomer(container);
+}
+
+// 500 taka taken online an hour ago, without an order (tests/changes/unsettled-payments.spec.ts,
+// issue 518). Written as rows: no gateway is on in this shop, and none may be asked.
+async function seedPaidWithoutOrder(container) {
+  const sql = container.resolve("__pg_connection__");
+  const { rowCount } = await sql.raw("select 1 from payment where id = 'pay_e2e_518'");
+  if (rowCount) return;
+  const collection = await container
+    .resolve("payment")
+    .createPaymentCollections({ currency_code: "bdt", amount: 500 });
+  const sslcommerz = "pp_sslcommerz_default";
+  const money = '{"value": "500", "precision": 20}';
+  const data = '{"ref": "e2e518", "amount": "500.00"}';
+  await sql.raw(
+    `insert into payment_session
+            (id, currency_code, amount, raw_amount, provider_id, data, status, payment_collection_id)
+     values ('payses_e2e518', 'bdt', 500, ?::jsonb, ?, ?::jsonb, 'authorized', ?)`,
+    [money, sslcommerz, data, collection.id],
+  );
+  await sql.raw(
+    `insert into payment (id, currency_code, amount, raw_amount, provider_id, data,
+            payment_collection_id, payment_session_id, captured_at)
+     values ('pay_e2e_518', 'bdt', 500, ?::jsonb, ?, ?::jsonb, ?, 'payses_e2e518',
+            now() - interval '1 hour')`,
+    [money, sslcommerz, data, collection.id],
+  );
+  await sql.raw(
+    `insert into capture (id, amount, raw_amount, payment_id)
+     values ('capt_e2e_518', 500, ?::jsonb, 'pay_e2e_518')`,
+    [money],
+  );
+  console.log("payments: 1 paid online, without an order");
 }
 
 // A customer who was deleted from the list, with a cancelled order (tests/changes/
