@@ -46,6 +46,8 @@ x-backend-env: &backend-env
   ADMIN_ACCESS: ${ADMIN_ACCESS:-on}
   # Encrypts staff two-factor (TOTP) secrets; empty = staff cannot enrol (production.env.example).
   AUTH_MFA_ENCRYPTION_KEY: ${AUTH_MFA_ENCRYPTION_KEY:-}
+  # The storefront's key: its sales channel says which stock the shop sells (issue 1775).
+  MEDUSA_PUBLISHABLE_KEY: ${MEDUSA_PUBLISHABLE_KEY:-}
   MEILISEARCH_HOST: http://meilisearch:7700
   MEILISEARCH_API_KEY: ${MEILI_ADMIN_KEY:-}
   # Settings, stock and price changes tell the storefront to drop its cache (signed with the

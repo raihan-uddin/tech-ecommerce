@@ -123,7 +123,8 @@ export function ProfileForm({
           helper={t("emailHelp")}
         />
       </div>
-      {state.status === "error" ? (
+      {/* Not while a retry runs: the old error would say that it failed too (issue 2113). */}
+      {state.status === "error" && !pending ? (
         <Alert variant="error" live>
           {t("saveError")}
         </Alert>
@@ -467,7 +468,7 @@ export function ConfirmEmailForm({ profileHref }: { profileHref: string }) {
         </Alert>
       ) : state.status === "error" ? (
         <Alert variant="error" live>
-          {t("saveError")}
+          {tConfirm("failed")}
         </Alert>
       ) : null}
       <Button type="submit" loading={pending} disabled={!token} className="self-start">
@@ -542,7 +543,7 @@ export function DeleteAccountForm({ locale }: { locale: "en" | "bn" }) {
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
   const [state, action, pending] = useActionState<DeletionRequestState, FormData>(
-    requestAccountDeletion,
+    safeAction(requestAccountDeletion, () => ({ status: "error" }), keepTyped),
     { status: "idle" },
   );
   return (

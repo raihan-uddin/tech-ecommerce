@@ -1,0 +1,11 @@
+@import "tailwindcss";
+@import "@technova/tokens/tailwind.css";
+@source "../../../../packages/ui/src";
+@import "@technova/tokens/base.css";
+@import "@technova/tokens/fonts.css";
+
+@layer base {
+  body {
+    @apply bg-surface-page text-fg-primary font-sans text-body;
+  }
+}

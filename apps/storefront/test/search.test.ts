@@ -75,7 +75,8 @@ describe("a Bangla query with a number", () => {
     }));
     const { searchProducts } = await import("../src/lib/search.ts");
     const filters = { brands: ["dahua"], attrs: {} };
-    await searchProducts("ডাহুয়া 4 মেগাপিক্সেল ডোম", DEFAULT_STATE, filters);
+    const result = await searchProducts("ডাহুয়া 4 মেগাপিক্সেল ডোম", DEFAULT_STATE, filters);
+    expect(result).toMatchObject({ indexed: false, indexDown: true }); // issue 1996
     const asked = bodies[0]!.queries.map((q) => q.q);
     expect(asked.length).toBeGreaterThan(1);
     expect(new Set(asked)).toEqual(new Set(["ডাহুয়া ৪ মেগাপিক্সেল ডোম"]));
@@ -83,6 +84,16 @@ describe("a Bangla query with a number", () => {
     expect(bodies).toHaveLength(1); // a failed index is not asked again
     await searchProducts("8 port switch", DEFAULT_STATE);
     expect(bodies[1]!.queries[0]!.q).toBe("8 port switch");
+  });
+
+  it("a shop without an index is not one whose index is away (issue 1996)", async () => {
+    vi.stubEnv("MEILISEARCH_HOST", "");
+    vi.doMock("../src/lib/data/products.ts", () => ({
+      searchProductsByText: async () => [],
+      listProducts: vi.fn(),
+    }));
+    const { searchProducts } = await import("../src/lib/search.ts");
+    expect((await searchProducts("cable", DEFAULT_STATE)).indexDown).toBe(false);
   });
 
   // An index that answers `totals[q]` products; returns the queries it was asked.
@@ -94,8 +105,13 @@ describe("a Bangla query with a number", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_url: string, init: { body: string; cache: string; signal: AbortSignal }) => {
-        const body = JSON.parse(init.body) as { queries: { q: string }[] };
-        const sent = body.queries[0]!.q;
+        const body = JSON.parse(init.body) as {
+          queries: { q: string; matchingStrategy?: string }[];
+        };
+        // "~": the last try, with the least known word left out (issue 2104).
+        const sent =
+          (body.queries[0]!.matchingStrategy === "frequency" ? "~" : "") + body.queries[0]!.q;
+        expect(new Set(body.queries.map((x) => x.matchingStrategy)).size).toBe(1);
         expect(init.cache).toBe("no-store");
         queries.push(sent);
         signals.add(init.signal);
@@ -122,13 +138,28 @@ describe("a Bangla query with a number", () => {
       // Re-indexed: the first answer is enough.
       expect(await asked(typed, { [folded]: total })).toEqual({ queries: [folded], total });
     }
-    expect((await asked("4 চ্যানেল কিছু", {})).queries).toHaveLength(2); // never a third
   });
 
   it("asks once when the query is the same either way", async () => {
     for (const q of ["8 port switch", "ক্যামেরা", "2 TB হার্ডডিস্ক", "4 MP ক্যামেরা"]) {
-      expect(await asked(q, {})).toEqual({ queries: [q], total: 0 });
+      expect(await asked(q, { [q]: 3 })).toEqual({ queries: [q], total: 3 });
     }
+  });
+
+  it("several words that find nothing are asked once more without the least known word (issue 2104)", async () => {
+    expect(await asked("অজানা ক্যামেরা", { "~অজানা ক্যামেরা": 12 })).toEqual({
+      queries: ["অজানা ক্যামেরা", "~অজানা ক্যামেরা"],
+      total: 12,
+    });
+    expect((await asked("xyzzy camera", {})).queries).toEqual(["xyzzy camera", "~xyzzy camera"]);
+    // In Bangla digits, then as typed, then the Bangla digits again without a word: never more.
+    expect((await asked("4 চ্যানেল কিছু", {})).queries).toEqual([
+      "৪ চ্যানেল কিছু",
+      "4 চ্যানেল কিছু",
+      "~৪ চ্যানেল কিছু",
+    ]);
+    // One word has nothing to leave out.
+    for (const q of ["xyzzy", "অজানা"]) expect((await asked(q, {})).queries).toEqual([q]);
   });
 });
 

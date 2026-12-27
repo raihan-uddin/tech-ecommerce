@@ -9,6 +9,8 @@ name: CI
 # run for backend, shared packages, client config, e2e/admin or anything unrecognised; e2e and the CMS smoke run for storefront,
 # UI, tokens, shared packages, client config, e2e or anything unrecognised. A push to main
 # runs everything it has.
+# apps/admin (the B · Modern admin) starts neither suite: its own Playwright smoke runs in the lint
+# job, also for UI, tokens, shared packages, client config, the lockfile or anything unrecognised.
 #
 # A draft pull request runs only the lint/typecheck/test/build job (and the guardrails workflow).
 # Its heavy jobs are skipped and both gate jobs fail, so a draft never looks tested. "Ready for
@@ -45,24 +47,26 @@ jobs:
       backend: ${{ steps.diff.outputs.backend }}
       storefront: ${{ steps.diff.outputs.storefront }}
       visual: ${{ steps.diff.outputs.visual }}
+      admin: ${{ steps.diff.outputs.admin }}
     steps:
       - id: diff
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          code=true backend=true storefront=true visual=true
+          code=true backend=true storefront=true visual=true admin=true
           if [ -n "$PR" ] && files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)'); then
             echo "$files"
-            code=false backend=false storefront=false visual=false
+            code=false backend=false storefront=false visual=false admin=false
             while IFS= read -r f; do
               [ -z "$f" ] && continue
               case "$f" in
                 # Before *.md: clients/<id>/content/*.md is the text of the shop's own pages.
-                clients/*) code=true backend=true storefront=true visual=true ;;
+                clients/*) code=true backend=true storefront=true visual=true admin=true ;;
                 docs/staff-guide/11-menu-by-role.md) code=true ;; # read by a backend unit test
                 docs/* | *.md) ;;
                 apps/backend/*) code=true backend=true ;;
+                apps/admin/*) code=true admin=true ;;
                 # The per-palette screenshots (issue 364) only for what can change the look.
                 # The admin suite (issue 853) runs with the backend jobs.
                 e2e/admin/*) code=true backend=true ;;
@@ -72,21 +76,22 @@ jobs:
                 # helpers beside them; the cms-* tests need the CMS job's database.
                 apps/storefront/test/cms-*) code=true storefront=true ;;
                 apps/storefront/test/*.test.ts | apps/storefront/test/*.test.tsx) code=true ;;
-                apps/storefront/* | packages/ui/* | packages/tokens/*) code=true storefront=true visual=true ;;
+                packages/ui/* | packages/tokens/*) code=true storefront=true visual=true admin=true ;;
+                apps/storefront/*) code=true storefront=true visual=true ;;
                 # Run by cms-shop-role.test.ts in the CMS smoke job (issue 586).
                 infra/postgres/payload-shop.sql) code=true storefront=true ;;
                 # An integration spec runs the SQL in infra/postgres (audit-db-role.spec.ts). The
                 # rest of infra/ and the other workflows are read by unit tests and the Compose
                 # check only, so lint and build are enough.
                 infra/postgres/*) code=true backend=true ;;
-                .github/workflows/ci.yml) code=true backend=true storefront=true visual=true ;;
+                .github/workflows/ci.yml) code=true backend=true storefront=true visual=true admin=true ;;
                 infra/* | .github/workflows/*) code=true ;;
                 # Shared code, client config and anything else (lockfile, scripts): all.
-                *) code=true backend=true storefront=true visual=true ;;
+                *) code=true backend=true storefront=true visual=true admin=true ;;
               esac
             done <<< "$files"
           fi
-          { echo "code=$code"; echo "backend=$backend"; echo "storefront=$storefront"; echo "visual=$visual"; } | tee -a "$GITHUB_OUTPUT"
+          { echo "code=$code"; echo "backend=$backend"; echo "storefront=$storefront"; echo "visual=$visual"; echo "admin=$admin"; } | tee -a "$GITHUB_OUTPUT"
 
   check:
     name: lint · typecheck · test · build (every client)
@@ -94,7 +99,8 @@ jobs:
     # Runs unless detection succeeded AND found docs only (a failed detection still runs CI).
     if: ${{ !cancelled() && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 20: the admin Playwright smoke installs a browser on top of the two client builds.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -120,6 +126,7 @@ jobs:
           -f infra/compose.prod.yaml --env-file infra/production.env.example config --quiet
 
       - run: pnpm install --frozen-lockfile
+      - run: node tools/guardrails/check-patches.mjs
 
       # Known vulnerabilities (high or critical) in what ships to production. An advisory that
       # does not apply is allow-listed by id in package.json (pnpm.auditConfig.ignoreGhsas) with
@@ -143,6 +150,19 @@ jobs:
           }
           tips || { sleep 5; tips; }
 
+      # The Caddy tests start the image pinned in compose.prod.yaml. Docker Hub sometimes answers
+      # 502 for a moment, which failed a test in the middle (issue 2084): pulled here first, with
+      # three tries. The name and digest come from the Compose file, so they stay pinned there.
+      - name: Pull the image the Caddy tests start
+        run: |
+          image=$(sed -nE 's/^[[:space:]]*image:[[:space:]]*(caddy:[^[:space:]]+).*/\1/p' infra/compose.prod.yaml | head -n 1)
+          test -n "$image"
+          for wait in 10 30 0; do
+            docker pull --quiet "$image" && exit 0
+            sleep "$wait"
+          done
+          echo "::error::could not pull $image"; exit 1
+
       - run: pnpm test
 
       # One install, then one build per client folder (tmebd, arvex). CLIENT is a Turborepo
@@ -155,6 +175,14 @@ jobs:
             CLIENT=$client pnpm build
             echo "::endgroup::"
           done
+
+      # The B · Modern app's sign-in smoke (issue 375). The build above leaves the last
+      # client's output, which this start uses. Skipped when nothing the app is built from changed.
+      - name: Admin Playwright smoke
+        if: needs.changes.outputs.admin != 'false'
+        run: |
+          pnpm --filter @technova/admin exec playwright install --with-deps chromium
+          pnpm --filter @technova/admin test:smoke
 
       # Storybook (#44) must keep building; tokens without CLIENT = every theme for the toolbar.
       - name: Storybook builds
@@ -170,7 +198,7 @@ jobs:
     if: ${{ !cancelled() && needs.check.result == 'success' && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
     name: backend integration tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
-    # The whole suite took about 49 min of tests on 24 Dec: 8 to 9 min in each of six shards, plus
+    # The whole suite took about 99 min of tests on 25 Dec: 12 to 13 min in each of eight shards, plus
     # 1 min of setup. apps/backend/integration-tests/shard-by-time.js splits it by the times in
     # spec-seconds.json. When a shard nears 18 min, add a number to the matrix (and to
     # docs/WORKFLOW.md), or refresh the times if one shard is much longer than the others.
@@ -178,7 +206,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     services:
       postgres:
         image: postgres:17.12-alpine
@@ -225,6 +253,7 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+      - run: node tools/guardrails/check-patches.mjs
 
       # The shards together must list exactly the full suite: no spec missing, none twice. And every
       # spec file must be one that Jest runs, as an integration or a unit test: a file in the wrong
@@ -299,7 +328,7 @@ jobs:
     if: ${{ !cancelled() && needs.check.result == 'success' && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
     name: admin e2e (built backend + Postgres)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       CLIENT: tmebd
       E2E_ADMIN_URL: http://localhost:9000
@@ -314,6 +343,7 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+      - run: node tools/guardrails/check-patches.mjs
 
       - name: Every admin spec file is run
         env:
@@ -621,6 +651,8 @@ jobs:
           special E2E_MEILI facets
           special E2E_BULK load-more-hybrid
           special E2E_COLD_BASE_URL cold-start
+          special E2E_RESTART restart
+          special E2E_INDEX_AWAY index-away
 
       - id: pw
         run: echo "version=$(node -p "require('./e2e/package.json').devDependencies['@playwright/test']")" >> "$GITHUB_OUTPUT"
@@ -695,6 +727,7 @@ jobs:
           nohup node e2e/mock/store-api.ts 9100 > mock.log 2>&1 &
           pnpm turbo run build --filter "@technova/storefront..."
           [[ " $PARTS " != *" settings "* ]] || { mkdir settings-shop && cp -a apps/storefront settings-shop/storefront; }
+          [[ " $PARTS " != *" desktop "* ]] || { mkdir restart-shop && cp -a apps/storefront restart-shop/storefront; }
           nohup pnpm --filter @technova/storefront start > storefront.log 2>&1 &
           ports=3000
           if [[ " $PARTS " == *" desktop "* ]]; then
@@ -759,6 +792,14 @@ jobs:
         # home.spec, not home: the filter matches the whole path, and runners work under /home.
         run: pnpm test:e2e facets facet-chips card-actions quick-view search-tabs price-list image-formats home.spec
 
+      # Issue 1996: this one switches the mock index off, so it runs alone.
+      - name: e2e with the search index away
+        if: contains(matrix.parts, 'desktop')
+        env:
+          E2E_BASE_URL: http://127.0.0.1:3001
+          E2E_INDEX_AWAY: "1"
+        run: pnpm test:e2e index-away --project=desktop
+
       - name: e2e hybrid Load more (mock with extra products)
         if: contains(matrix.parts, 'desktop')
         env:
@@ -781,6 +822,14 @@ jobs:
             curl -sS -o /dev/null --max-time 5 http://127.0.0.1:3003/robots.txt && break; sleep 1
           done
           pnpm test:e2e cold-start
+
+      # Issue 2057: the spec stops and starts a storefront of its own (port 3005) on its own copy of
+      # the build: ports 3000-3003 still run on the first one.
+      - name: e2e restart of the shop (dropped pages stay dropped)
+        if: contains(matrix.parts, 'desktop')
+        env:
+          E2E_RESTART: restart-shop/storefront
+        run: pnpm test:e2e restart --project=desktop
 
       - name: Report on failure
         if: failure()

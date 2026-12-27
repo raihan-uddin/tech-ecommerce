@@ -77,6 +77,41 @@ const cases: [ImportProblem, string[]][] = [
     },
     ["3", "Product Title", '"??? 1"', "CSV UTF-8"],
   ],
+  [
+    {
+      kind: "true_false",
+      row: 3,
+      product: "Dome",
+      column: "Variant Manage Inventory",
+      value: "yes",
+    },
+    ["3", "Dome", '"yes"', '"Variant Manage Inventory"', "TRUE", "FALSE"],
+  ],
+  [{ kind: "columns", columns: ["Variant Sku"] }, ['"Variant Sku"']],
+  [
+    {
+      kind: "columns",
+      columns: ["Variant Price BDT", "Variant Price Dhaka [BDT]", "Variant Price old BDT"],
+      wrong: ["Variant Price old BDT"],
+      currency: "bdt",
+    },
+    [
+      '"Variant Price BDT", "Variant Price Dhaka [BDT]", "Variant Price old BDT"',
+      "BDT",
+      // Only this one is to go.
+      '"Variant Price old BDT"',
+    ],
+  ],
+  [
+    {
+      kind: "region_price",
+      row: 3,
+      product: "Dome",
+      column: "Variant Price Dhaka [BDT]",
+      currency: "bdt",
+    },
+    ["3", "Dome", '"Variant Price Dhaka [BDT]"', '"Variant Price BDT"'],
+  ],
   [unknown("variant", "variant_1"), ["3", "Dome", "variant_1", "Variant Id"]],
   [
     { kind: "twice", column: "Variant Id", value: "variant_1", rows: [3, 7] },

@@ -6,6 +6,10 @@ export type MyPermissions = {
   permissions: string[];
   /** Menu links this role cannot open; missing from a server older than this screen. */
   hidden_menu?: string[];
+  /** What they still have to do before anything else: two-factor authentication (issue 289). */
+  two_factor?: "setup" | "sign_in" | null;
+  /** When the support access of a Developer account ends (issue 291); null for everyone else. */
+  support_ends_at?: string | null;
 };
 
 /** True when every key is granted. Hiding only: the server enforces every route (#284). */
@@ -68,6 +72,40 @@ export function settingsRedirect(pathname: string, hidden: string[] | undefined)
   if (path !== "/settings" && path !== "/settings/store") return null;
   return settingsLanding(hidden);
 }
+
+/** Until two-factor authentication is done, the profile is the only page that works (issue 289). */
+export function twoFactorRedirect(pathname: string, me: MyPermissions | undefined): string | null {
+  return me?.two_factor && !pathname.startsWith(PROFILE_PAGE) ? PROFILE_PAGE : null;
+}
+
+/** The menu's main pages, in its order: where a role that may not see Orders starts. */
+const START_PAGES = [
+  "/products",
+  "/inventory",
+  "/customers",
+  "/promotions",
+  "/price-lists",
+  "/demand",
+  "/reviews",
+];
+
+/**
+ * The dashboard starts everybody on Orders, which answers "Access Denied" for a role that cannot
+ * read them (issue 2137): the first page of the menu this role can open instead, or null.
+ */
+export function startRedirect(pathname: string, hidden: string[] | undefined): string | null {
+  if (pathname.replace(/\/+$/, "") !== "/orders" || !hidden?.includes("/orders")) return null;
+  return START_PAGES.find((p) => !hidden.includes(p)) ?? PROFILE_PAGE;
+}
+
+/**
+ * "Edit prices" of a product and of a variant (Medusa's own pages): only for a role that may save
+ * prices. A direct load goes to the product or variant instead.
+ */
+export const EDIT_PRICES_CSS = 'a[href^="/app/products/"][href$="/prices"]{display:none!important}';
+const EDIT_PRICES = /^(\/products\/[^/]+(?:\/variants\/[^/]+)?)\/prices\/*$/;
+export const editPricesRedirect = (pathname: string): string | null =>
+  EDIT_PRICES.exec(pathname)?.[1] ?? null;
 
 /**
  * Menu links nobody on a self-hosted installation can use: "Announcements" belongs to Medusa

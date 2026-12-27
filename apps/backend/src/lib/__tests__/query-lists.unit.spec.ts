@@ -1,8 +1,7 @@
 import loadApi from "@medusajs/medusa/loaders/api";
 
 /**
- * How Medusa reads the lists in a query string. The limit comes from Medusa 2.25.4; until we are on
- * that version it is in patches/@medusajs__medusa@2.23.1.patch.
+ * How Medusa reads the lists in a query string. The limit comes from Medusa 2.25.4.
  */
 type Handler = (req: { url: string; query?: unknown }, res: unknown, next: () => void) => void;
 

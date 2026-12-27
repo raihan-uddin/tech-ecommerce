@@ -54,9 +54,9 @@ const PRICE = "variant price ";
 /** A price above 0, as the shop shows it. `Number()` would also take "5.000", "1e3" and "-5". */
 const isPrice = (value: string) => /^\d+(\.\d{1,2})?$/.test(value) && Number(value) > 0;
 
-/** What a spreadsheet makes of a long number, and of Bangla in a file that is not UTF-8. */
+/** What a spreadsheet makes of a long number, and of Bangla ("\uFFFD", "???", "à¦•") without UTF-8. */
 const SHORTENED = /^\d+(\.\d+)?E\+\d+$/i;
-const LOST_LETTERS = /\uFFFD|\?\?\?/;
+const LOST_LETTERS = /\uFFFD|\?\?\?|\u00E0[\u00A6\u00A7]/;
 const DAMAGED = [
   { key: "product handle", column: "Product Handle", what: "number", pattern: SHORTENED },
   { key: "variant sku", column: "Variant Sku", what: "number", pattern: SHORTENED },
@@ -70,8 +70,35 @@ const DAMAGED = [
   },
   { key: "variant title", column: "Variant Title", what: "text", pattern: LOST_LETTERS },
 ] as const;
+/** Medusa takes only these two words, and answers anything else with a technical error. */
+const TRUE_FALSE = /^(true|false)$/i;
+const TRUE_FALSE_COLUMNS = [
+  "Variant Manage Inventory",
+  "Variant Allow Backorder",
+  "Product Discountable",
+  "Product Is Giftcard",
+];
 /** A description is long: this much of it, from just before the damage. */
 const DAMAGED_CHARACTERS = 40;
+
+/** As the older route finds it; the admin's route only reads commas. */
+const delimiterOf = (header: string) => [",", ";", "|"].find((d) => header.includes(d)) ?? ",";
+
+/** The column names as they are in the file: both readers keep only the last of two equal ones. */
+const headerOf = (line: string, delimiter: string) =>
+  (line.match(new RegExp(`"(?:[^"]|"")*"|[^${delimiter}]+`, "g")) ?? [])
+    .map((name) => name.trim().replace(/^"|"$/g, "").trim())
+    .filter(Boolean);
+
+/** The first line of a file; the rest of it is not read. */
+async function firstLine(container: MedusaContainer, fileKey: string) {
+  let text = "";
+  for await (const part of await container.resolve(Modules.FILE).getDownloadStream(fileKey)) {
+    text += part;
+    if (text.includes("\n")) break;
+  }
+  return text.split("\n")[0]!;
+}
 
 /**
  * The reader of the older route turns "5.000" into 5 and an option value "12" into a number. A
@@ -79,8 +106,7 @@ const DAMAGED_CHARACTERS = 40;
  */
 const keepText = (csv: string) => {
   const text = csv.replace(/^\uFEFF/, "");
-  const header = text.split("\n")[0]!;
-  const delimiter = [",", ";", "|"].find((d) => header.includes(d)) ?? ",";
+  const delimiter = delimiterOf(text.split("\n")[0]!);
   const cells = new RegExp(`"([^"]*(?:""[^"]*)*)"|[^${delimiter}\\n]+`, "g");
   return text.replace(cells, (cell, quoted?: string) =>
     quoted === undefined ? `\u00A0${cell}` : `"\u00A0${quoted}"`,
@@ -92,9 +118,14 @@ const { proccess } = CSVNormalizer.prototype;
 CSVNormalizer.preProcess = function (this: unknown, raw, rowNumber) {
   const read = reading.getStore();
   if (!read) return preProcess.call(CSVNormalizer, raw, rowNumber);
+  // Medusa exports each detail of a variant as "Variant Metadata.sold_by" and then refuses that name.
+  // Left out, the shop keeps what it has.
+  const known = Object.fromEntries(
+    Object.entries(raw).filter(([name]) => !/^\s*variant metadata\./i.test(name)),
+  ) as typeof raw;
   // As a spreadsheet counts them, for Medusa's own messages too: the header is row 1.
   const row = rowNumber + 1;
-  const cells = preProcess.call(CSVNormalizer, raw, row) as Record<string, string | undefined>;
+  const cells = preProcess.call(CSVNormalizer, known, row) as Record<string, string | undefined>;
   read.count++;
   // Medusa stops at the id of a variant without its product, before the problems can be listed.
   if (!cells["product id"]) cells["variant id"] = "";
@@ -106,6 +137,10 @@ CSVNormalizer.preProcess = function (this: unknown, raw, rowNumber) {
       handle: cells["product handle"],
       title: cells["product title"],
       variantId: cells["variant id"],
+      sku: cells["variant sku"],
+      prices: Object.keys(cells).filter(
+        (key) => key.startsWith(PRICE) && isPrice(cells[key] ?? ""),
+      ),
       options: Object.keys(cells).flatMap((key) => {
         const n = /^variant option (\d+) name$/.exec(key)?.[1];
         return n && cells[key] ? [Number(n)] : [];
@@ -147,9 +182,18 @@ CSVNormalizer.preProcess = function (this: unknown, raw, rowNumber) {
     // Two shortened barcodes look the same: that would be a second problem for the same cell.
     if (key === "variant sku" || key === "variant barcode") cells[key] = "";
   }
+  for (const column of TRUE_FALSE_COLUMNS) {
+    const key = column.toLowerCase();
+    const value = cells[key];
+    if (!value || TRUE_FALSE.test(value)) continue;
+    read.notTrueFalse.push({ row, ...name, column, value });
+    cells[key] = "";
+  }
   for (const key of Object.keys(cells)) {
     const value = cells[key];
-    if (!key.startsWith(PRICE) || !value || isPrice(value)) continue;
+    if (!key.startsWith(PRICE) || !value) continue;
+    if (!read.priceColumns.includes(key)) read.priceColumns.push(key);
+    if (isPrice(value)) continue;
     read.noNumbers.push({
       row,
       ...name,
@@ -207,17 +251,24 @@ for (const { workflowId, readStepId, writeStepId, readsText } of IMPORTS) {
   read.invoke = async (args: Args) => {
     const rows: FileRows = {
       count: 0,
+      header: [],
       columns: [],
+      priceColumns: [],
       examples: [],
       noNumbers: [],
       damaged: [],
+      notTrueFalse: [],
       rows: [],
     };
-    const input = args.payload as { fileContent: string };
+    const input = args.payload as { fileContent: string; fileKey: string };
     const file = readsText
       ? { ...args, payload: { ...input, fileContent: keepText(input.fileContent) } }
       : args;
     const res = await reading.run(rows, () => readFile(file));
+    const header = readsText
+      ? input.fileContent.split("\n")[0]!
+      : await firstLine(args.container, input.fileKey);
+    rows.header = headerOf(header, readsText ? delimiterOf(header) : ",");
     const output = (res as { output: { output: Chunks | FileProducts } }).output.output;
     const files = args.container.resolve(Modules.FILE);
     const parts = "chunks" in output ? output.chunks.map((c) => c.id) : [];

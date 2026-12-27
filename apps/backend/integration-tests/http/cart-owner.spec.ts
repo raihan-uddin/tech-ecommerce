@@ -179,6 +179,7 @@ medusaIntegrationTestRunner({
           ["post", `${cart}/taxes`],
           ["post", `${cart}/complete`],
           ["get", `${cart}/payment-methods`],
+          ["get", `${cart}/stock`],
           ["post", `${cart}/coupon`, { code: "X" }],
           ["delete", `${cart}/coupon`],
           ["delete", `${cart}/packages/pkg_0123456789abcdef`],
@@ -250,8 +251,12 @@ medusaIntegrationTestRunner({
 
         const own = await send("post", `/store/carts/${cartId}/renew`, a.headers);
         expect(own.data).toMatchObject({ cart_id: cartId, lines: {}, total_changed: false });
+        // For a minute after a copy it cannot be ordered (issue 2156).
+        const now = Date.now;
+        const later = jest.spyOn(Date, "now").mockImplementation(() => now() + 61_000);
         const done = await checkout(cartId, a.headers, A_ADDRESS);
         expect(done.data.type).toBe("order");
+        later.mockRestore();
         expect((await send("get", "/store/orders", a.headers)).data.orders).toHaveLength(1);
         expect((await send("get", "/store/orders", b.headers)).data.orders).toHaveLength(0);
         // An ordered cart holds the order: nothing for anyone else, not even its products.

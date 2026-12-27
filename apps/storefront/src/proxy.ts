@@ -6,6 +6,7 @@ import {
   englishPath,
   isBanglaPath,
   mayBeBanglaOnly,
+  metaPixelSaved,
 } from "./lib/bangla-site-proxy.ts";
 import { isProductionHost } from "./lib/hosts.ts";
 import { indexNowKeyFile } from "./lib/indexnow.ts";
@@ -13,6 +14,7 @@ import { gonePageHtml } from "./lib/gone-page.ts";
 import {
   catalogueRoutePath,
   contentRoutePath,
+  EDGE_AWAY,
   EDGE_STALE,
   EDGE_STALE_HEADER,
   edgePage,
@@ -24,6 +26,7 @@ import {
   QUERY_SEGMENT,
 } from "./lib/query-route.ts";
 import { getGonePaths, getRedirectRules, isGone, redirectLocation } from "./lib/redirects.ts";
+import { contentSecurityPolicy } from "./lib/security-headers.ts";
 import { site } from "./lib/site.ts";
 import { cmsActionIds } from "./payload/action-ids.ts";
 import { cmsContainerPath } from "./payload/enabled.ts";
@@ -36,6 +39,7 @@ import {
 import { productExists } from "./lib/product-exists.ts";
 import { productHandles } from "./lib/product-handles.ts";
 import { CMS_PREVIEW_COOKIE, isCmsPreviewPath } from "./lib/cms/preview-core.ts";
+import { madeFromOldAnswers } from "./lib/unavailable.ts";
 import { knownGuides, knownStores } from "./lib/known-slugs.ts";
 import {
   BYPASS_COOKIE,
@@ -219,7 +223,10 @@ function allowStaleAtEdge(request: NextRequest, response: NextResponse): void {
     categoryHandles(),
     productHandles(),
   );
-  if (page && edgeStalePages(process.env.EDGE_STALE_PAGES).has(page)) {
+  // Made while the backend is away: nothing purges it at the return, so the edge keeps it shortly.
+  if (page && madeFromOldAnswers()) {
+    response.headers.set("Cache-Control", EDGE_AWAY);
+  } else if (page && edgeStalePages(process.env.EDGE_STALE_PAGES).has(page)) {
     response.headers.set(EDGE_STALE_HEADER, EDGE_STALE);
   }
 }
@@ -261,6 +268,14 @@ export default async function proxy(request: NextRequest) {
   // N5 pre-launch lock (issue 628) takes over.
   if (!production) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
+  // A shop with a Meta pixel id saved (issue 558): the policy that also allows Meta's hosts, in
+  // place of next.config's. Every visitor of the shop gets the same one (ADR 0006).
+  if (production && !plain && (await metaPixelSaved())) {
+    response.headers.set(
+      "Content-Security-Policy",
+      contentSecurityPolicy(site.domains, false, true),
+    );
   }
   // An admin's theme preview (issue 358): whatever this browser gets is its own, never shared
   // by a cache, never indexed. These win over next.config's edge `s-maxage` rules.

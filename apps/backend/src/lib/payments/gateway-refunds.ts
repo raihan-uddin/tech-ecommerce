@@ -10,7 +10,14 @@ import type {
 } from "@medusajs/framework/http";
 import { gatewayConfig } from "./gateway-config";
 import { sessionIdOf } from "./gateway-provider";
-import { GATEWAYS, isGatewayProvider, panelReference, sameAmount } from "./gateways";
+import { ConnectorBusyError } from "../connector-lock";
+import {
+  GATEWAYS,
+  isGatewayProvider,
+  panelReference,
+  sameAmount,
+  type GatewaySlug,
+} from "./gateways";
 
 // What the shop knows about each refund it asked a gateway to send. No table of its own: the
 // record is Medusa's `refund` row (one per attempt; a failed attempt stays as a soft-deleted
@@ -22,8 +29,8 @@ import { GATEWAYS, isGatewayProvider, panelReference, sameAmount } from "./gatew
  * - `sending`: asked, no outcome recorded yet (only seen later if the process died meanwhile).
  * - `sent`: the gateway confirmed it.
  * - `unknown`: the gateway did not answer; the money may or may not have moved.
- * - `not_sent`: the gateway refused, or was later found never to have received it.
- * - `settled`: was `unknown`, and a later refund of the same amount was found to be this one.
+ * - `not_sent`: the gateway refused, or staff looked in the merchant panel and it is not there.
+ * - `settled`: was `unknown`, and is recorded as another refund, found by the shop or by staff.
  */
 export type RefundState = "sending" | "sent" | "unknown" | "not_sent" | "settled";
 
@@ -32,6 +39,8 @@ export type GatewayRefund = {
   /** Ours, sent to the gateway with the request; the same when an unknown one is retried. */
   request_id: string;
   detail?: string;
+  /** When staff answered that it was not sent (ISO time). */
+  answered_at?: string;
   /** What the gateway returned for a sent refund (its own reference). */
   [key: string]: unknown;
 };
@@ -87,6 +96,17 @@ export function approveRefund(req: MedusaRequest, res: MedusaResponse, next: Med
   approvals.run(approval, () => next());
 }
 
+/**
+ * True when staff did ask for a refund of this payment, but with no amount or one that is not
+ * whole paisa (100.005): the gateway would be asked for another amount than they typed.
+ */
+export function approvedWithoutExactAmount(paymentId: string | undefined): boolean {
+  const approval = approvals.getStore();
+  if (!approval || approval.used || approval.payment_id !== paymentId) return false;
+  const taka = Number(approval.amount ?? NaN);
+  return !(taka > 0) || Math.abs(taka * 100 - Math.round(taka * 100)) > 1e-6;
+}
+
 /** True once per approval, for exactly the payment and amount staff approved. */
 export function takeRefundApproval(paymentId: string | undefined, amount: string): boolean {
   const approval = approvals.getStore();
@@ -112,12 +132,21 @@ const LOCK_WAIT = "20s";
 /**
  * Runs `fn` while holding this payment's refund lock (a Postgres advisory lock, held by one
  * connection for the length of `fn`, gateway call included). A second refund of the same
- * payment waits; if the first takes too long the second is refused, nothing sent.
+ * payment waits; if the first takes too long the second is refused, nothing sent. The gateway's
+ * keys stay as they are meanwhile (`whileNoRefundIsOpen`); refunds of other payments do not wait.
  */
-export async function withRefundLock<T>(reference: string, fn: () => Promise<T>): Promise<T> {
+export async function withRefundLock<T>(
+  slug: GatewaySlug,
+  reference: string,
+  fn: () => Promise<T>,
+): Promise<T> {
   return pg().transaction(async (trx) => {
     try {
       await trx.raw(`set local lock_timeout = '${LOCK_WAIT}'`);
+      await trx.raw(
+        `select pg_advisory_xact_lock_shared(hashtext('technova.gateway_keys'), hashtext(?))`,
+        [slug],
+      );
       await trx.raw(
         `select pg_advisory_xact_lock(hashtext('technova.gateway_refund'), hashtext(?))`,
         [reference],
@@ -126,6 +155,46 @@ export async function withRefundLock<T>(reference: string, fn: () => Promise<T>)
       throw new RefundBusy();
     }
     return fn();
+  });
+}
+
+/** Shown to the owner in admin, in both languages. */
+export const refundOutcomeUnknown = (amount: string, order: number | null) =>
+  `It is not known whether a refund of ${amount} BDT${order ? ` on order #${order}` : ""} was sent, so nothing was saved. ` +
+  `Check the merchant panel and answer on the order queue page first. / ` +
+  `${order ? `অর্ডার #${order}-এর ` : ""}${amount} টাকার একটি রিফান্ড পাঠানো হয়েছে কি না জানা যায়নি, তাই কিছু সেভ হয়নি। ` +
+  `আগে মার্চেন্ট প্যানেল দেখে অর্ডার কিউ পেজে উত্তর দিন।`;
+
+/**
+ * Runs a change that takes a gateway's keys away or swaps them (sandbox and live), and only while
+ * no refund through it is being sent or has an unknown outcome: its keys are what the shop asks
+ * the gateway with. A refund that starts meanwhile waits for the change, and the change waits
+ * for one that runs. Call it under the connector's lock.
+ */
+export async function whileNoRefundIsOpen<T>(slug: string, change: () => Promise<T>): Promise<T> {
+  const gateway = GATEWAYS.find((g) => g.slug === slug);
+  if (!gateway) return change();
+  return pg().transaction(async (trx) => {
+    try {
+      await trx.raw(`set local lock_timeout = '${LOCK_WAIT}'`);
+      await trx.raw(
+        `select pg_advisory_xact_lock(hashtext('technova.gateway_keys'), hashtext(?))`,
+        [slug],
+      );
+    } catch {
+      throw new ConnectorBusyError();
+    }
+    // Nothing is being sent now, so one that still says so was cut off: it counts at any age.
+    const open = (await openRefundsOf(undefined, { anyAge: true })).find(
+      (r) => r.provider_id === gateway.provider_id && r.gateway.state !== "sent",
+    );
+    if (open) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        refundOutcomeUnknown(open.amount, open.display_id),
+      );
+    }
+    return change();
   });
 }
 
@@ -142,9 +211,16 @@ export async function refundRows(reference: string): Promise<RefundRow[]> {
   return rows as RefundRow[];
 }
 
-/** Writes what the gateway said onto the attempt's row (also when the row is soft-deleted). */
-export async function markRefund(id: string, gateway: GatewayRefund) {
-  await pg().raw(
+/**
+ * Writes what the gateway said onto the attempt's row (also when the row is soft-deleted), in the
+ * caller's transaction when it gives one.
+ */
+export async function markRefund(
+  id: string,
+  gateway: GatewayRefund,
+  db: { raw: (sql: string, bindings: unknown[]) => Promise<unknown> } = pg(),
+) {
+  await db.raw(
     `update refund
         set metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('gateway', ?::jsonb)
       where id = ?`,
@@ -209,10 +285,10 @@ async function liveRefunds(paymentId: string, arrived: Date): Promise<LiveRefund
 
 /**
  * Takes a refund that never reached its end off Medusa's books, as Medusa does with one that
- * failed, and keeps the gateway's note: `sent` stays (the next refund of this amount records it
- * and sends nothing), and `sending` becomes `unknown` (nothing is sent until that is clear).
+ * failed, and keeps the gateway's note: `sent` stays, and `sending` becomes `unknown`. Either
+ * way nothing else is refunded until staff close it on the order queue page.
  */
-async function dropUnfinished(r: LiveRefund) {
+export async function dropUnfinished(r: { id: string; gateway: GatewayRefund | null }) {
   if (r.gateway?.state === "sending") {
     await markRefund(r.id, {
       ...r.gateway,
@@ -226,12 +302,68 @@ async function dropUnfinished(r: LiveRefund) {
   );
 }
 
+export type OpenRefund = {
+  id: string;
+  payment_id: string;
+  provider_id: string;
+  data: Record<string, unknown> | null;
+  /** "150.00" */
+  amount: string;
+  asked_at: Date;
+  /** Still on Medusa's books: the server stopped while it was sent. */
+  live: boolean;
+  gateway: GatewayRefund;
+  order_id: string | null;
+  display_id: number | null;
+};
+
+/**
+ * Refunds a gateway was asked to send that staff must close, oldest first: nobody knows the
+ * outcome, or the gateway sent it (`sent`) and the shop could not save it. Of one payment, or of all. The full list leaves out one that may still be running; whoever asks about
+ * one payment holds its lock, so nothing of it is running. `anyAge`: list those too.
+ */
+export async function openRefundsOf(
+  paymentId?: string,
+  { anyAge = false } = {},
+): Promise<OpenRefund[]> {
+  const { rows } = await pg().raw(
+    `select r.id, r.payment_id, p.provider_id, p.data, round(r.amount, 2)::text as amount,
+            r.created_at as asked_at, r.deleted_at is null as live,
+            r.metadata -> 'gateway' as gateway, o.id as order_id, o.display_id
+       from refund r
+       join payment p on p.id = r.payment_id
+       left join order_payment_collection opc
+              on opc.payment_collection_id = p.payment_collection_id and opc.deleted_at is null
+       left join "order" o on o.id = opc.order_id
+      where (r.metadata -> 'gateway' ->> 'state' in ('sending', 'unknown')
+             or r.metadata -> 'gateway' ->> 'state' = 'sent'
+                and (r.deleted_at is not null
+                     or opc.order_id is not null and not exists (
+                          select 1 from order_transaction ot
+                           where ot.order_id = opc.order_id and ot.reference = 'refund'
+                             and ot.reference_id = r.id and ot.deleted_at is null)))
+        and (r.payment_id = ?
+             or ?::text is null and (?::boolean or r.deleted_at is not null
+               or r.updated_at < now() - ?::int * interval '1 millisecond'))
+      order by r.created_at, r.id`,
+    [paymentId ?? null, paymentId ?? null, anyAge, RUNNING_MS],
+  );
+  return (rows as OpenRefund[]).filter((r) => isGatewayProvider(r.provider_id));
+}
+
+/** Why a payment with such refunds gets no other one, or null when it has none. */
+export const openRefundReason = (open: OpenRefund[]) =>
+  open.length ? (open.some((r) => r.gateway.state === "sent") ? "already_sent" : "unclear") : null;
+
 /** Why a refund request goes no further. */
 type Refusal = { code: string; message: string };
 
 const REFUND_REPEATED =
   "Another refund of this payment was just made, so this one was not sent or recorded. Reload the order and check. If you really mean a second refund, wait a minute and try again. / " +
   "এই পেমেন্টের একটি রিফান্ড এইমাত্র করা হয়েছে, তাই এটি পাঠানো বা রেকর্ড করা হয়নি। অর্ডারটি রিলোড করে দেখুন। সত্যিই আরেকটি রিফান্ড দিতে চাইলে এক মিনিট পরে আবার চেষ্টা করুন।";
+const REFUND_ANSWERED =
+  "Nothing was sent or recorded now: somebody has just recorded whether an earlier refund of this payment was sent. Reload the order and check what is already refunded before you refund again. / " +
+  "এখন কিছু পাঠানো বা রেকর্ড করা হয়নি: এই পেমেন্টের আগের একটি রিফান্ড পাঠানো হয়েছে কি না, তা এইমাত্র কেউ রেকর্ড করেছেন। আবার রিফান্ড করার আগে অর্ডারটি রিলোড করে দেখুন কত টাকা আগেই রিফান্ড হয়েছে।";
 const REFUND_RUNNING =
   "Nothing was refunded now. An earlier refund has not finished. Wait 10 minutes, then check Settings → Activity log before you try again. / " +
   "এখন কোনো রিফান্ড হয়নি। আগের একটি রিফান্ড এখনো শেষ হয়নি। 10 মিনিট অপেক্ষা করুন। আবার চেষ্টা করার আগে Settings → Activity log দেখুন।";
@@ -253,6 +385,7 @@ export const refundFinished = (amounts: string[]): Refusal => {
  *
  * - it repeats one made while it waited (a double click, or two staff members who both saw the
  *   money as not refunded), or one of the same amount in the last minute;
+ * - a colleague answered for an unclear refund while it waited: it was asked for before that;
  * - one of any amount is `pending` and may still be running.
  *
  * One for the gateway's API that was cut off (still `pending` long after, or sent and not on the
@@ -267,6 +400,12 @@ async function refundInTheWay(
   amount: unknown,
   arrived: Date,
 ): Promise<Refusal | null> {
+  const { rows: answered } = await pg().raw(
+    `select 1 from refund
+      where payment_id = ? and metadata -> 'gateway' ->> 'answered_at' > ? limit 1`,
+    [paymentId, arrived.toISOString()],
+  );
+  if (answered.length) return { code: "refund_answered", message: REFUND_ANSWERED };
   const cutOff: LiveRefund[] = [];
   for (const r of await liveRefunds(paymentId, arrived)) {
     if (r.status === "failed") {
@@ -380,7 +519,7 @@ export async function refundsByHand(orderId: string) {
 /** What staff read when they cancel an order that still holds money, and what to do next. */
 export const MONEY_NOT_REFUNDED =
   "This order is paid and the money is not refunded yet. First refund the payment on the order (for cash: give it back and record the refund), then cancel the order. / " +
-  "এই অর্ডারের টাকা নেওয়া হয়েছে এবং এখনো রিফান্ড করা হয়নি। আগে অর্ডারের পেমেন্টটি রিফান্ড করুন (নগদ হলে টাকা ফেরত দিয়ে রিফান্ডটি রেকর্ড করুন), তারপর অর্ডার বাতিল করুন।";
+  "এই অর্ডারের টাকা নেওয়া হয়েছে এবং এখনো রিফান্ড করা হয়নি। আগে অর্ডারের পেমেন্টটি রিফান্ড করুন (ক্যাশ হলে টাকা ফেরত দিয়ে রিফান্ডটি রেকর্ড করুন), তারপর অর্ডার বাতিল করুন।";
 
 /**
  * True while the order holds money: captured, by any payment method, and not refunded in full.
@@ -445,7 +584,7 @@ export async function refuseRefundOfCancelledOrder(
     type: "not_allowed",
     code: "order_canceled",
     message:
-      "This order is cancelled, so nothing was sent or recorded. Send the refund from the gateway's merchant panel. / " +
-      "এই অর্ডার বাতিল করা হয়েছে, তাই কিছু পাঠানো বা রেকর্ড করা হয়নি। গেটওয়ের মার্চেন্ট প্যানেল থেকে রিফান্ড পাঠান।",
+      "This order is cancelled, so nothing was sent or recorded. Send the refund from the gateway's merchant panel, then record it on the order queue page. / " +
+      "এই অর্ডার বাতিল করা হয়েছে, তাই কিছু পাঠানো বা রেকর্ড করা হয়নি। গেটওয়ের মার্চেন্ট প্যানেল থেকে রিফান্ড পাঠান, তারপর অর্ডার কিউ পেজে রেকর্ড করুন।",
   });
 }

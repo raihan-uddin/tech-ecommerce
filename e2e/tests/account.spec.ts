@@ -561,7 +561,7 @@ test("order detail on phones: status banner and the sticky invoice and help bar 
   const invoice = bar.getByRole("link", { name: "Download invoice" });
   await expect(invoice).toHaveAttribute(
     "href",
-    `/api/account/orders/${order.id}/invoice?locale=en`,
+    `/api/account/orders/${order.id}/invoice?locale=en&back=order`,
   );
   const help = bar.getByRole("link", { name: "Get help" });
   for (const link of [invoice, help]) {
@@ -785,6 +785,8 @@ test("address book: add, set default, edit and delete", async ({ page, request }
 
   await second.getByRole("link", { name: /^Edit address/ }).click();
   await page.waitForURL((u) => u.searchParams.has("edit"));
+  // The form opens below the cards: the page goes to it (issue 2113).
+  await expect(main.getByRole("heading", { name: "Edit address" })).toBeInViewport();
   await expect(form.getByLabel("Division")).toHaveValue("chattogram");
   await expect(form.getByLabel("District")).toHaveValue("chattogram");
   await form.getByLabel("Full address").fill("Level 9, Agrabad");
@@ -795,18 +797,48 @@ test("address book: add, set default, edit and delete", async ({ page, request }
   );
   await expect(cards.first()).toContainText("Level 9, Agrabad, Sadar, Chattogram");
 
+  // Delete asks first (issue 2113): "Keep" has the focus, and Escape or "Keep" changes nothing.
   await page.goto("/account/addresses");
+  const isDefault = cards.filter({ hasText: "Level 9, Agrabad" });
+  await isDefault.getByRole("button", { name: /^Delete address/ }).click();
+  const ask = isDefault.getByRole("group", { name: "Delete this address?" });
+  await expect(ask.getByRole("button", { name: "Keep" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+  await expect(isDefault.getByRole("button", { name: /^Delete address/ })).toBeFocused();
+  await expect(cards).toHaveCount(2);
+
+  // Deleting the default: the page says so, and the address that is left becomes the default.
+  await isDefault.getByRole("button", { name: /^Delete address/ }).click();
+  await settleAddress(
+    page,
+    () => ask.getByRole("button", { name: "Delete", exact: true }).click({ noWaitAfter: true }),
+    false,
+  );
+  await expect(
+    main.getByText("Address deleted. Another address is now your default."),
+  ).toBeFocused();
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText("House 12, Road 4");
+  await expect(cards.first()).toContainText("Default");
+
+  // The last one: just "Address deleted.", and the empty state.
+  await cards
+    .first()
+    .getByRole("button", { name: /^Delete address/ })
+    .click();
   await settleAddress(
     page,
     () =>
-      cards
-        .filter({ hasText: "House 12, Road 4" })
-        .getByRole("button", { name: /^Delete address/ })
+      main
+        .getByRole("group", { name: "Delete this address?" })
+        .getByRole("button", { name: "Delete", exact: true })
         .click({ noWaitAfter: true }),
     false,
   );
-  await expect(cards).toHaveCount(1);
-  await expect(cards.first()).toContainText("Level 9, Agrabad");
+  // A second deletion in a row moves the focus to its line as well.
+  await expect(main.getByText("Address deleted.", { exact: true })).toBeFocused();
+  await expect(main.getByRole("heading", { name: "No saved addresses yet" })).toBeVisible();
 });
 
 test("checkout starts from the default saved address", async ({ page, request, isMobile }) => {
@@ -886,7 +918,12 @@ test("order confirmation: Download Invoice for the customer's own order (#916)",
   const own = orders[0]!;
   await expect(page.getByTestId("order-number")).toHaveText(`Order #${own.display_id}`);
   const invoice = page.getByRole("link", { name: "Download Invoice (PDF)" });
-  await expect(invoice).toHaveAttribute("href", `/api/account/orders/${own.id}/invoice?locale=en`);
+  await expect(invoice).toHaveAttribute(
+    "href",
+    `/api/account/orders/${own.id}/invoice?locale=en&back=confirmed`,
+  );
+  // Without `download`: when the PDF cannot be had, the answer is this page with a message.
+  await expect(invoice).not.toHaveAttribute("download");
   // The link works: this order's PDF.
   const pdf = await page.request.get((await invoice.getAttribute("href"))!);
   expect(pdf.status()).toBe(200);
@@ -1095,7 +1132,18 @@ test("order detail: Download invoice streams the customer's own PDF by page loca
 
   await signIn(page, phone, `/account/orders/${order.id}`);
   const link = page.locator("main").getByRole("link", { name: "Download invoice" });
-  await expect(link).toHaveAttribute("href", `/api/account/orders/${order.id}/invoice?locale=en`);
+  await expect(link).toHaveAttribute(
+    "href",
+    `/api/account/orders/${order.id}/invoice?locale=en&back=order`,
+  );
+  // Back from a download that failed: the page says so once, and the address is clean again.
+  await page.goto(`/account/orders/${order.id}?invoice=failed`);
+  await expect(page.locator("main").getByRole("alert")).toContainText("invoice");
+  await expect(page).toHaveURL((u) => !u.searchParams.has("invoice"));
+  // Another customer's order has no PDF and no way back to a page of it.
+  expect(
+    (await page.request.get(`/api/account/orders/${othersOrder.id}/invoice?back=order`)).status(),
+  ).toBe(404);
   const en = await page.request.get((await link.getAttribute("href"))!);
   expect(en.status()).toBe(200);
   expect(en.headers()["content-type"]).toBe("application/pdf");
@@ -1501,5 +1549,68 @@ for (const bn of [false, true]) {
 
     // Someone else's delivered order: not found.
     expect((await page.goto(`${orderPath(theirs.id)}/return`))?.status()).toBe(404);
+  });
+}
+
+// An exchange (issue 2098): signed in, the replacement and the product to return are named, and
+// marked on the order's own lines.
+for (const bn of [false, true]) {
+  test(`${bn ? "/bn " : ""}order detail: the replacement and the product to return`, async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    const token = await customer(request, phone);
+    const order = await placeOrder(request, token, { variants: ["variant_2", "variant_6"] });
+    const { order: read } = (await (
+      await request.get(`${MOCK}/store/orders/${order.id}`, {
+        headers: { authorization: `Bearer ${token}` },
+      })
+    ).json()) as { order: { items: { id: string; title: string }[] } };
+    const [old, fresh] = read.items;
+    const at = "2026-12-20T06:00:00.000Z";
+    const parcel = { courier: "Pathao", tracking_url: null, shipped_at: at, delivered_at: null };
+    await staff(request, order.id, {
+      shipments: [{ ...parcel, tracking_number: "PA-FIRST", delivered_at: at }],
+      exchanges: [
+        {
+          type: "exchange",
+          begun_at: at,
+          replacement: [{ item_id: fresh!.id, title: "New camera", quantity: 1 }],
+          to_return: [{ item_id: old!.id, title: "Old camera", quantity: 1, received: 0 }],
+          parcels: [{ ...parcel, tracking_number: "PA-NEW" }],
+          waiting: 0,
+          pickup: false,
+          pickup_ready: false,
+        },
+      ],
+      money: { to_return: 5000, paid: 5080, due: 2000 },
+    });
+    await signIn(page, phone, `${bn ? "/bn" : ""}/account/orders/${order.id}`, bn);
+    const main = page.locator("main");
+    const block = main.getByTestId("exchange-states");
+    await expect(block).toContainText(
+      bn ? "ফেরত দিন: Old camera (1টি)" : "Please return: Old camera (1)",
+    );
+    await expect(block).toContainText(
+      bn ? "রিপ্লেসমেন্ট: New camera (1টি)" : "Replacement: New camera (1)",
+    );
+    await expect(block.getByTestId("replacement-parcel")).toContainText("PA-NEW");
+    // The first delivery keeps its own parcel only.
+    await expect(main.getByTestId("shipment")).toHaveCount(1);
+    const lines = main.getByTestId("order-item");
+    await expect(lines.nth(0)).toContainText(bn ? "ফেরত দিতে হবে: 1" : "To return: 1");
+    await expect(lines.nth(1)).toContainText(bn ? "রিপ্লেসমেন্ট পণ্য" : "Replacement");
+    await expect(lines.nth(0)).not.toContainText(bn ? "রিপ্লেসমেন্ট" : "Replacement");
+    // What is paid and still to pay, under the total.
+    const totals = main.locator("section[aria-labelledby=payment]");
+    await expect(totals).toContainText(
+      bn ? "যে পণ্য ফেরত দেবেন− ৳5,000" : "Items to return− ৳5,000",
+    );
+    await expect(totals).toContainText(bn ? "পেমেন্ট হয়েছে৳5,080" : "Paid৳5,080");
+    await expect(totals).toContainText(bn ? "দেওয়া বাকি৳2,000" : "Still to pay৳2,000");
+    expect(await axeViolations(page)).toEqual([]);
+    expect(await lowContrast(page, "[data-testid=exchange-states]")).toEqual([]);
+    expect(await lowContrast(page, "section[aria-labelledby=payment]")).toEqual([]);
   });
 }

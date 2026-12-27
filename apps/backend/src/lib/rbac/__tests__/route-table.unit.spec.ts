@@ -181,6 +181,9 @@ describe("admin route table (#284)", () => {
     });
     expect(await need("DELETE", "/admin/products/prod_1")).toEqual({ all: ["catalogue.edit"] });
     expect(await need("POST", "/admin/products/export")).toEqual({ all: ["catalogue.view"] });
+    expect(await need("GET", "/admin/products/import-template")).toEqual(
+      await need("POST", "/admin/products/imports"),
+    );
     for (const p of [
       "/admin/customers/export",
       "/admin/customers/EXPORT",
@@ -747,7 +750,8 @@ describe("Notifications (issue 368)", () => {
     expect(await can("manager", "POST", "/admin/settings/notifications")).toBe(false);
     expect(await can("content_seo", "GET", "/admin/settings/notifications")).toBe(false);
     expect(await can("content_seo", "POST", "/admin/settings/notifications")).toBe(false);
-    expect(await can("developer", "POST", "/admin/settings/notifications")).toBe(true);
+    // Not part of the Developer role: the Owner can add it to one support access (issue 291).
+    expect(await can("developer", "POST", "/admin/settings/notifications")).toBe(false);
     expect(await can("warehouse_stock", "GET", "/admin/settings/notifications")).toBe(false);
     expect(await can("order_manager", "GET", "/admin/settings/notifications")).toBe(false);
     const scope = {} as MedusaContainer;
