@@ -1,3 +1,4 @@
+import { container as appContainer } from "@medusajs/framework";
 import { PaymentActions, PaymentSessionStatus } from "@medusajs/framework/utils";
 import type {
   AuthorizePaymentInput,
@@ -31,6 +32,7 @@ import {
   paymentSaved,
   paymentStanding,
 } from "../../lib/payments/gateway-events";
+import { cartOfPayment, finishPaidOrder } from "../../lib/payments/finish-paid-order";
 import { tellRefundNeeded } from "../../lib/payments/refund-needed";
 import {
   checkPayment,
@@ -178,19 +180,16 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
       // Signed by SSLCOMMERZ, but the shopper's cart no longer has this payment (it was cancelled,
       // or staff dealt with it): if money was taken, only staff can match it. Told once: an entry
       // they closed stays closed, and a saved payment is on their list itself.
-      if (!(await paymentSaved(ref))) {
-        const { amount } = signedFields(fields);
-        await tellRefundNeeded({
-          gateway: this.slug,
-          ref,
-          reference: ref,
-          amount: Number(amount) > 0 ? money(Number(amount)) : "?",
-        });
-      }
+      await this.tellUnlessSaved(ref, signedFields(fields).amount);
       this.logger.warn(
         `[payments] sslcommerz: a signed payment notification for a payment the shop no longer ` +
           `has, reference ${ref}: check the merchant panel`,
       );
+      return nothing;
+    }
+    // The checkout stopped between its order and the payment (issue 2119): finished now.
+    if (standing === "ordered" && (await this.finishOrder(ref, signedFields(fields).amount))) {
+      await eventOutcome(event, "updated");
       return nothing;
     }
     if (standing === "ordered" || standing === "returned" || standing === "odd") {
@@ -212,6 +211,36 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
       );
     }
     return { action: PaymentActions.AUTHORIZED, data: { session_id: sessionIdOf(ref), amount: 0 } };
+  }
+
+  private async tellUnlessSaved(ref: string, amount: unknown) {
+    if (await paymentSaved(ref)) return;
+    await tellRefundNeeded({
+      gateway: this.slug,
+      ref,
+      reference: ref,
+      amount: Number(amount) > 0 ? money(Number(amount)) : "?",
+    });
+  }
+
+  /**
+   * True when the order is finished now. Money for an order that is cancelled or paid in another
+   * way goes to staff. Never throws: the job for unfinished orders does it later.
+   */
+  private async finishOrder(ref: string, amount: unknown) {
+    try {
+      const sessionId = sessionIdOf(ref);
+      const cartId = await cartOfPayment(appContainer, sessionId);
+      if (!cartId) return false;
+      const result = await finishPaidOrder(appContainer, { cartId, sessionId });
+      if (result === "not_for_order") await this.tellUnlessSaved(ref, amount);
+      return result === "repaired";
+    } catch (err) {
+      this.logger.warn(
+        `[payments] sslcommerz: the order of payment ${ref} is not finished yet: ${(err as Error).name}`,
+      );
+      return false;
+    }
   }
 
   /** The check a notification led to: what SSLCOMMERZ said is that notification's outcome. */
