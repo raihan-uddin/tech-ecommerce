@@ -103,11 +103,12 @@ shipped by hand.
 the delivery charge is still owed: `POST /admin/orders/:id/give-up-delivery {amount, note}`, for the
 Owner only, under the order's lock. The server works the amount out again (`deliveryToGiveUp`) and saves
 nothing when it is another one. It writes `payment.delivery_given_up` (what was to be collected, the
-amount, the note), adds a credit line of the amount (`reference` `delivery_given_up`, which the Store API
+amount, the note), adds a credit line of exactly what is owed (the page and the log show whole taka;
+`reference` `delivery_given_up`, which the Store API
 never returns), and closes the open payment as "paid nothing" does, with the amount and the note in
 `metadata.paid_less`. If the server stops after the credit line, the order owes nothing, and "Paid
-nothing: no refund" does the rest. Not a general way to lower an order. Money that comes in later
-(#1965) is recorded as usual; the charge stays given up, so the order is then overpaid and the Owner decides.
+nothing: no refund" does the rest, also the amount (from the credit line) and the note (from the log). Not a general way to lower an order. Money that comes in later
+(#1965) is recorded as usual; the charge stays given up, so the order is then overpaid; the list says so (`overpaid`), and the Owner decides.
 
 **An accepted exchange or claim** (#2072): Medusa puts the new product on its balance at once and takes
 the old one off only when it arrives. The goods still on their way count as given back everywhere here

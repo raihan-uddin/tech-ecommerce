@@ -11,6 +11,8 @@ import {
   createOrderPaymentCollectionWorkflow,
 } from "@medusajs/medusa/core-flows";
 import { auditActor } from "./audit/actor";
+import { AUDIT_LOG_MODULE } from "../modules/audit-log";
+import type AuditLogModuleService from "../modules/audit-log/service";
 import { type AuditActor, recordAuditWithRetry } from "./audit/record";
 import { bookCaptures, captureCash, LOOK_FIRST } from "./capture-cash";
 import { deliveredAt } from "./cash-advance";
@@ -479,10 +481,44 @@ async function deliveryToGiveUp(container: MedusaContainer, cash: Cash): Promise
 
 /** `reference` of the credit line: staff only, the customer's order never shows it. */
 export const GIVEN_UP = "delivery_given_up";
+const GIVEN_UP_ACTION = `payment.${GIVEN_UP}`;
+
+/**
+ * What a stopped `giveUpDelivery` had given up: its credit line is on the order, but no closed payment
+ * says so yet. The note comes from the activity log, where it is written before the credit line.
+ */
+async function unsavedGiveUp(
+  container: MedusaContainer,
+  { order }: Cash,
+): Promise<GivenUp | undefined> {
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "order",
+    fields: ["credit_lines.amount", "credit_lines.reference"],
+    filters: { id: order.id },
+  });
+  const lines = (
+    data[0] as unknown as { credit_lines?: { amount: unknown; reference: string | null }[] }
+  ).credit_lines;
+  const line = lines?.find((l) => l.reference === GIVEN_UP);
+  const saved = (order.payment_collections ?? [])
+    .flatMap((c) => c.payments ?? [])
+    // On one still open it is what the stopped try had begun to write.
+    .filter((p) => p.canceled_at)
+    .some((p) => (p.payment_session?.metadata?.paid_less as PaidLess | undefined)?.given_up);
+  if (!line || saved) return undefined;
+  const [entry] = await container
+    .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+    .listAuditEntries(
+      { action: GIVEN_UP_ACTION, entity_id: order.id },
+      { order: { created_at: "DESC" }, take: 1 },
+    );
+  const note = (entry?.after as { note?: string } | null | undefined)?.note ?? "";
+  return { amount: Math.round(Number(line.amount)), note };
+}
 
 /**
  * The Owner gives up the delivery charge of an order that brought nothing (issue 1942): `amount`, as
- * the page showed it, becomes a credit line, so the order owes nothing, and its open payment closes as
+ * the page showed it in whole taka, becomes a credit line of exactly what is owed, so the order owes nothing, and its open payment closes as
  * with "paid nothing". The caller holds the order's lock. Another amount by now, or a second time, is
  * false: nothing is saved. When the server stops after the credit line, "Paid nothing" on the order
  * page does the rest. Nothing is refunded or recorded as received.
@@ -497,7 +533,7 @@ export async function giveUpDelivery(
   if (!cash || (await deliveryToGiveUp(container, cash)) !== amount) return false;
   await recordAuditWithRetry(container, {
     actor,
-    action: "payment.delivery_given_up",
+    action: GIVEN_UP_ACTION,
     entity_type: "order",
     entity_id: orderId,
     before: { to_collect: Math.round(cash.openTotal), owed: amount },
@@ -506,7 +542,7 @@ export async function giveUpDelivery(
   await createOrderCreditLinesWorkflow(container).run({
     input: {
       id: orderId,
-      credit_lines: [{ amount, reference: GIVEN_UP, reference_id: actor.user_id ?? "" }],
+      credit_lines: [{ amount: cash.owed, reference: GIVEN_UP, reference_id: actor.user_id ?? "" }],
     },
   });
   const open = Math.round(cash.openTotal);
@@ -525,7 +561,7 @@ export async function giveUpDelivery(
  * the money is recorded: when that fails, what was to be collected is still known. The caller holds the
  * order's lock. Any other amount, or a parcel still on its way: nothing is recorded. `parcel_lost`: the
  * Owner chooses in spite of that parcel, as one sent by hand that never arrives cannot be cancelled.
- * Never refunds. `given_up`: from `giveUpDelivery` only, kept with the choice.
+ * Never refunds. `given_up`: from `giveUpDelivery`, kept with the choice; one that stopped is found here.
  */
 export async function recordCollected(
   container: MedusaContainer,
@@ -554,12 +590,14 @@ export async function recordCollected(
   if (!full && !same(amount, before.owed)) return changed;
 
   const to_collect = Math.round(down ? before.openTotal : next.amount);
+  const gave =
+    given_up ?? (down && amount === 0 ? await unsavedGiveUp(container, before) : undefined);
   const paidLess: PaidLess = {
     at: new Date().toISOString(),
     by: actor.user_id,
     to_collect,
     paid: amount,
-    ...(given_up && { given_up }),
+    ...(gave && { given_up: gave }),
   };
   let payment: Payment | undefined = old;
   if (!full) {
