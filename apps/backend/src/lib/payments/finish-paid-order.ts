@@ -67,6 +67,44 @@ export async function finishPaidOrder(
   }
 }
 
+/**
+ * - `paymentId`: saved now, or it was saved before.
+ * - `not_paid`: the gateway says so, or it was another amount or currency.
+ * - `unclear`: no clear answer, or the cart is in use. Staff try again later.
+ * - `not_for_order`: the order is cancelled, paid in another way or has another total, or the
+ *   payment belongs to another cart or order.
+ * - `settled`: staff dealt with this money before, or a refund of it is recorded.
+ */
+export type SavePaymentResult =
+  { paymentId: string } | { refused: "not_paid" | "unclear" | "not_for_order" | "settled" };
+
+/**
+ * For a payment `finishPaidOrder` answers `staff` for, when a staff member says that it belongs to
+ * this order: asks the gateway again and saves the payment only when it is paid with our reference,
+ * amount and currency, also when it is gone from the cart. Nothing is counted, noted or sent: the
+ * caller checks the right, then calls `countForOrder` and `announceCountedOrder`.
+ *
+ * Takes the cart's lock: the caller must not hold it. Safe when pressed twice. Throws only when the
+ * database fails.
+ */
+export async function savePaymentForOrder(
+  _container: MedusaContainer,
+  _input: { orderId: string; cartId: string; sessionId: string },
+): Promise<SavePaymentResult> {
+  throw new Error("savePaymentForOrder: not built yet (issue 2119)");
+}
+
+/**
+ * After `countForOrder` answered `counted`: the customer gets the usual order messages, once, and
+ * only when they were never sent for this order. True when they are sent now. Safe to call again.
+ */
+export async function announceCountedOrder(
+  _container: MedusaContainer,
+  _orderId: string,
+): Promise<boolean> {
+  throw new Error("announceCountedOrder: not built yet (issue 2119)");
+}
+
 /** Written before the payment is saved: a repair that is cut off is found again by it. */
 const FOUND = "order.late_payment_found";
 /** Written last, after `order.placed` was sent. */
