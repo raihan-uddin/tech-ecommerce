@@ -530,12 +530,9 @@ medusaIntegrationTestRunner({
 
       it("the order route keeps the email of a draft in small letters too (issue 2050)", async () => {
         const id = await draft(DELIVERY_DHAKA);
-        const { order } = await good(
-          `/admin/orders/${id}`,
-          { email: "New.Buyer@Example.test" },
-          owner,
-        );
-        expect(order.email).toBe("new.buyer@example.test");
+        await good(`/admin/orders/${id}`, { email: "New.Buyer@Example.test" }, owner);
+        const saved = await getContainer().resolve(Modules.ORDER).retrieveOrder(id);
+        expect(saved.email).toBe("new.buyer@example.test");
       });
 
       it("an edit after the conversion keeps one open payment of what is owed (issue 1845)", async () => {
