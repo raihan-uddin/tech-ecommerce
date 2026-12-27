@@ -5,7 +5,7 @@ import job, { emailPaymentChecks } from "../../src/jobs/payment-check";
 import { resetBkashTokens } from "../../src/lib/payments/bkash";
 import { checkPayments, resetPausedGateways } from "../../src/lib/payments/check-payments";
 import * as paidOrder from "../../src/lib/payments/finish-paid-order";
-import { claimDue, pruneChecks, saveCheck } from "../../src/lib/payments/payment-checks";
+import { claimDue, mayBePaid, pruneChecks, saveCheck } from "../../src/lib/payments/payment-checks";
 import { tellRefundNeeded } from "../../src/lib/payments/refund-needed";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -136,8 +136,9 @@ medusaIntegrationTestRunner({
         }
         await new Promise((r) => setTimeout(r, 500));
       };
+      /** As Medusa does when the shopper gives the payment up: the row is really gone. */
       const removeSession = (ref: string) =>
-        sql(`update payment_session set deleted_at = now() where id = ?`, [`payses_${ref}`]);
+        sql(`delete from payment_session where id = ?`, [`payses_${ref}`]);
       const settle = async (body: object = {}, headers: object = owner) => {
         const [note] = await notes();
         return post(
@@ -642,6 +643,49 @@ medusaIntegrationTestRunner({
           expect(await run(ref)).toBe("settled");
           expect(await saveCheck(held!, { state: "unclear", next_check_at: null })).toBe(false);
           expect(await stateOf(ref)).toBe("settled");
+        });
+      });
+
+      describe("may a payment of this customer still turn out paid", () => {
+        const of = async (cartId: string) => {
+          await sql(`update cart set customer_id = 'cus_test' where id = ?`, [cartId]);
+          return () => mayBePaid("cus_test", 24);
+        };
+        const no = { waiting: false, unclear: false };
+
+        it("yes for 24 hours, also when the session is gone; not another customer's", async () => {
+          const { ref, cartId } = await withSsl();
+          const ask = await of(cartId);
+          await removeSession(ref);
+          expect(await ask()).toEqual({ waiting: true, unclear: false });
+          expect(await mayBePaid("cus_other", 24)).toEqual(no);
+          await age(ref, 25);
+          expect(await ask()).toEqual(no);
+        });
+
+        it("inside a transaction it reads what that transaction has done", async () => {
+          const { cartId } = await withSsl();
+          await of(cartId);
+          const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as any;
+          await pg.transaction(async (trx: any) => {
+            await trx.raw(`update payment_check set state = 'not_paid', next_check_at = null`);
+            expect(await mayBePaid("cus_test", 24, trx)).toEqual(no);
+            expect((await mayBePaid("cus_test", 24)).waiting).toBe(true);
+          });
+        });
+
+        it("unclear: until staff have closed it and done what was left", async () => {
+          const { cartId, ref } = await withSsl();
+          const ask = await of(cartId);
+          await removeSession(ref);
+          await age(ref, 73);
+          await sql(`update payment_check set mode = 'live'`);
+          expect(await run(ref, 73)).toBe("unclear");
+          expect(await ask()).toEqual({ waiting: false, unclear: true });
+          expect((await settle({ outcome: "send_back" })).data).toEqual({ ok: true });
+          expect((await ask()).unclear).toBe(true);
+          expect((await settle()).data).toEqual({ ok: true });
+          expect(await ask()).toEqual(no);
         });
       });
 
