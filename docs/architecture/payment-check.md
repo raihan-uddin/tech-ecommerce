@@ -35,11 +35,11 @@ One helper asks every gateway: `lib/payments/ask-gateway.ts` (#1841, also used b
 - not paid: nobody has paid yet, or the payment failed;
 - unknown, with the reason: no answer, keys refused, a status we do not know, or `may_be_taken`: a bKash payment whose `execute` got no clear answer, while bKash says `Initiated` or does not know the id. That is an answer about this one payment, not an outage. A status outside the lists below is `not_paid` today for SSLCOMMERZ and Nagad and becomes `unknown`, for every caller. The known open ones stay `not_paid`, so a shopper who only opened the gateway's page can still cancel (#1887). A payment is never called unpaid without a clear answer, so every caller needs its own end to the waiting; this job's is 72 hours, and 24 hours and 10 minutes for a bKash payment that may have been taken.
 
-| Gateway | Asked by | Paid | Not paid | Unclear |
-|---|---|---|---|---|
-| SSLCOMMERZ | our `tran_id` | `VALID`, `VALIDATED` | no attempt, or every attempt `PENDING`, `FAILED`, `CANCELLED`, `UNATTEMPTED` or `EXPIRED` | keys refused, any other status |
-| bKash | its payment id, query only | `Completed` | `Initiated`, `Expired`, `Cancelled` and similar | an error code, any other status. Code 2002 ("Invalid Payment ID") is not paid once the id has expired without an `execute` (`pastLife`, #1887), otherwise unclear. `Initiated` after an `execute` without a clear answer is unclear until the id has expired, then not paid |
-| Nagad | its payment reference | `Success` | open: `OrderInitiated`, `Ready`, `InProgress`; ended: `Cancelled`, `Aborted`, `Failed`, `UnKnownFailed`, `InvalidRequest`, `Fraud` | `PartialCancelled`, any other status |
+| Gateway    | Asked by                   | Paid                 | Not paid                                                                                                                           | Unclear                                                                                                                                                                                                                                                                     |
+| ---------- | -------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SSLCOMMERZ | our `tran_id`              | `VALID`, `VALIDATED` | no attempt, or every attempt `PENDING`, `FAILED`, `CANCELLED`, `UNATTEMPTED` or `EXPIRED`                                          | keys refused, any other status                                                                                                                                                                                                                                              |
+| bKash      | its payment id, query only | `Completed`          | `Initiated`, `Expired`, `Cancelled` and similar                                                                                    | an error code, any other status. Code 2002 ("Invalid Payment ID") is not paid once the id has expired without an `execute` (`pastLife`, #1887), otherwise unclear. `Initiated` after an `execute` without a clear answer is unclear until the id has expired, then not paid |
+| Nagad      | its payment reference      | `Success`            | open: `OrderInitiated`, `Ready`, `InProgress`; ended: `Cancelled`, `Aborted`, `Failed`, `UnKnownFailed`, `InvalidRequest`, `Fraud` | `PartialCancelled`, any other status                                                                                                                                                                                                                                        |
 
 - bKash takes the money when `execute` is called, and the job never calls it for an unpaid payment. Completing the cart calls it again only after the query said `Completed`; bKash then answers that it is already completed.
 - **A bKash payment may have been taken** when its session has `executed` (#1887) or a time in `execute_sent_at` (#1820). The job reads both from the session, and either one counts. Such a payment keeps its session: it cannot be cancelled or replaced before bKash gives a clear answer or its id is past its life. So for a payment whose session is gone, no `execute` is still without an answer. The job needs its own read that tells "gone" from "there, with a note": `executeMayBeSent()` answers yes for both.
@@ -49,20 +49,20 @@ One helper asks every gateway: `lib/payments/ask-gateway.ts` (#1841, also used b
 
 In the `integrations` module, next to `webhook_event`. One row per payment started at a gateway.
 
-| Column | Type |
-|---|---|
-| `id` | text, prefix `paychk` |
-| `gateway` | text, no check: a new gateway needs no migration |
-| `mode` | text, check `sandbox`, `live` |
-| `reference` | text, unique (our session's own random id) |
-| `cart_id` | text, null, no foreign key |
-| `amount` | `model.bigNumber()`: `numeric` and `raw_amount` |
-| `gateway_ids` | jsonb: only `payment_id` or `payment_ref_id` (`{}` for SSLCOMMERZ, which has no id of its own at the start), and for bKash `account`, the short hash of mode and app key that the session has too; never the page's address or the shopper's data |
-| `state` | text, check `waiting`, `settled`, `not_paid`, `paid_without_order`, `unclear` |
-| `asks` | integer, default 0: answered asks only |
-| `place_tries` | integer, not null, default 0: how often the job tried to place the order |
-| `last_asked_at`, `next_check_at`, `emailed_at` | timestamptz, null |
-| `created_at`, `updated_at`, `deleted_at` | Medusa's own; `created_at` starts the 24 and 72 hours |
+| Column                                         | Type                                                                                                                                                                                                                                              |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                           | text, prefix `paychk`                                                                                                                                                                                                                             |
+| `gateway`                                      | text, no check: a new gateway needs no migration                                                                                                                                                                                                  |
+| `mode`                                         | text, check `sandbox`, `live`                                                                                                                                                                                                                     |
+| `reference`                                    | text, unique (our session's own random id)                                                                                                                                                                                                        |
+| `cart_id`                                      | text, null, no foreign key                                                                                                                                                                                                                        |
+| `amount`                                       | `model.bigNumber()`: `numeric` and `raw_amount`                                                                                                                                                                                                   |
+| `gateway_ids`                                  | jsonb: only `payment_id` or `payment_ref_id` (`{}` for SSLCOMMERZ, which has no id of its own at the start), and for bKash `account`, the short hash of mode and app key that the session has too; never the page's address or the shopper's data |
+| `state`                                        | text, check `waiting`, `settled`, `not_paid`, `paid_without_order`, `unclear`                                                                                                                                                                     |
+| `asks`                                         | integer, default 0: answered asks only                                                                                                                                                                                                            |
+| `place_tries`                                  | integer, not null, default 0: how often the job tried to place the order                                                                                                                                                                          |
+| `last_asked_at`, `next_check_at`, `emailed_at` | timestamptz, null                                                                                                                                                                                                                                 |
+| `created_at`, `updated_at`, `deleted_at`       | Medusa's own; `created_at` starts the 24 and 72 hours                                                                                                                                                                                             |
 
 - Checks: `(state = 'waiting') = (next_check_at is not null)`; `amount > 0`; `asks` and `place_tries` never below 0.
 - One partial index on `next_check_at` where it is not null. Medusa adds `deleted_at is null` to it, so every query must say that too. No other index.
@@ -105,14 +105,14 @@ In this order, or a payment staff were told about could close without the email.
 
 **An order whose payment is still open** (#2119). When the gateway says paid and the cart already has an order, the money may belong to that order, so "refund needed" could make staff send back the money of a good order. The job first calls `finishPaidOrder()` (`lib/payments/finish-paid-order.ts`), always with the session id, also when that session is no longer on the cart. It takes the cart's lock itself, so the job calls it before its own locked step, never inside it. It never takes, sends back or cancels money.
 
-| Answer | What the job does |
-|---|---|
-| `no_order` | Goes on as below |
-| `repaired`, `complete` | `settled` |
-| `not_paid` | Asks again at the next step |
-| `unclear` | Asks again; once 72 hours have passed `unclear` |
-| `not_for_order`: paid another way, cancelled, another total | `paid_without_order`, only because the job's own question said paid |
-| `staff`: a person decides, the order may need this money | `unclear` at once, with a text of its own (see "The entry `payment.unclear`"). Never "refund needed". No second entry when staff already have one about this payment |
+| Answer                                                      | What the job does                                                                                                                                                    |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no_order`                                                  | Goes on as below                                                                                                                                                     |
+| `repaired`, `complete`                                      | `settled`                                                                                                                                                            |
+| `not_paid`                                                  | Asks again at the next step                                                                                                                                          |
+| `unclear`                                                   | Asks again; once 72 hours have passed `unclear`                                                                                                                      |
+| `not_for_order`: paid another way, cancelled, another total | `paid_without_order`, only because the job's own question said paid                                                                                                  |
+| `staff`: a person decides, the order may need this money    | `unclear` at once, with a text of its own (see "The entry `payment.unclear`"). Never "refund needed". No second entry when staff already have one about this payment |
 
 It throws only when the database fails: the row keeps its lease and is tried again, and staff are told nothing yet.
 
@@ -122,14 +122,14 @@ It throws only when the database fails: the row keeps its lease and is tried aga
 
 **5. Ask the gateway, then act:**
 
-| Answer | What happens |
-|---|---|
-| Paid, session there, no order on the cart, no order of the same shopper placed after the payment was started, younger than 24 hours, same total | `complete-cart`. A session in `error` is first opened again (`reopenFailedPayment()`, #2101), or Medusa refuses it. `place_tries` goes up by one first, under the lease, so a crash counts too. If it fails, the row keeps its lease and is tried again when those ten minutes end. At 2, the next paid answer goes to staff |
-| Paid, and the cart has an order | `finishPaidOrder()` first, as in step 2 |
-| Paid in any other case: session gone without an order, the same shopper has ordered since, another total, older than 24 hours | `paid_without_order` at once |
-| Paid, but another amount or currency than was asked for | `paid_without_order` at once |
-| Not paid | Asked again at the next step; once 72 hours have passed `not_paid`, silently |
-| Unclear, or no answer | Asked again; once 72 hours have passed `unclear`. A bKash payment that may have been taken: 10 minutes after its 24 hours, because nobody can pay with its id any more |
+| Answer                                                                                                                                          | What happens                                                                                                                                                                                                                                                                                                          |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Paid, session there, no order on the cart, no order of the same shopper placed after the payment was started, younger than 24 hours, same total | `complete-cart`. A session in `error` is first opened again (`reopenInTurn()`, #2101), or Medusa refuses it. `place_tries` goes up by one first, under the lease, so a crash counts too. If it fails, the row keeps its lease and is tried again when those ten minutes end. At 2, the next paid answer goes to staff |
+| Paid, and the cart has an order                                                                                                                 | `finishPaidOrder()` first, as in step 2                                                                                                                                                                                                                                                                               |
+| Paid in any other case: session gone without an order, the same shopper has ordered since, another total, older than 24 hours                   | `paid_without_order` at once                                                                                                                                                                                                                                                                                          |
+| Paid, but another amount or currency than was asked for                                                                                         | `paid_without_order` at once                                                                                                                                                                                                                                                                                          |
+| Not paid                                                                                                                                        | Asked again at the next step; once 72 hours have passed `not_paid`, silently                                                                                                                                                                                                                                          |
+| Unclear, or no answer                                                                                                                           | Asked again; once 72 hours have passed `unclear`. A bKash payment that may have been taken: 10 minutes after its 24 hours, because nobody can pay with its id any more                                                                                                                                                |
 
 If completing the cart captured the payment and failed afterwards, #1689 has written `payment.refund_needed`. `tellRefundNeeded()` writes no second entry.
 
@@ -182,11 +182,11 @@ Nobody knows yet whether the shop holds this money, so the entry stops no order,
 
 **Staff close it without an order.** They choose one of three outcomes, shown with the entry and saved with their note in `payment.unclear_settled`:
 
-| Outcome | EN | BN |
-|---|---|---|
-| `not_paid` | It was not paid | টাকা আসেনি |
-| `send_back` | I will send the money back | আমি টাকা ফেরত পাঠাব |
-| `by_hand` | I will place the order by hand | আমি হাতে অর্ডার তৈরি করব |
+| Outcome     | EN                             | BN                      |
+| ----------- | ------------------------------ | ----------------------- |
+| `not_paid`  | It was not paid                | টাকা আসেনি              |
+| `send_back` | I will send the money back     | আমি টাকা ফেরত পাঠাব     |
+| `by_hand`   | I will place the order by hand | আমি হাতে অর্ডার তৈরি করব |
 
 `settleNote()` then works in one hold of the cart's lock:
 

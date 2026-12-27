@@ -33,9 +33,7 @@ export async function getQuestions(productId: string, handle: string): Promise<Q
     query: { limit: PAGE_SIZE },
     tags: [tags.product(handle)],
   });
-  return res?.questions
-    ? { ...res, questions: withPublicNames(res.questions) }
-    : NO_QUESTIONS;
+  return res?.questions ? { ...res, questions: withPublicNames(res.questions) } : NO_QUESTIONS;
 }
 
 /** The answered questions staff marked "Show in product FAQ" (issue 327), cached as the lists. */

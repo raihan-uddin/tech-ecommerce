@@ -48,23 +48,23 @@ Guest lookup rules:
 `cancel` (the account page already has the order). The guest answer carries the order id only
 inside `cancel`, while the order can still be cancelled.
 
-| Field                 | Type                 | Meaning                                                                                           |
-| --------------------- | -------------------- | ------------------------------------------------------------------------------------------------- |
-| `display_id`          | number               | Order number                                                                                      |
-| `status`              | string               | `placed`, `packed`, `ready_for_pickup`, `shipped`, `out_for_delivery`, `delivered`, `canceled`    |
-| `fulfilment`          | string               | `delivery` or `pickup`                                                                            |
-| `placed_at`           | ISO time             | Guest only                                                                                        |
-| `packed_at`           | ISO time or null     | Set by staff                                                                                      |
-| `out_for_delivery_at` | ISO time or null     | Since when a parcel is out for delivery, worked out from the parcels (`lib/parcel-status.ts`, issue 483); on a delivered order the last time staff entered it |
-| `eta`                 | `YYYY-MM-DD` or null | Expected delivery day (Asia/Dhaka), set by staff                                                  |
-| `pickup_ready_at`     | ISO time or null     | Guest only; store pickup                                                                          |
-| `delivered_at`        | ISO time or null     | Latest delivery or pickup                                                                         |
-| `parcel_did_not_arrive` | boolean | The last parcel came back or is lost, and no other one is packed yet (issue 1965) |
-| `can_cancel`          | boolean              | The customer may still cancel the order (issue 1554)                                              |
-| `cancel`              | object or null       | Guest only: `{order_id, token}` for `POST /store/orders/:id/cancel` while `can_cancel`, else null |
-| `shipments`           | array                | One per parcel handed to a courier, cancelled parcels left out                                    |
-| `returns`             | array                | Newest first: `{state, begun_at, message?}` per return to show, see below (issues 230, 1835)      |
-| `exchanges`           | array                | Newest first: the accepted exchanges, see below (issue 2098)                                      |
+| Field                   | Type                 | Meaning                                                                                                                                                       |
+| ----------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `display_id`            | number               | Order number                                                                                                                                                  |
+| `status`                | string               | `placed`, `packed`, `ready_for_pickup`, `shipped`, `out_for_delivery`, `delivered`, `canceled`                                                                |
+| `fulfilment`            | string               | `delivery` or `pickup`                                                                                                                                        |
+| `placed_at`             | ISO time             | Guest only                                                                                                                                                    |
+| `packed_at`             | ISO time or null     | Set by staff                                                                                                                                                  |
+| `out_for_delivery_at`   | ISO time or null     | Since when a parcel is out for delivery, worked out from the parcels (`lib/parcel-status.ts`, issue 483); on a delivered order the last time staff entered it |
+| `eta`                   | `YYYY-MM-DD` or null | Expected delivery day (Asia/Dhaka), set by staff                                                                                                              |
+| `pickup_ready_at`       | ISO time or null     | Guest only; store pickup                                                                                                                                      |
+| `delivered_at`          | ISO time or null     | Latest delivery or pickup                                                                                                                                     |
+| `parcel_did_not_arrive` | boolean              | The last parcel came back or is lost, and no other one is packed yet (issue 1965)                                                                             |
+| `can_cancel`            | boolean              | The customer may still cancel the order (issue 1554)                                                                                                          |
+| `cancel`                | object or null       | Guest only: `{order_id, token}` for `POST /store/orders/:id/cancel` while `can_cancel`, else null                                                             |
+| `shipments`             | array                | One per parcel handed to a courier, cancelled parcels left out                                                                                                |
+| `returns`               | array                | Newest first: `{state, begun_at, message?}` per return to show, see below (issues 230, 1835)                                                                  |
+| `exchanges`             | array                | Newest first: the accepted exchanges, see below (issue 2098)                                                                                                  |
 
 Each entry of `returns` (`returnStates` in `lib/order-return.ts`) has the day the return was begun
 and its `state`. It carries no id, item, note or reason: those are internal. A `declined` or `closed`
@@ -102,16 +102,16 @@ is not recorded, or staff finished a return of which a part never came. The gues
 
 Each shipment:
 
-| Field               | Type             | Meaning                                                                                                                                                                                                                  |
-| ------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `courier`           | string or null   | Courier name                                                                                                                                                                                                             |
-| `tracking_number`   | string or null   |                                                                                                                                                                                                                          |
-| `tracking_url`      | string or null   | https link on the courier's site, when staff entered one or a URL pattern is set in settings                                                                                                                             |
-| `own_delivery`      | boolean          | The shop's own people bring it (issue 483): say so instead of the courier; number and link are null                                                                                                                      |
-| `shipped_at`        | ISO time         |                                                                                                                                                                                                                          |
-| `delivered_at`      | ISO time or null |                                                                                                                                                                                                                          |
-| `courier_status`    | string or null   | Last status from the courier's API: `packed`, `handed_to_courier`, `in_transit`, `at_hub`, `out_for_delivery`, `delivered`, `failed_attempt`, `returning`, `returned`, `cancelled`. **null for a parcel booked by hand** |
-| `courier_status_at` | ISO time or null | When the courier's answer last changed                                                                                                                                                                                   |
+| Field               | Type             | Meaning                                                                                                                                                                                                                       |
+| ------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `courier`           | string or null   | Courier name                                                                                                                                                                                                                  |
+| `tracking_number`   | string or null   |                                                                                                                                                                                                                               |
+| `tracking_url`      | string or null   | https link on the courier's site, when staff entered one or a URL pattern is set in settings                                                                                                                                  |
+| `own_delivery`      | boolean          | The shop's own people bring it (issue 483): say so instead of the courier; number and link are null                                                                                                                           |
+| `shipped_at`        | ISO time         |                                                                                                                                                                                                                               |
+| `delivered_at`      | ISO time or null |                                                                                                                                                                                                                               |
+| `courier_status`    | string or null   | Last status from the courier's API: `packed`, `handed_to_courier`, `in_transit`, `at_hub`, `out_for_delivery`, `delivered`, `failed_attempt`, `returning`, `returned`, `cancelled`. **null for a parcel booked by hand**      |
+| `courier_status_at` | ISO time or null | When the courier's answer last changed                                                                                                                                                                                        |
 | `events`            | array            | What the shop's own team entered (issue 483), oldest first: `{status, at, branch, note}`. `status` is `at_hub`, `out_for_delivery`, `failed_attempt` or null (only a note); `note` only when staff marked it for the customer |
 
 `courier_status` is only filled for parcels booked through a courier API (Pathao, Steadfast),

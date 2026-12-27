@@ -8,13 +8,13 @@ Staff records of who the shop buys from, and which products each one supplies. C
 
 Nothing in this database is a supplier record. Checked the custom modules and their migrations on `main` (`cb293dc2d`).
 
-| Table | What it holds | Why it stays as it is |
-|---|---|---|
-| `expected_restock` | A free-text `supplier_name` and a `reference` on a stock promise | Not a directory. Not read or written by this work. |
-| `variant_cost` | One cost per variant. `source` may be `po_landed` | No supplier. Landed cost is issue 426. |
-| `reorder_point` | A stock threshold per variant | Not a supplier. Forecasts are issue 433. |
-| `brand` | The maker shown on the product | Not who the shop buys from. |
-| Medusa `customer` | Shoppers | The old import mixed the two. These records do not. |
+| Table              | What it holds                                                    | Why it stays as it is                               |
+| ------------------ | ---------------------------------------------------------------- | --------------------------------------------------- |
+| `expected_restock` | A free-text `supplier_name` and a `reference` on a stock promise | Not a directory. Not read or written by this work.  |
+| `variant_cost`     | One cost per variant. `source` may be `po_landed`                | No supplier. Landed cost is issue 426.              |
+| `reorder_point`    | A stock threshold per variant                                    | Not a supplier. Forecasts are issue 433.            |
+| `brand`            | The maker shown on the product                                   | Not who the shop buys from.                         |
+| Medusa `customer`  | Shoppers                                                         | The old import mixed the two. These records do not. |
 
 No prices are stored here. The public repo must not gain a real company name, a phone number or a price.
 
@@ -24,27 +24,27 @@ One new Medusa module. New tables only. Migration `Migration20261225140000` (che
 
 ### `supplier`
 
-| Column | Type | Rule |
-|---|---|---|
-| `id` | text | prefix `sup`, primary key |
-| `name` | text | 1–120 characters, trimmed |
-| `contact_name` | text, null | the person, 1–80 characters |
-| `phone` | text, null | 1–30 characters. Not forced into a Bangladesh mobile: a supplier can be abroad |
-| `terms` | text, null | 1–1000 characters (payment terms in the shop's own words) |
-| `currency_code` | text | three lower-case letters, default `bdt` |
-| `lead_time_days` | integer, null | 0–365, no default. Empty means "not known", 0 means "same day": the reorder forecast (issue 433) must be able to tell them apart |
-| `created_at`, `updated_at`, `deleted_at` | timestamptz | Medusa's own. An archived supplier is soft-deleted |
+| Column                                   | Type          | Rule                                                                                                                             |
+| ---------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                     | text          | prefix `sup`, primary key                                                                                                        |
+| `name`                                   | text          | 1–120 characters, trimmed                                                                                                        |
+| `contact_name`                           | text, null    | the person, 1–80 characters                                                                                                      |
+| `phone`                                  | text, null    | 1–30 characters. Not forced into a Bangladesh mobile: a supplier can be abroad                                                   |
+| `terms`                                  | text, null    | 1–1000 characters (payment terms in the shop's own words)                                                                        |
+| `currency_code`                          | text          | three lower-case letters, default `bdt`                                                                                          |
+| `lead_time_days`                         | integer, null | 0–365, no default. Empty means "not known", 0 means "same day": the reorder forecast (issue 433) must be able to tell them apart |
+| `created_at`, `updated_at`, `deleted_at` | timestamptz   | Medusa's own. An archived supplier is soft-deleted                                                                               |
 
 Named checks, in the model and in the migration, so the database refuses what the API should already have refused:
 
-| Check | Rule |
-|---|---|
-| `supplier_name_check` | `name = btrim(name) and char_length(name) between 1 and 120` |
-| `supplier_contact_name_check` | `char_length(contact_name) between 1 and 80` |
-| `supplier_phone_check` | `char_length(phone) between 1 and 30` |
-| `supplier_terms_check` | `char_length(terms) between 1 and 1000` |
-| `supplier_currency_code_check` | `currency_code ~ '^[a-z]{3}$'` |
-| `supplier_lead_time_days_check` | `lead_time_days between 0 and 365` |
+| Check                           | Rule                                                         |
+| ------------------------------- | ------------------------------------------------------------ |
+| `supplier_name_check`           | `name = btrim(name) and char_length(name) between 1 and 120` |
+| `supplier_contact_name_check`   | `char_length(contact_name) between 1 and 80`                 |
+| `supplier_phone_check`          | `char_length(phone) between 1 and 30`                        |
+| `supplier_terms_check`          | `char_length(terms) between 1 and 1000`                      |
+| `supplier_currency_code_check`  | `currency_code ~ '^[a-z]{3}$'`                               |
+| `supplier_lead_time_days_check` | `lead_time_days between 0 and 365`                           |
 
 An empty (null) column passes its check. The API stores an empty text as null.
 
@@ -57,12 +57,12 @@ Indexes, all `where deleted_at is null`:
 
 Which products this supplier sells to the shop. No price column.
 
-| Column | Type | Rule |
-|---|---|---|
-| `id` | text | prefix `suppr`, primary key |
-| `supplier_id` | text | `supplier.id` in this module. Foreign key `supplier_product_supplier_id_foreign`, `on update cascade on delete cascade` |
-| `product_id` | text | Medusa `product.id`. No foreign key: another module's table |
-| `created_at`, `updated_at`, `deleted_at` | timestamptz | Medusa's own |
+| Column                                   | Type        | Rule                                                                                                                    |
+| ---------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `id`                                     | text        | prefix `suppr`, primary key                                                                                             |
+| `supplier_id`                            | text        | `supplier.id` in this module. Foreign key `supplier_product_supplier_id_foreign`, `on update cascade on delete cascade` |
+| `product_id`                             | text        | Medusa `product.id`. No foreign key: another module's table                                                             |
+| `created_at`, `updated_at`, `deleted_at` | timestamptz | Medusa's own                                                                                                            |
 
 Indexes, all `where deleted_at is null`:
 
@@ -91,15 +91,15 @@ The generic entry of the admin middleware (`lib/audit/core-writes.ts`) would sto
 
 New routes only. Deny by default in the RBAC table.
 
-| Route | Key | Audit action |
-|---|---|---|
-| `GET /admin/suppliers` (`?archived=true` for the archived ones) | `purchasing.view` | — |
-| `POST /admin/suppliers` | `purchasing.edit` | `supplier.create` |
-| `POST /admin/suppliers/:id` | `purchasing.edit` | `supplier.update` |
-| `POST /admin/suppliers/:id/archive` | `purchasing.edit` | `supplier.archive` |
-| `POST /admin/suppliers/:id/clear-contact` (live or archived) | `purchasing.edit` | `supplier.contact_clear` |
-| `POST /admin/suppliers/:id/products` | `purchasing.edit` | `supplier.product_add` |
-| `POST /admin/suppliers/:id/products/:product_id/remove` | `purchasing.edit` | `supplier.product_remove` |
+| Route                                                           | Key               | Audit action              |
+| --------------------------------------------------------------- | ----------------- | ------------------------- |
+| `GET /admin/suppliers` (`?archived=true` for the archived ones) | `purchasing.view` | —                         |
+| `POST /admin/suppliers`                                         | `purchasing.edit` | `supplier.create`         |
+| `POST /admin/suppliers/:id`                                     | `purchasing.edit` | `supplier.update`         |
+| `POST /admin/suppliers/:id/archive`                             | `purchasing.edit` | `supplier.archive`        |
+| `POST /admin/suppliers/:id/clear-contact` (live or archived)    | `purchasing.edit` | `supplier.contact_clear`  |
+| `POST /admin/suppliers/:id/products`                            | `purchasing.edit` | `supplier.product_add`    |
+| `POST /admin/suppliers/:id/products/:product_id/remove`         | `purchasing.edit` | `supplier.product_remove` |
 
 Every other write on an archived supplier is refused.
 
@@ -116,14 +116,14 @@ Sales, showroom, warehouse and support do not get them. A name, a contact and a 
 
 Nothing here is written down as done before the code is there.
 
-| Place | Change |
-|---|---|
-| `packages/permissions/default-matrix.json` | Both keys in `keys`, their labels in English and বাংলা in `key_labels`, `"purchasing.edit": ["purchasing.view"]` in `needs`, and the four roles |
-| `apps/backend/src/migration-scripts/` | A new file `<date>-default-roles-purchasing.ts`, as in `lib/rbac/default-role-changes.ts`: `add` with owner and manager both keys, accounts and developer `purchasing.view`. **Without it a shop that is already installed never gets the keys**, because the role seed runs once. It covers both keys, so issue 423 needs no step of its own |
-| `lib/rbac/route-table.ts` | One line per route. A route without a line is for the Owner only |
-| `lib/rbac/menu.ts`, `docs/staff-guide/11-menu-by-role.md` and `docs/staff-guide/bn/11-menu-by-role.md` | The new menu link and who sees it. A test compares them |
-| `docs/architecture/data-model.md` | §2.9 the two keys in the role table; a section for the two tables; §5 suppliers no longer in the list "Left out on purpose" |
-| `docs/privacy-data-map.md` | A row in §7: supplier name, contact person, phone and terms; admin API only; kept until staff blank them, also after archiving; the activity log keeps the supplier's name for ever and only the field names of the rest |
+| Place                                                                                                  | Change                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/permissions/default-matrix.json`                                                             | Both keys in `keys`, their labels in English and বাংলা in `key_labels`, `"purchasing.edit": ["purchasing.view"]` in `needs`, and the four roles                                                                                                                                                                                               |
+| `apps/backend/src/migration-scripts/`                                                                  | A new file `<date>-default-roles-purchasing.ts`, as in `lib/rbac/default-role-changes.ts`: `add` with owner and manager both keys, accounts and developer `purchasing.view`. **Without it a shop that is already installed never gets the keys**, because the role seed runs once. It covers both keys, so issue 423 needs no step of its own |
+| `lib/rbac/route-table.ts`                                                                              | One line per route. A route without a line is for the Owner only                                                                                                                                                                                                                                                                              |
+| `lib/rbac/menu.ts`, `docs/staff-guide/11-menu-by-role.md` and `docs/staff-guide/bn/11-menu-by-role.md` | The new menu link and who sees it. A test compares them                                                                                                                                                                                                                                                                                       |
+| `docs/architecture/data-model.md`                                                                      | §2.9 the two keys in the role table; a section for the two tables; §5 suppliers no longer in the list "Left out on purpose"                                                                                                                                                                                                                   |
+| `docs/privacy-data-map.md`                                                                             | A row in §7: supplier name, contact person, phone and terms; admin API only; kept until staff blank them, also after archiving; the activity log keeps the supplier's name for ever and only the field names of the rest                                                                                                                      |
 
 ## Tests
 

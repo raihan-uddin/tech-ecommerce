@@ -4,7 +4,7 @@ import { completeCartWorkflowId } from "@medusajs/medusa/core-flows";
 import { recordAuditInTransaction } from "../audit/record";
 import { orderProgress } from "../unfinished-orders";
 import { askGatewayDetail } from "./ask-gateway";
-import { reopenFailedPayment } from "./failed-payment";
+import { reopenInTurn } from "./failed-payment";
 import { finishPaidOrder, type StartedPayment } from "./finish-paid-order";
 import { gatewayConfig } from "./gateway-config";
 import { sessionIdOf, type GatewayDetail } from "./gateway-provider";
@@ -67,8 +67,16 @@ export async function standingOf(
             exists (select 1 from audit_entry e
                      where e.entity_type = 'payment' and e.entity_id = k.id
                        and e.action = 'payment.refund_needed' and e.deleted_at is null) as told,
-            (select o.id from order_cart oc join "order" o on o.id = oc.order_id
-              where oc.cart_id = k.cart_id and oc.deleted_at is null and o.deleted_at is null
+            -- Either link is enough, as in \`hasOrder\` (lib/cart-owner.ts).
+            (select o.id from "order" o
+              where o.deleted_at is null and o.id in (
+                select order_id from order_cart where cart_id = k.cart_id and deleted_at is null
+                union
+                select opc.order_id from order_payment_collection opc
+                  join cart_payment_collection cpc
+                    on cpc.payment_collection_id = opc.payment_collection_id
+                 where cpc.cart_id = k.cart_id and cpc.deleted_at is null
+                   and opc.deleted_at is null)
               limit 1) as order_id
        from (select ?::text as id, ?::text as cart_id) k
        left join payment_session ps on ps.id = k.id and ps.deleted_at is null
@@ -229,7 +237,7 @@ async function place(container: MedusaContainer, row: Claimed, cartId: string) {
   // First, so a server that stops while completing counts as a try too.
   if (!(await saveCheck(row, { place_tries: row.place_tries + 1 }))) return;
   // Medusa refuses a session whose last check failed, although it was paid after all.
-  await reopenFailedPayment(container, cartId);
+  await reopenInTurn(container, cartId);
   await container
     .resolve(Modules.WORKFLOW_ENGINE)
     .run(completeCartWorkflowId, { input: { id: cartId }, throwOnError: false });

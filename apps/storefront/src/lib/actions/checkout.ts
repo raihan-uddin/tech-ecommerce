@@ -241,7 +241,7 @@ async function completeGatewayCart(cartId: string): Promise<Completion> {
     // Another customer's cart without an open payment: the gateway said no.
     if (cartRefusal(err)) return { pending: true };
     // Not a problem with the order: it can be completed in a moment.
-    if (BUSY.test(err.message) || isTryAgain(err)) return { busy: true };
+    if (BUSY.test(err.message) || isTryAgain(err) || err.status === 429) return { busy: true };
     if (SOLD_OUT.test(err.message)) return { soldOut: true };
     return NOT_AUTHORIZED.test(err.message) ? { pending: true } : { problem: err.message };
   }
@@ -347,8 +347,8 @@ async function tryOrder(
   // This press made no order; an earlier one still may have.
   const failed: PlaceOrderState = { status: lost ?? "error" };
 
-  // A payment is open (another tab, or the way back from the gateway was lost): the gateway is asked
-  // first, and one that was paid becomes its order. Otherwise nothing replaces it here, so nobody
+  // A payment is open or failed (another tab, or the way back from the gateway was lost): the
+  // gateway is asked first, and one that was paid becomes its order. Otherwise nothing replaces it here, so nobody
   // pays twice for one cart: checkout asks once more and shows what to do (issue 1887).
   let open = false;
   let paid: Placed | undefined;
@@ -358,14 +358,27 @@ async function tryOrder(
   try {
     const cart = await getCart();
     closed = !cart;
-    open = !!cart && gatewayPayment(cart) === "pending";
+    const payment = cart && gatewayPayment(cart);
+    // One that failed too: it may have been paid on a second try, and what follows would drop it.
+    open = !!payment;
     if (open) {
       const completion = await completeGatewayCart(cart!.id);
       if ("orderId" in completion) paid = completion;
       // Sold out before the money was taken: the return page says so and cancels the payment.
       busy = "busy" in completion || "received" in completion || "soldOut" in completion;
-      if ("problem" in completion) logUnplaced(cart!.id, completion.problem);
-      if ("unfinished" in completion) return { status: "unfinished" };
+      if ("unfinished" in completion) {
+        logUnplaced(cart!.id, completion.problem);
+        return { status: "unfinished" };
+      }
+      if (payment === "failed" && ("pending" in completion || "problem" in completion)) {
+        // Every method is free only when the gateway was asked and it still failed. An error may
+        // have come before the question.
+        const unknown = "problem" in completion && (await askOpenPayment(cart!.id)) === "unknown";
+        const now = await getCart();
+        closed = !now;
+        open = unknown || (!!now && gatewayPayment(now) === "pending");
+      }
+      if (open && "problem" in completion) logUnplaced(cart!.id, completion.problem);
     }
   } catch (err) {
     refused = cartRefusal(err);

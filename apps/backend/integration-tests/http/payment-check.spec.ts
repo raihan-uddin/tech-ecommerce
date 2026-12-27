@@ -592,6 +592,21 @@ medusaIntegrationTestRunner({
           expect(await audits("payment.unclear")).toHaveLength(unclear);
         });
 
+        it("linked only through the cart's payment: repaired, and no second order is placed", async () => {
+          const { ref, cartId, orderId } = await withOrder(30);
+          await sql(`update order_cart set deleted_at = now() where order_id = ?`, [orderId]);
+          await sql(
+            `update order_payment_collection set payment_collection_id =
+               (select payment_collection_id from cart_payment_collection where cart_id = ? limit 1)
+              where order_id = ?`,
+            [cartId, orderId],
+          );
+          repair.mockResolvedValue("repaired");
+          expect(await run(ref, 0.1)).toBe("settled");
+          expect(repair).toHaveBeenCalledTimes(1);
+          expect(await orders()).toHaveLength(1);
+        });
+
         it("the repair fails: nobody is told, and it is tried again", async () => {
           const { ref } = await withOrder(30);
           repair.mockRejectedValueOnce(new Error("database gone"));

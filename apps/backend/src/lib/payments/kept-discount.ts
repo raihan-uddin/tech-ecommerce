@@ -31,7 +31,7 @@ import { recordAuditInTransaction } from "../audit/record";
  * The mark goes when the payment is dropped or replaced (`dropKeptDiscounts`), not when it failed:
  * the customer may still pay on the same page. And `repairKeptDiscounts` takes it
  * off a payment older than `KEPT_HOURS`. No answer or order shows it. That Medusa treats an
- * unknown code like this is tested in online-payments.spec.ts ("Medusa and an unknown code").
+ * unknown code like this is tested in online-payments-coupon.spec.ts ("Medusa and an unknown code").
  */
 export const MARK = "paying:";
 

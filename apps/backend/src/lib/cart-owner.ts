@@ -246,18 +246,27 @@ export const isOldGuestOrder = (cart: CartRow, now = Date.now()) =>
 const startedOnline = (cart: CartRow) =>
   (cart.payment_collection?.payment_sessions ?? []).some((s) => s && !OFFLINE.has(s.provider_id));
 
-/** A cart can be marked completed without an order: Medusa marks it before it asks the gateway. */
+/**
+ * A cart can be marked completed without an order: Medusa marks it before it asks the gateway. The
+ * order is linked to the cart and to the cart's payment collection, one after the other: either
+ * link is enough, because the server can stop in between (`finishPaidOrder` looks at both too).
+ */
 export async function hasOrder(scope: MedusaContainer, cartId: string) {
-  const query = scope.resolve(ContainerRegistrationKeys.QUERY);
-  const { data: links } = await query.graph({
-    entity: "order_cart",
-    fields: ["order_id"],
-    filters: { cart_id: cartId },
-  });
-  const ids = (links as unknown as { order_id: string }[]).map((l) => l.order_id);
-  if (!ids.length) return false;
-  const { data } = await query.graph({ entity: "order", fields: ["id"], filters: { id: ids } });
-  return data.length > 0;
+  const pg = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+    raw(sql: string, bindings: string[]): Promise<{ rows: unknown[] }>;
+  };
+  const { rows } = await pg.raw(
+    `select 1 from "order" o
+      where o.deleted_at is null and o.id in (
+        select order_id from order_cart where cart_id = ? and deleted_at is null
+        union
+        select opc.order_id from order_payment_collection opc
+          join cart_payment_collection cpc on cpc.payment_collection_id = opc.payment_collection_id
+         where cpc.cart_id = ? and cpc.deleted_at is null and opc.deleted_at is null)
+      limit 1`,
+    [cartId, cartId],
+  );
+  return rows.length > 0;
 }
 
 /** Core answers a payment that is not authorized with the whole cart: keep the error. */
