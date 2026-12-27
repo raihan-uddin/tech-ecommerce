@@ -1,7 +1,7 @@
 import { completeCartWorkflow } from "@medusajs/medusa/core-flows";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { assertNotCallForPrice } from "../../lib/call-for-price";
-import { hasOrder, justCopied } from "../../lib/cart-owner";
+import { hasOrder, holdsMoney, justCopied } from "../../lib/cart-owner";
 import {
   assertCartStock,
   busyAsRefusal,
@@ -198,7 +198,7 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
   // the cart's lock, which this workflow holds too. An order placed before is only read again; the
   // cart's mark alone does not say that there is one.
   if (!row?.completed_at || !(await hasOrder(container, cart.id))) {
-    let returned = await refundOpen(cart.id);
+    let returned = (await refundOpen(cart.id)) || (await holdsMoney(container, cart.id));
     for (const s of row?.payment_collection?.payment_sessions ?? []) {
       returned ||=
         isGatewayProvider(s.provider_id) &&

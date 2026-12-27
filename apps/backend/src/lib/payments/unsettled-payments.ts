@@ -7,7 +7,7 @@ import {
   Modules,
 } from "@medusajs/framework/utils";
 import { actorEmail, recordAuditInTransaction, type AuditActor } from "../audit/record";
-import { freeCartOf } from "../cart-owner";
+import { freeCartOf, inTurn } from "../cart-owner";
 import { formatPriceExact } from "../email/format";
 import { withOrderMetadataLock } from "../order-metadata";
 import { openRefundReason, openRefundsOf } from "./gateway-refunds";
@@ -288,7 +288,9 @@ export async function withPayment<T>(
         return again ? fn(again) : null;
       });
     });
-  return found.cart_id ? locking.execute(found.cart_id, locked, { timeout: 30 }) : locked();
+  const cartId = found.cart_id;
+  if (!cartId) return locked();
+  return inTurn(appContainer, cartId, () => locking.execute(cartId, locked, { timeout: 30 }));
 }
 
 /** Written in the transaction of the change it records. `email`: the staff member's. */
