@@ -1951,6 +1951,7 @@ medusaIntegrationTestRunner({
             owed: 8080,
             record: { kind: "all", amount: 8080 },
             waiting: false,
+            give_up: null,
           });
           expect((await capture(id)).status).toBe(200);
           expect(await money(id)).toMatchObject({ owed: 0, open: [], recorded: 10080 });
