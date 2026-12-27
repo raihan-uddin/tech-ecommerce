@@ -3,11 +3,13 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { LOST_HOLD, releaseHoldWorkflow } from "../workflows/stock/release-hold";
 import { recordAuditInTransaction, type AuditActor } from "./audit/record";
+import { finishPaidOrder } from "./payments/finish-paid-order";
 import { PAYMENT_PROVIDERS as OFFLINE } from "./seed-store";
 
 // What an order that was not finished at the checkout can leave behind (issue 1976). Medusa undoes
 // such an order step by step and never repeats a step that fails. Repaired here: only what surely
-// belongs to nothing any more. An order that exists is never changed: staff call the customer.
+// belongs to nothing any more. An order that exists is never changed: staff call the customer. One
+// exception: its online payment turns out to be paid (issue 2119, payments/finish-paid-order.ts).
 
 /** Younger than this it may still be under way: a checkout holds its cart for up to 2 minutes. */
 export const LEFT_AFTER_MS = 10 * 60 * 1000;
@@ -95,7 +97,10 @@ export async function unfinishedBetween(
   };
 }
 
-/** Links of a cart, or of its payment, to an order that does not exist, unless somebody may be paying. */
+/**
+ * Links of a cart, or of its payment, to an order that does not exist, unless somebody may be paying
+ * or has paid: such a payment holds its cart however old it is.
+ */
 const DEAD_LINKS = `
   select l.cart_id, l.order_id, l.created_at from (
     select cart_id, order_id, created_at from order_cart where deleted_at is null
@@ -112,7 +117,8 @@ const DEAD_LINKS = `
         where cpc.cart_id = l.cart_id and cpc.deleted_at is null and ps.deleted_at is null
           and ps.provider_id not in (?, ?)
           and ps.status <> 'canceled'
-          and ps.created_at > now() - interval '${PAYING_HOURS} hours')`;
+          and (ps.status in ('authorized', 'captured')
+               or ps.created_at > now() - interval '${PAYING_HOURS} hours'))`;
 
 /**
  * Such a cart could never be ordered: Medusa answers with the order it points to, or refuses to
@@ -167,7 +173,14 @@ async function removeDeadLinksOf(
                 where id = ? and completed_at is not null
                   and not exists (
                     select 1 from order_cart oc join "order" o on o.id = oc.order_id
-                     where oc.cart_id = cart.id and oc.deleted_at is null)`,
+                     where oc.cart_id = cart.id and oc.deleted_at is null)
+                  and not exists (
+                    select 1 from cart_payment_collection cpc
+                      join order_payment_collection opc
+                        on opc.payment_collection_id = cpc.payment_collection_id
+                      join "order" o on o.id = opc.order_id
+                     where cpc.cart_id = cart.id and cpc.deleted_at is null
+                       and opc.deleted_at is null)`,
               [cart_id],
             );
           }
@@ -180,9 +193,10 @@ async function removeDeadLinksOf(
 
 /**
  * POST /store/carts/:id/complete: the next "Place order" works at once instead of after the job's
- * run (issue 2119). No waiting for LEFT_AFTER_MS: an order is there before its links are, and an
- * order that is being undone holds the cart's lock. A repair that fails changes nothing: core
- * answers as before, and the job tries again.
+ * run (issue 2119). An order that is there and paid online, but without its payment, is finished
+ * first, so core answers with a placed order. No waiting for LEFT_AFTER_MS: an order is there before
+ * its links are, and an order that is being undone holds the cart's lock. A repair that fails
+ * changes nothing: core answers as before, and the job tries again.
  */
 export async function freeCartOfDeadLinks(
   req: MedusaRequest,
@@ -198,6 +212,12 @@ export async function freeCartOfDeadLinks(
     );
     return rows.length > 0 && (await removeDeadLinksOf(req.scope, [cart], now)) > 0;
   });
+  await each(
+    req.scope,
+    [cart],
+    "payment",
+    async () => (await finishPaidOrder(req.scope, { cartId: cart.cart_id })) === "repaired",
+  );
   next();
 }
 
