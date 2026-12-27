@@ -30,6 +30,7 @@ import { contentSecurityPolicy } from "./lib/security-headers.ts";
 import { site } from "./lib/site.ts";
 import { cmsActionIds } from "./payload/action-ids.ts";
 import { cmsContainerPath } from "./payload/enabled.ts";
+import { fileTooLarge, uploadTooLarge } from "./payload/upload-limit.ts";
 import {
   categoryHandles,
   getTopCategoryHandles,
@@ -240,6 +241,12 @@ export default async function proxy(request: NextRequest) {
       (action !== null && !cmsActionIds().has(action))
     ) {
       return new NextResponse(null, { status: 404 });
+    }
+    if (uploadTooLarge(request.headers.get("content-length"))) {
+      const bangla = request.cookies.get("cms-lng")?.value === "bn-BD";
+      const message = fileTooLarge[bangla ? "bn-BD" : "en"];
+      // The shape of Payload's own errors: the CMS shows the message.
+      return NextResponse.json({ errors: [{ message }] }, { status: 413 });
     }
   }
   const production = isProductionHost(request.headers.get("host"), site.domains);

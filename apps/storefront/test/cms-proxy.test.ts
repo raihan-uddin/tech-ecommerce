@@ -40,4 +40,21 @@ describe("proxy and the CMS container", () => {
     expect((await get("/cctv-camera")).status).toBe(404);
     expect((await get("/cms/login")).status).not.toBe(404);
   });
+
+  it("answers a file over the limit with a sentence, in the CMS container only", async () => {
+    const post = (bytes: number, cookie = "") =>
+      proxy(
+        new NextRequest("https://admin.example.test/cms/api/media", {
+          method: "POST",
+          headers: { "content-length": String(bytes), cookie },
+        }),
+      );
+    vi.stubEnv("PAYLOAD_ADMIN", "on");
+    const res = await post(31_000_000);
+    expect(res.status).toBe(413);
+    expect((await res.json()).errors[0].message).toMatch(/^The file is too large: at most 30 MB\./);
+    const bangla = await (await post(31_000_000, "cms-lng=bn-BD")).json();
+    expect(bangla.errors[0].message).toMatch(/^ফাইলটি বেশি বড়: সর্বোচ্চ 30 MB।/);
+    expect((await post(30_000_500)).status).not.toBe(413);
+  });
 });

@@ -58,12 +58,23 @@ async function post(path: string, body: object, form: FormData): Promise<DemandS
  * for it. The shopper is told so.
  */
 async function owned(status: DemandState["status"], email: string): Promise<{ own?: AlertOwn }> {
-  const account = status === "sent" ? await emailConfirmation() : null;
-  if (!account) return {};
-  if (!account.email || !account.confirmed) return { own: "unconfirmed" };
+  const own = status === "sent" ? await alertAccount() : null;
+  if (!own) return {};
+  const same = typeof own !== "string" && own.to.toLowerCase() === email.toLowerCase();
+  return same ? {} : { own };
+}
+
+/**
+ * Where the signed-in customer's alerts go, or why they wait; null for a guest. The alert form
+ * asks for it when it opens, so the customer reads it before sending, not after (issue 2141).
+ */
+export async function alertAccount(): Promise<AlertOwn | null> {
+  const account = await emailConfirmation();
+  if (!account) return null;
+  if (!account.email || !account.confirmed) return "unconfirmed";
   const emails = await emailPreferences();
-  if (emails?.confirmed && !emails.topics.alerts) return { own: "off" };
-  return account.email.toLowerCase() === email.toLowerCase() ? {} : { own: { to: account.email } };
+  if (emails?.confirmed && !emails.topics.alerts) return "off";
+  return { to: account.email };
 }
 
 export async function notifyMe(_prev: DemandState, form: FormData): Promise<DemandState> {

@@ -10,6 +10,7 @@ import { serverEnv } from "../env.ts";
 import { routes } from "../routes.ts";
 import type { SavedPackage } from "../builder/account-view.ts";
 import { SHARE_CODE, sharedPath } from "../builder/shared.ts";
+import { ONCE_FIELD } from "../form-once.ts";
 import { addBuilderPackage } from "./cart.ts";
 import { backendUrl } from "../backend-path.ts";
 import { isId } from "../id.ts";
@@ -153,6 +154,7 @@ export async function addSavedPackage(form: FormData): Promise<void> {
   const added = await addBuilderPackage(
     { answers: pkg.request.answers, picks: pkg.request.picks },
     locale,
+    form.get(ONCE_FIELD),
   );
   if (added.status !== "added") {
     // `partial`: a part changed or sold out since it was priced (409); else the cart failed.

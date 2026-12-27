@@ -193,7 +193,12 @@ import {
 } from "../lib/phonepass";
 import { normaliseCustomerPhoneBody, normalisePhoneSearch } from "../lib/customer-phone";
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
-import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
+import {
+  ChangeEmailBody,
+  ChangePasswordBody,
+  ConfirmEmailBody,
+  RecoverEmailBody,
+} from "../lib/customer-credentials";
 import { RequestEmailConfirmationBody } from "../lib/email-confirmation";
 import { EmailOptOutBody, EmailPreferenceBody } from "../lib/email-opt-out";
 import { refuseRevokedRefresh, rejectRevokedCustomerSession } from "../lib/session-revocation";
@@ -226,6 +231,7 @@ import {
 import { paidWithoutOrder } from "../lib/payments/paid-without-order";
 import { refundOpen } from "../lib/payments/refund-needed";
 import { refuseRefundOfUnsettled } from "../lib/payments/unsettled-payments";
+import { CountByOwnerBody } from "./admin/unsettled-payments/[id]/count-by-owner/route";
 import { RefundSentBody } from "./admin/unsettled-payments/[id]/refund-sent/route";
 import { UnclearRefundBody } from "./admin/unsettled-payments/[id]/refunds/[refund_id]/answer/route";
 import { SettleNoteBody } from "./admin/unsettled-payments/notes/[id]/settle/route";
@@ -1188,6 +1194,11 @@ export default defineMiddlewares({
       ],
     },
     {
+      matcher: "/admin/unsettled-payments/:id/count-by-owner",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CountByOwnerBody)],
+    },
+    {
       matcher: "/admin/unsettled-payments/:id/refund-sent",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(RefundSentBody)],
@@ -1322,6 +1333,11 @@ export default defineMiddlewares({
       matcher: "/admin/customers/:id/erase",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(EraseCustomerBody)],
+    },
+    {
+      matcher: "/admin/customers/:id/email-recovery",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(RecoverEmailBody)],
     },
     {
       matcher: "/admin/products",
