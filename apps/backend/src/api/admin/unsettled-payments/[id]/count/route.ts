@@ -1,7 +1,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditActor } from "../../../../../lib/audit/actor";
 import { LOOK_FIRST } from "../../../../../lib/capture-cash";
-import { countForOrder, type CountResult } from "../../../../../lib/payments/unsettled-payments";
+import { countForOrder, type CountResult } from "../../../../../lib/payments/count-for-order";
 import { SENT_NOT_RECORDED } from "../../../../../lib/payments/section-titles";
 import { refuseUnlessStaff } from "../../staff-only";
 
