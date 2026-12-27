@@ -58,7 +58,10 @@ Then search **Customers** by phone and by email. Somebody who also ordered witho
 
 **A copy of the data**
 
-1. Open the customer and find the card **Personal data**. `[screenshot]`
+1. Open the customer and find the card **Personal data**.
+
+   ![The card Personal data with its two buttons](img/08-personal-data-en.webp)
+
 2. Press **Export customer data (JSON)**. A file is downloaded.
 3. Send it to the email or phone number that you checked.
 4. Delete the file from your computer.

@@ -682,6 +682,9 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/orders/:id/cod-call", need: key("orders.edit") },
   // Internal staff notes (#755): the same key as a COD call note.
   { methods: ["POST"], path: "/admin/orders/:id/notes", need: key("orders.edit") },
+  // Paid without enough stock (issue 2169): it is dealt with; it may take reserved pieces.
+  { methods: ["POST"], path: "/admin/orders/:id/stock-short/solved", need: key("orders.edit") },
+  { methods: ["POST"], path: "/admin/orders/:id/use-reserved-pieces", need: key("orders.edit") },
   // Delivery milestones (issue 789): packed and out for delivery are fulfilment steps.
   { methods: ["POST"], path: "/admin/orders/:id/tracking", need: key("orders.fulfil") },
   // Courier API booking (#468, #471): the same key as marking a parcel shipped by hand, and
