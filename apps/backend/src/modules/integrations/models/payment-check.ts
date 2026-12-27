@@ -21,6 +21,9 @@ export const PAYMENT_CHECK_CHECKS = [
     name: "payment_check_waiting_check",
     expression: "(state = 'waiting') = (next_check_at is not null)",
   },
+  { name: "payment_check_amount_check", expression: "amount > 0" },
+  { name: "payment_check_asks_check", expression: "asks >= 0" },
+  { name: "payment_check_place_tries_check", expression: "place_tries >= 0" },
 ];
 
 // Every payment started at a gateway (issue 521): one row each, written before the shopper gets the

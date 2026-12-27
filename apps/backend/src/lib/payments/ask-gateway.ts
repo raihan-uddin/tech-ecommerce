@@ -1,5 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
+import type { GatewayDetail, GatewayPaymentProvider, SessionData } from "./gateway-provider";
 
 /** `work`'s answer, or null when it takes longer than `waitMs`. */
 export async function inTime<T>(work: Promise<T>, waitMs: number): Promise<T | null> {
@@ -41,6 +42,22 @@ export async function gatewayStatus(
     waitMs,
   );
   return !res || res.data?.no_answer ? null : res.status;
+}
+
+/**
+ * What the gateway says about a payment, with the reason when it does not say (issue 521). Needs no
+ * session, so it works for a payment that is no longer on its cart. Only a question.
+ */
+export async function askGatewayDetail(
+  scope: MedusaContainer,
+  payment: { provider_id: string; data: SessionData },
+  waitMs = 35_000,
+): Promise<GatewayDetail> {
+  const { paymentProviderService_: providers } = scope.resolve(Modules.PAYMENT) as unknown as {
+    paymentProviderService_: { retrieveProvider(id: string): GatewayPaymentProvider };
+  };
+  const asked = providers.retrieveProvider(payment.provider_id).look(payment.data);
+  return (await inTime(asked, waitMs)) ?? { said: "unknown", reason: "no_answer" };
 }
 
 /** Asks the gateway whether a payment was paid. */

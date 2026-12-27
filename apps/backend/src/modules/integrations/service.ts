@@ -249,6 +249,16 @@ class IntegrationsModuleService extends MedusaService({
     return { id: row!.id, created: row!.created };
   }
 
+  /** The row of a payment that starts now (issue 521). Never waits long: the shopper does too. */
+  @InjectTransactionManager()
+  async startPaymentCheck(
+    row: Record<string, unknown>,
+    @MedusaContext() sharedContext: Context<EntityManager> = {},
+  ) {
+    await sharedContext.transactionManager!.execute("set local lock_timeout = '2s'");
+    await this.createPaymentChecks(row, sharedContext);
+  }
+
   /** Deletes inbound events not touched since `before`; the number deleted. */
   @InjectManager()
   async pruneInboundEvents(

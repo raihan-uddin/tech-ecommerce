@@ -2,7 +2,14 @@ import type { GatewayConfig } from "./gateway-config";
 import { createHash } from "node:crypto";
 import Redis from "ioredis";
 import { decryptJson, encryptJson } from "../secrets/encryption";
-import { GatewayError, GatewayNoAnswer, gatewayJson, sameAmount } from "./gateways";
+import {
+  GatewayError,
+  GatewayKeysRefused,
+  GatewayNoAnswer,
+  GatewayUnclear,
+  gatewayJson,
+  sameAmount,
+} from "./gateways";
 
 /**
  * bKash tokenised checkout without agreement, API v2 (https://developer.bka.sh/docs):
@@ -97,7 +104,9 @@ async function grantToken(cfg: BkashConfig, key: string): Promise<string> {
   if (res.statusCode !== "0000" || typeof res.id_token !== "string") {
     // bKash answered and said no: asking again at once only burns the two grants an hour.
     refused.set(refusalKey(cfg), Date.now() + REFUSAL_SEC * 1000);
-    throw new GatewayError(`bKash refused the keys (code ${String(res.statusCode).slice(0, 10)})`);
+    throw new GatewayKeysRefused(
+      `bKash refused the keys (code ${String(res.statusCode).slice(0, 10)})`,
+    );
   }
   const ttl = Math.max(60, (Number(res.expires_in) || 3600) - EXPIRY_MARGIN_SEC);
   const token = { id_token: res.id_token, expires_at: Date.now() + ttl * 1000 };
@@ -121,7 +130,9 @@ const refusalKey = (cfg: BkashConfig) =>
 
 async function idToken(cfg: BkashConfig): Promise<string> {
   if ((refused.get(refusalKey(cfg)) ?? 0) > Date.now()) {
-    throw new GatewayError("bKash refused these keys a few minutes ago; not asking again yet");
+    throw new GatewayKeysRefused(
+      "bKash refused these keys a few minutes ago; not asking again yet",
+    );
   }
   const key = tokenKey(cfg);
   const cached = await cachedToken(key);
@@ -297,7 +308,7 @@ export async function settlePayment(
     return { state: "failed" };
   }
   throw Object.assign(
-    new GatewayError(
+    new GatewayUnclear(
       `bKash could not report the payment (code ${String(q.externalCode).slice(0, 10)})`,
     ),
     { keep },
