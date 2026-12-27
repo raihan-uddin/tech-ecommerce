@@ -6,8 +6,9 @@ import { orderProgress } from "../unfinished-orders";
 import { askGatewayDetail } from "./ask-gateway";
 import { finishPaidOrder } from "./finish-paid-order";
 import { gatewayConfig } from "./gateway-config";
-import { sessionIdOf } from "./gateway-provider";
+import { sessionIdOf, type GatewayDetail } from "./gateway-provider";
 import { GATEWAYS, panelReference, sameAmount, type GatewaySlug } from "./gateways";
+import { orderedSince } from "./newer-order";
 import {
   BKASH_LATE_MS,
   claimDue,
@@ -23,7 +24,6 @@ import {
   type PaymentCheckRow,
 } from "./payment-checks";
 import { tellRefundNeeded } from "./refund-needed";
-import { orderedSince } from "./unsettled-payments";
 
 // The payment check job (issue 521, docs/architecture/payment-check.md): asks the gateway about
 // every payment that was started, places the order when the money arrived and the order is missing,
@@ -84,7 +84,7 @@ export async function standingOf(
 }
 
 /** What the gateway is asked with. Built from our row: the session may be gone. */
-export const askedWith = (row: PaymentCheckRow, noted: boolean): Record<string, unknown> => ({
+const askedWith = (row: PaymentCheckRow, noted: boolean): Record<string, unknown> => ({
   ...row.gateway_ids,
   ref: row.reference,
   amount: row.amount,
@@ -94,7 +94,23 @@ export const askedWith = (row: PaymentCheckRow, noted: boolean): Record<string, 
   // An execute can be sent just before a bKash id ends, and still be on its way after that.
   created_at: new Date(row.created_at.getTime() + BKASH_LATE_MS).toISOString(),
 });
-export const gatewayOf = (slug: GatewaySlug) => GATEWAYS.find((g) => g.slug === slug)!;
+const gatewayOf = (slug: GatewaySlug) => GATEWAYS.find((g) => g.slug === slug)!;
+
+/** Asks the gateway about a payment of the table; unknown when the shop has another mode now. */
+export async function askAbout(
+  container: MedusaContainer,
+  row: PaymentCheckRow,
+  noted: boolean,
+  waitMs?: number,
+): Promise<GatewayDetail> {
+  const cfg = await gatewayConfig(row.gateway);
+  if (cfg?.mode !== row.mode) return { said: "unknown", reason: "keys" };
+  return askGatewayDetail(
+    container,
+    { provider_id: gatewayOf(row.gateway).provider_id, data: askedWith(row, noted) },
+    waitMs,
+  );
+}
 const shownReference = (row: PaymentCheckRow) => panelReference(row.gateway, askedWith(row, false));
 
 /** How a gateway can be asked in the rest of this run. `stopped`: it gave no answer. */
@@ -129,10 +145,7 @@ async function checkOne(
   const answered: Change = { asked: true, asks: row.asks + 1 };
   const later = () =>
     saveCheck(row, { ...answered, next_check_at: nextStep(row.gateway, row.created_at) });
-  const said = await askGatewayDetail(container, {
-    provider_id: gatewayOf(row.gateway).provider_id,
-    data: askedWith(row, noted),
-  });
+  const said = await askAbout(container, row, noted);
   if (said.said === "unknown") {
     const own = said.reason === "unclear";
     if (over) await unclear(row, own ? answered : {});
@@ -176,7 +189,7 @@ async function mayPlace(container: MedusaContainer, row: Claimed, cartId: string
   });
   const total = (data[0] as { total?: unknown } | undefined)?.total;
   if (total === undefined || !sameAmount(Number(total), row.amount)) return false;
-  return !(await orderedSince(cartId, row.created_at));
+  return !(await orderedSince(sessionIdOf(row.reference)));
 }
 
 /**

@@ -827,6 +827,21 @@ async function closePayments(scope: MedusaContainer, cartId: string, sessions: S
 }
 
 /**
+ * Takes one payment off its cart, so that it can never become an order. Throws when it could not: do
+ * it again then, which also removes the fee that a first try left behind. On a cart that has its
+ * order only the payment goes. The caller holds the cart's lock.
+ */
+export async function takeOffCart(scope: MedusaContainer, cartId: string, sessionId: string) {
+  const cart = await readCart(scope, cartId);
+  if (!cart) return;
+  const held = gatewayPayments(cart);
+  const done = held.filter((s) => s.id === sessionId);
+  if (await hasOrder(scope, cartId)) {
+    if (done.length) await scope.resolve(Modules.PAYMENT).deletePaymentSession(sessionId);
+  } else if (done.length || !held.length) await closePayments(scope, cartId, done);
+}
+
+/**
  * Staff have dealt with money that no order used: they settled its `payment.refund_needed` entry,
  * or recorded the whole refund of a saved payment. That payment no longer holds its cart, so the
  * shopper can order again (issue 1795). The shopper's own cancel could never do this: the gateway
@@ -836,10 +851,7 @@ async function closePayments(scope: MedusaContainer, cartId: string, sessions: S
  */
 export async function freeCartOf(scope: MedusaContainer, cartId: string, sessionId: string) {
   try {
-    const cart = await readCart(scope, cartId);
-    const held = cart && !(await hasOrder(scope, cartId)) ? gatewayPayments(cart) : [];
-    const done = held.filter((s) => s.id === sessionId);
-    if (done.length) await closePayments(scope, cartId, done);
+    if (!(await hasOrder(scope, cartId))) await takeOffCart(scope, cartId, sessionId);
   } catch (err) {
     // Not the message: a database error can hold customer data.
     scope
