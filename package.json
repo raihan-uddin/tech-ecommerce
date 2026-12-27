@@ -31,7 +31,10 @@
       "happy-dom@<21.0.4": "21.0.4",
       "png-js@^3.0.0": "3.0.0",
       "@ungap/structured-clone@^1.0.0": "1.4.0",
-      "lru-cache@^11.0.0": "11.6.0"
+      "lru-cache@^11.0.0": "11.6.0",
+      "glob@15>minimatch": "11.0.19",
+      "glob@15>path-scurry": "4.1.4",
+      "minimatch@11.0.19>@isaacs/nonrecursive-glob-match": "1.1.9"
     },
     "patchedDependencies": {
       "@mikro-orm/core@6.6.17": "patches/@mikro-orm__core@6.6.17.patch",
