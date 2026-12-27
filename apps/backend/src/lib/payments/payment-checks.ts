@@ -195,13 +195,16 @@ export async function pruneChecks(before: Date): Promise<number> {
     `delete from payment_check c
       where c.state <> 'waiting' and c.updated_at < ?
         and not (c.${FOR_STAFF} and c.emailed_at is null)
-        and (c.state <> 'unclear' or exists (
-          select 1 from audit_entry s
+        and (c.state <> 'unclear' or (
+          select bool_or(s.action = 'payment.unclear_done'
+                         or s.action = 'payment.unclear_settled'
+                            and coalesce(s.after ->> 'outcome', '') not in ('send_back', 'by_hand'))
+                 -- Money that came later has an entry of its own, which staff closed instead.
+                 or bool_or(s.action = 'payment.refund_needed_settled')
+                    and not bool_or(s.action = 'payment.unclear_settled')
+            from audit_entry s
            where s.entity_type = 'payment' and s.entity_id = 'payses_' || c.reference
-             and s.deleted_at is null
-             and (s.action in ('payment.unclear_done', 'payment.refund_needed_settled')
-                  or s.action = 'payment.unclear_settled'
-                     and coalesce(s.after ->> 'outcome', '') not in ('send_back', 'by_hand'))))
+             and s.deleted_at is null))
      returning c.id`,
     [before.toISOString()],
   );

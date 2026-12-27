@@ -138,7 +138,14 @@ async function rows(id?: string): Promise<Row[]> {
          left join cart on e.entity_type = 'payment' and cart.id = e.after ->> 'cart_id'
          left join cart_address sa on sa.id = cart.shipping_address_id
          left join cart_address ba on ba.id = cart.billing_address_id
-         ${newerOrder("e.created_at", "e.entity_type = 'payment'")}
+         left join payment_session ps on e.entity_type = 'payment' and ps.id = e.entity_id
+         left join payment_check pc
+           on e.entity_type = 'payment' and 'payses_' || pc.reference = e.entity_id
+         ${newerOrder(
+           // Since the payment was started: the shopper may have ordered before staff were told.
+           "coalesce(ps.created_at, pc.created_at, e.created_at)",
+           "e.entity_type = 'payment' and n.id is distinct from o.id",
+         )}
         where e.action = any(?) and e.entity_type in ('order', 'payment') and e.deleted_at is null
           and case when e.action <> 'payment.unclear' then
             (e.entity_type = 'order' or paid.id is null)

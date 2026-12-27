@@ -73,10 +73,10 @@ medusaIntegrationTestRunner({
         const { ref, amount } = (await cart.session()).data as { ref: string; amount: string };
         return { ...cart, ref, amount };
       };
-      const withSsl = async () => {
+      const withSsl = async (mode?: string) => {
         const ssl = await mockSslcommerz();
         close.push(() => ssl.close());
-        await switchOn("sslcommerz", SSL_KEYS);
+        await switchOn("sslcommerz", SSL_KEYS, mode);
         const cart = await started(SSL);
         const paid = (amount = cart.amount) => ssl.attempt(cart.ref, { status: "VALID", amount });
         return { ...cart, ssl, paid };
@@ -114,6 +114,18 @@ medusaIntegrationTestRunner({
       const notes = async () =>
         (await api.get("/admin/unsettled-payments", { headers: owner })).data.notes as any[];
       const orders = () => container.resolve(Modules.ORDER).listOrders({});
+      /** SSLCOMMERZ's notification, until the shop has dealt with it: Medusa waits some seconds. */
+      const notify = async (ssl: any, ref: string) => {
+        await api.post("/hooks/payment/sslcommerz_default", ssl.ipn(ref, "VALID"), {
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+        });
+        for (let i = 0; i < 150; i++) {
+          const [event] = await sql(`select outcome from webhook_event where reference = ?`, [ref]);
+          if (event?.outcome) break;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        await new Promise((r) => setTimeout(r, 500));
+      };
       const removeSession = (ref: string) =>
         sql(`update payment_session set deleted_at = now() where id = ?`, [`payses_${ref}`]);
       const settle = async (body: object = {}, headers: object = owner) => {
@@ -176,13 +188,7 @@ medusaIntegrationTestRunner({
           const { ref, paid, ssl } = await withSsl();
           paid();
           await age(ref, 0.1);
-          await Promise.all([
-            checkPayments(container),
-            checkPayments(container),
-            api.post("/hooks/payment/sslcommerz_default", ssl.ipn(ref, "VALID"), {
-              headers: { "content-type": "application/x-www-form-urlencoded" },
-            }),
-          ]);
+          await Promise.all([checkPayments(container), checkPayments(container), notify(ssl, ref)]);
           await run(ref);
           expect(await orders()).toHaveLength(1);
           expect(await stateOf(ref)).toBe("settled");
@@ -211,7 +217,7 @@ medusaIntegrationTestRunner({
           expect(executes()).toBe(1);
         });
 
-        it("Nagad: one order; with the session gone, staff are told once", async () => {
+        it("Nagad: one order; paid after the shopper cancelled, staff are told once", async () => {
           const nagad = await mockNagad();
           close.push(() => nagad.close());
           await switchOn("nagad", NAGAD_KEYS);
@@ -219,6 +225,12 @@ medusaIntegrationTestRunner({
           nagad.only().order.status = "Success";
           expect(await run(first.ref)).toBe("settled");
           expect(await orders()).toHaveLength(1);
+          const second = await started(NAGAD);
+          expect(await second.cancel()).toBe("cancelled");
+          [...nagad.state.orders.values()].at(-1)!.status = "Success";
+          expect(await run(second.ref)).toBe("paid_without_order");
+          expect(await orders()).toHaveLength(1);
+          expect(await audits("payment.refund_needed")).toHaveLength(1);
         });
 
         it("completing fails twice: staff are told, and no order is placed after that", async () => {
@@ -245,10 +257,9 @@ medusaIntegrationTestRunner({
           [
             "the cart costs something else now",
             async (c: any) =>
-              void (await sql(
-                `update cart_line_item set quantity = 2, raw_quantity = '{"value":"2","precision":20}' where cart_id = ?`,
-                [c.cartId],
-              )),
+              void (await sql(`update cart_line_item set quantity = 2 where cart_id = ?`, [
+                c.cartId,
+              ])),
             0.1,
           ],
         ])("%s: staff are told once", async (_what, change, hours) => {
@@ -286,16 +297,7 @@ medusaIntegrationTestRunner({
             expect((await other.startPayment(COD_PROVIDER)).status).toBe(200);
             const { order } = await other.complete();
             paid();
-            const tell = () =>
-              who === "the job"
-                ? run(ref)
-                : api.post("/hooks/payment/sslcommerz_default", ssl.ipn(ref, "VALID"), {
-                    headers: { "content-type": "application/x-www-form-urlencoded" },
-                  });
-            await tell();
-            for (let i = 0; i < 50 && !(await notes()).length; i++) {
-              await new Promise((r) => setTimeout(r, 100));
-            }
+            if (who === "the notification") await notify(ssl, ref);
             await run(ref);
             expect((await orders()).map((o) => o.id)).toEqual([order!.id]);
             expect(await audits("payment.refund_needed")).toHaveLength(1);
@@ -450,15 +452,21 @@ medusaIntegrationTestRunner({
           expect(await run(ref, 73)).toBe("unclear");
         });
 
-        it("the shop went live: a sandbox payment closes silently; a live one waits in sandbox", async () => {
+        it("a live payment waits while the shop is in sandbox, and is not asked about", async () => {
           const { ref, ssl } = await withSsl();
           const asked = ssl.requests.length;
           await sql(`update payment_check set mode = 'live' where reference = ?`, [ref]);
           expect(await run(ref)).toBe("waiting");
           expect(ssl.requests.length).toBe(asked);
+          expect(await run(ref, 73)).toBe("unclear");
+        });
+
+        it("a sandbox payment closes silently once the shop is live", async () => {
+          const { ref, ssl } = await withSsl("live");
+          const asked = ssl.requests.length;
           await sql(`update payment_check set mode = 'sandbox' where reference = ?`, [ref]);
-          await switchOn("sslcommerz", SSL_KEYS, "live");
           expect(await run(ref)).toBe("not_paid");
+          expect(ssl.requests.length).toBe(asked);
           expect(await notes()).toEqual([]);
         });
 
@@ -513,12 +521,6 @@ medusaIntegrationTestRunner({
           expect(await run(cart.ref, 73)).toBe("unclear");
           return cart;
         };
-        const notify = (ssl: any, ref: string) =>
-          api.post("/hooks/payment/sslcommerz_default", ssl.ipn(ref, "VALID"), {
-            headers: { "content-type": "application/x-www-form-urlencoded" },
-          });
-        const settled = () => new Promise((r) => setTimeout(r, 1500));
-
         it("needs the right to refund and an answer", async () => {
           await unclear();
           const staff = (await staffUser(container, "order_manager")).headers;
@@ -546,7 +548,6 @@ medusaIntegrationTestRunner({
           paid();
           expect((await complete()).type).toBe("refused");
           await notify(ssl, ref);
-          await settled();
           expect(await notes()).toEqual([
             expect.objectContaining({
               kind: "payment_not_saved",
@@ -581,8 +582,8 @@ medusaIntegrationTestRunner({
             ]);
             expect((await complete()).type).toBe("refused");
             await notify(ssl, ref);
-            await settled();
             expect(await notes()).toHaveLength(1);
+            expect(await audits("payment.unclear_paid")).toHaveLength(0);
             expect(await orders()).toHaveLength(0);
             // Kept while there is work left.
             await sql(`update payment_check set updated_at = now() - interval '91 days',
@@ -596,15 +597,33 @@ medusaIntegrationTestRunner({
         );
 
         it("by hand, although the gateway says that it was not paid: confirmed first", async () => {
-          const { ref, ssl } = await unclear();
+          const { ref, ssl, paid } = await unclear();
           ssl.attempt(ref);
           expect((await settle({ outcome: "by_hand" })).data.warning).toBe("says_not_paid");
           expect((await settle({ outcome: "by_hand", confirmed: true })).data.ok).toBe(true);
+          // Paid after all: written down, and nothing new for staff to send back.
+          paid();
+          await notify(ssl, ref);
+          expect(await audits("payment.unclear_paid")).toHaveLength(1);
+          expect(await audits("payment.refund_needed")).toHaveLength(0);
+          expect((await notes()).map((n) => n.kind)).toEqual(["payment_to_do"]);
+        });
+
+        it("the money arrives while the payment is taken off the cart: not closed as unpaid", async () => {
+          const { ssl, paid, amount } = await unclear();
+          paid();
+          jest
+            .spyOn(ssl.state.attempts, "get")
+            .mockReturnValueOnce([{ status: "SOMETHING_NEW", amount }]);
+          const res = await settle({ outcome: "not_paid", confirmed: true });
+          expect([res.status, res.data.code]).toEqual([409, "is_paid"]);
+          expect(await audits("payment.unclear_settled")).toHaveLength(0);
+          expect((await notes()).map((n) => n.kind)).toEqual(["payment_not_saved"]);
         });
 
         it("the payment cannot be taken off the cart: nothing is saved, the second try works", async () => {
           await unclear();
-          const res = (await whileBroken("payment_session", "update", () =>
+          const res = (await whileBroken("payment_session", "delete", () =>
             settle({ outcome: "send_back" }),
           )) as { status: number; data: { code: string } };
           expect([res.status, res.data.code]).toEqual([409, "not_freed"]);
