@@ -32,6 +32,7 @@ import {
   paymentSaved,
   paymentStanding,
 } from "../../lib/payments/gateway-events";
+import { cartOfPayment, finishPaidOrder } from "../../lib/payments/finish-paid-order";
 import { orderedSince } from "../../lib/payments/newer-order";
 import { tellRefundNeeded } from "../../lib/payments/refund-needed";
 import {
@@ -195,6 +196,11 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
       );
       return nothing;
     }
+    // The checkout stopped between its order and the payment (issue 2119): finished now.
+    if (standing === "ordered" && (await this.finishOrder(ref))) {
+      await eventOutcome(event, "updated");
+      return nothing;
+    }
     if (standing === "ordered" || standing === "returned" || standing === "odd") {
       await eventOutcome(event, "unchanged");
       if (standing === "odd") {
@@ -244,6 +250,23 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
       },
       { timeout: 5 },
     );
+  }
+
+  /** Never throws: the job for unfinished orders does it later. */
+  private async finishOrder(ref: string) {
+    try {
+      const cartId = await cartOfPayment(appContainer, sessionIdOf(ref));
+      return (
+        !!cartId &&
+        (await finishPaidOrder(appContainer, { cartId, sessionId: sessionIdOf(ref) })) ===
+          "repaired"
+      );
+    } catch (err) {
+      this.logger.warn(
+        `[payments] sslcommerz: the order of payment ${ref} is not finished yet: ${(err as Error).name}`,
+      );
+      return false;
+    }
   }
 
   /** The check a notification led to: what SSLCOMMERZ said is that notification's outcome. */
