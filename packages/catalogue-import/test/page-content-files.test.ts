@@ -21,6 +21,10 @@ const shops = readdirSync(clientsDir, { withFileTypes: true })
     return { id: d.name, categories };
   });
 
+/** A category may also carry only other keys (faqs, bottom text); an intro needs both languages. */
+const withIntro = (categories: Category[]) =>
+  categories.filter(({ content }) => content.description || content.description_bn);
+
 /** Every text file of the other shops; a quote starts or ends a cell, so a sentence too. */
 const textOfOthers = (id: string) =>
   readdirSync(clientsDir, { recursive: true, encoding: "utf8" })
@@ -37,7 +41,7 @@ describe.each(shops)("category texts of $id", ({ id, categories }) => {
     expect(new Set(handles).size).toBe(handles.length);
   });
 
-  it.each(categories)("$handle: accepted, in English and Bangla", ({ content }) => {
+  it.each(withIntro(categories))("$handle: accepted, in English and Bangla", ({ content }) => {
     expect(validateContent("category_content", content)).toEqual({ ok: true, value: content });
     expect(content.description).toMatch(/[a-z]/);
     expect(content.description_bn).toMatch(/[\u0985-\u09b9]/);
@@ -49,7 +53,7 @@ describe.each(shops)("category texts of $id", ({ id, categories }) => {
   });
 
   it("repeat no sentence of another shop", () => {
-    const texts = categories.map(
+    const texts = withIntro(categories).map(
       ({ content }) => `${content.description}\n${content.description_bn}`,
     );
     expect(textOverlap(texts.join("\n"), textOfOthers(id)).sharedSentences).toBe(0);

@@ -24,7 +24,7 @@ Reviewable config for the one-time ERP import (#57: #60–#63), read by `package
 medusa exec ./src/scripts/import-page-content.js file=<absolute path of clients/tmebd/import/page-content.json> dry-run
 ```
 
-then the same without `dry-run` (`pnpm --filter @technova/backend import:page-content` locally). The dry run must report 20 categories, 0 refused and 0 not in the store. After that staff edit the text in the admin ("Category page text"). A second run overwrites what they changed, so do not repeat it without checking.
+then the same without `dry-run` (`pnpm --filter @technova/backend import:page-content` locally). The dry run must report 20 categories, 0 refused and 0 not in the store. After that staff edit the text in the admin ("Category page text"). A second run overwrites what they changed, so do not repeat it without checking. Product notes added later by copy-approve are in the same file: import them from a copy without "categories", or the intros go back to this text.
 
 `test/page-content-files.test.ts` in `packages/catalogue-import` checks the file: known categories, both languages, the admin's own limits, Latin digits, no price or phone number, no safety promise, and no sentence of another shop.
 
