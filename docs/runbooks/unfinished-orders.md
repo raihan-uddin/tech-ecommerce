@@ -11,7 +11,7 @@ Something went wrong while a customer was ordering. The order is there, but it h
 3. Cancel the unfinished order: it may still hold the stock. Then, if they want the products and there is no second order, take the order by phone (Orders → Drafts).
 4. An online payment was started: look up its reference in the gateway's merchant panel first ([online-payments.md](online-payments.md)). Send money back only by hand, after somebody checked it.
 
-The activity log of the order says `order.finished_late`: it was paid online and the shop finished it by itself. Treat it as a normal order. Only when the entry says `stock_held: false`, check the stock before you promise a delivery day.
+The activity log of the order says `order.finished_late`: it was paid online and the shop finished it by itself. Treat it as a normal order. The same entry comes when staff counted such a payment for the order and its order messages went out then. Only when the entry says `stock_held: false`, check the stock before you promise a delivery day.
 
 ## What the shop does by itself
 

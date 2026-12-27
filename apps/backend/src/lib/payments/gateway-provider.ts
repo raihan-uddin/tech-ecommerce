@@ -226,7 +226,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
       }
       return {
         status: PaymentSessionStatus.CAPTURED,
-        data: { ...data, ...verdict.data, no_answer },
+        data: { ...data, ...verdict.data, no_answer, mismatch: false },
       };
     }
     if (verdict.state === "mismatch") {
