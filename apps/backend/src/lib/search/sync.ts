@@ -1,11 +1,16 @@
-import type { MedusaContainer } from "@medusajs/framework/types";
+import type { Logger, MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { catalogueChanged } from "../builder/catalogue-version";
+import { JOB_ALERT } from "../job-alerts";
 import { buildSearchDocuments } from "./documents";
 import {
   allDocumentIds,
   deleteDocuments,
   meili,
   meiliConfig,
+  MeiliError,
+  noAnswer,
+  searchHealthy,
   updateSettings,
   upsertDocuments,
   type MeiliConfig,
@@ -17,6 +22,31 @@ const BATCH = 500;
 
 async function upsertAll(cfg: MeiliConfig, docs: object[]) {
   for (let i = 0; i < docs.length; i += BATCH) await upsertDocuments(cfg, docs.slice(i, i + BATCH));
+}
+
+/**
+ * Writes the documents and returns the ones the search server refuses (issue 2199). It takes or
+ * refuses a write as a whole, so a refused one is halved until the refused product is alone.
+ * Trouble of the server itself (no answer, a wrong key, not healthy) ends the run at once.
+ */
+export async function writeDocuments<T extends { id: string }>(
+  cfg: MeiliConfig,
+  docs: T[],
+): Promise<{ id: string; error: string }[]> {
+  if (docs.length > BATCH) {
+    const first = await writeDocuments(cfg, docs.slice(0, BATCH));
+    return [...first, ...(await writeDocuments(cfg, docs.slice(BATCH)))];
+  }
+  try {
+    await upsertDocuments(cfg, docs);
+    return [];
+  } catch (err) {
+    if (!(err instanceof MeiliError) || noAnswer(err) || !(await searchHealthy(cfg))) throw err;
+    if (docs.length === 1) return [{ id: docs[0]!.id, error: err.message }];
+    const half = Math.ceil(docs.length / 2);
+    const first = await writeDocuments(cfg, docs.slice(0, half));
+    return [...first, ...(await writeDocuments(cfg, docs.slice(half)))];
+  }
 }
 
 /**
@@ -47,6 +77,10 @@ export async function syncSearchProducts(
  * `settingsLast` (the `search-settings` job): the documents are written before the settings, so
  * an index that has the wanted settings also has every document; a run that stopped halfway
  * still differs and is repeated.
+ *
+ * A product the search server refuses does not stop the run (issue 2199): the others are
+ * written, its older document stays, and its id comes back in `refused` with a warning in the
+ * log. The caller reports it (`alertRefused`).
  */
 export async function reindexSearch(
   container: MedusaContainer,
@@ -59,12 +93,38 @@ export async function reindexSearch(
   const settings = indexSettings(undefined, await outOfStockListing(container));
   if (!settingsLast) await updateSettings(cfg, settings);
   const { docs } = await buildSearchDocuments(container);
-  await upsertAll(cfg, docs);
+  const refused = await writeDocuments(cfg, docs);
+  const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+  for (const { id, error } of refused)
+    logger.warn(`[search] a product that the full reindex cannot write: ${id}: ${error}`);
   const keep = new Set(docs.map((d) => d.id));
   const stale = (await allDocumentIds(cfg)).filter((id) => !keep.has(id));
   await deleteDocuments(cfg, stale);
   if (settingsLast) await updateSettings(cfg, settings);
-  return { indexed: docs.length, removed: stale.length };
+  return {
+    indexed: docs.length - refused.length,
+    removed: stale.length,
+    refused: refused.map((r) => r.id),
+  };
+}
+
+type Reindexed = Awaited<ReturnType<typeof reindexSearch>>;
+
+/** At most this many ids in one line; the warnings in the log name every one. */
+const MAX_IDS = 10;
+
+/** What a full reindex could not write: numbers and product ids only. */
+export function refusedLine({ indexed, refused }: Reindexed) {
+  const more = refused.length > MAX_IDS ? ` and ${refused.length - MAX_IDS} more` : "";
+  return (
+    `${indexed} products written, ${refused.length} not written: ` +
+    `ids=${refused.slice(0, MAX_IDS).join(",")}${more}`
+  );
+}
+
+/** One line for the owner (infra/scripts/log-alerts.sh emails it) when products were refused. */
+export function alertRefused(logger: Logger, run: string, result: Reindexed) {
+  if (result.refused.length) logger.error(`${JOB_ALERT} search: ${run}: ${refusedLine(result)}`);
 }
 
 /**

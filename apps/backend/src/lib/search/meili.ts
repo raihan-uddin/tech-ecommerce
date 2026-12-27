@@ -66,11 +66,14 @@ export async function searchHealthy(cfg: MeiliConfig): Promise<boolean> {
 /**
  * An error that says nothing about the documents sent, so it is the trouble of the whole run
  * and not of one product: no connection (`fetch failed`), a time limit, a 5xx, a wrong or
- * missing key (401, 403), no such index (404), too many requests (429). A TypeError of our own
- * code is not one.
+ * missing key (401, 403), no such index (404), too many requests (429), a full or broken disk
+ * of the server. A TypeError of our own code is not one.
  */
 export function noAnswer(err: unknown): boolean {
-  if (err instanceof MeiliError) return /timed out|→ (5\d\d|401|403|404|429)\b/.test(err.message);
+  if (err instanceof MeiliError)
+    return /timed out|→ (5\d\d|401|403|404|429)\b|no_space_left_on_device|database_size_limit_reached|io_error|too_many_open_files/.test(
+      err.message,
+    );
   const { name, message } = (err ?? {}) as Partial<Error>;
   if (name === "TimeoutError" || name === "AbortError") return true;
   return name === "TypeError" && message === "fetch failed";
