@@ -64,6 +64,10 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  // api/admin/orders/[id]/use-reserved-pieces, workflows/orders/mark-short-order.ts (issue 2169)
+  "Nothing was changed: this order does not need pieces reserved for another order, or there are not enough of them.":
+    "কিছু বদলানো হয়নি: এই অর্ডারের জন্য অন্য অর্ডারের রিজার্ভ করা পণ্য লাগবে না, অথবা যথেষ্ট পণ্য নেই।",
+  "Nothing was missing on this order.": "এই অর্ডারে কোনো পণ্য কম ছিল না।",
   // workflows/staff/support-access.ts (issue 291)
   "Support access is for accounts with the Developer role only.":
     "সাপোর্ট অ্যাক্সেস শুধু ডেভেলপার রোলের অ্যাকাউন্টে দেওয়া যায়।",
