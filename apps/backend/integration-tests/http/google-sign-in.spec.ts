@@ -422,7 +422,7 @@ medusaIntegrationTestRunner({
         async function bothAtOnce(row: string, id: string, connects: () => Promise<Answer>[]) {
           const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
           const lock = await pg.transaction();
-          let running: Promise<Answer>[] = [];
+          let running: Promise<Answer>[];
           try {
             await lock.raw(`select 1 from ${row} where id = ? for update`, [id]);
             running = connects();
