@@ -1,4 +1,3 @@
-import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { type Counted, countUse, pgOf, type Raw, takeBackUse } from "./payments/kept-discount";
@@ -6,7 +5,8 @@ import { type Counted, countUse, pgOf, type Raw, takeBackUse } from "./payments/
 /**
  * A coupon on an order that staff make counts as a use when the draft becomes an order (issue 2049);
  * Medusa counts only orders from the shop. What was counted is noted on the draft (this metadata key)
- * in the same transaction, so a second try after a stop of the server counts once.
+ * in the same transaction, so a second try after a stop of the server counts once. Staff cannot
+ * write it (SERVER_ORDER_METADATA_KEYS in api/middlewares.ts).
  */
 export const COUPON_USES = "coupon_uses";
 
@@ -70,13 +70,4 @@ export async function takeBackDraftUses(container: MedusaContainer, orderId: str
       orderId,
     ]);
   });
-}
-
-/** Middleware on the draft routes: staff do not write the note themselves. */
-export function dropCouponUses(req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) {
-  for (const body of [req.body, (req as { validatedBody?: unknown }).validatedBody]) {
-    const metadata = (body as { metadata?: Record<string, unknown> | null } | undefined)?.metadata;
-    if (metadata && typeof metadata === "object") delete metadata[COUPON_USES];
-  }
-  next();
 }

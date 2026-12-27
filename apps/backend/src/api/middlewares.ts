@@ -132,7 +132,7 @@ import { checkStockEdit } from "../lib/stock-edit-check";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { packFromReservedLocation } from "../lib/packing-location";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
-import { STOCK_SHORT } from "../lib/stock-short";
+import { STOCK_SHORT, STOCK_SHORT_SOLVED, USE_RESERVED } from "../lib/stock-short";
 import { requireDeliveryPrice } from "../lib/delivery-prices";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import {
@@ -154,7 +154,7 @@ import { ActivatePromotionBody } from "./admin/promotions/[id]/activate/route";
 import { refuseClashingPromotion, refuseSecondDeliveryCode } from "../lib/delivery-promotions";
 import { refuseDeadPromotion } from "../lib/promotion-settings";
 import { refuseTwoDeliveryDiscounts } from "../lib/draft-delivery-discounts";
-import { COUPON_USES, dropCouponUses } from "../lib/draft-coupon-uses";
+import { COUPON_USES } from "../lib/draft-coupon-uses";
 import { normalEmailBody } from "../lib/normal-email";
 import { addGuestCustomer } from "../lib/guest-customer";
 import {
@@ -248,6 +248,7 @@ import {
   mediaLibraryDeletesOnly,
   privatePresignedOnly,
 } from "../lib/upload-types";
+import { keepGatewaysInRegion } from "../lib/payments/region-gateways";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { keepProductsDeliverable, notePickupProfiles } from "../lib/shop-shipping-profile";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
@@ -312,8 +313,33 @@ const SERVER_ORDER_METADATA_KEYS = [
   "cod_call",
   "tracking",
   STOCK_SHORT,
+  STOCK_SHORT_SOLVED,
+  USE_RESERVED,
   COUPON_USES,
 ];
+
+// `__proto__` never counts: JSON.parse keeps it as an own key, a validator's parse drops it.
+const metadataKeys = (m: object) => Object.keys(m).filter((k) => k !== "__proto__");
+
+function dropServerKeys(target: Record<string, unknown> | undefined) {
+  const m = target?.metadata as Record<string, unknown> | null | undefined;
+  if (!m || typeof m !== "object") return;
+  for (const key of SERVER_ORDER_METADATA_KEYS) delete m[key];
+  // Nothing left to change: the rest of the update goes through without touching metadata.
+  if (!metadataKeys(m).length) delete target!.metadata;
+}
+
+/** POST /admin/draft-orders: a draft keeps its metadata when it becomes an order (issue 2169). */
+export function dropServerOrderMetadata(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  // Before or after Medusa's body validator: whichever body the handler reads.
+  dropServerKeys(req.body as Record<string, unknown> | undefined);
+  dropServerKeys(req.validatedBody as Record<string, unknown> | undefined);
+  next();
+}
 
 export function guardServerOrderMetadata(
   req: MedusaRequest,
@@ -322,10 +348,8 @@ export function guardServerOrderMetadata(
 ) {
   const body = req.body as Record<string, unknown> | undefined;
   if (body && typeof body === "object" && Object.hasOwn(body, "metadata")) {
-    // `__proto__` never counts: JSON.parse keeps it as an own key, a validator's parse drops it.
-    const keys = (m: object) => Object.keys(m).filter((k) => k !== "__proto__");
     const meta = body.metadata;
-    if (!meta || typeof meta !== "object" || Array.isArray(meta) || !keys(meta).length) {
+    if (!meta || typeof meta !== "object" || Array.isArray(meta) || !metadataKeys(meta).length) {
       res.status(400).json({
         type: "invalid_data",
         message: "Send only the metadata keys to change; order metadata cannot be cleared.",
@@ -342,13 +366,8 @@ export function guardServerOrderMetadata(
       });
       return;
     }
-    for (const target of [body, validated]) {
-      const m = target.metadata as Record<string, unknown> | null | undefined;
-      if (!m || typeof m !== "object") continue;
-      for (const key of SERVER_ORDER_METADATA_KEYS) delete m[key];
-      // Nothing left to change: the rest of the update goes through without touching metadata.
-      if (!keys(m).length) delete target.metadata;
-    }
+    dropServerKeys(body);
+    dropServerKeys(validated);
   }
   next();
 }
@@ -1217,6 +1236,12 @@ export default defineMiddlewares({
       middlewares: [invoiceLimit("admin-parcel-labels")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
+    // An online gateway stays in its region (issue 2174).
+    {
+      matcher: "/admin/regions/:id",
+      methods: ["POST", "DELETE"],
+      middlewares: [keepGatewaysInRegion],
+    },
     // Settings Medusa saves but that never work in the shop (issue 2051), and no promotion below
     // cost plus the minimum margin without a reason (issue 352).
     {
@@ -1269,11 +1294,6 @@ export default defineMiddlewares({
     })),
     // The email of a staff order in small letters (issue 2050); on create: hooks/normal-email.ts.
     { matcher: "/admin/draft-orders/:id", methods: ["POST"], middlewares: [normalEmailBody] },
-    ...["/admin/draft-orders", "/admin/draft-orders/:id"].map((matcher) => ({
-      matcher,
-      methods: ["POST" as const],
-      middlewares: [dropCouponUses],
-    })),
     // Customer phone numbers: search by local or +880 form (orders and drafts too, #2058), and save
     // staff-typed numbers the same way the store does ("01XXXXXXXXX", #333).
     ...["/admin/customers", "/admin/orders", "/admin/draft-orders"].map((matcher) => ({
@@ -1709,6 +1729,7 @@ export default defineMiddlewares({
         refuseMoreThanCollected,
       ],
     },
+    { matcher: "/admin/draft-orders", methods: ["POST"], middlewares: [dropServerOrderMetadata] },
     {
       matcher: "/admin/orders/:id/cash-collected",
       methods: ["POST"],
@@ -2761,7 +2782,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/draft-orders/:id",
       methods: ["POST"],
-      middlewares: [holdOrderMetadataLock],
+      middlewares: [guardServerOrderMetadata, holdOrderMetadataLock],
     },
     // A delivery fee changed on the shipping-option screen shows on the storefront at once
     // (issue 1544: the product page's delivery card and home banner copy read the `settings` tag).
