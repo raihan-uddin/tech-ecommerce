@@ -25,7 +25,7 @@ Do this before either action. A wrong erase cannot be undone, and an export sent
 4. After the erase, search **Orders** again by phone and email, with the phone number as 01XXXXXXXXX. An order still comes up? Compare the name and address:
    - It belongs to somebody else, for example a family member with the same number: leave it alone.
    - It belongs to this person: open its customer and do the steps for that record too.
-   - It belongs to this person, but the order has no customer (ordered without an account and without an email): the Owner cannot erase it. They tell support the order number. For support: there is no tool for it yet (issue #2059); no SQL typed by hand on a live shop. Note the order number, and tell the customer that it is still to follow.
+   - It belongs to this person, but the order has no customer (ordered without an account and without an email): the Owner erases it on the page of the order, see "An order without a customer record" below.
 
 ## 2. Export (access request)
 
@@ -46,6 +46,15 @@ Send the file to the customer by the channel you checked in step 1. Do not keep 
 **Deleting from the menu is refused (issue 2010).** Medusa's own **Delete** on a customer's page answers every role with a message and deletes nothing: it would leave the details on the orders. Use **Erase customer**, and only when the customer asked for it. A double or a test customer stays in the list.
 
 **A customer who was deleted from the list before that** has no page any more. The Owner opens any of their orders: the card **Personal data** is there, with the same export, the same checks and the same erase for all of their orders. A deleted customer without an order has no card anywhere: ask the developer, who calls the same erase route (`POST /admin/customers/<id>/erase`) with the customer's id.
+
+**An order without a customer record (issue 2059).** Somebody who orders without an account and without an email has no customer page. On the page of such an order the Owner has the card **Personal data** with **Erase this order's personal data**:
+
+1. Compare the name, phone and address on the order with the person who asks.
+2. The card lists other orders with the same mobile, with name and city. The shop cannot know whether they are the same person's: they are never erased together. Open and compare each one, and erase it on its own page only when it belongs to this person.
+3. Read what is still open and confirm as for a customer. The same refusals apply: order not finished, payment under way, message being sent.
+4. Look in **Demand** for messages, requests and alerts with this mobile. They do not belong to an order and stay. There is no tool yet to clear a single one (issue #2040).
+
+The erase clears the same fields as a customer's, on this order, its checkout cart, deliveries, returns, claims and exchanges, and in the log of the emails and texts sent about it. The number, products and amounts stay. The order gets an empty customer record without a name, email or mobile, which stays in the customer list. Its page has **Erase remaining data**, for example after a restored backup from after the erase. Was the backup made before the erase? Then the order has no record again: erase it on its page once more. The Activity log line is `customer.erase` with the order's id under **Details** (`order_id`).
 
 The card lists what is still open. Read it before you erase:
 
