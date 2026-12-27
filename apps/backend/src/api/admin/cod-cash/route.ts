@@ -15,15 +15,15 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 }
 
 /**
- * POST /admin/cod-cash {orders: [{order_id, amount}]} (`payments.mark_paid`): records the cash of
- * each order on its own → { results: CodCashResult[] }, one per order in the order sent. 200 also
+ * POST /admin/cod-cash {orders: [{order_id, amount}], cash?: {in_hand, reason?}}
+ * (`payments.mark_paid`): records the cash of each order on its own, and in the activity log what staff
+ * counted → { results: CodCashResult[] }, one per order in the order sent. 200 also
  * when some orders could not be recorded.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof ReceiveCodCashBody>>,
   res: MedusaResponse,
 ) {
-  res.json({
-    results: await receiveCodCash(req.scope, req.validatedBody.orders, auditActor(req)),
-  });
+  const { orders, cash } = req.validatedBody;
+  res.json({ results: await receiveCodCash(req.scope, orders, auditActor(req), cash) });
 }

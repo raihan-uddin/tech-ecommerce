@@ -189,9 +189,12 @@ export function staffNotes(metadata: Metadata): StaffNote[] {
   return Array.isArray(v) ? (v as StaffNote[]) : [];
 }
 
-/** What was missing when a paid order was placed (issue 1820); written by the server at checkout. */
+/**
+ * What was missing when a paid order was placed (issue 1820); written by the server at checkout.
+ * Empty once it is solved (issue 2169).
+ */
 export function stockShort(metadata: Metadata): { title: string; short: number }[] {
-  const v = metadata?.stock_short;
+  const v = metadata?.stock_short_solved ? null : metadata?.stock_short;
   return Array.isArray(v) ? (v as { title: string; short: number }[]) : [];
 }
 
@@ -313,6 +316,8 @@ export type OpenCash = {
   owed: number;
   record: { kind: "first" | "rest" | "all"; amount: number };
   waiting: boolean;
+  /** The delivery charge that the Owner may give up (issue 1942), or null. */
+  give_up: number | null;
 };
 
 /**

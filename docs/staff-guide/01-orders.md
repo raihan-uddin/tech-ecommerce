@@ -27,6 +27,8 @@ The order page has a box **Payments**. On a pay-at-showroom order it has Medusa'
 
 **After an order was edited**, for example during the confirmation call, the same rule holds. Our own buttons then show the new total. On some older orders Medusa shows **Mark as paid** at the bottom of the box with the order's totals, where **Outstanding amount** is shown. It does the same as **Capture payment**. Do not press it before the parcel is delivered and the money is in the shop.
 
+A product added later to an order that is already placed gets no coupon or promotion discount.
+
 Record the money only like this:
 
 - Cash on delivery: **Cash received**, after the delivery.
@@ -135,9 +137,11 @@ With several parcels the box can appear before the money is here. Press only whe
 4. The customer paid only the new amount: press **Paid only ৳…: no refund**, then **Cash received**.
 5. The customer paid another amount, or nothing at all: press nothing and tell the Owner. The order stays on the page **Orders → Cash on delivery** until the Owner has decided.
 
+**All products came back and the customer paid nothing at all?** Then only the delivery charge is still open. The Owner can give it up in the same box: write in the note why, press **Paid nothing, give up ৳…**, then **Give up ৳…**. The order's total goes down by that amount. The invoice and the customer's order page show it as **Adjustment**. Nothing is refunded and the customer gets no email. This cannot be undone here.
+
 If nothing is to be paid any more, not even the delivery charge, the second button says **Paid nothing: no refund**. Press it only when you are sure that the customer paid nothing, not even to the courier. Then press **Confirm**. This cannot be undone here.
 
-After **Paid only ৳…: no refund** or **Paid nothing: no refund** the order stays in the list **Customer paid less than was to be collected** on the page **Orders → Cash on delivery**, with the email of the person who recorded it.
+After **Paid only ৳…: no refund**, **Paid nothing: no refund** or **Paid nothing, give up ৳…** the order stays in the list **Customer paid less than was to be collected** on the page **Orders → Cash on delivery**, with the email of the person who recorded it. For a delivery charge that was given up, the amount and the note are there too.
 
 **More of that money comes in later?** Owner, Manager or Accounts:
 
@@ -159,8 +163,8 @@ No **Mark as paid** either? Press nothing. Write in a note on the order how much
 
 If your role cannot record payments, the box says so. Tell the Manager or Accounts that the money is there.
 
-- **Cash of several orders at once** (Owner, Manager, Accounts): open **Orders → Cash on delivery**. It lists delivered orders whose cash is not recorded, oldest first. Choose the courier or your own person who brought the money (**Own delivery** and the name), tick the orders, type the cash you have in hand, compare it with the total, and press **Cash received**. Orders marked **Check** cannot be ticked: our records do not say how much was collected. Ask the courier or the person who delivered it, count the money, then open the order. If the box **Cash on Delivery money** is there, compare the amount and press the button that fits what the customer paid. If no button fits, press nothing and ask the Owner. If the box is not there, follow "No box after the delivery?" above. **Check** on this page and **Check with the office** on the Shipments page and the parcel label both mean that no certain amount is known there; once a parcel is delivered, this page is the one to look at.
-  - If a courier takes its own charge off before it pays you, the counted cash is lower although the customers paid in full. If the difference is exactly the charge on the courier's statement, confirm: the orders are recorded in full, and you keep the statement for your accounts. If it is any other amount, do not confirm; ask the courier first.
+- **Cash of several orders at once** (Owner, Manager, Accounts): open **Orders → Cash on delivery**. It lists delivered orders whose cash is not recorded, oldest first. Choose the courier or your own person who brought the money (**Own delivery** and the name), tick the orders, type the cash you have in hand, compare it with the total, and press **Cash received**. If the two differ, the page asks why: write a short reason. The cash in hand, the difference and the reason are then in **Settings → Activity log**. No customer names, phone numbers or addresses: the reason stays in the activity log. Orders marked **Check** cannot be ticked: our records do not say how much was collected. Ask the courier or the person who delivered it, count the money, then open the order. If the box **Cash on Delivery money** is there, compare the amount and press the button that fits what the customer paid. If no button fits, press nothing and ask the Owner. If the box is not there, follow "No box after the delivery?" above. **Check** on this page and **Check with the office** on the Shipments page and the parcel label both mean that no certain amount is known there; once a parcel is delivered, this page is the one to look at.
+  - If a courier takes its own charge off before it pays you, the counted cash is lower although the customers paid in full. If the difference is exactly the charge on the courier's statement, write that as the reason and confirm: the orders are recorded in full, and you keep the statement for your accounts. If it is any other amount, do not confirm; ask the courier first.
   - Ticked the wrong order? Tell the Owner. Do not use a refund to undo it: the order never comes back to this list, so its real cash could not be recorded here later.
 
 ## Phone and showroom orders you make yourself
@@ -168,8 +172,12 @@ If your role cannot record payments, the box says so. Tell the Manager or Accoun
 Where: **Orders → Draft Orders**. Your role needs *Create phone and showroom orders*.
 
 1. Create the draft: the customer, the products and the address. Add a **shipping option**: home delivery, or **Store pickup**. Only an order without products to deliver, such as an installation, can do without.
-2. In the box **How does the customer pay?** choose **Cash on delivery** (home delivery) or **Pay at showroom** (store pickup). It is saved at once, and you can change it until the next step. `[screenshot]`
-3. Press **Convert to order**. Without a choice, or with one that does not fit the shipping option, the shop refuses and says what to change. No money is recorded now.
+2. In the box **How does the customer pay?** choose **Cash on delivery** (home delivery) or **Pay at showroom** (store pickup). It is saved at once, and you can change it until you convert the draft.
+
+   ![The box How does the customer pay? with Cash on delivery chosen](img/01-phone-order-pay-en.webp)
+
+3. Look at the total. A promotion with **Automatic** also lowers these orders, even a price that you agreed by hand or a line that you typed yourself, such as an installation. Is the total not what you agreed? Do not convert the draft. Ask the Owner first.
+4. Press **Convert to order**. Without a choice, or with one that does not fit the shipping option, the shop refuses and says what to change. No money is recorded now.
 
 From here on it is the same as an order from the website: pack it, send it, and record the money when it is in the shop's hands. After the conversion the way of paying cannot be changed.
 
@@ -232,6 +240,8 @@ There is **no automatic refund**. The policy (owner, 18 Dec 2026) is the one on 
 - **New product cheaper:** collect nothing. The Owner decides about the difference.
 - **New product dearer:** collect only the difference, plus the delivery charge if you added one for this parcel.
 
+**Exchange accepted after packing, but before the first parcel was sent or booked from our admin?** With cash on delivery, the courier then collects the money for the new product, the other products of the order and delivery with the first parcel, but not for the old product. The replacement parcel collects nothing. Tell the customer the amount after **Cash to collect** on the order page, not the total of the order: that still contains the old product until it is back. Was the order already paid? Then only the difference is collected, plus the delivery charge if you added one for the exchange, or nothing. Did you already print the label of the first parcel? Print it again. Was the first parcel already booked from our admin, and did the amount change? Then the labels of both parcels say **Check with the office**: ask the Owner before one leaves. If the amount is the same, the first label stays right and the replacement says **Collect no cash**.
+
 **The label of the replacement parcel says "Check with the office"?** Then the shop cannot work out the amount by itself. This happens when the first parcel brought cash. Do not send the parcel yet:
 
 1. Is the cash of the first parcel recorded? If not, and the money is in the shop, record it now with **Cash received** (see "When the parcel is delivered" above). The money is not in the shop yet? Wait until it is.
@@ -276,11 +286,12 @@ Customers with an account can ask for a return on their order page. This works o
 1. You find the order in **Order queue**, tab **Returns**. Some roles see only the last 31 days: for an older order, choose earlier dates. Open the order. At the top it says **Return initiated**.
 2. Check the claim: the time, the video, the box. Call the customer. Write the result in a note.
 3. Is the cash of this order recorded? If not, look where the money is. It is in the shop: record it first with **Cash received** (showroom orders: **Payment received**). It is not in the shop yet: wait with accepting until it is.
-4. **Refuse:** press **Cancel Return**. Call the customer and say why.
+4. **Refuse:** find the card **Returns: what the customer reads**. Write why, in the language of the customer. Write no names, phone numbers or addresses: other people can read the message too. Do not promise a refund. Press **Decline this request** and confirm. This cannot be undone, but you can still change the message. The customer gets no email about it: call them.
 5. **Accept:** press **Continue**. A window opens. **Do not close it with the cross, the Esc key or Cancel Return, and do not go back: that deletes the request, and it counts as refused.** Not sure yet? Close the whole browser tab. The request then stays. Check the products, the reason and the location. Press **Confirm Return**, then **Continue**.
 6. Does the order still say **Return initiated** after that? Load the page again, press **Continue** and look into the window. No products in it: this is an empty second return. Close the window with the cross. That removes it, and the accepted return stays. Products in it: this is a real request. Do step 5 again.
 7. The product is back in the shop: press **Receive items**. The number you enter goes back on sale at once. A faulty product must not be sold again: leave only the good ones in the first box, press the button with the broken heart, and type the faulty number there. Then press **Save**. The order is no longer in the tab **Returns** now. Finish step 8 first.
 8. Replace the product, or refund it as the policy says.
+9. Is everything done? Press **Mark our work as finished** in the card **Returns: what the customer reads**. The customer then reads on the order page that our work on this return is finished. This button pays nothing back: if a refund was approved, make it first.
 
 After two refused requests the customer can no longer ask on the website for this order and is told to call the shop.
 
@@ -302,6 +313,8 @@ Only if the owner has switched on a payment company. Those orders arrive already
 ## Order emails
 
 The customer gets an email when the order is placed, shipped, out for delivery, ready for pickup, delivered and cancelled. An order that the customer picks up gets no "delivered" email. The shop gets an email about a new order, a cancellation by the customer and a return request, at the address set in Settings → Business & legal → Order alerts. If emails stop, tell the lead developer (`docs/runbooks/order-emails.md`). The orders themselves are safe.
+
+**You edited an order?** The customer gets an email only if you switch on **Send notification** before you confirm the edit. It says what changed and the new total. No email address on the order? Then no email is sent: call the customer.
 
 ## Export
 
