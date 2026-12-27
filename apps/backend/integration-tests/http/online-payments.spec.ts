@@ -2052,6 +2052,12 @@ medusaIntegrationTestRunner({
             expect(await tellRefundNeeded({ ...needed, amount: data.amount! })).toBe(true);
             expect([await cart.ask(), await cart.cancel()]).toEqual(["settled", "paid"]);
           }
+          // Also while the gateway says "not paid yet" about the payment staff were told of.
+          const rows = gw.sslRows.get(data.ref!)!;
+          gw.sslRows.set(data.ref!, [{ status: "PENDING", amount: data.amount! }]);
+          expect([await cart.ask(), await cart.cancel()]).toEqual(["settled", "paid"]);
+          expect(await cart.session()).toMatchObject({ id, status: "pending" });
+          gw.sslRows.set(data.ref!, rows);
           expect(await refundNeeded()).toEqual([
             expect.objectContaining({
               entity_type: "payment",
