@@ -94,6 +94,7 @@ import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_
 import { ReceiveCodCashBody } from "./admin/cod-cash/validators";
 import { AdvanceBody } from "./admin/orders/[id]/advance/route";
 import { CashCollectedBody } from "./admin/orders/[id]/cash-collected/route";
+import { GiveUpDeliveryBody } from "./admin/orders/[id]/give-up-delivery/route";
 import { LateCashBody } from "./admin/orders/[id]/late-cash/route";
 import { DraftPaymentMethodBody } from "./admin/draft-orders/[id]/payment-method/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
@@ -1734,6 +1735,15 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/cash-collected",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CashCollectedBody), holdOrderLock(orderInPath)],
+    },
+    {
+      matcher: "/admin/orders/:id/give-up-delivery",
+      methods: ["POST"],
+      middlewares: [
+        validateAndTransformBody(GiveUpDeliveryBody),
+        holdOrderLock(orderInPath),
+        refuseOpenChange,
+      ],
     },
     {
       matcher: "/admin/orders/:id/advance",

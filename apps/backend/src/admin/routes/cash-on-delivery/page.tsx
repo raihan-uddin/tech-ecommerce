@@ -393,12 +393,36 @@ const CashOnDeliveryPage = () => {
                   <Table.Cell>{t(carrierText(r))}</Table.Cell>
                   <Table.Cell>{r.tracking_number ?? "—"}</Table.Cell>
                   <Table.Cell>{formatTaka(r.to_collect)}</Table.Cell>
-                  <Table.Cell>{formatTaka(r.paid)}</Table.Cell>
+                  <Table.Cell>
+                    {formatTaka(r.paid)}
+                    {r.given_up && (
+                      <div className="max-w-64 whitespace-normal break-words pb-2">
+                        {t({
+                          en: `Given up: ${formatTaka(r.given_up.amount)}.`,
+                          bn: `ছেড়ে দেওয়া হয়েছে: ${formatTaka(r.given_up.amount)}।`,
+                        })}
+                        {r.given_up.note && (
+                          <>
+                            {t({ en: " Note: ", bn: " নোট: " })}
+                            {r.given_up.note}
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </Table.Cell>
                   <Table.Cell>
                     <div className="flex items-center gap-2 py-1">
                       {r.late > 0 && formatTaka(r.late)}
                       {missingOf(r) > 0 && <LateCash row={r} />}
                     </div>
+                    {r.overpaid && (
+                      <div className="min-w-48 max-w-64 whitespace-normal break-words pb-2">
+                        {t({
+                          en: "The customer has now paid more than the order costs. The Owner decides what to do with the extra money.",
+                          bn: "গ্রাহক এখন অর্ডারের দামের চেয়ে বেশি টাকা দিয়েছেন। বাড়তি টাকার কী হবে, তা মালিক ঠিক করবেন।",
+                        })}
+                      </div>
+                    )}
                   </Table.Cell>
                   <Table.Cell>
                     {`${r.recorded_by ?? "—"} · ${shortDate(r.recorded_at, lang)}`}

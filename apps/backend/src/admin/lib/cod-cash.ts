@@ -21,7 +21,11 @@ export type CodCashRow = {
 export type PaidLessRow = Omit<CodCashRow, "amount"> & {
   to_collect: number;
   paid: number;
+  /** The Owner gave up the delivery charge (issue 1942). */
+  given_up: { amount: number; note: string } | null;
   late: number;
+  /** Came in after the charge was given up: the customer has paid too much. */
+  overpaid: boolean;
   /** All the cash recorded on the order. */
   recorded: number;
   payment_id: string;

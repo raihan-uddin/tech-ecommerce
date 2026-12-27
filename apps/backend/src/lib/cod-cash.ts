@@ -2,8 +2,9 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { recordAuditWithRetry, type AuditActor } from "./audit/record";
 import { bookCaptures, captureCash } from "./capture-cash";
-import type { PaidLess } from "./cash-payment";
+import type { GivenUp, PaidLess } from "./cash-payment";
 import {
+  balanceOf,
   deliveredCod,
   PARCEL_COD_FIELDS,
   parcelOf,
@@ -44,8 +45,12 @@ export type PaidLessRow = Omit<CodCashRow, "amount"> & {
   to_collect: number;
   /** What the customer paid, as staff said; 0 = nothing. */
   paid: number;
+  /** The delivery charge that the Owner gave up, and why (issue 1942). */
+  given_up: GivenUp | null;
   /** What came in after that (issue 1965). */
   late: number;
+  /** It did after the charge was given up, so the customer has paid too much: the Owner decides. */
+  overpaid: boolean;
   /** All the cash recorded on the order: sent back with later money (issue 1965). */
   recorded: number;
   /** The closed payment: which row later money belongs to. */
@@ -131,12 +136,13 @@ function paidLessOf(order: OrderRow): { row: PaidLessRow; by: string | null }[] 
     .flatMap((p) => {
       const note = p.payment_session?.metadata?.paid_less;
       if (!note) return [];
-      const { at, by, to_collect, paid } = note;
+      const { at, by, to_collect, paid, given_up = null } = note;
       const late = cameLater(payments, p.id!);
       const recorded = recordedCash(
         (order.payment_collections ?? []).flatMap((c) => c.payments ?? []),
       );
-      const amounts = { to_collect, paid, late, recorded, payment_id: p.id! };
+      const overpaid = !!given_up && late > 0 && Math.round(balanceOf(order)) < 0;
+      const amounts = { to_collect, paid, late, overpaid, recorded, given_up, payment_id: p.id! };
       return {
         row: { ...rowOf(order, parcel), ...amounts, recorded_at: at, recorded_by: null },
         by,
