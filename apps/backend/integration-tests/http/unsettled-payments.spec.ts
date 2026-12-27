@@ -12,7 +12,12 @@ import { resetRateLimits } from "../../src/lib/rate-limit";
 import { tellRefundNeeded } from "../../src/lib/payments/refund-needed";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { moneyOfOrder, refundOpen } from "../../src/lib/erase-refusals";
-import { PAID_WITHOUT_ORDER, PAYMENT_IN_PROGRESS } from "../../src/lib/personal-data";
+import { orderMetadataLockKey } from "../../src/lib/order-metadata";
+import {
+  CHECKOUT_RUNNING,
+  PAID_WITHOUT_ORDER,
+  PAYMENT_IN_PROGRESS,
+} from "../../src/lib/personal-data";
 import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
@@ -1130,7 +1135,24 @@ medusaIntegrationTestRunner({
 
           expect((await points()).owed).toEqual([{ order, amount: total }]);
           await refused(moneyOfOrder(order));
-          expect((await sent(id, total)).status).toBe(200);
+          // Staff work on its payment: they have the turn and the cart, and wait for the order. The
+          // erase takes those first too, so neither waits for the other for ever.
+          const locking = container.resolve(Modules.LOCKING);
+          const key = orderMetadataLockKey(orderId);
+          await locking.acquire(key, { ownerId: "a-colleague", expire: 60 });
+          const working = sent(id, total);
+          let free = true;
+          for (let i = 0; free && i < 100; i++) {
+            await new Promise((r) => setTimeout(r, 50));
+            free = await locking.acquire(cart.cartId, { ownerId: "probe" }).then(
+              () => locking.release(cart.cartId, { ownerId: "probe" }),
+              () => false,
+            );
+          }
+          expect(free).toBe(false);
+          await refused(CHECKOUT_RUNNING);
+          await locking.release(key, { ownerId: "a-colleague" });
+          expect((await working).status).toBe(200);
           expect((await points()).owed).toEqual([]);
 
           // A payment started on its cart a few hours ago may still go through.

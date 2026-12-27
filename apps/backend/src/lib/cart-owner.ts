@@ -336,12 +336,14 @@ const TURN_WAIT_S = 20;
 /** Starting a payment asks the gateway twice at most (`GATEWAY_TIMEOUT_MS` each). */
 const MAX_TURN_MS = 90_000;
 
+/** The lock of `inTurn`, for who takes several carts at once. */
+export const turnKey = (cartId: string) => `cart-payment:${cartId}`;
 /**
  * One at a time per cart. Not the cart's own lock (its id): Medusa's cart workflows take that one
  * themselves and would wait for this request. Whoever needs both takes this one first.
  */
 export const inTurn = <T>(scope: MedusaContainer, cartId: string, work: () => Promise<T>) =>
-  scope.resolve(Modules.LOCKING).execute(`cart-payment:${cartId}`, work, { timeout: TURN_WAIT_S });
+  scope.resolve(Modules.LOCKING).execute(turnKey(cartId), work, { timeout: TURN_WAIT_S });
 
 /** The cart whose turn a request holds: it is looked at again then, and by the next guard. */
 const turnOf = new WeakMap<object, string>();
@@ -356,7 +358,18 @@ const guard = (cartIdOf: (req: MedusaRequest) => unknown, pays = false) =>
     try {
       const id = await cartIdOf(req);
       const cart = typeof id === "string" && id ? await readCart(req.scope, id) : undefined;
-      if (!cart) return next();
+      const takeTurn = (cartId: string) =>
+        inTurn(req.scope, cartId, async () => {
+          entered = true;
+          turnOf.set(req, cartId);
+          await untilAnswered(res, MAX_TURN_MS, () => void check(req, res, next));
+        });
+      if (!cart) {
+        // Its customer was erased, maybe while this waited: core would open a payment all the same.
+        if (!pays || typeof id !== "string" || !id) return next();
+        if (turnOf.get(req) === id) return refuseCart(res, id, "gone");
+        return await takeTurn(id);
+      }
       const { access, mayComplete, showOrder } = cartAccess(cart, actorOf(req));
       const route = marked.get(req);
       const old = isOldGuestOrder(cart);
@@ -402,11 +415,7 @@ const guard = (cartIdOf: (req: MedusaRequest) => unknown, pays = false) =>
         // (hooks/payment-matches-shipping.ts, `refundOpenGuard` in api/middlewares.ts).
         if (!completes && !pays && moneyHeld(cart)) return refuseCart(res, cart.id, "paying");
         if (myTurn) return next();
-        return await inTurn(req.scope, cart.id, async () => {
-          entered = true;
-          turnOf.set(req, cart.id);
-          await untilAnswered(res, MAX_TURN_MS, () => void check(req, res, next));
-        });
+        return await takeTurn(cart.id);
       }
       if (route === "renew") return next();
       if (route === "complete" && mayComplete) {
@@ -442,14 +451,14 @@ export const cartIdOwnerGuard = guard((req) => {
   return from?.cart_id;
 });
 
-/** The cart a payment collection belongs to. */
+/** The cart a payment collection belongs to, also when that cart is deleted. */
 async function cartOfCollection(scope: MedusaContainer, id: string) {
   const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "payment_collection",
-    fields: ["cart.id"],
-    filters: { id },
+    entity: "cart_payment_collection",
+    fields: ["cart_id"],
+    filters: { payment_collection_id: id },
   });
-  return (data[0] as { cart?: { id?: string } | null } | undefined)?.cart?.id;
+  return (data[0] as { cart_id?: string } | undefined)?.cart_id;
 }
 
 /** /store/payment-collections/:id/*: the cart the collection belongs to. */
@@ -948,6 +957,21 @@ async function closePayments(scope: MedusaContainer, cartId: string, sessions: S
 }
 
 /**
+ * Takes one payment off its cart, so that it can never become an order. Throws when it could not: do
+ * it again then, which also removes the fee that a first try left behind. On a cart that has its
+ * order only the payment goes. The caller holds the cart's lock.
+ */
+export async function takeOffCart(scope: MedusaContainer, cartId: string, sessionId: string) {
+  const cart = await readCart(scope, cartId);
+  if (!cart) return;
+  const held = gatewayPayments(cart);
+  const done = held.filter((s) => s.id === sessionId);
+  if (await hasOrder(scope, cartId)) {
+    if (done.length) await scope.resolve(Modules.PAYMENT).deletePaymentSession(sessionId);
+  } else if (done.length || !held.length) await closePayments(scope, cartId, done);
+}
+
+/**
  * Staff have dealt with money that no order used: they settled its `payment.refund_needed` entry,
  * or recorded the whole refund of a saved payment. That payment no longer holds its cart, so the
  * shopper can order again (issue 1795). The shopper's own cancel could never do this: the gateway
@@ -957,10 +981,7 @@ async function closePayments(scope: MedusaContainer, cartId: string, sessions: S
  */
 export async function freeCartOf(scope: MedusaContainer, cartId: string, sessionId: string) {
   try {
-    const cart = await readCart(scope, cartId);
-    const held = cart && !(await hasOrder(scope, cartId)) ? gatewayPayments(cart) : [];
-    const done = held.filter((s) => s.id === sessionId);
-    if (done.length) await closePayments(scope, cartId, done);
+    if (!(await hasOrder(scope, cartId))) await takeOffCart(scope, cartId, sessionId);
   } catch (err) {
     // Not the message: a database error can hold customer data.
     scope

@@ -574,6 +574,32 @@ medusaIntegrationTestRunner({
           expect(await finishPaidOrder(container, cart)).toBe("complete");
         });
 
+        it("counted a moment after the saving, then the server stops: the job sends the messages, once", async () => {
+          const cart = await sslStopped();
+          cart.pay();
+          // The repair leaves such an order to staff.
+          await rows(`update payment_session set status = 'error'`);
+          await settle("payment.refund_needed", cart.sessionId);
+          const { paymentId } = (await savePaymentForOrder(container, await asked(cart))) as {
+            paymentId: string;
+          };
+          const ofOrder = async () => (await actions()).filter((a) => a.startsWith("order."));
+          const count = (more = {}) => countForOrder(paymentId, nobody, {}, more);
+          expect(await count()).toBe("gone");
+          await rows(`update "order" set status = 'canceled'`);
+          expect(await count({ now: true })).toBe("no_order");
+          expect(await ofOrder()).toEqual([]);
+          await rows(`update "order" set status = 'pending'`);
+
+          expect(await count({ now: true })).toBe("counted");
+          expect(await ofOrder()).toEqual(["order.late_payment_found"]);
+          expect(placed).toEqual([]);
+          expect(await runLater()).toBe(1);
+          expect(await ofOrder()).toEqual(["order.late_payment_found", "order.finished_late"]);
+          expect(await runLater()).toBe(0);
+          expect(placed).toEqual(await orderIds());
+        });
+
         it("bKash, its session deleted: asked again, saved, never confirmed a second time", async () => {
           const cart = await open("bkash");
           cart.pay();

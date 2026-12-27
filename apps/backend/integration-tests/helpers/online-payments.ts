@@ -83,7 +83,7 @@ function mockGateways() {
     if (url.startsWith(`${SSL}/validator/api/merchantTransIDvalidationAPI.php`)) {
       if (gw.slow) await gw.slow;
       const tranId = new URL(url).searchParams.get("tran_id")!;
-      const rows = gw.sslRows.get(tranId) ?? [{ status: "PROCESSING", amount: "0" }];
+      const rows = gw.sslRows.get(tranId) ?? [{ status: "PENDING", amount: "0" }];
       return json({
         APIConnect: "DONE",
         no_of_trans_found: rows.length,

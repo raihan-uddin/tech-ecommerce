@@ -91,6 +91,15 @@ describe("Place Order while another tab uses the cart", () => {
     ]);
   });
 
+  it.each(["bkash", "showroom"])("%s, but the cart is gone: the cart is empty", async (method) => {
+    start.mockImplementation(async () => {
+      throw new FetchError("Cart with id: cart_1 not found", "Not Found", 404);
+    });
+    vi.stubGlobal("fetch", async () => Response.json({ code: "no_placed_order" }, { status: 404 }));
+    expect(await order(method)).toMatchObject({ status: "empty" });
+    expect(complete).not.toHaveBeenCalled();
+  });
+
   it.each(["bkash", "showroom"])("%s, but an earlier payment has no order: says so", async (m) => {
     start.mockImplementation(refused("A payment for this cart is in progress."));
     await expect(order(m)).rejects.toMatchObject({ to: "/checkout/payment/return" });

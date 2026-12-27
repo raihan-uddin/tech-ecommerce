@@ -12,10 +12,18 @@ import {
   pendingOf,
   type OrderRow,
 } from "../courier-api/booking";
+import { announceCountedOrder, noteCounted } from "./finish-paid-order";
 import { openRefundReason, openRefundsOf } from "./gateway-refunds";
 import { money } from "./gateways";
 import { together, type Trx } from "./order-refund";
-import { auditPayment, staffOf, withPayment, type Row } from "./unsettled-payments";
+import {
+  auditPayment,
+  namesOf,
+  paymentNow,
+  staffOf,
+  withPayment,
+  type Row,
+} from "./unsettled-payments";
 
 // A file of its own: the courier booking reads the list (unsettled-payments.ts), and counting reads
 // the booking.
@@ -85,6 +93,8 @@ export type OwnerSays = { no_cash_collected?: boolean; parcel_cancelled?: boolea
  * refunded. An advance in cash stays on the payment it was recorded on; the rest of that payment is
  * closed. Another online payment that is not captured is left alone: only its gateway can end it.
  *
+ * `now`: also a payment that was saved a moment ago.
+ *
  * - `sent_out`: a parcel is booked, shipped or handed over with the cash to collect.
  * - `cash_recorded`, `parcel_out`: only with `no_cash_collected`. Cash was recorded since the
  *   delivery (an advance from before it does not count); nothing is delivered, or another parcel may
@@ -98,8 +108,9 @@ export async function countForOrder(
   paymentId: string,
   actor: AuditActor,
   says: OwnerSays = {},
+  more: { now?: boolean } = {},
 ): Promise<CountResult> {
-  const result = await withPayment(paymentId, async (row): Promise<CountResult> => {
+  const count = async (row: Row): Promise<CountResult> => {
     if (!row.order_id) return "no_order";
     const reason = openRefundReason(await openRefundsOf(paymentId));
     if (reason) return reason;
@@ -162,8 +173,40 @@ export async function countForOrder(
         ...(says.no_cash_collected && { delivered_without_cash: true }),
         ...(says.parcel_cancelled && { parcel_cancelled_at_courier: true }),
       });
+      await noteCounted(trx as unknown as Parameters<typeof noteCounted>[0], row.order_id!, {
+        ...namesOf(row),
+        amount: money(due),
+        cart_id: row.cart_id,
+      });
     });
     return "counted";
-  });
-  return result ?? "gone";
+  };
+  return (await withPayment(paymentId, count, more)) ?? "gone";
+}
+
+/**
+ * `countForOrder`, and then the usual order messages, when this order never got them: its checkout
+ * stopped before it saved the payment (issue 2119). The count stands when they cannot be sent, and
+ * the job for unfinished orders sends them (`noteCounted`).
+ */
+export async function countAndAnnounce(
+  paymentId: string,
+  actor: AuditActor,
+  says: OwnerSays = {},
+  more: { now?: boolean } = {},
+): Promise<CountResult> {
+  const result = await countForOrder(paymentId, actor, says, more);
+  if (result !== "counted") return result;
+  try {
+    const { order_id } = await paymentNow(paymentId);
+    if (order_id) await announceCountedOrder(appContainer, order_id);
+  } catch (err) {
+    // Not the message: a database error can hold customer data.
+    appContainer
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .error(
+        `[payments] ${paymentId} is counted, but its order messages are not sent: ${(err as Error).name}`,
+      );
+  }
+  return result;
 }

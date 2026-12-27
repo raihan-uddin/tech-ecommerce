@@ -501,6 +501,7 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 | | outcome | text, null | null until handled; check: `updated` \| `unchanged` \| `unmatched` \| `ignored` \| `failed` (`WEBHOOK_OUTCOMES`, one list for all sources) |
 | | deliveries | int, default 1 | how often the same event arrived |
 | | | | written only through `storeInboundEvent` (one `insert … on conflict … do update` that also counts a repeat); rows not touched for 90 days are deleted daily (`jobs/webhook-events-prune.ts`). No retry queue: the status job re-asks |
+| `payment_check` | | | **built (#521, 27 Dec 2026)**: one row per payment started at a gateway; columns, checks and life in [`payment-check.md`](payment-check.md). Read and written only in `lib/payments/payment-checks.ts` |
 
 ### 2.13 `shipping`: courier shipments (#465, #486, #489, #499) · POST-LAUNCH
 | Model | Field | Type | Notes |

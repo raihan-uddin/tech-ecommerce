@@ -67,7 +67,7 @@ class BkashPaymentProvider extends GatewayPaymentProvider {
       String(data.payment_id),
       String(data.amount),
       settle && !reopened ? note : null,
-      { executed: data.executed === true, past: pastLife(bkash, data) },
+      { executed: data.executed === true, past: pastLife(bkash, data), ref: String(data.ref) },
     );
     // Not executed, and nothing will execute it: that is still the refusal from before.
     return reopened && verdict.state === "pending" ? { state: "failed" } : verdict;

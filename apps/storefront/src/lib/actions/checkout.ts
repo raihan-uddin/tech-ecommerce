@@ -542,7 +542,8 @@ async function tryOrder(
         if (isCouponWait(err)) return { status: "couponWait" };
         // Or the cart became an order meanwhile, in another tab: below, that order is shown.
         const ordered = err instanceof FetchError && COMPLETED.test(err.message);
-        if (cartRefusal(err) === "open" || isPriceRefusal(err) || ordered) throw err;
+        if (cartRefusal(err) === "open" || isPriceRefusal(err) || ordered || cartGone(err))
+          throw err;
         console.error("payment gateway refused", err);
         return { status: "gateway" };
       }
@@ -577,7 +578,8 @@ async function tryOrder(
     if (isPriceRefusal(err) && !again) return tryOrder(prev, form, { coupon });
     const says = (text: RegExp) => err instanceof FetchError && text.test(err.message);
     // An earlier press became the order while this one was on its way: show that order.
-    if (err === ORDERED || says(COMPLETED)) return earlierOrder(v, "empty");
+    // Or the cart is gone: its customer's data was deleted meanwhile.
+    if (err === ORDERED || says(COMPLETED) || cartGone(err)) return earlierOrder(v, "empty");
     // Staff are deciding about an earlier payment for this cart: no order in cash next to it.
     if (hasPayment(err)) redirect(localePath(routes.paymentReturn, v.locale));
     if (isStockError(err)) return { status: "stock" };

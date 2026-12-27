@@ -1,3 +1,4 @@
+import { startCheck } from "./payment-checks";
 import { tellRefundNeeded } from "./refund-needed";
 import { SENT_NOT_RECORDED } from "./section-titles";
 import {
@@ -45,7 +46,9 @@ import {
 import {
   GATEWAY_UNAVAILABLE,
   GatewayError,
+  GatewayKeysRefused,
   GatewayNoAnswer,
+  GatewayUnclear,
   money,
   panelReference,
   type GatewaySlug,
@@ -61,6 +64,16 @@ export type Verdict =
   | { state: "failed" }
   /** Not paid yet, or the gateway could not tell us: the session stays open for another check. */
   | { state: "pending" };
+
+/**
+ * The answer to `look`. `mismatch`: paid, but another amount or currency. `unclear`: the gateway
+ * answered about this one payment with something we cannot read as paid or not paid. `keys`: they are
+ * missing or refused, so no payment of this gateway can be asked about.
+ */
+export type GatewayDetail =
+  | { said: "paid"; data: SessionData }
+  | { said: "mismatch" | "not_paid" }
+  | { said: "unknown"; reason: "no_answer" | "keys" | "unclear" };
 
 export type StartInput = {
   /** The payment session's own id without its prefix: unique, ours, 26 characters. */
@@ -184,6 +197,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
         locale: input.data?.locale,
         shopper: shopper && typeof shopper === "object" ? (shopper as SessionData) : {},
       });
+      await this.writeDown(cfg, ref, amount, data);
       // `shopper` went to the gateway only: it is not kept with the session.
       return { id: sessionId, data: { ...data, ref, amount, shopper: null } };
     } catch (err) {
@@ -194,6 +208,18 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
         MedusaError.Types.UNEXPECTED_STATE,
         "The payment provider did not answer. Try again or choose another method.",
       );
+    }
+  }
+
+  /**
+   * Before the shopper gets the gateway's page: from then on they can pay, whatever becomes of the
+   * session (issue 521). Not written: no page, so nothing can have been paid.
+   */
+  private async writeDown(cfg: GatewayConfig, ref: string, amount: string, data: SessionData) {
+    try {
+      await startCheck({ gateway: this.slug, mode: cfg.mode, reference: ref, amount, data });
+    } catch (err) {
+      throw new GatewayError(`the payment could not be written down (${(err as Error).name})`);
     }
   }
 
@@ -240,6 +266,25 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
         verdict.state === "pending" ? PaymentSessionStatus.PENDING : PaymentSessionStatus.ERROR,
       data: { ...data, ...keep, no_answer, mismatch: verdict.state === "mismatch" },
     };
+  }
+
+  /**
+   * What the gateway says about a payment, also one whose session is gone: only a question, and
+   * nothing is logged or saved (issue 521).
+   */
+  async look(data: SessionData): Promise<GatewayDetail> {
+    const cfg = await gatewayConfig(this.slug);
+    if (!cfg) return { said: "unknown", reason: "keys" };
+    try {
+      const verdict = await this.check(cfg, { ...data }, false);
+      if (verdict.state === "paid") return { said: "paid", data: verdict.data };
+      return { said: verdict.state === "mismatch" ? "mismatch" : "not_paid" };
+    } catch (err) {
+      if (err instanceof GatewayUnclear) return { said: "unknown", reason: "unclear" };
+      if (err instanceof GatewayKeysRefused) return { said: "unknown", reason: "keys" };
+      if (err instanceof GatewayError) return { said: "unknown", reason: "no_answer" };
+      throw err;
+    }
   }
 
   async authorizePayment(input: AuthorizePaymentInput): Promise<AuthorizePaymentOutput> {

@@ -13,6 +13,7 @@ import { withOrderMetadataLock } from "../order-metadata";
 import { openRefundReason, openRefundsOf } from "./gateway-refunds";
 import { GATEWAYS, money, panelReference } from "./gateways";
 import { refundListed } from "./listed-refunds";
+import { newerOrder } from "./newer-order";
 import { addRefundToOrder, creditFor, together, type Trx } from "./order-refund";
 
 // Money a gateway took that no order counts (issue 518): the cart never became an order, or it
@@ -84,23 +85,6 @@ type Knex = {
   transaction: <T>(fn: (trx: Knex) => Promise<T>) => Promise<T>;
 };
 const pg = () => appContainer.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Knex;
-
-/**
- * SQL: a later order (`newer`) with the same phone or email as the cart (`cart`, with its
- * addresses `sa` and `ba`) whose payment has no order.
- */
-export const newerOrder = (since: string, when: string) => `left join lateral (
-         select n.id, n.display_id
-           from "order" n
-           left join order_address na on na.id = n.shipping_address_id
-          where ${when} and n.created_at > ${since} and n.deleted_at is null
-            and n.status <> 'canceled'
-            and (lower(n.email) = lower(cart.email)
-                 or (length(regexp_replace(na.phone, '[^0-9]', '', 'g')) >= 10
-                     and right(regexp_replace(na.phone, '[^0-9]', '', 'g'), 10)
-                       = right(regexp_replace(coalesce(sa.phone, ba.phone), '[^0-9]', '', 'g'), 10)))
-          order by n.created_at limit 1
-       ) newer on true`;
 
 type Filter = {
   paymentId?: string;
@@ -294,6 +278,10 @@ export async function withPayment<T>(
 }
 
 /** Written in the transaction of the change it records. `email`: the staff member's. */
+export const namesOf = (row: Row) => ({
+  gateway: gatewayOf(row).slug,
+  reference: referenceOf(row),
+});
 export const auditPayment = (
   trx: Trx,
   action: string,
@@ -308,7 +296,7 @@ export const auditPayment = (
       action,
       entity_type: "payment",
       entity_id: row.session_id,
-      after: { gateway: gatewayOf(row).slug, reference: referenceOf(row), ...after },
+      after: { ...namesOf(row), ...after },
     },
     email,
   );

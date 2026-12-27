@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { removeCustomerAccountWorkflow } from "@medusajs/medusa/core-flows";
+import { turnKey } from "../../src/lib/cart-owner";
 import { emailHash } from "../../src/lib/email-opt-out";
 import {
   CHECKOUT_RUNNING,
@@ -1712,6 +1713,14 @@ medusaIntegrationTestRunner({
               { headers: owner.headers, ...ok },
             ),
           complete: () => api.post(`/store/carts/${cartId}/complete`, {}, as),
+          pay: () =>
+            api.post(
+              `/store/payment-collections/${collection}/payment-sessions`,
+              { provider_id: COD_PROVIDER },
+              as,
+            ),
+          sessions: () =>
+            sql(`select id from payment_session where payment_collection_id = ?`, [collection]),
           untouched: async () => {
             const [row] = await sql(
               `select u.email, c.deleted_at, a.first_name from customer u
@@ -1792,6 +1801,84 @@ medusaIntegrationTestRunner({
         expect((await erased).status).toBe(200);
         expect((await checkout).status).toBe(404);
         expect(await sql(`select id from "order" where customer_id = ?`, [t.who.id])).toEqual([]);
+      });
+
+      it("erase: a payment that is being started when it begins is waited for, then the erase is refused", async () => {
+        const t = await readyToOrder("01712345067", "starting@example.test");
+        const payments = getContainer().resolve(Modules.PAYMENT);
+        const create = payments.createPaymentSession.bind(payments);
+        let begun = () => {};
+        let go = () => {};
+        const started = new Promise<void>((r) => (begun = r));
+        const gate = new Promise<void>((r) => (go = r));
+        const slow = jest
+          .spyOn(payments, "createPaymentSession")
+          .mockImplementation(async (...args) => {
+            begun();
+            await gate;
+            return create(...args);
+          });
+        try {
+          const paying = t.pay();
+          await started;
+          const res = await t.erase();
+          expect([res.status, res.data.message]).toEqual([400, CHECKOUT_RUNNING]);
+          await t.untouched();
+          go();
+          expect((await paying).status).toBe(200);
+        } finally {
+          go();
+          slow.mockRestore();
+        }
+        expect((await t.erase()).status).toBe(200);
+      });
+
+      it("erase: a payment start that waits for it, or comes after it, finds no cart and opens nothing", async () => {
+        const t = await readyToOrder("01712345068", "waiting@example.test");
+        const container = getContainer();
+        const locking = container.resolve(Modules.LOCKING);
+        const query = container.resolve(ContainerRegistrationKeys.QUERY);
+        const before = await t.sessions();
+        const row = await container.resolve(ContainerRegistrationKeys.PG_CONNECTION).transaction();
+        let erased: ReturnType<typeof t.erase>;
+        let paying: ReturnType<typeof t.pay>;
+        try {
+          await row.raw(`select 1 from customer where id = ? for update`, [t.who.id]);
+          erased = t.erase();
+          let free = true;
+          for (let i = 0; free && i < 100; i++) {
+            await new Promise((r) => setTimeout(r, 50));
+            free = await locking.acquire(turnKey(t.cartId), { ownerId: "probe" }).then(
+              () => locking.release(turnKey(t.cartId), { ownerId: "probe" }),
+              () => false,
+            );
+          }
+          expect(free).toBe(false);
+          paying = t.pay();
+          await new Promise((r) => setTimeout(r, 500));
+        } finally {
+          await row.commit();
+        }
+        expect((await erased).status).toBe(200);
+        // In the words the storefront knows (src/lib/cart.ts cartGone, issue 2060).
+        const gone = [404, `Cart with id: ${t.cartId} not found`];
+        for (const res of [await paying, await t.pay()]) {
+          expect([res.status, res.data.message]).toEqual(gone);
+        }
+        // A read that fails says nothing about the cart.
+        const graph = query.graph.bind(query) as (...args: unknown[]) => Promise<never>;
+        for (const entity of ["cart_payment_collection", "cart"]) {
+          const broken = jest
+            .spyOn(query, "graph")
+            .mockImplementation(async (config: { entity: string }, ...rest: unknown[]) => {
+              if (config.entity === entity) throw new Error("the database is away");
+              return graph(config, ...rest);
+            });
+          expect([entity, (await t.pay()).status]).toEqual([entity, 500]);
+          expect(broken).toHaveBeenCalled();
+          broken.mockRestore();
+        }
+        expect(await t.sessions()).toEqual(before);
       });
 
       it("erase: a cart lock that is lost after the commit does not stop the rest", async () => {

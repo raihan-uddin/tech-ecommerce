@@ -5,7 +5,7 @@ import {
   Modules,
   OrderWorkflowEvents,
 } from "@medusajs/framework/utils";
-import { recordAudit } from "../audit/record";
+import { recordAudit, recordAuditInTransaction } from "../audit/record";
 import { saveOrderSaleUnits } from "../order-sale-unit";
 import { gatewayAnswer } from "./ask-gateway";
 import { EXECUTE_NOTE, executeMayBeSent } from "./execute-note";
@@ -108,8 +108,11 @@ export type StartedPayment = {
  * this order: asks the gateway again and saves the payment only when it is paid with our reference
  * and amount. `started` is used when its session is gone; it only says what to ask, and is never a
  * proof of payment. The order's total is not compared: `countForOrder` does that. Nothing is
- * counted, noted or sent: the caller checks the right, then calls `countForOrder` and
- * `announceCountedOrder`.
+ * counted, noted or sent: the caller checks the right, then calls `countAndAnnounce`, with
+ * `now: true`: without it a payment saved less than 2 minutes ago is `gone`.
+ *
+ * The cart, the session and `started` must come from the server's own record, never from a request:
+ * for a session that is gone, nothing here can tell whose payment it was.
  *
  * Takes the cart's lock: the caller must not hold it. Safe when pressed twice. Throws only when the
  * database fails.
@@ -121,6 +124,43 @@ export async function savePaymentForOrder(
   // Longer than a gateway takes to answer: a colleague may have pressed at the same moment.
   const saved = await withCart(container, input.cartId, 20, () => saveForOrder(container, input));
   return saved ?? { refused: "unclear" };
+}
+
+/** SQL: the number of an order that never got its messages. Bindings: its id, then `ONLINE`. */
+const neverAnnounced = () => `
+  select o.display_id from "order" o
+   where o.id = ? and o.status <> 'canceled' and not o.is_draft_order and o.deleted_at is null
+     and not exists (select 1 from audit_entry e
+                      where e.entity_type = 'order' and e.entity_id = o.id
+                        and e.action = '${FINISHED}')
+     and not exists (select 1 from notification n
+                      where n.idempotency_key = 'order-placed:' || o.id
+                         or starts_with(n.idempotency_key, 'staff-new-order:' || o.id || ':'))
+     and not exists (
+       select 1 from order_payment_collection opc
+         join payment p on p.payment_collection_id = opc.payment_collection_id
+        where opc.order_id = o.id and opc.deleted_at is null and p.deleted_at is null
+          and p.provider_id not in (${marks(ONLINE)}))`;
+
+/**
+ * In the transaction that counts the payment: the job sends the order messages when the server stops
+ * before `announceCountedOrder` (issue 521). Nothing is written when they were sent before.
+ */
+export async function noteCounted(
+  trx: { raw: Raw },
+  orderId: string,
+  facts: { gateway: string; reference: string | null; amount: string; cart_id: string | null },
+) {
+  const { rows } = await trx.raw<{ display_id: number }>(neverAnnounced(), [orderId, ...ONLINE]);
+  if (!rows[0]) return;
+  await recordAuditInTransaction(trx, {
+    actor: { user_id: null, role: null },
+    action: FOUND,
+    entity_type: "order",
+    entity_id: orderId,
+    after: { ...facts, order: rows[0].display_id, counted: true },
+    source: "system",
+  });
 }
 
 /**
@@ -141,23 +181,10 @@ export async function announceCountedOrder(
     [orderId, orderId],
   );
   const work = async () => {
-    // Any of these: the messages were sent, or a checkout got to its end and sent them.
-    const { rows: orders } = await raw<{ display_id: number }>(
-      `select o.display_id from "order" o
-        where o.id = ? and o.status <> 'canceled' and not o.is_draft_order and o.deleted_at is null
-          and not exists (select 1 from audit_entry e
-                           where e.entity_type = 'order' and e.entity_id = o.id
-                             and e.action = '${FINISHED}')
-          and not exists (select 1 from notification n
-                           where n.idempotency_key = 'order-placed:' || o.id
-                              or starts_with(n.idempotency_key, 'staff-new-order:' || o.id || ':'))
-          and not exists (
-            select 1 from order_payment_collection opc
-              join payment p on p.payment_collection_id = opc.payment_collection_id
-             where opc.order_id = o.id and opc.deleted_at is null and p.deleted_at is null
-               and p.provider_id not in (${marks(ONLINE)}))`,
-      [orderId, ...ONLINE],
-    );
+    const { rows: orders } = await raw<{ display_id: number }>(neverAnnounced(), [
+      orderId,
+      ...ONLINE,
+    ]);
     return !!orders[0] && announce(container, orderId, { order: orders[0].display_id });
   };
   // The repair takes the same lock, so only one of them sends.
@@ -167,7 +194,10 @@ export async function announceCountedOrder(
     : work();
 }
 
-/** Written before the payment is saved: a repair that is cut off is found again by it. */
+/**
+ * Written before the payment is saved: a repair that is cut off is found again by it. `counted`: a
+ * staff member had it counted, so only the messages may be missing.
+ */
 const FOUND = "order.late_payment_found";
 /** Written last, after `order.placed` was sent. */
 const FINISHED = "order.finished_late";
@@ -669,9 +699,9 @@ const RUN_MS = 2 * 60 * 1000;
  * Returns how many are finished now.
  */
 export async function finishPaidOrders(container: MedusaContainer, before: string) {
-  const { rows } = await bound(container).raw<{ cart_id: string }>(
-    `select cart_id from (
-       select oc.cart_id
+  const { rows } = await bound(container).raw<{ cart_id: string; counted_id: string | null }>(
+    `select cart_id, counted_id from (
+       select oc.cart_id, null as counted_id
          from "order" o
          join order_cart oc on oc.order_id = o.id and oc.deleted_at is null
          join cart_payment_collection cpc on cpc.cart_id = oc.cart_id and cpc.deleted_at is null
@@ -693,7 +723,7 @@ export async function finishPaidOrders(container: MedusaContainer, before: strin
                        where ot.order_id = o.id and ot.reference_id = c.id
                          and ot.deleted_at is null)))
        union
-       select e.after->>'cart_id'
+       select e.after->>'cart_id', case when e.after->>'counted' = 'true' then e.entity_id end
          from audit_entry e
         where e.action = '${FOUND}' and e.entity_type = 'order'
           and e.created_at > ?::timestamptz - interval '${ASK_HOURS} hours'
@@ -706,10 +736,14 @@ export async function finishPaidOrders(container: MedusaContainer, before: strin
   );
   const end = Date.now() + RUN_MS;
   let done = 0;
-  for (const { cart_id } of rows) {
+  for (const { cart_id, counted_id } of rows) {
     if (Date.now() > end) break;
     try {
-      if ((await finishPaidOrder(container, { cartId: cart_id })) === "repaired") done++;
+      // The repair would leave an order that staff decided about to staff.
+      const finished = counted_id
+        ? await announceCountedOrder(container, counted_id)
+        : (await finishPaidOrder(container, { cartId: cart_id })) === "repaired";
+      if (finished) done++;
     } catch (err) {
       container
         .resolve(ContainerRegistrationKeys.LOGGER)

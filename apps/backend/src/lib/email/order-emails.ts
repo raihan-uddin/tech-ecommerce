@@ -38,6 +38,7 @@ import type {
   STAFF_BUILDER_LEAD,
   STAFF_CONTACT_MESSAGE,
   STAFF_PRODUCT_REQUESTS,
+  STAFF_PAYMENT_CHECKS,
   STAFF_UNFINISHED_ORDERS,
   TemplateId,
 } from "./templates";
@@ -353,6 +354,8 @@ export type PriceAlertRef = { price_alert_id: string; locale: Locale };
 export type StaffEntryRef = { entry_id: string };
 /** Staff email about what came in during [since, until), ISO times. */
 export type TimeWindowRef = { since: string; until: string };
+/** Staff email about payments the shop could not settle (issue 521): rows of `payment_check`. */
+export type PaymentChecksRef = { check_ids: string[] };
 
 export type QueuedEmail = {
   to: string;
@@ -368,6 +371,7 @@ export type QueuedEmail = {
       template: typeof STAFF_PRODUCT_REQUESTS | typeof STAFF_UNFINISHED_ORDERS;
       ref: TimeWindowRef;
     }
+  | { template: typeof STAFF_PAYMENT_CHECKS; ref: PaymentChecksRef }
 );
 
 /**

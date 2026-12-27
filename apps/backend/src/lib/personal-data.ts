@@ -6,13 +6,15 @@ import {
 } from "@medusajs/framework/utils";
 import { actorEmail, recordAuditInTransaction, type AuditActor } from "./audit/record";
 import { normalizeBdMobile } from "./bd-mobile";
-import { paymentsHeld } from "./cart-owner";
+import { paymentsHeld, turnKey } from "./cart-owner";
 import { confirmedCustomerSql } from "./email-confirmation";
 import { fingerprintOf, warningsOf } from "./customer-warnings";
 import { emailHash } from "./email-opt-out";
-import { moneyOfOrder, refundOpen } from "./erase-refusals";
+import { moneyOfOrder, refundOpen, PAYMENT_UNCLEAR } from "./erase-refusals";
 import { withOrderMetadataLock } from "./order-metadata";
 import { openRefundsOf } from "./payments/gateway-refunds";
+import { paymentWaiting } from "./payments/payment-checks";
+import { openPaymentsOf } from "./payments/staff-notes";
 import { heldOf } from "./payments/unsettled-payments";
 import { deletePrivateFiles, listPrivateFiles } from "./private-files";
 import { forgetRevocation } from "./session-revocation";
@@ -596,8 +598,9 @@ export type DoneRequest = { email: string | null; confirmed: boolean; locale: "e
  * `orderId`: an order without a customer record. The record is made here, empty and in the same
  * transaction, so a refusal leaves none behind; plain SQL, so nothing hears of a new customer.
  *
- * Locks, in this order: the open carts (the key Medusa's checkout holds from start to end, so an
- * order is either seen here or its checkout finds no cart), then the customer's
+ * Locks, in this order: the turns of the open carts (`inTurn`, so a payment that starts is either
+ * seen here or finds no cart), the carts (the key Medusa's checkout holds from start to end, so an
+ * order is either seen here or its checkout finds no cart), the order without a customer, then the customer's
  * deletion request, then the customer's row.
  */
 export async function erasePersonalData(
@@ -696,7 +699,13 @@ export async function erasePersonalData(
     const held = await heldOf(customerId, trx);
     if (held?.order) throw refused(moneyOfOrder(held.order, held.listed));
     if (held || (await moneyHeld(trx, unfinished))) throw refused(PAID_WITHOUT_ORDER);
-    if (await paymentStarted(trx, customerId)) throw refused(PAYMENT_IN_PROGRESS);
+    // Also a payment whose session is gone: its page may still be open, or staff have it on their
+    // list. In this order: one that the job closes between the two reads is then on the list.
+    const waiting = await paymentWaiting(customerId, PAYMENT_HOURS, trx);
+    const listed = await openPaymentsOf(customerId, trx);
+    if (listed.paid) throw refused(PAID_WITHOUT_ORDER);
+    if (listed.unclear) throw refused(PAYMENT_UNCLEAR);
+    if (waiting || (await paymentStarted(trx, customerId))) throw refused(PAYMENT_IN_PROGRESS);
     // A cart made since the locks were taken is not locked.
     if (unfinished.some((id) => !carts.includes(id))) {
       throw refused(CHECKOUT_RUNNING);
@@ -1026,17 +1035,25 @@ export async function erasePersonalData(
     return out;
   };
   let out: EraseResult | undefined;
+  const work = async () => {
+    out = await pg.transaction(erase).catch((err: unknown) => {
+      throw (err as { code?: unknown } | null)?.code === QUERY_CANCELED
+        ? refused(ERASE_TOO_SLOW)
+        : err;
+    });
+  };
+  const busy = () => refused(CHECKOUT_RUNNING);
   await withLocks(
     container,
-    carts,
-    async () => {
-      out = await pg.transaction(erase).catch((err: unknown) => {
-        throw (err as { code?: unknown } | null)?.code === QUERY_CANCELED
-          ? refused(ERASE_TOO_SLOW)
-          : err;
-      });
-    },
-    () => refused(CHECKOUT_RUNNING),
+    carts.map(turnKey),
+    () =>
+      withLocks(
+        container,
+        carts,
+        () => (orderId ? withOrderMetadataLock(container, orderId, work) : work()),
+        busy,
+      ),
+    busy,
   ).catch((err: unknown) => {
     // A lock that got lost, or could not be given back, does not undo a committed erase: go on.
     if (!out) throw err;
@@ -1059,7 +1076,4 @@ export const eraseOrderPersonalData = (
   container: MedusaContainer,
   orderId: string,
   more: { actor: AuditActor; pointsSeen?: string },
-) =>
-  withOrderMetadataLock(container, orderId, () =>
-    erasePersonalData(container, generateEntityId(undefined, "cus"), { ...more, orderId }),
-  );
+) => erasePersonalData(container, generateEntityId(undefined, "cus"), { ...more, orderId });

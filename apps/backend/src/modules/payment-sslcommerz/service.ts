@@ -1,5 +1,5 @@
 import { container as appContainer } from "@medusajs/framework";
-import { PaymentActions, PaymentSessionStatus } from "@medusajs/framework/utils";
+import { Modules, PaymentActions, PaymentSessionStatus } from "@medusajs/framework/utils";
 import type {
   AuthorizePaymentInput,
   AuthorizePaymentOutput,
@@ -34,6 +34,7 @@ import {
 } from "../../lib/payments/gateway-events";
 import { reopenInTurn } from "../../lib/payments/failed-payment";
 import { cartOfPayment, finishPaidOrder } from "../../lib/payments/finish-paid-order";
+import { orderedSince } from "../../lib/payments/newer-order";
 import { tellRefundNeeded } from "../../lib/payments/refund-needed";
 import {
   checkPayment,
@@ -203,6 +204,12 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
       }
       return nothing;
     }
+    const cartId = await orderedSince(sessionIdOf(ref));
+    if (cartId) {
+      await this.tellSecondPayment(ref, cartId, fields);
+      await eventOutcome(event, "unchanged");
+      return nothing;
+    }
     // Paid on a second try: Medusa completes no cart with a payment that is saved as failed.
     if (standing === "open") {
       const cartId = await cartOfPayment(appContainer, sessionIdOf(ref));
@@ -217,6 +224,30 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
       );
     }
     return { action: PaymentActions.AUTHORIZED, data: { session_id: sessionIdOf(ref), amount: 0 } };
+  }
+
+  /**
+   * The shopper has ordered with another cart since this payment was started, so it places no second
+   * order: staff ask them (issue 521). Under the cart's lock, which Medusa holds while it places an
+   * order: never both.
+   */
+  private async tellSecondPayment(ref: string, cart_id: string, fields: Record<string, unknown>) {
+    const { amount } = signedFields(fields);
+    await appContainer.resolve(Modules.LOCKING).execute(
+      cart_id,
+      async () => {
+        const standing = await paymentStanding(ref);
+        if (standing === "ordered" || standing === "returned") return;
+        await tellRefundNeeded({
+          gateway: this.slug,
+          ref,
+          reference: ref,
+          amount: Number(amount) > 0 ? money(Number(amount)) : "?",
+          cart_id,
+        });
+      },
+      { timeout: 5 },
+    );
   }
 
   private async tellUnlessSaved(ref: string, amount: unknown) {
