@@ -569,6 +569,7 @@ function Form(
               ? t("unavailable", { products: state.products.join(", ") })
               : state.status === "tryAgain" ||
                   state.status === "noAnswer" ||
+                  state.status === "couponWait" ||
                   state.status === "unsure" ||
                   state.status === "unfinished"
                 ? t(state.status)

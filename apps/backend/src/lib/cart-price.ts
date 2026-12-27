@@ -260,8 +260,11 @@ export async function cartPriceGuard(
     });
     const cartId = (data[0] as { cart?: { id?: string } | null } | undefined)?.cart?.id;
     // A coupon that ended, or one kept for an earlier payment only.
-    if (cartId && (await recheckDiscounts(req.scope, cartId))) {
-      return void res.status(409).json(refusal(PRICE_CHANGED, { changes: [] }).body);
+    const changed = cartId ? await recheckDiscounts(req.scope, cartId) : null;
+    if (changed) {
+      const { dropped } = changed;
+      const more = { changes: [], ...(dropped && { coupon_removed: dropped }) };
+      return void res.status(409).json(refusal(PRICE_CHANGED, more).body);
     }
     // A limited coupon whose last use is in another payment that is open.
     const [coupon_removed] = cartId ? await dropTakenCoupons(req.scope, cartId) : [];
