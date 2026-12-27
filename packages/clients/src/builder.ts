@@ -158,7 +158,7 @@ export interface Picks {
 // Requests
 // ---------------------------------------------------------------------------------------------
 
-/** Quick quote (P-00 / PM-03): three questions, one complete package. */
+/** Quick quote (P-00): three questions, one complete package. */
 export interface QuickQuoteRequest {
   place: Place;
   /** Old form: a count and where they go (`both` = split half and half). */
