@@ -1,14 +1,14 @@
 import type { CollectionConfig, TextFieldSingleValidation } from "payload";
 import { bilingual, say } from "../../lib/cms/admin-text.ts";
 import { anyone, contentPublish, contentWrite } from "../access.ts";
-import { cleanImage, MAX_PIXELS } from "../clean-image.ts";
 import { revalidateContent, revalidateContentDelete } from "../revalidate-content.ts";
+import { MAX_MEGAPIXELS, shrinkImage } from "../shrink-image.ts";
 
 // Images for posts and authors (#583). In development files go to apps/storefront/media
 // (git-ignored); with R2 configured (payload.config.ts) they go to the CMS's own bucket. Sizes are
-// made once at upload with sharp; next/image does the rest at delivery. Every upload is re-encoded
-// first, which drops EXIF/GPS data (payload/clean-image.ts), and an image over 40 million pixels
-// is refused before it is decoded (a small file can unpack to gigabytes).
+// made once at upload with sharp; next/image does the rest at delivery. Every upload is first made
+// smaller and turned into WebP (shrink-image.ts); its pixel limit is here once more for an image
+// that Payload reads back to crop or copy.
 
 const filled = (value: unknown) => typeof value === "string" && value.trim() !== "";
 
@@ -38,14 +38,14 @@ export const Media: CollectionConfig = {
   // images in one request (payload/image-files.ts). Deleting several still works.
   disableBulkEdit: true,
   hooks: {
-    beforeOperation: [cleanImage],
+    beforeOperation: [shrinkImage],
     afterChange: [revalidateContent],
     afterDelete: [revalidateContentDelete],
   },
   upload: {
     staticDir: "media",
     mimeTypes: ["image/jpeg", "image/png", "image/webp", "image/avif"],
-    constructorOptions: { limitInputPixels: MAX_PIXELS },
+    constructorOptions: { limitInputPixels: MAX_MEGAPIXELS * 1e6 },
     // Files only: the server never fetches an image from an address someone typed.
     pasteURL: false,
     imageSizes: [
