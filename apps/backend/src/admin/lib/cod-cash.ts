@@ -23,9 +23,16 @@ export type PaidLessRow = Omit<CodCashRow, "amount"> & {
   paid: number;
   /** The Owner gave up the delivery charge (issue 1942). */
   given_up: { amount: number; note: string } | null;
+  late: number;
+  /** All the cash recorded on the order. */
+  recorded: number;
+  payment_id: string;
   recorded_at: string;
   recorded_by: string | null;
 };
+export const missingOf = (r: Pick<PaidLessRow, "to_collect" | "paid" | "late">) =>
+  r.to_collect - r.paid - r.late;
+
 export type CodCashResult = {
   order_id: string;
   display_id: number | null;

@@ -9,6 +9,7 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/infra/**",
         "$TURBO_ROOT$/docs/staff-guide/11-menu-by-role.md",
+        "$TURBO_ROOT$/docs/staff-guide/bn/11-menu-by-role.md",
         "$TURBO_ROOT$/apps/storefront/messages/**",
         "$TURBO_ROOT$/apps/storefront/src/lib/error-tracking.ts"
       ]

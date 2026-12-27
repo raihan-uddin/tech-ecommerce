@@ -87,6 +87,7 @@ medusaIntegrationTestRunner({
           delivered_at: null,
           shipments: [],
           returns: [],
+          exchanges: [],
           // Delivery milestones (issue 789): none set on a new order.
           packed_at: null,
           out_for_delivery_at: null,
@@ -145,6 +146,7 @@ medusaIntegrationTestRunner({
           "delivered_at",
           "display_id",
           "eta",
+          "exchanges",
           "fulfilment",
           "out_for_delivery_at",
           "packed_at",

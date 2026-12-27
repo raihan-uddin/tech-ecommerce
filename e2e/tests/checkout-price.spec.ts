@@ -74,6 +74,20 @@ async function filledCheckout(
     prices: (data: Prices) => page.request.post(`${MOCK}/__mock/carts/${cartId}/prices`, { data }),
     gateway: (state: string) =>
       page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, { data: { state } }),
+    /** Cash without a fee, and the card gateway with this one. */
+    fee: (percent: number) =>
+      page.request.post(`${MOCK}/__mock/carts/${cartId}/payment-rules`, {
+        data: {
+          methods: [
+            { code: "cod", name: { en: "Cash on Delivery", bn: "" }, fee_percent: 0 },
+            {
+              code: "sslcommerz",
+              name: { en: "Card, mobile banking or net banking", bn: "" },
+              fee_percent: percent,
+            },
+          ].map((m) => ({ min_order: null, max_order: null, districts: [], ...m })),
+        },
+      }),
     orders: async () =>
       (
         (await (await page.request.get(`${MOCK}/__mock/orders?phone=${phone}`)).json()) as {
@@ -136,6 +150,28 @@ test("price down, in Bangla: good news, one confirmation", async ({ page, isMobi
   await n.getByRole("button", { name: "৳2,960-এ অর্ডার করুন" }).click();
   await expect(page.getByRole("heading", { name: LABELS.bn.confirmed })).toBeVisible();
   expect(await c.orders()).toMatchObject([{ total: 2960 }]);
+});
+
+test("a lower price, then a payment method with a fee: no good news while the total is higher", async ({
+  page,
+  isMobile,
+}) => {
+  const c = await filledCheckout(page, isMobile);
+  await c.gateway("unpaid");
+  await c.fee(2);
+  await page.reload();
+  // The page's own reload keeps what was typed, not the terms (issue 2106).
+  await expect(page.getByLabel("Full address")).toHaveValue("House 12, Road 4, Section 10");
+  await page.locator("input[name='terms']").check();
+  await c.prices({ today: { [c.variant]: 3190 } });
+  await c.place();
+  const title = notice(page).getByRole("heading");
+  await expect(title).toHaveText("Good news: the price is now lower");
+  // 3,190 + 60 + 2% is more than the 3,260 shown first.
+  await page.getByRole("radio", { name: /Card, mobile banking or net banking/ }).check();
+  await expect(title).toHaveText("Prices have changed");
+  await page.getByRole("radio", { name: /Cash on Delivery/ }).check();
+  await expect(title).toHaveText("Good news: the price is now lower");
 });
 
 test("the price changes again before the confirmation, and again while the order is placed", async ({
@@ -280,6 +316,38 @@ test("a delivery promotion known to the cart is on the page at once; its end is 
   expect(await c.orders()).toMatchObject([{ total: 3260 }]);
 });
 
+test("phones: a price question leaves the address fields open, with what was typed", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "only phones fold the address");
+  const c = await filledCheckout(page, isMobile);
+  const line = page.locator("[name='address.line']");
+  // Each question loads the page's amounts again, now from a cart that has the address.
+  for (const [price, total] of [
+    [3500, "৳3,560"],
+    [3600, "৳3,660"],
+  ] as const) {
+    await c.prices({ today: { [c.variant]: price } });
+    if (price === 3500) await c.place();
+    else
+      await notice(page)
+        .getByRole("button", { name: /Order at/ })
+        .click();
+    await expect(notice(page).getByRole("button", { name: `Order at ${total}` })).toBeVisible();
+    await expect(page.getByTestId("deliver-to-card")).toHaveCount(0);
+    await expect(line).toBeVisible();
+    await expect(page.getByLabel("Full name")).toHaveValue("Rahim Ahmed");
+    await noSideScroll(page);
+  }
+  await line.fill("House 99, Road 4, Section 10");
+  await notice(page).getByRole("button", { name: "Order at ৳3,660" }).click();
+  await expect(page.getByRole("heading", { name: LABELS.en.confirmed })).toBeVisible();
+  expect(await c.orders()).toMatchObject([
+    { total: 3660, shipping_address: { address_1: "House 99, Road 4, Section 10" } },
+  ]);
+});
+
 test("another tab still shows the old price: it is asked too", async ({ page, isMobile }) => {
   const c = await filledCheckout(page, isMobile);
   // The other tab orders nothing, but its check puts today's price on the shared cart.
@@ -314,12 +382,8 @@ test("online payment starts only after the confirmation, for the confirmed total
   const c = await filledCheckout(page, isMobile);
   await c.gateway("unpaid");
   await page.reload();
-  await page.getByLabel("Full name").fill("Rahim Ahmed");
-  await page.getByLabel("Mobile number").fill(c.phone);
-  await page.getByLabel("Division").selectOption("dhaka");
-  await page.getByLabel("District").selectOption("dhaka");
-  await typeArea(page, "Upazila / Thana", "Mirpur");
-  await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
+  // The page's own reload keeps what was typed, not the terms (issue 2106).
+  await expect(page.getByLabel("Full address")).toHaveValue("House 12, Road 4, Section 10");
   await page.locator("input[name='terms']").check();
   await page.getByRole("radio", { name: /Card, mobile banking or net banking/ }).check();
   let opened = 0;
