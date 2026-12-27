@@ -4,7 +4,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 // later (issue 1891): never a 500, and never a list with pages that staff unpublished.
 
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }));
-vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
   cache: (fn: unknown) => fn,
@@ -41,7 +40,7 @@ vi.mock("../src/lib/data/products.ts", () => ({
 
 const { forgetCmsReads } = await import("../src/lib/data/cms-read.ts");
 const { MedusaUnavailableError } = await import("../src/lib/data/store.ts");
-const { GET } = await import("../src/app/sitemaps/[file]/route.ts");
+const { dynamic, GET } = await import("../src/app/sitemaps/[file]/route.ts");
 
 const sitemap = (file: string) =>
   GET(new Request("https://shop.test/"), { params: Promise.resolve({ file }) });
@@ -61,6 +60,15 @@ beforeEach(() => {
   loadPageSnapshot.mockResolvedValue({ status: { terms: "unpublished" }, pages: [] });
 });
 afterEach(() => vi.unstubAllEnvs());
+
+// A stored route handler answers 500, not 503, while the backend is away (e2e: backend-away.spec.ts).
+it("is made per request, also when the build had a backend", () => {
+  expect(dynamic).toBe("force-dynamic");
+});
+
+it.each(["nope.xml", "pages", "pages.txt"])("%s is no sitemap: 404", async (file) => {
+  expect((await sitemap(file)).status).toBe(404);
+});
 
 it.each(["pages.xml", "bn.xml"])("%s: 503 while the CMS cannot be read", async (file) => {
   cmsDown();
