@@ -69,11 +69,10 @@ medusaIntegrationTestRunner({
         expect(res.data.ok).toBe(true);
         expect(res.data.ticket_number).toMatch(TICKET);
         expect(Object.keys(res.data).sort()).toEqual(["ok", "ticket_number"]);
-        // One Brevo call with every recipient; the mock records the first as `to`.
-        expect(brevo.sent).toHaveLength(1);
-        expect(brevo.sent[0]!.subject).toBe(
-          `Website message ${res.data.ticket_number} from Rahim Uddin`,
-        );
+        // One email per recipient, each with its own retries (issue 1831).
+        expect(brevo.sent.map((m) => m.to).sort()).toEqual([...alertEmails].sort());
+        expect(brevo.sent[0]!.subject).toBe(`Website message ${res.data.ticket_number}`);
+        expect(brevo.sent[0]!.text).toContain("Name: Rahim Uddin");
         expect(brevo.sent[0]!.text).toContain(`Ticket: ${res.data.ticket_number}`);
         expect(brevo.sent[0]!.text).toContain("Mobile: 01712345678");
         expect(brevo.sent[0]!.text).toContain("Do you stock 4MP dome cameras?");
@@ -89,14 +88,14 @@ medusaIntegrationTestRunner({
         });
       });
 
-      it("escapes HTML in the message and keeps the subject on one line", async () => {
+      it("escapes HTML in the message and keeps the name out of the subject", async () => {
         await configureEmail(getContainer());
         await send({
           ...valid,
           name: "Evil\r\nBcc: x@y.z",
           message: "<script>alert(1)</script> hello",
         });
-        expect(brevo.sent[0]!.subject).not.toMatch(/[\r\n]/);
+        expect(brevo.sent[0]!.subject).not.toMatch(/[\r\n]|Evil/);
         expect(brevo.sent[0]!.html).not.toContain("<script>");
         expect(brevo.sent[0]!.html).toContain("&#60;script&#62;");
       });
@@ -155,7 +154,7 @@ medusaIntegrationTestRunner({
         const statuses: number[] = [];
         for (let i = 0; i < 4; i++) statuses.push((await send(valid)).status);
         expect(statuses).toEqual([201, 201, 201, 429]);
-        expect(brevo.sent).toHaveLength(3);
+        expect(brevo.sent).toHaveLength(3 * alertEmails.length);
       });
 
       it("rate limit: 10 valid messages per IP per hour, then 429", async () => {

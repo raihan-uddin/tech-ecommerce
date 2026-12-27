@@ -1,6 +1,6 @@
 // Adding research batches (RESEARCH_BRIEF.md output) to the research file the import reads.
 import type { Research } from "./merge.ts";
-import { safetyProblem } from "./safety-wording.ts";
+import { safetyProblem } from "./safety-problem.ts";
 
 /** Category values allowed by RESEARCH_BRIEF.md. */
 export const RESEARCH_CATEGORIES = [

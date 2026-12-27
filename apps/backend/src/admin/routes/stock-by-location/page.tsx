@@ -245,6 +245,7 @@ const StockByLocationPage = () => {
           </div>
           <div className="flex items-center gap-x-2">
             <Switch
+              className="shrink-0"
               id="stock-low-only"
               checked={low}
               onCheckedChange={(on) => {

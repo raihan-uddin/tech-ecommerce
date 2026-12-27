@@ -19,6 +19,7 @@ import { quantityLevels, type StoreTier, unitPriceAt } from "./quantity-prices";
 import { pricingContext } from "./search/documents";
 import { shopChannelId } from "./shop-channel";
 import { variantAvailability } from "./stock-state";
+import { dropPrivateFile } from "./private-files";
 
 /**
  * Staff quotations (#607 PR 2, Figma F-33 B2B): staff quote products and quantities for a
@@ -46,7 +47,7 @@ export const CreateQuotationBody = z.strictObject({
 });
 export type CreateQuotationBody = z.infer<typeof CreateQuotationBody>;
 
-/** POST /admin/quotations/:id/cancel: no body fields. */
+/** POST /admin/quotations/:id/cancel and /share-link(/withdraw): no body fields. */
 export const CancelQuotationBody = z.strictObject({});
 
 export type LineProblem = {
@@ -220,7 +221,7 @@ export async function createStaffQuotation(
       created_by: actor.user_id,
     });
   } catch (err) {
-    await files.deleteFiles(file.id).catch(() => undefined);
+    await dropPrivateFile(scope, file.id);
     throw err;
   }
   await recordAudit(scope, {

@@ -11,10 +11,10 @@ export async function saveContactTicket(
   scope: MedusaContainer,
   body: ContactMessageBody,
   attachment?: { key: string; name: string; mime: string },
-): Promise<{ ticket_number: string }> {
+): Promise<{ id: string; ticket_number: string }> {
   const demand = scope.resolve<DemandModuleService>(DEMAND_MODULE);
   const ticket_number = await demand.nextTicketNumber();
-  await demand.createContactTickets({
+  const { id } = await demand.createContactTickets({
     ticket_number,
     name: body.name,
     ...(body.phone ? { phone: body.phone } : {}),
@@ -31,5 +31,5 @@ export async function saveContactTicket(
         }
       : {}),
   });
-  return { ticket_number };
+  return { id, ticket_number };
 }

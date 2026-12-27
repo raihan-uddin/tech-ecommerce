@@ -8,10 +8,10 @@ Status: **foundation in PR for #1303** (16 Dec 2026). Owner decision 15 Dec 2026
 
 | Check | Result | Source |
 |---|---|---|
-| Latest Payload 3.x | **3.96.0** (10 Dec 2026). 4.0 is still beta (4.0.0-beta.14): not used | `npm view payload dist-tags`; https://github.com/payloadcms/payload/releases |
-| Next.js range of `@payloadcms/next@3.96.0` | `>=16.4.5 <17` (we run **16.5.0**) | `npm view @payloadcms/next@3.96.0 peerDependencies` |
-| React range of the Lexical editor | `^19.3.1` (we run 19.3.1) | `npm view @payloadcms/richtext-lexical@3.96.0 peerDependencies` |
-| Node | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` (image: 26.14.0) | `npm view payload@3.96.0 engines`; https://payloadcms.com/docs/getting-started/installation |
+| Latest Payload 3.x | **3.97.0** (16 Dec 2026; checked again 24 Dec). 4.0 is still beta (4.0.0-beta.15): not used | `npm view payload dist-tags`; https://github.com/payloadcms/payload/releases |
+| Next.js range of `@payloadcms/next@3.97.0` | `>=16.4.5 <17` (we run **16.5.3**) | `npm view @payloadcms/next@3.97.0 peerDependencies` |
+| React range of the Lexical editor | `^19.3.1` (we run 19.3.1) | `npm view @payloadcms/richtext-lexical@3.97.0 peerDependencies` |
+| Node | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` (image: 26.14.0) | `npm view payload@3.97.0 engines`; https://payloadcms.com/docs/getting-started/installation |
 | Existing app | Supported: the `(payload)` route group needs its own `<html>`; our root layout is already a pass-through (`[locale]/layout.tsx` renders `<html>`), so nothing moves | https://payloadcms.com/docs/getting-started/installation, https://payloadcms.com/docs/admin/overview |
 | Cache Components | Still "not guaranteed"; ours stays off (ADR 0006) | installation docs |
 
@@ -43,7 +43,7 @@ Status: **foundation in PR for #1303** (16 Dec 2026). Owner decision 15 Dec 2026
 |---|---|
 | Compose | New service **`storefront-cms`** (profile `cms`): same image, `PAYLOAD_ENABLED=on`, `PAYLOAD_ADMIN=on`, `PAYLOAD_SERVER_URL=https://admin.${DOMAIN}`, `PAYLOAD_DATABASE_URL`, `PAYLOAD_SECRET`, `PAYLOAD_OWNER_EMAIL`, `PAYLOAD_S3_*`. It is on its **own network `cms`** with only Caddy and Postgres, so it cannot reach Medusa, Redis, Meilisearch or the shop container. Switched on with `COMPOSE_PROFILES=storefront,cms`. Without the profile, `admin.<domain>/cms` answers 502 and nothing else changes. The shop's `storefront` service has no Payload settings at all until phase 3. |
 | Database | The separate database **`payload`** with its own login role, created by `infra/postgres/init-users.sh` on the first start (already there on Arvex). Not a schema in Medusa's DB (`schemaName` is still experimental). |
-| Migrations | Committed in `apps/storefront/src/payload/migrations`. `storefront-cms` runs them through `prodMigrations` when Payload first initialises (the first `/cms` request after a deploy), inside the standalone image, which has no Payload CLI. `deploy.sh` already takes a backup of `payload` before every deploy. Dev never uses Drizzle "push": one way to change the schema everywhere. If a migration fails, only the CMS is down; the shop does not read Payload until phase 3. |
+| Migrations | Committed in `apps/storefront/src/payload/migrations`. `storefront-cms` runs them through `prodMigrations` when Payload first initialises (at the container's start, #580), inside the standalone image, which has no Payload CLI. `deploy.sh` already takes a backup of `payload` before every deploy. Dev never uses Drizzle "push": one way to change the schema everywhere. If a migration fails, only the CMS is down; the shop does not read Payload until phase 3. |
 | Backups | `infra/scripts/backup.sh` already dumps `medusa` **and** `payload` nightly and before each deploy (age-encrypted to R2); `restore.sh <env> payload …` restores it. Media files live in R2 (not in the dump). |
 | Memory (8 GB VPS) | `storefront-cms` has its own `mem_limit` (default **1024m**, heap 640 MB; `STOREFRONT_CMS_MEM_LIMIT`, `STOREFRONT_CMS_HEAP_MB`), so the CMS cannot starve the shop (`storefront` stays at 1536m). sharp works on one image at a time with its cache off; images over 40 million pixels are refused before decoding; REST uploads over 10 MB are refused. That raises the 8 GB column of ADR 0006 §7 from ≈ 5.9 GB to ≈ 6.9 GB of limits (≈ 1.1 GB left for the OS and page cache), so check `free -m` on the host before switching on, and measure RSS during a 20-image upload (phase 1 exit check). Builds run in CI, never on the VPS. |
 | Postgres connections | Payload's pool is capped at 5 (Postgres `max_connections` 60). |
@@ -97,7 +97,7 @@ Everyone sees and edits only their own account (name, password); only `staff.man
 
 - `guides` and `author` are new top-level folders in `app/[locale]`: they **must be added to `OWN_ROUTES`** in `src/lib/query-route.ts` (the test fails otherwise), so a product handle can never shadow them.
 - Server-rendered, from `packages/ui` + tokens, Figma F-38/F-39/F-52 and M33. Bangla blocks carry `lang="bn"` (Hind Siliguri).
-- **Database role:** the shop container then gets its own **read-only** Postgres role on the `payload` database (SELECT only), never the CMS's owner role, and joins no `cms` network.
+- **Database role (built, #586):** the shop container has its own **read-only** Postgres role `payload_shop` on the `payload` database (`infra/postgres/payload-shop.sql`: SELECT on a written list of tables), never the CMS's owner role, and joins no `cms` network. Its switch is `CMS_SHOP_DB_PASSWORD`, not `PAYLOAD_ENABLED` (`docs/runbooks/deploy.md`).
 - **Reading:** a `src/lib/data/cms.ts` module calls the Local API with `overrideAccess: false`, `draft: false` and the page's locale, wrapped in `unstable_cache` with tags `cms:posts`, `cms:posts:{slug}`, `cms:authors:{slug}` (ADR 0006 §1). It returns `null` when `PAYLOAD_ENABLED` is off, so every CMS block hides and the routes 404.
 - **Caching:** the article and author pages are ISR with `revalidate = 600` (the 10-minute safety net) and are revalidated by tag; the origin sends `s-maxage`, which the live Cloudflare rule "Shop pages (respect origin s-maxage)" honours. The clean `/guides` is ISR too; `/guides?page=2` or `?type=…` is rendered per request and marked `no-store` by the proxy's existing `hasPageQuery` rule (or, if #519 prefers cached pages, the chips become clean paths such as `/guides/comparison`).
 - **Revalidation + purge (#586):** Posts / Authors / Media `afterChange` and `afterDelete` hooks call `revalidateTag(tag, { expire: 0 })` in-process for the doc, its listing and the home teasers, then purge the article URL, its `/bn` twin, `/guides`, `/bn/guides` and the author pages at Cloudflare by URL (≤ 100 per call; the storefront gets `CF_ZONE_ID` / `CF_PURGE_TOKEN` like the backend). Guarded by `context.disableRevalidate` for imports. An IndexNow ping for the changed URLs uses the existing key.
@@ -137,3 +137,12 @@ Phase 4 moves them: an import script reads each client's Markdown and creates Pa
    - `PAYLOAD_S3_ENDPOINT`, `PAYLOAD_S3_BUCKET`, `PAYLOAD_S3_ACCESS_KEY_ID`, `PAYLOAD_S3_SECRET_ACCESS_KEY`, `PAYLOAD_S3_FILE_URL`
    - optional: `STOREFRONT_CMS_MEM_LIMIT` (default 1024m), `STOREFRONT_CMS_HEAP_MB` (default 640)
    - `PAYLOAD_SERVER_URL`, `PAYLOAD_ENABLED` and `PAYLOAD_ADMIN` are set by compose for `storefront-cms`; nothing to add.
+
+**Staging run with real R2, before the CMS is switched on for any shop.** CI tries images against MinIO only.
+
+- [ ] With all five `PAYLOAD_S3_*` values set: no `CMS image storage: …` line in `dc logs storefront-cms`, and no warning at the end of the deploy.
+- [ ] In the admin: upload an image, crop it, duplicate it, delete it. The files appear in and disappear from the bucket; the public addresses work.
+- [ ] Deploy again: the images are still there.
+- [ ] With a wrong `PAYLOAD_S3_SECRET_ACCESS_KEY` for a moment: deleting an image says "The image was not deleted. Try again later." and the image stays in the list, one at a time and with several ticked. With the right key again, deleting works.
+- [ ] Crop an image that a published guide shows. The guide never shows a broken image, and about an hour later the old files are gone from the bucket.
+- [ ] Take one image through every step of "Deleting an image for privacy or legal reasons" (`docs/runbooks/deploy.md`).

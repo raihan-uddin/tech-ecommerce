@@ -7,6 +7,7 @@ import { AccountShell } from "../../../../components/account/AccountShell.tsx";
 import { listWarranty, requireCustomer } from "../../../../lib/account.ts";
 import { withQuery } from "../../../../lib/auth.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
+import { linkablePages } from "../../../../lib/data/cms-pages.ts";
 import { routes } from "../../../../lib/routes.ts";
 import { dhakaDay, formatDay, sortRows, warrantyState } from "../../../../lib/warranty.ts";
 
@@ -47,7 +48,13 @@ export default async function WarrantyPage({ params, searchParams }: Props) {
     listWarranty(locale, here),
   ]);
   const now = new Date();
-  const claim = `${href(routes.contact, locale)}#contact-form-title`;
+  // A claim goes through the contact form: no button while the shop has no such page.
+  // The form opens on the warranty topic, and a product's own button names its order and the
+  // product too (issue 2113).
+  const contact = (await linkablePages(locale))("contact") ? href(routes.contact, locale) : null;
+  const claimFor = (about: Record<string, string> = {}) =>
+    `${contact}?${new URLSearchParams({ topic: "warranty", ...about })}#contact-form-title`;
+  const claim = contact ? claimFor() : null;
 
   return (
     <AccountShell locale={locale} customer={customer} active="warranty">
@@ -56,10 +63,12 @@ export default async function WarrantyPage({ params, searchParams }: Props) {
           <h1 className="text-h1 text-fg-primary">{t("warranty")}</h1>
           <p className="text-body text-fg-secondary">{t("warrantyIntro")}</p>
         </div>
-        <ButtonLink href={claim}>
-          <IconPlus size={16} />
-          {t("warrantyNew")}
-        </ButtonLink>
+        {claim ? (
+          <ButtonLink href={claim}>
+            <IconPlus size={16} />
+            {t("warrantyNew")}
+          </ButtonLink>
+        ) : null}
       </header>
 
       {rows.length ? (
@@ -132,9 +141,9 @@ export default async function WarrantyPage({ params, searchParams }: Props) {
                           ? t("warrantyToday")
                           : t("warrantySoon", { count: state.days, n: String(state.days) })}
                   </p>
-                  {state.kind === "expired" ? null : (
+                  {state.kind === "expired" || !claim ? null : (
                     <ButtonLink
-                      href={claim}
+                      href={claimFor({ order: String(row.displayId), product: row.title })}
                       variant="ghost"
                       aria-label={t("warrantyClaimFor", { product: row.title })}
                     >

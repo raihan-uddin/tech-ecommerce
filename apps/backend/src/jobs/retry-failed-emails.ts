@@ -94,8 +94,8 @@ export async function retryFailedEmails(
       (n.template !== REVIEW_REQUEST || reviewRequestHour(now)),
   );
   const soldOut = await soldOutAlerts(container, due);
-  // At most PAGE a run: the cut off ones (Brevo soon forgets them), order emails, stock and price
-  // alerts, then review requests; the oldest first in each (the sort keeps their order).
+  // At most PAGE a run: the cut off ones (Brevo soon forgets them), order and staff emails, stock
+  // and price alerts, then review requests; the oldest first in each (the sort keeps their order).
   const turn = (n: Row) => (interrupted(n, now) === "repeat" ? -1 : priorityOf(n));
   const batch = due
     .filter((n) => !soldOut.has(n.id))

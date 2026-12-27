@@ -11,6 +11,7 @@ const FLASH_DEALS = /flash-deals\.spec\.ts$/;
 const PACKAGE_BUILDER = /package-builder\.spec\.ts$/;
 const PACKAGE_BUILDER_BANGLA = /package-builder-bangla\.spec\.ts$/;
 const PACKAGE_BUILDER_GA4 = /package-builder-ga4\.spec\.ts$/;
+const META_PIXEL = /meta-pixel\.spec\.ts$/;
 const BUILDER_ACCOUNT = /builder-account\.spec\.ts$/;
 const BUILDER_SHARE = /builder-share\.spec\.ts$/;
 const ACCOUNT_FIGMA_QA = /account-figma-qa\.spec\.ts$/;
@@ -19,6 +20,7 @@ const VISUAL = /visual\.spec\.ts$/;
 const FEATURE_SWITCHES = /feature-switches\.spec\.ts$/;
 const OUT_OF_STOCK_SETTINGS = /out-of-stock-settings\.spec\.ts$/;
 const HERO_RULES = /hero-rules\.spec\.ts$/;
+const BACKEND_AWAY = /backend-away\.spec\.ts$/;
 const SHOP_SETTINGS = [
   THEME,
   FREE_DELIVERY_OFF,
@@ -28,6 +30,7 @@ const SHOP_SETTINGS = [
   PACKAGE_BUILDER,
   PACKAGE_BUILDER_BANGLA,
   PACKAGE_BUILDER_GA4,
+  META_PIXEL,
   BUILDER_ACCOUNT,
   BUILDER_SHARE,
   ACCOUNT_FIGMA_QA,
@@ -36,14 +39,15 @@ const SHOP_SETTINGS = [
   FEATURE_SWITCHES,
   OUT_OF_STOCK_SETTINGS,
   HERO_RULES,
+  BACKEND_AWAY,
 ];
 
-// CI runs two halves side by side, each on its own storefront and mock: "pages" (the desktop and
-// mobile projects) and "settings" (the projects that change the whole shop, one after the other).
-// Unset, everything runs in order on one storefront.
+// CI runs three parts: "desktop" in one job, "mobile" and "settings" (the projects that change the
+// whole shop, one after the other) side by side in another, each part on its own storefront and
+// mock. Unset, everything runs in order on one storefront.
 const PART = process.env.E2E_PART;
-if (PART && PART !== "pages" && PART !== "settings") throw new Error(`E2E_PART: ${PART}?`);
 const PAGES = ["desktop", "mobile"];
+if (PART && ![...PAGES, "settings"].includes(PART)) throw new Error(`E2E_PART: ${PART}?`);
 
 const config = defineConfig({
   testDir: "./tests",
@@ -134,13 +138,20 @@ const config = defineConfig({
       dependencies: ["package-builder-bangla"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
+    // The Meta Pixel (issue 558) changes the cookie banner of the whole shop, so it runs alone.
+    {
+      name: "meta-pixel",
+      testMatch: META_PIXEL,
+      dependencies: ["package-builder-ga4"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
     // Campaigns and a flash deal change the offers hub and the sitemap, so they run last.
     // Saved packages and quotations in the account (issue 925): switches the builder on and off
     // like the two projects above, so it runs after them, never beside them.
     {
       name: "builder-account",
       testMatch: BUILDER_ACCOUNT,
-      dependencies: ["package-builder-ga4"],
+      dependencies: ["meta-pixel"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     // Shared package links /b/{code} (issue 600): switches the builder on and off too.
@@ -195,11 +206,20 @@ const config = defineConfig({
       dependencies: ["out-of-stock-settings"],
       use: { ...devices["Desktop Chrome"] },
     },
+    // The backend is away for every page (issue 1940), so this runs alone, last of all.
+    {
+      name: "backend-away",
+      testMatch: BACKEND_AWAY,
+      dependencies: ["hero-rules"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
   ],
 });
 
-// PART leaves out the other half (a new project belongs to "settings").
+// PART leaves out the others (a new project belongs to "settings").
 export default {
   ...config,
-  projects: config.projects!.filter((p) => !PART || PAGES.includes(p.name!) === (PART === "pages")),
+  projects: config.projects!.filter(
+    (p) => !PART || PART === (PAGES.includes(p.name!) ? p.name : "settings"),
+  ),
 };

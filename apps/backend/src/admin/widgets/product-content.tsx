@@ -3,7 +3,7 @@ import type { AdminProduct, DetailWidgetProps } from "@medusajs/framework/types"
 import { Button, Container, Label, Select, Text, toast } from "@medusajs/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { TextField } from "../components/content-fields";
+import { SafetyNote, TextField } from "../components/content-fields";
 import { Help, PageHeader } from "../components/notices";
 import {
   CONTENT_LIMITS,
@@ -114,6 +114,12 @@ const ProductContentWidget = ({ data: product }: DetailWidgetProps<AdminProduct>
         }}
       />
       <div className="flex flex-col gap-y-3 px-6 py-4">
+        {/* Edited in Medusa's own form, which has no place for a note of ours (issue 1881). */}
+        <SafetyNote
+          id="product_core_safety"
+          text={`${product.title}\n${product.description ?? ""}`}
+          core
+        />
         <TextField
           id="product_content_take_note"
           label={{ en: "Shop note (English)", bn: "দোকানের নোট (ইংরেজি)" }}

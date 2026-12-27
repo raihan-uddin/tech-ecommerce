@@ -18,6 +18,8 @@ import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { placeOrder } from "../helpers/checkout";
 import { loadAllClients } from "../helpers/clients";
+import { eraseCustomer, readOpenPoints } from "../helpers/erase";
+import { openEdit } from "../helpers/order-edit";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(300 * 1000);
@@ -243,8 +245,10 @@ medusaIntegrationTestRunner({
         expect([mine.status, guest.status]).toEqual([200, 200]);
         expect(guest.data.order.returns).toEqual(mine.data.order.returns);
         for (const r of mine.data.order.returns) {
-          // Only these two: no id, staff id, note or reason.
-          expect(r).toEqual({ state: expect.any(String), begun_at: expect.any(String) });
+          // Only these: no id, staff id, internal note or reason; staff's message when there is one.
+          const { message, ...rest } = r;
+          expect(rest).toEqual({ state: expect.any(String), begun_at: expect.any(String) });
+          if ("message" in r) expect(message).toEqual(expect.any(String));
         }
         return mine.data.order.returns.map((r: { state: string }) => r.state);
       }
@@ -479,7 +483,13 @@ medusaIntegrationTestRunner({
             [id, id],
           );
         expect((await noteRows()).map((r) => r.note).sort()).toEqual([NOTE, NOTE, NOTE_2]);
-        const erased = await post(`/admin/customers/${me.customerId}/erase`, { confirm: "ERASE" });
+        // No return is open any more, but the cash for the unit they kept is: the Owner confirms.
+        const unread = await eraseCustomer(api, me.customerId, staff.headers);
+        expect(unread.status).toBe(409);
+        expect(await noteRows()).toHaveLength(3);
+        const { points, tick } = await readOpenPoints(api, me.customerId, staff.headers);
+        expect([points.open_returns, points.unpaid.length]).toEqual([[], 1]);
+        const erased = await eraseCustomer(api, me.customerId, staff.headers, tick);
         expect(erased.status).toBe(200);
         expect(await noteRows()).toEqual([]);
       });
@@ -559,7 +569,7 @@ medusaIntegrationTestRunner({
         const post = (p: string, body: object = {}) => api.post(p, body, opts(staff.headers));
         const { paymentId } = await refunds(id);
         expect((await post(`/admin/payments/${paymentId}/capture`)).status).toBe(200);
-        const refused = async () => {
+        const refused = async (what: string) => {
           for (const res of [
             await post(`/admin/payments/${paymentId}/refund`, { amount: 5000 }),
             await post(`/admin/orders/${id}/credit-lines`, {
@@ -571,7 +581,9 @@ medusaIntegrationTestRunner({
             expect(res.status).toBe(409);
             expect(res.data).toMatchObject({ code: "order_change_open" });
             expect(res.data.message).toMatch(
-              /^Confirm or cancel the open return or change first\. \/ .*বাতিল করুন।$/,
+              new RegExp(
+                `^One step on this order is not finished yet: ${what}\\. .* / .*বাতিল করুন।$`,
+              ),
             );
           }
           expect(await refunds(id)).toMatchObject({ rows: 0, ledger: 0 });
@@ -586,17 +598,221 @@ medusaIntegrationTestRunner({
           opts(headers(me)),
         );
         expect(asked.status).toBe(200);
-        await refused();
+        await refused("return");
         await api.delete(`/admin/returns/${asked.data.return.id}/request`, opts(staff.headers));
 
-        expect((await post("/admin/order-edits", { order_id: id })).status).toBe(200);
-        await refused();
+        await openEdit(api, staff.headers, id);
+        await refused("order edit");
         await api.delete(`/admin/order-edits/${id}`, opts(staff.headers));
 
         // Nothing open: one refund, once in both places.
         const ok = await post(`/admin/payments/${paymentId}/refund`, { amount: 5000 });
         expect(ok.status).toBe(200);
         expect(await refunds(id)).toMatchObject({ rows: 1, ledger: 1 });
+      });
+
+      /** What a step may not change by ending an empty change. */
+      const orderNow = async (orderId: string) => ({
+        money: await money(orderId),
+        order: await rows(`select version, status from "order" where id = ?`, [orderId]),
+        returns: await rows(
+          `select id, status from "return" where order_id = ? and deleted_at is null`,
+          [orderId],
+        ),
+      });
+      const ended = async () =>
+        (await auditOf("order.empty_change_ended")).map(
+          (e) => (e.before as { change_type: string }).change_type,
+        );
+
+      it("a received return with a second, empty receipt open: the refund goes through once (issue 2087)", async () => {
+        const me = await shopper();
+        const { id, itemId } = await order(me);
+        const post = (p: string, body: object = {}) => api.post(p, body, opts(staff.headers));
+        const items = [{ id: itemId, quantity: 2 }];
+        const { paymentId } = await refunds(id);
+        expect((await post(`/admin/payments/${paymentId}/capture`)).status).toBe(200);
+        const begun = await post("/admin/returns", { order_id: id, location_id: location });
+        const one = `/admin/returns/${begun.data.return.id}`;
+        for (const [step, body] of [
+          ["request-items", { items }],
+          ["request", {}],
+          ["receive", {}],
+          ["receive-items", { items }],
+          ["receive/confirm", {}],
+          ["receive", {}], // what Medusa's page did by itself after the confirmation
+        ] as const) {
+          expect([step, (await post(`${one}/${step}`, body)).status]).toEqual([step, 200]);
+        }
+        expect(await openChanges(id)).toBe(1);
+        const before = await orderNow(id);
+        expect(before.returns).toMatchObject([{ status: "received" }]);
+
+        // A role that may not refund ends nothing.
+        const sales = await staffUser(container, "sales_showroom");
+        const refund = `/admin/payments/${paymentId}/refund`;
+        expect((await api.post(refund, { amount: 5000 }, opts(sales.headers))).status).toBe(403);
+        expect(await openChanges(id)).toBe(1);
+
+        // Any refused refund still ends it, and changes nothing else.
+        expect((await post(refund, { amount: 999_999 })).status).toBeGreaterThanOrEqual(400);
+        expect(await openChanges(id)).toBe(0);
+        expect(await orderNow(id)).toEqual(before);
+
+        expect((await post(`${one}/receive`)).status).toBe(200);
+        expect((await post(refund, { amount: 5000 })).status).toBe(200);
+        expect(await refunds(id)).toMatchObject({ rows: 1, ledger: 1 });
+        expect(await openChanges(id)).toBe(0);
+        expect(await ended()).toEqual(["return_receive", "return_receive"]);
+        expect(await auditOf("order.empty_change_ended")).toEqual([
+          expect.objectContaining({ entity_id: id, actor_user_id: staff.user.id }),
+          expect.objectContaining({ entity_id: id, actor_user_id: staff.user.id }),
+        ]);
+      });
+
+      it("every kind of empty change is ended by the next step; one with a line stays and is named", async () => {
+        const me = await shopper();
+        const { id, itemId } = await order(me);
+        const post = (p: string, body: object = {}) => api.post(p, body, opts(staff.headers));
+        const { paymentId } = await refunds(id);
+        expect((await post(`/admin/payments/${paymentId}/capture`)).status).toBe(200);
+        const items = [{ id: itemId, quantity: 1 }];
+        // Another amount each time: the same one twice within a minute is refused as a repeat.
+        let amount = 100;
+        const refund = () => post(`/admin/payments/${paymentId}/refund`, { amount: amount++ });
+        const kinds = [
+          ["edit", "order edit", "/admin/order-edits", {}],
+          ["return_request", "return", "/admin/returns", {}],
+          ["claim", "claim", "/admin/claims", { type: "replace" }],
+          ["exchange", "exchange", "/admin/exchanges", {}],
+        ] as const;
+        type Made = Record<"return" | "claim" | "exchange", { id: string } | undefined>;
+        type Step = [path: string, body: object];
+        const lines = (made: Made): Record<string, Step> => ({
+          edit: [`/admin/order-edits/${id}/items/item/${itemId}`, { quantity: 3 }],
+          return_request: [`/admin/returns/${made.return?.id}/request-items`, { items }],
+          claim: [`/admin/claims/${made.claim?.id}/claim-items`, { items }],
+          exchange: [`/admin/exchanges/${made.exchange?.id}/inbound/items`, { items }],
+        });
+        const cancel = (made: Made): Record<string, string> => ({
+          edit: `/admin/order-edits/${id}`,
+          return_request: `/admin/returns/${made.return?.id}/request`,
+          claim: `/admin/claims/${made.claim?.id}/request`,
+          exchange: `/admin/exchanges/${made.exchange?.id}/request`,
+        });
+        const confirm = (made: Made): Record<string, Step> => ({
+          ...Object.fromEntries(Object.entries(cancel(made)).map(([k, p]) => [k, [p, {}]])),
+          edit: [`/admin/order-edits/${id}/confirm`, {}],
+        });
+        let refunded = 0;
+        for (const [kind, name, route, input] of kinds) {
+          const begin = () => post(route, { order_id: id, ...input });
+          const first = await begin();
+          expect([kind, first.status]).toEqual([kind, 200]);
+          // The next begin replaces it, and the refund ends the replacement.
+          const again = await begin();
+          expect([kind, again.status, await openChanges(id)]).toEqual([kind, 200, 1]);
+          expect([kind, (await refund()).status]).toEqual([kind, 200]);
+          refunded++;
+          expect([kind, await openChanges(id)]).toEqual([kind, 0]);
+          // Whoever still has one of the two forms open is told so in plain words.
+          for (const form of [first, again]) {
+            for (const res of [
+              await post(...lines(form.data)[kind]!),
+              await post(...confirm(form.data)[kind]!),
+              await api.delete(cancel(form.data)[kind]!, opts(staff.headers)),
+            ]) {
+              expect([kind, res.status, res.data.code]).toEqual([kind, 409, "order_change_closed"]);
+              expect(res.data.message).toMatch(
+                /^Nothing was saved: this form is already closed\. .* শুরু করুন।$/,
+              );
+            }
+          }
+
+          // With a line in it: refused by name, and still there.
+          const made = await begin();
+          expect([kind, (await post(...lines(made.data)[kind]!)).status]).toEqual([kind, 200]);
+          const no = await refund();
+          expect([kind, no.status, no.data.message.split(" / ")[0]]).toEqual([
+            kind,
+            409,
+            `One step on this order is not finished yet: ${name}. Confirm or cancel it first.`,
+          ]);
+          expect([kind, await openChanges(id)]).toEqual([kind, 1]);
+          expect([
+            kind,
+            (await api.delete(cancel(made.data)[kind]!, opts(staff.headers))).status,
+          ]).toEqual([kind, 200]);
+        }
+        expect(await refunds(id)).toMatchObject({ rows: refunded, ledger: refunded });
+        expect((await ended()).sort()).toEqual(kinds.flatMap(([k]) => [k, k]).sort());
+
+        // A colleague's note counts as well.
+        const noted = { order_id: id, internal_note: "Customer calls back at 5" };
+        expect((await post("/admin/order-edits", noted)).status).toBe(200);
+        expect((await refund()).status).toBe(409);
+        expect(await openChanges(id)).toBe(1);
+      });
+
+      it("an empty edit does not stop packing, handing over, delivery or the cancel; a real one stops packing", async () => {
+        const me = await shopper();
+        const post = (p: string, body: object = {}) => api.post(p, body, opts(staff.headers));
+        const begin = async (orderId: string) =>
+          expect((await post("/admin/order-edits", { order_id: orderId })).status).toBe(200);
+        const { id, itemId } = await order(me, false);
+        const items = [{ id: itemId, quantity: 2 }];
+        const pack = () =>
+          post(`/admin/orders/${id}/fulfillments`, { items, location_id: location });
+
+        await openEdit(api, staff.headers, id);
+        const no = await pack();
+        expect([no.status, no.data.code]).toEqual([409, "order_change_open"]);
+        await api.delete(`/admin/order-edits/${id}`, opts(staff.headers));
+
+        await begin(id);
+        expect((await pack()).status).toBe(200);
+        const [f] = await rows(
+          `select fulfillment_id as id from order_fulfillment where order_id = ?`,
+          [id],
+        );
+        const parcel = `/admin/orders/${id}/fulfillments/${f!.id}`;
+        await begin(id);
+        const labels = [{ tracking_number: "RR-123456", tracking_url: "", label_url: "" }];
+        const shipped = await post(`${parcel}/shipments`, { items, labels });
+        expect([shipped.status, shipped.data.message]).toEqual([200, undefined]);
+        await begin(id);
+        expect((await post(`${parcel}/mark-as-delivered`)).status).toBe(200);
+        expect(await openChanges(id)).toBe(0);
+
+        const other = await order(me, false);
+        await begin(other.id);
+        expect((await post(`/admin/orders/${other.id}/cancel`)).status).toBe(200);
+        expect(await ended()).toEqual(["edit", "edit", "edit", "edit"]);
+      });
+
+      it("a first line added while a refund runs is never lost", async () => {
+        const me = await shopper();
+        const { id, itemId } = await order(me);
+        const post = (p: string, body: object = {}) => api.post(p, body, opts(staff.headers));
+        const { paymentId } = await refunds(id);
+        expect((await post(`/admin/payments/${paymentId}/capture`)).status).toBe(200);
+        for (const lineFirst of [true, false, true, false]) {
+          const made = (await post("/admin/returns", { order_id: id })).data.return.id as string;
+          const line = () =>
+            post(`/admin/returns/${made}/request-items`, { items: [{ id: itemId, quantity: 1 }] });
+          const refund = () => post(`/admin/payments/${paymentId}/refund`, { amount: 100 });
+          const [added, refunded] = lineFirst
+            ? await Promise.all([line(), refund()])
+            : (await Promise.all([refund(), line()])).reverse();
+          // Either the line is in and the refund is refused, or the return ended before it.
+          const kept = added!.status === 200;
+          expect([kept, refunded!.status, await openChanges(id)]).toEqual([
+            kept,
+            kept ? 409 : 200,
+            kept ? 1 : 0,
+          ]);
+          if (kept) await api.delete(`/admin/returns/${made}/request`, opts(staff.headers));
+        }
       });
 
       it("two parcels: no request until both are delivered, so staff can finish the order", async () => {
@@ -717,6 +933,339 @@ medusaIntegrationTestRunner({
         expect(added.status).toBe(200);
         expect((await post(`/admin/returns/${draft.data.return.id}/request`)).status).toBe(200);
         expect(await shown(id, me)).toEqual(["accepted"]);
+      });
+
+      // Issue 1835: what staff tell the customer about a return.
+      const notice = (returnId: string, body: object, as = staff) =>
+        api.post(`/admin/returns/${returnId}/notice`, body, opts(as.headers));
+      const card = async (orderId: string) =>
+        (await api.get(`/admin/orders/${orderId}/return-notices`, opts(staff.headers))).data
+          .returns;
+      const messages = async (orderId: string, me: Awaited<ReturnType<typeof shopper>>) =>
+        (
+          await api.get(`/store/orders/${orderId}/tracking`, opts(headers(me)))
+        ).data.order.returns.map((r: { message?: string }) => r.message ?? null);
+      /** The customer asks to return one unit. */
+      const askedFor = async (
+        id: string,
+        itemId: string,
+        me: Awaited<ReturnType<typeof shopper>>,
+      ) => {
+        resetRateLimits();
+        const res = await api.post(
+          path(id),
+          { items: [{ id: itemId, quantity: 1 }], reason_id: await reason() },
+          opts(headers(me)),
+        );
+        expect(res.status).toBe(200);
+        return res.data.return.id as string;
+      };
+      const NOT_FOR_THIS =
+        "A message is only for a return the customer asked for, after it was declined or cancelled.";
+
+      it("a message on a declined request: saved, changed, removed; audited without its text; exported and erased", async () => {
+        const me = await shopper();
+        const { id, itemId } = await order(me);
+        const moneyBefore = await money(id);
+        const returnId = await askedFor(id, itemId, me);
+
+        // Not decided yet: refused, and nothing is stored.
+        const early = await notice(returnId, { message: "Too early" });
+        expect([early.status, early.data.message]).toEqual([400, NOT_FOR_THIS]);
+        const count = async () => (await rows("select id from return_notice", [])).length;
+        expect(await count()).toBe(0);
+
+        await api.delete(`/admin/returns/${returnId}/request`, opts(staff.headers));
+        expect(await shown(id, me)).toEqual(["declined"]);
+        expect(await messages(id, me)).toEqual([null]);
+
+        const first = await notice(returnId, {
+          message: "  The lens is scratched.\nPlease call.  ",
+        });
+        expect(first.status).toBe(200);
+        expect(first.data).toEqual({
+          return_notice: {
+            return_id: returnId,
+            message: "The lens is scratched.\nPlease call.",
+            finished: false,
+          },
+        });
+        expect(await messages(id, me)).toEqual(["The lens is scratched.\nPlease call."]);
+        expect(await shown(id, me)).toEqual(["declined"]);
+
+        // 500 Bangla characters fit, 501 do not; an unknown field and an empty body are refused.
+        const long = "আ".repeat(500);
+        expect((await notice(returnId, { message: long })).status).toBe(200);
+        expect(await messages(id, me)).toEqual([long]);
+        const over = await notice(returnId, { message: `${long}আ` });
+        expect([over.status, over.data.message]).toEqual([
+          400,
+          "The message can have at most 500 characters.",
+        ]);
+        expect((await notice(returnId, { message: "x", note: "y" })).status).toBe(400);
+        expect((await notice(returnId, {})).status).toBe(400);
+        expect((await notice("return_unknown", { message: "x" })).status).toBe(404);
+
+        // A request cannot be "finished".
+        expect((await notice(returnId, { finished: true })).status).toBe(400);
+
+        // Saving the same again changes nothing and is not audited again.
+        expect((await notice(returnId, { message: long })).status).toBe(200);
+        const entries = await auditOf("order.return_notice");
+        expect(entries.map((e) => (e.after as { message: string }).message).sort()).toEqual([
+          "changed",
+          "set",
+        ]);
+        expect(entries[0]).toMatchObject({ entity_type: "order", entity_id: id });
+        expect(entries[0]!.actor_email).toEqual(expect.stringContaining("@"));
+        expect(entries[0]!.actor_user_id).toEqual(expect.any(String));
+        const log = await rows(
+          "select action, before::text || after::text as v from audit_entry",
+          [],
+        );
+        expect(JSON.stringify(log)).not.toContain("lens");
+        expect(JSON.stringify(log)).not.toContain("আআআ");
+        // One entry per change: the general audit of core writes leaves this route alone.
+        const about = log.map((l) => String(l.action)).filter((action) => /notice/.test(action));
+        expect(about).toEqual(["order.return_notice", "order.return_notice"]);
+
+        // Removed, then two staff members save at the same time: one row, no error.
+        expect((await notice(returnId, { message: " " })).data.return_notice.message).toBeNull();
+        expect(await messages(id, me)).toEqual([null]);
+        const both = await Promise.all([
+          notice(returnId, { message: "One" }),
+          notice(returnId, { message: "Two" }),
+        ]);
+        expect(both.map((r) => r.status)).toEqual([200, 200]);
+        expect(await count()).toBe(1);
+        expect(["One", "Two"]).toContain((await messages(id, me))[0]);
+        expect(await money(id)).toEqual(moneyBefore);
+
+        // The table itself refuses what the route refuses.
+        await expect(
+          rows("update return_notice set message = repeat('x', 501) where return_id = ?", [
+            returnId,
+          ]),
+        ).rejects.toThrow(/return_notice_message_check/);
+
+        const exported = await api.get(
+          `/admin/customers/${me.customerId}/personal-data`,
+          opts(staff.headers),
+        );
+        expect(exported.data.return_messages).toEqual([
+          {
+            order_number: expect.anything(),
+            message: expect.stringMatching(/^(One|Two)$/),
+            finished_at: null,
+            updated_at: expect.any(String),
+          },
+        ]);
+        // A declined request is not an open point; the unpaid cash order is.
+        const { points, tick } = await readOpenPoints(api, me.customerId, staff.headers);
+        expect([points.open_returns, points.unpaid.length]).toEqual([[], 1]);
+        const erased = await eraseCustomer(api, me.customerId, staff.headers, tick);
+        expect(erased.data.erased.return_messages).toBe(1);
+        expect(await rows("select message from return_notice", [])).toEqual([{ message: null }]);
+      });
+
+      it("a role without refunds.create writes nothing, and nobody without signing in", async () => {
+        const me = await shopper();
+        const { id, itemId } = await order(me);
+        const returnId = await askedFor(id, itemId, me);
+        await api.delete(`/admin/returns/${returnId}/request`, opts(staff.headers));
+        const role = await staffUser(container, "order_manager");
+        const refused = await notice(returnId, { message: "No" }, role);
+        expect(refused.status).toBe(403);
+        expect(await rows("select id from return_notice", [])).toEqual([]);
+        const none = await api.post(
+          `/admin/returns/${returnId}/notice`,
+          { message: "No" },
+          opts({}),
+        );
+        expect(none.status).toBe(401);
+      });
+
+      it("a message on a cancelled return; an older refusal is in the card, not on the customer's page", async () => {
+        const me = await shopper();
+        const { id, itemId } = await order(me);
+        const post = (p: string, body: object = {}) => api.post(p, body, opts(staff.headers));
+        const old = await askedFor(id, itemId, me);
+        await api.delete(`/admin/returns/${old}/request`, opts(staff.headers));
+        expect((await notice(old, { message: "Old reason" })).status).toBe(200);
+
+        const next = await askedFor(id, itemId, me);
+        expect((await post(`/admin/returns/${next}/request`)).status).toBe(200);
+        expect((await notice(next, { message: "x" })).data.message).toBe(NOT_FOR_THIS);
+        expect((await post(`/admin/returns/${next}/cancel`)).status).toBe(200);
+        expect((await notice(next, { message: "New reason" })).status).toBe(200);
+
+        expect(await shown(id, me)).toEqual(["closed"]);
+        expect(await messages(id, me)).toEqual(["New reason"]);
+        const begun_at = expect.any(String);
+        const view = { begun_at, by_customer: true, partly_received: false };
+        expect(await card(id)).toEqual([
+          { ...view, id: next, state: "closed", message: "New reason", shown: true },
+          { ...view, id: old, state: "declined", message: "Old reason", shown: false },
+        ]);
+      });
+
+      it("no message on a return staff began, nor on an exchange's return", async () => {
+        const me = await shopper();
+        const { id, itemId } = await order(me);
+        const post = async (p: string, body: object = {}) => {
+          const res = await api.post(p, body, opts(staff.headers));
+          expect([p, res.status, res.data.message]).toEqual([p, 200, undefined]);
+          return res.data;
+        };
+        const items = [{ id: itemId, quantity: 1 }];
+        const own = (await post("/admin/returns", { order_id: id, location_id: location })).return
+          .id as string;
+        await post(`/admin/returns/${own}/request-items`, { items });
+        await post(`/admin/returns/${own}/request`);
+        await post(`/admin/returns/${own}/cancel`);
+        expect((await notice(own, { message: "x" })).data.message).toBe(NOT_FOR_THIS);
+        expect(await card(id)).toEqual([]);
+
+        const claim = (await post("/admin/claims", { order_id: id, type: "refund" })).claim
+          .id as string;
+        await post(`/admin/claims/${claim}/inbound/items`, { location_id: location, items });
+        await post(`/admin/claims/${claim}/request`);
+        const row = (await returnsOf(id)).find((r: { id: string }) => r.id !== own);
+        await post(`/admin/returns/${row.id}/receive`);
+        await post(`/admin/returns/${row.id}/receive-items`, { items });
+        await post(`/admin/returns/${row.id}/receive/confirm`);
+        for (const body of [{ message: "x" }, { finished: true }]) {
+          expect((await notice(row.id, body)).status).toBe(400);
+        }
+        expect(await rows("select id from return_notice", [])).toEqual([]);
+      });
+
+      it("a received return is marked as finished and taken back, partly received too; no money moves", async () => {
+        const me = await shopper();
+        const { id, itemId } = await order(me);
+        const post = async (p: string, body: object = {}) => {
+          const res = await api.post(p, body, opts(staff.headers));
+          expect([p, res.status, res.data.message]).toEqual([p, 200, undefined]);
+        };
+        const receive = async (returnId: string) => {
+          await post(`/admin/returns/${returnId}/receive`);
+          await post(`/admin/returns/${returnId}/receive-items`, {
+            items: [{ id: itemId, quantity: 1 }],
+          });
+          await post(`/admin/returns/${returnId}/receive/confirm`);
+        };
+        resetRateLimits();
+        const both = await api.post(
+          path(id),
+          { items: [{ id: itemId, quantity: 2 }], reason_id: await reason() },
+          opts(headers(me)),
+        );
+        const returnId = both.data.return.id as string;
+        await post(`/admin/returns/${returnId}/request`);
+        expect((await notice(returnId, { finished: true })).data.message).toBe(
+          "Only a return with received products can be marked as finished.",
+        );
+
+        // One of the two products is back: staff may finish it, the customer keeps the other.
+        await receive(returnId);
+        expect(await card(id)).toMatchObject([{ state: "received", partly_received: true }]);
+        const moneyBefore = await money(id);
+        expect((await notice(returnId, { finished: true })).data.return_notice).toEqual({
+          return_id: returnId,
+          message: null,
+          finished: true,
+        });
+        expect(await shown(id, me)).toEqual(["finished"]);
+        expect(await money(id)).toEqual(moneyBefore);
+        // It is not a refusal: no message.
+        expect((await notice(returnId, { message: "x" })).data.message).toBe(NOT_FOR_THIS);
+
+        // The other product comes after all: still finished, until staff take it back.
+        await receive(returnId);
+        expect(await card(id)).toMatchObject([{ state: "finished", partly_received: false }]);
+        expect(await shown(id, me)).toEqual(["finished"]);
+        expect((await notice(returnId, { finished: false })).status).toBe(200);
+        expect(await shown(id, me)).toEqual(["received"]);
+        const entries = await auditOf("order.return_notice");
+        expect(entries.map((e) => (e.after as { finished: boolean }).finished).sort()).toEqual([
+          false,
+          true,
+        ]);
+        expect(await rows("select count(*)::int as n from return_notice", [])).toEqual([{ n: 1 }]);
+      });
+
+      it("a return that is over does not hold its order in the queue's Returns tab (issue 1900)", async () => {
+        const me = await shopper();
+        const post = async (p: string, body: object = {}) => {
+          const res = await api.post(p, body, opts(staff.headers));
+          expect([p, res.status, res.data.message]).toEqual([p, 200, undefined]);
+        };
+        const requested = async () => {
+          const { id, itemId } = await order(me);
+          resetRateLimits();
+          const res = await api.post(
+            path(id),
+            { items: [{ id: itemId, quantity: 2 }], reason_id: await reason() },
+            opts(headers(me)),
+          );
+          const returnId = res.data.return.id as string;
+          await post(`/admin/returns/${returnId}/request`);
+          return { id, itemId, returnId };
+        };
+        const receiveOne = async (r: { itemId: string; returnId: string }) => {
+          await post(`/admin/returns/${r.returnId}/receive`);
+          await post(`/admin/returns/${r.returnId}/receive-items`, {
+            items: [{ id: r.itemId, quantity: 1 }],
+          });
+          await post(`/admin/returns/${r.returnId}/receive/confirm`);
+        };
+        /** The order ids in the Returns tab; its count and the CSV must say the same. */
+        const inReturnsTab = async () => {
+          const get = async (p: string) => {
+            const res = await api.get(p, opts(staff.headers));
+            expect([p, res.status]).toEqual([p, 200]);
+            return res.data;
+          };
+          const tab = await get("/admin/order-queue?tab=returns");
+          const all = await get("/admin/order-queue?tab=all");
+          const csv = ((await get("/admin/order-queue/export")) as string).trim().split("\r\n");
+          const statuses = csv.slice(1).map((line) => line.split(",")[2]);
+          const n = tab.orders.length as number;
+          expect(tab.counts).toMatchObject({ returns: n, delivered: all.count - n });
+          expect(statuses.filter((s) => s === "returns")).toHaveLength(n);
+          expect(statuses.filter((s) => s === "delivered")).toHaveLength(all.count - n);
+          return (tab.orders as { id: string }[]).map((o) => o.id).sort();
+        };
+
+        // The customer asked and nobody answered yet: in the tab. Staff decline it: out of it.
+        const asked = await order(me);
+        const askedId = await askedFor(asked.id, asked.itemId, me);
+        expect(await inReturnsTab()).toEqual([asked.id]);
+        await api.delete(`/admin/returns/${askedId}/request`, opts(staff.headers));
+        expect(await inReturnsTab()).toEqual([]);
+
+        const parts = await requested();
+        const kept = await requested();
+        const cancelled = await requested();
+        const both = [parts.id, kept.id].sort();
+        expect(await inReturnsTab()).toEqual([...both, cancelled.id].sort());
+        await post(`/admin/returns/${cancelled.returnId}/cancel`);
+        expect(await inReturnsTab()).toEqual(both);
+
+        // One of two arrived: the order still waits.
+        await receiveOne(parts);
+        await receiveOne(kept);
+        expect(await inReturnsTab()).toEqual(both);
+
+        // The other one arrives on another day.
+        await receiveOne(parts);
+        expect(await inReturnsTab()).toEqual([kept.id]);
+
+        // The customer keeps the other one: staff finish the return, and can take that back.
+        expect((await notice(kept.returnId, { finished: true })).status).toBe(200);
+        expect(await inReturnsTab()).toEqual([]);
+        expect((await notice(kept.returnId, { finished: false })).status).toBe(200);
+        expect(await inReturnsTab()).toEqual([kept.id]);
       });
 
       it("an exchange and a claim are not shown as a return, confirmed or received", async () => {

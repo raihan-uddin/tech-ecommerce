@@ -2,6 +2,7 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { shopToday } from "../../src/lib/expected-restock";
+import { errorText } from "../../src/admin/lib/sdk";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { buildSearchDocuments } from "../../src/lib/search/documents";
 import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
@@ -366,6 +367,13 @@ medusaIntegrationTestRunner({
           [1, 2].map(() => post(`/${id}/receive`, { location_id: location })),
         );
         expect(res.map((r) => r.status).sort()).toEqual([200, 400]);
+        for (const [i, action] of ["receive", "cancel"].entries()) {
+          const closed = i ? (await create()).data.expected_restock.id : id;
+          if (i) await post(`/${closed}/cancel`);
+          const again = await post(`/${closed}/${action}`, i ? {} : { location_id: location });
+          const { en, bn } = errorText(new Error(again.data.message));
+          expect([again.status, bn === en]).toEqual([400, false]);
+        }
         expect(await stocked()).toBe(10);
         expect(await audit("expected_restock.receive")).toHaveLength(1);
       });

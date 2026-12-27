@@ -8,12 +8,12 @@ import {
   fillMarkdown,
   fillText,
   numberPolicySections,
-  pageMarked,
   parseContentDoc,
   parseFaq,
   splitPolicy,
   withoutTitle,
 } from "../src/lib/content-doc.ts";
+import { pageMarked } from "../src/lib/markdown.ts";
 import { faqPageJsonLd } from "../src/lib/structured-data.ts";
 import { jsonLdProblems } from "./jsonld-rules.ts";
 import { loadContent } from "../src/lib/site-load.ts";

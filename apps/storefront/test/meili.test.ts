@@ -389,8 +389,9 @@ describe("facetGroups", () => {
     expect(groups.map((g) => [g.param, g.label])).toEqual([
       ["brand", "Brand"],
       ["attr_signal", "সিগন্যাল"],
-      ["attr_resolution_mp", "Resolution"],
-      ["attr_audio", "Audio"],
+      // No Bangla label: the glossary's word, as in the spec table (issue 1818).
+      ["attr_resolution_mp", "রেজোলিউশন"],
+      ["attr_audio", "অডিও"],
     ]);
     expect(groups[0]!.options.map((o) => [o.label, o.count, o.checked])).toEqual([
       ["Dahua", 5, false],

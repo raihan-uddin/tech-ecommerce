@@ -4,6 +4,7 @@ import {
   milestones,
   timelineClosed,
   callBy,
+  cashChange,
   cashToRecord,
   codCallBody,
   codCalls,
@@ -222,6 +223,41 @@ describe("cashToRecord", () => {
   });
 });
 
+describe("cashChange (issue 1845)", () => {
+  const pay = { id: "pay_1", amount: 15080, captures: [{ amount: 10080 }] };
+  const cash = (open: number, owed: number, kind: "first" | "rest" | "all", amount: number) => ({
+    open,
+    owed,
+    record: { kind, amount },
+    waiting: false,
+  });
+  it("no change of the total after the parcel left: the usual texts", () => {
+    expect(cashChange(pay, cash(10080, 10080, "all", 10080))).toBeNull();
+    expect(cashChange(pay, cash(10080, 10080, "first", 10080))).toBeNull();
+  });
+  it("up: what was to be collected first, then the rest", () => {
+    expect(cashChange(pay, cash(15080, 15080, "first", 10080))).toEqual({
+      kind: "up",
+      amount: 10080,
+      other: 5000,
+    });
+    expect(cashChange(pay, cash(5000, 5000, "rest", 5000))).toEqual({
+      kind: "rest",
+      amount: 5000,
+      other: 10080,
+    });
+  });
+  it("down: all that is open with a refund, or only what is owed now", () => {
+    expect(cashChange(pay, cash(15080, 5080, "first", 10080))).toEqual({
+      kind: "down",
+      amount: 15080,
+      other: 10000,
+      lower: 5080,
+    });
+    expect(cashChange(pay, cash(10080, 0, "all", 10080))).toMatchObject({ other: 10080, lower: 0 });
+  });
+});
+
 describe("customerNote", () => {
   it("returns the trimmed checkout note, or null when there is none", () => {
     expect(customerNote({ note: "  call after 5 pm\n" })).toBe("call after 5 pm");
@@ -281,21 +317,22 @@ describe("codCallBody (#760)", () => {
   });
 });
 
-describe("hiddenCoreLabels (issue 842)", () => {
-  it("hides Capture payment from a role without payments.mark_paid", () => {
-    expect(hiddenCoreLabels({ courierForm: false, canMarkPaid: false })).toEqual([
-      "Capture payment",
-    ]);
+describe("hiddenCoreLabels (issues 842, 1921)", () => {
+  const o = { courierForm: false, canMarkPaid: true, cod: false, delivered: false };
+  const MONEY = ["Capture payment", "Mark as paid"];
+  it("hides the buttons that record money from a role without payments.mark_paid", () => {
+    expect(hiddenCoreLabels({ ...o, canMarkPaid: false })).toEqual(MONEY);
+    expect(
+      hiddenCoreLabels({ ...o, canMarkPaid: false, cod: true, delivered: true, courierForm: true }),
+    ).toEqual(["Mark as shipped", ...MONEY]);
   });
-  it("leaves it for a role that may record a payment", () => {
-    expect(hiddenCoreLabels({ courierForm: false, canMarkPaid: true })).toEqual([]);
+  it("leaves them on an order paid online or at the showroom", () => {
+    expect(hiddenCoreLabels(o)).toEqual([]);
+    expect(hiddenCoreLabels({ ...o, courierForm: true })).toEqual(["Mark as shipped"]);
   });
-  it("still hides Mark as shipped while the courier form is shown", () => {
-    expect(hiddenCoreLabels({ courierForm: true, canMarkPaid: true })).toEqual(["Mark as shipped"]);
-    expect(hiddenCoreLabels({ courierForm: true, canMarkPaid: false })).toEqual([
-      "Mark as shipped",
-      "Capture payment",
-    ]);
+  it("cash on delivery: none before the delivery; Mark as paid stays after it", () => {
+    expect(hiddenCoreLabels({ ...o, cod: true })).toEqual(MONEY);
+    expect(hiddenCoreLabels({ ...o, cod: true, delivered: true })).toEqual(["Capture payment"]);
   });
 });
 

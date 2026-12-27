@@ -8,7 +8,7 @@ import {
 } from "../src/lib/cms/menu-target.ts";
 import { presentMenu } from "../src/lib/cms/menu-view.ts";
 import { CATALOGUE_PAGE_SIZE, everyRow } from "../src/payload/menu-catalogue.ts";
-import { revalidateMenus } from "../src/payload/revalidate-content.ts";
+import { noteDraftMenus, revalidateMenus } from "../src/payload/revalidate-content.ts";
 import { signalTimes } from "../src/payload/shop-signal.ts";
 
 const pages = emptyCatalogue({
@@ -213,18 +213,26 @@ describe("menu cache refresh only on publish or unpublish (review M1)", () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const updatedAt = new Date().toISOString();
-    const req = { payload: { findGlobal: async () => ({ updatedAt }) } };
-    const run = (doc: object, previousDoc: object) =>
-      revalidateMenus({ context: {}, doc: { ...doc, updatedAt }, previousDoc, req } as never);
+    const findGlobal = vi.fn(async () => ({ updatedAt }));
+    // As a real save runs: beforeOperation notes the kind of save, afterChange reads it.
+    const run = async (_status: string, args: object, operation = "update") => {
+      const req = { context: {}, payload: { findGlobal } };
+      await noteDraftMenus({ args, operation, req } as never);
+      return revalidateMenus({ context: req.context, doc: { _status, updatedAt }, req } as never);
+    };
 
-    await run({ _status: "draft" }, { _status: "draft" });
+    await run("draft", { draft: true, autosave: true });
     await new Promise((r) => setTimeout(r, 50));
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(findGlobal).not.toHaveBeenCalled(); // nothing waits for an autosave
 
-    await run({ _status: "published" }, { _status: "draft" });
+    await run("published", {});
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    await run({ _status: "draft" }, { _status: "published" });
+    await run("draft", {}); // an unpublish
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    // An old version put back as a draft replaces the live menus.
+    await run("draft", { draft: true }, "restoreVersion");
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     const [, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
     expect(JSON.parse(String(init.body))).toEqual({ tags: ["cms:menus"] });
   });

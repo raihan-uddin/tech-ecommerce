@@ -1,5 +1,5 @@
 // /llms.txt (llmstxt.org): a short Markdown map of the shop for AI agents and crawlers. Built
-// from the client's config and info pages only, so it needs no backend and is served static
+// from the client's config and info pages only, so it needs no backend
 // (issue 1098: the missing file fell through to a full 404 render that timed out).
 
 export interface LlmsLink {

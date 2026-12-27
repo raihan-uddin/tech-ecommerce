@@ -1,5 +1,6 @@
 "use server";
 
+import { maskAddress } from "@technova/clients/private-paths";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { DEFAULT_STATE, decodeState, encodeState } from "../builder/state.ts";
@@ -70,7 +71,7 @@ async function call(
       body: ((await res.json().catch(() => ({}))) ?? {}) as Answer["body"],
     };
   } catch (err) {
-    console.error(`account: ${method} ${path} failed`, err);
+    console.error(`account: ${method} ${maskAddress(path)} failed`, err);
     return { status: 0, body: {} };
   }
 }
@@ -128,7 +129,9 @@ export async function quotePackage(form: FormData): Promise<void> {
   // 409: blocked or incomplete; 429: 20 new quotations a day; 503: the PDF renderer is busy.
   const error =
     answer.status === 409
-      ? "not_ready"
+      ? answer.body.code === "package_deleted" || answer.body.code === "package_changed"
+        ? answer.body.code
+        : "not_ready"
       : answer.status === 429
         ? "limit"
         : answer.status === 503
@@ -209,6 +212,7 @@ export async function acceptQuotation(form: FormData): Promise<void> {
   }
   // The backend only fills the customer's own cart: a guest cart becomes theirs first.
   const owned = await call(`/store/carts/${encodeURIComponent(cartId)}/customer`, "POST");
+  if (owned.body.code === "cart_payment_open") redirect(localePath(routes.cart, locale));
   if (owned.status !== 200) failed(locale, routes.accountQuotations, owned);
   const answer = await call(
     `/store/customers/me/quotations/${encodeURIComponent(id)}/accept`,

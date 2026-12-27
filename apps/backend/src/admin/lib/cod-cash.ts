@@ -17,6 +17,20 @@ export type CodCashRow = {
   parcels: number;
   amount: number | null;
 };
+/** Staff said on the order page that the customer paid less than was to be collected (issue 1845). */
+export type PaidLessRow = Omit<CodCashRow, "amount"> & {
+  to_collect: number;
+  paid: number;
+  late: number;
+  /** All the cash recorded on the order. */
+  recorded: number;
+  payment_id: string;
+  recorded_at: string;
+  recorded_by: string | null;
+};
+export const missingOf = (r: Pick<PaidLessRow, "to_collect" | "paid" | "late">) =>
+  r.to_collect - r.paid - r.late;
+
 export type CodCashResult = {
   order_id: string;
   display_id: number | null;
@@ -35,7 +49,7 @@ export const totalOf = (rows: { amount: number }[]) => rows.reduce((sum, r) => s
 const NOT_WRITTEN: Text = { en: "Not written down", bn: "নাম লেখা নেই" };
 
 /** Who has the cash, as the order page says it: a courier, or own delivery and who carried it. */
-export function carrierText(r: CodCashRow): Text {
+export function carrierText(r: Pick<CodCashRow, "own_delivery" | "courier" | "carried_by">): Text {
   if (!r.own_delivery) return r.courier ? { en: r.courier, bn: r.courier } : NOT_WRITTEN;
   const name = r.carried_by ? ` · ${r.carried_by}` : "";
   return { en: OWN_DELIVERY_NAME.en + name, bn: OWN_DELIVERY_NAME.bn + name };

@@ -8,6 +8,7 @@ import {
   type TimelineStep,
 } from "../../lib/orders.ts";
 import { CourierStatusLine } from "./CourierStatusLine.tsx";
+import { ParcelEvents } from "./ParcelEvents.tsx";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
@@ -70,6 +71,7 @@ export function GuestStepper({
                 </a>
               ) : null}
               <CourierStatusLine shipment={s} locale={locale} />
+              <ParcelEvents shipment={s} locale={locale} />
             </li>
           ))}
         </ul>

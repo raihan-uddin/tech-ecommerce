@@ -231,6 +231,7 @@ if (!realUrl) {
             call("delete", `${cart.path}/line-items/${cart.lineId}`),
             call("post", `${cart.path}/shipping-methods`, { option_id: cart.optionId }),
             call("post", `${cart.path}/coupon`, { code: "SAVE10" }),
+            call("post", `${cart.path}/prices`, {}),
             call("post", "/store/payment-collections", { cart_id: "cart_other" }),
             call("post", `/store/payment-collections/${cart.collectionId}/payment-sessions`, {
               provider_id: COD_PROVIDER,

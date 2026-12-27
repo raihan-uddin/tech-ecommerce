@@ -5,6 +5,9 @@
 // indexable, self-canonical and in the sitemap. An unpublished page still opens, noindex, and
 // its canonical is the category. The list is read from `GET /store/filter-pages`.
 
+import type { Locale } from "next-intl";
+import { enumDisplay } from "./product-detail.ts";
+
 export interface FilterPageText {
   en: string;
   bn: string;
@@ -245,3 +248,12 @@ export function resolveFilterPages(
 
 /** Locale-free path of a landing page, from its category's path. */
 export const filterPagePath = (categoryPath: string, brand: string) => `${categoryPath}/${brand}`;
+
+/** The value in an attribute page's heading: its label in `locale`, the same as in the filters. */
+export function filterPageValue(page: Pick<FilterPage, "attribute">, locale: Locale): string {
+  const value = page.attribute?.value ?? "";
+  const label = page.attribute?.value_label;
+  const text = (locale === "bn" && label?.bn.trim()) || label?.en.trim();
+  // No label: display case, as in the filters ("outdoor" -> "Outdoor"), never the raw value.
+  return text && text !== value ? text : enumDisplay(value);
+}

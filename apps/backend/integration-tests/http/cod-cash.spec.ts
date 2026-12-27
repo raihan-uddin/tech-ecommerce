@@ -82,6 +82,7 @@ medusaIntegrationTestRunner({
               additional_data: { courier },
             }),
           deliver: () => post(`${base}/mark-as-delivered`),
+          cancel: () => post(`${base}/cancel`),
         };
       }
       async function delivered(courier = "Pathao", tracking = "PATHAO-1") {
@@ -294,14 +295,12 @@ medusaIntegrationTestRunner({
           orders: [{ order: good.display_id, amount: before[1]!.amount }],
         });
 
-        // Staff settle the edited order on its own page; then it leaves the list.
-        const [order] = await graph<{ payment_collections: { id: string; status: string }[] }>(
-          "order",
-          ["payment_collections.id", "payment_collections.status"],
-          { id: edited.id },
-        );
-        const unpaid = order!.payment_collections.find((c) => c.status === "not_paid")!;
-        await post(`/admin/payment-collections/${unpaid.id}/mark-as-paid`, { order_id: edited.id });
+        // Staff settle the edited order on its own page: what the courier collected, then the rest
+        // (issue 1845). Then it leaves the list.
+        const received = `/admin/orders/${edited.id}/cash-collected`;
+        await post(received, { amount: before[0]!.amount, open: 10080 });
+        expect((await list()).map((r) => r.order_id)).toEqual([edited.id]);
+        await post(received, { amount: 5000, open: 5000 });
         expect(await list()).toEqual([]);
       });
 
@@ -328,6 +327,26 @@ medusaIntegrationTestRunner({
         ]);
         expect(resultsOf(await receive(rows))).toEqual(["recorded"]);
         expect((await recorded(order.id)).captures).toEqual([rows[0]!.amount]);
+      });
+
+      it("delivered without being marked shipped: only the parcel with the cash is recorded", async () => {
+        const order = await newOrder(2);
+        const one = await pack(order.id);
+        await (await pack(order.id)).deliver();
+        expect(await list()).toEqual([]);
+
+        // The parcel with the cash is cancelled: it is packed again, nobody has collected yet.
+        await one.cancel();
+        expect(await list()).toEqual([]);
+
+        await (await pack(order.id)).deliver();
+        const rows = await list();
+        const total = Number(
+          (await graph<{ total: number }>("order", ["total"], { id: order.id }))[0]!.total,
+        );
+        expect(rows).toEqual([expect.objectContaining({ order_id: order.id, amount: total })]);
+        expect(resultsOf(await receive(rows))).toEqual(["recorded"]);
+        expect((await recorded(order.id)).captures).toEqual([total]);
       });
 
       it("own delivery: who carried it, without a tracking number, and recorded the same way", async () => {

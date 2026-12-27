@@ -76,6 +76,9 @@ export async function gatewayCart(api: Api, container: MedusaContainer, option =
 
   return {
     cartId,
+    headers,
+    variantId: product!.variants[0]!.id,
+    locationId: seeded.locationIds[0]!,
     /** "5060.00": what the gateway must be asked for. */
     total: Number(cart.total).toFixed(2),
     /** The codes of the payment methods the payment step shows. */
@@ -101,6 +104,9 @@ export async function gatewayCart(api: Api, container: MedusaContainer, option =
         ? { type: "order" as const, order: res.data.order as { id: string } }
         : { type: "refused" as const, order: undefined };
     },
+    /** "Cancel payment" (issue 1887): `cancelled`, `paid`, `ordered` or `unknown`. */
+    cancel: async (): Promise<string> =>
+      (await api.post(`/store/carts/${cartId}/cancel-payment`, {}, { headers })).data.status,
     session: async () => {
       const { data } = await query.graph({
         entity: "payment_session",

@@ -28,10 +28,6 @@ export async function POST(req: MedusaRequest<BuilderLeadBody>, res: MedusaRespo
     res.status(503).json({ type: "unavailable", message: "Requests cannot be taken online." });
     return;
   }
-  try {
-    await sendBuilderLead(req.scope, body, saved.lead_number, saved.package);
-  } catch (e) {
-    logger.error(`builder lead: email failed: ${(e as Error).message}`);
-  }
+  await sendBuilderLead(req.scope, saved.id);
   res.status(201).json({ ok: true, lead_number: saved.lead_number });
 }

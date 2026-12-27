@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildCategoryTree } from "../src/lib/catalog/categories.ts";
 import {
+  filterPageValue,
   filterPagePath,
   findFilterPage,
   findLandingPage,
@@ -103,6 +104,22 @@ describe("toFilterPages", () => {
     });
     expect(findLandingPage("pcat_1", "4mp", [page!])).toBe(page);
     expect(findFilterPage("pcat_1", "4mp", [page!])).toBeUndefined();
+  });
+});
+
+describe("filterPageValue (issue 1818)", () => {
+  const page = (value: string, en: string, bn: string) => ({
+    attribute: { key: "signal", value, unit: null, name: { en, bn }, value_label: { en, bn } },
+  });
+  it.each([
+    ["hd_analog", "HD analog", "", "HD analog", "HD analog"],
+    ["hybrid", "Hybrid", "হাইব্রিড", "Hybrid", "হাইব্রিড"],
+    // An option without any label: the Store API gives the raw value.
+    ["hd_analog", "hd_analog", "hd_analog", "HD analog", "HD analog"],
+    ["4", "4MP", "4MP", "4MP", "4MP"],
+  ])("%s labelled %j / %j", (value, en, bn, inEnglish, inBangla) => {
+    expect(filterPageValue(page(value, en, bn), "en")).toBe(inEnglish);
+    expect(filterPageValue(page(value, en, bn), "bn")).toBe(inBangla);
   });
 });
 

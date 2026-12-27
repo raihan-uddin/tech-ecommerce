@@ -47,6 +47,10 @@ const METHOD_LABEL: Record<string, Pair> = {
     en: "bKash (shown once switched on under Integrations)",
     bn: "bKash (ইন্টিগ্রেশনে চালু করলে দেখাবে)",
   },
+  nagad: {
+    en: "Nagad (shown once switched on under Integrations)",
+    bn: "Nagad (ইন্টিগ্রেশনে চালু করলে দেখাবে)",
+  },
 };
 
 const DISTRICT_IDS = BD_DIVISIONS.flatMap((d) => d.districts.map((x) => x.id));

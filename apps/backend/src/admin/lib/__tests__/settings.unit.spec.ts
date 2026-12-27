@@ -28,6 +28,8 @@ import {
   deliveryErrors,
   freeOverValue,
   taxErrors,
+  vatOnTopSaved,
+  testModeAtCheckout,
   thresholdHelp,
   timeInputValue,
   trackableCouriers,
@@ -195,6 +197,17 @@ describe("form helpers", () => {
       "vat_rate_pct",
     );
   });
+  it("VAT on top of the prices: refused with a rate, warned about when it is already saved (#2122)", () => {
+    const refused = taxErrors({ vat_rate_pct: 7.5, prices_include_tax: false });
+    expect(Object.keys(refused)).toEqual(["prices_include_tax"]);
+    expect(refused.prices_include_tax!.en).toMatch(/^VAT on top of the prices is not supported/);
+    expect(refused.prices_include_tax!.bn).toContain("ভ্যাট");
+    expect(taxErrors({ vat_rate_pct: 0, prices_include_tax: false })).toEqual({});
+    const saved = (vat_rate_pct: number, prices_include_tax: boolean) =>
+      vatOnTopSaved({ vat_rate_pct, prices_include_tax });
+    expect([saved(7.5, false), saved(0, false), saved(7.5, true)]).toEqual([true, false, false]);
+    expect(vatOnTopSaved(undefined)).toBe(false);
+  });
   it("low-stock threshold: a whole number from 1, explained in both languages (#314)", () => {
     expect(stockErrors({ in_stock_min: 4 })).toEqual({});
     for (const bad of [0, 2.5, NaN, 1001]) {
@@ -224,7 +237,7 @@ describe("form helpers", () => {
 });
 
 describe("settingsAccess", () => {
-  it("tax is Owner only; Developer can edit settings and keys but not tax", () => {
+  it("tax is Owner only; a Developer given settings and keys for a support access still cannot edit tax", () => {
     const dev = {
       role: "developer",
       permissions: [
@@ -266,6 +279,30 @@ describe("integrationLocked", () => {
     expect(integrationLocked(owner, { edit_requires: "staff.manage" })).toBe(false);
     expect(integrationLocked(dev, { edit_requires: null })).toBe(false);
     expect(integrationLocked(dev, {})).toBe(false);
+  });
+});
+
+describe("testModeAtCheckout", () => {
+  const card = (enabled: string | null, mode: string | null, over: object = {}) => ({
+    category: "payments",
+    configured: true,
+    fields: Object.entries({ enabled, mode }).map(([key, value]) => ({
+      key,
+      label: key,
+      secret: false,
+      required: false,
+      value,
+    })),
+    ...over,
+  });
+  it("is a payment gateway shown at checkout with sandbox saved", () => {
+    expect(testModeAtCheckout(card("on", "sandbox"))).toBe(true);
+    expect(testModeAtCheckout(card("on", "live"))).toBe(false);
+    expect(testModeAtCheckout(card("off", "sandbox"))).toBe(false);
+    expect(testModeAtCheckout(card(null, "sandbox"))).toBe(false);
+    // Without all its keys, checkout does not show it.
+    expect(testModeAtCheckout(card("on", "sandbox", { configured: false }))).toBe(false);
+    expect(testModeAtCheckout(card("on", "sandbox", { category: "couriers" }))).toBe(false);
   });
 });
 
@@ -335,6 +372,7 @@ describe("Admin → Payments (#494)", () => {
       "showroom",
       "sslcommerz",
       "bkash",
+      "nagad",
     ]);
     const saved = paymentsValue(null);
     const bkashFirst = { methods: [saved.methods[3]!, saved.methods[0]!] };
@@ -343,6 +381,7 @@ describe("Admin → Payments (#494)", () => {
       "cod",
       "showroom",
       "sslcommerz",
+      "nagad",
     ]);
   });
 

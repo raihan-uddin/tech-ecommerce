@@ -1,13 +1,11 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
-import { AUDIT_LOG_MODULE } from "../../modules/audit-log";
-import type AuditLogModuleService from "../../modules/audit-log/service";
-import { recordAudit } from "../audit/record";
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
+import { assertStockBeforePayment } from "../cart-stock";
 import { askGateway } from "./ask-gateway";
 import { sessionRef } from "./gateway-provider";
 import { GATEWAYS, isGatewayProvider, panelReference } from "./gateways";
-
-const ACTION = "payment.refund_needed";
+import { tellRefundNeeded } from "./refund-needed";
+import { ordersWithoutStock } from "./short-order";
 
 /** An order is made within this time, also with a slow gateway. */
 const MAKING_MS = 10 * 60 * 1000;
@@ -18,22 +16,30 @@ const MAKING_MS = 10 * 60 * 1000;
  * nothing: staff must hear of that payment.
  */
 async function isOrdered(scope: MedusaContainer, collectionId: string) {
-  const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "payment_collection",
-    fields: ["cart.completed_at", "cart.order.id"],
-    filters: { id: collectionId },
-  });
-  const cart = (data[0] as unknown as { cart?: CartState | null } | undefined)?.cart;
+  const cart = await cartOf(scope, collectionId);
   if (cart?.order?.id) return true;
   return !!cart?.completed_at && Date.now() - +new Date(cart.completed_at) < MAKING_MS;
 }
-type CartState = { completed_at?: string | Date | null; order?: { id: string } | null };
+async function cartOf(scope: MedusaContainer, collectionId: string) {
+  const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "payment_collection",
+    fields: ["cart.id", "cart.completed_at", "cart.order.id"],
+    filters: { id: collectionId },
+  });
+  return (data[0] as unknown as { cart?: CartState | null } | undefined)?.cart;
+}
+type CartState = {
+  id: string;
+  completed_at?: string | Date | null;
+  order?: { id: string } | null;
+};
 
 /**
  * The cart cannot become an order (too little stock), but the shopper may have paid for it before
  * (issue 1795). Every open payment is looked up at its gateway: a question only, nothing is
- * completed, confirmed or taken. Paid: staff get one activity entry, however often this is asked,
- * and the answer is true. No answer: it is in the log, with the reference.
+ * completed, confirmed or taken. Paid: the answer is true, and staff are told once
+ * (`tellRefundNeeded`), however often this is asked, unless the cart can still become the order
+ * (`ordersWithoutStock`). No answer: it is in the log, with the reference.
  * True as well, with nothing for staff, when the cart is ordered already (`isOrdered`), also when
  * that happens while the gateway is asked.
  */
@@ -47,12 +53,24 @@ export async function paidWithoutOrder(scope: MedusaContainer, collectionId: str
   const logger = scope.resolve(ContainerRegistrationKeys.LOGGER);
   let found = false;
   for (const session of data.filter((s) => isGatewayProvider(s.provider_id))) {
-    const said = await askGateway(scope, session);
-    if (await isOrdered(scope, collectionId)) return true;
-    if (said === "not_paid") continue;
     const { slug } = GATEWAYS.find((g) => g.provider_id === session.provider_id)!;
     const details = (session.data ?? {}) as Record<string, unknown>;
     const reference = panelReference(slug, details);
+    /** Not the message: a database error can hold customer data. */
+    const failed = (err: unknown) =>
+      logger.error(
+        `[payments] ${slug}: too little stock for a cart with an open payment, and a check ` +
+          `failed (${(err as Error).name}), reference ${reference}: check the merchant panel`,
+      );
+    let said: Awaited<ReturnType<typeof askGateway>>;
+    try {
+      said = await askGateway(scope, session);
+      if (await isOrdered(scope, collectionId)) return true;
+    } catch (err) {
+      failed(err);
+      continue;
+    }
+    if (said === "not_paid") continue;
     if (said === "unknown") {
       logger.error(
         `[payments] ${slug}: too little stock for a cart with an open payment that could not be ` +
@@ -61,36 +79,47 @@ export async function paidWithoutOrder(scope: MedusaContainer, collectionId: str
       continue;
     }
     found = true;
-    const audit = scope.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
-    const tellOnce = async () => {
-      const [known] = await audit.listAuditEntries(
-        { action: ACTION, entity_id: session.id },
-        { select: ["id"], take: 1 },
-      );
-      if (known) return;
-      logger.error(
-        `[payments] ${slug}: PAID, BUT THE ORDER COULD NOT BE PLACED, reference ` +
-          `${sessionRef(session.id)}: call the customer, then place the order or send the money back`,
-      );
-      await recordAudit(scope, {
-        actor: { user_id: null, role: null },
-        action: ACTION,
-        entity_type: "payment",
-        entity_id: session.id,
-        after: { gateway: slug, reference, amount: String(details.amount) },
-        source: "system",
-      });
-    };
-    // The shopper is told that the payment is safe, also when the entry cannot be written now.
+    // Completing the cart makes the order, and staff hear from that what is missing (issue 1820).
+    if (ordersWithoutStock(slug)) continue;
+    // Under the cart's lock, which Medusa holds while it makes an order: never both an order and
+    // this entry. The shopper is told that the payment is safe, also when neither is there yet.
+    const cart = await cartOf(scope, collectionId);
+    if (!cart) continue;
     await scope
       .resolve(Modules.LOCKING)
-      .execute(`${ACTION}:${session.id}`, tellOnce)
-      .catch((err: Error) =>
-        logger.error(
-          `[payments] ${slug}: paid without an order, reference ${reference}: call the customer ` +
-            `(the activity entry failed: ${err.message})`,
-        ),
-      );
+      .execute(
+        cart.id,
+        async () => {
+          if (await isOrdered(scope, collectionId)) return;
+          await tellRefundNeeded({
+            gateway: slug,
+            ref: sessionRef(session.id),
+            reference,
+            amount: String(details.amount),
+          });
+        },
+        { timeout: 5 },
+      )
+      .catch(failed);
   }
   return found;
+}
+
+/**
+ * For a payment the gateway has just called paid: with too little stock for the order, staff are
+ * told (`paidWithoutOrder`). A cart that can still be ordered is left alone, because after that
+ * entry it never becomes an order. Never throws: the shopper's answer does not depend on it.
+ */
+export async function tellIfPaidAndShort(scope: MedusaContainer, collectionId: string) {
+  try {
+    await assertStockBeforePayment(scope, collectionId).catch(async (err: { code?: unknown }) => {
+      if (err.code !== MedusaError.Codes.INSUFFICIENT_INVENTORY) throw err;
+      await paidWithoutOrder(scope, collectionId);
+    });
+  } catch (err) {
+    const { type, name } = err as { type?: string; name?: string };
+    scope
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .error(`[payments] stock of a paid cart not checked (${type ?? name ?? "unknown"})`);
+  }
 }

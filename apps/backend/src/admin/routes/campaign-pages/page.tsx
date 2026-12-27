@@ -224,6 +224,7 @@ function CampaignCard({
         ))}
         <div className="flex items-center gap-x-2">
           <Switch
+            className="shrink-0"
             id={`${id}-enabled`}
             checked={on}
             disabled={!canEdit}

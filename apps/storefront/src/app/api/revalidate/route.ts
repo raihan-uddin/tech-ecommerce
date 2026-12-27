@@ -13,6 +13,7 @@ import {
 } from "../../../lib/revalidate.ts";
 import { siteUrl } from "../../../lib/site.ts";
 import { tags as cacheTags } from "../../../lib/data/tags.ts";
+import { saveDroppedTagsSoon } from "../../../lib/data/dropped-tags.ts";
 import { markCatalogMemoryStale } from "../../../lib/data/catalog-memory.ts";
 import { forgetBanglaSite } from "../../../lib/bangla-site-proxy.ts";
 import { forgetTopCategories } from "../../../lib/top-categories.ts";
@@ -73,6 +74,7 @@ export async function POST(request: Request) {
   for (const { tag, stale } of tagRevalidations(tags)) {
     revalidateTag(tag, stale ? "max" : { expire: 0 });
   }
+  saveDroppedTagsSoon();
   // The proxy's top-level category list (product vs listing URLs, issue 1274).
   // And the mega menu's catalogue in memory (issue 1455), reloaded in the background.
   if (tags.includes(cacheTags.listing) || tags.includes(cacheTags.catalog)) {

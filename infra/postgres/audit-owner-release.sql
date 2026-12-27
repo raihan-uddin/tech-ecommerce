@@ -1,9 +1,8 @@
 -- Undo audit-owner.sql (issue 669): the app role owns the database, the audit log and its five
 -- functions again, schema public belongs to the database owner again (the Postgres default), and
 -- the drop and schema guards are removed. The append-only triggers, the hash chain and the
--- functions' fixed search_path stay. Used by restore.sh before a restore (pg_restore --clean must
--- drop and recreate the table as the app role), for a migration that changes audit_entry, and as
--- the rollback. The next deploy (or audit-owner.sql by hand) protects the audit log again, and
+-- functions' fixed search_path stay. Used for a migration that changes audit_entry, and as the
+-- rollback (restore.sh does not need it: it restores into a new database). The next deploy (or audit-owner.sql by hand) protects the audit log again, and
 -- checks everything the app may have changed in between before it adopts anything.
 --
 -- Run as a superuser on the Medusa database, with --single-transaction and

@@ -2,7 +2,11 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
+
+// Every test here starts shell programs, some of them several: on a busy machine one can take
+// longer than Vitest's 5 s without anything being wrong (issue 2084).
+vi.setConfig({ testTimeout: 30_000 });
 
 // deploy.sh and the way in from the internet (issue 1846, infra/scripts/lib.sh):
 // - check_tunnel, before anything changes: TUNNEL_NET is free on the server, and cloudflared's own
@@ -65,7 +69,7 @@ describe("tunnel_net_problem", () => {
   });
 });
 
-// The line as cloudflared 2026.11.2 prints it (orchestrator.go).
+// The line as cloudflared 2026.12.2 prints it (orchestrator.go).
 const line = (services: string[], version = 1) => {
   const config = JSON.stringify({
     ingress: [
@@ -156,10 +160,10 @@ describe("check_tunnel (deploy.sh)", () => {
     };
     const order = [
       '\ncheck_tunnel "$VERSION"\n',
-      '"predeploy-$VERSION"',
+      "\n  take_backup\n",
       "medusa db:migrate\n",
       "\noutside_before=$(outside_status)\n",
-      '\ncompose "$VERSION" up -d --wait --wait-timeout 300',
+      '\ncompose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans',
       '\nsmoke_test "$VERSION" || rollback',
       '\ncheck_outside "$outside_before" || rollback',
       '\nwarm_up "$VERSION"\n',

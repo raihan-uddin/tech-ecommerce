@@ -251,8 +251,12 @@ medusaIntegrationTestRunner({
 
         const own = await send("post", `/store/carts/${cartId}/renew`, a.headers);
         expect(own.data).toMatchObject({ cart_id: cartId, lines: {}, total_changed: false });
+        // For a minute after a copy it cannot be ordered (issue 2156).
+        const now = Date.now;
+        const later = jest.spyOn(Date, "now").mockImplementation(() => now() + 61_000);
         const done = await checkout(cartId, a.headers, A_ADDRESS);
         expect(done.data.type).toBe("order");
+        later.mockRestore();
         expect((await send("get", "/store/orders", a.headers)).data.orders).toHaveLength(1);
         expect((await send("get", "/store/orders", b.headers)).data.orders).toHaveLength(0);
         // An ordered cart holds the order: nothing for anyone else, not even its products.
@@ -260,6 +264,20 @@ medusaIntegrationTestRunner({
           const res = await send(path ? "post" : "get", `/store/carts/${cartId}${path}`, store);
           expect([path, res.status]).toEqual([path, 404]);
           expect(JSON.stringify(res.data)).not.toMatch(/Anika|01711111111/);
+        }
+      });
+
+      // The storefront starts a new cart only on this text (src/lib/cart.ts cartGone, issue 2060).
+      it("a cart that does not exist: 404 in the words the storefront knows", async () => {
+        const gone = "/store/carts/cart_gone";
+        const answers = [
+          await send("get", gone, store),
+          await send("post", `${gone}/renew`, store),
+          await send("post", `${gone}/line-items`, store, { variant_id: variantId, quantity: 1 }),
+        ];
+        for (const res of answers) {
+          expect(res.status).toBe(404);
+          expect(res.data.message).toMatch(/^cart (with )?id\b.*not found/i);
         }
       });
 

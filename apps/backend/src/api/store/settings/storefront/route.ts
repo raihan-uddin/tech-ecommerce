@@ -1,30 +1,20 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import {
-  CURRENCY,
-  DELIVERY_DHAKA,
-  DELIVERY_OUTSIDE,
-  STORE_PICKUP,
-} from "../../../../lib/seed-store";
+import { DELIVERY_DHAKA, DELIVERY_OUTSIDE, STORE_PICKUP } from "../../../../lib/seed-store";
 import { publicCampaignPages } from "../../../../lib/campaign-pages";
 import { publicHomeBanners } from "../../../../lib/home-banners";
 import { demandSettings } from "../../../../lib/demand-settings";
+import { deliveryPrices } from "../../../../lib/delivery-prices";
 import { readFreeDelivery } from "../../../../lib/free-delivery";
 import { paymentMarks } from "../../../../lib/payments/gateway-config";
 import { INTEGRATIONS_MODULE } from "../../../../modules/integrations";
 import type IntegrationsModuleService from "../../../../modules/integrations/service";
 import { outOfStockListing } from "../../../../lib/stock-state";
 
-type Option = {
-  type?: { code?: string } | null;
-  prices?: { amount: number; currency_code: string; price_rules?: unknown[] | null }[];
-};
-
 /**
  * GET /store/settings/storefront → {storefront: {delivery: {inside_dhaka, outside_dhaka, pickup,
  * free_over}}} so the product page can show delivery charges before a cart exists. Read live from
- * the seeded shipping options (by type code), so a fee changed in the admin shows here too; null
- * when an option is missing. Storefront cache tag: `settings`.
+ * the seeded shipping options (by type code), as checkout prices them (`deliveryPrices`), so a fee
+ * changed in the admin shows here too; null when an option is missing. Storefront cache tag: `settings`.
  *
  * `delivery.free_over` (issue 964): home delivery is free for a cart of at least this many taka.
  * Read from the shipping options' prices (`readFreeDelivery`): an amount only when checkout waives
@@ -72,20 +62,8 @@ type Option = {
  * `last` | `natural` | `hide` (Settings → Business & legal → Stock).
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "shipping_option",
-    fields: ["type.code", "prices.amount", "prices.currency_code", "prices.price_rules.attribute"],
-    filters: {},
-  });
-  const amount = (code: string) => {
-    const option = (data as Option[]).find((o) => o.type?.code === code);
-    // The plain fee: the price with no rule (the region's copy and the free-delivery price of
-    // issue 964 carry rules).
-    const price = option?.prices?.find(
-      (p) => p.currency_code === CURRENCY && !p.price_rules?.length,
-    );
-    return price ? Number(price.amount) : null;
-  };
+  const prices = await deliveryPrices(req.scope);
+  const amount = (code: string) => prices.find((p) => p.code === code)?.amount ?? null;
   const integrations = req.scope.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
   const ga4 = await integrations.getRow("ga4");
   const meta = await integrations.getRow("meta");

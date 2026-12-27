@@ -4,17 +4,18 @@ const TIMEOUT_MS = 2000;
 
 export type Check = "ok" | "down" | "not_configured";
 
-export function withTimeout<T>(p: Promise<T>): Promise<T> {
+export function withTimeout<T>(p: Promise<T>, ms = TIMEOUT_MS): Promise<T> {
   return Promise.race([
     p,
-    new Promise<T>((_, reject) => setTimeout(() => reject(new Error("timeout")), TIMEOUT_MS)),
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error("timeout")), ms)),
   ]);
 }
 
 // One client for every probe (re-created only if REDIS_URL changes); it reconnects on its own.
 let redis: { url: string; client: Redis } | undefined;
 
-function redisClient(url: string): Redis {
+/** Fails at once while Redis is away; for probes and small notes, never for shoppers' work. */
+export function redisClient(url: string): Redis {
   if (redis?.url !== url) {
     redis?.client.disconnect();
     const client = new Redis(url, {
@@ -40,6 +41,16 @@ export async function checkRedis(): Promise<Check> {
   } catch (err) {
     // Connected but silent (host gone, network cut): only a new connection notices its return.
     if ((err as Error).message === "timeout") client.disconnect(true);
+    return "down";
+  }
+}
+
+/** Whether the database answers a query within two seconds. */
+export async function checkPostgres(pg: { raw(sql: string): Promise<unknown> }): Promise<Check> {
+  try {
+    await withTimeout(pg.raw("select 1"));
+    return "ok";
+  } catch {
     return "down";
   }
 }

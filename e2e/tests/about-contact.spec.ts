@@ -79,7 +79,10 @@ for (const c of [
     expect(store).toMatchObject({
       name: c.shopName,
       address: { streetAddress: c.street, addressCountry: "BD" },
+      taxID: "000000000000",
     });
+    // The BIN is empty in the settings.
+    expect(store).not.toHaveProperty("vatID");
     await expectNoPlaceholders(page);
   });
 }

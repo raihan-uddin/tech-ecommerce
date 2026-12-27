@@ -10,7 +10,7 @@ import { type AdminText, bilingual, say } from "../../lib/cms/admin-text.ts";
 import { can, contentView, contentWrite, readPublished } from "../access.ts";
 import { checkMenuTarget, type MenuLink } from "../../lib/cms/menu-target.ts";
 import { catalogueForLinks } from "../menu-catalogue.ts";
-import { revalidateMenus } from "../revalidate-content.ts";
+import { noteDraftMenus, revalidateMenus } from "../revalidate-content.ts";
 
 // Mega menu and footer (issue 533). One global, EN + বাংলা labels, the same target in both
 // languages. A save is refused when a link would 404. Drafts stay off the shop until publish.
@@ -201,7 +201,7 @@ export const Menus: GlobalConfig = {
   },
   versions: { drafts: { autosave: { interval: 2000 } }, max: 20 },
   hooks: {
-    beforeOperation: [draftsOnly],
+    beforeOperation: [draftsOnly, noteDraftMenus],
     beforeChange: [knownLinks],
     afterChange: [revalidateMenus],
   },

@@ -1,11 +1,13 @@
 import { PaymentActions } from "@medusajs/framework/utils";
 import type { WebhookActionResult } from "@medusajs/framework/types";
 import {
+  bkashConfig,
   createPayment,
   findRefund,
+  madeWith,
+  pastLife,
   refundPayment,
   settlePayment,
-  type BkashConfig,
   type BkashRefund,
 } from "../../lib/payments/bkash";
 import { EXECUTE_NOTE, noteExecute } from "../../lib/payments/execute-note";
@@ -19,14 +21,6 @@ import {
 } from "../../lib/payments/gateway-provider";
 import { GatewayError, storefrontUrl, whole } from "../../lib/payments/gateways";
 
-const bkashConfig = (cfg: GatewayConfig): BkashConfig => ({
-  mode: cfg.mode,
-  username: cfg.values.username!,
-  password: cfg.values.password!,
-  app_key: cfg.values.app_key!,
-  app_secret: cfg.values.app_secret!,
-});
-
 /**
  * bKash tokenised checkout (#500), registered as `pp_bkash_default`. bKash's payment id is
  * stored with the session when the payment is created; the id in the callback URL is ignored,
@@ -38,7 +32,8 @@ class BkashPaymentProvider extends GatewayPaymentProvider {
 
   protected async start(cfg: GatewayConfig, input: StartInput): Promise<SessionData> {
     const { phone } = input.shopper;
-    const payment = await createPayment(bkashConfig(cfg), {
+    const bkash = bkashConfig(cfg);
+    const payment = await createPayment(bkash, {
       ref: input.ref,
       amount: input.amount,
       callback_url: storefrontUrl(input.locale, "return"),
@@ -49,8 +44,8 @@ class BkashPaymentProvider extends GatewayPaymentProvider {
         input.ref.slice(0, 20),
       ),
     });
-    // Medusa copies the old data into a session it starts again: a new payment has no note.
-    return { ...payment, [EXECUTE_NOTE]: null };
+    // A session that is started again must not keep the notes of the payment before it.
+    return { ...payment, ...madeWith(bkash), executed: false, [EXECUTE_NOTE]: null };
   }
 
   /** Settling executes the payment (takes the money); looking only queries it. */
@@ -65,11 +60,13 @@ class BkashPaymentProvider extends GatewayPaymentProvider {
         );
       }
     };
+    const bkash = bkashConfig(cfg);
     return settlePayment(
-      bkashConfig(cfg),
+      bkash,
       String(data.payment_id),
       String(data.amount),
       settle ? note : null,
+      { executed: data.executed === true, past: pastLife(bkash, data) },
     );
   }
 

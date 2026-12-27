@@ -137,3 +137,13 @@ export async function sendBrevoEmail(
   const body = (await res.json().catch(() => ({}))) as { messageId?: string };
   return { messageId: body.messageId ?? "" };
 }
+
+/** Whether Brevo answers and accepts the key. Sends nothing; the account it answers is not read. */
+export async function brevoAccepts(cfg: BrevoConfig, signal: AbortSignal): Promise<boolean> {
+  const res = await fetch(`${BREVO_API}/account`, {
+    headers: { "api-key": cfg.api_key, accept: "application/json" },
+    signal,
+  });
+  await res.body?.cancel();
+  return res.ok;
+}
