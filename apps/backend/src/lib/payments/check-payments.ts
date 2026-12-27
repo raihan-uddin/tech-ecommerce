@@ -4,6 +4,7 @@ import { completeCartWorkflowId } from "@medusajs/medusa/core-flows";
 import { recordAuditInTransaction } from "../audit/record";
 import { orderProgress } from "../unfinished-orders";
 import { askGatewayDetail } from "./ask-gateway";
+import { reopenFailedPayment } from "./failed-payment";
 import { finishPaidOrder } from "./finish-paid-order";
 import { gatewayConfig } from "./gateway-config";
 import { sessionIdOf, type GatewayDetail } from "./gateway-provider";
@@ -201,13 +202,8 @@ async function mayPlace(container: MedusaContainer, row: Claimed, cartId: string
 async function place(container: MedusaContainer, row: Claimed, cartId: string) {
   // First, so a server that stops while completing counts as a try too.
   if (!(await saveCheck(row, { place_tries: row.place_tries + 1 }))) return;
-  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Db;
   // Medusa refuses a session whose last check failed, although it was paid after all.
-  await pg.raw(
-    `update payment_session set status = 'pending', updated_at = now()
-      where id = ? and status = 'error' and deleted_at is null`,
-    [sessionIdOf(row.reference)],
-  );
+  await reopenFailedPayment(container, cartId);
   await container
     .resolve(Modules.WORKFLOW_ENGINE)
     .run(completeCartWorkflowId, { input: { id: cartId }, throwOnError: false });
