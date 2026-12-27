@@ -7,7 +7,8 @@ import { fakeCouriers, STEADFAST_VALUES } from "../../src/lib/courier-api/__test
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { tellRefundNeeded } from "../../src/lib/payments/refund-needed";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
-import { moneyOfOrder, PAID_WITHOUT_ORDER, refundOpen } from "../../src/lib/personal-data";
+import { moneyOfOrder, refundOpen } from "../../src/lib/erase-refusals";
+import { PAID_WITHOUT_ORDER } from "../../src/lib/personal-data";
 import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
