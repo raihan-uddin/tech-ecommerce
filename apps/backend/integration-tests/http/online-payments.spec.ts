@@ -1607,6 +1607,27 @@ medusaIntegrationTestRunner({
         });
       });
 
+      // Owner decision: no money goes back by itself; staff check and approve every refund.
+      it("staff cancelling a paid order moves no money at the gateway", async () => {
+        await switchOn("bkash", BKASH_KEYS);
+        const cart = await openCart();
+        await cart.startPayment(BKASH_PROVIDER, { shopper: { phone: "01700000000" } });
+        const [paymentId] = [...gw.bkash.keys()];
+        gw.bkash.get(paymentId!)!.approved = true;
+        const { order } = await cart.complete();
+        expect((await orderPayment(order!.id))[0].captured_at).toBeTruthy();
+
+        const staff = (await staffUser(container, "order_manager")).headers;
+        const asked = gw.requests.length;
+        await api.post(
+          `/admin/orders/${order!.id}/cancel`,
+          {},
+          { headers: staff, validateStatus: () => true },
+        );
+        // Whether the cancel is refused or goes on, the gateway is asked for nothing.
+        expect(gw.requests.slice(asked).map((r) => r.url)).toEqual([]);
+      });
+
       describe("the shopper's own cart while a payment is open (issue 1887)", () => {
         const PROVIDERS = { sslcommerz: SSL_PROVIDER, bkash: BKASH_PROVIDER };
         const KEYS = { sslcommerz: SSL_KEYS, bkash: BKASH_KEYS };
