@@ -229,7 +229,37 @@ describe("upgrade-postgres.sh", () => {
     expect(changes(res.calls)).toEqual([]);
     // Without a recorded upgrade there is nothing to go back to.
     rmSync(join(dir, "postgres-upgrade"));
-    expect(run("--back", "shop").err).toContain("no upgrade is recorded");
+    const none = run("--back", "shop").err;
+    expect(none).toMatch(/^✖ no upgrade is recorded/);
+  });
+
+  it("--back knows the upgrade after a power cut right behind the mark", () => {
+    // Only the line written before the mark is there; current-release still has the old name.
+    const shop: Shop = {
+      volumes: { "postgres-data": ["17"], "postgres-data-18": ["18", "live"] },
+      mounted: "postgres-data-18",
+    };
+    writeFileSync(join(dir, "postgres-upgrade.next"), "v1 v2 2026-12-24T10:00:00Z\n");
+    const res = run("--back", "no", shop);
+    expect(res.out).toContain(
+      "starts v1 again with the data from before the upgrade (2026-12-24T10",
+    );
+    expect(res.err).toContain("Cancelled. Nothing was changed.");
+    // One of an upgrade that never opened, to another Postgres, does not count.
+    writeFileSync(join(dir, "postgres-upgrade.next"), "v2 v1 2026-12-26T10:00:00Z\n");
+    writeFileSync(join(dir, "postgres-upgrade"), "v1 v2 2026-12-25T10:00:00Z\n");
+    expect(run("--back", "no", shop).out).toContain("before the upgrade (2026-12-25T10");
+  });
+
+  it("forces the mark and the record to the disk, the record before the mark", () => {
+    const record = text.indexOf('on_disk "$RECORD.next"\n');
+    expect(record).toBeGreaterThan(0);
+    expect(text.slice(record)).toMatch(/^on_disk "\$RECORD\.next"\nset_state "\$TO_VOLUME" live\n/);
+    expect(text).toMatch(/sync \/files\/upgrade-state\.new && mv [^&]+ && sync \/files'/);
+    writeFileSync(join(dir, "postgres-upgrade.next"), "v1 v2 2026-12-24T10:00:00Z\n");
+    const out = stopIn("opening");
+    expect(out).toMatch(/ON DISK \S+\/postgres-upgrade \S+\/current-release \S+\/previous-release/);
+    expect(existsSync(join(dir, "postgres-upgrade.next"))).toBe(false);
   });
 
   it("deletes only a volume the shop does not use, by its full name", () => {
@@ -304,7 +334,7 @@ describe("upgrade-postgres.sh", () => {
         ${stuck ? "return 1" : `if grep -q late ${dir}/alive; then echo oneoff-2 > ${dir}/alive; else : > ${dir}/alive; fi`}
       }
       keep_output() { :; }; clear_half_made() { :; }; timeout() { :; }
-      LOG=/dev/null
+      LOG=/dev/null; on_disk() { echo "ON DISK $*"; }
       sql() { echo "ASKED" ; return 1; } # the database does not answer
       log() { echo "LOG $*"; }
       set_state() {

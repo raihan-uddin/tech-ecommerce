@@ -54,11 +54,14 @@ sql() { # <container> <database> <query>
 }
 set_state() { # <volume, without the project> <state>
   # Written beside it and renamed: a full disk must not leave an empty mark. One at a time, by name; one
-  # that a crash left behind goes first.
+  # that a crash left behind goes first. On the disk before this returns: the shop opens next, and a
+  # power cut must not take back which database has its orders.
   docker rm -f "$P-postgres-mark" > /dev/null 2>&1 || true
   docker run --rm --name "$P-postgres-mark" --network none -v "${P}_$1:/files" --entrypoint sh "$IMAGE" \
-    -c 'echo "$1" > /files/upgrade-state.new && mv /files/upgrade-state.new /files/upgrade-state' sh "$2"
+    -c 'echo "$1" > /files/upgrade-state.new && sync /files/upgrade-state.new && mv /files/upgrade-state.new /files/upgrade-state && sync /files' sh "$2"
 }
+# After a power cut the newest files can be empty or gone, unless they were forced to the disk.
+on_disk() { sync "$@" "$ENV_DIR" 2> /dev/null || true; } # <files in the env folder>
 confirm() { # <what is asked for> <the answer that goes on>
   local answer
   read -r -p "$1: " answer || true
@@ -127,11 +130,18 @@ LIVE=$(live_postgres "$IMAGE") || die "could not read the database files' versio
 [[ $LIVE =~ ^[0-9]+\ postgres-data ]] || die "cannot tell which Postgres volume the shop uses (${LIVE:-none found}): docs/runbooks/postgres-upgrade.md"
 FROM_MAJOR=${LIVE%% *}
 FROM_VOLUME=${LIVE#* }
+# The record of the upgrade the shop's data went through last. The power can go between the mark
+# `live` and $RECORD: then the line written before the mark counts, if it is about this Postgres.
+SINCE_FILE=$RECORD
+if { read -r _ to _ < "$RECORD.next"; } 2> /dev/null \
+  && [ "$(postgres_major "$(compose_postgres_image "$(release_dir "$to")/infra/compose.prod.yaml" 2> /dev/null)")" = "$FROM_MAJOR" ]; then
+  SINCE_FILE=$RECORD.next
+fi
 
 # --- Delete a volume the shop no longer uses ---
 if [ "$VERSION" = --remove-unused ]; then
   mapfile -t unused < <(docker volume ls -q -f "name=^${P}_postgres-data" | grep -vxF "${P}_$FROM_VOLUME" || true)
-  echo "The shop's data is in ${P}_$FROM_VOLUME (Postgres $FROM_MAJOR), since $(cut -d' ' -f3 "$RECORD" 2> /dev/null || echo "the installation")."
+  echo "The shop's data is in ${P}_$FROM_VOLUME (Postgres $FROM_MAJOR), since $(cut -d' ' -f3 "$SINCE_FILE" 2> /dev/null || echo "the installation")."
   [ "${#unused[@]}" -gt 0 ] || { echo "There is no other Postgres volume."; exit 0; }
   [ -n "$(container)" ] || die "Postgres is not running: check the shop first"
   docker inspect -f '{{range .Mounts}}{{.Name}} {{end}}' "$(container)" | grep -qF "${P}_$FROM_VOLUME " \
@@ -147,7 +157,7 @@ fi
 
 # --- Back to the older version, after the shop has been open on the new one ---
 if [ "$VERSION" = --back ]; then
-  read -r BACK_TO MOVED_TO SINCE < "$RECORD" 2> /dev/null || die "no upgrade is recorded in $RECORD"
+  { read -r BACK_TO MOVED_TO SINCE < "$SINCE_FILE"; } 2> /dev/null || die "no upgrade is recorded in $RECORD"
   old_image=$(compose_postgres_image "$(release_dir "$BACK_TO")/infra/compose.prod.yaml")
   [ "$(postgres_major "$old_image")" -lt "$FROM_MAJOR" ] || die "the shop's data is in Postgres $FROM_MAJOR already"
   # A broken database may be the reason to go back: without an answer from it this goes on. Its
@@ -197,7 +207,8 @@ EOF
   STAGE=after
   echo "$BACK_TO" > "$ENV_DIR/current-release"
   echo "$CURRENT" > "$ENV_DIR/previous-release"
-  mv "$RECORD" "$RECORD.undone"
+  mv "$SINCE_FILE" "$RECORD.undone"
+  on_disk "$ENV_DIR/current-release" "$ENV_DIR/previous-release"
   remove_writers "$BACK_TO" || { STAGE=said; exit 1; }
   clear_half_made
   compose "$BACK_TO" up -d --wait --wait-timeout 300 --remove-orphans
@@ -269,7 +280,9 @@ record_opened() {
   [ -n "$opened_at" ] || opened_at=$(date -u +%FT%TZ)
   { echo "$CURRENT $VERSION $opened_at" > "$RECORD" \
     && echo "$VERSION" > "$ENV_DIR/current-release" \
-    && echo "$CURRENT" > "$ENV_DIR/previous-release"; } \
+    && echo "$CURRENT" > "$ENV_DIR/previous-release" \
+    && on_disk "$RECORD" "$ENV_DIR/current-release" "$ENV_DIR/previous-release" \
+    && rm -f "$RECORD.next"; } \
     || log "  ⚠ $RECORD, current-release or previous-release could not be written: is the disk full? They must say \"$CURRENT $VERSION $opened_at\", \"$VERSION\" and \"$CURRENT\""
 }
 # Every way out of this script before the end comes through here, a lost connection too.
@@ -314,6 +327,7 @@ on_exit() {
       log "✖ THE SHOP STAYS CLOSED: the mark in ${P}_$TO_VOLUME cannot be read ($state), so nothing says which database is the shop's. Repair Docker or the disk, then: $SCRIPTS/deploy.sh $ENV_DIR $CURRENT (it looks at the mark first)"
       exit 1 ;;
   esac
+  rm -f "$RECORD.next"
   clear_half_made
   if compose "$CURRENT" up -d --wait --wait-timeout 300 --remove-orphans; then
     shop_restarts
@@ -408,6 +422,9 @@ DEPLOY_SESSION=1 DEPLOY_CLOSED=yes "$SCRIPTS/deploy.sh" "$ENV_DIR" "$VERSION"
 
 # Still "closed": if the mark cannot be written, everything goes back. No program that takes orders or
 # jobs starts on the new version before its volume is marked.
+opened_at=$(date -u +%FT%TZ)
+echo "$CURRENT $VERSION $opened_at" > "$RECORD.next"
+on_disk "$RECORD.next"
 set_state "$TO_VOLUME" live
 PHASE=opened
 record_opened
