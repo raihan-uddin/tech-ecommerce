@@ -270,6 +270,25 @@ medusaIntegrationTestRunner({
           expect(ssl.state.sessions.size).toBe(0);
         });
 
+        it("the order is linked only to the payment collection yet: the same answer", async () => {
+          const cart = await openCart();
+          await cart.startPayment(COD_PROVIDER);
+          expect((await order(cart)).data.type).toBe("order");
+          // As after a stop of the server between the order's two links.
+          await container
+            .resolve(Modules.CART)
+            .updateCarts(cart.cartId, { completed_at: null } as never);
+          const { rowCount } = await container
+            .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+            .raw("delete from order_cart where cart_id = ?", [cart.cartId]);
+          expect(rowCount).toBe(1);
+          for (const provider of [SSL_PROVIDER, COD_PROVIDER]) {
+            const res = await cart.startPayment(provider);
+            expect([res.status, res.data.code]).toEqual([409, "cart_ordered"]);
+          }
+          expect(ssl.state.sessions.size).toBe(0);
+        });
+
         it("the payment came first: the order is told that a payment is open", async () => {
           const cart = await openCart();
           await cart.startPayment(COD_PROVIDER);
