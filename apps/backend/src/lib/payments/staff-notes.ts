@@ -342,7 +342,7 @@ export async function countNote(id: string, actor: AuditActor): Promise<CountNot
     sessionId: found.entity_id,
   });
   if ("refused" in saved) return `save_${saved.refused}`;
-  const result = await countAndAnnounce(saved.paymentId, actor);
+  const result = await countAndAnnounce(saved.paymentId, actor, { now: true });
   if (result !== "counted") return result;
   const { gateway, reference, amount } = found.after ?? {};
   await recordAudit(appContainer, {

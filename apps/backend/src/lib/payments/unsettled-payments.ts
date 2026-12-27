@@ -370,11 +370,17 @@ export type CountResult =
  * asked for, the payment is still unsettled and staff can do it again. Money beyond what is due
  * stays unsettled, to be refunded.
  *
+ * `now`: also a payment that was saved a moment ago.
+ *
  * - `sent_out`: a parcel is booked, shipped or handed over with the cash to collect.
  * - `does_not_fit`: the order needs no money, or more than this payment.
  */
-export async function countForOrder(paymentId: string, actor: AuditActor): Promise<CountResult> {
-  const result = await withPayment(paymentId, async (row): Promise<CountResult> => {
+export async function countForOrder(
+  paymentId: string,
+  actor: AuditActor,
+  more: Pick<Filter, "now"> = {},
+): Promise<CountResult> {
+  const count = async (row: Row): Promise<CountResult> => {
     if (!row.order_id) return "no_order";
     const reason = openRefundReason(await openRefundsOf(paymentId));
     if (reason) return reason;
@@ -437,16 +443,20 @@ export async function countForOrder(paymentId: string, actor: AuditActor): Promi
       });
     });
     return "counted";
-  });
-  return result ?? "gone";
+  };
+  return (await withPayment(paymentId, count, more)) ?? "gone";
 }
 
 /**
  * `countForOrder`, and then the usual order messages, when this order never got them: its checkout
  * stopped before it saved the payment (issue 2119). The count stands when they cannot be sent.
  */
-export async function countAndAnnounce(paymentId: string, actor: AuditActor): Promise<CountResult> {
-  const result = await countForOrder(paymentId, actor);
+export async function countAndAnnounce(
+  paymentId: string,
+  actor: AuditActor,
+  more: Pick<Filter, "now"> = {},
+): Promise<CountResult> {
+  const result = await countForOrder(paymentId, actor, more);
   if (result !== "counted") return result;
   try {
     const { order_id } = await paymentNow(paymentId);
