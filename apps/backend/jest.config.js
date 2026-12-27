@@ -18,6 +18,7 @@ module.exports = {
   moduleFileExtensions: ["js", "ts", "json"],
   modulePathIgnorePatterns: ["dist/", "<rootDir>/.medusa/"],
   setupFiles: ["./integration-tests/setup.js"],
+  setupFilesAfterEnv: ["./integration-tests/setup-after-env.js"],
   // Which spec runs in which CI job (--shard): by measured time.
   ...(process.env.TEST_TYPE === "integration" && {
     testSequencer: "./integration-tests/shard-by-time.js",

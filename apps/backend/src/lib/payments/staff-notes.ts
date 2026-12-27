@@ -6,7 +6,7 @@ import {
   recordAuditInTransaction,
   type AuditActor,
 } from "../audit/record";
-import { freeCartOf, takeOffCart } from "../cart-owner";
+import { freeCartOf, inTurn, takeOffCart } from "../cart-owner";
 import { askAbout, standingOf, startedOf } from "./check-payments";
 import { sessionRef } from "./gateway-provider";
 import { countAndAnnounce, type CountResult } from "./count-for-order";
@@ -146,7 +146,8 @@ async function rows(
          left join cart_address ba on ba.id = cart.billing_address_id
          left join payment_session ps on e.entity_type = 'payment' and ps.id = e.entity_id
          left join payment_check pc
-           on e.entity_type = 'payment' and 'payses_' || pc.reference = e.entity_id
+           on e.entity_type = 'payment' and pc.reference = substr(e.entity_id, 8)
+          and pc.deleted_at is null
          ${newerOrder(
            // Since the payment was started: the shopper may have ordered before staff were told.
            "coalesce(ps.created_at, pc.created_at, e.created_at)",
@@ -353,7 +354,9 @@ async function settleUnclear(
     });
   };
   if (!cartId) return work();
-  return appContainer.resolve(Modules.LOCKING).execute(cartId, work, { timeout: 30 });
+  return inTurn(appContainer, cartId, () =>
+    appContainer.resolve(Modules.LOCKING).execute(cartId, work, { timeout: 30 }),
+  );
 }
 
 type SaveRefusal = Extract<SavePaymentResult, { refused: string }>["refused"];
@@ -411,14 +414,16 @@ export async function settleNote(
   }
   const cartId = found?.action === "payment.refund_needed" ? found.after?.cart_id : undefined;
   if (!found || !cartId) return settle(id, note, actor, mayRefund);
-  return appContainer.resolve(Modules.LOCKING).execute(
-    cartId,
-    async () => {
-      const result = await settle(id, note, actor, mayRefund);
-      if (result === "settled") await freeCartOf(appContainer, cartId, found.entity_id);
-      return result;
-    },
-    { timeout: 30 },
+  return inTurn(appContainer, cartId, () =>
+    appContainer.resolve(Modules.LOCKING).execute(
+      cartId,
+      async () => {
+        const result = await settle(id, note, actor, mayRefund);
+        if (result === "settled") await freeCartOf(appContainer, cartId, found.entity_id);
+        return result;
+      },
+      { timeout: 30 },
+    ),
   );
 }
 

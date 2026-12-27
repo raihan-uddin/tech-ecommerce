@@ -222,16 +222,23 @@ export const CARTS_OF_CUSTOMER = `(
          where o.customer_id = ? and oc.deleted_at is null)`;
 
 /**
- * Whether a payment of this customer that was started less than `hours` ago has no clear answer yet,
- * also one that is off its cart: Medusa deletes that session, but the shopper may still have the
+ * Whether a payment of this customer that was started less than `hours` ago has no clear answer yet:
+ * one that is saved and captured has one, also before the job looks again. Counted is one that is
+ * off its cart too: Medusa deletes that session, but the shopper may still have the
  * gateway's page open. `on`: the transaction of the erase.
  */
 export async function paymentWaiting(customerId: string, hours: number, on: Db): Promise<boolean> {
   const { rows } = await on.raw(
+    // `next_check_at` says the same as the state, and has an index.
     `select 1 from payment_check
-      where state = 'waiting' and deleted_at is null
+      where state = 'waiting' and next_check_at is not null and deleted_at is null
         and created_at > now() - make_interval(hours => ?::int)
-        and cart_id in ${CARTS_OF_CUSTOMER} limit 1`,
+        and cart_id in ${CARTS_OF_CUSTOMER}
+        and not exists (
+          select 1 from payment p
+           where p.payment_session_id = 'payses_' || payment_check.reference
+             and p.captured_at is not null and p.canceled_at is null and p.deleted_at is null)
+      limit 1`,
     [hours, customerId, customerId],
   );
   return rows.length > 0;

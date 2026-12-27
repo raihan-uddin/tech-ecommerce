@@ -583,20 +583,21 @@ medusaIntegrationTestRunner({
           const { paymentId } = (await savePaymentForOrder(container, await asked(cart))) as {
             paymentId: string;
           };
+          const ofOrder = async () => (await actions()).filter((a) => a.startsWith("order."));
           const count = (more = {}) => countForOrder(paymentId, nobody, {}, more);
           expect(await count()).toBe("gone");
           await rows(`update "order" set status = 'canceled'`);
           expect(await count({ now: true })).toBe("no_order");
-          expect(await actions()).toEqual([]);
+          expect(await ofOrder()).toEqual([]);
           await rows(`update "order" set status = 'pending'`);
 
           expect(await count({ now: true })).toBe("counted");
-          expect(await actions()).toEqual(["order.late_payment_found"]);
+          expect(await ofOrder()).toEqual(["order.late_payment_found"]);
           expect(placed).toEqual([]);
           expect(await runLater()).toBe(1);
-          await finished(cart);
+          expect(await ofOrder()).toEqual(["order.late_payment_found", "order.finished_late"]);
           expect(await runLater()).toBe(0);
-          expect(placed).toHaveLength(1);
+          expect(placed).toEqual(await orderIds());
         });
 
         it("bKash, its session deleted: asked again, saved, never confirmed a second time", async () => {

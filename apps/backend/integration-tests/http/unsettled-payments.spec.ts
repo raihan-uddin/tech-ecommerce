@@ -1,14 +1,23 @@
-import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { medusaIntegrationTestRunner, TestEventUtils } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
-import { createApiKeysWorkflow } from "@medusajs/medusa/core-flows";
+import {
+  createApiKeysWorkflow,
+  createOrderPaymentCollectionWorkflow,
+  processPaymentWorkflow,
+} from "@medusajs/medusa/core-flows";
 import { recordAudit } from "../../src/lib/audit/record";
 import { fakeCouriers, STEADFAST_VALUES } from "../../src/lib/courier-api/__tests__/fixtures";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { tellRefundNeeded } from "../../src/lib/payments/refund-needed";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { moneyOfOrder, refundOpen } from "../../src/lib/erase-refusals";
-import { PAID_WITHOUT_ORDER, PAYMENT_IN_PROGRESS } from "../../src/lib/personal-data";
+import { orderMetadataLockKey } from "../../src/lib/order-metadata";
+import {
+  CHECKOUT_RUNNING,
+  PAID_WITHOUT_ORDER,
+  PAYMENT_IN_PROGRESS,
+} from "../../src/lib/personal-data";
 import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
@@ -100,16 +109,19 @@ medusaIntegrationTestRunner({
       /**
        * Paid online, no order, and ordered with cash on delivery. The shop itself prevents this since
        * issue 1887, so the payment is taken off the cart by hand: older carts can still be like it.
+       * It is out of sight while the order is placed: with it the cart takes no order (issue 1999).
        */
       const paidTwice = async ({ paid = 1, ordered = 1 } = {}) => {
         const first = await taken(20, paid);
         await container.resolve(Modules.PAYMENT).deletePaymentSession(`payses_${first.ref}`);
+        await sql(`update payment set deleted_at = now() where id = ?`, [first.id]);
         await setQuantity(first.cart.cartId, 3);
         await setQuantity(first.cart.cartId, ordered);
         const cod = await first.cart.startPayment(COD_PROVIDER);
         expect([cod.status, cod.data.message]).toEqual([200, undefined]);
         const { order } = await first.cart.complete();
         expect(order).toBeTruthy();
+        await sql(`update payment set deleted_at = null where id = ?`, [first.id]);
         return { ...first, orderId: order!.id };
       };
       /** An order paid with SSLCOMMERZ, as usual. */
@@ -755,6 +767,83 @@ medusaIntegrationTestRunner({
           expect(ssl.requests).toHaveLength(asked);
         });
 
+        /** In every collection of the order: `openCash` reads only the first. */
+        const allOpenCash = async (orderId: string) =>
+          (
+            await sql(
+              `select p.amount::float as amount from payment p
+                 join order_payment_collection opc on opc.payment_collection_id = p.payment_collection_id
+                where opc.order_id = ? and p.provider_id = ? and p.canceled_at is null
+                  and p.captured_at is null and p.deleted_at is null`,
+              [orderId, COD_PROVIDER],
+            )
+          ).map((p) => p.amount);
+        /** Another piece on the order; the answer is its price. */
+        const oneMore = async (orderId: string) => {
+          const before = await due(orderId);
+          const { data } = await api.get(`/admin/orders/${orderId}?fields=*items`, {
+            headers: owner,
+          });
+          const [item] = data.order.items;
+          const edit = `/admin/order-edits`;
+          expect((await post(edit, { order_id: orderId })).status).toBe(200);
+          const quantity = item.quantity + 1;
+          expect(
+            (await post(`${edit}/${orderId}/items/item/${item.id}`, { quantity })).status,
+          ).toBe(200);
+          expect((await post(`${edit}/${orderId}/confirm`)).status).toBe(200);
+          return (await due(orderId)) - before;
+        };
+
+        it("counted, then an edit beside new online money: only what is owed opens, not the old cash", async () => {
+          const { id, orderId } = await paidTwice();
+          const parcel = await pack(orderId);
+          await ship(orderId, parcel);
+          await deliver(orderId, parcel);
+          expect((await countDelivered(id)).data).toEqual({ ok: true });
+
+          const module = container.resolve(Modules.PAYMENT);
+          const { result } = await createOrderPaymentCollectionWorkflow(container).run({
+            input: { order_id: orderId, amount: 100 },
+          });
+          const session = await module.createPaymentSession(result[0]!.id, {
+            provider_id: PROVIDER,
+            amount: 100,
+            currency_code: "bdt",
+            data: {},
+          });
+          const price = await oneMore(orderId);
+          expect(await allOpenCash(orderId)).toEqual([]);
+          ssl.attempt(session.data!.ref as string, { status: "VALID", amount: "100.00" });
+          const bus = container.resolve(Modules.EVENT_BUS);
+          const opened = TestEventUtils.waitSubscribersExecution("payment.captured", bus as never);
+          await processPaymentWorkflow(container).run({
+            input: { action: "captured", data: { session_id: session.id, amount: 100 } },
+          });
+          await opened;
+          expect(await due(orderId)).toBe(price - 100);
+          expect(await allOpenCash(orderId)).toEqual([price - 100]);
+        });
+
+        it("an edit leaves the collection of an online payment with money as it is", async () => {
+          const { id, orderId } = await paidTwice({ paid: 3, ordered: 1 });
+          const collection = async () =>
+            (
+              await sql(
+                `select pc.status::text as status from payment_collection pc
+                   join payment p on p.payment_collection_id = pc.id where p.id = ?`,
+                [id],
+              )
+            )[0]!.status;
+          const before = await collection();
+          await oneMore(orderId);
+          expect(await allOpenCash(orderId)).toEqual([await due(orderId)]);
+          expect(await collection()).toBe(before);
+          expect((await count(id)).data).toEqual({ ok: true });
+          expect(await collection()).toBe(before);
+          expect(await allOpenCash(orderId)).toEqual([]);
+        });
+
         it("refused when cash was recorded after the delivery: only a refund is left", async () => {
           const { id, total, orderId } = await paidTwice();
           const parcel = await pack(orderId);
@@ -1036,7 +1125,24 @@ medusaIntegrationTestRunner({
 
           expect((await points()).owed).toEqual([{ order, amount: total }]);
           await refused(moneyOfOrder(order));
-          expect((await sent(id, total)).status).toBe(200);
+          // Staff work on its payment: they have the turn and the cart, and wait for the order. The
+          // erase takes those first too, so neither waits for the other for ever.
+          const locking = container.resolve(Modules.LOCKING);
+          const key = orderMetadataLockKey(orderId);
+          await locking.acquire(key, { ownerId: "a-colleague", expire: 60 });
+          const working = sent(id, total);
+          let free = true;
+          for (let i = 0; free && i < 100; i++) {
+            await new Promise((r) => setTimeout(r, 50));
+            free = await locking.acquire(cart.cartId, { ownerId: "probe" }).then(
+              () => locking.release(cart.cartId, { ownerId: "probe" }),
+              () => false,
+            );
+          }
+          expect(free).toBe(false);
+          await refused(CHECKOUT_RUNNING);
+          await locking.release(key, { ownerId: "a-colleague" });
+          expect((await working).status).toBe(200);
           expect((await points()).owed).toEqual([]);
 
           // A payment started on its cart a few hours ago may still go through.

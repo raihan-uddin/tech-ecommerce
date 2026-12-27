@@ -23,7 +23,7 @@ import { Help, PageHeader } from "../components/notices";
 import { ParcelEvents } from "../components/parcel-events";
 import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
-import { takaTyped } from "../lib/cod-cash";
+import { NO_CUSTOMER_DETAILS, takaTyped } from "../lib/cod-cash";
 import { formatTaka, formatTakaExact } from "../lib/money";
 import {
   bookingDestination,
@@ -983,6 +983,7 @@ function GiveUpDelivery({ orderId, amount }: { orderId: string; amount: number }
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />
+      <Help {...NO_CUSTOMER_DETAILS} />
       <Button
         size="small"
         variant="secondary"
@@ -1164,12 +1165,17 @@ function AdvanceSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
   });
   const advance = q.data?.advance;
   if (!advance) return null;
-  const { open, received, packed, delivered } = advance;
+  const { open, received, packed, delivered, refunded } = advance;
   const form = advance.can && canEdit && open > 0;
   if (!form && received <= 0) return null;
   const x = formatTaka(received);
   const recorded: Pair = { en: `Advance recorded: ${x}.`, bn: `অগ্রিম রেকর্ড হয়েছে: ${x}।` };
-  if (!delivered) {
+  if (refunded) {
+    recorded.en +=
+      " Some or all of the online payment was given back: ask the Owner how much is left to collect.";
+    recorded.bn +=
+      " অনলাইন পেমেন্টের কিছু বা পুরো টাকা ফেরত দেওয়া হয়েছে: আর কত টাকা নিতে হবে, মালিককে জিজ্ঞেস করুন।";
+  } else if (!delivered) {
     const r = formatTaka(open);
     recorded.en +=
       open > 0

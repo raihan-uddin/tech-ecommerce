@@ -103,7 +103,7 @@ import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/
 import { z } from "@medusajs/framework/zod";
 import { bookCapturesAround } from "../lib/capture-cash";
 import { chargeArrivedAfter } from "../lib/return-arrived";
-import { refuseBeforeDelivery } from "../lib/cash-advance";
+import { refuseBeforeDelivery, refuseOtherAmount } from "../lib/cash-advance";
 import { keepCashOpenAfter, refuseMoreThanCollected } from "../lib/cash-payment";
 import { isOwnDelivery } from "../lib/couriers";
 import { refuseMoneyOnDraft } from "../lib/draft-payment";
@@ -148,6 +148,7 @@ import {
   markCartQuestion,
   markCartRead,
   markCartRenew,
+  collectionHoldsMoney,
   refuseCart,
 } from "../lib/cart-owner";
 import { cartPriceGuard, CartPricesBody, priceRefusalStatus } from "../lib/cart-price";
@@ -701,7 +702,8 @@ async function draftOrderStockGuard(
 async function refundOpenGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const id = req.params.id!;
   try {
-    if (await refundOpen(id)) refuseCart(res, id, "paying");
+    if ((await refundOpen(id)) || (await collectionHoldsMoney(req.scope, id)))
+      refuseCart(res, id, "paying");
     else next();
   } catch (err) {
     next(err);
@@ -1788,6 +1790,7 @@ export default defineMiddlewares({
         refuseMoneyOnDraft,
         bookCapturesAround,
         refuseBeforeDelivery,
+        refuseOtherAmount,
       ],
     },
     {

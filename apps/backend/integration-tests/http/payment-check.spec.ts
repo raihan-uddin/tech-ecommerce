@@ -744,6 +744,21 @@ medusaIntegrationTestRunner({
           expect(await erase()).toBe("erased");
         });
 
+        it("a payment that is saved but not captured still waits; captured, it has its answer", async () => {
+          const { ref, cartId, erase } = await ofCustomer();
+          await sql(
+            `insert into payment (id, amount, raw_amount, currency_code, provider_id, data, payment_collection_id, payment_session_id)
+             select 'pay_saved', 100, '{"value":"100"}', 'bdt', ?, '{}', payment_collection_id, ?
+               from cart_payment_collection where cart_id = ? limit 1`,
+            [SSL, `payses_${ref}`, cartId],
+          );
+          expect(await erase()).toBe(PAYMENT_IN_PROGRESS);
+          await sql(`update payment set captured_at = now(), deleted_at = now()`);
+          expect(await erase()).toBe(PAYMENT_IN_PROGRESS);
+          await sql(`update payment set deleted_at = null`);
+          expect(await erase()).toBe("erased");
+        });
+
         it("unclear, then not paid: erased once it has left the list", async () => {
           const { erase } = await unclear();
           expect(await kinds()).toEqual(["payment_unclear"]);

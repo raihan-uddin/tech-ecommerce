@@ -211,6 +211,8 @@ const progressOf = (result: object) => {
 const NOT_AUTHORIZED = /not authorized with the provider|payment sessions are required/i;
 /** Medusa's answer (409) while another request holds the cart: its error handler rewords it. */
 const BUSY = /already being completed|conflicted with another request/i;
+/** The part of it for a request that waited too long for another one of the same cart. */
+const WAITED = /conflicted with another request/i;
 /** Our backend's answer (409 `order_placed`) for a cart whose order is older than 24 hours. */
 const ORDERED_BEFORE = /order was placed from this cart/i;
 /** Medusa's answer to a change of a cart that has become an order. */
@@ -522,11 +524,13 @@ async function tryOrder(
         if (hasPayment(err)) redirect(localePath(routes.paymentReturn, v.locale));
         // Too little stock: no new payment was started.
         if (isStockError(err)) return { status: "stock" };
-        if (isTryAgain(err)) return tryAgain;
+        if (isTryAgain(err) || (err instanceof FetchError && WAITED.test(err.message)))
+          return tryAgain;
         if (isCouponWait(err)) return { status: "couponWait" };
         // Or the cart became an order meanwhile, in another tab: below, that order is shown.
         const ordered = err instanceof FetchError && COMPLETED.test(err.message);
-        if (cartRefusal(err) === "open" || isPriceRefusal(err) || ordered) throw err;
+        if (cartRefusal(err) === "open" || isPriceRefusal(err) || ordered || cartGone(err))
+          throw err;
         console.error("payment gateway refused", err);
         return { status: "gateway" };
       }
@@ -561,7 +565,8 @@ async function tryOrder(
     if (isPriceRefusal(err) && !again) return tryOrder(prev, form, { coupon });
     const says = (text: RegExp) => err instanceof FetchError && text.test(err.message);
     // An earlier press became the order while this one was on its way: show that order.
-    if (err === ORDERED || says(COMPLETED)) return earlierOrder(v, "empty");
+    // Or the cart is gone: its customer's data was deleted meanwhile.
+    if (err === ORDERED || says(COMPLETED) || cartGone(err)) return earlierOrder(v, "empty");
     // Staff are deciding about an earlier payment for this cart: no order in cash next to it.
     if (hasPayment(err)) redirect(localePath(routes.paymentReturn, v.locale));
     if (isStockError(err)) return { status: "stock" };
