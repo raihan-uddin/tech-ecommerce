@@ -133,7 +133,7 @@ FROM_VOLUME=${LIVE#* }
 # The record of the upgrade the shop's data went through last. The power can go between the mark
 # `live` and $RECORD: then the line written before the mark counts, if it is about this Postgres.
 SINCE_FILE=$RECORD
-if { read -r _ to _ < "$RECORD.next"; } 2> /dev/null \
+if ! cmp -s "$RECORD.next" "$RECORD" && { read -r _ to _ < "$RECORD.next"; } 2> /dev/null \
   && [ "$(postgres_major "$(compose_postgres_image "$(release_dir "$to")/infra/compose.prod.yaml" 2> /dev/null)")" = "$FROM_MAJOR" ]; then
   SINCE_FILE=$RECORD.next
 fi
@@ -208,6 +208,7 @@ EOF
   echo "$BACK_TO" > "$ENV_DIR/current-release"
   echo "$CURRENT" > "$ENV_DIR/previous-release"
   mv "$SINCE_FILE" "$RECORD.undone"
+  rm -f "$RECORD.next"
   on_disk "$ENV_DIR/current-release" "$ENV_DIR/previous-release"
   remove_writers "$BACK_TO" || { STAGE=said; exit 1; }
   clear_half_made

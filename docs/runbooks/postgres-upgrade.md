@@ -16,10 +16,10 @@ Measured in the rehearsal (made-up data: 21,892 orders, 1,200 products, database
 
 | Shop closed for | Computer | What happened |
 |---|---|---|
-| 79 to 132 s (six runs) | calm | upgrade |
+| 79 to 136 s (nine runs) | calm; three of them on a virtual server with 4 cores and 8 GB | upgrade |
 | 172 and 189 s | busy | upgrade |
 | 429 to 469 s (three runs) | very busy | upgrade |
-| 107 to 183 s (seven runs) | calm | connection lost during the migrations; smoke test failed; the new volume could not be marked. It went back by itself |
+| 107 to 183 s (eight runs) | calm | connection lost or Docker restarted during the migrations; smoke test failed; the new volume could not be marked. It went back by itself |
 | 79 to 443 s (seven runs), 820 s (one) | busy to hardly moving | something failed on purpose, and it went back by itself |
 | 294 s | busy | a real fault, repaired since: the new Postgres needed longer to stop than Docker waited. It went back by itself |
 | 46 to 212 s (eleven runs, the whole command) | calm to very busy | `--back` later |
@@ -63,6 +63,8 @@ It ends with `✔ <project> runs <version> on Postgres 18; the shop was closed f
 
 Before the old version starts, the script removes every program of the shop that is still alive, a migration after a lost connection for example: it would go on in the old database. If one cannot be removed, the shop **stays closed**, and the script says which one and what to do. It stays closed too when the mark that says which volume is the shop's cannot be written or read (a full disk): the line in `deploy.log` has the next command.
 
+**If only Docker restarted**, wait: the script notices it and goes back by itself.
+
 **If the server itself went down in the middle**, nothing goes back by itself. The shop stays closed after the restart: the old programs do not start again. First remove what may be left of the new release, then start the version that has the shop's data:
 
 ```sh
@@ -75,6 +77,8 @@ done | xargs -r docker rm -f
 docker rm -f $P-postgres-upgrade   # "No such container" is fine
 ~/tech-ecommerce/infra/scripts/deploy.sh $DIR "$(cat $DIR/current-release)"
 ```
+
+This takes one to two and a half minutes. `deploy.log` can end with "THE SHOP STAYS CLOSED: programs of the shop could not be removed" when the server was restarted in the normal way: the same commands are the answer. Tried on 27 Dec 2026 on a virtual server: the power cut while copying, during the migrations, right at the opening and 8 s after it, and a normal restart during the migrations. No order was lost, and the waiting jobs ran afterwards.
 
 If `deploy.sh` stops and says that the data is in Postgres 18, the opening had begun: deploy the new version instead. If that one fails, the shop stays closed: the old version is not started on the old data. Repair the cause and deploy the new version again.
 
