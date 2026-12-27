@@ -9,7 +9,6 @@ import {
   leavePaidCart,
   type CancelPaymentState,
 } from "../../lib/actions/checkout.ts";
-import type { OpenPaymentAnswer } from "../../lib/checkout-data.ts";
 import { routes } from "../../lib/routes.ts";
 
 /**
@@ -27,7 +26,7 @@ export function OpenPayment({
   phone,
 }: {
   locale: "en" | "bn";
-  asked: OpenPaymentAnswer;
+  asked: "open" | "settled" | "unknown";
   url?: string | undefined;
   phone?: string | undefined;
 }) {
@@ -36,8 +35,6 @@ export function OpenPayment({
     status: "idle",
   });
   const unknown = asked === "unknown" || state.status === "unknown";
-  // Staff settled it: nothing to pay or to check, only to cancel.
-  const returned = asked === "returned";
   const [leaving, startTransition] = useTransition();
   const cart = localePath(routes.cart, locale);
   const ref = useRef<HTMLElement>(null);
@@ -51,12 +48,9 @@ export function OpenPayment({
       className="flex flex-col gap-3.5 rounded-card border border-line-default bg-surface-card p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring md:p-5"
     >
       <h2 id="open-payment" className="text-h4 text-fg-primary">
-        {t(returned ? "openReturnedTitle" : "openTitle")}
+        {t("openTitle")}
       </h2>
-      <p className="max-w-prose text-body text-fg-secondary">
-        {t(returned ? "openReturned" : "openText")}
-        {returned && phone ? <> {t("payProblemCall", { phone })}</> : null}
-      </p>
+      <p className="max-w-prose text-body text-fg-secondary">{t("openText")}</p>
       <div className="flex flex-col gap-3 md:flex-row md:flex-wrap">
         {url && asked === "open" && !unknown ? (
           <ButtonLink href={url} size="lg">
@@ -64,19 +58,12 @@ export function OpenPayment({
           </ButtonLink>
         ) : null}
         {/* Beside the link: who approved a bKash payment may think that it is paid. */}
-        {returned ? null : (
-          <ButtonLink href={localePath(routes.paymentReturn, locale)} size="lg" variant="secondary">
-            {t("openCheck")}
-          </ButtonLink>
-        )}
+        <ButtonLink href={localePath(routes.paymentReturn, locale)} size="lg" variant="secondary">
+          {t("openCheck")}
+        </ButtonLink>
         <form action={cancel} className="contents">
           <input type="hidden" name="locale" value={locale} />
-          <Button
-            type="submit"
-            size="lg"
-            variant={returned ? "secondary" : "ghost"}
-            loading={cancelling}
-          >
+          <Button type="submit" size="lg" variant="ghost" loading={cancelling}>
             {t("openCancel")}
           </Button>
         </form>

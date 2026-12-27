@@ -70,7 +70,7 @@ const order = (payment: string) => {
   for (const [k, v] of Object.entries({ ...fields, payment })) f.append(k, v);
   return placeOrder({ status: "idle" }, f);
 };
-const ORDERED = "An order was already placed from this cart.";
+const ORDERED = "This cart is already completed: it has an order.";
 const OPEN = "An online payment for this cart is open.";
 
 beforeEach(() => {
@@ -92,7 +92,7 @@ describe("Place Order while another tab uses the cart", () => {
   });
 
   it.each(["bkash", "showroom"])("%s, but an earlier payment has no order: says so", async (m) => {
-    start.mockImplementation(refused("The money for this cart was received and is being checked."));
+    start.mockImplementation(refused("A payment for this cart is in progress."));
     await expect(order(m)).rejects.toMatchObject({ to: "/checkout/payment/return" });
     expect(complete).not.toHaveBeenCalled();
   });

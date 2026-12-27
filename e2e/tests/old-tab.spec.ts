@@ -514,8 +514,8 @@ test("lost answer, online payment: pressing again shows the open payment, and on
   // Who approved a bKash payment may think that it is paid: the way to check it is right there.
   const check = page.getByRole("link", { name: "I have paid: check my payment" });
   const [a, b] = [(await pay.boundingBox())!, (await check.boundingBox())!];
-  expect(b.height).toBe(a.height);
-  if (!isMobile) expect(b.y).toBe(a.y);
+  if (isMobile) expect(b.y - (a.y + a.height)).toBeLessThan(20);
+  else expect([b.y, b.height]).toEqual([a.y, a.height]);
   await pay.click();
   await expect(page.getByRole("heading", { name: "Pay here" })).toBeVisible();
   expect(await orders(page, phone)).toBe(0);
@@ -597,11 +597,19 @@ test("checkout: details kept for a reload are gone once another page opens, or w
   const kept = () => page.evaluate(() => sessionStorage.getItem("tn-checkout-unsent"));
   const name = page.locator("[name=name]");
 
+  // Opened by a link or the address bar: deleted and not shown (issue 2106). The details are
+  // also written when the shopper leaves for another website, so only a page that the browser
+  // says was loaded again may show them.
   await page.goto("/checkout?kept=0");
+  await expect.poll(kept).toBeNull();
+  await expect(name).toHaveValue("");
+  // Loaded again, as an old page does by itself: shown, once.
+  await page.reload();
   await expect(name).toHaveValue("Rahim Ahmed");
   expect(await kept()).toBeNull();
 
   await page.goto(`/checkout?kept=${3 * 60_000}`);
+  await page.reload();
   await expect.poll(kept).toBeNull();
   await expect(name).toHaveValue("");
 

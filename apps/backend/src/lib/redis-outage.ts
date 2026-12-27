@@ -96,9 +96,11 @@ export async function afterRedisIfLost<T>(work: () => Promise<T>): Promise<T | u
 /**
  * For work that goes on after a failed step, leaving out what failed: during an outage the step
  * failed for want of Redis, not because of its content, so the whole request is to be tried again.
+ * `note`: what to leave in the log first.
  */
-export function stopIfRedisLost() {
+export function stopIfRedisLost(note?: () => void) {
   if (requests.getStore()?.lost) {
+    note?.();
     throw new MedusaError(MedusaError.Types.CONFLICT, "Redis stopped answering.");
   }
 }
@@ -194,9 +196,9 @@ export async function cartNeedsRedis(
     const end = Date.now() + 3 * 60_000;
     while (Date.now() < end) {
       await sleep(POLL_MS);
-      if (answered) return;
+      if (answered || res.headersSent) return;
       const down = (await checkRedis()) === "down";
-      if (answered) return;
+      if (answered || res.headersSent) return;
       if (down && !shopper.lost) {
         shopper.lost = true;
         lose();
@@ -210,6 +212,6 @@ export async function cartNeedsRedis(
       }
     }
   };
-  void watch();
+  watch().catch((err: Error) => logger.warn(`Redis watch of a cart request: ${err.name}`));
   requests.run(shopper, () => next());
 }

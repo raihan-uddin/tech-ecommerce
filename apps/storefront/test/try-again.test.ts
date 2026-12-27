@@ -40,6 +40,8 @@ const busy = async () => {
 const createLineItem = vi.fn();
 const complete = vi.fn(busy);
 const update = vi.fn();
+const startPayment = vi.fn(async () => ({ payment_collection: {} }));
+let method = { code: "showroom", provider_id: "pp_system_default" };
 vi.mock("../src/lib/medusa.ts", () => ({
   medusa: () => ({
     store: {
@@ -50,7 +52,7 @@ vi.mock("../src/lib/medusa.ts", () => ({
         createLineItem,
         complete,
       },
-      payment: { initiatePaymentSession: async () => ({ payment_collection: {} }) },
+      payment: { initiatePaymentSession: () => startPayment() },
     },
   }),
 }));
@@ -58,11 +60,12 @@ vi.mock("../src/lib/cart.ts", async (original) => ({
   ...(await original<object>()),
   getCart: async () => cart(),
 }));
+const checkCartPrices = vi.fn();
 vi.mock("../src/lib/checkout-data.ts", () => ({
-  checkCartPrices: async () => ({ status: "ok", answer: null }),
+  checkCartPrices,
   listShippingChoices: async () => [{ id: "so_pickup", pickup: true, code: "PICKUP" }],
   getPaymentMethods: async () => ({
-    payment_methods: [{ code: "showroom", provider_id: "pp_system_default" }],
+    payment_methods: [method],
   }),
 }));
 
@@ -84,7 +87,9 @@ beforeEach(() => {
   jar.set("tn_cart", "cart_1");
   createLineItem.mockReset().mockImplementation(busy);
   update.mockReset().mockResolvedValue({ cart: cart() });
-  complete.mockClear();
+  complete.mockReset().mockImplementation(busy);
+  method = { code: "showroom", provider_id: "pp_system_default" };
+  checkCartPrices.mockReset().mockResolvedValue({ status: "ok", answer: null });
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
@@ -95,8 +100,22 @@ describe("the backend says: try again in a moment", () => {
     update.mockImplementation(busy);
     expect(await placeOrder({ status: "idle" }, order())).toEqual({ status: "tryAgain" });
     expect(complete).toHaveBeenCalledTimes(1);
+    checkCartPrices.mockResolvedValue({ status: "tryAgain" });
+    expect(await placeOrder({ status: "idle" }, order())).toEqual({ status: "tryAgain" });
+    expect(update).toHaveBeenCalledTimes(2);
     expect(jar.get("tn_cart")).toBe("cart_1");
   });
+
+  it.each(["noAnswer", "unsure", "unfinished"] as const)(
+    "after %s an order may exist: nobody says that it was not placed",
+    async (status) => {
+      expect(await placeOrder({ status }, order())).toEqual({ status });
+      update.mockImplementation(busy);
+      expect(await placeOrder({ status }, order())).toEqual({ status });
+      checkCartPrices.mockResolvedValue({ status: "tryAgain" });
+      expect(await placeOrder({ status }, order())).toEqual({ status });
+    },
+  );
 
   it("back from the payment page: still being confirmed, not a problem", async () => {
     provider = "pp_bkash_default";
@@ -110,7 +129,7 @@ describe("the backend says: try again in a moment", () => {
     ).toEqual({ status: "error" });
     expect(createLineItem).toHaveBeenCalledTimes(1);
     const again = buyAgain(form({ variant_id: ["v1", "v2"], quantity: ["1", "1"] }));
-    await expect(again).rejects.toMatchObject({ to: expect.stringContaining("again=failed") });
+    await expect(again).rejects.toMatchObject({ to: expect.stringContaining("again=error") });
     expect(createLineItem).toHaveBeenCalledTimes(2);
   });
 
@@ -122,5 +141,29 @@ describe("the backend says: try again in a moment", () => {
     );
     expect(state).toMatchObject({ status: "added", skipped: 2 });
     expect(createLineItem).toHaveBeenCalledTimes(2);
+  });
+});
+
+// Issues 1795 and 1887: the shopper came back without the return page and presses "Place order".
+describe("ordering again with an open payment, and the products are sold out", () => {
+  const SHORT = "Some variant does not have the required inventory";
+  beforeEach(() => {
+    provider = "pp_bkash_default";
+    startPayment.mockClear();
+    complete.mockRejectedValue(new FetchError(SHORT, "Bad Request", 400));
+  });
+
+  it.each([
+    ["the same method", { code: "bkash", provider_id: "pp_bkash_default" }],
+    ["cash on delivery", { code: "showroom", provider_id: "pp_system_default" }],
+  ])("%s: to the page that asks about the open payment, and no second one", async (_, chosen) => {
+    method = chosen;
+    const again = placeOrder({ status: "idle" }, order());
+    await expect(again).rejects.toMatchObject({ to: "/checkout" });
+    expect(startPayment).not.toHaveBeenCalled();
+    expect(complete).toHaveBeenCalledTimes(1); // the open payment itself
+    expect(console.error).toHaveBeenCalledWith(
+      `[payments] cart cart_1: paid at gateway? completion failed: ${SHORT}`,
+    );
   });
 });

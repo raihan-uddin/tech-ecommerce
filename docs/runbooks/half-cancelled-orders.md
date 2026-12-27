@@ -94,3 +94,44 @@ select o.display_id, o.status, a.amount, a.created_at as first_refund,
 ```
 
 Ask the staff member about every line: did the money go back once or twice? Three equal refunds give three lines, one per pair. A second try more than a day later is not listed. A `customer_owes` above 0 on a paid order is a strong sign of one refund recorded twice: do not collect it before you have checked. 0 does not mean that it is right: a double click also shows 0.
+
+## 6. Recorded cash that is not in the order's balance
+
+Cash is saved on the payment first and then in the order's balance. Before the release with "cash is recorded once", an error between the two left them different. Now the next press or change on the order puts that right when exactly one amount is missing and it is the last one; the activity log then shows `payment.balance_corrected`. Any other case is left to people. Run this **read-only** query once per shop **right after** that release, before staff record cash, and for an order named in an alert email line `recorded cash not in the order's balance`. It shows order numbers and amounts, no customer data; do not put the result on GitHub.
+
+```sql
+with cash as (
+  select opc.order_id, c.id, c.amount, c.created_at
+    from capture c
+    join payment p on p.id = c.payment_id and p.deleted_at is null
+    join order_payment_collection opc
+      on opc.payment_collection_id = p.payment_collection_id and opc.deleted_at is null
+   where c.deleted_at is null and p.provider_id in ('pp_system_default', 'pp_showroom_default')
+)
+select o.display_id, o.created_at,
+       round(sum(c.amount)) as recorded_cash,
+       round(coalesce(sum(t.amount), 0)) as in_balance,
+       string_agg(round(c.amount) || case when t.id is null then ' (missing)' else '' end,
+                  ', ' order by c.created_at) as each_time
+  from cash c
+  join "order" o on o.id = c.order_id and o.deleted_at is null
+  left join order_transaction t
+    on t.order_id = c.order_id and t.reference = 'capture' and t.reference_id = c.id
+   and t.deleted_at is null
+ group by o.id, o.display_id, o.created_at
+having round(sum(c.amount)) <> round(coalesce(sum(t.amount), 0))
+ order by o.created_at;
+```
+
+An empty list is good. For each order on it, **nobody refunds or records "the difference" before looking**:
+
+1. Open the order and look at the activity log. Compare `each_time` with the cash book: how much did the customer really pay, and how often?
+2. **The money came once, and the last amount is the missing one** (for example `10080 (missing)`): the order still asks for money that the shop has. Nobody collects it again. Run this with the order number; it adds the amount to the balance, records no new money and writes to the activity log:
+
+   ```sh
+   dc run --rm --no-deps medusa-server medusa exec ./src/scripts/book-recorded-cash.js <order number>
+   ```
+
+3. **The same amount is there twice, and the first one is missing** (for example `1000 (missing), 1000`): the customer probably paid once and it was recorded twice. The balance is right then; the payment shows too much. Nothing repairs that by itself, and no more cash can be recorded on the order until a developer has put it right. Do not refund it: no money came for it. If the parcel has not left, tell whoever brings it what the customer still owes. Send the order number to the lead.
+4. **More than one amount is missing** (for example `1000 (missing), 1000 (missing)`): it may be the same money twice. The parcel says "Check", and the shop records nothing on the order. Do not send the parcel. Compare with the cash book and send the order number to the lead with what the customer really paid.
+5. The cash book says something else: change nothing and ask the lead.

@@ -8,9 +8,11 @@ import type { BuildResult } from "@technova/clients/builder" with { "resolution-
 import type { SecurityResult } from "@technova/clients/builder-security" with {
   "resolution-mode": "import",
 };
-import { engine, engineInput } from "./index";
+import { type CartPackageMeta, PACKAGE_ID, packageOf, quotationLine } from "./cart-line";
+import { engine, engineInput, quotedContext } from "./index";
 import { packageLabel, securityLabel } from "./label";
 import { reopenPicks } from "./quote";
+import { keptRequest } from "./kinds";
 import {
   evaluateSecurityPackage,
   RequestContactBody,
@@ -30,30 +32,6 @@ import { EvaluateBody, QuickQuoteBody } from "./validators";
  * changed or removed one by one (removing the recorder would leave a package without one).
  * Prices and stock are live in the cart (owner, 15 Dec: no price hold).
  */
-
-export type CartPackageMeta = {
-  id: string;
-  /** What the line is in the package (a `LineRole`). */
-  role: string;
-  /** The group header, made by the server (`packageLabel`), e.g. "CCTV package · Home / flat · 4 cameras". */
-  label: { en: string; bn: string };
-  /** The builder state to open with "Edit in builder" (`editState`: the storefront's `?p=`). */
-  edit: string;
-  /** How the package's installation is priced (the result's `installation.mode`); never a line. */
-  install: string;
-};
-
-/** The id the package route makes (`pkg_` + 16 hex); the storefront reads the same pattern. */
-export const PACKAGE_ID = /^pkg_[a-f0-9]{8,32}$/;
-
-export const packageOf = (
-  line: { metadata?: Record<string, unknown> | null } | null | undefined,
-) => {
-  const p = line?.metadata?.package as Partial<CartPackageMeta> | undefined;
-  return p && typeof p === "object" && typeof p.id === "string" && PACKAGE_ID.test(p.id)
-    ? (p as CartPackageMeta)
-    : null;
-};
 
 export const AddPackageBody = z.strictObject({
   source: z.discriminatedUnion("kind", [
@@ -105,18 +83,21 @@ export function editState(
 /**
  * Prices the package and adds it to the cart; returns its id. Not ready (status ≠ ok): throws.
  * With `replace`, that package's lines (in this cart) are removed once the new one is in: on a
- * failure in between the cart has both, never neither.
+ * failure in between the cart has both, never neither. `quotation`: the attempt to accept a
+ * quotation that adds it (`quotationLine`).
  */
 export async function addPackage(
   container: MedusaContainer,
   cartId: string,
   body: AddPackageBody,
   customerId: string | null = null,
+  quotation?: string,
 ): Promise<{ package_id: string; requested: SecurityResult["requested"] }> {
   if (body.source.kind === "security") {
-    return addSecurityPackage(container, cartId, body.source, body.replace, customerId);
+    return addSecurityPackage(container, cartId, body.source, body.replace, customerId, quotation);
   }
-  const { catalogue, ctx } = await engineInput(container);
+  const { catalogue, ctx: shop } = await engineInput(container);
+  const ctx = quotation ? quotedContext(shop) : shop;
   const result =
     body.source.kind === "quick"
       ? engine.quickQuote(body.source.request, catalogue, ctx)
@@ -136,7 +117,7 @@ export async function addPackage(
     ),
     install: result.installation.mode,
   };
-  await addLines(container, cartId, pkg, result.lines, body.replace);
+  await addLines(container, cartId, pkg, result.lines, body.replace, quotation);
   return { package_id: id, requested: [] };
 }
 
@@ -150,27 +131,22 @@ async function addSecurityPackage(
   { request, contact }: Extract<AddPackageBody["source"], { kind: "security" }>,
   replace: string | undefined,
   customerId: string | null,
+  quotation?: string,
 ) {
   const { answers } = request;
-  const result = await evaluateSecurityPackage(container, request);
+  const result = await evaluateSecurityPackage(container, request, undefined, !!quotation);
   if (result.status !== "ok") throw new SecurityNotReady(result);
   const { requested, lines } = result;
   await requestLocks(container, cartId, { answers, requested, contact, customerId });
   const id = newPackageId();
-  const terminal = lines.find((l) => l.role === "terminal");
-  const state = {
-    builder: "security",
-    answers,
-    ...(terminal && { picks: { terminal: { variant_id: terminal.variant_id } } }),
-    replace: id,
-  };
+  const state = { builder: "security", ...keptRequest(request, result), replace: id };
   const pkg: PackageMeta = {
     id,
     label: securityLabel(answers),
     edit: Buffer.from(JSON.stringify(state)).toString("base64url"),
     install: result.installation.mode,
   };
-  await addLines(container, cartId, pkg, lines, replace);
+  await addLines(container, cartId, pkg, lines, replace, quotation);
   return { package_id: id, requested };
 }
 
@@ -184,14 +160,17 @@ async function addLines(
   pkg: PackageMeta,
   lines: { variant_id: string; quantity: number; role: string }[],
   replace: string | undefined,
+  quotation?: string,
 ) {
+  const quoted = quotation ? quotationLine(quotation) : undefined;
   await addToCartWorkflow(container).run({
     input: {
       cart_id: cartId,
       items: lines.map((l) => ({
         variant_id: l.variant_id,
         quantity: l.quantity,
-        metadata: { package: { ...pkg, role: l.role } },
+        ...quoted,
+        metadata: { ...quoted?.metadata, package: { ...pkg, role: l.role } },
       })),
       // The stock check leaves out the package that goes (issue 1775).
       ...(replace && { additional_data: { replaces_package: replace } }),

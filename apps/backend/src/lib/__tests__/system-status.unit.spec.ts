@@ -19,9 +19,12 @@ let emailOn: boolean;
 let emailMode: string;
 let keyReadable: boolean;
 let credentials: Record<string, string>;
+/** What the setting `order_alerts` gives. */
+let alerts: () => Promise<unknown>;
 const calls: string[] = [];
 
 const scope = {
+  hasRegistration: () => true,
   resolve: (name: string) =>
     ({
       [ContainerRegistrationKeys.PG_CONNECTION]: { raw },
@@ -37,6 +40,7 @@ const scope = {
           return emailOn ? { slug: "email", settings, credentials } : null;
         },
       },
+      shop_settings: { getSetting: () => alerts() },
       [Modules.FILE]: {
         retrieveFile: async (id: string) => ({ id, url: `https://files.test/${id}?sig=${KEY}` }),
       },
@@ -59,9 +63,18 @@ beforeEach(() => {
   calls.length = 0;
   emailOn = keyReadable = true;
   emailMode = "live";
+  alerts = async () => ({ emails: ["owner@example.test"] });
   process.env.SETTINGS_ENCRYPTION_KEY = randomBytes(32).toString("base64");
   credentials = { api_key: encryptField("email", "api_key", KEY) };
-  raw = jest.fn(async () => ({ rows: [{ waiting: "2", failed: "1", n: 3 }] }));
+  raw = jest.fn(async (sql: string) => ({
+    rows: /sales_channel_stock_location/.test(sql)
+      ? [
+          { name: "Banani", left_module: "sales_channel" },
+          { name: "Banani", left_module: "sales_channel" },
+          { name: "Uttara pickup", left_module: "stock_location" },
+        ]
+      : [{ waiting: "2", failed: "1", n: 3 }],
+  }));
   search = async () => Response.json({ results: [] });
   brevo = async () => Response.json({ email: "owner@example.test" });
   bucket = async () => new Response("<Code>NoSuchKey</Code>", { status: 404 });
@@ -80,7 +93,8 @@ afterEach(() => {
 
 describe("system status (#1821)", () => {
   it("every part works; nothing outside is changed or sent", async () => {
-    const { parts, emails, private_files } = await systemStatus(scope);
+    const { parts, emails, deleted_locations_linked, private_files } = await systemStatus(scope);
+    expect(deleted_locations_linked).toEqual(["Banani"]);
     expect(parts).toMatchObject({ database: "ok", search: "ok", email: "ok", storage: "ok" });
     expect(emails).toEqual({ waiting: 2, failed: 1, failed_days: 7 });
     expect(private_files).toBe(3);
@@ -155,6 +169,18 @@ describe("system status (#1821)", () => {
     emailMode = "sandbox";
     const { parts, email_test_mode } = await systemStatus(scope);
     expect([parts.email, email_test_mode]).toEqual(["ok", true]);
+  });
+
+  it("says when no order alert address is set (issue 2135), and only then", async () => {
+    const state = async (answer: typeof alerts) => {
+      alerts = answer;
+      forgetSystemStatus();
+      return (await systemStatus(scope)).order_alerts;
+    };
+    expect(await state(async () => ({ emails: ["owner@example.test"] }))).toBe(true);
+    expect(await state(async () => ({ emails: [] }))).toBe(false);
+    expect(await state(async () => null)).toBe(false);
+    expect(await state(() => Promise.reject(new Error("database is away")))).toBeNull();
   });
 
   it("services that hang are all given up after the same few seconds", async () => {

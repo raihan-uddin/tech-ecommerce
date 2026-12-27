@@ -4,6 +4,7 @@ import { localePath } from "../../../../i18n/alternates.ts";
 import { backendClientHeaders } from "../../../../lib/backend-headers.ts";
 import { cartId as cartInBrowser, hasPayment } from "../../../../lib/cart.ts";
 import { renewCart } from "../../../../lib/cart-session.ts";
+import { withReadLimit } from "../../../../lib/read-limit.ts";
 import { routes } from "../../../../lib/routes.ts";
 
 // GET /api/cart/renew?page=cart|checkout&locale=en|bn: the cart and checkout pages send a shopper
@@ -18,7 +19,8 @@ export async function GET(req: NextRequest) {
   let to = localePath(routes[page], locale);
   if (cartId) {
     try {
-      const { skipped } = await renewCart(cartId, await backendClientHeaders());
+      const headers = await backendClientHeaders();
+      const { skipped } = await withReadLimit(null, () => renewCart(cartId, headers));
       // Some products cannot be bought now: the cart page says how many.
       if (skipped) to = `${localePath(routes.cart, locale)}?skipped=${skipped}`;
     } catch (err) {

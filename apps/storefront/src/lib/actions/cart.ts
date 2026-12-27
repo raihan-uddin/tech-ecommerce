@@ -7,7 +7,7 @@ import { refresh } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
-import { cartId as cartInBrowser, cartRefusal } from "../cart.ts";
+import { cartGone, cartId as cartInBrowser, cartRefusal } from "../cart.ts";
 import {
   keepCart,
   newCart,
@@ -94,7 +94,7 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
         ).cart;
       } catch (err) {
         // A cart that was completed or deleted: start a new one once.
-        if (!(existing && err instanceof FetchError && err.status === 404)) throw err;
+        if (!(existing && cartGone(err))) throw err;
         return (await medusa().store.cart.createLineItem(await newCart(headers), item, {}, headers))
           .cart;
       }
@@ -139,14 +139,29 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
 }
 
 /**
+ * The backend said no to this line (sold out, no longer sold, call for price): a 4xx. Not a 401
+ * (the session), a 409 (the cart was busy) or a 429 (too many requests): those say nothing about
+ * the product, and the customer tries again.
+ */
+const isRefusal = (err: unknown) =>
+  err instanceof FetchError &&
+  err.status !== undefined &&
+  err.status >= 400 &&
+  err.status < 500 &&
+  ![401, 409, 429].includes(err.status);
+
+/**
  * Put a delivered order's lines back in the cart and open the cart. A line the backend refuses
  * (sold out, no longer sold, call for price) is skipped and counted: the cart says how many
- * (`?skipped=n`), and when nothing could be added the orders page says so instead.
+ * (`?skipped=n`), and when nothing could be added the orders page says so instead: `again=failed`
+ * when the backend refused every line, `again=error` when it gave no usable answer (a 5xx, no
+ * connection), which says nothing about the products.
  */
 export async function buyAgain(form: FormData): Promise<void> {
   const locale = form.get("locale") === "bn" ? "bn" : "en";
   const lines = buyAgainLines(form.getAll("variant_id"), form.getAll("quantity"));
   let added = 0;
+  let broke = false;
   if (lines.length) {
     try {
       const headers = await backendClientHeaders();
@@ -156,16 +171,20 @@ export async function buyAgain(form: FormData): Promise<void> {
           await medusa().store.cart.createLineItem(cartId, item, {}, headers);
           added++;
         } catch (err) {
+          if (!isRefusal(err)) broke = true;
           console.error("buy again line skipped", err);
           if (isTryAgain(err)) break; // the next line would wait for the same answer
         }
       }
     } catch (err) {
       settlePaymentFirst(err, locale);
+      broke = true;
       console.error("buy again failed", err);
     }
   }
-  if (!added) redirect(`${localePath(routes.accountOrders, locale)}?again=failed`);
+  if (!added) {
+    redirect(`${localePath(routes.accountOrders, locale)}?again=${broke ? "error" : "failed"}`);
+  }
   const skipped = lines.length - added;
   redirect(`${localePath(routes.cart, locale)}${skipped ? `?skipped=${skipped}` : ""}`);
 }
@@ -320,7 +339,7 @@ export async function removePackage(_prev: LineState, form: FormData): Promise<L
     refresh();
     return { status: "idle", cart: toCartView(cart) };
   } catch (err) {
-    if (["open", "held"].includes(cartRefusal(err) ?? "")) refresh();
+    if (cartRefusal(err) === "open") refresh();
     console.error("remove package failed", err);
     return { status: "error", at: Date.now() };
   }
@@ -378,7 +397,7 @@ async function lineCall(
   } catch (err) {
     if (isStockError(err)) return { status: "stock", at: Date.now() };
     // A payment was opened in another tab: the page now shows it, and what to do.
-    if (["open", "held"].includes(cartRefusal(err) ?? "")) refresh();
+    if (cartRefusal(err) === "open") refresh();
     console.error("cart line update failed", err);
     return { status: "error", at: Date.now() };
   }
@@ -438,25 +457,27 @@ export async function clearCart(): Promise<LineState> {
   }
 }
 
+type CouponReason =
+  "invalid" | "expired" | "minimum" | "notApplicable" | "buyGet" | "login" | "quotation";
+
 /** Why a coupon was not applied; `minimum` (taka) only with "minimum". */
 export type CouponState =
   | { status: "idle" }
   | {
       status: "error";
-      reason: "invalid" | "expired" | "minimum" | "notApplicable" | "login" | "rate" | "failed";
+      reason: CouponReason | "rate" | "failed";
       minimum?: number;
       at: number;
     };
 
-const COUPON_REASONS: Record<
-  string,
-  "invalid" | "expired" | "minimum" | "notApplicable" | "login"
-> = {
+const COUPON_REASONS: Record<string, CouponReason> = {
   coupon_invalid: "invalid",
   coupon_expired: "expired",
   coupon_min_spend: "minimum",
   coupon_not_applicable: "notApplicable",
+  coupon_buy_get: "buyGet",
   coupon_login: "login",
+  coupon_quotation: "quotation",
   coupon_already_applied: "notApplicable",
 };
 

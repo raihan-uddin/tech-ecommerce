@@ -203,7 +203,7 @@ export const madeWith = (cfg: BkashConfig) => ({
   account: account(cfg),
 });
 
-/** How long bKash keeps a payment id nobody confirmed (its page "Create Payment"). */
+/** "Valid for 24 hours from creation": https://developer.bka.sh/docs/execute-payment-4 */
 const PAYMENT_ID_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -225,7 +225,7 @@ const DONE_BEFORE = new Set(["2062", "2068", "2117", "2119"]);
 const NOT_PAID = new Set(["initiated", "expired", "declined", "cancelled", "canceled", "failed"]);
 
 export type BkashVerdict =
-  { state: "paid"; data: Record<string, unknown> } | { state: "mismatch" | "failed" };
+  { state: "paid"; data: Record<string, unknown> } | { state: "mismatch" | "failed" | "pending" };
 
 /**
  * Executes the payment, then asks Query Payment what really happened (bKash's own advice when
@@ -237,8 +237,11 @@ export async function settlePayment(
   cfg: BkashConfig,
   paymentId: string,
   amount: string,
-  /** false = only ask (a session being thrown away must never take the shopper's money). */
-  execute = true,
+  /**
+   * Runs before the money is taken; when it throws, nothing is sent (issue 1820). null = only ask
+   * (a session being thrown away must never take the shopper's money).
+   */
+  beforeExecute: (() => Promise<unknown>) | null,
   /** `executed`: kept from an earlier check that ended without knowing (`keep`). */
   { executed = false, past = false }: { executed?: boolean; past?: boolean } = {},
 ): Promise<BkashVerdict> {
@@ -246,7 +249,12 @@ export async function settlePayment(
   let answer: Record<string, unknown> | undefined;
   /** Kept with the payment when this check does not end: the money may have been taken. */
   let keep: { executed: true } | undefined;
-  if (execute) {
+  // Never a second execute after one without a clear answer: from then on bKash is only asked.
+  const send = !!beforeExecute && !executed;
+  if (send) {
+    // Without a token nothing is sent, so there is nothing to keep or to note.
+    await idToken(cfg);
+    await beforeExecute();
     try {
       answer = await call(cfg, "/payment/execute", { paymentId });
       // Only a refusal that does not say "already" is certain to have taken nothing.
@@ -281,7 +289,11 @@ export async function settlePayment(
   // "Invalid Payment ID" also comes for other keys or the other mode, so it counts only for an id
   // that is past its life. bKash documents that an executed one can still be queried.
   const gone = q.externalCode === "2002" && past && !executed;
-  if (((unpaid && (!executed || past)) || gone) && (!execute || answer) && !keep) {
+  if (((unpaid && (!executed || past)) || gone) && (!send || answer) && !keep) {
+    // Only asked, and the id still lives: the shopper can pay it. Past its life this answer came
+    // after the end, so it is final.
+    const started = String(q.transactionStatus).toLowerCase() === "initiated";
+    if (!beforeExecute && started && !past) return { state: "pending" };
     return { state: "failed" };
   }
   throw Object.assign(

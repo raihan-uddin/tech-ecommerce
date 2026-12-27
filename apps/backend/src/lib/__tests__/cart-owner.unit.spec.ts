@@ -1,4 +1,4 @@
-import { cartAccess, moneyHeld, paymentsHeld, RETURN_MS } from "../cart-owner";
+import { cartAccess, isOldGuestOrder, moneyHeld, paymentsHeld, RETURN_MS } from "../cart-owner";
 
 const now = Date.parse("2026-12-24T10:00:00Z");
 const session = (provider_id: string, status: string, age = 0) => ({
@@ -22,7 +22,6 @@ describe("money of an earlier payment without an order", () => {
   const paid = { provider_id: "pp_bkash_default", captures: [{ amount: 500 }] };
   const held = (payment: object, status = "pending", extra = {}) =>
     moneyHeld({
-      id: "cart_1",
       payment_collection: {
         payment_sessions: [session("pp_bkash_default", status)],
         payments: [{ ...paid, ...payment }],
@@ -55,7 +54,7 @@ describe("money of an earlier payment without an order", () => {
     const old = cart([], { payment_collection: { payments: [paid] } });
     expect(cartAccess(old, "cus_b", now)).toEqual({
       access: "paying",
-      mayComplete: true,
+      mayComplete: false,
       showOrder: false,
     });
   });
@@ -70,6 +69,22 @@ describe("whose cart is it", () => {
     expect(
       access({ id: "cart_1", customer: { id: "cus_g", has_account: false } }, "cus_b"),
     ).toEqual(["own", true]);
+  });
+
+  it("a guest's order is old after 24 hours; a registered customer's never", () => {
+    const done = (hours: number, extra = {}) => ({
+      ...cart([], { customer: null, ...extra }),
+      completed_at: new Date(now - hours * 3_600_000).toISOString(),
+    });
+    expect(isOldGuestOrder(done(23.9), now)).toBe(false);
+    expect(isOldGuestOrder(done(24), now)).toBe(true);
+    expect(isOldGuestOrder(done(99, { customer: { id: "c", has_account: false } }), now)).toBe(
+      true,
+    );
+    expect(isOldGuestOrder(done(99, { customer: { id: "c", has_account: true } }), now)).toBe(
+      false,
+    );
+    expect(isOldGuestOrder(cart([], { customer: null }), now)).toBe(false);
   });
 
   it.each(["pending", "requires_more", "pending_authorization", "authorized", "captured"])(

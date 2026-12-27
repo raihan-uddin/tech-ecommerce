@@ -235,7 +235,10 @@ medusaIntegrationTestRunner({
           const before = queries();
           const body = ssl.ipn(ref, "VALID");
           for (let i = 0; i < 3; i++) expect((await postIpn(body)).status).toBe(200);
-          for (let i = 0; i < 40 && (await events(ref))[0]?.deliveries !== 3; i++) await sleep(500);
+          // The outcome is written after the count: wait for both.
+          const done = ([kept]: Awaited<ReturnType<typeof events>>) =>
+            kept?.deliveries === 3 && kept.outcome !== null;
+          for (let i = 0; i < 40 && !done(await events(ref)); i++) await sleep(500);
 
           const kept = await events(ref);
           expect(kept).toHaveLength(1);
@@ -397,6 +400,12 @@ medusaIntegrationTestRunner({
           expect(await events(ref)).toMatchObject([{ outcome: "unmatched" }]);
           expect(queries()).toBe(0);
           expect(logged()).toContain(`for a payment the shop no longer has, reference ${ref}`);
+          // One entry for staff, however often it is sent.
+          expect((await postIpn(ssl.ipn(ref, "VALID"))).status).toBe(200);
+          await sleep(6_000);
+          const { data } = await api.get("/admin/unsettled-payments", { headers: owner });
+          expect(data.notes).toMatchObject([{ kind: "payment_not_saved", reference: ref }]);
+          expect(logged().split("REFUND NEEDED BY HAND")).toHaveLength(2);
         });
 
         it("an IPN never refunds: not when the order cannot be created, not for a paid order", async () => {
