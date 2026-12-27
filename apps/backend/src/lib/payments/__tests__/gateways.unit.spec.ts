@@ -14,6 +14,7 @@ import {
   GatewayError,
   gatewayJson,
   GatewayNoAnswer,
+  GatewayUnclear,
   money,
   sameAmount,
   storefrontUrl,
@@ -161,10 +162,24 @@ describe("SSLCOMMERZ", () => {
     ["EXPIRED", "failed"],
     ["UNATTEMPTED", "failed"],
     ["PENDING", "pending"],
-    ["PROCESSING", "pending"],
-    ["INVALID", "pending"],
   ])("a %s transaction is %s", (status, state) => {
     expect(verdict(answer(row({ status })), REF, "5060.00").state).toBe(state);
+  });
+
+  it.each(["PROCESSING", "INVALID", "SOMETHING_NEW", undefined])(
+    "a %s transaction: nobody can say, never 'not paid', but a paid one next to it counts (#521)",
+    (status) => {
+      const odd = row({ status });
+      expect(() => verdict(answer(odd), REF, "5060.00")).toThrow(GatewayUnclear);
+      expect(() => verdict(answer(row({ status: "FAILED" }), odd), REF, "5060.00")).toThrow(
+        GatewayUnclear,
+      );
+      expect(verdict(answer(odd, row()), REF, "5060.00").state).toBe("paid");
+    },
+  );
+
+  it("no attempt at all is not paid", () => {
+    expect(verdict(answer(), REF, "5060.00").state).toBe("pending");
   });
 
   it("paid keeps the references and never the card number", () => {
