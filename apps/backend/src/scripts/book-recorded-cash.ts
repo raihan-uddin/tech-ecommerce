@@ -27,12 +27,12 @@ export default async function bookRecordedCash({ container, args }: ExecArgs) {
       logger.info(`Order ${number}: not found.`);
       continue;
     }
-    const { added, payments } = await withOrderMetadataLock(container, order.id, () =>
+    const { added, unclear } = await withOrderMetadataLock(container, order.id, () =>
       bookCaptures(container, order.id, { user_id: null, role: null }),
     );
     logger.info(
       `Order ${number}: ${added ? `${added} taka added to its balance.` : "nothing added."}` +
-        (payments.length ? " Recorded cash is still missing there: look at it first." : ""),
+        (unclear ? " Recorded cash is still missing there: look at it first." : ""),
     );
   }
 }

@@ -1,0 +1,9 @@
+import base from "@technova/config/eslint";
+import tokens from "@technova/tokens/eslint";
+
+// tokens.configs.recommended blocks hard-coded colours and arbitrary Tailwind values.
+export default [
+  ...base,
+  tokens.configs.recommended,
+  { ignores: ["next-env.d.ts", "playwright-report/**", "test-results/**"] },
+];

@@ -20,9 +20,11 @@ import {
   type ConsentChoice,
 } from "../../lib/consent.ts";
 import { aiReferralSource } from "../../lib/ai-referral.ts";
+import { clearPixelCookies } from "../analytics/meta.ts";
 import { flushTracked } from "../analytics/track.ts";
 import { TrackAuth } from "../analytics/TrackAuth.tsx";
 import { WebVitals } from "../analytics/WebVitals.tsx";
+import { forgetMarketing } from "../../lib/meta-pixel.ts";
 import { WholeEnd } from "../shell/WholeEnd.tsx";
 import { clearRecentCookie } from "../../lib/recently-viewed.ts";
 import { siteBrowser as site } from "../../lib/site-browser.ts";
@@ -135,10 +137,13 @@ export interface ConsentLabels {
  */
 export function Consent({
   measurementId,
+  marketing = false,
   privacyHref,
   labels,
 }: {
   measurementId: string | null;
+  /** The shop also runs the Meta Pixel (issue 558): the banner shows without a GA4 id too. */
+  marketing?: boolean;
   /** Absent while the shop has no privacy page to open (issue 1981). */
   privacyHref?: string | undefined;
   labels: ConsentLabels;
@@ -161,7 +166,7 @@ export function Consent({
     const w = window as GtagWindow;
     if (tagFree && (w.gtag || w.fbq)) window.location.reload();
   }, [tagFree]);
-  if (!measurementId) return null;
+  if (!measurementId && !marketing) return null;
   // No banner and no tag on a page with a private address.
   if (tagFree) return null;
 
@@ -172,6 +177,10 @@ export function Consent({
       document.cookie = clearRecentCookie(window.location.protocol === "https:");
       // The hero rules' signals (issue 139) go with it.
       clearHeroSignals(storage());
+      // Also an Accept of Meta from when the shop had a pixel; if it has one now, MetaPixel saves
+      // this Reject for it.
+      forgetMarketing(storage());
+      clearPixelCookies();
     }
     setReopened(false);
     window.dispatchEvent(new Event(CONSENT_EVENT));

@@ -76,10 +76,8 @@ async function notBooked(container: MedusaContainer, orderId: string) {
 export type Balance = {
   /** Taka added to the balance now. */
   added: number;
-  /** More than one is missing, perhaps the same money twice: what is owed is not certain. */
+  /** Cash is still missing there, perhaps the same money twice: people look first. */
   unclear: boolean;
-  /** Payments with cash that the balance does not have and that people look at first. */
-  payments: string[];
 };
 
 /**
@@ -95,22 +93,18 @@ export async function bookCaptures(
   for (let tried = 1; ; tried++) {
     try {
       const missing = await notBooked(container, orderId);
-      const late = missing.filter((m) => m.late);
-      if (late.length !== 1) {
-        const payments = missing.map((m) => m.payment_id);
-        return { added: 0, unclear: late.length > 1, payments };
-      }
-      const { transaction } = late[0]!;
+      const [only] = missing;
+      if (!only || missing.length > 1 || !only.late) return { added: 0, unclear: !!only };
+      const { transaction, payment_id } = only;
       await container.resolve(Modules.ORDER).addOrderTransactions([transaction]);
       await recordAuditWithRetry(container, {
         actor,
         action: "payment.balance_corrected",
         entity_type: "order",
         entity_id: orderId,
-        after: { added: transaction.amount },
+        after: { added: transaction.amount, payment: payment_id },
       });
-      const payments = missing.filter((m) => !m.late).map((m) => m.payment_id);
-      return { added: transaction.amount, unclear: false, payments };
+      return { added: transaction.amount, unclear: false };
     } catch (err) {
       if (tried < TRIES) continue;
       const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
@@ -121,10 +115,18 @@ export async function bookCaptures(
   }
 }
 
+/** `captureCash` saved nothing: the balance lacks cash that was recorded before. */
+export class LookFirstError extends Error {
+  constructor() {
+    super("The order's balance lacks recorded cash");
+  }
+}
+
 /**
  * Records cash on a payment, once: an error after the money was saved is no error for the caller, or
- * staff would record it again. The caller holds the order's lock, and has called `bookCaptures` before
- * it read what is owed.
+ * staff would record it again. So when this throws, no money was saved. The caller holds the order's
+ * lock, and has called `bookCaptures` before it read what is owed. Never while the balance lacks other
+ * cash (`LookFirstError`): Medusa would book that with this amount.
  */
 export async function captureCash(
   container: MedusaContainer,
@@ -132,12 +134,13 @@ export async function captureCash(
   input: { payment_id: string; amount: number },
   actor: AuditActor,
 ): Promise<void> {
+  if ((await notBooked(container, orderId)).length) throw new LookFirstError();
   try {
     await capturePaymentWorkflow(container).run({
       input: { ...input, ...(actor.user_id && { captured_by: actor.user_id }) },
     });
   } catch (err) {
-    if (!(await notBooked(container, orderId)).some((m) => m.late)) throw err;
+    if (!(await notBooked(container, orderId)).length) throw err;
     // Still missing: the alert is sent, and the next press or order change adds it first.
     await bookCaptures(container, orderId, actor).catch(() => undefined);
   }
@@ -149,7 +152,7 @@ export const LOOK_FIRST =
 
 /**
  * After `holdOrderLock` on Medusa's own "Capture payment" and "Mark as paid": before and after them.
- * Medusa would book a missing capture of the same payment with the new amount, so that is refused.
+ * Medusa would book a missing capture with the new amount, so that is refused.
  */
 export async function bookCapturesAround(
   req: MedusaRequest,
@@ -159,8 +162,7 @@ export async function bookCapturesAround(
   const orderId = res.locals.lockedOrderId as string | undefined;
   if (!orderId) return next();
   const actor = auditActor(req);
-  const { unclear, payments } = await bookCaptures(req.scope, orderId, actor);
-  if (unclear || payments.includes(req.params.id!)) {
+  if ((await bookCaptures(req.scope, orderId, actor)).unclear) {
     return void res
       .status(409)
       .json({ type: "not_allowed", code: "look_first", message: LOOK_FIRST });

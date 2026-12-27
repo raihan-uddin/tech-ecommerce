@@ -139,6 +139,8 @@ async function suggestions(locale: Locale, q: string): Promise<Timed> {
     listCategories(),
     listBrands(),
   ]);
+  // "No products" would not be true: the panel stays as it is and nothing caches the answer.
+  if (result.indexDown && !result.total) throw new Error("the search index is away");
   const counts = result.indexed ? (result.facets[CATEGORY_FACET] ?? {}) : {};
   const brandCounts = result.indexed ? (result.facets.brand_handle ?? {}) : {};
   const search = href(routes.search, locale);

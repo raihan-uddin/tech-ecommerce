@@ -25,7 +25,7 @@ import { COD_PROVIDER, SHOWROOM_PROVIDER } from "./seed-store";
  * When the customer got the parcel that brings the cash; null = not yet. A delivered parcel that was
  * sent to collect nothing counts only once no other parcel is on its way.
  */
-function deliveredAt({ order }: Cash): number | null {
+export function deliveredAt({ order }: Cash): number | null {
   const parcels = (order.fulfillments ?? []).filter((f) => !f.canceled_at && canHoldCash(order, f));
   const done = parcels.filter((f) => f.delivered_at);
   const withCash = done.filter((f) => sentCod(f) !== 0);
@@ -96,7 +96,7 @@ const onlineRefunded = (cash: Cash) =>
   paymentsOf(cash).some((p) => !BY_HAND.includes(p.provider_id) && !!p.refunds?.length);
 
 /** Why the cash to collect is not certain; null when it is. */
-function unsureText(cash: Cash): string | null {
+export function unsureText(cash: Cash): string | null {
   if (!cash.unsure) return null;
   const showroom = paymentsOf(cash).some(
     (p) => p.provider_id === SHOWROOM_PROVIDER && !p.captured_at && !p.canceled_at,

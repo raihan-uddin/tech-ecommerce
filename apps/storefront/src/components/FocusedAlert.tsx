@@ -15,7 +15,7 @@ export function FocusedAlert({ answer, ...alert }: AlertProps & { answer?: unkno
       ref={ref}
       role={alert.variant === "success" ? "status" : "alert"}
       tabIndex={-1}
-      className="rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+      className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
     >
       <Alert {...alert} />
     </div>
