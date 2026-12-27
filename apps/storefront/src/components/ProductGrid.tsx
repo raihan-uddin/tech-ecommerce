@@ -99,9 +99,10 @@ function ProductItem({
     : {};
   // The heart (issue 196): the product's one variant, or on the wishlist page the saved one.
   const heartVariant = saved?.variant_id ?? p.variantId;
-  // On the wishlist page a phone card has the heart beside its button: a long label ("স্টকে এলে
-  // জানান") takes two lines there, so the heart stays inside the card (issue 2141).
-  const beside = saved ? "max-md:whitespace-normal max-md:text-center" : undefined;
+  // On the wishlist page the heart is beside the button on phones too, and the cards are narrower
+  // than on a listing: a long label ("স্টকে এলে জানান") takes two lines there, so the heart stays
+  // inside the card (issue 2141).
+  const beside = saved ? "whitespace-normal! text-center" : undefined;
   const dropped = saved && !p.hasOptions ? priceDropAmount(saved.added_amount, p.price) : 0;
   return (
     <ProductCard
