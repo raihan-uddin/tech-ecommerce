@@ -52,6 +52,8 @@ type Cart = {
     | "silent"
     | "other_amount"
     | "yesterday";
+  /** What the gateway says of a "failed" payment when it is asked once more (issue 2101). */
+  gateway_then?: "paid" | "silent" | "problem";
   /** Which gateways the hook switched on for this cart (codes); SSLCOMMERZ when not said. */
   gateways?: string[];
   /** Options without a price for this cart (POST /__mock/carts/:id/no-price, codes). */
@@ -93,6 +95,8 @@ type Cart = {
    * or ("order") refuses the order, and drops it at the next price check.
    */
   coupon_ends?: "check" | "address" | "order";
+  /** Too many online payments were started with this coupon from the shopper's address. */
+  coupon_starts?: boolean;
   /**
    * An automatic promotion on delivery, in percent. Like Medusa: the options' prices do not know
    * it, only the charge once an option is on the cart.
@@ -674,6 +678,7 @@ export function handleCarts(
   // "silent" = the gateway does not say whether it was paid;
   // "other_amount" = the shop received money, but not the amount of the order.
   // "yesterday" = its order is older than 24 hours: the confirmation does not open again.
+  // {then: "paid" | "silent" | "problem"} with "failed": what it says when it is asked once more.
   // {gateways: ["sslcommerz", "bkash"]} chooses which are on (SSLCOMMERZ when left out).
   const gateway = /^\/__mock\/carts\/([^/]+)\/gateway$/.exec(path);
   if (gateway && method === "POST") {
@@ -694,6 +699,7 @@ export function handleCarts(
             "yesterday",
           ] as const
         ).find((s) => s === body.state) ?? "unpaid";
+      c.gateway_then = body.then as typeof c.gateway_then;
       if (Array.isArray(body.gateways)) c.gateways = body.gateways.map(String);
       json(res, 200, { gateway: c.gateway });
     });
@@ -746,6 +752,7 @@ export function handleCarts(
       c.prices_down = body.down === true;
       if (typeof body.delivery_off === "number") c.delivery_off = body.delivery_off;
       if (body.coupon_ends) c.coupon_ends = body.coupon_ends as typeof c.coupon_ends;
+      if (body.coupon_starts) c.coupon_starts = true;
       json(res, 200, { ok: true });
     });
   }
@@ -825,6 +832,14 @@ export function handleCarts(
           return json(res, 400, {
             type: "not_allowed",
             message: "Some variant does not have the required inventory",
+          });
+        }
+        if (c.coupon && c.coupon_starts) {
+          return json(res, 429, {
+            type: "too_many_requests",
+            code: "coupon_starts",
+            message:
+              "Too many payments were started with this coupon. Wait, or pay without the coupon.",
           });
         }
         c.provider_id = providerId;
@@ -1489,6 +1504,8 @@ export function handleCarts(
 
   if (sub === "complete" && method === "POST") {
     return run(async () => {
+      // Like the backend: a payment that failed is asked about once more.
+      if (c.gateway === "failed" && c.gateway_then) c.gateway = c.gateway_then;
       if (c.slow && !c.completing) {
         c.completing = true;
         await new Promise((resolve) => setTimeout(resolve, c.slow));

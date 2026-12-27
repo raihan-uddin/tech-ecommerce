@@ -17,6 +17,7 @@ import orderLineLocations from "../../src/subscribers/order-line-locations";
 import orderPaidWithoutStock from "../../src/subscribers/order-paid-without-stock";
 import { ipnSignature } from "../../src/lib/payments/sslcommerz";
 import { resetRateLimits } from "../../src/lib/rate-limit";
+import { reopenFailedPayment } from "../../src/lib/payments/failed-payment";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import {
   COD_PROVIDER,
@@ -1077,9 +1078,9 @@ medusaIntegrationTestRunner({
             /** As when the customer cancels it to choose something else. */
             const dropPayment = async (cart: Cart) =>
               container.resolve(Modules.PAYMENT).deletePaymentSession((await cart.session()).id);
-            /** Every payment that is open now was started 61 minutes ago. */
-            const hourLater = () =>
-              pg().raw("update payment_session set created_at = now() - interval '61 minutes'");
+            /** Every payment that is open now was started so many minutes ago. */
+            const minutesLater = (n: number) =>
+              pg().raw(`update payment_session set created_at = now() - interval '${n} minutes'`);
             const budget = (type: string, limit: number, attribute?: string) => ({
               limit: undefined,
               campaign: {
@@ -1098,7 +1099,7 @@ medusaIntegrationTestRunner({
               ["taka in the campaign", budget("spend", 900)],
               ["uses per email", budget("use_by_attribute", 1, "customer_email")],
             ])(
-              "limit on %s: an open payment holds the last use for an hour, and later still gets its price",
+              "limit on %s: an open payment holds the last use for 30 minutes, and later still gets its price",
               async (_what, limit) => {
                 await makeCoupon(limit);
                 const first = await start(await withCoupon(await openCart()));
@@ -1111,12 +1112,15 @@ medusaIntegrationTestRunner({
                   { code: "price_changed", changes: [], coupon_removed: "PAYING10" },
                 ]);
                 expect(await discount(other)).toBe(0);
+                // One line for staff: it is not used up.
+                const held = () => logged().filter((l) => l.includes("coupon PAYING10 refused"));
+                expect(held()).toHaveLength(1);
                 // The customer has seen the new total and goes on without the coupon.
                 expect((await other.startPayment(SSL_PROVIDER)).status).toBe(200);
                 // The first payment is as it was.
                 expect(await marked()).toBe(1);
 
-                await hourLater();
+                await minutesLater(31);
                 const late = await start(await withCoupon(await openCart()));
                 for (const p of [late, first]) {
                   paid(p);
@@ -1219,6 +1223,97 @@ medusaIntegrationTestRunner({
               expect(await used()).toBe(1);
             });
 
+            it.each(["payment-sessions", "prices"])(
+              "%s while the payment is open, the coupon ended: refused, nothing changes, paid means one order",
+              async (route) => {
+                const promo = await makeCoupon();
+                const p = await start(await withCoupon(await openCart()));
+                await end(promo);
+                const res =
+                  route === "prices"
+                    ? await api.post(
+                        `/store/carts/${p.cart.cartId}/prices`,
+                        {},
+                        { headers: p.cart.headers, validateStatus: () => true },
+                      )
+                    : await p.cart.startPayment(SSL_PROVIDER);
+                expect([res.status, res.data.code]).toEqual([409, "cart_payment_open"]);
+                expect(await marked()).toBe(1);
+                expect((await p.cart.session()).data.ref).toBe(p.ref);
+                paid(p);
+                expect((await p.cart.complete()).type).toBe("order");
+                expect(await rows('select id from "order"')).toHaveLength(1);
+                expect(await used()).toBe(1);
+                expect(await marked()).toBe(0);
+              },
+            );
+
+            it("failed, the coupon ended, then paid after all: one order at the price that was paid", async () => {
+              const promo = await makeCoupon();
+              const p = await start(await withCoupon(await openCart()));
+              gw.sslRows.set(p.ref, [{ status: "FAILED", amount: p.amount }]);
+              expect((await p.cart.complete()).type).toBe("refused");
+              await end(promo);
+              paid(p);
+              const done = await p.cart.complete();
+              expect(done.type).toBe("order");
+              expect((await p.cart.complete()).order!.id).toBe(done.order!.id);
+              expect(await rows('select id from "order"')).toHaveLength(1);
+              expect(Number((await orderPayment(done.order!.id))[0].amount)).toBe(Number(p.amount));
+              expect([await used(), await marked()]).toEqual([1, 0]);
+            });
+
+            it("the coupon ended before the payment starts: the answer names it", async () => {
+              const promo = await makeCoupon();
+              const cart = await withCoupon(await openCart());
+              await end(promo);
+              const res = await cart.startPayment(SSL_PROVIDER);
+              expect([res.status, res.data]).toMatchObject([
+                409,
+                { code: "price_changed", coupon_removed: "PAYING10" },
+              ]);
+              // Nobody holds it, so there is nothing to tell staff.
+              expect(logged().join()).not.toContain("coupon PAYING10 refused");
+            });
+
+            it("a limit per signed-in customer: their own open payment counts for 24 hours", async () => {
+              await makeCoupon(budget("use_by_attribute", 1, "customer_id"));
+              const { publishableKey } = await seedStore(container, clients[0]!);
+              const pk = { "x-publishable-api-key": publishableKey };
+              const { headers } = await newCustomer(api, pk, "own@example.test");
+              const own = () => openCart(DELIVERY_DHAKA, clients[0]!, headers).then(withCoupon);
+              const first = await start(await own());
+              const second = await own();
+              await minutesLater(23 * 60);
+              const res = await second.startPayment(SSL_PROVIDER);
+              expect([res.status, res.data.coupon_removed]).toEqual([409, "PAYING10"]);
+              await minutesLater(25 * 60);
+              await start(await own());
+              paid(first);
+              expect((await first.cart.complete()).type).toBe("order");
+            });
+
+            it("10 payments with a limited coupon per address and hour; without it, or cash, goes on", async () => {
+              await makeCoupon({ limit: 100 });
+              for (let i = 0; i < 10; i++) await start(await withCoupon(await openCart()));
+              const cart = await withCoupon(await openCart());
+              const asked = gw.requests.length;
+              const res = await cart.startPayment(SSL_PROVIDER);
+              // The text is how the storefront knows it.
+              expect([res.status, res.data]).toMatchObject([
+                429,
+                {
+                  code: "coupon_starts",
+                  message: expect.stringContaining("payments were started with this coupon"),
+                },
+              ]);
+              // Refused before anything was started.
+              expect(gw.requests.length).toBe(asked);
+              expect(await cart.session()).toBeUndefined();
+              expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+              expect((await (await openCart()).startPayment(SSL_PROVIDER)).status).toBe(200);
+            });
+
             it("a limit per customer counts it too, also above the limit", async () => {
               await makeCoupon({
                 limit: undefined,
@@ -1229,7 +1324,7 @@ medusaIntegrationTestRunner({
                 },
               });
               const one = await start(await withCoupon(await openCart()));
-              await hourLater();
+              await minutesLater(31);
               const two = await start(await withCoupon(await openCart()));
               for (const p of [one, two]) {
                 paid(p);
@@ -1960,6 +2055,96 @@ medusaIntegrationTestRunner({
             }
           },
         );
+      });
+
+      describe("a payment that failed is asked about once more (issue 2101)", () => {
+        const PROVIDERS = { sslcommerz: SSL_PROVIDER, bkash: BKASH_PROVIDER };
+        type Gateway = keyof typeof PROVIDERS;
+        const both = ["sslcommerz", "bkash"] as const;
+
+        /** A cart whose payment the gateway called failed; `pay`: paid on its page after all. */
+        async function failed(gateway: Gateway, signedIn: { authorization?: string } = {}) {
+          await switchOn(gateway, gateway === "bkash" ? BKASH_KEYS : SSL_KEYS);
+          const cart = await openCart(DELIVERY_DHAKA, clients[0]!, signedIn);
+          expect((await cart.startPayment(PROVIDERS[gateway])).status).toBe(200);
+          const { data } = await cart.session();
+          if (gateway === "sslcommerz") {
+            gw.sslRows.set(data.ref!, [{ status: "FAILED", amount: data.amount! }]);
+          }
+          expect((await cart.complete()).type).toBe("refused");
+          expect((await cart.session()).status).toBe("error");
+          const pay = () => {
+            if (gateway === "bkash") gw.bkash.get(data.payment_id!)!.approved = true;
+            else gw.sslRows.set(data.ref!, [{ status: "VALID", amount: data.amount! }]);
+          };
+          return { ...cart, pay };
+        }
+
+        it.each(both)("%s, paid: one order with one captured payment", async (gateway) => {
+          const cart = await failed(gateway);
+          cart.pay();
+          const done = await cart.complete();
+          expect(done.type).toBe("order");
+          expect((await cart.complete()).order!.id).toBe(done.order!.id);
+          const payments = await orderPayment(done.order!.id);
+          expect(payments).toHaveLength(1);
+          expect(payments[0].captured_at).toBeTruthy();
+        });
+
+        it.each(both)(
+          "%s, no answer: the payment is open, not failed, and the next answer settles it",
+          async (gateway) => {
+            const cart = await failed(gateway);
+            gw.down = true;
+            expect((await cart.complete()).type).toBe("refused");
+            expect((await cart.session()).status).toBe("pending");
+            expect(await cart.ask()).toBe("unknown");
+            gw.down = false;
+            // Nobody pays twice meanwhile.
+            expect((await cart.startPayment(COD_PROVIDER)).status).toBe(409);
+            if (gateway === "sslcommerz") {
+              expect((await cart.complete()).type).toBe("refused");
+              expect((await cart.session()).status).toBe("error");
+            }
+            cart.pay();
+            // bKash: no second execute after one that may have been sent; it went through.
+            for (const p of gw.bkash.values()) p.executed = 1;
+            expect((await cart.complete()).type).toBe("order");
+          },
+        );
+
+        it.each(both)("%s, still failed: no order, and every method is free", async (gateway) => {
+          const cart = await failed(gateway);
+          expect((await cart.complete()).type).toBe("refused");
+          expect((await cart.session()).status).toBe("error");
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          // Cash is chosen: the old payment is not opened next to it.
+          expect(await reopenFailedPayment(container, cart.cartId)).toBe(false);
+          expect((await cart.complete()).type).toBe("order");
+        });
+
+        it("paid, but the order cannot be placed: the payment holds the cart, no second one", async () => {
+          const cart = await failed("sslcommerz");
+          cart.pay();
+          await container
+            .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+            .raw("update cart_shipping_method set deleted_at = now()");
+          expect((await cart.complete()).type).toBe("refused");
+          expect((await cart.session()).status).toBe("pending");
+          expect(await cart.ask()).toBe("settled");
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(409);
+        });
+
+        it("the customer's session ended: the order is theirs all the same", async () => {
+          const { publishableKey } = await seedStore(container, clients[0]!);
+          const pk = { "x-publishable-api-key": publishableKey };
+          const { headers } = await newCustomer(api, pk, "late@example.test");
+          const cart = await failed("sslcommerz", headers);
+          cart.pay();
+          const res = await api.post(`/store/carts/${cart.cartId}/complete`, {}, { headers: pk });
+          expect(res.data).toMatchObject({ type: "order", guest_return: true });
+          expect((await api.get("/store/orders", { headers })).data.orders).toHaveLength(1);
+        });
       });
 
       it("a payment never starts for a cart without the stock, also with one line (issue 1795)", async () => {

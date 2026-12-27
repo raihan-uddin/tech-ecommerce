@@ -227,13 +227,14 @@ import { refuseRefundOfUnsettled } from "../lib/payments/unsettled-payments";
 import { RefundSentBody } from "./admin/unsettled-payments/[id]/refund-sent/route";
 import { UnclearRefundBody } from "./admin/unsettled-payments/[id]/refunds/[refund_id]/answer/route";
 import { SettleNoteBody } from "./admin/unsettled-payments/notes/[id]/settle/route";
-import { hideMark, refuseMarkedCode } from "../lib/payments/kept-discount";
+import { reopenBeforeComplete } from "../lib/payments/failed-payment";
+import { hasLimitedCoupon, hideMark, refuseMarkedCode } from "../lib/payments/kept-discount";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
 import { webhookFailureAnswer } from "../lib/payments/webhook-answer";
 import { handleError, noNulCharacter, plainPathOnly, validPathOnly } from "../lib/plain-path";
 import { maskRequestLog } from "../lib/request-log";
-import { rateLimit } from "../lib/rate-limit";
+import { hit, ipKey, rateLimit } from "../lib/rate-limit";
 import { cartNeedsRedis } from "../lib/redis-outage";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
@@ -701,6 +702,28 @@ async function gatewayStockGuard(
       }));
     if (paid) refuseCart(res, id, "paying");
     else next(err);
+  }
+}
+
+const COUPON_STARTS_PER_HOUR = 10;
+/** How often an online payment is started with a coupon that has a limit, per address and hour. */
+async function couponStartLimit(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
+  const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
+  try {
+    if (!isGatewayProvider(provider) || !(await hasLimitedCoupon(req.scope, req.params.id!))) {
+      return next();
+    }
+    const starts = await hit(`rl:coupon-start:ip:${ipKey(req.ip)}`, 3600);
+    if (starts <= COUPON_STARTS_PER_HOUR) return next();
+    res.setHeader("Retry-After", "3600");
+    res.status(429).json({
+      type: "too_many_requests",
+      code: "coupon_starts",
+      // The storefront knows it by this text.
+      message: "Too many payments were started with this coupon. Wait, or pay without the coupon.",
+    });
+  } catch (err) {
+    next(err);
   }
 }
 
@@ -2040,6 +2063,7 @@ export default defineMiddlewares({
         priceRefusalStatus,
         cartPriceGuard,
         gatewayStockGuard,
+        couponStartLimit,
         paymentFeeOnSession,
       ],
     },
@@ -2834,9 +2858,15 @@ export default defineMiddlewares({
     { matcher: "/store/carts*", middlewares: [hideMark] },
     { matcher: "/store/payment-collections*", middlewares: [hideMark] },
     { matcher: "/admin/promotions*", methods: ["POST"], middlewares: [refuseMarkedCode] },
+    // A payment that failed is asked about once more, before the guard reads whether one is open.
     // The marks must stay above "/store/carts/:id/*", and "/store/carts/:id" needs its
     // `methods`: without them it would also match, and run before, everything below it.
     { matcher: "/store/carts/:id/renew", middlewares: [markCartRenew] },
+    {
+      matcher: "/store/carts/:id/complete",
+      methods: ["POST"],
+      middlewares: [reopenBeforeComplete],
+    },
     { matcher: "/store/carts/:id/complete", middlewares: [markCartComplete] },
     { matcher: "/store/carts/:id/cancel-payment", middlewares: [markCartCancelPayment] },
     { matcher: "/store/carts/:id/customer", middlewares: [markCartCustomer] },
