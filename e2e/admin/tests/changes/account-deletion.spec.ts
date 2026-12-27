@@ -125,3 +125,45 @@ test("a customer deleted from the list: the Owner has the card on the page of th
   await expect(manager.getByTestId("personal-data")).toHaveCount(0);
   await manager.close();
 });
+
+test("an order without a customer record: the Owner erases it on its page", async ({
+  page,
+  browser,
+}) => {
+  const owner = await staffApi("owner");
+  const newest = async (name: string) =>
+    (
+      await ok<{ orders: { id: string; display_id: number }[] }>(
+        await owner.get(`/admin/orders?q=${name}&fields=id,display_id&order=-created_at`),
+      )
+    ).orders[0]!;
+  const order = await newest("NoRecordOne"); // both made by seed-staff.cjs
+  const other = await newest("NoRecordTwo");
+  const path = `/app/orders/${order.id}`;
+
+  const manager = await browser.newPage({
+    storageState: staffState("manager"),
+    extraHTTPHeaders: { "x-forwarded-proto": "https" },
+  });
+  await manager.goto(path, { waitUntil: "domcontentloaded" });
+  await expect(manager.getByRole("heading", { name: "Invoice" })).toBeVisible();
+  await expect(manager.getByTestId("personal-data")).toHaveCount(0);
+  await manager.close();
+
+  await page.goto(path, { waitUntil: "domcontentloaded" });
+  const card = page.getByTestId("personal-data");
+  await expect(card).toContainText("without an account and without an email");
+  await expect(card.getByTestId("other-orders")).toHaveText(
+    `#${other.display_id} NoRecordTwo, Sylhet`,
+  );
+  await expect(card.getByRole("button", { name: "Export customer data" })).toHaveCount(0);
+  await card.getByRole("button", { name: "Erase this order's personal data" }).click();
+  await page.getByRole("alertdialog").getByRole("textbox").fill("ERASE");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Erase", exact: true }).click();
+  await expect(page.getByText("NoRecordOne")).toHaveCount(0, { timeout: 20_000 });
+  await expect(card).toHaveCount(0);
+  const { order: kept } = await ok<{ order: { shipping_address: { first_name: string } } }>(
+    await owner.get(`/admin/orders/${other.id}?fields=*shipping_address`),
+  );
+  expect(kept.shipping_address.first_name).toBe("NoRecordTwo");
+});

@@ -121,10 +121,12 @@ const KNOWN_BN: Record<string, string> = {
     "এই মুহূর্তে অন্য কেউ বা শপ নিজেই এটি নিয়ে কাজ করছে। একটু অপেক্ষা করে পেজটি রিলোড করুন। কাজটি কি হয়ে গেছে? তাহলে আবার করবেন না। না হয়ে থাকলে আবার চেষ্টা করুন।",
   "An email is being sent, try again in a minute.":
     "একটি ইমেইল পাঠানো হচ্ছে, এক মিনিট পরে আবার চেষ্টা করুন।",
-  "Nothing was erased. This customer started a payment less than an hour ago, and it may still go through. Try again in an hour.":
-    "কিছুই মোছা হয়নি। এই গ্রাহক এক ঘণ্টার মধ্যে একটি পেমেন্ট শুরু করেছেন, সেটি এখনো সম্পন্ন হতে পারে। এক ঘণ্টা পরে আবার চেষ্টা করুন।",
-  "Nothing was erased. This customer paid, but no order was made. The money must be dealt with first. You can look it up in Settings → Activity log: under “What changed”, choose “Payments and refunds”. Then tell the developer, who has to close this payment. After that you can erase.":
-    "কিছুই মোছা হয়নি। এই গ্রাহক টাকা দিয়েছেন, কিন্তু কোনো অর্ডার তৈরি হয়নি। আগে এই টাকার ব্যবস্থা করতে হবে। পেমেন্টটি দেখতে সেটিংস → অ্যাক্টিভিটি লগ (Activity log) খুলে “কী বদলেছে” ঘরে “পেমেন্ট ও রিফান্ড” বেছে নিন। তারপর ডেভেলপারকে জানান: পেমেন্টটি শুধু তিনিই বন্ধ করতে পারেন। এরপর তথ্য মুছতে পারবেন।",
+  "Nothing was erased. This customer started an online payment less than 24 hours ago, and it may still go through. Try again when the 24 hours are over.":
+    "কিছুই মোছা হয়নি। এই গ্রাহক গত 24 ঘণ্টার মধ্যে একটি অনলাইন পেমেন্ট শুরু করেছেন, সেটি এখনো সম্পন্ন হতে পারে। 24 ঘণ্টা পার হলে আবার চেষ্টা করুন।",
+  "Nothing was erased. A refund of an online payment without an order is not finished, or it is not known whether it was sent. Go to Orders → Order queue and settle that in the list at the top. After that you can erase. A new refund can take 10 minutes to appear there. If it finishes by itself, it does not appear: then just try again.":
+    "কিছুই মোছা হয়নি। অর্ডার হয়নি এমন একটি অনলাইন পেমেন্টের রিফান্ড শেষ হয়নি, অথবা সেটি পাঠানো হয়েছে কি না জানা যায়নি। Orders → Order queue পেজে গিয়ে ওপরের তালিকায় আগে এর কাজ শেষ করুন। এরপর তথ্য মুছতে পারবেন। নতুন রিফান্ড ওই তালিকায় আসতে 10 মিনিট লাগতে পারে। রিফান্ডটি নিজে থেকে শেষ হয়ে গেলে তালিকায় আসবে না: তখন শুধু আবার চেষ্টা করুন।",
+  "Nothing was erased. This customer paid online, but no order was made. Go to Orders → Order queue and find the payment at the top. Have you sent all the money back? Then press “Record: I have sent this refund”. If the button there is “Done, remove from the list”, write what you did and press that. After that you can erase. A new payment can take 15 minutes to appear. If it is still not there, tell the developer.":
+    "কিছুই মোছা হয়নি। এই গ্রাহক অনলাইনে টাকা দিয়েছেন, কিন্তু কোনো অর্ডার তৈরি হয়নি। Orders → Order queue পেজে গিয়ে ওপরের তালিকায় পেমেন্টটি খুঁজুন। পুরো টাকা ফেরত পাঠিয়েছেন? তাহলে “রিফান্ড পাঠিয়েছি, রেকর্ড করুন” চাপুন। সেখানে “কাজ শেষ, তালিকা থেকে সরান” বাটন থাকলে কী করেছেন তা লিখে সেটি চাপুন। এরপর তথ্য মুছতে পারবেন। নতুন পেমেন্ট তালিকায় আসতে 15 মিনিট লাগতে পারে। তারপরও না পেলে ডেভেলপারকে জানান।",
   "Nothing was erased. This customer is placing an order right now. Try again in a minute.":
     "কিছুই মোছা হয়নি। এই গ্রাহক এই মুহূর্তে একটি অর্ডার করছেন। এক মিনিট পরে আবার চেষ্টা করুন।",
   "The erase took too long and was stopped. Nothing was erased. Try again later. If it happens again, tell the developer.":
@@ -255,6 +257,8 @@ const KNOWN_BN: Record<string, string> = {
   // api/admin/customers/[id]/erase and lib/personal-data.ts (issue 223)
   "This customer still has open returns, warranties or amounts. Read them and confirm first.":
     "এই গ্রাহকের রিটার্ন, ওয়ারেন্টি বা টাকার হিসাব এখনো চলমান। আগে এগুলো দেখে নিশ্চিত করুন।",
+  "Nothing was erased. This order has a customer now, or its personal data was already erased. Reload the page.":
+    "কিছুই মোছা হয়নি। এই অর্ডারে এখন একজন গ্রাহক যুক্ত আছেন, অথবা এর ব্যক্তিগত তথ্য আগেই মুছে ফেলা হয়েছে। পেজটি আবার লোড করুন।",
   "This customer's personal data was already erased. Reload the page.":
     "এই গ্রাহকের ব্যক্তিগত তথ্য আগেই মুছে ফেলা হয়েছে। পেজটি আবার লোড করুন।",
   "The customer withdrew the request, or it was closed. Nothing was erased.":
@@ -341,6 +345,17 @@ export const MARGIN_REFUSAL =
 
 /** Known server messages with a number or name in them (written as the server sends it). */
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
+  // lib/erase-refusals.ts
+  [
+    /^Nothing was erased\. The shop still holds online money of order #(\d+) that is not settled\. Go to Orders → Order queue and settle it in the list at the top\. After that you can erase\.( A new payment can take 15 minutes to appear\.)?$/,
+    (n, soon) =>
+      `কিছুই মোছা হয়নি। অর্ডার #${n}-এর অনলাইন পেমেন্টের কিছু টাকা এখনো শপের কাছে আছে, এর ব্যবস্থা করা হয়নি। Orders → Order queue পেজে গিয়ে ওপরের তালিকায় আগে এর কাজ শেষ করুন। এরপর তথ্য মুছতে পারবেন।${soon ? " নতুন পেমেন্ট তালিকায় আসতে 15 মিনিট লাগতে পারে।" : ""}`,
+  ],
+  [
+    /^Nothing was erased\. A refund of order #(\d+) is not finished, or it is not known whether it was sent\. Go to Orders → Order queue and settle that in the list at the top\. After that you can erase\. A new refund can take 10 minutes to appear there\. If it finishes by itself, it does not appear: then just try again\.$/,
+    (n) =>
+      `কিছুই মোছা হয়নি। অর্ডার #${n}-এর একটি রিফান্ড শেষ হয়নি, অথবা সেটি পাঠানো হয়েছে কি না জানা যায়নি। Orders → Order queue পেজে গিয়ে ওপরের তালিকায় আগে এর কাজ শেষ করুন। এরপর তথ্য মুছতে পারবেন। নতুন রিফান্ড ওই তালিকায় আসতে 10 মিনিট লাগতে পারে। রিফান্ডটি নিজে থেকে শেষ হয়ে গেলে তালিকায় আসবে না: তখন শুধু আবার চেষ্টা করুন।`,
+  ],
   // acceptedTooLate in lib/courier-api/booking.ts
   [
     /^The courier accepted booking (.+)\. Cancel it there\.$/,

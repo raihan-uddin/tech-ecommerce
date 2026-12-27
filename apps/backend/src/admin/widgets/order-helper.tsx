@@ -18,6 +18,7 @@ import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { missingLocks } from "../../lib/missing-locks";
 import { Help, PageHeader } from "../components/notices";
 import { ParcelEvents } from "../components/parcel-events";
 import { shortDate } from "../lib/dates";
@@ -25,7 +26,7 @@ import { useLang, type Text as Pair } from "../lib/i18n";
 import { notArrivedOf } from "../../lib/not-arrived";
 import { ParcelNotArrived } from "../components/parcel-not-arrived";
 import { NOT_ARRIVED } from "../lib/not-arrived";
-import { takaTyped } from "../lib/cod-cash";
+import { NO_CUSTOMER_DETAILS, takaTyped } from "../lib/cod-cash";
 import { formatTaka, formatTakaExact } from "../lib/money";
 import {
   bookingDestination,
@@ -1013,6 +1014,7 @@ function GiveUpDelivery({ orderId, amount }: { orderId: string; amount: number }
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />
+      <Help {...NO_CUSTOMER_DETAILS} />
       <Button
         size="small"
         variant="secondary"
@@ -1195,12 +1197,17 @@ function AdvanceSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
   });
   const advance = q.data?.advance;
   if (!advance) return null;
-  const { open, received, packed, delivered } = advance;
+  const { open, received, packed, delivered, refunded } = advance;
   const form = advance.can && canEdit && open > 0;
   if (!form && received <= 0) return null;
   const x = formatTaka(received);
   const recorded: Pair = { en: `Advance recorded: ${x}.`, bn: `অগ্রিম রেকর্ড হয়েছে: ${x}।` };
-  if (!delivered) {
+  if (refunded) {
+    recorded.en +=
+      " Some or all of the online payment was given back: ask the Owner how much is left to collect.";
+    recorded.bn +=
+      " অনলাইন পেমেন্টের কিছু বা পুরো টাকা ফেরত দেওয়া হয়েছে: আর কত টাকা নিতে হবে, মালিককে জিজ্ঞেস করুন।";
+  } else if (!delivered) {
     const r = formatTaka(open);
     recorded.en +=
       open > 0
@@ -1506,6 +1513,34 @@ function CustomerNoteSection({ note }: { note: string }) {
   );
 }
 
+/** Locks the customer asked for that were not enough in stock: the shop said it calls about them. */
+function MissingLocksSection({ locks }: { locks: ReturnType<typeof missingLocks> }) {
+  const { lang, t } = useLang();
+  return (
+    <div lang={lang} className="flex flex-col gap-y-1 px-6 py-4" data-testid="missing-locks">
+      <Text weight="plus">
+        {t({
+          en: "Call the customer: not enough locks in stock",
+          bn: "গ্রাহককে কল করুন: লক যথেষ্ট স্টকে ছিল না",
+        })}
+      </Text>
+      <ul>
+        {locks.map((l, i) => (
+          <li key={i}>
+            <Text size="small" className="break-words">
+              {l.quantity} × {l.title}
+            </Text>
+          </li>
+        ))}
+      </ul>
+      <Help
+        en="The customer also wanted what is listed above, but there was not enough in stock. It is not in the order and not paid for. Call the customer about it before you send the order. The number they gave for this call is under Demand, Product requests. It can differ from the number on the order."
+        bn="গ্রাহক ওপরের তালিকার লকও চেয়েছিলেন, কিন্তু স্টকে যথেষ্ট ছিল না। এটি অর্ডারে নেই এবং এর দাম নেওয়া হয়নি। অর্ডার পাঠানোর আগে এটি নিয়ে গ্রাহককে কল করুন। এই কলের জন্য গ্রাহক যে নম্বর দিয়েছেন, তা Demand পেজের “পণ্যের অনুরোধ” ট্যাবে আছে। সেটি অর্ডারের নম্বর থেকে আলাদা হতে পারে।"
+      />
+    </div>
+  );
+}
+
 /**
  * The online-payment fee (issue 494): one order line without a product, already in the total
  * and paid at the gateway. Staff see what it is, so it is not packed or refunded as an item.
@@ -1801,6 +1836,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   if (!can("orders.view")) return null;
   const note = d && customerNote(d.order.metadata);
   const cancelled = d && customerCancel(d.order.metadata);
+  const locks = order.status !== "canceled" ? missingLocks(order.items) : [];
   const missing = d && order.status !== "canceled" ? stockShort(d.order.metadata) : [];
   const fee = withoutPaymentFee(
     (order.items ?? []).map((i) => ({ metadata: i.metadata, total: Number(i.total) })),
@@ -1828,6 +1864,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
       {d?.refundsByHand.map((p) => (
         <RefundByHandSection key={p.reference} payment={p} />
       ))}
+      {locks.length > 0 && <MissingLocksSection locks={locks} />}
       {note && <CustomerNoteSection note={note} />}
       {fee.fee > 0 && <PaymentFeeSection fee={fee.fee} percent={fee.percent} />}
       {d && d.cod && <CodCallSection data={d} canEdit={can("orders.edit")} />}

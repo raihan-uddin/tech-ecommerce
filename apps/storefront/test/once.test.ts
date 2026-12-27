@@ -56,6 +56,26 @@ describe("addOnce with the form's id", () => {
     expect(add).toHaveBeenCalledTimes(1);
   });
 
+  it("neverAgain: a repeat never runs the add, late, on another cart or after a failure", async () => {
+    const same = { id: newId(), cart: "cart_1", what, neverAgain: true };
+    const { add, fail } = backend();
+    const first = addOnce(same, add);
+    const other = expect(addOnce({ ...same, waitMs: 5_000 }, add)).rejects.toThrow("no answer");
+    await vi.advanceTimersByTimeAsync(5_000);
+    await other;
+    const refused = expect(first).rejects.toThrow("refused");
+    fail(new Error("refused"));
+    await refused;
+    await expect(addOnce(same, add)).rejects.toThrow("refused");
+    expect(add).toHaveBeenCalledTimes(1);
+
+    const done = { ...same, id: newId() };
+    const ok = vi.fn(async () => ({ id: "cart_1" }));
+    await addOnce(done, ok);
+    await expect(addOnce({ ...done, cart: "cart_2" }, ok)).rejects.toThrow("no answer");
+    expect(ok).toHaveBeenCalledTimes(1);
+  });
+
   it("a repeat also gets the note of the first (what was left out)", async () => {
     const same = { id: newId(), cart: "cart_1", what };
     const add = vi.fn(async () => ({ id: "cart_1", skipped: 2 }));

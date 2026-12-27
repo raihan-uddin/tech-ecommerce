@@ -7,8 +7,7 @@ import {
 } from "@medusajs/framework/utils";
 import { stockChanged } from "../workflows/stock/stock-changed";
 import { actorEmail, recordAuditInTransaction, type AuditActor } from "./audit/record";
-import { bookCaptures } from "./capture-cash";
-import { keepCashOpen, readCash } from "./cash-payment";
+import { openWhatIsOwed, readCash } from "./cash-payment";
 import {
   activeProvider,
   bookingOf,
@@ -171,9 +170,8 @@ export async function closeNotArrived(container: MedusaContainer, input: Input) 
  */
 async function openWhatNextParcelCollects(container: MedusaContainer, { order_id, actor }: Input) {
   try {
-    if ((await bookCaptures(container, order_id, actor)).unclear) return;
     const cash = await readCash(container, order_id);
-    if (cash && !cashMayBeOut(cash.order)) await keepCashOpen(container, order_id, cash, actor);
+    if (cash && !cashMayBeOut(cash.order)) await openWhatIsOwed(container, order_id, actor);
   } catch (err) {
     container
       .resolve(ContainerRegistrationKeys.LOGGER)

@@ -75,6 +75,7 @@ async function seedStaff({ container }) {
   await seedReviews(container);
   await seedPaidWithoutOrder(container);
   await seedDeletedCustomer(container);
+  await seedOrderWithoutCustomer(container);
 }
 
 // 500 taka taken online an hour ago, without an order (tests/changes/unsettled-payments.spec.ts,
@@ -136,6 +137,30 @@ async function seedDeletedCustomer(container) {
   });
   await customers.softDeleteCustomers([customer.id]);
   console.log("customer: 1 deleted, with an order");
+}
+
+// Two cancelled orders with one mobile and no customer record (the same spec, issue 2059). The
+// test erases the first, so a new pair is made each time.
+async function seedOrderWithoutCustomer(container) {
+  const [region] = await container.resolve("region").listRegions({}, { take: 1 });
+  const [channel] = await container.resolve("sales_channel").listSalesChannels({}, { take: 1 });
+  const phone = `018${String(Date.now()).slice(-8)}`;
+  const order = (first_name, city) => {
+    const address = { first_name, phone, address_1: "Road 2", city, country_code: "bd" };
+    return {
+      status: "canceled",
+      currency_code: "bdt",
+      region_id: region?.id,
+      sales_channel_id: channel?.id,
+      shipping_address: address,
+      billing_address: address,
+      items: [{ title: "E2E no customer record", quantity: 1, unit_price: 100 }],
+    };
+  };
+  await container
+    .resolve("order")
+    .createOrders([order("NoRecordOne", "Dhaka"), order("NoRecordTwo", "Sylhet")]);
+  console.log("orders: 2 without a customer record");
 }
 
 // Ten waiting reviews for the Reviews screen (tests/changes/reviews.spec.ts, issue 326). The

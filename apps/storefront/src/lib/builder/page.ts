@@ -15,6 +15,7 @@ export const builderPaths = {
   hub: routes.builder,
   quick: `${routes.builder}/quick-quote`,
   cctv: `${routes.builder}/cctv`,
+  security: `${routes.builder}/security`,
 } as const;
 
 /** 404 unless the package builder is switched on for this shop. */

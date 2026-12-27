@@ -41,6 +41,7 @@ import {
 import { requireThemeFlag } from "../lib/theme-flags";
 import {
   AddPackageBody,
+  keepLineMetadata,
   packageLineGuard,
   stripPackageMetadata,
 } from "../lib/builder/cart-package";
@@ -60,6 +61,7 @@ import { RolePermissionsBody } from "./admin/roles/[key]/permissions/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import { SupportAccessBody } from "./admin/users/[id]/support-access/route";
 import { EraseCustomerBody } from "./admin/customers/[id]/erase/route";
+import { EraseOrderBody } from "./admin/orders/[id]/erase/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
 import { SetFlashDealBody } from "./admin/price-lists/[id]/flash-deal/route";
 import { SetPriceInfoBody } from "./admin/variants/[id]/pricing/route";
@@ -102,7 +104,7 @@ import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/
 import { z } from "@medusajs/framework/zod";
 import { bookCapturesAround } from "../lib/capture-cash";
 import { chargeArrivedAfter } from "../lib/return-arrived";
-import { refuseBeforeDelivery } from "../lib/cash-advance";
+import { refuseBeforeDelivery, refuseOtherAmount } from "../lib/cash-advance";
 import { keepCashOpenAfter, refuseMoreThanCollected } from "../lib/cash-payment";
 import { isOwnDelivery } from "../lib/couriers";
 import { refuseMoneyOnDraft } from "../lib/draft-payment";
@@ -147,6 +149,7 @@ import {
   markCartQuestion,
   markCartRead,
   markCartRenew,
+  collectionHoldsMoney,
   refuseCart,
 } from "../lib/cart-owner";
 import { cartPriceGuard, CartPricesBody, priceRefusalStatus } from "../lib/cart-price";
@@ -699,7 +702,8 @@ async function draftOrderStockGuard(
 async function refundOpenGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const id = req.params.id!;
   try {
-    if (await refundOpen(id)) refuseCart(res, id, "paying");
+    if ((await refundOpen(id)) || (await collectionHoldsMoney(req.scope, id)))
+      refuseCart(res, id, "paying");
     else next();
   } catch (err) {
     next(err);
@@ -1097,6 +1101,16 @@ export default defineMiddlewares({
         validateAndTransformBody(SecurityEvaluateBody),
       ],
     },
+    {
+      matcher: "/store/builder/security/terminals",
+      methods: ["POST"],
+      middlewares: [
+        securityBuilderOn,
+        builderBurst,
+        builderLimit,
+        validateAndTransformBody(SecurityEvaluateBody),
+      ],
+    },
     // Its PDF quote and shared link (issue 609): the same caps as the CCTV ones.
     {
       matcher: "/store/builder/security/quote",
@@ -1305,6 +1319,27 @@ export default defineMiddlewares({
       methods: ["POST" as const],
       middlewares: [staffPricesIncludeVat],
     })),
+    // Only the cart's package route tags a line (issues 594, 609), also not on a staff order. An
+    // update is merged into the line, so a real package keeps its own data.
+    ...[
+      "/admin/draft-orders",
+      "/admin/draft-orders/:id/edit/items",
+      "/admin/draft-orders/:id/edit/items/item/:item_id",
+      "/admin/order-edits/:id/items",
+      "/admin/order-edits/:id/items/item/:item_id",
+    ].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [stripPackageMetadata],
+    })),
+    ...[
+      "/admin/draft-orders/:id/edit/items/item/:item_id",
+      "/admin/order-edits/:id/items/item/:item_id",
+    ].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [keepLineMetadata],
+    })),
     // The email of a staff order in small letters (issue 2050); on create: hooks/normal-email.ts.
     { matcher: "/admin/draft-orders/:id", methods: ["POST"], middlewares: [normalEmailBody] },
     // Customer phone numbers: search by local or +880 form (orders and drafts too, #2058), and save
@@ -1334,6 +1369,11 @@ export default defineMiddlewares({
       matcher: "/admin/customers/:id/erase",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(EraseCustomerBody)],
+    },
+    {
+      matcher: "/admin/orders/:id/erase",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(EraseOrderBody)],
     },
     {
       matcher: "/admin/customers/:id/email-recovery",
@@ -1737,6 +1777,7 @@ export default defineMiddlewares({
         refuseMoneyOnDraft,
         bookCapturesAround,
         refuseBeforeDelivery,
+        refuseOtherAmount,
       ],
     },
     {

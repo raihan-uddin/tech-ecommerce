@@ -27,6 +27,7 @@ import {
   MAX_REASON,
   MIN_REASON,
   missingOf,
+  NO_CUSTOMER_DETAILS,
   NOT_RECORDED,
   takaTyped,
   totalOf,
@@ -239,10 +240,7 @@ const CashOnDeliveryPage = () => {
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
-              <Help
-                en="No customer names, phone numbers or addresses: the reason stays in the activity log."
-                bn="গ্রাহকের নাম, ফোন নম্বর বা ঠিকানা লিখবেন না: কারণটি অ্যাক্টিভিটি লগে থেকে যায়।"
-              />
+              <Help {...NO_CUSTOMER_DETAILS} />
             </div>
           )}
           <Button

@@ -2,6 +2,7 @@ import { Button, Input, Label, RadioGroup, Select, Text, toast } from "@medusajs
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { LOCATION_GONE, LOCATION_UNKNOWN } from "../../lib/not-arrived";
+import { NO_CUSTOMER_DETAILS } from "../lib/cod-cash";
 import { useLang } from "../lib/i18n";
 import { HAPPENED, mayChoose, notArrivedBody, type Happened } from "../lib/not-arrived";
 import { usePermissions } from "../lib/permissions";
@@ -134,10 +135,7 @@ export function ParcelNotArrived({
               disabled={save.isPending}
               onChange={(e) => setNote(e.target.value)}
             />
-            <Help
-              en="No customer names, phone numbers or addresses: the reason stays in the activity log."
-              bn="গ্রাহকের নাম, ফোন নম্বর বা ঠিকানা লিখবেন না: কারণটি অ্যাক্টিভিটি লগে থেকে যায়।"
-            />
+            <Help {...NO_CUSTOMER_DETAILS} />
           </div>
         </>
       )}

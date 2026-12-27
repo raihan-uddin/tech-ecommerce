@@ -3,7 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import type { AuditActor } from "../audit/record";
 import { bookCaptures } from "../capture-cash";
 import { deliveredAt } from "../cash-advance";
-import { BY_HAND, type Cash } from "../cash-payment";
+import { BY_HAND, type Cash, CASH_SETTLED } from "../cash-payment";
 import {
   balanceOf,
   bookingOf,
@@ -25,8 +25,15 @@ import { auditPayment, staffOf, withPayment, type Row } from "./unsettled-paymen
  * transaction of the caller: the rows themselves, as cash has no gateway to ask. A collection left to
  * be paid is closed too, or "Mark as paid" would offer it. Not the one of the online payment itself.
  */
-const closeCash = (trx: Trx, row: Row, paymentIds: string[]) =>
-  trx.raw(
+const closeCash = async (trx: Trx, row: Row, cash: { id?: string }[], open: string[]) => {
+  // Also on one that is closed already: a later change of the order must not open this cash again.
+  await trx.raw(
+    `update payment_session
+        set metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object(?::text, ?::text)
+      where id in (select payment_session_id from payment where id = any(?))`,
+    [CASH_SETTLED, new Date().toISOString(), cash.map((p) => p.id!)],
+  );
+  await trx.raw(
     `with closed as (
        update payment set canceled_at = now(), updated_at = now()
         where id = any(?) and canceled_at is null and captured_at is null
@@ -47,8 +54,9 @@ const closeCash = (trx: Trx, row: Row, paymentIds: string[]) =>
                                 where order_id = ? and deleted_at is null)
                  and not exists (select 1 from payment_session ps
                                   where ps.payment_collection_id = pc.id and ps.deleted_at is null)))`,
-    [paymentIds, row.collection_id, row.order_id],
+    [open, row.collection_id, row.order_id],
   );
+};
 
 export type CountResult =
   | "counted"
@@ -59,6 +67,7 @@ export type CountResult =
   | "parcel_out"
   | "parcel_unclear"
   | "look_first"
+  | "cash_returned"
   | "does_not_fit"
   | "unclear"
   | "already_sent";
@@ -82,6 +91,7 @@ export type OwnerSays = { no_cash_collected?: boolean; parcel_cancelled?: boolea
  *   still collect cash.
  * - `parcel_unclear`: a cancelled parcel may still be at its courier and collect cash.
  * - `look_first`: recorded cash is missing in the order's balance, so what is due is not known.
+ * - `cash_returned`: cash was given back, so what is due is not known either.
  * - `does_not_fit`: the order needs no money, or more than this payment.
  */
 export async function countForOrder(
@@ -103,6 +113,7 @@ export async function countForOrder(
         "payment_collections.payments.id",
         "payment_collections.payments.captures.id",
         "payment_collections.payments.captures.created_at",
+        "payment_collections.payments.refunds.id",
       ],
       filters: { id: row.order_id },
     });
@@ -124,6 +135,8 @@ export async function countForOrder(
     ) {
       return "sent_out";
     }
+    // After cash was given back, the balance does not say how much of it the customer owes again.
+    if (cash.some((p) => (p as { refunds?: unknown[] }).refunds?.length)) return "cash_returned";
     if (!says.parcel_cancelled && withCash.some((f) => f.canceled_at)) return "parcel_unclear";
     const due = Number(money(balanceOf(order) || 0));
     if (!(due > 0) || due > Number(row.amount)) return "does_not_fit";
@@ -132,7 +145,7 @@ export async function countForOrder(
     const open = cash.filter((p) => !p.canceled_at && !p.captured_at).map((p) => p.id!);
     const staff = await staffOf(actor);
     await together(async (orders, context, trx) => {
-      await closeCash(trx, row, open);
+      await closeCash(trx, row, cash, open);
       await orders.addOrderTransactions(
         {
           order_id: row.order_id,

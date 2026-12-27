@@ -251,6 +251,17 @@ if (!realUrl) {
           await orderedOnce(cart);
         });
 
+        it("lost just before the order's turn: refused, and the order is not made later", async () => {
+          const cart = await readyCart();
+          once(Modules.LOCKING, "execute", "before", proxy.down);
+          refused(await cart.complete());
+          await sleep(7000);
+          await back();
+          await sleep(3000);
+          expect(await state()).toEqual(NOTHING);
+          await orderedOnce(cart);
+        });
+
         it("lost just before the cart's lock: refused, and the order is not made later", async () => {
           const cart = await readyCart();
           once(Modules.LOCKING, "acquire", "before", proxy.down);
@@ -346,6 +357,7 @@ if (!realUrl) {
           expect([res.status, res.data.type]).toEqual([200, "cart"]);
           expect(held).toMatch(/^execute:/); // the lock was free again, and is this request's
           authorize.mockRestore();
+          await sleep(1000); // the cart's turn is given back just after the answer
           expect(await state()).toEqual(NOTHING);
           await orderedOnce(cart);
         });

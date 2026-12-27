@@ -340,6 +340,11 @@ describe("parcel label data (issue 495)", () => {
         lines(order([delivered(handed(one))]), [1, 1, false], [1, 0, true]),
         0,
       ],
+      [
+        "the parcel with the cash is lost, its products are still to pack",
+        lines(order([didNotArrive(sent(one, DUE)), sent(two, 0)]), [1, 0, true]),
+        0,
+      ],
       ["no delivery in the order", order([handed(one)]), 0],
       ["no delivery, it left with less", order([sent(handed(one), 0)]), DUE],
       ["it left with the cash before this rule", order([sent(handed(one), DUE), sent(two, 0)]), 0],

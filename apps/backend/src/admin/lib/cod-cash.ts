@@ -84,6 +84,11 @@ export function takaTyped(text: string): number | null {
 /** As the server asks for a reason (src/api/admin/cod-cash/validators.ts). */
 export const MIN_REASON = 3;
 export const MAX_REASON = 200;
+/** At every reason that the activity log keeps for ever: an erase cannot remove it there. */
+export const NO_CUSTOMER_DETAILS: Text = {
+  en: "No customer names, phone numbers or addresses: the reason stays in the activity log.",
+  bn: "গ্রাহকের নাম, ফোন নম্বর বা ঠিকানা লিখবেন না: কারণটি অ্যাক্টিভিটি লগে থেকে যায়।",
+};
 
 /** Why an order was not recorded. */
 export const NOT_RECORDED: Record<Exclude<CodCashResult["result"], "recorded">, Text> = {

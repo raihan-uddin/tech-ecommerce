@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FetchError } from "@medusajs/js-sdk";
+import { moneyOfOrder, refundOpen } from "../../../lib/erase-refusals";
 import * as notArrived from "../../../lib/not-arrived";
 import { UNREADABLE_TEXT } from "../../../lib/plain-path";
 import { errorText } from "../sdk";
@@ -63,6 +64,16 @@ describe("errorText (server errors in the chosen language)", () => {
       expect(errorText(new FetchError(en, "Conflict", 409)).bn).toMatch(/[\u0980-\u09FF]/);
     }
   });
+  it.each([moneyOfOrder(1042), moneyOfOrder(1042, false), refundOpen(1042), refundOpen(null)])(
+    "translates an erase refused for online money or a refund, with the order's number: %s",
+    (en) => {
+      const { bn } = errorText(new FetchError(en, "Bad Request", 400));
+      expect(bn).toMatch(/^কিছুই মোছা হয়নি।/);
+      expect(bn.includes("#1042")).toBe(en.includes("#1042"));
+      expect(bn.includes("15 মিনিট")).toBe(en.includes("15 minutes"));
+      expect(bn.includes("10 মিনিট")).toBe(en.includes("10 minutes"));
+    },
+  );
 
   it("translates a booking found when a parcel is shipped by hand, keeping its number", () => {
     const en =

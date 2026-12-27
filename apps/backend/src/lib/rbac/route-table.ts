@@ -676,6 +676,9 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/price-lists/:id/margin-check",
     need: all("prices.view", "cost.view"),
   },
+  // Erases an order without a customer record (issue 2059): Owner only, as for a customer.
+  { methods: ["GET"], path: "/admin/orders/:id/open-points", need: OWNER },
+  { methods: ["POST"], path: "/admin/orders/:id/erase", need: OWNER },
   { methods: ["POST"], path: "/admin/orders/:id/cod-call", need: key("orders.edit") },
   // Internal staff notes (#755): the same key as a COD call note.
   { methods: ["POST"], path: "/admin/orders/:id/notes", need: key("orders.edit") },
