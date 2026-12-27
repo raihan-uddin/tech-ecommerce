@@ -12,7 +12,7 @@ Only one promotion that reduces the delivery charge can be active at a time. Thi
 
 1. **Promotions → Create**.
 2. Choose **Percentage off order** (for example 10%) or **Amount off order** (for example ৳300). Press **Continue**.
-3. **Method**: leave it on **Promotion code**. With **Automatic**, every customer gets the discount without a code. It also comes on top of a coupon.
+3. **Method**: leave it on **Promotion code**. With **Automatic**, every customer gets the discount without a code. It also comes on top of a coupon, and it lowers the phone and showroom orders that staff make.
 4. **Status**: leave it on **Draft** until everything is ready.
 5. **Code**: short and easy to read aloud on the phone, for example `WELCOME10`.
 6. Only for **Amount off order**: next to **Currency Code**, choose **Bangladeshi Taka**. The form shows dollars until you do.
