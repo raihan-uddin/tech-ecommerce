@@ -122,6 +122,19 @@ for (const locale of ["en", "bn"] as const) {
     await number.fill(newPhone());
     await button.click();
     await expect(main.getByRole("alert")).toContainText(m.addRefused);
+    // The answer goes while the next try runs, so the same one is read out again.
+    let answer = () => {};
+    const held = new Promise<void>((done) => (answer = done));
+    await page.route("**/account/add-email", async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    });
+    await button.click();
+    await expect(main.getByRole("alert")).toHaveCount(0);
+    answer();
+    await expect(main.getByRole("alert")).toContainText(m.addRefused);
+    await expect(button).toBeFocused();
+    await page.unroute("**/account/add-email");
     await number.fill(c.phone);
     await button.click();
     await expect(main.getByRole("status")).toContainText(m.addDone);

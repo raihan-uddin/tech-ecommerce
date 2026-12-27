@@ -57,6 +57,8 @@ test("asks for both checks, then stays with what to tell the customer", async ({
   });
   const told = page.getByText("The link is sent. Tell the customer:");
   await expect(told).toBeVisible();
+  // It takes the focus: the button is disabled again.
+  await expect(page.getByRole("status").filter({ has: told })).toBeFocused();
   // Empty again: the next link needs both checks anew.
   await expect(email).toHaveValue("");
   await expect(called).not.toBeChecked();

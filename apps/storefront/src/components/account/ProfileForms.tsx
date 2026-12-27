@@ -437,6 +437,8 @@ export function AddEmailForm({ forgotHref, loginHref }: { forgotHref: string; lo
       </Alert>
     );
   }
+  // Not while a retry runs: gone and back again, the same answer is read out a second time.
+  const shown: AddEmailState = pending ? { status: "idle" } : state;
   return (
     <form
       data-testid="add-email-form"
@@ -455,19 +457,19 @@ export function AddEmailForm({ forgotHref, loginHref }: { forgotHref: string; lo
         invalidMessage={tAuth("phoneInvalid")}
         error={errors.phone ? tAuth("phoneInvalid") : undefined}
       />
-      {state.status === "refused" ? (
+      {shown.status === "refused" ? (
         <Alert variant="error" live>
           {t("addRefused")}
         </Alert>
-      ) : state.status === "taken" ? (
+      ) : shown.status === "taken" ? (
         <Alert variant="error" live>
           {t("addTaken")}
         </Alert>
-      ) : state.status === "rate" ? (
+      ) : shown.status === "rate" ? (
         <Alert variant="warning" live>
-          {t("rate", { minutes: state.minutes })}
+          {t("rate", { minutes: shown.minutes })}
         </Alert>
-      ) : state.status === "error" ? (
+      ) : shown.status === "error" ? (
         <Alert variant="error" live>
           {tAccount("saveError")}
         </Alert>
@@ -475,7 +477,8 @@ export function AddEmailForm({ forgotHref, loginHref }: { forgotHref: string; lo
       <noscript>
         <Alert variant="warning">{t("addNoScript")}</Alert>
       </noscript>
-      <Button type="submit" loading={pending} disabled={!token || pending} className="self-start">
+      {/* While it runs `loading` stops a second press; not `disabled`, which drops the focus. */}
+      <Button type="submit" loading={pending} disabled={!token} className="self-start">
         {t("addButton")}
       </Button>
     </form>

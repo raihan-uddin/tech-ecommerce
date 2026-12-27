@@ -152,8 +152,8 @@ type Pg = {
 export async function customerLogins(
   scope: MedusaContainer,
   customerId: string,
+  pg = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg,
 ): Promise<{ auth_identity_id: string; provider: string }[]> {
-  const pg = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
   const { rows } = await pg.raw(
     `select a.id as auth_identity_id, p.provider
        from auth_identity a join provider_identity p on p.auth_identity_id = a.id
@@ -221,29 +221,32 @@ export async function connectGoogle(
   if (typeof linked === "string" && linked) {
     throw new GoogleCustomerError("linked_elsewhere", 409);
   }
-  if ((await customerLogins(scope, customerId)).some((l) => l.provider === GOOGLE)) {
-    await drop();
-    throw new GoogleCustomerError("already_connected", 409);
-  }
-  // Google's answer took a moment: the grant is checked again under the customer's lock, which an
-  // erase and support's removal of an email take too, so the link is made before them or not at all.
+  // Google's answer took a moment: everything is checked under the customer's lock, which another
+  // connect, an erase and support's removal of an email take too, so they come one after the other.
   const pg = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
     transaction<T>(work: (trx: Pg) => Promise<T>): Promise<T>;
   };
-  const allowed = await pg.transaction(async (trx) => {
+  const refused = await pg.transaction(async (trx) => {
     await trx.raw(`select 1 from customer where id = ? for update`, [customerId]);
-    if (!(await checkConnectGrant(scope, customerId, grant, Date.now(), trx))) return false;
-    await trx.raw(
+    if ((await customerLogins(scope, customerId, trx)).some((l) => l.provider === GOOGLE)) {
+      return new GoogleCustomerError("already_connected", 409);
+    }
+    if (!(await checkConnectGrant(scope, customerId, grant, Date.now(), trx))) {
+      return new GoogleCustomerError("reauth_required", 403);
+    }
+    // Only a login that still belongs to nobody: another customer may be connecting the same one.
+    const { rows } = await trx.raw(
       `update auth_identity
           set app_metadata = coalesce(app_metadata, '{}'::jsonb) || ?::jsonb, updated_at = now()
-        where id = ?`,
+        where id = ? and deleted_at is null and app_metadata->>'customer_id' is null
+        returning id`,
       [JSON.stringify({ customer_id: customerId }), identity.id],
     );
-    return true;
+    return rows.length ? null : new GoogleCustomerError("linked_elsewhere", 409);
   });
-  if (!allowed) {
+  if (refused) {
     await drop();
-    throw new GoogleCustomerError("reauth_required", 403);
+    throw refused;
   }
   const connected = await auth.retrieveAuthIdentity(identity.id, {
     relations: ["provider_identities"],

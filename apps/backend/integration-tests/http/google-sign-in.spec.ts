@@ -418,6 +418,92 @@ medusaIntegrationTestRunner({
           expect(login?.auth_identity?.app_metadata?.customer_id).toBeUndefined();
         });
 
+        /** Both connects wait for the same row, then go on: neither saw the other's link before. */
+        async function bothAtOnce(row: string, id: string, connects: () => Promise<Answer>[]) {
+          const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          const lock = await pg.transaction();
+          let running: Promise<Answer>[] = [];
+          try {
+            await lock.raw(`select 1 from ${row} where id = ? for update`, [id]);
+            running = connects();
+            const waiting = async () =>
+              (
+                await pg.raw(
+                  `select 1 from pg_stat_activity
+                    where datname = current_database() and wait_event_type = 'Lock'`,
+                )
+              ).rows.length;
+            for (const end = Date.now() + 20_000; (await waiting()) < 2;) {
+              if (Date.now() > end) throw new Error("the two connects never waited");
+              await new Promise((r) => setTimeout(r, 50));
+            }
+          } finally {
+            await lock.rollback();
+          }
+          const answers = await Promise.all(running);
+          return answers.map((r) => [r.status, r.data.code]).sort();
+        }
+        type Answer = { status: number; data: { code?: string } };
+        /** What Google answers for a login that belongs to nobody yet. */
+        async function answerFor(email: string) {
+          const subject = await googleAnswers(email);
+          const answer = await (
+            Base as { validateCallback: () => Promise<object> }
+          ).validateCallback();
+          const [login] = await getContainer()
+            .resolve(Modules.AUTH)
+            .listProviderIdentities({ provider: "google", entity_id: subject });
+          return { answer, identity: login!.auth_identity_id! };
+        }
+
+        it("two Google accounts connected at once: one is connected, the other is refused", async () => {
+          const { customer, headers } = await signedIn("01312345678", "twice@example.test");
+          const one = await answerFor("twice@example.test");
+          const two = await answerFor("twice-other@example.test");
+          jest
+            .spyOn(Base as never, "validateCallback" as never)
+            .mockResolvedValueOnce(one.answer as never)
+            .mockResolvedValueOnce(two.answer as never);
+          const { grant } = (await grantFor(headers)).data;
+          expect(
+            await bothAtOnce("customer", customer.id, () => [
+              connect(headers, grant),
+              connect(headers, grant),
+            ]),
+          ).toEqual([
+            [200, undefined],
+            [409, "already_connected"],
+          ]);
+          const linked = await getContainer()
+            .resolve(Modules.AUTH)
+            .listAuthIdentities({ id: [one.identity, two.identity] });
+          expect(linked.filter((a) => a.app_metadata?.customer_id === customer.id)).toHaveLength(1);
+        });
+
+        it("one Google account connected by two customers at once: it belongs to one of them", async () => {
+          const first = await signedIn("01312345671", "first@example.test");
+          const second = await signedIn("01312345672", "second@example.test");
+          const { answer, identity } = await answerFor("shared@example.test");
+          jest.spyOn(Base as never, "validateCallback" as never).mockResolvedValue(answer as never);
+          const grants = [
+            (await grantFor(first.headers)).data.grant,
+            (await grantFor(second.headers)).data.grant,
+          ];
+          expect(
+            await bothAtOnce("auth_identity", identity, () => [
+              connect(first.headers, grants[0]),
+              connect(second.headers, grants[1]),
+            ]),
+          ).toEqual([
+            [200, undefined],
+            [409, "linked_elsewhere"],
+          ]);
+          const google = await Promise.all(
+            [first, second].map(async (c) => (await logins(c.headers)).google),
+          );
+          expect(google.sort()).toEqual([false, true]);
+        });
+
         it("a refused Google answer connects nothing", async () => {
           const { headers } = await signedIn("01912345678", "x@example.test");
           jest

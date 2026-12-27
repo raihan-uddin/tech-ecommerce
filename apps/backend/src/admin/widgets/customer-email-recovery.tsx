@@ -2,7 +2,7 @@ import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminCustomer, DetailWidgetProps } from "@medusajs/framework/types";
 import { Alert, Button, Checkbox, Container, Input, Label, Select, toast } from "@medusajs/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Help, PageHeader } from "../components/notices";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
@@ -56,6 +56,11 @@ const CustomerEmailRecoveryWidget = ({ data: customer }: DetailWidgetProps<Admin
     onError: (err) => toast.error(t(errorText(err))),
   });
   const sent = sentTo === customer.id;
+  // The button is disabled again after sending: what to tell the customer takes the focus it had.
+  const told = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (sent) told.current?.focus();
+  }, [sent, send.submittedAt]);
   // Medusa's page does not read the customer again by itself: do it when staff come back to the
   // tab, so that the email shows once the customer has opened the link.
   const qc = useQueryClient();
@@ -81,7 +86,13 @@ const CustomerEmailRecoveryWidget = ({ data: customer }: DetailWidgetProps<Admin
         level="h2"
         langSwitch={false}
       />
-      <div role="status" lang={lang}>
+      <div
+        ref={told}
+        tabIndex={-1}
+        role="status"
+        lang={lang}
+        className="focus-visible:shadow-borders-interactive-with-focus outline-none"
+      >
         {sent ? (
           <Alert variant="success" className="m-6">
             {t({
@@ -103,6 +114,7 @@ const CustomerEmailRecoveryWidget = ({ data: customer }: DetailWidgetProps<Admin
         <div className="flex items-start gap-x-2">
           <Checkbox
             id="email_recovery_called"
+            className="shrink-0"
             checked={called}
             onCheckedChange={(on) => setCalled(on === true)}
           />
