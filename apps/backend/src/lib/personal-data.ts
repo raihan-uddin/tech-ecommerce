@@ -6,6 +6,7 @@ import { paymentsHeld } from "./cart-owner";
 import { confirmedCustomerSql } from "./email-confirmation";
 import { fingerprintOf, warningsOf } from "./customer-warnings";
 import { emailHash } from "./email-opt-out";
+import { moneyOfOrder, refundOpen } from "./erase-refusals";
 import { openRefundsOf } from "./payments/gateway-refunds";
 import { heldOf } from "./payments/unsettled-payments";
 import { deletePrivateFiles, listPrivateFiles } from "./private-files";
@@ -34,11 +35,6 @@ export const PAYMENT_IN_PROGRESS =
   "Nothing was erased. This customer started an online payment less than 24 hours ago, and it may still go through. Try again when the 24 hours are over.";
 export const PAID_WITHOUT_ORDER =
   "Nothing was erased. This customer paid online, but no order was made. Go to Orders → Order queue and find the payment at the top. Have you sent all the money back? Then press “Record: I have sent this refund”. If the button there is “Done, remove from the list”, write what you did and press that. After that you can erase. A new payment can take 15 minutes to appear. If it is still not there, tell the developer.";
-/** With the order's number; বাংলা in admin/lib/sdk.ts. `listed`: false = not in that list yet. */
-export const moneyOfOrder = (n: number, listed = true) =>
-  `Nothing was erased. The shop still holds online money of order #${n} that is not settled. Go to Orders → Order queue and settle it in the list at the top. After that you can erase.${listed ? "" : " A new payment can take 15 minutes to appear."}`;
-export const refundOpen = (n: number | null) =>
-  `Nothing was erased. A refund of ${n === null ? "an online payment without an order" : `order #${n}`} is not finished, or it is not known whether it was sent. Go to Orders → Order queue and settle that in the list at the top. After that you can erase.`;
 const POINTS_UNSEEN =
   "This customer still has open returns, warranties or amounts. Read them and confirm first.";
 export const CHECKOUT_RUNNING =
