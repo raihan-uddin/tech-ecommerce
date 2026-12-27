@@ -321,6 +321,7 @@ export const SELF_AUDITED = [
   "/admin/expected-restocks/:id/receive",
   "/admin/customers/:id/erase", // customer.erase in lib/personal-data.ts, with the erase
   "/admin/orders/:id/erase", // the same (issue 2059)
+  "/admin/customers/:id/email-recovery", // customer.email_recovery_started in the route, before anything changes
 ];
 
 /**

@@ -1,6 +1,6 @@
 import type { OrderRow } from "../../courier-api/booking";
 import { COD_PROVIDER } from "../../seed-store";
-import { lineChanges, stillToPay, type VersionLine } from "../order-edit";
+import { lineChanges, lineTitle, stillToPay, type VersionLine } from "../order-edit";
 
 const line = (item_id: string, quantity: number, unit_price: number | null = 100, metadata = {}) =>
   ({
@@ -26,6 +26,17 @@ describe("lineChanges (issue 2089)", () => {
   it("leaves the payment fee out: it is not a product", () => {
     const fee = { payment_fee: { code: "sslcommerz", percent: 2 } };
     expect(lineChanges([line("fee", 1, 10, fee)], [line("fee", 1, 20, fee)])).toEqual([]);
+  });
+});
+
+describe("lineTitle (issue 2141)", () => {
+  it("leaves out the name Medusa gives the only variant of a product", () => {
+    const line = (variant_title: string | null) =>
+      lineTitle({ title: "Line", product_title: "IP camera", variant_title });
+    expect(line("Default variant")).toBe("IP camera");
+    expect(line("Default")).toBe("IP camera");
+    expect(line(null)).toBe("IP camera");
+    expect(line("4 MP")).toBe("IP camera · 4 MP");
   });
 });
 

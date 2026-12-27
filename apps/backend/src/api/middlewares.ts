@@ -194,7 +194,12 @@ import {
 } from "../lib/phonepass";
 import { normaliseCustomerPhoneBody, normalisePhoneSearch } from "../lib/customer-phone";
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
-import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
+import {
+  ChangeEmailBody,
+  ChangePasswordBody,
+  ConfirmEmailBody,
+  RecoverEmailBody,
+} from "../lib/customer-credentials";
 import { RequestEmailConfirmationBody } from "../lib/email-confirmation";
 import { EmailOptOutBody, EmailPreferenceBody } from "../lib/email-opt-out";
 import { refuseRevokedRefresh, rejectRevokedCustomerSession } from "../lib/session-revocation";
@@ -1334,6 +1339,11 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/erase",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(EraseOrderBody)],
+      },
+      {
+      matcher: "/admin/customers/:id/email-recovery",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(RecoverEmailBody)],
     },
     {
       matcher: "/admin/products",

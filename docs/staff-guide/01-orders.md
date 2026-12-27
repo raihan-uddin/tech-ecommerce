@@ -176,7 +176,7 @@ Where: **Orders → Draft Orders**. Your role needs *Create phone and showroom o
 
    ![The box How does the customer pay? with Cash on delivery chosen](img/01-phone-order-pay-en.webp)
 
-3. Look at the total. A promotion with **Automatic** also lowers these orders, even a price that you agreed by hand or a line that you typed yourself, such as an installation. Is the total not what you agreed? Do not convert the draft. Ask the Owner first.
+3. Look at the total. A promotion with **Automatic** also lowers these orders, even a price that you agreed by hand or a line that you typed yourself, such as an installation. Is the total not what you agreed? Do not convert the draft. Ask the Owner first. Look at the discount again after every change to the draft. If a promotion has reached its limit in the meantime, its discount is gone, and no message tells you.
 4. Press **Convert to order**. Without a choice, or with one that does not fit the shipping option, the shop refuses and says what to change. No money is recorded now.
 
 From here on it is the same as an order from the website: pack it, send it, and record the money when it is in the shop's hands. After the conversion the way of paying cannot be changed.

@@ -8,6 +8,7 @@ describe("private addresses", () => {
     for (const page of [
       "/account/reset-password",
       "/account/confirm-email",
+      "/account/add-email",
       "/email-preferences",
       `/b/${CODE}`,
     ]) {

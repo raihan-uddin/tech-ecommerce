@@ -394,7 +394,7 @@ medusaIntegrationTestRunner({
           "utf8",
         );
         const queries = [...doc.matchAll(/```sql\n([\s\S]*?)```/g)].map((q) => q[1]!);
-        expect(queries).toHaveLength(4);
+        expect(queries).toHaveLength(5);
         const [refunds, payments] = [await sql(queries[0]!), await sql(queries[1]!)];
         const ids = (rows: Record<string, unknown>[]) => rows.map((r) => Number(r.display_id));
         return { refunds: ids(refunds), payments: ids(payments) };

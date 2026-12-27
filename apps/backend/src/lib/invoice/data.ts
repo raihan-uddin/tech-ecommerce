@@ -10,6 +10,7 @@ import {
 } from "../order-exchange";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { orderAmounts } from "../settings/schemas";
+import { NO_VARIANT } from "../email/order-edit";
 
 /**
  * What one printed invoice shows (#345). Built from the order and from `shop_settings`
@@ -231,7 +232,7 @@ export function invoiceOf(
       .map(({ line: i, returned, remaining, ordered }) => ({
         title: [
           i.product_title ?? i.title,
-          i.variant_title && i.variant_title !== "Default" ? i.variant_title : null,
+          i.variant_title && !NO_VARIANT.has(i.variant_title) ? i.variant_title : null,
         ]
           .filter(Boolean)
           .join(" · "),
