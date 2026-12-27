@@ -108,6 +108,8 @@ describe("tag-free pages (PR 736 review, L3)", () => {
       "/account/reset-password/",
       "/account/confirm-email",
       "/bn/account/confirm-email",
+      "/account/add-email",
+      "/bn/account/add-email",
       "/email-preferences",
       "/bn/email-preferences",
       `/b/${"C".repeat(22)}`,

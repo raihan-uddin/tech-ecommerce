@@ -137,9 +137,11 @@ With several parcels the box can appear before the money is here. Press only whe
 4. The customer paid only the new amount: press **Paid only ৳…: no refund**, then **Cash received**.
 5. The customer paid another amount, or nothing at all: press nothing and tell the Owner. The order stays on the page **Orders → Cash on delivery** until the Owner has decided.
 
+**All products came back and the customer paid nothing at all?** Then only the delivery charge is still open. The Owner can give it up in the same box: write in the note why, press **Paid nothing, give up ৳…**, then **Give up ৳…**. The order's total goes down by that amount. The invoice and the customer's order page show it as **Adjustment**. Nothing is refunded and the customer gets no email. This cannot be undone here.
+
 If nothing is to be paid any more, not even the delivery charge, the second button says **Paid nothing: no refund**. Press it only when you are sure that the customer paid nothing, not even to the courier. Then press **Confirm**. This cannot be undone here.
 
-After **Paid only ৳…: no refund** or **Paid nothing: no refund** the order stays in the list **Customer paid less than was to be collected** on the page **Orders → Cash on delivery**, with the email of the person who recorded it.
+After **Paid only ৳…: no refund**, **Paid nothing: no refund** or **Paid nothing, give up ৳…** the order stays in the list **Customer paid less than was to be collected** on the page **Orders → Cash on delivery**, with the email of the person who recorded it. For a delivery charge that was given up, the amount and the note are there too.
 
 **More of that money comes in later?** Owner, Manager or Accounts:
 
@@ -161,8 +163,8 @@ No **Mark as paid** either? Press nothing. Write in a note on the order how much
 
 If your role cannot record payments, the box says so. Tell the Manager or Accounts that the money is there.
 
-- **Cash of several orders at once** (Owner, Manager, Accounts): open **Orders → Cash on delivery**. It lists delivered orders whose cash is not recorded, oldest first. Choose the courier or your own person who brought the money (**Own delivery** and the name), tick the orders, type the cash you have in hand, compare it with the total, and press **Cash received**. Orders marked **Check** cannot be ticked: our records do not say how much was collected. Ask the courier or the person who delivered it, count the money, then open the order. If the box **Cash on Delivery money** is there, compare the amount and press the button that fits what the customer paid. If no button fits, press nothing and ask the Owner. If the box is not there, follow "No box after the delivery?" above. **Check** on this page and **Check with the office** on the Shipments page and the parcel label both mean that no certain amount is known there; once a parcel is delivered, this page is the one to look at.
-  - If a courier takes its own charge off before it pays you, the counted cash is lower although the customers paid in full. If the difference is exactly the charge on the courier's statement, confirm: the orders are recorded in full, and you keep the statement for your accounts. If it is any other amount, do not confirm; ask the courier first.
+- **Cash of several orders at once** (Owner, Manager, Accounts): open **Orders → Cash on delivery**. It lists delivered orders whose cash is not recorded, oldest first. Choose the courier or your own person who brought the money (**Own delivery** and the name), tick the orders, type the cash you have in hand, compare it with the total, and press **Cash received**. If the two differ, the page asks why: write a short reason. The cash in hand, the difference and the reason are then in **Settings → Activity log**. No customer names, phone numbers or addresses: the reason stays in the activity log. Orders marked **Check** cannot be ticked: our records do not say how much was collected. Ask the courier or the person who delivered it, count the money, then open the order. If the box **Cash on Delivery money** is there, compare the amount and press the button that fits what the customer paid. If no button fits, press nothing and ask the Owner. If the box is not there, follow "No box after the delivery?" above. **Check** on this page and **Check with the office** on the Shipments page and the parcel label both mean that no certain amount is known there; once a parcel is delivered, this page is the one to look at.
+  - If a courier takes its own charge off before it pays you, the counted cash is lower although the customers paid in full. If the difference is exactly the charge on the courier's statement, write that as the reason and confirm: the orders are recorded in full, and you keep the statement for your accounts. If it is any other amount, do not confirm; ask the courier first.
   - Ticked the wrong order? Tell the Owner. Do not use a refund to undo it: the order never comes back to this list, so its real cash could not be recorded here later.
 
 ## Phone and showroom orders you make yourself
@@ -174,7 +176,7 @@ Where: **Orders → Draft Orders**. Your role needs *Create phone and showroom o
 
    ![The box How does the customer pay? with Cash on delivery chosen](img/01-phone-order-pay-en.webp)
 
-3. Look at the total. A promotion with **Automatic** also lowers these orders, even a price that you agreed by hand or a line that you typed yourself, such as an installation. Is the total not what you agreed? Do not convert the draft. Ask the Owner first.
+3. Look at the total. A promotion with **Automatic** also lowers these orders, even a price that you agreed by hand or a line that you typed yourself, such as an installation. Is the total not what you agreed? Do not convert the draft. Ask the Owner first. Look at the discount again after every change to the draft. If a promotion has reached its limit in the meantime, its discount is gone, and no message tells you.
 4. Press **Convert to order**. Without a choice, or with one that does not fit the shipping option, the shop refuses and says what to change. No money is recorded now.
 
 From here on it is the same as an order from the website: pack it, send it, and record the money when it is in the shop's hands. After the conversion the way of paying cannot be changed.

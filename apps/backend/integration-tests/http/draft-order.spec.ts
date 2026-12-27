@@ -308,6 +308,11 @@ medusaIntegrationTestRunner({
         const changed = { quantity: 2, metadata: forged("changed") };
         expect((await post(`${edit}/items/item/${first!.id}`, changed)).status).toBe(200);
         expect((await post(`${edit}/confirm`)).status).toBe(200);
+        // Clearing the metadata keeps what the line has; the quantity still changes.
+        const cleared = { quantity: 1, metadata: null };
+        expect((await post(edit)).status).toBe(200);
+        expect((await post(`${edit}/items/item/${first!.id}`, cleared)).status).toBe(200);
+        expect((await post(`${edit}/confirm`)).status).toBe(200);
         expect((await items("/admin/draft-orders", "draft_order")).map((i) => i.metadata)).toEqual([
           { note: "changed", package: real },
           { note: "drafted" },
@@ -321,6 +326,10 @@ medusaIntegrationTestRunner({
         expect((await post(`${orderEdit}/items`, { items: [line("edited")] })).status).toBe(200);
         const again = { quantity: 1, metadata: forged("changed again") };
         expect((await post(`${orderEdit}/items/item/${first!.id}`, again)).status).toBe(200);
+        expect((await post(`${orderEdit}/confirm`)).status).toBe(200);
+        expect((await post("/admin/order-edits", { order_id: id })).status).toBe(200);
+        const nulled = { quantity: 2, metadata: null };
+        expect((await post(`${orderEdit}/items/item/${first!.id}`, nulled)).status).toBe(200);
         expect((await post(`${orderEdit}/confirm`)).status).toBe(200);
         expect((await items("/admin/orders", "order")).map((i) => i.metadata)).toEqual([
           { note: "changed again", package: real },

@@ -20,12 +20,35 @@ Does the customer have many cancelled orders or returns? Phone them before you s
 
 **The account has an email address:** the customer presses **Forgot password?** on the sign-in page of the shop and gets a link by email. The link works once, for 30 minutes.
 
-**The account has only a phone number:** the customer cannot get a new password yet. Do not promise it.
+**Somebody asks about an order?** Hang up and call the number saved on the account or the order yourself. Only then tell them about it.
 
-- Look up the orders for them by phone number. First hang up and call the number saved on the account: only then do you know who it is. Do not tell a caller anything about orders or addresses before that.
-- Is the saved number lost, or no longer theirs? Then you cannot confirm who it is. Tell nothing and change nothing.
+**The account has only a phone number:** the Owner can send the customer a link that adds an email address. After that, **Forgot password?** works for them too. Only the Owner sees the card for this. You have another role? Ask the Owner, and do not promise the customer anything.
+
+1. Hang up and call the number saved on the account yourself. Somebody who calls you is not enough: only then do you know who it is. Do not tell a caller anything about orders or addresses before that.
+2. Do a second check. Let the customer describe a recent order, and do not give any details yourself. Or they show an ID with the name on the account in the showroom.
+3. Open the customer and find the card **Forgot the password, no email**. Tick **I called the number of this account myself and spoke to the customer** and choose the **Second check** you did.
+4. Type the customer's email address and read it back to them, letter by letter. Choose the language of the email and press **Send the link**.
+5. Tell the customer: open the link within 30 minutes and enter the mobile number you sign in with. Is it not in the inbox? Look in the spam folder.
+6. The email address shows on the page of the customer as soon as they have done that. Not there yet? Reload the page. Then call the saved number once more and tell them that the address was added.
+7. The customer presses **Forgot password?** on the sign-in page of the shop and chooses a new password.
+
+**Do not send a link** when the account has no orders and no name, or when the saved number is lost or no longer theirs. Then you cannot confirm who it is: tell nothing and change nothing.
+
+What the customer can still do:
+
 - They can still order without an account.
 - They can make a new account with **another** mobile number and an email address. The old number is refused, because it already has an account. Their old orders do not appear in the new account.
+
+**The customer contacts us again, because the page did not add the email:**
+
+- The link no longer works: the 30 minutes are over, or a wrong number was entered too often. Do both checks again and send a new link. Does the admin say that no more links can be sent today? Try again tomorrow.
+- The address is already used by another account: ask for a different address and send a new link. Tell nothing about the other account.
+
+**The customer says that they did not add the email address?** Tell our support at once. Only support can undo it: the admin has no button for it. Have ready:
+
+- the customer id: open the customer's page; it is the part that begins with `cus_` in the link at the top of the browser;
+- when the email address appeared: in **Settings → Activity log**, the line `customer.email_changed` of this customer;
+- what the customer said.
 
 Never change an account because somebody asks for it by phone.
 

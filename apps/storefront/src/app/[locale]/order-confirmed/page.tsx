@@ -16,6 +16,7 @@ import {
   PLACED_READ_LIMIT_MS,
   stockShort,
 } from "../../../lib/order.ts";
+import { formatHours } from "../../../lib/opening-hours.ts";
 import { orderDiscount, timeline } from "../../../lib/orders.ts";
 import { withReadLimit } from "../../../lib/read-limit.ts";
 import { routes } from "../../../lib/routes.ts";
@@ -390,7 +391,7 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
                   <div key={h.day} className="contents">
                     <dt>{tDays(h.day as Weekday)}</dt>
                     <dd className="tabular-nums">
-                      {h.closed ? t("closed") : `${h.open ?? ""}–${h.close ?? ""}`}
+                      {h.closed ? t("closed") : formatHours(h.open ?? "", h.close ?? "", locale)}
                     </dd>
                   </div>
                 ))}

@@ -8,6 +8,7 @@ import { localePath } from "../../i18n/alternates.ts";
 import { parseAddress, toCustomerAddress, type AddressErrors } from "../addresses.ts";
 import {
   isEmailToken,
+  isStaffEmailToken,
   parseEmailChange,
   parsePasswordChange,
   safeNext,
@@ -96,11 +97,17 @@ export async function deleteAddress(form: FormData): Promise<void> {
       if (status(err) === 401) toLogin(locale, routes.accountAddresses);
       // Already deleted (a second click, another tab): the list shows the truth, and the
       // default still moves if that deletion left none.
-      if (status(err) !== 404) throw err;
+      if (status(err) !== 404) addressFailed(locale, "delete", err);
     }
     moved = await keepDefaultAddress(headers);
   }
   redirect(`${localePath(routes.accountAddresses, locale)}?removed=${moved ? "default" : "1"}`);
+}
+
+/** The backend failed: back to the list, which says "That didn't work" (not the error page). */
+function addressFailed(locale: "en" | "bn", what: string, err: unknown): never {
+  console.error(`address ${what} failed`, status(err) ?? err);
+  redirect(`${localePath(routes.accountAddresses, locale)}?failed=1`);
 }
 
 /** True when it made another address the default. The address is deleted either way. */
@@ -161,7 +168,7 @@ export async function setDefaultAddress(form: FormData): Promise<void> {
     }
   } catch (err) {
     if (status(err) === 401) toLogin(locale, routes.accountAddresses);
-    if (status(err) !== 404) throw err;
+    if (status(err) !== 404) addressFailed(locale, "default", err);
   }
   redirect(localePath(routes.accountAddresses, locale));
 }
@@ -402,6 +409,48 @@ export type EmailConfirmState =
   | { status: "taken" }
   | { status: "rate"; minutes: number }
   | { status: "error" };
+
+export type AddEmailState =
+  | { status: "idle" }
+  | { status: "invalid"; errors: Errors<"phone"> }
+  | { status: "done" }
+  /** A wrong number or a link that no longer works: the backend answers both the same. */
+  | { status: "refused" }
+  | { status: "taken" }
+  | { status: "rate"; minutes: number }
+  | { status: "error" };
+
+/**
+ * /account/add-email, the link that staff started for an account without an email (issue 2000):
+ * the email is added only with the mobile number the customer signs in with.
+ */
+export async function addEmailWithNumber(
+  _prev: AddEmailState,
+  form: FormData,
+): Promise<AddEmailState> {
+  const token = form.get("token");
+  const rawPhone = form.get("phone");
+  if (typeof token !== "string" || !isStaffEmailToken(token)) return { status: "refused" };
+  const phone = typeof rawPhone === "string" ? normalizeBdMobile(rawPhone.slice(0, 40)) : null;
+  if (!phone) return { status: "invalid", errors: { phone: "invalid" } };
+  try {
+    const res = await post<{ ok: true; token?: string }>(
+      "/store/customers/email-confirm",
+      { token, phone },
+      await backendClientHeaders(),
+    );
+    if (res.token) await setSessionCookie(res.token);
+    return { status: "done" };
+  } catch (err) {
+    if (err instanceof BackendError) {
+      if (err.status === 400) return { status: "refused" };
+      if (err.status === 409 && err.code === "email_in_use") return { status: "taken" };
+      if (err.status === 429) return { status: "rate", minutes: err.minutes };
+    }
+    console.error("add email failed", err instanceof BackendError ? err.status : err);
+    return { status: "error" };
+  }
+}
 
 /**
  * The button on /account/confirm-email: uses up the link's single-use token, for an email change

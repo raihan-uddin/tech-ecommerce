@@ -147,6 +147,7 @@ export function BoughtTogether({
       </p>
       <form
         action={action}
+        data-once=""
         onSubmit={() => (sent.current = [own.variantId, ...chosen.map((i) => i.variantId)])}
       >
         <input type="hidden" name="locale" value={locale} />

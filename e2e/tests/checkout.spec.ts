@@ -189,7 +189,7 @@ test("issue 1283: Contact, then Delivery with Home delivery chosen and its addre
   expect(Math.abs((await top(page, /Store Pickup/)) - pickupBefore)).toBeLessThan(2);
   const pickup = page.getByRole("radio", { name: /Store Pickup/ });
   await expect(pickup).toHaveAccessibleName(/Shop 1, 1st floor, Sample Tower, Dhaka/);
-  await expect(pickup).toHaveAccessibleName(/Open Sat.*10:00–20:00/);
+  await expect(pickup).toHaveAccessibleName(/Open Sat.*10:00 AM – 8:00 PM/);
   await expect(summary.getByText("FREE", { exact: true })).toBeVisible();
 
   // Back to Home delivery: what was typed is still there, and so is its fee.

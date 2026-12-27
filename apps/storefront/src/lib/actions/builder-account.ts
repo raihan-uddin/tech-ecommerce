@@ -13,6 +13,7 @@ import { asksDoor, type SavedPackage } from "../builder/account-view.ts";
 import { parseLockContact, type LockContact } from "../builder/lock-contact.ts";
 import { SHARE_CODE, sharedPath } from "../builder/shared.ts";
 import type { FieldError } from "../demand.ts";
+import { ONCE_FIELD } from "../form-once.ts";
 import { addBuilderPackage, addSecurityPackage } from "./cart.ts";
 import { backendUrl } from "../backend-path.ts";
 import { isId } from "../id.ts";
@@ -158,11 +159,16 @@ export async function addSavedPackage(form: FormData): Promise<void> {
   if (!pkg?.request) back(locale, routes.accountPackages, { error: "unavailable" });
   // The builder asks about a fire or escape door first (the page offers no button here).
   if (asksDoor(pkg)) back(locale, routes.accountPackages, { error: "not_ready" });
+  const once = form.get(ONCE_FIELD);
   const added =
     pkg.builder === "security"
       ? // Only an attendance package gets here: the ones with doors were sent to the builder.
-        await addSecurityPackage({ request: pkg.request as SecurityEvaluateRequest }, locale)
-      : await addBuilderPackage({ ...pkg.request, picks: pkg.request.picks ?? {} }, locale);
+        await addSecurityPackage({ request: pkg.request as SecurityEvaluateRequest }, locale, once)
+      : await addBuilderPackage(
+          { answers: pkg.request.answers, picks: pkg.request.picks ?? {} },
+          locale,
+          once,
+        );
   if (added.status !== "added") {
     // `partial`: a part changed or sold out since it was priced (409); else the cart failed.
     back(locale, routes.accountPackages, {

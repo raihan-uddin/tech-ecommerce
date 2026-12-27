@@ -245,3 +245,19 @@ export function stripPackageMetadata(
   }
   next();
 }
+
+/**
+ * `metadata: null` on one line of a draft or an order edit would clear all it carries, a package's
+ * data too, so it is taken out of the request: the line keeps what it has.
+ */
+export function keepLineMetadata(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  for (const body of [req.body, (req as { validatedBody?: unknown }).validatedBody]) {
+    const b = body as { metadata?: unknown } | undefined;
+    if (b?.metadata === null) delete b.metadata;
+  }
+  next();
+}
