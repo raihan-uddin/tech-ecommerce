@@ -124,7 +124,7 @@ export async function AccountMenu({
     (item) =>
       (item.id !== "alerts" || demandFlags(storefront?.demand).notify) &&
       (item.id !== "wishlist" || flags.wishlist) &&
-      (item.id !== "packages" || flags.package_builder),
+      (item.id !== "packages" || flags.package_builder || flags.security_builder),
   );
   const list = variant === "list";
   const tabs = variant === "tabs";

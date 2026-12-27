@@ -1,7 +1,9 @@
 import { Modules } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { buildOrderEmailData } from "../../src/lib/email/order-emails";
+import { missingLocks } from "../../src/lib/missing-locks";
 import { resetRateLimits } from "../../src/lib/rate-limit";
-import { seedStore } from "../../src/lib/seed-store";
+import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
 import { BUILDER_ACCOUNT_MODULE } from "../../src/modules/builder-account";
 import type BuilderAccountModuleService from "../../src/modules/builder-account/service";
 import { DEMAND_MODULE } from "../../src/modules/demand";
@@ -35,6 +37,7 @@ jest.mock("../../src/lib/client", () => {
 const [client] = loadAllClients();
 const ok = { validateStatus: () => true };
 const EVALUATE = "/store/builder/security/evaluate";
+const TERMINALS = "/store/builder/security/terminals";
 /** A wooden door: its lock is out of stock. A metal door: its lock is in stock. */
 const door = (type: string, count = 1) => ({
   answers: { place: "office", purpose: "access", doors: [{ type, count }], escape_door: false },
@@ -109,6 +112,7 @@ medusaIntegrationTestRunner({
         for (const value of [theme!.value, noFlag]) {
           await settings.updateShopSettings({ id: theme!.id, value: value as never });
           expect((await evaluate(door("metal"))).status).toBe(404);
+          expect((await api.post(TERMINALS, door("metal"), guest)).status).toBe(404);
           expect((await add(cartId, door("wooden"), { contact })).status).toBe(404);
         }
         expect(await requests()).toHaveLength(0);
@@ -152,6 +156,31 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify(requested)).not.toMatch(/price|\b2500\b|\b5000\b/);
         expect(checks.map((c: { id: string }) => c.id)).toContain("price_changed");
         expect(JSON.stringify(res.data)).not.toMatch(/"cost/);
+      });
+
+      it("terminals: the shop's devices with the reason when one cannot be chosen, no cost", async () => {
+        const terminals = (body: object) => api.post(TERMINALS, body, guest);
+        const res = await terminals(door("wooden", 2));
+        expect(said(res)).toMatch(/^200 /);
+        const own = res.data.options.find(
+          (o: { variant_id: string }) => o.variant_id === variant.terminal,
+        );
+        expect(own).toMatchObject({ disabled: false, price_difference: 0 });
+        expect(own.functions).toContain("access");
+        // Only these fields: no cost, supplier, SKU or stock count.
+        const fields =
+          "brand disabled disabled_reason functions path price price_difference product_id stock thumbnail title variant_id";
+        for (const o of res.data.options as object[]) {
+          expect(fields.split(" ")).toEqual(expect.arrayContaining(Object.keys(o)));
+        }
+        // Nothing is offered while the door question is not answered.
+        const answers = { ...door("wooden").answers, escape_door: undefined };
+        expect((await terminals({ answers })).status).toBe(400);
+        // Limited together with the other builder routes: 60 a minute per IP.
+        const statuses: number[] = [];
+        for (let i = 0; i < 59; i++) statuses.push((await terminals({ answers })).status);
+        expect(statuses.slice(-2)).toEqual([400, 429]);
+        expect((await evaluate(door("metal"))).status).toBe(429);
       });
 
       it("evaluate: a bad body is a 400, and an escape door is an engineer's job", async () => {
@@ -294,6 +323,58 @@ medusaIntegrationTestRunner({
         await demand.updateProductRequests({ id: stored!.id, status: "closed" });
         await add(cartId, door("wooden"), { contact }, me);
         expect(await requests()).toHaveLength(5);
+      });
+
+      it("a lock that is missing is named on the order's lines, for staff; a full package says nothing", async () => {
+        const container = getContainer();
+        const { data } = await api.post(
+          "/store/carts",
+          {
+            region_id: regionId,
+            email: "shopper@example.test",
+            shipping_address: {
+              first_name: "Test",
+              last_name: "Shopper",
+              address_1: "Road 1",
+              city: "Dhaka",
+              country_code: "bd",
+              phone: "01700000000",
+            },
+          },
+          guest,
+        );
+        const cartId = data.cart.id as string;
+        expect((await add(cartId, door("wooden", 2), { contact })).status).toBe(200);
+        expect((await add(cartId, door("metal"))).status).toBe(200);
+        const options = await container
+          .resolve(Modules.FULFILLMENT)
+          .listShippingOptions({}, { relations: ["type"] });
+        const option_id = options.find((o) => o.type.code === DELIVERY_DHAKA)!.id;
+        await api.post(`/store/carts/${cartId}/shipping-methods`, { option_id }, guest);
+        const paid = await api.post("/store/payment-collections", { cart_id: cartId }, guest);
+        await api.post(
+          `/store/payment-collections/${paid.data.payment_collection.id}/payment-sessions`,
+          { provider_id: COD_PROVIDER },
+          guest,
+        );
+        const done = await api.post(`/store/carts/${cartId}/complete`, {}, guest);
+        expect(done.data.type).toBe("order");
+        const order = await container
+          .resolve(Modules.ORDER)
+          .retrieveOrder(done.data.order.id, { relations: ["items"] });
+        const missing = missingLocks(order.items as never);
+        const mail = await buildOrderEmailData(container, order.id, "en");
+        expect(mail!.order.missing_locks).toEqual(missing);
+        expect(missing).toEqual([
+          {
+            variant_id: variant.lock,
+            title: expect.stringContaining("Magnetic Lock"),
+            quantity: 2,
+          },
+        ]);
+        expect(order.items!.map((i) => i.variant_id)).not.toContain(variant.lock);
+        // Who to call stays with the product request, never on the order's lines.
+        expect(JSON.stringify(order.items)).not.toContain("Asha");
       });
 
       it("a customer's own list is the same whether or not somebody else asked first", async () => {

@@ -12,11 +12,14 @@ import {
   type SecurityLine,
   type SecurityResult,
   type SecurityRole,
+  type SecurityAnswers,
   type TerminalFunction,
+  type TerminalOption,
 } from "./builder-security.ts";
 import { marginGuard, priceChanges, stockAcrossLines, type State } from "./builder-checks.ts";
 import {
   cheapest,
+  costOf,
   lineOf,
   notEnough,
   sellable,
@@ -123,9 +126,9 @@ const partGap = (p: Part | undefined) =>
 
 // --- Terminals ---
 
-const functionsOf = (p: Part): string[] | null => {
+const functionsOf = (p: Part): TerminalFunction[] | null => {
   const v = p.attributes.terminal_functions;
-  return Array.isArray(v) && v.length ? v : null;
+  return Array.isArray(v) && v.length ? (v as TerminalFunction[]) : null;
 };
 
 /** Why a terminal does not fit, or null when it does. An unknown value never fits. */
@@ -205,6 +208,56 @@ function placeTerminals(
     });
   }
   add(s, best, "terminal", count, true);
+}
+
+/** What the terminal must do, and how many there are: one per door, one for attendance only. */
+const terminalNeeds = (answers: SecurityAnswers): { needs: TerminalFunction[]; count: number } =>
+  answers.purpose === "attendance"
+    ? { needs: ["attendance"], count: 1 }
+    : {
+        needs: answers.purpose === "access" ? ["access"] : ["access", "attendance"],
+        count: answers.doors.reduce((n, d) => n + d.count, 0),
+      };
+
+/**
+ * The terminals of step 2: the ones that can be chosen first, cheapest first; the others say why
+ * not. Left out: products whose data does not say what they do. `price_difference`: the change to
+ * the package if chosen instead of the terminal it has now.
+ */
+export function securityTerminals(
+  req: SecurityEvaluateRequest,
+  catalogue: Part[],
+  ctx: EngineContext,
+): TerminalOption[] {
+  const { needs, count } = terminalNeeds(req.answers);
+  const current = evaluateSecurity(req, catalogue, ctx).lines.find((l) => l.role === "terminal");
+  return catalogue
+    .flatMap((p) => {
+      const functions = functionsOf(p);
+      if (!functions || p.attributes.door_part !== undefined) return [];
+      const reason =
+        terminalProblem(p, needs) ??
+        (p.price === null
+          ? t("Price on request", "দাম জানতে যোগাযোগ করুন")
+          : sellable(p, count)
+            ? null
+            : notEnough(p, count));
+      const { product_id, variant_id, title, path, thumbnail, brand, price, stock } = p;
+      return [
+        {
+          ...{ product_id, variant_id, title, path, thumbnail, brand, price, stock, functions },
+          disabled: !!reason,
+          ...(reason ? { disabled_reason: reason } : {}),
+          price_difference: price === null || !current ? null : costOf(p, count) - current.total,
+        },
+      ];
+    })
+    .sort(
+      (a, b) =>
+        Number(a.disabled) - Number(b.disabled) ||
+        (a.price ?? Infinity) - (b.price ?? Infinity) ||
+        a.title.localeCompare(b.title),
+    );
 }
 
 // --- Doors ---
@@ -460,9 +513,7 @@ export function evaluateSecurity(
     } else {
       // Anything but a plain "no" counts as a fire or escape door.
       if (answers.escape_door !== false) stop(s, "escape_door", SAFETY_TEXTS.escape_door);
-      const needs: TerminalFunction[] =
-        answers.purpose === "access" ? ["access"] : ["access", "attendance"];
-      placeTerminals(s, needs, count, req.picks?.terminal);
+      placeTerminals(s, terminalNeeds(answers).needs, count, req.picks?.terminal);
       placeLocks(s, doors);
       const locked = s.requested.length > 0 || s.lines.some((l) => l.role === "lock");
       if (locked) placeDoorParts(s, count, answers.backup_power === true);

@@ -4,7 +4,11 @@ import { actorEmail, recordAuditInTransaction, type AuditActor } from "./audit/r
 import { normalizeBdMobile } from "./bd-mobile";
 import { paymentsHeld } from "./cart-owner";
 import { confirmedCustomerSql } from "./email-confirmation";
+import { fingerprintOf, warningsOf } from "./customer-warnings";
 import { emailHash } from "./email-opt-out";
+import { moneyOfOrder, refundOpen } from "./erase-refusals";
+import { openRefundsOf } from "./payments/gateway-refunds";
+import { heldOf } from "./payments/unsettled-payments";
 import { deletePrivateFiles, listPrivateFiles } from "./private-files";
 import { forgetRevocation } from "./session-revocation";
 import { withLocks } from "./stock-lock";
@@ -25,10 +29,14 @@ export const ERASED_RECIPIENT = "erased";
 
 // Why an erase is refused; nothing has changed then. Shown to the Owner (বাংলা: admin/lib/sdk.ts).
 export const EMAIL_BEING_SENT = "An email is being sent, try again in a minute.";
+/** An online payment that has no answer yet stops the erase for so long. */
+const PAYMENT_HOURS = 24;
 export const PAYMENT_IN_PROGRESS =
-  "Nothing was erased. This customer started a payment less than an hour ago, and it may still go through. Try again in an hour.";
+  "Nothing was erased. This customer started an online payment less than 24 hours ago, and it may still go through. Try again when the 24 hours are over.";
 export const PAID_WITHOUT_ORDER =
-  "Nothing was erased. This customer paid, but no order was made. The money must be dealt with first. You can look it up in Settings → Activity log: under “What changed”, choose “Payments and refunds”. Then tell the developer, who has to close this payment. After that you can erase.";
+  "Nothing was erased. This customer paid online, but no order was made. Go to Orders → Order queue and find the payment at the top. Have you sent all the money back? Then press “Record: I have sent this refund”. If the button there is “Done, remove from the list”, write what you did and press that. After that you can erase. A new payment can take 15 minutes to appear. If it is still not there, tell the developer.";
+const POINTS_UNSEEN =
+  "This customer still has open returns, warranties or amounts. Read them and confirm first.";
 export const CHECKOUT_RUNNING =
   "Nothing was erased. This customer is placing an order right now. Try again in a minute.";
 export const ERASE_TOO_SLOW =
@@ -516,6 +524,21 @@ const paymentsOf = async (pg: Pg, cartIds: string[]) =>
     )
   ).rows as Parameters<typeof paymentsHeld>[0];
 
+/** An online payment of this customer without an answer, also on a cart ordered another way since. */
+const paymentStarted = async (pg: Pg, customerId: string): Promise<boolean> => {
+  const { rows } = await pg.raw(
+    `select s.provider_id, s.status, now() as created_at
+       from cart
+       join cart_payment_collection cp on cp.cart_id = cart.id and cp.deleted_at is null
+       join payment_session s on s.payment_collection_id = cp.payment_collection_id
+      where cart.customer_id = ? and s.deleted_at is null
+        and s.status not in ('authorized', 'captured')
+        and s.created_at > now() - make_interval(hours => ?::int)`,
+    [customerId, PAYMENT_HOURS],
+  );
+  return paymentsHeld(rows as Parameters<typeof paymentsHeld>[0]).recent;
+};
+
 /** Whether the shop holds online money for one of these carts, none of which is an order. */
 const moneyHeld = async (pg: Pg, cartIds: string[]): Promise<boolean> =>
   paymentsHeld(await paymentsOf(pg, cartIds)).taken;
@@ -528,9 +551,12 @@ export type DoneRequest = { email: string | null; confirmed: boolean; locale: "e
 /**
  * Removes the customer's personal details everywhere, keeping the rows the shop must keep
  * (orders and their amounts, reviews' and questions' text, demand counts). Refused (400
- * not_allowed) while an order is still open, an online payment is under way or has no order, or an
- * email to them is being sent. Running it again is safe, and clears an order that came in since.
+ * not_allowed) while an order is still open, an online payment is under way (24 hours) or not
+ * settled, a refund is open, or an email to them is being sent. Running it again is safe, and clears an order that came in since.
  * The audit entry commits with the erase.
+ *
+ * 409 while a return, a warranty or an amount is open and `pointsSeen` is not its fingerprint
+ * (lib/customer-warnings.ts).
  *
  * With the customer's own request (issue 223) the request is taken first: when it was withdrawn or
  * closed meanwhile, nothing is erased (409). `request` in the answer is where and in which
@@ -543,7 +569,7 @@ export type DoneRequest = { email: string | null; confirmed: boolean; locale: "e
 export async function erasePersonalData(
   container: MedusaContainer,
   customerId: string,
-  { actor, requestId }: { actor: AuditActor; requestId?: string },
+  { actor, requestId, pointsSeen }: { actor: AuditActor; requestId?: string; pointsSeen?: string },
 ): Promise<{ erased: EraseResult; request: DoneRequest | null }> {
   const pg = pgOf(container);
   const staffEmail = await actorEmail(container, actor.user_id);
@@ -612,8 +638,13 @@ export async function erasePersonalData(
     }
     // Closing a cart that is being paid, or was paid, would leave the money without an order.
     const unfinished = await openCarts(trx, customerId);
-    if (await moneyHeld(trx, unfinished)) throw refused(PAID_WITHOUT_ORDER);
-    if (paymentsHeld(await paymentsOf(trx, unfinished)).recent) throw refused(PAYMENT_IN_PROGRESS);
+    // The refund first: until its outcome is known, nobody can say what the shop still holds.
+    const [refund] = await openRefundsOf(undefined, { anyAge: true, customerId, on: trx });
+    if (refund) throw refused(refundOpen(refund.display_id && Number(refund.display_id)));
+    const held = await heldOf(customerId, trx);
+    if (held?.order) throw refused(moneyOfOrder(held.order, held.listed));
+    if (held || (await moneyHeld(trx, unfinished))) throw refused(PAID_WITHOUT_ORDER);
+    if (await paymentStarted(trx, customerId)) throw refused(PAYMENT_IN_PROGRESS);
     // A cart made since the locks were taken is not locked.
     if (unfinished.some((id) => !carts.includes(id))) {
       throw refused(CHECKOUT_RUNNING);
@@ -625,6 +656,11 @@ export async function erasePersonalData(
       who,
     );
     if (sending.length) throw refused(EMAIL_BEING_SENT);
+    // On the locked customer: a point that came in since the Owner looked is not erased past.
+    const points = fingerprintOf(await warningsOf(trx, customerId));
+    if (points && points !== pointsSeen) {
+      throw new MedusaError(MedusaError.Types.CONFLICT, POINTS_UNSEEN);
+    }
     const run = async (sql: string, bindings: Record<string, unknown>) =>
       (await trx.raw(sql, bindings)).rowCount ?? 0;
     const blankAddress = `first_name = null, last_name = null, company = null, phone = null,

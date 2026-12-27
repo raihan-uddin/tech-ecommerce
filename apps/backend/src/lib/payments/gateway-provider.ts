@@ -226,7 +226,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
       }
       return {
         status: PaymentSessionStatus.CAPTURED,
-        data: { ...data, ...verdict.data, no_answer },
+        data: { ...data, ...verdict.data, no_answer, mismatch: false },
       };
     }
     if (verdict.state === "mismatch") {
@@ -238,7 +238,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     return {
       status:
         verdict.state === "pending" ? PaymentSessionStatus.PENDING : PaymentSessionStatus.ERROR,
-      data: { ...data, ...keep, no_answer },
+      data: { ...data, ...keep, no_answer, mismatch: verdict.state === "mismatch" },
     };
   }
 

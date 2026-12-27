@@ -22,11 +22,16 @@ export type GatewaySaid = "paid" | "not_paid" | "unknown";
  * The status the gateway gives a payment, or null for `unknown` above. Only a question: it never
  * takes the shopper's money.
  */
-export async function gatewayStatus(
+export const gatewayStatus = async (
+  ...question: Parameters<typeof gatewayAnswer>
+): Promise<string | null> => (await gatewayAnswer(...question))?.status ?? null;
+
+/** The same, and whether another amount or currency was paid than we asked for (`mismatch`). */
+export async function gatewayAnswer(
   scope: MedusaContainer,
   session: { provider_id: string; data?: Record<string, unknown> | null },
   waitMs = 6_000,
-): Promise<string | null> {
+): Promise<{ status: string; mismatch: boolean } | null> {
   // The payment module offers no "only look" of its own, but its provider service does.
   const { paymentProviderService_: providers } = scope.resolve(Modules.PAYMENT) as unknown as {
     paymentProviderService_: {
@@ -40,7 +45,8 @@ export async function gatewayStatus(
     providers.getStatus(session.provider_id, { data: session.data ?? {} }).catch(() => null),
     waitMs,
   );
-  return !res || res.data?.no_answer ? null : res.status;
+  if (!res || res.data?.no_answer) return null;
+  return { status: res.status, mismatch: res.data?.mismatch === true };
 }
 
 /** Asks the gateway whether a payment was paid. */

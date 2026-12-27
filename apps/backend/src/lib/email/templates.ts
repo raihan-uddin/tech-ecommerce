@@ -66,6 +66,8 @@ export type OrderEmailData = {
     stock_short?: MissingProduct[];
     /** Cancelled or asked to be cancelled by the customer (issue 1554), staff email only. */
     customer_cancel?: { reason: string | null; outcome: "cancelled" | "requested" } | null;
+    /** Locks asked for but not enough in stock (issue 609), staff email only. */
+    missing_locks?: { title: string; quantity: number }[];
   };
   shipment?: { courier: string | null; tracking_number: string; tracking_url: string | null };
   /** The shop's own people bring the parcel: it has no `shipment`. */
@@ -768,7 +770,13 @@ export function renderEmail(
                 : "Store pickup: prepare the order and tell the customer when it is ready.",
           },
           {
-            rows: customerRow(o),
+            rows: [
+              ...customerRow(o),
+              ...(o.missing_locks ?? []).map(({ quantity, title }): [string, string] => [
+                "Lock missing (not enough in stock), call the customer",
+                `${quantity} × ${title}`,
+              ]),
+            ],
           },
           ...summary(t, o),
         ],
