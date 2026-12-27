@@ -16,13 +16,13 @@ Measured in the rehearsal (made-up data: 21,892 orders, 1,200 products, database
 
 | Shop closed for | Computer | What happened |
 |---|---|---|
-| 85 to 132 s (four runs) | calm | upgrade |
+| 79 to 132 s (five runs) | calm | upgrade |
 | 172 and 189 s | busy | upgrade |
 | 429 to 469 s (three runs) | very busy | upgrade |
-| 136 to 183 s (five runs) | calm | connection lost during the migrations; smoke test failed; the new volume could not be marked. It went back by itself |
+| 127 to 183 s (six runs) | calm | connection lost during the migrations; smoke test failed; the new volume could not be marked. It went back by itself |
 | 79 to 443 s (seven runs), 820 s (one) | busy to hardly moving | something failed on purpose, and it went back by itself |
 | 294 s | busy | a real fault, repaired since: the new Postgres needed longer to stop than Docker waited. It went back by itself |
-| 48 to 212 s (nine runs, the whole command) | calm to very busy | `--back` later |
+| 48 to 212 s (ten runs, the whole command) | calm to very busy | `--back` later |
 
 Most of the time goes into stopping and starting the programs, the migrations and the smoke test. Copying the data took 7 to 23 s (89 s in the first run), comparing it 14 to 90 s. Only these two grow with the shop's data.
 
@@ -49,7 +49,7 @@ It stops at once when data from before a restore is still there: delete that fir
 
 What it does:
 
-1. **Shop open:** checks the versions (Docker's too), the free disk space, that everything runs, and that nothing is in the database which it would not carry over. Then it asks for the project name.
+1. **Shop open:** checks the versions (Docker's too), the free disk space, that everything runs, that nothing is in the database which it would not carry over, and that no published product would disappear from the shop ([medusa-upgrade.md](medusa-upgrade.md)). Then it asks for the project name.
 2. **Shop open:** makes a backup as before every deploy, opens it again and reads it to the end. Starts the new Postgres beside the old one, on a **new volume** (`<project>_postgres-data-18`).
 3. **Shop closed:** stops everything that writes, copies the data, and compares both sides: the rows of every table (number and content), sequences, extensions, roles and their rights (the CMS role and the audit owner too), settings and collation.
 4. **Shop closed:** starts the release on the new Postgres and runs the smoke test. Medusa's worker and the CMS's scheduled publishing stay off, so no email goes out and no job is taken from the queue. The old tunnel runs, with the "back in a few minutes" page, until the new release's own containers are made; it is stopped before they start, so no visitor reaches them.
