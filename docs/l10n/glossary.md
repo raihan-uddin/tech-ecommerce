@@ -311,6 +311,10 @@ Point of sale (proposed, issue 400):
 | cash drawer | ড্রয়ার | |
 | hold / held sale / resume | হোল্ড করুন / হোল্ড করা বিক্রি / আবার চালু করুন | |
 | receipt | রসিদ | |
+| sale | বিক্রি | |
+| card | কার্ড | |
+| reference | রেফারেন্স | |
+| return waiting for approval | রিটার্ন অনুমোদনের অপেক্ষায় | |
 | amount received | গ্রাহক দিয়েছেন (receipt line: ক্যাশ দিয়েছেন) | |
 | change due (change to give back) | গ্রাহক ফেরত পাবেন (receipt line: ফেরত) | ফেরত দিন (reads as "return it") |
 | still to pay | আরও দিতে হবে | বাকি (in a shop: sold on credit) |

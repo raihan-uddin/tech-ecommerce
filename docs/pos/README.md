@@ -288,6 +288,5 @@ One answer each. The first option is the recommended one.
 - **VAT and tax devices:** no rate is set and the accountant's answer is open (HANDOFF §0-dec27). Whether the shops must use a tax authority's device or a fixed invoice form was not researched.
 - **Barcodes in the data:** the fields exist; how many products have one was not counted.
 - **Keyboard shortcuts** in `screens.md` are proposals; some keys belong to the browser on some systems and must be tried at build time.
-- **New Bangla words** in `screens.md` §0.6 are proposals and need the localization specialist's review before they are drawn or built.
 
 Sources read on 27 Dec 2026: [Medusa POS recipe](https://docs.medusajs.com/resources/recipes/pos) · [Medusa blog: Agilo POS starter](https://medusajs.com/blog/agilo-starter-pos/) · [Agilo/medusa-pos-starter README](https://github.com/Agilo/medusa-pos-starter) · [MDN: Web Serial API](https://developer.mozilla.org/docs/Web/API/Web_Serial_API).
