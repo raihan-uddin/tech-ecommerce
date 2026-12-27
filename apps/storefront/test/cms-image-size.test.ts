@@ -113,6 +113,7 @@ describe("CMS images are made smaller first", () => {
     const gif = await plain(10, 10).gif().toBuffer();
     expect((await upload(gif)).data).toBe(gif);
     const jpeg = await plain(10, 10).jpeg().toBuffer();
-    for (const role of ["", "support_readonly"]) expect((await upload(jpeg, { role })).data).toBe(jpeg);
+    for (const role of ["", "support_readonly"])
+      expect((await upload(jpeg, { role })).data).toBe(jpeg);
   });
 });
