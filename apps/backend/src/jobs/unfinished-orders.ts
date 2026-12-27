@@ -2,6 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { orderAlertRecipients, queueEmail } from "../lib/email/order-emails";
 import { STAFF_UNFINISHED_ORDERS } from "../lib/email/templates";
+import { finishPaidOrders } from "../lib/payments/finish-paid-order";
 import { LEFT_AFTER_MS, tidyUpUnfinished, unfinishedBetween } from "../lib/unfinished-orders";
 
 const MINUTE_MS = 60 * 1000;
@@ -59,6 +60,11 @@ export default async function job(container: MedusaContainer) {
     if (carts || holds) {
       logger.info(`[unfinished orders] ${carts} cart(s) and ${holds} stock hold(s) tidied up`);
     }
+    const paid = await finishPaidOrders(
+      container,
+      new Date(Date.now() - LEFT_AFTER_MS).toISOString(),
+    );
+    if (paid) logger.info(`[unfinished orders] ${paid} paid order(s) finished`);
     const n = await announceUnfinished(container);
     if (n) logger.warn(`[unfinished orders] ${n} order(s) not finished: staff are told`);
   };
