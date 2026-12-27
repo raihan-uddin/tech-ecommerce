@@ -223,14 +223,13 @@ const CashOnDeliveryPage = () => {
             />
           </div>
           {differs && (
-            <div className="flex flex-col gap-y-1">
+            <div className="flex w-64 flex-col gap-y-1">
               <Label size="xsmall" htmlFor="cod-cash-reason">
                 {t({ en: "Why does it differ?", bn: "কেন মিলছে না?" })}
               </Label>
               <Input
                 id="cod-cash-reason"
                 size="small"
-                className="w-64"
                 autoComplete="off"
                 maxLength={MAX_REASON}
                 placeholder={t({
@@ -239,6 +238,10 @@ const CashOnDeliveryPage = () => {
                 })}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
+              />
+              <Help
+                en="No customer names, phone numbers or addresses: the reason stays in the activity log."
+                bn="গ্রাহকের নাম, ফোন নম্বর বা ঠিকানা লিখবেন না: কারণটি অ্যাক্টিভিটি লগে থেকে যায়।"
               />
             </div>
           )}

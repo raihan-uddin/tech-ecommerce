@@ -24,6 +24,11 @@ export const ReceiveCodCashBody = z
       .optional(),
   })
   .strict()
+  // Counted twice, it would double the total the cash in hand is compared with.
+  .refine(({ orders }) => new Set(orders.map((o) => o.order_id)).size === orders.length, {
+    path: ["orders"],
+    message: "An order is listed twice. / একটি অর্ডার দুবার আছে।",
+  })
   .refine(({ orders, cash }) => !cash || !!cash.reason || cash.in_hand === expectedCash(orders), {
     path: ["cash", "reason"],
     message:

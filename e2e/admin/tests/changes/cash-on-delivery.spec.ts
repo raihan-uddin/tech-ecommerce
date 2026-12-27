@@ -70,6 +70,7 @@ test("records the cash of several delivered orders at once", async ({ page }) =>
   // A difference needs a reason; none is asked for when the cash matches.
   await expect(confirm).toBeDisabled();
   const reason = page.getByLabel("Why does it differ?");
+  await expect(page.getByText("No customer names, phone numbers or addresses")).toBeVisible();
   await reason.fill("Courier's charge");
   await expect(confirm).toBeEnabled();
   await page.getByLabel("Cash in hand (৳)").fill(String(total));
