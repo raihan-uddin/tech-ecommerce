@@ -145,6 +145,7 @@ import {
   markCartQuestion,
   markCartRead,
   markCartRenew,
+  collectionHoldsMoney,
   refuseCart,
 } from "../lib/cart-owner";
 import { cartPriceGuard, CartPricesBody, priceRefusalStatus } from "../lib/cart-price";
@@ -664,7 +665,8 @@ async function draftOrderStockGuard(
 async function refundOpenGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const id = req.params.id!;
   try {
-    if (await refundOpen(id)) refuseCart(res, id, "paying");
+    if ((await refundOpen(id)) || (await collectionHoldsMoney(req.scope, id)))
+      refuseCart(res, id, "paying");
     else next();
   } catch (err) {
     next(err);

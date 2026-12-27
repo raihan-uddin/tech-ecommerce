@@ -373,7 +373,9 @@ const guard = (cartIdOf: (req: MedusaRequest) => unknown, pays = false) =>
         if (!completes && !changes) return next();
         if (cart.completed_at) {
           if (!pays) return next();
-          // Core would open a payment for it. Marked, but without an order: completed again later.
+          // Core would open a payment for it. Paid online: the return page shows the order, also
+          // when it is still being made. Marked, but without an order: completed again later.
+          if (gatewayPayments(cart).length) return refuseCart(res, cart.id, "paying");
           if (await hasOrder(req.scope, cart.id)) return refuseCart(res, cart.id, "ordered");
         }
         // Already open when it arrives: the shopper is back from the gateway, and completing asks
@@ -381,8 +383,9 @@ const guard = (cartIdOf: (req: MedusaRequest) => unknown, pays = false) =>
         if (gatewayPayments(cart).length) {
           return completes && !myTurn ? next() : refuseCart(res, cart.id, "open");
         }
-        // An order is refused by the workflow's own check (hooks/payment-matches-shipping.ts).
-        if (!completes && moneyHeld(cart)) return refuseCart(res, cart.id, "paying");
+        // Orders and payments have their own check, after they looked at what the gateway says
+        // (hooks/payment-matches-shipping.ts, `refundOpenGuard` in api/middlewares.ts).
+        if (!completes && !pays && moneyHeld(cart)) return refuseCart(res, cart.id, "paying");
         if (myTurn) return next();
         return await inTurn(req.scope, cart.id, async () => {
           entered = true;
@@ -424,15 +427,27 @@ export const cartIdOwnerGuard = guard((req) => {
   return from?.cart_id;
 });
 
-/** /store/payment-collections/:id/*: the cart the collection belongs to. */
-export const collectionOwnerGuard = guard(async (req) => {
-  const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+/** The cart a payment collection belongs to. */
+async function cartOfCollection(scope: MedusaContainer, id: string) {
+  const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "payment_collection",
     fields: ["cart.id"],
-    filters: { id: req.params.id! },
+    filters: { id },
   });
   return (data[0] as { cart?: { id?: string } | null } | undefined)?.cart?.id;
-}, true);
+}
+
+/** /store/payment-collections/:id/*: the cart the collection belongs to. */
+export const collectionOwnerGuard = guard(
+  (req) => cartOfCollection(req.scope, req.params.id!),
+  true,
+);
+
+/** `moneyHeld` for the cart of a payment collection. */
+export const collectionHoldsMoney = async (scope: MedusaContainer, id: string) => {
+  const cartId = await cartOfCollection(scope, id);
+  return !!cartId && holdsMoney(scope, cartId);
+};
 
 export type RenewedCart = {
   cart_id: string;
