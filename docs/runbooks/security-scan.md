@@ -26,6 +26,9 @@ Some overrides only hold back a version that was under a week old when we upgrad
 | `lru-cache@^11.0.0` | 11.6.0 | 11.6.6, 22 Dec 2026 | 29 Dec 2026 |
 | `png-js@^3.0.0` (on the live server, through pdfkit) | 3.0.0, not lower | 3.2.0, 20 Dec 2026 | 28 Dec 2026 |
 | `@ungap/structured-clone@^1.0.0` (tests only) | 1.4.0 | 1.4.1, 24 Dec 2026 | 1 Jan 2027 |
+| `glob@15>minimatch` | 11.0.19 | 11.0.27, 26 Dec 2026 | 2 Jan 2027 |
+| `glob@15>path-scurry` | 4.1.4 | 4.1.6, 26 Dec 2026 | 2 Jan 2027 |
+| `minimatch@11.0.19>@isaacs/nonrecursive-glob-match` | 1.1.9 | 1.1.13, 25 Dec 2026 | with `minimatch` |
 
 Fixed on 4 Dec 2026 instead of allow-listed: `mysql2` (GHSA-3f6p-5ww8-9rcr) in `packages/catalogue-import`, raised to a patched version.
 
