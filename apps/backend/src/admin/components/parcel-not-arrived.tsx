@@ -134,6 +134,10 @@ export function ParcelNotArrived({
               disabled={save.isPending}
               onChange={(e) => setNote(e.target.value)}
             />
+            <Help
+              en="No customer names, phone numbers or addresses: the reason stays in the activity log."
+              bn="গ্রাহকের নাম, ফোন নম্বর বা ঠিকানা লিখবেন না: কারণটি অ্যাক্টিভিটি লগে থেকে যায়।"
+            />
           </div>
         </>
       )}

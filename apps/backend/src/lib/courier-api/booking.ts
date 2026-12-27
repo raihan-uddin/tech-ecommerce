@@ -287,11 +287,12 @@ export const OTHER_MODE =
 
 /**
  * A parcel booked for a fulfilment that was cancelled since, which the courier may still hold: its
- * booking got no answer, or was never cancelled there. Booking the goods again could send two.
+ * booking got no answer, or was never cancelled there. Booking the goods again could send two. Not one
+ * that staff said came back or is lost.
  */
 function maybeThere(order: Pick<OrderRow, "fulfillments">, f: { id: string }) {
   for (const x of order.fulfillments ?? []) {
-    if (x.id === f.id || !x.canceled_at) continue;
+    if (x.id === f.id || !x.canceled_at || didNotArrive(x)) continue;
     const pending = pendingOf(x);
     const b = bookingOf(x);
     if (pending) return { ...pending, fulfillment_id: x.id };
@@ -317,7 +318,12 @@ export async function courierMayHold(
 ) {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "order",
-    fields: ["fulfillments.id", "fulfillments.canceled_at", "fulfillments.metadata"],
+    fields: [
+      "fulfillments.id",
+      "fulfillments.shipped_at",
+      "fulfillments.canceled_at",
+      "fulfillments.metadata",
+    ],
     filters: { id: orderId },
   });
   const order = data[0] as unknown as Pick<OrderRow, "fulfillments"> | undefined;
@@ -625,7 +631,8 @@ export function uncollectedCod(order: CodOrder): number | null {
   if (parcels.some((f) => f.canceled_at || pendingOf(f) || cancelUnclear(f))) return null;
   // Its parcel is not packed yet, or has not left: that one takes the money.
   const holders = parcels.filter((f) => canHoldCash(order, f));
-  if (!parcels.length || (!holders.length && deliveryToCome(order))) return 0;
+  const carriesNone = holders.every((f) => sentCod(f) === 0);
+  if (!parcels.length || (carriesNone && deliveryToCome(order))) return 0;
   if (holders.some((f) => !handedOver(order, f))) return 0;
   let carried = 0;
   const gone = parcels.filter((f) => handedOver(order, f));

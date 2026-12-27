@@ -7,10 +7,13 @@ import {
 } from "@medusajs/framework/utils";
 import { stockChanged } from "../workflows/stock/stock-changed";
 import { actorEmail, recordAuditInTransaction, type AuditActor } from "./audit/record";
+import { bookCaptures } from "./capture-cash";
+import { keepCashOpen, readCash } from "./cash-payment";
 import {
   activeProvider,
   bookingOf,
   bookingUnderWay,
+  cashMayBeOut,
   type FulfilmentRow,
 } from "./courier-api/booking";
 import {
@@ -36,8 +39,8 @@ import {
 // A parcel that was sent and never delivered (issue 1965): it came back, or it is lost. Medusa has
 // no step back from "shipped". The parcel is closed, its products are "to pack" on the order again
 // and reserved again, and with goods that can be sold again the units are back in the stock: all
-// of it in one database transaction, or nothing. No money changes: a closed parcel holds no cash
-// (lib/courier-api/booking.ts), so what is owed is open for the next parcel.
+// of it in one database transaction, or nothing. No money is recorded or refunded: a closed parcel
+// holds no cash (lib/courier-api/booking.ts), so what is owed is open for the next parcel.
 
 /** Nothing was written. The route answers 409 with the code and the sentence. */
 export class NotArrivedRefused extends Error {
@@ -151,12 +154,32 @@ type Input = NotArrived & {
  * order. It waits for a courier's status that is being saved on the parcel (`refreshStatus`), and
  * takes the stock lock (409 when that is busy).
  */
-export const closeNotArrived = (container: MedusaContainer, input: Input) =>
-  container
+export async function closeNotArrived(container: MedusaContainer, input: Input) {
+  const closed = await container
     .resolve(Modules.LOCKING)
     .execute(`courier-status:${input.fulfillment_id}`, () => close(container, input), {
       timeout: 10,
     });
+  await openWhatNextParcelCollects(container, input);
+  return closed;
+}
+
+/**
+ * The order's total may have gone down while the parcel was out with more to collect. That amount
+ * stayed open; now the next parcel collects what is owed. Not while another parcel is out with cash
+ * or brought it: then staff say what came in. Never throws: the parcel is closed by now.
+ */
+async function openWhatNextParcelCollects(container: MedusaContainer, { order_id, actor }: Input) {
+  try {
+    if ((await bookCaptures(container, order_id, actor)).unclear) return;
+    const cash = await readCash(container, order_id);
+    if (cash && !cashMayBeOut(cash.order)) await keepCashOpen(container, order_id, cash, actor);
+  } catch (err) {
+    container
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .error(`[not-arrived] cash of ${order_id} not looked at: ${(err as Error).message}`);
+  }
+}
 
 async function close(container: MedusaContainer, input: Input) {
   const query = container.resolve(ContainerRegistrationKeys.QUERY);

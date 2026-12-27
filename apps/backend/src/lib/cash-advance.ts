@@ -4,7 +4,7 @@ import { formatPrice } from "./email/format";
 import { type AuditActor, recordAuditWithRetry } from "./audit/record";
 import { bookCaptures, captureCash, LOOK_FIRST } from "./capture-cash";
 import { BY_HAND, type Cash, cashOutBefore, openExactly, readCash } from "./cash-payment";
-import { canHoldCash, cashMayBeOut, sentCod } from "./courier-api/booking";
+import { canHoldCash, cashMayBeOut, deliveryToCome, sentCod } from "./courier-api/booking";
 import { openAmount } from "./open-amount";
 import { COD_PROVIDER } from "./seed-store";
 
@@ -13,13 +13,15 @@ import { COD_PROVIDER } from "./seed-store";
 
 /**
  * When the customer got the parcel that brings the cash; null = not yet. A delivered parcel that was
- * sent to collect nothing counts only once no other parcel is on its way.
+ * sent to collect nothing counts only once no other parcel is on its way or still to be packed (the
+ * one with the cash may have come back or be lost, issue 1965).
  */
 export function deliveredAt({ order }: Cash): number | null {
   const parcels = (order.fulfillments ?? []).filter((f) => !f.canceled_at && canHoldCash(order, f));
   const done = parcels.filter((f) => f.delivered_at);
   const withCash = done.filter((f) => sentCod(f) !== 0);
-  const counted = withCash.length ? withCash : done.length === parcels.length ? done : [];
+  const all = done.length === parcels.length && !deliveryToCome(order);
+  const counted = withCash.length ? withCash : all ? done : [];
   return counted.length
     ? Math.min(...counted.map((f) => +new Date(f.delivered_at as string)))
     : null;

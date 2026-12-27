@@ -113,6 +113,24 @@ Choose a courier or the days on which the parcels were packed to narrow the list
 
 If the owner has connected a courier, tick the parcels that are ready and press **Book selected**. Each parcel shows its own result. When one has a **Problem**, it was not booked now: the reason is next to it, read it before you try again. **Not certain** means the courier has the parcel or may have it: look on the courier's website before you book it again. Leaving the page stops the parcels that were not started yet. **Courier price and areas** shows what the courier charges; it books nothing.
 
+**The parcel came back, or it is lost?** Do **not** press **Mark as delivered**: the customer would get an email, and the order would ask for the cash. Is the parcel still with the courier? Then wait until it is back in the shop, or until the courier says that it is lost.
+
+1. Open the order. Under **Courier booking (manual)** press **The parcel came back or is lost**.
+2. Choose what happened. Products that can be sold again go back into stock. Damaged or lost products do not: write the reason. Only the Owner and the Manager can choose **It is lost**.
+3. Call the customer.
+4. Pack the order again, or cancel it. Did the customer already pay something? Then the Owner refunds it first; only after that can the order be cancelled.
+
+Are there too few products left? The order says how many are short. Add stock first. Or ask the customer if fewer are fine, and lower the quantity on the order. Until then it cannot be packed. Was it the only product? Then cancel the order.
+
+**A parcel that you marked as lost turns up after all?** Do not send a second one. Is one already on its way? Ask the courier to stop it, and tell the Owner before you record anything. Do the same if the order is already cancelled: tell the Owner first.
+
+- **The parcel is back in the shop:** count the products that can be sold again. In **Inventory → Stock by location**, raise the number by that many. Then pack the order again, or cancel it if the customer no longer wants it.
+- **The customer got the parcel:**
+  1. Call the customer and say that the usual emails about the parcel will come again.
+  2. In **Inventory → Stock by location**, raise the number by the products in the parcel. Pack the order again right away: that takes them out of stock again.
+  3. Press **Mark as shipped** with the same courier and tracking number, then **Mark as delivered**.
+  4. Ask the courier for the cash. Record it only when it is in the shop.
+
 ## When the parcel is delivered
 
 First mark the order as delivered, then record the cash. The box for the cash appears only after the delivery.
