@@ -17,10 +17,14 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const { result } = await withOrderMetadataLock(req.scope, order_id, async () => {
     const plan = await packingPlan(req.scope, order_id);
     if (!plan) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Order not found");
-    if ((await takesReserved(req.scope, order_id, plan.lines)) !== "may_allow") {
+    // A second press gets the first answer.
+    if (
+      !plan.uses_reserved &&
+      (await takesReserved(req.scope, order_id, plan.lines)) !== "may_allow"
+    ) {
       throw new MedusaError(
         MedusaError.Types.NOT_ALLOWED,
-        "This order needs no pieces of another order, or there are not enough of them.",
+        "Nothing was changed: this order does not need pieces reserved for another order, or there are not enough of them.",
       );
     }
     return markShortOrderWorkflow(req.scope).run({

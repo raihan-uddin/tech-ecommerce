@@ -1431,16 +1431,36 @@ function StockShortSection({
 }) {
   const { lang, t } = useLang();
   const qc = useQueryClient();
+  const prompt = usePrompt();
   const solve = useMutation({
     mutationFn: () => apiPost(`/admin/orders/${orderId}/stock-short/solved`, {}),
     onSuccess: () => {
       toast.success(t({ en: "Marked as solved", bn: "সমাধান হয়েছে বলে মার্ক করা হয়েছে" }));
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ["order-helper", orderId] });
       qc.invalidateQueries({ queryKey: ["order-queue"] });
       qc.invalidateQueries({ queryKey: ["unsettled-payments"] });
     },
-    onError: (e) => toast.error(t(errorText(e))),
   });
+  const label = t({ en: "Solved", bn: "সমাধান হয়েছে" });
+  async function confirm() {
+    const ok = await prompt({
+      variant: "confirmation",
+      title: t({
+        en: "Mark this order as solved?",
+        bn: "এই অর্ডারের সমাধান হয়েছে বলে মার্ক করবেন?",
+      }),
+      description: t({
+        en: "Only do this when the products are here or you have agreed on something else with the customer. The customer then no longer reads that we are checking the stock. You cannot undo this.",
+        bn: "পণ্য হাতে এলে বা গ্রাহকের সাথে অন্য কোনো সমাধান ঠিক হলে তবেই এটি করুন। এরপর স্টক যাচাইয়ের মেসেজটি গ্রাহক আর দেখবেন না। এটি আর ফেরানো যায় না।",
+      }),
+      confirmText: label,
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+    });
+    if (ok) solve.mutate();
+  }
   return (
     <div role="alert" lang={lang} className="flex flex-col gap-y-1 px-6 py-4">
       <Text weight="plus" className="text-ui-fg-error">
@@ -1473,9 +1493,9 @@ function StockShortSection({
             variant="secondary"
             className="self-start"
             isLoading={solve.isPending}
-            onClick={() => solve.mutate()}
+            onClick={confirm}
           >
-            {t({ en: "Solved", bn: "সমাধান হয়েছে" })}
+            {label}
           </Button>
         </>
       )}
@@ -1514,9 +1534,12 @@ function UseReservedSection({ orderId }: { orderId: string }) {
           bn: "এই অর্ডারে এখন রিজার্ভ করা পণ্য ব্যবহার করা যাবে",
         }),
       );
-      qc.invalidateQueries({ queryKey: ["order-helper", orderId] });
     },
     onError: (e) => toast.error(t(errorText(e))),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["order-helper", orderId] });
+      qc.invalidateQueries({ queryKey: ["order-queue"] });
+    },
   });
   const label = t({ en: "Use reserved pieces", bn: "রিজার্ভ করা পণ্য ব্যবহার করুন" });
   async function confirm() {

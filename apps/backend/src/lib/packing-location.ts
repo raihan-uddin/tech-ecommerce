@@ -200,6 +200,10 @@ export function packingLocation(
 
 type Body = { location_id?: unknown; items?: unknown } | undefined;
 
+/** No button of ours sends it, and only one of the two would be checked. */
+const LINE_TWICE =
+  "Not packed: the same product line was sent twice. Reload the page and try again. / " +
+  "প্যাক হয়নি: একই পণ্যের লাইন দুবার পাঠানো হয়েছে। পেজটি রিলোড করে আবার চেষ্টা করুন।";
 /** Too few pieces for this order at all: staff cannot allow anything. */
 const TOO_FEW: Refusal = {
   code: "takes_reserved",
@@ -228,7 +232,10 @@ const TAKES_RESERVED: Refusal = {
 export async function takesReserved(
   container: MedusaContainer,
   orderId: string,
-  /** `packed`: units packed now; without it everything still open. */
+  /**
+   * Every line of the order that is still open: none of their reservations is another order's.
+   * `packed`: units packed now, 0 for a line that stays; without it everything still open.
+   */
   lines: { id: string; quantity: number; packed?: number }[],
 ): Promise<false | "may_allow" | "too_few"> {
   const { metadata } = await container
@@ -303,6 +310,10 @@ export async function packFromReservedLocation(
       ? (body.items as ({ id?: unknown; quantity?: unknown } | null)[])
       : [];
     const ids = items.map((i) => i?.id).filter((id): id is string => typeof id === "string");
+    if (new Set(ids).size < ids.length) {
+      res.status(400).json({ type: "invalid_data", message: LINE_TWICE });
+      return;
+    }
     const plan = ids.length ? await packingPlan(req.scope, req.params.id!) : null;
     const asked = typeof body?.location_id === "string" ? body.location_id : undefined;
     const found = plan ? packingLocation(plan, ids, asked, req.params.id!) : undefined;
@@ -310,13 +321,15 @@ export async function packFromReservedLocation(
       res.status(409).json({ type: "not_allowed", ...found.refusal });
       return;
     }
-    const packing = (plan?.lines ?? []).flatMap((l) => {
+    const lines = plan?.lines ?? [];
+    const packing = lines.map((l) => {
       const item = items.find((i) => i?.id === l.id);
-      return item ? [{ ...l, packed: Number(item.quantity) }] : [];
+      return { ...l, packed: item ? Number(item.quantity) : 0 };
     });
-    const taking = found && (await takesReserved(req.scope, req.params.id!, packing));
-    if (taking) {
-      const refusal = taking === "too_few" ? TOO_FEW : TAKES_RESERVED;
+    if (found && (await takesReserved(req.scope, req.params.id!, packing))) {
+      // The button is for the whole order: named only when it is there.
+      const whole = await takesReserved(req.scope, req.params.id!, lines);
+      const refusal = whole === "may_allow" ? TAKES_RESERVED : TOO_FEW;
       res.status(409).json({ type: "not_allowed", ...refusal });
       return;
     }
