@@ -276,7 +276,7 @@ export function withBookingLock<T>(
 
 /** Shown in Bangla too: admin/lib/sdk.ts has the same sentences as keys. */
 export const COD_UNSURE =
-  "It is not certain how much cash this parcel must collect: another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, or the order's total or payment changed. Is cash from an earlier parcel in the shop, but not recorded yet? Record it first, then try again. If not, check with the office, then book this parcel by hand with the right amount.";
+  "It is not certain how much cash this parcel must collect: another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, or the order's total or payment changed. Is cash from an earlier parcel in the shop, but not recorded yet? Record it first, then try again. If not, check with the office, then book this parcel by hand with the right amount. If another parcel's booking was cancelled, book that parcel again first.";
 export const PARCEL_MAYBE_THERE =
   "An earlier parcel of this order was cancelled here but may still be at the courier. Check the courier portal before booking again.";
 export const MODE_SWITCHED =
@@ -441,6 +441,15 @@ export function sentCod(f: FulfilmentRow): number | null {
  */
 export const carriedBy = (f: FulfilmentRow) => (parcelBooking(f) ? bookingOf(f) : null);
 
+/**
+ * A parcel that is still in the shop after its booking was cancelled at the courier: that booking,
+ * and the cash it was to collect, are about no parcel any more.
+ */
+const inShop = (f: FulfilmentRow) =>
+  f.shipped_at || f.delivered_at || f.canceled_at ? f : withoutCancelled(f);
+/** The booking to print on the parcel's label. */
+export const labelBooking = (f: FulfilmentRow) => carriedBy(inShop(f));
+
 /** It was handed over: marked shipped, or booked by API. */
 const left = (f: FulfilmentRow) => !!f.shipped_at || !!carriedBy(f);
 
@@ -575,8 +584,9 @@ export const canHoldCash = (order: CodOrder, f: FulfilmentRow) =>
  * collects no real money for a live one, nor the reverse.
  */
 export function parcelCod(order: CodOrder, f: { id: string }, sandbox?: boolean): number | null {
-  const own = (order.fulfillments ?? []).find((x) => x.id === f.id);
-  if (!own) return null;
+  const found = (order.fulfillments ?? []).find((x) => x.id === f.id);
+  if (!found) return null;
+  const own = inShop(found);
   const sent = sentCod(own);
   if (sent === 0) return 0;
   const { due, advance } = openCod(order);
@@ -613,7 +623,7 @@ export function parcelCod(order: CodOrder, f: { id: string }, sandbox?: boolean)
 export function uncollectedCod(order: CodOrder): number | null {
   const { due } = openCod(order);
   if (!due) return due;
-  const parcels = parcelsOf(order);
+  const parcels = parcelsOf(order).map(inShop);
   if (parcels.some((f) => f.canceled_at || pendingOf(f) || cancelUnclear(f))) return null;
   // Its parcel is not packed yet, or has not left: that one takes the money.
   const holders = parcels.filter((f) => canHoldCash(order, f));
@@ -640,7 +650,9 @@ export function deliveredCod(
 ): { parcel: FulfilmentRow; amount: number | null } | null {
   const { due, advance } = openCod(order);
   if (due === 0) return null;
-  const parcels = parcelsOf(order).filter((f) => !carriedBy(f)?.sandbox);
+  const parcels = parcelsOf(order)
+    .map(inShop)
+    .filter((f) => !carriedBy(f)?.sandbox);
   const delivered = parcels.filter((f) => f.delivered_at && !f.canceled_at).sort(oldestFirst);
   if (!delivered.length) return null;
   const collects = (f: FulfilmentRow) => sentCod(f) !== 0 && canHoldCash(order, f);
