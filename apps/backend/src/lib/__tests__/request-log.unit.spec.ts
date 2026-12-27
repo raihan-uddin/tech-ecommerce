@@ -27,8 +27,8 @@ describe("request log", () => {
       "utf8",
     );
     expect(loader).toContain('require("morgan")');
-    expect(loader).toContain("path: tokens.url(req, res)");
-    expect(loader).toContain("referrer: tokens.referrer(req, res)");
+    expect(loader).toContain("redactUrlForLog(tokens.url(req, res))");
+    expect(loader).toContain("redactUrlForLog(tokens.referrer(req, res))");
     expect(loader).not.toMatch(/morgan_1\.default\.token\(/);
   });
 });

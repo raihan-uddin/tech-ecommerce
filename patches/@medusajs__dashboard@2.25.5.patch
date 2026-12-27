@@ -1,8 +1,8 @@
 diff --git a/dist/app.js b/dist/app.js
-index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15a170048e 100644
+index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e83febc690 100644
 --- a/dist/app.js
 +++ b/dist/app.js
-@@ -151299,12 +151299,7 @@ var init_hooks = __esm({
+@@ -162933,12 +162933,7 @@ var init_hooks = __esm({
        const { hasPermission } = usePermissions();
        const { mutateAsync } = useLogout();
        const handleLogout = async () => {
@@ -16,7 +16,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15
        };
        const globalShortcuts = [
          // "Jump to" entries come from the search entity registry, so apps and
-@@ -155377,12 +155372,7 @@ var init_user_menu = __esm({
+@@ -167018,12 +167013,7 @@ var init_user_menu = __esm({
        const navigate = (0, import_react_router_dom14.useNavigate)();
        const { mutateAsync: logoutMutation } = useLogout();
        const handleLogout = async () => {
@@ -30,7 +30,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15
        };
        return /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(import_ui22.DropdownMenu.Item, { onClick: handleLogout, children: /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "flex items-center gap-x-2", children: [
          /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(import_icons15.OpenRectArrowOut, { className: "text-ui-fg-subtle" }),
-@@ -155543,12 +155533,7 @@ var init_main_layout = __esm({
+@@ -167184,12 +167174,7 @@ var init_main_layout = __esm({
        const navigate = (0, import_react_router_dom15.useNavigate)();
        const { mutateAsync: logoutMutation } = useLogout();
        const handleLogout = async () => {
@@ -44,17 +44,17 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15
        };
        return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(import_ui23.DropdownMenu.Item, { onClick: handleLogout, children: /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "flex items-center gap-x-2", children: [
          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(import_icons16.OpenRectArrowOut, { className: "text-ui-fg-subtle" }),
-@@ -196021,7 +196006,8 @@ var init_order_summary_section = __esm({
+@@ -208063,7 +208048,8 @@ var init_order_summary_section = __esm({
              }
            )),
-           showAllocateButton && /* @__PURE__ */ (0, import_jsx_runtime308.jsx)(import_ui207.Button, { asChild: true, variant: "secondary", size: "small", children: /* @__PURE__ */ (0, import_jsx_runtime308.jsx)(import_react_router_dom94.Link, { to: "allocate-items", children: t5("orders.allocateItems.action") }) }),
+           showAllocateButton && /* @__PURE__ */ (0, import_jsx_runtime308.jsx)(import_ui207.Button, { asChild: true, variant: "secondary", size: "small", children: /* @__PURE__ */ (0, import_jsx_runtime308.jsx)(import_react_router_dom93.Link, { to: "allocate-items", children: t5("orders.allocateItems.action") }) }),
 -          showPayment && /* @__PURE__ */ (0, import_jsx_runtime308.jsx)(
 +          // technova patch (issue 2097): no "Copy payment link". The shop has no page for that link.
 +          false && /* @__PURE__ */ (0, import_jsx_runtime308.jsx)(
              CopyPaymentLink,
              {
                paymentCollection: unpaidPaymentCollection,
-@@ -197206,7 +197192,7 @@ function OrderCreateFulfillmentForm({
+@@ -209248,7 +209234,7 @@ function OrderCreateFulfillmentForm({
          },
          {}
        ),
@@ -63,7 +63,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15
      },
      resolver: (0, import_zod32.zodResolver)(CreateFulfillmentSchema)
    });
-@@ -197433,7 +197419,7 @@ function OrderCreateFulfillmentForm({
+@@ -209475,7 +209461,7 @@ function OrderCreateFulfillmentForm({
                }
              )
            ] }),
@@ -72,7 +72,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15
              Form.Field,
              {
                control: form.control,
-@@ -197772,6 +197758,8 @@ function OrderReceiveReturnForm({
+@@ -209814,6 +209800,8 @@ function OrderReceiveReturnForm({
    const handleSubmit = form.handleSubmit(async (data) => {
      try {
        await confirmReturnReceive({ no_notification: !data.send_notification });
@@ -81,7 +81,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15
        handleSuccess(`/orders/${order.id}`);
        import_ui211.toast.success(t5("general.success"), {
          description: t5("orders.returns.receive.toast.success")
-@@ -197824,8 +197812,12 @@ function OrderReceiveReturnForm({
+@@ -209866,8 +209854,12 @@ function OrderReceiveReturnForm({
      }
    };
    const onFormClose = async (isSubmitSuccessful) => {
@@ -94,7 +94,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15
          await cancelReceiveReturn();
        }
      } catch (e) {
-@@ -197940,7 +197932,7 @@ function OrderReceiveReturnForm({
+@@ -209982,7 +209974,7 @@ function OrderReceiveReturnForm({
              ] })
            ] }),
            /* @__PURE__ */ (0, import_jsx_runtime314.jsx)(import_ui211.Alert, { className: "rounded-xl", variant: "warning", children: t5("orders.returns.receive.inventoryWarning") }),
@@ -103,14 +103,14 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15
              Form.Field,
              {
                control: form.control,
-@@ -198027,10 +198019,13 @@ function OrderReceiveReturn() {
+@@ -210069,10 +210061,13 @@ function OrderReceiveReturn() {
      return_id ?? "",
      id2 ?? ""
    );
-+  (0, import_react216.useEffect)(() => {
++  (0, import_react217.useEffect)(() => {
 +    CHANGE_ENDED = false;
 +  }, []);
-   (0, import_react216.useEffect)(() => {
+   (0, import_react217.useEffect)(() => {
      ;
      (async function() {
 -      if (IS_REQUEST_RUNNING || !preview) {
@@ -118,16 +118,16 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15
          return;
        }
        if (preview.order_change) {
-@@ -198073,7 +198068,7 @@ function OrderReceiveReturn() {
+@@ -210115,7 +210110,7 @@ function OrderReceiveReturn() {
      )
    ] });
  }
--var import_react_router_dom97, import_react_i18next219, import_ui212, import_react216, import_jsx_runtime315, IS_REQUEST_RUNNING;
-+var import_react_router_dom97, import_react_i18next219, import_ui212, import_react216, import_jsx_runtime315, IS_REQUEST_RUNNING, CHANGE_ENDED;
+-var import_react_router_dom96, import_react_i18next225, import_ui212, import_react217, import_jsx_runtime315, IS_REQUEST_RUNNING;
++var import_react_router_dom96, import_react_i18next225, import_ui212, import_react217, import_jsx_runtime315, IS_REQUEST_RUNNING, CHANGE_ENDED;
  var init_order_receive_return = __esm({
    "src/routes/orders/order-receive-return/order-receive-return.tsx"() {
      "use strict";
-@@ -199894,6 +199889,8 @@ var init_return_create_form = __esm({
+@@ -211938,6 +211933,8 @@ var init_return_create_form = __esm({
              return;
            }
            await confirmReturnRequest({ no_notification: !data.send_notification });
@@ -136,19 +136,16 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15
            handleSuccess();
          } catch (e) {
            import_ui218.toast.error(t5("general.error"), {
-@@ -199997,7 +199994,11 @@ var init_return_create_form = __esm({
-         {
-           form,
-           onClose: (isSubmitSuccessful) => {
-+            // technova patch (issue 1941): "unsaved changes?" comes first. Medusa calls this again, with false, when staff leave.
-+            if (isSubmitSuccessful === undefined && form.formState.isDirty) return;
-             if (!isSubmitSuccessful) {
-+              // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
-+              CHANGE_ENDED2 = true;
-               cancelReturnRequest();
-             }
-           },
-@@ -200248,7 +200249,7 @@ var init_return_create_form = __esm({
+@@ -212038,6 +212035,8 @@ var init_return_create_form = __esm({
+       (0, import_react222.useEffect)(() => {
+         return () => {
+           if (shouldCancelOnUnmount.current) {
++            // technova patch (issue 1941): cancelled, so the page may not start another change.
++            CHANGE_ENDED2 = true;
+             cancelReturnRequest();
+           }
+         };
+@@ -212307,7 +212306,7 @@ var init_return_create_form = __esm({
                    /* @__PURE__ */ (0, import_jsx_runtime325.jsx)("span", { className: "txt-small font-medium", children: getStylizedAmount(estimatedDifference, order.currency_code) })
                  ] })
                ] }),
@@ -157,30 +154,30 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15
                  Form.Field,
                  {
                    control: form.control,
-@@ -200308,7 +200309,7 @@ var init_return_create_form2 = __esm({
+@@ -212367,7 +212366,7 @@ var init_return_create_form2 = __esm({
  });
  
  // src/routes/orders/order-create-return/return-create.tsx
--var import_react_router_dom101, import_react222, import_react_i18next229, import_ui219, import_jsx_runtime326, IS_REQUEST_RUNNING2, ReturnCreate;
-+var import_react_router_dom101, import_react222, import_react_i18next229, import_ui219, import_jsx_runtime326, IS_REQUEST_RUNNING2, CHANGE_ENDED2, ReturnCreate;
+-var import_react_router_dom100, import_react223, import_react_i18next235, import_ui219, import_jsx_runtime326, IS_REQUEST_RUNNING2, ReturnCreate;
++var import_react_router_dom100, import_react223, import_react_i18next235, import_ui219, import_jsx_runtime326, IS_REQUEST_RUNNING2, CHANGE_ENDED2, ReturnCreate;
  var init_return_create = __esm({
    "src/routes/orders/order-create-return/return-create.tsx"() {
      "use strict";
-@@ -200336,9 +200337,12 @@ var init_return_create = __esm({
+@@ -212395,9 +212394,12 @@ var init_return_create = __esm({
        const { return: activeReturn } = useReturn(activeReturnId ?? "", void 0, {
          enabled: !!activeReturnId
        });
-+      (0, import_react222.useEffect)(() => {
++      (0, import_react223.useEffect)(() => {
 +        CHANGE_ENDED2 = false;
 +      }, []);
-       (0, import_react222.useEffect)(() => {
+       (0, import_react223.useEffect)(() => {
          async function run() {
 -          if (IS_REQUEST_RUNNING2 || !preview || !order) {
 +          if (CHANGE_ENDED2 || IS_REQUEST_RUNNING2 || !preview || !order) {
              return;
            }
            if (preview.order_change) {
-@@ -202012,6 +202016,8 @@ var init_claim_create_form = __esm({
+@@ -214071,6 +214073,8 @@ var init_claim_create_form = __esm({
            {
              onSuccess: () => {
                import_ui225.toast.success(t5("orders.claims.toast.confirmedSuccessfully"));
@@ -189,7 +186,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15
                handleSuccess();
              },
              onError: (error) => {
-@@ -202542,7 +202548,7 @@ var init_claim_create_form = __esm({
+@@ -214612,7 +214616,7 @@ var init_claim_create_form = __esm({
                }
              }
            ) }),
@@ -198,30 +195,30 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15
              Form.Field,
              {
                control: form.control,
-@@ -202609,7 +202615,7 @@ var init_claim_create_form2 = __esm({
+@@ -214679,7 +214683,7 @@ var init_claim_create_form2 = __esm({
  });
  
  // src/routes/orders/order-create-claim/claim-create.tsx
--var import_ui226, import_react229, import_react_i18next240, import_react_router_dom102, import_jsx_runtime336, IS_REQUEST_RUNNING3, ClaimCreate;
-+var import_ui226, import_react229, import_react_i18next240, import_react_router_dom102, import_jsx_runtime336, IS_REQUEST_RUNNING3, CHANGE_ENDED3, ClaimCreate;
+-var import_ui226, import_react230, import_react_i18next246, import_react_router_dom101, import_jsx_runtime336, IS_REQUEST_RUNNING3, ClaimCreate;
++var import_ui226, import_react230, import_react_i18next246, import_react_router_dom101, import_jsx_runtime336, IS_REQUEST_RUNNING3, CHANGE_ENDED3, ClaimCreate;
  var init_claim_create = __esm({
    "src/routes/orders/order-create-claim/claim-create.tsx"() {
      "use strict";
-@@ -202641,9 +202647,12 @@ var init_claim_create = __esm({
+@@ -214711,9 +214715,12 @@ var init_claim_create = __esm({
        const { return: orderReturn } = useReturn(claim?.return_id, void 0, {
          enabled: !!claim?.return_id
        });
-+      (0, import_react229.useEffect)(() => {
++      (0, import_react230.useEffect)(() => {
 +        CHANGE_ENDED3 = false;
 +      }, []);
-       (0, import_react229.useEffect)(() => {
+       (0, import_react230.useEffect)(() => {
          async function run() {
 -          if (IS_REQUEST_RUNNING3 || !preview) {
 +          if (CHANGE_ENDED3 || IS_REQUEST_RUNNING3 || !preview) {
              return;
            }
            if (preview.order_change) {
-@@ -204469,6 +204478,8 @@ var init_exchange_create_form = __esm({
+@@ -216543,6 +216550,8 @@ var init_exchange_create_form = __esm({
              return;
            }
            await confirmExchangeRequest({ no_notification: !data.send_notification });
@@ -230,7 +227,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15
            handleSuccess();
          } catch (e) {
            import_ui233.toast.error(t5("general.error"), {
-@@ -204731,7 +204742,7 @@ var init_exchange_create_form = __esm({
+@@ -216812,7 +216821,7 @@ var init_exchange_create_form = __esm({
                }
              }
            ) }),
@@ -239,30 +236,30 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15
              Form.Field,
              {
                control: form.control,
-@@ -204798,7 +204809,7 @@ var init_exchange_create_form2 = __esm({
+@@ -216879,7 +216888,7 @@ var init_exchange_create_form2 = __esm({
  });
  
  // src/routes/orders/order-create-exchange/exchange-create.tsx
--var import_ui234, import_react237, import_react_i18next252, import_react_router_dom103, import_jsx_runtime346, IS_REQUEST_RUNNING4, ExchangeCreate;
-+var import_ui234, import_react237, import_react_i18next252, import_react_router_dom103, import_jsx_runtime346, IS_REQUEST_RUNNING4, CHANGE_ENDED4, ExchangeCreate;
+-var import_ui234, import_react238, import_react_i18next258, import_react_router_dom102, import_jsx_runtime346, IS_REQUEST_RUNNING4, ExchangeCreate;
++var import_ui234, import_react238, import_react_i18next258, import_react_router_dom102, import_jsx_runtime346, IS_REQUEST_RUNNING4, CHANGE_ENDED4, ExchangeCreate;
  var init_exchange_create = __esm({
    "src/routes/orders/order-create-exchange/exchange-create.tsx"() {
      "use strict";
-@@ -204830,9 +204841,12 @@ var init_exchange_create = __esm({
+@@ -216911,9 +216920,12 @@ var init_exchange_create = __esm({
        const { return: orderReturn } = useReturn(exchange?.return_id, void 0, {
          enabled: !!exchange?.return_id
        });
-+      (0, import_react237.useEffect)(() => {
++      (0, import_react238.useEffect)(() => {
 +        CHANGE_ENDED4 = false;
 +      }, []);
-       (0, import_react237.useEffect)(() => {
+       (0, import_react238.useEffect)(() => {
          async function run() {
 -          if (IS_REQUEST_RUNNING4 || !preview) {
 +          if (CHANGE_ENDED4 || IS_REQUEST_RUNNING4 || !preview) {
              return;
            }
            if (preview.order_change) {
-@@ -205489,6 +205503,8 @@ var init_order_edit_create_form = __esm({
+@@ -217570,6 +217582,8 @@ var init_order_edit_create_form = __esm({
              await updateOrderChange({ internal_note: data.note });
            }
            await requestOrderEdit({ no_notification: !data.send_notification });
@@ -271,7 +268,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15
            import_ui238.toast.success(t5("orders.edits.createSuccessToast"));
            handleSuccess();
          } catch (e) {
-@@ -205502,7 +205518,11 @@ var init_order_edit_create_form = __esm({
+@@ -217583,7 +217597,11 @@ var init_order_edit_create_form = __esm({
          {
            form,
            onClose: (isSubmitSuccessful) => {
@@ -283,34 +280,34 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15
                cancelOrderEditRequest(void 0, {
                  onSuccess: () => {
                    import_ui238.toast.success(t5("orders.edits.cancelSuccessToast"));
-@@ -205612,7 +205632,7 @@ var init_order_edit_create_form2 = __esm({
+@@ -217693,7 +217711,7 @@ var init_order_edit_create_form2 = __esm({
  });
  
  // src/routes/orders/order-create-edit/order-edit-create.tsx
--var import_ui239, import_react242, import_react_i18next259, import_react_router_dom104, import_jsx_runtime352, IS_REQUEST_RUNNING5, OrderEditCreate;
-+var import_ui239, import_react242, import_react_i18next259, import_react_router_dom104, import_jsx_runtime352, IS_REQUEST_RUNNING5, CHANGE_ENDED5, OrderEditCreate;
+-var import_ui239, import_react243, import_react_i18next265, import_react_router_dom103, import_jsx_runtime352, IS_REQUEST_RUNNING5, OrderEditCreate;
++var import_ui239, import_react243, import_react_i18next265, import_react_router_dom103, import_jsx_runtime352, IS_REQUEST_RUNNING5, CHANGE_ENDED5, OrderEditCreate;
  var init_order_edit_create = __esm({
    "src/routes/orders/order-create-edit/order-edit-create.tsx"() {
      "use strict";
-@@ -205636,9 +205656,12 @@ var init_order_edit_create = __esm({
+@@ -217717,9 +217735,12 @@ var init_order_edit_create = __esm({
        });
        const { order: preview } = useOrderPreview(id2);
        const { mutateAsync: createOrderEdit } = useCreateOrderEdit(order?.id ?? "");
-+      (0, import_react242.useEffect)(() => {
++      (0, import_react243.useEffect)(() => {
 +        CHANGE_ENDED5 = false;
 +      }, []);
-       (0, import_react242.useEffect)(() => {
+       (0, import_react243.useEffect)(() => {
          async function run() {
 -          if (IS_REQUEST_RUNNING5 || !preview) {
 +          if (CHANGE_ENDED5 || IS_REQUEST_RUNNING5 || !preview) {
              return;
            }
            if (preview.order_change) {
-diff --git a/dist/chunk-6WUEHMV3.mjs b/dist/chunk-6WUEHMV3.mjs
-index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..055c36da3a1c5273c481578f15c4de3adc2b1755 100644
---- a/dist/chunk-6WUEHMV3.mjs
-+++ b/dist/chunk-6WUEHMV3.mjs
-@@ -16134,11 +16134,11 @@ var en_default = {
+diff --git a/dist/chunk-Z7I64UFZ.mjs b/dist/chunk-Z7I64UFZ.mjs
+index f23f761e338a90da0d9de83bb3f39cbbcdec3289..eb521f52b79f03fdfcf6a613ee407fe1bc6cdf9c 100644
+--- a/dist/chunk-Z7I64UFZ.mjs
++++ b/dist/chunk-Z7I64UFZ.mjs
+@@ -17302,11 +17302,11 @@ var en_default = {
      alreadyHaveAccount: "Already have an account? - <0>Log in</0>",
      emailTooltip: "Your email cannot be changed. If you would like to use another email, a new invite must be sent.",
      invalidInvite: "The invite is invalid or has expired.",
@@ -327,7 +324,7 @@ index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..055c36da3a1c5273c481578f15c4de3a
      passwordMismatch: "Passwords do not match",
      signedInTitle: "You're already signed in",
      signedInHint: "You're signed in as {{email}}. Sign out to accept this invite.",
-@@ -16164,11 +16164,11 @@ var en_default = {
+@@ -17332,11 +17332,11 @@ var en_default = {
      tokenExpiresIn: "Token expires in <0>{{time}}</0> minutes",
      successfulRequestTitle: "Successfully sent you an email",
      successfulRequest: "We've sent you an email which you can use to reset your password. Check your spam folder if you haven't received it after a few minutes.",
@@ -343,7 +340,7 @@ index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..055c36da3a1c5273c481578f15c4de3a
    },
    workflowExecutions: {
      domain: "Workflows",
-@@ -20243,11 +20243,11 @@ var enGB_default = {
+@@ -21732,11 +21732,11 @@ var enGB_default = {
      alreadyHaveAccount: "Already have an account? - <0>Log in</0>",
      emailTooltip: "Your email cannot be changed. If you would like to use another email, a new invite must be sent.",
      invalidInvite: "The invite is invalid or has expired.",
@@ -360,7 +357,7 @@ index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..055c36da3a1c5273c481578f15c4de3a
      passwordMismatch: "Passwords do not match",
      signedInTitle: "You're already signed in",
      signedInHint: "You're signed in as {{email}}. Sign out to accept this invite.",
-@@ -20273,11 +20273,11 @@ var enGB_default = {
+@@ -21762,11 +21762,11 @@ var enGB_default = {
      tokenExpiresIn: "Token expires in <0>{{time}}</0> minutes",
      successfulRequestTitle: "Successfully sent you an email",
      successfulRequest: "We've sent you an email which you can use to reset your password. Check your spam folder if you haven't received it after a few minutes.",
@@ -376,7 +373,7 @@ index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..055c36da3a1c5273c481578f15c4de3a
    },
    workflowExecutions: {
      domain: "Workflows",
-@@ -145357,12 +145357,7 @@ var useGlobalShortcuts = () => {
+@@ -156797,12 +156797,7 @@ var useGlobalShortcuts = () => {
    const { hasPermission } = usePermissions();
    const { mutateAsync } = useLogout();
    const handleLogout = async () => {
@@ -390,7 +387,7 @@ index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..055c36da3a1c5273c481578f15c4de3a
    };
    const globalShortcuts = [
      // "Jump to" entries come from the search entity registry, so apps and
-@@ -147254,12 +147249,7 @@ var Logout = () => {
+@@ -158698,12 +158693,7 @@ var Logout = () => {
    const navigate = useNavigate3();
    const { mutateAsync: logoutMutation } = useLogout();
    const handleLogout = async () => {
@@ -404,7 +401,7 @@ index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..055c36da3a1c5273c481578f15c4de3a
    };
    return /* @__PURE__ */ jsx15(DropdownMenu2.Item, { onClick: handleLogout, children: /* @__PURE__ */ jsxs8("div", { className: "flex items-center gap-x-2", children: [
      /* @__PURE__ */ jsx15(OpenRectArrowOut, { className: "text-ui-fg-subtle" }),
-@@ -147387,12 +147377,7 @@ var Logout2 = () => {
+@@ -158831,12 +158821,7 @@ var Logout2 = () => {
    const navigate = useNavigate4();
    const { mutateAsync: logoutMutation } = useLogout();
    const handleLogout = async () => {
@@ -418,11 +415,11 @@ index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..055c36da3a1c5273c481578f15c4de3a
    };
    return /* @__PURE__ */ jsx16(DropdownMenu3.Item, { onClick: handleLogout, children: /* @__PURE__ */ jsxs9("div", { className: "flex items-center gap-x-2", children: [
      /* @__PURE__ */ jsx16(OpenRectArrowOut2, { className: "text-ui-fg-subtle" }),
-diff --git a/dist/invite-DQMS6NL2.mjs b/dist/invite-DQMS6NL2.mjs
-index 5430892fdae6e42b0d7326b9044e72241dbe8cba..089fb356e40d6560f0be7088945768f1ba6627f0 100644
---- a/dist/invite-DQMS6NL2.mjs
-+++ b/dist/invite-DQMS6NL2.mjs
-@@ -23,6 +23,9 @@ import {
+diff --git a/dist/invite-NGWJV3KW.mjs b/dist/invite-NGWJV3KW.mjs
+index af1bcc85767016f5ddf723c9ffd289989765683d..a75bbacd97a60f01338294990e46a294f14490c2 100644
+--- a/dist/invite-NGWJV3KW.mjs
++++ b/dist/invite-NGWJV3KW.mjs
+@@ -24,6 +24,9 @@ import {
    queryClient
  } from "./chunk-56JWEPQ5.mjs";
  import "./chunk-NFEK63OE.mjs";
@@ -432,7 +429,7 @@ index 5430892fdae6e42b0d7326b9044e72241dbe8cba..089fb356e40d6560f0be7088945768f1
  import "./chunk-QZ7TP4HQ.mjs";
  
  // src/routes/invite/invite.tsx
-@@ -53,6 +56,7 @@ var CreateAccountSchema = z.object({
+@@ -54,6 +57,7 @@ var CreateAccountSchema = z.object({
    }
  });
  var Invite = () => {
@@ -440,25 +437,25 @@ index 5430892fdae6e42b0d7326b9044e72241dbe8cba..089fb356e40d6560f0be7088945768f1
    const [searchParams] = useSearchParams();
    const [success, setSuccess] = useState(false);
    const token = searchParams.get("token");
-@@ -63,7 +67,7 @@ var Invite = () => {
+@@ -64,7 +68,7 @@ var Invite = () => {
      return null;
    }
-   return /* @__PURE__ */ jsx("div", { className: "relative flex min-h-dvh w-dvw items-center justify-center bg-ui-bg-subtle p-4", children: /* @__PURE__ */ jsxs("div", { className: "flex w-full max-w-[360px] flex-col items-center", children: [
+   return /* @__PURE__ */ jsx("div", { className: "bg-ui-bg-subtle relative flex min-h-dvh w-dvw items-center justify-center p-4", children: /* @__PURE__ */ jsxs("div", { className: "flex w-full max-w-[360px] flex-col items-center", children: [
 -    /* @__PURE__ */ jsx(AvatarBox, { checked: success }),
 +    /* @__PURE__ */ jsx("div", { className: "mb-4 w-full", children: getWidgets("login.before").map((Component, i) => /* @__PURE__ */ jsx(Component, {}, i)) }),
      /* @__PURE__ */ jsx("div", { className: "max-h-[557px] w-full will-change-contents", children: user ? /* @__PURE__ */ jsx(SignedInView, { email: user.email }) : isValidInvite ? /* @__PURE__ */ jsx(AnimatePresence, { children: !success ? /* @__PURE__ */ jsx(
        motion.div,
        {
-@@ -154,7 +158,7 @@ var InvalidView = () => {
+@@ -155,7 +159,7 @@ var InvalidView = () => {
    const { t } = useTranslation();
    return /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-center", children: [
      /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-center gap-y-1", children: [
 -      /* @__PURE__ */ jsx(Heading, { children: t("invite.invalidTokenTitle") }),
 +      /* @__PURE__ */ jsx(Heading, { className: "text-center", children: t("invite.invalidTokenTitle") }),
-       /* @__PURE__ */ jsx(Text, { size: "small", className: "text-center text-ui-fg-subtle", children: t("invite.invalidTokenHint") })
+       /* @__PURE__ */ jsx(Text, { size: "small", className: "text-ui-fg-subtle text-center", children: t("invite.invalidTokenHint") })
      ] }),
      /* @__PURE__ */ jsx(LoginLink, {})
-@@ -206,7 +210,8 @@ var CreateView = ({
+@@ -207,7 +211,8 @@ var CreateView = ({
      try {
        return await signUpEmailPass({
          email,
@@ -468,7 +465,7 @@ index 5430892fdae6e42b0d7326b9044e72241dbe8cba..089fb356e40d6560f0be7088945768f1
        });
      } catch (error) {
        if (isFetchError(error) && error.status === 401 && error.message === "Identity with email already exists") {
-@@ -239,12 +244,11 @@ var CreateView = ({
+@@ -255,12 +260,11 @@ var CreateView = ({
        toast.success(t("invite.toast.accepted"));
        onSuccess();
      } catch (error) {
@@ -483,18 +480,18 @@ index 5430892fdae6e42b0d7326b9044e72241dbe8cba..089fb356e40d6560f0be7088945768f1
          return;
        }
        form.setError("root", {
-@@ -256,10 +260,6 @@ var CreateView = ({
+@@ -272,10 +276,6 @@ var CreateView = ({
    const serverError = form.formState.errors.root?.message;
    const validationError = form.formState.errors.email?.message || form.formState.errors.password?.message || form.formState.errors.repeat_password?.message || form.formState.errors.first_name?.message || form.formState.errors.last_name?.message;
    return /* @__PURE__ */ jsxs("div", { className: "flex w-full flex-col items-center", children: [
 -    /* @__PURE__ */ jsxs("div", { className: "mb-4 flex flex-col items-center", children: [
 -      /* @__PURE__ */ jsx(Heading, { children: t("invite.title") }),
--      /* @__PURE__ */ jsx(Text, { size: "small", className: "text-center text-ui-fg-subtle", children: t("invite.hint") })
+-      /* @__PURE__ */ jsx(Text, { size: "small", className: "text-ui-fg-subtle text-center", children: t("invite.hint") })
 -    ] }),
      /* @__PURE__ */ jsx(Form, { ...form, children: /* @__PURE__ */ jsxs("form", { onSubmit: handleSubmit, className: "flex w-full flex-col gap-y-6", children: [
        /* @__PURE__ */ jsxs("div", { className: "flex flex-col gap-y-2", children: [
          /* @__PURE__ */ jsx(
-@@ -273,6 +273,7 @@ var CreateView = ({
+@@ -289,6 +289,7 @@ var CreateView = ({
                  {
                    autoComplete: "off",
                    ...field,
@@ -502,11 +499,11 @@ index 5430892fdae6e42b0d7326b9044e72241dbe8cba..089fb356e40d6560f0be7088945768f1
                    className: "bg-ui-bg-field-component",
                    placeholder: t("fields.email")
                  }
-diff --git a/dist/order-create-claim-GS7GV3OS.mjs b/dist/order-create-claim-GS7GV3OS.mjs
-index b07b6ba3de7c2a2af2ad495f5fd81f46f953da77..7a3965eb62492981a930e5ed5a1104780645f05a 100644
---- a/dist/order-create-claim-GS7GV3OS.mjs
-+++ b/dist/order-create-claim-GS7GV3OS.mjs
-@@ -1582,6 +1582,8 @@ var ClaimCreateForm = ({
+diff --git a/dist/order-create-claim-NCO7BRAM.mjs b/dist/order-create-claim-NCO7BRAM.mjs
+index c24668f6073d11b5504edb47d44dd15ce755386c..e87955b480b7380a4751e226131bdecba7a4a18c 100644
+--- a/dist/order-create-claim-NCO7BRAM.mjs
++++ b/dist/order-create-claim-NCO7BRAM.mjs
+@@ -1585,6 +1585,8 @@ var ClaimCreateForm = ({
        {
          onSuccess: () => {
            toast2.success(t("orders.claims.toast.confirmedSuccessfully"));
@@ -515,7 +512,7 @@ index b07b6ba3de7c2a2af2ad495f5fd81f46f953da77..7a3965eb62492981a930e5ed5a110478
            handleSuccess();
          },
          onError: (error) => {
-@@ -2112,7 +2114,7 @@ var ClaimCreateForm = ({
+@@ -2126,7 +2128,7 @@ var ClaimCreateForm = ({
            }
          }
        ) }),
@@ -524,7 +521,7 @@ index b07b6ba3de7c2a2af2ad495f5fd81f46f953da77..7a3965eb62492981a930e5ed5a110478
          Form.Field,
          {
            control: form.control,
-@@ -2171,6 +2173,7 @@ var ClaimCreateForm = ({
+@@ -2185,6 +2187,7 @@ var ClaimCreateForm = ({
  // src/routes/orders/order-create-claim/claim-create.tsx
  import { jsx as jsx9 } from "react/jsx-runtime";
  var IS_REQUEST_RUNNING = false;
@@ -532,7 +529,7 @@ index b07b6ba3de7c2a2af2ad495f5fd81f46f953da77..7a3965eb62492981a930e5ed5a110478
  var ClaimCreate = () => {
    const { id } = useParams();
    const navigate = useNavigate();
-@@ -2187,9 +2190,12 @@ var ClaimCreate = () => {
+@@ -2201,9 +2204,12 @@ var ClaimCreate = () => {
    const { return: orderReturn } = useReturn(claim?.return_id, void 0, {
      enabled: !!claim?.return_id
    });
@@ -546,11 +543,11 @@ index b07b6ba3de7c2a2af2ad495f5fd81f46f953da77..7a3965eb62492981a930e5ed5a110478
          return;
        }
        if (preview.order_change) {
-diff --git a/dist/order-create-edit-6KGBZOAV.mjs b/dist/order-create-edit-6KGBZOAV.mjs
-index 06482f9c8abbb0847d54c3a04dc922301076cdf3..6830946850eb9bef718a30b689992b11be722893 100644
---- a/dist/order-create-edit-6KGBZOAV.mjs
-+++ b/dist/order-create-edit-6KGBZOAV.mjs
-@@ -653,6 +653,8 @@ var OrderEditCreateForm = ({
+diff --git a/dist/order-create-edit-6GL2PA7E.mjs b/dist/order-create-edit-6GL2PA7E.mjs
+index 4c47f821503ac5fbf304f0081ead51595ad506ab..e993e6954cf0a0bbb0837ae4adfba0c6b629c841 100644
+--- a/dist/order-create-edit-6GL2PA7E.mjs
++++ b/dist/order-create-edit-6GL2PA7E.mjs
+@@ -654,6 +654,8 @@ var OrderEditCreateForm = ({
          await updateOrderChange({ internal_note: data.note });
        }
        await requestOrderEdit({ no_notification: !data.send_notification });
@@ -559,7 +556,7 @@ index 06482f9c8abbb0847d54c3a04dc922301076cdf3..6830946850eb9bef718a30b689992b11
        toast3.success(t("orders.edits.createSuccessToast"));
        handleSuccess();
      } catch (e) {
-@@ -666,7 +668,11 @@ var OrderEditCreateForm = ({
+@@ -667,7 +669,11 @@ var OrderEditCreateForm = ({
      {
        form,
        onClose: (isSubmitSuccessful) => {
@@ -571,7 +568,7 @@ index 06482f9c8abbb0847d54c3a04dc922301076cdf3..6830946850eb9bef718a30b689992b11
            cancelOrderEditRequest(void 0, {
              onSuccess: () => {
                toast3.success(t("orders.edits.cancelSuccessToast"));
-@@ -768,6 +774,7 @@ var OrderEditCreateForm = ({
+@@ -769,6 +775,7 @@ var OrderEditCreateForm = ({
  // src/routes/orders/order-create-edit/order-edit-create.tsx
  import { jsx as jsx6 } from "react/jsx-runtime";
  var IS_REQUEST_RUNNING = false;
@@ -579,7 +576,7 @@ index 06482f9c8abbb0847d54c3a04dc922301076cdf3..6830946850eb9bef718a30b689992b11
  var OrderEditCreate = () => {
    const { id } = useParams();
    const navigate = useNavigate();
-@@ -777,9 +784,12 @@ var OrderEditCreate = () => {
+@@ -778,9 +785,12 @@ var OrderEditCreate = () => {
    });
    const { order: preview } = useOrderPreview(id);
    const { mutateAsync: createOrderEdit } = useCreateOrderEdit(order?.id ?? "");
@@ -593,11 +590,11 @@ index 06482f9c8abbb0847d54c3a04dc922301076cdf3..6830946850eb9bef718a30b689992b11
          return;
        }
        if (preview.order_change) {
-diff --git a/dist/order-create-exchange-DH74MY6C.mjs b/dist/order-create-exchange-DH74MY6C.mjs
-index a88f27f17e2d2076f3af9e142d55f3f592546d63..42d13438a7799886574480f75599d9573c77e402 100644
---- a/dist/order-create-exchange-DH74MY6C.mjs
-+++ b/dist/order-create-exchange-DH74MY6C.mjs
-@@ -1795,6 +1795,8 @@ var ExchangeCreateForm = ({
+diff --git a/dist/order-create-exchange-JT2TACQ7.mjs b/dist/order-create-exchange-JT2TACQ7.mjs
+index 9c37cfbd8cd235724dc2b538df8212c1abbcb0bc..0b828a961c69871c1e36f7206695831d15974e13 100644
+--- a/dist/order-create-exchange-JT2TACQ7.mjs
++++ b/dist/order-create-exchange-JT2TACQ7.mjs
+@@ -1802,6 +1802,8 @@ var ExchangeCreateForm = ({
          return;
        }
        await confirmExchangeRequest({ no_notification: !data.send_notification });
@@ -606,7 +603,7 @@ index a88f27f17e2d2076f3af9e142d55f3f592546d63..42d13438a7799886574480f75599d957
        handleSuccess();
      } catch (e) {
        toast3.error(t("general.error"), {
-@@ -2057,7 +2059,7 @@ var ExchangeCreateForm = ({
+@@ -2071,7 +2073,7 @@ var ExchangeCreateForm = ({
            }
          }
        ) }),
@@ -615,7 +612,7 @@ index a88f27f17e2d2076f3af9e142d55f3f592546d63..42d13438a7799886574480f75599d957
          Form.Field,
          {
            control: form.control,
-@@ -2116,6 +2118,7 @@ var ExchangeCreateForm = ({
+@@ -2130,6 +2132,7 @@ var ExchangeCreateForm = ({
  // src/routes/orders/order-create-exchange/exchange-create.tsx
  import { jsx as jsx10 } from "react/jsx-runtime";
  var IS_REQUEST_RUNNING = false;
@@ -623,7 +620,7 @@ index a88f27f17e2d2076f3af9e142d55f3f592546d63..42d13438a7799886574480f75599d957
  var ExchangeCreate = () => {
    const { id } = useParams();
    const navigate = useNavigate();
-@@ -2132,9 +2135,12 @@ var ExchangeCreate = () => {
+@@ -2146,9 +2149,12 @@ var ExchangeCreate = () => {
    const { return: orderReturn } = useReturn(exchange?.return_id, void 0, {
      enabled: !!exchange?.return_id
    });
@@ -637,11 +634,11 @@ index a88f27f17e2d2076f3af9e142d55f3f592546d63..42d13438a7799886574480f75599d957
          return;
        }
        if (preview.order_change) {
-diff --git a/dist/order-create-fulfillment-5AJW533P.mjs b/dist/order-create-fulfillment-5AJW533P.mjs
-index 6f5991a5854f300b5160f89c4598189a6be6f568..0aad8b290cf3d78bc7b4cbfcc51de4847c3b4e9e 100644
---- a/dist/order-create-fulfillment-5AJW533P.mjs
-+++ b/dist/order-create-fulfillment-5AJW533P.mjs
-@@ -323,7 +323,7 @@ function OrderCreateFulfillmentForm({
+diff --git a/dist/order-create-fulfillment-43PSO5V4.mjs b/dist/order-create-fulfillment-43PSO5V4.mjs
+index 516a1f5a41ff8f9e94d0e6c3eda962e6b0722f60..f8fa991ddffe1171ae752981e748168606e81afa 100644
+--- a/dist/order-create-fulfillment-43PSO5V4.mjs
++++ b/dist/order-create-fulfillment-43PSO5V4.mjs
+@@ -324,7 +324,7 @@ function OrderCreateFulfillmentForm({
          },
          {}
        ),
@@ -650,7 +647,7 @@ index 6f5991a5854f300b5160f89c4598189a6be6f568..0aad8b290cf3d78bc7b4cbfcc51de484
      },
      resolver: zodResolver(CreateFulfillmentSchema)
    });
-@@ -550,7 +550,7 @@ function OrderCreateFulfillmentForm({
+@@ -551,7 +551,7 @@ function OrderCreateFulfillmentForm({
                }
              )
            ] }),
@@ -659,11 +656,11 @@ index 6f5991a5854f300b5160f89c4598189a6be6f568..0aad8b290cf3d78bc7b4cbfcc51de484
              Form.Field,
              {
                control: form.control,
-diff --git a/dist/order-create-return-RWZLRVKI.mjs b/dist/order-create-return-RWZLRVKI.mjs
-index 677c81d45cf0475e073b1e0f08cad5511177b760..7ce311cc7648c1484302ab1d6158010bff2d3533 100644
---- a/dist/order-create-return-RWZLRVKI.mjs
-+++ b/dist/order-create-return-RWZLRVKI.mjs
-@@ -848,6 +848,8 @@ var ReturnCreateForm = ({
+diff --git a/dist/order-create-return-TBLSNV6I.mjs b/dist/order-create-return-TBLSNV6I.mjs
+index 852e75118ea32269a5616b7ce4da59ce79654d05..fd77b8434910d8d46f12f45b0e0e5899f3093dde 100644
+--- a/dist/order-create-return-TBLSNV6I.mjs
++++ b/dist/order-create-return-TBLSNV6I.mjs
+@@ -852,6 +852,8 @@ var ReturnCreateForm = ({
          return;
        }
        await confirmReturnRequest({ no_notification: !data.send_notification });
@@ -672,19 +669,16 @@ index 677c81d45cf0475e073b1e0f08cad5511177b760..7ce311cc7648c1484302ab1d6158010b
        handleSuccess();
      } catch (e) {
        toast.error(t("general.error"), {
-@@ -951,7 +953,11 @@ var ReturnCreateForm = ({
-     {
-       form,
-       onClose: (isSubmitSuccessful) => {
-+        // technova patch (issue 1941): "unsaved changes?" comes first. Medusa calls this again, with false, when staff leave.
-+        if (isSubmitSuccessful === undefined && form.formState.isDirty) return;
-         if (!isSubmitSuccessful) {
-+          // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
-+          CHANGE_ENDED = true;
-           cancelReturnRequest();
-         }
-       },
-@@ -1202,7 +1208,7 @@ var ReturnCreateForm = ({
+@@ -952,6 +954,8 @@ var ReturnCreateForm = ({
+   useEffect(() => {
+     return () => {
+       if (shouldCancelOnUnmount.current) {
++        // technova patch (issue 1941): cancelled, so the page may not start another change.
++        CHANGE_ENDED = true;
+         cancelReturnRequest();
+       }
+     };
+@@ -1221,7 +1225,7 @@ var ReturnCreateForm = ({
                /* @__PURE__ */ jsx4("span", { className: "txt-small font-medium", children: getStylizedAmount(estimatedDifference, order.currency_code) })
              ] })
            ] }),
@@ -693,7 +687,7 @@ index 677c81d45cf0475e073b1e0f08cad5511177b760..7ce311cc7648c1484302ab1d6158010b
              Form.Field,
              {
                control: form.control,
-@@ -1254,6 +1260,7 @@ var ReturnCreateForm = ({
+@@ -1273,6 +1277,7 @@ var ReturnCreateForm = ({
  // src/routes/orders/order-create-return/return-create.tsx
  import { jsx as jsx5 } from "react/jsx-runtime";
  var IS_REQUEST_RUNNING = false;
@@ -701,7 +695,7 @@ index 677c81d45cf0475e073b1e0f08cad5511177b760..7ce311cc7648c1484302ab1d6158010b
  var ReturnCreate = () => {
    const { id } = useParams();
    const navigate = useNavigate();
-@@ -1267,9 +1274,12 @@ var ReturnCreate = () => {
+@@ -1286,9 +1291,12 @@ var ReturnCreate = () => {
    const { return: activeReturn } = useReturn(activeReturnId ?? "", void 0, {
      enabled: !!activeReturnId
    });
@@ -715,11 +709,11 @@ index 677c81d45cf0475e073b1e0f08cad5511177b760..7ce311cc7648c1484302ab1d6158010b
          return;
        }
        if (preview.order_change) {
-diff --git a/dist/order-detail-QF6QVJSO.mjs b/dist/order-detail-QF6QVJSO.mjs
-index af19f60ff68ee271509befea54ca44db54f7fb18..0091f6430333c32cf12edf84d61ee25023ea2793 100644
---- a/dist/order-detail-QF6QVJSO.mjs
-+++ b/dist/order-detail-QF6QVJSO.mjs
-@@ -3121,7 +3121,8 @@ var OrderSummarySection = ({
+diff --git a/dist/order-detail-GNLJQA5L.mjs b/dist/order-detail-GNLJQA5L.mjs
+index 268be9770f3f983745415cd8595f2fc9ddc82bd1..bcdff663cc3093f347c3e533c88db88f8496aafe 100644
+--- a/dist/order-detail-GNLJQA5L.mjs
++++ b/dist/order-detail-GNLJQA5L.mjs
+@@ -3127,7 +3127,8 @@ var OrderSummarySection = ({
          }
        )),
        showAllocateButton && /* @__PURE__ */ jsx17(Button9, { asChild: true, variant: "secondary", size: "small", children: /* @__PURE__ */ jsx17(Link3, { to: "allocate-items", children: t("orders.allocateItems.action") }) }),
@@ -729,11 +723,11 @@ index af19f60ff68ee271509befea54ca44db54f7fb18..0091f6430333c32cf12edf84d61ee250
          CopyPaymentLink,
          {
            paymentCollection: unpaidPaymentCollection,
-diff --git a/dist/order-receive-return-Q6I2BXZ2.mjs b/dist/order-receive-return-Q6I2BXZ2.mjs
-index 01545d447729ea6447ce5862e286215711acdd31..6b0f6dc6dcdc6cc1907dc5ea07e582fdc1870612 100644
---- a/dist/order-receive-return-Q6I2BXZ2.mjs
-+++ b/dist/order-receive-return-Q6I2BXZ2.mjs
-@@ -298,6 +298,8 @@ function OrderReceiveReturnForm({
+diff --git a/dist/order-receive-return-Z37UDUFE.mjs b/dist/order-receive-return-Z37UDUFE.mjs
+index 1b39b5ea0c2b7fa194f574f3d232de0f41f1b9dc..74d70e60258113511d0b8d6b33c2f42ebe53e109 100644
+--- a/dist/order-receive-return-Z37UDUFE.mjs
++++ b/dist/order-receive-return-Z37UDUFE.mjs
+@@ -299,6 +299,8 @@ function OrderReceiveReturnForm({
    const handleSubmit = form.handleSubmit(async (data) => {
      try {
        await confirmReturnReceive({ no_notification: !data.send_notification });
@@ -742,7 +736,7 @@ index 01545d447729ea6447ce5862e286215711acdd31..6b0f6dc6dcdc6cc1907dc5ea07e582fd
        handleSuccess(`/orders/${order.id}`);
        toast2.success(t("general.success"), {
          description: t("orders.returns.receive.toast.success")
-@@ -350,8 +352,12 @@ function OrderReceiveReturnForm({
+@@ -351,8 +353,12 @@ function OrderReceiveReturnForm({
      }
    };
    const onFormClose = async (isSubmitSuccessful) => {
@@ -755,7 +749,7 @@ index 01545d447729ea6447ce5862e286215711acdd31..6b0f6dc6dcdc6cc1907dc5ea07e582fd
          await cancelReceiveReturn();
        }
      } catch (e) {
-@@ -466,7 +472,7 @@ function OrderReceiveReturnForm({
+@@ -467,7 +473,7 @@ function OrderReceiveReturnForm({
              ] })
            ] }),
            /* @__PURE__ */ jsx2(Alert, { className: "rounded-xl", variant: "warning", children: t("orders.returns.receive.inventoryWarning") }),
@@ -764,7 +758,7 @@ index 01545d447729ea6447ce5862e286215711acdd31..6b0f6dc6dcdc6cc1907dc5ea07e582fd
              Form.Field,
              {
                control: form.control,
-@@ -507,6 +513,7 @@ function OrderReceiveReturnForm({
+@@ -508,6 +514,7 @@ function OrderReceiveReturnForm({
  // src/routes/orders/order-receive-return/order-receive-return.tsx
  import { jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
  var IS_REQUEST_RUNNING = false;
@@ -772,7 +766,7 @@ index 01545d447729ea6447ce5862e286215711acdd31..6b0f6dc6dcdc6cc1907dc5ea07e582fd
  function OrderReceiveReturn() {
    const { id, return_id } = useParams();
    const { t } = useTranslation3();
-@@ -524,10 +531,13 @@ function OrderReceiveReturn() {
+@@ -525,10 +532,13 @@ function OrderReceiveReturn() {
      return_id ?? "",
      id ?? ""
    );
@@ -787,11 +781,11 @@ index 01545d447729ea6447ce5862e286215711acdd31..6b0f6dc6dcdc6cc1907dc5ea07e582fd
          return;
        }
        if (preview.order_change) {
-diff --git a/dist/reset-password-27EAKK7M.mjs b/dist/reset-password-27EAKK7M.mjs
-index ed9817cf98202e333a36bb4a75c03ea98e485d51..d8858a9b1ad88c3f7a8099bfce5cb6414f341943 100644
---- a/dist/reset-password-27EAKK7M.mjs
-+++ b/dist/reset-password-27EAKK7M.mjs
-@@ -12,7 +12,9 @@ import {
+diff --git a/dist/reset-password-64RJ65HF.mjs b/dist/reset-password-64RJ65HF.mjs
+index 38fd7f0c9b5974a2689a4d08426e27cc7630011f..b2d7e4bf60ab85fd350422fbd3cf1f5fc031b3fb 100644
+--- a/dist/reset-password-64RJ65HF.mjs
++++ b/dist/reset-password-64RJ65HF.mjs
+@@ -15,7 +15,9 @@ import {
    useResetPasswordForEmailPass,
    useUpdateProviderForEmailPass
  } from "./chunk-2C33I7TD.mjs";
@@ -800,25 +794,25 @@ index ed9817cf98202e333a36bb4a75c03ea98e485d51..d8858a9b1ad88c3f7a8099bfce5cb641
 +  useExtension
 +} from "./chunk-5SZFF255.mjs"; // technova patch (issue 2137): the shop's sign-in widget
  import "./chunk-NFEK63OE.mjs";
+ import "./chunk-AGJ6YGYG.mjs";
  import "./chunk-QZ7TP4HQ.mjs";
- 
-@@ -134,12 +136,13 @@ var validateDecodedResetPasswordToken = (decoded) => {
+@@ -138,12 +140,13 @@ var validateDecodedResetPasswordToken = (decoded) => {
    return ResetPasswordTokenSchema.safeParse(decoded).success;
  };
  var InvalidResetToken = () => {
 +  const { getWidgets } = useExtension();
    const { t } = useTranslation();
    const navigate = useNavigate();
-   return /* @__PURE__ */ jsx2("div", { className: "flex min-h-dvh w-dvw items-center justify-center bg-ui-bg-base", children: /* @__PURE__ */ jsxs2("div", { className: "m-4 flex w-full max-w-[300px] flex-col items-center", children: [
+   return /* @__PURE__ */ jsx2("div", { className: "bg-ui-bg-base flex min-h-dvh w-dvw items-center justify-center", children: /* @__PURE__ */ jsxs2("div", { className: "m-4 flex w-full max-w-[300px] flex-col items-center", children: [
 -    /* @__PURE__ */ jsx2(LogoBox, { className: "mb-4" }),
 +    /* @__PURE__ */ jsx2("div", { className: "mb-4 w-full", children: getWidgets("login.before").map((Component, i) => /* @__PURE__ */ jsx2(Component, {}, i)) }),
      /* @__PURE__ */ jsxs2("div", { className: "mb-6 flex flex-col items-center", children: [
 -      /* @__PURE__ */ jsx2(Heading, { children: t("resetPassword.invalidLinkTitle") }),
 +      /* @__PURE__ */ jsx2(Heading, { className: "text-center", children: t("resetPassword.invalidLinkTitle") }),
-       /* @__PURE__ */ jsx2(Text, { size: "small", className: "text-center text-ui-fg-subtle", children: t("resetPassword.invalidLinkHint") })
+       /* @__PURE__ */ jsx2(Text, { size: "small", className: "text-ui-fg-subtle text-center", children: t("resetPassword.invalidLinkHint") })
      ] }),
      /* @__PURE__ */ jsx2("div", { className: "flex w-full flex-col gap-y-3", children: /* @__PURE__ */ jsx2(
-@@ -170,6 +173,7 @@ var InvalidResetToken = () => {
+@@ -174,6 +177,7 @@ var InvalidResetToken = () => {
    ] }) });
  };
  var ChooseNewPassword = ({ token }) => {
@@ -826,16 +820,16 @@ index ed9817cf98202e333a36bb4a75c03ea98e485d51..d8858a9b1ad88c3f7a8099bfce5cb641
    const { t } = useTranslation();
    const [showAlert, setShowAlert] = useState(false);
    const invite = token ? decodeToken(token) : null;
-@@ -206,7 +210,7 @@ var ChooseNewPassword = ({ token }) => {
+@@ -212,7 +216,7 @@ var ChooseNewPassword = ({ token }) => {
      return /* @__PURE__ */ jsx2(InvalidResetToken, {});
    }
-   return /* @__PURE__ */ jsx2("div", { className: "flex min-h-dvh w-dvw items-center justify-center bg-ui-bg-subtle", children: /* @__PURE__ */ jsxs2("div", { className: "m-4 flex w-full max-w-[280px] flex-col items-center", children: [
+   return /* @__PURE__ */ jsx2("div", { className: "bg-ui-bg-subtle flex min-h-dvh w-dvw items-center justify-center", children: /* @__PURE__ */ jsxs2("div", { className: "m-4 flex w-full max-w-[280px] flex-col items-center", children: [
 -    /* @__PURE__ */ jsx2(LogoBox, { className: "mb-4" }),
 +    /* @__PURE__ */ jsx2("div", { className: "mb-4 w-full", children: getWidgets("login.before").map((Component, i) => /* @__PURE__ */ jsx2(Component, {}, i)) }),
      /* @__PURE__ */ jsxs2("div", { className: "mb-6 flex flex-col items-center", children: [
        /* @__PURE__ */ jsx2(Heading, { children: t("resetPassword.resetPassword") }),
-       /* @__PURE__ */ jsx2(Text, { size: "small", className: "text-center text-ui-fg-subtle", children: t("resetPassword.newPasswordHint") })
-@@ -289,6 +293,7 @@ var ChooseNewPassword = ({ token }) => {
+       /* @__PURE__ */ jsx2(Text, { size: "small", className: "text-ui-fg-subtle text-center", children: t("resetPassword.newPasswordHint") })
+@@ -303,6 +307,7 @@ var ChooseNewPassword = ({ token }) => {
    ] }) });
  };
  var ResetPassword = () => {
@@ -843,19 +837,19 @@ index ed9817cf98202e333a36bb4a75c03ea98e485d51..d8858a9b1ad88c3f7a8099bfce5cb641
    const { t } = useTranslation();
    const [searchParams] = useSearchParams();
    const [showAlert, setShowAlert] = useState(false);
-@@ -320,7 +325,7 @@ var ResetPassword = () => {
+@@ -334,7 +339,7 @@ var ResetPassword = () => {
      return /* @__PURE__ */ jsx2(ChooseNewPassword, { token });
    }
-   return /* @__PURE__ */ jsx2("div", { className: "flex min-h-dvh w-dvw items-center justify-center bg-ui-bg-base", children: /* @__PURE__ */ jsxs2("div", { className: "m-4 flex w-full max-w-[300px] flex-col items-center", children: [
+   return /* @__PURE__ */ jsx2("div", { className: "bg-ui-bg-base flex min-h-dvh w-dvw items-center justify-center", children: /* @__PURE__ */ jsxs2("div", { className: "m-4 flex w-full max-w-[300px] flex-col items-center", children: [
 -    /* @__PURE__ */ jsx2(LogoBox, { className: "mb-4" }),
 +    /* @__PURE__ */ jsx2("div", { className: "mb-4 w-full", children: getWidgets("login.before").map((Component, i) => /* @__PURE__ */ jsx2(Component, {}, i)) }),
      /* @__PURE__ */ jsxs2("div", { className: "mb-4 flex flex-col items-center", children: [
        /* @__PURE__ */ jsx2(Heading, { children: t("resetPassword.resetPassword") }),
-       /* @__PURE__ */ jsx2(Text, { size: "small", className: "text-center text-ui-fg-subtle", children: t("resetPassword.hint") })
-diff --git a/dist/user-invite-ZWVI4D7H.mjs b/dist/user-invite-ZWVI4D7H.mjs
-index f268d3609c9338d0faaab57b65f0e9234296eff8..7ea1109d448b7355576a29ee1bdcfa456b1660a7 100644
---- a/dist/user-invite-ZWVI4D7H.mjs
-+++ b/dist/user-invite-ZWVI4D7H.mjs
+       /* @__PURE__ */ jsx2(Text, { size: "small", className: "text-ui-fg-subtle text-center", children: t("resetPassword.hint") })
+diff --git a/dist/user-invite-U4XFXVKS.mjs b/dist/user-invite-U4XFXVKS.mjs
+index 3706acb128c75be4a369d8c8089f2894dbe87d7d..25bb91c55e4317f2fb91bd2d61ddb2e70c49904c 100644
+--- a/dist/user-invite-U4XFXVKS.mjs
++++ b/dist/user-invite-U4XFXVKS.mjs
 @@ -329,7 +329,8 @@ var InviteActions = ({ invite }) => {
        ]
      });
