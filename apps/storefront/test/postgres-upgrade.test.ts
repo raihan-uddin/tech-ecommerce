@@ -24,7 +24,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "pg-upgrade-"));
   writeFileSync(
     join(dir, ".env"),
-    "COMPOSE_PROJECT_NAME=shop\nDOMAIN=shop.test\nPOSTGRES_PASSWORD=x\n",
+    "COMPOSE_PROJECT_NAME=shop\nDOMAIN=shop.test\nPOSTGRES_PASSWORD=x\nMEDUSA_PUBLISHABLE_KEY=pk_test\n",
     { mode: 0o600 },
   );
   writeFileSync(join(dir, "current-release"), "v1\n");
@@ -35,7 +35,8 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 function release(version: string, major: string, volume: string) {
   const at = join(dir, "releases", version, "infra");
-  mkdirSync(at, { recursive: true });
+  mkdirSync(join(at, "postgres"), { recursive: true });
+  writeFileSync(join(at, "postgres/shop-visibility.sql"), "select 1");
   writeFileSync(
     join(at, "compose.prod.yaml"),
     `services:\n  postgres:\n    image: postgres:${major}.1-alpine\n    volumes:\n      - ${volume}\n`,
@@ -52,6 +53,8 @@ type Shop = {
   tables?: string;
   /** A database that a restore left. */
   left?: string;
+  /** What shop-visibility.sql finds. */
+  hidden?: string;
   compose?: string;
 };
 
@@ -63,6 +66,7 @@ function run(argument: string, answer: string, shop: Shop = {}) {
     services = "postgres running healthy",
     tables = "0",
     left = "",
+    hidden = "",
     compose = "5.0.2",
   } = shop;
   const bin = join(dir, "bin");
@@ -98,6 +102,7 @@ case "$all" in
   exec*"from pg_class"*) echo ${tables} ;;
   exec*pg_tablespace*) echo 2 ;;
   exec*datallowconn*) echo "${left}" ;;
+  "exec -i "*default_transaction_read_only=on*key=pk_test*) cat > /dev/null; echo "${hidden}" ;;
   exec*"select datname"*) printf 'medusa\\npayload\\n' ;;
   exec*pg_database_size*) echo 100000 ;;
   exec*"count(*) from public"*) echo 7 ;;
@@ -149,6 +154,12 @@ describe("upgrade-postgres.sh", () => {
       "v2",
       { services: "medusa-worker exited " },
       "not everything runs: medusa-worker exited",
+    ],
+    [
+      "customers would no longer see a product",
+      "v2",
+      { hidden: "product|cam-1" },
+      "in no sales channel of the shop, so customers would not see them: cam-1",
     ],
     ["Docker is too old for the release", "v2", { compose: "2.40.3" }, "needed is 5.0.2 or newer"],
     ["there are tables it does not carry over", "v2", { tables: "3" }, "holds tables"],

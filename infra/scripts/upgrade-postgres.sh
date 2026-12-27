@@ -246,6 +246,14 @@ need=$(($(sql "$OLD" postgres "select sum(pg_database_size(datname)) / 1024 from
 free=$(docker exec "$OLD" sh -c 'df -Pk "$PGDATA"' | awk 'NR == 2 { print $4 }')
 log "  disk: $((free / 1024)) MB free, $((need / 1024)) MB needed"
 [ "$free" -gt "$need" ] || die "not enough free disk space"
+# deploy.sh stops for these products too (Medusa 2.25 hides them), but then the shop is already closed.
+read_ok=yes
+hidden=$(docker exec -i -e PGOPTIONS="-c default_transaction_read_only=on" "$OLD" \
+  psql -U postgres -d medusa -v ON_ERROR_STOP=1 -v key="${MEDUSA_PUBLISHABLE_KEY:-}" -Atq -f - \
+  < "$(release_dir "$VERSION")/infra/postgres/shop-visibility.sql" 2> /dev/null) || read_ok=no
+[ -n "${MEDUSA_PUBLISHABLE_KEY:-}" ] || read_ok=no
+problem=$(shop_visibility_problem "$hidden" "$read_ok") || die "$problem"
+[ -z "$problem" ] || log "$problem"
 echo "The shop will be closed for a few minutes (docs/runbooks/postgres-upgrade.md)."
 confirm "Type the project name ($P) to continue" "$P"
 
