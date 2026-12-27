@@ -364,7 +364,7 @@ medusaIntegrationTestRunner({
         expect(res.data.quote_to_order).toEqual({ quotations: 2, ordered_within_7_days: 1 });
         expect(res.data.notify_me).toEqual({ notified: 3, notified_with_account: 2, purchased: 1 });
 
-        // A role that may edit the rules but not see orders (issue 1637) gets the same numbers
+        // A role that may read the rules but not see orders (issue 1637) gets the same numbers
         // without the order figures: no order total, average or installation share.
         const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
         const role = await rbac.createRoles({
@@ -373,7 +373,7 @@ medusaIntegrationTestRunner({
           description: { en: "", bn: "" },
           base_role_key: "support_readonly",
         });
-        await rbac.createRolePermissions({ role_id: role.id, permission_key: "builder.edit" });
+        await rbac.createRolePermissions({ role_id: role.id, permission_key: "settings.view" });
         const limited = await insights((await staffUser(container, "builder_only")).headers);
         expect(limited.status).toBe(200);
         expect(limited.data).toEqual({ ...res.data, orders: undefined });

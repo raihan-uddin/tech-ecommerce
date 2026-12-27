@@ -63,7 +63,7 @@ A deploy of the same version twice is safe: it restarts only containers whose co
 ## 5. After the deploy
 
 1. The `✔ … is live` line, then open the shop and the admin once.
-2. **Search:** reindex if the release changed products, attributes or search settings ([runbooks/search-reindex.md](runbooks/search-reindex.md)).
+2. **Search:** changed search settings (searchable fields, synonyms, ranking) are applied by the worker itself within five minutes of the update, with no step by hand; the worker log then has `[search] settings changed: <n> indexed, <m> removed`. Reindex by hand only if the release changed products, attributes or the indexed document alone ([runbooks/search-reindex.md](runbooks/search-reindex.md)).
 3. **Speed check** from any machine (read-only, no secrets):
    ```sh
    infra/scripts/speed-check.sh https://<shop-domain>

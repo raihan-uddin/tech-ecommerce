@@ -44,10 +44,11 @@ import {
 import { COD_OUTCOMES, courierText } from "../../lib/orders";
 import { useReachablePage } from "../../lib/paging";
 import { usePermissions } from "../../lib/permissions";
-import { apiGet, apiPost, errorText } from "../../lib/sdk";
+import { apiGet, apiPost, errorMessage, errorText, isConflict } from "../../lib/sdk";
 import { FilterTabs } from "../../components/filter-tabs";
 import { PrintLabels } from "../../components/print-labels";
 import { ScrollTable } from "../../components/scroll-table";
+import { UnsettledPayments } from "../../components/unsettled-payments";
 
 const PAGE = 50;
 const ALL = "all";
@@ -240,14 +241,24 @@ const OrderQueuePage = () => {
     // One core call per order (orders.fulfil); a failure does not stop the rest.
     mutationFn: async (rows: QueueRow[]) => {
       let failed = 0;
+      // The server's own refusals (409) say what to do first; the others only read well there.
+      const reasons = new Map<string, string[]>();
       for (const row of rows) {
-        await apiPost(`/admin/orders/${row.id}/fulfillments`, { items: row.to_pack }).catch(
-          () => failed++,
-        );
+        // The header names the queue: the server refuses an order refunded since the list loaded.
+        await apiPost(
+          `/admin/orders/${row.id}/fulfillments`,
+          { items: row.to_pack },
+          { "x-order-queue": "pack" },
+        ).catch((err: unknown) => {
+          failed++;
+          if (!isConflict(err)) return;
+          const why = errorMessage(err);
+          reasons.set(why, [...(reasons.get(why) ?? []), `#${row.display_id}`]);
+        });
       }
-      return { packed: rows.length - failed, failed };
+      return { packed: rows.length - failed, failed, reasons };
     },
-    onSuccess: ({ packed, failed }) => {
+    onSuccess: ({ packed, failed, reasons }) => {
       if (packed) {
         toast.success(
           t({
@@ -262,6 +273,11 @@ const OrderQueuePage = () => {
             en: `${failed} could not be packed. Open those orders to see why.`,
             bn: `${failed}টি অর্ডার প্যাক করা যায়নি। কারণ দেখতে অর্ডারগুলো খুলুন।`,
           }),
+          {
+            description: [...reasons]
+              .map(([why, orders]) => `${orders.join(", ")}: ${why}`)
+              .join("\n"),
+          },
         );
       }
       setSelected(new Set());
@@ -514,4 +530,12 @@ const OrderQueuePage = () => {
 
 export const config = defineRouteConfig({ label: "Order queue", nested: "/orders" });
 
-export default OrderQueuePage;
+/** Online money that no order counts comes first: a parcel must not leave before it is settled. */
+const Page = () => (
+  <>
+    <UnsettledPayments />
+    <OrderQueuePage />
+  </>
+);
+
+export default Page;

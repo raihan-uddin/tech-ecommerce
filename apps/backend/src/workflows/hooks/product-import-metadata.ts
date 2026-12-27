@@ -64,6 +64,9 @@ CSVNormalizer.prototype.proccess = function (this: CSVNormalizer, ...args) {
   return products as ReturnType<typeof proccess>;
 };
 
+/** Reads an import file without noting what was stripped: Medusa reads it again right after. */
+export const withoutStripNotes = <T>(read: () => Promise<T>) => upload.run([], read);
+
 /**
  * On the two upload routes: one audit entry per file, by the person who uploaded it, when the
  * response is sent (the file is read, and stripped, during the upload; confirming it only

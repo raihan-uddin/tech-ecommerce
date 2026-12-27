@@ -116,6 +116,7 @@ medusaIntegrationTestRunner({
           "2026-12-17-audit-export accounts",
           "2026-12-23-builder-rules developer",
           "2026-12-23-builder-rules owner",
+          "2026-12-25-support-access developer",
         ].sort(),
       );
       const entry = log.find((e) => e.entity_id === "writer")!;
@@ -158,6 +159,7 @@ medusaIntegrationTestRunner({
         "20261217-default-roles-media-library.ts",
         "20261217-default-roles-audit-export.ts",
         "20261223-default-roles-builder-rules.ts",
+        "20261225-default-roles-support-access.ts",
       ]) {
         await applyDefaultRoleChange(container, jest.requireActual(join(SCRIPTS, file)).change);
       }
@@ -183,7 +185,7 @@ medusaIntegrationTestRunner({
       await seedRoles(container);
       const safer: Matrix = structuredClone(MATRIX);
       safer.roles.developer!.permissions = safer.roles.developer!.permissions.filter(
-        (k) => k !== "settings.edit",
+        (k) => k !== "theme.publish",
       );
       const result = await applyDefaultRoleChange(
         container,
@@ -191,25 +193,54 @@ medusaIntegrationTestRunner({
           id: "2099-01-01-test",
           // refunds.create is the Owner's only; cost.view is still a default of Manager.
           add: { accounts: ["refunds.create"] },
-          remove: { developer: ["settings.edit"], manager: ["cost.view"] },
+          remove: { developer: ["theme.publish"], manager: ["cost.view"] },
         },
         safer,
       );
       expect(result).toEqual([
         { role: "accounts", added: [], removed: [], skipped: ["refunds.create"] },
-        { role: "developer", added: [], removed: ["settings.edit"], skipped: [] },
+        { role: "developer", added: [], removed: ["theme.publish"], skipped: [] },
         { role: "manager", added: [], removed: [], skipped: ["cost.view"] },
       ]);
       const after = await stored();
       expect(after.accounts).toEqual(today("accounts"));
       expect(after.manager).toEqual(today("manager"));
-      expect(after.developer).toEqual(today("developer").filter((k) => k !== "settings.edit"));
+      expect(after.developer).toEqual(today("developer").filter((k) => k !== "theme.publish"));
       const log = await entries();
       expect(log).toHaveLength(1);
       expect(log[0]).toMatchObject({
         entity_id: "developer",
-        after: { step: "2099-01-01-test", added: [], removed: ["settings.edit"] },
+        after: { step: "2099-01-01-test", added: [], removed: ["theme.publish"] },
       });
+    });
+
+    it("support access: the Developer loses exactly two rights, once; one the Owner gave back stays (issue 291)", async () => {
+      // A shop on the last release: every earlier step is done, and Developer still has both.
+      const KEYS = ["integrations.keys.edit", "settings.edit"];
+      const last: Matrix = structuredClone(MATRIX);
+      last.roles.developer!.permissions.push(...KEYS);
+      await seedRoles(container, last);
+      const before = await stored();
+      expect(before.developer).toEqual([...today("developer"), ...KEYS].sort());
+
+      await runSteps();
+      expect(await stored()).toEqual({ ...before, developer: today("developer") });
+      const log = await entries();
+      expect(log).toHaveLength(1);
+      expect(log[0]).toMatchObject({
+        entity_id: "developer",
+        actor_user_id: null,
+        after: { step: "2026-12-25-support-access", added: [], removed: KEYS },
+      });
+
+      const [developer] = await rbac.listRoles({ key: "developer" });
+      await rbac.createRolePermissions({
+        role_id: developer!.id,
+        permission_key: "settings.edit",
+      });
+      await runSteps(); // the next deploy
+      expect((await stored()).developer).toEqual([...today("developer"), "settings.edit"].sort());
+      expect(await entries()).toHaveLength(1);
     });
 
     it("a step that fails in the middle leaves nothing behind", async () => {

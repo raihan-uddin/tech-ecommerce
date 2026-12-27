@@ -16,6 +16,20 @@ export type OrderReturnView = {
   shown: boolean;
 };
 
+/** The return of an exchange or claim, `replacements` in the same answer (issue 2003). */
+export type ReplacementReturnView = {
+  id: string;
+  kind: "exchange" | "claim";
+  state: "waiting" | "part" | "part_finished" | "closed";
+  /** Whole taka the customer has to pay once the return is closed. */
+  owed: number;
+  /** The parcel with the old product is marked as sent. */
+  sent_back: boolean;
+  reason: "customer_keeps" | "lost" | "unreachable" | "other" | null;
+  /** Whole taka that can still be taken off for the old product. */
+  not_charged: number;
+};
+
 export const RETURN_MESSAGE_MAX = 500;
 
 /**

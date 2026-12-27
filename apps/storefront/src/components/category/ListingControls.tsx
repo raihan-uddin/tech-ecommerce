@@ -3,7 +3,7 @@
 import { Button, Checkbox, cx, Select, type SelectOption } from "@technova/ui";
 import { IconGrid, IconList } from "@technova/ui/icons";
 import { answered } from "../../lib/early-tap.ts";
-import { useListingSubmit } from "../listing/useListingNav.ts";
+import { useListingFields, useListingSubmit } from "../listing/useListingNav.ts";
 
 export interface ListingControlsLabels {
   availability: string;
@@ -61,8 +61,10 @@ export function ListingControls({
   };
 }) {
   const submit = useListingSubmit();
+  const form = useListingFields({ sort, limit });
   return (
     <form
+      ref={form}
       method="get"
       action={action}
       data-early="submit"

@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import {
   ContainerRegistrationKeys,
+  EventPriority,
   InventoryLevelWorkflowEvents,
   Modules,
 } from "@medusajs/framework/utils";
@@ -12,6 +13,10 @@ import {
  * notices. The stock is saved by then, so an error here is only logged. What a failure or a server
  * stop loses is repaired: the `retry-failed-emails` job sends the notices, `search-reindex` repairs
  * the search at night, and pages renew by their own age.
+ *
+ * They are sent with the normal priority, not the lower one of bulk catalogue events (issue 2105,
+ * lib/event-priority.ts): a transfer or a delivery is one deliberate step of a staff member and
+ * must show in the shop soon, also while the events of an import wait.
  */
 export async function stockChanged(
   container: MedusaContainer,
@@ -21,13 +26,15 @@ export async function stockChanged(
     const levels = await container
       .resolve(Modules.INVENTORY)
       .listInventoryLevels(where, { select: ["id"] });
-    await container
-      .resolve(Modules.EVENT_BUS)
-      .emit(
-        ["inventory.inventory-level.updated", InventoryLevelWorkflowEvents.UPDATED].flatMap(
-          (name) => levels.map(({ id }) => ({ name, data: { id } })),
-        ),
-      );
+    await container.resolve(Modules.EVENT_BUS).emit(
+      ["inventory.inventory-level.updated", InventoryLevelWorkflowEvents.UPDATED].flatMap((name) =>
+        levels.map(({ id }) => ({
+          name,
+          data: { id },
+          options: { priority: EventPriority.DEFAULT },
+        })),
+      ),
+    );
   } catch (err) {
     container
       .resolve(ContainerRegistrationKeys.LOGGER)
