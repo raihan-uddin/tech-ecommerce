@@ -8,7 +8,10 @@ Where: **Reviews** (the page called **Reviews & questions**). Needs the reviews 
 
 Customers send reviews and questions from the product page. **Nothing shows on the shop until you approve it.** Look every day or two.
 
-1. Open **Reviews & questions**. Choose the **Reviews** or **Questions** tab and the status **Waiting**. `[screenshot]`
+1. Open **Reviews & questions**. Choose the **Reviews** or **Questions** tab and the status **Waiting**.
+
+   ![Two reviews with the status Waiting](img/07-reviews-en.webp)
+
 2. Read each one. It is shown as plain text exactly as the customer typed it.
 3. **Approve** it to put it on the product page, or **Reject** it (spam, abuse, a different product, personal details).
 4. **Reply** to a review as the shop (be polite and short). For a **question**, type the answer and approve it.

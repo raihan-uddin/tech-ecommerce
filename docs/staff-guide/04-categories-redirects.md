@@ -12,7 +12,9 @@ Changes on this page reach the shop within minutes. There is no draft, so read y
 2. Fill in **Title** in English. Leave **Handle** empty: the address is made from the title.
 3. Is the category not ready yet? Set **Status** to **Inactive**. Customers then do not see it.
 4. Press **Continue**. Drag the category to its place in the tree. Drop it under another category to make it a sub-category.
-5. Press **Save**. The page of the category opens. `[screenshot]`
+5. Press **Save**. The page of the category opens.
+
+   ![The page of the new category](img/04-category.webp)
 
 To change the order later: **Categories → Edit ranking**.
 
@@ -38,8 +40,11 @@ A filter page is a page for one category and one brand, or for one category and 
 1. Open the category and find the card **Filter pages for Google**.
 2. Choose **A brand** or **A filter value**, and then which one.
 3. Write a short text in **Text under the heading**, in English and in Bangla. Use your own words. **Add page** stays grey until both are filled in.
+
+   ![The card Filter pages for Google with a brand and the two texts](img/04-filter-page-en.webp)
+
 4. Leave the other boxes empty if you like: the shop then writes the title itself.
-5. Press **Add page**. `[screenshot]`
+5. Press **Add page**.
 
 **Show to Google** off = customers can still open the page, but Google is asked not to list it. If you delete the page, its address leads to the category from then on.
 
