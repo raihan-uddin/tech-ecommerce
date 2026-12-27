@@ -89,7 +89,7 @@ Until #380 exists this row is **not shown**. In that time a line has an optional
 - Product names, brands, models, SKUs and serial numbers stay in English.
 - Cash reads **Cash** in English and **ক্যাশ** in বাংলা. The wallets are written **bKash** and **Nagad** in Latin letters.
 - Words from the glossary: sale total মোট, subtotal সাবটোটাল, quantity পরিমাণ, discount ছাড়, customer গ্রাহক, payment পেমেন্ট, invoice ইনভয়েস, warranty ওয়ারেন্টি, refund রিফান্ড, showroom শোরুম, VAT ভ্যাট, cancelled বাতিল, search খুঁজুন.
-- **New words, proposed, to be confirmed by the localization specialist and then added to the glossary:** counter কাউন্টার, shift শিফট, open shift শিফট শুরু করুন, close shift শিফট বন্ধ করুন, hold হোল্ড করুন, held sales হোল্ড করা বিক্রি, sale বিক্রি, receipt রসিদ, amount received গ্রাহক দিয়েছেন, change to give back গ্রাহক ফেরত পাবেন, split payment ভাগ করে পেমেন্ট, card কার্ড, reference রেফারেন্স, exchange এক্সচেঞ্জ, counted গুনে পাওয়া ক্যাশ, difference পার্থক্য.
+- **New words, reviewed by the localization specialist (`docs/l10n/glossary.md`, §9):** counter কাউন্টার, shift শিফট, open shift শিফট শুরু করুন, close shift শিফট বন্ধ করুন, hold হোল্ড করুন, held sales হোল্ড করা বিক্রি, sale বিক্রি, receipt রসিদ, amount received গ্রাহক দিয়েছেন, change to give back গ্রাহক ফেরত পাবেন, split payment ভাগ করে পেমেন্ট, card কার্ড, reference রেফারেন্স, exchange এক্সচেঞ্জ, counted গুনে পাওয়া ক্যাশ, difference পার্থক্য.
 
 ---
 
