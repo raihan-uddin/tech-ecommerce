@@ -13,6 +13,7 @@ import {
   NAGAD_SANDBOX,
   PAYER_NUMBER,
 } from "../helpers/nagad-mock";
+import { SSL_KEYS } from "../helpers/sslcommerz-mock";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
@@ -145,6 +146,49 @@ medusaIntegrationTestRunner({
           expect((await cart.complete()).type).toBe("order");
         },
       );
+
+      it.each([PROVIDER, "pp_sslcommerz_default", COD_PROVIDER])(
+        "failed, then paid: %s does not start, and the cart becomes one order (issue 2101)",
+        async (next) => {
+          await switchOn();
+          const other = { enabled: "on", mode: "sandbox", ...SSL_KEYS };
+          const on = await api.post(
+            "/admin/integrations/sslcommerz",
+            { values: other },
+            { headers: owner },
+          );
+          expect(on.status).toBe(200);
+          const cart = await atNagad();
+          shopper("Cancelled");
+          expect((await cart.complete()).type).toBe("refused");
+          expect((await cart.session()).status).toBe("error");
+          shopper("Success");
+          const starts = () => nagad.sent("/check-out/complete/").length;
+          const before = starts();
+          const res = await cart.startPayment(next);
+          expect([res.status, res.data.code]).toEqual([409, "cart_payment_open"]);
+          expect(starts()).toBe(before);
+          const done = await cart.complete();
+          expect(done.type).toBe("order");
+          const payments = await orderPayments(container, done.order!.id);
+          expect(payments).toHaveLength(1);
+          expect(payments[0].captures).toHaveLength(1);
+        },
+      );
+
+      it("failed, then no answer: nothing else starts; still failed: it can be paid again (issue 2101)", async () => {
+        await switchOn();
+        const cart = await atNagad();
+        shopper("Aborted");
+        expect((await cart.complete()).type).toBe("refused");
+        nagad.state.down = true;
+        expect((await cart.startPayment(PROVIDER)).status).toBe(409);
+        expect((await cart.startPayment(COD_PROVIDER)).status).toBe(409);
+        nagad.state.down = false;
+        expect((await cart.complete()).type).toBe("refused");
+        expect((await cart.session()).status).toBe("error");
+        expect((await cart.startPayment(PROVIDER)).status).toBe(200);
+      });
 
       it("a payment for another amount is not accepted, and staff are told", async () => {
         await switchOn();

@@ -32,6 +32,7 @@ import {
   paymentSaved,
   paymentStanding,
 } from "../../lib/payments/gateway-events";
+import { reopenInTurn } from "../../lib/payments/failed-payment";
 import { cartOfPayment, finishPaidOrder } from "../../lib/payments/finish-paid-order";
 import { tellRefundNeeded } from "../../lib/payments/refund-needed";
 import {
@@ -201,6 +202,11 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
         );
       }
       return nothing;
+    }
+    // Paid on a second try: Medusa completes no cart with a payment that is saved as failed.
+    if (standing === "open") {
+      const cartId = await cartOfPayment(appContainer, sessionIdOf(ref));
+      if (cartId) await reopenInTurn(appContainer, cartId);
     }
     await handOver(event);
     if (standing === "taken") {
