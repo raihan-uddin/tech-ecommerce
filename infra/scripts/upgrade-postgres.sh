@@ -61,7 +61,7 @@ set_state() { # <volume, without the project> <state>
     -c 'echo "$1" > /files/upgrade-state.new && sync /files/upgrade-state.new && mv /files/upgrade-state.new /files/upgrade-state && sync /files' sh "$2"
 }
 # After a power cut the newest files can be empty or gone, unless they were forced to the disk.
-on_disk() { sync "$@" "$ENV_DIR" 2> /dev/null || true; } # <files in the env folder>
+on_disk() { sync "$@" "$ENV_DIR" 2> /dev/null || log "  ⚠ could not be forced to the disk: $*"; } # <files in the env folder>
 confirm() { # <what is asked for> <the answer that goes on>
   local answer
   read -r -p "$1: " answer || true
@@ -160,6 +160,9 @@ if [ "$VERSION" = --back ]; then
   { read -r BACK_TO MOVED_TO SINCE < "$SINCE_FILE"; } 2> /dev/null || die "no upgrade is recorded in $RECORD"
   old_image=$(compose_postgres_image "$(release_dir "$BACK_TO")/infra/compose.prod.yaml")
   [ "$(postgres_major "$old_image")" -lt "$FROM_MAJOR" ] || die "the shop's data is in Postgres $FROM_MAJOR already"
+  # current-release can still name the old release (power cut or full disk right behind the mark). If
+  # this stops half-way, the release that fits the shop's data is opened again, never the old one.
+  [ "$(postgres_major "$IMAGE")" = "$FROM_MAJOR" ] || CURRENT=$MOVED_TO
   # A broken database may be the reason to go back: without an answer from it this goes on. Its
   # volume stays, so nothing in it is lost for good.
   PG=$(container)

@@ -245,6 +245,22 @@ describe("upgrade-postgres.sh", () => {
       "starts v1 again with the data from before the upgrade (2026-12-24T10",
     );
     expect(res.err).toContain("Cancelled. Nothing was changed.");
+    // Stopped half-way (the stand-in fails at closing the shop): v2 opens again, which has the
+    // shop's data, although current-release says v1. Never v1 on the old database. Twice the same.
+    for (let i = 0; i < 2; i++) {
+      const stopped = run("--back", "shop", shop);
+      expect(stopped.code).toBe(1);
+      expect(stopped.out).toContain("going back from v2 (Postgres 18) to v1");
+      expect(stopped.out).toContain("opening v2 again");
+      const ups = stopped.calls.filter((call) => /^compose .* up /.test(call));
+      expect(ups).toHaveLength(1);
+      expect(ups[0]).toContain("/releases/v2/infra/compose.prod.yaml");
+    }
+    // A later release with the same Postgres stays the one that is opened again.
+    writeFileSync(join(dir, "current-release"), "v3\n");
+    release("v3", "18", "postgres-data-18:/var/lib/postgresql");
+    expect(run("--back", "shop", shop).out).toContain("opening v3 again");
+    writeFileSync(join(dir, "current-release"), "v1\n");
     // One of an upgrade that never opened, to another Postgres, does not count.
     writeFileSync(join(dir, "postgres-upgrade.next"), "v2 v1 2026-12-26T10:00:00Z\n");
     writeFileSync(join(dir, "postgres-upgrade"), "v1 v2 2026-12-25T10:00:00Z\n");
