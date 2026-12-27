@@ -14,7 +14,10 @@ Where: **Home banners**. There are three groups: **Hero slides** (the big slider
 
 1. Press **Edit these banners** in the group. The banners that are on the shop now appear, ready to change.
 2. Change the texts. Under **Category (handle)**, fill in where the banner leads. The photo and the "from" price come from that category.
-3. Do you want your own photo? Use WebP, at most 2 MB. A smaller file is better: a heavy photo makes the home page slow on phones. `[screenshot]`
+3. Do you want your own photo? Use WebP, at most 2 MB. A smaller file is better: a heavy photo makes the home page slow on phones.
+
+   ![The form of a side banner: texts and the place for a photo](img/12-banner-en.webp)
+
 4. Put the banners in order with **Move up** and **Move down**. To hide a banner, switch off **Shown**.
 5. Should it appear only for some days? Fill in **Show from** and **Show until**. It can take up to 11 minutes after that time.
 6. Press **Save**. Look at the home page, on a phone too.
@@ -45,8 +48,11 @@ Where: **Campaign pages**. A campaign page is a page for a season or an event, f
 3. Fill in the start and the end, in Dhaka time.
 4. Write the **Title** in both languages. Intro and terms are optional.
 5. Choose the products: a **Category (handle)**, or the handles of products, one per line, or both. The page shows at most 48 products.
+
+   ![The form of a campaign page: address, dates, texts and products](img/12-campaign-en.webp)
+
 6. Switch on **Published** when the page is ready. As long as it is off, it is a draft.
-7. Press **Save**. Open the page and check the prices. `[screenshot]`
+7. Press **Save**. Open the page and check the prices.
 
 The start and the end can take about 10 minutes to show. Somebody who has the address can open a published page before its start too.
 

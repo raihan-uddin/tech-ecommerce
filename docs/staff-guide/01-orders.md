@@ -170,7 +170,10 @@ If your role cannot record payments, the box says so. Tell the Manager or Accoun
 Where: **Orders → Draft Orders**. Your role needs *Create phone and showroom orders*.
 
 1. Create the draft: the customer, the products and the address. Add a **shipping option**: home delivery, or **Store pickup**. Only an order without products to deliver, such as an installation, can do without.
-2. In the box **How does the customer pay?** choose **Cash on delivery** (home delivery) or **Pay at showroom** (store pickup). It is saved at once, and you can change it until you convert the draft. `[screenshot]`
+2. In the box **How does the customer pay?** choose **Cash on delivery** (home delivery) or **Pay at showroom** (store pickup). It is saved at once, and you can change it until you convert the draft.
+
+   ![The box How does the customer pay? with Cash on delivery chosen](img/01-phone-order-pay-en.webp)
+
 3. Look at the total. A promotion with **Automatic** also lowers these orders, even a price that you agreed by hand or a line that you typed yourself, such as an installation. Is the total not what you agreed? Do not convert the draft. Ask the Owner first.
 4. Press **Convert to order**. Without a choice, or with one that does not fit the shipping option, the shop refuses and says what to change. No money is recorded now.
 
