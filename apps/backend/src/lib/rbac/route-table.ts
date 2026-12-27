@@ -676,6 +676,9 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/price-lists/:id/margin-check",
     need: all("prices.view", "cost.view"),
   },
+  // Erases an order without a customer record (issue 2059): Owner only, as for a customer.
+  { methods: ["GET"], path: "/admin/orders/:id/open-points", need: OWNER },
+  { methods: ["POST"], path: "/admin/orders/:id/erase", need: OWNER },
   { methods: ["POST"], path: "/admin/orders/:id/cod-call", need: key("orders.edit") },
   // Internal staff notes (#755): the same key as a COD call note.
   { methods: ["POST"], path: "/admin/orders/:id/notes", need: key("orders.edit") },
@@ -1405,9 +1408,6 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/customers/:id/personal-data", need: OWNER },
   { methods: ["GET"], path: "/admin/customers/:id/open-points", need: OWNER },
   { methods: ["POST"], path: "/admin/customers/:id/erase", need: OWNER },
-  // The same for an order without a customer record (issue 2059).
-  { methods: ["GET"], path: "/admin/orders/:id/open-points", need: OWNER },
-  { methods: ["POST"], path: "/admin/orders/:id/erase", need: OWNER },
   // Figures for the customer page (#334); the route leaves out what the role's keys do not open.
   { methods: ["GET"], path: "/admin/customers/:id/summary", need: key("customers.view") },
   // Someone asked for no more review or alert emails (issues 1738, 1718): as editing a customer.

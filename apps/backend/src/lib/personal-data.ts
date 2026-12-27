@@ -724,6 +724,12 @@ export async function erasePersonalData(
        delete from cart_address where id in (select id from loose) and id in (select id from own)`,
       who,
     );
+    // Before the addresses, the orders' own email and their history go: they say which records are
+    // the customer's.
+    out.notifications = await run(
+      `update notification n set "to" = '${ERASED_RECIPIENT}', updated_at = now() where ${OWN_EMAILS("n")}`,
+      who,
+    );
     out.order_addresses = await run(
       `update order_address set ${blankAddress}
         where id in (select shipping_address_id from "order" where customer_id = :id
@@ -734,11 +740,6 @@ export async function erasePersonalData(
           and not exists (select 1 from "order" o where o.customer_id is distinct from :id
                            and o.billing_address_id = order_address.id)`,
       { id: customerId },
-    );
-    // Before the orders' own email and history go: they say which records are the customer's.
-    out.notifications = await run(
-      `update notification n set "to" = '${ERASED_RECIPIENT}', updated_at = now() where ${OWN_EMAILS("n")}`,
-      who,
     );
     out.orders = await run(
       `update "order" set email = null, metadata = ${KEPT_ORDER_METADATA}, updated_at = now()
