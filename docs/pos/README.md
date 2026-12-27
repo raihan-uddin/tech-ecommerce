@@ -45,10 +45,10 @@ Installed here: Medusa **2.25.5** (`apps/backend/package.json`).
 
 | Question | A · Own POS on Medusa | B · Agilo starter | C · Third-party POS + #608 |
 |---|---|---|---|
-| **One stock and one price source** | Yes. The same tables as the shop; a sale changes the stock the website reads. | Yes (same backend). | **No.** Two systems, joined by a sync. Between two syncs both can sell the last piece. TMEBD sells only what is in stock (HANDOFF §2), so this is the main risk. |
+| **One stock and one price source** | Yes. The same tables as the shop; a sale changes the stock the website reads. | Yes (same backend). | **No.** Two systems, joined by a sync. Between two syncs both can sell the last piece. The shop sells only what is in stock (HANDOFF §2), so this is the main risk. |
 | **Offline mode** | Not in the first version (see 1.4). The cart survives a lost connection; a sale completes only online. | No. | Often yes in the POS itself; the stock in our shop is then wrong until it syncs. |
-| **Receipt printer** | The browser prints an 80 mm page through the printer's normal driver, so Bangla is printed as drawn text. No printer code of our own in the first version. | Not included. | Usually built in. Bangla on the receipt depends on the product. |
-| **Cash drawer** | Opened by the printer when a receipt prints (a driver setting), or by hand with its key. No drawer code of our own. | Not included. | Usually built in. |
+| **Receipt printer** | The browser prints an 80 mm page through the printer's normal driver, so Bangla is printed as drawn text (to be tested, §6). No printer code of our own in the first version. | Not included. | Usually built in. Bangla on the receipt depends on the product. |
+| **Cash drawer** | Opened by the printer when a receipt prints (a driver setting; to be tested, §6), or by hand with its key. No drawer code of our own. | Not included. | Usually built in. |
 | **Barcode scanner** | A USB or Bluetooth scanner that types like a keyboard works with no driver. A new lookup route finds the variant by barcode, EAN / UPC or SKU. | Camera of the phone only. | Built in, but on its own product list. |
 | **Several showrooms** | Yes: one stock location per showroom, one or more counters per location. Staff limited to a location already exist (`user_role.location_id`). | One location chosen in the app's settings. | Depends on the product and its price plan. |
 | **Staff login per counter, rights** | The staff accounts, roles, two-factor sign-in and sign-in log we have; rights checked on the server; new keys for the counter (§2.4). | Any admin account; the app does not know our roles, but our server still refuses what a role may not do. | A second set of accounts and roles to keep, outside our activity log. |
@@ -64,7 +64,7 @@ Installed here: Medusa **2.25.5** (`apps/backend/package.json`).
 A sale that is taken without the server cannot keep four of our rules:
 
 1. **Stock, record and activity entry are one database transaction** (HANDOFF §0-dec27). An offline sale would change stock later, in a second step.
-2. **TMEBD sells only what is in stock.** Offline, the counter cannot know that the website sold the last piece a minute ago.
+2. **The shop sells only what is in stock.** Offline, the counter cannot know that the website sold the last piece a minute ago.
 3. **Rights are checked on the server.** Offline, the device would have to decide what a discount may be.
 4. **A serial number can be sold once.** Only the server can say so.
 
@@ -101,7 +101,7 @@ Every path below was opened for this document (branch from `main` at `745a84ce0`
 
 | Piece | Path | What the POS reuses |
 |---|---|---|
-| How a staff order is paid (#1934) | `apps/backend/src/lib/draft-payment.ts` | The draft's `metadata.payment_method` (`cod` or `showroom`); converting the draft opens that one payment. Refusals carry EN and বাংলা. |
+| How a staff order is paid (#1934) | `apps/backend/src/lib/draft-payment.ts` | The draft's `metadata.payment_method` (`cod` or `showroom`); converting the draft opens that one payment. `showroom` ("Pay at showroom") is refused unless the draft's shipping option is store pickup (a draft of services only needs none), so a counter sale has to carry that option. Refusals carry EN and বাংলা. |
 | Routes | `apps/backend/src/api/admin/draft-orders/[id]/payment-method/`, `…/convert-to-order/` | The same path a held sale takes: a held sale is a draft order. |
 | Staff-typed prices include VAT (#2122) | `apps/backend/src/lib/staff-prices.ts` | A line typed by staff costs what was typed. |
 | Guest shown in lists (#801) | `apps/backend/src/lib/guest-customer.ts` | A sale without a customer account still shows a name and phone. |
@@ -128,14 +128,14 @@ Every path below was opened for this document (branch from `main` at `745a84ce0`
 | One lock for every stock write (#1622) | `apps/backend/src/lib/stock-lock.ts` | `withStockLock`, keyed by the inventory item id; a taken lock answers 409 "try again". |
 | Stock per location (#315) | `apps/backend/src/lib/stock-by-location.ts`, `apps/backend/src/api/admin/stock-by-location/` | "Here" and "other locations" on the sale screen. |
 | Transfer with a caller's id | `apps/backend/src/api/admin/stock-transfers/route.ts` | `transfer_id`: the same request twice moves nothing. A sale needs the same (`sale_id`), so a double press or a retry never sells twice. |
-| Barcode and SKU in data | `apps/backend/src/lib/product-import-check.ts`, `docs/architecture/data-model.md` §1 | Variants have `sku` (always), `barcode`, `ean` / `upc` (when known); the import refuses duplicates. Search already finds a SKU (#2131). |
+| Barcode and SKU in data | `apps/backend/src/lib/product-import-check.ts`, `docs/architecture/data-model.md` §1 | Variants have `sku` (always), `barcode`, `ean` / `upc` (when known); the import refuses a duplicate SKU or barcode, but does not check EAN / UPC. Search already finds a SKU (#2131). |
 
 ### 2.4 Roles and rights
 
 | Piece | Path | What the POS reuses |
 |---|---|---|
 | Keys and default roles | `packages/permissions/default-matrix.json`, `packages/permissions/src/index.ts` | 37 keys, 10 roles, EN and বাংলা labels. **No key for the counter exists yet** and none for a discount. |
-| Server check per route | `apps/backend/src/lib/rbac/route-table.ts`, `apps/backend/src/lib/rbac/guard.ts` | Every `/admin/pos/*` route gets a line here; a route without one is refused. |
+| Server check per route | `apps/backend/src/lib/rbac/route-table.ts`, `apps/backend/src/lib/rbac/guard.ts` | Every `/admin/pos/*` route gets a line here; a route without one is Owner only. |
 | Staff limited to a location (#752, #1590) | `apps/backend/src/lib/rbac/location-scope.ts`, `apps/backend/src/lib/rbac/matrix.ts` (`isLocationScoped`) | Sales / Showroom is tied to one stock location; a counter belongs to a location, so such staff can open only their own showroom's counters. |
 | Menu follows the rights | `apps/backend/src/lib/rbac/menu.ts`, `apps/admin/src/lib/nav.ts` | The POS entry in the rail is hidden without the right; hiding is not the check. |
 | Sign-in, two-factor, sign-in log | `apps/backend/src/lib/staff/` (`two-factor.ts`, `sessions.ts`, `sign-in-log.ts`, `login-lockout.ts`) | The counter uses the staff sign-in as it is. |
@@ -144,11 +144,13 @@ Every path below was opened for this document (branch from `main` at `745a84ce0`
 
 | Key | Allows | Proposed default roles |
 |---|---|---|
-| `pos.sell` | Open an own shift, sell, record the payment of a counter sale inside that shift, hold a sale, start a return | Owner, Manager, Sales / Showroom |
+| `pos.sell` | Open an own shift, sell, record the payment of a counter sale inside that shift, hand the goods over, hold a sale, ask for a return (POS-09) | Owner, Manager, Sales / Showroom |
 | `pos.discount` | Give a discount by hand up to the shop's limit (`pos.max_discount_pct`, a setting) | Owner, Manager (question 4 in §5) |
-| `pos.manage` | Approve a discount above the limit, cancel a line after payment started, cash in and out of the drawer, close another person's shift, read the day report | Owner, Manager |
+| `pos.manage` | Approve a discount above the limit, cancel a line after payment started, cash in and out of the drawer, close another person's shift | Owner, Manager |
 
-Today only Owner, Manager and Accounts hold `payments.mark_paid`, so a salesperson cannot record counter money. `pos.sell` would give that for counter sales only, inside an open shift that is counted at the end. This is an owner decision (§5, question 5). Refunds keep `refunds.create` (Owner only by default); the POS adds no way round it.
+Today only Owner, Manager and Accounts hold `payments.mark_paid`, so a salesperson cannot record counter money. Sales / Showroom also lacks `orders.fulfil`, so it cannot record that goods were handed over. `pos.sell` would give both for counter sales only, inside an open shift that is counted at the end. This is an owner decision (§5, question 5). The day report and other people's shifts are read with `payments.mark_paid`.
+
+**Returns and exchanges, today's rule:** creating or receiving a return and every write on an exchange need `refunds.create`, as a refund does (`route-table.ts`, "Returns, claims and exchanges move money back"). By default only the Owner has it. The screens keep this: `pos.sell` only asks, and nothing is received or paid before a person with `refunds.create` approves. Whether a Manager may take goods back is question 12 in §5.
 
 ### 2.5 Invoice, activity log, settings, design
 
@@ -165,7 +167,7 @@ Today only Owner, Manager and Accounts hold `payments.mark_paid`, so a salespers
 
 ### 2.6 What does not exist yet (new work for #403 and #406)
 
-Named so that nobody assumes it: counters and shifts (who opened, with how much cash, what was counted at the end); the ways a sale was paid when it is split (a line per way to pay, written with the sale); the barcode lookup route; one route that completes a sale in one transaction with a `sale_id`; the 80 mm receipt; cash in and out of the drawer; the three keys of §2.4; the "Showroom POS" sales channel and its link to the location; serial numbers (#380, #430). Every table among these needs a database design review before merge.
+Named so that nobody assumes it: counters and shifts (who opened, with how much cash, what was counted and what was left in the drawer at the end); the ways a sale was paid when it is split (a line per way to pay, written with the sale); the barcode lookup route; one route that completes a sale in one transaction with a `sale_id`; the 80 mm receipt; cash in and out of the drawer; the three keys of §2.4; the "Showroom POS" sales channel and its link to the location; serial numbers (#380, #430). Every table among these needs a database design review before merge.
 
 ---
 
@@ -199,7 +201,7 @@ Plus four states that every screen shares: empty, loading, error, no connection.
 | Rule | Source | What it means at the counter |
 |---|---|---|
 | **Nothing is refunded automatically.** Staff check and approve every refund. | HANDOFF §0-dec24 "Refunds (owner)"; §0-dec24 "Refund rules for staff"; §0-dec24-merged "Returns" | A return at the counter ends in "Waiting for approval" unless the person signed in holds `refunds.create`. No screen pays money back by itself, and no exchange turns a difference into a refund without that approval. |
-| **Cash is "ক্যাশ", never "নগদ".** The wallet is written "Nagad". | HANDOFF §0-dec24 "Bangla"; `docs/l10n/glossary.md` | Payment tiles read ক্যাশ, bKash, Nagad, কার্ড. |
+| **Cash is "ক্যাশ", never "নগদ".** The wallet is written "Nagad". | HANDOFF §0-dec24 "Bangla"; `docs/l10n/glossary.md` | The cash tile reads "Cash" in English and "ক্যাশ" in বাংলা; the others read bKash, Nagad and Card / কার্ড. |
 | **Latin digits in Bangla.** `৳` directly before the number, lakh grouping, no decimals. | `docs/l10n/glossary.md` §1 rules 3–5 (owner decision) | `৳12,500`, `৳1,25,000`, dates as `27 ডিসেম্বর 2026`, on screen and on paper. The number pad on the payment screen shows Latin digits in both languages. |
 | **Stock, record and activity entry are one transaction.** | HANDOFF §0-dec27 "Stock transfer and delivery received (#2018, #2019)" | "Complete sale" is one request. The screen shows either a completed sale or an unchanged cart, never half. A second press sends the same `sale_id`. |
 | **Every stock write takes the stock lock.** | HANDOFF §0-night "Stock lock (issue 1622)" | A taken lock is the "try again in a moment" state, not an error page. |
@@ -241,16 +243,16 @@ One answer each. The first option is the recommended one.
    c. Nobody: the counter sells at the shop's price only, and offers are made as promotions.
 
 5. **Who may take the money at the counter?**
-   a. Every salesperson with the new right "Sell at the counter", inside a shift that is counted at the end (recommended). Today only Owner, Manager and Accounts can record money.
-   b. As today: the salesperson makes the sale, a Manager or Accounts records the money.
+   a. Every salesperson with the new right "Sell at the counter", inside a shift that is counted at the end (recommended). The right also lets them record that the goods were handed over. Today Sales / Showroom can do neither: only Owner, Manager and Accounts record money, and handing over needs `orders.fulfil` (Owner, Manager, Order manager, Warehouse).
+   b. As today: the salesperson makes the sale, a Manager or Accounts records the money, and someone who may do so today records the handover.
 
 6. **Do the website's offers count at the counter?**
    a. The same price as the website on that day, including flash deals and price lists; coupon codes can be typed at the counter (recommended: one price for a customer who looks at the phone in the showroom).
    b. Shop price only; web offers are for web orders.
 
 7. **Which ways to pay does the counter take?**
-   a. ক্যাশ, bKash, Nagad and card, the last three recorded by hand with the amount and a reference (recommended; each can be switched off in settings).
-   b. ক্যাশ only.
+   a. Cash, bKash, Nagad and card, the last three recorded by hand with the amount and a reference (recommended; each can be switched off in settings).
+   b. Cash only.
 
 8. **Is the customer's phone number needed?**
    a. Optional for every sale, asked for (not forced) when a product has a warranty (recommended).
@@ -268,13 +270,17 @@ One answer each. The first option is the recommended one.
     a. Close it: with our own POS there is nothing to connect (recommended).
     b. Keep it open for a client that already has a POS product.
 
+12. **Who may take goods back or make an exchange at the counter?**
+    a. As today: the Owner approves every counter return and exchange, on the same screen with their own sign-in or later from their own admin; other staff only prepare the request (recommended).
+    b. A new right for Manager too: a Manager receives the goods and completes an exchange where no money goes back. Money back still needs the Owner's approval each time.
+
 ---
 
 ## 6. What could not be verified
 
 - **Figma:** no access (#1609). The B · Modern look is taken only from `docs/admin-panel-spec.md` (floating icon rail, ⌘K command bar, soft cards), `docs/design/design-system.md` and the shell in `apps/admin`. Frame 142:2 and card 149:2674 were not opened.
 - **Third-party POS products:** none was tried and no price was researched. Column C in §1.3 describes that kind of product in general; the stock risk comes from having two systems, whatever the product.
-- **The showroom's hardware:** unknown (question 1). That the printer's driver can open the drawer, and how wide the printable area of the roll is, depend on the model and must be tried on the real device.
+- **The showroom's hardware:** unknown (question 1). That the browser prints the receipt well in Bangla, that the printer's driver can open the drawer, and how wide the printable area of the roll is, depend on the model and must be tried on the real device.
 - **Browser access to printers** (Web Serial, WebUSB): only looked up, not tested. Support differs by browser and changed during 2026 ([MDN, Web Serial API](https://developer.mozilla.org/docs/Web/API/Web_Serial_API)). The recommendation does not depend on it.
 - **Medusa's admin as a home for a full-screen page:** not tested; §1.5 rests on how its extension pages are shown today.
 - **Medusa's draft-order and order routes for a sale completed in one step:** the recipe names the Draft Order APIs, and this repo already uses them (#1934). Whether a paid, handed-over sale can be written in one transaction with Medusa's own workflows, or needs our own as the stock transfer did, is a question for the build's design.

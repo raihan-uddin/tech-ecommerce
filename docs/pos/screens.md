@@ -53,7 +53,7 @@ All sample values are invented. Route names, table names and action names are pr
 | `F8` | Hold the sale |
 | `F9` | Pay (POS-05) |
 | `Esc` | Close the open dialog or panel; never clears the cart |
-| `Enter` on the payment screen | Complete the sale, only when the amount is covered |
+| `Enter` on the payment screen | Complete the sale, only when the amount is covered and the key was pressed by a person: the Enter of a scan never completes a sale |
 
 **Scanner.** A scanner that types like a keyboard sends the code and then Enter, much faster than a person types.
 
@@ -63,6 +63,7 @@ All sample values are invented. Route names, table names and action names are pr
 - A code that matches several variants: the result list opens with those variants.
 - Inside a serial number field (0.5) a scan fills that field and moves to the next empty one.
 - Inside the payment screen, the customer panel or a dialog, a scan never adds a product.
+- **On the payment screen (POS-05) a scan does nothing at all.** Characters that arrive at scanner speed, and the Enter that ends them, are ignored in every field: no amount or reference changes, no payment is added and no sale is completed.
 
 ### 0.4 States every screen has
 
@@ -86,7 +87,7 @@ Until #380 exists this row is **not shown**. In that time a line has an optional
 - Every label, message and paper exists in both languages. Bangla text is longer and taller: leave room, never cut a label, and use the Bangla line height of `docs/design/design-system.md` §4.3.
 - Digits are Latin in both languages; `৳` directly before the number; lakh grouping; no decimals (`docs/l10n/glossary.md` §1).
 - Product names, brands, models, SKUs and serial numbers stay in English.
-- Cash is **ক্যাশ**. The wallets are written **bKash** and **Nagad** in Latin letters.
+- Cash reads **Cash** in English and **ক্যাশ** in বাংলা. The wallets are written **bKash** and **Nagad** in Latin letters.
 - Words from the glossary: sale total মোট, subtotal সাবটোটাল, quantity পরিমাণ, discount ছাড়, customer গ্রাহক, payment পেমেন্ট, invoice ইনভয়েস, warranty ওয়ারেন্টি, refund রিফান্ড, showroom শোরুম, VAT ভ্যাট, cancelled বাতিল, search খুঁজুন.
 - **New words, proposed, to be confirmed by the localization specialist and then added to the glossary:** counter কাউন্টার, shift শিফট, open shift শিফট শুরু করুন, close shift শিফট বন্ধ করুন, hold হোল্ড, held sales হোল্ড করা বিক্রি, sale বিক্রি, receipt রসিদ, amount received গ্রাহক দিয়েছেন, change to give back ফেরত দিন, split payment ভাগ করে পেমেন্ট, card কার্ড, reference রেফারেন্স, exchange এক্সচেঞ্জ, counted ক্যাশ গুনে পেয়েছি, difference পার্থক্য.
 
@@ -119,7 +120,7 @@ Until #380 exists this row is **not shown**. In that time a line has an optional
 |---|---|
 | Showroom | The stock locations that have a counter. With one location it is plain text. |
 | Counter | One choice. A counter with an open shift of somebody else cannot be chosen; it shows who and since when. |
-| Cash in the drawer now | Whole taka, required, 0 allowed. Next to it what the last shift of this counter counted when it closed. When the two differ, a line "Different from the last count by ৳500" and a required reason field appear. |
+| Cash in the drawer now | Whole taka, required, 0 allowed. Next to it what the last shift of this counter **left in the drawer** when it closed ("Cash left in the drawer for the next shift" in POS-11), not what it counted. When the two differ, a line "Different from what the last shift left by ৳500" and a required reason field appear. |
 | Open shift | Opens POS-02. |
 
 **States.**
@@ -129,11 +130,11 @@ Until #380 exists this row is **not shown**. In that time a line has an optional
 - *POS switched off* for this installation: the rail entry is not shown at all.
 - Loading, error, no connection: 0.4. A shift cannot be opened without a connection.
 
-**Data.** Location name, counters with their state, last closing count of the chosen counter.
+**Data.** Location name, counters with their state, the cash the last shift left in the chosen counter's drawer.
 
 **Keyboard.** Focus starts on the counter list; `Enter` opens the shift when the form is complete.
 
-**Activity log.** `pos.shift.open` with counter, location, opening cash, the difference from the last count and its reason.
+**Activity log.** `pos.shift.open` with counter, location, opening cash, the difference from what the last shift left and its reason.
 
 **Bangla.** "Cash in the drawer now" → ড্রয়ারে এখন ক্যাশ (proposal).
 
@@ -266,7 +267,7 @@ At tablet width in portrait the cart becomes a bottom sheet with the total and P
 
 **Above the limit.** The dialog changes to "This needs a Manager's approval": a person with `pos.manage` signs in **in this dialog** with their own email, password and two-factor code; that sign-in approves this one discount on this one sale and does nothing else (it does not change who is signed in at the counter). Alternative when no Manager is near: **Hold and ask**, which holds the sale with the request on it.
 
-**Below the shop's lowest price.** The server checks every discount against cost plus the shop's minimum margin. When it is too low, the dialog says only: "This price is below the shop's lowest price for this product." with the lowest whole discount that is allowed, **never the cost**. Whether an Owner may still approve it is the owner's decision; the recommended design is that nobody can at the counter.
+**Below the shop's lowest price.** The server checks every discount against cost plus the shop's minimum margin. When it is too low, the dialog says only: "This price is below the shop's lowest price for this product." It never shows the cost, or how large a discount would be allowed. Whether an Owner may still approve it is the owner's decision; the recommended design is that nobody can at the counter.
 
 **States.** A person without `pos.discount`: the dialog opens directly in the approval part. A wrong approval sign-in: the usual sign-in errors and lockout. Error and no connection: 0.4.
 
@@ -280,17 +281,17 @@ At tablet width in portrait the cart becomes a bottom sheet with the total and P
 
 **Purpose.** Record how the customer paid, exactly for the sale's total, and complete the sale in one step.
 
-**Who.** `pos.sell` inside an open shift (README §5, question 5).
+**Who.** `pos.sell` inside an open shift (README §5, question 5). If the owner picks option b there, a Manager or Accounts signs in in a dialog as in POS-04 before Complete sale can be pressed, and the money is recorded in that person's name.
 
 ```
 +--------------------------------------------------------------------------------------+
 | <- Back to the sale                         Total to pay   ৳21,000                   |
 +------------------------------------------+-------------------------------------------+
-| How does the customer pay?               |  ক্যাশ                                    |
-| [ ক্যাশ ] [ bKash ] [ Nagad ] [ Card ]   |  Amount received   [ ৳ 16,000 ]           |
+| How does the customer pay?               |  Cash                                     |
+| [ Cash ] [ bKash ] [ Nagad ] [ Card ]    |  Amount received   [ ৳ 16,000 ]           |
 |                                          |  [15,000] [15,500] [16,000] [20,000]      |
 | Payments on this sale                    |  +---+---+---+                            |
-|  ক্যাশ        ৳15,000              [x]   |  | 7 | 8 | 9 |                            |
+|  Cash         ৳15,000              [x]   |  | 7 | 8 | 9 |                            |
 |  bKash        ৳6,000  ref 9AB…     [x]   |  | 4 | 5 | 6 |                            |
 |                                          |  | 1 | 2 | 3 |                            |
 | Paid          ৳21,000                    |  | 0 | 00| < |                            |
@@ -306,7 +307,7 @@ At tablet width in portrait the cart becomes a bottom sheet with the total and P
 
 | Tile | Fields | Rules |
 |---|---|---|
-| **ক্যাশ** | Amount received; quick amounts (the exact amount and the next round notes); number pad. | "Change to give back" = received − what cash has to cover, shown large. Change is given only for cash. |
+| **Cash** (বাংলা: ক্যাশ) | Amount received; quick amounts (the exact amount and the next round notes); number pad. | "Change to give back" = received − what cash has to cover, shown large. Change is given only for cash. |
 | **bKash**, **Nagad** | Amount; transaction id (required); sender's number, last 4 digits (optional). | Recorded by hand: staff look at the shop's own phone or statement and type what they see. A line under the fields says so: "Check the money on the shop's phone before you complete the sale." No request is sent to any gateway; the gateways are off and stay untouched. The amount cannot be more than what is still to pay. |
 | **Card** | Amount; approval code from the card machine's slip (required); last 4 digits (optional). | The card machine is separate; nothing is sent to it. Never a field for a full card number. The amount cannot be more than what is still to pay. |
 
@@ -325,7 +326,7 @@ At tablet width in portrait the cart becomes a bottom sheet with the total and P
 
 **Data.** Total, the ways to pay that are on, what was entered. Nothing about the customer's earlier payments.
 
-**Keyboard.** `1`–`4` choose a tile when the focus is in no field; digits go to the amount; `Enter` adds the payment, or completes the sale when nothing is left to pay; `Esc` goes back to the sale with everything kept.
+**Keyboard.** `1`–`4` choose a tile when the focus is in no field; digits go to the amount; `Enter` adds the payment, or completes the sale when nothing is left to pay; scanner-speed input is ignored and a scan's Enter never adds a payment or completes the sale (0.3); `Esc` goes back to the sale with everything kept.
 
 **Activity log.** `pos.sale.complete` (order, counter, shift, total, each way to pay with its amount; the reference of a wallet or card payment masked to its last characters), written last in the same transaction.
 
@@ -341,7 +342,7 @@ At tablet width in portrait the cart becomes a bottom sheet with the total and P
 +----------------------------------------------------------+
 |  (ok)  Sale completed · Order #10482                     |
 |                                                          |
-|  Total ৳21,000     Paid: ক্যাশ ৳15,000 · bKash ৳6,000    |
+|  Total ৳21,000     Paid: Cash ৳15,000 · bKash ৳6,000     |
 |  Change to give back   ৳1,000                            |
 |                                                          |
 |  [ Print receipt ]   [ A4 invoice ]   EN | বাংলা         |
@@ -397,9 +398,9 @@ Discount                            -৳500
 TOTAL                             ৳21,000
 VAT (N%, included in prices)       ৳X,XXX   <- only when a rate is set
 ------------------------------------------
-ক্যাশ                             ৳15,000
+Cash                              ৳15,000
 bKash  ref …7Q2                    ৳6,000
-Amount received (ক্যাশ)           ৳16,000
+Amount received (Cash)            ৳16,000
 Change                             ৳1,000
 ------------------------------------------
    Return and warranty text from settings
@@ -416,7 +417,7 @@ Change                             ৳1,000
 | Wallet or card reference | Last characters only. |
 | Footer texts | POS-12, EN and বাংলা. The return sentence must say the same as the shop's policy page. |
 
-**Variants to draw:** EN and বাংলা; with and without customer; with and without discount; with and without the VAT line; one way to pay and split; a long product name over two lines; the word **COPY** under the title on a reprint; a **return receipt** (title "Return", lines with minus amounts, "Refund approved by", or "Refund waiting for approval" with no amount paid out).
+**Variants to draw:** EN and বাংলা; with and without customer; with and without discount; with and without the VAT line; one way to pay and split; a long product name over two lines; the word **COPY** under the title on a reprint; a **return receipt** (title "Return", lines with minus amounts, "Refund approved by"; only with option b of README §5, question 12, also "Refund waiting for approval" with no amount paid out).
 
 **Not on the receipt:** points earned, a referral code, a voucher, a newsletter or chat invitation, a cost price, the staff member's surname or email, the customer's address.
 
@@ -463,7 +464,7 @@ The existing invoice (`apps/backend/src/lib/invoice/pdf.ts`), EN or বাংল
 |---|---|
 | Search | Order number (typed, or scanned from a receipt when it carries a code), customer phone, serial number (after #380). |
 | Filters | Today (default), this shift, a date range; way to pay; "with a return". |
-| List row | Time, order number, customer or "Walk-in customer", total, ways to pay, staff, state badges: Completed, Part returned, Returned, Refund waiting for approval. |
+| List row | Time, order number, customer or "Walk-in customer", total, ways to pay, staff, state badges: Completed, Part returned, Returned, Return waiting for approval. |
 | Side panel | Lines with quantity, price, discount and serials; payments; who sold it; **Print receipt again**, **A4 invoice**, **Return or exchange** (opens POS-09). |
 
 **Rules.** Staff with `pos.sell` see the sales of their own location's counters. Web and phone orders are not in this list; the search tells staff where they are ("This is a website order. Open it under Orders.").
@@ -476,9 +477,9 @@ The existing invoice (`apps/backend/src/lib/invoice/pdf.ts`), EN or বাংল
 
 ## POS-09 · Return and exchange at the counter
 
-**Purpose.** Take goods back at the counter, put them back into stock or aside, and give a replacement or ask for a refund. **Money goes back only after a person with the refund right has approved it.**
+**Purpose.** Take goods back at the counter, put them back into stock or aside, and give a replacement or a refund. **Nothing is taken back and no money is paid until a person with the refund right has approved it.**
 
-**Who.** Start and receive: `pos.sell`. Approve a refund: `refunds.create` (by default the Owner). An exchange with another product also changes an order: `orders.edit`.
+**Who.** Find the sale, fill in the screen and ask: `pos.sell`. Approve, which creates and receives the return and completes the exchange or the refund: `refunds.create`, by default only the Owner. This is today's rule for every return and exchange (README §2.4). README §5, question 12 asks the owner whether a Manager may take goods back; with option b there, a Manager receives the goods and completes an exchange where no money goes back, and only money back waits for the Owner.
 
 **Steps, as one screen with three parts.**
 
@@ -494,12 +495,12 @@ The existing invoice (`apps/backend/src/lib/invoice/pdf.ts`), EN or বাংল
 | 2 What the customer gets                                                             |
 |  (o) The same product again (replacement)     Here: 4                                |
 |  ( ) Another product          [ search or scan ]                                     |
-|  ( ) Money back               needs approval                                         |
+|  ( ) Money back                                                                      |
 +--------------------------------------------------------------------------------------+
 | 3 Money                                                                              |
 |  Value coming back    ৳4,500      Value going out   ৳4,500      Difference   ৳0      |
 |                                                                                      |
-|  [ Cancel ]                                             [ Complete the exchange ]    |
+|  [ Cancel ]                                                  [ Ask for approval ]    |
 +--------------------------------------------------------------------------------------+
 ```
 
@@ -509,23 +510,23 @@ The existing invoice (`apps/backend/src/lib/invoice/pdf.ts`), EN or বাংল
 | **1 What comes back** | Only lines of this sale, at most the quantity not yet returned. Reason: required, from the shop's list of return reasons. Condition: "Can be sold again" puts the piece back into this location's stock; "Faulty" does not, and it is kept aside for the supplier or the warranty. With #380: the serial of the returned piece is chosen or scanned and must belong to the sale. |
 | Return period | When the sale is older than the shop's replacement period, a warning line: "Bought 12 days ago. The shop's period is 7 days." Staff with `pos.manage` may go on with a reason; others are told to ask a Manager. Faults after that are a warranty case, not a counter return; the screen says so. |
 | **2 What the customer gets** | **Replacement** with the same product (needs stock here), **another product** (search or scan, same rules as POS-02), or **money back**. |
-| **3 Money** | Value coming back (what the customer paid for these pieces, after the discount they had), value going out, difference. **Customer pays more:** the button becomes "Take payment ৳2,000" and opens POS-05 for the difference. **Nothing to settle:** "Complete the exchange". **Money is owed to the customer** (money back, or a cheaper replacement): see below. |
+| **3 Money** | Value coming back (what the customer paid for these pieces, after the discount they had), value going out, difference. The button reads "Ask for approval" until the request is approved. After that, **customer pays more:** the button becomes "Take payment ৳2,000" and opens POS-05 for the difference. **Nothing to settle:** "Complete the exchange". **Money is owed to the customer** (money back, or a cheaper replacement): see below. |
 
-**Money owed to the customer: approval.**
-- The button reads **"Ask for refund approval"**. It records the return of the goods and opens a refund request for the amount; **no money is paid and the drawer does not open.** The sale shows "Refund waiting for approval". The customer gets a return receipt that says so.
-- A person with `refunds.create` approves it either **here**, by their own sign-in in an approval dialog as in POS-04, or later from their own admin (the existing refund path with all its rules). Only then the screen shows **"Pay ৳4,500 from the drawer"** (for a sale paid in cash) or "Send ৳4,500 by bKash by hand and enter the reference" (for a wallet or card payment, sent by a person; nothing is sent by the system). Staff confirm with the amount actually given.
+**Approval, for every return and exchange.**
+- The button reads **"Ask for approval"**. It saves a request with the lines, the reasons, what the customer gets and the amount; **no goods are received, no stock changes, no money is paid and the drawer does not open.** The sale shows "Return waiting for approval", and the customer keeps the goods until then.
+- A person with `refunds.create` approves it either **here**, by their own sign-in in an approval dialog as in POS-04, or later from their own admin (the existing return and refund paths with all their rules). One approval covers the goods and the amount shown. Then the goods are received and the customer gets a return receipt. When money is owed, only then the screen shows **"Pay ৳4,500 from the drawer"** (for a sale paid in cash) or "Send ৳4,500 by bKash by hand and enter the reference" (for a wallet or card payment, sent by a person; nothing is sent by the system). Staff confirm with the amount actually given.
 - A refund is never more than what was paid for the returned pieces. It is refused while the order has an open change or is cancelled, as everywhere else in the shop.
 - There is **no** store credit, voucher or points as a way to give the value back.
 
-**States.** *Everything on the sale already returned:* "This sale has been returned in full." *No stock for the replacement:* the first choice is off with "Not in stock here"; the others stay. *Approval refused:* the request closes with the approver's reason; the goods are already received, and the screen offers a replacement instead. *Refund waiting:* the screen can be left; the request is found again from POS-08 and in the shift report. Busy, error, no connection (no return can be started or completed): 0.4.
+**States.** *Everything on the sale already returned:* "This sale has been returned in full." *No stock for the replacement:* the first choice is off with "Not in stock here"; the others stay. *Approval refused:* the request closes with the approver's reason; nothing was received or paid. *Return waiting:* the screen can be left; the request is found again from POS-08 and in the shift report. Busy, error, no connection (no return can be started or completed): 0.4.
 
 **Data.** The sale, its lines and payments, what was returned before, stock here for replacements.
 
 **Stock.** Receiving the goods, the stock change, the return record and the activity entry are one transaction, as for a sale.
 
-**Activity log.** `pos.return.receive` (lines, reasons, condition, serials), `pos.exchange.complete`, `pos.refund.request`, `pos.refund.approve` / `pos.refund.refuse` (who), `pos.refund.pay` (way, amount, reference), `pos.return.late_override` (with the reason).
+**Activity log.** `pos.return.request`, `pos.return.approve` / `pos.return.refuse` (who), `pos.return.receive` (lines, reasons, condition, serials), `pos.exchange.complete`, `pos.refund.pay` (way, amount, reference), `pos.return.late_override` (with the reason).
 
-**Bangla.** Return → রিটার্ন, refund → রিফান্ড (glossary), exchange → এক্সচেঞ্জ (proposal). "Refund waiting for approval" → রিফান্ড অনুমোদনের অপেক্ষায় (proposal).
+**Bangla.** Return → রিটার্ন, refund → রিফান্ড (glossary), exchange → এক্সচেঞ্জ (proposal). "Return waiting for approval" → রিটার্ন অনুমোদনের অপেক্ষায় (proposal).
 
 ---
 
@@ -554,7 +555,7 @@ Below the form: the list of this shift's cash entries with time, person, directi
 
 **Purpose.** Count the drawer, compare it with what the sales say, explain a difference, and close. The same figures, per day and per showroom, are the report that #406 asks for: its totals must match the POS orders.
 
-**Who.** The person who opened the shift, with `pos.sell`. Closing another person's shift, and reading the report of every counter: `pos.manage`. Accounts reads the report with `orders.view` (proposal).
+**Who.** The person who opened the shift, with `pos.sell`. Closing another person's shift: `pos.manage`. Reading other people's shifts and the day report: `payments.mark_paid` (Owner, Manager, Accounts).
 
 ```
 +--------------------------------------------------------------------------------------+
@@ -566,7 +567,7 @@ Below the form: the list of this shift's cash entries with time, person, directi
 |  Discounts given                -৳2,300  |                                           |
 |                                          |  Should be          ৳96,500               |
 | By way to pay                            |  Counted            ৳96,000               |
-|  ক্যাশ                         ৳95,000   |  Difference           -৳500               |
+|  Cash                          ৳95,000   |  Difference           -৳500               |
 |  bKash                       ৳1,02,000   |  Reason [ required when not 0         ]   |
 |  Nagad                         ৳18,500   |                                           |
 |  Card                          ৳25,000   |  Cash left in the drawer for the          |
@@ -579,7 +580,7 @@ Below the form: the list of this shift's cash entries with time, person, directi
 |  - Cash out                         ৳0   |  [ Print report ]      [ Close shift ]    |
 |  = Should be                   ৳96,500   |                                           |
 +------------------------------------------+-------------------------------------------+
-| Open points: 1 held sale · 1 refund waiting for approval                    [ View ] |
+| Open points: 1 held sale · 1 return waiting for approval                    [ View ] |
 +--------------------------------------------------------------------------------------+
 ```
 
@@ -587,15 +588,15 @@ Below the form: the list of this shift's cash entries with time, person, directi
 |---|---|
 | Sales, by way to pay | Read only, from the orders of this shift. Each row opens the list of those sales (POS-08, filtered). |
 | Should be | Opening cash + cash sales − cash refunds paid + cash in − cash out. |
-| Count | One total, or by note with a row per note value and a count field; the total is worked out. **Blind count (setting, recommended on):** the "Should be" and "Difference" rows are hidden until the count is entered, so the count is honest. Draw both. |
+| Count | One total, or by note with a row per note value and a count field; the total is worked out. **Blind count (setting, recommended on):** until the count is entered, everything that gives the answer away is hidden, so the count is honest: on the right "Should be" and "Difference"; on the left the whole "Cash in the drawer" block ("Should be" and its parts), the Cash row under "By way to pay" and the Sales total. Print report is off until then. Draw both. |
 | Difference | Counted − should be, with the status colours for short and over and always the sign and a word ("Short ৳500", "Over ৳200"). A reason is required when it is not 0. A difference above a limit from settings needs a `pos.manage` approval in the dialog. |
 | Cash left for the next shift | Becomes the next opening suggestion in POS-01; the rest is "Cash taken out now". |
 | Wallets and card | No count; one tick that staff compared the totals with the shop's phone and the card machine's day slip. A note field for a difference. |
-| Open points | Held sales (carried to the next shift) and refunds waiting for approval (stay open, they do not block closing). Closing is blocked only by a sale that is still being checked after a lost answer (POS-05). |
+| Open points | Held sales (carried to the next shift) and returns waiting for approval (stay open, they do not block closing). Closing is blocked only by a sale that is still being checked after a lost answer (POS-05). |
 | Print report | The shift report on the 80 mm roll or A4: the same figures, the counter, the people, opening and closing time, signature lines for the cashier and the Manager. |
 | Close shift | Asks once. After it the counter is free and the screen returns to POS-01. A closed shift cannot be opened again; a correction is a note by a Manager on the closed shift, logged. |
 
-**Day report (same frame, read only).** For `pos.manage` and Accounts: a date and showroom chooser, every shift of the day as a row (counter, person, sales, difference), and the day's totals by way to pay. Export as CSV. This is the "daily cash / bKash / card summary per showroom" of #406.
+**Day report (same frame, read only).** For `payments.mark_paid` (Owner, Manager, Accounts): a date and showroom chooser, every shift of the day as a row (counter, person, sales, difference), and the day's totals by way to pay. Export as CSV. This is the "daily cash / bKash / card summary per showroom" of #406.
 
 **States.** *No sales in the shift:* the figures are 0 and the shift can be closed. *Shift left open overnight:* a warning line "This shift was opened yesterday" in POS-01 and here; it closes as usual. Loading: figures as skeleton rows, Close off. Error, no connection (cannot be closed): 0.4.
 
@@ -617,7 +618,7 @@ Below the form: the list of this shift's cash entries with time, person, directi
 |---|---|
 | **Showroom POS** | On or off for this shop (the feature flag of the installation shows the card at all). The sales channel "Showroom POS", read only, with its state: "linked to 1 location". |
 | **Counters** | A list: name (EN and বাংলা), stock location, active or not; add, rename, switch off. A counter with an open shift cannot be switched off. |
-| **Ways to pay** | ক্যাশ (always on), bKash, Nagad, Card: each on or off, and its order on the payment screen. A line of help: "These only name how the customer paid. They do not connect to a gateway." |
+| **Ways to pay** | Cash (always on), bKash, Nagad, Card: each on or off, and its order on the payment screen. A line of help: "These only name how the customer paid. They do not connect to a gateway." |
 | **Discounts** | Limit in percent for staff with the discount right; the list of reasons (EN and বাংলা). The shop's minimum margin is shown as a link to where it is set, not repeated. |
 | **Receipt** | Default paper language per counter; print when a sale completes (on or off); footer texts: return and warranty sentence, thank-you line (EN and বাংলা); show the tracking QR (on or off). A preview of POS-R1 beside the fields. |
 | **Shift** | Blind count on or off; difference limit that needs approval; cash reasons for POS-10; days after which a held sale is deleted. |
@@ -650,10 +651,11 @@ flowchart TD
   H -->|New sale| C
   C --> I[POS-08 Sales of this counter]
   I --> J[POS-09 Return and exchange]
-  J -->|customer pays more| G
-  J -->|money owed| K{Approved by a person with the refund right?}
-  K -->|yes| L[Pay from the drawer or send by hand, recorded]
-  K -->|not yet| M[Refund waiting for approval]
+  J --> K{Approved by a person with the refund right?}
+  K -->|yes, customer pays more| G
+  K -->|yes, nothing to settle| P[Exchange completed]
+  K -->|yes, money owed| L[Pay from the drawer or send by hand, recorded]
+  K -->|not yet| M[Return waiting for approval]
   C --> N[POS-10 Cash in and out]
   C --> O[POS-11 Close shift and report]
   O --> B
