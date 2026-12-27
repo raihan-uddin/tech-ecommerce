@@ -86,6 +86,10 @@ const KNOWN_BN: Record<string, string> = {
     "ইমেইল বদলানো হয়নি: এই গ্রাহক Google দিয়ে লগইন করেন, ইমেইলটি সেখান থেকেই আসে।",
   "This customer signs in with this mobile number, so it cannot be changed here. Ask the customer to register again with the new number, or contact a developer.":
     "এই গ্রাহক এই মোবাইল নম্বর দিয়ে লগইন করেন, তাই এখানে এটি বদলানো যায় না। গ্রাহককে নতুন নম্বর দিয়ে আবার অ্যাকাউন্ট খুলতে বলুন, অথবা ডেভেলপারকে জানান।",
+  // api/admin/orders/[id]/use-reserved-pieces, workflows/orders/mark-short-order.ts (issue 2169)
+  "Nothing was changed: this order does not need pieces reserved for another order, or there are not enough of them.":
+    "কিছু বদলানো হয়নি: এই অর্ডারের জন্য অন্য অর্ডারের রিজার্ভ করা পণ্য লাগবে না, অথবা যথেষ্ট পণ্য নেই।",
+  "Nothing was missing on this order.": "এই অর্ডারে কোনো পণ্য কম ছিল না।",
   // workflows/staff/support-access.ts (issue 291)
   "Support access is for accounts with the Developer role only.":
     "সাপোর্ট অ্যাক্সেস শুধু ডেভেলপার রোলের অ্যাকাউন্টে দেওয়া যায়।",
