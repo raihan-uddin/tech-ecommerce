@@ -356,20 +356,15 @@ medusaIntegrationTestRunner({
           [edited.id, null],
           [good.id, before[1]!.amount],
         ]);
+        const other = { ...before[1]!, amount: before[1]!.amount! + 1 };
+        expect(resultsOf(await receive([other]))).toEqual(["changed"]);
         const res = await receive([
           before[0]!,
           { order_id: cancelled.id, amount: 5000 },
           { order_id: "order_unknown", amount: 5000 },
-          { ...before[1]!, amount: before[1]!.amount! + 1 },
           before[1]!,
         ]);
-        expect(resultsOf(res)).toEqual([
-          "check",
-          "nothing_open",
-          "nothing_open",
-          "changed",
-          "recorded",
-        ]);
+        expect(resultsOf(res)).toEqual(["check", "nothing_open", "nothing_open", "recorded"]);
         expect((await recorded(edited.id)).captures).toEqual([]);
         expect((await recorded(cancelled.id)).captures).toEqual([]);
         const [entry] = await audits();
