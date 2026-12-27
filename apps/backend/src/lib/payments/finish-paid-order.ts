@@ -7,7 +7,7 @@ import {
 } from "@medusajs/framework/utils";
 import { recordAudit } from "../audit/record";
 import { saveOrderSaleUnits } from "../order-sale-unit";
-import { gatewayStatus } from "./ask-gateway";
+import { gatewayAnswer } from "./ask-gateway";
 import { executeMayBeSent } from "./execute-note";
 import { GATEWAYS, money, panelReference, sameAmount } from "./gateways";
 import { settleDiscounts } from "./kept-discount";
@@ -23,11 +23,11 @@ import { settleDiscounts } from "./kept-discount";
  * - `complete`: the order had this payment already. Nothing to do.
  * - `not_paid`: the gateway says so. Nothing changed; it may still be paid.
  * - `unclear`: no clear answer, or the cart is in use. Nothing changed; ask again later.
- * - `not_for_order`: this money cannot belong to that order: it is paid in another way, cancelled,
- *   or costs something else. Only here "refund needed" is right, and only if the money arrived:
- *   this result does not say that it did.
- * - `staff`: a person decides. The order may need this money, so never "refund needed". Also for a
- *   payment that failed at first (session `error`) and one that staff were told about before.
+ * - `not_for_order`: the order is paid in another way, or cancelled. Only here "refund needed" is
+ *   right, and only if the money arrived: this result does not say that it did.
+ * - `staff`: a person decides. The order may need this money, so never "refund needed". For an
+ *   amount that is not the order's, or not the one we asked the gateway for; a payment of another
+ *   cart; one that failed at first (session `error`); and one that staff were told about before.
  */
 export type PaidOrderResult =
   "no_order" | "repaired" | "complete" | "not_paid" | "unclear" | "not_for_order" | "staff";
@@ -94,6 +94,8 @@ type SessionRow = {
   amount: string;
   data: Record<string, unknown> | null;
   collection_id: string;
+  /** Started for this cart. */
+  of_cart: boolean;
   /** Still the payment of this cart. */
   on_cart: boolean;
   /** Staff were told to send this money back, or did it. */
@@ -142,15 +144,16 @@ async function look(
 
   const { rows: sessions } = await raw<SessionRow>(
     `select ps.id, ps.provider_id, ps.status, ps.amount, ps.data,
-            ps.payment_collection_id as collection_id,
-            ps.deleted_at is null and ps.status <> 'canceled' and exists (
-              select 1 from cart_payment_collection cpc
-               where cpc.payment_collection_id = ps.payment_collection_id
-                 and cpc.cart_id = ? and cpc.deleted_at is null) as on_cart,
+            ps.payment_collection_id as collection_id, of_cart,
+            of_cart and ps.deleted_at is null and ps.status <> 'canceled' as on_cart,
             exists (select 1 from audit_entry e
                      where e.entity_type = 'payment' and e.entity_id = ps.id
                        and e.action = 'payment.refund_needed') as told
        from payment_session ps
+       cross join lateral (select exists (
+         select 1 from cart_payment_collection cpc
+          where cpc.payment_collection_id = ps.payment_collection_id
+            and cpc.cart_id = ? and cpc.deleted_at is null) as of_cart) c
       where ps.id = ? or (ps.deleted_at is null and ps.payment_collection_id in (
         select payment_collection_id from cart_payment_collection
          where cart_id = ? and deleted_at is null))`,
@@ -189,13 +192,16 @@ async function look(
   }
   // A cash order, finished or not: nothing here is about an online payment.
   if (!sessionId && !session) return paidOtherwise ? "complete" : "staff";
+  // Of another cart: another order may need it.
+  if (session && !session.of_cart) return "staff";
   if (paidOtherwise || order.status === "canceled") return "not_for_order";
   // Medusa deletes a session that was given up: the order may still need its money.
   if (!session) return "staff";
   if (order.status !== "pending" || order.is_draft_order || session.told) return "staff";
   if (payment && (payment.canceled || payment.refunded || !payment.captures)) return "staff";
+  // Not known, or staff edited the order.
   if (order.total === null || !sameAmount(money(order.total), money(session.amount))) {
-    return "not_for_order";
+    return "staff";
   }
   if (!session.on_cart || live.length > 1 || session.status === "error") return "staff";
   return { order, session, payment };
@@ -220,11 +226,12 @@ async function repair(
   if (!gateway) return "staff";
 
   if (!found.payment) {
-    const status = await gatewayStatus(container, session);
-    if (!status) return "unclear";
-    if (status !== "captured") {
+    const answer = await gatewayAnswer(container, session);
+    if (!answer) return "unclear";
+    if (answer.mismatch) return "staff";
+    if (answer.status !== "captured") {
       // Confirmed at bKash, or may be: "not paid" can still turn into "paid" (issue 1820).
-      const sent = gateway.slug === "bkash" && status === "pending";
+      const sent = gateway.slug === "bkash" && answer.status === "pending";
       return sent && (await executeMayBeSent(session.id)) ? "unclear" : "not_paid";
     }
   }
@@ -301,6 +308,11 @@ async function repair(
       `[payments] order ${order.id} is paid, but no stock is held for all of it: check the stock before packing`,
     );
   }
+  // Cancelled while the gateway was asked: no order messages, and staff see the saved payment.
+  const { rows: now } = await raw<{ status: string }>(`select status from "order" where id = ?`, [
+    order.id,
+  ]);
+  if (now[0]?.status === "canceled") return "not_for_order";
   await container
     .resolve(Modules.EVENT_BUS)
     .emit({ name: OrderWorkflowEvents.PLACED, data: { id: order.id } });
@@ -372,8 +384,8 @@ const BATCH = 50;
 const RUN_MS = 2 * 60 * 1000;
 
 /**
- * For the job: orders placed before `before` whose online payment is still open, and repairs that
- * were cut off. In no fixed order, so that one that stays unclear does not keep others waiting.
+ * For the job: orders placed before `before` whose online payment is still open, or saved and not
+ * counted by the order, and repairs that were cut off. In no fixed order, so that one that stays unclear does not keep others waiting.
  * Returns how many are finished now.
  */
 export async function finishPaidOrders(container: MedusaContainer, before: string) {
@@ -388,9 +400,18 @@ export async function finishPaidOrders(container: MedusaContainer, before: strin
           and ps.provider_id in (${marks(ONLINE)})
         where o.status = 'pending' and not o.is_draft_order and o.deleted_at is null
           and o.created_at < ? and o.created_at > ?::timestamptz - interval '${ASK_HOURS} hours'
-          and not exists (
-            select 1 from payment p
-             where p.payment_collection_id = cpc.payment_collection_id and p.deleted_at is null)
+          and (not exists (
+                 select 1 from payment p
+                  where p.payment_collection_id = cpc.payment_collection_id
+                    and p.deleted_at is null)
+               or exists (
+                 select 1 from payment p
+                   join capture c on c.payment_id = p.id and c.deleted_at is null
+                  where p.payment_session_id = ps.id and p.deleted_at is null
+                    and not exists (
+                      select 1 from order_transaction ot
+                       where ot.order_id = o.id and ot.reference_id = c.id
+                         and ot.deleted_at is null)))
        union
        select e.after->>'cart_id'
          from audit_entry e
