@@ -199,6 +199,26 @@ describe("returnStates", () => {
     expect(returnStates([old], "cus_1")).toHaveLength(1);
   });
 
+  it("a refund recorded after the products came (issue 2098): its own state, never 'sent'", () => {
+    const came = "2026-12-12T06:00:00.000Z";
+    const read = (over: Partial<ReturnRow>, refund: string, done = false) =>
+      returnStates(
+        [row({ status: "received", received_at: came, ...over })],
+        "cus_1",
+        done ? [{ return_id: "return_1", finished_at: came }] : [],
+        at(refund),
+      )[0]!.state;
+    expect(read({}, "2026-12-12T07:00:00.000Z")).toBe("refund_noted");
+    // Given back before the products came: that refund says nothing about them.
+    expect(read({}, "2026-12-11T07:00:00.000Z")).toBe("received");
+    // Not all of them came: counted from the last time some did.
+    const part = { status: "partially_received", received_at: null, updated_at: came };
+    expect(read(part, "2026-12-12T07:00:00.000Z")).toBe("refund_noted");
+    expect(read(part, "2026-12-11T07:00:00.000Z")).toBe("received");
+    expect(read({}, "2026-12-12T07:00:00.000Z", true)).toBe("finished");
+    expect(read({ status: "requested" }, "2026-12-12T07:00:00.000Z")).toBe("accepted");
+  });
+
   it("what staff said (issue 1835): a message only with a refusal, finished only when received", () => {
     const said = [{ return_id: "return_1", message: "Why", finished_at: DELIVERED }];
     const read = (over: Partial<ReturnRow>) => returnStates([row(over)], "cus_1", said)[0];

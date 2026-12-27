@@ -127,6 +127,19 @@ describe("order email templates (#487)", () => {
     expect(adjusted(0)).not.toContain("Adjustment");
   });
 
+  it("shows the VAT under the total, and nothing without VAT (issue 2122)", () => {
+    const order = { ...base.order, vat: [{ rate_pct: 7.5, amount: 353.02 }] };
+    expect(renderEmail("order-placed", { ...base, order }).text).toMatch(
+      /\nTotal: [^\n]+\nVAT \(7\.5%, included in prices\): ৳353\n/,
+    );
+    expect(renderEmail("order-placed", { ...base, locale: "bn", order }).text).toContain(
+      "ভ্যাট (7.5%, দামে অন্তর্ভুক্ত): ৳353",
+    );
+    const none = renderEmail("order-placed", { ...base, order: { ...order, vat: [] } }).text;
+    expect(none).toBe(renderEmail("order-placed", base).text);
+    expect(none).not.toContain("VAT");
+  });
+
   it("names the coupon code, between the items and delivery (issue 1162)", () => {
     const withCode: OrderEmailData = {
       ...base,
@@ -149,6 +162,18 @@ describe("order email templates (#487)", () => {
     ] as const) {
       expect(renderEmail("order-placed", d).text).toContain(lines.join("\n"));
     }
+  });
+
+  it("free delivery reads Free, never ৳0 (issue 2106)", () => {
+    const zero = { ...base, order: { ...base.order, shipping_total: 0 } };
+    const free = { ...zero, order: { ...zero.order, delivery_method: true } };
+    expect(renderEmail("order-placed", free).text).toContain("Delivery charge: Free");
+    expect(renderEmail("order-placed", bn(free)).text).toContain("ডেলিভারি চার্জ: ফ্রি");
+    expect(renderEmail("order-placed", base).text).toContain("Delivery charge: ৳60");
+    // No delivery method, or an amount that is no charge: no line at all.
+    expect(renderEmail("order-placed", zero).text).not.toContain("Delivery charge");
+    const odd = { ...free, order: { ...free.order, shipping_total: Number.NaN } };
+    expect(renderEmail("order-placed", odd).text).not.toContain("Delivery charge");
   });
 
   it("COD says we'll call to confirm; pickup says we'll tell you when it's ready", () => {
@@ -448,6 +473,28 @@ describe("order email templates (#487)", () => {
     const m = renderEmail("staff-return-request", bn(base));
     expect(m.subject).toBe("Order #1042: the customer asks to return items");
     expect(m.text).toContain("Nothing was confirmed or refunded");
+  });
+
+  it("a paid order with too little stock (issue 1820): staff read what is missing, the customer only that it is checked", () => {
+    const paid = {
+      ...base,
+      order: {
+        ...base.order,
+        payment: "other" as const,
+        stock_short: [{ title: "Hikvision DS-2CD1023G0E-I", short: 2 }],
+      },
+    };
+    const staff = renderEmail("staff-stock-short", bn(paid));
+    expect(staff.subject).toBe("Order #1042: paid online, but too little stock");
+    expect(staff.text).toContain("Hikvision DS-2CD1023G0E-I: 2 missing");
+    expect(staff.text).toContain("01700000000");
+
+    const en = renderEmail("order-placed", paid).text;
+    expect(en).toContain("We are checking the stock for part of your order and will contact you.");
+    expect(en).not.toMatch(/missing|call you to confirm|refund/);
+    expect(renderEmail("order-placed", bn(paid)).text).toContain(
+      "আপনার অর্ডারের কিছু পণ্যের স্টক আমরা যাচাই করছি এবং আপনার সাথে যোগাযোগ করব।",
+    );
   });
 
   it("payment sentence follows the payment method, not the delivery type", () => {

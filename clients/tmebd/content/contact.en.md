@@ -27,6 +27,10 @@ Call us, email us or visit the showroom. We are happy to help you choose the rig
 ## Opening hours
 {{hours}}
 
+## What you can ask about
+
+You can ask about CCTV, access control, and the other categories in the catalogue: cameras, recorders, network gear, hard disks and memory, UPS and power supplies, intercom and telephone, monitors, smart TV and media, PA and sound, printers and toner, and computer accessories.
+
 ## About an order
 
 Please have your **order number** and the **mobile number** you ordered with ready. You can also check your order yourself on the [order tracking page](/track-order).

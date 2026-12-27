@@ -27,6 +27,8 @@ export interface CouponLabels {
   quotation: string;
   rate: string;
   failed: string;
+  /** With `{code}`: the cart changed and the code no longer fits it, so it is gone. */
+  dropped: string;
 }
 
 /**
@@ -49,6 +51,16 @@ export function CouponField({
   const [state, setState] = useState<CouponState>({ status: "idle" });
   const [pending, start] = useTransition();
   const errorId = useId();
+  // A code that left the cart without Remove (the cart fell under its minimum, say) is named
+  // (issue 2106): the discount never goes without a word.
+  const [seen, setSeen] = useState(coupon);
+  const [removing, setRemoving] = useState(false);
+  const [dropped, setDropped] = useState<string>();
+  if (seen !== coupon) {
+    setSeen(coupon);
+    setDropped(seen && !coupon && !removing ? seen : undefined);
+    setRemoving(false);
+  }
   // Checkout waits while the coupon is saving, like a quantity change (#758).
   useCartPending(pending);
 
@@ -60,6 +72,7 @@ export function CouponField({
         at: Date.now(),
       }));
       setState(next);
+      if (next.status === "error") setRemoving(false);
       if (next.status === "idle") setCode("");
     });
   const error =
@@ -81,7 +94,14 @@ export function CouponField({
           >
             {coupon}
           </span>
-          <Button variant="secondary" loading={pending} onClick={() => run(removeCoupon)}>
+          <Button
+            variant="secondary"
+            loading={pending}
+            onClick={() => {
+              setRemoving(true);
+              run(removeCoupon);
+            }}
+          >
             {labels.remove}
           </Button>
         </div>
@@ -130,6 +150,7 @@ export function CouponField({
           }`}
           onChange={(e) => {
             setCode(e.target.value);
+            setDropped(undefined);
             if (state.status === "error") setState({ status: "idle" });
           }}
         />
@@ -140,6 +161,10 @@ export function CouponField({
       {error ? (
         <p id={errorId} role="alert" className="text-caption text-status-danger-text">
           {error}
+        </p>
+      ) : dropped ? (
+        <p role="status" data-testid="coupon-dropped" className="text-caption text-fg-primary">
+          {labels.dropped.replace("{code}", dropped)}
         </p>
       ) : null}
     </form>

@@ -31,6 +31,9 @@ describe("products overview flags (issue 306)", () => {
       status: "published",
       thumbnail: "https://cdn.example.com/a.jpg",
       skus: ["DH-4MP"],
+      no_price: false,
+      no_category: false,
+      stock_not_counted: false,
       missing_seo: false,
       missing_content: false,
       content_status: "distributor_copy",
@@ -124,6 +127,9 @@ describe("products overview tabs and search", () => {
       draft: 1,
       low_stock: 1,
       out_of_stock: 1,
+      stock_not_counted: 0,
+      no_price: 0,
+      no_category: 0,
       missing_seo: 1,
       missing_content: 1,
       unique_content: 0,
@@ -223,5 +229,20 @@ describe("products overview query: combined filters and paging", () => {
     expect(once).toBeGreaterThanOrEqual(N);
     // Exactly 2× today; under 3× leaves room for a sort (about 2.2×), a row-against-row pass is 4×.
     expect(fieldReads([...all, ...all])).toBeLessThan(3 * once);
+  });
+});
+
+describe("what is easily forgotten (issue 2139)", () => {
+  const gaps = { no_price: true, no_category: false, stock_not_counted: false };
+  const row = (id: string, status: string) =>
+    overviewRow(product({ id, status }), undefined, { gaps });
+  const rows = [row("draft_1", "draft"), row("live_1", "published"), row("live_2", "published")];
+  const ids = (tab: OverviewTab) =>
+    queryOverview(rows, { tab, q: "", also: [], limit: 2, offset: 0, tabs: OVERVIEW_TABS });
+
+  it("published products come first, the other tabs keep their order", () => {
+    expect(ids("no_price").products.map((r) => r.id)).toEqual(["live_1", "live_2"]);
+    expect(ids("all").products.map((r) => r.id)).toEqual(["draft_1", "live_1"]);
+    expect(ids("all").counts).toMatchObject({ no_price: 3, no_category: 0 });
   });
 });

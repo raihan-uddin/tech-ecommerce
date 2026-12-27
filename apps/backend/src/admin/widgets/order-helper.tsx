@@ -17,11 +17,13 @@ import {
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Help, PageHeader } from "../components/notices";
+import { ParcelEvents } from "../components/parcel-events";
 import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { takaTyped } from "../lib/cod-cash";
-import { formatTaka } from "../lib/money";
+import { formatTaka, formatTakaExact } from "../lib/money";
 import {
   bookingDestination,
   callBy,
@@ -61,6 +63,7 @@ import {
   shipmentBody,
   STAFF_NOTE_MAX,
   staffNotes,
+  stockShort,
   timelineClosed,
   trackingNumberError,
   trackingUrlError,
@@ -95,6 +98,8 @@ type Loaded = {
   showroom: boolean;
   /** Payments whose refund staff send from the gateway's merchant panel. */
   refundsByHand: { gateway: string; reference: string }[];
+  /** Online money the order does not count, in taka. */
+  unsettled: number;
   /** The checkout did not finish it: no payment record (issue 1976). */
   unfinished: boolean;
   me: string;
@@ -104,12 +109,15 @@ const FIELDS =
   "id,metadata,*fulfillments,*fulfillments.items,*fulfillments.labels,*shipping_methods,*payment_collections.payment_sessions,*payment_collections.payments,*payment_collections.payments.captures,*payment_collections.payments.payment_session";
 
 async function load(id: string): Promise<Loaded> {
-  const [{ order }, { payments: refundsByHand }, { unfinished }, { user }] = await Promise.all([
-    apiGet<{ order: OrderView }>(`/admin/orders/${id}`, { fields: FIELDS }),
-    apiGet<{ payments: Loaded["refundsByHand"] }>(`/admin/orders/${id}/refunds-by-hand`),
-    apiGet<{ unfinished: boolean }>(`/admin/orders/${id}/unfinished`),
-    apiGet<{ user: { email: string } }>("/admin/users/me"),
-  ]);
+  const [{ order }, { payments: refundsByHand, unsettled }, { unfinished }, { user }] =
+    await Promise.all([
+      apiGet<{ order: OrderView }>(`/admin/orders/${id}`, { fields: FIELDS }),
+      apiGet<{ payments: Loaded["refundsByHand"]; unsettled: number }>(
+        `/admin/orders/${id}/refunds-by-hand`,
+      ),
+      apiGet<{ unfinished: boolean }>(`/admin/orders/${id}/unfinished`),
+      apiGet<{ user: { email: string } }>("/admin/users/me"),
+    ]);
   const optionIds = (order.shipping_methods ?? [])
     .map((m) => m.shipping_option_id)
     .filter((x): x is string => !!x);
@@ -129,6 +137,7 @@ async function load(id: string): Promise<Loaded> {
     cod: isCodOrder(providers),
     showroom: isShowroomOrder(providers),
     refundsByHand,
+    unsettled,
     unfinished,
     me: user.email,
   };
@@ -402,7 +411,11 @@ function CourierForm({
           : shipmentBody(f, name, tracking, url),
       ),
     onSuccess: done,
-    onError: (e) => toast.error(t(errorText(e))),
+    onError: (e) => {
+      toast.error(t(errorText(e)));
+      // The parcel may have changed since the page was opened: show what is asked for now.
+      qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
+    },
   });
   // Courier API (#468, #471): the server books the parcel and fills in the tracking number.
   const book = useMutation({
@@ -892,8 +905,8 @@ const LOST_CHOOSE: Pair = {
   bn: "ওই পার্সেলটি হারিয়ে গেলে বা দোকানে ফেরত এলে নিচে বেছে নিন গ্রাহক কত দিয়েছেন।",
 };
 const LOST_ASK: Pair = {
-  en: "Another parcel of this order is still marked as on its way. First make sure that it brings no more cash: money that comes later cannot be recorded here.",
-  bn: "এই অর্ডারের আরেকটি পার্সেল এখনো পথে আছে বলে দেখাচ্ছে। আগে নিশ্চিত হয়ে নিন যে সেটি থেকে আর কোনো ক্যাশ আসবে না: পরে টাকা এলে তা এখানে আর রেকর্ড করা যাবে না।",
+  en: "Another parcel of this order is still marked as on its way. First make sure that it brings no more cash. If money still comes later, record it under Orders → Cash on delivery.",
+  bn: "এই অর্ডারের আরেকটি পার্সেল এখনো পথে আছে বলে দেখাচ্ছে। আগে নিশ্চিত হয়ে নিন যে সেটি থেকে আর কোনো ক্যাশ আসবে না। তবুও পরে টাকা এলে তা Orders → Cash on delivery পেজে রেকর্ড করুন।",
 };
 const SAVED_NOTHING: Pair = {
   en: "Saved: the customer paid nothing",
@@ -909,7 +922,7 @@ const cashUnsure = (button: string) => ({
 /**
  * Cash on Delivery money (#801) and pay-at-showroom money (#823): after delivery or pickup the
  * payment is still only authorised, and nothing on Medusa's page asks for it. This records the
- * money with the core capture route (audited).
+ * money, together with the open amount this page shows, so that it is recorded once.
  */
 function CashSection({
   data,
@@ -942,22 +955,25 @@ function CashSection({
   // One payment: how much of it to record, the server knows.
   const due = change ? [{ id: open[0]!.id, amount: change.amount }] : open;
   const changed = change && changeText(change);
-  const down = change?.kind === "down";
   const capture = useMutation({
     mutationFn: ({ id, amount }: CashDue) =>
-      down
+      cash
         ? apiPost(`/admin/orders/${order.id}/cash-collected`, {
             amount,
-            ...(cash?.waiting && { parcel_lost: true }),
+            open: cash.open,
+            ...(cash.waiting && { parcel_lost: true }),
           })
         : apiPost(`/admin/payments/${id}/capture`, { amount }),
     onSuccess: (_answer, { amount }) => {
       toast.success(t(amount === 0 ? SAVED_NOTHING : text.saved));
-      qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
-      qc.invalidateQueries({ queryKey: ["orders"] });
     },
     // No clear answer: the payment may be saved without the order's balance (Medusa's own gap).
     onError: (e) => toast.error(t(isRefusal(e) ? errorText(e) : cashUnsure(text.confirm.bn))),
+    // Also after an error: the amounts may be others now.
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
+      qc.invalidateQueries({ queryKey: ["orders"] });
+    },
   });
   if (!due.length) return null;
   async function confirm(p: CashDue, only?: { title: Pair; help: Pair }) {
@@ -1193,8 +1209,9 @@ function PickupSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
 }
 
 /**
- * Delivery timeline (issue 789): packed, out for delivery and the estimated delivery day, which the
- * customer sees on their order and on the tracking page. The server sets the times and refuses
+ * Delivery timeline (issue 789): packed and the estimated delivery day, which the customer sees on
+ * their order and on the tracking page. "Out for delivery" is entered on the parcel (issue 483); an
+ * older order's own mark is still shown and can be cleared. The server sets the times and refuses
  * changes once the order is cancelled or delivered; `orders.fulfil`, like shipping.
  */
 function TimelineSection({
@@ -1214,11 +1231,12 @@ function TimelineSection({
   useEffect(() => setEta(m.eta ?? ""), [m.eta]);
   const qc = useQueryClient();
   const save = useMutation({
-    mutationFn: (body: { packed?: boolean; out_for_delivery?: boolean; eta?: string | null }) =>
+    mutationFn: (body: { packed?: boolean; out_for_delivery?: false; eta?: string | null }) =>
       apiPost(`/admin/orders/${order.id}/tracking`, body),
     onSuccess: () => {
       toast.success(t({ en: "Delivery timeline saved", bn: "ডেলিভারি টাইমলাইন সেভ হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
+      qc.invalidateQueries({ queryKey: ["orders", "detail", order.id, "parcel-events"] });
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
@@ -1237,7 +1255,9 @@ function TimelineSection({
           id={id}
           checked={!!at}
           disabled={disabled}
-          onCheckedChange={(on) => save.mutate({ [flag]: on })}
+          onCheckedChange={(on) =>
+            save.mutate(flag === "packed" ? { packed: on } : { [flag]: false })
+          }
         />
       </div>
       {at && (
@@ -1251,12 +1271,13 @@ function TimelineSection({
     <div lang={lang} className="flex flex-col gap-y-3 px-6 py-4">
       <Text weight="plus">{t({ en: "Delivery timeline", bn: "ডেলিভারি টাইমলাইন" })}</Text>
       {step("timeline-packed", { en: "Packed", bn: "প্যাক করা হয়েছে" }, m.packed_at, "packed")}
-      {step(
-        "timeline-out",
-        { en: "Out for delivery", bn: "ডেলিভারি দিতে বের হয়েছে" },
-        m.out_for_delivery_at,
-        "out_for_delivery",
-      )}
+      {m.out_for_delivery_at &&
+        step(
+          "timeline-out",
+          { en: "Out for delivery", bn: "ডেলিভারি দিতে বের হয়েছে" },
+          m.out_for_delivery_at,
+          "out_for_delivery",
+        )}
       <div className="flex flex-col gap-y-1">
         <Label htmlFor="timeline-eta">
           {t({ en: "Estimated delivery date", bn: "আনুমানিক ডেলিভারির তারিখ" })}
@@ -1394,6 +1415,34 @@ function PaymentFeeSection({ fee, percent }: { fee: number; percent: number }) {
   );
 }
 
+/** Paid online while the last pieces were sold (issue 1820): staff must see it before they pack. */
+function StockShortSection({ missing }: { missing: ReturnType<typeof stockShort> }) {
+  const { lang, t } = useLang();
+  return (
+    <div role="alert" lang={lang} className="flex flex-col gap-y-1 px-6 py-4">
+      <Text weight="plus" className="text-ui-fg-error">
+        {t({
+          en: "Paid, but not everything was in stock",
+          bn: "পেমেন্ট হয়েছে, কিন্তু সব পণ্য স্টকে ছিল না",
+        })}
+      </Text>
+      <ul>
+        {missing.map((m) => (
+          <li key={m.title}>
+            <Text size="small">
+              {m.title}: {t({ en: `${m.short} missing`, bn: `${m.short}টি কম পড়েছে` })}
+            </Text>
+          </li>
+        ))}
+      </ul>
+      <Help
+        en="This was the stock when the order was placed. Get the missing products, or call the customer to agree on something else. Nothing is refunded by itself."
+        bn="এটি অর্ডার দেওয়ার সময়ের স্টক। কম থাকা পণ্য সংগ্রহ করুন, অথবা গ্রাহককে কল করে কথা বলে নিন, এর বদলে কী করা যায়। নিজে থেকে কোনো রিফান্ড হয় না।"
+      />
+    </div>
+  );
+}
+
 /** First in the widget: staff must see it before they pack. */
 function UnfinishedSection() {
   const { lang, t } = useLang();
@@ -1423,6 +1472,25 @@ function RefundByHandSection({ payment }: { payment: Loaded["refundsByHand"][num
         en={`Recording a refund here does not send money. Send it from the ${gateway} merchant panel, order id ${reference}.`}
         bn={`এখানে রিফান্ড রেকর্ড করলে টাকা যায় না। ${gateway} মার্চেন্ট প্যানেল থেকে পাঠান, অর্ডার আইডি ${reference}।`}
       />
+    </div>
+  );
+}
+
+/** Paid online, and ordered with another payment: staff decide in the box on the order queue. */
+function UnsettledSection({ amount }: { amount: number }) {
+  const { lang, t } = useLang();
+  const taka = formatTakaExact(amount);
+  return (
+    <div lang={lang} className="flex flex-col gap-y-1 px-6 py-4" data-testid="unsettled-payment">
+      <Text weight="plus" className="text-ui-fg-error">
+        {t({
+          en: `An online payment of ${taka} is not counted for this order. Decide on the order queue page before you send the parcel.`,
+          bn: `${taka} অনলাইন পেমেন্ট এই অর্ডারে ধরা হয়নি। পার্সেল পাঠানোর আগে অর্ডার কিউ পেজে ঠিক করুন।`,
+        })}
+      </Text>
+      <Link to="/order-queue" className="text-ui-fg-interactive-hover hover:underline">
+        {t({ en: "Go to the order queue page", bn: "অর্ডার কিউ পেজে যান" })}
+      </Link>
     </div>
   );
 }
@@ -1488,6 +1556,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   if (!can("orders.view")) return null;
   const note = d && customerNote(d.order.metadata);
   const cancelled = d && customerCancel(d.order.metadata);
+  const missing = d && order.status !== "canceled" ? stockShort(d.order.metadata) : [];
   const fee = withoutPaymentFee(
     (order.items ?? []).map((i) => ({ metadata: i.metadata, total: Number(i.total) })),
   );
@@ -1502,7 +1571,9 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
         </div>
       )}
       {d?.unfinished && <UnfinishedSection />}
+      {missing.length > 0 && <StockShortSection missing={missing} />}
       {cancelled && <CustomerCancelSection data={cancelled} />}
+      {!!d?.unsettled && <UnsettledSection amount={d.unsettled} />}
       {d?.refundsByHand.map((p) => (
         <RefundByHandSection key={p.reference} payment={p} />
       ))}
@@ -1516,6 +1587,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
         ) : (
           <>
             <CourierSection data={d} canFulfil={can("orders.fulfil")} />
+            <ParcelEvents orderId={order.id} canFulfil={can("orders.fulfil")} />
             <TimelineSection data={d} status={order.status} canFulfil={can("orders.fulfil")} />
           </>
         ))}

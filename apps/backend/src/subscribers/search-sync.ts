@@ -2,17 +2,17 @@ import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { catalogueChanged } from "../lib/builder/catalogue-version";
-import { syncSearchProducts } from "../lib/search/sync";
-import { revalidateProducts } from "../lib/storefront-revalidate";
+import { markSearchDirty } from "../lib/search/gather";
 
 /**
  * Keeps the Meilisearch `products` index current (#161, ADR 0007): every catalogue, price or
- * stock event re-indexes the affected products. Rebuilding a document is idempotent, so repeated
- * or out-of-order events are harmless. Failures are logged, never thrown: a search outage must
- * not fail a staff edit or an order; `search:reindex` repairs any gap.
+ * stock event marks the affected products, and the gatherer (lib/search/gather.ts) re-indexes
+ * them a moment later, many events in one write. Rebuilding a document is idempotent, so
+ * repeated or out-of-order events are harmless.
  *
- * The same events revalidate the storefront's product pages and listings (#737), so stock and
- * price changes show at once instead of after the storefront's safety cache lifetime.
+ * After the index, the gatherer revalidates the storefront's product pages and listings (#737),
+ * so stock and price changes show at once instead of after the storefront's safety cache
+ * lifetime.
  */
 
 type Data = { id?: string | string[]; ids?: string[]; price_set_ids?: string[] };
@@ -108,16 +108,10 @@ export default async function searchSync({
 }: SubscriberArgs<Data>) {
   // The Package Builder's kept catalogue is made of the same data (issue 1582).
   catalogueChanged();
-  let products: string[] = [];
-  try {
-    products = await affectedProducts(container, name, data);
-    await syncSearchProducts(container, products);
-  } catch (err) {
-    container
-      .resolve(ContainerRegistrationKeys.LOGGER)
-      .warn(`[search] sync failed after ${name}: ${(err as Error).message}`);
-  }
-  await revalidateProducts(container, products);
+  // Only marks the products (issue 2105): the index is written beside the event queue, so a
+  // slow search server never makes the events behind this one wait. A failure here is thrown:
+  // the event bus then tries this subscriber again, and no change is lost.
+  await markSearchDirty(container, await affectedProducts(container, name, data));
 }
 
 export const config: SubscriberConfig = {

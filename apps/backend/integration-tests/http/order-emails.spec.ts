@@ -4,7 +4,6 @@ import { asValue } from "@medusajs/framework/awilix";
 import { Modules } from "@medusajs/framework/utils";
 import { BREVO_API } from "../../src/lib/email/brevo";
 import { cancelOrderWorkflow } from "@medusajs/medusa/core-flows";
-import { updateOrderTrackingWorkflow } from "../../src/workflows/orders/update-tracking";
 import pickupReadyEmail from "../../src/subscribers/pickup-ready-email";
 import { emailDataFor } from "../../src/lib/email/order-emails";
 import { retryFailedEmails } from "../../src/jobs/retry-failed-emails";
@@ -324,18 +323,14 @@ medusaIntegrationTestRunner({
         await ready(true);
         expect(readyEmails()).toHaveLength(1);
 
-        // A delivery that staff ticked "out for delivery" meanwhile.
+        // A delivery from before issue 483 that staff had marked "out for delivery" as an order.
         brevoDown = true;
         const { order: delivery } = await placeOrder(api, container, {
           option: DELIVERY_DHAKA,
           provider: COD_PROVIDER,
         });
-        await updateOrderTrackingWorkflow(container).run({
-          input: {
-            order_id: delivery.id,
-            actor: { user_id: null, role: null },
-            out_for_delivery: true,
-          },
+        await container.resolve(Modules.ORDER).updateOrders(delivery.id, {
+          metadata: { tracking: { out_for_delivery_at: new Date().toISOString() } },
         });
         brevoDown = false;
         await retryFailedEmails(container, inMinutes(10));

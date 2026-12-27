@@ -137,6 +137,9 @@ describe("parcel label data (issue 495)", () => {
       metadata: { courier_booking_pending: { courier: "pathao", reference: "42", at: "" } },
     });
     const delivered = (f: object) => ({ ...f, delivered_at: "2026-12-08" });
+    /** Handed over without being marked shipped; `cod_amount` as saved then (none before #1890). */
+    const given = (f: object, cod_amount?: number) =>
+      delivered({ ...sent(f, cod_amount), shipped_at: null });
     const cancelled = (f: object) => ({ ...f, canceled_at: "2026-12-06" });
     const paid = { ...cod, captured_at: "2026-12-04" };
     const advance = { ...cod, captures: [{ amount: 5000 }] };
@@ -185,6 +188,16 @@ describe("parcel label data (issue 495)", () => {
         [0, DUE],
       ],
       ["the second cancelled", order([one, cancelled(two)]), [DUE]],
+
+      // Delivered without being marked shipped (#1890).
+      ["the second given with 0", order([one, given(two, 0)]), [DUE, 0]],
+      [
+        "the same, the first cancelled and packed again",
+        order([cancelled(one), given(two, 0), three]),
+        [0, DUE],
+      ],
+      ["the first given with the cash", order([given(one, DUE), two]), [check, 0]],
+      ["the first given, nothing saved", order([given(one), two]), [check, check]],
       [
         "the first cancelled at the courier",
         order([booked(one, DUE, "cancelled"), two]),
@@ -295,6 +308,9 @@ describe("parcel label data (issue 495)", () => {
         order([cancelled(one), sent(two, 0), three]),
         0,
       ],
+      ["the second was given with 0", order([cancelled(one), given(two, 0)]), DUE],
+      ["the first was given with it", order([given(one, DUE), sent(two, 0)]), 0],
+      ["the second was given, nothing saved", order([cancelled(one), given(two)]), null],
       ["the first is coming back", order([booked(one, DUE, "returning"), sent(two, 0)]), DUE],
       ["a test booking is no real parcel", order([test(one, DUE)]), DUE],
       ["a test booking, the other left with 0", order([test(one, DUE), sent(two, 0)]), DUE],
@@ -483,6 +499,23 @@ describe("parcel label layout (issue 495)", () => {
     expect(texts(25060)).toMatch(/25,060/);
     expect(texts(25060)).not.toContain(unsure);
   });
+
+  it.each(["en", "bn"] as const)(
+    "warns about an unsettled online payment instead of an amount, inside the box (%s)",
+    (locale) => {
+      const [label] = labelsOf(order([parcel("ful_1", "2026-12-04")]), business, locale);
+      for (const size of LABEL_SIZES) {
+        const { doc } = newPdf(locale, "test");
+        const { page, slots } = sheet(size);
+        doc.addPage({ size: page, margin: 0 });
+        const { codTop } = drawLabel(doc, { ...label!, unsettled: 1234567.5 }, slots[0]!, locale);
+        // The warning is the last thing written; the box is 46 pt high.
+        expect(doc.y).toBeGreaterThan(codTop);
+        expect(doc.y).toBeLessThanOrEqual(codTop + 46);
+        doc.end();
+      }
+    },
+  );
 
   it("renders a PDF with the right number of pages in both languages", async () => {
     const labels = Array.from({ length: 5 }, () =>
