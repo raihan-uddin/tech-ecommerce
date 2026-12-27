@@ -567,14 +567,14 @@ export function availability(stock: StockState, discontinued = false): string {
 /**
  * Shipping to Bangladesh for one item (Search Console "shippingDetails", issue 1410). Google takes
  * no regions inside BD, so one rate: the outside-Dhaka fee (the higher zone, never understated),
- * else the inside one; free when the price reaches the shop's free-delivery total. Null when the
- * shop has no fee set: a rate is never made up. No delivery time: the shop publishes none.
+ * free when the price reaches the shop's free-delivery total. Null without an outside fee: the
+ * inside fee is not true for the whole country. No delivery time: the shop publishes none.
  */
 export function offerShipping(
   price: number,
   fees: { inside?: number; outside?: number; freeOver: number | null } | null | undefined,
 ) {
-  const fee = fees?.outside ?? fees?.inside;
+  const fee = fees?.outside;
   if (fee === undefined) return null;
   const value =
     fees?.freeOver !== null && fees?.freeOver !== undefined && price >= fees.freeOver ? 0 : fee;

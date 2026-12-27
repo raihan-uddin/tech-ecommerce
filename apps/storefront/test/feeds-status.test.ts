@@ -3,13 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const listProductsForFeed = vi.fn();
 const listCategories = vi.fn();
 const getStorefrontSettings = vi.fn();
-vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("../src/lib/data/products.ts", () => ({ listProductsForFeed }));
 vi.mock("../src/lib/data/categories.ts", () => ({ listCategories }));
 vi.mock("../src/lib/data/settings.ts", () => ({ getStorefrontSettings }));
 
 const { MedusaUnavailableError } = await import("../src/lib/data/store.ts");
-const { GET } = await import("../src/app/feeds/status/route.ts");
+const { dynamic, GET } = await import("../src/app/feeds/status/route.ts");
 
 const product = {
   id: "prod_secret",
@@ -24,6 +23,10 @@ const product = {
 };
 
 describe("GET /feeds/status", () => {
+  it("is made per request, like the feed files", () => {
+    expect(dynamic).toBe("force-dynamic");
+  });
+
   beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     listCategories.mockResolvedValue([]);

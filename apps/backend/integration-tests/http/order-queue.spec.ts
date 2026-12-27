@@ -1,5 +1,6 @@
+import { Modules } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { CSV_HEADER, type QueueRow } from "../../src/lib/order-queue";
+import { CSV_HEADER, QUEUE_PACK_HEADER, type QueueRow } from "../../src/lib/order-queue";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import {
   COD_PROVIDER,
@@ -140,6 +141,151 @@ medusaIntegrationTestRunner({
         const lines = String(csv.data).replace("﻿", "").trimEnd().split("\r\n");
         expect(lines[0]).toBe(CSV_HEADER.join(","));
         expect(lines).toHaveLength(3);
+      });
+
+      it("a cancelled parcel does not cancel the order: it can be packed again (issue 2086)", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "order_manager");
+        const support = await staffUser(container, "support_readonly");
+        const post = (path: string, body: object = {}, headers: object = manager.headers) =>
+          api.post(path, body, { headers, ...ok });
+        const queue = async (query = "") =>
+          (await api.get(`/admin/order-queue${query}`, { headers: manager.headers, ...ok }))
+            .data as { orders: QueueRow[]; counts: Record<string, number> };
+        const rowOf = async (id: string) => (await queue()).orders.find((o) => o.id === id)!;
+        const parcelsOf = async (id: string) => {
+          const { data } = await container.resolve("query").graph({
+            entity: "order",
+            fields: ["fulfillments.id", "fulfillments.canceled_at"],
+            filters: { id },
+          });
+          return (data[0] as { fulfillments: { id: string; canceled_at: unknown }[] }).fulfillments
+            .filter((f) => !f.canceled_at)
+            .map((f) => f.id);
+        };
+        const cancelParcel = (id: string, parcel: string, headers?: object) =>
+          post(`/admin/orders/${id}/fulfillments/${parcel}/cancel`, {}, headers);
+
+        // 1. Unpaid cash order: pack, cancel the parcel, pack again.
+        const cod = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+          quantity: 2,
+        });
+        const first = await rowOf(cod.order.id);
+        expect(first).toMatchObject({ status: "new", to_pack: [{ quantity: 2 }] });
+        expect(
+          (await post(`/admin/orders/${cod.order.id}/fulfillments`, { items: first.to_pack }))
+            .status,
+        ).toBe(200);
+        expect(await rowOf(cod.order.id)).toMatchObject({ status: "packed", to_pack: [] });
+        const [parcel] = await parcelsOf(cod.order.id);
+        // Cancelling a parcel is orders.fulfil, like packing.
+        expect((await cancelParcel(cod.order.id, parcel!, support.headers)).status).toBe(403);
+        expect((await cancelParcel(cod.order.id, parcel!)).status).toBe(200);
+        const again = await rowOf(cod.order.id);
+        expect(again).toMatchObject({ status: "new", to_pack: first.to_pack });
+        expect((await queue()).counts).toMatchObject({ all: 1, new: 1, packed: 0, cancelled: 0 });
+        expect((await queue("?tab=cancelled")).orders).toEqual([]);
+        expect((await queue("?tab=new")).orders.map((o) => o.id)).toEqual([cod.order.id]);
+
+        // What the customer sees on Track order: an open order, not a cancelled one.
+        const tracked = await api.post(
+          "/store/orders/lookup",
+          { display_id: cod.order.display_id, phone: "01700000000" },
+          { headers: { ...cod.headers, "x-forwarded-for": "203.0.113.86" }, ...ok },
+        );
+        expect(tracked.status).toBe(200);
+        expect(tracked.data.order).toMatchObject({ status: "placed", shipments: [] });
+
+        // 2. One of two parcels cancelled: the order stays Packed, the rest can be packed.
+        const [line] = again.to_pack;
+        const one = { items: [{ id: line!.id, quantity: 1 }] };
+        expect((await post(`/admin/orders/${cod.order.id}/fulfillments`, one)).status).toBe(200);
+        expect(await rowOf(cod.order.id)).toMatchObject({ status: "packed", to_pack: one.items });
+        expect((await post(`/admin/orders/${cod.order.id}/fulfillments`, one)).status).toBe(200);
+        const [, second] = await parcelsOf(cod.order.id);
+        expect((await cancelParcel(cod.order.id, second!)).status).toBe(200);
+        const half = await rowOf(cod.order.id);
+        expect(half).toMatchObject({ status: "packed", to_pack: one.items });
+        expect(
+          (await post(`/admin/orders/${cod.order.id}/fulfillments`, { items: half.to_pack }))
+            .status,
+        ).toBe(200);
+        expect(await rowOf(cod.order.id)).toMatchObject({ status: "packed", to_pack: [] });
+
+        // 3. A paid order goes back to Paid; a pickup order back to New.
+        const paid = await placeOrder(api, container, {
+          option: DELIVERY_OUTSIDE,
+          provider: COD_PROVIDER,
+        });
+        const { data: found } = await container.resolve("query").graph({
+          entity: "order",
+          fields: ["payment_collections.payments.id"],
+          filters: { id: paid.order.id },
+        });
+        const payment = (found[0] as { payment_collections: { payments: { id: string }[] }[] })
+          .payment_collections[0]!.payments[0]!.id;
+        // Test setup only: the money is in, however it came.
+        await container.resolve(Modules.PAYMENT).capturePayment({ payment_id: payment });
+        const pickup = await placeOrder(api, container, {
+          option: STORE_PICKUP,
+          provider: SHOWROOM_PROVIDER,
+        });
+        for (const [id, status] of [
+          [paid.order.id, "paid"],
+          [pickup.order.id, "new"],
+        ] as const) {
+          const before = await rowOf(id);
+          expect(before.status).toBe(status);
+          expect(
+            (await post(`/admin/orders/${id}/fulfillments`, { items: before.to_pack })).status,
+          ).toBe(200);
+          expect((await rowOf(id)).status).toBe("packed");
+          const [only] = await parcelsOf(id);
+          expect((await cancelParcel(id, only!)).status).toBe(200);
+          const after = await rowOf(id);
+          expect(after).toMatchObject({ status, to_pack: before.to_pack });
+          expect(
+            (await post(`/admin/orders/${id}/fulfillments`, { items: after.to_pack })).status,
+          ).toBe(200);
+        }
+
+        // The money goes back in full before anything is sent: not for "Mark packed". A row
+        // loaded before the refund is refused by the server too; the order page can still pack.
+        const [packedAgain] = await parcelsOf(paid.order.id);
+        expect((await cancelParcel(paid.order.id, packedAgain!)).status).toBe(200);
+        const stale = await rowOf(paid.order.id);
+        expect(stale.to_pack).toHaveLength(1);
+        await container.resolve(Modules.PAYMENT).refundPayment({ payment_id: payment });
+        expect(await rowOf(paid.order.id)).toMatchObject({ status: "paid", to_pack: [] });
+        const fromQueue = await api.post(
+          `/admin/orders/${paid.order.id}/fulfillments`,
+          { items: stale.to_pack },
+          { headers: { ...manager.headers, [QUEUE_PACK_HEADER]: "pack" }, ...ok },
+        );
+        expect([fromQueue.status, fromQueue.data.code]).toEqual([409, "order_refunded"]);
+        expect(await parcelsOf(paid.order.id)).toEqual([]);
+        // The queue's header changes nothing for an order that still holds its money.
+        const [other] = await parcelsOf(cod.order.id);
+        expect((await cancelParcel(cod.order.id, other!)).status).toBe(200);
+        const open = await api.post(
+          `/admin/orders/${cod.order.id}/fulfillments`,
+          { items: (await rowOf(cod.order.id)).to_pack },
+          { headers: { ...manager.headers, [QUEUE_PACK_HEADER]: "pack" }, ...ok },
+        );
+        expect(open.status).toBe(200);
+        expect(
+          (await post(`/admin/orders/${paid.order.id}/fulfillments`, { items: stale.to_pack }))
+            .status,
+        ).toBe(200);
+
+        // 4. A really cancelled order is Cancelled, with nothing to pack.
+        const [last] = await parcelsOf(pickup.order.id);
+        expect((await cancelParcel(pickup.order.id, last!)).status).toBe(200);
+        expect((await post(`/admin/orders/${pickup.order.id}/cancel`)).status).toBe(200);
+        expect(await rowOf(pickup.order.id)).toMatchObject({ status: "cancelled", to_pack: [] });
+        expect((await queue()).counts).toMatchObject({ all: 3, packed: 2, cancelled: 1, new: 0 });
       });
 
       it("filters by courier, and by no courier yet (#340)", async () => {

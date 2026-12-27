@@ -11,6 +11,7 @@ import { emailOutbox } from "./email/outbox";
 import { privateFilesWaiting } from "./private-files";
 import { checkPostgres, checkRedis, withTimeout, type Check } from "./redis-check";
 import { meili, meiliConfig } from "./search/meili";
+import { strandedLinks } from "./stranded-links";
 
 /** `unknown`: cannot be said now (no purge yet, or Redis, which remembers the last one, is down). */
 export type PartState = Check | "unknown";
@@ -33,6 +34,8 @@ export type SystemStatus = {
   order_alerts: boolean | null;
   /** null: the numbers could not be read. */
   emails: Awaited<ReturnType<typeof emailOutbox>> | null;
+  /** Deleted stock locations a sales channel is still linked to, by name; null: not known. */
+  deleted_locations_linked: string[] | null;
   /** Files that wait for more than a day to be deleted; null: could not be read. */
   private_files: number | null;
 };
@@ -99,21 +102,32 @@ function checkStorage(scope: MedusaContainer): Promise<Check> | Check {
 
 async function look(scope: MedusaContainer): Promise<SystemStatus> {
   const none = { at: null, failed_at: null };
-  const [database, redis, search, email, storage, purge, order_alerts, emails, private_files] =
-    await Promise.all([
-      checkPostgres(scope.resolve(ContainerRegistrationKeys.PG_CONNECTION)),
-      checkRedis(),
-      checkSearch(),
-      checkEmail(scope),
-      checkStorage(scope),
-      purgeConfigured() ? withTimeout(lastPurge(), CHECK_MS).catch(() => none) : null,
-      withTimeout(orderAlertRecipients(scope), CHECK_MS).then(
-        (to) => to.length > 0,
-        () => null,
-      ),
-      withTimeout(emailOutbox(scope), CHECK_MS).catch(() => null),
-      withTimeout(privateFilesWaiting(scope), CHECK_MS).catch(() => null),
-    ]);
+  const [
+    database,
+    redis,
+    search,
+    email,
+    storage,
+    purge,
+    order_alerts,
+    emails,
+    stranded,
+    private_files,
+  ] = await Promise.all([
+    checkPostgres(scope.resolve(ContainerRegistrationKeys.PG_CONNECTION)),
+    checkRedis(),
+    checkSearch(),
+    checkEmail(scope),
+    checkStorage(scope),
+    purgeConfigured() ? withTimeout(lastPurge(), CHECK_MS).catch(() => none) : null,
+    withTimeout(orderAlertRecipients(scope), CHECK_MS).then(
+      (to) => to.length > 0,
+      () => null,
+    ),
+    withTimeout(emailOutbox(scope), CHECK_MS).catch(() => null),
+    withTimeout(strandedLinks(scope), CHECK_MS).catch(() => null),
+    withTimeout(privateFilesWaiting(scope), CHECK_MS).catch(() => null),
+  ]);
   return {
     checked_at: new Date().toISOString(),
     parts: {
@@ -135,6 +149,9 @@ async function look(scope: MedusaContainer): Promise<SystemStatus> {
     email_key_unreadable: email.keyUnreadable,
     order_alerts,
     emails,
+    deleted_locations_linked: stranded && [
+      ...new Set(stranded.filter((l) => l.left_module === "sales_channel").map((l) => l.name)),
+    ],
     private_files,
   };
 }

@@ -641,13 +641,24 @@ medusaIntegrationTestRunner({
             [],
           );
 
-          // 4th request in window hits per-customer rate limit (3/15m).
+          // Only emails sent count on the per-customer limit (3 in 15 minutes, issue 2113): the
+          // wrong password and the same address above did not, the note to bob did. Two more
+          // links go out, the next request is refused.
+          for (const new_email of ["d@example.test", "e@example.test"]) {
+            const more = await api.post(
+              "/store/customers/me/email",
+              { current_password: PASSWORD, new_email },
+              { headers: { ...store, ...bearer(token) }, ...ok },
+            );
+            expect(more.status).toBe(200);
+          }
           const limited = await api.post(
             "/store/customers/me/email",
-            { current_password: PASSWORD, new_email: "d@example.test" },
+            { current_password: PASSWORD, new_email: "f@example.test" },
             { headers: { ...store, ...bearer(token) }, ...ok },
           );
           expect(limited.status).toBe(429);
+          expect(sent.filter((m) => m.to === "f@example.test")).toEqual([]);
 
           const google = await createGoogleOnlyCustomer("google-email@example.test");
           const noPass = await api.post(

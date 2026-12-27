@@ -1,0 +1,53 @@
+diff --git a/dist/cart/workflows/list-shipping-options-for-cart-with-pricing.js b/dist/cart/workflows/list-shipping-options-for-cart-with-pricing.js
+index ccee0d28d71e64fa18e46954d195632423f66097..06ad7b01517ad3abfe04cd45854f738afebaee2d 100644
+--- a/dist/cart/workflows/list-shipping-options-for-cart-with-pricing.js
++++ b/dist/cart/workflows/list-shipping-options-for-cart-with-pricing.js
+@@ -203,9 +203,10 @@ exports.listShippingOptionsForCartWithPricingWorkflow = (0, workflows_sdk_1.crea
+     const { fulfillmentSetIds, fulfillmentSetLocationMap } = (0, workflows_sdk_1.transform)({ scFulfillmentSets }, ({ scFulfillmentSets }) => {
+         const fulfillmentSetIds = new Set();
+         const fulfillmentSetLocationMap = {};
+-        scFulfillmentSets.stock_locations.forEach((stockLocation) => {
++        // patched (#2027): skip a link to a deleted location or a deleted fulfillment set
++        scFulfillmentSets.stock_locations.filter(Boolean).forEach((stockLocation) => {
+             const { fulfillment_sets, ...location } = stockLocation;
+-            fulfillment_sets.forEach((fulfillmentSet) => {
++            fulfillment_sets.filter(Boolean).forEach((fulfillmentSet) => {
+                 fulfillmentSetLocationMap[fulfillmentSet.id] = location;
+                 fulfillmentSetIds.add(fulfillmentSet.id);
+             });
+diff --git a/dist/cart/workflows/list-shipping-options-for-cart.js b/dist/cart/workflows/list-shipping-options-for-cart.js
+index e07bea640efb339cddf11a4f5bc78881a02b2e6f..cbddccc0c090a0d18b7658a0759a4a98145c965c 100644
+--- a/dist/cart/workflows/list-shipping-options-for-cart.js
++++ b/dist/cart/workflows/list-shipping-options-for-cart.js
+@@ -153,8 +153,9 @@ exports.listShippingOptionsForCartWorkflow = (0, workflows_sdk_1.createWorkflow)
+     const scFulfillmentSets = (0, workflows_sdk_1.transform)({ scFulfillmentSetQuery }, ({ scFulfillmentSetQuery }) => scFulfillmentSetQuery.data[0]);
+     const { fulfillmentSetIds } = (0, workflows_sdk_1.transform)({ scFulfillmentSets }, ({ scFulfillmentSets }) => {
+         const fulfillmentSetIds = new Set();
+-        scFulfillmentSets.stock_locations.forEach((stockLocation) => {
+-            stockLocation.fulfillment_sets.forEach((fulfillmentSet) => {
++        // patched (#2027): skip a link to a deleted location or a deleted fulfillment set
++        scFulfillmentSets.stock_locations.filter(Boolean).forEach((stockLocation) => {
++            stockLocation.fulfillment_sets.filter(Boolean).forEach((fulfillmentSet) => {
+                 fulfillmentSetIds.add(fulfillmentSet.id);
+             });
+         });
+diff --git a/dist/order/workflows/list-shipping-options-for-order.js b/dist/order/workflows/list-shipping-options-for-order.js
+index 482a46b87db21b81654f719c34aa2fba64da0cf1..7f694f387e79a057e052f66d749b7e222b576128 100644
+--- a/dist/order/workflows/list-shipping-options-for-order.js
++++ b/dist/order/workflows/list-shipping-options-for-order.js
+@@ -72,12 +72,13 @@ exports.listShippingOptionsForOrderWorkflow = (0, workflows_sdk_1.createWorkflow
+     const scFulfillmentSets = (0, workflows_sdk_1.transform)({ scFulfillmentSetQuery }, ({ scFulfillmentSetQuery }) => scFulfillmentSetQuery.data[0]);
+     const { fulfillmentSetIds } = (0, workflows_sdk_1.transform)({ scFulfillmentSets, input }, ({ scFulfillmentSets, input }) => {
+         const fulfillmentSetIds = new Set();
+-        scFulfillmentSets.stock_locations.forEach((stockLocation) => {
++        // patched (#2027): skip a link to a deleted location or a deleted fulfillment set
++        scFulfillmentSets.stock_locations.filter(Boolean).forEach((stockLocation) => {
+             if (input.stock_location_id &&
+                 stockLocation.id !== input.stock_location_id) {
+                 return;
+             }
+-            stockLocation.fulfillment_sets.forEach((fulfillmentSet) => {
++            stockLocation.fulfillment_sets.filter(Boolean).forEach((fulfillmentSet) => {
+                 fulfillmentSetIds.add(fulfillmentSet.id);
+             });
+         });

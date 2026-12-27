@@ -23,7 +23,7 @@ Each item carries: id (the product id, never changes), title, description, link 
 
 **Availability is the real stock state:** in stock or low stock = `in stock`, out of stock = `out of stock`. Until the stock count is loaded the availability in the feed is wrong: a shop with stock tracking off shows every product in stock, one with it on shows every product out of stock. Do not submit the feed before the count.
 
-**Freshness:** the feeds use the same cache as the category pages and sitemaps. A price or stock change in the admin refreshes them, and they rebuild at least every 10 minutes. Google and Meta only see the change at their next fetch (set it to daily below).
+**Freshness:** the feeds use the same cache as the category pages and sitemaps. A price or stock change in the admin refreshes them, and they are read again at least every 10 minutes. Browsers and Cloudflare do not keep a copy of the feed files. Google and Meta only see the change at their next fetch (set it to daily below).
 
 **Length limits** (Google's product data specification): the title is cut at 150 characters, the description at 5,000, the brand at 70, the product type at 750 and a spec value at 1,000; at most 10 extra photos and 100 specs are listed. A model number longer than 70 characters is not sent as the MPN, and a photo address longer than 2,000 characters is left out: a shortened code or address would be a wrong one. A product whose model number was too long does not say `identifier_exists: no`: the code exists, it is only too long to send.
 

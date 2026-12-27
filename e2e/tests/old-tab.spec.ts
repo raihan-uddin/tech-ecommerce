@@ -1,6 +1,6 @@
 import { execSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
-import { addFromProductPage, holdScripts, typeArea } from "./helpers.ts";
+import { addFromProductPage, axeViolations, holdScripts, typeArea } from "./helpers.ts";
 
 // Forms of a tab that is older than the last deploy, or without a connection (issue 1847):
 // nothing is lost, nothing happens twice, and no page turns into the error page. Mock Store API
@@ -485,7 +485,7 @@ for (const [prefix, slow, button, area] of [
   });
 }
 
-test("lost answer, online payment: pressing again opens the payment page, and one order comes of it", async ({
+test("lost answer, online payment: pressing again shows the open payment, and one order comes of it", async ({
   page,
   isMobile,
 }) => {
@@ -509,6 +509,14 @@ test("lost answer, online payment: pressing again opens the payment page, and on
   await expect(page.getByText("Your order may already have been placed")).toBeVisible();
   expect(await orders(page, phone)).toBe(0);
   await placeOrder(page);
+  // The first press opened a payment: that one goes on, no second one (issue 1887).
+  const pay = page.getByRole("link", { name: "I have not paid yet: continue to payment" });
+  // Who approved a bKash payment may think that it is paid: the way to check it is right there.
+  const check = page.getByRole("link", { name: "I have paid: check my payment" });
+  const [a, b] = [(await pay.boundingBox())!, (await check.boundingBox())!];
+  if (isMobile) expect(b.y - (a.y + a.height)).toBeLessThan(20);
+  else expect([b.y, b.height]).toEqual([a.y, a.height]);
+  await pay.click();
   await expect(page.getByRole("heading", { name: "Pay here" })).toBeVisible();
   expect(await orders(page, phone)).toBe(0);
   await gateway("paid");
@@ -516,6 +524,56 @@ test("lost answer, online payment: pressing again opens the payment page, and on
   await expect(page).toHaveURL(/\/order-confirmed$/);
   expect(await orders(page, phone)).toBe(1);
 });
+
+for (const said of ["paid", "silent"] as const) {
+  test(`the way back from the payment page is lost, then Place Order again: ${said}`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const phone = newPhone();
+    await addFromProductPage(page, PRODUCT, isMobile);
+    const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+    const gateway = (state: "unpaid" | "paid" | "silent") =>
+      page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, {
+        data: { state, gateways: ["bkash"] },
+      });
+    await gateway("unpaid");
+    let payPages = 0;
+    await page.route("https://sandbox.payment.bkash.com/**", (r) => {
+      payPages++;
+      return r.fulfill({ contentType: "text/html", body: "<h1>Pay here</h1>" });
+    });
+    await page.goto("/checkout", { waitUntil: "networkidle" });
+    await fillCheckout(page, phone);
+    await page.getByRole("radio", { name: /bKash/ }).check();
+    // The payment is open, and this tab still shows the form. It is then paid elsewhere.
+    await loseAnswer(page);
+    await placeOrder(page);
+    await expect(page.getByText("Your order may already have been placed")).toBeVisible();
+    await gateway(said);
+    await placeOrder(page);
+
+    const payLink = page.getByRole("link", { name: /continue to payment/ });
+    if (said === "silent") {
+      const unknown = page.getByText(/We could not find out yet whether your payment went through/);
+      for (const path of [null, "/cart", "/checkout"]) {
+        if (path) await page.goto(path);
+        await expect(unknown).toBeVisible();
+        await expect(payLink).toHaveCount(0);
+      }
+      expect(await axeViolations(page)).toEqual([]);
+      expect(await orders(page, phone)).toBe(0);
+      // The gateway answers again: just opening checkout is enough.
+      await gateway("paid");
+      await page.goto("/checkout");
+    }
+    await expect(page).toHaveURL(/\/order-confirmed$/);
+    await expect(payLink).toHaveCount(0);
+    expect(await orders(page, phone)).toBe(1);
+    expect(payPages).toBe(0);
+  });
+}
 
 test("checkout: details kept for a reload are gone once another page opens, or when they are old", async ({
   page,
@@ -539,11 +597,19 @@ test("checkout: details kept for a reload are gone once another page opens, or w
   const kept = () => page.evaluate(() => sessionStorage.getItem("tn-checkout-unsent"));
   const name = page.locator("[name=name]");
 
+  // Opened by a link or the address bar: deleted and not shown (issue 2106). The details are
+  // also written when the shopper leaves for another website, so only a page that the browser
+  // says was loaded again may show them.
   await page.goto("/checkout?kept=0");
+  await expect.poll(kept).toBeNull();
+  await expect(name).toHaveValue("");
+  // Loaded again, as an old page does by itself: shown, once.
+  await page.reload();
   await expect(name).toHaveValue("Rahim Ahmed");
   expect(await kept()).toBeNull();
 
   await page.goto(`/checkout?kept=${3 * 60_000}`);
+  await page.reload();
   await expect.poll(kept).toBeNull();
   await expect(name).toHaveValue("");
 
