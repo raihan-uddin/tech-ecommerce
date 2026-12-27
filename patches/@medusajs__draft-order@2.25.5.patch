@@ -1,8 +1,8 @@
 diff --git a/.medusa/server/src/admin/index.js b/.medusa/server/src/admin/index.js
-index ff416fbfb682d9b22fd807f49d2b7c39a3de7009..6e766ee388a69f90b2be412e2fa5eca431d4abd1 100644
+index 12a63b381c11187b7cf25085e3fcadcfb7a3c70c..53c6e82ed629156399e798737059d5626bbc181c 100644
 --- a/.medusa/server/src/admin/index.js
 +++ b/.medusa/server/src/admin/index.js
-@@ -739,6 +739,7 @@ var useDraftOrderConfirmEdit = (id, options) => {
+@@ -746,6 +746,7 @@ var useDraftOrderConfirmEdit = (id, options) => {
  	return (0, _tanstack_react_query.useMutation)({
  		mutationFn: () => sdk.admin.draftOrder.confirmEdit(id),
  		onSuccess: (data, variables, onMutateResult, context) => {
@@ -10,7 +10,7 @@ index ff416fbfb682d9b22fd807f49d2b7c39a3de7009..6e766ee388a69f90b2be412e2fa5eca4
  			queryClient.invalidateQueries({ queryKey: ordersQueryKeys.preview(id) });
  			queryClient.invalidateQueries({ queryKey: ordersQueryKeys.changes(id) });
  			queryClient.invalidateQueries({ queryKey: ordersQueryKeys.details() });
-@@ -6177,6 +6178,7 @@ var useCancelOrderEdit = ({ preview }) => {
+@@ -6189,6 +6190,7 @@ var useCancelOrderEdit = ({ preview }) => {
  	return { onCancel: (0, react.useCallback)(async () => {
  		if (!preview) return true;
  		let res = false;
@@ -18,7 +18,7 @@ index ff416fbfb682d9b22fd807f49d2b7c39a3de7009..6e766ee388a69f90b2be412e2fa5eca4
  		await cancelOrderEdit(void 0, {
  			onError: (e) => {
  				_medusajs_ui.toast.error(e.message);
-@@ -6190,12 +6192,16 @@ var useCancelOrderEdit = ({ preview }) => {
+@@ -6202,12 +6204,16 @@ var useCancelOrderEdit = ({ preview }) => {
  };
  // src/admin/hooks/order-edits/use-initiate-order-edit.tsx
  var IS_REQUEST_RUNNING = false;
@@ -37,10 +37,10 @@ index ff416fbfb682d9b22fd807f49d2b7c39a3de7009..6e766ee388a69f90b2be412e2fa5eca4
  			IS_REQUEST_RUNNING = true;
  			await mutateAsync(void 0, { onError: (e) => {
 diff --git a/.medusa/server/src/admin/index.mjs b/.medusa/server/src/admin/index.mjs
-index dc6c964ba7eaaf8d0180fb600096f12c31713b59..aef79b5ff4d30e50ed37c3837f580e7f1dd64c70 100644
+index c5bdc1be9e803492a4d232666c4a89fabf08e023..1e350791f4ea8ef988904a3c6f227beda2000d29 100644
 --- a/.medusa/server/src/admin/index.mjs
 +++ b/.medusa/server/src/admin/index.mjs
-@@ -714,6 +714,7 @@ var useDraftOrderConfirmEdit = (id, options) => {
+@@ -719,6 +719,7 @@ var useDraftOrderConfirmEdit = (id, options) => {
  	return useMutation({
  		mutationFn: () => sdk.admin.draftOrder.confirmEdit(id),
  		onSuccess: (data, variables, onMutateResult, context) => {
@@ -48,7 +48,7 @@ index dc6c964ba7eaaf8d0180fb600096f12c31713b59..aef79b5ff4d30e50ed37c3837f580e7f
  			queryClient.invalidateQueries({ queryKey: ordersQueryKeys.preview(id) });
  			queryClient.invalidateQueries({ queryKey: ordersQueryKeys.changes(id) });
  			queryClient.invalidateQueries({ queryKey: ordersQueryKeys.details() });
-@@ -6152,6 +6153,7 @@ var useCancelOrderEdit = ({ preview }) => {
+@@ -6162,6 +6163,7 @@ var useCancelOrderEdit = ({ preview }) => {
  	return { onCancel: useCallback(async () => {
  		if (!preview) return true;
  		let res = false;
@@ -56,7 +56,7 @@ index dc6c964ba7eaaf8d0180fb600096f12c31713b59..aef79b5ff4d30e50ed37c3837f580e7f
  		await cancelOrderEdit(void 0, {
  			onError: (e) => {
  				toast.error(e.message);
-@@ -6165,12 +6167,16 @@ var useCancelOrderEdit = ({ preview }) => {
+@@ -6175,12 +6177,16 @@ var useCancelOrderEdit = ({ preview }) => {
  };
  // src/admin/hooks/order-edits/use-initiate-order-edit.tsx
  var IS_REQUEST_RUNNING = false;

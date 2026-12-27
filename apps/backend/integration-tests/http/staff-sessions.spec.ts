@@ -8,6 +8,7 @@ import { signInLogWritten } from "../../src/lib/staff/sign-in-log";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { staffUser } from "../helpers/staff";
+import { totp } from "../helpers/totp";
 
 jest.setTimeout(300 * 1000);
 
@@ -15,6 +16,8 @@ const ok = { validateStatus: () => true };
 // Built at run time: a throwaway login for the throwaway test database, never a real secret.
 const PW = "session-pw-" + randomUUID();
 const MINUTE = 60_000;
+// Encrypts the two-factor secrets; read when medusa-config.ts loads, so set before the runner.
+process.env.AUTH_MFA_ENCRYPTION_KEY = randomUUID() + randomUUID();
 
 // Staff session limits (issue 288): 30 minutes idle, 10 hours from the sign-in, for the cookie
 // session and for bearer tokens. The clock is `staffClock`: no test waits.
@@ -187,6 +190,26 @@ medusaIntegrationTestRunner({
       // The record is gone (pruned, or removed by hand): refused, not let through.
       await pg()("staff_session").where({ id: sid }).del();
       await expectEnded(bearer);
+    });
+
+    it("switching on two-step sign-in keeps the session: Medusa's new token has the same sid", async () => {
+      const user = await staffLogin("s-2fa@shop.test");
+      const bearer = await signIn("s-2fa@shop.test");
+      const sid = claimsOf(bearer).sid!;
+      const post = (path: string, body: object) =>
+        api.post(path, body, { headers: { ...ip(), ...bearer }, ...ok });
+      const started = await post("/auth/mfa/factors", { provider: "totp" });
+      expect(started.status).toBe(200);
+      const verified = await post(`/auth/mfa/factors/${started.data.mfa_factor.id}/verify`, {
+        code: await totp(String(started.data.secret)),
+      });
+      expect(verified.status).toBe(200);
+      const upgraded = bearerOf(verified.data.token);
+      expect(claimsOf(upgraded).sid).toBe(sid);
+      expect((await me(upgraded)).status).toBe(200);
+      expect(await pg()("staff_session").where({ user_id: user.id }).select("id")).toEqual([
+        { id: sid },
+      ]);
     });
 
     it("idle: 30 minutes without a request ends the session, logged once; a token is good for 30 minutes", async () => {
