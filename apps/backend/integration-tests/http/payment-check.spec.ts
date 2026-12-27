@@ -393,6 +393,12 @@ medusaIntegrationTestRunner({
               orderId: it.orderId,
               cartId: it.cartId,
               sessionId: it.sessionId,
+              started: {
+                provider_id: SSL,
+                amount: it.total,
+                currency_code: "bdt",
+                data: expect.objectContaining({ ref: it.ref, amount: it.total, executed: false }),
+              },
             });
             const { data } = await api.get(
               `/admin/orders/${it.orderId}?fields=summary.pending_difference`,
@@ -411,6 +417,23 @@ medusaIntegrationTestRunner({
             const again = await count(it.noteId);
             expect([again.status, again.data.code]).toEqual([409, "gone"]);
             expect(await audits("payment.counted_for_order")).toHaveLength(1);
+          });
+
+          it("the shopper gave the payment up, so its session is gone: counted all the same", async () => {
+            const it = await staffDecide();
+            await removeSession(it.ref);
+            expect((await count(it.noteId)).data).toEqual({ ok: true });
+            const { payments, notes: open } = await lists();
+            expect([payments, open]).toEqual([[], []]);
+            expect(await audits("payment.counted_for_order")).toHaveLength(1);
+          });
+
+          it("started in another mode than the shop has now: not asked, staff try again", async () => {
+            const { noteId, ref } = await staffDecide();
+            await sql(`update payment_check set mode = 'live' where reference = ?`, [ref]);
+            const res = await count(noteId);
+            expect([res.status, res.data.code]).toEqual([409, "save_unclear"]);
+            expect(save).not.toHaveBeenCalled();
           });
 
           it.each(["not_paid", "unclear", "not_for_order", "settled"] as const)(

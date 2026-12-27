@@ -5,7 +5,7 @@ import { recordAuditInTransaction } from "../audit/record";
 import { orderProgress } from "../unfinished-orders";
 import { askGatewayDetail } from "./ask-gateway";
 import { reopenFailedPayment } from "./failed-payment";
-import { finishPaidOrder } from "./finish-paid-order";
+import { finishPaidOrder, type StartedPayment } from "./finish-paid-order";
 import { gatewayConfig } from "./gateway-config";
 import { sessionIdOf, type GatewayDetail } from "./gateway-provider";
 import { GATEWAYS, panelReference, sameAmount, type GatewaySlug } from "./gateways";
@@ -111,6 +111,22 @@ export async function askAbout(
     { provider_id: gatewayOf(row.gateway).provider_id, data: askedWith(row, noted) },
     waitMs,
   );
+}
+/**
+ * What `savePaymentForOrder` needs when the session is gone. Null when the shop runs in another mode
+ * than this payment: the gateway would answer about another account.
+ */
+export async function startedOf(
+  container: MedusaContainer,
+  row: PaymentCheckRow,
+): Promise<StartedPayment | null> {
+  if ((await gatewayConfig(row.gateway))?.mode !== row.mode) return null;
+  return {
+    provider_id: gatewayOf(row.gateway).provider_id,
+    amount: row.amount,
+    currency_code: "bdt",
+    data: askedWith(row, (await standingOf(container, row)).noted),
+  };
 }
 /** What the merchant panel shows for it. */
 export const shownReference = (row: PaymentCheckRow) =>

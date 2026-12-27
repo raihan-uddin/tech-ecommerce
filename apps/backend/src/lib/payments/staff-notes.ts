@@ -7,7 +7,7 @@ import {
   type AuditActor,
 } from "../audit/record";
 import { freeCartOf, takeOffCart } from "../cart-owner";
-import { askAbout, standingOf } from "./check-payments";
+import { askAbout, standingOf, startedOf } from "./check-payments";
 import { sessionRef } from "./gateway-provider";
 import { savePaymentForOrder, type SavePaymentResult } from "./finish-paid-order";
 import { GATEWAYS } from "./gateways";
@@ -340,10 +340,14 @@ export async function countNote(id: string, actor: AuditActor): Promise<CountNot
   const [found] = await rows(id);
   const cartId = found?.after?.cart_id;
   if (!found?.order_id || !cartId || kindOf(found) !== "payment_for_order") return "gone";
+  const row = await checkOf(sessionRef(found.entity_id));
+  const started = row && (await startedOf(appContainer, row));
+  if (row && !started) return "save_unclear";
   const saved = await savePaymentForOrder(appContainer, {
     orderId: found.order_id,
     cartId,
     sessionId: found.entity_id,
+    ...(started && { started }),
   });
   if ("refused" in saved) return `save_${saved.refused}`;
   const result = await countAndAnnounce(saved.paymentId, actor, { now: true });
