@@ -636,8 +636,10 @@ medusaIntegrationTestRunner({
 
         it("a cancelled order that did not count it", async () => {
           const { cart, id, total, orderId } = await paidTwice();
-          const cancelled = await post(`/admin/orders/${orderId}/cancel`);
-          expect([cancelled.status, cancelled.data.message]).toEqual([200, undefined]);
+          // As an order that was cancelled before the payment came in.
+          await sql(`update "order" set status = 'canceled', canceled_at = now() where id = ?`, [
+            orderId,
+          ]);
           const customer = await customerOf(cart.cartId);
           const [order] = await sql(`select display_id from "order" where id = ?`, [orderId]);
           const before = await refusedUntilSeen(customer, [
@@ -652,13 +654,18 @@ medusaIntegrationTestRunner({
           expect((await eraseCustomer(api, customer, owner)).status).toBe(200);
         });
 
-        it("paid, no order, and the cart was changed since", async () => {
+        it("paid, no order: named, and the erase waits until the refund is recorded", async () => {
           const { cart, id, total } = await taken();
-          await setQuantity(cart.cartId, 3);
-          expect(await list()).toMatchObject([{ id, order: null }]);
           const customer = await customerOf(cart.cartId);
           const tick = await refusedUntilSeen(customer, [{ order: null, amount: total }]);
-          expect((await eraseCustomer(api, customer, owner, tick)).status).toBe(200);
+          const held = await eraseCustomer(api, customer, owner, tick);
+          expect([held.status, held.data.message]).toEqual([
+            400,
+            expect.stringContaining("This customer paid, but no order was made."),
+          ]);
+          expect((await sent(id, total)).status).toBe(200);
+          expect((await readOpenPoints(api, customer, owner)).points.owed).toEqual([]);
+          expect((await eraseCustomer(api, customer, owner)).status).toBe(200);
         });
 
         it("money the order did count is named once", async () => {
