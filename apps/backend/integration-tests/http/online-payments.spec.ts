@@ -2301,13 +2301,15 @@ medusaIntegrationTestRunner({
               const cart = await failed(gateway);
               cart.pay();
               const before = starts();
-              const later = async <T>(wait: number, send: () => Promise<T>) => {
+              const later = async <T>(wait: number, send: () => Promise<T>): Promise<T> => {
                 await new Promise((r) => setTimeout(r, Math.max(0, wait)));
                 return send();
               };
               const [done, start] = await Promise.all([
                 later(-ms, () => cart.complete()),
-                later(ms, () => cart.startPayment(PROVIDERS[gateway])),
+                later<{ status: number; data: { code?: string } }>(ms, () =>
+                  cart.startPayment(PROVIDERS[gateway]),
+                ),
               ]);
               expect([start.status, start.data.code]).toEqual([
                 409,
