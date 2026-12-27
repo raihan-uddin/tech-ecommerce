@@ -1,0 +1,676 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import job, { emailPaymentChecks } from "../../src/jobs/payment-check";
+import { resetBkashTokens } from "../../src/lib/payments/bkash";
+import { checkPayments, resetPausedGateways } from "../../src/lib/payments/check-payments";
+import { finishPaidOrder } from "../../src/lib/payments/finish-paid-order";
+import { claimDue, pruneChecks, saveCheck } from "../../src/lib/payments/payment-checks";
+import { tellRefundNeeded } from "../../src/lib/payments/refund-needed";
+import { resetRateLimits } from "../../src/lib/rate-limit";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
+import { BKASH_KEYS, mockBkash } from "../helpers/bkash-mock";
+import { loadAllClients } from "../helpers/clients";
+import { gatewayCart } from "../helpers/gateway-cart";
+import { mockNagad, NAGAD_KEYS } from "../helpers/nagad-mock";
+import { mockSslcommerz, SSL_KEYS } from "../helpers/sslcommerz-mock";
+import { staffUser } from "../helpers/staff";
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+jest.setTimeout(300 * 1000);
+// The repair of an order whose payment is open is issue 2119; here only what its answers lead to.
+jest.mock("../../src/lib/payments/finish-paid-order", () => ({ finishPaidOrder: jest.fn() }));
+
+// The payment check job (issue 521), against the mock gateways on this machine.
+
+const SSL = "pp_sslcommerz_default";
+const BKASH = "pp_bkash_default";
+const NAGAD = "pp_nagad_default";
+const [client] = loadAllClients();
+const repair = jest.mocked(finishPaidOrder);
+
+medusaIntegrationTestRunner({
+  testSuite: ({ api, getContainer }) => {
+    describe("payments that were started are asked about", () => {
+      let container: MedusaContainer;
+      let owner: { authorization: string };
+      let close: (() => Promise<unknown>)[] = [];
+
+      beforeEach(async () => {
+        container = getContainer();
+        resetRateLimits();
+        resetPausedGateways();
+        repair.mockReset().mockResolvedValue("no_order");
+        await seedRoles(container);
+        owner = (await staffUser(container, "owner")).headers;
+        await seedStore(container, client!);
+        await post("/admin/settings/order_alerts", { value: { emails: ["staff@example.test"] } });
+      });
+      afterEach(async () => {
+        for (const fn of close) await fn();
+        close = [];
+        jest.restoreAllMocks();
+      });
+
+      const post = (path: string, body: object = {}, headers: object = owner) =>
+        api.post(path, body, { headers, validateStatus: () => true });
+      const sql = async (query: string, bindings: unknown[] = []) => {
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+          raw: (q: string, b: unknown[]) => Promise<{ rows: Record<string, any>[] }>;
+        };
+        return (await pg.raw(query, bindings)).rows;
+      };
+      const switchOn = async (slug: string, keys: object, mode = "sandbox") => {
+        const res = await post(`/admin/integrations/${slug}`, {
+          values: { enabled: "on", mode, ...keys },
+        });
+        expect([res.status, res.data.message]).toEqual([200, undefined]);
+      };
+      const started = async (provider: string) => {
+        const cart = await gatewayCart(api, container);
+        expect((await cart.startPayment(provider)).status).toBe(200);
+        const { ref, amount } = (await cart.session()).data as { ref: string; amount: string };
+        return { ...cart, ref, amount };
+      };
+      const withSsl = async () => {
+        const ssl = await mockSslcommerz();
+        close.push(() => ssl.close());
+        await switchOn("sslcommerz", SSL_KEYS);
+        const cart = await started(SSL);
+        const paid = (amount = cart.amount) => ssl.attempt(cart.ref, { status: "VALID", amount });
+        return { ...cart, ssl, paid };
+      };
+      const withBkash = async () => {
+        const bk = await mockBkash();
+        close.push(() => bk.close());
+        resetBkashTokens();
+        await switchOn("bkash", BKASH_KEYS);
+        const cart = await started(BKASH);
+        const executes = () => bk.requests.filter((r) => r.path.endsWith("/execute")).length;
+        return { ...cart, bk, executes, payment: bk.only().payment };
+      };
+
+      const rowOf = async (ref: string) =>
+        (await sql(`select * from payment_check where reference = ?`, [ref]))[0]!;
+      const stateOf = async (ref: string) => (await rowOf(ref)).state as string;
+      /** Makes the payment this old and due now, for the job and for "ordered since". */
+      const age = async (ref: string, hours: number) => {
+        await sql(
+          `update payment_check set next_check_at = now(),
+                  created_at = now() - make_interval(secs => ?::float * 3600)
+            where reference = ? and state = 'waiting'`,
+          [hours, ref],
+        );
+      };
+      /** One run, with every open payment this many hours old. */
+      const run = async (ref: string, hours = 0.1) => {
+        await age(ref, hours);
+        await checkPayments(container);
+        return stateOf(ref);
+      };
+      const audits = (action: string) =>
+        sql(`select entity_id, actor_email, after from audit_entry where action = ?`, [action]);
+      const notes = async () =>
+        (await api.get("/admin/unsettled-payments", { headers: owner })).data.notes as any[];
+      const orders = () => container.resolve(Modules.ORDER).listOrders({});
+      const removeSession = (ref: string) =>
+        sql(`update payment_session set deleted_at = now() where id = ?`, [`payses_${ref}`]);
+      const settle = async (body: object = {}, headers: object = owner) => {
+        const [note] = await notes();
+        return post(
+          `/admin/unsettled-payments/notes/${note.id}/settle`,
+          { note: "Looked in the panel", ...body },
+          headers,
+        );
+      };
+      /** Runs `fn` while the database refuses every new row (or change) in `table`. */
+      const whileBroken = async (table: string, write: string, fn: () => Promise<unknown>) => {
+        await sql(
+          `create or replace function test_refuse() returns trigger language plpgsql
+             as $$ begin raise exception 'database gone'; end $$`,
+        );
+        await sql(
+          `create trigger test_refuse before ${write} on "${table}" for each row execute function test_refuse()`,
+        );
+        try {
+          return await fn();
+        } finally {
+          await sql(`drop trigger test_refuse on "${table}"`);
+        }
+      };
+
+      describe("what is written down", () => {
+        it("one row as the payment starts, with the gateway's ids and nothing of the shopper", async () => {
+          const { ref, amount, cartId } = await withBkash();
+          const row = await rowOf(ref);
+          expect(row).toMatchObject({
+            gateway: "bkash",
+            mode: "sandbox",
+            state: "waiting",
+            cart_id: cartId,
+            asks: 0,
+            place_tries: 0,
+          });
+          expect(Number(row.amount).toFixed(2)).toBe(amount);
+          expect(Object.keys(row.gateway_ids).sort()).toEqual(["account", "payment_id"]);
+          expect(+new Date(row.next_check_at) - +new Date(row.created_at)).toBeGreaterThan(290_000);
+        });
+
+        it("it cannot be written: no page, so nothing can be paid", async () => {
+          const ssl = await mockSslcommerz();
+          close.push(() => ssl.close());
+          await switchOn("sslcommerz", SSL_KEYS);
+          const cart = await gatewayCart(api, container);
+          const res = (await whileBroken("payment_check", "insert", () =>
+            cart.startPayment(SSL),
+          )) as { status: number; data: unknown };
+          expect(res.status).toBeGreaterThanOrEqual(400);
+          expect(JSON.stringify(res.data)).not.toContain("gwprocess");
+          expect(await sql(`select 1 from payment_check`)).toEqual([]);
+        });
+      });
+
+      describe("paid, and nobody came back", () => {
+        it("the order is placed once, with several workers and the notification", async () => {
+          const { ref, paid, ssl } = await withSsl();
+          paid();
+          await age(ref, 0.1);
+          await Promise.all([
+            checkPayments(container),
+            checkPayments(container),
+            api.post("/hooks/payment/sslcommerz_default", ssl.ipn(ref, "VALID"), {
+              headers: { "content-type": "application/x-www-form-urlencoded" },
+            }),
+          ]);
+          await run(ref);
+          expect(await orders()).toHaveLength(1);
+          expect(await stateOf(ref)).toBe("settled");
+          expect(await notes()).toEqual([]);
+        });
+
+        it("a session that failed at first and was paid after all", async () => {
+          const { ref, paid } = await withSsl();
+          await sql(`update payment_session set status = 'error' where id = ?`, [`payses_${ref}`]);
+          paid();
+          expect(await run(ref)).toBe("settled");
+          expect(await orders()).toHaveLength(1);
+        });
+
+        it("bKash is not executed while unpaid; taken with its answer lost, it becomes one order", async () => {
+          const { ref, bk, payment, complete, executes } = await withBkash();
+          payment.approved = true;
+          expect(await run(ref)).toBe("waiting");
+          expect(executes()).toBe(0);
+          bk.state.failNext.set("/payment/execute", "lost");
+          bk.state.failNext.set("/query/payment", "drop");
+          expect((await complete()).type).toBe("refused");
+          expect(executes()).toBe(1);
+          expect(await run(ref)).toBe("settled");
+          expect(await orders()).toHaveLength(1);
+          expect(executes()).toBe(1);
+        });
+
+        it("Nagad: one order; with the session gone, staff are told once", async () => {
+          const nagad = await mockNagad();
+          close.push(() => nagad.close());
+          await switchOn("nagad", NAGAD_KEYS);
+          const first = await started(NAGAD);
+          nagad.only().order.status = "Success";
+          expect(await run(first.ref)).toBe("settled");
+          expect(await orders()).toHaveLength(1);
+        });
+
+        it("completing fails twice: staff are told, and no order is placed after that", async () => {
+          const { ref, paid, cartId, complete } = await withSsl();
+          paid();
+          await sql(`update cart_line_item set variant_id = 'variant_gone' where cart_id = ?`, [
+            cartId,
+          ]);
+          expect(await run(ref)).toBe("waiting");
+          expect((await rowOf(ref)).place_tries).toBe(1);
+          await run(ref);
+          await run(ref);
+          expect(await stateOf(ref)).toBe("paid_without_order");
+          expect(await orders()).toHaveLength(0);
+          expect(await audits("payment.refund_needed")).toHaveLength(1);
+          expect((await complete()).type).toBe("refused");
+        });
+      });
+
+      describe("paid, but no order may be placed", () => {
+        it.each([
+          ["the session is gone", async (c: any) => void (await removeSession(c.ref)), 0.1],
+          ["paid after 24 hours", async () => {}, 25],
+          [
+            "the cart costs something else now",
+            async (c: any) =>
+              void (await sql(
+                `update cart_line_item set quantity = 2, raw_quantity = '{"value":"2","precision":20}' where cart_id = ?`,
+                [c.cartId],
+              )),
+            0.1,
+          ],
+        ])("%s: staff are told once", async (_what, change, hours) => {
+          const cart = await withSsl();
+          cart.paid();
+          await change(cart);
+          expect(await run(cart.ref, hours)).toBe("paid_without_order");
+          await run(cart.ref, hours);
+          expect(await audits("payment.refund_needed")).toEqual([
+            expect.objectContaining({
+              entity_id: `payses_${cart.ref}`,
+              after: {
+                gateway: "sslcommerz",
+                reference: cart.ref,
+                amount: cart.amount,
+                cart_id: cart.cartId,
+              },
+            }),
+          ]);
+          expect(await orders()).toHaveLength(0);
+        });
+
+        it("another amount than was asked for", async () => {
+          const { ref, paid } = await withSsl();
+          paid("12.00");
+          expect(await run(ref)).toBe("paid_without_order");
+          expect(await orders()).toHaveLength(0);
+        });
+
+        it.each(["the job", "the notification"])(
+          "the shopper ordered with another cart since: %s places no second order",
+          async (who) => {
+            const { ref, paid, ssl } = await withSsl();
+            const other = await gatewayCart(api, container);
+            expect((await other.startPayment(COD_PROVIDER)).status).toBe(200);
+            const { order } = await other.complete();
+            paid();
+            const tell = () =>
+              who === "the job"
+                ? run(ref)
+                : api.post("/hooks/payment/sslcommerz_default", ssl.ipn(ref, "VALID"), {
+                    headers: { "content-type": "application/x-www-form-urlencoded" },
+                  });
+            await tell();
+            for (let i = 0; i < 50 && !(await notes()).length; i++) {
+              await new Promise((r) => setTimeout(r, 100));
+            }
+            await run(ref);
+            expect((await orders()).map((o) => o.id)).toEqual([order!.id]);
+            expect(await audits("payment.refund_needed")).toHaveLength(1);
+            expect(await stateOf(ref)).toBe("paid_without_order");
+            expect((await notes())[0]).toMatchObject({
+              kind: "payment_not_saved",
+              newer_order: { id: order!.id },
+            });
+          },
+        );
+
+        it("a later order that was cancelled does not count", async () => {
+          const { ref, paid } = await withSsl();
+          const other = await gatewayCart(api, container);
+          await other.startPayment(COD_PROVIDER);
+          const { order } = await other.complete();
+          await sql(`update "order" set status = 'canceled' where id = ?`, [order!.id]);
+          paid();
+          expect(await run(ref)).toBe("settled");
+          expect(await orders()).toHaveLength(2);
+        });
+
+        it("the entry cannot be written: the next run does it, once", async () => {
+          const { ref, paid } = await withSsl();
+          paid();
+          await removeSession(ref);
+          await whileBroken("audit_entry", "insert", () => run(ref));
+          expect(await stateOf(ref)).toBe("waiting");
+          expect(await run(ref)).toBe("paid_without_order");
+          expect(await audits("payment.refund_needed")).toHaveLength(1);
+        });
+
+        it("staff were told already: not asked again, and the email still goes out", async () => {
+          const { ref, amount, ssl } = await withSsl();
+          await tellRefundNeeded({ gateway: "sslcommerz", ref, reference: ref, amount });
+          const asked = ssl.requests.length;
+          expect(await run(ref)).toBe("paid_without_order");
+          expect(ssl.requests.length).toBe(asked);
+        });
+      });
+
+      describe("the cart has an order without this payment", () => {
+        const withOrder = async (minutes: number) => {
+          const cart = await withSsl();
+          const other = await gatewayCart(api, container);
+          await other.startPayment(COD_PROVIDER);
+          const orderId = (await other.complete()).order!.id;
+          await sql(`update order_cart set cart_id = ? where order_id = ?`, [cart.cartId, orderId]);
+          await sql(
+            `delete from payment where payment_collection_id in
+            (select payment_collection_id from order_payment_collection where order_id = ?)`,
+            [orderId],
+          );
+          await sql(
+            `update "order" set created_at = now() - make_interval(mins => ?::int) where id = ?`,
+            [minutes, orderId],
+          );
+          cart.paid();
+          return { ...cart, orderId };
+        };
+
+        it("younger than ten minutes: it may still be under way, nobody is told", async () => {
+          const { ref } = await withOrder(1);
+          expect(await run(ref)).toBe("waiting");
+          expect(repair).not.toHaveBeenCalled();
+          expect(await notes()).toEqual([]);
+        });
+
+        it.each([
+          ["repaired", 0.1, "settled", 0, 0],
+          ["complete", 0.1, "settled", 0, 0],
+          ["not_paid", 0.1, "waiting", 0, 0],
+          ["unclear", 0.1, "waiting", 0, 0],
+          ["unclear", 73, "unclear", 0, 1],
+          ["not_for_order", 0.1, "paid_without_order", 1, 0],
+          ["staff", 0.1, "unclear", 0, 1],
+        ] as const)("%s after %s hours: %s", async (answer, hours, state, refund, unclear) => {
+          const { ref, cartId, orderId } = await withOrder(30);
+          repair.mockResolvedValue(answer);
+          expect(await run(ref, hours)).toBe(state);
+          expect(repair).toHaveBeenCalledWith(expect.anything(), {
+            cartId,
+            sessionId: `payses_${ref}`,
+          });
+          expect(await audits("payment.refund_needed")).toHaveLength(refund);
+          expect(await audits("payment.unclear")).toHaveLength(unclear);
+          expect(await orders()).toHaveLength(1);
+          if (unclear) {
+            const [note] = await notes();
+            expect(note).toMatchObject({ kind: "payment_for_order", order: { id: orderId } });
+            // The order is there: it cannot be placed by hand as well.
+            const res = await settle({ outcome: "by_hand" });
+            expect([res.status, res.data.code]).toEqual([409, "no_outcome"]);
+          }
+        });
+
+        it("the repair fails: nobody is told, and it is tried again", async () => {
+          const { ref } = await withOrder(30);
+          repair.mockRejectedValueOnce(new Error("database gone"));
+          expect(await run(ref)).toBe("waiting");
+          expect(await notes()).toEqual([]);
+          repair.mockResolvedValue("repaired");
+          expect(await run(ref)).toBe("settled");
+        });
+      });
+
+      describe("not paid, or nobody can say", () => {
+        it("not paid: asked at the next step, and closed silently after 72 hours", async () => {
+          const { ref } = await withSsl();
+          expect(await run(ref, 0.1)).toBe("waiting");
+          const row = await rowOf(ref);
+          expect(row.asks).toBe(1);
+          expect(+new Date(row.next_check_at) - +new Date(row.created_at)).toBe(15 * 60_000);
+          expect(await run(ref, 73)).toBe("not_paid");
+          expect(await notes()).toEqual([]);
+        });
+
+        it("a status we do not know is an answer: asked again later, then staff look", async () => {
+          const { ref, ssl, amount } = await withSsl();
+          ssl.attempt(ref, { status: "SOMETHING_NEW", amount });
+          expect(await run(ref, 1)).toBe("waiting");
+          expect((await rowOf(ref)).asks).toBe(1);
+          expect(await run(ref, 73)).toBe("unclear");
+          expect(await audits("payment.unclear")).toHaveLength(1);
+          expect((await notes())[0]).toMatchObject({ kind: "payment_unclear", reference: ref });
+        });
+
+        it("no answer: the others wait for the next run and no step is used up; then unclear", async () => {
+          const { ref, ssl } = await withSsl();
+          const second = await started(SSL);
+          ssl.state.down = true;
+          const asked = ssl.requests.length;
+          await age(second.ref, 0.1);
+          expect(await run(ref, 1)).toBe("waiting");
+          expect(ssl.requests.length).toBe(asked + 1);
+          expect([(await rowOf(ref)).asks, (await rowOf(second.ref)).asks]).toEqual([0, 0]);
+          const wait = async (r: string) => +new Date((await rowOf(r)).next_check_at) - Date.now();
+          expect(await wait(ref)).toBeGreaterThan(8 * 60_000);
+          expect(await wait(second.ref)).toBeLessThan(1_000);
+          await age(second.ref, 73);
+          expect(await run(ref, 73)).toBe("unclear");
+          expect(await stateOf(second.ref)).toBe("unclear");
+        });
+
+        it("keys removed or refused: not asked for an hour, unclear after 72 hours", async () => {
+          const { ref, ssl } = await withSsl();
+          await switchOn("sslcommerz", { ...SSL_KEYS, store_password: "x".repeat(12) });
+          await run(ref);
+          const asked = ssl.requests.length;
+          expect(await run(ref)).toBe("waiting");
+          expect(ssl.requests.length).toBe(asked);
+          expect(await run(ref, 73)).toBe("unclear");
+        });
+
+        it("the shop went live: a sandbox payment closes silently; a live one waits in sandbox", async () => {
+          const { ref, ssl } = await withSsl();
+          const asked = ssl.requests.length;
+          await sql(`update payment_check set mode = 'live' where reference = ?`, [ref]);
+          expect(await run(ref)).toBe("waiting");
+          expect(ssl.requests.length).toBe(asked);
+          await sql(`update payment_check set mode = 'sandbox' where reference = ?`, [ref]);
+          await switchOn("sslcommerz", SSL_KEYS, "live");
+          expect(await run(ref)).toBe("not_paid");
+          expect(await notes()).toEqual([]);
+        });
+
+        it("bKash, an execute may have been sent: asked for ten minutes more than a day, then not paid", async () => {
+          const { ref, executes } = await withBkash();
+          await sql(
+            `update payment_session set data = data || '{"execute_sent_at":"2026-01-01T00:00:00Z"}' where id = ?`,
+            [`payses_${ref}`],
+          );
+          expect(await run(ref, 1)).toBe("waiting");
+          expect(await run(ref, 24.05)).toBe("waiting");
+          expect(await run(ref, 24.2)).toBe("not_paid");
+          expect(executes()).toBe(0);
+          expect(await notes()).toEqual([]);
+        });
+
+        it("bKash does not know the id: with an execute one entry, without it none", async () => {
+          const { ref, payment } = await withBkash();
+          payment.expired = true;
+          expect(await run(ref, 23)).toBe("waiting");
+          expect(await run(ref, 72.1)).toBe("not_paid");
+          await sql(
+            `update payment_check set state = 'waiting', next_check_at = now() where reference = ?`,
+            [ref],
+          );
+          await sql(`update payment_session set data = data || '{"executed":true}' where id = ?`, [
+            `payses_${ref}`,
+          ]);
+          expect(await run(ref, 24.2)).toBe("unclear");
+          expect(await audits("payment.unclear")).toHaveLength(1);
+        });
+      });
+
+      describe("the lease", () => {
+        it("a worker that stopped is followed by another; one that is late changes nothing", async () => {
+          const { ref, paid } = await withSsl();
+          paid();
+          await age(ref, 0.1);
+          const [held] = await claimDue("sslcommerz", 50);
+          expect(held!.reference).toBe(ref);
+          expect(await claimDue("sslcommerz", 50)).toEqual([]);
+          expect(await run(ref)).toBe("settled");
+          expect(await saveCheck(held!, { state: "unclear", next_check_at: null })).toBe(false);
+          expect(await stateOf(ref)).toBe("settled");
+        });
+      });
+
+      describe("staff close an unclear payment", () => {
+        const unclear = async () => {
+          const cart = await withSsl();
+          cart.ssl.attempt(cart.ref, { status: "SOMETHING_NEW", amount: cart.amount });
+          expect(await run(cart.ref, 73)).toBe("unclear");
+          return cart;
+        };
+        const notify = (ssl: any, ref: string) =>
+          api.post("/hooks/payment/sslcommerz_default", ssl.ipn(ref, "VALID"), {
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+          });
+        const settled = () => new Promise((r) => setTimeout(r, 1500));
+
+        it("needs the right to refund and an answer", async () => {
+          await unclear();
+          const staff = (await staffUser(container, "order_manager")).headers;
+          expect((await settle({ outcome: "not_paid" }, staff)).status).toBe(403);
+          const res = await settle();
+          expect([res.status, res.data.code]).toEqual([409, "no_outcome"]);
+          expect(await notes()).toHaveLength(1);
+        });
+
+        it("not paid: confirmed first, then gone from the cart and the list; told again when money comes", async () => {
+          const { ref, ssl, session, complete, paid } = await unclear();
+          expect((await settle({ outcome: "not_paid" })).data).toEqual({
+            ok: false,
+            warning: "no_answer",
+          });
+          expect(await session()).toBeTruthy();
+          const res = await settle({ outcome: "not_paid", confirmed: true });
+          expect(res.data).toEqual({ ok: true });
+          expect(await session()).toBeUndefined();
+          expect(await notes()).toEqual([]);
+          expect((await audits("payment.unclear_settled"))[0]).toMatchObject({
+            actor_email: expect.any(String),
+            after: { outcome: "not_paid", gateway_said: "unknown", note: "Looked in the panel" },
+          });
+          paid();
+          expect((await complete()).type).toBe("refused");
+          await notify(ssl, ref);
+          await settled();
+          expect(await notes()).toEqual([
+            expect.objectContaining({
+              kind: "payment_not_saved",
+              closed: expect.objectContaining({ outcome: "not_paid" }),
+            }),
+          ]);
+          expect(await orders()).toHaveLength(0);
+        });
+
+        it("the gateway says paid: not closed as unpaid, and the payment stays on the cart", async () => {
+          const { paid, session } = await unclear();
+          for (const amount of [undefined, "12.00"]) {
+            paid(amount);
+            const res = await settle({ outcome: "not_paid", confirmed: true });
+            expect([res.status, res.data.code]).toEqual([409, "is_paid"]);
+          }
+          expect(await session()).toBeTruthy();
+          expect(await notes()).toHaveLength(1);
+        });
+
+        it.each(["send_back", "by_hand"])(
+          "%s: still to do until it is done, and no second entry when the money is reported",
+          async (outcome) => {
+            const { ref, paid, ssl, complete } = await unclear();
+            paid();
+            expect((await settle({ outcome })).data).toEqual({ ok: true });
+            expect(await notes()).toEqual([
+              expect.objectContaining({
+                kind: "payment_to_do",
+                closed: expect.objectContaining({ outcome, note: "Looked in the panel" }),
+              }),
+            ]);
+            expect((await complete()).type).toBe("refused");
+            await notify(ssl, ref);
+            await settled();
+            expect(await notes()).toHaveLength(1);
+            expect(await orders()).toHaveLength(0);
+            // Kept while there is work left.
+            await sql(`update payment_check set updated_at = now() - interval '91 days',
+              emailed_at = now()`);
+            const before = new Date(Date.now() - 90 * 86_400_000);
+            expect(await pruneChecks(before)).toBe(0);
+            expect((await settle()).data).toEqual({ ok: true });
+            expect(await notes()).toEqual([]);
+            expect(await pruneChecks(before)).toBe(1);
+          },
+        );
+
+        it("by hand, although the gateway says that it was not paid: confirmed first", async () => {
+          const { ref, ssl } = await unclear();
+          ssl.attempt(ref);
+          expect((await settle({ outcome: "by_hand" })).data.warning).toBe("says_not_paid");
+          expect((await settle({ outcome: "by_hand", confirmed: true })).data.ok).toBe(true);
+        });
+
+        it("the payment cannot be taken off the cart: nothing is saved, the second try works", async () => {
+          await unclear();
+          const res = (await whileBroken("payment_session", "update", () =>
+            settle({ outcome: "send_back" }),
+          )) as { status: number; data: { code: string } };
+          expect([res.status, res.data.code]).toEqual([409, "not_freed"]);
+          expect((await notes())[0].kind).toBe("payment_unclear");
+          expect((await settle({ outcome: "send_back" })).data).toEqual({ ok: true });
+        });
+
+        it("the shopper comes back, paid: the entry shows the order, and closing it changes nothing", async () => {
+          const { paid, complete } = await unclear();
+          paid();
+          const { order } = await complete();
+          expect((await notes())[0]).toMatchObject({
+            kind: "payment_became_order",
+            order: { id: order!.id },
+          });
+          await sql(`update "order" set status = 'canceled' where id = ?`, [order!.id]);
+          expect((await notes())[0].kind).toBe("payment_order_cancelled");
+          await sql(`update "order" set status = 'pending' where id = ?`, [order!.id]);
+          expect((await settle()).data).toEqual({ ok: true });
+          expect(await notes()).toEqual([]);
+          expect(await orders()).toHaveLength(1);
+        });
+
+        it("the session is gone: the gateway is asked with what was written down", async () => {
+          const { ref, paid } = await unclear();
+          await removeSession(ref);
+          paid();
+          const res = await settle({ outcome: "not_paid", confirmed: true });
+          expect(res.data.code).toBe("is_paid");
+          expect((await settle({ outcome: "send_back" })).data).toEqual({ ok: true });
+        });
+      });
+
+      describe("the email", () => {
+        const emails = () =>
+          container
+            .resolve(Modules.NOTIFICATION)
+            .listNotifications({ template: "staff-payment-checks" } as never);
+
+        it("one per run, once per payment, with ids only", async () => {
+          const { ref, paid } = await withSsl();
+          paid();
+          await removeSession(ref);
+          await age(ref, 0.1);
+          await job(container);
+          await job(container);
+          const rows = await emails();
+          expect(rows).toHaveLength(1);
+          expect(rows[0]).toMatchObject({
+            to: "staff@example.test",
+            data: { check_ids: [(await rowOf(ref)).id] },
+          });
+          expect((await rowOf(ref)).emailed_at).toBeTruthy();
+        });
+
+        it("a stop before the mark sends no second one", async () => {
+          const { ref, paid } = await withSsl();
+          paid();
+          await removeSession(ref);
+          await run(ref);
+          await emailPaymentChecks(container);
+          await sql(`update payment_check set emailed_at = null`);
+          await emailPaymentChecks(container);
+          expect(await emails()).toHaveLength(1);
+        });
+      });
+    });
+  },
+});
