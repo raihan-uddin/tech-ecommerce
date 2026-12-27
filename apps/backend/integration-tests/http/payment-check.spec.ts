@@ -642,7 +642,8 @@ medusaIntegrationTestRunner({
 
         it("keys removed or refused: not asked for an hour, unclear after 72 hours", async () => {
           const { ref, ssl } = await withSsl();
-          await switchOn("sslcommerz", { ...SSL_KEYS, store_password: "x".repeat(12) });
+          const other = "x".repeat(12);
+          await switchOn("sslcommerz", { ...SSL_KEYS, store_password: other });
           await run(ref);
           const asked = ssl.requests.length;
           expect(await run(ref)).toBe("waiting");
