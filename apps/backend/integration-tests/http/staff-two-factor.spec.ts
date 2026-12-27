@@ -18,7 +18,8 @@ const PASSWORD = `${randomUUID()}-pw`;
 process.env.AUTH_MFA_ENCRYPTION_KEY = randomUUID() + randomUUID();
 
 const SETUP = "Your role requires two-factor authentication. Set it up in your profile first.";
-const SIGN_IN = "Your role requires two-factor authentication. Sign in again with a code.";
+/** Since Medusa 2.25 a login from before the setup is refused by Medusa itself, on every route. */
+const OLD_LOGIN = [401, "MFA verification is required to complete this request", undefined];
 
 medusaIntegrationTestRunner({
   env: {},
@@ -110,19 +111,18 @@ medusaIntegrationTestRunner({
         return { id: user.id, email, headers: bearer(await login(email)) };
       }
 
-      /** Sets it up as the profile page does; the recovery codes as the last step. */
+      /** Sets it up as the profile page does; Medusa answers with the recovery codes. */
       async function setUp(headers: Headers) {
         const started = await call("post", "/auth/mfa/factors", headers, { provider: "totp" });
         expect(started.status).toBe(200);
         const secret = String(started.data.secret);
         const factor = String(started.data.mfa_factor.id);
         const verified = await call("post", `/auth/mfa/factors/${factor}/verify`, headers, {
-          code: totp(secret),
+          code: await totp(secret),
         });
         expect(verified.status).toBe(200);
-        const codes = await call("post", "/auth/mfa/recovery-codes", headers, {});
-        expect(codes.status).toBe(200);
-        return { secret, factor, recovery: codes.data.recovery_codes! };
+        expect(verified.data.recovery_codes).toHaveLength(10);
+        return { secret, factor, recovery: verified.data.recovery_codes! };
       }
 
       async function codeLogin(email: string, code: string, method = "totp") {
@@ -140,7 +140,11 @@ medusaIntegrationTestRunner({
       async function owner() {
         const me = await staff("owner");
         const mfa = await setUp(me.headers);
-        return { ...me, ...mfa, headers: bearer(await codeLogin(me.email, totp(mfa.secret))) };
+        return {
+          ...me,
+          ...mfa,
+          headers: bearer(await codeLogin(me.email, await totp(mfa.secret))),
+        };
       }
       const requires = (headers: object, role: string, required: unknown) =>
         call("post", `/admin/roles/${role}/mfa`, headers, { required } as object);
@@ -199,15 +203,12 @@ medusaIntegrationTestRunner({
         expect((await call("get", "/admin/products", other.headers)).status).toBe(200);
 
         const { secret, factor } = await setUp(manager.headers);
-        const old = await call("get", "/admin/products", manager.headers);
-        expect([old.status, old.data.message, old.data.code]).toEqual([
-          403,
-          SIGN_IN,
-          "two_factor_sign_in",
-        ]);
-        expect(await step(manager.headers)).toBe("sign_in");
+        for (const path of ["/admin/products", "/admin/me/permissions"]) {
+          const old = await call("get", path, manager.headers);
+          expect([old.status, old.data.message, old.data.code]).toEqual(OLD_LOGIN);
+        }
 
-        const signedIn = bearer(await codeLogin(manager.email, totp(secret)));
+        const signedIn = bearer(await codeLogin(manager.email, await totp(secret)));
         expect((await call("get", "/admin/products", signedIn)).status).toBe(200);
         expect(await step(signedIn)).toBeNull();
         const fresh = await call("post", "/auth/token/refresh", signedIn);
@@ -230,7 +231,7 @@ medusaIntegrationTestRunner({
           call("delete", `/auth/mfa/factors/${factor}`, signedIn, body);
         expect((await remove({})).status).toBe(400);
         expect((await call("get", "/admin/products", signedIn)).status).toBe(200);
-        expect((await remove({ method: "totp", code: totp(secret) })).status).toBe(200);
+        expect((await remove({ method: "totp", code: await totp(secret) })).status).toBe(200);
         expect((await call("get", "/admin/products", signedIn)).data.code).toBe("two_factor_setup");
 
         expect((await requires(boss.headers, "manager", false)).status).toBe(200);
@@ -258,8 +259,10 @@ medusaIntegrationTestRunner({
       it("recovery codes are made once per setup; new ones need a code from the app", async () => {
         const boss = await owner();
         await requires(boss.headers, "owner", true);
+        // Medusa asks for a code from the app here; refused before it is read.
+        const body = { method: "totp", code: "000000" };
         const make = async (headers: object) => {
-          const res = await call("post", "/auth/mfa/recovery-codes", headers, {});
+          const res = await call("post", "/auth/mfa/recovery-codes", headers, body);
           return [res.status, res.data.message ?? null];
         };
         const refused = [
@@ -272,7 +275,7 @@ medusaIntegrationTestRunner({
         const before = await stored();
         expect(before).toHaveLength(10);
         expect(await make(boss.headers)).toEqual(refused);
-        const anywhere = await call("post", "/AUTH/mfa/recovery-codes/", boss.headers, {});
+        const anywhere = await call("post", "/AUTH/mfa/recovery-codes/", boss.headers, body);
         expect(anywhere.status).toBe(403);
         // Nothing was made or replaced: the codes of before still work.
         expect(await stored()).toEqual(before);
@@ -292,7 +295,7 @@ medusaIntegrationTestRunner({
         // Disable and set up again, with the role requiring it, in the same session.
         const disabled = await call("delete", `/auth/mfa/factors/${boss.factor}`, boss.headers, {
           method: "totp",
-          code: totp(boss.secret),
+          code: await totp(boss.secret),
         });
         expect(disabled.status).toBe(200);
         expect(await stored()).toEqual([]);
@@ -311,16 +314,9 @@ medusaIntegrationTestRunner({
         expect(await make(boss.headers)).toEqual(refused);
         expect((await call("get", "/admin/products", boss.headers)).status).toBe(200);
 
-        // Without codes, 10 minutes after it was switched on.
+        // Not even without codes, right after it was switched on.
         await pg("auth_mfa_recovery_code").delete();
-        const since = (minutes: number) =>
-          pg("auth_mfa_factor")
-            .where({ id: anew.factor })
-            .update({ updated_at: new Date(Date.now() - minutes * 60_000) });
-        await since(11);
         expect(await make(boss.headers)).toEqual(refused);
-        await since(9);
-        expect((await make(boss.headers))[0]).toBe(200);
       });
 
       it("the Owner role: only an Owner whose own code works can require it", async () => {
@@ -334,9 +330,11 @@ medusaIntegrationTestRunner({
         };
         await refused(boss.headers); // not set up
         const { secret } = await setUp(boss.headers);
-        await refused(boss.headers); // set up, but signed in without a code
+        // Set up, but signed in without a code.
+        const old = await requires(boss.headers, "owner", true);
+        expect([old.status, old.data.message, old.data.code]).toEqual(OLD_LOGIN);
         expect(await isRequired("owner")).toBe(false);
-        const signedIn = bearer(await codeLogin(boss.email, totp(secret)));
+        const signedIn = bearer(await codeLogin(boss.email, await totp(secret)));
         expect((await requires(signedIn, "owner", true)).status).toBe(200);
         expect((await call("get", "/admin/products", signedIn)).status).toBe(200);
 
@@ -346,7 +344,7 @@ medusaIntegrationTestRunner({
           "two_factor_setup",
         );
         const mine = await setUp(second.headers);
-        const back = bearer(await codeLogin(second.email, totp(mine.secret)));
+        const back = bearer(await codeLogin(second.email, await totp(mine.secret)));
         expect((await call("get", "/admin/products", back)).status).toBe(200);
 
         // The first Owner loses the phone and the codes: the second one helps, with the role still
@@ -358,7 +356,7 @@ medusaIntegrationTestRunner({
         const again = bearer(await login(boss.email));
         expect((await call("get", "/admin/products", again)).data.code).toBe("two_factor_setup");
         const anew = await setUp(again);
-        const inAgain = bearer(await codeLogin(boss.email, totp(anew.secret)));
+        const inAgain = bearer(await codeLogin(boss.email, await totp(anew.secret)));
         expect((await call("get", "/admin/products", inAgain)).status).toBe(200);
       });
 
@@ -407,7 +405,7 @@ medusaIntegrationTestRunner({
         const boss = await owner();
         const manager = await staff("manager");
         const { secret } = await setUp(manager.headers);
-        const signedIn = bearer(await codeLogin(manager.email, totp(secret)));
+        const signedIn = bearer(await codeLogin(manager.email, await totp(secret)));
         const reset = () => call("post", `/admin/users/${manager.id}/mfa/reset`, boss.headers, {});
 
         const audit = failAudit();
@@ -464,12 +462,8 @@ medusaIntegrationTestRunner({
           support_ends_at: expect.any(String),
         });
         const { secret } = await setUp(first);
-        expect(await answer("/admin/products", first)).toEqual([
-          403,
-          SIGN_IN,
-          "two_factor_sign_in",
-        ]);
-        const works = bearer(await codeLogin(dev.email, totp(secret)));
+        expect(await answer("/admin/products", first)).toEqual(OLD_LOGIN);
+        const works = bearer(await codeLogin(dev.email, await totp(secret)));
         expect((await call("get", "/admin/products", works)).status).toBe(200);
         expect(await row()).toMatchObject({
           mfa: true,
@@ -478,10 +472,10 @@ medusaIntegrationTestRunner({
         });
 
         expect((await support("/end", {})).status).toBe(200);
-        await isOff(first);
+        expect(await answer("/admin/products", first)).toEqual(OLD_LOGIN);
         await isOff(works);
         await nextSecond();
-        await isOff(bearer(await codeLogin(dev.email, totp(secret))));
+        await isOff(bearer(await codeLogin(dev.email, await totp(secret))));
       });
 
       it("a copy takes the switch over; it survives a failed change, a reset and the seed", async () => {

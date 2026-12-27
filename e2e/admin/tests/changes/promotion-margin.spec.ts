@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 import { createProduct, ok, staffApi } from "../../api.ts";
 import { staffState } from "../../staff.ts";
 
-// A promotion that sells below cost plus the minimum margin (issue 352). Medusa's edit form shows
-// nothing when the server refuses, and its create form a few seconds only: our notice stays.
+// A promotion that sells below cost plus the minimum margin (issue 352). Medusa's edit and create
+// forms show the refusal a few seconds only: our notice stays.
 
 test.use({ storageState: staffState("owner") });
 
@@ -59,6 +59,9 @@ test("is refused with a notice that stays, and goes on with a reason", async ({ 
     await page.goto(`/app/promotions/${promotion.id}/edit`, { waitUntil: "domcontentloaded" });
     await page.getByRole("radio", { name: /^Active/ }).click();
     await page.getByRole("button", { name: "Save" }).click();
+    await expect(notice.first()).toBeVisible();
+    await page.waitForTimeout(6_000); // Medusa's own pop-up is gone by now
+    await expect(notice).toHaveCount(1);
     await expect(notice).toBeVisible();
     await expect(page.getByRole("heading", { name: "Edit Promotion Details" })).toBeVisible();
     expect((await read(`id=${promotion.id}`))[0]!.status).toBe("draft");
