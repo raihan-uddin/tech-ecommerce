@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import {
+  appendFileSync,
   chmodSync,
   existsSync,
   mkdirSync,
@@ -43,6 +44,8 @@ function release(version: string, major: string, volume: string) {
   );
 }
 
+const ADMIN_OFF = `ADMIN_ACCESS=off\nAUTH_MFA_ENCRYPTION_KEY=${"k".repeat(64)}\n`;
+
 type Shop = {
   /** Volume name without the project → [Postgres major, state]. */
   volumes?: Record<string, [string, string?]>;
@@ -55,6 +58,10 @@ type Shop = {
   left?: string;
   /** What shop-visibility.sql finds. */
   hidden?: string;
+  /** More lines for .env. */
+  env?: string;
+  /** Staff accounts without two-factor. */
+  noMfa?: string;
   compose?: string;
 };
 
@@ -67,8 +74,11 @@ function run(argument: string, answer: string, shop: Shop = {}) {
     tables = "0",
     left = "",
     hidden = "",
+    env = "",
+    noMfa = "0",
     compose = "5.0.2",
   } = shop;
+  appendFileSync(join(dir, ".env"), env);
   const bin = join(dir, "bin");
   mkdirSync(bin, { recursive: true });
   const files = Object.entries(volumes).flatMap(([name, [major, state]]) => [
@@ -99,10 +109,12 @@ case "$all" in
   compose*" config "*) ;;
   exec*df*) printf 'Filesystem 1024-blocks Used Available\\nx 1 1 ${freeKb}\\n' ;;
   exec*pg_file_settings*) ;;
+  exec*search_path=pg_catalog*public.auth_mfa_factor*) echo "${noMfa}" ;;
+  exec*search_path=pg_catalog*" payload "*public.users*) echo 0 ;;
   exec*"from pg_class"*) echo ${tables} ;;
   exec*pg_tablespace*) echo 2 ;;
   exec*datallowconn*) echo "${left}" ;;
-  "exec -i "*default_transaction_read_only=on*key=pk_test*) cat > /dev/null; echo "${hidden}" ;;
+  "exec -i "*search_path=pg_catalog*default_transaction_read_only=on*key=pk_test*) cat > /dev/null; echo "${hidden}" ;;
   exec*"select datname"*) printf 'medusa\\npayload\\n' ;;
   exec*pg_database_size*) echo 100000 ;;
   exec*"count(*) from public"*) echo 7 ;;
@@ -130,6 +142,11 @@ const changes = (calls: string[]) =>
   );
 
 describe("upgrade-postgres.sh", () => {
+  it("asks for the name with the admin without Cloudflare Access when all staff have two-factor", () => {
+    const res = run("v2", "", { env: ADMIN_OFF });
+    expect(res.err).toContain("Cancelled. Nothing was changed.");
+  });
+
   it("changes nothing until the project name is typed", () => {
     for (const answer of ["", "yes", "other-shop"]) {
       const res = run("v2", answer);
@@ -160,6 +177,18 @@ describe("upgrade-postgres.sh", () => {
       "v2",
       { hidden: "product|cam-1" },
       "in no sales channel of the shop, so customers would not see them: cam-1",
+    ],
+    [
+      "the admin is without Cloudflare Access and staff have no two-factor",
+      "v2",
+      { env: ADMIN_OFF, noMfa: "2" },
+      "2 staff account(s) have no two-factor",
+    ],
+    [
+      "the admin is without Cloudflare Access and the CMS has no account",
+      "v2",
+      { env: `${ADMIN_OFF}COMPOSE_PROFILES=storefront,cms\n` },
+      "the CMS has no account",
     ],
     ["Docker is too old for the release", "v2", { compose: "2.40.3" }, "needed is 5.0.2 or newer"],
     ["there are tables it does not carry over", "v2", { tables: "3" }, "holds tables"],

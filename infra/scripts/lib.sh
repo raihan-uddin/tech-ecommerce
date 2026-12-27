@@ -111,6 +111,19 @@ admin_off_problem() { # <cms users> <no mfa>
   return 0
 }
 
+# The same with the two counts read from the database. <query…>: a command that takes a database and
+# a query. A count that cannot be read is unknown. Asks nothing while Access is on.
+admin_off_check() { # <query…>
+  admin_access_on && return 0
+  local cms_users no_mfa
+  cms_users=$("$@" payload 'select count(*) from public.users' 2>/dev/null) || cms_users=""
+  no_mfa=$("$@" medusa "select count(*) from public.\"user\" u where u.deleted_at is null and not exists (
+    select 1 from public.auth_identity ai join public.auth_mfa_factor f on f.auth_identity_id = ai.id
+    where ai.app_metadata->>'user_id' = u.id and ai.deleted_at is null
+      and f.status = 'enabled' and f.deleted_at is null)" 2>/dev/null) || no_mfa=""
+  admin_off_problem "$cms_users" "$no_mfa"
+}
+
 # Before every deploy after the first (Medusa 2.25 shows less than older versions did): prints what
 # customers would not see and returns 1 to stop the deploy. <lines>: the output of
 # infra/postgres/shop-visibility.sql; <read ok>: "yes" when that query ran.

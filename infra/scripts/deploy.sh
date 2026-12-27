@@ -449,23 +449,16 @@ state=data
 if [ "$backup_due" = true ]; then take_backup; fi
 
 # Medusa's admin without Cloudflare Access (ADMIN_ACCESS=off): refuse while staff cannot enrol
-# two-factor, a staff account has no two-factor, or the CMS has no account (admin_off_problem).
-if ! admin_access_on; then
-  psql_n() { compose "$VERSION" exec -T postgres psql -U postgres -d "$1" -Atqc "$2" 2>/dev/null || true; }
-  cms_users=$(psql_n payload 'select count(*) from users')
-  no_mfa=$(psql_n medusa "select count(*) from \"user\" u where u.deleted_at is null and not exists (
-    select 1 from auth_identity ai join auth_mfa_factor f on f.auth_identity_id = ai.id
-    where ai.app_metadata->>'user_id' = u.id and ai.deleted_at is null
-      and f.status = 'enabled' and f.deleted_at is null)")
-  problem=$(admin_off_problem "$cms_users" "$no_mfa") || die "$problem"
-  if [ -n "$problem" ]; then log "$problem"; fi
-fi
+# two-factor, a staff account has no two-factor, or the CMS has no account (admin_off_check).
+psql_n() { compose "$VERSION" exec -T -e PGOPTIONS="-c search_path=pg_catalog" postgres psql -U postgres -d "$1" -Atqc "$2"; }
+problem=$(admin_off_check psql_n) || die "$problem"
+if [ -n "$problem" ]; then log "$problem"; fi
 
 # Published products (and subcategories) the shop would leave out: read only, before the migrations
 # and before the shop's own containers change. Stops for products (shop_visibility_problem in lib.sh).
 if [ "$FIRST_INSTALL" = false ]; then
   read_ok=yes
-  hidden=$(compose "$VERSION" exec -T -e PGOPTIONS="-c default_transaction_read_only=on" postgres \
+  hidden=$(compose "$VERSION" exec -T -e PGOPTIONS="-c search_path=pg_catalog -c default_transaction_read_only=on" postgres \
     psql -U postgres -d medusa -v ON_ERROR_STOP=1 -v key="${MEDUSA_PUBLISHABLE_KEY:-}" -Atq -f - \
     < "$(release_dir "$VERSION")/infra/postgres/shop-visibility.sql" 2>/dev/null) || read_ok=no
   # Without the storefront's key every product would look hidden.
