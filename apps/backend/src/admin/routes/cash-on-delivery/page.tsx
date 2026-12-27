@@ -416,7 +416,7 @@ const CashOnDeliveryPage = () => {
                       {missingOf(r) > 0 && <LateCash row={r} />}
                     </div>
                     {r.overpaid && (
-                      <div className="max-w-64 whitespace-normal break-words pb-2">
+                      <div className="min-w-48 max-w-64 whitespace-normal break-words pb-2">
                         {t({
                           en: "The customer has now paid more than the order costs. The Owner decides what to do with the extra money.",
                           bn: "গ্রাহক এখন অর্ডারের দামের চেয়ে বেশি টাকা দিয়েছেন। বাড়তি টাকার কী হবে, তা মালিক ঠিক করবেন।",

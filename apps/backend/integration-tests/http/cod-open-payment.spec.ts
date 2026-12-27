@@ -511,23 +511,10 @@ medusaIntegrationTestRunner({
         expect(i!.subtotal - i!.discount - i!.returned + i!.shipping + i!.adjustment).toBe(0);
       });
 
-      it("a delivery charge that is not whole taka: exactly what is owed is given up", async () => {
-        await getContainer()
-          .resolve(Modules.PROMOTION)
-          .createPromotions({
-            code: "DELIVERY05",
-            type: "standard",
-            status: "active",
-            is_automatic: true,
-            application_method: {
-              type: "percentage",
-              target_type: "shipping_methods",
-              allocation: "across",
-              value: 0.5,
-              currency_code: "bdt",
-            },
-          });
+      it("an amount that is not whole taka: exactly what is owed is given up", async () => {
         const id = await lowered(1, 0);
+        // The cart rounds discounts (issue 2046); a change of a placed order does not.
+        await credit(id, 0.4);
         expect((await money(id)).owed).toBe(79.6);
         expect(await offered(id)).toBe(80);
         expect((await giveUp(id, { amount: 80, note: NOTE })).status).toBe(200);

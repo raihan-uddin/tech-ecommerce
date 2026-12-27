@@ -502,6 +502,8 @@ async function unsavedGiveUp(
   const line = lines?.find((l) => l.reference === GIVEN_UP);
   const saved = (order.payment_collections ?? [])
     .flatMap((c) => c.payments ?? [])
+    // On one still open it is what the stopped try had begun to write.
+    .filter((p) => p.canceled_at)
     .some((p) => (p.payment_session?.metadata?.paid_less as PaidLess | undefined)?.given_up);
   if (!line || saved) return undefined;
   const [entry] = await container
