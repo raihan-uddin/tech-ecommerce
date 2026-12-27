@@ -16,7 +16,7 @@ Where: **Home banners**. There are three groups: **Hero slides** (the big slider
 2. Change the texts. Under **Category (handle)**, fill in where the banner leads. The photo and the "from" price come from that category.
 3. Do you want your own photo? Use WebP, at most 2 MB. A smaller file is better: a heavy photo makes the home page slow on phones.
 
-   ![A side banner with its texts and the place for a photo](img/12-banner-en.webp)
+   ![The form of a side banner: texts and the place for a photo](img/12-banner-en.webp)
 
 4. Put the banners in order with **Move up** and **Move down**. To hide a banner, switch off **Shown**.
 5. Should it appear only for some days? Fill in **Show from** and **Show until**. It can take up to 11 minutes after that time.
@@ -49,7 +49,7 @@ Where: **Campaign pages**. A campaign page is a page for a season or an event, f
 4. Write the **Title** in both languages. Intro and terms are optional.
 5. Choose the products: a **Category (handle)**, or the handles of products, one per line, or both. The page shows at most 48 products.
 
-   ![A campaign page with its address, dates, texts and products](img/12-campaign-en.webp)
+   ![The form of a campaign page: address, dates, texts and products](img/12-campaign-en.webp)
 
 6. Switch on **Published** when the page is ready. As long as it is off, it is a draft.
 7. Press **Save**. Open the page and check the prices.
