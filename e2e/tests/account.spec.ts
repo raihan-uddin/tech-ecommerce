@@ -986,6 +986,13 @@ test("/bn address book: Bangla labels and place names; another customer's list i
   // Count 0 is true of a page that has not rendered yet. The empty heading is the list.
   await expect(page.getByRole("heading", { name: "No saved addresses yet" })).toBeVisible();
   await expect(page.locator("main").getByTestId("address-card")).toHaveCount(0);
+
+  // A failed delete or "make default" comes back here with a message, said once (issue 2141).
+  await page.goto("/account/addresses?failed=1");
+  await expect(page.locator("main").getByRole("alert")).toHaveText(
+    "That didn't work. Please try again.",
+  );
+  await expect(page).toHaveURL((u) => u.pathname === "/account/addresses" && !u.search);
 });
 
 test("profile: change the name; mobile and email are read-only; password by emailed link", async ({
