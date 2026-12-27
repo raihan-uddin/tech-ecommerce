@@ -45,6 +45,8 @@ Take a fresh backup by hand at any time: `~/tech-ecommerce/infra/scripts/backup.
 
 **Wrong backup?** Until step 9 the old data can come back: stop the apps and run the `ALTER DATABASE` command that the script printed, then step 6. Orders placed after the restore are then in the other database (`medusa_restore_<time>`): note them down first, and delete that database too. For the CMS (`payload`), the shop cannot read it from then on until the deploy of step 6 has run.
 
+**Images of the CMS (`payload`).** A restore does not touch the image files in the bucket. Images added after the backup have files there, but no entry in the restored database. The CMS keeps these files while the old database `payload_before_<time>` (or `payload_restore_<time>`) exists. **After step 9 they are deleted for good:** the daily check names them in the log first and deletes them a day later. Upload the images you still need again before step 9.
+
 ## Things to know
 - The dump must fit the code. A dump taken before a schema change needs the older release (deploy that version in step 6), or the newer release whose migrations then bring it forward.
 - Step 6 makes a pre-deploy backup of the freshly restored database. That is harmless.

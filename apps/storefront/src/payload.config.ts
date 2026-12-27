@@ -146,6 +146,8 @@ export default buildConfig({
         (err: unknown) =>
           payload.logger.error({ err, msg: "CMS schedule: stuck jobs not checked" }),
       );
+      // Not waited for: the queue goes on.
+      if (r2) void images.dailyCheck(payload);
       return true;
     },
     autoRun:
