@@ -1,4 +1,4 @@
-import type { MedusaContainer } from "@medusajs/framework/types";
+import type { Logger, MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { JOB_ALERT } from "../job-alerts";
 import { revalidateProducts } from "../storefront-revalidate";
@@ -95,7 +95,14 @@ class ServerTrouble extends Error {
 }
 
 async function run(container: MedusaContainer, set: DirtyProducts) {
-  const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+  let logger: Logger;
+  try {
+    logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+  } catch {
+    // The server is shutting down (a disposed container resolves nothing). What is marked stays
+    // in the set, for the next start.
+    return;
+  }
   let reached = true;
   let release: (() => Promise<void>) | null = null;
   try {

@@ -196,7 +196,7 @@ medusaIntegrationTestRunner({
           shipping_methods: [{ adjustments: [{ code: "AUTO50" }] }],
         });
 
-        // Without the code Confirm works too.
+        // Without the code too, since Medusa 2.25.4: the Owner switches one off.
         await getContainer()
           .resolve(Modules.PROMOTION)
           .updatePromotions({ id: other.id, status: "active" });
@@ -204,6 +204,17 @@ medusaIntegrationTestRunner({
         await addItem();
         expect((await confirm())[0]).toBe(400);
         await drop(["GOODS10"]);
+        expect(await confirm()).toEqual([
+          400,
+          "AUTO50 and AUTO30 both reduce the delivery charge, but an order can have only one delivery discount. Ask the Owner to set one of them to Inactive, then cancel this edit and start it again.",
+        ]);
+        await getContainer()
+          .resolve(Modules.PROMOTION)
+          .updatePromotions({ id: other.id, status: "inactive" });
+        // The open edit keeps both: it is started again.
+        expect((await api.delete(edit, { headers: owner.headers })).status).toBe(200);
+        await good(edit);
+        await addItem();
         expect(await confirm()).toEqual([200, undefined]);
         expect((await readOrder(id)).version).toBe(3);
         await nothingLeft();
