@@ -4,13 +4,16 @@ import { refuseCart } from "../cart-owner";
 import { rateLimit } from "../rate-limit";
 import { hasFailedPayment, reopenFailedPayment } from "./failed-payment";
 
+/** The cart that is asked about: one limit for it, whichever route asks. */
+type Asked = MedusaRequest & { failedPaymentCart?: string };
+
 /** Each question asks the gateway. Over the limit the request is refused, never the question. */
 const failedPaymentLimit = rateLimit({
   name: "failed-payment",
   windowSec: 900,
   perIp: 120,
   perIdentifier: 30,
-  identifiers: (req) => [req.params.id],
+  identifiers: (req) => [(req as Asked).failedPaymentCart],
 });
 
 /** Asks the gateway about the failed payment of a cart, if it has one; `then(true)`: open again. */
@@ -22,6 +25,7 @@ async function askFirst(
   then: (reopened: boolean) => void,
 ) {
   if (!(await hasFailedPayment(req.scope, cartId))) return next();
+  (req as Asked).failedPaymentCart = cartId;
   await failedPaymentLimit(req, res, (err?: unknown) => {
     if (err) return next(err);
     reopenFailedPayment(req.scope, cartId).then(then).catch(next);

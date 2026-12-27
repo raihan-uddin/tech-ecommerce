@@ -353,6 +353,55 @@ for (const [prefix, unsure, safe, again, back] of [
   });
 }
 
+test("failed, then paid after all: checkout shows the order, and does not offer to pay again (issue 2101)", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway, orders } = await toGateway(page, isMobile);
+  await gateway("failed", "paid");
+  await page.goto("/checkout");
+  await expect(page).toHaveURL(/\/order-confirmed$/);
+  expect(await orders()).toBe(1);
+});
+
+test("failed, then no answer: checkout offers no new payment (issue 2101)", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway, orders } = await toGateway(page, isMobile);
+  await gateway("failed", "silent");
+  await page.goto("/checkout");
+  await expect(openPayment(page)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Payment failed" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Place Order" })).toHaveCount(0);
+  expect(await orders()).toBe(0);
+});
+
+for (const way of ["Cash on Delivery", "Card, mobile banking or net banking"]) {
+  test(`checkout is open after a failed payment, and it is paid after all: Place Order with ${way} shows that order (issue 2101)`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const { gateway, orders } = await toGateway(page, isMobile);
+    await gateway("failed");
+    await page.goto("/checkout");
+    await failedCard(page);
+    await page
+      .getByRole("group", { name: "Payment Method" })
+      .getByRole("radio", { name: way })
+      .check();
+    await page.getByLabel(/I agree to the/).check();
+    await gateway("failed", "paid");
+    await page.getByRole("button", { name: "Place Order" }).click();
+    await expect(page).toHaveURL(/\/order-confirmed$/);
+    await expect(page.getByText("Paid online")).toBeVisible();
+    expect(await orders()).toBe(1);
+  });
+}
+
 for (const [prefix, text, terms, retry] of [
   [
     "",

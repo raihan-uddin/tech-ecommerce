@@ -495,6 +495,11 @@ const PRICE_CHANGED = {
   message: "Prices in this cart have changed. Confirm today's total to continue.",
 };
 
+/** Like the backend: a payment that failed is asked about once more. */
+function askAgain(c: Cart) {
+  if (c.gateway === "failed" && c.gateway_then) c.gateway = c.gateway_then;
+}
+
 /** The cart's products total, without the payment fee line. */
 function productsTotal(c: Cart) {
   return c.items.reduce((s, l) => s + savedPrice(c, l.variant_id) * l.quantity, 0);
@@ -813,6 +818,7 @@ export function handleCarts(
       }
       const c = [...carts.values()].find((x) => x.payment_collection_id === pc[1]);
       if (!c) return json(res, 404, { type: "not_found", message: "payment collection" });
+      askAgain(c);
       if (isGateway(c.provider_id) && c.gateway !== "failed") return json(res, 409, PAYMENT_OPEN);
       const providerId = String(body.provider_id);
       if (providerId === SHOWROOM && !pickupOn) return json(res, 400, PICKUP_OFF);
@@ -1160,6 +1166,7 @@ export function handleCarts(
       );
     }
   }
+  if (sub === "open-payment") askAgain(c);
   // The shopper's own cart stays as it is while its payment is open (issue 1887).
   const held = isGateway(c.provider_id) && c.gateway !== "failed" && !c.completed_order_id;
   if (held && method !== "GET" && !["renew", "complete", "cancel-payment"].includes(sub ?? "")) {
@@ -1504,8 +1511,7 @@ export function handleCarts(
 
   if (sub === "complete" && method === "POST") {
     return run(async () => {
-      // Like the backend: a payment that failed is asked about once more.
-      if (c.gateway === "failed" && c.gateway_then) c.gateway = c.gateway_then;
+      askAgain(c);
       if (c.slow && !c.completing) {
         c.completing = true;
         await new Promise((resolve) => setTimeout(resolve, c.slow));
