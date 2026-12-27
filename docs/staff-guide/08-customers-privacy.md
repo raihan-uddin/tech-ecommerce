@@ -105,8 +105,8 @@ Does the customer also want a copy? Make and send it first.
 8. Search **Orders** again by phone and email, with the phone number as 01XXXXXXXXX. An order still comes up? Compare the name and address:
    - It belongs to somebody else, for example a family member with the same number: leave it alone.
    - It belongs to this person: open its customer and do the steps for that record too.
-   - It belongs to this person, but the order has no customer (ordered without an account and without an email): you cannot erase it yourself. Tell our support the order number.
-9. Tell the customer that the data of their account is deleted. If they asked in their own account, the shop sends the email itself: the card says whether it was sent. If not, tell them yourself. Is something from step 4 or step 8 still with our support? The email does not say that. Tell the customer yourself that we are still checking some data, but not what it is: it may belong to somebody else.
+   - It belongs to this person, but the order has no customer (ordered without an account and without an email): open the order. The card **Personal data** is on its page, below the order's details. It lists other orders with the same mobile: these may be someone else's, and they stay as they are. Press **Erase this order's personal data**, type `ERASE` and press **Erase**. This covers only this order: repeat it for each order without a customer that belongs to this person.
+9. Tell the customer that the data of their account is deleted. If they asked in their own account, the shop sends the email itself: the card says whether it was sent. If not, tell them yourself. Is something from step 4 still with our support? The email does not say that. Tell the customer yourself that we are still checking some data, but not what it is: it may belong to somebody else.
 10. Delete your note from step 1. Is our support still checking something? Then delete it when that is done and the customer knows.
 
 **Say what stays:** orders and amounts for the accounts, the text of reviews without the name, the records of the payment company, notes on refunds, and old backups until they expire.

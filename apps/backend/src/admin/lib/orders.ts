@@ -1,4 +1,5 @@
 import { openAmount } from "../../lib/open-amount";
+import { didNotArrive } from "../../lib/parcel-state";
 import type { Text } from "./i18n";
 
 // Order helper widget (#340, #342, #343 launch parts; manual courier = N1 #624). Lead decision
@@ -102,7 +103,7 @@ export function pendingBooking(f: Fulfillment): { courier: string; reference: st
  */
 export function earlierParcel(fulfillments: Fulfillment[] | undefined): string | null {
   for (const f of fulfillments ?? []) {
-    if (!f.canceled_at) continue;
+    if (!f.canceled_at || didNotArrive(f)) continue;
     const pending = pendingBooking(f);
     if (pending) return pending.reference;
     const b = f.metadata?.courier_booking as

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FetchError } from "@medusajs/js-sdk";
 import { moneyOfOrder, refundOpen } from "../../../lib/erase-refusals";
+import * as notArrived from "../../../lib/not-arrived";
 import { UNREADABLE_TEXT } from "../../../lib/plain-path";
 import { errorText } from "../sdk";
 
@@ -56,6 +57,13 @@ describe("errorText (server errors in the chosen language)", () => {
     }
   });
 
+  it("translates every reason a parcel cannot be closed as came back or lost (issue 1965)", () => {
+    const reasons = Object.values(notArrived).filter((v) => typeof v === "string");
+    expect(reasons).toHaveLength(7);
+    for (const en of reasons) {
+      expect(errorText(new FetchError(en, "Conflict", 409)).bn).toMatch(/[\u0980-\u09FF]/);
+    }
+  });
   it.each([moneyOfOrder(1042), moneyOfOrder(1042, false), refundOpen(1042), refundOpen(null)])(
     "translates an erase refused for online money or a refund, with the order's number: %s",
     (en) => {
@@ -63,6 +71,7 @@ describe("errorText (server errors in the chosen language)", () => {
       expect(bn).toMatch(/^কিছুই মোছা হয়নি।/);
       expect(bn.includes("#1042")).toBe(en.includes("#1042"));
       expect(bn.includes("15 মিনিট")).toBe(en.includes("15 minutes"));
+      expect(bn.includes("10 মিনিট")).toBe(en.includes("10 minutes"));
     },
   );
 

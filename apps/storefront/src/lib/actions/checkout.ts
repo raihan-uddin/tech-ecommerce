@@ -18,7 +18,12 @@ import {
 } from "../cart.ts";
 import { renewCart } from "../cart-session.ts";
 import { toCartView } from "../cart-view.ts";
-import { checkCartPrices, getPaymentMethods, listShippingChoices } from "../checkout-data.ts";
+import {
+  askOpenPayment,
+  checkCartPrices,
+  getPaymentMethods,
+  listShippingChoices,
+} from "../checkout-data.ts";
 import {
   parseSeen,
   priceChanges,
@@ -90,7 +95,9 @@ export type PlaceOrderState =
   /** The backend says that the order was not finished (issue 1976). */
   | { status: "unfinished" }
   /** The payment provider could not start the payment: nothing was charged. */
-  | { status: "gateway" };
+  | { status: "gateway" }
+  /** Too many online payments were started with a limited coupon: wait, or pay without it. */
+  | { status: "couponWait" };
 
 /** Medusa's "… does not have the required inventory" (add, update or complete). */
 const STOCK = /inventory|stock/i;
@@ -102,6 +109,11 @@ const isStockError = (err: unknown) => err instanceof FetchError && STOCK.test(e
  */
 const PRICES =
   /prices in this cart have changed|products in this cart are not sold now|promotion usage exceeds|promotion .+ is not active/i;
+/** The backend's 429 for that (`coupon_starts`; the SDK drops the code). */
+const isCouponWait = (err: unknown) =>
+  err instanceof FetchError &&
+  err.status === 429 &&
+  /payments were started with this coupon/i.test(err.message);
 const isPriceRefusal = (err: unknown) => err instanceof FetchError && PRICES.test(err.message);
 
 const cookieOptions = (maxAge: number) => ({
@@ -192,10 +204,15 @@ const progressOf = (result: object) => {
   return order_progress ?? (typeof order?.id === "string" ? undefined : "unfinished");
 };
 
-/** Medusa's answer while the gateway has not said "paid". */
-const NOT_AUTHORIZED = /not authorized with the provider/i;
+/**
+ * Medusa's answers while the gateway has not said "paid": it said so just now, or it had said so
+ * before and still does (the backend asked once more, issue 2101).
+ */
+const NOT_AUTHORIZED = /not authorized with the provider|payment sessions are required/i;
 /** Medusa's answer (409) while another request holds the cart: its error handler rewords it. */
 const BUSY = /already being completed|conflicted with another request/i;
+/** The part of it for a request that waited too long for another one of the same cart. */
+const WAITED = /conflicted with another request/i;
 /** Our backend's answer (409 `order_placed`) for a cart whose order is older than 24 hours. */
 const ORDERED_BEFORE = /order was placed from this cart/i;
 /** Medusa's answer to a change of a cart that has become an order. */
@@ -224,7 +241,7 @@ async function completeGatewayCart(cartId: string): Promise<Completion> {
     // Another customer's cart without an open payment: the gateway said no.
     if (cartRefusal(err)) return { pending: true };
     // Not a problem with the order: it can be completed in a moment.
-    if (BUSY.test(err.message) || isTryAgain(err)) return { busy: true };
+    if (BUSY.test(err.message) || isTryAgain(err) || err.status === 429) return { busy: true };
     if (SOLD_OUT.test(err.message)) return { soldOut: true };
     return NOT_AUTHORIZED.test(err.message) ? { pending: true } : { problem: err.message };
   }
@@ -330,8 +347,8 @@ async function tryOrder(
   // This press made no order; an earlier one still may have.
   const failed: PlaceOrderState = { status: lost ?? "error" };
 
-  // A payment is open (another tab, or the way back from the gateway was lost): the gateway is asked
-  // first, and one that was paid becomes its order. Otherwise nothing replaces it here, so nobody
+  // A payment is open or failed (another tab, or the way back from the gateway was lost): the
+  // gateway is asked first, and one that was paid becomes its order. Otherwise nothing replaces it here, so nobody
   // pays twice for one cart: checkout asks once more and shows what to do (issue 1887).
   let open = false;
   let paid: Placed | undefined;
@@ -341,14 +358,27 @@ async function tryOrder(
   try {
     const cart = await getCart();
     closed = !cart;
-    open = !!cart && gatewayPayment(cart) === "pending";
+    const payment = cart && gatewayPayment(cart);
+    // One that failed too: it may have been paid on a second try, and what follows would drop it.
+    open = !!payment;
     if (open) {
       const completion = await completeGatewayCart(cart!.id);
       if ("orderId" in completion) paid = completion;
       // Sold out before the money was taken: the return page says so and cancels the payment.
       busy = "busy" in completion || "received" in completion || "soldOut" in completion;
-      if ("problem" in completion) logUnplaced(cart!.id, completion.problem);
-      if ("unfinished" in completion) return { status: "unfinished" };
+      if ("unfinished" in completion) {
+        logUnplaced(cart!.id, completion.problem);
+        return { status: "unfinished" };
+      }
+      if (payment === "failed" && ("pending" in completion || "problem" in completion)) {
+        // Every method is free only when the gateway was asked and it still failed. An error may
+        // have come before the question.
+        const unknown = "problem" in completion && (await askOpenPayment(cart!.id)) === "unknown";
+        const now = await getCart();
+        closed = !now;
+        open = unknown || (!!now && gatewayPayment(now) === "pending");
+      }
+      if (open && "problem" in completion) logUnplaced(cart!.id, completion.problem);
     }
   } catch (err) {
     refused = cartRefusal(err);
@@ -507,7 +537,9 @@ async function tryOrder(
         if (hasPayment(err)) redirect(localePath(routes.paymentReturn, v.locale));
         // Too little stock: no new payment was started.
         if (isStockError(err)) return { status: "stock" };
-        if (isTryAgain(err)) return tryAgain;
+        if (isTryAgain(err) || (err instanceof FetchError && WAITED.test(err.message)))
+          return tryAgain;
+        if (isCouponWait(err)) return { status: "couponWait" };
         // Or the cart became an order meanwhile, in another tab: below, that order is shown.
         const ordered = err instanceof FetchError && COMPLETED.test(err.message);
         if (cartRefusal(err) === "open" || isPriceRefusal(err) || ordered) throw err;
@@ -580,6 +612,8 @@ async function tryOrder(
 export type ConfirmPaymentState =
   /** The gateway has not confirmed the payment (yet): the shopper may check again. */
   | { status: "pending" }
+  /** The gateway did not answer: nobody knows yet whether the shopper paid. */
+  | { status: "unsure" }
   /** Nothing is waiting for a payment here. */
   | { status: "none" }
   /**
@@ -641,9 +675,8 @@ async function confirm(locale: "en" | "bn"): Promise<ConfirmPaymentState> {
   const before = await waiting();
   if (!before) return { status: "none" };
   if (before === "paid") return { status: "received" };
-  // "other" may be a payment started long ago that was paid after all: ask before giving up.
-  if (before === "failed") redirect(failed);
-
+  // "other" may be a payment started long ago that was paid after all, and "failed" one that was
+  // paid on a second try: completing asks before giving up.
   const completion = await completeGatewayCart(cartId);
   if ("gone" in completion) return { status: "none" };
   if ("received" in completion) return { status: "received" };
@@ -662,8 +695,13 @@ async function confirm(locale: "en" | "bn"): Promise<ConfirmPaymentState> {
   // Busy = somebody else is completing it: "pending" makes the page ask again in a moment.
   if ("busy" in completion) return { status: "pending" };
   if ("pending" in completion) {
-    if ((await waiting()) === "pending") return { status: "pending" };
-    redirect(failed);
+    const after = await waiting();
+    // Cancelled in another tab at this moment: there is no payment any more.
+    if (!after) return { status: "none" };
+    if (after !== "pending") redirect(failed);
+    // Another customer's cart does not answer this question.
+    const unsure = !foreign && (await askOpenPayment(cartId)) === "unknown";
+    return { status: unsure ? "unsure" : "pending" };
   }
   return finish(completion, jar.get(PAY_COOKIE)?.value === "pickup", locale === "bn" ? "bn" : "en");
 }

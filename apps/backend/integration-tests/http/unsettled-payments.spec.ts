@@ -12,7 +12,7 @@ import { resetRateLimits } from "../../src/lib/rate-limit";
 import { tellRefundNeeded } from "../../src/lib/payments/refund-needed";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { moneyOfOrder, refundOpen } from "../../src/lib/erase-refusals";
-import { PAID_WITHOUT_ORDER } from "../../src/lib/personal-data";
+import { PAID_WITHOUT_ORDER, PAYMENT_IN_PROGRESS } from "../../src/lib/personal-data";
 import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
@@ -104,16 +104,28 @@ medusaIntegrationTestRunner({
       /**
        * Paid online, no order, and ordered with cash on delivery. The shop itself prevents this since
        * issue 1887, so the payment is taken off the cart by hand: older carts can still be like it.
+       * It is out of sight while the order is placed: with it the cart takes no order (issue 1999).
        */
       const paidTwice = async ({ paid = 1, ordered = 1 } = {}) => {
         const first = await taken(20, paid);
         await container.resolve(Modules.PAYMENT).deletePaymentSession(`payses_${first.ref}`);
+        await sql(`update payment set deleted_at = now() where id = ?`, [first.id]);
         await setQuantity(first.cart.cartId, 3);
         await setQuantity(first.cart.cartId, ordered);
         const cod = await first.cart.startPayment(COD_PROVIDER);
         expect([cod.status, cod.data.message]).toEqual([200, undefined]);
         const { order } = await first.cart.complete();
         expect(order).toBeTruthy();
+        await sql(`update payment set deleted_at = null where id = ?`, [first.id]);
+        // Back in sight, its money counts again: Medusa works the status out when a payment changes.
+        await sql(
+          `update payment_collection pc
+              set status = 'completed', captured_amount = p.amount, raw_captured_amount = p.raw_amount,
+                  completed_at = now()
+             from payment p
+            where p.id = ? and pc.id = p.payment_collection_id and p.amount >= pc.amount`,
+          [first.id],
+        );
         return { ...first, orderId: order!.id };
       };
       /** An order paid with SSLCOMMERZ, as usual. */
@@ -828,6 +840,7 @@ medusaIntegrationTestRunner({
               )
             )[0]!.status;
           const before = await collection();
+          expect(before).toBe("completed");
           await oneMore(orderId);
           expect(await allOpenCash(orderId)).toEqual([await due(orderId)]);
           expect(await collection()).toBe(before);
@@ -875,11 +888,11 @@ medusaIntegrationTestRunner({
           );
           const back = await post(`/admin/payments/${cod.id}/refund`, { amount: 1000 });
           expect([back.status, back.data.message]).toEqual([200, undefined]);
-          expect((await count(id)).data.code).toBe("look_first");
+          expect((await count(id)).data.code).toBe("cash_returned");
           const parcel = await pack(orderId);
           await ship(orderId, parcel);
           await deliver(orderId, parcel);
-          expect((await countDelivered(id)).data.code).toBe("look_first");
+          expect((await countDelivered(id)).data.code).toBe("cash_returned");
           expect(await openCash(orderId)).toEqual([total]);
           expect(await audits("payment.counted_for_order")).toEqual([]);
           expect(await list()).toMatchObject([{ id, amount: total }]);
@@ -1090,6 +1103,48 @@ medusaIntegrationTestRunner({
           const customer = await customerOf(cart.cartId);
           await sql(`update "order" set customer_id = null where id = ?`, [orderId]);
           expect((await readOpenPoints(api, customer, owner)).points.owed).toEqual([]);
+        });
+
+        it("an order without a customer record: the same check, on the money of this order (issue 2059)", async () => {
+          const { cart, id, total, orderId } = await paidTwice();
+          await cancelled(orderId);
+          await sql(`update "order" set customer_id = null where id = ?`, [orderId]);
+          await sql(`update cart set customer_id = null where id = ?`, [cart.cartId]);
+          const path = `/admin/orders/${orderId}`;
+          const order = await numberOf(orderId);
+          const points = async () =>
+            (await api.get(`${path}/open-points`, { headers: owner })).data.open_points;
+          const erase = async (seen?: string) =>
+            post(`${path}/erase`, { confirm: "ERASE", ...(seen && { open_points_seen: seen }) });
+          const customers = async () => (await sql(`select count(*) from customer`))[0];
+          const before = await customers();
+          const refused = async (why: string) => {
+            const res = await erase((await points()).fingerprint ?? undefined);
+            expect([res.status, res.data.message]).toEqual([400, why]);
+            expect(await customers()).toEqual(before);
+            expect(await sql(`select customer_id from "order" where id = ?`, [orderId])).toEqual([
+              { customer_id: null },
+            ]);
+            expect(await audits("customer.erase")).toEqual([]);
+          };
+
+          expect((await points()).owed).toEqual([{ order, amount: total }]);
+          await refused(moneyOfOrder(order));
+          expect((await sent(id, total)).status).toBe(200);
+          expect((await points()).owed).toEqual([]);
+
+          // A payment started on its cart a few hours ago may still go through.
+          await sql(
+            `insert into payment_session (id, currency_code, amount, raw_amount, provider_id, data, status, payment_collection_id, created_at)
+             select 'payses_started', 'bdt', 100, '{"value":"100"}', ?, '{}', 'pending', payment_collection_id, now() - interval '3 hours'
+               from cart_payment_collection where cart_id = ? limit 1`,
+            [PROVIDER, cart.cartId],
+          );
+          await refused(PAYMENT_IN_PROGRESS);
+          await sql(`delete from payment_session where id = 'payses_started'`);
+
+          const res = await erase();
+          expect([res.status, res.data.message]).toEqual([200, undefined]);
         });
       });
 

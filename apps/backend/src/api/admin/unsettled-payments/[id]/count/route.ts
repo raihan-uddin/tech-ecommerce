@@ -29,6 +29,9 @@ const REFUSED: Record<Exclude<CountResult, "counted">, string> = {
     "Nothing was changed: a parcel of this order is not delivered yet and may still collect cash. Try again after the delivery. / " +
     "কিছু বদলায়নি: এই অর্ডারের একটি পার্সেল এখনো ডেলিভারি হয়নি, সেটি ক্যাশ নিতে পারে। ডেলিভারির পরে আবার চেষ্টা করুন।",
   look_first: LOOK_FIRST,
+  cash_returned:
+    "Nothing was counted: cash of this order was given back, so the shop cannot tell how much the customer still has to pay. Should the customer get the online payment back? Send it from the merchant panel, then record it here. If not, tell our support the order number. / " +
+    "পেমেন্ট হিসেবে ধরা হয়নি: এই অর্ডারের ক্যাশ ফেরত দেওয়া হয়েছে, তাই গ্রাহকের আর কত টাকা দিতে হবে, তা শপ হিসাব করতে পারছে না। অনলাইন পেমেন্টটি কি গ্রাহকের ফেরত পাওয়ার কথা? তাহলে মার্চেন্ট প্যানেল থেকে টাকা ফেরত পাঠান, তারপর এখানে রেকর্ড করুন। তা না হলে আমাদের সাপোর্টকে অর্ডার নম্বরটি জানান।",
   does_not_fit:
     "The order has nothing left to pay, or more than this payment covers. Send the payment back from the merchant panel, then record it here. / " +
     "অর্ডারে কোনো টাকা বাকি নেই, অথবা বাকি টাকা এই পেমেন্টের চেয়ে বেশি। পেমেন্টটি মার্চেন্ট প্যানেল থেকে ফেরত পাঠান, তারপর এখানে রেকর্ড করুন।",

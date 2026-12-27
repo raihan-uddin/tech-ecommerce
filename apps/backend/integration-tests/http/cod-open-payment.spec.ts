@@ -1007,6 +1007,43 @@ medusaIntegrationTestRunner({
         expect(await money(id)).toEqual({ owed: -5000, open: [], recorded: 15080, waiting: 0 });
       });
 
+      it("the first parcel is cancelled: cash is recorded only after the parcel that collects it", async () => {
+        const id = await newOrder(2);
+        const first = await pack(id, 1);
+        const second = await pack(id, 1);
+        await second.ship();
+        await first.cancel();
+        await second.deliver();
+        const refused = async () => {
+          const { status, data } = await capture(id, 10080);
+          return [status, data.code];
+        };
+        expect(await refused()).toEqual([409, "not_delivered"]);
+        expect((await advance(id, 1000)).status).toBe(200);
+        const third = await pack(id, 1);
+        await third.ship();
+        expect(await refused()).toEqual([409, "not_delivered"]);
+        await third.deliver();
+        expect((await capture(id, 9080)).status).toBe(200);
+        expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 10080, waiting: 0 });
+      });
+
+      it("a second parcel that is lost is closed first; then the Manager records the money (#1965)", async () => {
+        const { id, second } = await twoParcels();
+        expect((await collected(id, 10080)).status).toBe(200);
+        await second.ship();
+        await credit(id, 5000);
+        expect(await next(id)).toMatchObject({ open: 5000, owed: 0, waiting: true });
+        await post(`/admin/orders/${id}/fulfillments/${second.id}/not-arrived`, {
+          result: "lost",
+          note: "The courier cannot find it",
+        });
+        expect(await next(id)).toMatchObject({ open: 5000, owed: 0, waiting: false });
+        const manager = await staffUser(getContainer(), "manager");
+        expect((await collected(id, 0, manager)).status).toBe(200);
+        expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 10080, waiting: 0 });
+      });
+
       it("a second parcel sent by hand that never arrives: the Owner chooses in spite of it", async () => {
         const { id, second } = await twoParcels();
         expect((await collected(id, 10080)).status).toBe(200);

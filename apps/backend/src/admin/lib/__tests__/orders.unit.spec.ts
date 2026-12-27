@@ -382,6 +382,7 @@ describe("earlierParcel: a cancelled parcel the courier may still hold", () => {
     ],
     ["an open booking", f(booked("packed")), "T1"],
     ["cancelled at the courier too", f(booked("cancelled")), null],
+    ["came back or is lost", f({ ...booked("returning"), shipped_at: "2026-12-04" }), null],
     ["never sent anywhere", f({ metadata: null }), null],
     ["not cancelled here", f({ ...booked("packed"), canceled_at: null }), null],
   ])("%s", (_name, one, expected) => {

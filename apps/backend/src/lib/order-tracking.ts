@@ -5,6 +5,7 @@ import { fulfilmentType } from "./email/order-emails";
 import { cancelBlock } from "./order-cancel";
 import { onlyReplacements, type OrderExchange } from "./order-exchange";
 import { publicEventsOf } from "./parcel-events";
+import { parcelState } from "./parcel-state";
 import { currentEventsOf, orderOutForDelivery } from "./parcel-status";
 import { FULFILLMENT_FIELDS, shipmentView } from "./shipments";
 
@@ -66,6 +67,7 @@ export const TRACKING_FIELDS = [
   "shipping_methods.id",
   "shipping_methods.shipping_option_id",
   ...FULFILLMENT_FIELDS.map((f) => `fulfillments.${f}`),
+  "fulfillments.created_at",
   // Which parcels are a replacement's (issue 2098).
   "fulfillments.items.line_item_id",
   "fulfillments.items.quantity",
@@ -81,7 +83,7 @@ export type TrackingOrderRow = {
   status: string;
   metadata: Record<string, unknown> | null;
   shipping_methods?: { id?: string; shipping_option_id?: string | null }[];
-  fulfillments?: Parameters<typeof onlyReplacements>[0][];
+  fulfillments?: (Parameters<typeof onlyReplacements>[0] & { created_at?: unknown })[];
   payment_collections?: {
     payments?: { captured_at?: unknown; canceled_at?: unknown; captures?: unknown[] }[];
   }[];
@@ -104,6 +106,10 @@ export async function trackingView(
   exchanges: OrderExchange[] = [],
 ) {
   const templates = await trackingTemplates(container);
+  const newest = (order.fulfillments ?? [])
+    .filter((f) => parcelState(f) !== "cancelled" && !onlyReplacements(f, exchanges))
+    .sort((a, b) => +new Date(a.created_at as string) - +new Date(b.created_at as string))
+    .at(-1);
   const parcels = (order.fulfillments ?? []).filter(
     (f) => !f.canceled_at && !onlyReplacements(f, exchanges),
   );
@@ -162,6 +168,9 @@ export async function trackingView(
       ? (lastOut ?? milestones.out_for_delivery_at)
       : (out?.at ?? null),
     eta: milestones.eta,
+    /** The last parcel came back or got lost (issue 1965), and no other one is packed yet. */
+    parcel_did_not_arrive:
+      order.status !== "canceled" && !!newest && parcelState(newest) === "did_not_arrive",
     /** The customer may still cancel it themselves (issue 1554). */
     can_cancel: cancelBlock(order) === null,
   };

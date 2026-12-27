@@ -1,7 +1,7 @@
 import { container as appContainer } from "@medusajs/framework";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { recordAudit, type AuditActor } from "../audit/record";
-import { freeCartOf } from "../cart-owner";
+import { freeCartOf, inTurn } from "../cart-owner";
 import { GATEWAYS } from "./gateways";
 import { newerOrder } from "./unsettled-payments";
 
@@ -135,14 +135,16 @@ export async function settleNote(
   const [found] = await rows(id);
   const cartId = found?.action === "payment.refund_needed" ? found.after?.cart_id : undefined;
   if (!found || !cartId) return settle(id, note, actor, mayRefund);
-  return appContainer.resolve(Modules.LOCKING).execute(
-    cartId,
-    async () => {
-      const result = await settle(id, note, actor, mayRefund);
-      if (result === "settled") await freeCartOf(appContainer, cartId, found.entity_id);
-      return result;
-    },
-    { timeout: 30 },
+  return inTurn(appContainer, cartId, () =>
+    appContainer.resolve(Modules.LOCKING).execute(
+      cartId,
+      async () => {
+        const result = await settle(id, note, actor, mayRefund);
+        if (result === "settled") await freeCartOf(appContainer, cartId, found.entity_id);
+        return result;
+      },
+      { timeout: 30 },
+    ),
   );
 }
 

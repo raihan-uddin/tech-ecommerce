@@ -147,9 +147,11 @@ async function toGateway(page: Page, isMobile: boolean, provider: Provider = "ss
       | "silent"
       | "other_amount"
       | "yesterday",
+    /** After "failed": what the gateway says when it is asked once more. */
+    then?: "paid" | "silent" | "problem",
   ) =>
     page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, {
-      data: { state, gateways: [provider] },
+      data: { state, then, gateways: [provider] },
     });
   await gateway("unpaid");
   const { name, pages, control, statuses } = PROVIDERS[provider];
@@ -284,6 +286,153 @@ for (const provider of Object.keys(PROVIDERS) as Provider[]) {
       await expect(page.getByText("Paid online")).toHaveCount(0);
     });
   }
+}
+
+// Issue 2101: the shopper failed once and tried again on the gateway's own page. "Really failed" is
+// above. The payment is saved as failed when the shopper comes back.
+for (const [prefix, unsure, safe, again, back] of [
+  [
+    "",
+    "We could not find out yet whether your payment went through. Please do not pay again. Check again in a minute.",
+    /Your payment is safe, but we could not place your order automatically\. Our team will check it and contact you\./,
+    "Check again",
+    "Back to checkout",
+  ],
+  [
+    "/bn",
+    "আপনার পেমেন্ট হয়েছে কি না, তা আমরা এখনো জানতে পারিনি। আবার পেমেন্ট করবেন না। এক মিনিট পর আবার যাচাই করুন।",
+    /আপনার টাকা নিরাপদ আছে, তবে অর্ডারটি নিজে থেকে করা যায়নি। আমাদের টিম বিষয়টি দেখে আপনার সাথে যোগাযোগ করবে।/,
+    "আবার যাচাই করুন",
+    "চেকআউটে ফিরে যান",
+  ],
+] as const) {
+  test(`failed, then paid after all (${prefix || "/en"}): the order is placed`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const { gateway, orders } = await toGateway(page, isMobile);
+    await gateway("failed", "paid");
+    await page.goto(`${prefix}/checkout/payment/return`);
+    await expect(page).toHaveURL(new RegExp(`${prefix}/order-confirmed$`));
+    expect(await orders()).toBe(1);
+  });
+
+  test(`failed, then no answer (${prefix || "/en"}): not sure yet, and never "failed"`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const { gateway, orders } = await toGateway(page, isMobile);
+    await gateway("failed", "silent");
+    await page.goto(`${prefix}/checkout/payment/return`);
+    await expect(page.getByText(unsure)).toBeVisible();
+    await expect(page).toHaveURL(/\/checkout\/payment\/return$/);
+    await expect(page.getByText(/01700-000000/)).not.toHaveCount(0);
+    expect(await axeViolations(page)).toEqual([]);
+    // The way back still warns about paying twice.
+    await page.getByRole("button", { name: back }).click();
+    await expect(page.getByText(/charged twice|দুইবার টাকা কাটা হবে/)).toBeVisible();
+    expect(await orders()).toBe(0);
+    await gateway("paid");
+    await page.getByRole("button", { name: again }).click();
+    await expect(page).toHaveURL(new RegExp(`${prefix}/order-confirmed$`));
+    expect(await orders()).toBe(1);
+  });
+
+  test(`failed, then paid without an order (${prefix || "/en"}): the payment is safe`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const { gateway, orders } = await toGateway(page, isMobile);
+    await gateway("failed", "problem");
+    await page.goto(`${prefix}/checkout/payment/return`);
+    await expect(page.getByText(safe)).toBeVisible();
+    expect(await orders()).toBe(0);
+  });
+}
+
+test("failed, then paid after all: checkout shows the order, and does not offer to pay again (issue 2101)", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway, orders } = await toGateway(page, isMobile);
+  await gateway("failed", "paid");
+  await page.goto("/checkout");
+  await expect(page).toHaveURL(/\/order-confirmed$/);
+  expect(await orders()).toBe(1);
+});
+
+test("failed, then no answer: checkout offers no new payment (issue 2101)", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway, orders } = await toGateway(page, isMobile);
+  await gateway("failed", "silent");
+  await page.goto("/checkout");
+  await expect(openPayment(page)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Payment failed" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Place Order" })).toHaveCount(0);
+  expect(await orders()).toBe(0);
+});
+
+for (const way of ["Cash on Delivery", "Card, mobile banking or net banking"]) {
+  test(`checkout is open after a failed payment, and it is paid after all: Place Order with ${way} shows that order (issue 2101)`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const { gateway, orders } = await toGateway(page, isMobile);
+    await gateway("failed");
+    await page.goto("/checkout");
+    await failedCard(page);
+    await page
+      .getByRole("group", { name: "Payment Method" })
+      .getByRole("radio", { name: way })
+      .check();
+    await page.getByLabel(/I agree to the/).check();
+    await gateway("failed", "paid");
+    await page.getByRole("button", { name: "Place Order" }).click();
+    await expect(page).toHaveURL(/\/order-confirmed$/);
+    await expect(page.getByText("Paid online")).toBeVisible();
+    expect(await orders()).toBe(1);
+  });
+}
+
+for (const [prefix, text, terms, retry] of [
+  [
+    "",
+    /The payment was not started, and no order was placed\..*remove the coupon in your cart/,
+    /I agree to the/,
+    "Retry Payment",
+  ],
+  [
+    "/bn",
+    /পেমেন্ট শুরু হয়নি, কোনো অর্ডারও হয়নি।.*কার্টে গিয়ে কুপনটি সরান/,
+    /মেনে নিচ্ছি/,
+    "আবার পেমেন্ট করুন",
+  ],
+] as const) {
+  test(`too many payments were started with the coupon (${prefix || "/en"}): told to wait or go on without it`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const { gateway, orders } = await toGateway(page, isMobile);
+    await gateway("failed");
+    const id = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+    await page.request.post(`${MOCK}/store/carts/${id}/coupon`, { data: { code: "SAVE10" } });
+    await page.request.post(`${MOCK}/__mock/carts/${id}/prices`, { data: { coupon_starts: true } });
+    await page.goto(`${prefix}/checkout`);
+    await page.getByLabel(terms).check();
+    await page.getByRole("button", { name: retry }).click();
+    await expect(page.getByText(text)).toBeVisible();
+    await expect(page).toHaveURL(/\/checkout$/);
+    expect(await orders()).toBe(0);
+  });
 }
 
 test("a failed payment can be tried again with the same gateway, in বাংলা too", async ({

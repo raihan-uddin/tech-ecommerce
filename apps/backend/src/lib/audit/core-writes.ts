@@ -266,6 +266,7 @@ export const SELF_AUDITED = [
   "/admin/orders/:id/tracking", // order.tracking in its workflow, milestones only (issue 789)
   "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking", // courier.book, ids only
   "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel", // courier.cancel
+  "/admin/orders/:id/fulfillments/:fulfillment_id/not-arrived", // order.parcel_* in its transaction (#1965)
   "/admin/returns/:id/not-coming", // order.return_not_coming in lib/replacement-return (#2003)
   "/admin/returns/:id/not-charged", // order.return_not_charged, there too
   "/admin/orders/:id/fulfillments/:fulfillment_id/events", // parcel.event_add
@@ -320,6 +321,7 @@ export const SELF_AUDITED = [
   "/admin/expected-restocks/:id/cancel",
   "/admin/expected-restocks/:id/receive",
   "/admin/customers/:id/erase", // customer.erase in lib/personal-data.ts, with the erase
+  "/admin/orders/:id/erase", // the same (issue 2059)
   "/admin/customers/:id/email-recovery", // customer.email_recovery_started in the route, before anything changes
 ];
 

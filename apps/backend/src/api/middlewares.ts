@@ -61,6 +61,7 @@ import { RolePermissionsBody } from "./admin/roles/[key]/permissions/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import { SupportAccessBody } from "./admin/users/[id]/support-access/route";
 import { EraseCustomerBody } from "./admin/customers/[id]/erase/route";
+import { EraseOrderBody } from "./admin/orders/[id]/erase/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
 import { SetFlashDealBody } from "./admin/price-lists/[id]/flash-deal/route";
 import { SetPriceInfoBody } from "./admin/variants/[id]/pricing/route";
@@ -75,6 +76,7 @@ import { NotComingBody } from "./admin/returns/[id]/not-coming/route";
 import { ReturnNoticeBody } from "./admin/returns/[id]/notice/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
+import { NotArrivedBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/not-arrived/route";
 import { ParcelEventBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/events/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
 import { categoryHandleGuard } from "../lib/category-handle";
@@ -147,6 +149,7 @@ import {
   markCartQuestion,
   markCartRead,
   markCartRenew,
+  collectionHoldsMoney,
   refuseCart,
 } from "../lib/cart-owner";
 import { cartPriceGuard, CartPricesBody, priceRefusalStatus } from "../lib/cart-price";
@@ -236,13 +239,14 @@ import { CountByOwnerBody } from "./admin/unsettled-payments/[id]/count-by-owner
 import { RefundSentBody } from "./admin/unsettled-payments/[id]/refund-sent/route";
 import { UnclearRefundBody } from "./admin/unsettled-payments/[id]/refunds/[refund_id]/answer/route";
 import { SettleNoteBody } from "./admin/unsettled-payments/notes/[id]/settle/route";
-import { hideMark, refuseMarkedCode } from "../lib/payments/kept-discount";
+import { askBeforePaymentStart, reopenBeforeComplete } from "../lib/payments/failed-payment-routes";
+import { hasLimitedCoupon, hideMark, refuseMarkedCode } from "../lib/payments/kept-discount";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
 import { webhookFailureAnswer } from "../lib/payments/webhook-answer";
 import { handleError, noNulCharacter, plainPathOnly, validPathOnly } from "../lib/plain-path";
 import { maskRequestLog } from "../lib/request-log";
-import { rateLimit } from "../lib/rate-limit";
+import { hit, ipKey, rateLimit } from "../lib/rate-limit";
 import { cartNeedsRedis } from "../lib/redis-outage";
 import { signInNeedsRedis } from "../lib/sign-in-redis";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
@@ -699,7 +703,8 @@ async function draftOrderStockGuard(
 async function refundOpenGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const id = req.params.id!;
   try {
-    if (await refundOpen(id)) refuseCart(res, id, "paying");
+    if ((await refundOpen(id)) || (await collectionHoldsMoney(req.scope, id)))
+      refuseCart(res, id, "paying");
     else next();
   } catch (err) {
     next(err);
@@ -736,6 +741,32 @@ async function gatewayStockGuard(
       }));
     if (paid) refuseCart(res, id, "paying");
     else next(err);
+  }
+}
+
+const COUPON_STARTS_PER_HOUR = 10;
+/** How often an online payment is started with a coupon that has a limit, per address and hour. */
+async function couponStartLimit(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
+  const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
+  try {
+    if (!isGatewayProvider(provider) || !(await hasLimitedCoupon(req.scope, req.params.id!))) {
+      return next();
+    }
+    const starts = await hit(`rl:coupon-start:ip:${ipKey(req.ip)}`, 3600);
+    if (starts <= COUPON_STARTS_PER_HOUR) return next();
+    // Many customers can share an address: staff see how often it happens.
+    req.scope
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .warn("[payments] a payment with a limited coupon was refused: 10 started from one address");
+    res.setHeader("Retry-After", "3600");
+    res.status(429).json({
+      type: "too_many_requests",
+      code: "coupon_starts",
+      // The storefront knows it by this text.
+      message: "Too many payments were started with this coupon. Wait, or pay without the coupon.",
+    });
+  } catch (err) {
+    next(err);
   }
 }
 
@@ -1367,6 +1398,11 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(EraseCustomerBody)],
     },
     {
+      matcher: "/admin/orders/:id/erase",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(EraseOrderBody)],
+    },
+    {
       matcher: "/admin/customers/:id/email-recovery",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(RecoverEmailBody)],
@@ -1723,6 +1759,15 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/cancel",
       methods: ["POST"],
       middlewares: [holdOrderLock(orderInPath), refuseCancelWhileBooking],
+    },
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/not-arrived",
+      methods: ["POST"],
+      middlewares: [
+        validateAndTransformBody(NotArrivedBody),
+        holdOrderLock(orderInPath),
+        refuseOpenChange,
+      ],
     },
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/mark-as-delivered",
@@ -2128,11 +2173,13 @@ export default defineMiddlewares({
       middlewares: [
         showroomSessionGuard,
         gatewaySessionGuard,
+        askBeforePaymentStart,
         refundOpenGuard,
         sessionStartData,
         priceRefusalStatus,
         cartPriceGuard,
         gatewayStockGuard,
+        couponStartLimit,
         paymentFeeOnSession,
       ],
     },
@@ -2934,10 +2981,15 @@ export default defineMiddlewares({
     { matcher: "/store/carts*", middlewares: [hideMark] },
     { matcher: "/store/payment-collections*", middlewares: [hideMark] },
     { matcher: "/admin/promotions*", methods: ["POST"], middlewares: [refuseMarkedCode] },
+    // A payment that failed is asked about once more, before the guard reads whether one is
+    // open: no `methods` here, or the guard runs first.
     // The marks must stay above "/store/carts/:id/*", and "/store/carts/:id" needs its
     // `methods`: without them it would also match, and run before, everything below it.
     { matcher: "/store/carts/:id/renew", middlewares: [markCartRenew] },
-    { matcher: "/store/carts/:id/complete", middlewares: [markCartComplete] },
+    {
+      matcher: "/store/carts/:id/complete",
+      middlewares: [reopenBeforeComplete, markCartComplete],
+    },
     { matcher: "/store/carts/:id/cancel-payment", middlewares: [markCartCancelPayment] },
     { matcher: "/store/carts/:id/customer", middlewares: [markCartCustomer] },
     { matcher: "/store/carts/:id/*", middlewares: [cartOwnerGuard] },

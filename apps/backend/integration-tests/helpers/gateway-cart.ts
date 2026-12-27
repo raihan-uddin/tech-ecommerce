@@ -113,8 +113,16 @@ export async function gatewayCart(api: Api, container: MedusaContainer, option =
         fields: ["id", "status", "data", "provider_id"],
         filters: { payment_collection_id: payment_collection.id },
       });
-      return data[0] as { id: string; status: string; data: Record<string, any> };
+      return data[0] as {
+        id: string;
+        status: string;
+        provider_id: string;
+        data: Record<string, any>;
+      };
     },
+    /** What the shop asks before it offers the link to pay: `open`, `settled` or `unknown`. */
+    ask: async (): Promise<string> =>
+      (await api.get(`/store/carts/${cartId}/open-payment`, { headers })).data.status,
   };
 }
 
