@@ -30,7 +30,7 @@ export async function CartPackageGroup({
   installation,
 }: {
   group: PackageGroup;
-  issues: ReadonlyMap<string, LineStockIssue | null>;
+  issues: ReadonlyMap<string, LineStockIssue>;
   locale: Locale;
   /** The engine's band amount for this package, taka (`packageInstallations`); information only. */
   installation?: number;
@@ -92,7 +92,9 @@ export async function CartPackageGroup({
                   >
                     {issue.kind === "out"
                       ? t("packagePartOut")
-                      : t("packagePartShort", { count: issue.left })}
+                      : issue.left === undefined || issue.shared
+                        ? t("packagePartFewer")
+                        : t("packagePartShort", { count: issue.left })}
                   </span>
                 ) : null}
               </div>

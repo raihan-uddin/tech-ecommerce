@@ -7,7 +7,19 @@ import { defaultClientsDir, listClients, loadClient } from "../src/index.ts";
 
 const root = join(defaultClientsDir, "..");
 const scanned = ["apps", "packages", "e2e"];
-const skipDirs = new Set(["node_modules", "dist", ".next", ".medusa", ".turbo", "coverage"]);
+// Build and test output, none of it in git (.gitignore): reading it only costs time.
+const skipDirs = new Set([
+  "node_modules",
+  "dist",
+  ".next",
+  ".medusa",
+  ".turbo",
+  "coverage",
+  "playwright-report",
+  "test-results",
+  "static",
+  "uploads",
+]);
 // Raw Figma variable export: mode names carry client names (owned by the design-system engineer).
 // apps/storefront/public/brand: ignored build copy of clients/<id>/brand (scripts/copy-brand.ts).
 const skipPaths = new Set(["packages/tokens/figma", "apps/storefront/public/brand"]);
@@ -28,7 +40,8 @@ function* codeFiles(dir: string): Generator<string> {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (!skipDirs.has(entry.name) && !skipPaths.has(relative(root, path))) yield* codeFiles(path);
+      const output = skipDirs.has(entry.name) || entry.name.startsWith(".next-old-");
+      if (!output && !skipPaths.has(relative(root, path))) yield* codeFiles(path);
     } else if (codeExt.has(extname(entry.name))) {
       yield path;
     }
@@ -52,5 +65,6 @@ describe("client neutrality", () => {
       }
     }
     expect(hits, "move client-specific values into clients/<id>/").toEqual([]);
-  });
+    // Some 2,500 files are read: on a busy machine that took longer than Vitest's 5 s (issue 2084).
+  }, 30_000);
 });

@@ -5,6 +5,7 @@ import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { staffUser } from "../helpers/staff";
+import { IMPORT_NEEDS_STORAGE } from "../../src/lib/upload-types";
 
 jest.setTimeout(120 * 1000);
 
@@ -187,6 +188,14 @@ medusaIntegrationTestRunner({
           { headers: writer.headers, ...ok },
         );
         expect(presigned.status).toBe(400);
+
+        // The product import: without file storage, as here, it says so.
+        const imported = await api.post(
+          "/admin/uploads/presigned-urls",
+          { originalname: "products.csv", mime_type: "text/csv", size: 10 },
+          { headers: writer.headers, ...ok },
+        );
+        expect([imported.status, imported.data.message]).toEqual([400, IMPORT_NEEDS_STORAGE]);
       });
 
       it("staff login still works as JSON from the admin; a form login is refused", async () => {

@@ -55,6 +55,7 @@ const PromotionMinimumOrderWidget = ({ data: promotion }: DetailWidgetProps<Admi
     },
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: key });
+      await qc.invalidateQueries({ queryKey: ["margin-check"] });
       toast.success(t({ en: "Saved", bn: "সেভ হয়েছে" }));
     },
     onError: (e) => toast.error(t(errorText(e))),

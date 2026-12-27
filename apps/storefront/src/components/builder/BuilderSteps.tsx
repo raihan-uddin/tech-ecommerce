@@ -44,7 +44,7 @@ import {
   type StepId,
 } from "../../lib/builder/state.ts";
 import { OptionList } from "./OptionList.tsx";
-import { useText } from "./PackageSummary.tsx";
+import { CheckRow, useText } from "./PackageSummary.tsx";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
@@ -1054,6 +1054,8 @@ export function ReviewStep({
   const text = useText();
   const checks = customerChecks(result.checks);
   const open = checks.filter((c) => c.level !== "ok");
+  // Only these stop the order; the others are worth a look (issue 2106).
+  const blocks = open.filter((c) => c.level === "block");
   const stepNo = (s: StepId) => STEPS.indexOf(s) + 1;
   const change = (s: StepId, what: string) => (
     <button
@@ -1083,10 +1085,20 @@ export function ReviewStep({
         )}
       >
         {open.length ? null : <IconCheck size={16} className="text-status-success-text" />}
-        {open.length
-          ? t("checksOpen", { count: open.length, n: formatNumber(open.length) })
-          : t("checksPassed", { n: formatNumber(checks.length) })}
+        {blocks.length
+          ? t("checksOpen", { count: blocks.length, n: formatNumber(blocks.length) })
+          : open.length
+            ? t("checksToCheck", { count: open.length, n: formatNumber(open.length) })
+            : t("checksPassed", { n: formatNumber(checks.length) })}
       </p>
+      {/* Named here where the sidebar, which lists them, is not on screen (below lg). */}
+      {open.length ? (
+        <ul data-testid="review-open-checks" className="flex flex-col gap-1.5 lg:hidden">
+          {open.map((c, i) => (
+            <CheckRow key={`${c.id}-${i}`} check={c} />
+          ))}
+        </ul>
+      ) : null}
 
       {GROUPS.map((g) => {
         const lines = result.lines.filter((l) => g.roles.includes(l.role));

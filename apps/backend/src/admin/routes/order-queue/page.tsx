@@ -48,6 +48,7 @@ import { apiGet, apiPost, errorMessage, errorText, isConflict } from "../../lib/
 import { FilterTabs } from "../../components/filter-tabs";
 import { PrintLabels } from "../../components/print-labels";
 import { ScrollTable } from "../../components/scroll-table";
+import { UnsettledPayments } from "../../components/unsettled-payments";
 
 const PAGE = 50;
 const ALL = "all";
@@ -243,14 +244,17 @@ const OrderQueuePage = () => {
       // The server's own refusals (409) say what to do first; the others only read well there.
       const reasons = new Map<string, string[]>();
       for (const row of rows) {
-        await apiPost(`/admin/orders/${row.id}/fulfillments`, { items: row.to_pack }).catch(
-          (err: unknown) => {
-            failed++;
-            if (!isConflict(err)) return;
-            const why = errorMessage(err);
-            reasons.set(why, [...(reasons.get(why) ?? []), `#${row.display_id}`]);
-          },
-        );
+        // The header names the queue: the server refuses an order refunded since the list loaded.
+        await apiPost(
+          `/admin/orders/${row.id}/fulfillments`,
+          { items: row.to_pack },
+          { "x-order-queue": "pack" },
+        ).catch((err: unknown) => {
+          failed++;
+          if (!isConflict(err)) return;
+          const why = errorMessage(err);
+          reasons.set(why, [...(reasons.get(why) ?? []), `#${row.display_id}`]);
+        });
       }
       return { packed: rows.length - failed, failed, reasons };
     },
@@ -526,4 +530,12 @@ const OrderQueuePage = () => {
 
 export const config = defineRouteConfig({ label: "Order queue", nested: "/orders" });
 
-export default OrderQueuePage;
+/** Online money that no order counts comes first: a parcel must not leave before it is settled. */
+const Page = () => (
+  <>
+    <UnsettledPayments />
+    <OrderQueuePage />
+  </>
+);
+
+export default Page;

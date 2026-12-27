@@ -9,6 +9,7 @@ import { ConfirmEmailNotice } from "../../../../components/account/ConfirmEmailN
 import { ProductGrid } from "../../../../components/ProductGrid.tsx";
 import { WishlistActions } from "../../../../components/wishlist/WishlistActions.tsx";
 import { GuestWishlist } from "../../../../components/wishlist/GuestWishlist.tsx";
+import { MergedWishlistRefresh } from "../../../../components/wishlist/MergedWishlistRefresh.tsx";
 import { currentCustomer, listWishlist, type WishlistItem } from "../../../../lib/account.ts";
 import { GUEST_PARAM, parseGuestParam } from "../../../../lib/wishlist.ts";
 import { withQuery } from "../../../../lib/auth.ts";
@@ -72,6 +73,7 @@ export default async function WishlistPage({ params, searchParams }: Props) {
 
   return (
     <AccountShell locale={locale} customer={customer} active="wishlist">
+      <MergedWishlistRefresh shown={items.map((i) => i.variant_id)} />
       <header className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-h1 text-fg-primary">{t("wishlist")}</h1>

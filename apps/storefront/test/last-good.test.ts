@@ -203,6 +203,21 @@ describe("the backend's return", () => {
     expect(drop).toHaveBeenCalledTimes(2);
   });
 
+  it("a read that fails while the timer asks is still watched", async () => {
+    away();
+    await read({ a: 1 }).catch(() => {});
+    fetchMock.mockImplementation(async () => {
+      fetchMock.mockRejectedValue(new TypeError("fetch failed"));
+      await read({ a: 2 }).catch(() => {});
+      return { list: [2] };
+    });
+    await looks(3);
+    expect(drop).toHaveBeenCalledOnce();
+    fetchMock.mockResolvedValue({ list: [3] });
+    await looks(3);
+    expect(drop).toHaveBeenCalledTimes(2);
+  });
+
   it("a drop that fails is sent again", async () => {
     away();
     await read().catch(() => {});

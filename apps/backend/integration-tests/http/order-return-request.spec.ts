@@ -677,7 +677,9 @@ medusaIntegrationTestRunner({
         const { paymentId } = await refunds(id);
         expect((await post(`/admin/payments/${paymentId}/capture`)).status).toBe(200);
         const items = [{ id: itemId, quantity: 1 }];
-        const refund = () => post(`/admin/payments/${paymentId}/refund`, { amount: 100 });
+        // Another amount each time: the same one twice within a minute is refused as a repeat.
+        let amount = 100;
+        const refund = () => post(`/admin/payments/${paymentId}/refund`, { amount: amount++ });
         const kinds = [
           ["edit", "order edit", "/admin/order-edits", {}],
           ["return_request", "return", "/admin/returns", {}],

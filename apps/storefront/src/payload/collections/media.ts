@@ -34,6 +34,9 @@ export const Media: CollectionConfig = {
   labels: { singular: bilingual("Image", "ছবি"), plural: bilingual("Images", "ছবি") },
   admin: { group: bilingual("Content", "কনটেন্ট") },
   access: { read: anyone, create: contentWrite, update: contentPublish, delete: contentPublish },
+  // Every image has its own alt text. The storage plugin also cannot save the files of several
+  // images in one request (payload/image-files.ts). Deleting several still works.
+  disableBulkEdit: true,
   hooks: {
     beforeOperation: [cleanImage],
     afterChange: [revalidateContent],

@@ -36,9 +36,9 @@ export const SetSaleUnitBody = z
   .strict();
 
 /**
- * POST /admin/variants/:id/sale-unit {sold_by, metre_min, metre_step} (`catalogue.edit`): live at
- * once: the cart hooks refuse by it, and the search index and storefront pages follow the
- * variant update. Audited as `variant.sale_unit.update`. Answers like GET.
+ * POST /admin/variants/:id/sale-unit {sold_by, metre_min, metre_step} (`catalogue.edit` and
+ * `prices.edit`): live at once: the cart hooks refuse by it, and the search index and storefront
+ * pages follow the variant update. Audited as `variant.sale_unit.update`. Answers like GET.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof SetSaleUnitBody>>,
