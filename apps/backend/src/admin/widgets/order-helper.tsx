@@ -1437,6 +1437,7 @@ function StockShortSection({
       toast.success(t({ en: "Marked as solved", bn: "সমাধান হয়েছে বলে মার্ক করা হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["order-helper", orderId] });
       qc.invalidateQueries({ queryKey: ["order-queue"] });
+      qc.invalidateQueries({ queryKey: ["unsettled-payments"] });
     },
     onError: (e) => toast.error(t(errorText(e))),
   });

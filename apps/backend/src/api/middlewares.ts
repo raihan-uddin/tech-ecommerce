@@ -1721,11 +1721,6 @@ export default defineMiddlewares({
     },
     { matcher: "/admin/draft-orders", methods: ["POST"], middlewares: [dropServerOrderMetadata] },
     {
-      matcher: "/admin/draft-orders/:id",
-      methods: ["POST"],
-      middlewares: [guardServerOrderMetadata, holdOrderMetadataLock],
-    },
-    {
       matcher: "/admin/orders/:id/cash-collected",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CashCollectedBody), holdOrderLock(orderInPath)],
@@ -2770,7 +2765,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/draft-orders/:id",
       methods: ["POST"],
-      middlewares: [holdOrderMetadataLock],
+      middlewares: [guardServerOrderMetadata, holdOrderMetadataLock],
     },
     // A delivery fee changed on the shipping-option screen shows on the storefront at once
     // (issue 1544: the product page's delivery card and home banner copy read the `settings` tag).
