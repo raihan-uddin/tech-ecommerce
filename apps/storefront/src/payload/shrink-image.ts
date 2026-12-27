@@ -9,7 +9,8 @@ import { bilingual, say } from "../lib/cms/admin-text.ts";
 
 // Every uploaded image is made smaller before Payload works on it (issue 2028). Payload makes the
 // sizes from the original, with its database transaction open: a large image took over a minute.
-// The result is WebP, upright, in sRGB and without metadata (EXIF, GPS). AVIF is accepted, but takes far too long to write.
+// The result is WebP, upright, in sRGB and without metadata (EXIF, GPS). AVIF is accepted, but takes
+// far too long to write.
 
 /** A phone photo has 12, or 48 to 50, million pixels. */
 export const MAX_MEGAPIXELS = 52;

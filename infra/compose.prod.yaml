@@ -288,8 +288,8 @@ services:
       NODE_OPTIONS: --max-old-space-size=${STOREFRONT_CMS_HEAP_MB:-640}
       # Memory of 128 KB and more goes back to the system as soon as it is free (issue 2028).
       # Measured in 1 GB with photos of 50 megapixels, 27 to 30 MB each: without this, 646 MB stay
-      # in use after one photo and the next few get the container killed. With it, 17 images in a
-      # row, up to four at once: 212 MB after the first, 899 MB at the highest. Raise the limit before
+      # in use after one photo and the next few get the container killed. With both, 33 images in a
+      # row, up to four at once: 204 MB after the first, 870 MB at the highest. Raise the limit before
       # raising the image size (payload/shrink-image.ts, upload-limit.ts) or the number at once.
       MALLOC_MMAP_THRESHOLD_: "131072"
       MALLOC_ARENA_MAX: "2"

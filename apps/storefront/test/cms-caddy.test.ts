@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { listClients } from "@technova/clients";
 import type { NextConfig } from "next";
 import { describe, expect, it, vi } from "vitest";
 
@@ -62,7 +63,7 @@ describe("CMS routing in Caddy", () => {
     // Nothing on the CMS's host or the backend's: photos and the import file keep their limits.
     expect(admin).not.toMatch(/request_body/);
     expect(site("http://api.{$DOMAIN}:8080")).not.toMatch(/request_body/);
-    vi.stubEnv("CLIENT", process.env.CLIENT || "tmebd");
+    vi.stubEnv("CLIENT", process.env.CLIENT || listClients()[0]);
     const { default: config } = await import("../next.config.ts");
     vi.unstubAllEnvs();
     expect((config as NextConfig).experimental?.proxyClientMaxBodySize).toBe("32mb");
