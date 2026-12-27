@@ -225,6 +225,7 @@ import {
 import { paidWithoutOrder } from "../lib/payments/paid-without-order";
 import { refundOpen } from "../lib/payments/refund-needed";
 import { refuseRefundOfUnsettled } from "../lib/payments/unsettled-payments";
+import { CountByOwnerBody } from "./admin/unsettled-payments/[id]/count-by-owner/route";
 import { RefundSentBody } from "./admin/unsettled-payments/[id]/refund-sent/route";
 import { UnclearRefundBody } from "./admin/unsettled-payments/[id]/refunds/[refund_id]/answer/route";
 import { SettleNoteBody } from "./admin/unsettled-payments/notes/[id]/settle/route";
@@ -1184,6 +1185,11 @@ export default defineMiddlewares({
         // Last: the handler, and nothing else, runs with this staff member's approval.
         approveRefund,
       ],
+    },
+    {
+      matcher: "/admin/unsettled-payments/:id/count-by-owner",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CountByOwnerBody)],
     },
     {
       matcher: "/admin/unsettled-payments/:id/refund-sent",

@@ -3,7 +3,6 @@ import { MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { sendDeletionDone } from "../../../../../lib/account-deletion-request";
 import { auditActor } from "../../../../../lib/audit/actor";
-import { customerOpenPoints } from "../../../../../lib/customer-open-points";
 import { erasePersonalData } from "../../../../../lib/personal-data";
 
 /**
@@ -19,9 +18,6 @@ export const EraseCustomerBody = z
   })
   .strict();
 
-export const POINTS_NOT_SEEN =
-  "This customer still has open returns, warranties or amounts. Read them and confirm first.";
-
 /** Medusa's error handler puts its own text on every 409: the Owner has to read ours. */
 export const conflict = (res: MedusaResponse, message: string) =>
   void res.status(409).json({ type: "conflict", message });
@@ -32,9 +28,9 @@ export const conflict = (res: MedusaResponse, message: string) =>
  * orders, deliveries, carts, reviews, questions, alerts and requests, and their sign-in; keeps
  * orders and amounts (docs/runbooks/personal-data-requests.md).
  * - 400 with the reason, and nothing changed, while an order is open, an online payment is under
- *   way or has no order, a checkout runs, an email to the customer is being sent, or when it takes
- *   too long.
- * - 409 while a return, a warranty or an amount is open (lib/customer-open-points.ts) and
+ *   way or not settled, a refund is open, a checkout runs, an email to the customer is being sent,
+ *   or when it takes too long.
+ * - 409 while a return, a warranty or an amount is open (lib/customer-warnings.ts) and
  *   `open_points_seen` is not the fingerprint of what is open now; when `request_id` is not open any more (withdrawn or closed);
  *   and when the customer has an open request that was not sent along.
  * - 200 `{erased: {<what>: <rows>}, done_email}`: `done_email` is what became of the email to a
@@ -47,15 +43,12 @@ export async function POST(
 ) {
   const id = req.params.id!;
   const { request_id, open_points_seen } = req.validatedBody;
-  const points = await customerOpenPoints(req.scope, id);
-  if (!points.open_orders.length && points.fingerprint && points.fingerprint !== open_points_seen) {
-    return conflict(res, POINTS_NOT_SEEN);
-  }
   let done: Awaited<ReturnType<typeof erasePersonalData>>;
   try {
     done = await erasePersonalData(req.scope, id, {
       actor: auditActor(req),
       requestId: request_id,
+      pointsSeen: open_points_seen,
     });
   } catch (err) {
     if (!(err instanceof MedusaError) || err.type !== MedusaError.Types.CONFLICT) throw err;

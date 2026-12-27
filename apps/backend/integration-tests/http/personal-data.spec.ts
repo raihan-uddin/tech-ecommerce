@@ -1707,7 +1707,7 @@ medusaIntegrationTestRunner({
           );
         const refused: [string, number, string][] = [
           ["pending", 5, PAYMENT_IN_PROGRESS],
-          ["requires_more", 59, PAYMENT_IN_PROGRESS],
+          ["requires_more", 24 * 60 - 1, PAYMENT_IN_PROGRESS],
           ["captured", 5, PAID_WITHOUT_ORDER],
           ["authorized", 3000, PAID_WITHOUT_ORDER],
         ];
@@ -1717,8 +1717,14 @@ medusaIntegrationTestRunner({
           expect([status, res.status, res.data.message]).toEqual([status, 400, why]);
           await t.untouched();
         }
+        // Also on a cart that was ordered another way since.
+        await pays("pending", 5);
+        await sql(`update cart set completed_at = now() where id = ? returning id`, [t.cartId]);
+        const ordered = await t.erase();
+        expect([ordered.status, ordered.data.message]).toEqual([400, PAYMENT_IN_PROGRESS]);
+        await sql(`update cart set completed_at = null where id = ? returning id`, [t.cartId]);
         // Nobody finished this one.
-        await pays("pending", 61);
+        await pays("pending", 24 * 60 + 1);
         expect((await t.erase()).status).toBe(200);
       });
 

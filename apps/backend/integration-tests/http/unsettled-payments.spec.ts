@@ -7,10 +7,14 @@ import { fakeCouriers, STEADFAST_VALUES } from "../../src/lib/courier-api/__test
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { tellRefundNeeded } from "../../src/lib/payments/refund-needed";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { moneyOfOrder, refundOpen } from "../../src/lib/erase-refusals";
+import { PAID_WITHOUT_ORDER, PAYMENT_IN_PROGRESS } from "../../src/lib/personal-data";
 import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
+import { recordAdvance } from "../helpers/checkout";
 import { loadAllClients } from "../helpers/clients";
+import { eraseCustomer, readOpenPoints } from "../helpers/erase";
 import { gatewayCart, orderPayments } from "../helpers/gateway-cart";
 import { pdfText } from "../helpers/pdf-text";
 import { mockSslcommerz, SSL_KEYS } from "../helpers/sslcommerz-mock";
@@ -422,6 +426,28 @@ medusaIntegrationTestRunner({
         await noOrder();
       });
 
+      it("a note whose payment was saved after the list was loaded: closing it answers 409", async () => {
+        const cart = await gatewayCart(api, container);
+        await cart.startPayment(PROVIDER);
+        const { ref, amount } = (await cart.session()).data as { ref: string; amount: string };
+        ssl.attempt(ref, { status: "VALID", amount });
+        await tellRefundNeeded({ gateway: "sslcommerz", ref, reference: ref, amount });
+        const { data } = await api.get("/admin/unsettled-payments", { headers: owner });
+        await container.resolve(Modules.PAYMENT).authorizePaymentSession(`payses_${ref}`, {});
+        const res = await post(`/admin/unsettled-payments/notes/${data.notes[0].id}/settle`, {
+          note: "Sent back from the panel",
+        });
+        expect([res.status, res.data.type]).toEqual([409, "not_allowed"]);
+        expect(await audits("payment.refund_needed_settled")).toEqual([]);
+        // The money is still to be refunded: listed from the payment itself.
+        await age(
+          (await sql(`select id from payment where payment_session_id = ?`, [`payses_${ref}`]))[0]!
+            .id,
+          20,
+        );
+        expect(await list()).toMatchObject([{ reference: ref, order: null }]);
+      });
+
       it("a refund row that Medusa deleted again does not count as a refund", async () => {
         const { cart, id, total } = await taken();
         const payments = container.resolve(Modules.PAYMENT) as unknown as {
@@ -544,6 +570,268 @@ medusaIntegrationTestRunner({
         expect(await audits("payment.refund_sent_by_hand")).toEqual([]);
       });
 
+      /** The cash payments of the order that are still to be collected, in taka. */
+      const openCash = async (orderId: string) =>
+        (await orderPayments(container, orderId))
+          .filter((p) => p.provider_id === COD_PROVIDER && !p.canceled_at && !p.captured_at)
+          .map((p) => Number(p.amount));
+
+      it("counting could not be saved, then refunded instead: exactly one open cash payment, for what the order owes", async () => {
+        const { id, total, orderId } = await paidTwice();
+        for (const table of ["order_transaction", "audit_entry"]) {
+          expect((await whileBroken(table, "insert", () => count(id))).status).toBe(500);
+          expect(await openCash(orderId)).toEqual([total]);
+          expect(await waiting(orderId)).toHaveLength(1);
+        }
+        expect((await sent(id, total)).status).toBe(200);
+        expect(await due(orderId)).toBe(total);
+        expect(await openCash(orderId)).toEqual([total]);
+      });
+
+      /** The order's sessions and collections that still wait for cash. */
+      const waiting = async (orderId: string) =>
+        sql(
+          `select ps.status::text as status from order_payment_collection opc
+             join payment_session ps on ps.payment_collection_id = opc.payment_collection_id
+            where opc.order_id = ? and ps.provider_id = ? and ps.deleted_at is null
+              and ps.status <> 'canceled'
+           union all
+           select pc.status::text from order_payment_collection opc
+             join payment_collection pc on pc.id = opc.payment_collection_id
+            where opc.order_id = ? and pc.status in ('not_paid', 'awaiting')`,
+          [orderId, COD_PROVIDER, orderId],
+        );
+
+      it("an advance in cash was recorded: the online payment covers the rest, and no cash stays open", async () => {
+        const { id, total, orderId } = await paidTwice();
+        const advance = await recordAdvance(api, orderId, { headers: owner }, 1000);
+        expect([advance.status, advance.data.message]).toEqual([200, undefined]);
+        // Left to be paid by an order change: "Mark as paid" would offer it.
+        await sql(
+          `insert into payment_collection (id, currency_code, amount, raw_amount, status)
+           values ('paycol_left', 'bdt', 500, '{"value":"500","precision":20}', 'not_paid')`,
+        );
+        await sql(
+          `insert into order_payment_collection (id, order_id, payment_collection_id)
+           values ('ordpay_left', ?, 'paycol_left')`,
+          [orderId],
+        );
+        expect(await due(orderId)).toBe(total - 1000);
+        expect(await waiting(orderId)).toHaveLength(2);
+        expect((await count(id)).status).toBe(200);
+        expect(await due(orderId)).toBe(0);
+        expect(await openCash(orderId)).toEqual([]);
+        expect(await waiting(orderId)).toEqual([]);
+        // The advance stays recorded, and what is left of the online payment is to be refunded.
+        const cod = (await orderPayments(container, orderId)).find(
+          (p) => p.provider_id === COD_PROVIDER,
+        );
+        expect(
+          await sql(`select amount::float as amount from capture where payment_id = ?`, [cod.id]),
+        ).toEqual([{ amount: 1000 }]);
+        expect(await refunds(cod.id)).toEqual([]);
+        expect(await list()).toMatchObject([{ id, amount: 1000 }]);
+      });
+
+      it("another online payment that is not captured is left alone, and no gateway is asked", async () => {
+        const { id, total, orderId } = await paidTwice();
+        await sql(
+          `insert into payment_session (id, currency_code, amount, raw_amount, provider_id, data, status, payment_collection_id)
+           select 'payses_open', currency_code, amount, raw_amount, provider_id, '{"ref":"open"}', 'authorized', payment_collection_id
+             from payment where id = ?`,
+          [id],
+        );
+        await sql(
+          `insert into payment (id, currency_code, amount, raw_amount, provider_id, data, payment_collection_id, payment_session_id)
+           select 'pay_open', currency_code, amount, raw_amount, provider_id, '{"ref":"open"}', payment_collection_id, 'payses_open'
+             from payment where id = ?`,
+          [id],
+        );
+        const asked = ssl.requests.length;
+        expect((await count(id)).status).toBe(200);
+        expect(await due(orderId)).toBe(0);
+        expect(await openCash(orderId)).toEqual([]);
+        expect(
+          await sql(
+            `select p.amount::float as amount, p.canceled_at, p.captured_at, ps.status::text as status
+               from payment p join payment_session ps on ps.id = p.payment_session_id
+              where p.id = 'pay_open'`,
+          ),
+        ).toEqual([{ amount: total, canceled_at: null, captured_at: null, status: "authorized" }]);
+        expect(ssl.requests).toHaveLength(asked);
+      });
+
+      it("recorded cash that the order's balance does not show: people look first", async () => {
+        const { id, total, orderId } = await paidTwice();
+        const cod = (await orderPayments(container, orderId)).find(
+          (p) => p.provider_id === COD_PROVIDER,
+        );
+        // Twice, and neither on the order's books: perhaps the same money.
+        for (let i = 0; i < 2; i++) {
+          await container
+            .resolve(Modules.PAYMENT)
+            .capturePayment({ payment_id: cod.id, amount: 1000 });
+        }
+        expect((await count(id)).data.code).toBe("look_first");
+        expect(await openCash(orderId)).toEqual([total]);
+        expect(await audits("payment.counted_for_order")).toEqual([]);
+      });
+
+      describe("delivered without cash (issue 1978)", () => {
+        const byOwner = (id: string, says: object, headers: object = owner) =>
+          post(`/admin/unsettled-payments/${id}/count-by-owner`, says, headers);
+        const countDelivered = (id: string, headers: object = owner) =>
+          byOwner(id, { no_cash_collected: true }, headers);
+        const ship = async (orderId: string, parcel: string) => {
+          const { data } = await api.get(`/admin/orders/${orderId}?fields=*items`, {
+            headers: owner,
+          });
+          const items = data.order.items.map((i: any) => ({ id: i.id, quantity: i.quantity }));
+          const path = `/admin/orders/${orderId}/fulfillments/${parcel}`;
+          const res = await post(`${path}/shipments`, {
+            items,
+            labels: [{ tracking_number: "TEST-10001", tracking_url: "", label_url: "" }],
+            additional_data: { courier: "pathao" },
+          });
+          expect([res.status, res.data.message]).toEqual([200, undefined]);
+        };
+        const deliver = async (orderId: string, parcel: string) =>
+          expect(
+            (await post(`/admin/orders/${orderId}/fulfillments/${parcel}/mark-as-delivered`))
+              .status,
+          ).toBe(200);
+        const cashList = async () =>
+          (await api.get("/admin/cod-cash", { headers: owner })).data.orders.map(
+            (o: any) => o.order_id,
+          );
+
+        it("the Owner counts it once; not before the delivery, and no other role", async () => {
+          const { id, ref, total, orderId } = await paidTwice();
+          const parcel = await pack(orderId);
+          expect(await list()).toMatchObject([{ order: { delivered: false } }]);
+          expect((await countDelivered(id)).data.code).toBe("parcel_out");
+          await ship(orderId, parcel);
+          expect((await countDelivered(id)).data.code).toBe("parcel_out");
+          await deliver(orderId, parcel);
+          expect(await list()).toMatchObject([{ order: { delivered: true } }]);
+          expect(await cashList()).toEqual([orderId]);
+
+          expect((await count(id)).data.code).toBe("sent_out");
+          for (const role of ["accounts", "order_manager", "developer"]) {
+            const { headers } = await staffUser(container, role);
+            expect([role, (await countDelivered(id, headers)).status]).toEqual([role, 403]);
+          }
+          expect(await due(orderId)).toBe(total);
+          expect(await openCash(orderId)).toEqual([total]);
+
+          // Saved together with its log entry, or not at all.
+          for (const table of ["order_transaction", "audit_entry"]) {
+            const res = await whileBroken(table, "insert", () => countDelivered(id));
+            expect(res.status).toBe(500);
+            expect(await due(orderId)).toBe(total);
+            expect(await openCash(orderId)).toEqual([total]);
+          }
+          const asked = ssl.requests.length;
+          const both = await Promise.all([countDelivered(id), countDelivered(id)]);
+          expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+          expect(await list()).toEqual([]);
+          expect(await due(orderId)).toBe(0);
+          expect(await openCash(orderId)).toEqual([]);
+          expect(await cashList()).toEqual([]);
+          expect(await refunds(id)).toEqual([]);
+          expect(await audits("payment.counted_for_order")).toEqual([
+            {
+              entity_id: `payses_${ref}`,
+              actor_user_id: expect.any(String),
+              after: {
+                gateway: "sslcommerz",
+                reference: ref,
+                amount: total.toFixed(2),
+                order_id: orderId,
+                delivered_without_cash: true,
+              },
+            },
+          ]);
+          expect(ssl.requests).toHaveLength(asked);
+        });
+
+        it("refused when cash was recorded after the delivery: only a refund is left", async () => {
+          const { id, total, orderId } = await paidTwice();
+          const parcel = await pack(orderId);
+          await ship(orderId, parcel);
+          await deliver(orderId, parcel);
+          const cod = (await orderPayments(container, orderId)).find(
+            (p) => p.provider_id === COD_PROVIDER,
+          );
+          expect((await post(`/admin/payments/${cod.id}/capture`)).status).toBe(200);
+          expect((await countDelivered(id)).data.code).toBe("cash_recorded");
+          expect(await audits("payment.counted_for_order")).toEqual([]);
+          expect((await sent(id, total)).status).toBe(200);
+          expect(await list()).toEqual([]);
+        });
+
+        it("an advance from before the delivery stays: the online payment covers the rest", async () => {
+          const { id, total, orderId } = await paidTwice();
+          const advance = await recordAdvance(api, orderId, { headers: owner }, 1000);
+          expect([advance.status, advance.data.message]).toEqual([200, undefined]);
+          const parcel = await pack(orderId);
+          await ship(orderId, parcel);
+          await deliver(orderId, parcel);
+          expect(await due(orderId)).toBe(total - 1000);
+          expect((await countDelivered(id)).data).toEqual({ ok: true });
+          expect(await due(orderId)).toBe(0);
+          expect(await openCash(orderId)).toEqual([]);
+          expect(await cashList()).toEqual([]);
+          expect(await list()).toMatchObject([{ id, amount: 1000 }]);
+        });
+
+        it("an advance that was given back in cash: people look first, before and after the delivery", async () => {
+          const { id, total, orderId } = await paidTwice();
+          const advance = await recordAdvance(api, orderId, { headers: owner }, 1000);
+          expect([advance.status, advance.data.message]).toEqual([200, undefined]);
+          const cod = (await orderPayments(container, orderId)).find(
+            (p) => p.provider_id === COD_PROVIDER,
+          );
+          const back = await post(`/admin/payments/${cod.id}/refund`, { amount: 1000 });
+          expect([back.status, back.data.message]).toEqual([200, undefined]);
+          expect((await count(id)).data.code).toBe("cash_returned");
+          const parcel = await pack(orderId);
+          await ship(orderId, parcel);
+          await deliver(orderId, parcel);
+          expect((await countDelivered(id)).data.code).toBe("cash_returned");
+          expect(await openCash(orderId)).toEqual([total]);
+          expect(await audits("payment.counted_for_order")).toEqual([]);
+          expect(await list()).toMatchObject([{ id, amount: total }]);
+        });
+
+        it("a cancelled parcel that may still be at the courier: only the Owner, who checked there", async () => {
+          const { id, total, orderId } = await paidTwice();
+          const parcel = await pack(orderId);
+          // Booked without an answer from the courier, then cancelled in the admin.
+          await sql(
+            `update fulfillment set canceled_at = now(), metadata = coalesce(metadata, '{}'::jsonb) ||
+                 '{"courier_booking_pending":{"courier":"pathao","reference":"T-1","at":"2026-12-01T00:00:00Z"}}'::jsonb
+              where id = ?`,
+            [parcel],
+          );
+          const { headers } = await staffUser(container, "accounts");
+          expect((await count(id, headers)).data.code).toBe("parcel_unclear");
+          expect((await byOwner(id, { parcel_cancelled: true }, headers)).status).toBe(403);
+          expect((await byOwner(id, {})).data).toEqual({ ok: false, warning: "parcel_unclear" });
+          expect((await byOwner(id, { parcel_cancelled: false })).status).toBe(400);
+          expect(await due(orderId)).toBe(total);
+          expect(await openCash(orderId)).toEqual([total]);
+          expect(await audits("payment.counted_for_order")).toEqual([]);
+
+          expect((await byOwner(id, { parcel_cancelled: true })).data).toEqual({ ok: true });
+          expect(await due(orderId)).toBe(0);
+          expect(await openCash(orderId)).toEqual([]);
+          expect(await audits("payment.counted_for_order")).toMatchObject([
+            { after: { order_id: orderId, parcel_cancelled_at_courier: true } },
+          ]);
+        });
+      });
+
       it("counted for the order, more than what is due: the rest stays as a refund to send", async () => {
         const { id, total, orderId } = await paidTwice({ paid: 2, ordered: 1 });
         const left = total - (await due(orderId));
@@ -619,6 +907,151 @@ medusaIntegrationTestRunner({
         expect(await list()).toEqual([]);
         expect(await booked(orderId)).toEqual([-100, -(total - 100)]);
         expect(ssl.requests).toHaveLength(asked);
+      });
+
+      describe("erasing the customer: online money comes first (issue 2203)", () => {
+        const customerOf = async (cartId: string) =>
+          (await sql(`select customer_id from cart where id = ?`, [cartId]))[0]!
+            .customer_id as string;
+        const numberOf = async (orderId: string) =>
+          Number(
+            (await sql(`select display_id from "order" where id = ?`, [orderId]))[0]!.display_id,
+          );
+        /** As an order that was cancelled before the payment came in. */
+        const cancelled = (orderId: string) =>
+          sql(`update "order" set status = 'canceled', canceled_at = now() where id = ?`, [
+            orderId,
+          ]);
+        /** The points name the money, and with the right tick the erase is refused all the same. */
+        const refusedWith = async (customer: string, why: string, owed?: object[]) => {
+          const { points, tick } = await readOpenPoints(api, customer, owner);
+          if (owed) expect(points.owed).toEqual(owed);
+          const res = await eraseCustomer(api, customer, owner, points.fingerprint ? tick : {});
+          expect([res.status, res.data.message]).toEqual([400, why]);
+          expect(await audits("customer.erase")).toEqual([]);
+        };
+        const erased = async (customer: string) => {
+          const { points, tick } = await readOpenPoints(api, customer, owner);
+          const res = await eraseCustomer(api, customer, owner, points.fingerprint ? tick : {});
+          expect([res.status, res.data.message]).toEqual([200, undefined]);
+        };
+
+        it("a cancelled order that did not count it: refused until all of it is recorded as sent back", async () => {
+          const { cart, id, total, orderId } = await paidTwice();
+          await cancelled(orderId);
+          const customer = await customerOf(cart.cartId);
+          const order = await numberOf(orderId);
+          await refusedWith(customer, moneyOfOrder(order), [{ order, amount: total }]);
+          expect((await sent(id, 100)).status).toBe(200);
+          await refusedWith(customer, moneyOfOrder(order), [{ order, amount: total - 100 }]);
+          expect((await sent(id, total - 100, owner, "RF-124")).status).toBe(200);
+          expect((await readOpenPoints(api, customer, owner)).points.owed).toEqual([]);
+          await erased(customer);
+        });
+
+        it("a cancelled order that did count it, named once; a new payment may not be listed yet", async () => {
+          const { id, orderId, total } = await paidOrder();
+          await cancelled(orderId);
+          const order = await numberOf(orderId);
+          const [row] = await sql(`select customer_id from "order" where id = ?`, [orderId]);
+          await refusedWith(row!.customer_id, moneyOfOrder(order), [{ order, amount: total }]);
+          await age(id, 1);
+          await refusedWith(row!.customer_id, moneyOfOrder(order, false));
+        });
+
+        it("paid twice, and the order is delivered", async () => {
+          const { cart, orderId } = await paidTwice();
+          const parcel = await pack(orderId);
+          const path = `/admin/orders/${orderId}/fulfillments/${parcel}`;
+          await sql(`update fulfillment set shipped_at = now() where id = ?`, [parcel]);
+          expect((await post(`${path}/mark-as-delivered`)).status).toBe(200);
+          await refusedWith(await customerOf(cart.cartId), moneyOfOrder(await numberOf(orderId)));
+        });
+
+        it("paid, no order: also when the cart is marked as ordered", async () => {
+          const { cart, id, total } = await taken();
+          const customer = await customerOf(cart.cartId);
+          await refusedWith(customer, PAID_WITHOUT_ORDER, [{ order: null, amount: total }]);
+          await sql(`update cart set completed_at = now() where id = ?`, [cart.cartId]);
+          await refusedWith(customer, PAID_WITHOUT_ORDER, [{ order: null, amount: total }]);
+          await sql(`update cart set completed_at = null where id = ?`, [cart.cartId]);
+          expect((await sent(id, total)).status).toBe(200);
+          expect((await readOpenPoints(api, customer, owner)).points.owed).toEqual([]);
+          await erased(customer);
+        });
+
+        it("a refund without a known outcome, or cut off while it was sent", async () => {
+          const { cart, id, total, orderId } = await paidTwice();
+          const customer = await customerOf(cart.cartId);
+          const refund = (state: string, live: boolean) =>
+            sql(
+              `insert into refund (id, payment_id, amount, raw_amount, metadata, deleted_at)
+               values ('ref_open', ?, ?::numeric, jsonb_build_object('value', ?::text, 'precision', 20),
+                       jsonb_build_object('gateway', jsonb_build_object('state', ?::text)),
+                       case when ?::boolean then null else now() end)
+               on conflict (id) do update set metadata = excluded.metadata, deleted_at = excluded.deleted_at`,
+              [id, total, String(total), state, live],
+            );
+          await cancelled(orderId);
+          const why = refundOpen(await numberOf(orderId));
+          await refund("unknown", false);
+          await refusedWith(customer, why);
+          // Still on the books as sent back: nothing else would show this money.
+          await refund("sending", true);
+          await refusedWith(customer, why, []);
+          await sql(`delete from order_payment_collection where order_id = ?`, [orderId]);
+          await refusedWith(customer, refundOpen(null));
+        });
+
+        it("the money of an order that has no customer is not shown as theirs", async () => {
+          const { cart, orderId } = await paidTwice();
+          await cancelled(orderId);
+          const customer = await customerOf(cart.cartId);
+          await sql(`update "order" set customer_id = null where id = ?`, [orderId]);
+          expect((await readOpenPoints(api, customer, owner)).points.owed).toEqual([]);
+        });
+
+        it("an order without a customer record: the same check, on the money of this order (issue 2059)", async () => {
+          const { cart, id, total, orderId } = await paidTwice();
+          await cancelled(orderId);
+          await sql(`update "order" set customer_id = null where id = ?`, [orderId]);
+          await sql(`update cart set customer_id = null where id = ?`, [cart.cartId]);
+          const path = `/admin/orders/${orderId}`;
+          const order = await numberOf(orderId);
+          const points = async () =>
+            (await api.get(`${path}/open-points`, { headers: owner })).data.open_points;
+          const erase = async (seen?: string) =>
+            post(`${path}/erase`, { confirm: "ERASE", ...(seen && { open_points_seen: seen }) });
+          const customers = async () => (await sql(`select count(*) from customer`))[0];
+          const before = await customers();
+          const refused = async (why: string) => {
+            const res = await erase((await points()).fingerprint ?? undefined);
+            expect([res.status, res.data.message]).toEqual([400, why]);
+            expect(await customers()).toEqual(before);
+            expect(await sql(`select customer_id from "order" where id = ?`, [orderId])).toEqual([
+              { customer_id: null },
+            ]);
+            expect(await audits("customer.erase")).toEqual([]);
+          };
+
+          expect((await points()).owed).toEqual([{ order, amount: total }]);
+          await refused(moneyOfOrder(order));
+          expect((await sent(id, total)).status).toBe(200);
+          expect((await points()).owed).toEqual([]);
+
+          // A payment started on its cart a few hours ago may still go through.
+          await sql(
+            `insert into payment_session (id, currency_code, amount, raw_amount, provider_id, data, status, payment_collection_id, created_at)
+             select 'payses_started', 'bdt', 100, '{"value":"100"}', ?, '{}', 'pending', payment_collection_id, now() - interval '3 hours'
+               from cart_payment_collection where cart_id = ? limit 1`,
+            [PROVIDER, cart.cartId],
+          );
+          await refused(PAYMENT_IN_PROGRESS);
+          await sql(`delete from payment_session where id = 'payses_started'`);
+
+          const res = await erase();
+          expect([res.status, res.data.message]).toEqual([200, undefined]);
+        });
       });
 
       describe("a refund the gateway never confirmed", () => {

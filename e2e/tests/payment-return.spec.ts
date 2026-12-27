@@ -718,11 +718,12 @@ for (const [base, text, cancel, cancelled] of [
   });
 }
 
+// Word for word: the money is safe, staff will call, do not pay again, and the shop's phone.
 // Also when staff placed the order by hand: no refund is recorded then, so this is the way out.
 for (const [prefix, safe, call, again, view, fresh, empty] of [
   [
     "",
-    /Your payment is safe, but we could not place your order/,
+    "Your payment is safe, but we could not place your order automatically. Our team will check it and contact you. Please do not pay again. You can also call us on 01700-000000.",
     /You can also call us on 01700-000000\./,
     "Check again",
     "View Cart",
@@ -731,7 +732,7 @@ for (const [prefix, safe, call, again, view, fresh, empty] of [
   ],
   [
     "/bn",
-    /আপনার টাকা নিরাপদ আছে, তবে অর্ডারটি নিজে থেকে করা যায়নি/,
+    "আপনার টাকা নিরাপদ আছে, তবে অর্ডারটি নিজে থেকে করা যায়নি। আমাদের টিম বিষয়টি দেখে আপনার সাথে যোগাযোগ করবে। আবার পেমেন্ট করবেন না। চাইলে আমাদের কল করুন: 01700-000000",
     /চাইলে আমাদের কল করুন/,
     "আবার যাচাই করুন",
     "কার্ট দেখুন",
@@ -827,7 +828,9 @@ test.describe("/bn: the payment is not settled yet", () => {
     await gateway("problem");
     await page.goto("/bn/checkout/payment/return");
     await expect(
-      page.getByText(/আপনার টাকা নিরাপদ আছে, তবে অর্ডারটি নিজে থেকে করা যায়নি।/),
+      page.getByText(
+        "আপনার টাকা নিরাপদ আছে, তবে অর্ডারটি নিজে থেকে করা যায়নি। আমাদের টিম বিষয়টি দেখে আপনার সাথে যোগাযোগ করবে। আবার পেমেন্ট করবেন না। চাইলে আমাদের কল করুন: 01700-000000",
+      ),
     ).toBeVisible();
     await expect(page.getByText(/চাইলে আমাদের কল করুন: 01700-000000/)).toBeVisible();
     await expect(page.getByRole("button", { name: "আবার যাচাই করুন" })).toBeVisible();

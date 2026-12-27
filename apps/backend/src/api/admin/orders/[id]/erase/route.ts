@@ -2,9 +2,8 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { MedusaError } from "@medusajs/framework/utils";
 import type { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
-import { orderOpenPoints } from "../../../../../lib/customer-open-points";
 import { eraseOrderPersonalData } from "../../../../../lib/personal-data";
-import { conflict, EraseCustomerBody, POINTS_NOT_SEEN } from "../../../customers/[id]/erase/route";
+import { conflict, EraseCustomerBody } from "../../../customers/[id]/erase/route";
 
 export const EraseOrderBody = EraseCustomerBody.omit({ request_id: true });
 
@@ -18,17 +17,11 @@ export async function POST(
   req: MedusaRequest<z.infer<typeof EraseOrderBody>>,
   res: MedusaResponse,
 ) {
-  const id = req.params.id!;
   try {
-    const points = await orderOpenPoints(req.scope, id);
-    if (
-      !points.open_orders.length &&
-      points.fingerprint &&
-      points.fingerprint !== req.validatedBody.open_points_seen
-    ) {
-      return conflict(res, POINTS_NOT_SEEN);
-    }
-    const { erased } = await eraseOrderPersonalData(req.scope, id, auditActor(req));
+    const { erased } = await eraseOrderPersonalData(req.scope, req.params.id!, {
+      actor: auditActor(req),
+      pointsSeen: req.validatedBody.open_points_seen,
+    });
     res.json({ erased });
   } catch (err) {
     if (!(err instanceof MedusaError) || err.type !== MedusaError.Types.CONFLICT) throw err;

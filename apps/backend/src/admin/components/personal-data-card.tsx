@@ -30,7 +30,7 @@ export type OpenPoints = {
   open_returns: number[];
   warranty: { order: number; title: string; until: string }[];
   unpaid: { order: number; amount: number }[];
-  owed: { order: number; amount: number }[];
+  owed: { order: number | null; amount: number }[];
   other_records: { id: string; has_account: boolean; deleted: boolean; order_id: string | null }[];
   kept: Record<keyof typeof KEPT, number>;
   /** Only for an order without a customer record: the orders with the same mobile. */
@@ -85,8 +85,13 @@ export function PersonalDataCard({
   /** They asked for this, but the shop does not email an address that was never confirmed. */
   const unconfirmed = !!request && !!points?.email_unconfirmed;
   const orders = (numbers: number[]) => numbers.map((n) => `#${n}`).join(", ");
-  const amounts = (rows: { order: number; amount: number }[]) =>
-    rows.map((r) => `#${r.order}: ${formatTaka(r.amount)}`).join(", ");
+  const amounts = (rows: OpenPoints["owed"]) =>
+    rows
+      .map((r) => {
+        const paid = t({ en: "Paid, no order", bn: "টাকা এসেছে, অর্ডার নেই" });
+        return `${r.order === null ? paid : `#${r.order}`}: ${formatTaka(r.amount)}`;
+      })
+      .join(", ");
   const all: [Pair, string][] = points
     ? [
         [{ en: "Open returns", bn: "চলমান রিটার্ন" }, orders(points.open_returns)],

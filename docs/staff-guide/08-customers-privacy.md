@@ -88,7 +88,7 @@ Does the customer also want a copy? Make and send it first.
 
 **Say what stays:** orders and amounts for the accounts, the text of reviews without the name, the records of the payment company, notes on refunds, and old backups until they expire.
 
-**The admin refuses?** Then nothing was deleted. Read the message. Mostly it is enough to wait: a minute while the customer is ordering or an email is being sent, an hour after an online payment was started. Does it say that the customer paid, but no order was made? Tell our support.
+**The admin refuses?** Then nothing was deleted. Read the message. Mostly it is enough to wait: a minute while the customer is ordering or an email is being sent, 24 hours after an online payment was started. Does it speak of online money or a refund that is not settled? Settle that first in **Orders → Order queue**, then erase.
 
 **Erase remaining data:** a customer who was erased before has this button. The shop now deletes more than it used to. Press it once for every customer you erased before this button was there. You do not need to know who they are: they were all erased once already.
 
