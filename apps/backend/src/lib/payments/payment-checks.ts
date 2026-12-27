@@ -169,10 +169,16 @@ export async function toEmail(limit: number): Promise<PaymentCheckRow[]> {
   );
   return rows as unknown as PaymentCheckRow[];
 }
-export async function checksById(ids: string[]): Promise<PaymentCheckRow[]> {
+/** Those of them whose entry nobody has closed yet. */
+export async function stillOpen(ids: string[]): Promise<PaymentCheckRow[]> {
   const { rows } = await pg().raw(
-    `select ${COLUMNS} from payment_check where id = any(?) and deleted_at is null
-      order by created_at`,
+    `select ${COLUMNS} from payment_check c where c.id = any(?) and c.deleted_at is null
+        and not exists (
+          select 1 from audit_entry s
+           where s.entity_type = 'payment' and s.entity_id = 'payses_' || c.reference
+             and s.action in ('payment.unclear_settled', 'payment.refund_needed_settled')
+             and s.deleted_at is null)
+      order by c.created_at`,
     [ids],
   );
   return rows as unknown as PaymentCheckRow[];

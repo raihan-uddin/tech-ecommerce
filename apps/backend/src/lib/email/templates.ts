@@ -1015,6 +1015,8 @@ export const STAFF_BUILDER_LEAD = "staff-builder-lead";
 export const STAFF_PRODUCT_REQUESTS = "staff-product-requests";
 /** Orders that were not finished at the checkout (issue 1976). */
 export const STAFF_UNFINISHED_ORDERS = "staff-unfinished-orders";
+/** Online payments the shop could not settle by itself (issue 521). */
+export const STAFF_PAYMENT_CHECKS = "staff-payment-checks";
 
 /** New product requests: how many, and which products. Never who asked (English: staff read it). */
 export function renderProductRequests(data: {
@@ -1075,6 +1077,35 @@ export function renderUnfinishedOrders(data: {
       ...orders.flatMap((o) =>
         o.url ? [{ link: { label: `Open order ${o.number}`, href: o.url } }] : [],
       ),
+    ],
+    data.store,
+  );
+}
+
+/** By the gateway's reference, never the customer (English: staff read it). */
+export function renderPaymentChecks(data: {
+  store: OrderEmailData["store"];
+  payments: { gateway: string; reference: string; amount: string; paid: boolean }[];
+  url: string | null;
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const { payments, url } = data;
+  const n = payments.length;
+  const subject = n === 1 ? "1 online payment needs you" : `${n} online payments need you`;
+  return render(
+    "en",
+    subject,
+    [
+      { h: subject },
+      {
+        p: "The shop could not match these payments with an order by itself. Open the order queue page: it says what to do for each payment. The shop does not send money back by itself.",
+      },
+      {
+        rows: payments.map((p): [string, string] => [
+          `${p.gateway} ${p.reference}`,
+          `BDT ${p.amount}, ${p.paid ? "paid, no order" : "not known whether it was paid"}`,
+        ]),
+      },
+      ...(url ? [{ link: { label: "Open the order queue", href: url } }] : []),
     ],
     data.store,
   );
@@ -1185,6 +1216,7 @@ export const RETRIED: readonly (readonly string[])[] = [
     STAFF_BUILDER_LEAD,
     STAFF_PRODUCT_REQUESTS,
     STAFF_UNFINISHED_ORDERS,
+    STAFF_PAYMENT_CHECKS,
   ],
   [BACK_IN_STOCK, PRICE_DROP],
   [REVIEW_REQUEST],

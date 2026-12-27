@@ -111,7 +111,9 @@ export async function askAbout(
     waitMs,
   );
 }
-const shownReference = (row: PaymentCheckRow) => panelReference(row.gateway, askedWith(row, false));
+/** What the merchant panel shows for it. */
+export const shownReference = (row: PaymentCheckRow) =>
+  panelReference(row.gateway, askedWith(row, false));
 
 /** How a gateway can be asked in the rest of this run. `stopped`: it gave no answer. */
 type Reach = "yes" | "no" | "stopped";

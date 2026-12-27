@@ -43,6 +43,48 @@ const NOTE_TEXT = {
     en: "No order uses this payment, and the shop will not make one by itself. Look it up in the merchant panel. If it was paid and is not refunded yet, call the customer. Then either place the order by hand, or send the money back from the merchant panel, once.",
     bn: "এই পেমেন্ট দিয়ে কোনো অর্ডার হয়নি, আর শপ নিজে থেকে অর্ডার তৈরি করবে না। মার্চেন্ট প্যানেলে খুঁজুন। টাকা এসে থাকলে এবং এখনো রিফান্ড না হয়ে থাকলে গ্রাহককে কল করুন। তারপর হয় হাতে অর্ডার তৈরি করুন, নয়তো মার্চেন্ট প্যানেল থেকে একবারই টাকা ফেরত পাঠান।",
   },
+  // The gateway never said whether the payment was made (issue 521).
+  payment_unclear: {
+    en: "The gateway gave no clear answer about this payment. The shop does not send money back by itself. Look the payment up in the merchant panel. If it was not paid, choose “It was not paid”. If it was paid, has no order and is not refunded yet, call the customer. Then first choose here what you will do: after that the shop makes no order from this payment. Only then place the order by hand, or, if the Owner agrees, send the money back from the merchant panel. Never do both.",
+    bn: "গেটওয়ে এই পেমেন্ট সম্পর্কে স্পষ্ট উত্তর দেয়নি। শপ নিজে থেকে টাকা ফেরত পাঠায় না। মার্চেন্ট প্যানেলে পেমেন্টটি খুঁজুন। টাকা না এসে থাকলে “টাকা আসেনি” বেছে নিন। টাকা এসে থাকলে, এর কোনো অর্ডার না থাকলে এবং এখনো রিফান্ড না হয়ে থাকলে গ্রাহককে কল করুন। তারপর আগে এখানে বেছে নিন আপনি কী করবেন: এরপর শপ এই পেমেন্ট দিয়ে আর কোনো অর্ডার তৈরি করবে না। তার পরেই হাতে অর্ডার তৈরি করুন, অথবা মালিক রাজি হলে মার্চেন্ট প্যানেল থেকে টাকা ফেরত পাঠান। একটি করলে অন্যটি করবেন না।",
+  },
+  payment_for_order: {
+    en: "The shop received this payment, but cannot tell whether it is for this order. Do not send the money back yet. Check in the merchant panel that it was not refunded, then open the order. If nothing else was paid for the order, this money is for the order: do not ask the customer to pay again. Press “Count it for this order”. If the order was paid in another way, or is cancelled, ask the Owner about a refund. The shop does not send money back by itself.",
+    bn: "শপ এই পেমেন্টের টাকা পেয়েছে, কিন্তু টাকাটি এই অর্ডারের কি না তা বুঝতে পারেনি। এখনই টাকা ফেরত পাঠাবেন না। মার্চেন্ট প্যানেলে দেখে নিন এটি রিফান্ড হয়ে গেছে কি না, তারপর অর্ডারটি খুলুন। অর্ডারটির জন্য আর কোনো টাকা না এসে থাকলে এই টাকা এই অর্ডারেরই: গ্রাহকের কাছে আবার টাকা চাইবেন না। “এই অর্ডারের পেমেন্ট হিসেবে ধরুন” চাপুন। অর্ডারের পেমেন্ট অন্যভাবে হয়ে থাকলে বা অর্ডারটি বাতিল হলে রিফান্ডের ব্যাপারে মালিকের সাথে কথা বলুন। শপ নিজে থেকে টাকা ফেরত পাঠায় না।",
+  },
+  payment_became_order: {
+    en: "This payment has become this order. Do not send the money back because of this entry; close it.",
+    bn: "এই পেমেন্ট দিয়ে এই অর্ডারটি হয়েছে। এই এন্ট্রির কারণে টাকা ফেরত পাঠাবেন না, এন্ট্রিটি বন্ধ করুন।",
+  },
+  payment_order_cancelled: {
+    en: "This payment had become this order, which was cancelled. Check the refund on the order before you send any money back, then close this entry.",
+    bn: "এই পেমেন্ট দিয়ে এই অর্ডারটি হয়েছিল, পরে অর্ডারটি বাতিল হয়েছে। টাকা ফেরত পাঠানোর আগে অর্ডারে রিফান্ড হয়েছে কি না দেখে নিন, তারপর এন্ট্রিটি বন্ধ করুন।",
+  },
+  payment_to_do: { en: "Still to do", bn: "এখনো করা বাকি" },
+};
+/** Staff's own answer about an unclear payment. */
+const OUTCOMES = {
+  not_paid: { en: "It was not paid", bn: "টাকা আসেনি" },
+  send_back: { en: "I will send the money back", bn: "আমি টাকা ফেরত পাঠাব" },
+  by_hand: { en: "I will place the order by hand", bn: "আমি হাতে অর্ডার তৈরি করব" },
+};
+type Outcome = keyof typeof OUTCOMES;
+/** The gateway does not say what staff say: nothing is saved until they are sure. */
+const CONFIRM = {
+  no_answer: {
+    title: { en: "The gateway gave no clear answer", bn: "গেটওয়ে স্পষ্ট উত্তর দেয়নি" },
+    text: {
+      en: "The gateway gave no clear answer. Close this only if you have looked in the merchant panel and no money was received for this payment.",
+      bn: "গেটওয়ে স্পষ্ট উত্তর দেয়নি। মার্চেন্ট প্যানেলে দেখে এই পেমেন্টের কোনো টাকা না এসে থাকলে তবেই এন্ট্রিটি বন্ধ করুন।",
+    },
+  },
+  says_not_paid: {
+    title: OUTCOMES.by_hand,
+    text: {
+      en: "The gateway says that this payment was not made. If you place the order by hand, the customer still has to pay for it. Do you still want to place it?",
+      bn: "গেটওয়ে বলছে, এই পেমেন্টের টাকা আসেনি। হাতে অর্ডার তৈরি করলে গ্রাহককে এর টাকা দিতে হবে। তবুও কি অর্ডারটি তৈরি করতে চান?",
+    },
+  },
 };
 type StaffNote = {
   id: string;
@@ -56,9 +98,10 @@ type StaffNote = {
   newer_order: OrderRef | null;
   order: OrderRef | null;
   products: { title: string; short: number }[];
+  closed: { outcome: string | null; note: string | null; by: string | null; at: string } | null;
 };
 type Lists = { payments: Payment[]; unclear_refunds: UnclearRefund[]; notes: StaffNote[] };
-type Saved = { ok: boolean; warning?: "not_listed" };
+type Saved = { ok: boolean; warning?: "not_listed" | keyof typeof CONFIRM };
 const KEY = ["unsettled-payments"];
 /** Not "Cancel": next to a refund or an order that could mean cancelling it. */
 const GO_BACK = { en: "Go back", bn: "ফিরে যান" };
@@ -79,7 +122,18 @@ function useSettle(order: OrderRef | null, gateway: string) {
       const send = (more: object = {}) =>
         apiPost<Saved>(`/admin/unsettled-payments/${path}`, { ...body, ...more });
       const first = await send();
-      if (first.warning !== "not_listed") return first;
+      if (!first.warning) return first;
+      if (first.warning !== "not_listed") {
+        const ask = CONFIRM[first.warning];
+        const yes = await prompt({
+          variant: "confirmation",
+          title: t(ask.title),
+          description: t(ask.text),
+          confirmText: t(OUTCOMES[body.outcome as Outcome]),
+          cancelText: t(GO_BACK),
+        });
+        return yes ? send({ confirmed: true }) : first;
+      }
       const sure = await prompt({
         variant: "confirmation",
         title: t({
@@ -360,9 +414,21 @@ function NoteRow({ n }: { n: StaffNote }) {
   const { can } = usePermissions();
   const settle = useSettle(n.order, n.gateway);
   const [note, setNote] = useState("");
-  // A payment the shop could not save is a customer's money: the refund right as well.
+  // A payment is a customer's money: the refund right as well.
   const maySettle =
-    can("payments.mark_paid") && (n.kind !== "payment_not_saved" || can("refunds.create"));
+    can("payments.mark_paid") && (n.kind === "paid_without_stock" || can("refunds.create"));
+  /** An unclear payment is closed with an answer; the order is there already for the second kind. */
+  const outcomes: Outcome[] =
+    n.kind === "payment_unclear"
+      ? ["not_paid", "send_back", "by_hand"]
+      : n.kind === "payment_for_order"
+        ? ["not_paid", "send_back"]
+        : [];
+  const close = (outcome?: Outcome) =>
+    settle.mutate({
+      path: `notes/${n.id}/settle`,
+      body: { note: note.trim(), ...(outcome && { outcome }) },
+    });
   return (
     <li className="flex flex-col gap-y-3 px-6 py-3">
       <div className="flex flex-col">
@@ -387,6 +453,20 @@ function NoteRow({ n }: { n: StaffNote }) {
             )
             .join(", ")}
         </Text>
+        {n.closed && (
+          <Text size="small">
+            {[
+              n.closed.outcome &&
+                n.closed.outcome in OUTCOMES &&
+                t(OUTCOMES[n.closed.outcome as Outcome]),
+              n.closed.note,
+              n.closed.by,
+              shortDate(n.closed.at, lang),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </Text>
+        )}
         {n.newer_order && <NewerOrder order={n.newer_order} />}
       </div>
       {maySettle && (
@@ -403,17 +483,22 @@ function NoteRow({ n }: { n: StaffNote }) {
               onChange={(e) => setNote(e.target.value)}
             />
           </div>
-          <Button
-            size="small"
-            variant="secondary"
-            disabled={note.trim().length < 3}
-            isLoading={settle.isPending}
-            onClick={() =>
-              settle.mutate({ path: `notes/${n.id}/settle`, body: { note: note.trim() } })
-            }
-          >
-            {t({ en: "Done, remove from the list", bn: "কাজ শেষ, তালিকা থেকে সরান" })}
-          </Button>
+          {(outcomes.length ? outcomes : [undefined]).map((outcome) => (
+            <Button
+              key={outcome ?? "done"}
+              size="small"
+              variant="secondary"
+              disabled={note.trim().length < 3}
+              isLoading={settle.isPending}
+              onClick={() => close(outcome)}
+            >
+              {t(
+                outcome
+                  ? OUTCOMES[outcome]
+                  : { en: "Done, remove from the list", bn: "কাজ শেষ, তালিকা থেকে সরান" },
+              )}
+            </Button>
+          ))}
         </div>
       )}
     </li>
