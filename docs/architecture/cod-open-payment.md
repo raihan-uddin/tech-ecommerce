@@ -286,10 +286,12 @@ customer paid ("Total down after the parcel left").
 **While the online money may still arrive** (a payment that was started and has no result, one that is
 approved but not received, or one that was paid with another amount) nobody knows how much cash is due.
 The parcel says "Check" (`otherMoneyUnsure` in `lib/courier-api/booking.ts`), no cash payment is opened,
-and an advance is refused. The same after a refund of online money.
+and an advance is refused. After a refund of online money the parcel says "Check" and an advance is
+refused too, but the open cash payment stays: it is not certain whether the customer owes that money.
 
 Medusa's "Mark as paid" records what its collection says, so it is refused unless that is exactly what is
-owed and nothing else is open. Staff then use the button on the order's card ("Cash received", or "Payment received" for a showroom order).
+owed and nothing else is open. Staff then use the button on the order's card ("Cash received", or
+"Payment received" for a showroom order).
 
 Medusa's "Mark as paid" writes a cash on delivery payment. So an order paid online becomes a cash order
 when staff once used that button for an extra amount. Example: 5,080 paid online, an edit adds 5,000,
