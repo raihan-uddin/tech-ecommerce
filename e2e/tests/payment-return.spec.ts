@@ -303,10 +303,11 @@ for (const provider of Object.keys(PROVIDERS) as Provider[]) {
 
 // Issue 2101: the shopper failed once and tried again on the gateway's own page. "Really failed" is
 // above. The payment is saved as failed when the shopper comes back.
-for (const [prefix, unsure, safe, again, back] of [
+for (const [prefix, unsure, still, safe, again, back] of [
   [
     "",
     "We could not find out yet whether your payment went through. Please do not pay again. Check again in a minute.",
+    "We are still confirming your payment. This can take up to a minute. Keep this page open. Please do not pay again.",
     /Your payment is safe, but we could not place your order automatically\. Our team will check it and contact you\./,
     "Check again",
     "Back to checkout",
@@ -314,6 +315,7 @@ for (const [prefix, unsure, safe, again, back] of [
   [
     "/bn",
     "আপনার পেমেন্ট হয়েছে কি না, তা আমরা এখনো জানতে পারিনি। আবার পেমেন্ট করবেন না। এক মিনিট পর আবার যাচাই করুন।",
+    "আপনার পেমেন্ট এখনো নিশ্চিত করা হচ্ছে। এতে এক মিনিট পর্যন্ত লাগতে পারে। পেজটি খোলা রাখুন, আবার পেমেন্ট করবেন না।",
     /আপনার টাকা নিরাপদ আছে, তবে অর্ডারটি নিজে থেকে করা যায়নি। আমাদের টিম বিষয়টি দেখে আপনার সাথে যোগাযোগ করবে।/,
     "আবার যাচাই করুন",
     "চেকআউটে ফিরে যান",
@@ -341,7 +343,9 @@ for (const [prefix, unsure, safe, again, back] of [
     // The page asks for 40 seconds by itself before it shows the buttons (issue 2268).
     await page.clock.install();
     await page.goto(`${prefix}/checkout/payment/return`);
-    await expect(page.getByText(unsure)).toBeVisible();
+    // While it asks: plain text, and the warning only once it has stopped (issue 2270).
+    await expect(page.getByText(still)).toBeVisible();
+    await expect(page.getByText(unsure)).toHaveCount(0);
     await expect(page.getByRole("button", { name: again })).toHaveCount(0);
     expect(await axeViolations(page)).toEqual([]);
     await expect(async () => {

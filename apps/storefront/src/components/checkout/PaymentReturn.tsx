@@ -60,9 +60,12 @@ export function PaymentReturn({
   const t = useTranslations("checkout");
   const [status, setStatus] = useState<Status>("checking");
   const waiting = status === "pending" || status === "unsure";
-  /** An earlier answer was "unsure": "do not pay again" stays on the page while it asks again. */
+  /**
+   * An earlier answer was "unsure": the wait then says that it can take a minute and not to pay
+   * again, as plain text. The warning comes only once the page has stopped asking (issue 2270).
+   */
   const [doubt, setDoubt] = useState(false);
-  const said = status === "checking" ? (doubt ? "unsure" : null) : status;
+  const said = status === "checking" ? null : status;
   /** Counts the checks: a check that is not the last one, or whose page is gone, stops. */
   const run = useRef(0);
   /** "Back to checkout" while the payment is unknown warns first: paying again charges twice. */
@@ -157,7 +160,7 @@ export function PaymentReturn({
       </h1>
       {status === "checking" ? (
         <p role="status" className="text-center text-body text-fg-secondary">
-          {t("payChecking")}
+          {t(doubt ? "payCheckingLong" : "payChecking")}
         </p>
       ) : null}
       {said ? (
