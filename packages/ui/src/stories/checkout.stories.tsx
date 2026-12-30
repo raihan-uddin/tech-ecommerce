@@ -221,7 +221,7 @@ export const PaymentFailed: Story = {
         }
       >
         {bn
-          ? "আপনার ৳3,260 পেমেন্টটি (বিকাশ) সম্পন্ন হয়নি অথবা বাতিল করা হয়েছে। আপনার কার্ট সংরক্ষিত আছে, কোনো অর্ডার করা হয়নি। আবার চেষ্টা করুন অথবা অন্য পেমেন্ট পদ্ধতি বেছে নিন।"
+          ? "আপনার ৳3,260 পেমেন্টটি (bKash) সফল হয়নি অথবা বাতিল হয়েছে। আপনার কার্ট সংরক্ষিত আছে, কোনো অর্ডার করা হয়নি। আবার চেষ্টা করুন অথবা অন্য পেমেন্ট পদ্ধতি বেছে নিন।"
           : "Your payment of ৳3,260 (bKash) did not go through or was cancelled. Your cart is saved and no order was placed. Retry or choose another payment method."}
       </PaymentFailedCard>
     );

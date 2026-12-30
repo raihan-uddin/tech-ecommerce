@@ -263,6 +263,13 @@ function Form(
   const [defaults] = useState<CheckoutDefaults | undefined>(
     asked ? { email: "", ...asked, payment: asked.payment as PaymentCode } : p.defaults,
   );
+  // A payment only starts after the shopper agreed: back from it, that still holds. Not when the
+  // server has just refused the order for it (without JavaScript the page is rendered anew).
+  const [agreed] = useState(
+    !!asked ||
+      !!p.reloaded ||
+      (!!p.paymentFailed && !(state.status === "invalid" && state.errors.terms)),
+  );
   const [clientErrors, setClientErrors] = useState<CheckoutErrors | null>(null);
   // Home delivery is chosen from the start when the shop offers it (issue 1283), so its address
   // fields are on screen and nothing opens above the control the shopper uses.
@@ -958,8 +965,7 @@ function Form(
         >
           <Checkbox
             name="terms"
-            // A payment only starts after the shopper agreed: back from it, that still holds.
-            defaultChecked={!!asked || !!p.reloaded || !!p.paymentFailed}
+            defaultChecked={agreed}
             aria-invalid={errors.terms ? true : undefined}
             label={termsLabel}
           />

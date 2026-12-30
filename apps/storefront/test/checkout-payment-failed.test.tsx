@@ -3,10 +3,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import { CheckoutForm } from "../src/components/checkout/CheckoutForm.tsx";
+import type { PlaceOrderState } from "../src/lib/actions/checkout.ts";
 import type { PaymentOption } from "../src/lib/checkout-data.ts";
 import en from "../messages/en.json" with { type: "json" };
 import bn from "../messages/bn.json" with { type: "json" };
 
+/** What the server answered to a form sent without JavaScript: the page is rendered with it. */
+let answer: PlaceOrderState = { status: "idle" };
+vi.mock("react", async (original) => ({
+  ...(await original<typeof import("react")>()),
+  useActionState: () => [answer, () => {}, false],
+}));
 vi.mock("../src/i18n/navigation.ts", () => ({
   Link: ({ href, children, ...rest }: { href: string; children?: React.ReactNode }) =>
     createElement("a", { href, ...rest }, children),
@@ -62,14 +69,25 @@ describe("checkout after a failed payment (issue 2265)", () => {
     expect(checkout(true)).toContain(
       "Your payment of ৳3,260 (bKash wallet) did not go through or was cancelled. Your cart is saved",
     );
-    expect(checkout(true, [cod, option("bkash", "বিকাশ")], "bn")).toContain(
-      "আপনার ৳3,260 পেমেন্টটি (বিকাশ) সম্পন্ন হয়নি অথবা বাতিল করা হয়েছে।",
+    expect(checkout(true, [cod, option("bkash", "bKash")], "bn")).toContain(
+      "আপনার ৳3,260 পেমেন্টটি (bKash) সফল হয়নি অথবা বাতিল হয়েছে।",
     );
   });
 
   it("keeps the agreement, so Retry Payment is not refused for it", () => {
     expect(termsBox(checkout(true))).toContain('checked=""');
     expect(termsBox(checkout(false))).not.toContain('checked=""');
+  });
+
+  it("sent without the agreement and refused for it: the box comes back unticked", () => {
+    answer = { status: "invalid", errors: { terms: "required" } };
+    const html = checkout(true);
+    answer = { status: "invalid", errors: { phone: "invalid" } };
+    const other = checkout(true);
+    answer = { status: "idle" };
+    expect(html).toContain("Please accept the terms to place your order.");
+    expect(termsBox(html)).not.toContain('checked=""');
+    expect(termsBox(other)).toContain('checked=""');
   });
 
   it("has one main button: Retry Payment; without the card it is Place Order", () => {

@@ -19,6 +19,7 @@ type Prices = {
   down?: boolean;
   coupon_ends?: "check" | "address" | "order";
   delivery_off?: number;
+  coupon_starts?: boolean;
 };
 type PlacedOrder = { total: number; item_total: number };
 
@@ -103,6 +104,28 @@ const noSideScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width,
   );
+
+test("phones: the server's refusal comes into view, above the sticky bar (issue 2265)", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "the sticky bar is on phones only");
+  const c = await filledCheckout(page, isMobile, "en", "SAVE10");
+  await c.gateway("unpaid");
+  await c.prices({ coupon_starts: true });
+  await page.reload();
+  await page.getByRole("radio", { name: /Card, mobile banking/ }).check();
+  await page.locator("input[name='terms']").check();
+  await expect(page.getByRole("region", { name: "Payment failed" })).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await c.place();
+  const refusal = page.getByRole("alert").filter({ hasText: "The payment was not started" });
+  await expect(refusal).toBeInViewport({ ratio: 1 });
+  const bar = (await page.locator("[data-checkout-sticky]").boundingBox())!;
+  const box = (await refusal.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
+  expect(await c.orders()).toHaveLength(0);
+});
 
 test("no price changed: the order goes through without a question", async ({ page, isMobile }) => {
   const c = await filledCheckout(page, isMobile);

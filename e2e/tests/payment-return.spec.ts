@@ -517,6 +517,35 @@ test("the failed payment is said once: a reload, a later visit and Back show a n
   }
 });
 
+test("the total changes after a failed payment: Retry asks first, and a reload is a normal checkout (issue 2265)", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway } = await toGateway(page, isMobile);
+  await gateway("failed");
+  await page.getByText("Fail", { exact: true }).click();
+  const card = await failedCard(page);
+  const id = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+  const { cart } = (await (await page.request.get(`${MOCK}/store/carts/${id}`)).json()) as {
+    cart: { items: { variant_id: string }[] };
+  };
+  await page.request.post(`${MOCK}/__mock/carts/${id}/prices`, {
+    data: { today: { [cart.items[0]!.variant_id]: 3500 } },
+  });
+  await card.getByRole("button", { name: "Retry Payment" }).click();
+  await expect(page.getByTestId("price-changed")).toBeVisible();
+  await expect(card).toHaveCount(0);
+  // Still agreed: "Order at …" needs nothing else.
+  await expect(page.getByLabel(/I agree to the/)).toBeChecked();
+  await expect(page).toHaveURL(/\/checkout$/);
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Place Order" })).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByLabel(/I agree to the/)).not.toBeChecked();
+});
+
 // Issue 1795: the shopper must not pay for something that is gone.
 test("sold out before a new payment: not sent to the gateway, told to look at the cart", async ({
   page,
