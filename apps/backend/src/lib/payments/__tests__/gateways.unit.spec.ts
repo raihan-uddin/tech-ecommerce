@@ -378,12 +378,12 @@ describe("bKash", () => {
         payer: "01700000001",
         ...data,
       };
-      const { status } = await provider.authorizePayment({ data: session });
+      const { status, data: saved } = await provider.authorizePayment({ data: session });
       const text = lines.join("\n");
       for (const secret of [...Object.values(BKASH).slice(1), token.id_token, "01700000001", ID]) {
         expect(text).not.toContain(secret);
       }
-      return { lines, status, asked: calls.map((c) => c.url.split("/").at(-1)) };
+      return { lines, status, data: saved, asked: calls.map((c) => c.url.split("/").at(-1)) };
     };
     const refused = { externalCode: "2023", errorMessageEn: "Insufficient Balance 01700000001" };
     const refusal = `[payments] bkash: execute answered with an error (code 2023), reference ${REF}`;
@@ -409,6 +409,24 @@ describe("bKash", () => {
       const next = await checked("down", completed, { executed: true });
       expect(next).toMatchObject({ lines: [], status: "captured" });
       expect(next.asked).not.toContain("execute");
+    });
+
+    it("a system error at both: only asked from then on, until bKash says what became of it", async () => {
+      const system = { externalCode: "9999", errorMessageEn: "System Error." };
+      const first = await checked(system, system);
+      expect(first).toMatchObject({ status: "pending", data: { executed: true } });
+      jest.restoreAllMocks();
+      const invoice = { ...completed, merchantInvoice: REF };
+      const next = await checked({ externalCode: "2117" }, invoice, first.data);
+      expect(next.status).toBe("captured");
+      expect(next.asked).not.toContain("execute");
+    });
+
+    it("what is not a short code is not written", async () => {
+      const odd = { externalCode: "01700000001\nforged line" };
+      const { lines } = await checked(odd, odd);
+      expect(lines).toHaveLength(2);
+      for (const line of lines) expect(line).toContain("(code unreadable)");
     });
 
     it("paid: nothing is logged", async () => {
@@ -441,8 +459,18 @@ describe("bKash", () => {
     );
   });
 
-  it.each(["down" as const, { externalCode: "2062" }, { externalCode: "2117" }])(
-    "execute did not answer or was done before (%j), and bKash still says Initiated: open",
+  it.each([
+    "down" as const,
+    { externalCode: "2062" },
+    { externalCode: "2117" },
+    { externalCode: "9999", errorMessageEn: "System Error." },
+    { externalCode: "503" },
+    { externalCode: "2003" },
+    { externalCode: "2020" },
+    { externalCode: "2024" },
+    { externalCode: "2029" },
+  ])(
+    "execute did not say that nothing was taken (%j), and bKash still says Initiated: open",
     async (execute) => {
       bkash(execute, initiated);
       await expect(settlePayment(BKASH, ID, "5060.00", noted)).rejects.toMatchObject({
@@ -559,11 +587,13 @@ describe("bKash", () => {
     expect((await settlePayment(fixed, ID, "5060.00", noted)).state).toBe("paid");
   });
 
-  it("a grant that got no answer is tried again", async () => {
+  it("a grant that got no answer is tried again after a minute", async () => {
     let up = false;
     mockFetch((url) => (!up ? "down" : url.endsWith("/auth/grant-token") ? token : completed));
     await expect(settlePayment(BKASH, ID, "5060.00", noted)).rejects.toThrow(GatewayError);
     up = true;
+    await expect(settlePayment(BKASH, ID, "5060.00", noted)).rejects.toThrow(GatewayNoAnswer);
+    jest.spyOn(Date, "now").mockReturnValue(Date.now() + 60_001);
     expect((await settlePayment(BKASH, ID, "5060.00", noted)).state).toBe("paid");
   });
 

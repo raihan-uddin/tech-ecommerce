@@ -393,6 +393,10 @@ medusaIntegrationTestRunner({
         expect((await cart.complete()).type).toBe("refused");
         expect(executes()).toBe(0);
         bk.state.down = false;
+        // Not asked again for a minute; nothing was sent, so the payment is as it was.
+        expect((await cart.complete()).type).toBe("refused");
+        expect(executes()).toBe(0);
+        resetBkashTokens(); // the minute is over
         expect((await cart.complete()).type).toBe("order");
       });
 
