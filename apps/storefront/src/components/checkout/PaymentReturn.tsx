@@ -80,8 +80,7 @@ export function PaymentReturn({
     setStatus("checking");
     setLeaving(false);
     const id = ++run.current;
-    // Not in a transition: it would hold back every link on the page until the last answer.
-    void (async () => {
+    startTransition(async () => {
       let result: ConfirmPaymentState = { status: "pending" };
       const until = Date.now() + UNSURE_FOR_MS - UNSURE_WAIT_MS;
       let pending = 0;
@@ -105,7 +104,7 @@ export function PaymentReturn({
       setCanLeave(result.status === "problem" && !!result.canLeave);
       setDoubt(result.status === "unsure");
       setStatus(result.status);
-    })();
+    });
   }, [locale]);
 
   useEffect(() => {

@@ -412,6 +412,19 @@ medusaIntegrationTestRunner({
         expect(executes()).toBe(1);
       });
 
+      it("bKash took the money and cannot report it yet: the next question places the order (issue 2268)", async () => {
+        await switchOn();
+        const cart = await gatewayCart(api, container);
+        await cart.startPayment(PROVIDER);
+        bk.only().payment.approved = true;
+        const late = { externalCode: "2033", errorMessageEn: "Transaction not found" };
+        bk.state.answerNext.set("/query/payment", { json: late });
+        expect((await cart.complete()).type).toBe("refused");
+        expect((await cart.session()).status).toBe("pending");
+        expect((await cart.complete()).type).toBe("order");
+        expect(executes()).toBe(1);
+      });
+
       it("the keys are never logged and never returned by the API", async () => {
         await switchOn();
         await paidOrder();
