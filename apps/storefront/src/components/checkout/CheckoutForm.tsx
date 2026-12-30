@@ -37,6 +37,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { localePath } from "../../i18n/alternates.ts";
 import { Link } from "../../i18n/navigation.ts";
 import { placeOrder, type PlaceOrderState } from "../../lib/actions/checkout.ts";
 import { reloadOnce, safeAction, wasReloaded } from "../../lib/safe-action.ts";
@@ -471,6 +472,8 @@ function Form(
     </div>
   );
 
+  const failureRef = useRef<HTMLDivElement>(null);
+  const showFailure = () => failureRef.current?.scrollIntoView({ block: "nearest" });
   // Focus the first field with a message once it is on screen (the card above may just have
   // opened, so this cannot happen in the submit handler).
   const focusFirst = (found: CheckoutErrors) => {
@@ -478,16 +481,17 @@ function Form(
     if (!first) return;
     const name = ADDRESS_FIELDS.includes(first) ? `address.${first}` : first;
     formRef.current?.querySelector<HTMLElement>(`[name="${name}"]`)?.focus();
+    // Its message is under the box: a box at the edge of the screen has focus, and nothing to read.
+    if (first === "terms") showFailure();
   };
   useEffect(() => {
     if (clientErrors) focusFirst(clientErrors);
   }, [clientErrors]);
   // The server's answer too: its message is in the summary, far from "Retry Payment" and, on
   // phones, from the sticky button (issue 2265).
-  const failureRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (state.status === "invalid") focusFirst(state.errors);
-    else failureRef.current?.scrollIntoView({ block: "nearest" });
+    else showFailure();
   }, [state]);
   const zone = district === DHAKA_DISTRICT ? p.delivery?.inside : p.delivery?.outside;
   const zoneOff = isDelivery && !!district && !zone;
@@ -630,6 +634,7 @@ function Form(
   const failed = payChanged || state.status === "price_changed" ? undefined : p.paymentFailed;
   // "Retry" only while it pays the same way: a method no longer offered here is not replaced.
   const canRetry = !!failed && paymentCode === failed.code;
+  const EditCart = p.paymentFailed ? "a" : Link;
   const place = (className: string) => (
     <Button
       type="submit"
@@ -862,12 +867,14 @@ function Form(
         <OrderSummary
           title={t("yourOrder", { n: p.count })}
           action={
-            <Link
-              href={routes.cart}
+            // After a failed payment a full page load: Back then asks the server again, instead of
+            // showing the failed card once more from the router's memory (issue 2265).
+            <EditCart
+              href={p.paymentFailed ? localePath(routes.cart, p.locale) : routes.cart}
               className="tap-target text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring"
             >
               {t("editCart")}
-            </Link>
+            </EditCart>
           }
           items={groupCartLines(p.items).map((entry) => {
             if (entry.kind === "package") {

@@ -289,7 +289,9 @@ for (const provider of Object.keys(PROVIDERS) as Provider[]) {
       const before = await top();
       await payment.getByRole("radio", { name: /Cash on Delivery/ }).check();
       await expect(card).toHaveCount(0);
-      expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
+      // Not by the card's height. One line of text is allowed: at the end of the page, a shorter
+      // note under the methods moves everything by that.
+      expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(24);
       await expectPrefilled(page, phone, isMobile);
       await expect(page.getByLabel(/I agree to the/)).toBeChecked();
       await page.getByRole("button", { name: "Place Order" }).click();
@@ -398,7 +400,7 @@ for (const way of ["Cash on Delivery", "Card, mobile banking or net banking"]) {
     test.setTimeout(60_000);
     const { gateway, orders } = await toGateway(page, isMobile);
     await gateway("failed");
-    await page.goto("/checkout");
+    await page.goto("/checkout/payment/return");
     await failedCard(page);
     await page
       .getByRole("group", { name: "Payment Method" })
