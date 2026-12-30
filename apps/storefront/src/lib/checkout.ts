@@ -68,6 +68,22 @@ export function gatewayPayment(cart: {
     : "failed";
 }
 
+/**
+ * The method and amount of the payment that failed, for a cart whose `gatewayPayment` is "failed".
+ * The backend keeps one state for declined, cancelled and expired, so these are not told apart.
+ */
+export function failedPayment(cart: {
+  payment_collection?: {
+    payment_sessions?: { provider_id: string; amount: number }[] | null;
+  } | null;
+}): { code: OnlinePaymentCode; amount: number } | undefined {
+  for (const s of cart.payment_collection?.payment_sessions ?? []) {
+    const code = onlinePaymentCode(s.provider_id);
+    if (code) return { code, amount: s.amount };
+  }
+  return undefined;
+}
+
 /** The gateway's own page of the payment that is open for this cart, if the shop has it. */
 export function openPaymentUrl(cart: {
   payment_collection?: {

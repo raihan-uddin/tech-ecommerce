@@ -438,13 +438,14 @@ describe("PaymentFailedCard", () => {
             </>
           }
         >
-          Your cart is saved.
+          Your payment of ৳3,260 (bKash) did not go through. Your cart is saved.
         </PaymentFailedCard>
       </main>,
     );
     const card = screen.getByRole("region", { name: "Payment failed" });
     const alert = within(card).getByRole("alert");
     expect(alert).toHaveTextContent("Payment failed");
+    expect(alert).toHaveTextContent("Your payment of ৳3,260 (bKash) did not go through.");
     expect(alert).toHaveTextContent("Your cart is saved.");
     expect(within(alert).queryByRole("button")).toBeNull();
     expect(within(card).getByRole("heading", { level: 2, name: "Payment failed" })).toBeVisible();

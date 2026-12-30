@@ -116,8 +116,8 @@ export interface CheckoutFormProps {
    * what the cart holds after a refused gateway payment (issue 1115).
    */
   defaults?: CheckoutDefaults | undefined;
-  /** Back from a gateway that said no (F-19 252:45935): no order, the cart is kept. */
-  paymentFailed?: boolean;
+  /** Just back from a gateway that said no (F-19 252:45935): no order, the cart is kept. */
+  paymentFailed?: { code: PaymentCode; amount: number } | undefined;
   /** Somebody is signed in: details kept over a reload are not shown after that changed. */
   signedIn?: boolean;
 }
@@ -149,6 +149,7 @@ const FIELD_ORDER: CheckoutField[] = [
   "area",
   "line",
   "note",
+  "payment",
   "terms",
 ];
 /** AddressFields names its inputs `address.<field>`. */
@@ -328,6 +329,17 @@ function Form(
   }, []);
   /** The shopper's own pick; until then (and with one method) the first offered is used. */
   const [pay, setPay] = useState<string>(defaults?.payment ?? "");
+  // The failed card goes once the shopper picks another method (issue 2265); step 3 stays where it
+  // was on screen while the card above it closes.
+  const [payChanged, setPayChanged] = useState(false);
+  const payStepTop = useRef<number | null>(null);
+  const payStepY = () => document.getElementById(PAYMENT_STEP)?.getBoundingClientRect().top ?? null;
+  useLayoutEffect(() => {
+    const before = payStepTop.current;
+    const now = payStepY();
+    payStepTop.current = null;
+    if (before !== null && now !== null) window.scrollBy(0, now - before);
+  }, [payChanged]);
 
   // GA4 (issue 552): begin_checkout once per visit of this page; add_shipping_info and
   // add_payment_info when the shopper picks (or places the order with) a delivery method and a
@@ -461,13 +473,22 @@ function Form(
 
   // Focus the first field with a message once it is on screen (the card above may just have
   // opened, so this cannot happen in the submit handler).
-  useEffect(() => {
-    if (!clientErrors) return;
-    const first = FIELD_ORDER.find((f) => clientErrors[f]);
+  const focusFirst = (found: CheckoutErrors) => {
+    const first = FIELD_ORDER.find((f) => found[f]);
     if (!first) return;
     const name = ADDRESS_FIELDS.includes(first) ? `address.${first}` : first;
     formRef.current?.querySelector<HTMLElement>(`[name="${name}"]`)?.focus();
+  };
+  useEffect(() => {
+    if (clientErrors) focusFirst(clientErrors);
   }, [clientErrors]);
+  // The server's answer too: its message is in the summary, far from "Retry Payment" and, on
+  // phones, from the sticky button (issue 2265).
+  const failureRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (state.status === "invalid") focusFirst(state.errors);
+    else failureRef.current?.scrollIntoView({ block: "nearest" });
+  }, [state]);
   const zone = district === DHAKA_DISTRICT ? p.delivery?.inside : p.delivery?.outside;
   const zoneOff = isDelivery && !!district && !zone;
   /** What an option costs: the cart's own charge for it when that is known. */
@@ -605,11 +626,16 @@ function Form(
     payment: paymentCode ?? null,
     total,
   };
+  // Not beside the price question, which has its own button.
+  const failed = payChanged || state.status === "price_changed" ? undefined : p.paymentFailed;
+  // "Retry" only while it pays the same way: a method no longer offered here is not replaced.
+  const canRetry = !!failed && paymentCode === failed.code;
   const place = (className: string) => (
     <Button
       type="submit"
       form={FORM_ID}
-      variant="accent"
+      // One main button: "Retry Payment" does the same while it is there.
+      variant={canRetry ? "secondary" : "accent"}
       size="lg"
       loading={pending}
       disabled={pending}
@@ -635,27 +661,35 @@ function Form(
       ) : null}
       {/* Both buttons act on this form: "Retry" places the order with the method chosen in
           step 3 (the refused one until the shopper picks another), "Change" goes to that step. */}
-      {p.paymentFailed ? (
+      {failed ? (
         <div className="col-span-full">
           <PaymentFailedCard
             title={t("payFailedTitle")}
             actions={
               <>
-                <Button
-                  type="submit"
-                  variant="accent"
-                  size="lg"
-                  loading={pending}
-                  disabled={pending}
-                >
-                  {t("payRetry")}
-                </Button>
+                {canRetry ? (
+                  <Button
+                    type="submit"
+                    variant="accent"
+                    size="lg"
+                    loading={pending}
+                    disabled={pending}
+                  >
+                    {t("payRetry")}
+                  </Button>
+                ) : null}
                 <ButtonLink href={`#${PAYMENT_STEP}`} variant="secondary" size="lg">
                   {t("payChange")}
                 </ButtonLink>
               </>
             }
           >
+            {t("payFailedDetail", {
+              amount: formatPrice(failed.amount),
+              method:
+                [...p.payment.delivery, ...p.payment.pickup].find((o) => o.code === failed.code)
+                  ?.name ?? t(failed.code),
+            })}{" "}
             {t("payFailed")}
           </PaymentFailedCard>
         </div>
@@ -791,6 +825,10 @@ function Form(
                     name="payment"
                     value={paymentCode}
                     onChange={(code) => {
+                      if (failed) {
+                        payStepTop.current = payStepY();
+                        setPayChanged(true);
+                      }
                       setPay(code);
                       reportPayment(code);
                     }}
@@ -913,7 +951,8 @@ function Form(
         >
           <Checkbox
             name="terms"
-            defaultChecked={!!asked || !!p.reloaded}
+            // A payment only starts after the shopper agreed: back from it, that still holds.
+            defaultChecked={!!asked || !!p.reloaded || !!p.paymentFailed}
             aria-invalid={errors.terms ? true : undefined}
             label={termsLabel}
           />
@@ -921,20 +960,22 @@ function Form(
             <p className="text-caption text-status-danger-text">{message("terms")}</p>
           ) : null}
           {failure ? (
-            <Alert variant="error" live>
-              {failure}
-              {(state.status === "unsure" || state.status === "unfinished") && p.help?.phone ? (
-                <>
-                  {" "}
-                  <a
-                    href={`tel:${p.help.phone.replace(/[^\d+]/g, "")}`}
-                    className="font-semibold whitespace-nowrap underline"
-                  >
-                    {p.help.phone}
-                  </a>
-                </>
-              ) : null}
-            </Alert>
+            <div ref={failureRef} className="scroll-mb-24 md:scroll-mb-4">
+              <Alert variant="error" live>
+                {failure}
+                {(state.status === "unsure" || state.status === "unfinished") && p.help?.phone ? (
+                  <>
+                    {" "}
+                    <a
+                      href={`tel:${p.help.phone.replace(/[^\d+]/g, "")}`}
+                      className="font-semibold whitespace-nowrap underline"
+                    >
+                      {p.help.phone}
+                    </a>
+                  </>
+                ) : null}
+              </Alert>
+            </div>
           ) : p.reloaded ? (
             <Alert variant="info" live>
               {t("reloaded")}
