@@ -11,7 +11,12 @@ export function DropQueryParam({ name }: { name: string }) {
     const url = new URL(window.location.href);
     if (!url.searchParams.has(name)) return;
     url.searchParams.delete(name);
-    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    const clean = url.pathname + url.search + url.hash;
+    window.history.replaceState(window.history.state, "", clean);
+    // Next's router keeps the address it started with and writes it back on its next update (a
+    // `refresh()`). It learns the new one only from its own patched replaceState (null state),
+    // which is in place once this commit's effects have run.
+    queueMicrotask(() => window.history.replaceState(null, "", clean));
   }, [name]);
   return null;
 }

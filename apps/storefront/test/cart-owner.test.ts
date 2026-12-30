@@ -268,12 +268,12 @@ describe("the session ended while the shopper was paying", () => {
       status: 409,
       body: { type: "not_allowed", message: "This cart belongs to another customer." },
     };
-    expect(await redirected(confirmPayment("en"))).toBe("/checkout");
+    expect(await redirected(confirmPayment("en"))).toBe("/checkout?payment=failed");
   });
 
   it("a payment started long ago: asked for once more, then back to the checkout", async () => {
     old = "other";
-    expect(await redirected(confirmPayment("en"))).toBe("/checkout");
+    expect(await redirected(confirmPayment("en"))).toBe("/checkout?payment=failed");
     expect(calls).toContain("POST /store/carts/cart_old/complete");
     // Paid after all: the order is its customer's, so there is nothing to pay again.
     completion = { status: 409, body: { type: "not_allowed", ...REFUSED.paid } };
@@ -411,7 +411,7 @@ describe("the shopper's own cart while its payment is open (issue 1887)", () => 
         status: 400,
         body: { message: "Payment sessions are required to complete cart" },
       };
-      expect(await redirected(confirmPayment("en"))).toBe("/checkout");
+      expect(await redirected(confirmPayment("en"))).toBe("/checkout?payment=failed");
       expect(calls).toContain("POST /store/carts/cart_old/complete");
       expect(calls.some((c) => c.endsWith("/open-payment"))).toBe(false);
     });
