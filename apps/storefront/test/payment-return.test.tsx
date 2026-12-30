@@ -60,6 +60,8 @@ describe("the payment return page asks again by itself (issue 2268)", () => {
       // Plain text while it asks: the warning comes only when the page stops (issue 2270).
       expect(text()).toContain(payCheckingLong);
       expect(text()).not.toContain(payUnsure);
+      // Screen readers may hold back text inside a busy section.
+      expect(document.querySelector('[aria-busy="true"]')).toBeNull();
       expect(button()).toBeUndefined();
       await wait(ms);
     }

@@ -140,7 +140,8 @@ export function PaymentReturn({
   return (
     <section
       aria-labelledby="pay-title"
-      aria-busy={!said}
+      // Not busy once the wait says "do not pay again": a busy section may hold that text back.
+      aria-busy={!said && !doubt}
       className="mx-auto flex w-full max-w-120 flex-col items-center gap-3.5 rounded-2xl bg-surface-card p-6 shadow-overlay md:p-8"
     >
       {status === "checking" ? (
