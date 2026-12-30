@@ -338,7 +338,16 @@ for (const [prefix, unsure, safe, again, back] of [
     test.setTimeout(60_000);
     const { gateway, orders } = await toGateway(page, isMobile);
     await gateway("failed", "silent");
+    // The page asks for 40 seconds by itself before it shows the buttons (issue 2268).
+    await page.clock.install();
     await page.goto(`${prefix}/checkout/payment/return`);
+    await expect(page.getByText(unsure)).toBeVisible();
+    await expect(page.getByRole("button", { name: again })).toHaveCount(0);
+    expect(await axeViolations(page)).toEqual([]);
+    await expect(async () => {
+      await page.clock.fastForward(5000);
+      await expect(page.getByRole("button", { name: again })).toBeVisible({ timeout: 500 });
+    }).toPass();
     await expect(page.getByText(unsure)).toBeVisible();
     await expect(page).toHaveURL(/\/checkout\/payment\/return$/);
     await expect(page.getByText(/01700-000000/)).not.toHaveCount(0);
@@ -365,6 +374,35 @@ for (const [prefix, unsure, safe, again, back] of [
     expect(await orders()).toBe(0);
   });
 }
+
+test("bKash cannot say at first, then says paid: the order is placed without pressing anything (issue 2268)", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway, orders } = await toGateway(page, isMobile, "bkash");
+  await gateway("silent");
+  await page.getByText("Pay", { exact: true }).click();
+  await expect(page.getByText(/Please do not pay again/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Check again" })).toHaveCount(0);
+  expect(await orders()).toBe(0);
+  await gateway("paid");
+  await expect(page).toHaveURL(/\/order-confirmed$/, { timeout: 15_000 });
+  expect(await orders()).toBe(1);
+});
+
+test("the shopper can leave while the page is still asking (issue 2268)", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway } = await toGateway(page, isMobile, "bkash");
+  await gateway("silent");
+  await page.getByText("Pay", { exact: true }).click();
+  await expect(page.getByText(/Please do not pay again/)).toBeVisible();
+  await page.locator("header a").first().click();
+  await expect(page).not.toHaveURL(/payment\/return/, { timeout: 4000 });
+});
 
 test("failed, then paid after all: checkout shows the order, and does not offer to pay again (issue 2101)", async ({
   page,

@@ -258,10 +258,13 @@ export async function settlePayment(
     executed = false,
     past = false,
     ref,
+    refused,
   }: {
     executed?: boolean;
     past?: boolean;
     /** Our reference, sent as the invoice. */ ref?: string;
+    /** Told bKash's code when it answers execute with an error (issue 2268). */
+    refused?: (code: string) => void;
   } = {},
 ): Promise<BkashVerdict> {
   /** What execute itself said: undefined when it did not answer (it may still go through). */
@@ -279,6 +282,7 @@ export async function settlePayment(
       // Only a refusal that does not say "already" is certain to have taken nothing.
       const code = String(answer.externalCode ?? "");
       if (!code || DONE_BEFORE.has(code)) keep = { executed: true };
+      if (code) refused?.(code.slice(0, 10));
     } catch (err) {
       if (!(err instanceof GatewayError)) throw err;
       if (err instanceof GatewayNoAnswer) keep = { executed: true };
