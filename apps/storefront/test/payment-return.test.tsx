@@ -17,7 +17,8 @@ vi.mock("../src/lib/actions/checkout.ts", () => ({
   leavePaidCart: async () => undefined,
 }));
 
-const { payUnsure, payPending, payChecking, payCheckAgain, payReceived } = en.checkout;
+const { payUnsure, payPending, payChecking, payCheckingLong, payCheckAgain, payReceived } =
+  en.checkout;
 let root: Root;
 const text = () => document.body.textContent;
 const button = () =>
@@ -56,9 +57,11 @@ describe("the payment return page asks again by itself (issue 2268)", () => {
     answers("unsure", "unsure", "pending", "unsure", "received");
     await open();
     for (const ms of [5000, 5000, 3000, 5000]) {
-      expect(text()).toContain(payUnsure);
-      expect(text()).toContain("01700-000000");
-      expect(text()).toContain(payChecking);
+      // Plain text while it asks: the warning comes only when the page stops (issue 2270).
+      expect(text()).toContain(payCheckingLong);
+      expect(text()).not.toContain(payUnsure);
+      // Screen readers may hold back text inside a busy section.
+      expect(document.querySelector('[aria-busy="true"]')).toBeNull();
       expect(button()).toBeUndefined();
       await wait(ms);
     }
@@ -76,7 +79,9 @@ describe("the payment return page asks again by itself (issue 2268)", () => {
     await wait(1000);
     expect(button()).toBeDefined();
     expect(text()).toContain(payUnsure);
+    expect(text()).toContain("01700-000000");
     expect(text()).not.toContain(payChecking);
+    expect(text()).not.toContain(payCheckingLong);
     const asked = confirmPayment.mock.calls.length;
     expect(asked).toBe(9);
     await wait(60_000);
@@ -84,7 +89,8 @@ describe("the payment return page asks again by itself (issue 2268)", () => {
 
     await act(async () => button()!.click());
     expect(confirmPayment).toHaveBeenCalledTimes(asked + 1);
-    expect(text()).toContain(payUnsure);
+    expect(text()).toContain(payCheckingLong);
+    expect(text()).not.toContain(payUnsure);
     expect(button()).toBeUndefined();
   });
 
