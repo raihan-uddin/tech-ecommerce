@@ -5,8 +5,10 @@ import { GUEST_GONE, NOT_JOINED, RETURN_ASKED } from "../../src/lib/order-join-u
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
+import GoogleAuthService from "../../src/modules/auth-google/service";
 import { placeOrder } from "../helpers/checkout";
 import { loadAllClients } from "../helpers/clients";
+import { customerReturnRequestWorkflow } from "../../src/workflows/orders/customer-return-request";
 import { configureEmail, mockBrevo } from "../helpers/email";
 import { staffUser } from "../helpers/staff";
 
@@ -14,6 +16,18 @@ jest.setTimeout(300 * 1000);
 
 // What starts the join of orders placed without signing in, what the customer reads, and the way
 // back for staff (issue 2112). The rules of the join: order-join.spec.ts.
+
+// The Google provider is on, as in production (nothing here calls Google). Set before the runner
+// loads medusa-config.ts, removed after this file.
+const GOOGLE_ENV = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"];
+const previousEnv = GOOGLE_ENV.map((k) => process.env[k]);
+for (const k of GOOGLE_ENV) process.env[k] = "test-client.apps.googleusercontent.com";
+afterAll(() =>
+  GOOGLE_ENV.forEach((k, i) => {
+    if (previousEnv[i] === undefined) delete process.env[k];
+    else process.env[k] = previousEnv[i];
+  }),
+);
 
 const [client] = loadAllClients();
 const ok = { validateStatus: () => true };
@@ -184,6 +198,71 @@ medusaIntegrationTestRunner({
         await becomes(orderId, me.id);
       });
 
+      it("Profile: disconnecting a Google login for another address, or connecting the account's own, joins at once", async () => {
+        const auth = getContainer().resolve(Modules.AUTH);
+        const google = "/store/customers/me/google";
+        const first = "disconnect@example.test";
+        const one = await guestOrder(first, "01711211306");
+        const away = await signUp("01711211306", first);
+        await confirmed(away.id, first);
+        await auth.createAuthIdentities([
+          {
+            app_metadata: { customer_id: away.id },
+            provider_identities: [
+              {
+                provider: "google",
+                entity_id: "g-live-away",
+                user_metadata: { email: "somebody@example.test", email_verified: true },
+              },
+            ],
+          },
+        ]);
+        expect((await api.delete(google, away.auth)).status).toBe(200);
+        await becomes(one, away.id);
+
+        // Google's answer as the provider sees it after checking the ID token.
+        const answers = async (sub: string, email: string) => {
+          await auth.createAuthIdentities([
+            {
+              provider_identities: [{ provider: "google", entity_id: sub, user_metadata: {} }],
+            },
+          ]);
+          jest
+            .spyOn(
+              Object.getPrototypeOf(GoogleAuthService.prototype) as never,
+              "validateCallback" as never,
+            )
+            .mockResolvedValue({
+              success: true,
+              authIdentity: { id: "ignored" },
+              providerData: { claims: { sub, email, email_verified: true } },
+            } as never);
+        };
+        const connect = async (me: typeof away) => {
+          const { grant } = (
+            await api.post(`${google}/connect-grant`, { current_password: PASSWORD }, me.auth)
+          ).data;
+          return api.post(`${google}/connect`, { code: "c", state: "s", grant }, me.auth);
+        };
+        // The account's own address: that also confirms the email.
+        const second = "connect@example.test";
+        const two = await guestOrder(second, "01711211307");
+        const own = await signUp("01711211307", second);
+        await answers("g-live-own", second);
+        expect((await connect(own)).status).toBe(200);
+        await becomes(two, own.id);
+
+        // Another address: nothing joins.
+        const third = "connect-other@example.test";
+        const three = await guestOrder(third, "01711211308");
+        const other = await signUp("01711211308", third);
+        await confirmed(other.id, third);
+        await answers("g-live-third", "somebody-else@example.test");
+        expect((await connect(other)).status).toBe(200);
+        await new Promise((r) => setTimeout(r, 1500));
+        expect(await ownerOf(three)).not.toBe(other.id);
+      });
+
       it("a Google customer adds the mobile number: the order joins", async () => {
         const email = "google-number@example.test";
         const orderId = await guestOrder(email, "01711211303");
@@ -280,11 +359,6 @@ medusaIntegrationTestRunner({
         expect(await back()).toMatchObject({ status: 409, data: { code: "order_change_open" } });
         await orders.cancelOrderChange(change.id);
 
-        // The customer asked for a return from the account.
-        await sql(`update order_change set created_by = ? where id = ?`, [me.id, change.id]);
-        expect(await back()).toMatchObject({ status: 409, data: { message: RETURN_ASKED } });
-        await sql(`update order_change set created_by = null where id = ?`, [change.id]);
-
         await sql(`update customer set deleted_at = now() where id = ?`, [guest]);
         expect(await back()).toMatchObject({ status: 409, data: { message: GUEST_GONE } });
         await sql(`update customer set deleted_at = null where id = ?`, [guest]);
@@ -315,6 +389,91 @@ medusaIntegrationTestRunner({
         await login("01711211305");
         await new Promise((r) => setTimeout(r, 1000));
         expect(await ownerOf(orderId)).toBe(guest);
+      });
+
+      it("a return the account asked for: a live one keeps the order there, a declined, cancelled or finished one does not", async () => {
+        await seedRoles(getContainer());
+        const owner = await staffUser(getContainer(), "owner");
+        const staff = { headers: owner.headers, ...ok };
+        const orders = getContainer().resolve(Modules.ORDER);
+        const email = "returns@example.test";
+        const me = await signUp("01711211309", email);
+        await confirmed(me.id, email);
+
+        /** An order in the account whose delivered line the account asked to return. */
+        async function asked() {
+          const orderId = await guestOrder(email, "01711211309");
+          await becomes(orderId, me.id);
+          const { items } = await orders.retrieveOrder(orderId, { relations: ["items"] });
+          const lines = [{ id: items![0]!.id, quantity: 1 }];
+          const location = (
+            await getContainer().resolve(Modules.STOCK_LOCATION).listStockLocations({})
+          )[0]!.id;
+          const post = async (path: string, body: object = {}) => {
+            const res = await api.post(path, body, staff);
+            expect(`${path} ${res.status} ${JSON.stringify(res.data).slice(0, 200)}`).toContain(
+              `${path} 200 `,
+            );
+            return res;
+          };
+          await post(`/admin/orders/${orderId}/fulfillments`, {
+            items: lines,
+            location_id: location,
+          });
+          const [parcel] = await sql(
+            `select fulfillment_id as id from order_fulfillment where order_id = ?`,
+            [orderId],
+          );
+          const base = `/admin/orders/${orderId}/fulfillments/${parcel!.id}`;
+          await post(`${base}/shipments`, {
+            items: lines,
+            labels: [{ tracking_number: "RR-000001", tracking_url: "", label_url: "" }],
+          });
+          await post(`${base}/mark-as-delivered`);
+          const [reason] = await orders.listReturnReasons({});
+          const { result } = await customerReturnRequestWorkflow(getContainer()).run({
+            input: {
+              order_id: orderId,
+              customer_id: me.id,
+              location_id: location,
+              reason_id: reason!.id,
+              note: null,
+              items: lines,
+            },
+          });
+          return { orderId, returnPath: `/admin/returns/${result}`, lines, post };
+        }
+        const back = (id: string) => api.delete(`/admin/orders/${id}/joined-account`, staff);
+
+        const declined = await asked();
+        expect(await back(declined.orderId)).toMatchObject({
+          status: 409,
+          data: { code: "order_change_open" },
+        });
+        expect((await api.delete(`${declined.returnPath}/request`, staff)).status).toBe(200);
+        expect((await back(declined.orderId)).status).toBe(200);
+
+        const cancelled = await asked();
+        await cancelled.post(`${cancelled.returnPath}/request`);
+        expect(await back(cancelled.orderId)).toMatchObject({
+          status: 409,
+          data: { message: RETURN_ASKED },
+        });
+        expect(await ownerOf(cancelled.orderId)).toBe(me.id);
+        await cancelled.post(`${cancelled.returnPath}/cancel`);
+        expect((await back(cancelled.orderId)).status).toBe(200);
+
+        const received = await asked();
+        await received.post(`${received.returnPath}/request`);
+        await received.post(`${received.returnPath}/receive`);
+        await received.post(`${received.returnPath}/receive-items`, { items: received.lines });
+        await received.post(`${received.returnPath}/receive/confirm`);
+        expect(await back(received.orderId)).toMatchObject({
+          status: 409,
+          data: { message: RETURN_ASKED },
+        });
+        await received.post(`${received.returnPath}/notice`, { finished: true });
+        expect((await back(received.orderId)).status).toBe(200);
       });
     });
   },

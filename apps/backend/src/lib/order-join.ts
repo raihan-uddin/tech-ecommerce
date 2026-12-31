@@ -37,8 +37,8 @@ import { withOrderMetadataLock } from "./order-metadata";
  * `JOIN_MAX_ORDERS` orders a run. `trigger` says what started the run; it is kept in the log.
  *
  * It runs beside the answer, never before it (`joinInBackground`): when the email is confirmed,
- * at a sign-in, when a Google customer adds the mobile number, and when an order is placed
- * (subscribers/order-placed-join.ts). The customer gets one email about a run that added earlier
+ * at a sign-in, when Google is connected or disconnected on Profile, when a Google customer adds
+ * the mobile number, and when an order is placed (subscribers/order-placed-join.ts). The customer gets one email about a run that added earlier
  * orders; a run that is cut off half-way sends none, the activity log has every order. Staff can
  * move an order back (lib/order-join-undo.ts).
  */
@@ -47,7 +47,8 @@ export const JOIN_MAX_ORDERS = 50;
 /** How long one order may wait for a customer row that an erase or an email change holds. */
 export const ROW_LOCK_TIMEOUT = "3s";
 
-export type JoinTrigger = "email_confirmed" | "sign_in" | "number_added" | "order_placed";
+export type JoinTrigger =
+  "email_confirmed" | "sign_in" | "google_changed" | "number_added" | "order_placed";
 
 type Row = Record<string, unknown>;
 type Trx = {

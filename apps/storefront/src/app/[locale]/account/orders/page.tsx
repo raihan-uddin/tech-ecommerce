@@ -67,6 +67,18 @@ export default async function OrdersPage({ params, searchParams }: Props) {
     return p.toString();
   };
   const tabHref = (to: OrderTab) => (query(to) ? `${base}?${query(to)}` : base);
+  // An order placed without signing in may be missing here, with or without other orders.
+  const guestOrders = (
+    <>
+      {t("guestOrdersText")}{" "}
+      <a
+        href={href(routes.trackOrder, locale)}
+        className={cx("rounded-xs font-semibold text-brand-primary-text underline", focus)}
+      >
+        {t("guestOrdersLink")}
+      </a>
+    </>
+  );
 
   return (
     <AccountShell locale={locale} customer={customer} active="orders" orders={all}>
@@ -163,18 +175,14 @@ export default async function OrdersPage({ params, searchParams }: Props) {
           title={t("noOrdersTitle")}
           description={
             <>
-              {t("noOrdersText")} {t("guestOrdersText")}{" "}
-              <a
-                href={href(routes.trackOrder, locale)}
-                className={cx("rounded-xs font-semibold text-brand-primary-text underline", focus)}
-              >
-                {t("guestOrdersLink")}
-              </a>
+              {t("noOrdersText")} {guestOrders}
             </>
           }
           action={<ButtonLink href={href(routes.home, locale)}>{t("startShopping")}</ButtonLink>}
         />
       )}
+
+      {all.length ? <p className="text-body text-fg-secondary">{guestOrders}</p> : null}
 
       <Pagination
         page={list.page}

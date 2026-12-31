@@ -57,12 +57,16 @@ export async function moveBackToGuest(scope: MedusaContainer, orderId: string, a
     ]);
     await trx.raw(`select 1 from "order" where id = ? for update`, [orderId]);
     if (!(await joinOf(trx, orderId))) throw refuse(NOT_JOINED);
-    // A return holds the account's id as the one who asked: the guest could not see it.
+    // A return the account asked for holds its id: the guest could not follow it. Only while it is
+    // still going on: one that staff declined (core deletes it), cancelled or finished is over.
     const { rows: asked } = await trx.raw(
-      `select 1 from "return" where order_id = ? and created_by = ?
-       union all
-       select 1 from order_change where order_id = ? and created_by = ? limit 1`,
-      [orderId, seen.account, orderId, seen.account],
+      `select 1 from "return" r
+        where r.order_id = ? and r.created_by = ? and r.deleted_at is null and r.canceled_at is null
+          and not exists (select 1 from return_notice n
+                           where n.return_id = r.id and n.finished_at is not null
+                             and n.deleted_at is null)
+        limit 1`,
+      [orderId, seen.account],
     );
     if (asked.length) throw refuse(RETURN_ASKED);
     const { rows: guest } = await trx.raw(
