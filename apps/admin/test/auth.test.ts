@@ -90,7 +90,9 @@ describe("gate", () => {
   it("sends a page without a session to the login page", () => {
     expect(gate({ pathname: "/", search: "", token: "missing" }).redirect).toBe("/login");
     expect(gate({ pathname: "/login", search: "", token: "missing" }).redirect).toBeNull();
-    expect(gate({ pathname: "/api/me", search: "", token: "missing" }).redirect).toBeNull();
+    expect(
+      gate({ pathname: "/api/admin/me/permissions", search: "", token: "missing" }).redirect,
+    ).toBeNull();
   });
 
   it("clears a cookie that is not a staff token", () => {
@@ -182,6 +184,22 @@ describe("medusa auth", () => {
       ok: false,
       error: "incomplete",
     });
+  });
+
+  it("says too many attempts on the API's rate limit", async () => {
+    const fetchImpl: FetchLike = async () => jsonResponse(429, { message: "Too many requests" });
+    await expect(
+      signIn(fetchImpl, "http://api.test", "a@b.c", "secret-secret", undefined),
+    ).resolves.toEqual({ ok: false, error: "rate" });
+  });
+
+  it("does not keep the second-step token of an account with two-factor on", async () => {
+    const pending = token({ iat: Math.floor(Date.now() / 1000), actor_id: "" });
+    const fetchImpl: FetchLike = async () =>
+      jsonResponse(200, { mfa_required: true, mfa_challenge: { id: "c1" }, token: pending });
+    await expect(
+      signIn(fetchImpl, "http://api.test", "a@b.c", "secret-secret", undefined),
+    ).resolves.toEqual({ ok: false, error: "incomplete" });
   });
 
   it("refreshes and ends the shop session through the cookie", async () => {
