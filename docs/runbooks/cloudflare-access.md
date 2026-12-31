@@ -98,7 +98,7 @@ The owner found the emailed one-time code too much friction and chose to take Ac
 - `admin.<domain>` is never indexed: `X-Robots-Tag: noindex, nofollow` on every answer and a `robots.txt` that disallows everything.
 
 **Two-factor for every staff account (do this first).** Medusa 2.23 has staff two-factor sign-in (an authenticator app, TOTP). Each person sets it up; the Owner can require it per role (Settings → Roles & staff → *Two-factor required*, off at first). The check in step 3 counts everyone, whatever their role requires.
-1. Put `AUTH_MFA_ENCRYPTION_KEY` in the env file (`openssl rand -hex 32`, kept in the vault) and deploy. **Never change it afterwards**: enrolled staff could no longer sign in. `deploy.sh` refuses `ADMIN_ACCESS=off` without it.
+1. Put `AUTH_MFA_ENCRYPTION_KEY` in the env file (`openssl rand -hex 32`, kept in the vault) and deploy. **Never change it afterwards**: the codes from the app of enrolled staff stop working, and only their recovery codes still let them in. Changed by mistake: put the old key back and deploy. `deploy.sh` refuses `ADMIN_ACCESS=off` without it.
 2. Every staff member enrols in the admin (their profile → **Two-factor authentication** → **Enable**) and keeps the recovery codes.
 3. `deploy.sh` refuses `ADMIN_ACCESS=off` while any staff account has no two-factor (or the count cannot be read), naming how many. Enrol them, or switch off or delete the accounts. Only the owner may override it, with `ADMIN_ACCESS_ALLOW_NO_MFA=yes` in the env file; every deploy then logs `⚠⚠⚠ ADMIN_ACCESS_ALLOW_NO_MFA=yes: admin. is open to the internet while N staff account(s) have no two-factor sign-in`. Remove the line once everyone has enrolled.
 
