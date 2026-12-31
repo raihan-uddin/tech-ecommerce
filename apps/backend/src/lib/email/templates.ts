@@ -220,6 +220,10 @@ const T = {
     loginAddedHeading: "Google sign-in was added",
     loginAddedBody:
       "Google sign-in was connected to your account. If you did not do this, change your password and disconnect Google on Profile & Security, or contact us right away.",
+    loginRemovedSubject: "A way to sign in was removed from your account",
+    loginRemovedHeading: "Google sign-in was removed",
+    loginRemovedBody:
+      "Your password was reset. Google sign-in was removed from your account because it used a different email address. You can connect your own Google account again on Profile & Security. If you did not reset your password, contact us right away.",
     deletionReceivedSubject: "We received your request to delete your account",
     deletionReceivedHeading: "Your request was received",
     deletionReceivedBody:
@@ -388,6 +392,10 @@ const T = {
     loginAddedHeading: "Google লগইন যোগ হয়েছে",
     loginAddedBody:
       "আপনার অ্যাকাউন্টে Google লগইন যুক্ত করা হয়েছে। এটি আপনি না করে থাকলে পাসওয়ার্ড বদলান এবং প্রোফাইল ও নিরাপত্তা থেকে Google বিচ্ছিন্ন করুন, অথবা এখনই আমাদের সাথে যোগাযোগ করুন।",
+    loginRemovedSubject: "আপনার অ্যাকাউন্ট থেকে লগইনের একটি উপায় সরানো হয়েছে",
+    loginRemovedHeading: "Google লগইন সরানো হয়েছে",
+    loginRemovedBody:
+      "আপনার পাসওয়ার্ড রিসেট করা হয়েছে। Google লগইনে অন্য একটি ইমেইল ঠিকানা থাকায় সেটি আপনার অ্যাকাউন্ট থেকে সরানো হয়েছে। প্রোফাইল ও নিরাপত্তা থেকে নিজের Google অ্যাকাউন্ট আবার যুক্ত করতে পারবেন। পাসওয়ার্ড আপনি রিসেট না করে থাকলে এখনই আমাদের সাথে যোগাযোগ করুন।",
     deletionReceivedSubject: "অ্যাকাউন্ট মুছে ফেলার অনুরোধ আমরা পেয়েছি",
     deletionReceivedHeading: "আপনার অনুরোধ পেয়েছি",
     deletionReceivedBody:
@@ -986,6 +994,21 @@ export function renderLoginAddedNotice(
     l,
     t.loginAddedSubject,
     [{ h: t.loginAddedHeading }, { p: t.loginAddedBody }, ...contact(t, data.store, false)],
+    data.store,
+  );
+}
+
+/** To the account's email when a password reset removed Google sign-in from it. */
+export function renderLoginRemovedNotice(
+  locale: Locale,
+  data: { store: OrderEmailData["store"] },
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const l: Locale = locale === "bn" ? "bn" : "en";
+  const t = T[l];
+  return render(
+    l,
+    t.loginRemovedSubject,
+    [{ h: t.loginRemovedHeading }, { p: t.loginRemovedBody }, ...contact(t, data.store, false)],
     data.store,
   );
 }
