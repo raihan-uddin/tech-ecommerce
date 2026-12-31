@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { loadClient } from "@technova/clients";
 import type { NextConfig } from "next";
+import { securityHeaders } from "./src/lib/security-headers.ts";
 
 // The palette is read here, in Node, and passed in as env. A `new URL()` inside a
 // server component is traced by Turbopack as a module and fails the build. No client id
@@ -19,6 +20,9 @@ const nextConfig: NextConfig = {
     TN_ADMIN_CSS: install.css,
     TN_ADMIN_STORE_HOST: install.host,
     TN_ADMIN_MARK: install.mark,
+  },
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders(process.env.NODE_ENV !== "production") }];
   },
 };
 

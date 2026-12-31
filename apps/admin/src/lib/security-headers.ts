@@ -1,0 +1,39 @@
+// Security headers for every response of the admin (issue 2308), set in next.config.ts.
+// HSTS is not here: TLS ends at Cloudflare and Caddy sets it for every host (infra/caddy).
+
+/**
+ * The admin loads nothing from another host: its scripts, styles and fonts are its own, and it
+ * asks Medusa from its server, never from the browser. The App Router's inline bootstrap scripts
+ * and the theme's inline <style> need 'unsafe-inline'; the policy still stops scripts, frames,
+ * form posts and requests to any other host.
+ */
+export function contentSecurityPolicy(dev = false): string {
+  return [
+    "default-src 'self'",
+    // React and Turbopack use eval() in development only.
+    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join("; ");
+}
+
+export function securityHeaders(dev = false): { key: string; value: string }[] {
+  return [
+    { key: "Content-Security-Policy", value: contentSecurityPolicy(dev) },
+    { key: "X-Content-Type-Options", value: "nosniff" },
+    // For browsers without frame-ancestors.
+    { key: "X-Frame-Options", value: "DENY" },
+    // Admin addresses (order and customer ids) never leave in a Referer.
+    { key: "Referrer-Policy", value: "no-referrer" },
+    {
+      key: "Permissions-Policy",
+      value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()",
+    },
+  ];
+}
