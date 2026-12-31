@@ -9,10 +9,12 @@ import {
   DELETED_LOCATION,
   mayMoveStock,
   packingGroups,
+  shortText,
   splitSetHelp,
   type PackingGroups,
   type PackingLocations,
 } from "../lib/packing";
+import { orderCardKey } from "../lib/orders";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 
@@ -27,8 +29,7 @@ const OrderPackingWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   const { can } = usePermissions();
   const qc = useQueryClient();
   const q = useQuery({
-    // `updated_at` and the status: packed, edited or cancelled elsewhere on the page.
-    queryKey: ["order-packing", order.id, order.fulfillment_status, order.updated_at],
+    queryKey: orderCardKey(order.id, "packing"),
     queryFn: () => apiGet<PackingLocations>(`/admin/orders/${order.id}/packing-locations`),
     enabled: can("orders.view"),
   });
@@ -41,15 +42,21 @@ const OrderPackingWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
     onSuccess: () => toast.success(t({ en: "Marked as packed", bn: "প্যাক হয়েছে বলে মার্ক হয়েছে" })),
     onError: (e) => toast.error(t(errorText(e))),
     // Also after a refusal: the reservations may have changed meanwhile.
-    onSettled: () =>
-      Promise.all(
-        ["order-packing", "orders"].map((key) =>
-          qc.invalidateQueries({ queryKey: [key] }),
-        ),
-      ),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["orders"] }),
   });
-  const found = q.data && order.status !== "canceled" ? packingGroups(q.data) : null;
-  if (!found) return null;
+  const open = q.data && order.status !== "canceled" ? q.data : null;
+  const found = open && packingGroups(open);
+  const short = open?.lines.filter((l) => l.short > 0) ?? [];
+  const shortage = short.length > 0 && (
+    <Container className="flex flex-col gap-y-1 px-6 py-4" data-testid="not-enough-stock">
+      {short.map((l) => (
+        <Text key={l.id} lang={lang} size="small" className="break-words text-ui-fg-error">
+          {t(shortText(l.title, l.short))}
+        </Text>
+      ))}
+    </Container>
+  );
+  if (!found) return shortage || null;
   const mayPack = can("orders.fulfil");
   const mayMove = mayMoveStock(can("stock.edit"), q.data!);
   /** The steps to move stock; who cannot do them reads whom to ask. */
@@ -71,7 +78,7 @@ const OrderPackingWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   );
   const DELETED = { en: "a deleted location", bn: "মুছে ফেলা একটি লোকেশন" };
   const names = (list: (string | null)[], l: "en" | "bn") => list.map((n) => n ?? DELETED[l]);
-  return (
+  const groups = (
     <Container className="divide-y p-0">
       <PageHeader
         title={{ en: "Pack this order here", bn: "এই অর্ডার এখান থেকে প্যাক করুন" }}
@@ -109,7 +116,7 @@ const OrderPackingWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
             <Button
               size="small"
               className="h-auto max-w-full self-start whitespace-normal break-words text-left"
-              disabled={pack.isPending || q.isFetching}
+              disabled={pack.isPending || q.isFetching || g.lines.some((l) => l.short > 0)}
               onClick={() => pack.mutate(g)}
             >
               {t({
@@ -129,6 +136,12 @@ const OrderPackingWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
         </div>
       ))}
     </Container>
+  );
+  return (
+    <>
+      {shortage}
+      {groups}
+    </>
   );
 };
 

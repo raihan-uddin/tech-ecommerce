@@ -3,6 +3,7 @@
 import { unstable_isUnrecognizedActionError, unstable_rethrow } from "next/navigation";
 import { announceAdd } from "./cart-drawer-bus.ts";
 import { getCartSummary, refreshCartSummary } from "./cart-summary.ts";
+import { withOnce } from "./form-once.ts";
 
 // Server actions from the browser that never replace the page with the error page (issue 1847):
 // without an answer (no connection, a server that is restarting) the form says so and keeps what
@@ -133,14 +134,14 @@ export function settleAdd<S>(call: () => Promise<S>, quantity?: number): Promise
   );
 }
 
-/** `safeAction` for a form that adds to the cart. */
+/** `safeAction` for a form that adds to the cart. Every press has its own id (issue 2083). */
 export function safeAdd<S>(
   action: (prev: S, form: FormData) => Promise<S>,
 ): (prev: S, form: FormData) => Promise<S> {
   if (typeof window === "undefined") return action;
   return (prev, form) =>
     settleAdd(
-      () => action(prev, form),
+      () => action(prev, withOnce(form)),
       form.getAll("variant_id").length > 1 ? undefined : Number(form.get("quantity") ?? 1),
     );
 }

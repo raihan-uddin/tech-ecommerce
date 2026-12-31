@@ -17,10 +17,17 @@ import {
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { missingLocks } from "../../lib/missing-locks";
 import { Help, PageHeader } from "../components/notices";
+import { ParcelEvents } from "../components/parcel-events";
 import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
-import { formatTaka } from "../lib/money";
+import { notArrivedOf } from "../../lib/not-arrived";
+import { ParcelNotArrived } from "../components/parcel-not-arrived";
+import { NOT_ARRIVED } from "../lib/not-arrived";
+import { NO_CUSTOMER_DETAILS, takaTyped } from "../lib/cod-cash";
+import { formatTaka, formatTakaExact } from "../lib/money";
 import {
   bookingDestination,
   callBy,
@@ -47,7 +54,7 @@ import {
   isPickupOrder,
   isShowroomOrder,
   milestones,
-  orderHelperKey,
+  orderCardKey,
   OTHER_COURIER,
   OWN_DELIVERY,
   OWN_DELIVERY_NAME,
@@ -61,6 +68,7 @@ import {
   shipmentBody,
   STAFF_NOTE_MAX,
   staffNotes,
+  stockShort,
   timelineClosed,
   trackingNumberError,
   trackingUrlError,
@@ -70,10 +78,12 @@ import {
   type Courier,
   type Fulfillment,
   type Metadata,
+  type Advance,
   type OpenCash,
   type Payment,
 } from "../lib/orders";
 import { parcelCashText, uncollectedText, type ParcelCash } from "../lib/parcel-cash";
+import type { PackingLocations } from "../lib/packing";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText, isRefusal } from "../lib/sdk";
 
@@ -88,12 +98,17 @@ type OrderView = {
   }[];
 };
 type Loaded = {
+  packing: Pick<PackingLocations, "takes_reserved" | "without_stock">;
   order: OrderView;
   pickup: boolean;
   cod: boolean;
   showroom: boolean;
   /** Payments whose refund staff send from the gateway's merchant panel. */
   refundsByHand: { gateway: string; reference: string }[];
+  /** Online money the order does not count, in taka. */
+  unsettled: number;
+  /** The checkout did not finish it: no payment record (issue 1976). */
+  unfinished: boolean;
   me: string;
 };
 
@@ -101,11 +116,16 @@ const FIELDS =
   "id,metadata,*fulfillments,*fulfillments.items,*fulfillments.labels,*shipping_methods,*payment_collections.payment_sessions,*payment_collections.payments,*payment_collections.payments.captures,*payment_collections.payments.payment_session";
 
 async function load(id: string): Promise<Loaded> {
-  const [{ order }, { payments: refundsByHand }, { user }] = await Promise.all([
-    apiGet<{ order: OrderView }>(`/admin/orders/${id}`, { fields: FIELDS }),
-    apiGet<{ payments: Loaded["refundsByHand"] }>(`/admin/orders/${id}/refunds-by-hand`),
-    apiGet<{ user: { email: string } }>("/admin/users/me"),
-  ]);
+  const [{ order }, { payments: refundsByHand, unsettled }, { unfinished }, { user }, packing] =
+    await Promise.all([
+      apiGet<{ order: OrderView }>(`/admin/orders/${id}`, { fields: FIELDS }),
+      apiGet<{ payments: Loaded["refundsByHand"]; unsettled: number }>(
+        `/admin/orders/${id}/refunds-by-hand`,
+      ),
+      apiGet<{ unfinished: boolean }>(`/admin/orders/${id}/unfinished`),
+      apiGet<{ user: { email: string } }>("/admin/users/me"),
+      apiGet<Loaded["packing"]>(`/admin/orders/${id}/packing-locations`),
+    ]);
   const optionIds = (order.shipping_methods ?? [])
     .map((m) => m.shipping_option_id)
     .filter((x): x is string => !!x);
@@ -125,6 +145,9 @@ async function load(id: string): Promise<Loaded> {
     cod: isCodOrder(providers),
     showroom: isShowroomOrder(providers),
     refundsByHand,
+    packing,
+    unsettled,
+    unfinished,
     me: user.email,
   };
 }
@@ -157,7 +180,7 @@ function CodCallSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
       toast.success(t({ en: "Call saved", bn: "কলের তথ্য সেভ হয়েছে" }));
       setOutcome(null);
       setNote("");
-      qc.invalidateQueries({ queryKey: orderHelperKey(order.id) });
+      qc.invalidateQueries({ queryKey: orderCardKey(order.id, "helper") });
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
@@ -247,7 +270,7 @@ function StaffNotesSection({ data, canEdit }: { data: Loaded; canEdit: boolean }
     onSuccess: () => {
       toast.success(t({ en: "Note saved", bn: "নোট সেভ হয়েছে" }));
       setText("");
-      qc.invalidateQueries({ queryKey: orderHelperKey(order.id) });
+      qc.invalidateQueries({ queryKey: orderCardKey(order.id, "helper") });
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
@@ -395,7 +418,11 @@ function CourierForm({
           : shipmentBody(f, name, tracking, url),
       ),
     onSuccess: done,
-    onError: (e) => toast.error(t(errorText(e))),
+    onError: (e) => {
+      toast.error(t(errorText(e)));
+      // The parcel may have changed since the page was opened: show what is asked for now.
+      qc.invalidateQueries({ queryKey: orderCardKey(data.order.id, "helper") });
+    },
   });
   // Courier API (#468, #471): the server books the parcel and fills in the tracking number.
   const book = useMutation({
@@ -411,7 +438,7 @@ function CourierForm({
     onError: (e) => {
       toast.error(t(errorText(e)));
       // A lost answer leaves a "check the portal first" marker on the parcel: show it.
-      qc.invalidateQueries({ queryKey: orderHelperKey(data.order.id) });
+      qc.invalidateQueries({ queryKey: orderCardKey(data.order.id, "helper") });
       qc.invalidateQueries({ queryKey: ["couriers"] });
     },
   });
@@ -607,6 +634,16 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
   const { lang, t } = useLang();
   const waiting = waitingForCourier(data.order.fulfillments);
   const shipped = (data.order.fulfillments ?? []).filter((f) => f.shipped_at && !f.canceled_at);
+  // Came back or lost (issue 1965): kept here, so staff see what happened before.
+  const closed = (data.order.fulfillments ?? []).flatMap((f) => {
+    const mark = notArrivedOf(f);
+    return mark ? [{ f, mark }] : [];
+  });
+  /** The number staff know the parcel by, or who brings it. */
+  const nameOf = (f: Fulfillment) =>
+    f.labels?.[0]?.tracking_number ??
+    sandboxNumber(f) ??
+    (ownCarrier(f) === null ? courierName(f) : ownCarrier(f) || t(OWN_DELIVERY_NAME));
   // The courier list comes from the server (#702); if it fails, staff see why (no silent list).
   const couriersQ = useQuery({
     queryKey: ["couriers"],
@@ -624,7 +661,7 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
       }),
     onSuccess: () => {
       toast.success(t({ en: "Cancelled with the courier", bn: "কুরিয়ারে বাতিল করা হয়েছে" }));
-      qc.invalidateQueries({ queryKey: orderHelperKey(data.order.id) });
+      qc.invalidateQueries({ queryKey: orderCardKey(data.order.id, "helper") });
     },
     onError: (e) => toast.error(t(errorText(e))),
     // Also after an unclear answer: which parcel collects the cash may no longer be certain.
@@ -736,6 +773,24 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
             )
           );
         })}
+      {canFulfil &&
+        shipped
+          .filter((f) => !f.delivered_at)
+          .map((f) => (
+            <ParcelNotArrived
+              key={`back-${f.id}`}
+              orderId={data.order.id}
+              parcelId={f.id}
+              name={shipped.length > 1 ? nameOf(f) : null}
+            />
+          ))}
+      {closed.map(({ f, mark }) => (
+        <Text key={`closed-${f.id}`} size="small" data-testid="parcel-closed">
+          {[t(NOT_ARRIVED[mark.result]), nameOf(f), shortDate(mark.at, lang)]
+            .filter(Boolean)
+            .join(" · ")}
+        </Text>
+      ))}
       {canFulfil && waiting.length > 0 && couriersQ.isError && (
         <Text size="small" className="text-ui-fg-error">
           {t({ en: "Could not load the courier list:", bn: "কুরিয়ারের তালিকা আনা যায়নি:" })}{" "}
@@ -876,22 +931,100 @@ const STILL_ON_ITS_WAY: Pair = {
   en: "Another parcel of this order is still on its way with cash to collect. Record the money after that parcel is delivered too.",
   bn: "এই অর্ডারের আরেকটি পার্সেল এখনো পথে আছে, সেটিতেও ক্যাশ নেওয়ার কথা। ওই পার্সেলটিও ডেলিভারি হওয়ার পরে টাকা রেকর্ড করুন।",
 };
-const LOST_ASK_OWNER: Pair = {
-  en: "If that parcel gets lost or comes back to the shop, tell the Owner: only the Owner can then record what the customer paid.",
-  bn: "ওই পার্সেলটি হারিয়ে গেলে বা দোকানে ফেরত এলে মালিককে বলুন: তখন গ্রাহক কত দিয়েছেন তা শুধু মালিক রেকর্ড করতে পারেন।",
+const CLOSE_IT_FIRST: Pair = {
+  en: 'If that parcel came back or is lost, first press "The parcel came back or is lost" above, under "Courier booking (manual)", and save what happened. After that you can record the money here.',
+  bn: 'ওই পার্সেলটি ফেরত এলে বা হারিয়ে গেলে আগে ওপরে "কুরিয়ার বুকিং (হাতে)" অংশে "পার্সেল ফেরত এসেছে বা হারিয়ে গেছে" চাপুন এবং কী হয়েছে তা সেভ করুন। এরপর এখানে টাকা রেকর্ড করতে পারবেন।',
 };
-const LOST_CHOOSE: Pair = {
-  en: "If that parcel gets lost or comes back to the shop, choose below what the customer paid.",
-  bn: "ওই পার্সেলটি হারিয়ে গেলে বা দোকানে ফেরত এলে নিচে বেছে নিন গ্রাহক কত দিয়েছেন।",
+const NO_BUTTON: Pair = {
+  en: "Don't have the button? Ask the Manager.",
+  bn: "বাটনটি নেই? ম্যানেজারকে বলুন।",
 };
 const LOST_ASK: Pair = {
-  en: "Another parcel of this order is still marked as on its way. First make sure that it brings no more cash: money that comes later cannot be recorded here.",
-  bn: "এই অর্ডারের আরেকটি পার্সেল এখনো পথে আছে বলে দেখাচ্ছে। আগে নিশ্চিত হয়ে নিন যে সেটি থেকে আর কোনো ক্যাশ আসবে না: পরে টাকা এলে তা এখানে আর রেকর্ড করা যাবে না।",
+  en: "Another parcel of this order is still marked as on its way. First make sure that it brings no more cash. If money still comes later, record it under Orders → Cash on delivery.",
+  bn: "এই অর্ডারের আরেকটি পার্সেল এখনো পথে আছে বলে দেখাচ্ছে। আগে নিশ্চিত হয়ে নিন যে সেটি থেকে আর কোনো ক্যাশ আসবে না। তবুও পরে টাকা এলে তা Orders → Cash on delivery পেজে রেকর্ড করুন।",
 };
 const SAVED_NOTHING: Pair = {
   en: "Saved: the customer paid nothing",
   bn: "সেভ হয়েছে: গ্রাহক কোনো টাকা দেননি",
 };
+
+/**
+ * The goods came back, the customer paid nothing and only the delivery charge is still owed (issue
+ * 1942): the Owner may give it up, with a note. The server checks both again.
+ */
+function GiveUpDelivery({ orderId, amount }: { orderId: string; amount: number }) {
+  const { t } = useLang();
+  const prompt = usePrompt();
+  const qc = useQueryClient();
+  const { me } = usePermissions();
+  const [note, setNote] = useState("");
+  const a = formatTaka(amount);
+  const save = useMutation({
+    mutationFn: () =>
+      apiPost(`/admin/orders/${orderId}/give-up-delivery`, { amount, note: note.trim() }),
+    onSuccess: () =>
+      toast.success(
+        t({
+          en: `Saved: the customer paid nothing. The ${a} is given up.`,
+          bn: `সেভ হয়েছে: গ্রাহক কোনো টাকা দেননি। ${a} ছেড়ে দেওয়া হয়েছে।`,
+        }),
+      ),
+    onError: (e) => toast.error(t(errorText(e))),
+    // Also after an error: the amounts may be others now.
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["orders"] });
+    },
+  });
+  if (me?.role !== "owner") {
+    return (
+      <Help
+        en="If the customer paid nothing at all, record nothing and tell the Owner. Only the Owner can give up the delivery charge."
+        bn="গ্রাহক কোনো টাকাই না দিয়ে থাকলে কিছু রেকর্ড করবেন না, মালিককে বলুন। ডেলিভারি চার্জ শুধু মালিক ছেড়ে দিতে পারেন।"
+      />
+    );
+  }
+  async function confirm() {
+    const ok = await prompt({
+      variant: "confirmation",
+      title: t({ en: `Give up ${a}?`, bn: `${a} ছেড়ে দেবেন?` }),
+      description: t({
+        en: `Confirm only when you are sure that the customer paid nothing, not even to the courier. The order's total goes down by ${a}, and nobody asks the customer for it any more. This cannot be undone here.`,
+        bn: `গ্রাহক কুরিয়ারকেও কোনো টাকা দেননি, এটা নিশ্চিত হলে তবেই কনফার্ম করুন। অর্ডারের মোট টাকা ${a} কমে যাবে, গ্রাহকের কাছে এই টাকা আর চাওয়া হবে না। এখান থেকে আর বদলানো যাবে না।`,
+      }),
+      confirmText: t({ en: `Give up ${a}`, bn: `${a} ছেড়ে দিন` }),
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+    });
+    if (ok) save.mutate();
+  }
+  return (
+    <div className="flex flex-col gap-y-2">
+      <Help
+        en={`Did the customer pay nothing at all? Then you, the Owner, can give up the delivery charge of ${a}. Write down why.`}
+        bn={`গ্রাহক কি কোনো টাকাই দেননি? তাহলে মালিক হিসেবে আপনি ডেলিভারি চার্জের ${a} ছেড়ে দিতে পারেন। কেন ছাড়ছেন, তা লিখুন।`}
+      />
+      <Label size="xsmall" htmlFor="give-up-note">
+        {t({ en: "Note (only staff see this)", bn: "নোট (শুধু স্টাফরা দেখতে পাবেন)" })}
+      </Label>
+      <Textarea
+        id="give-up-note"
+        rows={2}
+        maxLength={500}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
+      <Help {...NO_CUSTOMER_DETAILS} />
+      <Button
+        size="small"
+        variant="secondary"
+        className={CASH_BUTTON}
+        disabled={!note.trim() || save.isPending}
+        onClick={confirm}
+      >
+        {t({ en: `Paid nothing, give up ${a}`, bn: `কোনো টাকা দেননি, ${a} ছেড়ে দিন` })}
+      </Button>
+    </div>
+  );
+}
 
 /** `button` is the button's own Bangla text: Cash on Delivery and showroom have different ones. */
 const cashUnsure = (button: string) => ({
@@ -902,7 +1035,7 @@ const cashUnsure = (button: string) => ({
 /**
  * Cash on Delivery money (#801) and pay-at-showroom money (#823): after delivery or pickup the
  * payment is still only authorised, and nothing on Medusa's page asks for it. This records the
- * money with the core capture route (audited).
+ * money, together with the open amount this page shows, so that it is recorded once.
  */
 function CashSection({
   data,
@@ -935,21 +1068,24 @@ function CashSection({
   // One payment: how much of it to record, the server knows.
   const due = change ? [{ id: open[0]!.id, amount: change.amount }] : open;
   const changed = change && changeText(change);
-  const down = change?.kind === "down";
   const capture = useMutation({
     mutationFn: ({ id, amount }: CashDue) =>
-      down
+      cash
         ? apiPost(`/admin/orders/${order.id}/cash-collected`, {
             amount,
-            ...(cash?.waiting && { parcel_lost: true }),
+            open: cash.open,
+            ...(cash.waiting && { parcel_lost: true }),
           })
         : apiPost(`/admin/payments/${id}/capture`, { amount }),
     onSuccess: (_answer, { amount }) => {
       toast.success(t(amount === 0 ? SAVED_NOTHING : text.saved));
-      qc.invalidateQueries({ queryKey: ["orders"] });
     },
     // No clear answer: the payment may be saved without the order's balance (Medusa's own gap).
     onError: (e) => toast.error(t(isRefusal(e) ? errorText(e) : cashUnsure(text.confirm.bn))),
+    // Also after an error: the amounts may be others now.
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["orders"] });
+    },
   });
   if (!due.length) return null;
   async function confirm(p: CashDue, only?: { title: Pair; help: Pair }) {
@@ -974,7 +1110,8 @@ function CashSection({
         </Badge>
       </div>
       <Help {...(cash?.waiting ? STILL_ON_ITS_WAY : (changed?.help ?? text.help))} />
-      {canEdit && cash?.waiting && <Help {...(canChoose ? LOST_CHOOSE : LOST_ASK_OWNER)} />}
+      {canEdit && cash?.waiting && <Help {...CLOSE_IT_FIRST} />}
+      {canEdit && cash?.waiting && !can("orders.fulfil") && <Help {...NO_BUTTON} />}
       {changed?.choice && canChoose && (
         <Help
           en="If it was another amount, record nothing and tell the Owner."
@@ -1020,6 +1157,133 @@ function CashSection({
           {t(changed.choice.lower)}
         </Button>
       )}
+      {!!cash?.give_up && <GiveUpDelivery orderId={order.id} amount={cash.give_up} />}
+    </div>
+  );
+}
+
+/**
+ * Money the customer paid before the delivery (issue 1921): what was recorded, and recording it until
+ * the parcel leaves. The server knows when that is.
+ */
+function AdvanceSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
+  const { lang, t } = useLang();
+  const prompt = usePrompt();
+  const qc = useQueryClient();
+  const id = data.order.id;
+  const [typed, setTyped] = useState("");
+  const [wrong, setWrong] = useState(false);
+  // Under Medusa's own order key: read again after a parcel, an edit or a payment.
+  const q = useQuery({
+    queryKey: ["orders", "detail", id, "advance"],
+    queryFn: () => apiGet<{ advance: Advance | null }>(`/admin/orders/${id}/advance`),
+  });
+  const save = useMutation({
+    mutationFn: (body: { amount: number; open: number }) =>
+      apiPost(`/admin/orders/${id}/advance`, body),
+    onSuccess: () => {
+      toast.success(t({ en: "Advance recorded", bn: "অগ্রিম রেকর্ড হয়েছে" }));
+      setTyped("");
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+    // Also after an error: the amounts may be others now.
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["orders"] });
+    },
+  });
+  const advance = q.data?.advance;
+  if (!advance) return null;
+  const { open, received, packed, delivered, refunded } = advance;
+  const form = advance.can && canEdit && open > 0;
+  if (!form && received <= 0) return null;
+  const x = formatTaka(received);
+  const recorded: Pair = { en: `Advance recorded: ${x}.`, bn: `অগ্রিম রেকর্ড হয়েছে: ${x}।` };
+  if (refunded) {
+    recorded.en +=
+      " Some or all of the online payment was given back: ask the Owner how much is left to collect.";
+    recorded.bn +=
+      " অনলাইন পেমেন্টের কিছু বা পুরো টাকা ফেরত দেওয়া হয়েছে: আর কত টাকা নিতে হবে, মালিককে জিজ্ঞেস করুন।";
+  } else if (!delivered) {
+    const r = formatTaka(open);
+    recorded.en +=
+      open > 0
+        ? ` Left to collect at the delivery: ${r}.`
+        : " Nothing is left to collect at the delivery.";
+    recorded.bn +=
+      open > 0 ? ` ডেলিভারির সময় নেওয়া বাকি: ${r}।` : " ডেলিভারির সময় আর কোনো টাকা নিতে হবে না।";
+  }
+  const limit: Pair = {
+    en: `Write a whole amount from ৳1 to ${formatTaka(open)}.`,
+    bn: `৳1 থেকে ${formatTaka(open)} পর্যন্ত পূর্ণ টাকার অঙ্ক লিখুন।`,
+  };
+  async function confirm() {
+    const amount = takaTyped(typed);
+    const ok = amount !== null && amount >= 1 && amount <= open;
+    setWrong(!ok);
+    if (!ok) return;
+    const [a, rest] = [formatTaka(amount), formatTaka(open - amount)];
+    const sure = await prompt({
+      variant: "confirmation",
+      title: t({ en: `Record ${a} as an advance?`, bn: `${a} অগ্রিম হিসেবে রেকর্ড করবেন?` }),
+      description: t({
+        en: `Confirm only when the customer paid ${a} before the delivery and the shop has the money. ${amount < open ? `${rest} is then left to collect at the delivery.` : "Nothing is then left to collect at the delivery."} This cannot be undone here.`,
+        bn: `গ্রাহক ডেলিভারির আগে ${a} দিয়ে থাকলে এবং দোকান সেই টাকা পেলে তবেই কনফার্ম করুন। ${amount < open ? `এরপর ডেলিভারির সময় ${rest} নেওয়া বাকি থাকবে।` : "এরপর ডেলিভারির সময় আর কোনো টাকা নিতে হবে না।"} এখান থেকে আর বদলানো যাবে না।`,
+      }),
+      confirmText: t({ en: "Record an advance", bn: "অগ্রিম রেকর্ড করুন" }),
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+    });
+    if (sure) save.mutate({ amount, open });
+  }
+  return (
+    <div lang={lang} className="flex flex-col gap-y-2 px-6 py-4">
+      <Text weight="plus">{t({ en: "Advance payment", bn: "অগ্রিম পেমেন্ট" })}</Text>
+      {received > 0 && <Text size="small">{t(recorded)}</Text>}
+      {packed && advance.can && canEdit && (
+        <Help
+          en="A parcel is already packed. After you record the advance, print its label again: a label printed before still shows the full amount. If you already booked it on the courier's website, correct the amount there too, otherwise the courier collects the full amount."
+          bn="পার্সেল আগেই প্যাক করা হয়েছে। অগ্রিম রেকর্ড করার পর লেবেলটি আবার প্রিন্ট করুন: আগে প্রিন্ট করা লেবেলে পুরো টাকা লেখা আছে। কুরিয়ারের ওয়েবসাইটে আগেই বুক করে থাকলে সেখানেও টাকার অঙ্ক ঠিক করুন, নইলে কুরিয়ার পুরো টাকা নেবে।"
+        />
+      )}
+      {form && (
+        <>
+          <Help
+            en="Only for money the customer paid before the delivery. Do not record cash collected at the door here: use “Cash received” after the delivery. Only the rest is then collected at the delivery."
+            bn="শুধু সেই টাকার জন্য, যা গ্রাহক ডেলিভারির আগেই দিয়েছেন। ডেলিভারির সময় নেওয়া ক্যাশ এখানে রেকর্ড করবেন না: ডেলিভারির পরে “ক্যাশ পেয়েছি” ব্যবহার করুন। অগ্রিম রেকর্ড করলে ডেলিভারির সময় শুধু বাকি টাকা নেওয়া হবে।"
+          />
+          <Label size="xsmall" htmlFor="advance-amount">
+            {t({ en: "Advance received (৳)", bn: "অগ্রিম কত টাকা পেয়েছেন (৳)" })}
+          </Label>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              id="advance-amount"
+              size="small"
+              className="w-40"
+              inputMode="numeric"
+              autoComplete="off"
+              aria-invalid={wrong}
+              aria-describedby={wrong ? "advance-wrong" : undefined}
+              value={typed}
+              onChange={(e) => {
+                setTyped(e.target.value);
+                setWrong(false);
+              }}
+            />
+            <Button
+              size="small"
+              variant="secondary"
+              disabled={!typed.trim() || save.isPending || q.isFetching}
+              onClick={confirm}
+            >
+              {t({ en: "Record an advance", bn: "অগ্রিম রেকর্ড করুন" })}
+            </Button>
+          </div>
+          {wrong && (
+            <Text id="advance-wrong" size="small" className="text-ui-fg-error" role="alert">
+              {t(limit)}
+            </Text>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -1063,8 +1327,9 @@ function PickupSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
 }
 
 /**
- * Delivery timeline (issue 789): packed, out for delivery and the estimated delivery day, which the
- * customer sees on their order and on the tracking page. The server sets the times and refuses
+ * Delivery timeline (issue 789): packed and the estimated delivery day, which the customer sees on
+ * their order and on the tracking page. "Out for delivery" is entered on the parcel (issue 483); an
+ * older order's own mark is still shown and can be cleared. The server sets the times and refuses
  * changes once the order is cancelled or delivered; `orders.fulfil`, like shipping.
  */
 function TimelineSection({
@@ -1084,11 +1349,12 @@ function TimelineSection({
   useEffect(() => setEta(m.eta ?? ""), [m.eta]);
   const qc = useQueryClient();
   const save = useMutation({
-    mutationFn: (body: { packed?: boolean; out_for_delivery?: boolean; eta?: string | null }) =>
+    mutationFn: (body: { packed?: boolean; out_for_delivery?: false; eta?: string | null }) =>
       apiPost(`/admin/orders/${order.id}/tracking`, body),
     onSuccess: () => {
       toast.success(t({ en: "Delivery timeline saved", bn: "ডেলিভারি টাইমলাইন সেভ হয়েছে" }));
-      qc.invalidateQueries({ queryKey: orderHelperKey(order.id) });
+      qc.invalidateQueries({ queryKey: orderCardKey(order.id, "helper") });
+      qc.invalidateQueries({ queryKey: ["orders", "detail", order.id, "parcel-events"] });
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
@@ -1107,7 +1373,9 @@ function TimelineSection({
           id={id}
           checked={!!at}
           disabled={disabled}
-          onCheckedChange={(on) => save.mutate({ [flag]: on })}
+          onCheckedChange={(on) =>
+            save.mutate(flag === "packed" ? { packed: on } : { [flag]: false })
+          }
         />
       </div>
       {at && (
@@ -1121,12 +1389,13 @@ function TimelineSection({
     <div lang={lang} className="flex flex-col gap-y-3 px-6 py-4">
       <Text weight="plus">{t({ en: "Delivery timeline", bn: "ডেলিভারি টাইমলাইন" })}</Text>
       {step("timeline-packed", { en: "Packed", bn: "প্যাক করা হয়েছে" }, m.packed_at, "packed")}
-      {step(
-        "timeline-out",
-        { en: "Out for delivery", bn: "ডেলিভারি দিতে বের হয়েছে" },
-        m.out_for_delivery_at,
-        "out_for_delivery",
-      )}
+      {m.out_for_delivery_at &&
+        step(
+          "timeline-out",
+          { en: "Out for delivery", bn: "ডেলিভারি দিতে বের হয়েছে" },
+          m.out_for_delivery_at,
+          "out_for_delivery",
+        )}
       <div className="flex flex-col gap-y-1">
         <Label htmlFor="timeline-eta">
           {t({ en: "Estimated delivery date", bn: "আনুমানিক ডেলিভারির তারিখ" })}
@@ -1240,6 +1509,34 @@ function CustomerNoteSection({ note }: { note: string }) {
   );
 }
 
+/** Locks the customer asked for that were not enough in stock: the shop said it calls about them. */
+function MissingLocksSection({ locks }: { locks: ReturnType<typeof missingLocks> }) {
+  const { lang, t } = useLang();
+  return (
+    <div lang={lang} className="flex flex-col gap-y-1 px-6 py-4" data-testid="missing-locks">
+      <Text weight="plus">
+        {t({
+          en: "Call the customer: not enough locks in stock",
+          bn: "গ্রাহককে কল করুন: লক যথেষ্ট স্টকে ছিল না",
+        })}
+      </Text>
+      <ul>
+        {locks.map((l, i) => (
+          <li key={i}>
+            <Text size="small" className="break-words">
+              {l.quantity} × {l.title}
+            </Text>
+          </li>
+        ))}
+      </ul>
+      <Help
+        en="The customer also wanted what is listed above, but there was not enough in stock. It is not in the order and not paid for. Call the customer about it before you send the order. The number they gave for this call is under Demand, Product requests. It can differ from the number on the order."
+        bn="গ্রাহক ওপরের তালিকার লকও চেয়েছিলেন, কিন্তু স্টকে যথেষ্ট ছিল না। এটি অর্ডারে নেই এবং এর দাম নেওয়া হয়নি। অর্ডার পাঠানোর আগে এটি নিয়ে গ্রাহককে কল করুন। এই কলের জন্য গ্রাহক যে নম্বর দিয়েছেন, তা Demand পেজের “পণ্যের অনুরোধ” ট্যাবে আছে। সেটি অর্ডারের নম্বর থেকে আলাদা হতে পারে।"
+      />
+    </div>
+  );
+}
+
 /**
  * The online-payment fee (issue 494): one order line without a product, already in the total
  * and paid at the gateway. Staff see what it is, so it is not packed or refunded as an item.
@@ -1264,6 +1561,180 @@ function PaymentFeeSection({ fee, percent }: { fee: number; percent: number }) {
   );
 }
 
+/** Paid online while the last pieces were sold (issue 1820): staff must see it before they pack. */
+function StockShortSection({
+  orderId,
+  missing,
+  canEdit,
+}: {
+  orderId: string;
+  missing: ReturnType<typeof stockShort>;
+  canEdit: boolean;
+}) {
+  const { lang, t } = useLang();
+  const qc = useQueryClient();
+  const prompt = usePrompt();
+  const solve = useMutation({
+    mutationFn: () => apiPost(`/admin/orders/${orderId}/stock-short/solved`, {}),
+    onSuccess: () => {
+      toast.success(t({ en: "Marked as solved", bn: "সমাধান হয়েছে বলে মার্ক করা হয়েছে" }));
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: orderCardKey(orderId, "helper") });
+      qc.invalidateQueries({ queryKey: ["order-queue"] });
+      qc.invalidateQueries({ queryKey: ["unsettled-payments"] });
+    },
+  });
+  const label = t({ en: "Solved", bn: "সমাধান হয়েছে" });
+  async function confirm() {
+    const ok = await prompt({
+      variant: "confirmation",
+      title: t({
+        en: "Mark this order as solved?",
+        bn: "এই অর্ডারের সমাধান হয়েছে বলে মার্ক করবেন?",
+      }),
+      description: t({
+        en: "Only do this when the products are here or you have agreed on something else with the customer. The customer then no longer reads that we are checking the stock. You cannot undo this.",
+        bn: "পণ্য হাতে এলে বা গ্রাহকের সাথে অন্য কোনো সমাধান ঠিক হলে তবেই এটি করুন। এরপর স্টক যাচাইয়ের মেসেজটি গ্রাহক আর দেখবেন না। এটি আর ফেরানো যায় না।",
+      }),
+      confirmText: label,
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+    });
+    if (ok) solve.mutate();
+  }
+  return (
+    <div role="alert" lang={lang} className="flex flex-col gap-y-1 px-6 py-4">
+      <Text weight="plus" className="text-ui-fg-error">
+        {t({
+          en: "Paid, but not everything was in stock",
+          bn: "পেমেন্ট হয়েছে, কিন্তু সব পণ্য স্টকে ছিল না",
+        })}
+      </Text>
+      <ul>
+        {missing.map((m) => (
+          <li key={m.title}>
+            <Text size="small">
+              {m.title}: {t({ en: `${m.short} missing`, bn: `${m.short}টি কম পড়েছে` })}
+            </Text>
+          </li>
+        ))}
+      </ul>
+      <Help
+        en="This was the stock when the order was placed. Get the missing products, or call the customer to agree on something else. Nothing is refunded by itself."
+        bn="এটি অর্ডার দেওয়ার সময়ের স্টক। কম থাকা পণ্য সংগ্রহ করুন, অথবা গ্রাহককে কল করে কথা বলে নিন, এর বদলে কী করা যায়। নিজে থেকে কোনো রিফান্ড হয় না।"
+      />
+      {canEdit && (
+        <>
+          <Help
+            en="Choose Solved when the products are here or you have agreed on something else with the customer. The customer then no longer reads that we are checking the stock. You cannot undo this."
+            bn="পণ্য হাতে এলে বা গ্রাহকের সাথে অন্য কোনো সমাধান ঠিক হলে “সমাধান হয়েছে” চাপুন। এরপর স্টক যাচাইয়ের মেসেজটি গ্রাহক আর দেখবেন না। এটি আর ফেরানো যায় না।"
+          />
+          <Button
+            size="small"
+            variant="secondary"
+            className="self-start"
+            isLoading={solve.isPending}
+            onClick={confirm}
+          >
+            {label}
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The pieces reserved for this order went to another one, or a count found fewer (issue 2169). */
+function WithoutStockSection({ titles }: { titles: string[] }) {
+  const { lang, t } = useLang();
+  return (
+    <div role="alert" lang={lang} className="flex flex-col gap-y-1 px-6 py-4">
+      <Text weight="plus" className="text-ui-fg-error">
+        {t({ en: "Not enough stock for this order", bn: "এই অর্ডারের জন্য যথেষ্ট স্টক নেই" })}
+      </Text>
+      <Text size="small">{titles.join(", ")}</Text>
+      <Help
+        en="Not all pieces reserved for this order are in stock. Another order may have been packed with them. Get the missing products before you pack."
+        bn="এই অর্ডারের জন্য রিজার্ভ করা সব পণ্য স্টকে নেই। হয়তো সেগুলো অন্য অর্ডারে চলে গেছে। প্যাক করার আগে কম থাকা পণ্য সংগ্রহ করুন।"
+      />
+    </div>
+  );
+}
+
+/** Packing this order takes pieces of another one: staff allow it here, for this order only. */
+function UseReservedSection({ orderId }: { orderId: string }) {
+  const { lang, t } = useLang();
+  const qc = useQueryClient();
+  const prompt = usePrompt();
+  const use = useMutation({
+    mutationFn: () => apiPost(`/admin/orders/${orderId}/use-reserved-pieces`, {}),
+    onSuccess: () => {
+      toast.success(
+        t({
+          en: "This order may now use reserved pieces",
+          bn: "এই অর্ডারে এখন রিজার্ভ করা পণ্য ব্যবহার করা যাবে",
+        }),
+      );
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["orders", "detail", orderId] });
+      qc.invalidateQueries({ queryKey: ["order-queue"] });
+    },
+  });
+  const label = t({ en: "Use reserved pieces", bn: "রিজার্ভ করা পণ্য ব্যবহার করুন" });
+  async function confirm() {
+    const ok = await prompt({
+      variant: "confirmation",
+      title: t({
+        en: "Use pieces reserved for another order?",
+        bn: "অন্য অর্ডারের জন্য রিজার্ভ করা পণ্য ব্যবহার করবেন?",
+      }),
+      description: t({
+        en: "This order can then be packed with them. The other order waits for new stock. You cannot undo this.",
+        bn: "এরপর রিজার্ভ করা পণ্য দিয়ে এই অর্ডার প্যাক করা যাবে। অন্য অর্ডারটিকে নতুন স্টকের জন্য অপেক্ষা করতে হবে। এটি আর ফেরানো যায় না।",
+      }),
+      confirmText: label,
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+    });
+    if (ok) use.mutate();
+  }
+  return (
+    <div lang={lang} className="flex flex-col gap-y-2 px-6 py-4">
+      <Help
+        en="The pieces in stock are reserved for another order, so this order cannot be packed yet."
+        bn="স্টকে থাকা পণ্য অন্য অর্ডারের জন্য রিজার্ভ করা আছে, তাই এই অর্ডার এখনো প্যাক করা যাবে না।"
+      />
+      <Button
+        size="small"
+        variant="secondary"
+        className="self-start"
+        isLoading={use.isPending}
+        onClick={confirm}
+      >
+        {label}
+      </Button>
+    </div>
+  );
+}
+
+/** First in the widget: staff must see it before they pack. */
+function UnfinishedSection() {
+  const { lang, t } = useLang();
+  return (
+    <div role="alert" lang={lang} className="flex flex-col gap-y-1 px-6 py-4">
+      <Text weight="plus" className="text-ui-fg-error">
+        {t({ en: "This order was not finished", bn: "এই অর্ডারটি সম্পন্ন হয়নি" })}
+      </Text>
+      <Help
+        en="Call the customer before you pack it. They may have ordered again: look for a second order."
+        bn="প্যাক করার আগে গ্রাহককে কল করুন। তিনি আবার অর্ডার করে থাকতে পারেন: দ্বিতীয় কোনো অর্ডার আছে কি না দেখুন।"
+      />
+    </div>
+  );
+}
+
 /** Paid through a gateway whose refunds the shop does not send: always shown, before staff need it. */
 function RefundByHandSection({ payment }: { payment: Loaded["refundsByHand"][number] }) {
   const { lang, t } = useLang();
@@ -1281,6 +1752,25 @@ function RefundByHandSection({ payment }: { payment: Loaded["refundsByHand"][num
   );
 }
 
+/** Paid online, and ordered with another payment: staff decide in the box on the order queue. */
+function UnsettledSection({ amount }: { amount: number }) {
+  const { lang, t } = useLang();
+  const taka = formatTakaExact(amount);
+  return (
+    <div lang={lang} className="flex flex-col gap-y-1 px-6 py-4" data-testid="unsettled-payment">
+      <Text weight="plus" className="text-ui-fg-error">
+        {t({
+          en: `An online payment of ${taka} is not counted for this order. Decide on the order queue page before you send the parcel.`,
+          bn: `${taka} অনলাইন পেমেন্ট এই অর্ডারে ধরা হয়নি। পার্সেল পাঠানোর আগে অর্ডার কিউ পেজে ঠিক করুন।`,
+        })}
+      </Text>
+      <Link to="/order-queue" className="text-ui-fg-interactive-hover hover:underline">
+        {t({ en: "Go to the order queue page", bn: "অর্ডার কিউ পেজে যান" })}
+      </Link>
+    </div>
+  );
+}
+
 /**
  * Hides Medusa's own buttons with these labels while the order page is open (hiddenCoreLabels):
  * "Mark as shipped", so the only way to ship is the courier form below, and "Capture payment" for
@@ -1291,18 +1781,27 @@ function useHideCoreButtons(labels: string[]) {
   const key = labels.join("|");
   useEffect(() => {
     if (!key) return;
-    const hidden = key.split("|");
+    const labels = key.split("|");
+    const hidden = new Set<HTMLButtonElement>();
     const hide = () => {
       for (const b of document.querySelectorAll<HTMLButtonElement>(
         "button:not([data-courier-ship])",
       )) {
-        if (hidden.includes(b.textContent?.trim() ?? "")) b.style.display = "none";
+        // Medusa draws some buttons with two texts, one for wide screens and one for phones.
+        const texts = [b, ...b.children].map((el) => el.textContent?.trim() ?? "");
+        if (hidden.has(b) || !texts.some((text) => labels.includes(text))) continue;
+        b.style.display = "none";
+        hidden.add(b);
       }
     };
     hide();
     const observer = new MutationObserver(hide);
     observer.observe(document.body, { childList: true, subtree: true });
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      // The same button may stay on the page for another order, or after the delivery.
+      for (const b of hidden) b.style.display = "";
+    };
   }, [key]);
 }
 
@@ -1316,7 +1815,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   const { t } = useLang();
   const { me, can } = usePermissions();
   const q = useQuery({
-    queryKey: orderHelperKey(order.id),
+    queryKey: orderCardKey(order.id, "helper"),
     queryFn: () => load(order.id),
     enabled: can("orders.view"),
   });
@@ -1326,11 +1825,15 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
       courierForm: !!d && !d.pickup,
       // Until the permissions load nothing is hidden from a role that may capture.
       canMarkPaid: !me || can("payments.mark_paid"),
+      cod: !!d?.cod,
+      delivered: !!d?.order.fulfillments?.some((f) => f.delivered_at && !f.canceled_at),
     }),
   );
   if (!can("orders.view")) return null;
   const note = d && customerNote(d.order.metadata);
   const cancelled = d && customerCancel(d.order.metadata);
+  const locks = order.status !== "canceled" ? missingLocks(order.items) : [];
+  const missing = d && order.status !== "canceled" ? stockShort(d.order.metadata) : [];
   const fee = withoutPaymentFee(
     (order.items ?? []).map((i) => ({ metadata: i.metadata, total: Number(i.total) })),
   );
@@ -1344,10 +1847,20 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
           </Text>
         </div>
       )}
+      {d?.unfinished && <UnfinishedSection />}
+      {missing.length > 0 && (
+        <StockShortSection orderId={order.id} missing={missing} canEdit={can("orders.edit")} />
+      )}
+      {d && !missing.length && d.packing.without_stock.length > 0 && (
+        <WithoutStockSection titles={d.packing.without_stock} />
+      )}
+      {d?.packing.takes_reserved && can("orders.edit") && <UseReservedSection orderId={order.id} />}
       {cancelled && <CustomerCancelSection data={cancelled} />}
+      {!!d?.unsettled && <UnsettledSection amount={d.unsettled} />}
       {d?.refundsByHand.map((p) => (
         <RefundByHandSection key={p.reference} payment={p} />
       ))}
+      {locks.length > 0 && <MissingLocksSection locks={locks} />}
       {note && <CustomerNoteSection note={note} />}
       {fee.fee > 0 && <PaymentFeeSection fee={fee.fee} percent={fee.percent} />}
       {d && d.cod && <CodCallSection data={d} canEdit={can("orders.edit")} />}
@@ -1358,9 +1871,11 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
         ) : (
           <>
             <CourierSection data={d} canFulfil={can("orders.fulfil")} />
+            <ParcelEvents orderId={order.id} canFulfil={can("orders.fulfil")} />
             <TimelineSection data={d} status={order.status} canFulfil={can("orders.fulfil")} />
           </>
         ))}
+      {d && d.cod && <AdvanceSection data={d} canEdit={can("payments.mark_paid")} />}
       {d && (d.cod || d.showroom) && (
         <CashSection
           data={d}

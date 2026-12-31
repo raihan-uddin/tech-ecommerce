@@ -4,9 +4,6 @@ import {
   exportUrl,
   itemsLine,
   labelRows,
-  leftToPack,
-  leftToPackText,
-  notPackedText,
   toSendText,
   NO_FILTERS,
   packable,
@@ -32,10 +29,10 @@ const row = (id: string, toPack: number): QueueRow => ({
   courier: null,
   tracking_number: null,
   status: toPack ? "new" : "packed",
+  stock_short: false,
   to_pack: toPack ? [{ id: `item_${id}`, quantity: toPack }] : [],
   to_send: false,
   parcel_waiting: !toPack,
-  earlier_parcel: false,
 });
 
 describe("order queue screen helpers", () => {
@@ -79,23 +76,20 @@ describe("order queue screen helpers", () => {
 
   it("only chosen orders with lines left are packed", () => {
     const rows = [row("a", 2), row("b", 0), row("c", 1)];
-    expect(packable(rows, new Set(["a", "b"])).map((r) => r.id)).toEqual(["a"]);
-    expect(packable(rows, new Set())).toEqual([]);
+    expect(packable(rows, new Set(["a", "b"])).toPack.map((r) => r.id)).toEqual(["a"]);
+    expect(packable(rows, new Set())).toEqual({ toPack: [], short: [] });
+  });
+
+  it("an order with missing products is left out, and named (issue 2169)", () => {
+    const rows = [row("a", 2), { ...row("b", 1), stock_short: true }];
+    const { toPack, short } = packable(rows, new Set(["a", "b"]));
+    expect([toPack, short].map((l) => l.map((r) => r.id))).toEqual([["a"], ["b"]]);
   });
 
   it("the item line is cut with a count of what is left out", () => {
     const items = ["Camera", "NVR", "Cable"].map((title, i) => ({ title, quantity: i + 1 }));
     expect(itemsLine(items)).toBe("1 x Camera, 2 x NVR +1");
     expect(itemsLine(items.slice(0, 1))).toBe("1 x Camera");
-  });
-
-  it("a row with a parcel still to send says how much is left (issue 2090)", () => {
-    const left = {
-      ...row("a", 2),
-      to_pack: [...row("a", 2).to_pack, { id: "item_x", quantity: 1 }],
-    };
-    expect(leftToPack(left)).toBe(3);
-    expect(leftToPackText(3)).toEqual({ en: "3 left to pack", bn: "3টি প্যাক করা বাকি" });
   });
 
   it("the bulk question says how many chosen orders are partly sent already", () => {
@@ -105,26 +99,19 @@ describe("order queue screen helpers", () => {
     expect(partlySentText([whole, rest, { ...rest, id: "c" }])?.en).toMatch(/^2 of them already/);
   });
 
-  it("a pickup order's rest is to pack, not to send", () => {
-    expect(toSendText({ delivery: "inside_dhaka" })).toEqual({
-      en: "Parcel to send",
-      bn: "পার্সেল পাঠাতে হবে",
+  it("a marked row says what is left to do (issue 2090)", () => {
+    const two = { delivery: "inside_dhaka" as const, to_pack: [{ id: "a", quantity: 2 }] };
+    expect(toSendText({ ...two, to_pack: [...two.to_pack, { id: "b", quantity: 1 }] })).toEqual({
+      label: { en: "Parcel to send", bn: "পার্সেল পাঠাতে হবে" },
+      note: { en: "3 left to pack", bn: "3টি প্যাক করা বাকি" },
     });
-    expect(toSendText({ delivery: "pickup" })).toEqual({
-      en: "Products to pack",
-      bn: "পণ্য প্যাক করতে হবে",
+    expect(toSendText({ ...two, to_pack: [] })).toMatchObject({
+      label: { en: "Parcel to send" },
+      note: { en: "Packed, not sent yet" },
     });
-  });
-
-  it("after a bulk pack the first refusal is told with its order number", () => {
-    const reason = { en: "No stock.", bn: "স্টক নেই।" };
-    expect(notPackedText(1, 1042, reason)).toEqual({
-      en: "1 could not be packed. Order #1042: No stock.",
-      bn: "1টি অর্ডার প্যাক করা যায়নি। অর্ডার #1042: স্টক নেই।",
-    });
-    expect(notPackedText(3, 1042, reason).en).toBe(
-      "3 could not be packed. Order #1042: No stock. Open those orders to see why.",
-    );
+    // A pickup order is not sent.
+    expect(toSendText({ ...two, delivery: "pickup" }).label.en).toBe("Products to pack");
+    expect(toSendText({ delivery: "pickup", to_pack: [] }).label.en).toBe("Waiting for pickup");
   });
 
   it("labels print for a row with a parcel packed or on its way, whatever its status", () => {
@@ -150,6 +137,7 @@ describe("order queue screen helpers", () => {
       "all",
       "new",
       "paid",
+      "to_send",
       "packed",
       "shipped",
       "delivered",

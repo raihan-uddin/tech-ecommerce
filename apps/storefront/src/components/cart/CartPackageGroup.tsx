@@ -3,6 +3,7 @@ import { IconCheck, IconInfo, IconPackage, IconWrench } from "@technova/ui/icons
 import type { Locale } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import type { PackageGroup } from "../../lib/builder/cart-package.ts";
+import { decodeSecurity } from "../../lib/builder/security-state.ts";
 import { byMetre } from "../../lib/builder/state.ts";
 import type { LineStockIssue } from "../../lib/cart-view.ts";
 import { localePath } from "../../i18n/alternates.ts";
@@ -30,7 +31,7 @@ export async function CartPackageGroup({
   installation,
 }: {
   group: PackageGroup;
-  issues: ReadonlyMap<string, LineStockIssue | null>;
+  issues: ReadonlyMap<string, LineStockIssue>;
   locale: Locale;
   /** The engine's band amount for this package, taka (`packageInstallations`); information only. */
   installation?: number;
@@ -39,7 +40,8 @@ export async function CartPackageGroup({
   const tBuilder = await getTranslations({ locale, namespace: "builder" });
   const label = locale === "bn" ? group.label.bn || group.label.en : group.label.en;
   const broken = group.lines.some((l) => issues.get(l.id));
-  const edit = `${localePath(builderPaths.cctv, locale)}${group.edit ? `?p=${group.edit}` : ""}`;
+  const builder = decodeSecurity(group.edit) ? builderPaths.security : builderPaths.cctv;
+  const edit = `${localePath(builder, locale)}${group.edit ? `?p=${group.edit}` : ""}`;
   return (
     <section
       aria-label={label}
@@ -92,7 +94,9 @@ export async function CartPackageGroup({
                   >
                     {issue.kind === "out"
                       ? t("packagePartOut")
-                      : t("packagePartShort", { count: issue.left })}
+                      : issue.left === undefined || issue.shared
+                        ? t("packagePartFewer")
+                        : t("packagePartShort", { count: issue.left })}
                   </span>
                 ) : null}
               </div>
@@ -136,7 +140,7 @@ export async function CartPackageGroup({
           {t("packageTotal")} {formatPrice(group.total)}
         </p>
       </footer>
-      {group.install === "band" && installation ? (
+      {(group.install === "band" || group.install === "per_door") && installation ? (
         // Priced by bands (issue 592): said with its amount, never in the total or on the order.
         <div
           data-testid="cart-package-installation"

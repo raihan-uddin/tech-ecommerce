@@ -17,6 +17,7 @@ import {
 import { auditActor } from "./audit/actor";
 import { recordAuditWithRetry } from "./audit/record";
 import { normalizeBdMobile } from "./bd-mobile";
+import { loginPhoneOfCustomer } from "./customer-credentials";
 
 /**
  * Customer phone + password login (#213): body schemas, the identifier lookup and the
@@ -31,7 +32,8 @@ export const RegisterBody = z.object({
   phone: z.string().max(40),
   password,
   // Accepted for the storefront contract; the customer record (POST /store/customers) keeps it.
-  email: z.string().email().max(254).optional(),
+  // Trimmed, as POST /store/customers stores it: a space around the address is not a mistake.
+  email: z.string().trim().email().max(254).optional(),
 });
 export type RegisterBody = z.infer<typeof RegisterBody>;
 
@@ -56,6 +58,7 @@ export function identifierKey(raw: unknown): string | null {
 }
 
 export const PHONEPASS_LOGIN_PHONE = "phonepass_login_phone";
+export const ACCOUNT_EMAIL = "account_email";
 
 export type PhonepassAccount = { phone: string; customerId: string | null };
 
@@ -84,7 +87,8 @@ export async function findAccount(
   if (phone) return byPhone(phone);
 
   const email = identifier.trim().toLowerCase();
-  if (!email.includes("@")) return null;
+  // No account has a NUL character, and the database refuses to look for one.
+  if (!email.includes("@") || email.includes("\0")) return null;
   const [customer] = await scope
     .resolve(Modules.CUSTOMER)
     .listCustomers({ email, has_account: true }, { select: ["id", "phone"], take: 1 });
@@ -145,6 +149,25 @@ export async function customerHasPhone(
   return customers.some((c) => c.id !== self);
 }
 
+/** True when a customer account uses this email (a guest's order with it does not count). */
+export async function emailHasAccount(scope: MedusaContainer, email: string) {
+  const [used] = await scope
+    .resolve(Modules.CUSTOMER)
+    .listCustomers(
+      { email: email.trim().toLowerCase(), has_account: true },
+      { select: ["id"], take: 1 },
+    );
+  return !!used;
+}
+
+/** The answer to a sign-up with an email that an account uses (issue 2111). */
+export const emailInUseAnswer = (res: MedusaResponse) =>
+  res.status(409).json({
+    type: "conflict",
+    code: "email_in_use",
+    message: "This email cannot be used for a new account.",
+  });
+
 /** True when another account (phonepass login or a customer account) has this number. */
 async function phoneTaken(scope: MedusaContainer, phone: string, self: string | undefined) {
   const account = await findAccount(scope, phone);
@@ -195,7 +218,7 @@ export async function customerPhoneGuard(
     if ((given && given !== login) || ("phone" in body && given === undefined)) {
       res.status(400).json({
         type: "invalid_data",
-        message: "The mobile number is your login. Ask the shop to change it.",
+        message: "The mobile number is your login and can't be changed.",
       });
       return;
     }
@@ -245,8 +268,10 @@ export async function customerPhoneGuard(
 }
 
 /**
- * POST /admin/customers/:id: staff cannot change or clear the phone of a customer who signs in
- * with it (issue 778). The login is the provider identity's `entity_id`; editing only the
+ * POST /admin/customers/:id. One account per mobile number: an account that signs in another way
+ * (Google) is not given a number that another account has (409 `PHONE_TAKEN`, issue 2000).
+ *
+ * Staff cannot change or clear the phone of a customer who signs in with it (issue 778). The login is the provider identity's `entity_id`; editing only the
  * customer row would leave the old number as the login and the new one on the account. Updating
  * both atomically would also move the identifier customers know and any reset token or rate
  * limit keyed on it, so the safer rule is to refuse with a clear message (the same rule the
@@ -262,30 +287,91 @@ export async function adminPhonepassPhoneGuard(
   const id = (req.params as { id?: string }).id;
   if (!id) return next();
 
-  const [customer] = await req.scope
-    .resolve(Modules.CUSTOMER)
-    .listCustomers({ id }, { select: ["id", "phone"], take: 1 });
-  const current = customer?.phone ? normalizeBdMobile(customer.phone) : null;
-  if (!current) return next();
-  const account = await findAccount(req.scope, current);
-  if (account?.customerId !== id) return next();
-
   const given = typeof body.phone === "string" ? normalizeBdMobile(body.phone) : null;
-  if (given === current) return next();
+  // The login itself, not the customer row: that one can be empty.
+  const login = await loginPhoneOfCustomer(req.scope, id);
+  if (login && given === login) return next();
 
   // Field names only: phone numbers are personal data and stay out of the log.
-  await recordAuditWithRetry(req.scope, {
-    actor: auditActor(req),
-    action: "customer.phone_edit_refused",
-    entity_type: "customer",
-    entity_id: id,
-    after: { reason: "phonepass_login", fields: ["phone"] },
-  });
+  const refused = (reason: string) =>
+    recordAuditWithRetry(req.scope, {
+      actor: auditActor(req),
+      action: "customer.phone_edit_refused",
+      entity_type: "customer",
+      entity_id: id,
+      after: { reason, fields: ["phone"] },
+    });
+
+  if (!login) {
+    if (!given) return next();
+    const [account] = await req.scope
+      .resolve(Modules.CUSTOMER)
+      .listCustomers({ id, has_account: true }, { select: ["id", "phone"], take: 1 });
+    // Guests have no sign-in, and a number that stays as it is changes nothing.
+    if (!account || account.phone === given) return next();
+    if (!(await phoneTaken(req.scope, given, id))) return next();
+    await refused(PHONE_TAKEN);
+    phoneTakenAnswer(res);
+    return;
+  }
+
+  await refused("phonepass_login");
   res.status(400).json({
     type: "invalid_data",
     code: PHONEPASS_LOGIN_PHONE,
     message:
       "This customer signs in with this mobile number, so it cannot be changed here. " +
       "Ask the customer to register again with the new number, or contact a developer.",
+  });
+}
+
+/** Who changes the email instead. An account without a mobile login signs in with Google. */
+function emailRefusal(hasEmail: boolean, phoneLogin: boolean): string {
+  if (!phoneLogin) {
+    return "The email was not changed: this customer signs in with Google, and the email comes from there.";
+  }
+  return hasEmail
+    ? "The email was not changed: this customer has an account, so only the customer can change it. They do that in the shop, under Profile & Security."
+    : "The email was not added: this customer has an account, so only the customer can add it. They do that in the shop, under Profile & Security. Did they forget the password? Then the Owner uses the card “Forgot the password, no email” on this customer's page.";
+}
+
+/**
+ * POST /admin/customers/:id: nobody in the admin sets, changes or clears the email of a customer
+ * with an account. Password reset links go to that address, so only the customer changes it, with
+ * the current password and a link to the new address (lib/customer-credentials.ts). Guest
+ * customers have no login: their email stays editable. The refusal is written to the audit log.
+ */
+export async function adminAccountEmailGuard(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const body = (req.body ?? {}) as { email?: unknown };
+  const id = (req.params as { id?: string }).id;
+  if (!("email" in body) || !id) return next();
+
+  const [customer] = await req.scope
+    .resolve(Modules.CUSTOMER)
+    .listCustomers({ id, has_account: true }, { select: ["id", "email"], take: 1 });
+  if (!customer) return next();
+  if ((body.email ?? null) === (customer.email ?? null)) {
+    // Sent back as it is: left out of the save, so that it cannot undo a change the customer makes
+    // at the same moment. Core's handler reads the validated body.
+    for (const b of [body, req.validatedBody as { email?: unknown } | undefined]) delete b?.email;
+    return next();
+  }
+
+  // Field names only: an email address is personal data and stays out of the log.
+  await recordAuditWithRetry(req.scope, {
+    actor: auditActor(req),
+    action: "customer.email_edit_refused",
+    entity_type: "customer",
+    entity_id: id,
+    after: { reason: "account_email", fields: ["email"] },
+  });
+  res.status(400).json({
+    type: "invalid_data",
+    code: ACCOUNT_EMAIL,
+    message: emailRefusal(!!customer.email, !!(await loginPhoneOfCustomer(req.scope, id))),
   });
 }

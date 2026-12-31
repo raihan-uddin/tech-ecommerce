@@ -1,0 +1,15 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      // next.config.ts reads clients/<CLIENT>/: part of the cache key, or a cache hit replays a
+      // build with an older palette.
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/clients/**"]
+    },
+    // eslint.config.js loads the built @technova/tokens.
+    "lint": {
+      "dependsOn": ["^build"]
+    }
+  }
+}

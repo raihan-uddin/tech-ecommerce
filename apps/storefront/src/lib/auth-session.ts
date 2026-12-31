@@ -7,7 +7,7 @@ import { CART_COOKIE, cartId as cartInBrowser } from "./cart.ts";
 import { renewCart } from "./cart-session.ts";
 import { serverEnv } from "./env.ts";
 import { ORDER_COOKIE, parseOrderCookie, PAY_COOKIE } from "./order.ts";
-import { SIGNED_IN_COOKIE } from "./signed-in.ts";
+import { SIGNED_IN_COOKIE, SIGNED_UP_COOKIE } from "./signed-in.ts";
 import {
   AUTH_EVENT_COOKIE,
   authEventValue,
@@ -93,6 +93,20 @@ export async function ipHeaders() {
  */
 export async function markAuthEvent(name: AuthEventName, method: AuthMethod) {
   (await cookies()).set(AUTH_EVENT_COOKIE, authEventValue(name, method), {
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 300,
+  });
+}
+
+/**
+ * A new account was just made (issue 2111): a 5-minute marker the next page turns into a message
+ * and deletes (components/ActionNotices.tsx). Readable by the page; it says only whether an email
+ * was given, never which.
+ */
+export async function markSignedUp(withEmail: boolean) {
+  (await cookies()).set(SIGNED_UP_COOKIE, withEmail ? "email" : "1", {
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",

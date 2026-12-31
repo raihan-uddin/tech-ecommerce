@@ -5,6 +5,7 @@ import {
   matchesFilters,
   queueCsv,
   refundedBeforeSending,
+  inTab,
   tabCounts,
   toRow,
   type QueueOrder,
@@ -43,6 +44,24 @@ const order = (over: Partial<QueueOrder> = {}): QueueOrder => ({
 });
 
 describe("order queue rows (#342)", () => {
+  it("missing products are marked until it is solved; not on a cancelled order (issue 2169)", () => {
+    const stock_short = [{ title: "Camera", short: 1 }];
+    const marked = (over: Partial<QueueOrder>) => toRow(order(over), codes).stock_short;
+    expect(marked({})).toBe(false);
+    expect(marked({ metadata: { stock_short: [] } })).toBe(false);
+    expect(marked({ metadata: { stock_short } })).toBe(true);
+    expect(marked({ metadata: { stock_short, stock_short_solved: { at: "x", by: null } } })).toBe(
+      false,
+    );
+    expect(marked({ metadata: { stock_short }, status: "canceled" })).toBe(false);
+    // Its reserved pieces went to another order.
+    expect(toRow(order(), codes, new Set(["item_2"])).stock_short).toBe(true);
+    expect(toRow(order(), codes, new Set(["item_9"])).stock_short).toBe(false);
+    // Staff let it use the pieces of another one.
+    const allowed = order({ metadata: { use_reserved_pieces: { at: "x", by: "user_1" } } });
+    expect(toRow(allowed, codes, new Set(["item_2"])).stock_short).toBe(false);
+  });
+
   it("a new COD order inside Dhaka: not called, everything still to pack", () => {
     expect(toRow(order(), codes)).toMatchObject({
       display_id: 7,
@@ -205,9 +224,9 @@ describe("order queue rows (#342)", () => {
   });
 
   it("a parcel packed or on its way has a label, whatever the status (issue 2090)", () => {
-    const done = { id: "ful_1", delivered_at: "2026-12-05" };
-    const waiting = { id: "ful_2" };
-    const gone = { id: "ful_3", canceled_at: "2026-12-04" };
+    const done = { delivered_at: "2026-12-05" };
+    const waiting = {};
+    const gone = { canceled_at: "2026-12-04" };
     const at = (fulfillments: QueueOrder["fulfillments"], over: Partial<QueueOrder> = {}) =>
       toRow(order({ fulfillment_status: "partially_delivered", fulfillments, ...over }), codes);
     // The replacement of a delivered order is packed.
@@ -217,37 +236,52 @@ describe("order queue rows (#342)", () => {
     expect(at([waiting], { status: "canceled" }).parcel_waiting).toBe(false);
   });
 
-  it("a cancelled parcel that may still be booked at the courier is marked (issue 2090)", () => {
-    const booked = (status: string) => ({
-      id: "ful_1",
-      canceled_at: "2026-12-04" as string | null,
-      metadata: {
-        courier: "pathao",
-        courier_booking: {
-          courier: "pathao",
-          consignment_id: "C1",
-          tracking_number: "PA1",
-          status,
-        },
-      },
+  it("a packed replacement stays work until it is sent (issue 2090)", () => {
+    const done = { shipped_at: "2026-12-04", delivered_at: "2026-12-05" };
+    const packed = {};
+    const sent = { shipped_at: "2026-12-06" };
+    const items = [
+      { id: "item_1", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 1 } },
+      { id: "item_9", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 1 } },
+    ];
+    const at = (fulfillments: QueueOrder["fulfillments"], over: Partial<QueueOrder> = {}) =>
+      toRow(
+        order({ items, fulfillment_status: "partially_delivered", fulfillments, ...over }),
+        codes,
+      );
+    expect(at([done, packed])).toMatchObject({ status: "delivered", to_send: true, to_pack: [] });
+    expect(at([done, packed], { returns: [{ status: "requested" }] })).toMatchObject({
+      status: "returns",
+      to_send: true,
     });
-    const row = (f: NonNullable<QueueOrder["fulfillments"]>[number]) =>
-      toRow(order({ fulfillment_status: "canceled", fulfillments: [f] }), codes);
-    expect(row(booked("pending")).earlier_parcel).toBe(true);
-    // Cancelled at the courier too: nothing is left there.
-    expect(row(booked("cancelled")).earlier_parcel).toBe(false);
-    // A booking that never got an answer.
-    expect(
-      row({
-        id: "ful_2",
-        canceled_at: "2026-12-04",
-        metadata: { courier_booking_pending: { courier: "redx", reference: "R-7" } },
-      }).earlier_parcel,
-    ).toBe(true);
-    // The same booking on a parcel that is not cancelled is that parcel's own business.
-    expect(row({ ...booked("pending"), canceled_at: null }).earlier_parcel).toBe(false);
-    // Booked by hand, then cancelled: nothing to know.
-    expect(row({ id: "ful_3", canceled_at: "2026-12-04" }).earlier_parcel).toBe(false);
+    expect(at([done, sent])).toMatchObject({ to_send: false, parcel_waiting: true });
+    // An order at Packed says it by its status; a cancelled one has nothing to send.
+    expect(at([packed], { fulfillment_status: "fulfilled" })).toMatchObject({
+      status: "packed",
+      to_send: false,
+    });
+    expect(at([done, packed], { status: "canceled" }).to_send).toBe(false);
+  });
+
+  it("the tab Parcel to send has the marked rows of every status (issue 2090)", () => {
+    const items = [
+      { id: "item_1", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 1 } },
+      { id: "item_9", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 0 } },
+    ];
+    const rows = [
+      toRow(order(), codes),
+      toRow(order({ items, fulfillment_status: "partially_delivered" }), codes),
+      toRow(
+        order({
+          items,
+          fulfillment_status: "partially_delivered",
+          returns: [{ status: "requested" }],
+        }),
+        codes,
+      ),
+    ];
+    expect(rows.map((r) => inTab(r, "to_send"))).toEqual([false, true, true]);
+    expect(tabCounts(rows)).toMatchObject({ all: 3, new: 1, delivered: 1, returns: 1, to_send: 2 });
   });
 
   it("money back in full before anything was sent: nothing to pack (issue 2086)", () => {
@@ -355,6 +389,8 @@ describe("order queue filters and counts (#342)", () => {
       delivered: 0,
       cancelled: 1,
       returns: 0,
+      // The packed one still has lines to pack.
+      to_send: 1,
     });
   });
 

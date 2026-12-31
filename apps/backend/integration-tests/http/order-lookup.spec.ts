@@ -87,12 +87,14 @@ medusaIntegrationTestRunner({
           delivered_at: null,
           shipments: [],
           returns: [],
+          exchanges: [],
           // Delivery milestones (issue 789): none set on a new order.
           packed_at: null,
           out_for_delivery_at: null,
           eta: null,
           placed_at: expect.any(String),
           pickup_ready_at: null,
+          parcel_did_not_arrive: false,
           // Guest self-cancel (issue 1554): the id and a token that only cancels it.
           can_cancel: true,
           cancel: { order_id: order.id, token: expect.stringMatching(/^\d+\.[0-9a-f]{32}$/) },
@@ -145,9 +147,11 @@ medusaIntegrationTestRunner({
           "delivered_at",
           "display_id",
           "eta",
+          "exchanges",
           "fulfilment",
           "out_for_delivery_at",
           "packed_at",
+          "parcel_did_not_arrive",
           "pickup_ready_at",
           "placed_at",
           "returns",
@@ -302,8 +306,17 @@ medusaIntegrationTestRunner({
         expect(rows).toHaveLength(1);
         expect(rows[0].indexdef).toMatch(/\(tracking_number\) WHERE \(deleted_at IS NULL\)/);
 
-        // The parcel is cancelled: its number stops working.
-        await pg.raw(`update fulfillment set canceled_at = now() where id = ?`, [fulfillmentId]);
+        // It came back or is lost (issue 1965): the customer still finds the order with it.
+        await pg.raw(
+          `update fulfillment set canceled_at = now(), delivered_at = null where id = ?`,
+          [fulfillmentId],
+        );
+        expect((await lookup(body)).data.order).toMatchObject({
+          parcel_did_not_arrive: true,
+          shipments: [],
+        });
+        // The parcel was cancelled before it left: its number stops working.
+        await pg.raw(`update fulfillment set shipped_at = null where id = ?`, [fulfillmentId]);
         await miss(body);
       });
 

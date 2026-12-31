@@ -6,7 +6,7 @@ import { COD_OUTCOMES, type CodOutcome } from "./orders";
 
 export type QueueStatus =
   "new" | "paid" | "packed" | "shipped" | "delivered" | "cancelled" | "returns";
-export type QueueTab = "all" | QueueStatus;
+export type QueueTab = "all" | "to_send" | QueueStatus;
 export type QueuePayment = "cod" | "showroom" | "other";
 export type QueueDelivery = "inside_dhaka" | "outside_dhaka" | "pickup" | "other";
 
@@ -26,10 +26,11 @@ export type QueueRow = {
   courier: string | null;
   tracking_number: string | null;
   status: QueueStatus;
+  /** Products are missing: paid without enough stock, or its reserved pieces are not there. */
+  stock_short: boolean;
   to_pack: { id: string; quantity: number }[];
   to_send: boolean;
   parcel_waiting: boolean;
-  earlier_parcel: boolean;
 };
 
 export type QueueResponse = {
@@ -52,6 +53,7 @@ export const QUEUE_TABS: { tab: QueueTab; label: Text }[] = [
   { tab: "all", label: { en: "All", bn: "সব" } },
   { tab: "new", label: { en: "New", bn: "নতুন" } },
   { tab: "paid", label: { en: "Paid", bn: "পেইড" } },
+  { tab: "to_send", label: { en: "Parcel to send", bn: "পার্সেল পাঠাতে হবে" } },
   { tab: "packed", label: { en: "Packed", bn: "প্যাক হয়েছে" } },
   { tab: "shipped", label: { en: "Shipped", bn: "পাঠানো হয়েছে" } },
   { tab: "delivered", label: { en: "Delivered", bn: "ডেলিভারি হয়েছে" } },
@@ -70,28 +72,33 @@ export const STATUS: Record<QueueStatus, { label: Text; color: Color }> = {
 };
 
 /**
- * Beside the status of a row whose products still have to leave (`to_send`, issue 2090). A
- * pickup order is not sent: its products are to pack for the counter.
+ * Beside the status of a row whose goods still have to leave (`to_send`, issue 2090), and what is
+ * left to do. A pickup order is not sent: its products wait at the counter.
  */
-export const toSendText = (row: Pick<QueueRow, "delivery">): Text =>
-  row.delivery === "pickup"
-    ? { en: "Products to pack", bn: "পণ্য প্যাক করতে হবে" }
-    : { en: "Parcel to send", bn: "পার্সেল পাঠাতে হবে" };
-
-/** Units still to pack on a row, for the note under "Parcel to send". */
-export const leftToPack = (row: Pick<QueueRow, "to_pack">): number =>
-  row.to_pack.reduce((n, i) => n + i.quantity, 0);
-
-export const leftToPackText = (n: number): Text => ({
-  en: `${n} left to pack`,
-  bn: `${n}টি প্যাক করা বাকি`,
-});
-
-/** A cancelled parcel of the order may still be booked at the courier (`earlier_parcel`). */
-export const EARLIER_PARCEL: Text = {
-  en: "Earlier parcel may still be booked: ask the courier",
-  bn: "আগের পার্সেলের বুকিং এখনো থাকতে পারে: কুরিয়ারকে জিজ্ঞেস করুন",
-};
+export function toSendText(row: Pick<QueueRow, "delivery" | "to_pack">): {
+  label: Text;
+  note: Text;
+} {
+  const pickup = row.delivery === "pickup";
+  const left = row.to_pack.reduce((n, i) => n + i.quantity, 0);
+  if (left > 0) {
+    return {
+      label: pickup
+        ? { en: "Products to pack", bn: "পণ্য প্যাক করতে হবে" }
+        : { en: "Parcel to send", bn: "পার্সেল পাঠাতে হবে" },
+      note: { en: `${left} left to pack`, bn: `${left}টি প্যাক করা বাকি` },
+    };
+  }
+  return pickup
+    ? {
+        label: { en: "Waiting for pickup", bn: "পিকআপের অপেক্ষায়" },
+        note: { en: "Packed, not collected yet", bn: "প্যাক হয়েছে, গ্রাহক এখনো নেননি" },
+      }
+    : {
+        label: { en: "Parcel to send", bn: "পার্সেল পাঠাতে হবে" },
+        note: { en: "Packed, not sent yet", bn: "প্যাক হয়েছে, এখনো পাঠানো হয়নি" },
+      };
+}
 
 /**
  * For the bulk "Mark packed" question: how many of the chosen orders already have a parcel
@@ -105,22 +112,6 @@ export function partlySentText(rows: QueueRow[]): Text | null {
         bn: `এর মধ্যে ${n}টি অর্ডারের আগেও পার্সেল হয়েছে: শুধু বাকি পণ্যগুলো প্যাক হয়েছে বলে মার্ক হবে।`,
       }
     : null;
-}
-
-/**
- * After a bulk "Mark packed" with refusals: the count, and why the first order was refused
- * (`reason` as `errorText` gives it). With more than one, staff open the orders to see why.
- */
-export function notPackedText(failed: number, firstDisplayId: number, reason: Text): Text {
-  const more = failed > 1;
-  return {
-    en:
-      `${failed} could not be packed. Order #${firstDisplayId}: ${reason.en}` +
-      (more ? " Open those orders to see why." : ""),
-    bn:
-      `${failed}টি অর্ডার প্যাক করা যায়নি। অর্ডার #${firstDisplayId}: ${reason.bn}` +
-      (more ? " কারণ দেখতে অর্ডারগুলো খুলুন।" : ""),
-  };
 }
 
 /**
@@ -209,9 +200,10 @@ export function exportUrl(f: QueueFilters): string {
   return `/admin/order-queue/export${query ? `?${query}` : ""}`;
 }
 
-/** The chosen rows that still have lines to pack. */
-export function packable(rows: QueueRow[], selected: ReadonlySet<string>): QueueRow[] {
-  return rows.filter((r) => selected.has(r.id) && r.to_pack.length > 0);
+/** The chosen rows that still have lines to pack; those with missing stock are packed one by one. */
+export function packable(rows: QueueRow[], selected: ReadonlySet<string>) {
+  const open = rows.filter((r) => selected.has(r.id) && r.to_pack.length > 0);
+  return { toPack: open.filter((r) => !r.stock_short), short: open.filter((r) => r.stock_short) };
 }
 
 /** "2 x Camera, 1 x Cable", cut after `max` lines with "+N". */

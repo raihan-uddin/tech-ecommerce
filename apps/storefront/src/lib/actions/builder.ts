@@ -9,11 +9,13 @@ import type {
   Place,
   QuickQuoteRequest,
 } from "@technova/clients/builder";
-import { evaluate, options, quickPackage } from "../builder/server.ts";
+import type { SecurityEvaluateRequest, SecurityResult } from "@technova/clients/builder-security";
+import { evaluate, evaluateSecurity, options, quickPackage } from "../builder/server.ts";
 import { readyPackage } from "../builder/packages.ts";
+import { parseSecurity, securityRequest } from "../builder/security-state.ts";
 import { MAX_CAMERAS, parseState } from "../builder/state.ts";
 import { picksOf } from "../builder/cart-package.ts";
-import { addBuilderPackage, type PackageState } from "./cart.ts";
+import { addBuilderPackage, addSecurityPackage, type PackageState } from "./cart.ts";
 
 // CCTV Package Builder actions (issues 578, 582). The browser sends answers and picks only; the
 // Store API prices them. `seen_prices` (what the customer was shown) only adds `price_changed`
@@ -73,6 +75,8 @@ export async function quickQuotePackage(req: QuickAnswers): Promise<BuilderAnswe
   return answer(() => quickPackage(checked));
 }
 
+const EVALUATE_TIMEOUT_MS = 15_000;
+
 /** The full builder (P-02): the answers and picks, checked field by field, then priced. */
 export async function evaluatePackage(
   state: unknown,
@@ -92,7 +96,9 @@ export async function evaluatePackage(
     ...(Object.keys(picks).length ? { picks } : {}),
     ...(seen_prices && Object.keys(seen_prices).length ? { seen_prices } : {}),
   };
-  return answer(() => evaluate(req));
+  // An answer that takes this long counts as failed: the builder then says so and offers
+  // "Try again", and the shopper's next change is not kept waiting behind it (issue 2102).
+  return answer(() => evaluate(req, AbortSignal.timeout(EVALUATE_TIMEOUT_MS)));
 }
 
 const OPTION_STEPS = new Set<OptionStep>(["cameras", "recorder", "disk", "poe_switch"]);
@@ -123,9 +129,16 @@ export async function addPackageToCart(
   source:
     | { kind: "quick"; req: QuickAnswers }
     | { kind: "full"; state: unknown }
-    | { kind: "preset"; id: string },
+    | { kind: "preset"; id: string }
+    | { kind: "security"; request: SecurityEvaluateRequest },
   locale: "en" | "bn",
+  /** The press (lib/form-once.ts); a page from an older release sends none. */
+  once?: string,
 ): Promise<PackageState> {
+  // The backend prices a Security package itself and refuses one that is not ready.
+  if (source?.kind === "security") {
+    return addSecurityPackage({ request: source.request }, locale === "bn" ? "bn" : "en", once);
+  }
   const preset = source?.kind === "preset" ? readyPackage(source.id) : null;
   const quick = source?.kind === "quick" ? quickRequest(source.req) : null;
   const got =
@@ -156,5 +169,26 @@ export async function addPackageToCart(
   return addBuilderPackage(
     { answers, picks: picksOf(got.result), ...(replace ? { replace } : {}) },
     locale === "bn" ? "bn" : "en",
+    once,
   );
+}
+
+/**
+ * The Security package for these answers (issue 609), checked field by field, then priced. Nothing
+ * is asked while a door is missing or the fire and escape door question is not answered.
+ */
+export async function evaluateSecurityPackage(
+  state: unknown,
+  escapeDoor: boolean | undefined,
+): Promise<{ result: SecurityResult } | { error: "off" | "unavailable" | "unanswered" }> {
+  const answered = typeof escapeDoor === "boolean" ? escapeDoor : undefined;
+  const request = securityRequest(parseSecurity(state), answered);
+  if (!request) return { error: "unanswered" };
+  try {
+    const result = await evaluateSecurity(request);
+    return result ? { result } : { error: "off" };
+  } catch (err) {
+    console.error("security builder call failed", err);
+    return { error: "unavailable" };
+  }
 }

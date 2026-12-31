@@ -396,7 +396,9 @@ describe.skipIf(!canRun)("maintenance mode in Caddy", () => {
         );
         const res = await send("GET", "/some/page", headers);
         stopUpstream();
-        expect([res.status, res.headers["cache-control"]]).toEqual([status, cacheControl]);
+        // No cache keeps an error page (issue 1940).
+        const kept = status >= 500 ? "no-store" : cacheControl;
+        expect([res.status, res.headers["cache-control"]]).toEqual([status, kept]);
         return res.headers["cloudflare-cdn-cache-control"];
       };
       const shared = "public, s-maxage=60";
@@ -419,7 +421,7 @@ describe("maintenance bypass in the repo files", () => {
     const masks = caddyfile.match(/^\s*request>uri regexp .*$/gm)?.map((l) => l.trim());
     expect(masks).toEqual(
       Array(2).fill(
-        "request>uri regexp (?i)(\\?|^/_staff/|^(/[a-z]{2})?/b/|^/store/(builder/cctv/share|carts)/).*$ ${1}…",
+        "request>uri regexp (?i)(\\?|^/_staff/|^(/[a-z]{2})?/b/|^/store/(builder/(cctv/)?share|carts)/).*$ ${1}…",
       ),
     );
     const global = /^\{\n[\s\S]*?\n\}\n/.exec(caddyfile.replace(/^(#.*\n)+/, ""))?.[0] ?? "";
@@ -443,6 +445,7 @@ describe("maintenance bypass in the repo files", () => {
       `/B/${secret}`,
       `/BN/b/${secret}?x=1`,
       `/store/builder/cctv/share/${secret}`,
+      `/store/builder/share/${secret}`,
       `/Store/builder/cctv/share/${secret}?locale=bn`,
       `/store/carts/${secret}/line-items`,
       `/cart?token=${secret}`,

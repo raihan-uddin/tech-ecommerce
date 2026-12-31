@@ -31,8 +31,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, parsed.error.issues[0]!.message);
   }
   const { limit, offset, ...filter } = parsed.data;
-  const all = await listLibrary(req.scope, filter);
-  res.json({ items: all.slice(offset, offset + limit), count: all.length, limit, offset });
+  const page = await listLibrary(req.scope, filter, { limit, offset });
+  res.json({ ...page, limit, offset });
 }
 
 const AltBody = z.object({

@@ -19,6 +19,7 @@ import {
   type EngineContext,
   type Part,
 } from "./builder-parts.ts";
+import { belowMinMargin } from "./pricing-guard.ts";
 
 /**
  * What every builder's rules share about a package being built (issue 606): its state, its checks,
@@ -97,7 +98,7 @@ export function marginGuard(s: State) {
     cost += c * l.quantity;
     price += l.total;
   }
-  if (cost > 0 && price < cost * (1 + s.ctx.min_margin_pct / 100)) {
+  if (cost > 0 && (price <= 0 || belowMinMargin(price, cost, s.ctx.min_margin_pct))) {
     check(
       s,
       "margin",

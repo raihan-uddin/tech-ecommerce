@@ -33,15 +33,19 @@ Notes:
   nothing is packed or sent, the queue offers no lines and its "Mark packed" is refused (409
   `order_refunded`); the order page can still pack.
 - **Parcel to send** (issue 2090): the status says how far the order is, not whether work is
-  left. A queue row has `to_send` when lines still wait for a parcel although the order is past
-  New and Paid: the new product of a confirmed exchange or claim, or the rest after a cancelled or
-  partial parcel. The queue shows a mark beside the status and "Mark packed" takes those lines.
+  left. A queue row has `to_send` when goods still have to leave although the status does not say
+  so: lines to pack on an order past New and Paid (the new product of a confirmed exchange or
+  claim, or the rest after a cancelled or partial parcel), or a packed parcel that was not sent on
+  an order past Packed. The queue marks these rows, has a tab for them (they also stay in the tab of
+  their status), and "Mark packed" takes their lines.
 - A return is open until it is received or cancelled. A `partially_received` one is also over when
   every product arrived in parts (Medusa keeps the status then) or staff marked it as finished; the
   order queue checks that (`overReturns` in `apps/backend/src/lib/order-return.ts`). Launch has no refund button flow; a faulty
   product is replaced after a showroom check and a refund is given only when it cannot be replaced
   (owner policy, 18 Dec). Customers can ask for a return on the website (issue 230); staff find
   these orders in the queue's Returns tab.
+- The return of an exchange or claim whose old product never comes is closed by staff
+  (`/admin/returns/:id/not-coming`, issue 2003): it is then cancelled, never "received".
 - Store pickup orders are never shipped: staff mark them delivered when collected (#796).
 
 ## Who uses it

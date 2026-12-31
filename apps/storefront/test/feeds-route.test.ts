@@ -6,18 +6,43 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const listProductsForFeed = vi.fn();
 const listCategories = vi.fn();
 const getStorefrontSettings = vi.fn();
-vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("../src/lib/data/products.ts", () => ({ listProductsForFeed }));
 vi.mock("../src/lib/data/categories.ts", () => ({ listCategories }));
 vi.mock("../src/lib/data/settings.ts", () => ({ getStorefrontSettings }));
 
 const { MedusaUnavailableError } = await import("../src/lib/data/store.ts");
-const { GET } = await import("../src/app/feeds/[file]/route.ts");
+const { dynamic, GET } = await import("../src/app/feeds/[file]/route.ts");
 
 const call = (file: string) =>
   GET(new Request(`https://shop.test/feeds/${file}`), {
     params: Promise.resolve({ file }),
   } as never);
+
+// A stored route handler answers 500, not 503, while the backend is away (e2e: backend-away.spec.ts).
+it("is made per request, also when the build had a backend", () => {
+  expect(dynamic).toBe("force-dynamic");
+});
+
+it("a name that is no feed is a 404 and reads nothing", async () => {
+  expect((await call("nope.xml")).status).toBe(404);
+  expect(listProductsForFeed).not.toHaveBeenCalled();
+});
+
+// Cloudflare keeps a .csv without this header: old prices and stock.
+it("no answer is kept by a cache: 200, 404, 503, and the counts", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  listCategories.mockResolvedValue([]);
+  getStorefrontSettings.mockResolvedValue(null);
+  const { GET: counts } = await import("../src/app/feeds/status/route.ts");
+  const answers = async () =>
+    (await Promise.all([call("google.xml"), call("meta.csv"), call("nope.csv"), counts()])).map(
+      (res) => [res.status, res.headers.get("cache-control")],
+    );
+  listProductsForFeed.mockResolvedValue([]);
+  expect(await answers()).toEqual([200, 200, 404, 200].map((s) => [s, "no-store"]));
+  listProductsForFeed.mockRejectedValue(new MedusaUnavailableError("down"));
+  expect(await answers()).toEqual([503, 503, 404, 503].map((s) => [s, "no-store"]));
+});
 
 describe("GET /feeds/[file]", () => {
   beforeEach(() => {

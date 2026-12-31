@@ -1,4 +1,5 @@
 import { openAmount } from "../../lib/open-amount";
+import { didNotArrive } from "../../lib/parcel-state";
 import type { Text } from "./i18n";
 
 // Order helper widget (#340, #342, #343 launch parts; manual courier = N1 #624). Lead decision
@@ -102,7 +103,7 @@ export function pendingBooking(f: Fulfillment): { courier: string; reference: st
  */
 export function earlierParcel(fulfillments: Fulfillment[] | undefined): string | null {
   for (const f of fulfillments ?? []) {
-    if (!f.canceled_at) continue;
+    if (!f.canceled_at || didNotArrive(f)) continue;
     const pending = pendingBooking(f);
     if (pending) return pending.reference;
     const b = f.metadata?.courier_booking as
@@ -189,6 +190,15 @@ export function staffNotes(metadata: Metadata): StaffNote[] {
   return Array.isArray(v) ? (v as StaffNote[]) : [];
 }
 
+/**
+ * What was missing when a paid order was placed (issue 1820); written by the server at checkout.
+ * Empty once it is solved (issue 2169).
+ */
+export function stockShort(metadata: Metadata): { title: string; short: number }[] {
+  const v = metadata?.stock_short_solved ? null : metadata?.stock_short;
+  return Array.isArray(v) ? (v as { title: string; short: number }[]) : [];
+}
+
 export type PickupReady = { at: string; by: string } | null;
 
 export function pickupReady(metadata: Metadata): PickupReady {
@@ -254,12 +264,13 @@ export function isCodOrder(providerIds: (string | null | undefined)[]): boolean 
 }
 
 /**
- * Query key of the Order helper card. It sits under Medusa's own order keys on purpose (issue
- * 2090): each of Medusa's order buttons (fulfil, ship, deliver, cancel a parcel, capture) refreshes
- * every query that starts with `["orders"]`, so the card follows them without a reload and without
- * asking the server on a timer.
+ * Query key of one of our cards on the order page. It sits under Medusa's own key of the order on
+ * purpose (issue 2090): each of Medusa's order screens (parcels, payments, edits, returns, claims,
+ * exchanges) refreshes every query that starts with `["orders", "detail"]`, so the card follows
+ * them without a reload and without asking the server on a timer.
  */
-export const orderHelperKey = (orderId: string) => ["orders", "detail", orderId, "helper"] as const;
+export const orderCardKey = (orderId: string, card: string) =>
+  ["orders", "detail", orderId, card] as const;
 
 export function isShowroomOrder(providerIds: (string | null | undefined)[]): boolean {
   return providerIds.includes(SHOWROOM_PROVIDER);
@@ -315,6 +326,8 @@ export type OpenCash = {
   owed: number;
   record: { kind: "first" | "rest" | "all"; amount: number };
   waiting: boolean;
+  /** The delivery charge that the Owner may give up (issue 1942), or null. */
+  give_up: number | null;
 };
 
 /**
@@ -464,15 +477,35 @@ export function customerCancel(metadata: Metadata): CustomerCancel | null {
 export const CORE_SHIP_LABEL = "Mark as shipped";
 
 /**
- * Label of Medusa's own button that captures a payment. The server refuses it without
- * `payments.mark_paid`, so the order helper hides it from those roles (issue 842).
+ * Medusa's own buttons that record money. The server refuses them without `payments.mark_paid`, so
+ * the order helper hides them from those roles (issue 842), and on a cash on delivery order: staff
+ * record that money in our own box (issue 1921). "Mark as paid" stays after the delivery, for an
+ * order that an edit left without its payment before issue 1845.
  */
 export const CORE_CAPTURE_LABEL = "Capture payment";
+export const CORE_PAID_LABEL = "Mark as paid";
 
 /** The core order-page buttons to hide for this order and this staff member. */
-export function hiddenCoreLabels(o: { courierForm: boolean; canMarkPaid: boolean }): string[] {
+export function hiddenCoreLabels(o: {
+  courierForm: boolean;
+  canMarkPaid: boolean;
+  cod: boolean;
+  delivered: boolean;
+}): string[] {
   return [
     ...(o.courierForm ? [CORE_SHIP_LABEL] : []),
-    ...(o.canMarkPaid ? [] : [CORE_CAPTURE_LABEL]),
+    ...(o.canMarkPaid && !o.cod ? [] : [CORE_CAPTURE_LABEL]),
+    ...(o.canMarkPaid && (!o.cod || o.delivered) ? [] : [CORE_PAID_LABEL]),
   ];
 }
+
+/** `GET /admin/orders/:id/advance`: whole taka (src/lib/cash-advance.ts). */
+export type Advance = {
+  open: number;
+  /** Online money was given back: `open` is not certain. */
+  refunded: boolean;
+  received: number;
+  packed: boolean;
+  delivered: boolean;
+  can: boolean;
+};

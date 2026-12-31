@@ -1,8 +1,9 @@
+import { QueryClient } from "@tanstack/react-query";
 import {
   dhakaToday,
   etaText,
   milestones,
-  orderHelperKey,
+  orderCardKey,
   timelineClosed,
   callBy,
   cashChange,
@@ -29,6 +30,7 @@ import {
   ownDeliveryBody,
   shipmentBody,
   staffNotes,
+  stockShort,
   trackingNumberError,
   trackingUrlError,
   waitingForCourier,
@@ -52,6 +54,13 @@ describe("staff notes (#755)", () => {
     ]);
     expect(staffNotes({ staff_notes: "junk" })).toEqual([]);
     expect(staffNotes(null)).toEqual([]);
+  });
+
+  it("what was missing when a paid order was placed (issue 1820)", () => {
+    const missing = [{ title: "Camera", short: 2 }];
+    expect(stockShort({ stock_short: missing })).toEqual(missing);
+    expect(stockShort({ stock_short: "junk" })).toEqual([]);
+    expect(stockShort(null)).toEqual([]);
   });
 });
 
@@ -223,6 +232,7 @@ describe("cashChange (issue 1845)", () => {
     owed,
     record: { kind, amount },
     waiting: false,
+    give_up: null,
   });
   it("no change of the total after the parcel left: the usual texts", () => {
     expect(cashChange(pay, cash(10080, 10080, "all", 10080))).toBeNull();
@@ -310,21 +320,22 @@ describe("codCallBody (#760)", () => {
   });
 });
 
-describe("hiddenCoreLabels (issue 842)", () => {
-  it("hides Capture payment from a role without payments.mark_paid", () => {
-    expect(hiddenCoreLabels({ courierForm: false, canMarkPaid: false })).toEqual([
-      "Capture payment",
-    ]);
+describe("hiddenCoreLabels (issues 842, 1921)", () => {
+  const o = { courierForm: false, canMarkPaid: true, cod: false, delivered: false };
+  const MONEY = ["Capture payment", "Mark as paid"];
+  it("hides the buttons that record money from a role without payments.mark_paid", () => {
+    expect(hiddenCoreLabels({ ...o, canMarkPaid: false })).toEqual(MONEY);
+    expect(
+      hiddenCoreLabels({ ...o, canMarkPaid: false, cod: true, delivered: true, courierForm: true }),
+    ).toEqual(["Mark as shipped", ...MONEY]);
   });
-  it("leaves it for a role that may record a payment", () => {
-    expect(hiddenCoreLabels({ courierForm: false, canMarkPaid: true })).toEqual([]);
+  it("leaves them on an order paid online or at the showroom", () => {
+    expect(hiddenCoreLabels(o)).toEqual([]);
+    expect(hiddenCoreLabels({ ...o, courierForm: true })).toEqual(["Mark as shipped"]);
   });
-  it("still hides Mark as shipped while the courier form is shown", () => {
-    expect(hiddenCoreLabels({ courierForm: true, canMarkPaid: true })).toEqual(["Mark as shipped"]);
-    expect(hiddenCoreLabels({ courierForm: true, canMarkPaid: false })).toEqual([
-      "Mark as shipped",
-      "Capture payment",
-    ]);
+  it("cash on delivery: none before the delivery; Mark as paid stays after it", () => {
+    expect(hiddenCoreLabels({ ...o, cod: true })).toEqual(MONEY);
+    expect(hiddenCoreLabels({ ...o, cod: true, delivered: true })).toEqual(["Capture payment"]);
   });
 });
 
@@ -373,6 +384,7 @@ describe("earlierParcel: a cancelled parcel the courier may still hold", () => {
     ],
     ["an open booking", f(booked("packed")), "T1"],
     ["cancelled at the courier too", f(booked("cancelled")), null],
+    ["came back or is lost", f({ ...booked("returning"), shipped_at: "2026-12-04" }), null],
     ["never sent anywhere", f({ metadata: null }), null],
     ["not cancelled here", f({ ...booked("packed"), canceled_at: null }), null],
   ])("%s", (_name, one, expected) => {
@@ -380,10 +392,22 @@ describe("earlierParcel: a cancelled parcel the courier may still hold", () => {
   });
 });
 
-describe("Order helper query key (issue 2090)", () => {
-  it("sits under the keys Medusa's own order buttons refresh", () => {
-    // Medusa's dashboard invalidates ["orders"] after fulfil, ship, deliver, cancel and capture.
-    expect(orderHelperKey("order_1").slice(0, 3)).toEqual(["orders", "detail", "order_1"]);
-    expect(orderHelperKey("order_1")).not.toEqual(orderHelperKey("order_2"));
+describe("query keys of our cards on the order page (issue 2090)", () => {
+  it("Medusa's own order buttons make our cards load again; another order's page does not", () => {
+    const qc = new QueryClient();
+    const key = orderCardKey("order_1", "helper");
+    const stale = () => qc.getQueryState(key)?.isInvalidated;
+    // What the dashboard refreshes: parcels all of "orders"; payments, edits, returns, claims and
+    // exchanges every order's details; a cancelled order its own.
+    for (const refreshed of [["orders"], ["orders", "detail"], ["orders", "detail", "order_1"]]) {
+      qc.setQueryData(key, {});
+      expect(stale()).toBe(false);
+      void qc.invalidateQueries({ queryKey: refreshed });
+      expect(stale()).toBe(true);
+    }
+    qc.setQueryData(key, {});
+    void qc.invalidateQueries({ queryKey: ["orders", "detail", "order_2"] });
+    expect(stale()).toBe(false);
+    qc.clear();
   });
 });

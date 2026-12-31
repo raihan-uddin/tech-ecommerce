@@ -26,22 +26,18 @@ import {
   DELIVERY,
   exportUrl,
   itemsLine,
+  labelRows,
   NO_COURIER,
   NO_FILTERS,
   packable,
   pagerCount,
+  partlySentText,
   PAYMENT,
   QUEUE_TABS,
   RANGE_DAYS,
   ROW_CAP,
   STATUS,
   toSendText,
-  notPackedText,
-  EARLIER_PARCEL,
-  labelRows,
-  leftToPack,
-  leftToPackText,
-  partlySentText,
   type QueueDelivery,
   type QueueFilters,
   type QueuePayment,
@@ -49,11 +45,13 @@ import {
   type QueueRow,
 } from "../../lib/order-queue";
 import { COD_OUTCOMES, courierText } from "../../lib/orders";
+import { useReachablePage } from "../../lib/paging";
 import { usePermissions } from "../../lib/permissions";
-import { apiGet, apiPost, errorText } from "../../lib/sdk";
+import { apiGet, apiPost, errorMessage, errorText, isConflict } from "../../lib/sdk";
 import { FilterTabs } from "../../components/filter-tabs";
 import { PrintLabels } from "../../components/print-labels";
 import { ScrollTable } from "../../components/scroll-table";
+import { UnsettledPayments } from "../../components/unsettled-payments";
 
 const PAGE = 50;
 const ALL = "all";
@@ -239,25 +237,31 @@ const OrderQueuePage = () => {
     enabled: allowed,
     placeholderData: (previous) => previous,
   });
+  const count = q.data?.count ?? 0;
+  const reachable = pagerCount(count, limited);
+  useReachablePage(offset, q.data && reachable, PAGE, setOffset);
   const pack = useMutation({
     // One core call per order (orders.fulfil); a failure does not stop the rest.
     mutationFn: async (rows: QueueRow[]) => {
       let failed = 0;
-      let first: { display_id: number; reason: ReturnType<typeof errorText> } | undefined;
+      // The server's own refusals (409) say what to do first; the others only read well there.
+      const reasons = new Map<string, string[]>();
       for (const row of rows) {
         // The header names the queue: the server refuses an order refunded since the list loaded.
         await apiPost(
           `/admin/orders/${row.id}/fulfillments`,
           { items: row.to_pack },
           { "x-order-queue": "pack" },
-        ).catch((e) => {
+        ).catch((err: unknown) => {
           failed++;
-          first ??= { display_id: row.display_id, reason: errorText(e) };
+          if (!isConflict(err)) return;
+          const why = errorMessage(err);
+          reasons.set(why, [...(reasons.get(why) ?? []), `#${row.display_id}`]);
         });
       }
-      return { packed: rows.length - failed, failed, first };
+      return { packed: rows.length - failed, failed, reasons };
     },
-    onSuccess: ({ packed, failed, first }) => {
+    onSuccess: ({ packed, failed, reasons }) => {
       if (packed) {
         toast.success(
           t({
@@ -266,7 +270,19 @@ const OrderQueuePage = () => {
           }),
         );
       }
-      if (first) toast.error(t(notPackedText(failed, first.display_id, first.reason)));
+      if (failed) {
+        toast.error(
+          t({
+            en: `${failed} could not be packed. Open those orders to see why.`,
+            bn: `${failed}টি অর্ডার প্যাক করা যায়নি। কারণ দেখতে অর্ডারগুলো খুলুন।`,
+          }),
+          {
+            description: [...reasons]
+              .map(([why, orders]) => `${orders.join(", ")}: ${why}`)
+              .join("\n"),
+          },
+        );
+      }
       setSelected(new Set());
       qc.invalidateQueries({ queryKey: ["order-queue"] });
       qc.invalidateQueries({ queryKey: ["orders"] });
@@ -277,10 +293,8 @@ const OrderQueuePage = () => {
   if (!allowed) return <NoAccess />;
 
   const rows = q.data?.orders ?? [];
-  const count = q.data?.count ?? 0;
-  const reachable = pagerCount(count, limited);
   const chosen = rows.filter((r) => selected.has(r.id));
-  const toPack = packable(rows, selected);
+  const { toPack, short } = packable(rows, selected);
   const allChecked = rows.length > 0 && chosen.length === rows.length;
   const toggle = (id: string, on: boolean) => {
     const next = new Set(selected);
@@ -293,6 +307,11 @@ const OrderQueuePage = () => {
     lang,
   );
 
+  const numbers = short.map((r) => `#${r.display_id}`).join(", ");
+  const leftOut = {
+    en: `Left out, because products are missing: ${numbers}. When the products are here, open each order to pack it.`,
+    bn: `পণ্য কম থাকায় বাদ রাখা হয়েছে: ${numbers}। পণ্য হাতে এলে প্রতিটি অর্ডার খুলে প্যাক করুন।`,
+  };
   async function confirmPack() {
     const partly = partlySentText(toPack);
     const ok = await prompt({
@@ -307,6 +326,7 @@ const OrderQueuePage = () => {
           bn: "পণ্য প্যাক করা হলে তবেই করুন। এরপর প্রতিটি অর্ডার কুরিয়ার বুকিং বা পিকআপের অপেক্ষায় থাকবে।",
         }),
         partly && t(partly),
+        short.length ? t(leftOut) : "",
       ]
         .filter(Boolean)
         .join(" "),
@@ -385,6 +405,7 @@ const OrderQueuePage = () => {
               {t({ en: "Mark packed", bn: "প্যাক হয়েছে বলে মার্ক করুন" })}
             </Button>
           )}
+          {can("orders.fulfil") && short.length > 0 && !toPack.length && <Help {...leftOut} />}
           {invoices ? (
             <Button size="small" variant="secondary" asChild>
               <a href={invoices} target="_blank" rel="noreferrer">
@@ -485,17 +506,17 @@ const OrderQueuePage = () => {
                       {r.to_send && (
                         <>
                           <Badge size="2xsmall" color="orange" data-to-send>
-                            {t(toSendText(r))}
+                            {t(toSendText(r).label)}
                           </Badge>
                           <Text size="xsmall" className="text-ui-fg-subtle">
-                            {t(leftToPackText(leftToPack(r)))}
+                            {t(toSendText(r).note)}
                           </Text>
                         </>
                       )}
-                      {r.earlier_parcel && (
-                        <Text size="xsmall" className="text-ui-fg-error" data-earlier-parcel>
-                          {t(EARLIER_PARCEL)}
-                        </Text>
+                      {r.stock_short && (
+                        <Badge size="2xsmall" color="red">
+                          {t({ en: "Products missing", bn: "পণ্য কম আছে" })}
+                        </Badge>
                       )}
                     </div>
                   </Table.Cell>
@@ -504,7 +525,7 @@ const OrderQueuePage = () => {
             </Table.Body>
           </ScrollTable>
         )}
-        {q.data && rows.length === 0 && (
+        {q.data && reachable === 0 && (
           <div className="px-6 py-4">
             <Help en="No orders match these filters." bn="এই ফিল্টারে কোনো অর্ডার নেই।" />
           </div>
@@ -542,4 +563,12 @@ const OrderQueuePage = () => {
 
 export const config = defineRouteConfig({ label: "Order queue", nested: "/orders" });
 
-export default OrderQueuePage;
+/** Online money that no order counts comes first: a parcel must not leave before it is settled. */
+const Page = () => (
+  <>
+    <UnsettledPayments />
+    <OrderQueuePage />
+  </>
+);
+
+export default Page;

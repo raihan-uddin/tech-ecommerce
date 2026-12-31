@@ -1,7 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { meiliConfig } from "../lib/search/meili";
-import { reindexSearch } from "../lib/search/sync";
+import { alertRefused, reindexSearch } from "../lib/search/sync";
 
 /**
  * Nightly full search reindex (ADR 0007): repairs anything an event missed (brand, attribute or
@@ -14,6 +14,7 @@ export default async function searchReindexJob(container: MedusaContainer) {
   try {
     const r = await reindexSearch(container);
     logger.info(`[search] nightly reindex: ${r.indexed} indexed, ${r.removed} removed`);
+    alertRefused(logger, "nightly reindex", r);
   } catch (err) {
     logger.error(`[search] nightly reindex failed: ${(err as Error).message}`);
   }
