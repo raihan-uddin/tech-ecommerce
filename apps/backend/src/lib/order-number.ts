@@ -46,7 +46,7 @@ export const placedAt = (at: string | Date, locale: "en" | "bn" = "en") =>
 /** Staff, on packing and booking. */
 export const NOT_FINISHED =
   "This order is not finished: it has no order number yet. If it was placed just now, try again in 10 minutes. If not, call the customer. / " +
-  "এই অর্ডারটি সম্পন্ন হয়নি: এর অর্ডার নম্বর এখনও নেই। এইমাত্র অর্ডার করা হলে ১০ মিনিট পরে আবার চেষ্টা করুন। তা না হলে গ্রাহককে কল করুন।";
+  "এই অর্ডারটি সম্পন্ন হয়নি: এর অর্ডার নম্বর এখনো নেই। এইমাত্র অর্ডার করা হয়ে থাকলে 10 মিনিট পরে আবার চেষ্টা করুন। তা না হলে গ্রাহককে কল করুন।";
 
 /** Answered as 409 with its own text: an error of this shape keeps it (see StockBusyError). */
 export class NoOrderNumberError extends Error {

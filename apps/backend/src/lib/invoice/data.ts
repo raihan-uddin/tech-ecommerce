@@ -264,7 +264,7 @@ const noInvoice = (orders: InvoiceOrder[]) => {
   const times = (locale: Locale) => orders.map((o) => placedAt(o.created_at, locale)).join("; ");
   return (
     `No invoice yet, because there is no order number yet. Order placed: ${times("en")}. / ` +
-    `অর্ডার নম্বর এখনও নেই, তাই ইনভয়েসও নেই। অর্ডারের সময়: ${times("bn")}।`
+    `অর্ডার নম্বর এখনো নেই, তাই ইনভয়েসও নেই। অর্ডারের সময়: ${times("bn")}।`
   );
 };
 
