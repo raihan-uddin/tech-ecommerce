@@ -217,11 +217,7 @@ import { staffRegisterLimit } from "../lib/staff/invite-limit";
 import { hideInviteToken } from "../lib/staff/invite-link";
 import { staffTwoFactorLog } from "../lib/staff/sign-in-log";
 import { noNewRecoveryCodes, oldRecoveryCodesOut } from "../lib/staff/two-factor";
-import {
-  attachLoginPhone,
-  loginPhoneOf,
-  signOutEverywhereAfterReset,
-} from "../lib/customer-credentials";
+import { attachLoginPhone, loginPhoneOf, finishAfterReset } from "../lib/customer-credentials";
 import { GoogleCustomerBody } from "./store/customers/google/route";
 import { DeletionRequestBody } from "./store/customers/me/deletion-request/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
@@ -2846,8 +2842,9 @@ export default defineMiddlewares({
         rateLimit({ name: "phonepass-update", windowSec: 900, perIp: 10 }),
         validateAndTransformBody(UpdateBody),
         tokenFromBody,
-        // A reset also signs out the customer's other logins, e.g. Google (issue 1557).
-        signOutEverywhereAfterReset,
+        // A reset also signs out the customer's other logins, e.g. Google (issue 1557), and ends
+        // a pending email change.
+        finishAfterReset,
       ],
     },
     // One account per mobile number; a phonepass customer's phone is their login.
