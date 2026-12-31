@@ -44,6 +44,8 @@ const DEFAULT_ME = {
 let me = DEFAULT_ME;
 let product = freshProduct();
 let gaps = { no_price: false, no_category: false, stock_not_counted: false };
+/** `/fake/slow {ms}`: each product write answers this much later. */
+let slowMs = 0;
 
 function freshProduct() {
   return {
@@ -100,6 +102,7 @@ const server = createServer(async (req, res) => {
     me = DEFAULT_ME;
     product = freshProduct();
     gaps = { no_price: false, no_category: false, stock_not_counted: false };
+    slowMs = 0;
     return send(res, 204);
   }
   if (req.method === "GET" && url.pathname === "/fake/headers") {
@@ -131,6 +134,10 @@ const server = createServer(async (req, res) => {
   // Until the next reset: who is signed in, and what the overview says is missing.
   if (req.method === "POST" && url.pathname === "/fake/me") {
     me = JSON.parse(raw);
+    return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/slow") {
+    slowMs = JSON.parse(raw).ms;
     return send(res, 204);
   }
   if (req.method === "POST" && url.pathname === "/fake/gaps") {
@@ -209,6 +216,7 @@ const server = createServer(async (req, res) => {
   if (req.method === "POST") bodies.set(url.pathname, body);
   if (url.pathname === `/admin/products/${PRODUCT_ID}`) {
     if (req.method === "POST") {
+      if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
       // #2325: a save made from an older version is refused and writes nothing.
       const expected = body.additional_data?.expected_updated_at;
       if (expected !== undefined && expected !== product.updated_at) {
@@ -237,6 +245,10 @@ const server = createServer(async (req, res) => {
     return send(res, 200, { product: pick(url.searchParams.get("fields")) });
   }
   if (req.method === "GET" && url.pathname === "/admin/products-overview") {
+    // As the real route: q is at most 100 characters.
+    if ((url.searchParams.get("q") ?? "").length > 100) return send(res, 400, { message: "q" });
+    // `/fake/gaps {no_row: true}`: the search does not find the product.
+    if (gaps.no_row) return send(res, 200, { products: [], count: 0 });
     return send(res, 200, {
       products: [{ id: PRODUCT_ID, ...gaps, no_category: product.categories.length === 0 }],
       count: 1,

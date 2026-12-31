@@ -104,6 +104,8 @@ test("name and description save with one Save; an empty name is refused next to 
   await basics.getByLabel("Name").fill("  ");
   await basics.getByRole("button", { name: "Save" }).click();
   await expect(basics.getByText("Enter a name.")).toBeVisible();
+  // Focus goes to the field refused.
+  await expect(basics.getByLabel("Name")).toBeFocused();
   await expect(basics.getByLabel("Name")).toHaveAttribute("aria-invalid", "true");
   expect(await writes()).toEqual([]);
 
@@ -172,6 +174,73 @@ test("publishing with something missing asks first and names it", async ({ page 
   const preview = page.getByRole("link", { name: "Preview (opens in a new tab)" });
   await expect(preview).toHaveAttribute("href", /^https:\/\/[a-z0-9.-]+\/dome-camera-4mp$/);
   await expect(preview).toHaveAttribute("target", "_blank");
+});
+
+test("publishing when the product's row is not found still asks", async ({ page }) => {
+  await fakePost("/fake/gaps", { no_row: true });
+  await open(page);
+  const status = card(page, "Status");
+  await status.getByRole("radio", { name: "Published" }).check();
+  await status.getByRole("button", { name: "Save" }).click();
+  const dialog = page.getByRole("dialog", { name: "Publish with something missing?" });
+  await expect(dialog.getByText(/^Could not check what is missing/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Go back" }).click();
+  expect(await writes()).toEqual([]);
+});
+
+test("a long address is searched by its first 100 characters", async ({ page }) => {
+  await open(page);
+  const basics = card(page, "Basics");
+  await basics.getByLabel("Page address").fill("a".repeat(150));
+  await basics.getByRole("button", { name: "Save" }).click();
+  await expect(basics.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  const status = card(page, "Status");
+  await status.getByRole("radio", { name: "Published" }).check();
+  await status.getByRole("button", { name: "Save" }).click();
+  await expect(status.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  expect(await posted()).toEqual({ status: "published", additional_data: version() });
+});
+
+test("two cards saved back to back are not changed meanwhile", async ({ page }) => {
+  await open(page);
+  const basics = card(page, "Basics");
+  const brand = card(page, "Brand");
+  await basics.getByLabel("Name").fill("Dome Camera 4MP v2");
+  await brand.getByRole("radio", { name: "Clearview" }).check();
+  // The second Save is clicked while the first one's write is still on its way.
+  await fakePost("/fake/slow", { ms: 800 });
+  await basics.getByRole("button", { name: "Save" }).click();
+  await brand.getByRole("button", { name: "Save" }).click();
+  await expect(basics.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await expect(brand.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await expect(page.getByText("Changed meanwhile, check and save again")).toHaveCount(0);
+  const state = (await (await fetch(`${fake}/fake/state`)).json()) as {
+    title: string;
+    brand: { name: string };
+  };
+  expect([state.title, state.brand.name]).toEqual(["Dome Camera 4MP v2", "Clearview"]);
+});
+
+test("a status Medusa has besides these two counts as Draft", async ({ page }) => {
+  await fakePost("/fake/answer", {
+    method: "GET",
+    path,
+    status: 200,
+    body: {
+      product: {
+        id,
+        title: "Proposed one",
+        handle: "proposed-one",
+        status: "proposed",
+        description: null,
+        thumbnail: null,
+        updated_at: "2026-12-30T10:00:00.000Z",
+      },
+    },
+  });
+  await open(page);
+  await expect(page.getByText("Draft · SKU: No SKU yet")).toBeVisible();
+  await expect(card(page, "Status").getByRole("radio", { name: "Draft" })).toBeChecked();
 });
 
 test("publishing with nothing missing saves at once; draft never asks", async ({ page }) => {
