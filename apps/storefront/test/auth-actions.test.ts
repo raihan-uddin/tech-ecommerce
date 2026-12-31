@@ -222,6 +222,15 @@ describe("auth server actions", () => {
     expectShopperIp();
   });
 
+  it("reset: a reset the backend could not finish asks for a new link; other failures do not", async () => {
+    const send = () =>
+      resetPassword({ status: "idle" }, form({ token: "t1", password: pass, confirm: pass }));
+    answers["/auth/customer/phonepass/update"] = [500, { code: "reset_unfinished" }];
+    expect(await send()).toEqual({ status: "unfinished" });
+    answers["/auth/customer/phonepass/update"] = [500, {}];
+    expect(await send()).toEqual({ status: "error" });
+  });
+
   it("register and forgot: the Turnstile token goes on the protected call only (issue 34)", async () => {
     const token = { "cf-turnstile-response": "tok-1" };
     await redirected(

@@ -74,6 +74,8 @@ export type ResetState =
   | { status: "done" }
   /** Link used, expired or unknown: ask for a new one. */
   | { status: "expired" }
+  /** The backend could not finish the reset; the link is used up: ask for a new one. */
+  | { status: "unfinished" }
   | Rate
   | { status: "error" };
 
@@ -211,6 +213,9 @@ export async function resetPassword(_prev: ResetState, form: FormData): Promise<
     if (s === 400 || s === 401 || s === 404) return { status: "expired" };
     if (s === 429) return rate(err);
     console.error("password update failed", err);
+    if (err instanceof BackendError && err.code === "reset_unfinished") {
+      return { status: "unfinished" };
+    }
     return { status: "error" };
   }
 }

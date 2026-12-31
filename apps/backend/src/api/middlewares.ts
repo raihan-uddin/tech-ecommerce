@@ -215,7 +215,12 @@ import { staffRegisterLimit } from "../lib/staff/invite-limit";
 import { hideInviteToken } from "../lib/staff/invite-link";
 import { staffTwoFactorLog } from "../lib/staff/sign-in-log";
 import { noNewRecoveryCodes, oldRecoveryCodesOut } from "../lib/staff/two-factor";
-import { attachLoginPhone, loginPhoneOf, finishAfterReset } from "../lib/customer-credentials";
+import {
+  attachLoginPhone,
+  finishAfterReset,
+  finishResetAtSignIn,
+  loginPhoneOf,
+} from "../lib/customer-credentials";
 import { GoogleCustomerBody } from "./store/customers/google/route";
 import { DeletionRequestBody } from "./store/customers/me/deletion-request/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
@@ -2507,6 +2512,7 @@ export default defineMiddlewares({
           countStatuses: [401],
           identifiers: bodyKey("identifier"),
         }),
+        finishResetAtSignIn,
       ],
     },
     {

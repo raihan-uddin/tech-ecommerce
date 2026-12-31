@@ -927,6 +927,7 @@
     "savePassword": "Save new password",
     "done": "Password updated. You can sign in now.",
     "expired": "This reset link has expired or was already used.",
+    "unfinished": "We could not finish the reset. Request a new link and try again.",
     "requestNew": "Request a new link",
     "panelTitle": "One account for every order",
     "panelCheckout": "Check out faster with your saved details",
