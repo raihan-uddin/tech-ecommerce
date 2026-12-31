@@ -1,8 +1,6 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import { Migration20261231114019 } from "../../src/modules/shop-settings/migrations/Migration20261231114019";
-import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 
 jest.setTimeout(300 * 1000);
 
@@ -35,7 +33,7 @@ medusaIntegrationTestRunner({
         ["spare numbers, both ends included", { spare: "{101,103,105}" }, [101, 103, 105]],
       ])("accepts: %s", async (_, row, spare) => {
         const [saved] = await add(row);
-        expect(saved).toMatchObject({ id: "order", spare, deleted_at: null });
+        expect(saved).toMatchObject({ id: "order", spare });
         expect(saved!.created_at).toBeInstanceOf(Date);
         expect(saved!.updated_at).toBeInstanceOf(Date);
       });
@@ -69,10 +67,8 @@ medusaIntegrationTestRunner({
         expect(await sql(`select * from order_number_counter`)).toEqual([]);
       });
 
-      it("refuses a second row, also when the first is marked as deleted", async () => {
+      it("refuses a second row", async () => {
         await add();
-        await expect(add()).rejects.toThrow(/order_number_counter_pkey/);
-        await sql(`update order_number_counter set deleted_at = now()`);
         await expect(add()).rejects.toThrow(/order_number_counter_pkey/);
       });
 
@@ -88,17 +84,24 @@ medusaIntegrationTestRunner({
         ]);
       });
 
-      it("the model reads the row, with spare as numbers", async () => {
-        await add({ spare: "{102,104}" });
-        const settings = getContainer().resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
-        expect(await settings.listOrderNumberCounters({})).toEqual([
-          expect.objectContaining({
-            id: "order",
-            first_number: 101,
-            last_number: 105,
-            spare: [102, 104],
-          }),
-        ]);
+      const run = async (
+        db: { raw: (query: string) => Promise<unknown> },
+        direction: "up" | "down",
+      ) => {
+        const migration = new Migration20261231114019(null as never, null as never);
+        await migration[direction]();
+        for (const query of migration.getQueries()) await db.raw(String(query));
+      };
+
+      it("down refuses while the row is there, and drops nothing", async () => {
+        await add();
+        const trx = await pg().transaction();
+        try {
+          await expect(run(trx, "down")).rejects.toThrow(/refusing to drop it/);
+        } finally {
+          await trx.rollback();
+        }
+        expect(await sql(`select id from order_number_counter`)).toEqual([{ id: "order" }]);
       });
 
       it("down removes only this table; up makes the same one again", async () => {
@@ -119,22 +122,13 @@ medusaIntegrationTestRunner({
           }
           return answers;
         };
-        const run = async (
-          db: { raw: (query: string) => Promise<unknown> },
-          direction: "up" | "down",
-        ) => {
-          const migration = new Migration20261231114019(null as never, null as never);
-          await migration[direction]();
-          for (const query of migration.getQueries()) await db.raw(String(query));
-        };
-
         const before = await shape(pg());
-        expect(before[0]).toHaveLength(7);
+        expect(before[0]).toHaveLength(6);
         expect(before[0]).toContainEqual(
           expect.objectContaining({ column_name: "spare", udt_name: "_int4" }),
         );
         expect(before[1]).toHaveLength(5);
-        expect(before[2]).toHaveLength(2);
+        expect(before[2]).toHaveLength(1);
 
         const trx = await pg().transaction();
         try {
