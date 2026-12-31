@@ -11,8 +11,8 @@ const order = {
       original_total: 5000,
       total: 4750,
       adjustments: [
-        { code: "AUTO", amount: 200 },
-        { code: "SAVE300", amount: 300 },
+        { code: "AUTO", amount: 200 / 1.075 },
+        { code: "SAVE300", amount: 300, is_tax_inclusive: true },
       ],
       detail: { return_received_quantity: 1 },
       tax_lines: vat(331.4),
@@ -46,19 +46,19 @@ describe("an order's amounts as the customer pays them (issue 2122)", () => {
     ]);
     expect(a).toMatchObject({
       subtotal: 10000,
-      discount: 500,
+      discount: expect.closeTo(500, 6),
       discounts: [
         { code: null, amount: 200 },
         { code: "SAVE300", amount: 300 },
       ],
-      returned: 4750,
+      returned: expect.closeTo(4750, 6),
       delivery: 60,
       fee: { amount: 76, percent: 1.5 },
       adjustment: -60,
       total: 4826,
     });
     const sum = a.subtotal - a.discount - a.returned + a.delivery + a.fee!.amount + a.adjustment;
-    expect(sum).toBe(a.total);
+    expect(sum).toBeCloseTo(a.total, 6);
     expect(a.vat).toEqual([{ rate_pct: 7.5, amount: expect.closeTo(340.89, 6) }]);
   });
 

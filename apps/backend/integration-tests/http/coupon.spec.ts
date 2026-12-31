@@ -1007,20 +1007,24 @@ medusaIntegrationTestRunner({
         ]);
         expect(automatic.text).not.toContain("Coupon");
 
-        // With a VAT rate the same lines, and the VAT line.
+        // With a VAT rate the same amounts, and the VAT line. The coupon is kept with its VAT.
+        await createCoupon("VAT500", {
+          is_tax_inclusive: true,
+          application_method: { type: "fixed", value: 500 },
+        });
         const tax = await api.post(
           "/admin/settings/tax",
           { value: { vat_rate_pct: 7.5, prices_include_tax: true } },
           { headers: owner.headers, ...ok },
         );
         expect(tax.status).toBe(200);
-        expect((await order("SAVE500")).lines.map(([label]) => label)).toEqual([
-          "Subtotal",
-          "Discount",
-          "Coupon (SAVE500)",
-          "Delivery charge",
-          "Total",
-          "VAT (7.5%, included in prices)",
+        expect((await order("VAT500")).lines).toEqual([
+          ["Subtotal", 5000, false],
+          ["Discount", -450, false],
+          ["Coupon (VAT500)", -500, false],
+          ["Delivery charge", delivery, false],
+          ["Total", expect.closeTo(4050 + delivery, 6), true],
+          ["VAT (7.5%, included in prices)", expect.any(Number), false],
         ]);
       });
 

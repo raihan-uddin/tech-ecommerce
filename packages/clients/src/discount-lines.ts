@@ -10,11 +10,22 @@
 
 export type DiscountLine = { code: string | null; amount: number };
 
+type Adjustment = {
+  code?: string | null;
+  promotion_id?: string | null;
+  amount?: unknown;
+  is_tax_inclusive?: boolean | null;
+} | null;
+type Promotion = { id?: string; code?: string | null; is_automatic?: boolean | null } | null;
+
+export type DiscountedLine = {
+  adjustments?: readonly Adjustment[] | null;
+  tax_lines?: readonly ({ rate?: unknown } | null)[] | null;
+};
+
 export type DiscountSource = {
-  lines: readonly {
-    adjustments?: ({ code?: string | null; amount?: unknown } | null)[] | null;
-  }[];
-  promotions?: readonly ({ code?: string | null; is_automatic?: boolean | null } | null)[] | null;
+  lines: readonly DiscountedLine[];
+  promotions?: readonly Promotion[] | null;
   /** The whole discount on the products. */
   discount: number;
   /** Every other line above the total; below 0 for what is taken off. */
@@ -22,33 +33,48 @@ export type DiscountSource = {
   total: number;
 };
 
+const typed = (promotions: DiscountSource["promotions"]) =>
+  promotions?.find((p) => p?.code && !p.is_automatic);
+
 /** The code the shopper typed, if any: a discount without one came by itself. */
 export const typedCoupon = (promotions: DiscountSource["promotions"]): string | null =>
-  promotions?.find((p) => p?.code && !p.is_automatic)?.code ?? null;
+  typed(promotions)?.code ?? null;
+
+/**
+ * What each promotion took off a line, as the customer sees it. Medusa keeps an amount with its VAT
+ * (`is_tax_inclusive`, a fixed coupon can be) or without it (a percentage always is).
+ */
+export function lineDiscounts({ adjustments, tax_lines }: DiscountedLine) {
+  const rate = (tax_lines ?? []).reduce((sum, t) => sum + Number(t?.rate ?? 0), 0);
+  return (adjustments ?? []).map((a) => ({
+    code: a?.code,
+    promotion_id: a?.promotion_id,
+    amount: Number(a?.amount ?? 0) * (a?.is_tax_inclusive ? 1 : 1 + rate / 100),
+  }));
+}
 
 /** As `formatPrice` shows it. */
 const shown = (n: number) => Math.sign(n) * Math.round(Math.abs(n));
 
-/** The coupon's part of the discount; the amounts per promotion can be before VAT, so a share. */
-function couponPart({ lines, promotions, discount }: DiscountSource, code: string): number {
-  let all = 0;
-  let coupon = 0;
-  for (const a of lines.flatMap((l) => l.adjustments ?? [])) {
-    if (!a?.code) continue;
-    const amount = Number(a.amount ?? 0);
-    all += amount;
-    if (a.code === code) coupon += amount;
-  }
-  if (all > 0) return (discount * coupon) / all;
+/** The coupon's part of the discount. Found by its promotion: a code can be renamed later. */
+function couponPart({ lines, promotions, discount }: DiscountSource): number {
+  const coupon = typed(promotions);
+  if (!coupon) return 0;
+  const given = lines.flatMap(lineDiscounts);
+  const sum = (of: typeof given) => of.reduce((n, a) => n + a.amount, 0);
+  const all = sum(given);
   // No amounts per promotion: the coupon's only when nothing else can have given it.
-  return promotions?.some((p) => p?.is_automatic) ? 0 : discount;
+  if (!(all > 0)) return promotions?.length === 1 ? discount : 0;
+  const own = given.filter((a) =>
+    a.promotion_id && coupon.id ? a.promotion_id === coupon.id : a.code === coupon.code,
+  );
+  return (discount * sum(own)) / all;
 }
 
 export function discountLines(source: DiscountSource): DiscountLine[] {
   const { promotions, discount, others, total } = source;
   if (!(discount > 0)) return [];
-  const code = typedCoupon(promotions);
-  const given = code ? couponPart(source, code) : 0;
+  const given = couponPart(source);
   const needed = others.reduce((sum, o) => sum + shown(o), 0) - shown(total);
   // Half a taka per rounded amount; more than that is not rounding, and stays visible.
   const whole =
@@ -57,6 +83,6 @@ export function discountLines(source: DiscountSource): DiscountLine[] {
   const coupon = discount - given < 0.5 ? whole : Math.min(whole, shown(given));
   return [
     { code: null, amount: whole - coupon },
-    { code, amount: coupon },
+    { code: typedCoupon(promotions), amount: coupon },
   ].filter((l) => l.amount > 0);
 }

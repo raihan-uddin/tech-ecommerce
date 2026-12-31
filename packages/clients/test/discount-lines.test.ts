@@ -55,7 +55,57 @@ describe("the discount lines (issue 2045)", () => {
     ]);
   });
 
-  it("amounts per promotion before VAT, or in thirds: the shares of the real discount", () => {
+  it("a discount without a code or promotion is no coupon's", () => {
+    const lines = [{ adjustments: [{ amount: 450 }, { code: "SAVE500", amount: 500 }] }];
+    expect(of(950, { lines, promotions: [typed("SAVE500")] })).toEqual([
+      { code: null, amount: 450 },
+      { code: "SAVE500", amount: 500 },
+    ]);
+  });
+
+  it("two typed codes without amounts: nobody can tell which gave it", () => {
+    expect(of(950, { promotions: [typed("ONE"), typed("TWO")] })).toEqual([
+      { code: null, amount: 950 },
+    ]);
+  });
+
+  it("a coupon renamed after the order is found by its promotion", () => {
+    const lines = [
+      {
+        adjustments: [
+          { code: "AUTO10", promotion_id: "promo_1", amount: 450 },
+          { code: "OLD", promotion_id: "promo_2", amount: 500 },
+        ],
+      },
+    ];
+    const promotions = [
+      { id: "promo_1", ...auto("AUTO10") },
+      { id: "promo_2", ...typed("NEW") },
+    ];
+    expect(of(950, { lines, promotions })).toEqual([
+      { code: null, amount: 450 },
+      { code: "NEW", amount: 500 },
+    ]);
+  });
+
+  it("with VAT: an amount kept with it and one kept without it are both shown with it", () => {
+    // ৳5,000 with 7.5% inside: the coupon's ৳500 has its VAT, 10% of the rest is kept without.
+    const lines = [
+      {
+        adjustments: [
+          { code: "SAVE500", amount: 500, is_tax_inclusive: true },
+          { code: "AUTO10", amount: 450 / 1.075, is_tax_inclusive: false },
+        ],
+        tax_lines: [{ rate: 7.5 }],
+      },
+    ];
+    expect(of(950, { lines, promotions: [auto("AUTO10"), typed("SAVE500")] })).toEqual([
+      { code: null, amount: 450 },
+      { code: "SAVE500", amount: 500 },
+    ]);
+  });
+
+  it("an amount in thirds, or a discount that is not the sum: the shares of the discount", () => {
     const third = line({ SAVE500: 500 / 3 });
     expect(of(500, { lines: [third, third, third], promotions: [typed("SAVE500")] })).toEqual([
       { code: "SAVE500", amount: 500 },
