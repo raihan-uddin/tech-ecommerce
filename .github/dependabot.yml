@@ -25,6 +25,13 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "next"
         update-types: ["version-update:semver-major"]
+      # The backend's admin extensions must use the exact versions @medusajs/dashboard pins.
+      # Any other version puts a second copy in the admin bundle: the extensions then miss the
+      # dashboard's Router and QueryClient, and the admin shows "An error occurred" instead of
+      # the login page (PR 2297). Bump these by hand with a Medusa upgrade, to the dashboard's
+      # versions (apps/admin keeps the same react-query).
+      - dependency-name: "react-router-dom"
+      - dependency-name: "@tanstack/react-query"
 
   - package-ecosystem: github-actions
     directory: /

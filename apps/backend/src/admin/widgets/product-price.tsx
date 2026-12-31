@@ -10,32 +10,21 @@ import { parseTaka } from "../lib/catalogue";
 import { useLang } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
 import { usePermissions } from "../lib/permissions";
-import {
-  cardOutOfRange,
-  pricesToSave,
-  readPrices,
-  regionConflict,
-  type VariantPrice,
-} from "../lib/product-price";
+import { cardOutOfRange, regionConflict } from "../lib/product-price";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 
 const LINK = "text-ui-fg-interactive-hover hover:underline";
-const FIELDS = [
-  "id",
-  "title",
-  "sku",
-  "prices.id",
-  "prices.amount",
-  "prices.currency_code",
-  "prices.min_quantity",
-  "prices.max_quantity",
-  "prices.price_rules.attribute",
-  "prices.price_rules.value",
-].join(",");
+const FIELDS = "id,title,sku";
 
-type Variant = { id: string; title: string | null; sku: string | null; prices?: VariantPrice[] };
-/** GET /admin/variants/:id/pricing; cost and the minimum margin only with `cost.view`. */
+type Variant = { id: string; title: string | null; sku: string | null };
+/**
+ * GET /admin/variants/:id/pricing; cost and the minimum margin only with `cost.view`. The server
+ * reads the prices by one rule (lib/shop-price.ts, issue 2311): `amount` is what customers pay.
+ */
 type Pricing = {
+  amount: number | null;
+  shop_amount: number | null;
+  region_amount: number | null;
   card_amount: number | null;
   call_for_price: boolean;
   cost_amount?: number | null;
@@ -44,9 +33,9 @@ type Pricing = {
 
 /**
  * One variant's line: what customers pay, and (with the rights) a new price + Save. Saved with
- * Medusa's own variant save, the same as its "Edit prices" table: the server checks
- * `catalogue.edit` + `prices.edit`, audits it as `price.update`, and price history and price
- * alerts follow from Medusa's `product-variant.updated`.
+ * POST /admin/variants/:id/shop-price (issue 2311): the server checks `catalogue.edit` +
+ * `prices.edit`, keeps every other price of the variant, audits it as `price.update`, and price
+ * history and price alerts follow from Medusa's `product-variant.updated`.
  */
 function VariantLine({
   product,
@@ -70,28 +59,24 @@ function VariantLine({
     queryFn: () => apiGet<{ pricing: Pricing }>(`/admin/variants/${variant.id}/pricing`),
   });
   const info = infoQ.data?.pricing;
-  const { shop, region, paid } = readPrices(variant.prices);
+  const shop = info?.shop_amount ?? null;
+  const region = info?.region_amount ?? null;
+  const paid = info?.amount ?? null;
   const amount = parseTaka(text);
   const variantPage = `/products/${product.id}/variants/${variant.id}`;
 
   const save = useMutation({
-    // Built from the prices as they are now, not as the box loaded them: another save in between
-    // must not be rolled back or deleted.
-    mutationFn: async (value: number) => {
-      const { variant: fresh } = await apiGet<{ variant: Variant }>(
-        `/admin/products/${product.id}/variants/${variant.id}`,
-        { fields: FIELDS },
-      );
-      const hasRegion = readPrices(fresh.prices).region !== null;
-      return apiPost(`/admin/products/${product.id}/variants/${variant.id}`, {
-        prices: pricesToSave(fresh.prices, value, hasRegion && removeRegion),
-      });
-    },
-    onSuccess: () => {
+    // The server builds the prices from the variant as it is at the save, so a save in between
+    // is neither rolled back nor deleted. A region price is removed only when this box showed it.
+    mutationFn: (value: number) =>
+      apiPost<{ pricing: Pricing }>(`/admin/variants/${variant.id}/shop-price`, {
+        amount: value,
+        remove_region: region !== null && removeRegion,
+      }),
+    onSuccess: (res) => {
       toast.success(t({ en: "Price saved", bn: "দাম সেভ হয়েছে" }));
       setText("");
-      void qc.invalidateQueries({ queryKey: ["product-price", product.id] });
-      void qc.invalidateQueries({ queryKey: ["variant-pricing", variant.id] });
+      qc.setQueryData(["variant-pricing", variant.id], res);
       void qc.invalidateQueries({ queryKey: ["products"] });
     },
     onError: (e) => toast.error(t(errorText(e))),
@@ -259,7 +244,7 @@ const ProductPriceWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) 
   const { t } = useLang();
   const { can } = usePermissions();
   const canRead = can("prices.view");
-  // Medusa's variant save needs both (route-table.ts, product-write.ts).
+  // The shop-price save needs both (route-table.ts), as Medusa's own variant price save does.
   const canEdit = can("prices.edit", "catalogue.edit");
   const q = useQuery({
     queryKey: ["product-price", product.id],

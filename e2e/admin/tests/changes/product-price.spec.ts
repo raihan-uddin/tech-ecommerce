@@ -3,7 +3,8 @@ import { createProduct, ok, staffApi } from "../../api.ts";
 import { staffState } from "../../staff.ts";
 
 // The Price box at the top of the product page (issue 2303): the Owner changes the price there and
-// removes a conflicting "Price Bangladesh"; the save is Medusa's own (audited as `price.update`).
+// removes a conflicting "Price Bangladesh"; the save is the server's shop-price route (issue 2311,
+// POST /admin/variants/:id/shop-price), audited as `price.update`.
 // A role that may only view prices sees them read-only; a published product without a price says so.
 
 type Price = {
@@ -48,7 +49,19 @@ test("Owner: a new price in the box, and the conflicting Price Bangladesh goes",
 
   const page = await (await browser.newContext({ storageState: staffState("owner") })).newPage();
   await page.goto(`/app/products/${product.id}`, { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Price", exact: true })).toBeVisible();
+  const priceHeading = page.getByRole("heading", { name: "Price", exact: true });
+  await expect(priceHeading).toBeVisible();
+  // At the top: right under the product's title card, before Media (not at the bottom of the page).
+  const titleHeading = page.getByRole("heading", { name: product.title, exact: true });
+  const mediaHeading = page.getByRole("heading", { name: "Media", exact: true });
+  await expect(mediaHeading).toBeVisible();
+  const follows = async (a: typeof priceHeading, b: typeof priceHeading) =>
+    a.evaluate(
+      (el, other) => !!(el.compareDocumentPosition(other!) & Node.DOCUMENT_POSITION_FOLLOWING),
+      await b.elementHandle(),
+    );
+  expect(await follows(titleHeading, priceHeading)).toBe(true);
+  expect(await follows(priceHeading, mediaHeading)).toBe(true);
   await expect(page.getByText("৳4,500").first()).toBeVisible();
   await expect(page.getByText(/also has a “Price Bangladesh” of ৳4,500/)).toBeVisible();
   await expect(page.getByLabel(/Remove “Price Bangladesh” when I save/)).toBeChecked();
