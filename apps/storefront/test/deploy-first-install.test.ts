@@ -72,7 +72,7 @@ case "$*" in
     case " \${DB_FAILS:-} " in *" $RELEASE "*) echo "postgres is unhealthy"; exit 1 ;; esac ;;
   "volume ls "*_postgres-data\\$) echo "\${PG_FILES:+shop_postgres-data}" ;;
   "run --rm --network none "*) echo "\${PG_FILES:-}" ;;
-  *"medusa db:migrate") [ -z "\${MIGRATE_FAILS:-}" ] || exit 1 ;;
+  *"medusa db:migrate") [ -z "\${MIGRATE_FAILS:-}" ] || { echo "$MIGRATE_FAILS"; exit 1; } ;;
   *"up -d --wait --"*) echo "UP $*"; sleep "\${SLOW:-0}"; echo "after" ;;
   *seed-store.js*) if [ -n "\${SEED_FAILS:-}" ]; then echo "no region"; exit 1; fi
     echo "Publishable key (MEDUSA_PUBLISHABLE_KEY): pk_0a1b2c" ;;
@@ -356,6 +356,51 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     expect(lastLine(same, same.run({ HOME_PAGE: "500" }))).toBe(
       `${NOW.replace(/v0$/, "v1")}   Does it fail again? See docs/runbooks/rollback.md`,
     );
+  });
+
+  // upgrade-postgres.sh marked the new volume, but was cut off before it wrote current-release.
+  it("never goes back to a release with another Postgres: the shop stays closed", () => {
+    const failing = (previousImage: string, env: Record<string, string>) => {
+      const s = withReleases("v0", "v0");
+      const file = join(s.dir, "releases/v0/infra/compose.prod.yaml");
+      const compose = readFileSync(file, "utf8");
+      const image = /image: postgres:\S+/;
+      expect(compose).toMatch(image);
+      writeFileSync(file, compose.replace(image, `image: ${previousImage}`));
+      const res = s.run({ DB_RUNS: "3f2a", ...env });
+      return { s, res, ups: res.calls.match(/^docker compose .*releases\/v0\/.* up -d.*$/gm) };
+    };
+    const faults: Record<string, string>[] = [{ HOME_PAGE: "500" }, { DB_FAILS: "v1" }];
+    for (const env of faults) {
+      const { s, res, ups } = failing("postgres:17.12-alpine", env);
+      expect(ups).toBeNull();
+      expect(res.calls).toMatch(/releases\/v1\/.* stop cloudflared\n/);
+      expect(log(s)).toMatch(
+        /✖ v0 is not started: it uses Postgres 17, and the shop's data is in Postgres 18\. The shop stays closed/,
+      );
+      expect(lastLine(s, res)).toBe(
+        "⚠⚠⚠ THE SHOP IS CLOSED. v0 cannot open the shop's data. Repair the cause (the lines above), then run: SCRIPTS/deploy.sh DIR v1   See docs/runbooks/postgres-upgrade.md",
+      );
+    }
+    // Another version of the same Postgres: back as always, and the tunnel is left alone.
+    const { s, res, ups } = failing("postgres:18.1-alpine", { HOME_PAGE: "500" });
+    expect(ups).toHaveLength(1);
+    expect(res.calls).not.toContain("stop cloudflared");
+    expect(lastLine(s, res)).toBe(`The shop runs v0 again. ${CAUSE}`);
+  });
+
+  it("explains the lock of a migration that was stopped earlier, and leaves it alone", () => {
+    const HINT = 'docs/runbooks/deploy.md, "Failed to acquire lock"';
+    const locked = shop(KEYS).run({
+      DB_RUNS: "3f2a",
+      MIGRATE_FAILS: "Failed to acquire lock for key",
+    });
+    expect(locked.code).toBe(1);
+    expect(locked.out).toContain(HINT);
+    expect(locked.calls).not.toMatch(/redis-cli/);
+    const other = shop(KEYS).run({ DB_RUNS: "3f2a", MIGRATE_FAILS: "syntax error" });
+    expect(other.out).toContain("✖ the migrations failed");
+    expect(other.out).not.toContain(HINT);
   });
 
   it("for a wrong database version, never says to run the same command again", () => {
