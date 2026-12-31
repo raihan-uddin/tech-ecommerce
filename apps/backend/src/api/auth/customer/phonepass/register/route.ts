@@ -2,7 +2,12 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { generateJwtTokenForAuthIdentity } from "@medusajs/medusa/api/auth/utils/generate-jwt-token";
 import { normalizeBdMobile } from "../../../../../lib/bd-mobile";
-import { customerHasPhone, type RegisterBody } from "../../../../../lib/phonepass";
+import {
+  customerHasPhone,
+  emailHasAccount,
+  emailInUseAnswer,
+  type RegisterBody,
+} from "../../../../../lib/phonepass";
 import { PHONE_TAKEN, PHONEPASS } from "../../../../../modules/auth-phonepass/policy";
 
 /**
@@ -12,6 +17,10 @@ import { PHONE_TAKEN, PHONEPASS } from "../../../../../modules/auth-phonepass/po
  * `/auth/:actor_type/:auth_provider/register`) only to answer 409 `phone_taken`; core's route
  * turns every provider error into 401. The token has no actor yet: the storefront creates the
  * customer with it (POST /store/customers), then logs in.
+ *
+ * An email that an account already uses is refused here (409 `email_in_use`, issue 2111), before
+ * the login is made: POST /store/customers would refuse it afterwards and leave a login without a
+ * customer, which only the same password could finish.
  */
 export const POST = async (req: MedusaRequest<RegisterBody>, res: MedusaResponse) => {
   const taken = () =>
@@ -24,6 +33,11 @@ export const POST = async (req: MedusaRequest<RegisterBody>, res: MedusaResponse
   const phone = normalizeBdMobile(req.validatedBody.phone);
   if (phone && (await customerHasPhone(req.scope, phone, undefined))) {
     taken();
+    return;
+  }
+  const { email } = req.validatedBody;
+  if (email && (await emailHasAccount(req.scope, email))) {
+    emailInUseAnswer(res);
     return;
   }
   const { success, error, authIdentity } = await req.scope

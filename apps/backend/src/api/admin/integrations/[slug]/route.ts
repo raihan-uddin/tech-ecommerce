@@ -5,6 +5,7 @@ import { syncAccessGroup } from "../../../../lib/staff/cf-access";
 import { auditActor } from "../../../../lib/audit/actor";
 import { withConnectorLock } from "../../../../lib/connector-lock";
 import { connectorView, refreshStorefront } from "../../../../lib/integrations/admin";
+import { whileNoRefundIsOpen } from "../../../../lib/payments/gateway-refunds";
 import {
   assertNobodyIsPaying,
   stopsPaymentChecks,
@@ -36,7 +37,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
  * `edit_requires`, checked by connectorGuard). A blank secret keeps the stored value; a blank
  * non-secret field clears it. Emptying a payment gateway's store id or username, or swapping
  * sandbox and live, needs the gateway switched off in an earlier save, and is refused while a
- * customer may still be paying. Secrets are encrypted here, before the workflow. Audited by the workflow with field names only (self-audited: core-writes skips it).
+ * customer may still be paying or it is not known whether a refund was sent. Secrets are encrypted here, before the workflow. Audited by the workflow with field names only (self-audited: core-writes skips it).
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof UpdateConnectorBody>>,
@@ -53,16 +54,18 @@ export async function POST(
     const row = await req.scope
       .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
       .getRow(slug);
+    const save = () =>
+      updateConnectorWorkflow(req.scope).run({
+        input: { slug, settings, secrets, actor: auditActor(req) },
+      });
     if (stopsPaymentChecks(def, row?.settings ?? null, settings)) {
       // On: a customer could start a payment right after the check below.
       if (row?.settings?.enabled === "on") {
         throw new MedusaError(MedusaError.Types.NOT_ALLOWED, SWITCH_OFF_FIRST);
       }
       await assertNobodyIsPaying(req.scope, slug);
-    }
-    await updateConnectorWorkflow(req.scope).run({
-      input: { slug, settings, secrets, actor: auditActor(req) },
-    });
+      await whileNoRefundIsOpen(slug, save);
+    } else await save();
   });
   refreshStorefront(req.scope, slug);
   // Cloudflare Access staff sync: run it now, so staff see at once whether the token works.

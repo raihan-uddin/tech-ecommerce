@@ -5,7 +5,7 @@
 
 /** Page paths, after the optional locale prefix. */
 const PRIVATE_PAGE =
-  /^(?:\/[a-z]{2})?\/(?:account\/(?:reset-password|confirm-email)|email-preferences|b\/[^/]+)\/?$/i;
+  /^(?:\/[a-z]{2})?\/(?:account\/(?:reset-password|confirm-email|add-email)|email-preferences|b\/[^/]+)\/?$/i;
 
 /** Whether this page's address must stay out of analytics. */
 export const isPrivatePage = (pathname: string | null | undefined): boolean =>
@@ -13,7 +13,7 @@ export const isPrivatePage = (pathname: string | null | undefined): boolean =>
 
 /** The path segment to hide follows one of these; a full address may stand in front. */
 const PRIVATE_SEGMENT =
-  /^((?:https?:\/\/[^/?#]+)?(?:(?:\/[a-z]{2})?\/b|\/store\/builder\/cctv\/share|\/store\/carts)\/)[^/?#]+/i;
+  /^((?:https?:\/\/[^/?#]+)?(?:(?:\/[a-z]{2})?\/b|\/store\/builder(?:\/cctv)?\/share|\/store\/carts)\/)[^/?#]+/i;
 
 /**
  * An address as it may be written to a log: without its query string (tokens, search terms) and

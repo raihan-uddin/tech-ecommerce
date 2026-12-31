@@ -9,6 +9,7 @@ import {
   type TimelineStep,
 } from "../../lib/orders.ts";
 import { CourierStatusLine } from "../track/CourierStatusLine.tsx";
+import { ParcelEvents } from "../track/ParcelEvents.tsx";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
@@ -27,6 +28,7 @@ export function TrackingTimeline({
   locale,
   title,
   eta,
+  didNotArrive,
 }: {
   steps: TimelineStep[];
   shipments: Shipment[];
@@ -35,11 +37,15 @@ export function TrackingTimeline({
   locale: Locale;
   /** The estimated delivery day, already formatted (etaDate); none on older orders (issue 789). */
   eta?: string | null;
+  /** The last parcel came back or is lost, and no other one is packed yet (issue 1965). */
+  didNotArrive?: boolean;
   /** Card heading. The courier line sits on its right (F-27). Omit on the guest lookup. */
   title?: ReactNode;
 }) {
   const t = useTranslations("account");
-  const rows = shipments.filter((s) => s.courier || s.tracking_number || s.tracking_url);
+  const rows = shipments.filter(
+    (s) => s.courier || s.tracking_number || s.tracking_url || s.events?.length,
+  );
   return (
     <div className="flex flex-col gap-4">
       {title || rows.length ? (
@@ -85,6 +91,7 @@ export function TrackingTimeline({
                       ) : null}
                     </div>
                     <CourierStatusLine shipment={s} locale={locale} />
+                    <ParcelEvents shipment={s} locale={locale} />
                   </li>
                 );
               })}
@@ -153,7 +160,11 @@ export function TrackingTimeline({
         </p>
       ) : null}
 
-      {shipments.length || status === "cancelled" || status === "delivered" ? null : (
+      {didNotArrive ? (
+        <p data-testid="did-not-arrive" className="text-body text-fg-primary">
+          {t("parcelDidNotArrive")}
+        </p>
+      ) : shipments.length || status === "cancelled" || status === "delivered" ? null : (
         <p className="text-body text-fg-secondary">
           {pickup ? t("pickupNote") : t("noShipmentYet")}
         </p>

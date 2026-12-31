@@ -39,12 +39,12 @@ export function PriceChanged({
   busy: boolean;
 }) {
   const t = useTranslations("checkout");
-  const tCart = useTranslations("cart");
-  const tBuilder = useTranslations("builder");
   const locale = useLocale();
   const ref = useRef<HTMLElement>(null);
   // It appears above the button that was pressed: bring it into view, and to a screen reader.
   useEffect(() => ref.current?.focus(), [changes]);
+  // The shopper may pick a method with a fee while the notice is open: good news only while it is.
+  const lower = changes.lower && (changes.was === undefined || total < changes.was);
   const row = "flex items-baseline justify-between gap-4";
   return (
     <section
@@ -56,11 +56,9 @@ export function PriceChanged({
     >
       <div className="flex flex-col gap-1">
         <h2 id="price-changed" className="text-h3">
-          {t(changes.lower ? "priceLowerTitle" : "priceChangedTitle")}
+          {t(lower ? "priceLowerTitle" : "priceChangedTitle")}
         </h2>
-        <p className="text-fg-secondary">
-          {t(changes.lower ? "priceLowerText" : "priceChangedText")}
-        </p>
+        <p className="text-fg-secondary">{t(lower ? "priceLowerText" : "priceChangedText")}</p>
       </div>
       <ul className="flex flex-col gap-2">
         {changes.lines.map((l, i) => (
@@ -84,32 +82,6 @@ export function PriceChanged({
             <FromTo from={changes.was} to={total} />
           )}
         </li>
-        {/* A package's installation (issue 2106): under the total, since it is not part of it. */}
-        {changes.installations?.map((c, i) => (
-          <li key={`install-${i}`} data-testid="price-changed-installation">
-            <span className={row}>
-              <span className="min-w-0 wrap-anywhere">
-                {t("priceInstallation", {
-                  label: locale === "bn" ? c.label.bn || c.label.en : c.label.en,
-                })}
-              </span>
-              {c.to === null ? (
-                <span className="shrink-0 text-right">
-                  {tBuilder(c.mode === "survey" ? "installationSurvey" : "installationPhoneShort")}
-                </span>
-              ) : typeof c.from === "number" ? (
-                <FromTo from={c.from} to={c.to} />
-              ) : (
-                <span className="shrink-0 text-right font-semibold tabular-nums">
-                  {formatPrice(c.to)}
-                </span>
-              )}
-            </span>
-            <span className="text-caption text-fg-secondary">
-              {tCart("packageInstallationNote")}
-            </span>
-          </li>
-        ))}
       </ul>
       <div className="flex flex-col gap-3 md:flex-row">
         <Button type="submit" variant="accent" size="lg" loading={busy} disabled={busy}>

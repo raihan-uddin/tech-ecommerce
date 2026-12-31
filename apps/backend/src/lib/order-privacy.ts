@@ -1,6 +1,7 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { publicSessionData } from "./payments/session-data";
 import { publicProductMetadata } from "./product-privacy";
+import { STOCK_SHORT, STOCK_SHORT_SOLVED } from "./stock-short";
 
 /**
  * A value as JSON would send it: Medusa's big numbers become numbers and dates their text. An
@@ -16,8 +17,9 @@ const asSent = (v: unknown): unknown =>
  * anything added later stay private by default: every other `metadata` key is removed.
  * `courier` is the courier name on a fulfilment (tracking); `pickup_ready` keeps only `at`, so no
  * staff id or email leaves the API; `sale_unit` is how an order line was sold (metre or piece);
- * `tracking` keeps the delivery milestones' times and ETA, without the staff ids; `package` keeps
- * a builder package's id, name and installation.
+ * `tracking` keeps when the order was packed and the ETA, without the staff ids; "out for delivery"
+ * is only in the tracking answer, which works it out from the parcels (issue 483); `stock_short`
+ * is only a yes or no.
  */
 const PUBLIC_METADATA: Record<string, (v: unknown) => unknown> = {
   courier: (v) => v,
@@ -31,40 +33,16 @@ const PUBLIC_METADATA: Record<string, (v: unknown) => unknown> = {
           percent: Number((v as { percent?: unknown }).percent ?? 0),
         }
       : null,
-  // On a line of a builder package (issue 2106): which package it is, its name, and what its
-  // installation costs (paid when installed, never in the total). Not `edit` (the builder's
-  // state) and not `role`. Each value is checked: a text, and a whole number above 0 or null.
-  package: (v) => {
-    if (!v || typeof v !== "object" || Array.isArray(v)) return null;
-    const p = v as Record<string, unknown>;
-    const label = p.label as { en?: unknown; bn?: unknown } | null | undefined;
-    const amount = p.install_amount;
-    if (typeof p.id !== "string") return null;
-    return {
-      id: p.id,
-      label: {
-        en: typeof label?.en === "string" ? label.en : "",
-        bn: typeof label?.bn === "string" ? label.bn : "",
-      },
-      install: typeof p.install === "string" ? p.install : "",
-      // The key stays away when the order has none: "not known" is not "no amount".
-      ...(Object.hasOwn(p, "install_amount") && {
-        install_amount:
-          typeof amount === "number" && Number.isInteger(amount) && amount > 0 ? amount : null,
-      }),
-    };
-  },
   pickup_ready: (v) =>
     v && typeof v === "object" && "at" in v ? { at: (v as { at: unknown }).at } : null,
-  // Delivery milestones (issue 789): the times and the ETA only, never who set them (`*_by`).
+  // Missing when the paid order was placed (issue 1820): only that, not what or how many. An
+  // answer passes through here more than once, so a yes stays a yes.
+  stock_short: (v) => v === true || (Array.isArray(v) && v.length > 0),
+  // Delivery milestones (issue 789): the time and the ETA only, never who set them (`*_by`).
   tracking: (v) => {
     if (!v || typeof v !== "object" || Array.isArray(v)) return null;
     const t = v as Record<string, unknown>;
-    return {
-      packed_at: t.packed_at ?? null,
-      out_for_delivery_at: t.out_for_delivery_at ?? null,
-      eta: t.eta ?? null,
-    };
+    return { packed_at: t.packed_at ?? null, eta: t.eta ?? null };
   },
 };
 
@@ -107,6 +85,8 @@ export function publicOrderMetadata(value: unknown): unknown {
       const kept = Object.entries(v)
         .filter(([mk]) => Object.hasOwn(PUBLIC_METADATA, mk)) // not `in`: no prototype keys
         .map(([mk, mv]) => [mk, PUBLIC_METADATA[mk]!(mv)]);
+      // Solved (issue 2169): the customer no longer reads that something is checked.
+      if (Object.hasOwn(v, STOCK_SHORT_SOLVED)) kept.push([STOCK_SHORT, false]);
       return [[k, Object.fromEntries(kept)]];
     }),
   );

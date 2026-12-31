@@ -5,7 +5,8 @@
 // Safe to re-run: users that exist are left alone (their role is set again).
 // Also three spec attributes (`e2e_filter_a|b|c`) for the category filters spec: the store seed
 // has none, and attribute definitions otherwise come only from a catalogue import.
-// Also ten waiting reviews for the Reviews screen.
+// Also ten waiting reviews for the Reviews screen, a customer deleted from the list with an order,
+// and an online payment without an order.
 // Plain CommonJS with no imports: `medusa exec` requires this from outside the backend package,
 // so modules are resolved from the container by their registration keys.
 
@@ -72,6 +73,94 @@ async function seedStaff({ container }) {
   if (missing.length) await attributes.createAttributes(missing);
   console.log(`attributes: ${FILTER_ATTRIBUTES.map((a) => a.key).join(", ")}`);
   await seedReviews(container);
+  await seedPaidWithoutOrder(container);
+  await seedDeletedCustomer(container);
+  await seedOrderWithoutCustomer(container);
+}
+
+// 500 taka taken online an hour ago, without an order (tests/changes/unsettled-payments.spec.ts,
+// issue 518). Written as rows: no gateway is on in this shop, and none may be asked.
+async function seedPaidWithoutOrder(container) {
+  const sql = container.resolve("__pg_connection__");
+  const { rowCount } = await sql.raw("select 1 from payment where id = 'pay_e2e_518'");
+  if (rowCount) return;
+  const collection = await container
+    .resolve("payment")
+    .createPaymentCollections({ currency_code: "bdt", amount: 500 });
+  const sslcommerz = "pp_sslcommerz_default";
+  const money = '{"value": "500", "precision": 20}';
+  const data = '{"ref": "e2e518", "amount": "500.00"}';
+  await sql.raw(
+    `insert into payment_session
+            (id, currency_code, amount, raw_amount, provider_id, data, status, payment_collection_id)
+     values ('payses_e2e518', 'bdt', 500, ?::jsonb, ?, ?::jsonb, 'authorized', ?)`,
+    [money, sslcommerz, data, collection.id],
+  );
+  await sql.raw(
+    `insert into payment (id, currency_code, amount, raw_amount, provider_id, data,
+            payment_collection_id, payment_session_id, captured_at)
+     values ('pay_e2e_518', 'bdt', 500, ?::jsonb, ?, ?::jsonb, ?, 'payses_e2e518',
+            now() - interval '1 hour')`,
+    [money, sslcommerz, data, collection.id],
+  );
+  await sql.raw(
+    `insert into capture (id, amount, raw_amount, payment_id)
+     values ('capt_e2e_518', 500, ?::jsonb, 'pay_e2e_518')`,
+    [money],
+  );
+  console.log("payments: 1 paid online, without an order");
+}
+
+// A customer who was deleted from the list, with a cancelled order (tests/changes/
+// account-deletion.spec.ts, issue 2010). The server refuses that delete now, so it is made here.
+const DELETED_EMAIL = "deleted-customer@e2e.invalid";
+
+async function seedDeletedCustomer(container) {
+  const orders = container.resolve("order");
+  const existing = await orders.listOrders({ email: DELETED_EMAIL });
+  if (existing.length) return;
+  const customers = container.resolve("customer");
+  const customer = await customers.createCustomers({ email: DELETED_EMAIL, first_name: "Deleted" });
+  const [region] = await container.resolve("region").listRegions({}, { take: 1 });
+  const [channel] = await container.resolve("sales_channel").listSalesChannels({}, { take: 1 });
+  const address = { first_name: "Deleted", address_1: "Road 1", city: "Dhaka", country_code: "bd" };
+  await orders.createOrders({
+    status: "canceled",
+    customer_id: customer.id,
+    email: DELETED_EMAIL,
+    currency_code: "bdt",
+    region_id: region?.id,
+    sales_channel_id: channel?.id,
+    shipping_address: address,
+    billing_address: address,
+    items: [{ title: "E2E deleted customer", quantity: 1, unit_price: 100 }],
+  });
+  await customers.softDeleteCustomers([customer.id]);
+  console.log("customer: 1 deleted, with an order");
+}
+
+// Two cancelled orders with one mobile and no customer record (the same spec, issue 2059). The
+// test erases the first, so a new pair is made each time.
+async function seedOrderWithoutCustomer(container) {
+  const [region] = await container.resolve("region").listRegions({}, { take: 1 });
+  const [channel] = await container.resolve("sales_channel").listSalesChannels({}, { take: 1 });
+  const phone = `018${String(Date.now()).slice(-8)}`;
+  const order = (first_name, city) => {
+    const address = { first_name, phone, address_1: "Road 2", city, country_code: "bd" };
+    return {
+      status: "canceled",
+      currency_code: "bdt",
+      region_id: region?.id,
+      sales_channel_id: channel?.id,
+      shipping_address: address,
+      billing_address: address,
+      items: [{ title: "E2E no customer record", quantity: 1, unit_price: 100 }],
+    };
+  };
+  await container
+    .resolve("order")
+    .createOrders([order("NoRecordOne", "Dhaka"), order("NoRecordTwo", "Sylhet")]);
+  console.log("orders: 2 without a customer record");
 }
 
 // Ten waiting reviews for the Reviews screen (tests/changes/reviews.spec.ts, issue 326). The

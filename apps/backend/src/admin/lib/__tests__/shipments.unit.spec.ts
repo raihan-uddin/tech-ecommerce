@@ -40,6 +40,9 @@ describe("shipments screen (#492)", () => {
     expect(statusText({ group: "waiting", status: null, own_delivery: false }).en).toBe(
       "Waiting for a courier",
     );
+    const returning = { group: "returning", status: "in_transit", own_delivery: false } as const;
+    expect(statusText({ ...returning, not_arrived: "came_back" }).en).toBe("Came back");
+    expect(statusText({ ...returning, not_arrived: "lost" }).en).toBe("Lost");
     const own = { group: "on_the_way", own_delivery: true } as const;
     expect(statusText({ ...own, status: "handed_to_courier" }).en).toBe("On the way");
     expect(statusText({ ...own, status: "out_for_delivery" }).en).toBe("Out for delivery");

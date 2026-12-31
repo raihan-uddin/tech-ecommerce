@@ -80,7 +80,7 @@ describe("cart package group: installation priced by bands (issue 592)", () => {
     [
       "en",
       "Installation",
-      "Pay at installation. Not part of this order.",
+      "Paid at installation. Not part of this order.",
       "Package with installation",
     ],
     [

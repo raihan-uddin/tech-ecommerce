@@ -1,5 +1,12 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { GatewayError, GatewayNoAnswer, gatewayJson, sameAmount } from "./gateways";
+import {
+  GatewayError,
+  GatewayKeysRefused,
+  GatewayNoAnswer,
+  GatewayUnclear,
+  gatewayJson,
+  sameAmount,
+} from "./gateways";
 
 /**
  * SSLCOMMERZ hosted checkout, API v4.00 (https://developer.sslcommerz.com/docs). Two calls:
@@ -73,6 +80,8 @@ function isGatewayPage(url: string): boolean {
 
 const PAID = new Set(["VALID", "VALIDATED"]);
 const FAILED = new Set(["FAILED", "CANCELLED", "UNATTEMPTED", "EXPIRED"]);
+/** An attempt that is not finished (taken from other shops' code, not in SSLCOMMERZ's documents). */
+const OPEN = new Set(["PENDING"]);
 
 export type SslVerdict =
   { state: "paid"; data: Record<string, unknown> } | { state: "mismatch" | "failed" | "pending" };
@@ -85,7 +94,7 @@ export type SslVerdict =
 export function verdict(res: Record<string, unknown>, tranId: string, amount: string): SslVerdict {
   if (res.APIConnect !== "DONE") {
     // FAILED = wrong store password, INACTIVE = store switched off: we cannot know yet.
-    throw new GatewayError(`SSLCOMMERZ refused the status check (${String(res.APIConnect)})`);
+    throw new GatewayKeysRefused(`SSLCOMMERZ refused the status check (${String(res.APIConnect)})`);
   }
   const rows = (Array.isArray(res.element) ? res.element : []).filter(
     (e): e is Record<string, unknown> => !!e && typeof e === "object" && e.tran_id === tranId,
@@ -112,6 +121,12 @@ export function verdict(res: Record<string, unknown>, tranId: string, amount: st
         paid_amount: ok.amount,
       },
     };
+  }
+  const odd = rows.find((e) => !FAILED.has(String(e.status)) && !OPEN.has(String(e.status)));
+  if (odd) {
+    throw new GatewayUnclear(
+      `SSLCOMMERZ could not report the payment (status ${String(odd.status).slice(0, 20)})`,
+    );
   }
   // A shopper may try several cards in one session: failed only when every attempt failed.
   if (rows.length && rows.every((e) => FAILED.has(String(e.status)))) return { state: "failed" };

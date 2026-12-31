@@ -13,6 +13,7 @@ import type {
   SecurityAnswers,
   SecurityEvaluateRequest,
   SecurityResult,
+  TerminalOption,
 } from "@technova/clients/builder-security" with { "resolution-mode": "import" };
 import { DEMAND_MODULE } from "../../modules/demand";
 import type DemandModuleService from "../../modules/demand/service";
@@ -20,7 +21,7 @@ import { createProductRequestWorkflow } from "../../workflows/demand/store-deman
 import { bdMobile } from "../bd-mobile-schema";
 import { assertDemandOn } from "../demand-settings";
 import { digest } from "../rate-limit";
-import { engineInput, logUncosted } from "./index";
+import { engineInput, logUncosted, quotedContext } from "./index";
 import { securityLabel } from "./label";
 import { PLACES, SeenPricesBody } from "./validators";
 
@@ -34,7 +35,12 @@ import { PLACES, SeenPricesBody } from "./validators";
 const engineSpecifier: string = "@technova/clients/builder-security-engine";
 const contractSpecifier: string = "@technova/clients/builder-security";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { evaluateSecurity } = require(engineSpecifier) as {
+export const { evaluateSecurity, securityTerminals } = require(engineSpecifier) as {
+  securityTerminals(
+    req: SecurityEvaluateRequest,
+    catalogue: Part[],
+    ctx: EngineContext,
+  ): TerminalOption[];
   evaluateSecurity(
     req: SecurityEvaluateRequest,
     catalogue: Part[],
@@ -83,7 +89,22 @@ export const SecurityEvaluateBody = z.strictObject({
     .optional(),
   seen_prices: SeenPricesBody.optional(),
 });
-type SecurityEvaluateBody = z.infer<typeof SecurityEvaluateBody>;
+export type SecurityEvaluateBody = z.infer<typeof SecurityEvaluateBody>;
+
+/** Answers as they go into a link or a view that opens the package again: the door question is not
+ * answered beforehand there. */
+export const withoutDoorAnswer = (answers: object): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(answers).filter(([key]) => key !== "escape_door"));
+
+/** POST /store/builder/security/share: the answers and the terminal (never prices). */
+export const SecurityShareBody = z.strictObject({ request: SecurityEvaluateBody });
+/** POST /store/builder/security/quote: the same, with the PDF's language. */
+export const SecurityQuoteBody = z.strictObject({
+  request: SecurityEvaluateBody,
+  locale: z.enum(["en", "bn"]),
+});
+
+export type SecurityQuoteBody = z.infer<typeof SecurityQuoteBody>;
 
 /** Who to call about a requested lock. */
 export const RequestContactBody = z.strictObject({
@@ -95,15 +116,17 @@ export type RequestContact = z.infer<typeof RequestContactBody>;
 
 /**
  * The package for these answers, from today's catalogue, prices and stock. `draft`: the rules of
- * an admin "Test a build" instead of the saved ones.
+ * an admin "Test a build" instead of the saved ones. `quoted`: to accept a quotation, with the
+ * margin limit it was sent under (issue 2167).
  */
 export async function evaluateSecurityPackage(
   container: MedusaContainer,
   body: SecurityEvaluateBody,
   draft?: BuilderSettings,
+  quoted = false,
 ): Promise<SecurityResult> {
   const { catalogue, ctx } = await engineInput(container, draft);
-  const result = evaluateSecurity(body, catalogue, ctx);
+  const result = evaluateSecurity(body, catalogue, quoted ? quotedContext(ctx) : ctx);
   logUncosted(container.resolve(ContainerRegistrationKeys.LOGGER), result, catalogue);
   return result;
 }

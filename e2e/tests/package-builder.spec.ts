@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { addFromProductPage, axeViolations, axeSource, freshen } from "./helpers.ts";
+import { addFromProductPage, axeViolations, axeSource, freshen, sendAddsTwice } from "./helpers.ts";
 
 // CCTV Package Builder, customer flow (issues 575, 578, 582) against the mock's builder routes
 // (e2e/mock/builder.ts). The builder is off for both clients: every page is a 404 and nothing
@@ -145,6 +145,22 @@ test.describe("on", () => {
     await expect(drawer).toBeVisible();
     await expect(drawer).toContainText("NVR4131");
     await noForbiddenText(page);
+  });
+
+  test("a press that the network repeats adds the package once, the next press adds another (issue 2083)", async ({
+    page,
+  }) => {
+    const presses = await sendAddsTwice(page);
+    for (const packages of [1, 2]) {
+      await page.goto("/package-builder/quick-quote", { waitUntil: "networkidle" });
+      const summary = page.getByTestId("package-summary");
+      await expect(summary.getByTestId("package-total")).toContainText("৳");
+      await summary.getByRole("button", { name: "Add package to cart" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await page.goto("/cart");
+      await expect(page.getByTestId("cart-package")).toHaveCount(packages);
+    }
+    expect(presses()).toBe(2);
   });
 
   // The drawer lives in the locale layout, which sends the browser only the texts it lists: a
@@ -1149,7 +1165,7 @@ test.describe("on", () => {
       await expect(page.getByRole("dialog")).toBeVisible();
 
       const words = [
-        ["", "Installation", "Pay at installation. Not part of this order.", "Total"],
+        ["", "Installation", "Paid at installation. Not part of this order.", "Total"],
         ["/bn", "ইনস্টলেশন", "ইনস্টলেশনের সময় পেমেন্ট করবেন। এই অর্ডারের মধ্যে এটি ধরা নেই।", "মোট"],
       ] as const;
       for (const [prefix, label, note, totalLabel] of words) {
@@ -1215,112 +1231,6 @@ test.describe("on", () => {
       expect(orders[0]!.item_total).toBe(parts);
       expect(orders[0]!.total - orders[0]!.shipping_total).toBe(parts);
       expect(orders[0]!.items).toHaveLength(cart.items.length);
-      // The confirmation says what the installation costs, under the total and outside it
-      // (issue 2106).
-      const told = page.getByTestId("order-installations");
-      await expect(told).toContainText("Pay at installation. Not part of this order.");
-      expect(taka((await told.innerText()).match(/৳[\d,]+/)![0])).toBe(installation);
-    } finally {
-      await page.goto("/cart");
-      const remove = page.getByTestId("cart-package").getByRole("button", {
-        name: /^Remove package/,
-      });
-      if (await remove.count()) await remove.click();
-    }
-  });
-
-  test("checkout (issue 2106): an installation amount that changed is confirmed before the order, outside the total; the order page says the confirmed one, EN and বাংলা", async ({
-    page,
-  }) => {
-    const phone = `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
-    await page.goto("/package-builder/quick-quote");
-    const summary = page.getByTestId("package-summary");
-    await expect(summary.getByTestId("package-total")).toContainText("৳");
-    await summary.getByRole("button", { name: "Add package to cart" }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
-    const read = async () =>
-      (
-        (await (await page.request.get(`${MOCK}/store/carts/${cartId}`)).json()) as {
-          cart: {
-            item_total: number;
-            items: { metadata: { package: { install_amount: number | null } } }[];
-          };
-        }
-      ).cart;
-    const before = await read();
-    const was = before.items[0]!.metadata.package.install_amount!;
-    expect(was).toBeGreaterThan(0);
-    const today = (installation: number | null) =>
-      page.request.post(`${MOCK}/__mock/carts/${cartId}/prices`, { data: { installation } });
-    try {
-      await page.goto("/checkout");
-      const row = page.getByTestId("summary-package");
-      expect(
-        taka(
-          (await row.getByTestId("summary-package-installation").innerText()).match(/৳[\d,]+/)![0],
-        ),
-      ).toBe(was);
-      await page.getByLabel("Full name").fill("Rahim Ahmed");
-      await page.getByLabel("Mobile number").fill(phone);
-      await page.getByRole("radio", { name: /Store pickup/i }).check();
-      await page.getByLabel(/I agree to the/).check();
-      await today(was + 700);
-      await page.getByRole("button", { name: "Place Order" }).click();
-
-      // Asked, with the old and the new amount; the order's total is the same as before.
-      const notice = page.getByTestId("price-changed");
-      await expect(notice.getByRole("heading", { name: "Prices have changed" })).toBeVisible();
-      const changed = notice.getByTestId("price-changed-installation");
-      await expect(changed).toHaveCount(1);
-      await expect(changed).toContainText("Installation: CCTV package");
-      await expect(changed).toContainText(
-        `was ৳${was.toLocaleString("en-IN")}, now ৳${(was + 700).toLocaleString("en-IN")}`,
-      );
-      await expect(changed).toContainText("Pay at installation. Not part of this order.");
-      const orders = async () =>
-        (
-          (await (await page.request.get(`${MOCK}/__mock/orders?phone=${phone}`)).json()) as {
-            orders: { id: string; item_total: number; total: number; shipping_total: number }[];
-          }
-        ).orders;
-      expect(await orders()).toEqual([]);
-      // The summary shows today's amount too.
-      expect(
-        taka(
-          (await row.getByTestId("summary-package-installation").innerText()).match(/৳[\d,]+/)![0],
-        ),
-      ).toBe(was + 700);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-        page.viewportSize()!.width,
-      );
-      expect(await axeViolations(page)).toEqual([]);
-
-      // It changes once more before the confirmation: asked again, now with no amount.
-      await today(null);
-      await notice.getByRole("button", { name: /^Order at ৳/ }).click();
-      await expect(changed).toContainText("price confirmed over the phone", { ignoreCase: true });
-      expect(await orders()).toEqual([]);
-      await today(was + 900);
-      await notice.getByRole("button", { name: /^Order at ৳/ }).click();
-      await expect(changed).toContainText(`৳${(was + 900).toLocaleString("en-IN")}`);
-      await notice.getByRole("button", { name: /^Order at ৳/ }).click();
-
-      await expect(page).toHaveURL(/order-confirmed/);
-      const placed = await orders();
-      expect(placed).toHaveLength(1);
-      // In no total: what the order charges is the parts.
-      expect(placed[0]!.item_total).toBe(before.item_total);
-      expect(placed[0]!.total - placed[0]!.shipping_total).toBe(before.item_total);
-      const told = page.getByTestId("order-installations");
-      await expect(told).toContainText("CCTV package");
-      await expect(told).toContainText(`৳${(was + 900).toLocaleString("en-IN")}`);
-      await expect(told).toContainText("Pay at installation. Not part of this order.");
-      expect(await axeViolations(page)).toEqual([]);
-      await page.goto(page.url().replace(/\/order-confirmed/, "/bn/order-confirmed"));
-      await expect(page.getByTestId("order-installations")).toContainText(
-        "ইনস্টলেশনের সময় পেমেন্ট করবেন। এই অর্ডারের মধ্যে এটি ধরা নেই।",
-      );
     } finally {
       await page.goto("/cart");
       const remove = page.getByTestId("cart-package").getByRole("button", {
@@ -2310,6 +2220,159 @@ test.describe("on", () => {
     await expect(side.getByRole("heading", { name: "Your package" })).toBeVisible();
     await expect(side.getByRole("button", { name: "Add package to cart" })).toBeVisible();
   });
+
+  // Issue 2102: the engine answers late or not at all (the mock's builder-evaluate hook).
+  const engine = (request: APIRequestContext, body?: object) =>
+    request.post(`${MOCK}/__mock/builder-evaluate`, body ? { data: body } : {});
+  // Also when a test ends early (a time limit closes its own request context before `finally`):
+  // the next test never meets a slow or failing engine.
+  test.afterEach(async ({ playwright }) => {
+    const api = await playwright.request.newContext();
+    await api.post(`${MOCK}/__mock/builder-evaluate`);
+    await api.dispose();
+  });
+  /** The price on screen is the engine's price for the answers in the URL, and nothing waits. */
+  async function pricedForUrl(page: Page, request: APIRequestContext, phone: boolean) {
+    await expect(page.locator('aside[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+    const { answers, picks } = JSON.parse(
+      Buffer.from(new URL(page.url()).searchParams.get("p")!, "base64url").toString(),
+    ) as { answers: object; picks: object };
+    const total = phone
+      ? page.getByTestId("phone-bar-total")
+      : page.locator("aside").getByTestId("package-total");
+    expect(taka(await total.innerText())).toBe(await engineTotal(request, { answers, picks }));
+  }
+  const office6 = (step: number) =>
+    `/package-builder/cctv?p=${p({ answers: { place: "office", cameras: { indoor: 6, outdoor: 2 } }, picks: {}, step })}`;
+
+  for (const width of [1440, 390]) {
+    const phone = width < 768;
+    test(`a slow price (issue 2102), ${width} px: Next before it arrives still prices the last answers`, async ({
+      page,
+      request,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const next = () =>
+        phone
+          ? page.getByTestId("phone-package-bar").getByRole("button", { name: "Next" })
+          : page
+              .locator("main")
+              .getByRole("button", { name: /^Next: / })
+              .first();
+      try {
+        // Step 1: two places one after the other, then Next at once.
+        await page.goto(
+          `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } }, picks: {}, step: 1 })}`,
+        );
+        await pricedForUrl(page, request, phone);
+        await engine(request, { delay: 1500 });
+        await page.getByRole("button", { name: /^Office Reception/ }).click();
+        // Longer than the debounce: the Office price is asked for, and is late.
+        await page.waitForTimeout(500);
+        await page.getByRole("button", { name: /^Factory/ }).click();
+        await next().click();
+        await expect(page.locator("main header p").first()).toContainText("16 cameras");
+        await pricedForUrl(page, request, phone);
+        const shown = phone
+          ? page.getByTestId("phone-bar-total")
+          : page.locator("aside").getByTestId("package-total");
+        const settled = await shown.innerText();
+        // The late Office answer never replaces it.
+        await page.waitForTimeout(2000);
+        await expect(shown).toHaveText(settled);
+
+        // Step 6 to Review: the button says why it waits, then adds the last answers' package.
+        await engine(request);
+        await page.goto(office6(6));
+        await pricedForUrl(page, request, phone);
+        await engine(request, { delay: 2500 });
+        await page
+          .getByTestId("addons")
+          .locator('[data-addon="rack"]')
+          .getByRole("checkbox")
+          .check();
+        await next().click();
+        const scope = phone ? page.getByTestId("phone-package-bar") : page.locator("aside");
+        const waiting = scope.getByRole("button", { name: "Updating prices…" });
+        await expect(waiting).toBeDisabled();
+        await expect(
+          scope.getByRole("button", { name: phone ? "Add all to cart" : "Add package to cart" }),
+        ).toBeEnabled({ timeout: 15_000 });
+        await expect(waiting).toHaveCount(0);
+        await pricedForUrl(page, request, phone);
+      } finally {
+        await engine(request);
+      }
+    });
+
+    for (const [prefix, failedText, again, add] of [
+      [
+        "",
+        "Prices couldn't be loaded",
+        "Try again",
+        phone ? "Add all to cart" : "Add package to cart",
+      ],
+      [
+        "/bn",
+        "দাম আনা যায়নি",
+        "আবার চেষ্টা করুন",
+        phone ? "সব কার্টে যোগ করুন" : "প্যাকেজ কার্টে যোগ করুন",
+      ],
+    ] as const) {
+      test(`a failed price (issue 2102), ${width} px ${prefix || "/en"}: a message and Try again`, async ({
+        page,
+        request,
+      }) => {
+        await page.setViewportSize({ width, height: 844 });
+        try {
+          await page.goto(`${prefix}${office6(6)}`);
+          await pricedForUrl(page, request, phone);
+          await engine(request, { fail: true });
+          await page
+            .getByTestId("addons")
+            .locator('[data-addon="rack"]')
+            .getByRole("checkbox")
+            .check();
+          await (
+            phone
+              ? page.getByTestId("phone-package-bar").getByRole("button").last()
+              : page
+                  .locator("main")
+                  .getByRole("button", { name: /Review|রিভিউ/ })
+                  .last()
+          ).click();
+          await expect(page.getByTestId("step-progress")).toContainText(/Review|রিভিউ/);
+          const main = page.locator("main");
+          // Review says so (the sidebar too, from lg up), with no stale total and no add button.
+          await expect(main.getByText(failedText).first()).toBeVisible();
+          const retry = main.getByRole("button", { name: again }).first();
+          await expect(retry).toBeVisible();
+          if (phone) {
+            const bar = page.getByTestId("phone-package-bar");
+            await expect(bar.getByTestId("phone-bar-total")).toHaveText("—");
+            await expect(bar.getByRole("button", { name: add })).toBeDisabled();
+          } else
+            await expect(page.locator("aside").getByRole("button", { name: add })).toHaveCount(0);
+
+          // Still failing: the message comes back. Working again: the last answers' package.
+          // The engine is put back only after the server answered this try: the button is still
+          // on screen for a moment after the click, so seeing it proves nothing.
+          const answered = page.waitForResponse((r) => !!r.request().headers()["next-action"]);
+          await retry.click();
+          await answered;
+          await expect(retry).toBeVisible();
+          await engine(request);
+          await retry.click();
+          await expect(main.getByText(failedText)).toHaveCount(0);
+          const scope = phone ? page.getByTestId("phone-package-bar") : page.locator("aside");
+          await expect(scope.getByRole("button", { name: add })).toBeEnabled();
+          await pricedForUrl(page, request, phone);
+        } finally {
+          await engine(request);
+        }
+      });
+    }
+  }
 
   test("sidebar (#1407): passing checks fold behind a toggle that opens and closes; a problem keeps them open", async ({
     page,

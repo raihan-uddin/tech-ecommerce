@@ -74,7 +74,9 @@ beforeEach(() => {
     if (answer) return answer();
     if (pathname === "/store/shipping-options") {
       const service_zone = { fulfillment_set: { type: "pickup" } };
-      return json({ shipping_options: [{ id: "so_1", name: "Showroom", service_zone }] });
+      return json({
+        shipping_options: [{ id: "so_1", name: "Showroom", amount: 0, service_zone }],
+      });
     }
     if (pathname === `${CART}/payment-methods`) {
       return json({ payment_methods: [{ provider_id: "pp_system_default", code: "showroom" }] });
@@ -94,13 +96,24 @@ afterEach(() => {
 
 const { placeOrder } = await import("../src/lib/actions/checkout.ts");
 
-/** The state the page gets, or where it goes. */
+/** The cart, 10 less with a coupon on it. */
+const cartWith = (coupon?: string) => ({
+  id: "cart_1",
+  items: [{ id: "line_1", quantity: 1, unit_price: 100, total: coupon ? 90 : 100 }],
+  item_total: coupon ? 90 : 100,
+  shipping_total: 0,
+  total: coupon ? 90 : 100,
+  promotions: coupon ? [{ code: coupon, is_automatic: false }] : [],
+  payment_collection: { id: "pay_1" },
+});
+
 const filled = (change: Record<string, string> = {}) => {
   const form = new FormData();
   const fields = { name: "Rahim Ahmed", phone: "01712345678", method: "so_1", terms: "on" };
   for (const [k, v] of Object.entries({ ...fields, ...change })) form.set(k, v);
   return form;
 };
+/** The state the page gets, or where it goes. */
 const press = (prev: "idle" | "noAnswer" | "unsure" | "unfinished" | PlaceOrderState) => {
   const state = typeof prev === "string" ? { status: prev } : prev;
   return placeOrder(state, filled()).then(
@@ -163,6 +176,12 @@ describe("Place Order", () => {
     answers[`POST ${CART}/complete`] = () =>
       json({ type: "order", order: { id: "order_1" }, order_token: "t", order_progress: p });
     expect(await press("idle")).toBe(shown);
+    expect(jar.has("tn_order")).toBe(false);
+  });
+
+  it('an answer "order" without an order number is no order (issue 2119)', async () => {
+    answers[`POST ${CART}/complete`] = () => json({ type: "order" });
+    expect(await press("idle")).toBe("unfinished");
     expect(jar.has("tn_order")).toBe(false);
   });
 
@@ -241,6 +260,32 @@ describe("Place Order", () => {
     expect(orders).toBe(3);
   });
 
+  it("the backend cannot check the prices for a moment (issue 1797): try again", async () => {
+    answers[`POST ${CART}/prices`] = () =>
+      json({ type: "unexpected_state", code: "try_again", message: "" }, 503);
+    expect(await press("idle")).toBe("tryAgain");
+    expect(await press("unsure")).toBe("unsure");
+  });
+
+  it.each([
+    // `cartPriceGuard` and `keepDiscounts` in the backend: when a payment starts.
+    ["price_changed", 409],
+    ["not_allowed", 400],
+  ])("a coupon taken as the payment starts (%s, %i): the notice names it", async (code, status) => {
+    let onCart = true;
+    answers[`GET ${CART}`] = () => json({ cart: cartWith(onCart ? "LAST10" : undefined) });
+    answers["POST /store/payment-collections/pay_1/payment-sessions"] = () => {
+      onCart = false;
+      const message = "Prices in this cart have changed. Confirm today's total to continue.";
+      return json({ type: "not_allowed", code, message }, status);
+    };
+    answers[`POST ${CART}/prices`] = () => json({ items_total: onCart ? 90 : 100 });
+    expect(await placeOrder({ status: "idle" }, filled())).toMatchObject({
+      status: "price_changed",
+      changes: { coupon: "LAST10" },
+    });
+  });
+
   it("a price question in between does not forget the lost answer", async () => {
     const ask = async (status: "noAnswer" | "unsure" | "unfinished" | "idle") => {
       answers = {
@@ -265,6 +310,14 @@ describe("Place Order", () => {
       expect(await ask(status)).toBe(status);
     }
     expect(await ask("idle")).toBe("error");
+  });
+
+  it("the cart became an order while a gateway payment was starting: that order opens", async () => {
+    answers[`GET ${CART}/payment-methods`] = () =>
+      json({ payment_methods: [{ provider_id: "pp_bkash_default", code: "bkash" }] });
+    answers["POST /store/payment-collections/pay_1/payment-sessions"] = completed;
+    answers[PLACED] = found;
+    expect(await press("idle")).toBe("/order-confirmed");
   });
 
   it("the stock ran out instead: it says so, and does not ask about prices", async () => {
@@ -345,6 +398,134 @@ describe("Place Order", () => {
     expect(copies).toBe(0);
     await press("idle");
     expect(copies).toBe(1);
+  });
+
+  describe("a payment is open, and the way back from the gateway was lost (issue 1887)", () => {
+    const post = vi.fn();
+    beforeEach(() => {
+      post.mockReset();
+      const session = { provider_id: "pp_bkash_default", status: "pending" };
+      answers[`GET ${CART}`] = () =>
+        json({
+          cart: {
+            id: "cart_1",
+            items: [{ id: "line_1", quantity: 1 }],
+            payment_collection: { id: "pay_1", payment_sessions: [session] },
+          },
+        });
+      answers["POST /store/payment-collections/pay_1/payment-sessions"] = () => (post(), json({}));
+    });
+
+    it("paid at the gateway: the order is shown, and no second payment starts", async () => {
+      for (const before of ["idle", "noAnswer", "unsure"] as const) {
+        jar.set("tn_cart", "cart_1");
+        expect(await press(before)).toBe("/order-confirmed");
+        expect(jar.has("tn_cart")).toBe(false);
+      }
+      expect(post).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["not paid, or the gateway does not answer", () => json({ type: "cart", cart: {} })],
+      ["the shop itself does not answer", lost],
+      ["the order cannot be placed", refused],
+    ])("%s: checkout, which asks the gateway before it offers to pay", async (_name, answer) => {
+      answers[`POST ${CART}/complete`] = answer;
+      expect(await press("idle")).toBe("/checkout");
+      expect(post).not.toHaveBeenCalled();
+    });
+
+    it("the order is being placed now: the page that waits for it", async () => {
+      answers[`POST ${CART}/complete`] = conflict;
+      expect(await press("idle")).toBe("/checkout/payment/return");
+      expect(post).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("the last payment failed: it is asked about before anything changes (issue 2101)", () => {
+    const changed = vi.fn();
+    /** The state of the payment after the backend asked the gateway. */
+    let now: string;
+    let asked: boolean;
+    beforeEach(() => {
+      changed.mockReset();
+      now = "error";
+      asked = false;
+      answers[`GET ${CART}`] = () =>
+        json({
+          cart: {
+            ...cartWith(),
+            payment_collection: {
+              id: "pay_1",
+              payment_sessions: [
+                { provider_id: "pp_nagad_default", status: asked ? now : "error" },
+              ],
+            },
+          },
+        });
+      const ask =
+        (body: object, status = 200) =>
+        () => ((asked = true), json(body, status));
+      answers[`POST ${CART}/complete`] = ask({ type: "cart", cart: {} });
+      for (const step of [CART, `${CART}/prices`, `${CART}/shipping-methods`]) {
+        answers[`POST ${step}`] = () => (changed(), json({ items_total: 100, cart: cartWith() }));
+      }
+    });
+
+    it("paid after all: that order is shown", async () => {
+      answers[`POST ${CART}/complete`] = ordered;
+      expect(await press("idle")).toBe("/order-confirmed");
+      expect(changed).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["no clear answer", undefined],
+      ["paid, but the order cannot be placed", refused],
+      ["the shop does not answer", lost],
+      ["the shop fails before it asked", locked],
+    ])("%s: checkout, and nothing changes", async (_name, answer) => {
+      now = "pending";
+      if (answer) answers[`POST ${CART}/complete`] = () => ((asked = answer === refused), answer());
+      if (answer === locked) answers[`GET ${CART}/open-payment`] = locked;
+      expect(await press("idle")).toBe("/checkout");
+      expect(changed).not.toHaveBeenCalled();
+    });
+
+    it("asked too often: the page that asks again, and nothing changes", async () => {
+      answers[`POST ${CART}/complete`] = () => json({ message: "" }, 429);
+      expect(await press("idle")).toBe("/checkout/payment/return");
+      expect(changed).not.toHaveBeenCalled();
+    });
+
+    it("still failed: the order goes on", async () => {
+      const still = answers[`POST ${CART}/complete`]!;
+      let completes = 0;
+      answers[`POST ${CART}/complete`] = () => (completes++ ? ordered() : still());
+      expect(await press("idle")).toBe("/order-confirmed");
+      expect(completes).toBe(2);
+      expect(changed).toHaveBeenCalled();
+    });
+  });
+
+  it("the session ended while an order of this cart is being placed: no answer yet", async () => {
+    answers[`GET ${CART}`] = () =>
+      json({ type: "conflict", message: "This cart belongs to another customer." }, 409);
+    // As apps/backend src/lib/cart-owner.ts CART_BUSY says it.
+    const message = "This cart is already being completed by another request.";
+    answers[`POST ${CART}/renew`] = () =>
+      json({ type: "conflict", code: "cart_busy", message }, 409);
+    expect(await press("idle")).toBe("noAnswer");
+  });
+
+  it("the session ended just after another tab ordered this cart: that order is shown", async () => {
+    answers[`GET ${CART}`] = () =>
+      json({ type: "conflict", message: "This cart belongs to another customer." }, 409);
+    // As apps/backend src/lib/cart-owner.ts says it, when the cart became an order.
+    answers[`POST ${CART}/renew`] = () =>
+      json({ type: "not_found", message: "Cart with id: cart_1 not found" }, 404);
+    expect(await press("idle")).toBe("empty");
+    answers[PLACED] = found;
+    expect(await press("idle")).toBe("/order-confirmed");
   });
 
   it("the backend refuses the order: there is none", async () => {

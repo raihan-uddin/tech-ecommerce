@@ -8,13 +8,17 @@ import type {
   Place,
   QuickQuoteRequest,
 } from "@technova/clients/builder";
+import type { SecurityEvaluateRequest, SecurityResult } from "@technova/clients/builder-security";
 import { maskAddress } from "@technova/clients/private-paths";
 import { unstable_cache } from "next/cache";
 import { backendClientHeaders } from "../backend-headers.ts";
 import { MedusaUnavailableError } from "../data/store.ts";
 import { tags } from "../data/tags.ts";
+import { bandInstallation, type CartEntry } from "./cart-package.ts";
 import { READY_PACKAGES } from "./packages.ts";
+import { decodeSecurity, securityRequest } from "./security-state.ts";
 import type { SharedPackage } from "./shared.ts";
+import { decodeState } from "./state.ts";
 import { medusa } from "../medusa.ts";
 import { currentTheme, previewTokenHeaders } from "../theme-preview.ts";
 
@@ -31,6 +35,17 @@ import { currentTheme, previewTokenHeaders } from "../theme-preview.ts";
  */
 export async function builderOn(): Promise<boolean> {
   return (await currentTheme()).flags.package_builder;
+}
+
+/** The Security builder's own switch (issue 609). */
+export async function securityOn(): Promise<boolean> {
+  return (await currentTheme()).flags.security_builder;
+}
+
+/** Either builder is on: saved packages and shared links of the ones that are on still open. */
+export async function anyBuilderOn(): Promise<boolean> {
+  const { flags } = await currentTheme();
+  return flags.package_builder || flags.security_builder;
 }
 
 /** A shopper's headers (their IP) plus, in an admin's draft preview, the preview token. */
@@ -97,7 +112,7 @@ export async function options(
  * or the builder is off (404). Never cached: prices and stock are today's.
  */
 export async function sharedPackage(code: string): Promise<SharedPackage | null> {
-  const path = `/store/builder/cctv/share/${encodeURIComponent(code)}`;
+  const path = `/store/builder/share/${encodeURIComponent(code)}`;
   try {
     const { share } = await medusa().client.fetch<{ share: SharedPackage }>(path, {
       method: "GET",
@@ -117,7 +132,52 @@ export async function sharedPackage(code: string): Promise<SharedPackage | null>
 }
 
 /** A shopper's package, asked with the shopper's IP. */
-export const evaluate = async (req: EvaluateRequest) => evaluateWith(req, await shopperHeaders());
+export const evaluate = async (req: EvaluateRequest, signal?: AbortSignal) =>
+  evaluateWith(req, await shopperHeaders(), signal);
+
+/** A Security package (issue 609), asked with the shopper's IP. null = the builder is off. */
+export const evaluateSecurity = async (req: SecurityEvaluateRequest, signal?: AbortSignal) =>
+  post<SecurityResult>("/store/builder/security/evaluate", req, await shopperHeaders(), signal);
+
+/**
+ * The installation amount of each cart package priced by bands or per door, by package id (issue 592): the
+ * package's own state priced again, the request the PDF quote sends. Asked only for those
+ * packages (one request each); a package the engine cannot answer for now has no entry, and the
+ * cart then shows no installation figure. Never part of what the customer pays. Not asked while
+ * the builder is off (the route answers 404), and given 2 s: the cart and checkout never wait
+ * longer for a line that is information only.
+ */
+export async function packageInstallations(
+  entries: readonly CartEntry[],
+): Promise<Record<string, number>> {
+  const groups = entries.flatMap((e) =>
+    e.kind === "package" && (e.install === "band" || e.install === "per_door") && e.edit ? [e] : [],
+  );
+  const out: Record<string, number> = {};
+  if (!groups.length || !(await anyBuilderOn())) return out;
+  const headers = await shopperHeaders();
+  await Promise.all(
+    groups.map(async (g) => {
+      const timeout = AbortSignal.timeout(2000);
+      const security = decodeSecurity(g.edit);
+      const { answers, picks } = decodeState(g.edit);
+      // Only a package whose door question was answered "no" can be in the cart.
+      const request = security && securityRequest(security, false);
+      const result = await (
+        request
+          ? evaluateSecurity(request, timeout)
+          : evaluateWith(
+              { answers, ...(Object.keys(picks).length ? { picks } : {}) },
+              headers,
+              timeout,
+            )
+      ).catch(() => null);
+      const amount = bandInstallation(g, result);
+      if (amount !== null) out[g.id] = amount;
+    }),
+  );
+  return out;
+}
 
 /** Quick quote (P-00): place, the exact indoor / outdoor split and the customer's wishes. */
 const quickPackageWith = (req: QuickQuoteRequest, headers: Record<string, string>) =>

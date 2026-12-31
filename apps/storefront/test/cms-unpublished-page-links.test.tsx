@@ -54,7 +54,10 @@ const cart = {
   item_total: 500,
   total: 500,
 };
-vi.mock("../src/lib/cart.ts", () => ({ pageCart: async () => cart }));
+vi.mock("../src/lib/cart.ts", () => ({
+  pageCart: async () => cart,
+  getShortLines: async () => [],
+}));
 vi.mock("../src/lib/account.ts", () => ({
   currentCustomer: async () => null,
   listAddresses: async () => [],
@@ -70,6 +73,8 @@ vi.mock("../src/lib/data/products.ts", async (original) => ({
 }));
 vi.mock("../src/lib/builder/server.ts", () => ({
   builderOn: async () => false,
+  securityOn: async () => false,
+  packageInstallations: async () => ({}),
 }));
 vi.mock("../src/lib/theme-preview.ts", () => ({
   themeFlags: async () => ({}),

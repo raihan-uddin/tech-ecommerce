@@ -15,8 +15,12 @@ export function apiGet<T>(path: string, query?: Query, signal?: AbortSignal): Pr
   return sdk.client.fetch<T>(path, { method: "GET", query: clean(query), signal });
 }
 
-export function apiPost<T>(path: string, body: Record<string, unknown>): Promise<T> {
-  return sdk.client.fetch<T>(path, { method: "POST", body });
+export function apiPost<T>(
+  path: string,
+  body: Record<string, unknown>,
+  headers?: Record<string, string>,
+): Promise<T> {
+  return sdk.client.fetch<T>(path, { method: "POST", body, headers });
 }
 
 export function apiDelete<T>(path: string): Promise<T> {
@@ -45,6 +49,12 @@ export function isRefusal(err: unknown): boolean {
   return err instanceof FetchError && !!err.status && err.status >= 400 && err.status < 500;
 }
 
+/** The guard's answer until two-factor authentication is done (issue 289). */
+const TWO_FACTOR = "Your role requires two-factor authentication.";
+export function isTwoFactorRefusal(err: unknown): boolean {
+  return err instanceof Error && err.message.startsWith(TWO_FACTOR);
+}
+
 const FALLBACK = "Something went wrong. Try again.";
 
 /** The server's readable reason (our guard returns `{message}` on 400/403). */
@@ -54,29 +64,104 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  // The emailed link for an account without an email, and the guards on a customer's page (#2000).
+  "Another account uses this email address.": "অন্য একটি অ্যাকাউন্টে এই ইমেইল ঠিকানা আছে।",
+  "This account has an email. The customer can press “Forgot password?” on the login page of the shop.":
+    "এই অ্যাকাউন্টে ইমেইল আছে। গ্রাহক ওয়েবসাইটের লগইন পেজে “পাসওয়ার্ড ভুলে গেছেন?” চাপতে পারেন।",
+  "This account signs in with Google and has no password.":
+    "এই অ্যাকাউন্টে Google দিয়ে লগইন করা হয়, তাই কোনো পাসওয়ার্ড নেই।",
+  "The link was not sent. Try again later. If it happens again, tell the developer.":
+    "লিংকটি পাঠানো যায়নি। পরে আবার চেষ্টা করুন। আবারও এমন হলে ডেভেলপারকে জানান।",
+  "The link was not sent. Too many wrong mobile numbers were entered for this account today. Try again tomorrow.":
+    "লিংকটি পাঠানো হয়নি। আজ এই অ্যাকাউন্টের জন্য অনেকবার ভুল মোবাইল নম্বর লেখা হয়েছে। আগামীকাল আবার চেষ্টা করুন।",
+  "This address has had its links for today. Try again tomorrow.":
+    "এই ঠিকানায় আজ আর লিংক পাঠানো যাবে না। আগামীকাল আবার চেষ্টা করুন।",
+  "You can send 5 of these links an hour. Try again later.":
+    "ঘণ্টায় এমন 5টি লিংক পাঠানো যায়। একটু পরে আবার চেষ্টা করুন।",
+  "The email was not changed: this customer has an account, so only the customer can change it. They do that in the shop, under Profile & Security.":
+    'ইমেইল বদলানো হয়নি: এই গ্রাহকের অ্যাকাউন্ট আছে, তাই শুধু গ্রাহক নিজে এটি বদলাতে পারেন। ওয়েবসাইটে লগইন করে "প্রোফাইল ও নিরাপত্তা" পেজ থেকে বদলাতে হবে।',
+  "The email was not added: this customer has an account, so only the customer can add it. They do that in the shop, under Profile & Security. Did they forget the password? Then the Owner uses the card “Forgot the password, no email” on this customer's page.":
+    'ইমেইল যোগ হয়নি: এই গ্রাহকের অ্যাকাউন্ট আছে, তাই শুধু গ্রাহক নিজে এটি যোগ করতে পারেন। ওয়েবসাইটে লগইন করে "প্রোফাইল ও নিরাপত্তা" পেজ থেকে যোগ করতে হবে। পাসওয়ার্ড ভুলে গেছেন? তাহলে মালিক এই গ্রাহকের পেজে “পাসওয়ার্ড ভুলে গেছেন, ইমেইল নেই” কার্ডটি ব্যবহার করবেন।',
+  "The email was not changed: this customer signs in with Google, and the email comes from there.":
+    "ইমেইল বদলানো হয়নি: এই গ্রাহক Google দিয়ে লগইন করেন, ইমেইলটি সেখান থেকেই আসে।",
+  "This customer signs in with this mobile number, so it cannot be changed here. Ask the customer to register again with the new number, or contact a developer.":
+    "এই গ্রাহক এই মোবাইল নম্বর দিয়ে লগইন করেন, তাই এখানে এটি বদলানো যায় না। গ্রাহককে নতুন নম্বর দিয়ে আবার অ্যাকাউন্ট খুলতে বলুন, অথবা ডেভেলপারকে জানান।",
+  // api/admin/orders/[id]/use-reserved-pieces, workflows/orders/mark-short-order.ts (issue 2169)
+  "Nothing was changed: this order does not need pieces reserved for another order, or there are not enough of them.":
+    "কিছু বদলানো হয়নি: এই অর্ডারের জন্য অন্য অর্ডারের রিজার্ভ করা পণ্য লাগবে না, অথবা যথেষ্ট পণ্য নেই।",
+  "Nothing was missing on this order.": "এই অর্ডারে কোনো পণ্য কম ছিল না।",
+  // workflows/staff/support-access.ts (issue 291)
+  "Support access is for accounts with the Developer role only.":
+    "সাপোর্ট অ্যাক্সেস শুধু ডেভেলপার রোলের অ্যাকাউন্টে দেওয়া যায়।",
+  "This account already has support access: end it first to give a new one.":
+    "এই অ্যাকাউন্টে সাপোর্ট অ্যাক্সেস আগে থেকেই চালু আছে। নতুন করে দিতে আগে সেটি শেষ করুন।",
+  "This account has no support access to end.": "এই অ্যাকাউন্টে এখন কোনো সাপোর্ট অ্যাক্সেস চালু নেই।",
+  // src/lib/quotation-link.ts (issue 1786)
+  "This quotation has no share link.": "এই কোটেশনের কোনো শেয়ার লিংক নেই।",
+  "A cancelled quotation cannot have a new share link.":
+    "বাতিল করা কোটেশনের জন্য নতুন শেয়ার লিংক তৈরি করা যায় না।",
+  "Only a package builder quotation can have a share link.":
+    "শুধু প্যাকেজ বিল্ডারের কোটেশনের শেয়ার লিংক থাকতে পারে।",
+  "This invite is no longer waiting. Reload the page.":
+    "এই আমন্ত্রণ আর অপেক্ষায় নেই। পেজটি আবার লোড করুন।",
+  "You can copy the link of a Sales / Showroom or Warehouse / Stock invite only.":
+    "আপনি শুধু সেলস / শোরুম বা ওয়্যারহাউস / স্টক রোলের আমন্ত্রণের লিংক কপি করতে পারেন।",
+  "The link could not be copied. Try again, or use another browser.":
+    "লিংক কপি করা যায়নি। আবার চেষ্টা করুন, অথবা অন্য ব্রাউজার ব্যবহার করুন।",
+  // src/lib/spec-import.ts (issue 2142)
+  "Could not be saved. Try this line again later.": "সেভ করা যায়নি। পরে এই লাইনটি আবার চেষ্টা করুন।",
+  // src/lib/plain-path.ts (issue 2142)
+  "The text has a character that cannot be saved. Type it again instead of pasting it.":
+    "লেখায় এমন একটি অক্ষর আছে, যা সেভ করা যায় না। পেস্ট না করে লেখাটি আবার টাইপ করুন।",
+  // src/lib/product-import-template.ts (issue 1994)
+  "The template cannot be made yet: your shop has no default currency or sales channel. Set them in Settings → Store.":
+    "টেমপ্লেটটি এখনো তৈরি করা যাচ্ছে না: আপনার দোকানে ডিফল্ট মুদ্রা বা Sales channel ঠিক করা নেই। Settings → Store পেজে ঠিক করুন।",
+  // src/lib/plain-path.ts (issue 2031)
+  "Someone else, or the shop itself, is working on this right now. Wait a moment and reload the page. Is it already done? Then do not do it again. If not, try again.":
+    "এই মুহূর্তে অন্য কেউ বা শপ নিজেই এটি নিয়ে কাজ করছে। একটু অপেক্ষা করে পেজটি রিলোড করুন। কাজটি কি হয়ে গেছে? তাহলে আবার করবেন না। না হয়ে থাকলে আবার চেষ্টা করুন।",
   "An email is being sent, try again in a minute.":
     "একটি ইমেইল পাঠানো হচ্ছে, এক মিনিট পরে আবার চেষ্টা করুন।",
-  "Nothing was erased. This customer started a payment less than an hour ago, and it may still go through. Try again in an hour.":
-    "কিছুই মোছা হয়নি। এই গ্রাহক এক ঘণ্টার মধ্যে একটি পেমেন্ট শুরু করেছেন, সেটি এখনো সম্পন্ন হতে পারে। এক ঘণ্টা পরে আবার চেষ্টা করুন।",
-  "Nothing was erased. This customer paid, but no order was made. The money must be dealt with first. You can look it up in Settings → Activity log: under “What changed”, choose “Payments and refunds”. Then tell the developer, who has to close this payment. After that you can erase.":
-    "কিছুই মোছা হয়নি। এই গ্রাহক টাকা দিয়েছেন, কিন্তু কোনো অর্ডার তৈরি হয়নি। আগে এই টাকার ব্যবস্থা করতে হবে। পেমেন্টটি দেখতে সেটিংস → অ্যাক্টিভিটি লগ (Activity log) খুলে “কী বদলেছে” ঘরে “পেমেন্ট ও রিফান্ড” বেছে নিন। তারপর ডেভেলপারকে জানান: পেমেন্টটি শুধু তিনিই বন্ধ করতে পারেন। এরপর তথ্য মুছতে পারবেন।",
+  "Nothing was erased. This customer started an online payment less than 24 hours ago, and it may still go through. Try again when the 24 hours are over.":
+    "কিছুই মোছা হয়নি। এই গ্রাহক গত 24 ঘণ্টার মধ্যে একটি অনলাইন পেমেন্ট শুরু করেছেন, সেটি এখনো সম্পন্ন হতে পারে। 24 ঘণ্টা পার হলে আবার চেষ্টা করুন।",
+  "Nothing was erased. A refund of an online payment without an order is not finished, or it is not known whether it was sent. Go to Orders → Order queue and settle that in the list at the top. After that you can erase. A new refund can take 10 minutes to appear there. If it finishes by itself, it does not appear: then just try again.":
+    "কিছুই মোছা হয়নি। অর্ডার হয়নি এমন একটি অনলাইন পেমেন্টের রিফান্ড শেষ হয়নি, অথবা সেটি পাঠানো হয়েছে কি না জানা যায়নি। Orders → Order queue পেজে গিয়ে ওপরের তালিকায় আগে এর কাজ শেষ করুন। এরপর তথ্য মুছতে পারবেন। নতুন রিফান্ড ওই তালিকায় আসতে 10 মিনিট লাগতে পারে। রিফান্ডটি নিজে থেকে শেষ হয়ে গেলে তালিকায় আসবে না: তখন শুধু আবার চেষ্টা করুন।",
+  "Nothing was erased. This customer paid online, but no order was made. Go to Orders → Order queue and find the payment at the top. Have you sent all the money back? Then press “Record: I have sent this refund”. If the button there is “Done, remove from the list”, write what you did and press that. After that you can erase. A new payment can take 15 minutes to appear. If it is still not there, tell the developer.":
+    "কিছুই মোছা হয়নি। এই গ্রাহক অনলাইনে টাকা দিয়েছেন, কিন্তু কোনো অর্ডার তৈরি হয়নি। Orders → Order queue পেজে গিয়ে ওপরের তালিকায় পেমেন্টটি খুঁজুন। পুরো টাকা ফেরত পাঠিয়েছেন? তাহলে “রিফান্ড পাঠিয়েছি, রেকর্ড করুন” চাপুন। সেখানে “কাজ শেষ, তালিকা থেকে সরান” বাটন থাকলে কী করেছেন তা লিখে সেটি চাপুন। এরপর তথ্য মুছতে পারবেন। নতুন পেমেন্ট তালিকায় আসতে 15 মিনিট লাগতে পারে। তারপরও না পেলে ডেভেলপারকে জানান।",
+  "Nothing was erased. It is not known whether an online payment of this customer was made. Look it up in the merchant panel. Then go to Orders → Order queue and settle it in the list at the top, until it is no longer there. After that you can erase.":
+    "কিছুই মোছা হয়নি। এই গ্রাহকের একটি অনলাইন পেমেন্ট হয়েছে কি না, তা জানা যায়নি। মার্চেন্ট প্যানেলে পেমেন্টটি খুঁজে দেখুন। তারপর Orders → Order queue পেজে গিয়ে ওপরের তালিকায় এর কাজ শেষ করুন, যতক্ষণ না এটি তালিকা থেকে চলে যায়। এরপর তথ্য মুছতে পারবেন।",
   "Nothing was erased. This customer is placing an order right now. Try again in a minute.":
     "কিছুই মোছা হয়নি। এই গ্রাহক এই মুহূর্তে একটি অর্ডার করছেন। এক মিনিট পরে আবার চেষ্টা করুন।",
   "The erase took too long and was stopped. Nothing was erased. Try again later. If it happens again, tell the developer.":
     "মুছতে বেশি সময় লাগায় কাজটি থামানো হয়েছে। কিছুই মোছা হয়নি। পরে আবার চেষ্টা করুন। আবারও এমন হলে ডেভেলপারকে জানান।",
+  // src/lib/not-arrived.ts (issue 1965)
+  "This parcel is not on its way any more. Open the order again to see its status.":
+    "এই পার্সেলটি আর পথে নেই। এখনকার অবস্থা দেখতে অর্ডারটি আবার খুলুন।",
+  "The courier still has a booking for this parcel. Cancel it in the courier portal first, then try again.":
+    "এই পার্সেলের বুকিং এখনো কুরিয়ারের কাছে আছে। আগে কুরিয়ার পোর্টালে সেটি বাতিল করুন, তারপর আবার চেষ্টা করুন।",
+  "A parcel of this order is being booked with a courier right now. Wait two minutes, then try again.":
+    "এই অর্ডারের একটি পার্সেল এই মুহূর্তে কুরিয়ারে বুক করা হচ্ছে। দুই মিনিট পরে আবার চেষ্টা করুন।",
+  "The stock location where this parcel was packed was deleted. Choose the location the order will be packed from now.":
+    "যে স্টক লোকেশনে পার্সেলটি প্যাক করা হয়েছিল, সেটি মুছে ফেলা হয়েছে। এখন কোন লোকেশন থেকে অর্ডারটি প্যাক করবেন, তা বেছে নিন।",
+  "This stock location does not exist any more. Choose another one.":
+    "এই স্টক লোকেশনটি আর নেই। অন্য একটি বেছে নিন।",
+  "Products of this parcel are on a return. Cancel that return first, then try again.":
+    "এই পার্সেলের পণ্য একটি রিটার্নে আছে। আগে রিটার্নটি বাতিল করুন, তারপর আবার চেষ্টা করুন।",
+  "The order was changed after this parcel left, so this cannot be recorded here. Ask the Owner.":
+    "পার্সেলটি পাঠানোর পরে অর্ডারটি বদলানো হয়েছে, তাই এখানে এটি রেকর্ড করা যাচ্ছে না। মালিককে বলুন।",
   // src/lib/return-notice.ts (issue 1835)
   "The message can have at most 500 characters.": "মেসেজ সর্বোচ্চ 500 অক্ষরের হতে পারে।",
   "A message is only for a return the customer asked for, after it was declined or cancelled.":
     "শুধু গ্রাহকের চাওয়া রিটার্নেই মেসেজ দেওয়া যায়, সেটি নাকচ বা বাতিল হওয়ার পর।",
   "Only a return with received products can be marked as finished.":
     "যে রিটার্নের পণ্য পাওয়া গেছে, শুধু সেটিই কাজ শেষ বলে মার্ক করা যায়।",
+  "Choose why the rest will never arrive.": "বাকিগুলো কেন আর আসবে না, তা বেছে নিন।",
   "A courier may still have a booking for a parcel of this order. Check the courier portal and cancel it there if needed. Then confirm it here before your own team brings the parcel.":
     "এই অর্ডারের একটি পার্সেলের বুকিং কুরিয়ারের কাছে এখনো থাকতে পারে। আগে কুরিয়ার পোর্টালে দেখুন, দরকার হলে সেখানে বাতিল করুন। তারপর এখানে নিশ্চিত করে নিজেদের টিম দিয়ে পাঠান।",
   "A parcel your own team brings has no tracking number. Leave it out.":
     "নিজেদের টিম যে পার্সেল নিয়ে যায় তার কোনো ট্র্যাকিং নম্বর নেই। ঘরটি ফাঁকা রাখুন।",
   // The courier messages of lib/courier-api/booking.ts (COD_UNSURE and the ones after it).
-  "It is not certain how much cash this parcel must collect: another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, or the order's total or payment changed. Check with the office, then book this parcel by hand with the right amount.":
-    "এই পার্সেলে কত টাকা ক্যাশ নিতে হবে তা নিশ্চিত নয়: এই অর্ডারের আরেকটি পার্সেল বাতিল হয়েছে, ফেরত এসেছে, টেস্ট মোডে বুক হয়েছে বা সেটি নিয়ে কুরিয়ারের স্পষ্ট উত্তর পাওয়া যায়নি, অথবা অর্ডারের মোট টাকা বা পেমেন্ট বদলেছে। অফিসে জেনে নিয়ে সঠিক টাকার অঙ্ক দিয়ে পার্সেলটি কুরিয়ারের ওয়েবসাইটে বুক করুন।",
+  "It is not certain how much cash this parcel must collect: another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, or the order's total or payment changed. Is cash from an earlier parcel in the shop, but not recorded yet? Record it first, then try again. If not, check with the office, then book this parcel by hand with the right amount.":
+    "এই পার্সেলে কত টাকা ক্যাশ নিতে হবে তা নিশ্চিত নয়: এই অর্ডারের আরেকটি পার্সেল বাতিল হয়েছে, ফেরত এসেছে, টেস্ট মোডে বুক হয়েছে বা সেটি নিয়ে কুরিয়ারের স্পষ্ট উত্তর পাওয়া যায়নি, অথবা অর্ডারের মোট টাকা বা পেমেন্ট বদলেছে। আগের কোনো পার্সেলের টাকা দোকানে এসেছে, কিন্তু এখনো রেকর্ড হয়নি? আগে সেটি রেকর্ড করুন, তারপর আবার চেষ্টা করুন। তা না হলে অফিসের সাথে কথা বলে নিন, তারপর সঠিক টাকার অঙ্ক দিয়ে পার্সেলটি নিজে বুক করুন।",
   "An earlier parcel of this order was cancelled here but may still be at the courier. Check the courier portal before booking again.":
     "এই অর্ডারের আগের একটি পার্সেল এখানে বাতিল করা হয়েছে, কিন্তু কুরিয়ারের কাছে এখনো থাকতে পারে। আবার বুক করার আগে কুরিয়ার পোর্টালে দেখে নিন।",
   "This parcel has a test booking that was not finished. Click the courier's Book button to finish it, or cancel this parcel here and pack it again.":
@@ -89,6 +174,21 @@ const KNOWN_BN: Record<string, string> = {
     "কুরিয়ারের কাছ থেকে স্পষ্ট উত্তর পাওয়া যায়নি। পার্সেলটি বাতিল হয়েও থাকতে পারে, নাও হতে পারে: কুরিয়ারের ওয়েবসাইটে দেখে নিন।",
   "This parcel is being booked with a courier right now. Wait two minutes, open the order again, and mark it shipped by hand only if it was not booked.":
     "এই পার্সেলটি এখনই কুরিয়ারে বুক হচ্ছে। দুই মিনিট অপেক্ষা করে অর্ডারটি আবার খুলুন। বুক না হয়ে থাকলে তবেই ট্র্যাকিং নম্বর লিখে “কুরিয়ারে দেওয়া হয়েছে বলে মার্ক করুন” বাটনে ক্লিক করুন।",
+  // Parcel events: lib/parcel-events.ts and the events route (issue 483)
+  "This parcel is cancelled.": "এই পার্সেলটি বাতিল হয়েছে।",
+  "This is a test booking: only a note for staff can be added.":
+    "এটি টেস্ট বুকিং: শুধু স্টাফের জন্য নোট লেখা যাবে।",
+  "This parcel is already delivered: only a note can be added.":
+    "এই পার্সেলটি ডেলিভারি হয়ে গেছে: এখন শুধু নোট লেখা যাবে।",
+  "The courier reports the status of this parcel: only a note can be added.":
+    "এই পার্সেলের স্ট্যাটাস কুরিয়ার থেকে নিজে থেকেই আসে: এখানে শুধু নোট লেখা যাবে।",
+  "Mark the parcel as sent first. Until then only a note can be added.":
+    "আগে পার্সেলটি পাঠানো হয়েছে বলে মার্ক করুন। তার আগে শুধু নোট লেখা যাবে।",
+  "This was already entered for about the same time.": "প্রায় একই সময়ের জন্য এটি আগেই লেখা হয়েছে।",
+  "This form was already saved. Look at the parcel's updates above; if something is missing, enter it again.":
+    "এই ফর্মটি আগেই একবার সেভ হয়েছে। ওপরে পার্সেলের আপডেটগুলো দেখুন; কিছু বাদ পড়ে থাকলে আবার লিখুন।",
+  "The time cannot be in the future.": "ভবিষ্যতের সময় দেওয়া যাবে না।",
+  "The time cannot be before the parcel was packed.": "পার্সেল প্যাক করার আগের সময় দেওয়া যাবে না।",
   "This parcel is already shipped or cancelled.":
     "এই পার্সেলটি আগেই কুরিয়ারে দেওয়া হয়েছে বা বাতিল হয়েছে।",
   "The delivery address has no valid mobile number. Book this parcel by hand.":
@@ -105,12 +205,39 @@ const KNOWN_BN: Record<string, string> = {
   "Your role does not allow this.": "আপনার রোলে এটি করা যায় না।",
   "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",
   "This staff account is switched off. Ask the Owner.": "এই স্টাফ অ্যাকাউন্টটি বন্ধ আছে। মালিককে বলুন।",
+  [`${TWO_FACTOR} Set it up in your profile first.`]:
+    "আপনার রোলে টু-ফ্যাক্টর বাধ্যতামূলক। আগে আপনার প্রোফাইলে সেটআপ করুন।",
+  [`${TWO_FACTOR} Sign in again with a code.`]:
+    "আপনার রোলে টু-ফ্যাক্টর বাধ্যতামূলক। কোড দিয়ে আবার লগইন করুন।",
+  "This cannot be switched on yet: the server is not ready for two-factor authentication. Tell our support.":
+    "এটি এখনো চালু করা যাবে না: সার্ভার টু-ফ্যাক্টরের জন্য তৈরি নয়। আমাদের সাপোর্টকে জানান।",
+  "Set up two-factor authentication for yourself first and sign in with a code. Then you can require it for the Owner role.":
+    "আগে নিজের টু-ফ্যাক্টর সেটআপ করে কোড দিয়ে লগইন করুন। তারপর মালিকের রোলে এটি বাধ্যতামূলক করা যাবে।",
+  'You cannot remove your own two-factor setup here. Use "Disable" in your profile.':
+    'নিজের টু-ফ্যাক্টর সেটআপ এখান থেকে মুছে ফেলা যায় না। আপনার প্রোফাইলে "Disable" চাপুন।',
+  'No new recovery codes were made: they are shown only once, during setup. To get new ones, press "Disable" under "Two-factor authentication" in your profile, type a code from the app, then set up two-factor authentication again. No phone any more? Ask another Owner to remove the setup.':
+    'নতুন রিকভারি কোড তৈরি হয়নি: কোডগুলো শুধু একবার, সেটআপের সময় দেখানো হয়। নতুন কোড পেতে আপনার প্রোফাইলে "Two-factor authentication"-এর নিচে "Disable" চাপুন, অ্যাপের একটি কোড লিখুন, তারপর টু-ফ্যাক্টর আবার সেটআপ করুন। ফোনটি আর নেই? অন্য কোনো মালিককে সেটআপটি মুছে দিতে বলুন।',
+  "This person has not set up two-factor authentication.": "তিনি এখনো টু-ফ্যাক্টর সেটআপ করেননি।",
   "Your session has ended. Sign in again.": "আপনার সেশন শেষ হয়ে গেছে। আবার লগইন করুন।",
   "This account has no role yet. Ask the Owner to assign one.":
     "এই অ্যাকাউন্টে এখনো রোল দেওয়া হয়নি। মালিককে একটি রোল দিতে বলুন।",
   "You cannot switch off your own account.": "নিজের অ্যাকাউন্ট নিজে বন্ধ করা যায় না।",
   "The shop needs an active Owner: give another user the Owner role first.":
     "দোকানে একজন সক্রিয় মালিক থাকতে হবে: আগে অন্য কাউকে মালিকের রোল দিন।",
+  "A default role cannot be changed or deleted. Duplicate it and change the copy.":
+    "ডিফল্ট রোল বদলানো বা মুছে ফেলা যায় না। রোলটি ডুপ্লিকেট করে কপিটি বদলান।",
+  "The Owner and Developer roles cannot be duplicated.": "মালিক ও ডেভেলপার রোল ডুপ্লিকেট করা যায় না।",
+  "Another role already has this name, in English or Bangla. Choose a different name.":
+    "ইংরেজি বা বাংলায় এই নামে আরেকটি রোল আছে। অন্য একটি নাম দিন।",
+  "This name has characters that cannot be used. Type it yourself with ordinary letters or numbers instead of pasting it.":
+    "এই নামে এমন অক্ষর আছে যা ব্যবহার করা যায় না। পেস্ট না করে সাধারণ অক্ষর বা সংখ্যা দিয়ে নামটি নিজে লিখুন।",
+  "A “View” permission is missing. Switch on “View” as well for everything this role may create or change, then save again.":
+    "একটি দেখার অনুমতি বাদ আছে। এই রোল যা যা তৈরি বা পরিবর্তন করতে পারে, সেগুলোর দেখার অনুমতিও চালু করুন, তারপর আবার সেভ করুন।",
+  "Only a default role can be put back to its default.": "শুধু ডিফল্ট রোল ডিফল্টে ফিরিয়ে নেওয়া যায়।",
+  "Someone still has this role. Give them another role first.":
+    "কারও এখনো এই রোল আছে। আগে তাঁকে অন্য রোল দিন।",
+  "An invite with this role is still waiting. Cancel the invite first.":
+    "এই রোলের একটি আমন্ত্রণ এখনো অপেক্ষায় আছে। আগে আমন্ত্রণটি বাতিল করুন।",
   "You can give only the Sales / Showroom or Warehouse / Stock role.":
     "আপনি শুধু সেলস / শোরুম বা ওয়্যারহাউস / স্টক রোল দিতে পারেন।",
   "A metrics refresh is already running.": "একটি মেট্রিক্স রিফ্রেশ ইতিমধ্যে চলছে।",
@@ -132,6 +259,8 @@ const KNOWN_BN: Record<string, string> = {
   // api/admin/customers/[id]/erase and lib/personal-data.ts (issue 223)
   "This customer still has open returns, warranties or amounts. Read them and confirm first.":
     "এই গ্রাহকের রিটার্ন, ওয়ারেন্টি বা টাকার হিসাব এখনো চলমান। আগে এগুলো দেখে নিশ্চিত করুন।",
+  "Nothing was erased. This order has a customer now, or its personal data was already erased. Reload the page.":
+    "কিছুই মোছা হয়নি। এই অর্ডারে এখন একজন গ্রাহক যুক্ত আছেন, অথবা এর ব্যক্তিগত তথ্য আগেই মুছে ফেলা হয়েছে। পেজটি আবার লোড করুন।",
   "This customer's personal data was already erased. Reload the page.":
     "এই গ্রাহকের ব্যক্তিগত তথ্য আগেই মুছে ফেলা হয়েছে। পেজটি আবার লোড করুন।",
   "The customer withdrew the request, or it was closed. Nothing was erased.":
@@ -165,6 +294,13 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/builder/attribute-rules.ts (issue 606)
   "Your role cannot change the door fields of a product. Ask the Owner if you need it.":
     "আপনার রোলে পণ্যের দরজার ঘরগুলো বদলানো যায় না। দরকার হলে মালিককে বলুন।",
+  // src/lib/rbac/product-write.ts (issue 287)
+  "Nothing was saved: your role cannot change prices, or whether a product is sold by the piece or by the metre. It needs the permission “Change selling prices”. Ask the Owner if you need it.":
+    "কিছু সেভ হয়নি: আপনার রোলে দাম বদলানো যায় না। পণ্য পিস হিসেবে না মিটার হিসেবে বিক্রি হবে, তা-ও বদলানো যায় না। এর জন্য “বিক্রির দাম বদলানো” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
+  "Nothing was saved: your role cannot change stock settings. It needs the permission “Adjust and count stock”. Ask the Owner if you need it.":
+    "কিছু সেভ হয়নি: আপনার রোলে স্টকের সেটিংস বদলানো যায় না। এর জন্য “স্টক সমন্বয় ও গণনা করা” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
+  "Nothing was saved: your role cannot change prices, stock settings, or whether a product is sold by the piece or by the metre. It needs the permissions “Change selling prices” and “Adjust and count stock”. Ask the Owner if you need them.":
+    "কিছু সেভ হয়নি: আপনার রোলে দাম ও স্টকের সেটিংস বদলানো যায় না। পণ্য পিস হিসেবে না মিটার হিসেবে বিক্রি হবে, তা-ও বদলানো যায় না। এর জন্য “বিক্রির দাম বদলানো” ও “স্টক সমন্বয় ও গণনা করা” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
   // src/lib/stock-lock.ts (issue 1622)
   "Someone else is changing this stock right now. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",
@@ -205,8 +341,28 @@ export function stockNow(err: unknown): number | null {
   return isConflict(err) && now ? Number(now) : null;
 }
 
+/** `marginRefusal` in src/lib/promotion-margin-guard.ts (issue 352). */
+export const MARGIN_REFUSAL =
+  /^Not saved\. This promotion would sell (\d+) products? below cost plus your minimum margin\./;
+
 /** Known server messages with a number or name in them (written as the server sends it). */
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
+  // lib/erase-refusals.ts
+  [
+    /^Nothing was erased\. The shop still holds online money of order #(\d+) that is not settled\. Go to Orders → Order queue and settle it in the list at the top\. After that you can erase\.( A new payment can take 15 minutes to appear\.)?$/,
+    (n, soon) =>
+      `কিছুই মোছা হয়নি। অর্ডার #${n}-এর অনলাইন পেমেন্টের কিছু টাকা এখনো শপের কাছে আছে, এর ব্যবস্থা করা হয়নি। Orders → Order queue পেজে গিয়ে ওপরের তালিকায় আগে এর কাজ শেষ করুন। এরপর তথ্য মুছতে পারবেন।${soon ? " নতুন পেমেন্ট তালিকায় আসতে 15 মিনিট লাগতে পারে।" : ""}`,
+  ],
+  [
+    /^Nothing was erased\. A refund of order #(\d+) is not finished, or it is not known whether it was sent\. Go to Orders → Order queue and settle that in the list at the top\. After that you can erase\. A new refund can take 10 minutes to appear there\. If it finishes by itself, it does not appear: then just try again\.$/,
+    (n) =>
+      `কিছুই মোছা হয়নি। অর্ডার #${n}-এর একটি রিফান্ড শেষ হয়নি, অথবা সেটি পাঠানো হয়েছে কি না জানা যায়নি। Orders → Order queue পেজে গিয়ে ওপরের তালিকায় আগে এর কাজ শেষ করুন। এরপর তথ্য মুছতে পারবেন। নতুন রিফান্ড ওই তালিকায় আসতে 10 মিনিট লাগতে পারে। রিফান্ডটি নিজে থেকে শেষ হয়ে গেলে তালিকায় আসবে না: তখন শুধু আবার চেষ্টা করুন।`,
+  ],
+  // acceptedTooLate in lib/courier-api/booking.ts
+  [
+    /^The courier accepted booking (.+)\. Cancel it there\.$/,
+    (n) => `কুরিয়ার বুকিং ${n} গ্রহণ করেছে। কুরিয়ারের কাছে এটি বাতিল করুন।`,
+  ],
   // The courier's own error comes first, then what to do about it (lib/courier-api/booking.ts).
   [
     /^[\s\S]*The parcel may still have been booked: check the courier portal for reference (.+) before booking again\.$/,
@@ -256,6 +412,11 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
     STOCK_CHANGED,
     (n) => `আপনি বদলানোর সময় এই স্টক বদলে গেছে: এখন ${n}টি আছে। সংখ্যাটি দেখে আবার সেভ করুন।`,
   ],
+  [
+    MARGIN_REFUSAL,
+    (n) =>
+      `সেভ হয়নি। এই প্রমোশনে ${n}টি পণ্যের দাম কেনা দাম ও ন্যূনতম মার্জিনের নিচে নেমে যাবে। স্ট্যাটাস Draft করে সেভ করুন। তারপর প্রমোশনের পেজে "মার্জিন" কার্ডে "তবু চালু করুন" চাপুন।`,
+  ],
   // src/lib/stock-count.ts (issue 1813)
   [
     /^Line (\d+): more than one location is called "(.+)"\. Nothing was read\./,
@@ -291,6 +452,9 @@ function knownBn(en: string): string | undefined {
   }
   return undefined;
 }
+
+/** A server message shown as it is, with its বাংলা when we know it. */
+export const knownText = (en: string): Text => ({ en, bn: knownBn(en) ?? en });
 
 /**
  * The error in both languages for `t()`: known server messages and common statuses get বাংলা;

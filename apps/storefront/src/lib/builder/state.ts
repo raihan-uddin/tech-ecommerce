@@ -142,10 +142,17 @@ export const DEFAULT_STATE: BuilderState = {
   step: 1,
 };
 
-const PLACE_SET = new Set<string>(["home", "shop", "office", "factory", "warehouse", "other"]);
-const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export const PLACE_SET = new Set<string>([
+  "home",
+  "shop",
+  "office",
+  "factory",
+  "warehouse",
+  "other",
+]);
+export const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** A cart package id (backend `PACKAGE_ID`). */
-const PACKAGE_ID = /^pkg_[a-f0-9]{8,32}$/;
+export const PACKAGE_ID = /^pkg_[a-f0-9]{8,32}$/;
 const count = (v: unknown) =>
   typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= MAX_CAMERAS ? v : null;
 
@@ -262,26 +269,33 @@ export function parseState(raw: unknown): BuilderState {
   return { answers, picks, step: Math.floor(step), ...(replace ? { replace } : {}) };
 }
 
-/** The `?p=` value for a state (URL-safe base64 of its JSON). */
-export function encodeState(state: BuilderState): string {
-  const json = JSON.stringify(state);
-  const bytes = new TextEncoder().encode(json);
+/** URL-safe base64 of a value's JSON: what every builder's `?p=` holds. */
+export function encodeLink(value: object): string {
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
   let bin = "";
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+/** What a `?p=` value holds, unchecked; null when it is missing or not ours. */
+export function decodeLink(value: string | null | undefined): unknown {
+  if (!value || value.length > 4000) return null;
+  try {
+    const bin = atob(value.replace(/-/g, "+").replace(/_/g, "/"));
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+/** The `?p=` value for a state. */
+export const encodeState = (state: BuilderState) => encodeLink(state);
+
 /** The state in a `?p=` value; the default state when it is missing or not ours. */
 export function decodeState(value: string | null | undefined): BuilderState {
-  if (!value || value.length > 4000) return DEFAULT_STATE;
-  try {
-    const b64 = value.replace(/-/g, "+").replace(/_/g, "/");
-    const bin = atob(b64);
-    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-    return parseState(JSON.parse(new TextDecoder().decode(bytes)));
-  } catch {
-    return DEFAULT_STATE;
-  }
+  const raw = decodeLink(value);
+  return raw === null ? DEFAULT_STATE : parseState(raw);
 }
 
 /**

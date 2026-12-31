@@ -5,13 +5,23 @@ import type DemandModuleService from "../../modules/demand/service";
 import { renderLeadEmail, type LeadPackage } from "../builder-lead";
 import { renderContactEmail } from "../contact-message";
 import { adminAppUrl } from "../staff/invite-email";
-import { storeInfo, type TimeWindowRef, type StaffEntryRef } from "./order-emails";
+import {
+  storeInfo,
+  type PaymentChecksRef,
+  type StaffEntryRef,
+  type TimeWindowRef,
+} from "./order-emails";
+import { shownReference } from "../payments/check-payments";
+import { GATEWAYS } from "../payments/gateways";
+import { stillOpen } from "../payments/payment-checks";
 import { unfinishedBetween } from "../unfinished-orders";
 import {
+  renderPaymentChecks,
   renderProductRequests,
   renderUnfinishedOrders,
   STAFF_BUILDER_LEAD,
   STAFF_CONTACT_MESSAGE,
+  STAFF_PAYMENT_CHECKS,
   STAFF_PRODUCT_REQUESTS,
   STAFF_UNFINISHED_ORDERS,
 } from "./templates";
@@ -26,7 +36,7 @@ export class NothingToTell extends Error {}
 /** Products named in one product request email; the rest is a number. */
 const MAX_LISTED = 10;
 
-type Data = Partial<StaffEntryRef & TimeWindowRef>;
+type Data = Partial<StaffEntryRef & TimeWindowRef & PaymentChecksRef>;
 type Message = { subject: string; html: string; text: string };
 
 const demandOf = (container: MedusaContainer) =>
@@ -103,6 +113,23 @@ async function unfinishedOrders(container: MedusaContainer, data: Data): Promise
   });
 }
 
+/** Read again at each try: a payment staff have dealt with meanwhile is not named. */
+async function paymentChecks(container: MedusaContainer, { check_ids }: Data): Promise<Message> {
+  if (!check_ids) throw new Error("Email has no check_ids");
+  const open = await stillOpen(check_ids);
+  if (!open.length) throw new NothingToTell();
+  return renderPaymentChecks({
+    store: await storeInfo(container, "en"),
+    payments: open.map((row) => ({
+      gateway: GATEWAYS.find((g) => g.slug === row.gateway)?.name ?? row.gateway,
+      reference: shownReference(row),
+      amount: row.amount,
+      paid: row.state === "paid_without_order",
+    })),
+    url: adminAppUrl(process.env, "/order-queue"),
+  });
+}
+
 export const STAFF_REQUEST_EMAILS: Record<
   string,
   (container: MedusaContainer, data: Data) => Promise<Message>
@@ -111,4 +138,5 @@ export const STAFF_REQUEST_EMAILS: Record<
   [STAFF_BUILDER_LEAD]: builderLead,
   [STAFF_PRODUCT_REQUESTS]: productRequests,
   [STAFF_UNFINISHED_ORDERS]: unfinishedOrders,
+  [STAFF_PAYMENT_CHECKS]: paymentChecks,
 };

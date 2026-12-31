@@ -26,6 +26,8 @@ export type QueueRow = {
   courier: string | null;
   tracking_number: string | null;
   status: QueueStatus;
+  /** Products are missing: paid without enough stock, or its reserved pieces are not there. */
+  stock_short: boolean;
   to_pack: { id: string; quantity: number }[];
 };
 
@@ -144,9 +146,10 @@ export function exportUrl(f: QueueFilters): string {
   return `/admin/order-queue/export${query ? `?${query}` : ""}`;
 }
 
-/** The chosen rows that still have lines to pack. */
-export function packable(rows: QueueRow[], selected: ReadonlySet<string>): QueueRow[] {
-  return rows.filter((r) => selected.has(r.id) && r.to_pack.length > 0);
+/** The chosen rows that still have lines to pack; those with missing stock are packed one by one. */
+export function packable(rows: QueueRow[], selected: ReadonlySet<string>) {
+  const open = rows.filter((r) => selected.has(r.id) && r.to_pack.length > 0);
+  return { toPack: open.filter((r) => !r.stock_short), short: open.filter((r) => r.stock_short) };
 }
 
 /** "2 x Camera, 1 x Cable", cut after `max` lines with "+N". */

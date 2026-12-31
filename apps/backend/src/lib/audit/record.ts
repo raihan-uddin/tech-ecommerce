@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, generateEntityId, Modules } from "@medusajs/
 import { createStep, StepResponse } from "@medusajs/framework/workflows-sdk";
 import { AUDIT_LOG_MODULE } from "../../modules/audit-log";
 import type AuditLogModuleService from "../../modules/audit-log/service";
+import { DEVELOPER_ROLE } from "../rbac/matrix";
 import { RECORD_ID } from "../job-alerts";
 
 /** Who did it. Built from the request by `auditActor()` (lib/audit/actor.ts). */
@@ -22,6 +23,9 @@ export type AuditInput = {
   after?: unknown;
   source?: "medusa" | "payload" | "system";
 };
+
+/** Activity log entries about support access itself: `breakglass.start`, `breakglass.end`. */
+export const SUPPORT_ACCESS_ACTIONS = "breakglass.";
 
 export const MASK = "••••";
 
@@ -136,6 +140,9 @@ function entryOf(input: AuditInput, actorEmail: string | null) {
     actor_user_id: input.actor.user_id,
     actor_email: actorEmail,
     actor_role: input.actor.role,
+    // Support access (issue 291): its start and end, and everything done by a Developer account.
+    breakglass:
+      input.actor.role === DEVELOPER_ROLE || input.action.startsWith(SUPPORT_ACCESS_ACTIONS),
     ip: input.actor.ip ?? null,
     user_agent: input.actor.user_agent?.slice(0, 512) ?? null,
     action: input.action,
@@ -168,14 +175,15 @@ export async function recordAuditInTransaction(
 ) {
   const e = entryOf(input, email);
   await trx.raw(
-    `insert into audit_entry (id, actor_user_id, actor_email, actor_role, ip, user_agent, action,
-       entity_type, entity_id, before, after, source)
-     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?)`,
+    `insert into audit_entry (id, actor_user_id, actor_email, actor_role, breakglass, ip, user_agent,
+       action, entity_type, entity_id, before, after, source)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?)`,
     [
       id,
       e.actor_user_id,
       e.actor_email,
       e.actor_role,
+      e.breakglass,
       e.ip,
       e.user_agent,
       e.action,
