@@ -3,11 +3,15 @@ import { ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
+import { BREVO_API } from "../../src/lib/email/brevo";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { DEMAND_MODULE } from "../../src/modules/demand";
+import type DemandModuleService from "../../src/modules/demand/service";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
 import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
 import { loadAllClients } from "../helpers/clients";
+import { configureEmail } from "../helpers/email";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
@@ -30,7 +34,8 @@ async function eventually(check: () => Promise<void>) {
 
 // Catalogue → Prices in the new admin (issue 2319) saves each changed row on its own through
 // POST /admin/variants/:id/shop-price (#2311). Three rows saved one after the other: each save
-// leaves its own activity-log entry, price-history point and search sync, as a single save does.
+// leaves its own activity-log entry, price-history point, price alert and search sync, as a single
+// save does.
 medusaIntegrationTestRunner({
   env: {},
   testSuite: ({ api, getContainer }) => {
@@ -38,13 +43,22 @@ medusaIntegrationTestRunner({
       const realFetch = globalThis.fetch;
       const meiliBefore = process.env.MEILISEARCH_HOST;
       let indexed: string[] = [];
+      /** Who was emailed (the price alerts). */
+      let emailed: string[] = [];
 
       beforeEach(() => {
         indexed = [];
+        emailed = [];
         process.env.MEILISEARCH_HOST = MEILI;
-        // The search server: records the products written, and answers every task as done.
+        // The search server records the products written and answers every task as done; the
+        // email service records who is emailed. One mock for both (helpers/email's mockBrevo
+        // would replace this one).
         jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
           const url = String(input);
+          if (url.startsWith(BREVO_API)) {
+            emailed.push(JSON.parse(String(init!.body)).to[0].email);
+            return new Response(JSON.stringify({ messageId: "<m@test>" }), { status: 201 });
+          }
           if (!url.startsWith(MEILI)) return realFetch(input as never, init);
           if (url.includes("/documents?") && init?.method === "POST") {
             indexed.push(...(JSON.parse(String(init.body)) as { id: string }[]).map((d) => d.id));
@@ -60,7 +74,7 @@ medusaIntegrationTestRunner({
         jest.restoreAllMocks();
       });
 
-      it("each save: activity log, price history and search sync for its own row", async () => {
+      it("each save: activity log, price history, price alert and search sync for its own row", async () => {
         const container = getContainer();
         await seedRoles(container);
         const seeded = await seedStore(container, client!);
@@ -90,6 +104,24 @@ medusaIntegrationTestRunner({
         const manager = await staffUser(container, "manager");
         const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
         const extras = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
+        // Price-drop alerts: the second row's new price (2050) reaches its target (2100); the
+        // third's (3050) stays above its own (2999).
+        await configureEmail(container);
+        const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+        await demand.createPriceAlerts([
+          {
+            variant_id: rows[1]!.variantId,
+            product_id: rows[1]!.productId,
+            email: "second@example.com",
+            target_amount: 2100,
+          },
+          {
+            variant_id: rows[2]!.variantId,
+            product_id: rows[2]!.productId,
+            email: "third@example.com",
+            target_amount: 2999,
+          },
+        ]);
 
         for (const row of rows) {
           indexed = [];
@@ -114,6 +146,15 @@ medusaIntegrationTestRunner({
           });
           expect(indexed).toContain(row.productId);
         }
+
+        // Exactly the row whose new price reached its target sent the alert.
+        await eventually(async () => {
+          expect(emailed).toEqual(["second@example.com"]);
+        });
+        const status = async (i: number) =>
+          (await demand.listPriceAlerts({ variant_id: rows[i]!.variantId })).map((a) => a.status);
+        expect(await status(1)).toEqual(["notified"]);
+        expect(await status(2)).not.toContain("notified");
 
         // One row's save never touched another's price.
         for (const row of rows) {
