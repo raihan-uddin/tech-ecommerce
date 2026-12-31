@@ -8,11 +8,15 @@ import {
 
 describe("staff password rules (issue 288)", () => {
   it("needs the minimum length, counted in characters", () => {
-    expect(passwordProblem("elevenchars", 12)).toBe("Use at least 12 characters.");
+    expect(passwordProblem("elevenchars", 12)).toBe(
+      "Use at least 12 characters. / অন্তত 12 অক্ষর দিন।",
+    );
     expect(passwordProblem("twelve chars", 12)).toBeNull();
     // Six emoji are twelve UTF-16 units but six characters.
-    expect(passwordProblem("😀😀😀😀😀😀", 12)).toBe("Use at least 12 characters.");
-    expect(passwordProblem("fourteen chars", 16)).toBe("Use at least 16 characters.");
+    expect(passwordProblem("😀😀😀😀😀😀", 12)).toBe(
+      "Use at least 12 characters. / অন্তত 12 অক্ষর দিন।",
+    );
+    expect(passwordProblem("fourteen chars", 16)).toMatch(/^Use at least 16 characters\./);
   });
 
   it("refuses more than 128 characters", () => {

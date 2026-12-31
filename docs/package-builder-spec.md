@@ -14,11 +14,11 @@ The Package Builder is TMEBD's main differentiator. We found no competitor in Ba
 | Area | Frames |
 |---|---|
 | Hub | P-01 (builder types and ready-made packages) |
-| Quick quote | P-00 desktop (3 questions, spot picker, instant price); PM-03 mobile in Bangla |
+| Quick quote | P-00 desktop (3 questions, spot picker, instant price); phones and Bangla use the same page (no separate frame, owner 27 Dec 2026) |
 | CCTV builder, 7 steps | P-02a Place · P-02 Cameras · P-02b System · P-02c Recorder · P-03 Storage · P-02d Accessories & installation · P-04 Review & quotation |
 | Security builder, 5 steps | P-05a Doors · P-05b Verification · P-05 Lock & hardware · P-05c Attendance · P-05d Review |
 | Network / PC | P-06 Network · P-07 PC (template only: TMEBD has no CPU, motherboard or RAM stock) |
-| Mobile / tablet | PM-01 Cameras step · PM-02 Package sheet · PM-03 Quick quote (Bangla) · P-12 Tablet 834 |
+| Mobile / tablet | PM-01 Cameras step · PM-02 Package sheet · P-12 Tablet 834 |
 | After the builder | P-09 Cart with grouped package · P-10 PDF quotation (A4) · P-11 Shared package link |
 | Stock | S-01 card states · S-02 out-of-stock product page · S-03 request form · S-05 mobile · S-06 success, error, empty and loading states |
 | Admin | B15 Builder rules · B16 Demand |
@@ -59,7 +59,7 @@ The prototype is wired: the hub leads into every builder, every step has Next/Ba
    - A package is one group in the cart: edit it in the builder, or remove the whole package.
    - Stock is re-checked when the cart opens and again at checkout.
 9. **Quotation:**
-   - number, date, 7-day validity, company/BIN fields, terms, a QR code to the shared link
+   - number, date, no price hold (owner, 27 Dec 2026): a quotation saved to an account can be accepted for 7 days, at the prices of the day it is accepted, company/BIN fields, terms, a QR code to the shared link
    - VAT "as applicable"
 10. **EMI is an optional add-on.** EMI text appears only when the store has turned the EMI add-on on in Admin → Payments.
 
@@ -129,9 +129,9 @@ The builder is a generic engine with rules per client. For other clients it is a
 
 ## 7. Operations decisions needed before launch
 
-1. ~~Installation pricing model~~ **Decided:** the price depends on package value, using bands set in Admin B15 (example: up to ৳15k → ৳1,500; ৳15–30k → ৳2,000; ৳30–60k → ৳3,500; ৳60k–1.2 lakh → ৳6,000; above that, a site survey quote), plus extra charges for outside Dhaka, height and conduit. **Still needed:** TMEBD's real band values, and who does site surveys.
-2. **Call-backs:** who handles requests and quotes, and how quickly they respond. Only promise what the team can keep.
-3. **Quote hold:** is the 7-day price hold honoured if the supplier price changes?
+1. ~~Installation pricing model~~ **Decided:** the price depends on package value, using bands set in Admin B15 (example: up to ৳15k → ৳1,500; ৳15–30k → ৳2,000; ৳30–60k → ৳3,500; ৳60k–1.2 lakh → ৳6,000; above that, a site survey quote), plus extra charges for outside Dhaka, height and conduit. **Decided (owner, 27 Dec 2026):** TMEBD confirms the installation price by phone, like Arvex (`builder.installationPricing: "phone"`), so it needs no band values; the bands stay for a client that wants them. The shop's own engineers do site surveys, arranged by phone. The installation day is agreed on the call after the order; checkout has no date step.
+2. ~~Call-backs~~ **Decided (owner, 27 Dec 2026):** the admin handles call-back requests; the site promises no response time.
+3. ~~Quote hold~~ **Decided (owner, 27 Dec 2026):** a quotation is not a price hold. It shows the prices of its day; the order takes the price of the day it is placed.
 4. ~~Launch scope~~ **Decided:** the store launches on the current dates. Phase 2: CCTV builder + stock features. Phase 3: Security builder + Request form + Demand board. Phase 4: Network + PC builders. Everything is designed up front.
 5. **Template:** should the builder be a paid module for other clients?
 6. **Brand assets:** official logo files for bKash, Nagad, Rocket, SSLCOMMERZ, VISA/Mastercard/AMEX and the camera brands. The ones in the designs are placeholders.

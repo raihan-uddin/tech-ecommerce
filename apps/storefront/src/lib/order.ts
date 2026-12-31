@@ -7,6 +7,8 @@ import { backendClientHeaders } from "./backend-headers.ts";
 import { onlinePaymentCode, type OnlinePaymentCode } from "./checkout.ts";
 import { medusa } from "./medusa.ts";
 import { isId } from "./id.ts";
+import { withReadLimit } from "./read-limit.ts";
+import { isMedusaUnavailable } from "./unavailable.ts";
 
 // The order just placed, for the confirmation page (#233). Guests have no account at launch, so
 // the order id travels in an httpOnly cookie set by placeOrder, never in the URL: nobody can open
@@ -45,10 +47,24 @@ export function parseOrderCookie(raw: string | undefined) {
     : null;
 }
 
-export interface PlacedOrder {
-  order: HttpTypes.StoreOrder;
-  pickup: boolean;
-}
+/**
+ * `order: null`: the order was placed (its cookie is only set after that), but the backend cannot
+ * show it right now (issue 2109).
+ */
+export type PlacedOrder = { order: HttpTypes.StoreOrder | null; pickup: boolean };
+
+/**
+ * The confirmation page waits this long for the order it was just told about, then says "your
+ * order was placed" and asks again by itself. Shorter than the pages' read limit: a shopper who
+ * waits longer, or reads "try again", may order a second time.
+ */
+export const PLACED_READ_LIMIT_MS = 5000;
+
+/** The backend gave no answer, or failed: says nothing about the order. */
+const noAnswer = (err: unknown) =>
+  err instanceof TypeError ||
+  isMedusaUnavailable(err) ||
+  (err instanceof FetchError && (err.status ?? 500) >= 500);
 
 /**
  * What the order pages read beyond Medusa's default store order fields, all on its allowed list
@@ -68,25 +84,35 @@ export const onlinePayment = (order: HttpTypes.StoreOrder): OnlinePaymentCode | 
 /** Paid through an online gateway (#491): nothing is left to pay on delivery or at the showroom. */
 export const paidOnline = (order: HttpTypes.StoreOrder) => !!onlinePayment(order);
 
+/** Something was missing when the paid order was placed (issue 1820): staff call the customer. */
+export const stockShort = (order: HttpTypes.StoreOrder) => order.metadata?.stock_short === true;
+
 export async function getPlacedOrder(): Promise<PlacedOrder | null> {
   const placed = parseOrderCookie((await cookies()).get(ORDER_COOKIE)?.value);
   if (!placed) return null;
-  // Placed signed in and nobody is now. A failed lookup says nothing: the order is still shown.
-  if (placed.mark === "account" && (await currentCustomer().catch(() => undefined)) === null)
-    return null;
-  try {
-    const headers = {
-      ...(await backendClientHeaders()),
-      ...(placed.token ? { "x-order-token": placed.token } : {}),
-    };
-    const { order } = await medusa().store.order.retrieve(
-      placed.orderId,
-      { fields: ORDER_FIELDS },
-      headers,
-    );
-    return { order, pickup: placed.pickup };
-  } catch (err) {
-    if (err instanceof FetchError && err.status === 404) return null;
-    throw err;
-  }
+  return withReadLimit(PLACED_READ_LIMIT_MS, async () => {
+    // Placed signed in and nobody is now. A failed lookup says nothing: the order is still shown.
+    if (placed.mark === "account" && (await currentCustomer().catch(() => undefined)) === null)
+      return null;
+    try {
+      const headers = {
+        ...(await backendClientHeaders()),
+        ...(placed.token ? { "x-order-token": placed.token } : {}),
+      };
+      const { order } = await medusa().store.order.retrieve(
+        placed.orderId,
+        { fields: ORDER_FIELDS },
+        headers,
+      );
+      return { order, pickup: placed.pickup };
+    } catch (err) {
+      if (err instanceof FetchError && err.status === 404) return null;
+      if (noAnswer(err)) {
+        // Any failure to reach the backend counts, so it is on record what it was.
+        console.error("placed order: not read, the page says its details follow", err);
+        return { order: null, pickup: placed.pickup };
+      }
+      throw err;
+    }
+  });
 }

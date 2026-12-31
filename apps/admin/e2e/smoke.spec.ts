@@ -1,0 +1,189 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const fake = "http://127.0.0.1:4011";
+
+function token(claims: Record<string, unknown>): string {
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  return `${part({ alg: "none", typ: "JWT" })}.${part(claims)}.sig`;
+}
+
+async function reset() {
+  await fetch(`${fake}/log/reset`, { method: "POST" });
+}
+
+async function log(): Promise<string[]> {
+  const res = await fetch(`${fake}/log`);
+  return (await res.json()) as string[];
+}
+
+async function signIn(page: Page, email: string, password: string) {
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+test.beforeEach(reset);
+
+test("a page without a session opens the login page", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+});
+
+test("the rail stays on screen at tablet width", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto("/login");
+  await signIn(page, "staff@example.com", "right-password");
+  await expect(page.getByRole("link", { name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "SEO & growth" })).toBeVisible();
+});
+
+test("the keyboard passes the rail in one step, and the site editor says where it opens", async ({
+  page,
+}) => {
+  await page.goto("/login");
+  await expect(page).toHaveTitle("Sign in · Admin");
+  await signIn(page, "staff@example.com", "right-password");
+  await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
+  const editor = page.getByRole("link", { name: "Site editor (opens in a new tab)" });
+  await expect(editor).toHaveAttribute("href", /^https:\/\/admin\.[a-z0-9.-]+\/cms$/);
+
+  await page.goto("/orders");
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await expect(skip).toBeFocused();
+  await skip.press("Enter");
+  await expect(page).toHaveURL(/#content$/);
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeEnabled();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeFocused();
+});
+
+test("a page asks the API for the staff member once", async ({ page }) => {
+  await page.goto("/login");
+  await signIn(page, "staff@example.com", "right-password");
+  await expect(page.getByText("Permissions 1")).toBeVisible();
+  await reset();
+  // The HTML only: the page's own script asks /api/me once more.
+  expect((await page.request.get("/")).status()).toBe(200);
+  expect((await log()).filter((line) => line === "GET /admin/me/permissions")).toHaveLength(1);
+});
+
+test("the login page is usable on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByLabel("Email")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+});
+
+test("a wrong password uses one sentence and hides the API text", async ({ page }) => {
+  await page.goto("/login");
+  await signIn(page, "nobody@example.com", "not-the-password");
+  // Next's route announcer is also role=alert, so match the sentence itself.
+  await expect(page.getByText("Email or password is wrong.")).toBeVisible();
+  await expect(page.getByText("does not exist")).toHaveCount(0);
+});
+
+test("staff can sign in, see their permissions, and sign out", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/login");
+  await signIn(page, "staff@example.com", "right-password");
+  await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
+  await expect(page.getByText("Role")).toContainText("sales");
+  await expect(page.getByText("Permissions 1")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Admin" })).toBeVisible();
+  await expect(page).toHaveTitle("Home · Admin");
+  // Nothing is offered before it works: Search is #377, Copilot a later issue.
+  await expect(page.getByRole("button")).toHaveText(["Sign out"]);
+  await expect(page.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "Orders" }).click();
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await expect(page).toHaveTitle("Orders · Admin");
+  await expect(page.getByRole("link", { name: "Orders" })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "Home" }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/login$/);
+  expect(await log()).toContain("DELETE /auth/session");
+});
+
+test("the form waits for the page's script and never puts its fields in the address", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto("/login");
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeDisabled();
+  await page.getByLabel("Email").fill("staff@example.com");
+  await page.getByLabel("Password").fill("right-password");
+  await page.getByLabel("Password").press("Enter");
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.locator("form")).toHaveAttribute("method", "post");
+  await context.close();
+});
+
+test("`next` always opens a page of this app", async ({ page }) => {
+  await page.goto("/login?next=/%09/evil.example");
+  await signIn(page, "staff@example.com", "right-password");
+  await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
+  await expect(page).toHaveURL("http://127.0.0.1:3101/");
+  for (const next of [
+    "/%09/evil.example",
+    "/%0A/evil.example",
+    "/.//evil.example",
+    "%2F%2Fevil.example",
+  ]) {
+    await page.goto(`/login?next=${next}`);
+    await expect(page).toHaveURL("http://127.0.0.1:3101/");
+  }
+});
+
+test("sign-in and sign-out take JSON from this app's own pages only", async ({ request }) => {
+  for (const path of ["/api/session", "/api/session/logout"]) {
+    const refused: Record<string, string>[] = [
+      { "content-type": "application/json" },
+      { "content-type": "application/json", "sec-fetch-site": "same-site" },
+      { "content-type": "text/plain; application/json", "sec-fetch-site": "same-origin" },
+    ];
+    for (const headers of refused) {
+      const res = await request.post(path, { headers, data: "{}" });
+      expect(res.status(), `${path} ${JSON.stringify(headers)}`).toBe(403);
+    }
+  }
+  expect((await log()).filter((line) => line !== "GET /log")).toEqual([]);
+});
+
+test("a stale token is refreshed before the page loads", async ({ page, context }) => {
+  await context.addCookies([
+    {
+      name: "tn_admin",
+      value: token({ iat: Math.floor(Date.now() / 1000) - 300, actor_id: "user_1" }),
+      url: "http://127.0.0.1:3101",
+      httpOnly: true,
+      sameSite: "Lax",
+    },
+  ]);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
+  expect(await log()).toContain("POST /auth/token/refresh");
+});
+
+test("a cookie that is not a token returns to login", async ({ page, context }) => {
+  await context.addCookies([
+    {
+      name: "tn_admin",
+      value: "not-a-token",
+      url: "http://127.0.0.1:3101",
+      httpOnly: true,
+      sameSite: "Lax",
+    },
+  ]);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+});

@@ -6,7 +6,7 @@ import {
   NAGAD_SANDBOX,
   PAYER_NUMBER,
 } from "../../../../integration-tests/helpers/nagad-mock";
-import { GatewayError } from "../gateways";
+import { GatewayError, GatewayUnclear } from "../gateways";
 import {
   checkPayment,
   createPayment,
@@ -225,17 +225,21 @@ describe("Nagad", () => {
       ["Fraud", "failed"],
       ["InvalidRequest", "failed"],
       ["UnKnownFailed", "failed"],
-      // Still being paid, or a state we must not guess about: the session stays open.
+      ["OrderInitiated", "pending"],
       ["Ready", "pending"],
       ["InProgress", "pending"],
-      ["OtpSent", "pending"],
-      ["PinGiven", "pending"],
-      ["PartialCancelled", "pending"],
-      ["SomethingNew", "pending"],
     ])("%s is %s", async (status, state) => {
       nagad.only().order.status = status;
       expect(await checkPayment(CFG, ask)).toEqual({ state });
     });
+
+    it.each(["OtpSent", "PinGiven", "PartialCancelled", "SomethingNew"])(
+      "%s: nobody can say, never 'not paid' (#521)",
+      async (status) => {
+        nagad.only().order.status = status;
+        await expect(checkPayment(CFG, ask)).rejects.toThrow(GatewayUnclear);
+      },
+    );
 
     it("throws (the payment stays open) when Nagad cannot answer or does not know it", async () => {
       await expect(checkPayment(CFG, { ...ask, payment_ref_id: "UNKNOWN" })).rejects.toThrow(

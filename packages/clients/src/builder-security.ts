@@ -15,7 +15,16 @@
  * - So is whatever could shut people in: a lock that stays locked in a power cut (or not known to
  *   open), no exit button, a fire or escape door.
  */
-import type { Check, InstallationAnswer, L10n, Line, Place, Swap, Totals } from "./builder.ts";
+import type {
+  Check,
+  InstallationAnswer,
+  L10n,
+  Line,
+  Option,
+  Place,
+  Swap,
+  Totals,
+} from "./builder.ts";
 
 /** Step 3's door type cards. `metal` covers metal and fire doors. */
 export const DOOR_TYPES = ["glass", "wooden", "metal", "shutter"] as const;
@@ -124,6 +133,22 @@ export const LOCK_REQUEST_CONTACT: L10n = {
   en: "This lock is out of stock. Give your name and mobile number: we use them to call you about this lock.",
   bn: "এই লক এখন স্টকে নেই। আপনার নাম ও মোবাইল নম্বর দিন: এই লকের ব্যাপারে আপনাকে কল করার জন্য আমরা এগুলো ব্যবহার করব।",
 };
+
+/** A terminal the customer can choose (step 2), or why not. Never a margin or cost. */
+export type TerminalOption = Pick<
+  Option,
+  | "product_id"
+  | "variant_id"
+  | "title"
+  | "path"
+  | "thumbnail"
+  | "brand"
+  | "price"
+  | "stock"
+  | "disabled"
+  | "disabled_reason"
+  | "price_difference"
+> & { functions: TerminalFunction[] };
 
 /** A lock that is out of stock: asked for, not charged. No price on purpose. */
 export interface RequestedItem {

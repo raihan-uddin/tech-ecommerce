@@ -3,24 +3,27 @@ import { MedusaError } from "@medusajs/framework/utils";
 import type { z } from "@medusajs/framework/zod";
 import {
   accountService,
+  assertBuilderOn,
   packageViews,
   price,
   savedFields,
   sessionCustomer,
   type SavePackageBody,
 } from "../../../../../lib/builder/account";
+import { buildersOn } from "../../../../../lib/builder/validators";
 import { MAX_SAVED_PACKAGES } from "../../../../../lib/quotation";
 
 /**
  * GET /store/customers/me/packages (#225, F-30): the session customer's saved packages, newest
  * first, each priced again now (total, change since saved, compatibility) with its quote state.
+ * Packages of every builder (issue 609); `current` is null for one that cannot be priced now.
  */
 export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   const rows = await accountService(req.scope).listSavedPackages(
     { customer_id: sessionCustomer(req) },
     { take: MAX_SAVED_PACKAGES, order: { created_at: "DESC" } },
   );
-  res.json({ packages: await packageViews(req.scope, rows as never) });
+  res.json({ packages: await packageViews(req.scope, rows as never, await buildersOn(req)) });
 }
 
 /**
@@ -32,6 +35,9 @@ export async function POST(
   res: MedusaResponse,
 ) {
   const customer_id = sessionCustomer(req);
+  const { name, request, builder = "cctv" } = req.validatedBody;
+  const on = await buildersOn(req);
+  assertBuilderOn(on, builder);
   const svc = accountService(req.scope);
   const full = () =>
     new MedusaError(
@@ -41,13 +47,12 @@ export async function POST(
   // A cheap early answer; the cap itself is checked again with the insert, under a lock.
   const [, count] = await svc.listAndCountSavedPackages({ customer_id }, { take: 1 });
   if (count >= MAX_SAVED_PACKAGES) throw full();
-  const { name, request } = req.validatedBody;
-  const result = await price(req.scope, request);
+  const result = await price(req.scope, builder, request);
   const row = await svc.createSavedPackageCapped(
-    { customer_id, name, ...savedFields(request, result) },
+    { customer_id, name, builder, ...savedFields(request, result) },
     MAX_SAVED_PACKAGES,
   );
   if (!row) throw full();
-  const [view] = await packageViews(req.scope, [row as never]);
+  const [view] = await packageViews(req.scope, [row as never], on);
   res.status(201).json({ package: view });
 }

@@ -14,6 +14,10 @@
 //   POST /__mock/builder-account/fail {mode: "error" | "timeout" | null}  (the two list reads)
 //   POST /__mock/quotations/:id {status?: "cancelled", expired?: true, today_total?: number}
 //   POST /__mock/packages/:id {total_at_save: number}  (a price change since saved)
+//   POST /__mock/security-package {view} (bearer: the customer): a saved Security package, listed as
+//     sent (issue 609; the mock has no such engine)
+//   POST /__mock/quotations/:id {builder, requested}: a Security quotation with a lock on request;
+//     Accept then answers 409 contact_needed until `contact` is sent
 //   POST /__mock/staff-quotation {title, variant_id, quantity} (bearer: the customer): a staff
 //     quote (backend PR 2), which Accept adds as plain lines even while the builder is off
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -60,10 +64,15 @@ type Quotation = {
   /** Mock-only: the package priced again at Accept (null for a staff quote), and a total that differs. */
   _request: Request | null;
   _today_total?: number;
+  builder?: string;
+  requested?: { variant_id: string; title: string; quantity: number }[] | null;
+  /** Mock-only: who to call, as Accept sent it. */
+  _contact?: unknown;
 };
 
 const packages = new Map<string, SavedPackage>();
 const quotations = new Map<string, Quotation>();
+const securityPackages = new Map<string, Json[]>();
 let seq = 0;
 let failMode: "error" | "timeout" | null = null;
 const DAY = 86_400_000;
@@ -94,7 +103,8 @@ const shownStatus = (q: Quotation) =>
   q.status === "quoted" && Date.parse(q.expires_at) < Date.now() ? "expired" : q.status;
 
 function quotationView(q: Quotation) {
-  const { _request, _today_total, customer_id, ...rest } = q;
+  const { _request, _today_total, _contact, customer_id, ...rest } = q;
+  void _contact;
   void _request;
   void _today_total;
   void customer_id;
@@ -163,6 +173,15 @@ export function handleBuilderAccount(
     });
     return true;
   }
+  if (path === "/__mock/security-package" && method === "POST") {
+    const who = customerFor(req);
+    void readJson().then((b) => {
+      if (!who) return json(res, 401, { type: "unauthorized" });
+      securityPackages.set(who.id, [...(securityPackages.get(who.id) ?? []), b.view as Json]);
+      json(res, 201, { ok: true });
+    });
+    return true;
+  }
   if (path === "/__mock/staff-quotation" && method === "POST") {
     const who = customerFor(req);
     void readJson().then((b) => {
@@ -217,6 +236,10 @@ export function handleBuilderAccount(
       if (b.status === "cancelled") q.status = "cancelled";
       if (b.expired === true) q.expires_at = new Date(Date.now() - DAY).toISOString();
       if (typeof b.today_total === "number") q._today_total = b.today_total;
+      if (typeof b.builder === "string") q.builder = b.builder;
+      if (Array.isArray(b.requested)) q.requested = b.requested as never;
+      // The contact last sent, for the test to read.
+      if (b.read_contact) return json(res, 200, { contact: q._contact ?? null });
       json(res, 200, { ok: true });
     });
     return true;
@@ -251,7 +274,12 @@ export function handleBuilderAccount(
         .filter((p) => p.customer_id === customer.id)
         // Newest first; two saved in the same millisecond keep their order (ids count up).
         .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
-      return (json(res, 200, { packages: rows.map(packageView) }), true);
+      return (
+        json(res, 200, {
+          packages: [...(securityPackages.get(customer.id) ?? []), ...rows.map(packageView)],
+        }),
+        true
+      );
     }
     if (!id && method === "POST") {
       void readJson().then((b) => {
@@ -399,6 +427,15 @@ export function handleBuilderAccount(
       if (!cart || cart.cart.customer_id !== customer.id || cart.cart.completed_at) {
         return json(res, 404, { type: "not_found", message: "Cart not found" });
       }
+      // Like the backend: a lock on request needs somebody to call.
+      if (q.requested?.length && !b.contact) {
+        return json(res, 409, {
+          type: "not_allowed",
+          code: "contact_needed",
+          requested: q.requested,
+        });
+      }
+      q._contact = b.contact;
       const today = q._today_total ?? q.total;
       if (today !== q.total && b.accept_total !== today) {
         return json(res, 409, {
@@ -446,8 +483,7 @@ export function handleBuilderAccount(
           if (!added.ok) {
             return json(res, 409, {
               type: "not_allowed",
-              code: "lines_unavailable",
-              variant_ids: [l.variant_id],
+              code: "out_of_stock",
             });
           }
         }

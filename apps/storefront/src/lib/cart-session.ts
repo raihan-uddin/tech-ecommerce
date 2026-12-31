@@ -1,9 +1,9 @@
 import "server-only";
-import { FetchError } from "@medusajs/js-sdk";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { localePath } from "../i18n/alternates.ts";
-import { CART_COOKIE, cartId, cartRefusal, hasPayment } from "./cart.ts";
+import { CART_COOKIE, cartGone, cartId, CartPaymentOpen, cartRefusal, hasPayment } from "./cart.ts";
+import { gatewayPayment } from "./checkout.ts";
 import { getRegion } from "./data/regions.ts";
 import { medusa } from "./medusa.ts";
 import { routes } from "./routes.ts";
@@ -19,7 +19,7 @@ export async function newCart(headers: Record<string, string>): Promise<string> 
   return cart.id;
 }
 
-async function keepCart(id: string) {
+export async function keepCart(id: string) {
   (await cookies()).set(CART_COOKIE, id, {
     httpOnly: true,
     sameSite: "lax",
@@ -59,10 +59,12 @@ export async function renewCart(
 
 /**
  * For the catch of everything that fills a cart: nothing can go in one with a payment, so the
- * payment's return page settles it first, or says that it was received. Any other error returns.
+ * payment's return page settles it first, or says that it was received. For the shopper's own cart
+ * the cart page does (issue 1887). Any other error returns.
  */
 export function settlePaymentFirst(err: unknown, locale: "en" | "bn"): void {
   if (hasPayment(err)) redirect(localePath(routes.paymentReturn, locale));
+  if (cartRefusal(err) === "open") redirect(localePath(routes.cart, locale));
 }
 
 /** Runs `call` on the shopper's cart; refused as another customer's, once more on a renewed one. */
@@ -93,10 +95,13 @@ export async function usableCart(headers: Record<string, string>): Promise<strin
         headers,
         async (id) => (await medusa().store.cart.retrieve(id, {}, headers)).cart,
       );
-      if (!cart.completed_at) return cart.id;
+      if (!cart.completed_at) {
+        if (gatewayPayment(cart) === "pending") throw new CartPaymentOpen();
+        return cart.id;
+      }
     } catch (err) {
       // Gone (completed or deleted): start a new one. Anything else is a real failure.
-      if (!(err instanceof FetchError && err.status === 404)) throw err;
+      if (!cartGone(err)) throw err;
     }
   }
   return newCart(headers);

@@ -5,8 +5,9 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 **First: orders are safe.** Sending never blocks checkout. An order without an email is still in the admin. Staff confirm cash-on-delivery orders by phone anyway, so keep doing that while you look.
 
 ## How it works
-- The **worker** (`medusa-worker`) sends order placed, staff new-order alert, shipped, out for delivery, delivered, failed delivery attempt, ready for pickup and cancelled emails through **Brevo** (free plan: 300 emails a day).
+- The **worker** (`medusa-worker`) sends order placed, order changed, staff new-order alert, shipped, out for delivery, delivered, failed delivery attempt, ready for pickup and cancelled emails through **Brevo** (free plan: 300 emails a day). Email is optional at checkout: an order without one sends only the staff emails.
 - The Brevo API key, the sender and the **mode** are set in admin → Integrations → Transactional email, by the Owner. They are not in the env file.
+- **Order changed**: one email per confirmed order edit, with what that edit changed, the new total and what is still to pay at the moment of sending. None when staff left "notify customer" off for the edit, or when no product, quantity, price or total changed. The amount to pay is left out when our records are not certain (the parcel says "Check") and for an order with an exchange: the email then asks the customer to contact the shop about the payment, and so does the email about such a parcel. "Mark as delivered" and "mark as shipped" follow the same switch.
 - A failed email is tried again when it is **10 minutes, 30 minutes, 1 hour, 4 hours and 12 hours** old (6 tries in all; the job looks every 10 minutes). After that it stays failed.
 - **Cut off while sending** (the worker stopped, or Brevo gave no clear answer): the job sends the email again 4 minutes later at the earliest, with the same idempotency key. Brevo sends one email per key and [remembers a key for 30 minutes](https://developers.brevo.com/docs/heterogenous-versions-batch-emails), so the customer gets it once. After 25 minutes nobody can tell any more: an **order email**, a **staff email** or a **stock or price alert** then takes its next step in the table below, so the customer **can get it twice**; a **review request** is not sent again.
 - Only one worker runs the retry job at a time. If that worker dies, the lock ends by itself after 60 seconds.
@@ -23,15 +24,15 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 | Email | Tried again | Skipped when |
 | --- | --- | --- |
 | `order-placed` | up to 12 hours; once a parcel is on its way or the pickup is ready it is only the receipt, without "we'll call you" and how to pay | the order is cancelled |
-| `staff-new-order` | up to 12 hours | the order is cancelled |
-| `order-shipped`, `order-out-for-delivery`, `order-delivery-failed` | up to 12 hours | the parcel is delivered, cancelled, returning or returned, or a later one of these three is true by now and switched on under Notifications (out for delivery again after a failed attempt counts as later; a parcel on hold does not) |
+| `staff-new-order`, `order-edited` | up to 12 hours | the order is cancelled |
+| `order-shipped`, `order-out-for-delivery`, `order-delivery-failed` | up to 12 hours | the parcel is delivered, cancelled, returning or returned, what staff entered was withdrawn, or a later one of these three is true by now and switched on under Notifications (out for delivery again after a failed attempt counts as later; a parcel on hold does not) |
 | `order-ready-for-pickup` | up to 12 hours | collected, cancelled, or no longer marked ready (marked ready again: it is sent then) |
 | `order-delivered`, `order-canceled` | up to 12 hours | never |
 | `staff-customer-cancel` | up to 12 hours | a request to cancel, once the order is cancelled |
 | `staff-return-request` | up to 12 hours | staff confirmed or cancelled the customer's return request |
 | `staff-contact-message`, `staff-builder-lead` | up to 12 hours | a colleague took it up or closed it (its status is no longer Open), or it was erased |
 | `staff-product-requests` | up to 12 hours | none of these requests is open any more |
-| `back-in-stock`, `price-drop` | up to 12 hours; the alert stays "sending" until then | waits while sold out; fails when the price is above the target again, or the alert was cancelled; skipped, and the alert ends as cancelled, when the address stopped these emails or is no longer the account's confirmed one (other alerts for that product and address then go back to waiting) |
+| `back-in-stock`, `price-drop` | up to 12 hours; the alert stays "sending" until then | waits while sold out; fails when the price is above the target again, or the alert was cancelled; skipped, and the alert ends as cancelled, when the address stopped these emails or is no longer the account's confirmed one (then a new alert waits for the account's address, and other alerts for that product and address go back to waiting) |
 | `review-request` | up to 12 hours, only 09:00 to 21:00 | nothing is left to review, reviews are off, or the address stopped these emails |
 | Customer password reset (link, 30 minutes) | never | |
 | Staff password reset (link, 15 minutes) | never | |
@@ -42,7 +43,7 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 | Quotation | never | |
 
 ## Checks, in order
-0. **How many?** Admin → Settings → System status shows how many emails wait for their next try, and how many of the last 7 days were not sent and will not be tried again. Emails of customers whose data was erased are not counted.
+0. **How many?** Admin → Settings → System status shows how many emails wait for their next try, and how many of the last 7 days were not sent and will not be tried again. Staff invites and staff password resets that did not go out count as not sent, also while email is not set up. Emails of customers whose data was erased are not counted.
 1. **Is it one customer or everyone?** One: ask them to look in spam, and check the address on the order. Everyone: go on.
 2. **Is the worker running?** (helper `dc`: [README.md](README.md))
    ```sh

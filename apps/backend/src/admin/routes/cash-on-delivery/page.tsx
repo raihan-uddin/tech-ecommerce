@@ -15,6 +15,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { LateCash } from "../../components/late-cash";
 import { Help, NoAccess, PageHeader } from "../../components/notices";
 import { ScrollTable } from "../../components/scroll-table";
 import {
@@ -23,6 +24,10 @@ import {
   carrierText,
   certain,
   MAX_ORDERS,
+  MAX_REASON,
+  MIN_REASON,
+  missingOf,
+  NO_CUSTOMER_DETAILS,
   NOT_RECORDED,
   takaTyped,
   totalOf,
@@ -46,6 +51,20 @@ const PAID_LESS = {
   bn: "যত টাকা নেওয়ার কথা ছিল, গ্রাহক তার চেয়ে কম দিয়েছেন",
 };
 
+/** The cash counted, against the total of the ticked orders; `difference` is not 0. */
+function differenceText(difference: number) {
+  const taka = formatTaka(Math.abs(difference));
+  return difference > 0
+    ? {
+        en: `${taka} more than the ticked orders`,
+        bn: `গুনে পাওয়া ক্যাশ টিক দেওয়া অর্ডারের মোটের চেয়ে ${taka} বেশি`,
+      }
+    : {
+        en: `${taka} less than the ticked orders`,
+        bn: `গুনে পাওয়া ক্যাশ টিক দেওয়া অর্ডারের মোটের চেয়ে ${taka} কম`,
+      };
+}
+
 /**
  * Cash on Delivery money (#499): delivered orders whose cash is not recorded, by courier or
  * person. Staff tick the orders whose cash they hold and record them together.
@@ -58,6 +77,7 @@ const CashOnDeliveryPage = () => {
   const [carrier, setCarrier] = useState(ALL);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [cash, setCash] = useState("");
+  const [reason, setReason] = useState("");
   const [left, setLeft] = useState<CodCashResult[]>([]);
   const allowed = can("payments.mark_paid");
   const q = useQuery({
@@ -66,19 +86,28 @@ const CashOnDeliveryPage = () => {
     enabled: allowed,
   });
   const receive = useMutation({
-    mutationFn: (rows: Certain[]) =>
+    mutationFn: ({
+      rows,
+      cash,
+    }: {
+      rows: Certain[];
+      cash?: { in_hand: number; reason?: string };
+    }) =>
       apiPost<{ results: CodCashResult[] }>("/admin/cod-cash", {
         orders: rows.map((r) => ({ order_id: r.order_id, amount: r.amount })),
+        cash,
       }),
-    onSuccess: ({ results }) => {
+    onSuccess: ({ results }, { rows, cash }) => {
       const recorded = results.filter((r) => r.result === "recorded");
       setLeft(results.filter((r) => r.result !== "recorded"));
       if (!recorded.length) return;
       const total = formatTaka(totalOf(recorded));
+      const off = cash ? cash.in_hand - totalOf(rows) : 0;
+      const more = off ? differenceText(off) : null;
       toast.success(
         t({
-          en: `Cash recorded: ${recorded.length} orders, ${total}`,
-          bn: `ক্যাশ রেকর্ড হয়েছে: ${recorded.length}টি অর্ডার, মোট ${total}`,
+          en: `Cash recorded: ${recorded.length} orders, ${total}${more ? `. The cash in hand was ${more.en}.` : ""}`,
+          bn: `ক্যাশ রেকর্ড হয়েছে: ${recorded.length}টি অর্ডার, মোট ${total}${more ? `। ${more.bn}।` : ""}`,
         }),
       );
     },
@@ -87,6 +116,7 @@ const CashOnDeliveryPage = () => {
     onSettled: () => {
       setSelected(new Set());
       setCash("");
+      setReason("");
       qc.invalidateQueries({ queryKey: ["cod-cash"] });
       qc.invalidateQueries({ queryKey: ["orders"] });
       qc.invalidateQueries({ queryKey: ["order-helper"] });
@@ -108,16 +138,8 @@ const CashOnDeliveryPage = () => {
   const inHand = takaTyped(cash);
   const badCash = cash.trim() !== "" && inHand === null;
   const difference = inHand === null ? 0 : inHand - total;
-  const differenceText =
-    difference > 0
-      ? {
-          en: `${formatTaka(difference)} more than the ticked orders`,
-          bn: `গুনে পাওয়া ক্যাশ টিক দেওয়া অর্ডারের মোটের চেয়ে ${formatTaka(difference)} বেশি`,
-        }
-      : {
-          en: `${formatTaka(-difference)} less than the ticked orders`,
-          bn: `গুনে পাওয়া ক্যাশ টিক দেওয়া অর্ডারের মোটের চেয়ে ${formatTaka(-difference)} কম`,
-        };
+  const differs = difference !== 0 && chosen.length > 0;
+  const noReason = differs && reason.trim().length < MIN_REASON;
   const toggle = (id: string, on: boolean) => {
     const next = new Set(selected);
     if (on) next.add(id);
@@ -126,6 +148,7 @@ const CashOnDeliveryPage = () => {
   };
 
   async function confirm() {
+    const off = difference ? differenceText(difference) : null;
     const ok = await prompt({
       variant: "confirmation",
       title: t({
@@ -133,13 +156,19 @@ const CashOnDeliveryPage = () => {
         bn: `${chosen.length}টি অর্ডারের ${formatTaka(total)} ক্যাশ পেয়েছেন?`,
       }),
       description: t({
-        en: `${difference ? `The cash in hand is ${differenceText.en}. Each ticked order is still recorded in full. ` : ""}Confirm only when the shop has the money. This marks the orders as paid and cannot be undone here.`,
-        bn: `${difference ? `${differenceText.bn}। কনফার্ম করলে তবুও টিক দেওয়া প্রতিটি অর্ডারের পুরো টাকা রেকর্ড হবে। ` : ""}টাকা দোকানে পৌঁছালে তবেই কনফার্ম করুন। টিক দেওয়া অর্ডারগুলো পেইড বলে মার্ক হবে, এখান থেকে আর বদলানো যাবে না।`,
+        en: `${off ? `The cash in hand is ${off.en}. Each ticked order is still recorded in full, and the difference and your reason are saved in the activity log. ` : ""}Confirm only when the shop has the money. This marks the orders as paid and cannot be undone here.`,
+        bn: `${off ? `${off.bn}। কনফার্ম করলেও টিক দেওয়া প্রতিটি অর্ডারের পুরো টাকাই রেকর্ড হবে। পার্থক্য ও আপনার লেখা কারণ অ্যাক্টিভিটি লগে থাকবে। ` : ""}টাকা দোকানে পৌঁছালে তবেই কনফার্ম করুন। টিক দেওয়া অর্ডারগুলো পেইড বলে মার্ক হবে, এখান থেকে আর বদলানো যাবে না।`,
       }),
       confirmText: t({ en: "Cash received", bn: "ক্যাশ পেয়েছি" }),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
     });
-    if (ok) receive.mutate(chosen);
+    if (!ok) return;
+    receive.mutate({
+      rows: chosen,
+      ...(inHand !== null && {
+        cash: { in_hand: inHand, ...(difference && { reason: reason.trim() }) },
+      }),
+    });
   }
 
   return (
@@ -194,9 +223,29 @@ const CashOnDeliveryPage = () => {
               onChange={(e) => setCash(e.target.value)}
             />
           </div>
+          {differs && (
+            <div className="flex w-64 flex-col gap-y-1">
+              <Label size="xsmall" htmlFor="cod-cash-reason">
+                {t({ en: "Why does it differ?", bn: "কেন মিলছে না?" })}
+              </Label>
+              <Input
+                id="cod-cash-reason"
+                size="small"
+                autoComplete="off"
+                maxLength={MAX_REASON}
+                placeholder={t({
+                  en: "e.g. the courier's charge",
+                  bn: "যেমন: কুরিয়ারের চার্জ",
+                })}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+              <Help {...NO_CUSTOMER_DETAILS} />
+            </div>
+          )}
           <Button
             size="small"
-            disabled={!chosen.length || chosen.length > MAX_ORDERS || badCash}
+            disabled={!chosen.length || chosen.length > MAX_ORDERS || badCash || noReason}
             isLoading={receive.isPending}
             onClick={confirm}
           >
@@ -218,17 +267,17 @@ const CashOnDeliveryPage = () => {
               <Text size="small" className={difference ? "text-ui-fg-error" : undefined}>
                 {t(
                   difference
-                    ? differenceText
+                    ? differenceText(difference)
                     : { en: "The cash matches the total.", bn: "ক্যাশ মোটের সাথে মিলেছে।" },
                 )}
               </Text>
             )}
-            {difference !== 0 && chosen.length > 0 && (
+            {differs && (
               <Help
                 {...(difference < 0
                   ? {
-                      en: "Count again and compare the ticked orders. Confirm only if the difference is exactly the courier's charge on its statement.",
-                      bn: "আবার গুনুন এবং টিক দেওয়া অর্ডারগুলো মিলিয়ে দেখুন। পার্থক্যটি কুরিয়ারের স্টেটমেন্টে লেখা চার্জের ঠিক সমান হলে তবেই কনফার্ম করুন।",
+                      en: "Count again and compare the ticked orders. Confirm only if the difference is exactly the courier's charge on its statement, and write that as the reason.",
+                      bn: "আবার গুনুন এবং টিক দেওয়া অর্ডারগুলো মিলিয়ে দেখুন। পার্থক্যটি কুরিয়ারের স্টেটমেন্টে লেখা চার্জের ঠিক সমান হলে তবেই কারণ হিসেবে সেটি লিখে কনফার্ম করুন।",
                     }
                   : {
                       en: "Count again and compare the ticked orders. Do not confirm until you know why it differs.",
@@ -354,8 +403,8 @@ const CashOnDeliveryPage = () => {
           <div className="flex flex-col gap-y-1 px-6 py-4">
             <Text weight="plus">{t(PAID_LESS)}</Text>
             <Help
-              en="Compare these orders with the courier's statement. Staff recorded that the customer paid nothing or only a part; the latest are first. If the statement shows more money for one of them than this list, tell the Owner. Did more money come in later? It cannot be recorded any more. Tell the Owner or Manager: they write the amount and the date under “Internal notes” on the order's page."
-              bn="এই অর্ডারগুলো কুরিয়ারের স্টেটমেন্টের সাথে মিলিয়ে দেখুন। স্টাফ রেকর্ড করেছেন যে এগুলোতে গ্রাহক কোনো টাকা দেননি বা কম দিয়েছেন; সবশেষে রেকর্ড করা অর্ডার আগে। কোনো অর্ডারে স্টেটমেন্টের টাকা এই তালিকার চেয়ে বেশি হলে মালিককে বলুন। পরে আরও টাকা এসেছে? তা আর রেকর্ড করা যায় না। মালিক বা ম্যানেজারকে বলুন: তাঁরা অর্ডারের পেজে “অভ্যন্তরীণ নোট” অংশে টাকার অঙ্ক ও তারিখ লিখে রাখবেন।"
+              en="Compare these orders with the courier's statement. Staff recorded that the customer paid nothing or only a part; the latest are first. If the statement shows more money for one of them than this list, tell the Owner. Did the shop get more of the money only after this was recorded? Then press “Record later money”."
+              bn="এই অর্ডারগুলো কুরিয়ারের স্টেটমেন্টের সাথে মিলিয়ে দেখুন। স্টাফ রেকর্ড করেছেন যে এগুলোতে গ্রাহক কোনো টাকা দেননি বা কম দিয়েছেন; সবশেষে রেকর্ড করা অর্ডার আগে। কোনো অর্ডারে স্টেটমেন্টের টাকা এই তালিকার চেয়ে বেশি হলে মালিককে বলুন। এটি রেকর্ড করার পরে দোকানে আরও টাকা এসেছে? তাহলে “পরে আসা টাকা রেকর্ড করুন” চাপুন।"
             />
           </div>
           <ScrollTable label={PAID_LESS}>
@@ -375,6 +424,7 @@ const CashOnDeliveryPage = () => {
                 <Table.HeaderCell>
                   {t({ en: "Customer paid", bn: "গ্রাহক দিয়েছেন" })}
                 </Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Came in later", bn: "পরে এসেছে" })}</Table.HeaderCell>
                 <Table.HeaderCell>{t({ en: "Recorded by", bn: "রেকর্ড করেছেন" })}</Table.HeaderCell>
               </Table.Row>
             </Table.Header>
@@ -390,7 +440,37 @@ const CashOnDeliveryPage = () => {
                   <Table.Cell>{t(carrierText(r))}</Table.Cell>
                   <Table.Cell>{r.tracking_number ?? "—"}</Table.Cell>
                   <Table.Cell>{formatTaka(r.to_collect)}</Table.Cell>
-                  <Table.Cell>{formatTaka(r.paid)}</Table.Cell>
+                  <Table.Cell>
+                    {formatTaka(r.paid)}
+                    {r.given_up && (
+                      <div className="max-w-64 whitespace-normal break-words pb-2">
+                        {t({
+                          en: `Given up: ${formatTaka(r.given_up.amount)}.`,
+                          bn: `ছেড়ে দেওয়া হয়েছে: ${formatTaka(r.given_up.amount)}।`,
+                        })}
+                        {r.given_up.note && (
+                          <>
+                            {t({ en: " Note: ", bn: " নোট: " })}
+                            {r.given_up.note}
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </Table.Cell>
+                  <Table.Cell>
+                    <div className="flex items-center gap-2 py-1">
+                      {r.late > 0 && formatTaka(r.late)}
+                      {missingOf(r) > 0 && <LateCash row={r} />}
+                    </div>
+                    {r.overpaid && (
+                      <div className="min-w-48 max-w-64 whitespace-normal break-words pb-2">
+                        {t({
+                          en: "The customer has now paid more than the order costs. The Owner decides what to do with the extra money.",
+                          bn: "গ্রাহক এখন অর্ডারের দামের চেয়ে বেশি টাকা দিয়েছেন। বাড়তি টাকার কী হবে, তা মালিক ঠিক করবেন।",
+                        })}
+                      </div>
+                    )}
+                  </Table.Cell>
                   <Table.Cell>
                     {`${r.recorded_by ?? "—"} · ${shortDate(r.recorded_at, lang)}`}
                   </Table.Cell>

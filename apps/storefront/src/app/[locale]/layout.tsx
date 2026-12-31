@@ -9,6 +9,7 @@ import { ActionNotices } from "../../components/ActionNotices.tsx";
 import { CartDrawerLazy } from "../../components/cart/CartDrawerLazy.tsx";
 import { EARLY_TAP_SCRIPT } from "../../lib/early-tap.ts";
 import { FontPreload } from "../../lib/font-preload.tsx";
+import { FORM_ONCE_SCRIPT } from "../../lib/form-once.ts";
 import { Consent, ConsentPrepaint } from "../../components/consent/Consent.tsx";
 import { AppearanceSwitch } from "../../components/shell/AppearanceSwitch.tsx";
 import { Footer } from "../../components/shell/Footer.tsx";
@@ -44,7 +45,10 @@ import { markVersion, publishedMark } from "../../lib/theme-icons.ts";
 import { siteIcons } from "../../lib/web-manifest.ts";
 import { currentTheme, themePreview } from "../../lib/theme-preview.ts";
 import { PreviewBar } from "../../components/shell/PreviewBar.tsx";
+import { WishlistLeftNotice } from "../../components/wishlist/WishlistLeftNotice.tsx";
 import { verificationMeta } from "../../lib/verification.ts";
+import { MetaPixel } from "../../components/analytics/MetaPixel.tsx";
+import { consentTextKeys, metaPixelId } from "../../lib/meta-pixel.ts";
 
 function pickMessages<T extends Record<string, unknown>>(all: T, keys: readonly string[]) {
   return Object.fromEntries(keys.filter((k) => k in all).map((k) => [k, all[k]]));
@@ -116,6 +120,9 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   const offers = await offersLive(storefront?.campaign_pages);
   // GA4 id from admin Integrations (#549): no id = no banner and no tag.
   const ga4 = storefront?.analytics?.ga4_measurement_id ?? null;
+  // Meta pixel id from admin Integrations (issue 558): the banner then names Meta as well.
+  const pixel = metaPixelId(storefront?.analytics);
+  const consentText = consentTextKeys(ga4, pixel);
   // The published theme, or an admin's draft while previewing it (issue 358).
   const [theme, preview] = await Promise.all([currentTheme(), themePreview()]);
   // Uploaded logos (issue 357) replace the built-in ones slot by slot.
@@ -205,6 +212,8 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
             messages={{
               error: messages.error,
               notFound: messages.notFound,
+              // The message after a sign-up (ActionNotices).
+              auth: pickMessages(messages.auth, ["accountReady", "accountReadyEmail"]),
               // The one cart drawer (CartDrawerHost) is in this layout: only the keys it reads.
               cart: pickMessages(messages.cart, CART_DRAWER_KEYS),
               header: {
@@ -215,6 +224,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 wishlist: messages.header.wishlist,
                 wishlistCountOne: messages.header.wishlistCountOne,
                 wishlistCountMany: messages.header.wishlistCountMany,
+                wishlistMergeFull: messages.header.wishlistMergeFull,
                 compare: messages.header.compare,
                 compareCountOne: messages.header.compareCountOne,
                 compareCountMany: messages.header.compareCountMany,
@@ -225,21 +235,30 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
               {/* First in the page (after the skip link), so the cookie banner paints with the first frame
                   instead of after the page content (issue 1098). It is fixed to the bottom of the screen. */}
               <FontPreload locale={locale} />
+              <script dangerouslySetInnerHTML={{ __html: FORM_ONCE_SCRIPT }} />
               <script dangerouslySetInnerHTML={{ __html: EARLY_TAP_SCRIPT }} />
               <ConsentPrepaint />
               <Consent
                 measurementId={ga4}
+                marketing={!!pixel}
                 privacyHref={linkable("privacy") ? href(routes.privacy, locale) : undefined}
                 labels={{
                   label: tConsent("label"),
-                  text: tConsent("text"),
-                  textShort: tConsent("textShort"),
+                  text: tConsent(consentText.text),
+                  textShort: tConsent(consentText.textShort),
                   privacy: tConsent("privacy"),
                   accept: tConsent("accept"),
                   reject: tConsent("reject"),
                 }}
               />
+              {pixel ? (
+                <MetaPixel
+                  pixelId={pixel}
+                  serverEvents={storefront?.analytics?.meta_server_events === true}
+                />
+              ) : null}
               <ActionNotices />
+              <WishlistLeftNotice />
               <CartDrawerLazy freeOver={storefront?.delivery?.free_over ?? null} />
               {saleBar}
               <Header
@@ -272,7 +291,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 settings={settings}
                 installation={theme.flags.installation}
                 year={new Date().getFullYear()}
-                cookieSettings={ga4 ? tConsent("settings") : undefined}
+                cookieSettings={ga4 || pixel ? tConsent("settings") : undefined}
                 paymentMarks={storefront?.payment_marks}
                 paymentGateway={storefront?.payment_gateway}
                 guides={showGuides}

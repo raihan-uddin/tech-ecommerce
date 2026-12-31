@@ -261,6 +261,7 @@ install_cron() {
 # its keys, and those are only made in this run. Prints what to do and the next command.
 stop_for_keys() { # <version> <missing keys> <publishable key>
   log "first install, step 1 of 2 done: database, first admin, store set-up and cron jobs. The shop is NOT running yet"
+  warn_mfa_key "$ENV_FILE"
   echo
   echo "Now, in $ENV_FILE (and in the vault):"
   echo "  1. Set $2."
@@ -359,6 +360,7 @@ problem=$(docker_version_problem "$(docker compose version --short 2>/dev/null)"
 }
 fetch_release "$VERSION"
 check_access_env
+warn_mfa_key "$ENV_FILE"
 compose "$VERSION" config --quiet
 check_tunnel "$VERSION"
 check_data_versions "$VERSION"
@@ -442,6 +444,19 @@ if ! admin_access_on; then
   if [ -n "$problem" ]; then log "$problem"; fi
 fi
 
+# Published products (and subcategories) the shop would leave out: read only, before the migrations
+# and before the shop's own containers change. Stops for products (shop_visibility_problem in lib.sh).
+if [ "$FIRST_INSTALL" = false ]; then
+  read_ok=yes
+  hidden=$(compose "$VERSION" exec -T -e PGOPTIONS="-c default_transaction_read_only=on" postgres \
+    psql -U postgres -d medusa -v ON_ERROR_STOP=1 -v key="${MEDUSA_PUBLISHABLE_KEY:-}" -Atq -f - \
+    < "$(release_dir "$VERSION")/infra/postgres/shop-visibility.sql" 2>/dev/null) || read_ok=no
+  # Without the storefront's key every product would look hidden.
+  [ -n "${MEDUSA_PUBLISHABLE_KEY:-}" ] || read_ok=no
+  problem=$(shop_visibility_problem "$hidden" "$read_ok") || die "$problem"
+  if [ -n "$problem" ]; then log "$problem"; fi
+fi
+
 log "medusa migrations"
 compose "$VERSION" run --rm --no-deps medusa-server medusa db:migrate
 # Payload migrations join here once the storefront image exists (apps/storefront, #15).
@@ -502,5 +517,7 @@ echo "$VERSION" > "$ENV_DIR/current-release"
 state=live
 [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ] && echo "$PREVIOUS" > "$ENV_DIR/previous-release"
 
+warn_mfa_key "$ENV_FILE"  # again: the first one is far up the screen by now
 log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME"
 cms_shop_note "$VERSION"
+cms_storage_note
