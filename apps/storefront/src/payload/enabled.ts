@@ -112,6 +112,11 @@ export function shopReadsCms(env: Env = process.env): boolean {
   return Boolean(env.CMS_SHOP_DATABASE_URL) && env.PAYLOAD_ADMIN !== "on";
 }
 
+/** This process runs the CMS's queued jobs. Not while a database upgrade keeps the shop closed. */
+export function cmsRunsJobs(env: Env = process.env): boolean {
+  return env.PAYLOAD_ADMIN === "on" && env.PAYLOAD_JOBS !== "off";
+}
+
 /** This process serves the CMS admin, REST API and server functions. */
 export function cmsAdminEnabled(env: Env = process.env, domains = siteDomains()): boolean {
   return env.PAYLOAD_ADMIN === "on" && enabledWith(env, domains);
