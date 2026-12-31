@@ -25,7 +25,8 @@ import { ErrorState, LoadingState } from "../screen-state.tsx";
 import { TextArea } from "./basics-card.tsx";
 
 const T = NEW_PRODUCT;
-const CARD = "flex flex-col gap-4 rounded-tile border border-line-default bg-surface-card p-6 shadow-card";
+const CARD =
+  "flex flex-col gap-4 rounded-tile border border-line-default bg-surface-card p-6 shadow-card";
 const BRANDS = "/admin/brands?limit=200";
 const CATEGORIES = "/admin/product-categories?fields=id,name,parent_category_id&limit=1000";
 const BACK = "/catalogue";
@@ -92,8 +93,7 @@ export function NewProductForm() {
     mutationFn: async (sent: NewProduct) => {
       const taken = async () =>
         skuTaken(
-          (await adminFetch<{ products: { skus?: string[] }[] }>(skuSearchPath(sent.sku)))
-            .products,
+          (await adminFetch<{ products: { skus?: string[] }[] }>(skuSearchPath(sent.sku))).products,
           sent.sku,
         );
       if (await taken()) throw new NotCreated("sku");

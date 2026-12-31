@@ -209,7 +209,11 @@ medusaIntegrationTestRunner({
           headers: manager.headers,
         });
         expect(overview.data.products).toEqual([
-          expect.objectContaining({ no_price: false, no_category: false, stock_not_counted: false }),
+          expect.objectContaining({
+            no_price: false,
+            no_category: false,
+            stock_not_counted: false,
+          }),
         ]);
       });
 
