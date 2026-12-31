@@ -126,3 +126,71 @@ export const NO_PERMISSIONS = {
   title: "No permissions yet",
   description: "Your role has no rights in this app yet. Ask the Owner.",
 } as const;
+
+/** The product's photos card (issue 2315). */
+export const PHOTOS = {
+  title: "Photos",
+  help: "The first photo is the main one: the shop shows it on cards and first on the product page.",
+  main: "Main photo",
+  none: "No photos yet",
+  photoAlt: (n: number, total: number) => `Photo ${n} of ${total}`,
+  moveLeft: (n: number) => `Move photo ${n} left`,
+  moveRight: (n: number) => `Move photo ${n} right`,
+  remove: (n: number) => `Remove photo ${n}`,
+  drop: "+ Drop",
+  dropHint: " or choose photos",
+  dropHelp:
+    "JPEG, PNG, WebP, AVIF or GIF, up to 5 MB each. Drag a photo to move it, or use its arrows.",
+  pick: "Pick from library",
+  added: "Photo added.",
+  finishOrder: "Save or undo the new order before adding photos.",
+  undo: "Undo changes",
+  confirmRemove: {
+    title: "Remove this photo?",
+    body: "It goes from this product when you save. The file stays in the Media library.",
+    confirm: "Remove",
+    cancel: "Keep it",
+  },
+  upload: {
+    waiting: "Waiting",
+    uploading: (percent: number) => `Uploading ${percent}%`,
+    adding: "Adding to the product…",
+    retry: "Retry",
+    dismiss: "Dismiss",
+    progress: (name: string) => `Upload of ${name}`,
+    failed: {
+      type: "Not a photo we take: use JPEG, PNG, WebP, AVIF or GIF.",
+      size: "Too big: at most 5 MB.",
+      forbidden: "Your role does not allow adding photos.",
+      conflict: "This product was changed meanwhile. Load it again, then add the photo.",
+      unavailable: "The shop's server does not answer. Try again in a moment.",
+      error: "It could not be added. Try again; if it keeps happening, tell our support.",
+      session: "Your session has ended.",
+    },
+  },
+  library: {
+    title: "Pick from library",
+    search: "Search name, tag or product",
+    onProduct: "On this product",
+    noMatch: "No photo in the library matches.",
+    count: (n: number) => (n === 1 ? "1 photo" : `${n} photos`),
+    chosen: (n: number) => `${n} chosen`,
+    previous: "Previous",
+    next: "Next",
+    cancel: "Cancel",
+    add: "Add to this product",
+    added: (n: number) =>
+      n === 0
+        ? "These photos were already on the product."
+        : n === 1
+          ? "1 photo added."
+          : `${n} photos added.`,
+  },
+  needsPhoto: {
+    title: "Switch off “No real photo yet”?",
+    body: "This product is marked as having no real photo, so the shop still shows the placeholder.",
+    action: "Switch it off",
+    noRight: "Ask someone who may change products to switch it off.",
+    done: "“No real photo yet” is off: the shop shows the photos.",
+  },
+} as const;
