@@ -50,9 +50,58 @@ describe("addOnce with the form's id", () => {
     await addOnce(same, add);
     const read = vi.fn(async (id: string) => ({ id, items: ["now"] }));
     expect(await addOnce(same, add, read)).toEqual({ id: "cart_1", items: ["now"] });
-    expect(read).toHaveBeenCalledWith("cart_1");
+    expect(read).toHaveBeenCalledWith("cart_1", undefined);
     const refused = async () => Promise.reject(new Error("no answer"));
     await expect(addOnce(same, add, refused)).rejects.toThrow("no answer");
+    expect(add).toHaveBeenCalledTimes(1);
+  });
+
+  it("neverAgain: a repeat never runs the add, late, on another cart or after a failure", async () => {
+    const same = { id: newId(), cart: "cart_1", what, neverAgain: true };
+    const { add, fail } = backend();
+    const first = addOnce(same, add);
+    const other = expect(addOnce({ ...same, waitMs: 5_000 }, add)).rejects.toThrow("no answer");
+    await vi.advanceTimersByTimeAsync(5_000);
+    await other;
+    const refused = expect(first).rejects.toThrow("refused");
+    fail(new Error("refused"));
+    await refused;
+    await expect(addOnce(same, add)).rejects.toThrow("refused");
+    expect(add).toHaveBeenCalledTimes(1);
+
+    const done = { ...same, id: newId() };
+    const ok = vi.fn(async () => ({ id: "cart_1" }));
+    await addOnce(done, ok);
+    await expect(addOnce({ ...done, cart: "cart_2" }, ok)).rejects.toThrow("no answer");
+    expect(ok).toHaveBeenCalledTimes(1);
+  });
+
+  it("a repeat also gets the note of the first (what was left out)", async () => {
+    const same = { id: newId(), cart: "cart_1", what };
+    const add = vi.fn(async () => ({ id: "cart_1", skipped: 2 }));
+    const both = [1, 2].map(() =>
+      addOnceReading(
+        same,
+        add,
+        async (id, skipped: number) => ({ id, skipped }),
+        (c) => c.skipped,
+      ),
+    );
+    expect(await both[1]).toEqual(await both[0]);
+    expect(add).toHaveBeenCalledTimes(1);
+  });
+
+  it("an add of many lines: the repeat waits longer, and it is remembered from its end", async () => {
+    const same = { id: newId(), cart: "cart_1", what, waitMs: 40_000 };
+    const { add, answer } = backend();
+    void addOnce(same, add);
+    const second = addOnce(same, add);
+    await vi.advanceTimersByTimeAsync(35_000);
+    void addOnce(same, add);
+    answer();
+    expect(await second).toEqual({ id: "cart_1" });
+    vi.advanceTimersByTime(29_000);
+    expect(await addOnce(same, add)).toEqual({ id: "cart_1" });
     expect(add).toHaveBeenCalledTimes(1);
   });
 
@@ -121,13 +170,13 @@ describe("addOnce with the form's id", () => {
     expect(next).toHaveBeenCalledTimes(1);
   });
 
-  it("waits ten seconds at most, then adds itself", async () => {
+  it("waits 25 seconds at most, then adds itself", async () => {
     const id = newId();
     const { add } = backend();
     void addOnce({ id, cart: "cart_1", what }, add);
     const own = vi.fn(async () => ({ id: "cart_1" }));
     const second = addOnce({ id, cart: "cart_1", what }, own);
-    await vi.advanceTimersByTimeAsync(9_000);
+    await vi.advanceTimersByTimeAsync(24_000);
     expect(own).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1_000);
     expect(await second).toEqual({ id: "cart_1" });

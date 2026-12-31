@@ -57,11 +57,11 @@ export const hasPayment = (err: unknown) => ["paying", "paid"].includes(cartRefu
 
 /**
  * The cart for a page. A page cannot set cookies, so a refused cart goes through
- * /api/cart/renew, which can, and comes back here.
+ * /api/cart/renew, which can, and comes back here. `again`: see `getCart`.
  */
-export async function pageCart(locale: string, page: "cart" | "checkout") {
+export async function pageCart(locale: string, page: "cart" | "checkout", again = false) {
   try {
-    return await getCart();
+    return await getCart(again);
   } catch (err) {
     if (!cartRefusal(err)) throw err;
     redirect(`/api/cart/renew?page=${page}&locale=${locale}`);
@@ -71,13 +71,22 @@ export async function pageCart(locale: string, page: "cart" | "checkout") {
 /**
  * The open cart from the cookie, or null when there is none, it was deleted, or it is already
  * completed (an order was placed from it). Throws when it is refused (`cartRefusal`).
+ *
+ * `again`: the cart may have changed since this page read it. Next answers the same GET in one page
+ * from the first answer, unless it has a `signal`.
  */
-export async function getCart(): Promise<HttpTypes.StoreCart | null> {
+export async function getCart(again = false): Promise<HttpTypes.StoreCart | null> {
   const id = await cartId();
   if (!id) return null;
   try {
     // Default fields: items, shipping methods, payment collection, totals, metadata.
-    const { cart } = await medusa().store.cart.retrieve(id, {}, await backendClientHeaders());
+    const headers = await backendClientHeaders();
+    const { cart } = again
+      ? await medusa().client.fetch<HttpTypes.StoreCartResponse>(`/store/carts/${id}`, {
+          headers,
+          signal: new AbortController().signal,
+        })
+      : await medusa().store.cart.retrieve(id, {}, headers);
     return cart.completed_at ? null : cart;
   } catch (err) {
     if (err instanceof FetchError && err.status === 404) return null;

@@ -170,8 +170,8 @@ export type PaymentOption = {
   districts: string[];
   /** The fee the backend charges with this method, in percent; 0 = none (issue 494). */
   feePercent: number;
-  /** The uploaded logo's address (issue 1115), only on the media host (media.<domain>); else none. */
-  logo?: string;
+  /** The uploaded logo (issue 1115), only from the media host (media.<domain>); else none. */
+  logo?: { url: string; width: number; height: number };
 };
 
 /**
@@ -200,7 +200,7 @@ export const paymentOptions = (methods: PaymentMethod[]): PaymentOption[] =>
             name: m.name,
             districts: m.districts ?? [],
             feePercent: m.fee_percent ?? 0,
-            ...(isMediaImageUrl(m.logo?.url) ? { logo: m.logo!.url } : {}),
+            ...(isMediaImageUrl(m.logo?.url) ? { logo: m.logo! } : {}),
           },
         ]
       : [],

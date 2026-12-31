@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { redirect } from "next/navigation";
+import { DropQueryParam } from "../../../../components/DropQueryParam.tsx";
 import { CheckoutSteps } from "../../../../components/cart/CheckoutSteps.tsx";
 import { CheckoutHeader } from "../../../../components/checkout/CheckoutHeader.tsx";
 import {
@@ -31,6 +32,7 @@ import {
   DELIVERY_DHAKA,
   DELIVERY_OUTSIDE,
   failedCheckoutDefaults,
+  failedPayment,
   gatewayPayment,
   openPaymentUrl,
 } from "../../../../lib/checkout.ts";
@@ -83,22 +85,34 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t("title"), description: t("description") };
 }
 
-export default async function CheckoutPage({ params }: Props) {
+export default async function CheckoutPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const loaded = await pageCart(locale, "checkout");
+  let loaded = await pageCart(locale, "checkout");
   if (!loaded?.items?.length) redirect(href(routes.cart, locale));
-  // Read before the failed payment's fee line (and with it the session) goes (issue 494).
-  const failed = gatewayPayment(loaded) === "failed";
-  const paying = gatewayPayment(loaded) === "pending";
   // Asked before the shopper is offered to pay it. Paid or over: the return page places the order
   // and shows it, or says what is wrong.
-  const asked = paying ? await askOpenPayment(loaded.id) : null;
+  // One that failed is asked about too: it is open again unless it still failed (issue 2101).
+  const before = gatewayPayment(loaded);
+  const answer = before ? await askOpenPayment(loaded.id) : null;
+  if (before === "failed") {
+    loaded = await pageCart(locale, "checkout", true);
+    if (!loaded?.items?.length) redirect(href(routes.cart, locale));
+  }
+  // Read before the failed payment's fee line (and with it the session) goes (issue 494).
+  const failed = gatewayPayment(loaded) === "failed";
+  // Said once, on the way back from the gateway: a later visit is a normal checkout (issue 2265).
+  const justFailed =
+    failed && (await searchParams).payment === "failed" ? failedPayment(loaded) : undefined;
+  const step = justFailed ? 2 : 1;
+  const paying = gatewayPayment(loaded) === "pending";
+  const asked = paying ? answer : null;
   if (asked === "settled") redirect(href(routes.paymentReturn, locale));
   // Only placing an order puts a delivery method on the cart, so the shopper filled the form in
   // for this cart before: a payment was refused or cancelled, or something had sold out.
   const typed = failed || !!loaded.shipping_methods?.length;
-  const raw = await withoutFailedPaymentFee(loaded);
+  // Not asked (no answer from the shop): the payment stays as it is.
+  const raw = failed && answer === "unknown" ? loaded : await withoutFailedPaymentFee(loaded);
   const cart = toCartView(raw);
   const [
     t,
@@ -143,7 +157,8 @@ export default async function CheckoutPage({ params }: Props) {
 
   return (
     <>
-      <CheckoutHeader locale={locale} step={1} />
+      <CheckoutHeader locale={locale} step={step} />
+      {justFailed ? <DropQueryParam name="payment" /> : null}
       <main
         id="main"
         className="mx-auto flex w-full max-w-page flex-col gap-4 px-gutter py-4 md:gap-5 md:py-5 md:max-lg:px-4.25"
@@ -171,7 +186,7 @@ export default async function CheckoutPage({ params }: Props) {
               tCart("stepPayment"),
               tCart("stepDone"),
             ]}
-            current={1}
+            current={step}
             mobileChips
           />
         </div>
@@ -217,7 +232,12 @@ export default async function CheckoutPage({ params }: Props) {
             pickupAddress={settings ? addressLine(settings, locale) : undefined}
             pickupHours={
               settings?.opening_hours
-                ? hoursSummary(settings.opening_hours, (day) => days(day), tFooter("closed"))
+                ? hoursSummary(
+                    settings.opening_hours,
+                    (day) => days(day),
+                    tFooter("closed"),
+                    locale,
+                  )
                 : undefined
             }
             help={checkoutHelp(settings)}
@@ -225,7 +245,7 @@ export default async function CheckoutPage({ params }: Props) {
               delivery: paymentOptions(payment.by_shipping.delivery),
               pickup: pickupOn ? paymentOptions(payment.by_shipping.pickup) : [],
             }}
-            paymentFailed={failed}
+            paymentFailed={justFailed}
             signedIn={account.signedIn}
             installationPhone={tBuilder("installationPhone")}
             packageInstallations={installations}

@@ -6,12 +6,18 @@ import { sessionIdOf } from "./gateway-provider";
  * bKash takes the money when we send "execute". Before each one the payment session gets a note in
  * its own `data`: "an execute may have been sent" (issue 1820). Without it nobody could tell, after
  * a lost answer, whether a customer without an order may have paid. A server that stops while it
- * waits for bKash leaves an order without its payment: issue 2119, which reads this note too.
+ * waits for bKash leaves an order without its payment: finish-paid-order.ts, which reads this too.
  *
  * `null` (written when the payment starts) means never sent. A session without the key was started
  * by a version before this note, so one may have been sent.
  */
 export const EXECUTE_NOTE = "execute_sent_at";
+
+/**
+ * In the `data` of a payment that failed and was opened again (failed-payment.ts). bKash has
+ * refused to take its money then, so it is only asked from now on: no second execute.
+ */
+export const REOPENED = "reopened";
 
 type Raw = (
   sql: string,

@@ -30,9 +30,11 @@ export type OpenPoints = {
   open_returns: number[];
   warranty: { order: number; title: string; until: string }[];
   unpaid: { order: number; amount: number }[];
-  owed: { order: number; amount: number }[];
+  owed: { order: number | null; amount: number }[];
   other_records: { id: string; has_account: boolean; deleted: boolean; order_id: string | null }[];
   kept: Record<keyof typeof KEPT, number>;
+  /** Only for an order without a customer record: the orders with the same mobile. */
+  other_orders?: { id: string; display_id: number; name: string; city: string }[];
   /** Names exactly the points to confirm; null when there are none. */
   fingerprint: string | null;
   can_email: boolean;
@@ -46,12 +48,15 @@ type DoneEmail = "sent" | "failed" | "no_address" | "not_confirmed" | null;
  * Personal data requests (security review M2, docs/runbooks/personal-data-requests.md): the
  * Owner downloads everything the shop holds about this customer, or erases their personal
  * details. Both are audited on the server, which also refuses every other role.
+ * `orderId` instead of a customer: an order without a customer record (issue 2059), erase only.
  */
 export function PersonalDataCard({
   customer,
+  orderId,
   note,
 }: {
-  customer: { id: string; erased: boolean };
+  customer?: { id: string; erased: boolean };
+  orderId?: string;
   /** Shown above the points until the data is erased. */
   note?: Pair;
 }) {
@@ -66,11 +71,11 @@ export function PersonalDataCard({
   const [told, setTold] = useState<string | null>(null);
   const [doneEmail, setDoneEmail] = useState<DoneEmail>(null);
   const owner = me?.role === OWNER_ROLE;
-  const { erased } = customer;
+  const erased = !!customer?.erased;
+  const path = customer ? `/admin/customers/${customer.id}` : `/admin/orders/${orderId}`;
   const q = useQuery({
-    queryKey: ["customer-open-points", customer.id],
-    queryFn: () =>
-      apiGet<{ open_points: OpenPoints }>(`/admin/customers/${customer.id}/open-points`),
+    queryKey: ["customer-open-points", customer?.id ?? orderId],
+    queryFn: () => apiGet<{ open_points: OpenPoints }>(`${path}/open-points`),
     enabled: owner,
   });
   if (!owner) return null;
@@ -80,8 +85,13 @@ export function PersonalDataCard({
   /** They asked for this, but the shop does not email an address that was never confirmed. */
   const unconfirmed = !!request && !!points?.email_unconfirmed;
   const orders = (numbers: number[]) => numbers.map((n) => `#${n}`).join(", ");
-  const amounts = (rows: { order: number; amount: number }[]) =>
-    rows.map((r) => `#${r.order}: ${formatTaka(r.amount)}`).join(", ");
+  const amounts = (rows: OpenPoints["owed"]) =>
+    rows
+      .map((r) => {
+        const paid = t({ en: "Paid, no order", bn: "টাকা এসেছে, অর্ডার নেই" });
+        return `${r.order === null ? paid : `#${r.order}`}: ${formatTaka(r.amount)}`;
+      })
+      .join(", ");
   const all: [Pair, string][] = points
     ? [
         [{ en: "Open returns", bn: "চলমান রিটার্ন" }, orders(points.open_returns)],
@@ -110,9 +120,10 @@ export function PersonalDataCard({
     (!!staying && !supportKnows);
 
   const download = async () => {
+    if (!customer) return;
     setBusy(true);
     try {
-      const data = await apiGet<unknown>(`/admin/customers/${customer.id}/personal-data`);
+      const data = await apiGet<unknown>(`${path}/personal-data`);
       const url = URL.createObjectURL(
         new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
       );
@@ -130,17 +141,28 @@ export function PersonalDataCard({
 
   const erase = async () => {
     const ok = await prompt({
-      title: t({ en: "Erase this customer's personal data?", bn: "এই গ্রাহকের ব্যক্তিগত তথ্য মুছবেন?" }),
+      title: customer
+        ? t({ en: "Erase this customer's personal data?", bn: "এই গ্রাহকের ব্যক্তিগত তথ্য মুছবেন?" })
+        : t({
+            en: "Erase the personal data of this order?",
+            bn: "এই অর্ডার থেকে ব্যক্তিগত তথ্য মুছবেন?",
+          }),
       description: [
         unconfirmed &&
           t({
             en: "This customer's email address is not confirmed, so no email will be sent. Tell them before you erase: their contact details are gone afterwards.",
             bn: "এই গ্রাহকের ইমেইল ঠিকানা নিশ্চিত করা হয়নি, তাই কোনো ইমেইল যাবে না। তথ্য মোছার আগেই গ্রাহককে নিজে জানিয়ে দিন: পরে তাঁর যোগাযোগের তথ্য আর থাকবে না।",
           }),
-        t({
-          en: "Name, phone, email and addresses are removed from the account, orders, deliveries, reviews, questions, alerts and requests, and the customer can no longer sign in. Orders and amounts stay. This cannot be undone.",
-          bn: "অ্যাকাউন্ট, অর্ডার, ডেলিভারি, রিভিউ, প্রশ্ন, অ্যালার্ট ও অনুরোধ থেকে নাম, ফোন, ইমেইল ও ঠিকানা মুছে যাবে, আর গ্রাহক আর লগইন করতে পারবেন না। অর্ডার ও টাকার হিসাব থাকবে। এটি আর ফেরানো যাবে না।",
-        }),
+        !customer &&
+          t({
+            en: "Name, phone, email, addresses and notes are removed from this order, its deliveries and its returns. The order, its products and amounts stay. Other orders are not changed. This cannot be undone.",
+            bn: "এই অর্ডার, এর ডেলিভারি ও রিটার্ন থেকে নাম, ফোন, ইমেইল, ঠিকানা ও নোট মুছে যাবে। অর্ডার, পণ্য ও টাকার হিসাব থাকবে। অন্য কোনো অর্ডার বদলাবে না। এটি আর ফেরানো যাবে না।",
+          }),
+        customer &&
+          t({
+            en: "Name, phone, email and addresses are removed from the account, orders, deliveries, reviews, questions, alerts and requests, and the customer can no longer sign in. Orders and amounts stay. This cannot be undone.",
+            bn: "অ্যাকাউন্ট, অর্ডার, ডেলিভারি, রিভিউ, প্রশ্ন, অ্যালার্ট ও অনুরোধ থেকে নাম, ফোন, ইমেইল ও ঠিকানা মুছে যাবে, আর গ্রাহক আর লগইন করতে পারবেন না। অর্ডার ও টাকার হিসাব থাকবে। এটি আর ফেরানো যাবে না।",
+          }),
         kept &&
           t({
             en: `But these stay, because another record or order has the same email or mobile: ${kept}.`,
@@ -156,15 +178,12 @@ export function PersonalDataCard({
     if (!ok) return;
     setBusy(true);
     try {
-      const res = await apiPost<{ done_email: DoneEmail }>(
-        `/admin/customers/${customer.id}/erase`,
-        {
-          confirm: "ERASE",
-          ...(request ? { request_id: request.id } : {}),
-          ...(seen ? { open_points_seen: ticked } : {}),
-        },
-      );
-      setDoneEmail(res.done_email);
+      const res = await apiPost<{ done_email?: DoneEmail }>(`${path}/erase`, {
+        confirm: "ERASE",
+        ...(request ? { request_id: request.id } : {}),
+        ...(seen ? { open_points_seen: ticked } : {}),
+      });
+      setDoneEmail(res.done_email ?? null);
       setTicked(null);
       setTold(null);
       toast.success(t({ en: "Personal data erased", bn: "ব্যক্তিগত তথ্য মুছে ফেলা হয়েছে" }));
@@ -355,6 +374,27 @@ export function PersonalDataCard({
               ))}
             </div>
           ) : null}
+          {points?.other_orders?.length ? (
+            <div className="txt-small text-ui-fg-subtle">
+              {t({
+                en: "Other orders with the same mobile. They stay as they are, and they may be someone else's, such as a family member's. Compare the name and city. Does one belong to this customer? Open it and erase it there too:",
+                bn: "একই মোবাইলের অন্য অর্ডার। এগুলো যেমন আছে তেমনই থাকবে, আর এগুলো অন্য কারও হতে পারে, যেমন পরিবারের কোনো সদস্যের। নাম ও শহর মিলিয়ে দেখুন। কোনোটি এই গ্রাহকেরই? সেটি খুলে সেখান থেকেও তথ্য মুছুন:",
+              })}
+              <ul data-testid="other-orders">
+                {points.other_orders.map((o) => (
+                  <li key={o.id} className="break-words">
+                    <Link
+                      to={`/orders/${o.id}`}
+                      className="text-ui-fg-interactive-hover hover:underline"
+                    >
+                      #{o.display_id}
+                    </Link>{" "}
+                    {[o.name, o.city].filter(Boolean).join(", ")}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           {kept ? (
             <>
               <Text size="small">
@@ -389,13 +429,17 @@ export function PersonalDataCard({
         </div>
       )}
       <div lang={lang} className="flex flex-wrap gap-2 px-6 py-4">
-        <Button size="small" variant="secondary" disabled={busy} onClick={download}>
-          {t({ en: "Export customer data (JSON)", bn: "গ্রাহকের তথ্য এক্সপোর্ট (JSON)" })}
-        </Button>
+        {customer ? (
+          <Button size="small" variant="secondary" disabled={busy} onClick={download}>
+            {t({ en: "Export customer data (JSON)", bn: "গ্রাহকের তথ্য এক্সপোর্ট (JSON)" })}
+          </Button>
+        ) : null}
         <Button size="small" variant="danger" disabled={busy || blocked} onClick={erase}>
           {erased
             ? t({ en: "Erase remaining data", bn: "বাকি তথ্য মুছুন" })
-            : t({ en: "Erase customer", bn: "গ্রাহকের তথ্য মুছুন" })}
+            : customer
+              ? t({ en: "Erase customer", bn: "গ্রাহকের তথ্য মুছুন" })
+              : t({ en: "Erase this order's personal data", bn: "এই অর্ডারের ব্যক্তিগত তথ্য মুছুন" })}
         </Button>
       </div>
     </Container>

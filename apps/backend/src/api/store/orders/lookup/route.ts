@@ -62,7 +62,8 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
         fields: ["id", "order.id", "labels.tracking_number"],
         filters: {
           labels: { tracking_number: trackingSpellings(trackingNumber) },
-          canceled_at: null,
+          // The number of a parcel that came back or got lost still opens its order (issue 1965).
+          $or: [{ canceled_at: null }, { shipped_at: { $ne: null } }],
         },
       });
       const parcels = data as unknown as {

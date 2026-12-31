@@ -135,3 +135,23 @@ An empty list is good. For each order on it, **nobody refunds or records "the di
 3. **The same amount is there twice, and the first one is missing** (for example `1000 (missing), 1000`): the customer probably paid once and it was recorded twice. The balance is right then; the payment shows too much. Nothing repairs that by itself, and no more cash can be recorded on the order until a developer has put it right. Do not refund it: no money came for it. If the parcel has not left, tell whoever brings it what the customer still owes. Send the order number to the lead.
 4. **More than one amount is missing** (for example `1000 (missing), 1000 (missing)`): it may be the same money twice. The parcel says "Check", and the shop records nothing on the order. Do not send the parcel. Compare with the cash book and send the order number to the lead with what the customer really paid.
 5. The cash book says something else: change nothing and ask the lead.
+
+## 7. A delivery charge that the activity log shows as given up, but that is still owed
+
+When the Owner gives up the delivery charge of an order that brought nothing (#1942), the activity log entry `payment.delivery_given_up` is written **first**, and then the credit line that lowers the order's total. So after an error or a stop of the server there can be an entry without a credit line: the charge is then **not** given up, and the order still owes it. This **read-only** query lists such orders. It shows order numbers, amounts and times, no customer data; do not put the result on GitHub.
+
+```sql
+select o.display_id, a.after ->> 'given_up' as in_the_log, max(a.created_at) as last_try
+  from audit_entry a
+  join "order" o on o.id = a.entity_id and o.deleted_at is null
+ where a.action = 'payment.delivery_given_up'
+   and not exists (
+     select 1 from order_credit_line c
+      where c.order_id = o.id and c.reference = 'delivery_given_up' and c.deleted_at is null)
+ group by o.id, o.display_id, a.after ->> 'given_up'
+ order by last_try;
+```
+
+An empty list is good. For an order on it, the Owner opens the order and gives up the charge again, in the same box; the log then has two entries for one credit line. If the box does not offer it any more, the order has changed since: look at its history first.
+
+An order that **has** the credit line and still stands on the open cash list needs only **Paid nothing: no refund**. The amount and the note are filled in by themselves.

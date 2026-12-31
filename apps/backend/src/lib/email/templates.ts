@@ -66,6 +66,8 @@ export type OrderEmailData = {
     stock_short?: MissingProduct[];
     /** Cancelled or asked to be cancelled by the customer (issue 1554), staff email only. */
     customer_cancel?: { reason: string | null; outcome: "cancelled" | "requested" } | null;
+    /** Locks asked for but not enough in stock (issue 609), staff email only. */
+    missing_locks?: { title: string; quantity: number }[];
   };
   shipment?: { courier: string | null; tracking_number: string; tracking_url: string | null };
   /** The shop's own people bring the parcel: it has no `shipment`. */
@@ -182,6 +184,13 @@ const T = {
       `We received a request to reset the password of your account. The link below works once, within ${min} minutes.`,
     resetButton: "Choose a new password",
     resetIgnore: "If you did not ask for this, ignore this email. Your password stays the same.",
+    emailRecoverySubject: "Add this email address to your account",
+    emailRecoveryBody: (min: number) =>
+      `We received a request to add this email address to your account. The link below works once, within ${min} minutes. Open it, enter the mobile number you sign in with and press the button.`,
+    emailRecoveryButton: "Open the link",
+    emailRecoveryThen:
+      "After that, press “Forgot password?” on the login page and enter this email address. We then send you a second link to choose a new password.",
+    emailRecoveryIgnore: "If you did not ask for this, ignore this email. Nothing will change.",
     emailConfirmSubject: "Confirm your new email address",
     emailConfirmHeading: "Confirm your new email address",
     emailConfirmBody: (min: number) =>
@@ -343,6 +352,13 @@ const T = {
       `আপনার অ্যাকাউন্টের পাসওয়ার্ড রিসেট করার একটি অনুরোধ আমরা পেয়েছি। নিচের লিংকটি ${min} মিনিটের মধ্যে একবারই ব্যবহার করা যাবে।`,
     resetButton: "নতুন পাসওয়ার্ড দিন",
     resetIgnore: "আপনি যদি এই অনুরোধ না করে থাকেন, তাহলে কিছু করতে হবে না। আপনার পাসওয়ার্ড বদলাবে না।",
+    emailRecoverySubject: "আপনার অ্যাকাউন্টে এই ইমেইল ঠিকানা যোগ করুন",
+    emailRecoveryBody: (min: number) =>
+      `আপনার অ্যাকাউন্টে এই ইমেইল ঠিকানা যোগ করার একটি অনুরোধ আমরা পেয়েছি। নিচের লিংকটি ${min} মিনিটের মধ্যে একবারই ব্যবহার করা যাবে। লিংকটি খুলে, যে মোবাইল নম্বর দিয়ে লগইন করেন সেটি লিখে বাটনে চাপ দিন।`,
+    emailRecoveryButton: "লিংকটি খুলুন",
+    emailRecoveryThen:
+      "এরপর লগইন পেজে “পাসওয়ার্ড ভুলে গেছেন?” চেপে এই ইমেইল ঠিকানাটি লিখুন। তখন নতুন পাসওয়ার্ড দেওয়ার জন্য আরেকটি লিংক পাঠাব।",
+    emailRecoveryIgnore: "আপনি যদি এই অনুরোধ না করে থাকেন, তাহলে কিছু করতে হবে না। কিছুই বদলাবে না।",
     emailConfirmSubject: "আপনার নতুন ইমেইল ঠিকানা নিশ্চিত করুন",
     emailConfirmHeading: "আপনার নতুন ইমেইল ঠিকানা নিশ্চিত করুন",
     emailConfirmBody: (min: number) =>
@@ -754,7 +770,13 @@ export function renderEmail(
                 : "Store pickup: prepare the order and tell the customer when it is ready.",
           },
           {
-            rows: customerRow(o),
+            rows: [
+              ...customerRow(o),
+              ...(o.missing_locks ?? []).map(({ quantity, title }): [string, string] => [
+                "Lock missing (not enough in stock), call the customer",
+                `${quantity} × ${title}`,
+              ]),
+            ],
           },
           ...summary(t, o),
         ],
@@ -866,6 +888,28 @@ export function renderEmailChangeConfirm(
       { p: t.emailConfirmBody(data.ttl_minutes) },
       { link: { label: t.emailConfirmButton, href: data.confirm_url } },
       { p: t.emailConfirmIgnore },
+      ...contact(t, data.store, false),
+    ],
+    data.store,
+  );
+}
+
+/** The link the Owner starts for an account without an email (issue 2000). */
+export function renderEmailRecovery(
+  locale: Locale,
+  data: { store: OrderEmailData["store"]; confirm_url: string; ttl_minutes: number },
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const l: Locale = locale === "bn" ? "bn" : "en";
+  const t = T[l];
+  return render(
+    l,
+    t.emailRecoverySubject,
+    [
+      { h: t.emailRecoverySubject },
+      { p: t.emailRecoveryBody(data.ttl_minutes) },
+      { link: { label: t.emailRecoveryButton, href: data.confirm_url } },
+      { p: t.emailRecoveryThen },
+      { p: t.emailRecoveryIgnore },
       ...contact(t, data.store, false),
     ],
     data.store,
@@ -1015,6 +1059,8 @@ export const STAFF_BUILDER_LEAD = "staff-builder-lead";
 export const STAFF_PRODUCT_REQUESTS = "staff-product-requests";
 /** Orders that were not finished at the checkout (issue 1976). */
 export const STAFF_UNFINISHED_ORDERS = "staff-unfinished-orders";
+/** Online payments the shop could not settle by itself (issue 521). */
+export const STAFF_PAYMENT_CHECKS = "staff-payment-checks";
 
 /** New product requests: how many, and which products. Never who asked (English: staff read it). */
 export function renderProductRequests(data: {
@@ -1075,6 +1121,35 @@ export function renderUnfinishedOrders(data: {
       ...orders.flatMap((o) =>
         o.url ? [{ link: { label: `Open order ${o.number}`, href: o.url } }] : [],
       ),
+    ],
+    data.store,
+  );
+}
+
+/** By the gateway's reference, never the customer (English: staff read it). */
+export function renderPaymentChecks(data: {
+  store: OrderEmailData["store"];
+  payments: { gateway: string; reference: string; amount: string; paid: boolean }[];
+  url: string | null;
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const { payments, url } = data;
+  const n = payments.length;
+  const subject = n === 1 ? "1 online payment needs you" : `${n} online payments need you`;
+  return render(
+    "en",
+    subject,
+    [
+      { h: subject },
+      {
+        p: "The shop could not match these payments with an order by itself. Open the order queue page: it says what to do for each payment. The shop does not send money back by itself.",
+      },
+      {
+        rows: payments.map((p): [string, string] => [
+          `${p.gateway} ${p.reference}`,
+          `BDT ${p.amount}, ${p.paid ? "paid, no order" : "not known whether it was paid"}`,
+        ]),
+      },
+      ...(url ? [{ link: { label: "Open the order queue", href: url } }] : []),
     ],
     data.store,
   );
@@ -1185,6 +1260,7 @@ export const RETRIED: readonly (readonly string[])[] = [
     STAFF_BUILDER_LEAD,
     STAFF_PRODUCT_REQUESTS,
     STAFF_UNFINISHED_ORDERS,
+    STAFF_PAYMENT_CHECKS,
   ],
   [BACK_IN_STOCK, PRICE_DROP],
   [REVIEW_REQUEST],

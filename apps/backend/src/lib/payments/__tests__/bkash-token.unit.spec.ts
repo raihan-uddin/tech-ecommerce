@@ -1,6 +1,7 @@
 import net from "node:net";
 import type { AddressInfo } from "node:net";
 import { encryptJson } from "../../secrets/encryption";
+import { GatewayNoAnswer } from "../gateways";
 import { resetBkashTokens, settlePayment, type BkashConfig } from "../bkash";
 
 // Where the bKash token comes from (issue 1797): bKash allows two new ones an hour, and a Redis
@@ -31,7 +32,7 @@ const server = net.createServer((socket) => {
     for (const command of data.toString().split(/(?=\*\d+\r\n\$)/)) {
       const [name, , value] = command.split("\r\n").filter((_, i) => i > 0 && i % 2 === 0);
       if (name === "get") redis.reads++;
-      if (name === "set") redis.value = value!;
+      if (name === "set" && !(redis.value && /\r\nNX\r\n/i.test(command))) redis.value = value!;
       socket.write(
         name === "get" ? bulk(redis.value) : name === "info" ? bulk("redis_version:7") : "+OK\r\n",
       );
@@ -107,6 +108,37 @@ it("an expired token in Redis is not used", async () => {
   expect({ used, grants }).toEqual({ used: ["new-1"], grants: 1 });
 });
 
+it("a login without a readable answer: not sent again for a minute, by no server", async () => {
+  const login = jest.mocked(global.fetch).getMockImplementation()!;
+  jest.spyOn(global, "fetch").mockImplementation(async (url) => {
+    if (String(url).endsWith("/auth/grant-token")) grants++;
+    return new Response("<html>502 Bad Gateway</html>", { status: 502 });
+  });
+  const start = Date.now();
+  const now = jest.spyOn(Date, "now");
+  for (let i = 0; i < 9; i++) {
+    now.mockReturnValue(start + i * 5000);
+    await expect(ask()).rejects.toThrow(GatewayNoAnswer);
+    if (i === 4) resetBkashTokens(); // another server: it finds the note in Redis
+  }
+  expect(grants).toBe(1);
+
+  // A token that another server got meanwhile is used at once.
+  const note = redis.value;
+  jest.spyOn(global, "fetch").mockImplementation(login);
+  redis.value = stored("shared", start + HOUR);
+  await ask();
+  expect({ used, grants }).toEqual({ used: ["shared"], grants: 1 });
+
+  // The minute is over.
+  resetBkashTokens();
+  redis.value = note;
+  now.mockReturnValue(start + 60_001);
+  await ask();
+  expect({ used, grants }).toEqual({ used: ["shared", "new-2"], grants: 2 });
+});
+
+// Last: the commands it leaves unanswered are still open on the connection.
 it("a Redis that does not answer holds a payment up for seconds only, and one new token does", async () => {
   await ask(); // connected
   resetBkashTokens();

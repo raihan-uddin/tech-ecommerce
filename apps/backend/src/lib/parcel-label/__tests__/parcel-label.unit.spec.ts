@@ -145,7 +145,9 @@ describe("parcel label data (issue 495)", () => {
     /** Handed over without being marked shipped; `cod_amount` as saved then (none before #1890). */
     const given = (f: object, cod_amount?: number) =>
       delivered({ ...sent(f, cod_amount), shipped_at: null });
-    const cancelled = (f: object) => ({ ...f, canceled_at: "2026-12-06" });
+    // Before it left: Medusa refuses it for a parcel that was sent.
+    const cancelled = (f: object) => ({ ...f, shipped_at: null, canceled_at: "2026-12-06" });
+    const didNotArrive = (f: object) => ({ ...f, canceled_at: "2026-12-06" });
     const paid = { ...cod, captured_at: "2026-12-04" };
     const advance = { ...cod, captures: [{ amount: 5000 }] };
     const DUE = cod.amount;
@@ -218,6 +220,8 @@ describe("parcel label data (issue 495)", () => {
       ["the first without an answer", order([pending(one), two]), [DUE, check]],
       ["cancelled, but maybe at the courier", order([cancelled(pending(one)), two]), [check]],
       ["cancelled here, still booked", order([cancelled(booked(one, DUE)), two]), [check]],
+      ["came back or lost, packed again", order([didNotArrive(sent(one, DUE)), two]), [DUE]],
+      ["the same, booked before", order([didNotArrive(booked(one, DUE)), two]), [DUE]],
 
       // Parcels that left before the amount was saved: never 0 when it is not known.
       ["one parcel, nothing saved", order([sent(one)]), [DUE]],
@@ -344,6 +348,11 @@ describe("parcel label data (issue 495)", () => {
       [
         "the delivered one is still to pack",
         lines(order([delivered(handed(one))]), [1, 1, false], [1, 0, true]),
+        0,
+      ],
+      [
+        "the parcel with the cash is lost, its products are still to pack",
+        lines(order([didNotArrive(sent(one, DUE)), sent(two, 0)]), [1, 0, true]),
         0,
       ],
       ["no delivery in the order", order([handed(one)]), 0],

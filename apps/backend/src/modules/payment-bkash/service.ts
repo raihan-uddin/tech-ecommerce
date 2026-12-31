@@ -10,7 +10,7 @@ import {
   settlePayment,
   type BkashRefund,
 } from "../../lib/payments/bkash";
-import { EXECUTE_NOTE, noteExecute } from "../../lib/payments/execute-note";
+import { EXECUTE_NOTE, noteExecute, REOPENED } from "../../lib/payments/execute-note";
 import type { GatewayConfig } from "../../lib/payments/gateway-config";
 import {
   GatewayPaymentProvider,
@@ -61,13 +61,24 @@ class BkashPaymentProvider extends GatewayPaymentProvider {
       }
     };
     const bkash = bkashConfig(cfg);
-    return settlePayment(
+    const reopened = data[REOPENED] === true;
+    const verdict = await settlePayment(
       bkash,
       String(data.payment_id),
       String(data.amount),
-      settle ? note : null,
-      { executed: data.executed === true, past: pastLife(bkash, data) },
+      settle && !reopened ? note : null,
+      {
+        executed: data.executed === true,
+        past: pastLife(bkash, data),
+        ref: String(data.ref),
+        refused: (code) =>
+          this.logger.warn(
+            `[payments] bkash: execute answered with an error (code ${code}), reference ${String(data.ref)}`,
+          ),
+      },
     );
+    // Not executed, and nothing will execute it: that is still the refusal from before.
+    return reopened && verdict.state === "pending" ? { state: "failed" } : verdict;
   }
 
   /** The payment and transaction ids are the ones kept when it was paid. */

@@ -205,12 +205,12 @@ describe.skipIf(!url)(`CMS images, ${publicUrl ? "object storage" : "local disk"
 
     it("too many pixels are refused, whatever the dialog sends", async () => {
       const big = await sharp({
-        create: { width: 8000, height: 6000, channels: 3, background: "grey" },
+        create: { width: 9000, height: 6000, channels: 3, background: "grey" },
       })
         .png()
         .toBuffer();
-      await expect(create(big, noCrop(8000, 6000), `big-${run}.png`, "image/png")).rejects.toThrow(
-        /problem while uploading/i,
+      await expect(create(big, noCrop(9000, 6000), `big-${run}.png`, "image/png")).rejects.toThrow(
+        /image is too large/,
       );
     }, 60_000);
   });

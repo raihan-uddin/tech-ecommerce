@@ -41,6 +41,9 @@ export type VersionLine = {
   } | null;
 };
 
+/** What Medusa names the only variant of a product without options: it says nothing. */
+export const NO_VARIANT = new Set(["Default", "Default variant"]);
+
 export const lineTitle = (i: {
   title: string;
   product_title?: string | null;
@@ -48,7 +51,7 @@ export const lineTitle = (i: {
 }) =>
   [
     i.product_title ?? i.title,
-    i.variant_title && i.variant_title !== "Default" ? i.variant_title : null,
+    i.variant_title && !NO_VARIANT.has(i.variant_title) ? i.variant_title : null,
   ]
     .filter(Boolean)
     .join(" · ");

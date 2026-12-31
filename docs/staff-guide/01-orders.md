@@ -113,6 +113,24 @@ Choose a courier or the days on which the parcels were packed to narrow the list
 
 If the owner has connected a courier, tick the parcels that are ready and press **Book selected**. Each parcel shows its own result. When one has a **Problem**, it was not booked now: the reason is next to it, read it before you try again. **Not certain** means the courier has the parcel or may have it: look on the courier's website before you book it again. Leaving the page stops the parcels that were not started yet. **Courier price and areas** shows what the courier charges; it books nothing.
 
+**The parcel came back, or it is lost?** Do **not** press **Mark as delivered**: the customer would get an email, and the order would ask for the cash. Is the parcel still with the courier? Then wait until it is back in the shop, or until the courier says that it is lost.
+
+1. Open the order. Under **Courier booking (manual)** press **The parcel came back or is lost**.
+2. Choose what happened. Products that can be sold again go back into stock. Damaged or lost products do not: write the reason. Only the Owner and the Manager can choose **It is lost**.
+3. Call the customer.
+4. Pack the order again, or cancel it. Did the customer already pay something? Then the Owner refunds it first; only after that can the order be cancelled.
+
+Are there too few products left? The order says how many are short. Add stock first. Or ask the customer if fewer are fine, and lower the quantity on the order. Until then it cannot be packed. Was it the only product? Then cancel the order.
+
+**A parcel that you marked as lost turns up after all?** Do not send a second one. Is one already on its way? Ask the courier to stop it, and tell the Owner before you record anything. Do the same if the order is already cancelled: tell the Owner first.
+
+- **The parcel is back in the shop:** count the products that can be sold again. In **Inventory → Stock by location**, raise the number by that many. Then pack the order again, or cancel it if the customer no longer wants it.
+- **The customer got the parcel:**
+  1. Call the customer and say that the usual emails about the parcel will come again.
+  2. In **Inventory → Stock by location**, raise the number by the products in the parcel. Pack the order again right away: that takes them out of stock again.
+  3. Press **Mark as shipped** with the same courier and tracking number, then **Mark as delivered**.
+  4. Ask the courier for the cash. Record it only when it is in the shop.
+
 ## When the parcel is delivered
 
 First mark the order as delivered, then record the cash. The box for the cash appears only after the delivery.
@@ -137,9 +155,11 @@ With several parcels the box can appear before the money is here. Press only whe
 4. The customer paid only the new amount: press **Paid only ৳…: no refund**, then **Cash received**.
 5. The customer paid another amount, or nothing at all: press nothing and tell the Owner. The order stays on the page **Orders → Cash on delivery** until the Owner has decided.
 
+**All products came back and the customer paid nothing at all?** Then only the delivery charge is still open. The Owner can give it up in the same box: write in the note why (no customer names, phone numbers or addresses: the reason stays in the activity log), press **Paid nothing, give up ৳…**, then **Give up ৳…**. The order's total goes down by that amount. The invoice and the customer's order page show it as **Adjustment**. Nothing is refunded and the customer gets no email. This cannot be undone here.
+
 If nothing is to be paid any more, not even the delivery charge, the second button says **Paid nothing: no refund**. Press it only when you are sure that the customer paid nothing, not even to the courier. Then press **Confirm**. This cannot be undone here.
 
-After **Paid only ৳…: no refund** or **Paid nothing: no refund** the order stays in the list **Customer paid less than was to be collected** on the page **Orders → Cash on delivery**, with the email of the person who recorded it.
+After **Paid only ৳…: no refund**, **Paid nothing: no refund** or **Paid nothing, give up ৳…** the order stays in the list **Customer paid less than was to be collected** on the page **Orders → Cash on delivery**, with the email of the person who recorded it. For a delivery charge that was given up, the amount and the note are there too.
 
 **More of that money comes in later?** Owner, Manager or Accounts:
 
@@ -161,8 +181,8 @@ No **Mark as paid** either? Press nothing. Write in a note on the order how much
 
 If your role cannot record payments, the box says so. Tell the Manager or Accounts that the money is there.
 
-- **Cash of several orders at once** (Owner, Manager, Accounts): open **Orders → Cash on delivery**. It lists delivered orders whose cash is not recorded, oldest first. Choose the courier or your own person who brought the money (**Own delivery** and the name), tick the orders, type the cash you have in hand, compare it with the total, and press **Cash received**. Orders marked **Check** cannot be ticked: our records do not say how much was collected. Ask the courier or the person who delivered it, count the money, then open the order. If the box **Cash on Delivery money** is there, compare the amount and press the button that fits what the customer paid. If no button fits, press nothing and ask the Owner. If the box is not there, follow "No box after the delivery?" above. **Check** on this page and **Check with the office** on the Shipments page and the parcel label both mean that no certain amount is known there; once a parcel is delivered, this page is the one to look at.
-  - If a courier takes its own charge off before it pays you, the counted cash is lower although the customers paid in full. If the difference is exactly the charge on the courier's statement, confirm: the orders are recorded in full, and you keep the statement for your accounts. If it is any other amount, do not confirm; ask the courier first.
+- **Cash of several orders at once** (Owner, Manager, Accounts): open **Orders → Cash on delivery**. It lists delivered orders whose cash is not recorded, oldest first. Choose the courier or your own person who brought the money (**Own delivery** and the name), tick the orders, type the cash you have in hand, compare it with the total, and press **Cash received**. If the two differ, the page asks why: write a short reason. The cash in hand, the difference and the reason are then in **Settings → Activity log**. No customer names, phone numbers or addresses: the reason stays in the activity log. Orders marked **Check** cannot be ticked: our records do not say how much was collected. Ask the courier or the person who delivered it, count the money, then open the order. If the box **Cash on Delivery money** is there, compare the amount and press the button that fits what the customer paid. If no button fits, press nothing and ask the Owner. If the box is not there, follow "No box after the delivery?" above. **Check** on this page and **Check with the office** on the Shipments page and the parcel label both mean that no certain amount is known there; once a parcel is delivered, this page is the one to look at.
+  - If a courier takes its own charge off before it pays you, the counted cash is lower although the customers paid in full. If the difference is exactly the charge on the courier's statement, write that as the reason and confirm: the orders are recorded in full, and you keep the statement for your accounts. If it is any other amount, do not confirm; ask the courier first.
   - Ticked the wrong order? Tell the Owner. Do not use a refund to undo it: the order never comes back to this list, so its real cash could not be recorded here later.
 
 ## Phone and showroom orders you make yourself
@@ -174,7 +194,7 @@ Where: **Orders → Draft Orders**. Your role needs *Create phone and showroom o
 
    ![The box How does the customer pay? with Cash on delivery chosen](img/01-phone-order-pay-en.webp)
 
-3. Look at the total. A promotion with **Automatic** also lowers these orders, even a price that you agreed by hand or a line that you typed yourself, such as an installation. Is the total not what you agreed? Do not convert the draft. Ask the Owner first.
+3. Look at the total. A promotion with **Automatic** also lowers these orders, even a price that you agreed by hand or a line that you typed yourself, such as an installation. Is the total not what you agreed? Do not convert the draft. Ask the Owner first. Look at the discount again after every change to the draft. If a promotion has reached its limit in the meantime, its discount is gone, and no message tells you.
 4. Press **Convert to order**. Without a choice, or with one that does not fit the shipping option, the shop refuses and says what to change. No money is recorded now.
 
 From here on it is the same as an order from the website: pack it, send it, and record the money when it is in the shop's hands. After the conversion the way of paying cannot be changed.

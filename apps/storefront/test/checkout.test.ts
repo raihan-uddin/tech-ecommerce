@@ -6,6 +6,7 @@ import {
   checkoutHelp,
   deliveryCodeFor,
   failedCheckoutDefaults,
+  failedPayment,
   gatewayPayment,
   groupPayments,
   isGatewayPage,
@@ -283,6 +284,17 @@ describe("gatewayPayment", () => {
       // A completed cart is never "failed": its order exists.
       expect(gatewayPayment(cart([[provider, "captured"]], true))).toBe("pending");
     }
+  });
+});
+
+describe("failedPayment (issue 2265)", () => {
+  it("is the gateway's method and amount, or nothing for a cart that never went to one", () => {
+    const cart = (provider_id: string) => ({
+      payment_collection: { payment_sessions: [{ provider_id, amount: 3260 }] },
+    });
+    expect(failedPayment(cart("pp_bkash_default"))).toEqual({ code: "bkash", amount: 3260 });
+    expect(failedPayment(cart("pp_system_default"))).toBeUndefined();
+    expect(failedPayment({ payment_collection: null })).toBeUndefined();
   });
 });
 

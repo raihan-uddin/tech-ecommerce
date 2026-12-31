@@ -1,5 +1,6 @@
 import { openAmount } from "../../lib/open-amount";
 import { parcelBooking } from "../../lib/parcel-booking";
+import { didNotArrive } from "../../lib/parcel-state";
 import type { Text } from "./i18n";
 
 // Order helper widget (#340, #342, #343 launch parts; manual courier = N1 #624). Lead decision
@@ -102,7 +103,7 @@ export function pendingBooking(f: Fulfillment): { courier: string; reference: st
  */
 export function earlierParcel(fulfillments: Fulfillment[] | undefined): string | null {
   for (const f of fulfillments ?? []) {
-    if (!f.canceled_at) continue;
+    if (!f.canceled_at || didNotArrive(f)) continue;
     const pending = pendingBooking(f);
     if (pending) return pending.reference;
     const b = f.metadata?.courier_booking as
@@ -316,6 +317,8 @@ export type OpenCash = {
   owed: number;
   record: { kind: "first" | "rest" | "all"; amount: number };
   waiting: boolean;
+  /** The delivery charge that the Owner may give up (issue 1942), or null. */
+  give_up: number | null;
 };
 
 /**
@@ -490,6 +493,8 @@ export function hiddenCoreLabels(o: {
 /** `GET /admin/orders/:id/advance`: whole taka (src/lib/cash-advance.ts). */
 export type Advance = {
   open: number;
+  /** Online money was given back: `open` is not certain. */
+  refunded: boolean;
   received: number;
   packed: boolean;
   delivered: boolean;

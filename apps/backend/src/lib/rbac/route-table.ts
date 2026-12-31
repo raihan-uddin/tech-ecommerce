@@ -676,6 +676,9 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/price-lists/:id/margin-check",
     need: all("prices.view", "cost.view"),
   },
+  // Erases an order without a customer record (issue 2059): Owner only, as for a customer.
+  { methods: ["GET"], path: "/admin/orders/:id/open-points", need: OWNER },
+  { methods: ["POST"], path: "/admin/orders/:id/erase", need: OWNER },
   { methods: ["POST"], path: "/admin/orders/:id/cod-call", need: key("orders.edit") },
   // Internal staff notes (#755): the same key as a COD call note.
   { methods: ["POST"], path: "/admin/orders/:id/notes", need: key("orders.edit") },
@@ -695,6 +698,25 @@ export const ROUTE_TABLE: Rule[] = [
     methods: ["POST"],
     path: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel",
     need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
+  },
+  // A sent parcel came back, or is lost (issue 1965): "lost" writes goods off, so also the key that
+  // records money.
+  {
+    methods: ["POST"],
+    path: "/admin/orders/:id/fulfillments/:fulfillment_id/not-arrived",
+    need: {
+      check: ({ body }) =>
+        stockAt(
+          (body as { result?: unknown } | null)?.result === "came_back"
+            ? key("orders.fulfil")
+            : all("orders.fulfil", "payments.mark_paid"),
+          async (ctx) =>
+            both(
+              bodyLocation(ctx.body, false),
+              await located(fulfilment, "fulfillment_id", true)(ctx),
+            ),
+        ),
+    },
   },
   // Replaces core's route, with the rule of every other fulfilment route (issue 1890).
   {
@@ -737,6 +759,8 @@ export const ROUTE_TABLE: Rule[] = [
           : key("payments.mark_paid"),
     },
   },
+  // The delivery charge of an order that brought nothing (issue 1942).
+  { methods: ["POST"], path: "/admin/orders/:id/give-up-delivery", need: OWNER },
   // Money a customer paid before the delivery (issue 1921).
   { methods: ["GET"], path: "/admin/orders/:id/advance", need: key("orders.view") },
   { methods: ["POST"], path: "/admin/orders/:id/advance", need: key("payments.mark_paid") },
@@ -771,6 +795,8 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/unsettled-payments/:id/count",
     need: key("payments.mark_paid"),
   },
+  // Delivered without cash (issue 1978): nobody looks for that cash any more.
+  { methods: ["POST"], path: "/admin/unsettled-payments/:id/count-by-owner", need: OWNER },
   {
     methods: ["POST"],
     path: "/admin/unsettled-payments/:id/refund-sent",
@@ -784,6 +810,11 @@ export const ROUTE_TABLE: Rule[] = [
   {
     methods: ["POST"],
     path: "/admin/unsettled-payments/notes/:id/settle",
+    need: key("payments.mark_paid"),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/unsettled-payments/notes/:id/count",
     need: key("payments.mark_paid"),
   },
   {
@@ -1408,6 +1439,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/customers/:id/personal-data", need: OWNER },
   { methods: ["GET"], path: "/admin/customers/:id/open-points", need: OWNER },
   { methods: ["POST"], path: "/admin/customers/:id/erase", need: OWNER },
+  // A forgotten password on an account without an email (issue 2000).
+  { methods: ["POST"], path: "/admin/customers/:id/email-recovery", need: OWNER },
   // Figures for the customer page (#334); the route leaves out what the role's keys do not open.
   { methods: ["GET"], path: "/admin/customers/:id/summary", need: key("customers.view") },
   // Someone asked for no more review or alert emails (issues 1738, 1718): as editing a customer.

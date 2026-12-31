@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { holdScripts } from "./helpers.ts";
+import { holdScripts, sendAddsTwice } from "./helpers.ts";
 
 // Two quick taps on Add to Cart before the page is ready send the form twice (issue 1832): it adds
 // once. Scripts are held back, so the browser sends the form itself, and the test sends that same
@@ -134,6 +134,82 @@ test("two presses on purpose after a stopped loading add two", async ({ page }) 
     .click();
   await button.click();
   await expect(count(page)).toHaveAttribute("data-count", "2");
+});
+
+// Issue 2083: the page is ready, and the network sends one press twice.
+for (const [place, path, name] of PLACES) {
+  test(`${place}: a press that the network repeats adds once, the next press adds again`, async ({
+    page,
+  }) => {
+    const presses = await sendAddsTwice(page);
+    await page.goto(path, { waitUntil: "networkidle" });
+    const button = page
+      .getByRole("button", { name, exact: typeof name === "string" })
+      .filter({ visible: true })
+      .first();
+    const drawer = page.getByRole("dialog", { name: /^Your cart/ });
+    for (const units of [1, 2]) {
+      await button.click();
+      await expect(drawer).toBeVisible();
+      await drawer.getByRole("button", { name: "Close" }).click();
+      await expect(count(page)).toHaveAttribute("data-count", String(units));
+    }
+    expect(presses()).toBe(2);
+  });
+}
+
+test("Frequently Bought Together: a press that the network repeats adds each product once", async ({
+  page,
+}) => {
+  const presses = await sendAddsTwice(page);
+  await page.goto("/imou-ipc2114-4mp", { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Add All 3 to Cart" }).click();
+  await expect(page.getByRole("dialog", { name: /^Your cart/ })).toBeVisible();
+  expect(presses()).toBe(1);
+  await page.goto("/cart");
+  await expect(page.getByTestId("cart-line")).toHaveCount(3);
+  await expect(page.getByText("Subtotal (3 items)").first()).toBeVisible();
+});
+
+test("the same product added in two tabs at the same moment counts twice", async ({ page }) => {
+  const [, path, name] = PLACES[1];
+  await earlyAdd(page, path, name, false);
+  const other = await page.context().newPage();
+  const tabs = [page, other];
+  const button = (tab: Page) =>
+    tab
+      .getByRole("button", { name: name as string, exact: true })
+      .filter({ visible: true })
+      .first();
+  // Both presses are on their way before the server gets either.
+  let waiting = 0;
+  let go!: () => void;
+  const both = new Promise<void>((resolve) => (go = resolve));
+  for (const tab of tabs) {
+    await tab.goto(path);
+    // React answers the press. Not "networkidle": the second tab's prefetch of a link that the
+    // first one has fetched too can stay pending.
+    await expect
+      .poll(() =>
+        button(tab).evaluate((el) => Object.keys(el).some((key) => key.startsWith("__reactProps"))),
+      )
+      .toBe(true);
+    await tab.route(`**${path}`, async (route) => {
+      // Presses only: the product page also sends an action of its own when it starts.
+      const press = route.request().headers()["content-type"]?.startsWith("multipart/form-data");
+      if (!press) return route.fallback();
+      if (++waiting === 2) go();
+      await both;
+      await route.fallback();
+    });
+  }
+  await Promise.all(tabs.map((tab) => button(tab).click()));
+  for (const tab of tabs) {
+    await expect(tab.getByRole("dialog", { name: /^Your cart/ })).toBeVisible();
+  }
+  expect(waiting).toBe(2);
+  await page.goto("/cart");
+  await expect(page.getByText("Subtotal (3 items)").first()).toBeVisible();
 });
 
 test("two visitors of the same cached page get a cart each, with one item", async ({

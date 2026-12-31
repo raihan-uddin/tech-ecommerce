@@ -1,5 +1,6 @@
 "use server";
 
+import type { SecurityEvaluateRequest } from "@technova/clients/builder-security";
 import { maskAddress } from "@technova/clients/private-paths";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
@@ -8,11 +9,15 @@ import { backendClientHeaders } from "../backend-headers.ts";
 import { settlePaymentFirst, usableCart } from "../cart-session.ts";
 import { serverEnv } from "../env.ts";
 import { routes } from "../routes.ts";
-import type { SavedPackage } from "../builder/account-view.ts";
+import { asksDoor, type SavedPackage } from "../builder/account-view.ts";
+import { parseLockContact, type LockContact } from "../builder/lock-contact.ts";
 import { SHARE_CODE, sharedPath } from "../builder/shared.ts";
-import { addBuilderPackage } from "./cart.ts";
+import type { FieldError } from "../demand.ts";
+import { ONCE_FIELD } from "../form-once.ts";
+import { addBuilderPackage, addSecurityPackage } from "./cart.ts";
 import { backendUrl } from "../backend-path.ts";
 import { isId } from "../id.ts";
+import { isTurnstileFailure, turnstileHeader } from "../turnstile.ts";
 
 // Saved packages and quotations in the account (issue 925; backend: issues 225 and 607). Forms
 // post here and come back to the page with `?done=` or `?error=`, so they work without JavaScript.
@@ -50,6 +55,7 @@ async function call(
   method: "GET" | "POST" | "DELETE",
   body?: object,
   timeoutMs = TIMEOUT_MS,
+  extra: Record<string, string> = {},
 ): Promise<Answer> {
   const env = serverEnv();
   try {
@@ -61,6 +67,7 @@ async function call(
           ? { "x-publishable-api-key": env.MEDUSA_PUBLISHABLE_KEY }
           : {}),
         ...(body ? { "content-type": "application/json" } : {}),
+        ...extra,
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
       cache: "no-store",
@@ -150,10 +157,18 @@ export async function addSavedPackage(form: FormData): Promise<void> {
   if (answer.status !== 200) failed(locale, routes.accountPackages, answer);
   const pkg = answer.body.package as SavedPackage | undefined;
   if (!pkg?.request) back(locale, routes.accountPackages, { error: "unavailable" });
-  const added = await addBuilderPackage(
-    { answers: pkg.request.answers, picks: pkg.request.picks },
-    locale,
-  );
+  // The builder asks about a fire or escape door first (the page offers no button here).
+  if (asksDoor(pkg)) back(locale, routes.accountPackages, { error: "not_ready" });
+  const once = form.get(ONCE_FIELD);
+  const added =
+    pkg.builder === "security"
+      ? // Only an attendance package gets here: the ones with doors were sent to the builder.
+        await addSecurityPackage({ request: pkg.request as SecurityEvaluateRequest }, locale, once)
+      : await addBuilderPackage(
+          { answers: pkg.request.answers, picks: pkg.request.picks ?? {} },
+          locale,
+          once,
+        );
   if (added.status !== "added") {
     // `partial`: a part changed or sold out since it was priced (409); else the cart failed.
     back(locale, routes.accountPackages, {
@@ -175,8 +190,9 @@ export async function sharePackage(form: FormData): Promise<void> {
   if (read.status !== 200) failed(locale, routes.accountPackages, read);
   const pkg = read.body.package as SavedPackage | undefined;
   if (!pkg?.request) back(locale, routes.accountPackages, { error: "unavailable" });
-  const answer = await call("/store/builder/cctv/share", "POST", {
-    request: { answers: pkg.request.answers, picks: pkg.request.picks },
+  if (asksDoor(pkg)) back(locale, routes.accountPackages, { error: "not_ready" });
+  const answer = await call(`/store/builder/${pkg.builder ?? "cctv"}/share`, "POST", {
+    request: pkg.request,
   });
   const code = answer.body.code;
   if (answer.status === 201 && typeof code === "string" && SHARE_CODE.test(code)) {
@@ -189,11 +205,10 @@ export async function sharePackage(form: FormData): Promise<void> {
 }
 
 /**
- * F-33 "Accept & Order": the quoted package goes into the customer's own cart at today's prices
- * (not a price hold). When anything changed since the quote, the backend answers `price_changed`
- * with both totals: the page shows them and the customer accepts again with today's total.
+ * Fills the customer's own cart from a quotation. Success goes to the cart and a refusal back to the
+ * list; what the page asks about first is answered: today's total, or who to call.
  */
-export async function acceptQuotation(form: FormData): Promise<void> {
+async function accept(form: FormData, contact?: LockContact): Promise<Answer> {
   const locale = localeOf(form);
   const id = idOf(form);
   if (!id) back(locale, routes.accountQuotations, { error: "gone" });
@@ -220,18 +235,18 @@ export async function acceptQuotation(form: FormData): Promise<void> {
     {
       cart_id: cartId,
       ...(confirmed !== undefined ? { accept_total: confirmed } : {}),
+      ...(contact ? { contact } : {}),
     },
+    TIMEOUT_MS,
+    contact ? turnstileHeader(form) : {},
   );
   if (answer.status === 200) redirect(localePath(routes.cart, locale));
   const code = typeof answer.body.code === "string" ? answer.body.code : "";
-  if (answer.status === 409 && code === "price_changed") {
-    const changes = Array.isArray(answer.body.changes) ? answer.body.changes.length : 0;
-    back(locale, routes.accountQuotations, {
-      confirm: id,
-      quoted: String(answer.body.quoted_total ?? ""),
-      total: String(answer.body.total ?? ""),
-      changes: String(changes),
-    });
+  if (answer.status === 409 && (code === "price_changed" || code === "contact_needed")) {
+    return answer;
+  }
+  if (contact && (answer.status === 429 || isTurnstileFailure(answer.status, answer.body.type))) {
+    return answer;
   }
   if (answer.status === 409) {
     back(locale, routes.accountQuotations, {
@@ -239,6 +254,7 @@ export async function acceptQuotation(form: FormData): Promise<void> {
         "quotation_expired",
         "quotation_cancelled",
         "quotation_accepted",
+        "quotation_outdated",
         "lines_unavailable",
         "out_of_stock",
       ].includes(code)
@@ -247,6 +263,51 @@ export async function acceptQuotation(form: FormData): Promise<void> {
     });
   }
   failed(locale, routes.accountQuotations, answer);
+}
+
+const changesOf = (body: Answer["body"]) => (Array.isArray(body.changes) ? body.changes.length : 0);
+
+/**
+ * F-33 "Accept & Order": the quoted package goes into the customer's own cart at today's prices
+ * (not a price hold). When anything changed since the quote, the backend answers `price_changed`
+ * with both totals: the page shows them and the customer accepts again with today's total.
+ */
+export async function acceptQuotation(form: FormData): Promise<void> {
+  const { body } = await accept(form);
+  const locale = localeOf(form);
+  const id = idOf(form)!;
+  // A lock went out of stock since the quote: the page asks who to call about it.
+  if (body.code === "contact_needed") back(locale, routes.accountQuotations, { contact: id });
+  back(locale, routes.accountQuotations, {
+    confirm: id,
+    quoted: String(body.quoted_total ?? ""),
+    total: String(body.total ?? ""),
+    changes: String(changesOf(body)),
+  });
+}
+
+export type AcceptState =
+  | { status: "idle" | "bot" | "limited" }
+  | { status: "invalid"; errors: Record<string, FieldError> }
+  | { status: "price"; quoted: number; total: number; changes: number };
+
+/**
+ * Accept with the name and mobile for a lock that is out of stock (issue 609). A price change is
+ * answered to the form, so what was typed stays there and never goes into the address.
+ */
+export async function acceptWithContact(_prev: AcceptState, form: FormData): Promise<AcceptState> {
+  const read = parseLockContact(form, localeOf(form));
+  if (!read.ok) return { status: "invalid", errors: read.errors };
+  const { status, body } = await accept(form, read.contact);
+  if (body.code === "price_changed") {
+    return {
+      status: "price",
+      quoted: Number(body.quoted_total),
+      total: Number(body.total),
+      changes: changesOf(body),
+    };
+  }
+  return { status: status === 429 ? "limited" : "bot" };
 }
 
 export type SaveState =

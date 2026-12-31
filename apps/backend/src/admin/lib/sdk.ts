@@ -64,6 +64,28 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  // The emailed link for an account without an email, and the guards on a customer's page (#2000).
+  "Another account uses this email address.": "অন্য একটি অ্যাকাউন্টে এই ইমেইল ঠিকানা আছে।",
+  "This account has an email. The customer can press “Forgot password?” on the login page of the shop.":
+    "এই অ্যাকাউন্টে ইমেইল আছে। গ্রাহক ওয়েবসাইটের লগইন পেজে “পাসওয়ার্ড ভুলে গেছেন?” চাপতে পারেন।",
+  "This account signs in with Google and has no password.":
+    "এই অ্যাকাউন্টে Google দিয়ে লগইন করা হয়, তাই কোনো পাসওয়ার্ড নেই।",
+  "The link was not sent. Try again later. If it happens again, tell the developer.":
+    "লিংকটি পাঠানো যায়নি। পরে আবার চেষ্টা করুন। আবারও এমন হলে ডেভেলপারকে জানান।",
+  "The link was not sent. Too many wrong mobile numbers were entered for this account today. Try again tomorrow.":
+    "লিংকটি পাঠানো হয়নি। আজ এই অ্যাকাউন্টের জন্য অনেকবার ভুল মোবাইল নম্বর লেখা হয়েছে। আগামীকাল আবার চেষ্টা করুন।",
+  "This address has had its links for today. Try again tomorrow.":
+    "এই ঠিকানায় আজ আর লিংক পাঠানো যাবে না। আগামীকাল আবার চেষ্টা করুন।",
+  "You can send 5 of these links an hour. Try again later.":
+    "ঘণ্টায় এমন 5টি লিংক পাঠানো যায়। একটু পরে আবার চেষ্টা করুন।",
+  "The email was not changed: this customer has an account, so only the customer can change it. They do that in the shop, under Profile & Security.":
+    'ইমেইল বদলানো হয়নি: এই গ্রাহকের অ্যাকাউন্ট আছে, তাই শুধু গ্রাহক নিজে এটি বদলাতে পারেন। ওয়েবসাইটে লগইন করে "প্রোফাইল ও নিরাপত্তা" পেজ থেকে বদলাতে হবে।',
+  "The email was not added: this customer has an account, so only the customer can add it. They do that in the shop, under Profile & Security. Did they forget the password? Then the Owner uses the card “Forgot the password, no email” on this customer's page.":
+    'ইমেইল যোগ হয়নি: এই গ্রাহকের অ্যাকাউন্ট আছে, তাই শুধু গ্রাহক নিজে এটি যোগ করতে পারেন। ওয়েবসাইটে লগইন করে "প্রোফাইল ও নিরাপত্তা" পেজ থেকে যোগ করতে হবে। পাসওয়ার্ড ভুলে গেছেন? তাহলে মালিক এই গ্রাহকের পেজে “পাসওয়ার্ড ভুলে গেছেন, ইমেইল নেই” কার্ডটি ব্যবহার করবেন।',
+  "The email was not changed: this customer signs in with Google, and the email comes from there.":
+    "ইমেইল বদলানো হয়নি: এই গ্রাহক Google দিয়ে লগইন করেন, ইমেইলটি সেখান থেকেই আসে।",
+  "This customer signs in with this mobile number, so it cannot be changed here. Ask the customer to register again with the new number, or contact a developer.":
+    "এই গ্রাহক এই মোবাইল নম্বর দিয়ে লগইন করেন, তাই এখানে এটি বদলানো যায় না। গ্রাহককে নতুন নম্বর দিয়ে আবার অ্যাকাউন্ট খুলতে বলুন, অথবা ডেভেলপারকে জানান।",
   // api/admin/orders/[id]/use-reserved-pieces, workflows/orders/mark-short-order.ts (issue 2169)
   "Nothing was changed: this order does not need pieces reserved for another order, or there are not enough of them.":
     "কিছু বদলানো হয়নি: এই অর্ডারের জন্য অন্য অর্ডারের রিজার্ভ করা পণ্য লাগবে না, অথবা যথেষ্ট পণ্য নেই।",
@@ -99,14 +121,33 @@ const KNOWN_BN: Record<string, string> = {
     "এই মুহূর্তে অন্য কেউ বা শপ নিজেই এটি নিয়ে কাজ করছে। একটু অপেক্ষা করে পেজটি রিলোড করুন। কাজটি কি হয়ে গেছে? তাহলে আবার করবেন না। না হয়ে থাকলে আবার চেষ্টা করুন।",
   "An email is being sent, try again in a minute.":
     "একটি ইমেইল পাঠানো হচ্ছে, এক মিনিট পরে আবার চেষ্টা করুন।",
-  "Nothing was erased. This customer started a payment less than an hour ago, and it may still go through. Try again in an hour.":
-    "কিছুই মোছা হয়নি। এই গ্রাহক এক ঘণ্টার মধ্যে একটি পেমেন্ট শুরু করেছেন, সেটি এখনো সম্পন্ন হতে পারে। এক ঘণ্টা পরে আবার চেষ্টা করুন।",
-  "Nothing was erased. This customer paid, but no order was made. The money must be dealt with first. You can look it up in Settings → Activity log: under “What changed”, choose “Payments and refunds”. Then tell the developer, who has to close this payment. After that you can erase.":
-    "কিছুই মোছা হয়নি। এই গ্রাহক টাকা দিয়েছেন, কিন্তু কোনো অর্ডার তৈরি হয়নি। আগে এই টাকার ব্যবস্থা করতে হবে। পেমেন্টটি দেখতে সেটিংস → অ্যাক্টিভিটি লগ (Activity log) খুলে “কী বদলেছে” ঘরে “পেমেন্ট ও রিফান্ড” বেছে নিন। তারপর ডেভেলপারকে জানান: পেমেন্টটি শুধু তিনিই বন্ধ করতে পারেন। এরপর তথ্য মুছতে পারবেন।",
+  "Nothing was erased. This customer started an online payment less than 24 hours ago, and it may still go through. Try again when the 24 hours are over.":
+    "কিছুই মোছা হয়নি। এই গ্রাহক গত 24 ঘণ্টার মধ্যে একটি অনলাইন পেমেন্ট শুরু করেছেন, সেটি এখনো সম্পন্ন হতে পারে। 24 ঘণ্টা পার হলে আবার চেষ্টা করুন।",
+  "Nothing was erased. A refund of an online payment without an order is not finished, or it is not known whether it was sent. Go to Orders → Order queue and settle that in the list at the top. After that you can erase. A new refund can take 10 minutes to appear there. If it finishes by itself, it does not appear: then just try again.":
+    "কিছুই মোছা হয়নি। অর্ডার হয়নি এমন একটি অনলাইন পেমেন্টের রিফান্ড শেষ হয়নি, অথবা সেটি পাঠানো হয়েছে কি না জানা যায়নি। Orders → Order queue পেজে গিয়ে ওপরের তালিকায় আগে এর কাজ শেষ করুন। এরপর তথ্য মুছতে পারবেন। নতুন রিফান্ড ওই তালিকায় আসতে 10 মিনিট লাগতে পারে। রিফান্ডটি নিজে থেকে শেষ হয়ে গেলে তালিকায় আসবে না: তখন শুধু আবার চেষ্টা করুন।",
+  "Nothing was erased. This customer paid online, but no order was made. Go to Orders → Order queue and find the payment at the top. Have you sent all the money back? Then press “Record: I have sent this refund”. If the button there is “Done, remove from the list”, write what you did and press that. After that you can erase. A new payment can take 15 minutes to appear. If it is still not there, tell the developer.":
+    "কিছুই মোছা হয়নি। এই গ্রাহক অনলাইনে টাকা দিয়েছেন, কিন্তু কোনো অর্ডার তৈরি হয়নি। Orders → Order queue পেজে গিয়ে ওপরের তালিকায় পেমেন্টটি খুঁজুন। পুরো টাকা ফেরত পাঠিয়েছেন? তাহলে “রিফান্ড পাঠিয়েছি, রেকর্ড করুন” চাপুন। সেখানে “কাজ শেষ, তালিকা থেকে সরান” বাটন থাকলে কী করেছেন তা লিখে সেটি চাপুন। এরপর তথ্য মুছতে পারবেন। নতুন পেমেন্ট তালিকায় আসতে 15 মিনিট লাগতে পারে। তারপরও না পেলে ডেভেলপারকে জানান।",
+  "Nothing was erased. It is not known whether an online payment of this customer was made. Look it up in the merchant panel. Then go to Orders → Order queue and settle it in the list at the top, until it is no longer there. After that you can erase.":
+    "কিছুই মোছা হয়নি। এই গ্রাহকের একটি অনলাইন পেমেন্ট হয়েছে কি না, তা জানা যায়নি। মার্চেন্ট প্যানেলে পেমেন্টটি খুঁজে দেখুন। তারপর Orders → Order queue পেজে গিয়ে ওপরের তালিকায় এর কাজ শেষ করুন, যতক্ষণ না এটি তালিকা থেকে চলে যায়। এরপর তথ্য মুছতে পারবেন।",
   "Nothing was erased. This customer is placing an order right now. Try again in a minute.":
     "কিছুই মোছা হয়নি। এই গ্রাহক এই মুহূর্তে একটি অর্ডার করছেন। এক মিনিট পরে আবার চেষ্টা করুন।",
   "The erase took too long and was stopped. Nothing was erased. Try again later. If it happens again, tell the developer.":
     "মুছতে বেশি সময় লাগায় কাজটি থামানো হয়েছে। কিছুই মোছা হয়নি। পরে আবার চেষ্টা করুন। আবারও এমন হলে ডেভেলপারকে জানান।",
+  // src/lib/not-arrived.ts (issue 1965)
+  "This parcel is not on its way any more. Open the order again to see its status.":
+    "এই পার্সেলটি আর পথে নেই। এখনকার অবস্থা দেখতে অর্ডারটি আবার খুলুন।",
+  "The courier still has a booking for this parcel. Cancel it in the courier portal first, then try again.":
+    "এই পার্সেলের বুকিং এখনো কুরিয়ারের কাছে আছে। আগে কুরিয়ার পোর্টালে সেটি বাতিল করুন, তারপর আবার চেষ্টা করুন।",
+  "A parcel of this order is being booked with a courier right now. Wait two minutes, then try again.":
+    "এই অর্ডারের একটি পার্সেল এই মুহূর্তে কুরিয়ারে বুক করা হচ্ছে। দুই মিনিট পরে আবার চেষ্টা করুন।",
+  "The stock location where this parcel was packed was deleted. Choose the location the order will be packed from now.":
+    "যে স্টক লোকেশনে পার্সেলটি প্যাক করা হয়েছিল, সেটি মুছে ফেলা হয়েছে। এখন কোন লোকেশন থেকে অর্ডারটি প্যাক করবেন, তা বেছে নিন।",
+  "This stock location does not exist any more. Choose another one.":
+    "এই স্টক লোকেশনটি আর নেই। অন্য একটি বেছে নিন।",
+  "Products of this parcel are on a return. Cancel that return first, then try again.":
+    "এই পার্সেলের পণ্য একটি রিটার্নে আছে। আগে রিটার্নটি বাতিল করুন, তারপর আবার চেষ্টা করুন।",
+  "The order was changed after this parcel left, so this cannot be recorded here. Ask the Owner.":
+    "পার্সেলটি পাঠানোর পরে অর্ডারটি বদলানো হয়েছে, তাই এখানে এটি রেকর্ড করা যাচ্ছে না। মালিককে বলুন।",
   // src/lib/return-notice.ts (issue 1835)
   "The message can have at most 500 characters.": "মেসেজ সর্বোচ্চ 500 অক্ষরের হতে পারে।",
   "A message is only for a return the customer asked for, after it was declined or cancelled.":
@@ -218,6 +259,8 @@ const KNOWN_BN: Record<string, string> = {
   // api/admin/customers/[id]/erase and lib/personal-data.ts (issue 223)
   "This customer still has open returns, warranties or amounts. Read them and confirm first.":
     "এই গ্রাহকের রিটার্ন, ওয়ারেন্টি বা টাকার হিসাব এখনো চলমান। আগে এগুলো দেখে নিশ্চিত করুন।",
+  "Nothing was erased. This order has a customer now, or its personal data was already erased. Reload the page.":
+    "কিছুই মোছা হয়নি। এই অর্ডারে এখন একজন গ্রাহক যুক্ত আছেন, অথবা এর ব্যক্তিগত তথ্য আগেই মুছে ফেলা হয়েছে। পেজটি আবার লোড করুন।",
   "This customer's personal data was already erased. Reload the page.":
     "এই গ্রাহকের ব্যক্তিগত তথ্য আগেই মুছে ফেলা হয়েছে। পেজটি আবার লোড করুন।",
   "The customer withdrew the request, or it was closed. Nothing was erased.":
@@ -304,6 +347,17 @@ export const MARGIN_REFUSAL =
 
 /** Known server messages with a number or name in them (written as the server sends it). */
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
+  // lib/erase-refusals.ts
+  [
+    /^Nothing was erased\. The shop still holds online money of order #(\d+) that is not settled\. Go to Orders → Order queue and settle it in the list at the top\. After that you can erase\.( A new payment can take 15 minutes to appear\.)?$/,
+    (n, soon) =>
+      `কিছুই মোছা হয়নি। অর্ডার #${n}-এর অনলাইন পেমেন্টের কিছু টাকা এখনো শপের কাছে আছে, এর ব্যবস্থা করা হয়নি। Orders → Order queue পেজে গিয়ে ওপরের তালিকায় আগে এর কাজ শেষ করুন। এরপর তথ্য মুছতে পারবেন।${soon ? " নতুন পেমেন্ট তালিকায় আসতে 15 মিনিট লাগতে পারে।" : ""}`,
+  ],
+  [
+    /^Nothing was erased\. A refund of order #(\d+) is not finished, or it is not known whether it was sent\. Go to Orders → Order queue and settle that in the list at the top\. After that you can erase\. A new refund can take 10 minutes to appear there\. If it finishes by itself, it does not appear: then just try again\.$/,
+    (n) =>
+      `কিছুই মোছা হয়নি। অর্ডার #${n}-এর একটি রিফান্ড শেষ হয়নি, অথবা সেটি পাঠানো হয়েছে কি না জানা যায়নি। Orders → Order queue পেজে গিয়ে ওপরের তালিকায় আগে এর কাজ শেষ করুন। এরপর তথ্য মুছতে পারবেন। নতুন রিফান্ড ওই তালিকায় আসতে 10 মিনিট লাগতে পারে। রিফান্ডটি নিজে থেকে শেষ হয়ে গেলে তালিকায় আসবে না: তখন শুধু আবার চেষ্টা করুন।`,
+  ],
   // acceptedTooLate in lib/courier-api/booking.ts
   [
     /^The courier accepted booking (.+)\. Cancel it there\.$/,

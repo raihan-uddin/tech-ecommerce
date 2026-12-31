@@ -72,7 +72,7 @@ Everyone sees and edits only their own account (name, password); only `staff.man
 |---|---|---|
 | **Posts** (#516) | title (EN/BN), slug (one for both languages), type (Buying guide, Comparison, Review, How-to, Tech news, Deals, Methodology), author (required to publish), Published date (stamped on first publish), **Updated** date (required to publish, set by the editor, the date readers see), cover image, short answer (EN/BN), body (Lexical, EN/BN), reading time (computed per language), FAQ (per language), related product handles, SEO title / description / share image (EN/BN) | 0 |
 | **Authors** (#516) | name, slug, photo, role (EN/BN), bio (EN/BN), expertise tags, products tested / questions answered (manual), LinkedIn / YouTube / X (https only), "How we review" (EN/BN). Article count is computed on the author page. | 0 |
-| **Media** | image + alt (EN required, BN optional), focal point, 3 sizes; re-encoded (no EXIF/GPS), max 40 Mpx and 10 MB | 0 |
+| **Media** | image + alt (EN required, BN optional), focal point, 3 sizes; made smaller to 2560 px and stored as WebP (no EXIF/GPS), max 52 megapixels (AVIF 13) and 30 MB | 0 |
 | **Users** | email, password, name, role | 0 |
 | Posts body blocks | **Product card** (Medusa product picker by handle/SKU; live price and stock read at render, never stored), comparison table, callout, FAQ accordion | 2 |
 | **Pages** (#530) | title, slug, page type, "In short" bullets, sections, Last updated, SEO; seeded as empty drafts per client, never shared text | 4 |
@@ -142,6 +142,7 @@ Phase 4 moves them: an import script reads each client's Markdown and creates Pa
 
 - [ ] With all five `PAYLOAD_S3_*` values set: no `CMS image storage: …` line in `dc logs storefront-cms`, and no warning at the end of the deploy.
 - [ ] In the admin: upload an image, crop it, duplicate it, delete it. The files appear in and disappear from the bucket; the public addresses work.
+- [ ] Upload a 48 or 50 megapixel photo straight from a phone, and two at once. Both arrive, upright; `docker stats` stays under the container's limit.
 - [ ] Deploy again: the images are still there.
 - [ ] With a wrong `PAYLOAD_S3_SECRET_ACCESS_KEY` for a moment: deleting an image says "The image was not deleted. Try again later." and the image stays in the list, one at a time and with several ticked. With the right key again, deleting works.
 - [ ] Crop an image that a published guide shows. The guide never shows a broken image, and about an hour later the old files are gone from the bucket.

@@ -71,6 +71,10 @@ export async function refundOpen(id: string, except: string[] = []): Promise<boo
  * From then on the payment is theirs (`paymentStanding`). The staff list on the order queue shows
  * it from the payment itself or, when the shop has none, from this entry (`staffNotes`).
  *
+ * Staff who closed an unclear entry of this payment (`payment.unclear_settled`) and said that they
+ * send the money back or place the order by hand are dealing with it already: then the activity log
+ * says that the money arrived (`payment.unclear_paid`), and there is nothing new on their list.
+ *
  * True when the entry exists afterwards, written now or before; false when it could not be written
  * (then only the log line is there, and the caller may try again). Never throws.
  */
@@ -93,12 +97,22 @@ export async function tellRefundNeeded(needed: RefundNeeded): Promise<boolean> {
       );
       const told = await trx.raw(
         `select 1 from audit_entry
-          where entity_type = 'payment' and entity_id = ? and action = 'payment.refund_needed' limit 1`,
+          where entity_type = 'payment' and entity_id = ? and deleted_at is null
+            and action in ('payment.refund_needed', 'payment.unclear_paid') limit 1`,
         [entity_id],
       );
       if (told.rows.length) return true;
-      log();
-      logged = true;
+      const handled = await trx.raw(
+        `select 1 from audit_entry
+          where entity_type = 'payment' and entity_id = ? and deleted_at is null
+            and action = 'payment.unclear_settled'
+            and after ->> 'outcome' in ('send_back', 'by_hand') limit 1`,
+        [entity_id],
+      );
+      if (!handled.rows.length) {
+        log();
+        logged = true;
+      }
       const { rows } = await trx.raw(
         `select cpc.cart_id from payment_session ps
            join cart_payment_collection cpc on cpc.payment_collection_id = ps.payment_collection_id
@@ -109,7 +123,7 @@ export async function tellRefundNeeded(needed: RefundNeeded): Promise<boolean> {
       const actor = currentAuditActor();
       await recordAudit(appContainer, {
         actor,
-        action: "payment.refund_needed",
+        action: handled.rows.length ? "payment.unclear_paid" : "payment.refund_needed",
         entity_type: "payment",
         entity_id,
         after: { gateway, reference, amount, ...(cart_id ? { cart_id } : {}) },

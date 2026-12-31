@@ -5,6 +5,7 @@ import {
   Modules,
   NotificationStatus,
 } from "@medusajs/framework/utils";
+import { missingLocks } from "../missing-locks";
 import { hasExchange, lineTitle, orderEdit } from "./order-edit";
 import { interrupted, OUTDATED_ID, type NotificationRows, type SendMarks } from "./interrupted";
 import { dispatchSides, emailChannelOff, eventForQueuedTemplate } from "../notifications/gate";
@@ -37,6 +38,7 @@ import type {
   STAFF_BUILDER_LEAD,
   STAFF_CONTACT_MESSAGE,
   STAFF_PRODUCT_REQUESTS,
+  STAFF_PAYMENT_CHECKS,
   STAFF_UNFINISHED_ORDERS,
   TemplateId,
 } from "./templates";
@@ -310,6 +312,7 @@ export async function buildOrderEmailData(
           ? [a.address_1, a.address_2, a.city, a.province].filter(Boolean).join(", ") || null
           : null,
       customer_cancel: customerCancelOf(order.metadata),
+      missing_locks: missingLocks(order.items),
       stock_short: stockShortOf(order.metadata),
     },
   };
@@ -351,6 +354,8 @@ export type PriceAlertRef = { price_alert_id: string; locale: Locale };
 export type StaffEntryRef = { entry_id: string };
 /** Staff email about what came in during [since, until), ISO times. */
 export type TimeWindowRef = { since: string; until: string };
+/** Staff email about payments the shop could not settle (issue 521): rows of `payment_check`. */
+export type PaymentChecksRef = { check_ids: string[] };
 
 export type QueuedEmail = {
   to: string;
@@ -366,6 +371,7 @@ export type QueuedEmail = {
       template: typeof STAFF_PRODUCT_REQUESTS | typeof STAFF_UNFINISHED_ORDERS;
       ref: TimeWindowRef;
     }
+  | { template: typeof STAFF_PAYMENT_CHECKS; ref: PaymentChecksRef }
 );
 
 /**
