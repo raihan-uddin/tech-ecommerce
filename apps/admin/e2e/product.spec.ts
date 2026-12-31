@@ -73,9 +73,8 @@ test("shows photo, name, SKU, status, brand and category, with Preview and the o
   await expect(
     card(page, "Categories").getByRole("checkbox", { name: "Security › Cameras › Dome" }),
   ).toBeChecked();
-  const preview = page.getByRole("link", { name: "Preview (opens in a new tab)" });
-  await expect(preview).toHaveAttribute("href", /^https:\/\/[a-z0-9.-]+\/dome-camera-4mp$/);
-  await expect(preview).toHaveAttribute("target", "_blank");
+  // A draft has no live page: no Preview.
+  await expect(page.getByRole("link", { name: /^Preview/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open in the old admin" })).toHaveAttribute(
     "href",
     new RegExp(`^https://admin\\.[a-z0-9.-]+/app/products/${id}$`),
@@ -155,6 +154,10 @@ test("publishing with something missing asks first and names it", async ({ page 
   await expect(status.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
   expect(await posted()).toEqual({ status: "published" });
   await expect(page.getByText("Published · SKU: DC-4MP-01")).toBeVisible();
+  // Published: Preview opens the live page in a new tab.
+  const preview = page.getByRole("link", { name: "Preview (opens in a new tab)" });
+  await expect(preview).toHaveAttribute("href", /^https:\/\/[a-z0-9.-]+\/dome-camera-4mp$/);
+  await expect(preview).toHaveAttribute("target", "_blank");
 });
 
 test("publishing with nothing missing saves at once; draft never asks", async ({ page }) => {

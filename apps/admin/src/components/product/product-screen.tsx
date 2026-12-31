@@ -94,7 +94,8 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
     return <ErrorState state={state} onRetry={() => void reload()} />;
   }
   const product = query.data.product;
-  const preview = livePageHref(storeHost, product.handle);
+  // A draft has no live page yet.
+  const preview = product.status === "published" ? livePageHref(storeHost, product.handle) : null;
   const old = oldAdminHref(storeHost, product.id);
   const skus = skusOf(product);
   const published = product.status === "published";
