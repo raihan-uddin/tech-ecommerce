@@ -7,11 +7,11 @@ Source: issue 2308, epic 374 (Admin R1), `infra/compose.prod.yaml` (service `adm
 - Traffic: Cloudflare → the installation's **tunnel** → Caddy (`panel.` block) → `admin:3100`. No port is opened on the server.
 - **`panel.<domain>` is public: there is no Cloudflare Access code step** (owner decision, 31 Dec 2026). Staff open it and see the app's own sign-in (email and password; two-factor optional, except for roles that require it). What protects it:
   - the sign-in itself, and Medusa's staff limits behind it: 10 sign-ins a minute and 40 an hour per address, 10 failures per address in 15 minutes, and the lock per account (issue 288). The app passes the staff member's address (from Cloudflare, through Caddy) to Medusa, so these count each person, not the container;
-  - **Turnstile** on the sign-in form and the **lockout notice to the owner**: issue 2309 (Admin R1-2);
+  - later, before **all** staff switch over (#384): two-factor, **Turnstile** on the sign-in form and the **lockout notice to the owner** (issue 2309, deferred by the owner until after the pilot);
   - **strong, unique passwords**: every staff account uses a password of its own (a password manager), never one used anywhere else. Medusa refuses fewer than 12 characters, common passwords and the last 5 (issue 288); two-factor is not required for now (owner, 31 Dec 2026), so the password is the only secret;
   - the Cloudflare rate-limit rule below, at the edge (stock Caddy has no rate limiter);
   - Caddy (`panel.` block): request bodies of at most **1 MiB**, **9 MiB** on `/api/admin/uploads` (413 above); the visitor's own `CF-Connecting-IP`, `X-Forwarded-For` and `X-Forwarded-Proto` are always replaced (`upstream`); `noindex` on every answer and a `robots.txt` that disallows everything;
-  - headers: the app's own Content-Security-Policy (`frame-ancestors 'none'`); Caddy adds `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and HSTS to every answer, and a deny-all policy to its own answers. The cookie `tn_admin` is host-only on `panel.<domain>`, `HttpOnly`, `Secure`, `SameSite=Lax`;
+  - headers: the app's own Content-Security-Policy (`frame-ancestors 'none'`); Caddy adds `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and HSTS to every answer, and a deny-all policy to its own answers. The session cookie is host-only on `panel.<domain>`, `HttpOnly` and `Secure` (its exact name and `SameSite` are set by the app, issue 2320);
   - port 3100 is never published: the tunnel is the only way in.
 - The browser never calls the API: the app asks `medusa-server:9000` from its server with the staff member's token. `ADMIN_CORS` and `AUTH_CORS` do not list `panel.<domain>`, and a request from `panel.<domain>` straight to the API is refused (`apps/backend/integration-tests/http/admin-write-guard.spec.ts`).
 - It is **off by default**: the service is in the Compose profile `admin`, which only runs when `COMPOSE_PROFILES` in the env file names it. With it off, a deploy changes nothing for the shop.
@@ -28,7 +28,7 @@ Menu names follow Cloudflare's documentation; they are not yet checked in a sess
    ```
 
    Keep the rest: characteristics IP, `50` requests per `10 seconds`, Block for `10 seconds` → Save. `/api/session` is the new admin's sign-in (`POST`); the shop does not serve that path (Caddy answers 404 there), so nothing else is affected. On a paid plan a separate, stricter rule is possible: host `panel.<domain>`, path `/api/session`, method `POST`, e.g. 5 per minute per IP. The strict limits stay in Medusa either way.
-4. Wait until a release with Turnstile and the lockout notice on the panel sign-in (issue 2309) is out, then switch on below. Until then, switching on is the owner's call.
+4. Switch on (below) when the Admin R1 screens are ready **and** the owner gives the go-ahead, for the pilot only: the owner plus 1–2 staff. Issue 2309 (two-factor, Turnstile, lockout notice) must be done before **all** staff switch over (issue 384).
 
 The tunnel's own Access validation and the staff sync (issue 1416) are not involved: `panel.` has no Access application.
 
