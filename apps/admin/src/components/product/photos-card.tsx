@@ -35,7 +35,8 @@ type Me = { permissions: string[] };
 type Upload = {
   key: number;
   file: File;
-  preview: string;
+  /** A blob: URL of the chosen file; none for a file refused here (it may not be an image). */
+  preview: string | null;
   state: "waiting" | "uploading" | "adding" | "failed";
   progress: number;
   /** Set once the file is stored, so a retry only adds it to the product. */
@@ -124,7 +125,7 @@ export function PhotosCard() {
   function drop(k: number) {
     setUploads((list) => {
       const gone = list.find((u) => u.key === k);
-      if (gone) {
+      if (gone?.preview) {
         URL.revokeObjectURL(gone.preview);
         previews.current.delete(gone.preview);
       }
@@ -163,8 +164,8 @@ export function PhotosCard() {
     setNotice("");
     for (const file of Array.from(files)) {
       const problem = photoProblem(file);
-      const preview = URL.createObjectURL(file);
-      previews.current.add(preview);
+      const preview = problem ? null : URL.createObjectURL(file);
+      if (preview) previews.current.add(preview);
       const item: Upload = {
         key: nextKey.current++,
         file,
@@ -477,11 +478,20 @@ function UploadRow({
   const refusedHere = !item.url && (item.failure === "type" || item.failure === "size");
   return (
     <li className="flex items-center gap-3 rounded-lg border border-line-default p-2">
-      <img
-        src={item.preview}
-        alt=""
-        className="size-12 shrink-0 rounded-md bg-surface-page object-contain"
-      />
+      {item.preview ? (
+        <img
+          src={item.preview}
+          alt=""
+          className="size-12 shrink-0 rounded-md bg-surface-page object-contain"
+        />
+      ) : (
+        <span
+          aria-hidden="true"
+          className="flex size-12 shrink-0 items-center justify-center rounded-md bg-surface-page text-fg-muted"
+        >
+          <IconCamera size={20} />
+        </span>
+      )}
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="truncate text-body-sm text-fg-primary">{item.file.name}</p>
         {item.state === "failed" ? (

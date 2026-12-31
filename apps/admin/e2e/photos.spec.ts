@@ -194,6 +194,8 @@ test("files we do not take are refused before upload, with the reason", async ({
     card.getByText("Not a photo we take: use JPEG, PNG, WebP, AVIF or GIF."),
   ).toBeVisible();
   await expect(card.getByText("Too big: at most 5 MB.")).toBeVisible();
+  // No preview of a refused file: it may not be an image at all.
+  await expect(photos(page).locator('img[src^="blob:"]')).toHaveCount(0);
   // Nothing to retry: it would be refused again.
   await expect(card.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await shot(page, "photos-refused");
@@ -243,6 +245,8 @@ test("upload shows its progress", async ({ page }) => {
   await (await chooser).setFiles([png("slow.png")]);
   const bar = photos(page).getByRole("progressbar", { name: "Upload of slow.png" });
   await expect(bar).toBeVisible();
+  // The preview is the chosen file itself (a blob: URL, which the panel's img-src allows).
+  await expect(photos(page).locator('img[src^="blob:"]')).toHaveCount(1);
   // While it runs the order is not changed.
   await expect(photos(page).getByRole("button", { name: "Move photo 2 left" })).toBeDisabled();
   await shot(page, "photos-uploading");
