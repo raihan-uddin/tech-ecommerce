@@ -1074,7 +1074,9 @@ export const statusJob = { pageSize: 200 };
  * Asks the couriers for the status of every parcel booked by API that is shipped and not yet
  * delivered (last 30 days), and saves a changed status on the fulfilment. "Delivered" marks the
  * fulfilment delivered, as staff would by hand. A parcel that staff closed (`didNotArrive`) is asked
- * about until the courier has a last word for it: "delivered" is still news then. A parcel that fails is tried again on the next run. Does nothing while no courier API is switched on. Returns how many statuses changed.
+ * about until the courier has a last word for it: "delivered" is still news then. A parcel that
+ * fails is tried again on the next run. Does nothing while no courier API is switched on. Returns
+ * how many statuses changed.
  */
 export async function syncCourierStatuses(container: MedusaContainer): Promise<number> {
   const providers = new Map<string, ActiveProvider>();
@@ -1122,14 +1124,15 @@ export async function syncCourierStatuses(container: MedusaContainer): Promise<n
 
 /**
  * The courier delivered a parcel that staff had closed: an entry in the order's history, once per
- * parcel, also when saving the status after it fails and the courier is asked again.
+ * parcel, also when saving the status after it fails and the courier is asked again. False when it
+ * could not be stored.
  */
 async function recordLateDelivery(
   container: MedusaContainer,
   f: FulfilmentRow,
   order_id: string,
   { courier, consignment_id, tracking_number, raw_status }: CourierBooking,
-) {
+): Promise<boolean> {
   const entry = {
     action: "order.parcel_delivered_late",
     entity_type: "order",
@@ -1138,8 +1141,8 @@ async function recordLateDelivery(
   const written = await container
     .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
     .listAuditEntries(entry, { take: null });
-  if (written.some((e) => e.after?.fulfillment_id === f.id)) return;
-  await recordAuditWithRetry(container, {
+  if (written.some((e) => e.after?.fulfillment_id === f.id)) return true;
+  const kept = await recordAuditWithRetry(container, {
     ...entry,
     actor: { user_id: null, role: null },
     before: { fulfillment_id: f.id, state: notArrivedOf(f)?.result ?? "cancelled" },
@@ -1153,6 +1156,7 @@ async function recordLateDelivery(
     },
     source: "system",
   });
+  return kept !== "lost";
 }
 
 /**
@@ -1192,7 +1196,9 @@ export async function refreshStatus(
       const next = status ?? booking.status;
       if (next === booking.status && raw_status === booking.raw_status) return false;
       if (next === "delivered" && f.order?.id) {
-        await recordLateDelivery(container, f, f.order.id, { ...booking, raw_status });
+        const news = { ...booking, raw_status };
+        // Not stored: the status is not saved either, so the next run asks and writes it again.
+        if (!(await recordLateDelivery(container, f, f.order.id, news))) return false;
       }
       await container.resolve(Modules.FULFILLMENT).updateFulfillment(f.id, {
         metadata: {
