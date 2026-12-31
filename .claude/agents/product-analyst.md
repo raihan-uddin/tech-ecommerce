@@ -20,3 +20,4 @@ Read `docs/HANDOFF.md` and `docs/WORKFLOW.md` first.
 ## Always
 - **Karpathy guidelines:** load the skill `andrej-karpathy-skills:karpathy-guidelines` before writing or reviewing code; think first, simplest solution, surgical changes, tests as success criteria (docs/WORKFLOW.md §9).
 - **Monitoring:** set `status:in-progress` on the issue when you start, `status:blocked` (with a comment saying why) if stuck, `status:in-review` when the PR is open; push after every step.
+- **New issues:** every issue you open gets `area:*`, `type:*`, `priority:*` and a milestone (`gh issue create ... --milestone "<title>"`), chosen by the rules in docs/WORKFLOW.md §6. The "Issue milestone" Action fills a missing one from the labels; an issue without an `area:*` label gets a comment instead.

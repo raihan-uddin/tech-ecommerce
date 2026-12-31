@@ -1,7 +1,7 @@
 import "server-only";
-import { formatPrice } from "@technova/ui";
 import type { Locale } from "next-intl";
 import { getTranslations } from "next-intl/server";
+import { bannerValues } from "./banner-copy.ts";
 import {
   fillMarkdown,
   parseFaq,
@@ -18,6 +18,7 @@ import {
   type Weekday,
 } from "./data/settings.ts";
 import { pageMarked } from "./markdown.ts";
+import { formatHours } from "./opening-hours.ts";
 import { shopReadsCms } from "../payload/enabled.ts";
 import { routes } from "./routes.ts";
 import { site, siteUrl } from "./site.ts";
@@ -95,7 +96,6 @@ export async function contentValues(
     getTranslations({ locale, namespace: "days" }),
     getTranslations({ locale, namespace: "footer" }),
   ]);
-  const fee = (n: number | undefined) => (n === undefined ? undefined : formatPrice(n));
   const map = s?.address?.maps_url;
   return {
     settings: s,
@@ -110,15 +110,14 @@ export async function contentValues(
       hours: s?.opening_hours
         ?.map(
           (h) =>
-            `${days(h.day as Weekday)} ${h.closed ? t("closed") : `${h.open ?? ""}–${h.close ?? ""}`}`,
+            `${days(h.day as Weekday)} ${h.closed ? t("closed") : formatHours(h.open ?? "", h.close ?? "", locale)}`,
         )
         .join(", "),
       "legal.tradeLicence": s?.legal?.trade_licence,
       "legal.tin": s?.legal?.tin,
       "legal.bin": s?.legal?.bin,
       "legal.dbid": s?.legal?.dbid,
-      "delivery.insideDhaka": fee(storefront?.delivery?.inside_dhaka),
-      "delivery.outsideDhaka": fee(storefront?.delivery?.outside_dhaka),
+      ...bannerValues(storefront?.delivery),
       "site.url": new URL(siteUrl()).host,
     },
   };

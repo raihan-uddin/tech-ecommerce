@@ -69,22 +69,19 @@ export function cashOut(order: CashOrder, p: PaymentWithCash): number | null {
 }
 
 /**
- * What to record next on an open payment, after a delivery:
+ * What to record next on an open payment, after a delivery (`isToCome` in cash-advance.ts: nothing yet):
  * - `first`: what was to be collected when the parcel left; the total went up later.
  * - `rest`: that is recorded; the rest was added later and no parcel is there to collect it.
- * - `ahead`: nothing yet. What is open is for a parcel that is still to come: recorded after that one
- *   is delivered, or before as an advance (issue 2100).
  * - `all`: everything that is open. Also when a parcel that left later is delivered: which of them
  *   brought how much is not known.
  */
 export function nextToRecord(
   order: CashOrder,
   p: PaymentWithCash,
-): { kind: "first" | "rest" | "ahead" | "all"; amount: number } {
+): { kind: "first" | "rest" | "all"; amount: number } {
   const all = openAmount(p);
   const brought = deliveredCash(order);
-  if (brought === 0) return { kind: "ahead", amount: all };
-  if (brought !== null && brought < all) return { kind: "first", amount: brought };
+  if (brought && brought < all) return { kind: "first", amount: brought };
   const saved = savedOut(order, p);
   if (!saved || saved.others.some((f) => f.delivered_at)) return { kind: "all", amount: all };
   if (saved.amount > 0) return { kind: "first", amount: Math.min(saved.amount, all) };

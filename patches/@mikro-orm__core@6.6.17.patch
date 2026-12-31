@@ -1,0 +1,30 @@
+diff --git a/unit-of-work/UnitOfWork.js b/unit-of-work/UnitOfWork.js
+index 0f50a30..5d7e97f 100644
+--- a/unit-of-work/UnitOfWork.js
++++ b/unit-of-work/UnitOfWork.js
+@@ -305,7 +305,10 @@ class UnitOfWork {
+                 throw errors_1.ValidationError.cannotCommit();
+             }
+             return new Promise((resolve, reject) => {
+-                this.flushQueue.push(() => {
++                this.flushQueue.push(failure => {
++                    if (failure) {
++                        return reject(failure.error);
++                    }
+                     return insideFlush.run(true, () => {
+                         return this.doCommit().then(resolve, reject);
+                     });
+@@ -319,6 +322,13 @@ class UnitOfWork {
+                 await this.flushQueue.shift()();
+             }
+         }
++        catch (error) {
++            // Technova: these would wait forever, and with them the transaction (issue 2108).
++            for (const waiting of this.flushQueue.splice(0)) {
++                waiting({ error });
++            }
++            throw error;
++        }
+         finally {
+             this.postCommitCleanup();
+             this.working = false;

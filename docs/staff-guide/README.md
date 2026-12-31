@@ -2,7 +2,7 @@
 
 Issue #103. For the owner, the manager and the showroom staff. It tells you how to do each daily job in the admin, in the order a normal week needs them. It is not a list of every button. If a screen does not match this guide, tell us: the admin changes with each release, and this guide is kept up to date from the project notes.
 
-**Status:** written from the project notes, not yet checked step by step on the live server. Places marked `[screenshot]` need a picture taken on the real admin during training. The Bangla pages (বাংলা) are in the folder `bn`; the chapters that have one link to it at the top.
+**Status:** written from the project notes, not yet checked step by step on the live server. The pictures come from a local test shop with made-up data. The Bangla pages (বাংলা) are in the folder `bn`; the chapters that have one link to it at the top.
 
 `{ADMIN}` below means your admin address (for example `https://admin.<your domain>`). `{SHOP}` is your shop address.
 
@@ -14,7 +14,7 @@ Issue #103. For the owner, the manager and the showroom staff. It tells you how 
 | 1 | [Daily orders](01-orders.md) (প্রতিদিনের অর্ডার) | Every day |
 | 2 | [The stock routine](02-stock.md) (স্টক) | Every day, and at every count |
 | 3 | [Adding and editing products](03-products.md) (পণ্য) | When prices, photos or texts change |
-| 4 | [Categories, brand pages and redirects](04-categories-redirects.md) (ক্যাটাগরি) | When the menu or addresses change |
+| 4 | [Categories, brands and redirects](04-categories-redirects.md) (ক্যাটাগরি) | When the menu or addresses change |
 | 5 | [Flash deals](05-flash-deals.md) (ফ্ল্যাশ ডিল) | When you run a short sale |
 | 6 | [Coupons](06-coupons.md) (কুপন) | When you give a discount code |
 | 7 | [Reviews, questions and demand](07-reviews-demand.md) (রিভিউ ও প্রশ্ন) | Every day or two |
@@ -22,6 +22,7 @@ Issue #103. For the owner, the manager and the showroom staff. It tells you how 
 | 9 | [Settings and staff roles](09-settings-roles.md) (সেটিংস ও রোল) | Owner and manager |
 | 10 | [What not to do](10-dont.md) (যা করবেন না) | Read once, read again after a month |
 | 11 | [The admin menu: what each entry is for and who sees it](11-menu-by-role.md) (মেনু ও রোল) | When you pick a role for someone, or a page is missing from their menu |
+| 12 | [Home page, campaign pages and Google](12-home-google.md) (হোম পেজ, ক্যাম্পেইন ও Google) | When you change the home page, or once a week for Google |
 
 ## Training
 

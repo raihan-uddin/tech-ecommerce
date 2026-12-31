@@ -1,13 +1,19 @@
+import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
-import { getOrdersListWorkflow } from "@medusajs/medusa/core-flows";
+import { getOrderDetailWorkflow, getOrdersListWorkflow } from "@medusajs/medusa/core-flows";
 import { COD_OUTCOMES, type CodOutcome } from "../workflows/orders/append-cod-call";
 import { courierName } from "./couriers";
 import { overReturns } from "./order-return";
-import { getStoreStatus, STORE_STATUSES, type StoreStatus } from "./order-status";
-import { unitsShort } from "./packing-location";
-import { didNotArrive } from "./parcel-state";
+import {
+  getStoreStatus,
+  STORE_STATUSES,
+  type StatusSource,
+  type StoreStatus,
+} from "./order-status";
+import { linesWithoutStock } from "./packing-location";
 import { paymentFeeOf } from "./settings/schemas";
+import { openStockShort, USE_RESERVED } from "./stock-short";
 import {
   COD_PROVIDER,
   DELIVERY_DHAKA,
@@ -51,10 +57,17 @@ export type QueueRow = {
   courier: string | null;
   tracking_number: string | null;
   status: StoreStatus;
-  /** Lines still to pack, as the core fulfilment route takes them; empty once packed. */
+  /**
+   * Products are missing (issue 2169): it was paid without enough stock and nobody has dealt with
+   * it yet, or pieces reserved for it are not there and staff did not let it use others.
+   */
+  stock_short: boolean;
+  /**
+   * Lines still to pack, as the core fulfilment route takes them; empty once packed. A cancelled
+   * parcel's lines are to pack again. Not on a cancelled order, one with an open return, or one
+   * whose money went back before anything was sent (`refundedBeforeSending`).
+   */
   to_pack: { id: string; quantity: number }[];
-  /** Products of a lost or damaged parcel that are not in stock: until they are, nothing to pack. */
-  short: { title: string; quantity: number }[];
 };
 
 export type QueueFilters = {
@@ -71,6 +84,7 @@ export const QUEUE_ORDER_FIELDS = [
   "display_id",
   "created_at",
   "status",
+  "canceled_at",
   "metadata",
   "total",
   "items.id",
@@ -90,7 +104,6 @@ export const QUEUE_ORDER_FIELDS = [
   "payment_collections.payment_sessions.provider_id",
   "fulfillments.metadata",
   "fulfillments.canceled_at",
-  "fulfillments.shipped_at",
   "fulfillments.labels.tracking_number",
   "returns.id",
   "returns.status",
@@ -102,6 +115,7 @@ export type QueueOrder = {
   display_id: number;
   created_at: string | Date;
   status?: string | null;
+  canceled_at?: unknown;
   payment_status?: string | null;
   fulfillment_status?: string | null;
   metadata?: Record<string, unknown> | null;
@@ -120,7 +134,6 @@ export type QueueOrder = {
   fulfillments?: {
     metadata?: Record<string, unknown> | null;
     canceled_at?: unknown;
-    shipped_at?: unknown;
     labels?: { tracking_number?: string | null }[];
   }[];
   returns?: { id?: string; status?: string | null; canceled_at?: unknown }[] | null;
@@ -133,8 +146,53 @@ const DELIVERY_BY_CODE: Record<string, QueueRow["delivery"]> = {
   [STORE_PICKUP]: "pickup",
 };
 
+/**
+ * All the money went back and no parcel is packed or on its way (issue 2086): such an order is
+ * not for "Mark packed", or goods could leave after the refund. Staff cancel it, or pack it from
+ * the order page when it has to go out all the same. A part refund does not count. The
+ * replacement of an exchange or claim is never caught: those need a delivered parcel, so their
+ * order is not at Paid.
+ */
+export const refundedBeforeSending = (order: StatusSource): boolean =>
+  order.payment_status === "refunded" && getStoreStatus(order) === "paid";
+
+/** The order queue's "Mark packed" names itself with this header on the core fulfilment route. */
+export const QUEUE_PACK_HEADER = "x-order-queue";
+
+/**
+ * Middleware for `POST /admin/orders/:id/fulfillments`, inside the order's lock: 409 for the
+ * queue's "Mark packed" on an order that was refunded before anything was sent. The row on the
+ * screen may be older than the refund. Packing from the order page is not touched.
+ */
+export async function refuseQueuePackOfRefunded(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  if (!req.headers[QUEUE_PACK_HEADER]) return next();
+  const { result } = await getOrderDetailWorkflow(req.scope).run({
+    input: {
+      order_id: req.params.id!,
+      fields: ["id", "canceled_at", "currency_code", "returns.status", "returns.canceled_at"],
+    },
+  });
+  if (!refundedBeforeSending(result as StatusSource)) return next();
+  res.status(409).json({
+    type: "not_allowed",
+    code: "order_refunded",
+    message:
+      "The money of this order was given back in full. Cancel the order, or pack it from the order page if it has to go out all the same. / " +
+      "এই অর্ডারের পুরো টাকা ফেরত দেওয়া হয়েছে। অর্ডারটি বাতিল করুন, অথবা তবুও পাঠাতে হলে অর্ডারের পেজ থেকে প্যাক করুন।",
+  });
+}
+
 /** One queue row from an order; `optionCodes` maps shipping option id → its type code. */
-export function toRow(order: QueueOrder, optionCodes: Map<string, string>): QueueRow {
+export function toRow(
+  order: QueueOrder,
+  optionCodes: Map<string, string>,
+  /** Lines whose reserved pieces are not all there (`linesWithoutStock`). */
+  withoutStock: ReadonlySet<string> = new Set(),
+): QueueRow {
   const a = order.shipping_address ?? {};
   const providers = (order.payment_collections ?? []).flatMap((c) =>
     (c.payment_sessions ?? []).map((s) => s.provider_id),
@@ -183,8 +241,12 @@ export function toRow(order: QueueOrder, optionCodes: Map<string, string>): Queu
       shipments.flatMap((f) => f.labels ?? []).find((l) => l.tracking_number)?.tracking_number ??
       null,
     status,
+    stock_short:
+      status !== "cancelled" &&
+      (openStockShort(order.metadata).length > 0 ||
+        (!order.metadata?.[USE_RESERVED] && products.some((i) => withoutStock.has(i.id)))),
     to_pack:
-      status === "new" || status === "paid"
+      status !== "cancelled" && status !== "returns" && !refundedBeforeSending(order)
         ? products
             .map((i) => ({
               id: i.id,
@@ -192,7 +254,6 @@ export function toRow(order: QueueOrder, optionCodes: Map<string, string>): Queu
             }))
             .filter((i) => i.quantity > 0)
         : [],
-    short: [],
   };
 }
 
@@ -290,22 +351,10 @@ export async function loadQueue(
     (o.returns ?? []).filter((r) => r.status === "partially_received").map((r) => r.id!),
   );
   const over = await overReturns(container, partly);
+  const withoutStock = await linesWithoutStock(container);
   const rows = orders.map((o) =>
-    toRow({ ...o, returns: o.returns?.filter((r) => !over.has(r.id!)) }, codes),
+    toRow({ ...o, returns: o.returns?.filter((r) => !over.has(r.id!)) }, codes, withoutStock),
   );
-  const again = new Set(orders.filter((o) => o.fulfillments?.some(didNotArrive)).map((o) => o.id));
-  const waiting = rows.filter((r) => again.has(r.id) && r.to_pack.length);
-  const short = await unitsShort(
-    container,
-    waiting.flatMap((r) => r.to_pack),
-  );
-  for (const row of waiting) {
-    const items = orders.find((o) => o.id === row.id)!.items ?? [];
-    row.short = items.flatMap((i) =>
-      short.has(i.id) ? [{ title: i.product_title ?? i.title, quantity: short.get(i.id)! }] : [],
-    );
-    if (row.short.length) row.to_pack = [];
-  }
   return { rows, capped: metadata.count > orders.length };
 }
 

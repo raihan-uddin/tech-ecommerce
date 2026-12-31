@@ -25,6 +25,12 @@ describe("otherMoneyUnsure", () => {
     for (const status of ["error", "canceled"]) expect(unsure([session(status)])).toBe(false);
   });
 
+  it("paid with another amount: not certain until somebody looked, or a payment says it", () => {
+    const wrong = { ...session("error"), data: { mismatch: true } };
+    expect(unsure([wrong])).toBe(true);
+    expect(unsure([wrong], [payment({ captured_at: "2026-12-24T00:00:00Z" })])).toBe(false);
+  });
+
   it("with a payment, the payment says it", () => {
     const at = "2026-12-24T00:00:00Z";
     const s = [session("authorized")];

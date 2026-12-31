@@ -1,4 +1,4 @@
-// Splits the integration specs over the CI jobs by measured time (jest --shard=1/6): the longest
+// Splits the integration specs over the CI jobs by measured time (jest --shard=1/8): the longest
 // spec first, each into the job with the least work so far. Jest's own split goes by a hash of the
 // path, which left one job 4 minutes longer than another.
 //

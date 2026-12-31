@@ -216,7 +216,13 @@ describe("deliveredCash: what delivered parcels brought while more is to come (i
   const LATER = "2026-12-21T10:00:00Z";
   const first = (cod?: number) => parcel("1", { ...sent(cod), ...done });
   const at = (created_at: string, amount: number) => ({ captures: [{ amount, created_at }] });
-  const toCome = (o: object) => ({ ...o, ...toPack }) as Parameters<typeof deliveredCash>[0];
+  type Order = Parameters<typeof deliveredCash>[0];
+  const toCome = (o: object) => ({ ...o, ...toPack }) as Order;
+  const leftLater = (cod: number) => ({ ...sent(cod), shipped_at: "2026-12-23T10:00:00Z" });
+  const withPayments = (o: Order, payments: Payment[]): Order => ({
+    ...o,
+    payment_collections: [...o.payment_collections!, { payments }],
+  });
   it.each<[string, Parameters<typeof deliveredCash>[0], number | null]>([
     ["nothing recorded yet", toCome(order([first(5080)])), 5080],
     ["all of it recorded", toCome(order([first(5080)], { payment: at(LATER, 5080) })), 0],
@@ -240,6 +246,73 @@ describe("deliveredCash: what delivered parcels brought while more is to come (i
       0,
     ],
     ["sent to collect nothing", toCome(order([first(0)])), 0],
+    [
+      "online money received since is not its cash",
+      withPayments(toCome(order([first(5080)])), [
+        { amount: 2000, provider_id: "pp_bkash", captures: [{ amount: 2000, created_at: LATER }] },
+      ]),
+      5080,
+    ],
+    [
+      "an online payment was counted instead of its cash",
+      toCome(
+        order([first(5080)], {
+          payment: {
+            amount: 5080,
+            canceled_at: LATER,
+            payment_session: { metadata: { cash_settled_at: LATER } },
+          },
+        }),
+      ),
+      0,
+    ],
+    [
+      "a part of the next parcel's cash was paid in advance, and that parcel is delivered too",
+      toCome(
+        order(
+          [first(5080), parcel("2", { ...leftLater(1500), delivered_at: "2026-12-24T10:00:00Z" })],
+          {
+            payment: {
+              captures: [
+                { amount: 5080, created_at: LATER },
+                { amount: 500, created_at: "2026-12-22T10:00:00Z" },
+              ],
+            },
+          },
+        ),
+      ),
+      1500,
+    ],
+    [
+      "the customer paid less, the rest came in later: not the next parcel's cash",
+      withPayments(
+        toCome(
+          order(
+            [
+              first(5080),
+              parcel("2", { ...leftLater(1500), delivered_at: "2026-12-24T10:00:00Z" }),
+            ],
+            {
+              payment: {
+                ...at(LATER, 80),
+                payment_session: {
+                  metadata: { paid_less: { at: LATER, by: null, to_collect: 5080, paid: 80 } },
+                },
+              },
+            },
+          ),
+        ),
+        [
+          {
+            amount: 5000,
+            provider_id: COD_PROVIDER,
+            captures: [{ amount: 5000, created_at: "2026-12-25T10:00:00Z" }],
+            payment_session: { metadata: { late_for: "pay_1" } },
+          },
+        ],
+      ),
+      1500,
+    ],
     ["the next parcel is on its way with cash", order([first(0), parcel("2", sent(2000))]), 0],
     ["the next one is on its way without cash", order([first(0), parcel("2", sent(0))]), null],
     [

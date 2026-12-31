@@ -28,6 +28,7 @@ import {
   ownDeliveryBody,
   shipmentBody,
   staffNotes,
+  stockShort,
   trackingNumberError,
   trackingUrlError,
   waitingForCourier,
@@ -51,6 +52,13 @@ describe("staff notes (#755)", () => {
     ]);
     expect(staffNotes({ staff_notes: "junk" })).toEqual([]);
     expect(staffNotes(null)).toEqual([]);
+  });
+
+  it("what was missing when a paid order was placed (issue 1820)", () => {
+    const missing = [{ title: "Camera", short: 2 }];
+    expect(stockShort({ stock_short: missing })).toEqual(missing);
+    expect(stockShort({ stock_short: "junk" })).toEqual([]);
+    expect(stockShort(null)).toEqual([]);
   });
 });
 
@@ -223,6 +231,7 @@ describe("cashChange (issue 1845)", () => {
     record: { kind, amount },
     waiting: false,
     on_its_way: false,
+    give_up: null,
   });
   it("no change of the total after the parcel left: the usual texts", () => {
     expect(cashChange(pay, cash(10080, 10080, "all", 10080))).toBeNull();
@@ -374,6 +383,7 @@ describe("earlierParcel: a cancelled parcel the courier may still hold", () => {
     ],
     ["an open booking", f(booked("packed")), "T1"],
     ["cancelled at the courier too", f(booked("cancelled")), null],
+    ["came back or is lost", f({ ...booked("returning"), shipped_at: "2026-12-04" }), null],
     ["never sent anywhere", f({ metadata: null }), null],
     ["not cancelled here", f({ ...booked("packed"), canceled_at: null }), null],
   ])("%s", (_name, one, expected) => {

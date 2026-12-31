@@ -9,6 +9,7 @@ import {
   type TimelineStep,
 } from "../../lib/orders.ts";
 import { CourierStatusLine } from "../track/CourierStatusLine.tsx";
+import { ParcelEvents } from "../track/ParcelEvents.tsx";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
@@ -42,7 +43,9 @@ export function TrackingTimeline({
   title?: ReactNode;
 }) {
   const t = useTranslations("account");
-  const rows = shipments.filter((s) => s.courier || s.tracking_number || s.tracking_url);
+  const rows = shipments.filter(
+    (s) => s.courier || s.tracking_number || s.tracking_url || s.events?.length,
+  );
   return (
     <div className="flex flex-col gap-4">
       {title || rows.length ? (
@@ -88,6 +91,7 @@ export function TrackingTimeline({
                       ) : null}
                     </div>
                     <CourierStatusLine shipment={s} locale={locale} />
+                    <ParcelEvents shipment={s} locale={locale} />
                   </li>
                 );
               })}

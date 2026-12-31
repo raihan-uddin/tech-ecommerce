@@ -90,6 +90,6 @@ test.describe("the Owner", () => {
     expect(await stock()).toBe(0);
 
     await page.goto("/app/order-queue", { waitUntil: "domcontentloaded" });
-    await expect(page.getByText("Not enough in stock").first()).toBeVisible();
+    await expect(page.getByText("Products missing").first()).toBeVisible();
   });
 });

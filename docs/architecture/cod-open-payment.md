@@ -15,21 +15,21 @@ and only the first one is always right:
 `openCod` in `apps/backend/src/lib/courier-api/booking.ts` answers "not certain" (screens: "Check")
 when the two differ. That is right, but Medusa itself makes them differ:
 
-| What staff do                                       | Owed after   | What Medusa stores                                                                             |
-| --------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------- |
-| Placed                                              | 10,080       | collection `authorized` with an open payment of 10,080                                         |
-| Edit confirmed (more, less, or **no money change**) | new total    | old payment cancelled; new collection `not_paid`, right amount, **no payment in it**           |
-| Second edit                                         | new total    | the same `not_paid` collection, amount updated                                                 |
-| Edit begun, then dropped                            | 10,080       | nothing changed                                                                                |
-| Return asked for, not accepted (all a customer's own request does) | 10,080 | nothing changed |
-| Return **accepted** (staff confirm the request) | 10,080, see below | as an edit: already now, a new collection of **5,080** |
-| Return received | 5,080 | no further change |
-| Accepted return **cancelled** | 10,080 | collection still says **5,080**: "Mark as paid" then records 5,080 and the order shows as paid |
-| All returned, nothing owed (no delivery charge)     | 0            | payment of 5,000 still open                                                                    |
-| Credit line of 500                                  | 9,580        | payment of 10,080 still open                                                                   |
-| 1,000 received, then an edit up to 15,080           | 14,080       | old payment cancelled, but its 1,000 stays on it; new collection `not_paid` 14,080             |
-| 6,000 received, then an edit down to 5,080          | −920         | open payment not touched (4,080 still open); staff refund the 920 as today                     |
-| Order cancelled                                     | not used     | payments and collections cancelled: right, nothing to change                                   |
+| What staff do                                                      | Owed after        | What Medusa stores                                                                             |
+| ------------------------------------------------------------------ | ----------------- | ---------------------------------------------------------------------------------------------- |
+| Placed                                                             | 10,080            | collection `authorized` with an open payment of 10,080                                         |
+| Edit confirmed (more, less, or **no money change**)                | new total         | old payment cancelled; new collection `not_paid`, right amount, **no payment in it**           |
+| Second edit                                                        | new total         | the same `not_paid` collection, amount updated                                                 |
+| Edit begun, then dropped                                           | 10,080            | nothing changed                                                                                |
+| Return asked for, not accepted (all a customer's own request does) | 10,080            | nothing changed                                                                                |
+| Return **accepted** (staff confirm the request)                    | 10,080, see below | as an edit: already now, a new collection of **5,080**                                         |
+| Return received                                                    | 5,080             | no further change                                                                              |
+| Accepted return **cancelled**                                      | 10,080            | collection still says **5,080**: "Mark as paid" then records 5,080 and the order shows as paid |
+| All returned, nothing owed (no delivery charge)                    | 0                 | payment of 5,000 still open                                                                    |
+| Credit line of 500                                                 | 9,580             | payment of 10,080 still open                                                                   |
+| 1,000 received, then an edit up to 15,080                          | 14,080            | old payment cancelled, but its 1,000 stays on it; new collection `not_paid` 14,080             |
+| 6,000 received, then an edit down to 5,080                         | −920              | open payment not touched (4,080 still open); staff refund the 920 as today                     |
+| Order cancelled                                                    | not used          | payments and collections cancelled: right, nothing to change                                   |
 
 **Two values for owed.** Medusa's stored balance, which all our screens and the query below read, takes
 an accepted return off when the goods are received. When `total` is read with it, as Medusa's order page
@@ -85,18 +85,30 @@ less than was to be collected also stays on the "Cash on delivery" page, in a li
 amounts, who and when: `metadata.paid_less` on the session of the closed payment, which the Store API
 never returns.
 
-**More of it comes in later** (#1965): `POST /admin/orders/:id/late-cash {payment_id, amount, missing}`
+**More of it comes in later** (#1965): `POST /admin/orders/:id/late-cash {payment_id, amount, missing, recorded}`
 (`payments.mark_paid`), under the order's lock (`lib/late-cash.ts`). `payment_id` is the closed payment.
 The money becomes a payment of its own, in a new collection; its session says which closed payment it
 belongs to (`metadata.late_for`), and what came in later is the sum of these. Never more than is
-missing. `missing` is what the page showed: on a repeat, or when it changed, 409 and nothing is
-recorded. An error closes the new payment; one left open by a server stop is closed by the next try.
+missing. `missing` and `recorded` (all the order's cash) are what the page showed: on a repeat, or when
+one of them changed, also through "Cash received", 409 `cash_changed` and nothing is recorded. An error
+before the money is saved closes the new payment and its collection; one left open by a server stop is closed by the next try.
 The log has `payment.late_cash_received`. The order can be overpaid afterwards; the Owner decides.
 
 While another parcel with cash is still on its way, staff cannot choose yet. When it came back or is lost,
 staff say so on the order page first (issue 1965, `lib/parcel-not-arrived.ts`): the parcel is closed and
 holds no cash any more, and the money can be recorded. The Owner (`refunds.create`) can also choose in
 spite of it (`parcel_lost`), after a warning and with `parcel_not_delivered` in the log.
+
+**The delivery charge is given up** (#1942). All goods came back, the customer paid nothing, and only
+the delivery charge is still owed: `POST /admin/orders/:id/give-up-delivery {amount, note}`, for the
+Owner only, under the order's lock. The server works the amount out again (`deliveryToGiveUp`) and saves
+nothing when it is another one. It writes `payment.delivery_given_up` (what was to be collected, the
+amount, the note), adds a credit line of exactly what is owed (the page and the log show whole taka;
+`reference` `delivery_given_up`, which the Store API
+never returns), and closes the open payment as "paid nothing" does, with the amount and the note in
+`metadata.paid_less`. If the server stops after the credit line, the order owes nothing, and "Paid
+nothing: no refund" does the rest, also the amount (from the credit line) and the note (from the log). Not a general way to lower an order. Money that comes in later
+(#1965) is recorded as usual; the charge stays given up, so the order is then overpaid; the list says so (`overpaid`), and the Owner decides.
 
 **An accepted exchange or claim** (#2072): Medusa puts the new product on its balance at once and takes
 the old one off only when it arrives. The goods still on their way count as given back everywhere here
@@ -108,17 +120,22 @@ that brought cash still says "Check": which parcel the rest belongs to is not kn
 
 **Money for a parcel that is still to come** (#2100). While something of the order is still to be
 delivered, packed or not, the delivered parcels brought in what they were sent out to collect
-(`deliveredCash` in `lib/courier-api/booking.ts`: their saved amounts, less what was recorded since the
-first of them left). Only that much is recorded as "Cash received". The rest, such as the difference for
-a dearer replacement, is not there yet: the order page says so without a button, the cash list does not
-show it, and Medusa's own capture is refused (409 `not_delivered`). What if the customer paid it already?
+(`deliveredCash` in `lib/courier-api/booking.ts`: their saved amounts, less what was recorded since, in the
+order of time). Only that much is recorded as "Cash received". The rest, such as the difference for a
+dearer replacement, is not there yet (`isToCome` in `lib/cash-advance.ts`, one rule for all of these): the
+order page says so without a button, the cash list does not show it, and "Cash received" and Medusa's own
+buttons are refused (409 `not_delivered`, with what to do instead). It is the same when only a parcel
+without cash is delivered. What if the customer paid it already?
 
-- The parcel has not left: "Record an advance" works again, as before a first delivery. The label then
-  shows what is left.
-- It is booked by API or on its way (`cashOnItsWay`, one rule for the page and the refusal): no advance any more. Staff read that they call the courier, and record the money with
-  "Cash received" after that delivery.
+- The parcel has not left: "Record an advance" works, as before a first delivery. The label then shows
+  what is left.
+- It is booked by API or on its way (`cashOnItsWay`): no advance any more. Staff read that they call the
+  courier, and record the money with "Cash received" after that delivery.
 
-When a delivered parcel has no saved amount, or the order is paid at the showroom, nothing changes.
+When no amount was saved for a delivered parcel, the open payment still knows it (`cash_out` 0: all of the
+cash was recorded before the change). An order paid at the showroom counter keeps its button. Not covered:
+the cash of the first parcel is not recorded, a dearer exchange is accepted, and then the total goes down. The
+lower of the two amounts that staff can choose then also has the difference in it.
 
 **What the server knows.** "Cash out" is the open amount just before the change, if a parcel left, was
 handed over, or may be at a courier (a booking without an answer counts). Not if it was sent out with
@@ -159,6 +176,20 @@ Medusa's handler, and puts it right after it, before the answer is sent:
    can choose again.
 4. When the open amount changed: `payment.cash_due_changed` in the activity log, with owed and open
    before and after, and who.
+
+**Recorded once.** Medusa saves the money on the payment first and then in the order's own balance.
+`lib/capture-cash.ts` keeps the two equal, under the order's lock: before cash is recorded and again after
+it, a capture by hand that the balance does not have yet is added there. So an error between the two is
+put right in the same press, or else at the next one or at the next change of the order
+(`payment.balance_corrected` in the activity log); until then the parcel says "Check" and the log has
+`[jobs] ALERT recorded cash not in the order's balance: ids=<order>`. This covers an advance, "Cash
+received", the "Cash on delivery" page, and Medusa's "Capture" and "Mark as paid". Only a single, last
+missing capture is added. Any other may be the same money twice, so people look first
+(`docs/runbooks/half-cancelled-orders.md`, section 6): until then nothing is recorded (`look_first`).
+
+An advance and "Cash received" also send the open amount that the page showed. When that is not what is
+open now, nothing is recorded (`cash_changed`), so a second press changes nothing. Medusa's own "Capture"
+records only all that is open on the payment, never a part of it.
 
 The lock is new on these routes: before, only _beginning_ a change took it, so a capture or a parcel
 marked shipped could land in the middle of the confirm.
@@ -270,17 +301,34 @@ Once the parcel is out with the cash, no advance is possible: the refusal then s
 One rule, `readCash` in `lib/cash-payment.ts`, for edits, the refusal, the advance and "Cash received"
 (#2094, #2074): an order that **ever had a cash on delivery payment**, also a cancelled one, is a cash
 order, whatever online payment stands beside it. Its open cash payment is what the order still owes after
-all money received, online money included. An edit, or the next advance, makes it exactly that; the
-online payment is never touched. Money is recorded only when staff record it.
+all money received, online money included. The online payment is never touched, and money is recorded only
+when staff record it. A **showroom order** with online money beside it follows the same rule.
 
-Example: 10,080 in cash, then 2,000 is received online. 8,080 is owed, but 10,080 is still open: "Check".
-Staff confirm an edit, also one without a change, or record an advance: 8,080 is open, and the label shows
-it.
+The open payment is made exactly that at an edit, at an advance, when online money arrives
+(`payment.captured`) and at the delivery (`delivery.created`), under the order's lock
+(`subscribers/open-cash-beside-online.ts`). What an online payment that was given up left to be paid is
+closed then; the activity log has both (`payment.cash_due_changed`, `closed`).
 
-**While the online money may still arrive** (a payment that was started and has no result, or one that is
-approved but not received) nobody knows how much cash is due. The parcel says "Check"
-(`otherMoneyUnsure` in `lib/courier-api/booking.ts`), no cash payment is opened, and an advance is refused.
-When the result is known, the next edit or advance puts the cash payment right.
+Example: 10,080 in cash, then 2,000 is received online: 8,080 is open, and the label shows it. When the
+parcel already left with 10,080 to collect, that stays open, and after the delivery staff say what the
+customer paid ("Total down after the parcel left").
+
+Once that is answered, the cash of the parcels delivered until then is **settled** (`settledAt`): a later
+change opens only what is owed now, never what those parcels once left to collect. The mark is on the closed
+cash payment's session: `paid_less`, or `cash_settled_at` when an online payment was counted for the order
+instead (`lib/payments/count-for-order.ts`). A parcel with cash that is still on its way counts as before.
+
+A collection that also holds another payment with money keeps its status when the cash payment in it closes.
+
+**While the online money may still arrive** (a payment that was started and has no result, one that is
+approved but not received, or one that was paid with another amount) nobody knows how much cash is due.
+The parcel says "Check" (`otherMoneyUnsure` in `lib/courier-api/booking.ts`), no cash payment is opened,
+and an advance is refused. After a refund of online money the parcel says "Check" and an advance is
+refused too, but the open cash payment stays: it is not certain whether the customer owes that money.
+
+Medusa's "Mark as paid" records what its collection says, so it is refused unless that is exactly what is
+owed and nothing else is open. Staff then use the button on the order's card ("Cash received", or
+"Payment received" for a showroom order).
 
 Medusa's "Mark as paid" writes a cash on delivery payment. So an order paid online becomes a cash order
 when staff once used that button for an extra amount. Example: 5,080 paid online, an edit adds 5,000,

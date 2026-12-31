@@ -1,12 +1,20 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FetchError } from "@medusajs/js-sdk";
+import { moneyOfOrder, refundOpen } from "../../../lib/erase-refusals";
 import * as notArrived from "../../../lib/not-arrived";
+import { UNREADABLE_TEXT } from "../../../lib/plain-path";
 import { errorText } from "../sdk";
 
 /** The source of the courier messages: a text we translate must be one it sends. */
 const booking = readFileSync(join(__dirname, "../../../lib/courier-api/booking.ts"), "utf8");
 const erase = readFileSync(join(__dirname, "../../../lib/personal-data.ts"), "utf8");
+
+/** The refusals on a customer's page, with the sentences the source joins with `+`. */
+const phonepass = readFileSync(join(__dirname, "../../../lib/phonepass.ts"), "utf8").replace(
+  /" \+\n\s*"/g,
+  "",
+);
 
 describe("errorText (server errors in the chosen language)", () => {
   it("translates a known server message", () => {
@@ -15,6 +23,28 @@ describe("errorText (server errors in the chosen language)", () => {
       en: "Only the Owner can do this.",
       bn: "শুধু মালিক এটি করতে পারেন।",
     });
+  });
+
+  it.each([
+    "The email was not changed: this customer has an account, so only the customer can change it. They do that in the shop, under Profile & Security.",
+    "The email was not added: this customer has an account, so only the customer can add it. They do that in the shop, under Profile & Security. Did they forget the password? Then the Owner uses the card “Forgot the password, no email” on this customer's page.",
+    "The email was not changed: this customer signs in with Google, and the email comes from there.",
+    "This customer signs in with this mobile number, so it cannot be changed here. Ask the customer to register again with the new number, or contact a developer.",
+  ])("translates a refused change of a customer's sign-in details: %s", (en) => {
+    expect(phonepass).toContain(en);
+    expect(errorText(new FetchError(en, "Bad Request", 400)).bn).toMatch(/^[\u0980-\u09ff]/);
+  });
+
+  it("translates the answer to a text with a NUL character (issue 2142)", () => {
+    expect(errorText(new FetchError(UNREADABLE_TEXT, "Bad Request", 400)).bn).toMatch(/^লেখায়/);
+  });
+
+  it("translates the sentence for a conflict (issue 2031)", () => {
+    const source = readFileSync(join(__dirname, "../../../lib/plain-path.ts"), "utf8");
+    const en =
+      "Someone else, or the shop itself, is working on this right now. Wait a moment and reload the page. Is it already done? Then do not do it again. If not, try again.";
+    expect(source).toContain(en);
+    expect(errorText(new FetchError(en, "Conflict", 409)).bn).toMatch(/^এই মুহূর্তে অন্য কেউ/);
   });
 
   it("translates every reason an erase is refused, as the server words it", () => {
@@ -34,6 +64,16 @@ describe("errorText (server errors in the chosen language)", () => {
       expect(errorText(new FetchError(en, "Conflict", 409)).bn).toMatch(/[\u0980-\u09FF]/);
     }
   });
+  it.each([moneyOfOrder(1042), moneyOfOrder(1042, false), refundOpen(1042), refundOpen(null)])(
+    "translates an erase refused for online money or a refund, with the order's number: %s",
+    (en) => {
+      const { bn } = errorText(new FetchError(en, "Bad Request", 400));
+      expect(bn).toMatch(/^কিছুই মোছা হয়নি।/);
+      expect(bn.includes("#1042")).toBe(en.includes("#1042"));
+      expect(bn.includes("15 মিনিট")).toBe(en.includes("15 minutes"));
+      expect(bn.includes("10 মিনিট")).toBe(en.includes("10 minutes"));
+    },
+  );
 
   it("translates a booking found when a parcel is shipped by hand, keeping its number", () => {
     const en =

@@ -19,7 +19,7 @@
 	# is written unchanged.
 	log {
 		format filter {
-			request>uri regexp (?i)(\?|^/_staff/|^(/[a-z]{2})?/b/|^/store/(builder/cctv/share|carts)/).*$ ${1}…
+			request>uri regexp (?i)(\?|^/_staff/|^(/[a-z]{2})?/b/|^/store/(builder/(cctv/)?share|carts)/).*$ ${1}…
 			request>headers>Referer delete
 			request>headers>X-Revalidate-Signature delete
 		}
@@ -156,6 +156,24 @@ http://{$DOMAIN}:8080 {
 	import common
 	import next_internal
 	import edge_stale
+	# Next.js keeps a request's body in memory. It takes 32 MB for the CMS's photos (issue 2028),
+	# which come through admin. only; nothing sent to the shop is near this.
+	# The contact form checks its attachment (5 MB) before it sends it: this is for a browser
+	# without JavaScript. The same 10 MiB as Next.js's own limit before.
+	@no_length header !Content-Length
+	request_body @no_length {
+		max_size 10MiB
+	}
+	# Browsers state the length, and get a sentence. Not with handle_errors: with it, no error of
+	# this site, such as a 502 of the shop, would reach the error log.
+	@too_large expression `{header.Content-Length} != "" && int({header.Content-Length}) > 10485760`
+	handle @too_large {
+		header Content-Type "text/plain; charset=utf-8"
+		header Cache-Control no-store
+		respond "That file is larger than 5 MB. Choose a smaller PNG, JPEG, WebP or PDF.
+
+ফাইলটি 5 MB-এর বেশি। আরও ছোট PNG, JPEG, WebP বা PDF বেছে নিন।" 413
+	}
 	# One JSON line per request with its status, size and `duration` (seconds at the origin), so a
 	# slow page can be told apart from a slow edge or tunnel (issue 1582):
 	#   docker logs --since 30m <project>-caddy-1 2>&1 | grep '"duration"'
@@ -171,7 +189,7 @@ http://{$DOMAIN}:8080 {
 			request>remote_port delete
 			request>client_ip delete
 			request>headers delete
-			request>uri regexp (?i)(\?|^/_staff/|^(/[a-z]{2})?/b/|^/store/(builder/cctv/share|carts)/).*$ ${1}…
+			request>uri regexp (?i)(\?|^/_staff/|^(/[a-z]{2})?/b/|^/store/(builder/(cctv/)?share|carts)/).*$ ${1}…
 			resp_headers delete
 		}
 	}
@@ -179,9 +197,9 @@ http://{$DOMAIN}:8080 {
 	# suggestions, the customer's invoice PDF, the wishlist (hearts and header count), the builder
 	# quote and its insights ping (issue 569), an admin's theme preview start and exit (issue 358), the mega menu columns (issue
 	# 1455), the compare tray's product names (issue 152) and a mail app's one-click unsubscribe (issue 1738). Also
-	# /api/status, the uptime check's address (issue 1872). Handled before the /api block below
+	# /api/status, the uptime check's address (issue 1872), and the Meta Conversions API relay (issue 558). Handled before the /api block below
 	# (the first matching handle wins).
-	@public_api path_regexp ^/api/(status|cart/summary|cart/renew|search/suggest|not-found|account/orders/[\w-]{1,64}/invoice|account/quotations/[\w-]{1,64}/pdf|wishlist|builder/quote|builder/metrics|theme-preview|theme-preview/exit|cms-preview|cms-preview/exit|mega-menu/(en|bn)|compare|email-opt-out)$
+	@public_api path_regexp ^/api/(status|cart/summary|cart/renew|search/suggest|not-found|account/orders/[\w-]{1,64}/invoice|account/quotations/[\w-]{1,64}/pdf|wishlist|builder/quote|builder/metrics|meta/events|theme-preview|theme-preview/exit|cms-preview|cms-preview/exit|mega-menu/(en|bn)|compare|email-opt-out)$
 	handle @public_api {
 		import upstream storefront:3000
 	}

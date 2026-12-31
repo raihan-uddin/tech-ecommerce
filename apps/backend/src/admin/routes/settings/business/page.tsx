@@ -52,13 +52,20 @@ import {
   STOCK_DEFAULT,
   stockErrors,
   pricingErrors,
+  linkDaysValue,
+  quotationsErrors,
   PRICING_DEFAULT,
   type PricingSettings,
+  type QuotationsSettings,
   taxErrors,
+  vatOnTopSaved,
   testModeAtCheckout,
   thresholdHelp,
   TIME_ERROR,
   timeInputValue,
+  addressPreview,
+  blankDay,
+  repeatedInStreet,
   courierErrors,
   couriersValue,
   trackableCouriers,
@@ -71,6 +78,7 @@ import {
   type StockSettings,
   type TaxSettings,
 } from "../../../lib/settings";
+import { endNowQuestion } from "../../../lib/quotations";
 
 const DAY_NAMES: Record<string, Pair> = {
   sat: { en: "Saturday", bn: "শনিবার" },
@@ -230,6 +238,38 @@ function AddressField({ ctx, part, label }: { ctx: FormCtx; part: string; label:
       <Field ctx={ctx} path={`address.en.${part}`} label={inLang(label, "en")} />
       <Field ctx={ctx} path={`address.bn.${part}`} label={inLang(label, "bn")} lang="bn" />
     </>
+  );
+}
+
+/** The address as the shop will write it, and a warning when a box repeats what Street says. */
+function AddressPreview({ address }: { address: BusinessSettings["address"] }) {
+  const { t } = useLang();
+  const lines = [
+    { lang: "en", line: addressPreview(address.en), label: { en: "English", bn: "ইংরেজি" } },
+    { lang: "bn", line: addressPreview(address.bn), label: { en: "Bangla", bn: "বাংলা" } },
+  ].filter((l) => l.line);
+  // Each part once, also when both languages say it the same way.
+  const repeated = [...new Set([...repeatedInStreet(address.en), ...repeatedInStreet(address.bn)])];
+  if (!lines.length) return null;
+  return (
+    <div className="flex flex-col gap-y-2 md:col-span-2" data-testid="address-preview">
+      <Text size="small" weight="plus">
+        {t({ en: "How customers see the address", bn: "গ্রাহকরা ঠিকানা যেভাবে দেখবেন" })}
+      </Text>
+      {lines.map((l) => (
+        <Text key={l.lang} size="small" className="text-ui-fg-subtle">
+          {t(l.label)}: <span lang={l.lang}>{l.line}</span>
+        </Text>
+      ))}
+      {repeated.length > 0 && (
+        <InlineTip variant="warning" label={t({ en: "Written twice", bn: "দুইবার লেখা হয়েছে" })}>
+          {t({
+            en: `Street already says ${repeated.map((r) => `“${r}”`).join(", ")}. Remove that from Street, or empty the Shop, Floor or Building box that says the same.`,
+            bn: `রোডের ঘরে ${repeated.map((r) => `“${r}”`).join(", ")} আগে থেকেই লেখা আছে। রোডের ঘর থেকে তা মুছুন, অথবা দোকান, তলা বা বিল্ডিংয়ের যে ঘরে একই কথা আছে, সেটি খালি করুন।`,
+          })}
+        </InlineTip>
+      )}
+    </div>
   );
 }
 
@@ -414,6 +454,7 @@ function BusinessForm(props: {
         {ADDRESS_PARTS.map((p) => (
           <AddressField key={p.key} ctx={ctx} part={p.key} label={p.label} />
         ))}
+        <AddressPreview address={value.address} />
         <Field
           ctx={ctx}
           path="address.country"
@@ -518,6 +559,14 @@ function BusinessForm(props: {
               {errors[`opening_hours.${i}`] && (
                 <Text size="xsmall" className="text-ui-fg-error">
                   {t(errors[`opening_hours.${i}`]!)}
+                </Text>
+              )}
+              {blankDay(h) && (
+                <Text size="xsmall" className="text-ui-tag-orange-text" data-testid="day-no-times">
+                  {t({
+                    en: "No times yet: the website does not show this day. Add both times, or switch the day off.",
+                    bn: "সময় দেওয়া হয়নি: ওয়েবসাইটে এই দিনটি দেখা যাবে না। দুটি সময়ই দিন, অথবা দিনটি বন্ধ করুন।",
+                  })}
                 </Text>
               )}
             </div>
@@ -709,6 +758,14 @@ function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
         <div className="flex flex-col gap-y-2 px-6 py-4">
+          {q.data?.value.emails.length === 0 && (
+            <Text size="small" className="text-ui-fg-error">
+              {t({
+                en: "No address is set. Nobody in the shop gets an email about new orders, cancellations or requests. Add at least one address.",
+                bn: "কোনো ঠিকানা সেট করা নেই। নতুন অর্ডার, অর্ডার বাতিল বা অনুরোধ এলে শপের কেউ ইমেইল পাচ্ছেন না। অন্তত একটি ঠিকানা যোগ করুন।",
+              })}
+            </Text>
+          )}
           <Textarea
             aria-label={t({ en: "Order alert emails", bn: "অর্ডার অ্যালার্টের ইমেইল" })}
             rows={4}
@@ -763,8 +820,8 @@ function TaxSection() {
       <PageHeader
         title={{ en: "VAT (Owner only)", bn: "ভ্যাট (শুধু মালিক)" }}
         help={{
-          en: "Ask your accountant before changing. Applies to new orders.",
-          bn: "বদলানোর আগে হিসাবরক্ষকের সাথে কথা বলুন। শুধু নতুন অর্ডারে প্রযোজ্য।",
+          en: "Ask your accountant before changing. Orders already placed do not change.",
+          bn: "বদলানোর আগে হিসাবরক্ষকের সাথে কথা বলুন। আগের অর্ডারগুলো বদলায় না।",
         }}
         langSwitch={false}
         level="h2"
@@ -772,41 +829,62 @@ function TaxSection() {
       {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
-        <div className="flex flex-wrap items-end gap-4 px-6 py-4">
-          <div className="flex flex-col gap-y-1">
-            <Label htmlFor="vat">{t({ en: "VAT rate (%)", bn: "ভ্যাটের হার (%)" })}</Label>
-            <Input
-              id="vat"
-              type="number"
-              className="w-32"
-              value={String(tax.vat_rate_pct)}
-              onChange={(e) => setTax({ ...tax, vat_rate_pct: Number(e.target.value) })}
-            />
-            {errors.vat_rate_pct && (
-              <Text size="xsmall" className="text-ui-fg-error">
-                {t(errors.vat_rate_pct)}
-              </Text>
-            )}
+        <div className="flex flex-col gap-y-4 px-6 py-4">
+          {vatOnTopSaved(q.data?.value) && (
+            <InlineTip variant="warning" label={t({ en: "VAT", bn: "ভ্যাট" })}>
+              {t({
+                en: "A VAT rate is saved, but “Prices already include VAT” is off. Nothing was changed: the shop still adds VAT on top of the prices. Turn on “Prices already include VAT”, or set the rate to 0, and save. After that, customers pay your prices without VAT added on top.",
+                bn: "ভ্যাটের হার সেভ করা আছে, কিন্তু “দামের মধ্যে ভ্যাট ধরা আছে” বন্ধ। কিছু বদলানো হয়নি: শপ এখনো দামের সাথে আলাদা করে ভ্যাট যোগ করছে। “দামের মধ্যে ভ্যাট ধরা আছে” চালু করুন, অথবা হার 0 দিন, তারপর সেভ করুন। এরপর গ্রাহকরা শুধু আপনার দেওয়া দামই দেবেন, আলাদা ভ্যাট যোগ হবে না।",
+              })}
+            </InlineTip>
+          )}
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="flex flex-col gap-y-1">
+              <Label htmlFor="vat">{t({ en: "VAT rate (%)", bn: "ভ্যাটের হার (%)" })}</Label>
+              <Input
+                id="vat"
+                type="number"
+                className="w-32"
+                value={String(tax.vat_rate_pct)}
+                onChange={(e) => setTax({ ...tax, vat_rate_pct: Number(e.target.value) })}
+              />
+              {errors.vat_rate_pct && (
+                <Text size="xsmall" className="text-ui-fg-error">
+                  {t(errors.vat_rate_pct)}
+                </Text>
+              )}
+            </div>
+            <div className="flex items-center gap-x-2">
+              <Switch
+                className="shrink-0"
+                id="incl"
+                checked={tax.prices_include_tax}
+                onCheckedChange={(v) => setTax({ ...tax, prices_include_tax: v })}
+              />
+              <Label htmlFor="incl">
+                {t({ en: "Prices already include VAT", bn: "দামের মধ্যে ভ্যাট ধরা আছে" })}
+              </Label>
+            </div>
+            <Button
+              size="small"
+              disabled={Object.keys(errors).length > 0}
+              isLoading={save.isPending}
+              onClick={() => save.mutate()}
+            >
+              {t({ en: "Save VAT", bn: "ভ্যাট সেভ করুন" })}
+            </Button>
           </div>
-          <div className="flex items-center gap-x-2">
-            <Switch
-              className="shrink-0"
-              id="incl"
-              checked={tax.prices_include_tax}
-              onCheckedChange={(v) => setTax({ ...tax, prices_include_tax: v })}
-            />
-            <Label htmlFor="incl">
-              {t({ en: "Prices already include VAT", bn: "দামের মধ্যে ভ্যাট ধরা আছে" })}
-            </Label>
-          </div>
-          <Button
-            size="small"
-            disabled={Object.keys(errors).length > 0}
-            isLoading={save.isPending}
-            onClick={() => save.mutate()}
-          >
-            {t({ en: "Save VAT", bn: "ভ্যাট সেভ করুন" })}
-          </Button>
+          {errors.prices_include_tax && (
+            <Text size="xsmall" className="text-ui-fg-error">
+              {t(errors.prices_include_tax)}
+            </Text>
+          )}
+          <Text size="small" className="text-ui-fg-subtle">
+            {t({
+              en: "A saved rate counts for new carts at once. An order from a cart that was already open can still have the old VAT, or none, on its invoice. After saving, place a test order with a new cart and check the VAT on its invoice.",
+              bn: "হার সেভ করলে সাথে সাথে সব নতুন কার্টে তা ধরা হয়। আগে থেকে খোলা থাকা কার্ট থেকে অর্ডার হলে তার ইনভয়েসে আগের হারের ভ্যাট থাকতে পারে, বা ভ্যাট না-ও থাকতে পারে। সেভ করার পরে নতুন কার্ট দিয়ে একটি টেস্ট অর্ডার দিন এবং ইনভয়েসে ভ্যাট ঠিক আছে কি না দেখুন।",
+            })}
+          </Text>
         </div>
       )}
     </Container>
@@ -825,7 +903,7 @@ function DeliverySection({ canEdit }: { canEdit: boolean }) {
     queryFn: () =>
       apiGet<{
         value: DeliverySettings | null;
-        unequal_prices: { name: string; plain: number; region: number }[];
+        unequal_prices: { id: string; name: string; plain: number; region: number }[];
       }>("/admin/settings/delivery"),
   });
   const saved = q.data?.value ?? { free_over: null };
@@ -862,7 +940,7 @@ function DeliverySection({ canEdit }: { canEdit: boolean }) {
         <div className="flex flex-col gap-y-3 px-6 py-4">
           {q.data?.unequal_prices.map((p) => (
             <InlineTip
-              key={p.name}
+              key={p.id}
               variant="warning"
               label={t({ en: "Two different prices", bn: "দুটি আলাদা দাম" })}
             >
@@ -958,8 +1036,8 @@ function PricingSection({ canEdit }: { canEdit: boolean }) {
       <PageHeader
         title={{ en: "Minimum margin", bn: "ন্যূনতম মার্জিন" }}
         help={{
-          en: "When staff set a cash or card price below cost plus this margin, the price box warns them before saving. They can still save. Only roles that can see cost price see the warning.",
-          bn: "কেনা দামের সঙ্গে এই মার্জিন যোগ করলে যে দাম হয় তার নিচে ক্যাশে বা কার্ডে দাম দিলে সেভ করার আগে সতর্কবার্তা দেখানো হয়। তবুও সেভ করা যায়। কেনা দাম দেখার অনুমতি আছে এমন রোল শুধু সতর্কবার্তা দেখে।",
+          en: "The lowest margin you want, as a percentage of the selling price: with 10% and a cost price of ৳900, the lowest price is ৳1,000. Staff who may see cost prices get a warning before they save a lower price, but they can still save it. A promotion that goes below it needs a reason from the Owner. For a package below it, the Package Builder shows no price and sends the customer to an engineer.",
+          bn: "আপনি কমপক্ষে যত মার্জিন রাখতে চান, বিক্রির দামের শতাংশ হিসেবে: 10% লিখলে ৳900 কেনা দামের পণ্যের সর্বনিম্ন দাম ৳1,000। এর চেয়ে কম দাম সেভ করার আগে, কেনা দাম দেখার অনুমতি আছে এমন স্টাফ সতর্কবার্তা দেখেন, তবুও সেভ করা যায়। কোনো প্রমোশনে দাম এর নিচে নামলে সেটি চালু করতে মালিককে কারণ লিখতে হয়। কোনো প্যাকেজের দাম এর নিচে হলে প্যাকেজ বিল্ডার দাম দেখায় না, গ্রাহককে ইঞ্জিনিয়ারের সাথে কথা বলতে বলে।",
         }}
         langSwitch={false}
         level="h2"
@@ -1005,8 +1083,119 @@ function PricingSection({ canEdit }: { canEdit: boolean }) {
             </Text>
           ) : (
             <Help
-              en="Margin = (price − cost) / price. 0 means warn only when the price is below cost."
-              bn="মার্জিন = (দাম − কেনা দাম) / দাম। 0 মানে শুধু কেনা দামের নিচে গেলে সতর্কবার্তা।"
+              en="Margin = (price − cost) / price. With 0, only a price below cost counts as too low."
+              bn="মার্জিন = (দাম − কেনা দাম) / দাম। 0 লিখলে শুধু কেনা দামের চেয়ে কম দামকেই খুব কম ধরা হয়।"
+            />
+          )}
+        </div>
+      )}
+    </Container>
+  );
+}
+
+/**
+ * When quotation share links end (issue 1786): optional, empty = never by themselves. Links that
+ * would stop at once are counted and confirmed before saving.
+ */
+function QuotationsSection({ canEdit }: { canEdit: boolean }) {
+  const { t } = useLang();
+  const prompt = usePrompt();
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["settings", "quotations"],
+    queryFn: () => apiGet<{ value: QuotationsSettings | null }>("/admin/settings/quotations"),
+  });
+  const saved = q.data?.value ?? { link_days: null };
+  const [text, setText] = useState("");
+  useEffect(() => {
+    if (q.data) setText(String(q.data.value?.link_days ?? ""));
+  }, [q.data]);
+  const value = linkDaysValue(text);
+  const changed = !!q.data && !same(value, saved);
+  useUnsaved("quotations", changed);
+  const errors = quotationsErrors(value);
+  const save = useMutation({
+    mutationFn: async () => {
+      if (value.link_days !== null) {
+        const { count } = await apiGet<{ count: number }>("/admin/quotation-links/ending", {
+          days: value.link_days,
+        });
+        const ask = endNowQuestion(count);
+        const ok =
+          count === 0 ||
+          (await prompt({
+            title: t(ask.title),
+            description: t(ask.description),
+            confirmText: t({ en: "Save and end links", bn: "সেভ করে লিংক বন্ধ করুন" }),
+            cancelText: t({ en: "Go back", bn: "ফিরে যান" }),
+          }));
+        if (!ok) return false;
+      }
+      await apiPost("/admin/settings/quotations", { value });
+      return true;
+    },
+    onSuccess: (done) => {
+      if (!done) return;
+      toast.success(t({ en: "Quotation setting saved", bn: "কোটেশনের সেটিং সেভ হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["settings", "quotations"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  return (
+    <Container className="divide-y p-0">
+      <PageHeader
+        title={{ en: "Quotation links", bn: "কোটেশনের লিংক" }}
+        help={{
+          en: "Optional. Each package builder quotation has a link that opens the package on the website; the QR code on its PDF opens the same link. You can also withdraw a single link on the Demand page, under Quotations.",
+          bn: "ঐচ্ছিক। প্যাকেজ বিল্ডারের প্রতিটি কোটেশনের একটি লিংক থাকে, যা ওয়েবসাইটে প্যাকেজটি খোলে; PDF-এর QR কোডও একই লিংক খোলে। “চাহিদা” (Demand) পেজের “কোটেশন” অংশ থেকে একটি একটি করেও লিংক বন্ধ করা যায়।",
+        }}
+        langSwitch={false}
+        level="h2"
+      />
+      {q.isError ? (
+        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
+      ) : (
+        <div className="flex flex-col gap-y-3 px-6 py-4">
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="flex flex-col gap-y-1">
+              <Label htmlFor="link_days">
+                {t({
+                  en: "Days a link works after the quotation expires",
+                  bn: "কোটেশনের মেয়াদ শেষ হওয়ার পর লিংক যত দিন চলবে",
+                })}
+              </Label>
+              <Input
+                id="link_days"
+                type="number"
+                min={1}
+                max={365}
+                step={1}
+                className="w-32"
+                value={text}
+                disabled={!canEdit}
+                aria-invalid={!!errors.link_days}
+                onChange={(e) => setText(e.target.value)}
+              />
+            </div>
+            {canEdit && (
+              <Button
+                size="small"
+                disabled={Object.keys(errors).length > 0 || !changed}
+                isLoading={save.isPending}
+                onClick={() => save.mutate()}
+              >
+                {t({ en: "Save", bn: "সেভ করুন" })}
+              </Button>
+            )}
+          </div>
+          {errors.link_days ? (
+            <Text size="xsmall" className="text-ui-fg-error">
+              {t(errors.link_days)}
+            </Text>
+          ) : (
+            <Help
+              en="Empty: links do not end by themselves. With a number, later quotations and those already sent end by it too. A new link made after the quotation expired counts from the day it was made. If you later enter more days or empty the field, ended links can work again; withdrawn links never do. Links that shoppers share themselves, and older links that are not only for one quotation, never end by this setting."
+              bn="ফাঁকা রাখলে লিংক নিজে থেকে বন্ধ হয় না। দিন লিখলে তা আগে পাঠানো ও পরের সব কোটেশনের লিংকে কার্যকর হয়। কোটেশনের মেয়াদ শেষের পরে নতুন লিংক তৈরি করলে দিন গোনা হয় সেই তারিখ থেকে। পরে দিন বাড়ালে বা ঘরটি ফাঁকা করলে মেয়াদ শেষ হওয়া লিংক আবার কাজ করতে পারে; আপনার বন্ধ করা লিংক আর কখনো কাজ করবে না। গ্রাহকের নিজের শেয়ার করা লিংক এবং একাধিক কোটেশনের পুরোনো লিংক এই সেটিংয়ে বন্ধ হয় না।"
             />
           )}
         </div>
@@ -1406,7 +1595,10 @@ function CouriersSection({ canEdit }: { canEdit: boolean }) {
                   <Input
                     id={`courier-${c.code}`}
                     type="url"
-                    placeholder="https://…{tracking_number}"
+                    placeholder={t({
+                      en: "e.g. https://courier.example/track/{tracking_number}",
+                      bn: "যেমন: https://courier.example/track/{tracking_number}",
+                    })}
                     value={edits[c.code] ?? ""}
                     aria-invalid={!!errors[c.code]}
                     onChange={(e) => setEdits({ ...edits, [c.code]: e.target.value })}
@@ -1823,6 +2015,11 @@ const BusinessSettingsPage = () => {
       key: "pricing",
       label: { en: "Pricing", bn: "দাম" },
       content: settingsView && <PricingSection canEdit={access.edit} />,
+    },
+    {
+      key: "quotations",
+      label: { en: "Quotations", bn: "কোটেশন" },
+      content: settingsView && <QuotationsSection canEdit={access.edit} />,
     },
     { key: "tax", label: { en: "VAT", bn: "ভ্যাট" }, content: access.tax && <TaxSection /> },
     {
