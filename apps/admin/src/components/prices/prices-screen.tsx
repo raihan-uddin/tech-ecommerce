@@ -46,7 +46,7 @@ import {
   type Row,
   type RowError,
 } from "../../lib/prices-table.ts";
-import { categoryOptions, type Category } from "../../lib/product.ts";
+import { categoryTree, type Category } from "../../lib/products-list.ts";
 import { EmptyState, ErrorState } from "../screen-state.tsx";
 
 const BASE = "/catalogue/prices";
@@ -748,7 +748,11 @@ function Filters({
           label={T.category}
           placeholder={T.categoryAll}
           value={params.category}
-          options={categoryOptions(categories).map((c) => ({ value: c.id, label: c.label }))}
+          options={categoryTree(categories).map((c) => ({
+            value: c.id,
+            // A native list cannot indent: spaces show the depth (as the products list).
+            label: `${"\u00a0\u00a0\u00a0".repeat(c.depth)}${c.name}`,
+          }))}
           onChange={(e) => go({ category: e.target.value, subcats: true })}
         />
         {params.category ? (

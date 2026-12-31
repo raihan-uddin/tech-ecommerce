@@ -39,6 +39,8 @@ describe("URL state", () => {
       new URLSearchParams("q=dome&brand=brand_1&category=pcat_1&subcats=no&noprice=1&page=3"),
     );
     expect(p).toEqual({
+      tab: "all",
+      stock: "",
       q: "dome",
       brand: "brand_1",
       category: "pcat_1",
@@ -52,7 +54,9 @@ describe("URL state", () => {
 
   it("drops what is not a valid value", () => {
     expect(
-      parseParams(new URLSearchParams("brand=a/b&category=..&page=-2&noprice=yes&stock=low")),
+      parseParams(
+        new URLSearchParams("brand=a/b&category=..&page=-2&noprice=yes&stock=low&tab=draft"),
+      ),
     ).toEqual(DEFAULTS);
     expect(parseParams(new URLSearchParams(`q=${"x".repeat(150)}`)).q).toHaveLength(100);
   });
@@ -66,6 +70,7 @@ describe("URL state", () => {
     expect(q.get("brand")).toBe("brand_1");
     expect(q.get("also")).toBe("no_price");
     expect(q.has("subcats")).toBe(false);
+    expect(q.get("tab")).toBe("all");
   });
 
   it("reads the variants of a whole page in one request the pass-through lets through", () => {

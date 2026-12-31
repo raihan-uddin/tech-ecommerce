@@ -1,4 +1,5 @@
 import { belowMinMargin, lowestAllowedPrice } from "@technova/clients/pricing-guard";
+import { DEFAULTS, parseParams as parseListParams, type ListParams } from "./products-list.ts";
 
 /**
  * Catalogue → Prices (issue 2319): prices of many products on one screen. What is in the URL,
@@ -7,12 +8,18 @@ import { belowMinMargin, lowestAllowedPrice } from "@technova/clients/pricing-gu
  * POST /admin/variants/:id/pricing. The margin flag uses the shared guard (@technova/clients),
  * the same formula as the Price box, only for roles the server sends the cost to.
  *
- * The URL names and the overview request follow the products list (#382, PR 2328), without its
- * tabs and stock filter; to share once both have merged.
+ * The URL state, the overview request and the paging are the products list's (#382,
+ * lib/products-list.ts), without its tabs and stock filter: this screen has no stock yet.
  */
+export {
+  DEFAULTS,
+  PAGE_SIZE,
+  isFiltered,
+  overviewPath,
+  toSearch,
+  type ListParams as Params,
+} from "./products-list.ts";
 
-/** Products per page (the overview's page); each of their variants is one row. */
-export const PAGE_SIZE = 50;
 /** At most this many rows go in one Save; the rest stay changed for the next one. */
 export const SAVE_MAX = 50;
 /** Requests at the same time, while loading rows and while saving. */
@@ -20,75 +27,9 @@ export const PARALLEL = 4;
 /** The server's typo guard for a shop price (#2311, MAX_SHOP_PRICE): ৳10 crore. */
 export const PRICE_MAX = 100_000_000;
 
-export type Params = {
-  q: string;
-  brand: string;
-  category: string;
-  /** Sub-categories are included unless switched off. */
-  subcats: boolean;
-  noPrice: boolean;
-  page: number;
-};
-
-export const DEFAULTS: Params = {
-  q: "",
-  brand: "",
-  category: "",
-  subcats: true,
-  noPrice: false,
-  page: 1,
-};
-
-// A Medusa id, as the overview takes it.
-const ID = /^[A-Za-z0-9_]{1,64}$/;
-
-/** The screen's state from its URL; anything unknown is the default. */
-export function parseParams(search: URLSearchParams): Params {
-  const page = Number(search.get("page"));
-  const id = (key: string) => {
-    const v = search.get(key) ?? "";
-    return ID.test(v) ? v : "";
-  };
-  return {
-    q: (search.get("q") ?? "").trim().slice(0, 100),
-    brand: id("brand"),
-    category: id("category"),
-    subcats: search.get("subcats") !== "no",
-    noPrice: search.get("noprice") === "1",
-    page: Number.isInteger(page) && page > 1 && page <= 10_000 ? page : 1,
-  };
-}
-
-/** The query string for this state, without the defaults. */
-export function toSearch(p: Params): string {
-  const out = new URLSearchParams();
-  if (p.q) out.set("q", p.q);
-  if (p.brand) out.set("brand", p.brand);
-  if (p.category) out.set("category", p.category);
-  if (p.category && !p.subcats) out.set("subcats", "no");
-  if (p.noPrice) out.set("noprice", "1");
-  if (p.page > 1) out.set("page", String(p.page));
-  return out.toString();
-}
-
-export function isFiltered(p: Params): boolean {
-  return !!(p.q || p.brand || p.category || p.noPrice);
-}
-
-/** The overview request: it filters and pages; one page is PAGE_SIZE products. */
-export function overviewPath(p: Params): `/admin/${string}` {
-  const out = new URLSearchParams({
-    limit: String(PAGE_SIZE),
-    offset: String((p.page - 1) * PAGE_SIZE),
-  });
-  if (p.q) out.set("q", p.q);
-  if (p.brand) out.set("brand", p.brand);
-  if (p.category) {
-    out.set("category", p.category);
-    if (!p.subcats) out.set("subcats", "no");
-  }
-  if (p.noPrice) out.set("also", "no_price");
-  return `/admin/products-overview?${out.toString()}`;
+/** The list's URL state on this screen: always all products, no stock filter. */
+export function parseParams(search: URLSearchParams): ListParams {
+  return { ...parseListParams(search, false), tab: DEFAULTS.tab, stock: "" };
 }
 
 /** The variants of the page's products, in one request. */
