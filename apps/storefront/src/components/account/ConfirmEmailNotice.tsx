@@ -10,7 +10,7 @@ import { SendConfirmLink } from "./SendConfirmLink.tsx";
  * button that sends the link again. Nothing for an account without an email, a confirmed one, or
  * when the flag cannot be read. `path`: this page, without the locale.
  * `orders` (My Orders, issue 2112): until the email is confirmed from inside the account, the
- * notice says how earlier orders are added, with the same button.
+ * notice says how earlier orders are added, with a button that sends the link.
  */
 export async function ConfirmEmailNotice({
   locale,
@@ -38,7 +38,7 @@ export async function ConfirmEmailNotice({
           {t(orders ? "ordersNotice" : "notice", { email: own.email })}
         </p>
         <NextIntlClientProvider messages={{ confirmEmail: messages.confirmEmail }}>
-          <SendConfirmLink next={localePath(path, locale)} />
+          <SendConfirmLink next={localePath(path, locale)} label={orders ? "send" : "sendAgain"} />
         </NextIntlClientProvider>
       </div>
     </Alert>

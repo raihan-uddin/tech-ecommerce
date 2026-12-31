@@ -2,15 +2,15 @@ import { createHash } from "node:crypto";
 import type { MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { INTEGRATIONS_MODULE } from "../modules/integrations";
+import type IntegrationsModuleService from "../modules/integrations/service";
 import { recordAuditInTransaction } from "./audit/record";
+import { linkLocale } from "./bangla-site";
 import { normalizeBdMobile } from "./bd-mobile";
 import { sendBrevoEmail, type BrevoConfig } from "./email/brevo";
 import { storeInfo } from "./email/order-emails";
 import { renderOrdersJoined } from "./email/templates";
 import { holderConfirmedSql } from "./email-confirmation";
-import { INTEGRATIONS_MODULE } from "../modules/integrations";
-import type IntegrationsModuleService from "../modules/integrations/service";
-import { linkLocale } from "./bangla-site";
 import { withOrderMetadataLock } from "./order-metadata";
 
 /**
