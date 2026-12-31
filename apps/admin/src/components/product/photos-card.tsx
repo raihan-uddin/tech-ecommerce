@@ -82,6 +82,16 @@ export function PhotosCard() {
   const queue = useRef<Promise<void>>(Promise.resolve());
   const nextKey = useRef(0);
   const dragFrom = useRef<number | null>(null);
+  // After a confirmed remove: the photo now at that place, else the list.
+  const list = useRef<HTMLOListElement>(null);
+  const [focusAt, setFocusAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (focusAt === null) return;
+    const removes =
+      list.current?.querySelectorAll<HTMLElement>("[data-remove]:not(:disabled)") ?? [];
+    (removes[Math.min(focusAt, removes.length - 1)] ?? list.current)?.focus();
+    setFocusAt(null);
+  }, [focusAt]);
 
   // The blob: previews go with the card.
   const previews = useRef(new Set<string>());
@@ -97,7 +107,7 @@ export function PhotosCard() {
 
   const order = useMutation({
     mutationFn: async () => {
-      await save(orderBody(shown));
+      await save(orderBody(shown, saved));
       await qc.refetchQueries({ queryKey: key, exact: true });
       setDraft(null);
     },
@@ -133,12 +143,17 @@ export function PhotosCard() {
     });
   }
 
-  async function run(item: Upload) {
+  async function run(item: Upload, fresh = false) {
     let url = item.url;
+    let uploading = false;
     try {
+      // A retry after "changed meanwhile" starts from the product as it is now.
+      if (fresh) await qc.refetchQueries({ queryKey: ["product", product.id] });
       if (!url) {
+        uploading = true;
         update(item.key, { state: "uploading", progress: 0, failure: undefined });
         url = await uploadPhoto(item.file, (f) => update(item.key, { progress: f }));
+        uploading = false;
         update(item.key, { url });
       }
       update(item.key, { state: "adding", failure: undefined });
@@ -147,17 +162,18 @@ export function PhotosCard() {
       await save(appendBody(current, url));
       await qc.refetchQueries({ queryKey: key, exact: true });
       if (photosOf(current).length === 0) setFirstAdded(true);
+      setNotice(T.added);
       drop(item.key);
     } catch (e) {
       update(item.key, {
         state: "failed",
-        failure: uploadFailure(e instanceof ApiError ? e.status : 0),
+        failure: uploadFailure(e instanceof ApiError ? e.status : 0, uploading),
       });
     }
   }
 
-  function enqueue(item: Upload) {
-    queue.current = queue.current.then(() => run(item));
+  function enqueue(item: Upload, fresh = false) {
+    queue.current = queue.current.then(() => run(item, fresh));
   }
 
   function addFiles(files: FileList | File[]) {
@@ -182,7 +198,7 @@ export function PhotosCard() {
   function retry(item: Upload) {
     const again = { ...item, state: "waiting" as const, failure: undefined };
     update(item.key, { state: "waiting", failure: undefined });
-    enqueue(again);
+    enqueue(again, item.failure === "conflict");
   }
 
   const switchOff = useMutation({
@@ -217,7 +233,12 @@ export function PhotosCard() {
           <>
             <p className="text-body-sm text-fg-secondary">{T.help}</p>
             {shown.length === 0 && !canEdit ? <NoPhotos /> : null}
-            <ol className="flex flex-wrap gap-3" aria-label={T.title}>
+            <ol
+              ref={list}
+              tabIndex={-1}
+              className="flex flex-wrap gap-3 focus-visible:outline-2 focus-visible:outline-focus-ring"
+              aria-label={T.title}
+            >
               {shown.map((photo, i) => (
                 <li
                   key={photo.id ?? photo.url}
@@ -252,6 +273,7 @@ export function PhotosCard() {
                         label={T.remove(i + 1)}
                         icon={<IconTrash size={16} />}
                         disabled={orderLocked}
+                        data-remove=""
                         onClick={() => setRemoving(i)}
                       />
                       <IconButton
@@ -282,7 +304,8 @@ export function PhotosCard() {
                   {canPick ? (
                     <Button
                       variant="secondary"
-                      disabled={addLocked}
+                      // An upload in progress saves the photos as they were: no library add meanwhile.
+                      disabled={addLocked || busy}
                       onClick={() => setPicking(true)}
                     >
                       {T.pick}
@@ -355,7 +378,10 @@ export function PhotosCard() {
             </Button>
             <Button
               onClick={() => {
-                if (removing !== null) change(shown.filter((_, i) => i !== removing));
+                if (removing !== null) {
+                  change(shown.filter((_, i) => i !== removing));
+                  setFocusAt(removing);
+                }
                 setRemoving(null);
               }}
             >
