@@ -21,11 +21,14 @@ export function Card({
   children,
   save,
   onSave,
+  after,
 }: {
   title: string;
   children: ReactNode;
   save: SaveState;
   onSave?: () => void;
+  /** Below the card's form, with forms of its own (the price tiles, issue 2314). */
+  after?: ReactNode;
 }) {
   const titleId = useId();
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -41,6 +44,7 @@ export function Card({
         {children}
         {onSave ? <SaveRow save={save} /> : null}
       </form>
+      {after}
     </section>
   );
 }
