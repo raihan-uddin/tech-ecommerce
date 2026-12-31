@@ -34,18 +34,21 @@ export const SKU_MAX = OVERVIEW_Q_MAX;
 export type NewProductErrors = Partial<
   Record<
     "title" | "sku" | "categoryId" | "price" | "description",
-    "required" | "too_long" | "not_whole" | "taken"
+    "required" | "too_long" | "not_whole" | "too_high" | "taken"
   >
 >;
 
 const WHOLE = /^[0-9]+$/;
 
-/** The price in whole taka, or null when it is not a whole number above 0. */
+/** The highest shop price the API takes (MAX_SHOP_PRICE in the backend's set-variant-shop-price). */
+export const MAX_PRICE = 100_000_000;
+
+/** The price in whole taka, or null when it is not a whole number from 1 to MAX_PRICE. */
 export function takaOf(price: string): number | null {
   const text = price.trim();
   if (!WHOLE.test(text)) return null;
   const amount = Number(text);
-  return amount > 0 && Number.isSafeInteger(amount) ? amount : null;
+  return amount > 0 && amount <= MAX_PRICE ? amount : null;
 }
 
 /** What the form refuses before anything is sent. Brand and description may stay empty. */
@@ -58,7 +61,9 @@ export function newProductErrors(form: NewProduct): NewProductErrors {
   if (!form.categoryId) errors.categoryId = "required";
   if (!form.callForPrice) {
     if (!form.price.trim()) errors.price = "required";
-    else if (takaOf(form.price) === null) errors.price = "not_whole";
+    else if (!WHOLE.test(form.price.trim()) || Number(form.price.trim()) <= 0) {
+      errors.price = "not_whole";
+    } else if (takaOf(form.price) === null) errors.price = "too_high";
   }
   if (lengthCheck(form.description, { max: DESCRIPTION_MAX }).tone === "error") {
     errors.description = "too_long";
@@ -66,9 +71,26 @@ export function newProductErrors(form: NewProduct): NewProductErrors {
   return errors;
 }
 
+/** The most rows the overview gives per page. */
+const PAGE = 100;
+
 /** The overview's search for one SKU (it also matches names and addresses that contain it). */
-export const skuSearchPath = (sku: string) =>
-  `/admin/products-overview?q=${encodeURIComponent(sku.trim())}&limit=100` as const;
+export const skuSearchPath = (sku: string, offset = 0) =>
+  `/admin/products-overview?q=${encodeURIComponent(sku.trim())}&limit=${PAGE}&offset=${offset}` as const;
+
+type OverviewPage = { products: { skus?: string[] | null }[]; count: number };
+
+/** Whether any product has the SKU: every page of the search is read until it is found. */
+export async function skuInUse(
+  sku: string,
+  read: (path: ReturnType<typeof skuSearchPath>) => Promise<OverviewPage>,
+): Promise<boolean> {
+  for (let offset = 0; ; offset += PAGE) {
+    const page = await read(skuSearchPath(sku, offset));
+    if (skuTaken(page.products, sku)) return true;
+    if (!page.products.length || offset + page.products.length >= page.count) return false;
+  }
+}
 
 /** Whether a row of that search already has the SKU; case is ignored, so `ab-1` is `AB-1`. */
 export function skuTaken(rows: readonly { skus?: string[] | null }[], sku: string): boolean {

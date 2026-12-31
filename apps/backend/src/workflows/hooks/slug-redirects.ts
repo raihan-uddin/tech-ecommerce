@@ -389,7 +389,7 @@ createProductsWorkflow.hooks.productsCreated(
   },
   async (undo, { container }) => {
     await undoSlugRedirects(container, undo?.redirects);
-    if (undo?.links.length) {
+    if (undo?.links?.length) {
       await container.resolve(ContainerRegistrationKeys.LINK).dismiss(undo.links);
     }
   },

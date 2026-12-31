@@ -10,14 +10,14 @@ const CARD =
 
 /**
  * After "Add product" (issue 2318, `?new=1`): what is left before the product can be sold, each a
- * link to its card on this screen. Stock at a location is left out for now (owner, 31 Dec).
+ * link to its card on this screen. Stock at a location is left out for now (owner, 31 Dec); the
+ * specifications step comes with their card (#2316, `SECTION.specs`).
  */
 export function NextSteps() {
   const isNew = useSearchParams().get("new") === "1";
   if (!isNew) return null;
   const steps = [
     { href: `#${SECTION.photos}`, label: T.photos },
-    { href: `#${SECTION.specs}`, label: T.specs },
     { href: `#${SECTION.status}`, label: T.publish, help: T.publishHelp },
   ];
   return (

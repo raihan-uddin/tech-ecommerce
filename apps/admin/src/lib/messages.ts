@@ -159,11 +159,11 @@ export const NEW_PRODUCT = {
   priceHelp: "Whole taka, no decimals.",
   priceRequired: "Enter the price.",
   priceNotWhole: "Enter a whole number of taka above 0, without commas.",
+  priceTooHigh: (max: string) => `The price can be at most ${max} taka.`,
   description: "Description (optional)",
   create: "Create as draft",
   creating: "Creating…",
   cancel: "Cancel",
-  loadFailed: "Brands and categories could not be loaded.",
   noCategories: "There are no categories yet. Make them in the current admin first.",
   noChannel: {
     title: "The shop has no sales channel",
@@ -171,11 +171,13 @@ export const NEW_PRODUCT = {
   },
   refused: {
     title: "The shop did not accept this product",
-    body: "Nothing was created. Another product may have the same name (each page address is unique): change the name a little and try again.",
+    body: "Nothing was created. The page address made from the name, or the brand, may not be accepted: check them and try again.",
   },
   unfinished: {
     title: "Finish this product",
     body: "The draft was created, but call for price is not switched on yet.",
+    noVariant:
+      "The draft was created, but call for price could not be switched on here. Open the product to finish it.",
     retry: "Try again",
     open: "Open the product",
   },
@@ -183,7 +185,6 @@ export const NEW_PRODUCT = {
     title: "Next steps",
     intro: "The draft is saved. To put it on sale:",
     photos: "Add photos",
-    specs: "Fill in the specifications",
     publish: "Check and publish",
     publishHelp: "Publishing names anything still missing before it goes live.",
   },

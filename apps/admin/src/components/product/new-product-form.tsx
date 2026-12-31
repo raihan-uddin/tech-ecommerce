@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Button, ButtonLink, Input, Radio, Select } from "@technova/ui";
+import { Alert, Button, ButtonLink, formatNumber, Input, Radio, Select } from "@technova/ui";
 import { charCount } from "@technova/clients/content-rules";
 import { useMutation, useQueries } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
@@ -15,8 +15,8 @@ import {
   EMPTY,
   newProductBody,
   newProductErrors,
-  skuSearchPath,
-  skuTaken,
+  MAX_PRICE,
+  skuInUse,
   type NewProduct,
   type NewProductErrors,
 } from "../../lib/new-product.ts";
@@ -35,8 +35,8 @@ type Brand = { id: string; name: string };
 type Created = { product: { id: string; variants?: { id: string }[] | null } };
 /** Why nothing was created; `sku` is shown at the SKU field instead. */
 type Failure = "no_channel" | "refused" | ApiError["state"];
-/** The draft exists, but call for price is not on yet. */
-type Unfinished = { productId: string; variantId: string };
+/** The draft exists, but call for price is not on yet; without its variant only opening it helps. */
+type Unfinished = { productId: string; variantId: string | null };
 
 class NotCreated extends Error {
   readonly reason: Failure | "sku";
@@ -91,11 +91,7 @@ export function NewProductForm() {
 
   const create = useMutation({
     mutationFn: async (sent: NewProduct) => {
-      const taken = async () =>
-        skuTaken(
-          (await adminFetch<{ products: { skus?: string[] }[] }>(skuSearchPath(sent.sku))).products,
-          sent.sku,
-        );
+      const taken = () => skuInUse(sent.sku, (path) => adminFetch(path));
       if (await taken()) throw new NotCreated("sku");
       const { sales_channel_id } = await adminFetch<{ sales_channel_id: string | null }>(
         "/admin/shop-channel",
@@ -116,8 +112,8 @@ export function NewProductForm() {
         throw err;
       }
       const productId = created.product.id;
-      const variantId = created.product.variants?.[0]?.id;
-      if (sent.callForPrice && variantId) {
+      const variantId = created.product.variants?.[0]?.id ?? null;
+      if (sent.callForPrice) {
         await switchOnCallForPrice({ productId, variantId });
         return;
       }
@@ -134,6 +130,10 @@ export function NewProductForm() {
   const finish = useMutation({ mutationFn: (left: Unfinished) => switchOnCallForPrice(left) });
 
   async function switchOnCallForPrice(left: Unfinished) {
+    if (!left.variantId) {
+      setUnfinished(left);
+      return;
+    }
     try {
       await adminFetch(`/admin/variants/${left.variantId}/pricing`, {
         method: "POST",
@@ -199,20 +199,22 @@ export function NewProductForm() {
           title={T.unfinished.title}
           action={
             <div className="flex flex-wrap gap-2">
-              <Button
-                variant="secondary"
-                loading={finish.isPending}
-                onClick={() => finish.mutate(unfinished)}
-              >
-                {T.unfinished.retry}
-              </Button>
+              {unfinished.variantId ? (
+                <Button
+                  variant="secondary"
+                  loading={finish.isPending}
+                  onClick={() => finish.mutate(unfinished)}
+                >
+                  {T.unfinished.retry}
+                </Button>
+              ) : null}
               <ButtonLink href={createdPath(unfinished.productId)} variant="ghost">
                 {T.unfinished.open}
               </ButtonLink>
             </div>
           }
         >
-          <p>{T.unfinished.body}</p>
+          <p>{unfinished.variantId ? T.unfinished.body : T.unfinished.noVariant}</p>
           {finish.isError ? <p>{failureOf(finish.error)?.body}</p> : null}
         </Alert>
       </Page>
@@ -229,7 +231,10 @@ export function NewProductForm() {
     if (field === "title") return T.nameRequired;
     if (field === "sku") return e === "taken" ? T.skuTaken : T.skuRequired;
     if (field === "categoryId") return T.categoryRequired;
-    if (field === "price") return e === "not_whole" ? T.priceNotWhole : T.priceRequired;
+    if (field === "price") {
+      if (e === "too_high") return T.priceTooHigh(formatNumber(MAX_PRICE));
+      return e === "not_whole" ? T.priceNotWhole : T.priceRequired;
+    }
     return undefined;
   };
   const busy = create.isPending || create.isSuccess;

@@ -120,16 +120,7 @@ test("Add product leads to a short form; Create as draft makes a ready draft and
 
   // The next steps, each a link to its card; stock is left out for now (owner, 31 Dec).
   const steps = page.getByRole("region", { name: "Next steps" });
-  await expect(steps.getByRole("link")).toHaveText([
-    "Add photos",
-    "Fill in the specifications",
-    "Check and publish",
-  ]);
-  await expect(steps.getByRole("link", { name: "Add photos" })).toHaveAttribute("href", "#photos");
-  await expect(steps.getByRole("link", { name: "Fill in the specifications" })).toHaveAttribute(
-    "href",
-    "#specs",
-  );
+  await expect(steps.getByRole("link")).toHaveText(["Add photos", "Check and publish"]);
   await shot(page, "new-product-next-steps");
 
   // Publish names what is still missing (here: the photo) and asks to confirm.
@@ -184,6 +175,9 @@ test("asks for what is missing and a whole-taka price before sending anything", 
     page.getByText("Enter a whole number of taka above 0, without commas."),
   ).toBeVisible();
   await expect(page.getByLabel("Cash price (Tk)")).toBeFocused();
+  await page.getByLabel("Cash price (Tk)").fill("100000001");
+  await create(page);
+  await expect(page.getByText("The price can be at most 100,000,000 taka.")).toBeVisible();
   expect(await requests("POST /admin/")).toEqual([]);
 });
 
@@ -248,6 +242,25 @@ test("a failed later step leaves the draft with a Finish this product note", asy
   await note.getByRole("button", { name: "Try again" }).click();
   await expect(page).toHaveURL(`/catalogue/products/${MADE}?new=1`);
   expect(await made()).toHaveLength(1);
+});
+
+test("call for price without the variant in the answer: only opening the product is offered", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/catalogue/products/new");
+  await fill(page);
+  await page.getByRole("radio", { name: "Call for price" }).check();
+  await answer("POST", "/admin/products", 200, { product: { id: MADE } });
+  await create(page);
+  const note = page.getByRole("status").filter({ hasText: "Finish this product" });
+  await expect(note).toContainText("Open the product to finish it.");
+  await expect(note.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await expect(note.getByRole("link", { name: "Open the product" })).toHaveAttribute(
+    "href",
+    `/catalogue/products/${MADE}?new=1`,
+  );
+  expect(await requests("POST /admin/variants")).toEqual([]);
 });
 
 test("the API down or refusing: the typed form stays, the reason is shown, nothing is made", async ({
