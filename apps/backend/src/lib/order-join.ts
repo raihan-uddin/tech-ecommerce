@@ -141,15 +141,10 @@ async function candidates(
     .map((r) => ({ id: text(r.id), guest: text(r.guest) }));
 }
 
-/**
- * One order, in its own transaction, under the order's lock. True when it joined. `run`: the
- * account as the run found it, with an email and a number no other account has. That check reads
- * the whole customer table, so it is made once a run; an account that changed since waits.
- */
+/** One order, in its own transaction, under the order's lock. True when it joined. */
 async function joinOne(
   scope: MedusaContainer,
   customerId: string,
-  run: { email: string; mobile: string },
   order: Candidate,
   trigger: JoinTrigger,
 ) {
@@ -163,7 +158,8 @@ async function joinOne(
         order.guest,
       ]);
       const who = await accountOf(trx, customerId);
-      if (!who || who.email !== run.email || who.mobile !== run.mobile) return false;
+      // Again here: another account may have got this email or number since the run began.
+      if (!who || (await sharedWithAnotherAccount(trx, customerId, who))) return false;
       const { rows } = await trx.raw(
         `select o.email, a.phone
            from "order" o
@@ -221,7 +217,7 @@ export async function joinGuestOrders(
     if (!orders.length || (await sharedWithAnotherAccount(pg, customerId, who))) return joined;
     for (const order of orders) {
       try {
-        if (await joinOne(scope, customerId, who, order, trigger)) joined.push(order.id);
+        if (await joinOne(scope, customerId, order, trigger)) joined.push(order.id);
       } catch (err) {
         // Busy (a lock, an erase) or joined by another run meanwhile: the next run looks again.
         logger.warn(`order join: ${order.id} skipped: ${(err as Error).message}`);

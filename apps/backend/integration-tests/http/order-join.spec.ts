@@ -431,6 +431,45 @@ medusaIntegrationTestRunner({
         expect(await join(me.id)).toEqual([orderId]);
       });
 
+      it("a second account gets the email or the number while a run is going: the order does not join", async () => {
+        const me = await holder("01711211215", "midrun@example.test");
+        const other = await signUp("01711211216", "midrun-other@example.test");
+        const orderId = await guestOrder("midrun@example.test", "01711211215");
+        const guest = await ownerOf(orderId);
+        const change = (column: "phone" | "email", value: string) =>
+          pg().raw(`update customer set ${column} = ? where id = ?`, [value, other.id]);
+
+        for (const [column, mine, own] of [
+          ["phone", me.phone, other.phone],
+          ["email", "MidRun@example.test", other.email],
+        ] as const) {
+          // The guest's row is held: the run has made its first check and waits before the order.
+          let run!: Promise<string[]>;
+          await pg().transaction(async (trx) => {
+            await trx.raw(`select 1 from customer where id = ? for update`, [guest]);
+            run = join(me.id);
+            const waiting = async () =>
+              (
+                await pg().raw(
+                  `select 1 from pg_stat_activity
+                    where datname = current_database() and wait_event_type = 'Lock'
+                      and query like 'select 1 from customer where id in%'`,
+                )
+              ).rows.length;
+            for (let i = 0; i < 100 && !(await waiting()); i++) {
+              await new Promise((r) => setTimeout(r, 20));
+            }
+            expect(await waiting()).toBe(1);
+            await change(column, mine);
+          });
+          expect(await run).toEqual([]);
+          expect(await ownerOf(orderId)).toBe(guest);
+          await change(column, own);
+        }
+        // Nobody else has them any more: the next run joins it.
+        expect(await join(me.id)).toEqual([orderId]);
+      });
+
       it("an erased customer never joins or is joined; a customer row that is locked makes the join wait for the next run", async () => {
         const me = await holder("01711211214", "erase@example.test");
         const orderId = await guestOrder("erase@example.test", "01711211214");
