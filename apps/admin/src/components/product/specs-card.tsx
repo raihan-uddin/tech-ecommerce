@@ -1,0 +1,594 @@
+"use client";
+
+import { Alert, Badge, Button, Checkbox, Input, Select, Skeleton, Toggle } from "@technova/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useDeferredValue, useId, useRef, useState, type ReactNode, type Ref } from "react";
+import { adminFetch } from "../../lib/admin-fetch.ts";
+import { ApiError } from "../../lib/api-state.ts";
+import { DETAILS, PRODUCT, SCREEN_STATES, SPECS } from "../../lib/messages.ts";
+import {
+  attributesBody,
+  attributesPath,
+  DETAILS_LIMITS,
+  detailsErrors,
+  detailsFormFrom,
+  detailsPatch,
+  detailsPath,
+  fieldError,
+  fieldsOf,
+  isDoorKey,
+  isEmptyField,
+  mayEditDoorFields,
+  refusedAttribute,
+  safetyWords,
+  unlisted,
+  type AttributeDef,
+  type Attributes,
+  type DetailsError,
+  type DetailsForm,
+  type FieldError,
+  type FieldValue,
+} from "../../lib/specs.ts";
+import { TextArea } from "./basics-card.tsx";
+import { Card } from "./card.tsx";
+import { useProduct } from "./context.ts";
+
+/** The "Next steps" links of a new product land here (`SECTION.specs`). */
+const SPECS_ID = "specs";
+
+/**
+ * The category's attributes (issue 2316): each with its type and value, empty ones marked. One
+ * Save sends them all (the route replaces the whole set). Door fields stay in the Medusa admin.
+ */
+export function SpecsCard({ oldAdmin }: { oldAdmin: string | null }) {
+  const { product } = useProduct();
+  const categories = (product.categories ?? []).map((c) => c.id).sort();
+  // A new category brings other attributes: read them again.
+  const key = ["product-attributes", product.id, categories.join(",")];
+  const query = useQuery({
+    queryKey: key,
+    queryFn: () => adminFetch<Attributes>(attributesPath(product.id)),
+    enabled: categories.length > 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const idle = { isPending: false, error: null, saved: false };
+
+  if (!categories.length) {
+    return (
+      <Card id={SPECS_ID} title={SPECS.title} save={idle}>
+        <p className="text-body text-fg-secondary">{SPECS.noCategory}</p>
+      </Card>
+    );
+  }
+  if (query.isPending || (query.isError && query.isFetching)) {
+    return (
+      <Card id={SPECS_ID} title={SPECS.title} save={idle}>
+        <div role="status" className="flex flex-col gap-3">
+          <span className="sr-only">{SCREEN_STATES.loading}</span>
+          <Skeleton className="h-4 w-2/3" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+        </div>
+      </Card>
+    );
+  }
+  if (query.isError) {
+    const state = query.error instanceof ApiError ? query.error.state : "error";
+    const text = SCREEN_STATES[state];
+    return (
+      <Card id={SPECS_ID} title={SPECS.title} save={idle}>
+        <Alert
+          variant="error"
+          live
+          title={text.title}
+          action={
+            "action" in text ? (
+              <Button variant="secondary" onClick={() => void query.refetch()}>
+                {text.action}
+              </Button>
+            ) : null
+          }
+        >
+          {text.body}
+        </Alert>
+      </Card>
+    );
+  }
+  // A fresh answer (a save, a new category) fills the form anew.
+  return (
+    <SpecsForm key={query.dataUpdatedAt} data={query.data} queryKey={key} oldAdmin={oldAdmin} />
+  );
+}
+
+function SpecsForm({
+  data,
+  queryKey,
+  oldAdmin,
+}: {
+  data: Attributes;
+  queryKey: string[];
+  oldAdmin: string | null;
+}) {
+  const { product, rights, send } = useProduct();
+  const qc = useQueryClient();
+  const [fields, setFields] = useState(() => fieldsOf(data));
+  const [refused, setRefused] = useState<string | null>(null);
+  const [showErrors, setShowErrors] = useState(false);
+  const shown = data.attributes.filter((d) => !isDoorKey(d.key));
+  const errors = new Map<string, FieldError>();
+  for (const d of shown) {
+    const e = fieldError(d, fields[d.id] ?? null);
+    if (e) errors.set(d.id, e);
+  }
+  if (refused && !errors.has(refused)) errors.set(refused, { kind: "refused" });
+
+  const mutation = useMutation({
+    mutationFn: () =>
+      send<Attributes>(attributesPath(product.id), attributesBody(data.attributes, fields)),
+    onSuccess: (answer) => qc.setQueryData(queryKey, answer),
+    onError: (e) => {
+      if (e instanceof ApiError && e.status === 400) {
+        setRefused(refusedAttribute(e.detail, data.attributes));
+      }
+    },
+  });
+
+  function change(id: string, value: FieldValue) {
+    setFields((f) => ({ ...f, [id]: value }));
+    if (refused === id) setRefused(null);
+    if (mutation.isSuccess) mutation.reset();
+  }
+
+  function onSave() {
+    setShowErrors(true);
+    const first = shown.find((d) => errors.has(d.id));
+    if (first) {
+      document.getElementById(fieldId(first))?.focus();
+      return;
+    }
+    mutation.mutate();
+  }
+
+  const empty = shown.filter((d) => isEmptyField(fields[d.id] ?? null)).length;
+  // A refusal placed next to its field needs no second message under the card.
+  const placed = mutation.error instanceof ApiError && mutation.error.status === 400 && refused;
+  return (
+    <Card
+      id={SPECS_ID}
+      title={SPECS.title}
+      save={{
+        isPending: mutation.isPending,
+        error: placed ? null : mutation.error,
+        saved: mutation.isSuccess,
+      }}
+      onSave={rights.text && shown.length ? onSave : undefined}
+    >
+      <p className="text-body-sm text-fg-secondary">
+        {SPECS.help}
+        {shown.length ? ` ${SPECS.emptyCount(empty, shown.length)}` : null}
+      </p>
+      {shown.length === 0 ? (
+        <p className="text-body text-fg-secondary">{SPECS.noAttributes}</p>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {shown.map((d) => (
+            <AttributeField
+              key={d.id}
+              def={d}
+              value={fields[d.id] ?? null}
+              disabled={!rights.text || data.read_only.includes(d.id)}
+              readOnly={rights.text && data.read_only.includes(d.id)}
+              error={showErrors || refused === d.id ? errors.get(d.id) : undefined}
+              onChange={(v) => change(d.id, v)}
+            />
+          ))}
+        </div>
+      )}
+      {showErrors && errors.size > 0 ? (
+        <p role="alert" className="text-body-sm text-status-danger-text">
+          {SPECS.errors.fix}
+        </p>
+      ) : null}
+      {oldAdmin && mayEditDoorFields(data) ? (
+        <div className="flex flex-col gap-1">
+          <a
+            href={oldAdmin}
+            target="_blank"
+            rel="noreferrer"
+            className="text-body font-medium text-brand-primary-text underline"
+          >
+            {SPECS.door.link}
+            <span className="sr-only">{PRODUCT.newTab}</span>
+          </a>
+          <p className="text-caption text-fg-muted">{SPECS.door.help}</p>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+const fieldId = (d: AttributeDef) => `attr-${d.id}`;
+
+function typeText(d: AttributeDef): string {
+  return d.type === "number" ? SPECS.type.number(d.unit) : SPECS.type[d.type];
+}
+
+function errorText(e: FieldError): string {
+  switch (e.kind) {
+    case "number":
+      return SPECS.errors.number;
+    case "rule":
+      return SPECS.errors.rule(e.hint);
+    case "not_in_list":
+      return SPECS.errors.notInList(e.values);
+    case "refused":
+      return SPECS.errors.refused;
+  }
+}
+
+/** The label with an "Empty" mark beside it; the mark is for the eye, the field says it's empty. */
+function LabelText({ def, empty }: { def: AttributeDef; empty: boolean }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      {def.label.en}
+      {empty ? (
+        <Badge variant="accent" aria-hidden="true">
+          {SPECS.empty}
+        </Badge>
+      ) : null}
+    </span>
+  );
+}
+
+function AttributeField({
+  def,
+  value,
+  disabled,
+  readOnly,
+  error,
+  onChange,
+}: {
+  def: AttributeDef;
+  value: FieldValue;
+  disabled: boolean;
+  readOnly: boolean;
+  error: FieldError | undefined;
+  onChange: (value: FieldValue) => void;
+}) {
+  const id = fieldId(def);
+  const label = <LabelText def={def} empty={isEmptyField(value)} />;
+  const helper = readOnly ? `${typeText(def)}. ${SPECS.readOnlyField}` : typeText(def);
+  const message = error ? errorText(error) : undefined;
+
+  if (def.type === "enum_multi") {
+    return (
+      <MultiField
+        def={def}
+        value={Array.isArray(value) ? value : []}
+        label={label}
+        helper={helper}
+        error={message}
+        disabled={disabled}
+        onChange={onChange}
+      />
+    );
+  }
+  if (def.type === "enum" || def.type === "boolean") {
+    const options =
+      def.type === "boolean"
+        ? [
+            { value: "true", label: SPECS.yes },
+            { value: "false", label: SPECS.no },
+          ]
+        : [
+            ...(def.options ?? []).map((o) => ({ value: o.value, label: o.label.en })),
+            ...unlisted(def, value).map((v) => ({ value: v, label: SPECS.notInList(v) })),
+          ];
+    return (
+      <Select
+        id={id}
+        label={label}
+        helper={helper}
+        error={message}
+        disabled={disabled}
+        placeholder={SPECS.choose}
+        options={options}
+        value={value === null ? "" : String(value)}
+        onChange={(e) => {
+          const v = e.target.value;
+          onChange(v === "" ? null : def.type === "boolean" ? v === "true" : v);
+        }}
+      />
+    );
+  }
+  return (
+    <Input
+      id={id}
+      label={label}
+      helper={helper}
+      error={message}
+      disabled={disabled}
+      inputMode={def.type === "number" ? "decimal" : undefined}
+      suffix={def.type === "number" && def.unit ? def.unit : undefined}
+      value={typeof value === "string" ? value : ""}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  );
+}
+
+/** Several from a list: a checkbox each, and any stored value that is not in the list. */
+function MultiField({
+  def,
+  value,
+  label,
+  helper,
+  error,
+  disabled,
+  onChange,
+}: {
+  def: AttributeDef;
+  value: string[];
+  label: ReactNode;
+  helper: string;
+  error: string | undefined;
+  disabled: boolean;
+  onChange: (value: FieldValue) => void;
+}) {
+  const id = fieldId(def);
+  const choices = [
+    ...(def.options ?? []).map((o) => ({ value: o.value, label: o.label.en })),
+    ...unlisted(def, value).map((v) => ({ value: v, label: SPECS.notInList(v) })),
+  ];
+  return (
+    <fieldset
+      aria-describedby={`${id}-help${error ? ` ${id}-error` : ""}`}
+      aria-invalid={error ? true : undefined}
+      className="flex flex-col gap-1.5"
+    >
+      <legend className="text-body font-medium text-fg-primary">{label}</legend>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        {choices.map((c, i) => (
+          <Checkbox
+            key={c.value}
+            // The first box takes focus when the save finds an error here.
+            id={i === 0 ? id : undefined}
+            label={c.label}
+            checked={value.includes(c.value)}
+            disabled={disabled}
+            onChange={(e) =>
+              onChange(e.target.checked ? [...value, c.value] : value.filter((v) => v !== c.value))
+            }
+          />
+        ))}
+      </div>
+      <p id={`${id}-help`} className="text-caption text-fg-muted">
+        {helper}
+      </p>
+      {error ? (
+        <p id={`${id}-error`} role="alert" className="text-caption text-status-danger-text">
+          {error}
+        </p>
+      ) : null}
+    </fieldset>
+  );
+}
+
+// --- Model, warranty and key specs ---
+
+type DetailsText = "model_number" | "mpn" | "warranty";
+
+/**
+ * Model number, part number, warranty, key features, extra spec rows and the two switches (issue
+ * 297 in the Medusa admin). Only what changed is sent; warranty and Featured need
+ * `catalogue.edit`, the rest `catalogue.edit_content`, as the route table asks.
+ */
+export function DetailsCard() {
+  const { product, rights, send } = useProduct();
+  const [saved, setSaved] = useState<DetailsForm>(() => detailsFormFrom(product.metadata));
+  const [form, setForm] = useState<DetailsForm>(saved);
+  const [showErrors, setShowErrors] = useState(false);
+  const lists = {
+    features: useRef<HTMLTextAreaElement>(null),
+    key_specs: useRef<HTMLTextAreaElement>(null),
+  };
+  const patch = detailsPatch(saved, form);
+  const errors = detailsErrors(patch);
+  const mutation = useMutation({
+    mutationFn: async () => {
+      await send(detailsPath(product.id), patch!);
+      setSaved(form);
+    },
+  });
+
+  function set(next: Partial<DetailsForm>) {
+    setForm((f) => ({ ...f, ...next }));
+    if (mutation.isSuccess) mutation.reset();
+  }
+
+  function onSave() {
+    setShowErrors(true);
+    const first = (["model_number", "mpn", "warranty", "features", "key_specs"] as const).find(
+      (k) => errors[k],
+    );
+    if (first === "features" || first === "key_specs") lists[first].current?.focus();
+    else if (first) document.getElementById(`details-${first}`)?.focus();
+    if (first) return;
+    if (patch) mutation.mutate();
+  }
+
+  const error = (k: keyof DetailsForm) =>
+    showErrors && errors[k] ? detailsErrorText(errors[k]) : undefined;
+  const text = (k: DetailsText, label: string, extra: { helper?: string; edit?: boolean } = {}) => {
+    const disabled = !(extra.edit ? rights.edit : rights.text);
+    return (
+      <div className="flex flex-col gap-1">
+        <Input
+          id={`details-${k}`}
+          label={label}
+          value={form[k]}
+          disabled={disabled}
+          inputMode={k === "warranty" ? "numeric" : undefined}
+          placeholder={k === "warranty" ? "12" : undefined}
+          helper={disabled && rights.text ? DETAILS.needsEdit : extra.helper}
+          error={error(k)}
+          onChange={(e) => set({ [k]: e.target.value })}
+        />
+        {k === "warranty" ? null : <SafetyNote text={form[k]} />}
+      </div>
+    );
+  };
+
+  return (
+    <Card
+      title={DETAILS.title}
+      save={{ ...mutation, saved: mutation.isSuccess }}
+      onSave={rights.text ? onSave : undefined}
+    >
+      <p className="text-body-sm text-fg-secondary">{DETAILS.help}</p>
+      <div className="grid gap-4 md:grid-cols-2">
+        {text("model_number", DETAILS.model)}
+        {text("mpn", DETAILS.mpn)}
+      </div>
+      <p className="text-caption text-fg-muted">{DETAILS.modelHelp}</p>
+      {text("warranty", DETAILS.warranty, { helper: DETAILS.warrantyHelp, edit: true })}
+      <ListField
+        fieldRef={lists.features}
+        label={DETAILS.features}
+        helper={DETAILS.featuresHelp(DETAILS_LIMITS.features)}
+        value={form.features}
+        disabled={!rights.text}
+        error={error("features")}
+        onChange={(features) => set({ features })}
+      />
+      <ListField
+        fieldRef={lists.key_specs}
+        label={DETAILS.specs}
+        helper={DETAILS.specsHelp}
+        value={form.key_specs}
+        disabled={!rights.text}
+        error={error("key_specs")}
+        onChange={(key_specs) => set({ key_specs })}
+      />
+      <Switch
+        label={DETAILS.needsPhoto}
+        help={DETAILS.needsPhotoHelp}
+        checked={form.needs_photo}
+        disabled={!rights.text}
+        onChange={(needs_photo) => set({ needs_photo })}
+      />
+      <Switch
+        label={DETAILS.featured}
+        help={rights.text && !rights.edit ? DETAILS.needsEdit : DETAILS.featuredHelp}
+        checked={form.featured}
+        disabled={!rights.edit}
+        onChange={(featured) => set({ featured })}
+      />
+      {showErrors && Object.keys(errors).length ? (
+        <p role="alert" className="text-body-sm text-status-danger-text">
+          {SPECS.errors.fix}
+        </p>
+      ) : null}
+    </Card>
+  );
+}
+
+function detailsErrorText(e: DetailsError): string {
+  const T = DETAILS.errors;
+  switch (e.kind) {
+    case "too_long":
+      return T.too_long(e.max);
+    case "html":
+      return T.html;
+    case "warranty":
+      return T.warranty(DETAILS_LIMITS.warranty);
+    case "too_many":
+      return T.too_many(e.max);
+    case "line_too_long":
+      return T.line_too_long(e.line, e.max);
+    case "spec_name":
+      return T.spec_name(e.name, DETAILS_LIMITS.specName);
+    case "spec_value":
+      return T.spec_value(e.name);
+    case "check":
+      return T.check;
+  }
+}
+
+/** A multi-line text (one item per line) with the safety note under it. */
+function ListField({
+  fieldRef,
+  label,
+  helper,
+  value,
+  disabled,
+  error,
+  onChange,
+}: {
+  fieldRef: Ref<HTMLTextAreaElement>;
+  label: string;
+  helper: string;
+  value: string;
+  disabled: boolean;
+  error: string | undefined;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <TextArea
+        label={label}
+        ref={fieldRef}
+        value={value}
+        helper={helper}
+        error={error}
+        disabled={disabled}
+        onChange={onChange}
+      />
+      <SafetyNote text={value} />
+    </div>
+  );
+}
+
+function Switch({
+  label,
+  help,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  help: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  const helpId = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <Toggle
+        label={label}
+        checked={checked}
+        disabled={disabled}
+        aria-describedby={helpId}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <p id={helpId} className="text-caption text-fg-muted">
+        {help}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * The orange note under a text with safety words (issue 1881), from the one shared list. It never
+ * blocks the save. Its place is always there, so a screen reader says it politely and once.
+ */
+function SafetyNote({ text }: { text: string }) {
+  const settled = useDeferredValue(text);
+  const words = safetyWords(settled);
+  return (
+    <p aria-live="polite" className="text-caption text-status-warning-text">
+      {words.length ? DETAILS.safety(words) : ""}
+    </p>
+  );
+}
