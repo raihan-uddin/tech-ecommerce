@@ -5,6 +5,8 @@ export type RailItem = {
   /** Medusa menu path. Hidden when this path is in hidden_menu. */
   menu?: string;
   external?: boolean;
+  /** Shown only to a role with this right (the screen asks for it again; the API decides). */
+  permission?: string;
 };
 
 /**
@@ -18,6 +20,13 @@ export const RAIL: readonly RailItem[] = [
   { id: "home", label: "Home", href: "/" },
   { id: "orders", label: "Orders", href: "/orders", menu: "/orders" },
   { id: "catalogue", label: "Catalogue", href: "/catalogue", menu: "/products" },
+  {
+    id: "prices",
+    label: "Prices",
+    href: "/catalogue/prices",
+    menu: "/products",
+    permission: "prices.view",
+  },
   { id: "promotions", label: "Promotions", href: "/promotions", menu: "/promotions" },
   { id: "automations", label: "Automations", href: "/automations" },
   { id: "site-editor", label: "Site editor", href: "/site-editor" },
@@ -28,9 +37,26 @@ export const RAIL: readonly RailItem[] = [
   { id: "settings", label: "Settings", href: "/settings", menu: "/settings/store" },
 ];
 
-export function visibleRail(hidden: readonly string[]): RailItem[] {
+export function visibleRail(
+  hidden: readonly string[],
+  permissions: readonly string[] = [],
+): RailItem[] {
   const blocked = new Set(hidden);
-  return RAIL.filter((item) => !item.menu || !blocked.has(item.menu));
+  return RAIL.filter(
+    (item) =>
+      (!item.menu || !blocked.has(item.menu)) &&
+      (!item.permission || permissions.includes(item.permission)),
+  );
+}
+
+/** The rail item of this page: the one whose address matches it most closely. */
+export function currentItem(items: readonly RailItem[], path: string): string | null {
+  const hits = items.filter(
+    (item) =>
+      !item.external &&
+      (item.href === "/" ? path === "/" : path === item.href || path.startsWith(`${item.href}/`)),
+  );
+  return hits.sort((a, b) => b.href.length - a.href.length)[0]?.id ?? null;
 }
 
 /** Payload's admin is served on admin.<domain> only (infra/caddy/Caddyfile), never on the shop's address. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { siteEditorHref, visibleRail } from "../src/lib/nav.ts";
+import { currentItem, siteEditorHref, visibleRail } from "../src/lib/nav.ts";
 
 describe("visibleRail", () => {
   it("hides a rail item whose menu path is blocked", () => {
@@ -12,6 +12,25 @@ describe("visibleRail", () => {
 
   it("keeps every item when nothing is hidden", () => {
     expect(visibleRail([])).toHaveLength(11);
+  });
+
+  it("shows Prices only to a role with prices.view, under the Catalogue menu (issue 2319)", () => {
+    const labels = (hidden: string[], rights: string[]) =>
+      visibleRail(hidden, rights).map((item) => item.label);
+    expect(labels([], [])).not.toContain("Prices");
+    expect(labels([], ["prices.view"])).toContain("Prices");
+    expect(labels(["/products"], ["prices.view"])).not.toContain("Prices");
+  });
+});
+
+describe("currentItem", () => {
+  it("marks the item that matches the address most closely", () => {
+    const items = visibleRail([], ["prices.view"]);
+    expect(currentItem(items, "/catalogue/prices")).toBe("prices");
+    expect(currentItem(items, "/catalogue/products/prod_1")).toBe("catalogue");
+    expect(currentItem(items, "/catalogue")).toBe("catalogue");
+    expect(currentItem(items, "/")).toBe("home");
+    expect(currentItem(items, "/catalogue-x")).toBeNull();
   });
 });
 

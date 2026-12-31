@@ -1,0 +1,775 @@
+"use client";
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Button,
+  Checkbox,
+  Input,
+  Modal,
+  Pagination,
+  Select,
+  Skeleton,
+  TAKA,
+  Toggle,
+  cx,
+  formatNumber,
+  formatPrice,
+} from "@technova/ui";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { adminFetch } from "../../lib/admin-fetch.ts";
+import { ApiError } from "../../lib/api-state.ts";
+import { PRICES, SCREEN_STATES } from "../../lib/messages.ts";
+import {
+  DEFAULTS,
+  PAGE_SIZE,
+  PARALLEL,
+  PRICE_MAX,
+  SAVE_MAX,
+  buildRows,
+  changeOf,
+  inPool,
+  isFiltered,
+  marginFloor,
+  overviewPath,
+  parseParams,
+  saveRequests,
+  toSearch,
+  variantsPath,
+  type Change,
+  type Draft,
+  type OverviewProduct,
+  type Params,
+  type Pricing,
+  type ProductVariants,
+  type Row,
+  type RowError,
+} from "../../lib/prices-table.ts";
+import { categoryOptions, type Category } from "../../lib/product.ts";
+import { EmptyState, ErrorState } from "../screen-state.tsx";
+
+const BASE = "/catalogue/prices";
+const CARD = "rounded-tile border border-line-default bg-surface-card shadow-card";
+const TH = "whitespace-nowrap px-3 py-2.5 text-left text-body-sm font-medium text-fg-secondary";
+const TD = "px-3 py-3 align-top text-body text-fg-primary";
+
+type Page = { rows: Row[]; count: number; all: number | undefined };
+type Brand = { id: string; name: string };
+type Failure = keyof typeof PRICES.failed;
+type RowState = { kind: "saved" } | { kind: "failed"; reason: Failure };
+type Pending = { row: Row; change: Change }[];
+
+/** The page's rows: the overview (filters, paging), the products' variants, each one's pricing. */
+async function loadPage(path: `/admin/${string}`): Promise<Page> {
+  const overview = await adminFetch<{
+    products: OverviewProduct[];
+    count: number;
+    counts?: Partial<Record<string, number>>;
+  }>(path);
+  const all = overview.counts?.all;
+  if (overview.products.length === 0) return { rows: [], count: overview.count, all };
+  const { products } = await adminFetch<{ products: ProductVariants[] }>(
+    variantsPath(overview.products.map((p) => p.id)),
+  );
+  const ids = products.flatMap((p) => (p.variants ?? []).map((v) => v.id));
+  const answers = await inPool(ids, PARALLEL, (id) =>
+    adminFetch<{ pricing: Pricing }>(`/admin/variants/${id}/pricing`),
+  );
+  const pricing = new Map(answers.map((a, i) => [ids[i]!, a.pricing]));
+  return { rows: buildRows(overview.products, products, pricing), count: overview.count, all };
+}
+
+const initialText = (row: Row) => (row.pricing.amount === null ? "" : String(row.pricing.amount));
+
+function failureOf(error: unknown): Failure {
+  if (!(error instanceof ApiError)) return "error";
+  if (error.state === "forbidden") return "forbidden";
+  if (error.state === "unavailable") return "unavailable";
+  return error.status === 400 ? "invalid" : "error";
+}
+
+/**
+ * Catalogue → Prices (issue 2319, in the A04/A10 table style): one row per variant, its price
+ * (what customers pay) and call for price. Changed rows are marked; Save sends each row on its
+ * own, and a row that fails keeps what was typed. Stock columns come later.
+ */
+export function PricesScreen({ canEdit }: { canEdit: boolean }) {
+  const router = useRouter();
+  const search = useSearchParams();
+  const qc = useQueryClient();
+  const params = parseParams(new URLSearchParams(search.toString()));
+  const path = overviewPath(params);
+  const key = ["price-rows", path];
+
+  const page = useQuery({
+    queryKey: key,
+    queryFn: () => loadPage(path),
+    // A read is up to ~50 requests: only a page change, a filter or Retry asks again.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const brands = useQuery({
+    queryKey: ["brands"],
+    queryFn: () => adminFetch<{ brands: Brand[] }>("/admin/brands?limit=200"),
+  });
+  const categories = useQuery({
+    queryKey: ["product-categories"],
+    queryFn: () =>
+      adminFetch<{ product_categories: Category[] }>(
+        "/admin/product-categories?fields=id,name,parent_category_id&limit=1000",
+      ),
+  });
+
+  // What was typed, and how each row's last save went; both belong to one page of rows.
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [states, setStates] = useState<Record<string, RowState>>({});
+  const [showErrors, setShowErrors] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [result, setResult] = useState("");
+  const [confirm, setConfirm] = useState<{ batch: Pending; flagged: Pending } | null>(null);
+  const [seenPath, setSeenPath] = useState(path);
+  if (seenPath !== path) {
+    setSeenPath(path);
+    setDrafts({});
+    setStates({});
+    setShowErrors(false);
+    setResult("");
+  }
+
+  const rows = page.data?.rows ?? [];
+  const changes = rows.flatMap((row) => {
+    const change = changeOf(row, drafts[row.variantId]);
+    return change === null ? [] : [{ row, change }];
+  });
+  const invalid = changes.filter(
+    (c): c is { row: Row; change: RowError } => typeof c.change === "string",
+  );
+  const valid = changes.filter(
+    (c): c is { row: Row; change: Change } => typeof c.change !== "string",
+  );
+  const dirty = changes.length > 0;
+
+  // Leaving with unsaved changes asks first: closing or reloading the tab, and every link.
+  const leaving = useRef(false);
+  useEffect(() => {
+    if (!dirty) return;
+    const onUnload = (e: BeforeUnloadEvent) => {
+      if (leaving.current) return;
+      e.preventDefault();
+    };
+    const onClick = (e: globalThis.MouseEvent) => {
+      const a = (e.target as HTMLElement | null)?.closest?.("a[href]");
+      if (!a || e.defaultPrevented || e.button !== 0) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.getAttribute("target")) return;
+      if (window.confirm(PRICES.leave)) {
+        leaving.current = true;
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("beforeunload", onUnload);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", onUnload);
+      document.removeEventListener("click", onClick, true);
+      leaving.current = false;
+    };
+  }, [dirty]);
+
+  // From the URL as it is now, so a search that lands after another filter keeps it.
+  const go = (next: Partial<Params>, how: "push" | "replace" = "push") => {
+    if (dirty && !window.confirm(PRICES.leave)) return false;
+    const now = parseParams(new URLSearchParams(window.location.search));
+    const qs = toSearch({ ...now, page: 1, ...next });
+    router[how](qs ? `${BASE}?${qs}` : BASE, { scroll: false });
+    return true;
+  };
+
+  // Paging links are plain links (packages/ui); inside the app they move without a reload.
+  const onLinkClick = (e: MouseEvent<HTMLElement>) => {
+    const a = (e.target as HTMLElement).closest("a");
+    const href = a?.getAttribute("href");
+    if (!href?.startsWith(`${BASE}?`) && href !== BASE) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    router.push(href, { scroll: false });
+  };
+
+  function setDraft(row: Row, next: Draft) {
+    setDrafts((all) => {
+      const merged: Draft = { ...all[row.variantId], ...next };
+      if (merged.price === initialText(row)) delete merged.price;
+      if (merged.callForPrice === row.pricing.call_for_price) delete merged.callForPrice;
+      const out = { ...all };
+      if (merged.price === undefined && merged.callForPrice === undefined) {
+        delete out[row.variantId];
+      } else out[row.variantId] = merged;
+      return out;
+    });
+    setStates((all) => without(all, row.variantId));
+    setResult("");
+  }
+
+  function discard() {
+    setDrafts({});
+    setStates({});
+    setShowErrors(false);
+    setResult("");
+  }
+
+  function startSave() {
+    if (saving) return;
+    if (invalid.length) {
+      setShowErrors(true);
+      document.getElementById(`price-${invalid[0]!.row.variantId}`)?.focus();
+      return;
+    }
+    const batch = valid.slice(0, SAVE_MAX);
+    const flagged = batch.filter((c) => marginFloor(c.row.pricing, c.change.amount) !== null);
+    if (flagged.length) setConfirm({ batch, flagged });
+    else void run(batch);
+  }
+
+  function setPricing(variantId: string, pricing: Pricing) {
+    qc.setQueryData<Page>(key, (old) =>
+      old
+        ? {
+            ...old,
+            rows: old.rows.map((r) => (r.variantId === variantId ? { ...r, pricing } : r)),
+          }
+        : old,
+    );
+  }
+
+  // Each row on its own: one that fails never undoes the others, and keeps what was typed.
+  async function run(batch: Pending) {
+    setSaving(true);
+    setResult("");
+    const outcome = await inPool(batch, PARALLEL, async ({ row, change }) => {
+      let latest: Pricing | null = null;
+      try {
+        for (const req of saveRequests(row.variantId, change)) {
+          latest = (
+            await adminFetch<{ pricing: Pricing }>(req.path, {
+              method: "POST",
+              body: req.body,
+            })
+          ).pricing;
+        }
+        setPricing(row.variantId, latest!);
+        setDrafts((all) => without(all, row.variantId));
+        setStates((s) => ({ ...s, [row.variantId]: { kind: "saved" } }));
+        return true;
+      } catch (error) {
+        // Call for price may have gone through before the price failed: show what is saved.
+        if (latest) setPricing(row.variantId, latest);
+        setStates((s) => ({ ...s, [row.variantId]: { kind: "failed", reason: failureOf(error) } }));
+        return false;
+      }
+    });
+    const saved = outcome.filter(Boolean).length;
+    setResult(PRICES.bar.result(saved, outcome.length - saved));
+    setSaving(false);
+  }
+
+  if (page.error instanceof ApiError && page.error.state === "forbidden") {
+    return (
+      <Main>
+        <ErrorState state="forbidden" />
+      </Main>
+    );
+  }
+
+  const body = () => {
+    if (page.isPending || (page.isError && page.isFetching)) return <SkeletonTable />;
+    if (page.isError) {
+      const state = page.error instanceof ApiError ? page.error.state : "error";
+      return <ErrorState state={state} onRetry={() => void page.refetch()} />;
+    }
+    const data = page.data;
+    if (!isFiltered(params) && (data.all ?? data.count) === 0) {
+      return <EmptyState title={PRICES.empty.title} description={PRICES.empty.description} />;
+    }
+    if (data.rows.length === 0) {
+      return (
+        <EmptyState
+          title={PRICES.noMatch.title}
+          description={PRICES.noMatch.description}
+          action={
+            <Button variant="secondary" onClick={() => go(DEFAULTS)}>
+              {PRICES.filters.clear}
+            </Button>
+          }
+        />
+      );
+    }
+    const totalPages = Math.ceil(data.count / PAGE_SIZE);
+    const first = (params.page - 1) * PAGE_SIZE + 1;
+    const last = Math.min(params.page * PAGE_SIZE, data.count);
+    return (
+      <div className="flex flex-col gap-4" aria-busy={page.isFetching} onClick={onLinkClick}>
+        <PriceTable
+          rows={data.rows}
+          drafts={drafts}
+          states={states}
+          showErrors={showErrors}
+          canEdit={canEdit}
+          saving={saving}
+          onDraft={setDraft}
+        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-body-sm text-fg-secondary">
+            {PRICES.paging.showing(
+              formatNumber(first),
+              formatNumber(last),
+              formatNumber(data.count),
+            )}
+          </p>
+          <Pagination
+            page={params.page}
+            totalPages={totalPages}
+            basePath={BASE}
+            query={toSearch({ ...params, page: 1 })}
+            label={PRICES.paging.label}
+            previousLabel={PRICES.paging.previous}
+            nextLabel={PRICES.paging.next}
+            pageLabel={PRICES.paging.page}
+          />
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <Main>
+      <header className="flex flex-col gap-1">
+        <h1 className="text-h2 text-fg-primary">{PRICES.title}</h1>
+        <p className="text-body-sm text-fg-secondary">{canEdit ? PRICES.intro : PRICES.readOnly}</p>
+      </header>
+      <Filters
+        params={params}
+        brands={brands.data?.brands ?? []}
+        categories={categories.data?.product_categories ?? []}
+        go={go}
+      />
+      {body()}
+      <p role="status" className="sr-only">
+        {result}
+      </p>
+      {dirty || result ? (
+        <SaveBar
+          count={changes.length}
+          fix={showErrors ? invalid.length : 0}
+          overLimit={valid.length > SAVE_MAX}
+          saving={saving}
+          result={result}
+          onSave={startSave}
+          onDiscard={discard}
+        />
+      ) : null}
+      <Modal
+        open={confirm !== null}
+        onClose={() => setConfirm(null)}
+        title={PRICES.confirm.title}
+        closeLabel={PRICES.close}
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="secondary" onClick={() => setConfirm(null)}>
+              {PRICES.confirm.back}
+            </Button>
+            <Button
+              onClick={() => {
+                const batch = confirm!.batch;
+                setConfirm(null);
+                void run(batch);
+              }}
+            >
+              {PRICES.confirm.save}
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-body text-fg-primary">{PRICES.confirm.body}</p>
+        <ul className="mt-2 list-disc pl-5 text-body text-fg-primary">
+          {confirm?.flagged.map(({ row, change }) => (
+            <li key={row.variantId}>
+              {PRICES.confirm.line(
+                nameOf(row),
+                formatPrice(change.amount!),
+                formatPrice(marginFloor(row.pricing, change.amount)!),
+              )}
+            </li>
+          ))}
+        </ul>
+      </Modal>
+    </Main>
+  );
+}
+
+function without<T>(all: Record<string, T>, id: string): Record<string, T> {
+  const out = { ...all };
+  delete out[id];
+  return out;
+}
+
+const nameOf = (row: Row) => (row.variant ? `${row.title} · ${row.variant}` : row.title);
+
+function Main({ children }: { children: React.ReactNode }) {
+  return <main className="flex flex-col gap-4 pb-24">{children}</main>;
+}
+
+function SaveBar({
+  count,
+  fix,
+  overLimit,
+  saving,
+  result,
+  onSave,
+  onDiscard,
+}: {
+  count: number;
+  fix: number;
+  overLimit: boolean;
+  saving: boolean;
+  result: string;
+  onSave: () => void;
+  onDiscard: () => void;
+}) {
+  const T = PRICES.bar;
+  return (
+    <section
+      aria-label={T.label}
+      className={cx(
+        CARD,
+        "sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 px-4 py-3",
+      )}
+    >
+      <p className="text-body text-fg-primary">
+        {count ? <span className="font-semibold">{T.count(count)}</span> : null}
+        {count && fix ? <span className="text-status-danger-text"> · {T.fix(fix)}</span> : null}
+        {count && overLimit ? (
+          <span className="text-fg-secondary"> · {T.limit(SAVE_MAX)}</span>
+        ) : null}
+        {!count && result ? <span>{result}</span> : null}
+      </p>
+      {count ? (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={onDiscard} disabled={saving}>
+            {T.discard}
+          </Button>
+          <Button onClick={onSave} loading={saving}>
+            {saving ? PRICES.saving : T.save}
+          </Button>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function Head() {
+  const C = PRICES.columns;
+  return (
+    <thead className="bg-surface-page">
+      <tr>
+        <th scope="col" className={cx(TH, "rounded-l-md")}>
+          {C.product}
+        </th>
+        <th scope="col" className={TH}>
+          {C.sku}
+        </th>
+        <th scope="col" className={TH}>
+          {C.price}
+        </th>
+        <th scope="col" className={TH}>
+          {C.callForPrice}
+        </th>
+        <th scope="col" className={cx(TH, "rounded-r-md")}>
+          {C.result}
+        </th>
+      </tr>
+    </thead>
+  );
+}
+
+function PriceTable({
+  rows,
+  drafts,
+  states,
+  showErrors,
+  canEdit,
+  saving,
+  onDraft,
+}: {
+  rows: Row[];
+  drafts: Record<string, Draft>;
+  states: Record<string, RowState>;
+  showErrors: boolean;
+  canEdit: boolean;
+  saving: boolean;
+  onDraft: (row: Row, next: Draft) => void;
+}) {
+  return (
+    <div className={cx(CARD, "overflow-x-auto p-4")}>
+      <table className="w-full min-w-3xl border-separate border-spacing-0">
+        <Head />
+        <tbody>
+          {rows.map((row) => (
+            <PriceRow
+              key={row.variantId}
+              row={row}
+              draft={drafts[row.variantId]}
+              state={states[row.variantId]}
+              showErrors={showErrors}
+              canEdit={canEdit}
+              saving={saving}
+              onDraft={onDraft}
+            />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function PriceRow({
+  row,
+  draft,
+  state,
+  showErrors,
+  canEdit,
+  saving,
+  onDraft,
+}: {
+  row: Row;
+  draft: Draft | undefined;
+  state: RowState | undefined;
+  showErrors: boolean;
+  canEdit: boolean;
+  saving: boolean;
+  onDraft: (row: Row, next: Draft) => void;
+}) {
+  const id = row.variantId;
+  const name = nameOf(row);
+  const change = changeOf(row, draft);
+  const error = typeof change === "string" ? change : null;
+  const ok = change !== null && typeof change !== "string" ? change : null;
+  const cfp = draft?.callForPrice ?? row.pricing.call_for_price;
+  const priceChanged = draft?.price !== undefined;
+  const cfpChanged = draft?.callForPrice !== undefined;
+  const floor = marginFloor(row.pricing, ok?.amount);
+  const hasRegion = typeof row.pricing.region_amount === "number";
+  const noteId = `note-${id}`;
+
+  const notes: { text: string; tone: "danger" | "warning" | "success" | "muted" }[] = [];
+  if (state?.kind === "failed") notes.push({ text: PRICES.failed[state.reason], tone: "danger" });
+  if (error && (showErrors || error !== "required")) {
+    notes.push({
+      text:
+        error === "too_high"
+          ? PRICES.rowErrors.too_high(formatPrice(PRICE_MAX))
+          : PRICES.rowErrors[error],
+      tone: "danger",
+    });
+  }
+  if (floor !== null) notes.push({ text: PRICES.margin(formatPrice(floor)), tone: "warning" });
+  if (cfpChanged && cfp) notes.push({ text: PRICES.cfpOnWarning, tone: "warning" });
+  if (ok?.amount !== undefined && hasRegion) notes.push({ text: PRICES.regionNote, tone: "muted" });
+  if (state?.kind === "saved" && !draft) notes.push({ text: PRICES.saved, tone: "success" });
+  if (change !== null && !notes.length) notes.push({ text: PRICES.changed, tone: "muted" });
+
+  const marked = "bg-brand-primary-soft";
+  return (
+    <tr className="[&>td]:border-b [&>td]:border-line-default">
+      <td className={TD}>
+        <div className="flex min-w-56 items-center gap-3">
+          <Photo src={row.thumbnail} />
+          <div className="flex flex-col">
+            <Link
+              href={`/catalogue/products/${row.productId}`}
+              className="font-semibold text-fg-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+            >
+              {row.title}
+            </Link>
+            {row.variant ? (
+              <span className="text-body-sm text-fg-secondary">{row.variant}</span>
+            ) : null}
+          </div>
+        </div>
+      </td>
+      <td className={cx(TD, "whitespace-nowrap text-fg-secondary")}>{row.sku ?? PRICES.noSku}</td>
+      <td className={cx(TD, "w-48", priceChanged && marked)}>
+        {canEdit ? (
+          <Input
+            id={`price-${id}`}
+            label={PRICES.priceLabel(name)}
+            hideLabel
+            prefix={TAKA}
+            inputMode="numeric"
+            autoComplete="off"
+            className="min-w-36"
+            value={cfp ? "" : (draft?.price ?? initialText(row))}
+            placeholder={cfp ? PRICES.callForPriceOn : PRICES.noPrice}
+            disabled={cfp || saving}
+            aria-invalid={error && (showErrors || error !== "required") ? true : undefined}
+            aria-describedby={noteId}
+            onChange={(e) => onDraft(row, { price: e.target.value })}
+          />
+        ) : (
+          <span className={cx("tabular-nums", row.pricing.amount === null && "text-fg-secondary")}>
+            {row.pricing.call_for_price
+              ? PRICES.callForPriceOn
+              : row.pricing.amount === null
+                ? PRICES.noPrice
+                : formatPrice(row.pricing.amount)}
+          </span>
+        )}
+      </td>
+      <td className={cx(TD, cfpChanged && marked)}>
+        <Toggle
+          label={<span className="sr-only">{PRICES.callForPriceLabel(name)}</span>}
+          checked={cfp}
+          disabled={!canEdit || saving}
+          aria-describedby={noteId}
+          onChange={(e) => onDraft(row, { callForPrice: e.target.checked })}
+        />
+      </td>
+      <td className={cx(TD, "min-w-56")}>
+        <div id={noteId} className="flex flex-col gap-1">
+          {notes.map((n) => (
+            <span
+              key={n.text}
+              className={cx(
+                "text-body-sm",
+                n.tone === "danger" && "font-semibold text-status-danger-text",
+                n.tone === "warning" && "text-status-warning-text",
+                n.tone === "success" && "text-status-success-text",
+                n.tone === "muted" && "text-fg-secondary",
+              )}
+            >
+              {n.text}
+            </span>
+          ))}
+        </div>
+      </td>
+    </tr>
+  );
+}
+
+function Photo({ src }: { src: string | null }) {
+  const box = "size-10 shrink-0 rounded-md border border-line-default bg-surface-page";
+  if (!src || !/^(https:\/\/|\/)/.test(src)) {
+    return <span role="img" aria-label={PRICES.noPhoto} className={box} />;
+  }
+  // The shop's media host is not known at build time, so no next/image here.
+  return <img src={src} alt="" loading="lazy" className={cx(box, "object-contain")} />;
+}
+
+function SkeletonTable() {
+  return (
+    <div role="status" className={cx(CARD, "overflow-x-auto p-4")}>
+      <span className="sr-only">{SCREEN_STATES.loading}</span>
+      <table aria-hidden className="w-full min-w-3xl border-separate border-spacing-0">
+        <Head />
+        <tbody>
+          {Array.from({ length: 6 }, (_, i) => (
+            <tr key={i}>
+              {Array.from({ length: 5 }, (_, j) => (
+                <td key={j} className={TD}>
+                  <Skeleton className={j === 0 ? "h-10 w-48" : "h-4 w-20"} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Filters({
+  params,
+  brands,
+  categories,
+  go,
+}: {
+  params: Params;
+  brands: Brand[];
+  categories: Category[];
+  go: (next: Partial<Params>, how?: "push" | "replace") => boolean;
+}) {
+  const T = PRICES.filters;
+
+  // Search: the URL follows 300 ms after the last key; back/forward bring their own text.
+  const [text, setText] = useState(params.q);
+  const [urlQ, setUrlQ] = useState(params.q);
+  if (params.q !== urlQ) {
+    setUrlQ(params.q);
+    if (params.q !== text.trim()) setText(params.q);
+  }
+  useEffect(() => {
+    const wanted = text.trim();
+    if (wanted === params.q) return;
+    const timer = setTimeout(() => {
+      // Kept back: the typed search goes back to the one in use.
+      if (!go({ q: wanted }, "replace")) setText(params.q);
+    }, 300);
+    return () => clearTimeout(timer);
+    // `go` reads the URL itself; only the text and the URL's search matter here.
+  }, [text, params.q]);
+
+  const sortedBrands = [...brands].sort((a, b) =>
+    a.name.localeCompare(b.name, "en", { sensitivity: "base" }),
+  );
+
+  return (
+    <section aria-label={T.label} className={cx(CARD, "flex flex-wrap items-end gap-4 p-4")}>
+      <Input
+        className="w-full md:w-64"
+        type="search"
+        label={T.search}
+        placeholder={T.searchHelp}
+        value={text}
+        maxLength={100}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <Select
+        className="w-full md:w-52"
+        label={T.brand}
+        placeholder={T.brandAll}
+        value={params.brand}
+        options={sortedBrands.map((b) => ({ value: b.id, label: b.name }))}
+        onChange={(e) => go({ brand: e.target.value })}
+      />
+      <div className="flex flex-col gap-2">
+        <Select
+          className="w-full md:w-60"
+          label={T.category}
+          placeholder={T.categoryAll}
+          value={params.category}
+          options={categoryOptions(categories).map((c) => ({ value: c.id, label: c.label }))}
+          onChange={(e) => go({ category: e.target.value, subcats: true })}
+        />
+        {params.category ? (
+          <Checkbox
+            label={T.subcats}
+            checked={params.subcats}
+            onChange={(e) => go({ subcats: e.target.checked })}
+          />
+        ) : null}
+      </div>
+      <Checkbox
+        className="md:min-h-11"
+        label={T.noPrice}
+        checked={params.noPrice}
+        onChange={(e) => go({ noPrice: e.target.checked })}
+      />
+      {isFiltered(params) ? (
+        <Button variant="ghost" onClick={() => go(DEFAULTS)}>
+          {T.clear}
+        </Button>
+      ) : null}
+    </section>
+  );
+}
