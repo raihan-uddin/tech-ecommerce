@@ -65,6 +65,8 @@ export type CourierBooking = {
   sandbox?: true;
   /** A cancel got no clear answer: the parcel may be cancelled, until its status moves on. */
   cancel_unclear?: true;
+  /** A parcel that staff closed and the courier lost: when the courier was last asked about it. */
+  asked_at?: string;
 };
 /** A courier that is switched on; `sandbox`: its calls go to the courier's test server. */
 export type ActiveProvider = CourierProvider & { sandbox: boolean };
@@ -466,11 +468,11 @@ export function sentCod(f: FulfilmentRow): number | null {
 export const carriedBy = (f: FulfilmentRow) => (parcelBooking(f) ? bookingOf(f) : null);
 
 /**
- * A parcel that is still in the shop after its booking was cancelled at the courier: that booking,
- * and the cash it was to collect, are about no parcel any more.
+ * A parcel that never left the shop, also one cancelled here, after its booking was cancelled at the
+ * courier: that booking, and the cash it was to collect, are about no parcel any more.
  */
 export const inShop = (f: FulfilmentRow) =>
-  f.shipped_at || f.delivered_at || f.canceled_at ? f : withoutCancelled(f);
+  f.shipped_at || f.delivered_at ? f : withoutCancelled(f);
 /** The booking to print on the parcel's label. */
 export const labelBooking = (f: FulfilmentRow) => carriedBy(inShop(f));
 
@@ -504,7 +506,7 @@ const hasCashOut = (order: CodOrder, f: FulfilmentRow): boolean =>
 
 /** The parcels that are out with cash, or may be, or brought it in. */
 export const cashParcels = (order: CodOrder) =>
-  (order.fulfillments ?? []).filter((f) => hasCashOut(order, f));
+  (order.fulfillments ?? []).map(inShop).filter((f) => hasCashOut(order, f));
 export const cashMayBeOut = (order: CodOrder): boolean => cashParcels(order).length > 0;
 
 /**
@@ -1066,6 +1068,8 @@ export async function bookFulfilment(
 /** No courier's status list has "lost": it stays in the courier's own words. */
 export const saysLost = (raw: string | null | undefined) => /lost|damage|missing/i.test(raw ?? "");
 
+/** How often the job asks about a closed parcel that the courier says is lost. */
+const LOST_ASK_MS = 24 * 60 * 60 * 1000;
 const WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 /** Fulfilments read per query by the status job. Tests make it small. */
 export const statusJob = { pageSize: 200 };
@@ -1074,9 +1078,9 @@ export const statusJob = { pageSize: 200 };
  * Asks the couriers for the status of every parcel booked by API that is shipped and not yet
  * delivered (last 30 days), and saves a changed status on the fulfilment. "Delivered" marks the
  * fulfilment delivered, as staff would by hand. A parcel that staff closed (`didNotArrive`) is asked
- * about until the courier has a last word for it: "delivered" is still news then. A parcel that
- * fails is tried again on the next run. Does nothing while no courier API is switched on. Returns
- * how many statuses changed.
+ * about until the courier has a last word for it, once a day after "lost": "delivered" is still
+ * news. A parcel that fails is tried again on the next run. Does nothing while no courier API is
+ * switched on. Returns how many statuses changed.
  */
 export async function syncCourierStatuses(container: MedusaContainer): Promise<number> {
   const providers = new Map<string, ActiveProvider>();
@@ -1109,7 +1113,10 @@ export async function syncCourierStatuses(container: MedusaContainer): Promise<n
     const booking = bookingOf(f);
     const provider = booking && providers.get(booking.courier);
     if (!booking || !provider || FINAL_STATUSES.includes(booking.status)) continue;
-    if (didNotArrive(f) && saysLost(booking.raw_status)) continue;
+    // A lost parcel is sometimes found and delivered, and not every courier has a callback.
+    if (didNotArrive(f) && saysLost(booking.raw_status)) {
+      if (Date.now() - +new Date(booking.asked_at ?? booking.status_at) < LOST_ASK_MS) continue;
+    }
     try {
       if (await refreshStatus(container, f.id, provider)) changed++;
     } catch (err) {
@@ -1187,9 +1194,17 @@ export async function refreshStatus(
     // under the same number.
     if (!!booking.sandbox !== provider.sandbox) return false;
 
+    // Written before the courier is asked, so a courier that does not answer is asked once a day too.
+    if (didNotArrive(f) && saysLost(booking.raw_status)) {
+      booking.asked_at = new Date().toISOString();
+      await container.resolve(Modules.FULFILLMENT).updateFulfillment(f.id, {
+        metadata: { ...(f.metadata ?? {}), courier_booking: booking },
+      });
+    }
     const { status, raw_status } = await provider.track(booking.consignment_id);
     // Staff said that it came back or is lost: the order went on without it, and its cash and the
-    // customer are left alone. Only the courier's last word is saved, so that the job stops asking.
+    // customer are left alone. Only the courier's last word is saved, so that the job stops asking
+    // (after "lost": asks once a day).
     // "Delivered" is news: the customer may have the products and the courier the cash.
     if (didNotArrive(f)) {
       if (!(status && FINAL_STATUSES.includes(status)) && !saysLost(raw_status)) return false;

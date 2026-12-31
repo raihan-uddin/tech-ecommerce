@@ -657,12 +657,24 @@ medusaIntegrationTestRunner({
           courier.state.status = "in_transit";
           expect(await refreshStatus(c, lost.f, provider)).toBe(false);
           expect(await late()).toEqual([]);
-          // The courier said "lost": the job does not ask again, a callback still does.
+          // The courier said "lost": the job asks once a day, also when it gets no answer.
+          const saidLost = (hours: number) => {
+            const { courier_booking, ...rest } = booking("in_transit", "Parcel lost");
+            const status_at = new Date(Date.now() - hours * 3_600_000).toISOString();
+            return save(lost.f, { ...rest, courier_booking: { ...courier_booking, status_at } });
+          };
           const calls = asked();
-          courier.state.status = "delivered";
+          await saidLost(23);
           expect(await syncCourierStatuses(c)).toBe(0);
           expect(asked()).toBe(calls);
-          expect(await refreshStatus(c, lost.f, provider)).toBe(true);
+          await saidLost(25);
+          courier.state.unknown = "Parcel lost";
+          for (let run = 0; run < 2; run++) expect(await syncCourierStatuses(c)).toBe(0);
+          expect(asked()).toBe(calls + 1);
+          courier.state.unknown = null;
+          courier.state.status = "delivered";
+          await saidLost(25);
+          expect(await syncCourierStatuses(c)).toBe(1);
           expect(await refreshStatus(c, lost.f, provider)).toBe(false);
           // Asked again, as if saving the status had failed: still one entry.
           await save(lost.f, booking("in_transit"));

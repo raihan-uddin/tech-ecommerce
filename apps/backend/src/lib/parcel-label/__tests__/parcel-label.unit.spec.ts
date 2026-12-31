@@ -226,6 +226,17 @@ describe("parcel label data (issue 495)", () => {
         order([cancelled(one), backInShop(two, 0), three]),
         [DUE, 0],
       ],
+      [
+        "the same, but booked again without an answer first",
+        order([
+          cancelled({
+            ...backInShop(one, 0),
+            metadata: { ...backInShop(one, 0).metadata, ...pending(one).metadata },
+          }),
+          two,
+        ]),
+        [check],
+      ],
       ["cancelled at the courier, then here", order([cancelled(backInShop(one, DUE)), two]), [DUE]],
       ["the first on its way back", order([booked(one, DUE, "returning"), two]), [DUE, check]],
       ["the first returned", order([booked(one, DUE, "returned"), two]), [DUE, check]],
