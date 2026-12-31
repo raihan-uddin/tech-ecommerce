@@ -26,7 +26,8 @@ const failedPaymentLimit = rateLimit({
  * itself, up to 9 times in 40 seconds, and its button asks again. Both complete the cart, so they
  * share this count. Who waits a minute between two rounds, as the page says, never reaches it. The
  * payment is not touched by a refusal: the next question after the window places the order. Per
- * address it is wide, because shoppers on mobile data share one, and starting payments is limited.
+ * address it is wide, because shoppers on mobile data share one, and starting payments is limited;
+ * a cart over its own limit does not count there.
  */
 const paymentCheckLimit = rateLimit({
   name: "payment-check",
@@ -34,6 +35,7 @@ const paymentCheckLimit = rateLimit({
   perIp: 600,
   perIdentifier: 30,
   identifiers: (req) => [req.params.id],
+  identifiersFirst: true,
 });
 
 /** Within the limit, asks about the failed payment of a cart, if it has one (cash never waits). */
