@@ -14,7 +14,7 @@
     "test:smoke": "playwright test"
   },
   "dependencies": {
-    "@tanstack/react-query": "5.107.1",
+    "@tanstack/react-query": "5.109.0",
     "@technova/clients": "workspace:*",
     "@technova/tokens": "workspace:*",
     "@technova/ui": "workspace:*",
