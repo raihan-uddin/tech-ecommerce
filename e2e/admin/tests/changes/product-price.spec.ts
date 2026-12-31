@@ -6,12 +6,17 @@ import { staffState } from "../../staff.ts";
 // removes a conflicting "Price Bangladesh"; the save is Medusa's own (audited as `price.update`).
 // A role that may only view prices sees them read-only; a published product without a price says so.
 
-type Price = { amount: number; currency_code: string; rules?: Record<string, string> };
+type Price = {
+  amount: number;
+  currency_code: string;
+  min_quantity?: number | null;
+  rules?: Record<string, string>;
+};
 const variantPrices = async (productId: string, variantId: string) => {
   const owner = await staffApi("owner");
   const { variant } = await ok<{ variant: { prices: Price[] } }>(
     await owner.get(
-      `/admin/products/${productId}/variants/${variantId}?fields=prices.amount,prices.currency_code,prices.price_rules.attribute,prices.price_rules.value`,
+      `/admin/products/${productId}/variants/${variantId}?fields=prices.amount,prices.currency_code,prices.min_quantity,prices.price_rules.attribute,prices.price_rules.value`,
     ),
   );
   return variant.prices;
@@ -35,6 +40,7 @@ test("Owner: a new price in the box, and the conflicting Price Bangladesh goes",
         prices: [
           { currency_code: "bdt", amount: 5000 },
           { currency_code: "bdt", amount: 4500, rules: { region_id: regions[0]!.id } },
+          { currency_code: "bdt", amount: 4000, min_quantity: 10 },
         ],
       },
     }),
@@ -50,9 +56,20 @@ test("Owner: a new price in the box, and the conflicting Price Bangladesh goes",
   await page.getByRole("button", { name: "Save price" }).click();
   await expect(page.getByText("Price saved")).toBeVisible();
 
+  // Price BDT changed, the quantity price kept as it was, no region price left.
+  const shape = (p: Price) => ({
+    amount: p.amount,
+    min_quantity: p.min_quantity ?? null,
+    region: p.rules?.region_id ?? null,
+  });
   await expect
-    .poll(async () => (await variantPrices(product.id, variantId)).map((p) => p.amount))
-    .toEqual([5200]);
+    .poll(async () =>
+      (await variantPrices(product.id, variantId)).map(shape).sort((a, b) => a.amount - b.amount),
+    )
+    .toEqual([
+      { amount: 4000, min_quantity: 10, region: null },
+      { amount: 5200, min_quantity: null, region: null },
+    ]);
   await expect(page.getByText(/also has a “Price Bangladesh”/)).toHaveCount(0);
 
   const { entries } = await ok<{

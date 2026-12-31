@@ -75,10 +75,18 @@ function VariantLine({
   const variantPage = `/products/${product.id}/variants/${variant.id}`;
 
   const save = useMutation({
-    mutationFn: (value: number) =>
-      apiPost(`/admin/products/${product.id}/variants/${variant.id}`, {
-        prices: pricesToSave(variant.prices, value, region !== null && removeRegion),
-      }),
+    // Built from the prices as they are now, not as the box loaded them: another save in between
+    // must not be rolled back or deleted.
+    mutationFn: async (value: number) => {
+      const { variant: fresh } = await apiGet<{ variant: Variant }>(
+        `/admin/products/${product.id}/variants/${variant.id}`,
+        { fields: FIELDS },
+      );
+      const hasRegion = readPrices(fresh.prices).region !== null;
+      return apiPost(`/admin/products/${product.id}/variants/${variant.id}`, {
+        prices: pricesToSave(fresh.prices, value, hasRegion && removeRegion),
+      });
+    },
     onSuccess: () => {
       toast.success(t({ en: "Price saved", bn: "দাম সেভ হয়েছে" }));
       setText("");
@@ -92,7 +100,7 @@ function VariantLine({
   const guardOn = typeof info?.cost_amount === "number" && info.min_margin_pct !== undefined;
   const tooLow = guardOn && belowMinMargin(amount, info.cost_amount, info.min_margin_pct);
   const confirmSave = async () => {
-    if (typeof amount !== "number" || amount <= 0) return;
+    if (save.isPending || infoQ.isLoading || typeof amount !== "number" || amount <= 0) return;
     if (tooLow) {
       const lowest = formatTaka(
         lowestAllowedPrice(info!.cost_amount as number, info!.min_margin_pct),
@@ -231,7 +239,7 @@ function VariantLine({
           {t({ en: "Call for price", bn: "দাম জানতে কল করুন" })}:{" "}
           {info?.call_for_price ? t({ en: "on", bn: "চালু" }) : t({ en: "off", bn: "বন্ধ" })}
         </Text>
-        <Link to={variantPage} className={`${LINK} text-small`}>
+        <Link to={variantPage} className={`${LINK} txt-small`}>
           {t({
             en: "Change card price or call for price",
             bn: "কার্ডে দাম বা দাম জানতে কল বদলান",
