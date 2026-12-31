@@ -11,6 +11,7 @@ Short step lists for running one client installation. Design and background: `in
 | [deploy.md](deploy.md) | Releasing a version to staging, then production |
 | [medusa-upgrade.md](medusa-upgrade.md) | Releasing the Medusa 2.25.5 upgrade; the deploy stops because of products the shop would leave out; an order's amount due is wrong after a refund |
 | [rollback.md](rollback.md) | A release is bad |
+| [new-admin.md](new-admin.md) | Switching the new admin at `panel.<domain>` on or off, its Cloudflare steps, its logs and memory (issue 2308) |
 | [postgres-upgrade.md](postgres-upgrade.md) | `deploy.sh` says the release brings a newer Postgres; going back after that move; deleting the old data |
 | [security-builder.md](security-builder.md) | Before switching on the Security builder, and before going back to a release that does not have its saved packages (issue 609) |
 | [maintenance.md](maintenance.md) | Closing the shop for a short time (planned work) |
@@ -66,4 +67,4 @@ dc logs --since 15m medusa-server             # also: medusa-worker, storefront,
 
 Always go through `dc` or the scripts with the real env file. Do not leave a comment after an empty value in the env file: Docker Compose would take the comment as the value.
 
-Services: `postgres`, `redis`, `meilisearch`, `medusa-server`, `medusa-worker`, `storefront`, `caddy`, `cloudflared`.
+Services: `postgres`, `redis`, `meilisearch`, `medusa-server`, `medusa-worker`, `storefront`, `caddy`, `cloudflared` (and `admin` when switched on, [new-admin.md](new-admin.md)).
