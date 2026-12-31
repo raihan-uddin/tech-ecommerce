@@ -202,3 +202,145 @@ export const DETAILS = {
   safety: (words: string[]) =>
     `This text says: ${words.map((w) => `“${w}”`).join(", ")}. Never promise that a lock or bracket is for fire doors or gives a safe way out. Say what a lock does in a power cut in plain words, and only if the maker's sheet for this model says so. You can still save.`,
 } as const;
+
+/** The product's photos card (issue 2315). */
+export const PHOTOS = {
+  title: "Photos",
+  help: "The first photo is the main one: the shop shows it on cards and first on the product page.",
+  main: "Main photo",
+  none: "No photos yet",
+  photoAlt: (n: number, total: number) => `Photo ${n} of ${total}`,
+  moveLeft: (n: number) => `Move photo ${n} left`,
+  moveRight: (n: number) => `Move photo ${n} right`,
+  remove: (n: number) => `Remove photo ${n}`,
+  drop: "+ Drop",
+  dropHint: " or choose photos",
+  dropHelp:
+    "JPEG, PNG, WebP, AVIF or GIF, up to 5 MB each. Drag a photo to move it, or use its arrows.",
+  pick: "Pick from library",
+  added: "Photo added.",
+  finishOrder: "Save or undo the new order before adding photos.",
+  undo: "Undo changes",
+  confirmRemove: {
+    title: "Remove this photo?",
+    body: "It goes from this product when you save. The file stays in the Media library.",
+    confirm: "Remove",
+    cancel: "Keep it",
+  },
+  upload: {
+    waiting: "Waiting",
+    uploading: (percent: number) => `Uploading ${percent}%`,
+    adding: "Adding to the product…",
+    retry: "Retry",
+    dismiss: "Dismiss",
+    progress: (name: string) => `Upload of ${name}`,
+    failed: {
+      type: "Not a photo we take: use JPEG, PNG, WebP, AVIF or GIF.",
+      size: "Too big: at most 5 MB.",
+      forbidden: "Your role does not allow adding photos.",
+      conflict: "This product was changed meanwhile. Load it again, then add the photo.",
+      unavailable: "The shop's server does not answer. Try again in a moment.",
+      error: "It could not be added. Try again; if it keeps happening, tell our support.",
+      session: "Your session has ended.",
+    },
+  },
+  library: {
+    title: "Pick from library",
+    search: "Search name, tag or product",
+    onProduct: "On this product",
+    noMatch: "No photo in the library matches.",
+    count: (n: number) => (n === 1 ? "1 photo" : `${n} photos`),
+    chosen: (n: number) => `${n} chosen`,
+    previous: "Previous",
+    next: "Next",
+    cancel: "Cancel",
+    add: "Add to this product",
+    added: (n: number) =>
+      n === 0
+        ? "These photos were already on the product."
+        : n === 1
+          ? "1 photo added."
+          : `${n} photos added.`,
+  },
+  needsPhoto: {
+    title: "Switch off “No real photo yet”?",
+    body: "This product is marked as having no real photo, so the shop still shows the placeholder.",
+    action: "Switch it off",
+    noRight: "Ask someone who may change products to switch it off.",
+    done: "“No real photo yet” is off: the shop shows the photos.",
+  },
+} as const;
+
+/** Catalogue → Products, the list (issue 382, A04). */
+export const PRODUCTS = {
+  title: "Products",
+  summary: (count: string, needContent: string) =>
+    `${count} products · ${needContent} need unique content`,
+  tabsLabel: "Show products",
+  tabs: {
+    all: "All",
+    published: "Active",
+    draft: "Draft",
+    low_stock: "Low stock",
+    out_of_stock: "Out of stock",
+    missing_seo: "Missing SEO",
+  },
+  filters: {
+    label: "Filter products",
+    search: "Search",
+    searchHelp: "Name, SKU or web address",
+    brand: "Brand",
+    brandPlaceholder: "All brands",
+    category: "Category",
+    categoryAll: "All categories",
+    subcats: "Include sub-categories",
+    stock: "Stock",
+    stockAll: "Any stock",
+    stockOptions: { low: "Low stock", out: "Out of stock", not_counted: "Not counted" },
+    noPrice: "No price only",
+    clear: "Clear filters",
+  },
+  columns: {
+    product: "Product",
+    sku: "SKU",
+    brand: "Brand",
+    price: "Price",
+    stock: "Stock (all showrooms)",
+    content: "Content",
+    status: "Status",
+  },
+  price: {
+    from: (amount: string) => `From ${amount}`,
+    call: "Call for price",
+    none: "No price",
+  },
+  stock: {
+    notCounted: "Not counted",
+    notSold: (name: string, units: string) => `${name} ${units} (not for sale)`,
+  },
+  content: { unique: "Unique", distributor_copy: "Distributor copy", missing: "No text" },
+  status: {
+    active: "Active",
+    draft: "Draft",
+    low: "Low stock",
+    out: "Out of stock",
+    other: "Hidden",
+  },
+  noPhoto: "No photo",
+  empty: {
+    title: "No products yet",
+    description: "Products appear here once they are added or imported.",
+  },
+  emptyTab: "No products here.",
+  noMatch: {
+    title: "No products match these filters",
+    description: "Change the search or the filters, or clear them.",
+  },
+  paging: {
+    label: "Pages",
+    previous: "Previous page",
+    next: "Next page",
+    page: "Page",
+    showing: (from: string, to: string, total: string) => `${from}–${to} of ${total}`,
+  },
+} as const;

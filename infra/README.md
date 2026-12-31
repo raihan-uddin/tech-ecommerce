@@ -36,7 +36,7 @@ Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` an
 
 ## 2. New installation (once per client and environment)
 
-1. Cloudflare (client's account): zone, a **tunnel** for this environment (public hostnames `DOMAIN`, `www`, `api`, `admin`, every one → `http://caddy:8080`: the tunnel reaches no other container, and `deploy.sh` stops when one points elsewhere), an **Access** policy on `admin.` (its team domain and AUD tag go into the env file, §5a; it also covers the CMS at `admin.<domain>/cms`) (and on everything for staging). Caddy refuses `admin.` requests that did not pass Access.
+1. Cloudflare (client's account): zone, a **tunnel** for this environment (public hostnames `DOMAIN`, `www`, `api`, `admin`, and `panel` once the new admin is switched on ([new-admin.md](../docs/runbooks/new-admin.md)), every one → `http://caddy:8080`: the tunnel reaches no other container, and `deploy.sh` stops when one points elsewhere), an **Access** policy on `admin.` (its team domain and AUD tag go into the env file, §5a; it also covers the CMS at `admin.<domain>/cms`) (and on everything for staging). Caddy refuses `admin.` requests that did not pass Access.
 2. R2: a **public** media bucket (custom domain `media.`), a **private** bucket for exports and private files (no public access, no custom domain, no r2.dev URL: R2 ignores per-object ACLs, so anything in a public bucket is public), and a bucket for backups. **Checklist for the private bucket: public access (r2.dev) disabled, no custom domain** (deploy verifies it when `CF_R2_READ_TOKEN` is set, and warns loudly otherwise) with a **write-only** token (Object Write only, this bucket), and lifecycle rules: `*/db/daily/` 7 days, `*/db/weekly/` 28 days, `*/db/monthly/` 180 days, `*/db/predeploy-*` 30 days. Also add R2 **bucket locks** (retention rules): on the `db/` prefixes, at least as long as each lifecycle period; and on the `audit/` prefix for as long as audit history must be kept (e.g. 2 years, no lifecycle delete). Then a leaked token, a mistake or a compromised server cannot delete or overwrite backups or audit history that already left the host.
 
    **CORS rule on the private bucket.** For Products → Import the admin's browser uploads the CSV file straight to this bucket, with a signed address. Without a rule R2 refuses that, and the Import button stays grey. In the Cloudflare dashboard: R2 → the private bucket → **Settings** → **CORS Policy** → **Add CORS policy** → tab **JSON** → paste, with the installation's own admin address → **Save**:
@@ -147,6 +147,8 @@ Dashboard: the zone → **Security rules** → Create rule → **Rate limiting r
   ```
   (http.request.uri.path wildcard "/search") or (http.request.uri.path wildcard "/bn/search") or (http.request.uri.path wildcard "/store/*") or (http.request.uri.path wildcard "/auth/*")
   ```
+
+  With the new admin switched on, `or (http.request.uri.path wildcard "/api/session")` is added at the end: its sign-in on `panel.<domain>` ([new-admin.md](../docs/runbooks/new-admin.md)).
 
 - **With the same characteristics:** IP. **When rate exceeds:** `50` requests per `10 seconds`. **Then take action:** Block, duration `10 seconds`.
 
