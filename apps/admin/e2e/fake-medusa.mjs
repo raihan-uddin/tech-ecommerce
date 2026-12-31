@@ -6,7 +6,73 @@ const log = [];
 let overrides = [];
 /** Headers of the last request per path, to check what the app sends. */
 const seenHeaders = new Map();
+/** Bodies of the last write per path. */
+const bodies = new Map();
 const rightEmail = "staff@example.com";
+
+// The product screen (issue 2313): one product the e2e reads and changes.
+const PRODUCT_ID = "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2P";
+const BRANDS = [
+  { id: "brand_01JG3Z8Q4W5E6R7T8Y9W0V1B01", name: "Acme Vision" },
+  { id: "brand_01JG3Z8Q4W5E6R7T8Y9W0V1B02", name: "Bolt Networks" },
+  { id: "brand_01JG3Z8Q4W5E6R7T8Y9W0V1B03", name: "Clearview" },
+];
+const CATEGORIES = [
+  { id: "pcat_01JG3Z8Q4W5E6R7T8Y9W0V1C01", name: "Security", parent_category_id: null },
+  {
+    id: "pcat_01JG3Z8Q4W5E6R7T8Y9W0V1C02",
+    name: "Cameras",
+    parent_category_id: "pcat_01JG3Z8Q4W5E6R7T8Y9W0V1C01",
+  },
+  {
+    id: "pcat_01JG3Z8Q4W5E6R7T8Y9W0V1C03",
+    name: "Dome",
+    parent_category_id: "pcat_01JG3Z8Q4W5E6R7T8Y9W0V1C02",
+  },
+  { id: "pcat_01JG3Z8Q4W5E6R7T8Y9W0V1C04", name: "Networking", parent_category_id: null },
+];
+// A 1×1 PNG for the product photo.
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+const DEFAULT_ME = {
+  role: "sales",
+  permissions: ["orders.view"],
+  hidden_menu: ["/settings/users"],
+};
+let me = DEFAULT_ME;
+let product = freshProduct();
+let gaps = { no_price: false, no_category: false, stock_not_counted: false };
+/** `/fake/slow {ms}`: each product write answers this much later. */
+let slowMs = 0;
+
+function freshProduct() {
+  return {
+    id: PRODUCT_ID,
+    title: "Dome Camera 4MP",
+    handle: "dome-camera-4mp",
+    status: "draft",
+    description: "A 4 MP dome camera for indoor use.",
+    thumbnail: `http://127.0.0.1:${port}/fake/photo.png`,
+    updated_at: "2026-12-30T10:00:00.000Z",
+    variants: [{ id: "variant_01JG3Z8Q4W5E6R7T8Y9W0V1V01", sku: "DC-4MP-01" }],
+    categories: [{ id: CATEGORIES[2].id, name: CATEGORIES[2].name }],
+    brand: { ...BRANDS[0] },
+  };
+}
+
+/** Each change moves `updated_at` on, as Medusa's does. */
+function touch() {
+  product.updated_at = new Date(Date.parse(product.updated_at) + 60_000).toISOString();
+}
+
+/** Only the top-level fields asked for (`fields=id,updated_at`), as Medusa answers. */
+function pick(fields) {
+  if (!fields) return product;
+  const top = new Set(fields.split(",").map((f) => f.split(".")[0]));
+  return Object.fromEntries(Object.entries(product).filter(([k]) => top.has(k)));
+}
 const rightPassword = "right-password";
 
 function token(claims) {
@@ -32,10 +98,30 @@ const server = createServer(async (req, res) => {
     log.length = 0;
     overrides = [];
     seenHeaders.clear();
+    bodies.clear();
+    me = DEFAULT_ME;
+    product = freshProduct();
+    gaps = { no_price: false, no_category: false, stock_not_counted: false };
+    slowMs = 0;
     return send(res, 204);
   }
   if (req.method === "GET" && url.pathname === "/fake/headers") {
     return send(res, 200, seenHeaders.get(url.searchParams.get("path")) ?? null);
+  }
+
+  if (req.method === "GET" && url.pathname === "/fake/body") {
+    return send(res, 200, bodies.get(url.searchParams.get("path")) ?? null);
+  }
+  if (req.method === "GET" && url.pathname === "/fake/photo.png") {
+    res.writeHead(200, { "content-type": "image/png" });
+    return res.end(PNG);
+  }
+  if (req.method === "GET" && url.pathname === "/fake/state") return send(res, 200, product);
+  // Someone else changes the product meanwhile.
+  if (req.method === "POST" && url.pathname === "/fake/product/touch") {
+    product.title = `${product.title} (changed)`;
+    touch();
+    return send(res, 204);
   }
 
   const chunks = [];
@@ -43,6 +129,19 @@ const server = createServer(async (req, res) => {
   const raw = Buffer.concat(chunks).toString("utf8");
   if (req.method === "POST" && url.pathname === "/fake/answer") {
     overrides.push({ skip: 0, ...JSON.parse(raw) });
+    return send(res, 204);
+  }
+  // Until the next reset: who is signed in, and what the overview says is missing.
+  if (req.method === "POST" && url.pathname === "/fake/me") {
+    me = JSON.parse(raw);
+    return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/slow") {
+    slowMs = JSON.parse(raw).ms;
+    return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/gaps") {
+    gaps = { ...gaps, ...JSON.parse(raw) };
     return send(res, 204);
   }
   seenHeaders.set(url.pathname, { ...req.headers, "x-body-length": String(raw.length) });
@@ -101,11 +200,7 @@ const server = createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/admin/me/permissions") {
     const auth = req.headers.authorization ?? "";
     if (!auth.startsWith("Bearer ")) return send(res, 401, { message: "unauthorized" });
-    return send(res, 200, {
-      role: "sales",
-      permissions: ["orders.view"],
-      hidden_menu: ["/settings/users"],
-    });
+    return send(res, 200, me);
   }
 
   const bearer = (req.headers.authorization ?? "").startsWith("Bearer ");
@@ -118,10 +213,61 @@ const server = createServer(async (req, res) => {
     }
     return send(res, 200, { files: [{ id: "file_1", url: "https://media.example/a.png" }] });
   }
-  const product = url.pathname.match(/^\/admin\/products\/([\w-]+)$/);
-  if (product && req.method === "GET") return send(res, 200, { product: { id: product[1] } });
-  if (product && req.method === "POST") {
-    return send(res, 200, { product: { id: product[1], title: body.title } });
+  if (req.method === "POST") bodies.set(url.pathname, body);
+  if (url.pathname === `/admin/products/${PRODUCT_ID}`) {
+    if (req.method === "POST") {
+      if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
+      // #2325: a save made from an older version is refused and writes nothing.
+      const expected = body.additional_data?.expected_updated_at;
+      if (expected !== undefined && expected !== product.updated_at) {
+        return send(res, 409, {
+          type: "conflict",
+          code: "product_changed",
+          message: "This product was changed meanwhile.",
+          updated_at: product.updated_at,
+        });
+      }
+      for (const key of ["title", "description", "handle", "status"]) {
+        if (key in body) product[key] = body[key];
+      }
+      if (Array.isArray(body.categories)) {
+        product.categories = body.categories.map(({ id }) => {
+          const c = CATEGORIES.find((x) => x.id === id);
+          return { id, name: c?.name ?? id };
+        });
+      }
+      if (body.additional_data && "brand_id" in body.additional_data) {
+        const id = body.additional_data.brand_id;
+        product.brand = id ? { ...BRANDS.find((b) => b.id === id) } : null;
+      }
+      touch();
+    }
+    return send(res, 200, { product: pick(url.searchParams.get("fields")) });
+  }
+  if (req.method === "GET" && url.pathname === "/admin/products-overview") {
+    // As the real route: q is at most 100 characters.
+    if ((url.searchParams.get("q") ?? "").length > 100) return send(res, 400, { message: "q" });
+    // `/fake/gaps {no_row: true}`: the search does not find the product.
+    if (gaps.no_row) return send(res, 200, { products: [], count: 0 });
+    return send(res, 200, {
+      products: [{ id: PRODUCT_ID, ...gaps, no_category: product.categories.length === 0 }],
+      count: 1,
+    });
+  }
+  if (req.method === "GET" && url.pathname === "/admin/brands") {
+    const q = (url.searchParams.get("q") ?? "").toLowerCase();
+    const found = BRANDS.filter((b) => b.name.toLowerCase().includes(q));
+    return send(res, 200, { brands: found, count: found.length });
+  }
+  if (req.method === "GET" && url.pathname === "/admin/product-categories") {
+    return send(res, 200, { product_categories: CATEGORIES, count: CATEGORIES.length });
+  }
+  const other = url.pathname.match(/^\/admin\/products\/([\w-]+)$/);
+  // A product id the fake does not hold, as Medusa: not found.
+  if (other && other[1].endsWith("404")) return send(res, 404, { message: "not found" });
+  if (other && req.method === "GET") return send(res, 200, { product: { id: other[1] } });
+  if (other && req.method === "POST") {
+    return send(res, 200, { product: { id: other[1], title: body.title } });
   }
 
   send(res, 404, { message: "not found" });
