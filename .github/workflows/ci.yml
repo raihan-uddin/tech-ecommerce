@@ -310,13 +310,15 @@ jobs:
       - name: Every shard and the admin e2e passed or were rightly skipped
         env:
           CHECK: ${{ needs.check.result }}
+          # lint/build may be skipped only for a docs-only change.
+          DOCS_ONLY: ${{ needs.changes.result == 'success' && needs.changes.outputs.code == 'false' }}
           SHARDS: ${{ needs.backend-integration.result }}
           ADMIN: ${{ needs.admin-e2e.result }}
           SKIP_OK: ${{ github.event_name != 'pull_request' || (needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
         run: |
           echo "shards: $SHARDS, admin e2e: $ADMIN, skipping allowed: $SKIP_OK, lint/build: $CHECK"
           # The shards no longer wait for it, so a failed lint/build must fail this check itself.
-          [ "$CHECK" = "success" ] || [ "$CHECK" = "skipped" ] ||
+          [ "$CHECK" = "success" ] || { [ "$CHECK" = "skipped" ] && [ "$DOCS_ONLY" = "true" ]; } ||
             { echo "::error::Not passed: lint · typecheck · test · build is $CHECK."; exit 1; }
           for result in "$SHARDS" "$ADMIN"; do
             [ "$result" = "success" ] || { [ "$result" = "skipped" ] && [ "$SKIP_OK" = "true" ]; } || exit 1
@@ -965,11 +967,13 @@ jobs:
       - name: Every client's e2e run passed or was rightly skipped
         env:
           CHECK: ${{ needs.check.result }}
+          # lint/build may be skipped only for a docs-only change.
+          DOCS_ONLY: ${{ needs.changes.result == 'success' && needs.changes.outputs.code == 'false' }}
           RESULT: ${{ needs.e2e.result }}
           SKIP_OK: ${{ github.event_name != 'pull_request' || (needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
         run: |
           echo "e2e: $RESULT, skipping allowed: $SKIP_OK, lint/build: $CHECK"
           # e2e no longer waits for it, so a failed lint/build must fail this check itself.
-          [ "$CHECK" = "success" ] || [ "$CHECK" = "skipped" ] ||
+          [ "$CHECK" = "success" ] || { [ "$CHECK" = "skipped" ] && [ "$DOCS_ONLY" = "true" ]; } ||
             { echo "::error::Not passed: lint · typecheck · test · build is $CHECK."; exit 1; }
           [ "$RESULT" = "success" ] || { [ "$RESULT" = "skipped" ] && [ "$SKIP_OK" = "true" ]; } || exit 1
