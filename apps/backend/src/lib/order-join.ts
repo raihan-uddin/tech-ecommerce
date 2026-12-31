@@ -10,8 +10,8 @@ import { withOrderMetadataLock } from "./order-metadata";
  * Orders placed without signing in join the account of the same customer (issue 2112).
  *
  * An order joins account A only when all of this holds, checked again under the locks:
- * - A is a customer account whose email its holder confirmed (`holderConfirmedSql`), and every
- *   Google login of A is for that same email;
+ * - A is a customer account whose email its holder confirmed (`holderConfirmedSql`), every Google
+ *   login of A is for that same email, and no email change of A waits for its link;
  * - the order's email is A's email (capitals and outer spaces aside) AND the mobile number of its
  *   delivery address is A's mobile number (both as `normalizeBdMobile` reads them). Never one of
  *   the two alone, so an order without an email never joins;
@@ -73,6 +73,12 @@ const OTHER_GOOGLE = (c: string) =>
               and lower(btrim(coalesce(pi.user_metadata->>'email', '')))
                   is distinct from lower(btrim(${c}.email)))`;
 
+/** A link that would change the email of the account `c` still works. */
+const EMAIL_CHANGING = (c: string) =>
+  `exists (select 1 from email_change_token ct
+            where ct.customer_id = ${c}.id and ct.consumed_at is null and ct.expires_at > now()
+              and ct.deleted_at is null)`;
+
 const LIVE = (c: string) => `${c}.deleted_at is null and ${c}.metadata->>'erased_at' is null`;
 
 /** The account as the join needs it, or null when its holder has not confirmed its email. */
@@ -80,7 +86,7 @@ async function accountOf(db: Trx, customerId: string) {
   const { rows } = await db.raw(
     `select c.email, c.phone from customer c
       where c.id = ? and c.has_account = true and ${LIVE("c")} and ${holderConfirmedSql("c.id")}
-        and not ${OTHER_GOOGLE("c")}`,
+        and not ${OTHER_GOOGLE("c")} and not ${EMAIL_CHANGING("c")}`,
     [customerId],
   );
   const email = emailOf(rows[0]?.email);

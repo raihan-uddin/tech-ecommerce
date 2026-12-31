@@ -201,8 +201,9 @@ const unavailable = () =>
 /**
  * Emails the customer a link that confirms their account email. `confirmed` when it already is,
  * by the account's holder (nothing is sent); an address confirmed in another way gets the link,
- * so the holder can confirm it while signed in. 409 `no_email` without an email on the account; 429 `recipient_limit` when
- * the address has had its links for the day; 503 `email_unavailable` when no email can be sent.
+ * so the holder can confirm it while signed in. 409 `no_email` without an email on the account;
+ * 429 `recipient_limit` when the address has had its links for the day; 503 `email_unavailable`
+ * when no email can be sent.
  */
 export async function sendEmailConfirmation(
   scope: MedusaContainer,
