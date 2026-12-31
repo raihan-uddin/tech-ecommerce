@@ -127,7 +127,7 @@ async function candidates(
     `select o.id, o.customer_id as guest, a.phone
        from customer g
        join "order" o on o.customer_id = g.id
-       left join order_address a on a.id = o.shipping_address_id
+       left join order_address a on a.id = o.shipping_address_id and a.deleted_at is null
       where g.email in (?, ?) and g.has_account = false and ${LIVE("g")}
         and o.deleted_at is null and o.is_draft_order = false
         and lower(btrim(o.email)) = ?
@@ -141,10 +141,15 @@ async function candidates(
     .map((r) => ({ id: text(r.id), guest: text(r.guest) }));
 }
 
-/** One order, in its own transaction, under the order's lock. True when it joined. */
+/**
+ * One order, in its own transaction, under the order's lock. True when it joined. `run`: the
+ * account as the run found it, with an email and a number no other account has. That check reads
+ * the whole customer table, so it is made once a run; an account that changed since waits.
+ */
 async function joinOne(
   scope: MedusaContainer,
   customerId: string,
+  run: { email: string; mobile: string },
   order: Candidate,
   trigger: JoinTrigger,
 ) {
@@ -158,12 +163,12 @@ async function joinOne(
         order.guest,
       ]);
       const who = await accountOf(trx, customerId);
-      if (!who || (await sharedWithAnotherAccount(trx, customerId, who))) return false;
+      if (!who || who.email !== run.email || who.mobile !== run.mobile) return false;
       const { rows } = await trx.raw(
         `select o.email, a.phone
            from "order" o
            join customer g on g.id = o.customer_id
-           left join order_address a on a.id = o.shipping_address_id
+           left join order_address a on a.id = o.shipping_address_id and a.deleted_at is null
           where o.id = ? and o.customer_id = ? and o.deleted_at is null
             and o.is_draft_order = false
             and g.has_account = false and ${LIVE("g")}
@@ -216,7 +221,7 @@ export async function joinGuestOrders(
     if (!orders.length || (await sharedWithAnotherAccount(pg, customerId, who))) return joined;
     for (const order of orders) {
       try {
-        if (await joinOne(scope, customerId, order, trigger)) joined.push(order.id);
+        if (await joinOne(scope, customerId, who, order, trigger)) joined.push(order.id);
       } catch (err) {
         // Busy (a lock, an erase) or joined by another run meanwhile: the next run looks again.
         logger.warn(`order join: ${order.id} skipped: ${(err as Error).message}`);
