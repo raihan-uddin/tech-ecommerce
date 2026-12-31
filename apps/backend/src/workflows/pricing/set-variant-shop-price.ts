@@ -15,7 +15,7 @@ import {
   VARIANT_PRICE_FIELDS,
   type VariantPrice,
 } from "../../lib/shop-price";
-import { markSaved, undoIfStillAsLeft } from "../../lib/undo-if-unchanged";
+import { markSaved, type SavedMark, undoIfStillAsLeft } from "../../lib/undo-if-unchanged";
 import { PRICING_EXTRAS_MODULE } from "../../modules/pricing-extras";
 import type PricingExtrasModuleService from "../../modules/pricing-extras/service";
 import { syncSearchStep } from "../search/sync-search-step";
@@ -100,34 +100,45 @@ const planStep = createStep(
     const paid = (remove_region ? null : read.region) ?? amount;
     assertCardFitsNewPrice(info?.card_amount ?? null, read.paid, paid);
     const prices = pricesToSave(variant.prices, amount, remove_region);
-    const cfp = (on: boolean) => (switchOff ? { call_for_price: on } : {});
     return new StepResponse({
       prices,
       switch_off: switchOff,
-      before: { ...snapshot(variant, variant.prices ?? []), ...cfp(true) },
-      after: { ...snapshot(variant, prices), ...cfp(false) },
+      before: snapshot(variant, variant.prices ?? []),
+      after: snapshot(variant, prices),
     });
   },
 );
 
-/** Call for price off, before the price is saved; undone if a later step fails. */
+type Switched = { switched: boolean };
+type Undo = SavedMark & {
+  variant_id: string;
+  actor: string | null;
+  previous: { call_for_price: boolean; price_updated_at: Date | null };
+};
+
+/**
+ * Call for price off, before the price is saved; undone if a later step fails. Answers whether
+ * it switched it (somebody may have switched it off since the plan), for the audit entry.
+ */
 const switchOffStep = createStep(
   "switch-off-call-for-price",
   async ({ variant_id, actor }: { variant_id: string; actor: AuditActor }, { container }) => {
     const pricing = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
     const [current] = await pricing.listVariantPriceInfos({ variant_id });
-    if (!current?.call_for_price) return new StepResponse(null);
+    if (!current?.call_for_price)
+      return new StepResponse<Switched, Undo | null>({ switched: false }, null);
     const saved = await pricing.updateVariantPriceInfos({
       id: current.id,
       call_for_price: false,
       price_updated_at: new Date(),
     });
-    return new StepResponse(null, {
+    const undo: Undo = {
       variant_id,
       actor: actor.user_id,
       previous: { call_for_price: true, price_updated_at: current.price_updated_at },
       ...(await markSaved(container, "variant_price_info", "id", saved.id, saved.updated_at))!,
-    });
+    };
+    return new StepResponse<Switched, Undo | null>({ switched: true }, undo);
   },
   async (undo, { container }) => {
     if (!undo) return;
@@ -146,14 +157,14 @@ export const setVariantShopPriceWorkflow = createWorkflow(
   "set-variant-shop-price",
   (input: Input) => {
     const plan = planStep(input);
-    when({ plan }, ({ plan }) => plan.switch_off).then(() => {
+    const switchedOff = when({ plan }, ({ plan }) => plan.switch_off).then(() =>
       switchOffStep(
         transform({ input }, ({ input }) => ({
           variant_id: input.variant_id,
           actor: input.actor,
         })),
-      );
-    });
+      ),
+    );
     // By id: Medusa's undo then puts every price back with its rules if a later step fails.
     updateProductVariantsWorkflow.runAsStep({
       input: transform({ input, plan }, ({ input, plan }) => ({
@@ -161,14 +172,18 @@ export const setVariantShopPriceWorkflow = createWorkflow(
       })),
     });
     recordAuditStep(
-      transform({ input, plan }, ({ input, plan }) => ({
-        actor: input.actor,
-        action: "price.update",
-        entity_type: "product_variant",
-        entity_id: input.variant_id,
-        before: plan.before,
-        after: plan.after,
-      })),
+      transform({ input, plan, switchedOff }, ({ input, plan, switchedOff }) => {
+        // `call_for_price` in the entry only when this save switched it off.
+        const switched = !!switchedOff?.switched;
+        return {
+          actor: input.actor,
+          action: "price.update",
+          entity_type: "product_variant",
+          entity_id: input.variant_id,
+          before: switched ? { ...plan.before, call_for_price: true } : plan.before,
+          after: switched ? { ...plan.after, call_for_price: false } : plan.after,
+        };
+      }),
     );
     syncSearchStep(transform({ input }, ({ input }) => ({ variant_ids: [input.variant_id] })));
     return new WorkflowResponse(plan);

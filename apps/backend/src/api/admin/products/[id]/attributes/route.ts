@@ -184,7 +184,12 @@ export async function POST(
     .then(
       () => true,
       (err: MedusaError) => {
-        if (err.type !== MedusaError.Types.CONFLICT) throw err;
+        // Only the version check's refusal; any other conflict is answered as it is.
+        const stale =
+          expected_version !== undefined &&
+          err.type === MedusaError.Types.CONFLICT &&
+          err.message === ATTRIBUTES_CHANGED_MESSAGE;
+        if (!stale) throw err;
         return false;
       },
     );
