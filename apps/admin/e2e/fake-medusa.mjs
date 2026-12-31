@@ -41,6 +41,14 @@ const DEFAULT_ME = {
   permissions: ["orders.view"],
   hidden_menu: ["/settings/users"],
 };
+// The media library (issue 2315): one of them is already on the product.
+const photo = (name) => `http://127.0.0.1:${port}/fake/${name}.png`;
+const MEDIA = [
+  { id: "med_01", url: photo("photo"), filename: "dome-front.png" },
+  { id: "med_02", url: photo("lib-side"), filename: "dome-side.png" },
+  { id: "med_03", url: photo("lib-box"), filename: "dome-box.png" },
+];
+let uploads = 0;
 let me = DEFAULT_ME;
 let product = freshProduct();
 let gaps = { no_price: false, no_category: false, stock_not_counted: false };
@@ -54,7 +62,13 @@ function freshProduct() {
     handle: "dome-camera-4mp",
     status: "draft",
     description: "A 4 MP dome camera for indoor use.",
-    thumbnail: `http://127.0.0.1:${port}/fake/photo.png`,
+    // The importer's smaller copy for the shop's cards (#2315 review): not one of the images.
+    thumbnail: photo("photo-400"),
+    images: [
+      { id: "img_01", url: photo("photo"), rank: 0 },
+      { id: "img_02", url: photo("photo-back"), rank: 1 },
+    ],
+    metadata: { needs_photo: false },
     updated_at: "2026-12-30T10:00:00.000Z",
     variants: [{ id: "variant_01JG3Z8Q4W5E6R7T8Y9W0V1V01", sku: "DC-4MP-01" }],
     categories: [{ id: CATEGORIES[2].id, name: CATEGORIES[2].name }],
@@ -101,6 +115,7 @@ const server = createServer(async (req, res) => {
     bodies.clear();
     me = DEFAULT_ME;
     product = freshProduct();
+    uploads = 0;
     gaps = { no_price: false, no_category: false, stock_not_counted: false };
     slowMs = 0;
     return send(res, 204);
@@ -112,11 +127,16 @@ const server = createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/fake/body") {
     return send(res, 200, bodies.get(url.searchParams.get("path")) ?? null);
   }
-  if (req.method === "GET" && url.pathname === "/fake/photo.png") {
+  if (req.method === "GET" && /^\/fake\/[\w-]+\.png$/.test(url.pathname)) {
     res.writeHead(200, { "content-type": "image/png" });
     return res.end(PNG);
   }
   if (req.method === "GET" && url.pathname === "/fake/state") return send(res, 200, product);
+  // A product without any photo, flagged "No real photo yet" (#297).
+  if (req.method === "POST" && url.pathname === "/fake/product/no-photos") {
+    Object.assign(product, { images: [], thumbnail: null, metadata: { needs_photo: true } });
+    return send(res, 204);
+  }
   // Someone else changes the product meanwhile.
   if (req.method === "POST" && url.pathname === "/fake/product/touch") {
     product.title = `${product.title} (changed)`;
@@ -211,7 +231,8 @@ const server = createServer(async (req, res) => {
     if (!(req.headers["content-type"] ?? "").startsWith("multipart/form-data")) {
       return send(res, 415, { message: "Send the request body as JSON." });
     }
-    return send(res, 200, { files: [{ id: "file_1", url: "https://media.example/a.png" }] });
+    uploads += 1;
+    return send(res, 200, { files: [{ id: `file_${uploads}`, url: photo(`upload-${uploads}`) }] });
   }
   if (req.method === "POST") bodies.set(url.pathname, body);
   if (url.pathname === `/admin/products/${PRODUCT_ID}`) {
@@ -236,6 +257,14 @@ const server = createServer(async (req, res) => {
           return { id, name: c?.name ?? id };
         });
       }
+      if (Array.isArray(body.images)) {
+        product.images = body.images.map((img, rank) => ({
+          id: img.id ?? `img_new_${rank}_${Date.now()}`,
+          url: img.url,
+          rank,
+        }));
+      }
+      if ("thumbnail" in body) product.thumbnail = body.thumbnail;
       if (body.additional_data && "brand_id" in body.additional_data) {
         const id = body.additional_data.brand_id;
         product.brand = id ? { ...BRANDS.find((b) => b.id === id) } : null;
@@ -243,6 +272,27 @@ const server = createServer(async (req, res) => {
       touch();
     }
     return send(res, 200, { product: pick(url.searchParams.get("fields")) });
+  }
+  if (req.method === "POST" && url.pathname === `/admin/products/${PRODUCT_ID}/details`) {
+    product.metadata = { ...product.metadata, ...body };
+    touch();
+    return send(res, 200, { details: body });
+  }
+  if (req.method === "GET" && url.pathname === "/admin/media") {
+    const q = (url.searchParams.get("q") ?? "").toLowerCase();
+    const found = MEDIA.filter((m) => m.filename.includes(q));
+    return send(res, 200, { items: found, count: found.length });
+  }
+  if (req.method === "POST" && url.pathname === "/admin/media/attach") {
+    // As lib/media.ts: after the product's photos, skipping ones it already shows.
+    const have = new Set(product.images.map((i) => i.url));
+    const added = MEDIA.filter((m) => body.media_ids.includes(m.id) && !have.has(m.url));
+    for (const m of added) {
+      product.images.push({ id: `img_lib_${m.id}`, url: m.url, rank: product.images.length });
+    }
+    if (!product.thumbnail && product.images.length) product.thumbnail = product.images[0].url;
+    if (added.length) touch();
+    return send(res, 200, { product_id: PRODUCT_ID, added: added.map((m) => m.id) });
   }
   if (req.method === "GET" && url.pathname === "/admin/products-overview") {
     // As the real route: q is at most 100 characters.

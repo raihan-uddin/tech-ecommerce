@@ -56,3 +56,100 @@ export async function loadShopPrices(container: MedusaContainer): Promise<Map<st
   }
   return out;
 }
+
+// Reading and saving the shop price of one variant (issue 2311): the same rule for the Medusa
+// admin Price box, the Price info card and the new admin. Besides "Price BDT" a variant's own
+// prices can hold "Price Bangladesh" (the region's price, a `region_id` rule), which customers
+// pay when it is set, quantity prices and prices in other currencies.
+
+/** One of a variant's own prices, as a graph query with `VARIANT_PRICE_FIELDS` answers it. */
+export type VariantPrice = PriceCandidate & {
+  id: string;
+  price_rules?: { attribute: string; value: string }[] | null;
+};
+
+/** What Medusa's variant update takes per price. */
+export type PriceInput = {
+  id?: string;
+  amount: number;
+  currency_code: string;
+  min_quantity?: number;
+  max_quantity?: number;
+  rules?: Record<string, string>;
+};
+
+/** The graph fields `readShopPrice` and `pricesToSave` need, under a variant. */
+export const VARIANT_PRICE_FIELDS = [
+  "prices.id",
+  "prices.amount",
+  "prices.currency_code",
+  "prices.price_list_id",
+  "prices.rules_count",
+  "prices.min_quantity",
+  "prices.max_quantity",
+  "prices.price_rules.attribute",
+  "prices.price_rules.value",
+];
+
+const rulesOf = (p: VariantPrice): Record<string, string> =>
+  Object.fromEntries((p.price_rules ?? []).map((r) => [r.attribute, r.value]));
+
+/** "Price Bangladesh": the region's price, for one unit. */
+const isRegionPrice = (p: VariantPrice) =>
+  p.currency_code === CURRENCY &&
+  !p.price_list_id &&
+  p.min_quantity == null &&
+  p.max_quantity == null &&
+  typeof rulesOf(p).region_id === "string";
+
+export type ShopPriceRead = {
+  /** "Price BDT" (`shopPrice`), or null. */
+  shop: number | null;
+  /** "Price Bangladesh", or null. */
+  region: number | null;
+  /** What customers pay: the region's price when set, else the shop price. */
+  paid: number | null;
+};
+
+export function readShopPrice(prices: readonly VariantPrice[] | null | undefined): ShopPriceRead {
+  const list = prices ?? [];
+  const shop = shopPrice(list);
+  const regionPrice = list.find(isRegionPrice);
+  const region = regionPrice ? Number(regionPrice.amount) : null;
+  return { shop, region, paid: region ?? shop };
+}
+
+/**
+ * The variant's own prices after setting "Price BDT" to `amount`. Medusa's variant update
+ * replaces all of a variant's own prices with the ones sent (price-list prices stay and are never
+ * sent), so every other price goes back as it is. A second "Price BDT" is dropped, so the variant
+ * is left with one. `removeRegion` leaves out "Price Bangladesh".
+ */
+export function pricesToSave(
+  prices: readonly VariantPrice[] | null | undefined,
+  amount: number,
+  removeRegion: boolean,
+): PriceInput[] {
+  const out: PriceInput[] = [];
+  let shopDone = false;
+  for (const p of prices ?? []) {
+    if (p.price_list_id) continue;
+    if (isShopPrice(p)) {
+      if (!shopDone) out.push({ id: p.id, amount, currency_code: p.currency_code });
+      shopDone = true;
+      continue;
+    }
+    if (removeRegion && isRegionPrice(p)) continue;
+    const rules = rulesOf(p);
+    out.push({
+      id: p.id,
+      amount: Number(p.amount),
+      currency_code: p.currency_code,
+      ...(p.min_quantity == null ? {} : { min_quantity: Number(p.min_quantity) }),
+      ...(p.max_quantity == null ? {} : { max_quantity: Number(p.max_quantity) }),
+      ...(Object.keys(rules).length ? { rules } : {}),
+    });
+  }
+  if (!shopDone) out.push({ amount, currency_code: CURRENCY });
+  return out;
+}

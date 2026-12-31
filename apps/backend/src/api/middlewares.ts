@@ -66,6 +66,7 @@ import { SetCostBody } from "./admin/variants/[id]/cost/route";
 import { SetFlashDealBody } from "./admin/price-lists/[id]/flash-deal/route";
 import { SetPriceInfoBody } from "./admin/variants/[id]/pricing/route";
 import { SetQuantityPricesBody } from "./admin/variants/[id]/quantity-prices/route";
+import { SetShopPriceBody } from "./admin/variants/[id]/shop-price/route";
 import { SetSaleUnitBody } from "./admin/variants/[id]/sale-unit/route";
 import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
@@ -216,11 +217,7 @@ import { staffRegisterLimit } from "../lib/staff/invite-limit";
 import { hideInviteToken } from "../lib/staff/invite-link";
 import { staffTwoFactorLog } from "../lib/staff/sign-in-log";
 import { noNewRecoveryCodes, oldRecoveryCodesOut } from "../lib/staff/two-factor";
-import {
-  attachLoginPhone,
-  loginPhoneOf,
-  signOutEverywhereAfterReset,
-} from "../lib/customer-credentials";
+import { attachLoginPhone, loginPhoneOf, finishAfterReset } from "../lib/customer-credentials";
 import { GoogleCustomerBody } from "./store/customers/google/route";
 import { DeletionRequestBody } from "./store/customers/me/deletion-request/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
@@ -1634,6 +1631,11 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(SetPriceInfoBody)],
     },
     {
+      matcher: "/admin/variants/:id/shop-price",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SetShopPriceBody)],
+    },
+    {
       matcher: "/admin/variants/:id/quantity-prices",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(SetQuantityPricesBody)],
@@ -2840,8 +2842,9 @@ export default defineMiddlewares({
         rateLimit({ name: "phonepass-update", windowSec: 900, perIp: 10 }),
         validateAndTransformBody(UpdateBody),
         tokenFromBody,
-        // A reset also signs out the customer's other logins, e.g. Google (issue 1557).
-        signOutEverywhereAfterReset,
+        // A reset also signs out the customer's other logins, e.g. Google (issue 1557), and ends
+        // a pending email change.
+        finishAfterReset,
       ],
     },
     // One account per mobile number; a phonepass customer's phone is their login.

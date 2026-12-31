@@ -669,6 +669,12 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/variants/:id/pricing", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/variants/:id/pricing", need: key("prices.edit") },
   { methods: ["POST"], path: "/admin/variants/:id/cost", need: key("cost.edit") },
+  // The shop price of a variant (issue 2311): the same rights as Medusa's variant price save.
+  {
+    methods: ["POST"],
+    path: "/admin/variants/:id/shop-price",
+    need: all("catalogue.edit", "prices.edit"),
+  },
   // Bulk (quantity) prices of a variant (issue 905).
   { methods: ["GET"], path: "/admin/variants/:id/quantity-prices", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/variants/:id/quantity-prices", need: key("prices.edit") },
