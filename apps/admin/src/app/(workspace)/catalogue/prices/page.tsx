@@ -1,10 +1,11 @@
 import { redirect } from "next/navigation";
 import { PricesScreen } from "../../../../components/prices/prices-screen.tsx";
 import { ErrorState } from "../../../../components/screen-state.tsx";
-import { PRICES } from "../../../../lib/messages.ts";
+import { PRICE_TABLE } from "../../../../lib/messages.ts";
+import { priceRights } from "../../../../lib/price.ts";
 import { readStaff } from "../../../../lib/staff.ts";
 
-export const metadata = { title: PRICES.title };
+export const metadata = { title: PRICE_TABLE.title };
 export const dynamic = "force-dynamic";
 
 /**
@@ -26,8 +27,8 @@ export default async function PricesPage() {
     );
   }
   return (
-    // The route table: the shop price needs both rights. Call for price needs prices.edit, but
-    // switching it off needs a price in the same row, so both go together here.
-    <PricesScreen canEdit={has.has("catalogue.edit") && has.has("prices.edit")} />
+    // The shop price needs prices.edit + catalogue.edit (lib/price.ts). Call for price needs only
+    // prices.edit, but switching it off needs a price in the same row, so both go together here.
+    <PricesScreen canEdit={priceRights(has).shop} />
   );
 }

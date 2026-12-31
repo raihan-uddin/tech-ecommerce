@@ -1,4 +1,5 @@
 import { belowMinMargin, lowestAllowedPrice } from "@technova/clients/pricing-guard";
+import { parseTaka, pricingPath, shopPricePath, type Pricing } from "./price.ts";
 import { DEFAULTS, parseParams as parseListParams, type ListParams } from "./products-list.ts";
 
 /**
@@ -24,8 +25,7 @@ export {
 export const SAVE_MAX = 50;
 /** Requests at the same time, while loading rows and while saving. */
 export const PARALLEL = 4;
-/** The server's typo guard for a shop price (#2311, MAX_SHOP_PRICE): ৳10 crore. */
-export const PRICE_MAX = 100_000_000;
+export { MAX_PRICE, type Pricing } from "./price.ts";
 
 /** The list's URL state on this screen: always all products, no stock filter. */
 export function parseParams(search: URLSearchParams): ListParams {
@@ -46,19 +46,6 @@ export type OverviewProduct = { id: string; title: string; thumbnail: string | n
 export type ProductVariants = {
   id: string;
   variants?: { id: string; title: string | null; sku: string | null }[] | null;
-};
-
-/** GET/POST /admin/variants/:id/pricing and POST …/shop-price answer this. */
-export type Pricing = {
-  variant_id: string;
-  /** What customers pay: "Price Bangladesh" when set, else the shop price (#2311). */
-  amount: number | null;
-  shop_amount?: number | null;
-  region_amount?: number | null;
-  call_for_price: boolean;
-  // Only for roles with `cost.view`.
-  cost_amount?: number | null;
-  min_margin_pct?: number;
 };
 
 export type Row = {
@@ -106,13 +93,11 @@ export type RowError = "required" | "whole" | "too_high";
 
 /** The typed price as whole taka, or the reason it is not one. "" is no price. */
 export function parsePrice(text: string): number | RowError | null {
-  const t = text.replace(/[,\s]/g, "");
-  if (t === "") return null;
-  if (!/^\d+$/.test(t)) return "whole";
-  const n = Number(t);
-  if (n <= 0) return "whole";
-  if (n > PRICE_MAX) return "too_high";
-  return n;
+  const value = parseTaka(text);
+  if (value === null) return null;
+  // Only digits and commas, and still refused: above the maximum.
+  if (value === "invalid") return /^\d[\d,]*$/.test(text.trim()) ? "too_high" : "whole";
+  return value > 0 ? value : "whole";
 }
 
 /** What a row will send: a call-for-price change and/or a new price. Null when nothing changed. */
@@ -176,13 +161,13 @@ export function saveRequests(
   if (change.callForPrice !== undefined) {
     // A card price needs a cash price, which call for price has not: it goes with it.
     out.push({
-      path: `/admin/variants/${variantId}/pricing`,
+      path: pricingPath(variantId),
       body: { card_amount: null, call_for_price: change.callForPrice },
     });
   }
   if (change.amount !== undefined) {
     out.push({
-      path: `/admin/variants/${variantId}/shop-price`,
+      path: shopPricePath(variantId),
       body: { amount: change.amount, remove_region: true },
     });
   }

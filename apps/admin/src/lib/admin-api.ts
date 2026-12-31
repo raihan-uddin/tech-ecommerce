@@ -32,16 +32,16 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/brands" },
   { methods: ["GET"], path: "/admin/product-categories" },
   // Product screen: basics, a new product, specifications (R1-8, R1-11).
+  // GET: Catalogue → Prices (R1-15) reads the variants of a page of products.
   { methods: ["GET", "POST"], path: "/admin/products" },
   { methods: ["GET", "POST"], path: "/admin/products/:product" },
   { methods: ["POST"], path: "/admin/products/:product/details" },
+  { methods: ["GET", "POST"], path: "/admin/products/:product/attributes" },
   { methods: ["POST"], path: "/admin/products/:product/variants/:variant" },
   // Prices (R1-5, R1-9).
   { methods: ["GET", "POST"], path: "/admin/variants/:variant/pricing" },
-  { methods: ["POST"], path: "/admin/variants/:variant/cost" },
-  // Catalogue → Prices (R1-15): a row's shop price (#2311). GET /admin/products above reads the
-  // variants of a page of products.
   { methods: ["POST"], path: "/admin/variants/:variant/shop-price" },
+  { methods: ["POST"], path: "/admin/variants/:variant/cost" },
   // Photos (R1-10). Only the upload takes a file.
   { methods: ["POST"], path: "/admin/uploads", multipart: true },
   { methods: ["GET"], path: "/admin/media" },

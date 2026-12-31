@@ -20,7 +20,11 @@ import {
 const pricing = (p: Partial<Pricing> = {}): Pricing => ({
   variant_id: "variant_1",
   amount: 5000,
+  shop_amount: 5000,
+  region_amount: null,
+  card_amount: null,
   call_for_price: false,
+  price_updated_at: null,
   ...p,
 });
 const row = (p: Partial<Pricing> = {}): Row => ({

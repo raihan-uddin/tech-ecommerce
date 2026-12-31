@@ -20,12 +20,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
-import { PRICES, SCREEN_STATES } from "../../lib/messages.ts";
+import { PRICE_TABLE, SCREEN_STATES } from "../../lib/messages.ts";
 import {
   DEFAULTS,
   PAGE_SIZE,
   PARALLEL,
-  PRICE_MAX,
+  MAX_PRICE,
   SAVE_MAX,
   buildRows,
   changeOf,
@@ -46,6 +46,7 @@ import {
   type Row,
   type RowError,
 } from "../../lib/prices-table.ts";
+import { pricingPath, type PricingAnswer } from "../../lib/price.ts";
 import { categoryTree, type Category } from "../../lib/products-list.ts";
 import { EmptyState, ErrorState } from "../screen-state.tsx";
 
@@ -56,7 +57,7 @@ const TD = "px-3 py-3 align-middle text-body text-fg-primary";
 
 type Page = { rows: Row[]; count: number; all: number | undefined };
 type Brand = { id: string; name: string };
-type Failure = keyof typeof PRICES.failed;
+type Failure = keyof typeof PRICE_TABLE.failed;
 type RowState = { kind: "saved" } | { kind: "failed"; reason: Failure };
 type Pending = { row: Row; change: Change }[];
 
@@ -73,9 +74,7 @@ async function loadPage(path: `/admin/${string}`): Promise<Page> {
     variantsPath(overview.products.map((p) => p.id)),
   );
   const ids = products.flatMap((p) => (p.variants ?? []).map((v) => v.id));
-  const answers = await inPool(ids, PARALLEL, (id) =>
-    adminFetch<{ pricing: Pricing }>(`/admin/variants/${id}/pricing`),
-  );
+  const answers = await inPool(ids, PARALLEL, (id) => adminFetch<PricingAnswer>(pricingPath(id)));
   const pricing = new Map(answers.map((a, i) => [ids[i]!, a.pricing]));
   return { rows: buildRows(overview.products, products, pricing), count: overview.count, all };
 }
@@ -162,7 +161,7 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
       const a = (e.target as HTMLElement | null)?.closest?.("a[href]");
       if (!a || e.defaultPrevented || e.button !== 0) return;
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.getAttribute("target")) return;
-      if (window.confirm(PRICES.leave)) {
+      if (window.confirm(PRICE_TABLE.leave)) {
         leaving.current = true;
         return;
       }
@@ -180,7 +179,7 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
 
   // From the URL as it is now, so a search that lands after another filter keeps it.
   const go = (next: Partial<Params>, how: "push" | "replace" = "push") => {
-    if (dirty && !window.confirm(PRICES.leave)) return false;
+    if (dirty && !window.confirm(PRICE_TABLE.leave)) return false;
     const now = parseParams(new URLSearchParams(window.location.search));
     const qs = toSearch({ ...now, page: 1, ...next });
     router[how](qs ? `${BASE}?${qs}` : BASE, { scroll: false });
@@ -252,7 +251,7 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
       try {
         for (const req of saveRequests(row.variantId, change)) {
           latest = (
-            await adminFetch<{ pricing: Pricing }>(req.path, {
+            await adminFetch<PricingAnswer>(req.path, {
               method: "POST",
               body: req.body,
             })
@@ -270,7 +269,7 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
       }
     });
     const saved = outcome.filter(Boolean).length;
-    setResult(PRICES.bar.result(saved, outcome.length - saved));
+    setResult(PRICE_TABLE.bar.result(saved, outcome.length - saved));
     setSaving(false);
   }
 
@@ -290,16 +289,18 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
     }
     const data = page.data;
     if (!isFiltered(params) && (data.all ?? data.count) === 0) {
-      return <EmptyState title={PRICES.empty.title} description={PRICES.empty.description} />;
+      return (
+        <EmptyState title={PRICE_TABLE.empty.title} description={PRICE_TABLE.empty.description} />
+      );
     }
     if (data.rows.length === 0) {
       return (
         <EmptyState
-          title={PRICES.noMatch.title}
-          description={PRICES.noMatch.description}
+          title={PRICE_TABLE.noMatch.title}
+          description={PRICE_TABLE.noMatch.description}
           action={
             <Button variant="secondary" onClick={() => go(DEFAULTS)}>
-              {PRICES.filters.clear}
+              {PRICE_TABLE.filters.clear}
             </Button>
           }
         />
@@ -321,7 +322,7 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
         />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-body-sm text-fg-secondary">
-            {PRICES.paging.showing(
+            {PRICE_TABLE.paging.showing(
               formatNumber(first),
               formatNumber(last),
               formatNumber(data.count),
@@ -332,10 +333,10 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
             totalPages={totalPages}
             basePath={BASE}
             query={toSearch({ ...params, page: 1 })}
-            label={PRICES.paging.label}
-            previousLabel={PRICES.paging.previous}
-            nextLabel={PRICES.paging.next}
-            pageLabel={PRICES.paging.page}
+            label={PRICE_TABLE.paging.label}
+            previousLabel={PRICE_TABLE.paging.previous}
+            nextLabel={PRICE_TABLE.paging.next}
+            pageLabel={PRICE_TABLE.paging.page}
           />
         </div>
       </div>
@@ -345,8 +346,10 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
   return (
     <Main>
       <header className="flex flex-col gap-1">
-        <h1 className="text-h2 text-fg-primary">{PRICES.title}</h1>
-        <p className="text-body-sm text-fg-secondary">{canEdit ? PRICES.intro : PRICES.readOnly}</p>
+        <h1 className="text-h2 text-fg-primary">{PRICE_TABLE.title}</h1>
+        <p className="text-body-sm text-fg-secondary">
+          {canEdit ? PRICE_TABLE.intro : PRICE_TABLE.readOnly}
+        </p>
       </header>
       <Filters
         params={params}
@@ -372,12 +375,12 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
       <Modal
         open={confirm !== null}
         onClose={() => setConfirm(null)}
-        title={PRICES.confirm.title}
-        closeLabel={PRICES.close}
+        title={PRICE_TABLE.confirm.title}
+        closeLabel={PRICE_TABLE.close}
         footer={
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="secondary" onClick={() => setConfirm(null)}>
-              {PRICES.confirm.back}
+              {PRICE_TABLE.confirm.back}
             </Button>
             <Button
               onClick={() => {
@@ -386,16 +389,16 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
                 void run(batch);
               }}
             >
-              {PRICES.confirm.save}
+              {PRICE_TABLE.confirm.save}
             </Button>
           </div>
         }
       >
-        <p className="text-body text-fg-primary">{PRICES.confirm.body}</p>
+        <p className="text-body text-fg-primary">{PRICE_TABLE.confirm.body}</p>
         <ul className="mt-2 list-disc pl-5 text-body text-fg-primary">
           {confirm?.flagged.map(({ row, change }) => (
             <li key={row.variantId}>
-              {PRICES.confirm.line(
+              {PRICE_TABLE.confirm.line(
                 nameOf(row),
                 formatPrice(change.amount!),
                 formatPrice(marginFloor(row.pricing, change.amount)!),
@@ -437,7 +440,7 @@ function SaveBar({
   onSave: () => void;
   onDiscard: () => void;
 }) {
-  const T = PRICES.bar;
+  const T = PRICE_TABLE.bar;
   return (
     <section
       aria-label={T.label}
@@ -460,7 +463,7 @@ function SaveBar({
             {T.discard}
           </Button>
           <Button onClick={onSave} loading={saving}>
-            {saving ? PRICES.saving : T.save}
+            {saving ? PRICE_TABLE.saving : T.save}
           </Button>
         </div>
       ) : null}
@@ -469,7 +472,7 @@ function SaveBar({
 }
 
 function Head() {
-  const C = PRICES.columns;
+  const C = PRICE_TABLE.columns;
   return (
     <thead className="bg-surface-page">
       <tr>
@@ -563,21 +566,23 @@ function PriceRow({
   const noteId = `note-${id}`;
 
   const notes: { text: string; tone: "danger" | "warning" | "success" | "muted" }[] = [];
-  if (state?.kind === "failed") notes.push({ text: PRICES.failed[state.reason], tone: "danger" });
+  if (state?.kind === "failed")
+    notes.push({ text: PRICE_TABLE.failed[state.reason], tone: "danger" });
   if (error && (showErrors || error !== "required")) {
     notes.push({
       text:
         error === "too_high"
-          ? PRICES.rowErrors.too_high(formatPrice(PRICE_MAX))
-          : PRICES.rowErrors[error],
+          ? PRICE_TABLE.rowErrors.too_high(formatPrice(MAX_PRICE))
+          : PRICE_TABLE.rowErrors[error],
       tone: "danger",
     });
   }
-  if (floor !== null) notes.push({ text: PRICES.margin(formatPrice(floor)), tone: "warning" });
-  if (cfpChanged && cfp) notes.push({ text: PRICES.cfpOnWarning, tone: "warning" });
-  if (ok?.amount !== undefined && hasRegion) notes.push({ text: PRICES.regionNote, tone: "muted" });
-  if (state?.kind === "saved" && !draft) notes.push({ text: PRICES.saved, tone: "success" });
-  if (change !== null && !notes.length) notes.push({ text: PRICES.changed, tone: "muted" });
+  if (floor !== null) notes.push({ text: PRICE_TABLE.margin(formatPrice(floor)), tone: "warning" });
+  if (cfpChanged && cfp) notes.push({ text: PRICE_TABLE.cfpOnWarning, tone: "warning" });
+  if (ok?.amount !== undefined && hasRegion)
+    notes.push({ text: PRICE_TABLE.regionNote, tone: "muted" });
+  if (state?.kind === "saved" && !draft) notes.push({ text: PRICE_TABLE.saved, tone: "success" });
+  if (change !== null && !notes.length) notes.push({ text: PRICE_TABLE.changed, tone: "muted" });
 
   const marked = "bg-brand-primary-soft";
   return (
@@ -598,19 +603,21 @@ function PriceRow({
           </div>
         </div>
       </td>
-      <td className={cx(TD, "whitespace-nowrap text-fg-secondary")}>{row.sku ?? PRICES.noSku}</td>
+      <td className={cx(TD, "whitespace-nowrap text-fg-secondary")}>
+        {row.sku ?? PRICE_TABLE.noSku}
+      </td>
       <td className={cx(TD, "w-48", priceChanged && marked)}>
         {canEdit ? (
           <Input
             id={`price-${id}`}
-            label={PRICES.priceLabel(name)}
+            label={PRICE_TABLE.priceLabel(name)}
             hideLabel
             prefix={TAKA}
             inputMode="numeric"
             autoComplete="off"
             className="min-w-36"
             value={cfp ? "" : (draft?.price ?? initialText(row))}
-            placeholder={cfp ? PRICES.callForPriceOn : PRICES.noPrice}
+            placeholder={cfp ? PRICE_TABLE.callForPriceOn : PRICE_TABLE.noPrice}
             disabled={cfp || saving}
             aria-invalid={error && (showErrors || error !== "required") ? true : undefined}
             aria-describedby={noteId}
@@ -619,16 +626,16 @@ function PriceRow({
         ) : (
           <span className={cx("tabular-nums", row.pricing.amount === null && "text-fg-secondary")}>
             {row.pricing.call_for_price
-              ? PRICES.callForPriceOn
+              ? PRICE_TABLE.callForPriceOn
               : row.pricing.amount === null
-                ? PRICES.noPrice
+                ? PRICE_TABLE.noPrice
                 : formatPrice(row.pricing.amount)}
           </span>
         )}
       </td>
       <td className={cx(TD, cfpChanged && marked)}>
         <Toggle
-          label={<span className="sr-only">{PRICES.callForPriceLabel(name)}</span>}
+          label={<span className="sr-only">{PRICE_TABLE.callForPriceLabel(name)}</span>}
           checked={cfp}
           disabled={!canEdit || saving}
           aria-describedby={noteId}
@@ -660,7 +667,7 @@ function PriceRow({
 function Photo({ src }: { src: string | null }) {
   const box = "size-10 shrink-0 rounded-md border border-line-default bg-surface-page";
   if (!src || !/^(https:\/\/|\/)/.test(src)) {
-    return <span role="img" aria-label={PRICES.noPhoto} className={box} />;
+    return <span role="img" aria-label={PRICE_TABLE.noPhoto} className={box} />;
   }
   // The shop's media host is not known at build time, so no next/image here.
   return <img src={src} alt="" loading="lazy" className={cx(box, "object-contain")} />;
@@ -699,7 +706,7 @@ function Filters({
   categories: Category[];
   go: (next: Partial<Params>, how?: "push" | "replace") => boolean;
 }) {
-  const T = PRICES.filters;
+  const T = PRICE_TABLE.filters;
 
   // Search: the URL follows 300 ms after the last key; back/forward bring their own text.
   const [text, setText] = useState(params.q);

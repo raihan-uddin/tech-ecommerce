@@ -39,18 +39,8 @@ describe("allowedRoute", () => {
       ),
     ).not.toBe(null);
     expect(allowedRoute("POST", "/admin/uploads")?.multipart).toBe(true);
-    // Catalogue → Prices (issue 2319): a page's variants, and a row's shop price.
+    // Catalogue → Prices (issue 2319): the variants of a page of products.
     expect(allowedRoute("GET", "/admin/products")).not.toBeNull();
-    expect(
-      allowedRoute("POST", "/admin/variants/variant_01JG3Z8Q4W5E6R7T8Y9W0V1A2C/shop-price"),
-    ).not.toBeNull();
-    expect(
-      allowedRoute("GET", "/admin/variants/variant_01JG3Z8Q4W5E6R7T8Y9W0V1A2C/shop-price"),
-    ).toBeNull();
-    expect(
-      allowedRoute("POST", "/admin/variants/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/shop-price"),
-    ).toBeNull();
-    expect(allowedRoute("POST", "/admin/variants/variant_01/shop-price")).toBeNull();
     expect(
       allowedRoute("POST", "/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B")?.multipart,
     ).toBeUndefined();
@@ -111,6 +101,18 @@ describe("allowedRoute", () => {
     ]) {
       expect(allowedRoute("POST", path), path).toBeNull();
     }
+  });
+
+  it("forwards the shop-price save of a variant (issue 2314), POST only, variant ids only", () => {
+    const v = "variant_01JG3Z8Q4W5E6R7T8Y9W0V1A2C";
+    expect(allowedRoute("POST", `/admin/variants/${v}/shop-price`)).not.toBeNull();
+    expect(allowedRoute("GET", `/admin/variants/${v}/shop-price`)).toBeNull();
+    expect(
+      allowedRoute("POST", "/admin/variants/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/shop-price"),
+    ).toBeNull();
+    expect(allowedRoute("POST", `/admin/variants/${v}/shop-price/x`)).toBeNull();
+    expect(allowedRoute("POST", `/admin/variants/${v}/cost`)).not.toBeNull();
+    expect(allowedRoute("GET", `/admin/variants/${v}/cost`)).toBeNull();
   });
 
   it("refuses Medusa's own routes that share a prefix with an allowed one", () => {

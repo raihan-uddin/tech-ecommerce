@@ -12,6 +12,7 @@ const rightEmail = "staff@example.com";
 
 // The product screen (issue 2313): one product the e2e reads and changes.
 const PRODUCT_ID = "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2P";
+const VARIANT_ID = "variant_01JG3Z8Q4W5E6R7T8Y9W0V1V01";
 const BRANDS = [
   { id: "brand_01JG3Z8Q4W5E6R7T8Y9W0V1B01", name: "Acme Vision" },
   { id: "brand_01JG3Z8Q4W5E6R7T8Y9W0V1B02", name: "Bolt Networks" },
@@ -51,6 +52,128 @@ const MEDIA = [
 let uploads = 0;
 let me = DEFAULT_ME;
 let product = freshProduct();
+
+// --- Specifications (issue 2316): the attributes route and the details route. ---
+const opt = (...values) => values.map((value) => ({ value, label: { en: value, bn: value } }));
+const ATTRIBUTES = [
+  {
+    id: "attr_res",
+    key: "resolution",
+    label: { en: "Resolution" },
+    type: "enum",
+    unit: null,
+    options: opt("2MP", "4MP", "8MP"),
+  },
+  {
+    id: "attr_ir",
+    key: "ir_range",
+    label: { en: "IR range" },
+    type: "number",
+    unit: "m",
+    options: null,
+  },
+  {
+    id: "attr_audio",
+    key: "audio",
+    label: { en: "Audio" },
+    type: "boolean",
+    unit: null,
+    options: null,
+  },
+  {
+    id: "attr_feat",
+    key: "smart_features",
+    label: { en: "Smart features" },
+    type: "enum_multi",
+    unit: null,
+    options: opt("Human detection", "Line crossing"),
+  },
+  {
+    id: "attr_housing",
+    key: "housing",
+    label: { en: "Housing" },
+    type: "text",
+    unit: null,
+    options: null,
+  },
+  {
+    id: "attr_uplink",
+    key: "uplink_ports",
+    label: { en: "Uplink ports" },
+    type: "number",
+    unit: null,
+    options: null,
+  },
+];
+const DOOR = [
+  {
+    id: "attr_door",
+    key: "door_part",
+    label: { en: "Door part" },
+    type: "enum",
+    unit: null,
+    options: opt("lock", "bracket"),
+  },
+];
+function freshValues() {
+  return {
+    attr_res: { value_text: "4MP" },
+    attr_ir: { value_number: 30 },
+    attr_audio: { value_bool: false },
+    attr_feat: { value_list: ["Human detection"] },
+  };
+}
+let attrValues = freshValues();
+/** `/fake/door-product`: the product has a door value, so its door fields are listed. */
+let doorProduct = false;
+
+function attributesAnswer() {
+  const mayEditDoor = me.permissions.includes("builder.edit");
+  const attributes = doorProduct ? [...ATTRIBUTES, ...DOOR] : ATTRIBUTES;
+  return {
+    attributes,
+    door_attributes: doorProduct || !mayEditDoor ? [] : DOOR,
+    read_only: doorProduct && !mayEditDoor ? DOOR.map((d) => d.id) : [],
+    values: Object.entries(attrValues).map(([attribute_id, v]) => ({
+      attribute_id,
+      value_text: null,
+      value_list: null,
+      value_number: null,
+      value_bool: null,
+      ...v,
+    })),
+  };
+}
+
+/** As toTypedValue: a 400 that names the attribute, and nothing changes. */
+function setAttributes(values) {
+  const next = {};
+  for (const { attribute_id, value } of values) {
+    const a = [...ATTRIBUTES, ...DOOR].find((x) => x.id === attribute_id);
+    if (!a) return `Unknown attribute: ${attribute_id}`;
+    const bad = (why) => `Attribute "${a.key}" (${a.type}): ${JSON.stringify(value)} ${why}`;
+    const listed = (v) => !a.options || a.options.some((o) => o.value === v);
+    if (a.type === "number") {
+      if (typeof value !== "number") return bad("must be a number");
+      if (a.key === "uplink_ports" && !(Number.isInteger(value) && value >= 0 && value <= 8)) {
+        return `uplink_ports must be a whole number from 0 to 8; got ${value}`;
+      }
+      // The fake's own server-only rule, for a refusal the screen cannot foresee.
+      if (a.key === "ir_range" && value > 500) return bad("is too far");
+      next[attribute_id] = { value_number: value };
+    } else if (a.type === "boolean") next[attribute_id] = { value_bool: value };
+    else if (a.type === "enum_multi") {
+      if (!value.every(listed)) return bad("is not one of the options");
+      next[attribute_id] = { value_list: value };
+    } else {
+      if (!listed(value)) return bad("is not one of the options");
+      next[attribute_id] = { value_text: value };
+    }
+  }
+  attrValues = next;
+  return null;
+}
+// --- end specifications ---
 let gaps = { no_price: false, no_category: false, stock_not_counted: false };
 /** `/fake/slow {ms}`: each product write answers this much later. */
 let slowMs = 0;
@@ -68,9 +191,14 @@ function freshProduct() {
       { id: "img_01", url: photo("photo"), rank: 0 },
       { id: "img_02", url: photo("photo-back"), rank: 1 },
     ],
-    metadata: { needs_photo: false },
+    metadata: {
+      needs_photo: false,
+      model_number: "DC-4MP",
+      warranty: 12,
+      features: ["Night vision"],
+    },
     updated_at: "2026-12-30T10:00:00.000Z",
-    variants: [{ id: "variant_01JG3Z8Q4W5E6R7T8Y9W0V1V01", sku: "DC-4MP-01" }],
+    variants: [{ id: VARIANT_ID, title: "Default", sku: "DC-4MP-01" }],
     categories: [{ id: CATEGORIES[2].id, name: CATEGORIES[2].name }],
     brand: { ...BRANDS[0] },
   };
@@ -174,7 +302,7 @@ function pricingOf(v) {
   return { pricing: body };
 }
 /** The Prices screen's routes, or null when the request is not one of them. */
-function pricesRoute(req, url, body) {
+function priceTableRoute(req, url, body) {
   if (!pricesOn) return null;
   const has = (k) => me.permissions.includes(k);
   if (req.method === "GET" && url.pathname === "/admin/products-overview") {
@@ -455,9 +583,12 @@ const server = createServer(async (req, res) => {
     bodies.clear();
     me = DEFAULT_ME;
     product = freshProduct();
+    attrValues = freshValues();
+    doorProduct = false;
     uploads = 0;
     gaps = { no_price: false, no_category: false, stock_not_counted: false };
     slowMs = 0;
+    resetPrices();
     pricesOn = false;
     priceCatalogue = freshPriceCatalogue();
     return send(res, 204);
@@ -505,6 +636,17 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/fake/prices/variant") {
     return send(res, 200, allVariants().find((v) => v.id === url.searchParams.get("id")) ?? null);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/door-product") {
+    doorProduct = true;
+    attrValues.attr_door = { value_text: "lock" };
+    return send(res, 204);
+  }
+  // Someone else changes one attribute value meanwhile: `{id, value}` (typed columns).
+  if (req.method === "POST" && url.pathname === "/fake/attribute") {
+    const { id: attrId, value } = JSON.parse(raw);
+    attrValues[attrId] = value;
+    return send(res, 204);
   }
   if (req.method === "POST" && url.pathname === "/fake/slow") {
     slowMs = JSON.parse(raw).ms;
@@ -585,8 +727,9 @@ const server = createServer(async (req, res) => {
     return send(res, 200, { files: [{ id: `file_${uploads}`, url: photo(`upload-${uploads}`) }] });
   }
   if (req.method === "POST") bodies.set(url.pathname, body);
-  const priced = pricesRoute(req, url, body);
+  const priced = priceTableRoute(req, url, body);
   if (priced) return send(res, priced[0], priced[1]);
+  if (pricesRoute(req, url, body, res)) return;
   if (url.pathname === `/admin/products/${PRODUCT_ID}`) {
     if (req.method === "POST") {
       if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
@@ -624,11 +767,6 @@ const server = createServer(async (req, res) => {
       touch();
     }
     return send(res, 200, { product: pick(url.searchParams.get("fields")) });
-  }
-  if (req.method === "POST" && url.pathname === `/admin/products/${PRODUCT_ID}/details`) {
-    product.metadata = { ...product.metadata, ...body };
-    touch();
-    return send(res, 200, { details: body });
   }
   if (req.method === "GET" && url.pathname === "/admin/media") {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
@@ -669,6 +807,24 @@ const server = createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/admin/product-categories") {
     return send(res, 200, { product_categories: CATEGORIES, count: CATEGORIES.length });
   }
+  // Specifications (issue 2316).
+  if (url.pathname === `/admin/products/${PRODUCT_ID}/attributes`) {
+    if (req.method === "POST") {
+      if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
+      const refused = setAttributes(body.values ?? []);
+      if (refused) return send(res, 400, { type: "invalid_data", message: refused });
+    }
+    return send(res, 200, attributesAnswer());
+  }
+  if (req.method === "POST" && url.pathname === `/admin/products/${PRODUCT_ID}/details`) {
+    const needsEdit = "warranty" in body || "featured" in body;
+    if (needsEdit && !me.permissions.includes("catalogue.edit")) {
+      return send(res, 403, { message: "forbidden" });
+    }
+    product.metadata = { ...product.metadata, ...body };
+    touch();
+    return send(res, 200, { details: body });
+  }
   const other = url.pathname.match(/^\/admin\/products\/([\w-]+)$/);
   // A product id the fake does not hold, as Medusa: not found.
   if (other && other[1].endsWith("404")) return send(res, 404, { message: "not found" });
@@ -679,5 +835,135 @@ const server = createServer(async (req, res) => {
 
   send(res, 404, { message: "not found" });
 });
+
+// --- Prices of the product screen (issue 2314) ---
+// GET/POST /admin/variants/:id/pricing, POST …/shop-price and …/cost, with the server's rights:
+// cost, margin and the minimum margin only for `cost.view` (route + response filter).
+// `/fake/pricing {variant?, ...}` sets a variant's prices (someone else changes them meanwhile);
+// `/fake/variants {two: true}` gives the product a second variant.
+const VARIANT_2 = "variant_01JG3Z8Q4W5E6R7T8Y9W0V1V02";
+const MAX_SHOP_PRICE = 100_000_000;
+let prices = new Map();
+
+function freshPrices() {
+  return {
+    shop: 18500,
+    region: null,
+    card: 19425,
+    cfp: false,
+    cost: 16000,
+    updated: "2026-12-30T10:00:00.000Z",
+  };
+}
+
+function resetPrices() {
+  prices = new Map([
+    [VARIANT_ID, freshPrices()],
+    [VARIANT_2, { ...freshPrices(), shop: 24000, card: null, cost: null }],
+  ]);
+}
+resetPrices();
+
+const can = (key) => (me.permissions ?? []).includes(key);
+const refused = (res, required) =>
+  send(res, 403, { type: "not_allowed", message: "Not allowed", required });
+
+function pricingView(id) {
+  const v = prices.get(id);
+  const paid = v.region ?? v.shop;
+  const out = {
+    variant_id: id,
+    amount: paid,
+    shop_amount: v.shop,
+    region_amount: v.region,
+    card_amount: v.card,
+    call_for_price: v.cfp,
+    price_updated_at: v.updated,
+  };
+  if (can("cost.view")) {
+    out.cost_amount = v.cost;
+    out.margin_pct =
+      v.cost !== null && paid ? Math.round(((paid - v.cost) / paid) * 1000) / 10 : null;
+    out.min_margin_pct = 10;
+  }
+  return { pricing: out };
+}
+
+function pricesRoute(req, url, body, res) {
+  if (req.method === "POST" && url.pathname === "/fake/pricing") {
+    const id = body.variant ?? VARIANT_ID;
+    const rest = { ...body };
+    delete rest.variant;
+    prices.set(id, { ...prices.get(id), ...rest, updated: new Date().toISOString() });
+    send(res, 204);
+    return true;
+  }
+  if (req.method === "GET" && url.pathname === "/fake/pricing") {
+    send(res, 200, prices.get(url.searchParams.get("variant") ?? VARIANT_ID) ?? null);
+    return true;
+  }
+  if (req.method === "POST" && url.pathname === "/fake/variants") {
+    product.variants = body.two
+      ? [
+          { id: VARIANT_ID, title: "4 mm lens", sku: "DC-4MP-01" },
+          { id: VARIANT_2, title: "2.8 mm lens", sku: "DC-4MP-02" },
+        ]
+      : freshProduct().variants;
+    send(res, 204);
+    return true;
+  }
+  const m = url.pathname.match(/^\/admin\/variants\/([\w-]+)\/(pricing|shop-price|cost)$/);
+  if (!m) return false;
+  const [, id, what] = m;
+  const v = prices.get(id);
+  if (!v) {
+    send(res, 404, { message: "Variant not found" });
+    return true;
+  }
+  if (what === "pricing" && req.method === "GET") {
+    if (!can("prices.view")) refused(res, ["prices.view"]);
+    else send(res, 200, pricingView(id));
+    return true;
+  }
+  if (what === "pricing" && req.method === "POST") {
+    if (!can("prices.edit")) return (refused(res, ["prices.edit"]), true);
+    const { card_amount: card, call_for_price: cfp } = body;
+    if (cfp) {
+      v.shop = null;
+      v.region = null;
+    }
+    const cash = cfp ? null : (v.region ?? v.shop);
+    if (card !== null && (cash === null || card < cash || card > cash * 1.5)) {
+      send(res, 400, { type: "invalid_data", message: "card price" });
+      return true;
+    }
+    Object.assign(v, { card, cfp, updated: new Date().toISOString() });
+    send(res, 200, pricingView(id));
+    return true;
+  }
+  if (what === "shop-price" && req.method === "POST") {
+    if (!can("prices.edit") || !can("catalogue.edit")) {
+      return (refused(res, ["catalogue.edit", "prices.edit"]), true);
+    }
+    const a = body.amount;
+    if (!Number.isInteger(a) || a <= 0 || a > MAX_SHOP_PRICE) {
+      send(res, 400, { type: "invalid_data", message: "The price must be a whole number" });
+    } else if (v.cfp) {
+      send(res, 400, { type: "not_allowed", message: "Call for price is on" });
+    } else {
+      v.shop = a;
+      if (body.remove_region) v.region = null;
+      send(res, 200, pricingView(id));
+    }
+    return true;
+  }
+  if (what === "cost" && req.method === "POST") {
+    if (!can("cost.edit")) return (refused(res, ["cost.edit"]), true);
+    v.cost = body.cost_amount;
+    send(res, 200, { variant_id: id, cost_amount: v.cost });
+    return true;
+  }
+  return false;
+}
 
 server.listen(port, "127.0.0.1");
