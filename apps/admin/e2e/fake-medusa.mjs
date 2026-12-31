@@ -62,7 +62,8 @@ function freshProduct() {
     handle: "dome-camera-4mp",
     status: "draft",
     description: "A 4 MP dome camera for indoor use.",
-    thumbnail: photo("photo"),
+    // The importer's smaller copy for the shop's cards (#2315 review): not one of the images.
+    thumbnail: photo("photo-400"),
     images: [
       { id: "img_01", url: photo("photo"), rank: 0 },
       { id: "img_02", url: photo("photo-back"), rank: 1 },

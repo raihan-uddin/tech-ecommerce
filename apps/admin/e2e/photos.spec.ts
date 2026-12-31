@@ -142,6 +142,8 @@ test("remove asks first, and the file stays in the library", async ({ page }) =>
   await card.getByRole("button", { name: "Remove photo 1" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await expect(tiles(page)).toHaveCount(1);
+  // Focus goes to the photo now in its place.
+  await expect(card.getByRole("button", { name: "Remove photo 1" })).toBeFocused();
   await card.getByRole("button", { name: "Save" }).click();
   await expect(card.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
   expect(await posted()).toMatchObject({
@@ -160,6 +162,7 @@ test("upload by choosing files: each goes last, with the product saved after it"
   await photos(page).getByRole("button", { name: "+ Drop or choose photos" }).click();
   await (await chooser).setFiles([png("front.png"), png("side.png")]);
   await expect(tiles(page)).toHaveCount(4);
+  await expect(photos(page).getByRole("status").filter({ hasText: "Photo added." })).toBeVisible();
   expect(await srcs(page)).toEqual([
     photo("photo"),
     photo("photo-back"),
@@ -249,6 +252,8 @@ test("upload shows its progress", async ({ page }) => {
   await expect(photos(page).locator('img[src^="blob:"]')).toHaveCount(1);
   // While it runs the order is not changed.
   await expect(photos(page).getByRole("button", { name: "Move photo 2 left" })).toBeDisabled();
+  // Nor is a library photo added: the upload saves the photos as they were.
+  await expect(photos(page).getByRole("button", { name: "Pick from library" })).toBeDisabled();
   await shot(page, "photos-uploading");
   await expect(tiles(page)).toHaveCount(3);
 });
@@ -357,4 +362,54 @@ test("a content role edits photos but cannot pick from the library without media
     ],
     thumbnail: photo("photo-back"),
   });
+});
+
+test("removing photo 3 keeps the thumbnail, the importer's smaller copy", async ({ page }) => {
+  await open(page);
+  const card = photos(page);
+  const chooser = page.waitForEvent("filechooser");
+  await card.getByRole("button", { name: "+ Drop or choose photos" }).click();
+  await (await chooser).setFiles([png("third.png")]);
+  await expect(tiles(page)).toHaveCount(3);
+  await card.getByRole("button", { name: "Remove photo 3" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+  // The last photo went: focus on the one before it.
+  await expect(card.getByRole("button", { name: "Remove photo 2" })).toBeFocused();
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(card.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  expect(await posted()).not.toHaveProperty("thumbnail");
+  const state = (await (await fetch(`${fake}/fake/state`)).json()) as { thumbnail: string };
+  expect(state.thumbnail).toBe(photo("photo-400"));
+});
+
+test("changed meanwhile while adding: Retry reads the product again and adds it", async ({
+  page,
+}) => {
+  await open(page);
+  await fakePost("/fake/product/touch");
+  const chooser = page.waitForEvent("filechooser");
+  await photos(page).getByRole("button", { name: "+ Drop or choose photos" }).click();
+  await (await chooser).setFiles([png("late.png")]);
+  const card = photos(page);
+  await expect(
+    card.getByText("This product was changed meanwhile. Load it again, then add the photo."),
+  ).toBeVisible();
+  await card.getByRole("button", { name: "Retry" }).click();
+  await expect(tiles(page)).toHaveCount(3);
+  // Stored once: the retry only added it to the product.
+  const uploads = (await requests()).filter((l) => l === "POST /admin/uploads");
+  expect(uploads).toHaveLength(1);
+});
+
+test("a refused product save after the upload is not called a wrong file", async ({ page }) => {
+  await open(page);
+  await fakePost("/fake/answer", { method: "POST", path, status: 400, body: {} });
+  const chooser = page.waitForEvent("filechooser");
+  await photos(page).getByRole("button", { name: "+ Drop or choose photos" }).click();
+  await (await chooser).setFiles([png("fine.png")]);
+  const card = photos(page);
+  await expect(card.getByText("It could not be added.", { exact: false })).toBeVisible();
+  await expect(card.getByText("Not a photo we take", { exact: false })).toHaveCount(0);
+  await card.getByRole("button", { name: "Retry" }).click();
+  await expect(tiles(page)).toHaveCount(3);
 });
