@@ -34,25 +34,31 @@ export function shopPrice(prices: readonly PriceCandidate[]): number | null {
 }
 
 /**
- * The cash price of every variant that has one, by variant id, in one query (the link and the
- * price table are read by their price set id). Deleted prices and links do not count.
+ * What customers pay for every variant that has a price, by variant id (issue 2329): the region
+ * price ("Price Bangladesh") when set, else "Price BDT" (`readShopPrice().paid`, the same as the
+ * Price box). One query: the link and the price table are read by their price set id, a price's
+ * rules by its id. Deleted prices, rules and links do not count.
  */
-export async function loadShopPrices(container: MedusaContainer): Promise<Map<string, number>> {
+export async function loadPaidPrices(container: MedusaContainer): Promise<Map<string, number>> {
   const { rows } = (await container.resolve(ContainerRegistrationKeys.PG_CONNECTION).raw(
-    `select link.variant_id, pr.amount, pr.currency_code, pr.price_list_id, pr.rules_count,
-            pr.min_quantity, pr.max_quantity
+    `select link.variant_id, pr.id, pr.amount, pr.currency_code, pr.price_list_id, pr.rules_count,
+            pr.min_quantity, pr.max_quantity,
+            coalesce(json_agg(json_build_object('attribute', r.attribute, 'value', r.value))
+                       filter (where r.id is not null), '[]') as price_rules
        from product_variant_price_set link
        join price pr on pr.price_set_id = link.price_set_id
+       left join price_rule r on r.price_id = pr.id and r.deleted_at is null
       where link.deleted_at is null and pr.deleted_at is null
-        and pr.currency_code = ? and pr.price_list_id is null`,
+        and pr.currency_code = ? and pr.price_list_id is null
+      group by link.variant_id, pr.id`,
     [CURRENCY],
-  )) as { rows: (PriceCandidate & { variant_id: string })[] };
-  const byVariant = new Map<string, PriceCandidate[]>();
+  )) as { rows: (VariantPrice & { variant_id: string })[] };
+  const byVariant = new Map<string, VariantPrice[]>();
   for (const r of rows) byVariant.set(r.variant_id, [...(byVariant.get(r.variant_id) ?? []), r]);
   const out = new Map<string, number>();
   for (const [id, prices] of byVariant) {
-    const amount = shopPrice(prices);
-    if (amount !== null) out.set(id, amount);
+    const { paid } = readShopPrice(prices);
+    if (paid !== null) out.set(id, paid);
   }
   return out;
 }

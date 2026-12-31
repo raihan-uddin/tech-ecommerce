@@ -299,7 +299,7 @@ describe("a product's units by location (issue 2312)", () => {
       ],
     };
     expect(productStockByLocation([kit], new Set(["A", "W"]))).toEqual({
-      total: 4, // 8 of the first part over both, 9 of the second
+      total: 3, // the sum of the locations: the parts at W make no kit (issue 2329)
       by_location: { A: 3, W: 0 },
     });
     expect(productStockByLocation([tracked([at("A", 1, 3)])], new Set(["A"]))).toEqual({
