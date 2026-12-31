@@ -239,7 +239,9 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
         no_answer = false;
       } catch (err) {
         if (!(err instanceof GatewayError)) throw err;
-        this.logger.warn(`[payments] ${this.slug}: payment check failed: ${err.message}`);
+        this.logger.warn(
+          `[payments] ${this.slug}: payment check failed: ${err.message}, reference ${this.reference(data)}`,
+        );
         keep = err.keep ?? {};
       }
     }

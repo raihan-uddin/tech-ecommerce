@@ -131,9 +131,10 @@ export interface PaymentMethodOption {
   icon?: ReactNode;
   /**
    * The method's own logo uploaded in admin (T-07 198:7760 "Gateway logo (uploaded in admin)"),
-   * drawn in the tile instead of `icon`: on the card colour, never a copied brand colour.
+   * drawn in the tile instead of `icon`: on the card colour, never a copied brand colour. Its
+   * size in pixels keeps the room for a wide logo while the file loads.
    */
-  logo?: string;
+  logo?: { url: string; width: number; height: number };
 }
 
 export interface PaymentMethodGroupProps {
@@ -150,11 +151,12 @@ export interface PaymentMethodGroupProps {
 
 /**
  * One group of payment methods on the checkout payment step (T-07 198:7753 desktop: radio, tile,
- * name and note in a row; M40 171:1258 phone: two-column tiles; TT-04 259:35120 tablet: name-only
- * pills; below desktop the radio has no dot and covers its card, as in those frames, so the
- * border and fill show the choice). Native radios: the arrow keys move through every group that
- * shares `name`. The
- * selected card is marked by a ring inside the border: choosing never moves the layout.
+ * name and note in a row; M40 171:1258 phone; TT-04 259:35120 tablet: name-only pills; below
+ * desktop the radio has no dot and covers its card, as in those frames, so the border and fill
+ * show the choice). The cards of a group share the row's full width and wrap when they get narrow
+ * (one per row on phones), so a group with one method leaves no empty columns (issue 2267).
+ * Native radios: the arrow keys move through every group that shares `name`. The selected card is
+ * marked by a ring inside the border: choosing never moves the layout.
  */
 export function PaymentMethodGroup({
   legend,
@@ -180,14 +182,14 @@ export function PaymentMethodGroup({
           </span>
         ) : null}
       </legend>
-      <div className="grid grid-cols-2 gap-2.5 md:max-lg:flex-1 md:max-lg:auto-cols-fr md:max-lg:grid-flow-col md:max-lg:grid-cols-none lg:grid-cols-3 lg:gap-3">
+      <div className="flex flex-wrap gap-2.5 md:max-lg:flex-1 md:max-lg:flex-nowrap lg:gap-3">
         {options.map((o) => (
           <label
             key={o.value}
             className={cx(
-              "relative flex cursor-pointer flex-col items-start gap-1.5 rounded-tile border border-line-default bg-surface-card p-3",
-              "md:max-lg:items-center md:max-lg:justify-center md:max-lg:rounded-lg md:max-lg:text-center",
-              "lg:flex-row lg:items-center lg:gap-2.5 lg:rounded-xl lg:px-3.5",
+              "relative flex min-w-0 flex-1 basis-56 cursor-pointer items-center gap-2.5 rounded-tile border border-line-default bg-surface-card p-3",
+              "md:max-lg:basis-0 md:max-lg:justify-center md:max-lg:rounded-lg md:max-lg:text-center",
+              "lg:rounded-xl lg:px-3.5",
               "has-checked:border-brand-primary has-checked:bg-brand-primary-soft has-checked:ring-1 has-checked:ring-brand-primary has-checked:ring-inset",
               "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus-ring",
             )}
@@ -203,15 +205,16 @@ export function PaymentMethodGroup({
             {o.logo ? (
               <span
                 aria-hidden
-                className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line-default bg-surface-card md:max-lg:hidden lg:size-7.5"
+                className="flex h-7 max-w-20 min-w-7 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line-default bg-surface-card md:max-lg:hidden lg:h-7.5 lg:min-w-7.5"
               >
-                {/* Decorative (the name follows); an upload of any shape fits the tile. */}
+                {/* Decorative (the name follows). A square logo fills the icon's tile; a wide one
+                    widens it, up to 80 px, so that it stays readable. */}
                 <img
-                  src={o.logo}
+                  src={o.logo.url}
                   alt=""
-                  width={30}
-                  height={30}
-                  className="size-full object-contain"
+                  width={o.logo.width}
+                  height={o.logo.height}
+                  className="h-full w-auto object-contain"
                 />
               </span>
             ) : o.icon ? (
@@ -222,8 +225,8 @@ export function PaymentMethodGroup({
                 {o.icon}
               </span>
             ) : null}
-            <span className="flex min-w-0 flex-col gap-0.5 max-lg:contents">
-              <span className="text-body-sm font-bold text-fg-primary md:max-lg:text-body">
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-body-sm font-bold wrap-break-word text-fg-primary md:max-lg:text-body">
                 {o.title}
               </span>
               {o.description ? (

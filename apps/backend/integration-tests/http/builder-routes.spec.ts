@@ -17,7 +17,12 @@ jest.mock("../../src/lib/client", () => {
     ...actual,
     loadClient: async (id?: string) => {
       const c = await actual.loadClient(id || first.id);
-      return { ...c, features: { ...c.features, packageBuilder: true, installation: true } };
+      return {
+        ...c,
+        features: { ...c.features, packageBuilder: true, installation: true },
+        // The band price over HTTP, whatever the client's preset; phone mode is in builder.spec.ts.
+        builder: { ...c.builder, installationPricing: "bands" },
+      };
     },
   };
 });

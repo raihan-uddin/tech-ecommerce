@@ -393,6 +393,10 @@ medusaIntegrationTestRunner({
         expect((await cart.complete()).type).toBe("refused");
         expect(executes()).toBe(0);
         bk.state.down = false;
+        // Not asked again for a minute; nothing was sent, so the payment is as it was.
+        expect((await cart.complete()).type).toBe("refused");
+        expect(executes()).toBe(0);
+        resetBkashTokens(); // the minute is over
         expect((await cart.complete()).type).toBe("order");
       });
 
@@ -408,6 +412,19 @@ medusaIntegrationTestRunner({
         expect((await cart.complete()).type).toBe("refused");
         expect(executes()).toBe(1);
         bk.only().payment.trxId = "TRXLATE"; // it got through after all
+        expect((await cart.complete()).type).toBe("order");
+        expect(executes()).toBe(1);
+      });
+
+      it("bKash took the money and cannot report it yet: the next question places the order (issue 2268)", async () => {
+        await switchOn();
+        const cart = await gatewayCart(api, container);
+        await cart.startPayment(PROVIDER);
+        bk.only().payment.approved = true;
+        const late = { externalCode: "2033", errorMessageEn: "Transaction not found" };
+        bk.state.answerNext.set("/query/payment", { json: late });
+        expect((await cart.complete()).type).toBe("refused");
+        expect((await cart.session()).status).toBe("pending");
         expect((await cart.complete()).type).toBe("order");
         expect(executes()).toBe(1);
       });

@@ -670,8 +670,8 @@ async function confirm(locale: "en" | "bn"): Promise<ConfirmPaymentState> {
   };
 
   // The gateway said no (declined, cancelled, expired): no order, the cart is kept. Back to
-  // checkout, which says so and offers every method again.
-  const failed = localePath(routes.checkout, locale === "bn" ? "bn" : "en");
+  // checkout, which says so this once (issue 2265) and offers every method again.
+  const failed = `${localePath(routes.checkout, locale === "bn" ? "bn" : "en")}?payment=failed`;
 
   // Only a cart that went to a gateway is completed here.
   const before = await waiting();
