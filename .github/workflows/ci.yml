@@ -16,9 +16,12 @@ name: CI
 # Its heavy jobs are skipped and both gate jobs fail, so a draft never looks tested. "Ready for
 # review" starts a full run on the same commit.
 #
-# The heavy jobs wait for lint/typecheck/test/build and do not start when it fails (issue 1676: they
-# took 2,200 machine minutes a day for commits that failed it or were replaced meanwhile). A gate
-# job is then red: only the change detection can make a skipped heavy job right.
+# The heavy jobs start beside lint/typecheck/test/build instead of after it (31 Dec: the repo is
+# public, so runners cost no minutes; this saves its 5 min on every run). Issue 1676 had made them
+# wait to save minutes while the repo was private. Both gate jobs fail when lint/typecheck/test/build
+# did not pass, so a lint failure still blocks the merge. A full run uses up to 19 runners at once
+# (lint/build, 12 shards, admin e2e, CMS smoke, 4 e2e) plus guardrails: GitHub's free limit is 20,
+# so a second pull request's run waits in the queue meanwhile.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -194,19 +197,20 @@ jobs:
   backend-integration:
     # Medusa integration tests against real Postgres 18 + Redis 7 + Meilisearch (#9, #12, #161).
     # Pull requests only, to keep inside the free Actions minutes.
-    needs: [changes, check]
-    if: ${{ !cancelled() && needs.check.result == 'success' && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
     name: backend integration tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
-    # The whole suite took about 99 min of tests on 25 Dec: 12 to 13 min in each of eight shards, plus
-    # 1 min of setup. apps/backend/integration-tests/shard-by-time.js splits it by the times in
-    # spec-seconds.json. When a shard nears 18 min, add a number to the matrix (and to
-    # docs/WORKFLOW.md), or refresh the times if one shard is much longer than the others.
+    # The whole suite took about 118 min of tests on 31 Dec: about 10 min in each of twelve shards,
+    # plus 1 min of setup. apps/backend/integration-tests/shard-by-time.js splits it by the times in
+    # spec-seconds.json (refresh: `node tools/ci/spec-seconds.mjs <run-id>…`, docs/WORKFLOW.md).
+    # Refresh the times when one shard is much longer than the others; when shards near 12 min,
+    # add a number to the matrix (and to docs/WORKFLOW.md), within the 20 runners noted at the top.
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     services:
       postgres:
         image: postgres:18.7-alpine
@@ -311,11 +315,11 @@ jobs:
           SKIP_OK: ${{ github.event_name != 'pull_request' || (needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
         run: |
           echo "shards: $SHARDS, admin e2e: $ADMIN, skipping allowed: $SKIP_OK, lint/build: $CHECK"
+          # The shards no longer wait for it, so a failed lint/build must fail this check itself.
+          [ "$CHECK" = "success" ] || [ "$CHECK" = "skipped" ] ||
+            { echo "::error::Not passed: lint · typecheck · test · build is $CHECK."; exit 1; }
           for result in "$SHARDS" "$ADMIN"; do
-            [ "$result" = "success" ] || { [ "$result" = "skipped" ] && [ "$SKIP_OK" = "true" ]; } || {
-              [ "$CHECK" = "success" ] || echo "::error::Not tested: these tests start only after lint · typecheck · test · build has passed."
-              exit 1
-            }
+            [ "$result" = "success" ] || { [ "$result" = "skipped" ] && [ "$SKIP_OK" = "true" ]; } || exit 1
           done
 
   admin-e2e:
@@ -324,8 +328,8 @@ jobs:
     # e2e/admin/seed-staff.cjs. Role smoke per role and axe on every extension screen. Same area
     # as backend integration (backend, shared packages, client config, e2e/admin, anything
     # unrecognised); pull requests only. Required through the gate job above.
-    needs: [changes, check]
-    if: ${{ !cancelled() && needs.check.result == 'success' && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
     name: admin e2e (built backend + Postgres)
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -444,8 +448,8 @@ jobs:
   cms-smoke:
     # Payload CMS against a real, empty Postgres 18 (issue 1303): migrations, first owner, roles,
     # writers draft-only, last owner kept, password length, image limits. Pull requests only.
-    needs: [changes, check]
-    if: ${{ !cancelled() && needs.check.result == 'success' && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
     name: CMS smoke (Payload + Postgres)
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -565,8 +569,8 @@ jobs:
     # client's own build. The tests read the client's pages, home sections and landing pages from
     # clients/<CLIENT>/, and a spec for something the client does not have skips. A new client
     # folder needs a line here.
-    needs: [changes, check]
-    if: ${{ !cancelled() && needs.check.result == 'success' && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
     # Two jobs per client: the parts named in the matrix (E2E_PART, e2e/playwright.config.ts).
     name: e2e (${{ matrix.client }}, ${{ matrix.parts }})
     runs-on: ubuntu-latest
@@ -965,7 +969,7 @@ jobs:
           SKIP_OK: ${{ github.event_name != 'pull_request' || (needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
         run: |
           echo "e2e: $RESULT, skipping allowed: $SKIP_OK, lint/build: $CHECK"
-          [ "$RESULT" = "success" ] || { [ "$RESULT" = "skipped" ] && [ "$SKIP_OK" = "true" ]; } || {
-            [ "$CHECK" = "success" ] || echo "::error::Not tested: these tests start only after lint · typecheck · test · build has passed."
-            exit 1
-          }
+          # e2e no longer waits for it, so a failed lint/build must fail this check itself.
+          [ "$CHECK" = "success" ] || [ "$CHECK" = "skipped" ] ||
+            { echo "::error::Not passed: lint · typecheck · test · build is $CHECK."; exit 1; }
+          [ "$RESULT" = "success" ] || { [ "$RESULT" = "skipped" ] && [ "$SKIP_OK" = "true" ]; } || exit 1
