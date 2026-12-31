@@ -9,7 +9,7 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
-import { CURRENCY } from "../../lib/seed-store";
+import { readShopPrice, VARIANT_PRICE_FIELDS, type VariantPrice } from "../../lib/shop-price";
 import { markSaved, undoIfStillAsLeft } from "../../lib/undo-if-unchanged";
 import { PRICING_EXTRAS_MODULE } from "../../modules/pricing-extras";
 import type PricingExtrasModuleService from "../../modules/pricing-extras/service";
@@ -57,12 +57,13 @@ const setInfoStep = createStep(
   async ({ variant_id, card_amount, call_for_price, actor }: Input, { container }) => {
     const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "product_variant",
-      fields: ["id", "prices.amount", "prices.currency_code"],
+      fields: ["id", ...VARIANT_PRICE_FIELDS],
       filters: { id: variant_id },
     });
-    const variant = data[0] as { prices?: { amount: number; currency_code: string }[] } | undefined;
+    const variant = data[0] as { prices?: VariantPrice[] } | undefined;
     if (!variant) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Variant not found");
-    const amount = variant.prices?.find((p) => p.currency_code === CURRENCY)?.amount ?? null;
+    // The cash price customers pay: the region's price when set (issue 2307, lib/shop-price.ts).
+    const amount = readShopPrice(variant.prices).paid;
     if (card_amount !== null) assertSaneCardAmount(card_amount, call_for_price ? null : amount);
 
     const pricing = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
