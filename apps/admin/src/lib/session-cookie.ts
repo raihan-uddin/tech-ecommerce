@@ -1,14 +1,26 @@
-/** Our cookie on the admin host. Medusa's own session cookie lives on the API host. */
-export const SESSION_COOKIE = "tn_admin";
+const PRODUCTION = process.env.NODE_ENV === "production";
+
+/**
+ * Our cookie on the admin host. Medusa's own session cookie lives on the API host. In production
+ * it is a `__Host-` cookie: always Secure, path /, no Domain, so no sub-domain can set or shadow it
+ * (security review of PR 2320, L2). `next dev` over plain http keeps the plain name, which a
+ * browser accepts without Secure.
+ */
+export const SESSION_COOKIE = PRODUCTION ? "__Host-tn_admin" : "tn_admin";
 
 /** Matches the longest staff session (absolute_hours max 10). A shorter shop limit is enforced by the API. */
 export const SESSION_MAX_AGE = 10 * 60 * 60;
 
+/**
+ * Strict: a link or form from another site never carries the staff session (every request that
+ * uses it is this app's own; the pass-through also asks Sec-Fetch-Site). Secure always in
+ * production; outside it, when the request came over https.
+ */
 export function sessionCookie(secure: boolean) {
   return {
     httpOnly: true as const,
-    sameSite: "lax" as const,
-    secure,
+    sameSite: "strict" as const,
+    secure: PRODUCTION || secure,
     path: "/",
     maxAge: SESSION_MAX_AGE,
   };

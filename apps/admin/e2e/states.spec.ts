@@ -14,7 +14,15 @@ const staffToken = token({ iat: Math.floor(Date.now() / 1000), actor_id: "user_1
 
 async function signedIn(context: BrowserContext) {
   await context.addCookies([
-    { name: "tn_admin", value: staffToken, url: app, httpOnly: true, sameSite: "Lax" },
+    {
+      name: "__Host-tn_admin",
+      value: staffToken,
+      // A __Host- cookie is set for a secure URL; Chromium sends it to http on 127.0.0.1 too.
+      url: app.replace("http:", "https:"),
+      httpOnly: true,
+      secure: true,
+      sameSite: "Strict",
+    },
   ]);
 }
 
@@ -67,7 +75,7 @@ test("401: the cookie goes and the sign-in page says the session has ended", asy
   await openHome(page);
   await expect(page).toHaveURL(/\/login\?error=expired$/);
   await expect(page.getByText("Your session has ended. Sign in again.")).toBeVisible();
-  expect((await page.context().cookies()).some((c) => c.name === "tn_admin")).toBe(false);
+  expect((await page.context().cookies()).some((c) => c.name === "__Host-tn_admin")).toBe(false);
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
 });
@@ -117,13 +125,19 @@ test("an allowed path gets the API's answer, with the staff token added on the s
   page,
 }) => {
   await signedIn(page.context());
-  const res = await page.request.get("/api/admin/products/prod_01?fields=id", {
-    headers: { "sec-fetch-site": "same-origin", cookie: `tn_admin=${staffToken}; other=browser` },
-  });
+  const res = await page.request.get(
+    "/api/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B?fields=id",
+    {
+      headers: {
+        "sec-fetch-site": "same-origin",
+        cookie: `__Host-tn_admin=${staffToken}; other=browser`,
+      },
+    },
+  );
   expect(res.status()).toBe(200);
-  expect(await res.json()).toEqual({ product: { id: "prod_01" } });
+  expect(await res.json()).toEqual({ product: { id: "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B" } });
   expect(res.headers()["set-cookie"]).toBeUndefined();
-  const headers = await seen("/admin/products/prod_01");
+  const headers = await seen("/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B");
   expect(headers?.authorization).toBe(`Bearer ${staffToken}`);
   // The browser's cookies never reach the API.
   expect(headers?.cookie).toBeUndefined();
@@ -136,17 +150,17 @@ test("outside the allow-list, or from another site: 403 and nothing sent", async
   const refused: [string, Record<string, string>][] = [
     ["/api/admin/orders", own],
     ["/api/admin/users/me", own],
-    ["/api/admin/products/prod_01/../../users", own],
-    ["/api/admin/products/prod_01%2F..%2F..%2Fusers", own],
-    ["/api/admin/products/prod_01", { "sec-fetch-site": "same-site" }],
-    ["/api/admin/products/prod_01", { "sec-fetch-site": "cross-site" }],
-    ["/api/admin/products/prod_01", {}],
+    ["/api/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/../../users", own],
+    ["/api/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B%2F..%2F..%2Fusers", own],
+    ["/api/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B", { "sec-fetch-site": "same-site" }],
+    ["/api/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B", { "sec-fetch-site": "cross-site" }],
+    ["/api/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B", {}],
   ];
   for (const [path, headers] of refused) {
     const res = await page.request.get(path, { headers });
     expect(res.status(), `${path} ${JSON.stringify(headers)}`).toBe(403);
   }
-  const write = await page.request.post("/api/admin/products/prod_01", {
+  const write = await page.request.post("/api/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B", {
     headers: { "sec-fetch-site": "cross-site", "content-type": "application/json" },
     data: { title: "x" },
   });
@@ -157,12 +171,14 @@ test("outside the allow-list, or from another site: 403 and nothing sent", async
 test("writes are JSON; only the upload takes a file", async ({ page }) => {
   await signedIn(page.context());
   const own = { "sec-fetch-site": "same-origin" };
-  const json = await page.request.post("/api/admin/products/prod_01", {
+  const json = await page.request.post("/api/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B", {
     headers: { ...own, "content-type": "application/json" },
     data: { title: "New name" },
   });
   expect(json.status()).toBe(200);
-  expect(await json.json()).toEqual({ product: { id: "prod_01", title: "New name" } });
+  expect(await json.json()).toEqual({
+    product: { id: "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B", title: "New name" },
+  });
 
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -179,21 +195,24 @@ test("writes are JSON; only the upload takes a file", async ({ page }) => {
   );
 
   await fetch(`${fake}/log/reset`, { method: "POST" });
-  const notJson = await page.request.post("/api/admin/products/prod_01", {
+  const notJson = await page.request.post("/api/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B", {
     headers: { ...own, "content-type": "text/plain" },
     data: '{"title":"x"}',
   });
   expect(notJson.status()).toBe(415);
-  const fileElsewhere = await page.request.post("/api/admin/products/prod_01", {
-    headers: own,
-    multipart: { files: file },
-  });
+  const fileElsewhere = await page.request.post(
+    "/api/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B",
+    {
+      headers: own,
+      multipart: { files: file },
+    },
+  );
   expect(fileElsewhere.status()).toBe(415);
   expect(await log()).toEqual([]);
 });
 
 test("without a session nothing is sent", async ({ request }) => {
-  const res = await request.get("/api/admin/products/prod_01", {
+  const res = await request.get("/api/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B", {
     headers: { "sec-fetch-site": "same-origin" },
   });
   expect(res.status()).toBe(401);
