@@ -140,6 +140,18 @@ describe("smoke_panel (deploy.sh)", () => {
 });
 
 describe("admin_stop_off (deploy.sh)", () => {
+  it("deploy.sh runs it after the CMS's own step and before the new containers start", () => {
+    const deploy = readFileSync(
+      new URL("../../../infra/scripts/deploy.sh", import.meta.url),
+      "utf8",
+    );
+    const stop = deploy.indexOf("\nadmin_stop_off ");
+    expect(stop).toBeGreaterThan(deploy.indexOf("\ncms_stop_off "));
+    expect(stop).toBeLessThan(
+      deploy.indexOf('\ncompose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans'),
+    );
+  });
+
   // A `docker` on the PATH that writes down each call; `ps` answers with the given ids.
   const run = (env: Record<string, string>, ids: string, failing = "none") => {
     const dir = mkdtempSync(join(tmpdir(), "admin-off-"));

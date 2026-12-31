@@ -67,7 +67,7 @@ const block = (() => {
 })();
 const deploy = (env?: Record<string, string>) =>
   bash(
-    `cms_stop_off() { \${ORDER:+echo STOP_OFF}; }; VERSION=v1 ENV_DIR=/srv/t; outside_status() { :; }; keep_logs() { \${ORDER:+echo LOGS}; }; rollback() { echo ROLLBACK; exit 1; }
+    `cms_stop_off() { \${ORDER:+echo STOP_OFF}; }; admin_stop_off() { :; }; VERSION=v1 ENV_DIR=/srv/t; outside_status() { :; }; keep_logs() { \${ORDER:+echo LOGS}; }; rollback() { echo ROLLBACK; exit 1; }
      trap 'echo "END read=$CMS_SHOP password=\${CMS_SHOP_DB_PASSWORD:+set} gone=$CMS_UNPUBLISHED_PAGES"' EXIT
      ${block}`,
     env,
