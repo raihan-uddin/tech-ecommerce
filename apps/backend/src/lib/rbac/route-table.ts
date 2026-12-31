@@ -1007,6 +1007,8 @@ export const ROUTE_TABLE: Rule[] = [
   // Products overview (issue 306): the list is catalogue data; stock columns need stock.view too
   // (checked in the route).
   { methods: ["GET"], path: "/admin/products-overview", need: key("catalogue.view") },
+  // The channel a new product is sold in (issue 2318): only for those who may create one.
+  { methods: ["GET"], path: "/admin/shop-channel", need: key("catalogue.edit") },
   // Demand board (#322): lists hold customer contact details.
   { methods: ["GET"], path: "/admin/demand/summary", need: key("demand.view") },
   { methods: ["GET"], path: "/admin/demand/alerts", need: key("demand.view") },

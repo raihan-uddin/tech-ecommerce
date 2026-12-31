@@ -1601,6 +1601,12 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateAttributeBody)],
     },
+    // A new product's brand (issue 2318): POST /admin/products {additional_data: {brand_id}}.
+    {
+      matcher: "/admin/products",
+      methods: ["POST"],
+      additionalDataValidator: { brand_id: z.string().min(1).max(100).optional() },
+    },
     // The product's brand (#299): POST /admin/products/:id {additional_data: {brand_id}}.
     {
       matcher: "/admin/products/:id",
