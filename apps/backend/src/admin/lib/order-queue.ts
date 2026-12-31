@@ -109,7 +109,7 @@ export function partlySentText(rows: QueueRow[]): Text | null {
   return n
     ? {
         en: `${n} of them already had a parcel: only the products left are marked.`,
-        bn: `এর মধ্যে ${n}টি অর্ডারের আগেও পার্সেল হয়েছে: শুধু বাকি পণ্যগুলো প্যাক হয়েছে বলে মার্ক হবে।`,
+        bn: `এর মধ্যে ${n}টি অর্ডারের কিছু পণ্য আগেই প্যাক করা হয়েছে। এখন শুধু বাকি পণ্যগুলো প্যাক হয়েছে বলে মার্ক হবে।`,
       }
     : null;
 }

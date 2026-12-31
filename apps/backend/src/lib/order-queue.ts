@@ -65,8 +65,8 @@ export type QueueRow = {
   stock_short: boolean;
   /**
    * Lines still to pack, as the core fulfilment route takes them; empty once packed. A cancelled
-   * parcel's lines are to pack again. Not on a cancelled order, or one whose money went back
-   * before anything was sent (`refundedBeforeSending`).
+   * parcel's lines are to pack again, but not units a claim wrote off. Not on a cancelled order,
+   * or one whose money went back before anything was sent (`refundedBeforeSending`).
    */
   to_pack: { id: string; quantity: number }[];
   /**
@@ -107,6 +107,7 @@ export const QUEUE_ORDER_FIELDS = [
   "items.quantity",
   "items.metadata",
   "items.detail.fulfilled_quantity",
+  "items.detail.written_off_quantity",
   "shipping_address.first_name",
   "shipping_address.last_name",
   "shipping_address.phone",
@@ -142,7 +143,7 @@ export type QueueOrder = {
     product_title?: string | null;
     quantity: number;
     metadata?: Record<string, unknown> | null;
-    detail?: { fulfilled_quantity?: number | null } | null;
+    detail?: { fulfilled_quantity?: number | null; written_off_quantity?: number | null } | null;
   }[];
   shipping_address?: Record<string, string | null> | null;
   shipping_methods?: { shipping_option_id?: string | null }[];
@@ -240,7 +241,10 @@ export function toRow(
       : products
           .map((i) => ({
             id: i.id,
-            quantity: Number(i.quantity) - Number(i.detail?.fulfilled_quantity ?? 0),
+            quantity:
+              Number(i.quantity) -
+              Number(i.detail?.fulfilled_quantity ?? 0) -
+              Number(i.detail?.written_off_quantity ?? 0),
           }))
           .filter((i) => i.quantity > 0);
   return {

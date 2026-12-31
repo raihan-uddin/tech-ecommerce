@@ -563,6 +563,11 @@ medusaIntegrationTestRunner({
         const parcel = fulfillments.find((f: { items: { line_item_id: string }[] }) =>
           f.items.some((i) => i.line_item_id === replacement.id),
         );
+        // Its label only: the customer has the first parcel already (issue 2090).
+        expect((await get(`/admin/parcel-labels?order_ids=${order.id}`)).status).toBe(200);
+        expect((await auditEntry("parcel_label.print")).after).toMatchObject({
+          fulfillment_ids: [parcel.id],
+        });
         const shipped = await post(
           `/admin/orders/${order.id}/fulfillments/${parcel.id}/shipments`,
           {

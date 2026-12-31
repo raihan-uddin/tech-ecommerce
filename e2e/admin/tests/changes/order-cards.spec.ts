@@ -70,14 +70,12 @@ test("the courier form comes with the parcel and goes with it; no request while 
   await fulfil(page);
   await expect(ship).toBeVisible();
   await expect(hint).toHaveCount(0);
-  // The history card too, not only the box for the parcel.
-  await expect(page.getByRole("cell", { name: /fulfil/ }).first()).toBeVisible();
-
   await loaded(page, "after packing");
   const asked: string[] = [];
   page.on("request", (r) => {
     const path = new URL(r.url()).pathname;
-    if (path.startsWith("/admin/orders/")) asked.push(path);
+    // The cards' own requests: the order's, the History card's and the personal data's.
+    if (/^\/admin\/(orders\/|audit$|customers\/.*open-points$)/.test(path)) asked.push(path);
   });
   await page.waitForTimeout(5_000);
   expect(asked).toEqual([]);
@@ -86,6 +84,36 @@ test("the courier form comes with the parcel and goes with it; no request while 
   await page.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click();
   await expect(hint).toBeVisible();
   await expect(ship).toHaveCount(0);
+  // The history card too. An entry is written just after the answer, so the packing is looked for.
+  await expect(page.getByRole("cell", { name: /fulfil/ }).first()).toBeVisible();
+  await sameLoad();
+});
+
+test("the cash to collect follows a confirmed order edit", async ({ page }) => {
+  const { owner, id } = await newOrder();
+  const url = `/admin/orders/${id}`;
+  type Order = { total: number; items: { id: string }[] };
+  const read = async () =>
+    (await ok<{ order: Order }>(await owner.get(`${url}?fields=total,items.id`))).order;
+  const before = await read();
+  const item = before.items[0]!.id;
+  await ok(
+    await owner.post(`${url}/fulfillments`, { data: { items: [{ id: item, quantity: 1 }] } }),
+  );
+  const cash = (total: number) =>
+    page.getByText(new RegExp(`Cash to collect: .*${total.toLocaleString("en-IN")}$`)).first();
+
+  // An edit that waits for its confirmation: Medusa's own box on the order page has the button.
+  const edit = "/admin/order-edits";
+  await ok(await owner.post(edit, { data: { order_id: id } }));
+  await ok(await owner.post(`${edit}/${id}/items/item/${item}`, { data: { quantity: 2 } }));
+  await ok(await owner.post(`${edit}/${id}/request`, { data: {} }));
+
+  const { sameLoad } = await openOrder(page, id);
+  await expect(cash(before.total)).toBeVisible();
+  await page.getByRole("button", { name: "Force confirm", exact: true }).click();
+  await expect.poll(async () => (await read()).total).toBeGreaterThan(before.total);
+  await expect(cash((await read()).total)).toBeVisible();
   await sameLoad();
 });
 

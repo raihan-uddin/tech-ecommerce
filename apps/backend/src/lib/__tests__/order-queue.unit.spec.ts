@@ -263,6 +263,24 @@ describe("order queue rows (#342)", () => {
     expect(at([done, packed], { status: "canceled" }).to_send).toBe(false);
   });
 
+  it("a claimed product whose parcel did not arrive is not to send again, only the new one", () => {
+    // Marked "not arrived": Medusa takes the parcel back, and the claim wrote the old unit off.
+    const items = [
+      {
+        id: "item_1",
+        title: "Camera",
+        quantity: 1,
+        detail: { fulfilled_quantity: 0, written_off_quantity: 1 },
+      },
+      { id: "item_9", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 0 } },
+    ];
+    const claimed = order({ items, returns: [{ status: "requested" }] });
+    expect(toRow(claimed, codes)).toMatchObject({
+      to_send: true,
+      to_pack: [{ id: "item_9", quantity: 1 }],
+    });
+  });
+
   it("the tab Parcel to send has the marked rows of every status (issue 2090)", () => {
     const items = [
       { id: "item_1", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 1 } },

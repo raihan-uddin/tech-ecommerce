@@ -397,6 +397,8 @@ describe("query keys of our cards on the order page (issue 2090)", () => {
     const qc = new QueryClient();
     const key = orderCardKey("order_1", "helper");
     const stale = () => qc.getQueryState(key)?.isInvalidated;
+    // Medusa's dashboard does not export its keys, so these are copied: an upgrade that changes
+    // them fails e2e/admin/tests/changes/order-cards.spec.ts, not this test.
     // What the dashboard refreshes: parcels all of "orders"; payments, edits, returns, claims and
     // exchanges every order's details; a cancelled order its own.
     for (const refreshed of [["orders"], ["orders", "detail"], ["orders", "detail", "order_1"]]) {
