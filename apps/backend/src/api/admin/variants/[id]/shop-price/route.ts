@@ -1,11 +1,14 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
-import { setVariantShopPriceWorkflow } from "../../../../../workflows/pricing/set-variant-shop-price";
+import {
+  MAX_SHOP_PRICE,
+  setVariantShopPriceWorkflow,
+} from "../../../../../workflows/pricing/set-variant-shop-price";
 import { GET } from "../pricing/route";
 
 export const SetShopPriceBody = z
-  .object({ amount: z.number(), remove_region: z.boolean().optional() })
+  .object({ amount: z.number().max(MAX_SHOP_PRICE), remove_region: z.boolean().optional() })
   .strict();
 
 /**

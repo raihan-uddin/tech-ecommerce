@@ -88,6 +88,9 @@ const setInfoStep = createStep(
           call_for_price: previous?.call_for_price ?? false,
         },
         after: { amount: call_for_price ? null : amount, card_amount, call_for_price },
+        // Call for price removes every own price, not only the one customers pay: a variant
+        // with only quantity prices is cleared too.
+        clear_prices: call_for_price && (variant.prices?.length ?? 0) > 0,
       },
       {
         variant_id,
@@ -114,10 +117,7 @@ export const updateVariantPriceInfoWorkflow = createWorkflow(
   "update-variant-price-info",
   (input: Input) => {
     const result = setInfoStep(input);
-    when(
-      { result },
-      ({ result }) => result.before.amount !== null && result.after.amount === null,
-    ).then(() => {
+    when({ result }, ({ result }) => result.clear_prices).then(() => {
       // By id, not with a selector: only then Medusa's undo puts every price back with its rules
       // when a later step fails (issue 1989).
       updateProductVariantsWorkflow.runAsStep({

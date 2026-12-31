@@ -19,6 +19,9 @@ import { syncSearchStep } from "../search/sync-search-step";
 // history, price alerts, search sync and `catalogueChanged()` as a save in Medusa's price editor
 // does. Audited fail-closed as `price.update` with the same before → after as that save.
 
+/** The highest shop price staff can save (a typo guard: ৳10 crore). */
+export const MAX_SHOP_PRICE = 100_000_000;
+
 type Input = { variant_id: string; amount: number; remove_region: boolean; actor: AuditActor };
 
 type Row = { id: string; sku: string | null; prices?: VariantPrice[] };
@@ -33,10 +36,10 @@ const snapshot = (v: Row, prices: { amount: number | string; currency_code: stri
 const planStep = createStep(
   "plan-variant-shop-price",
   async ({ variant_id, amount, remove_region }: Input, { container }) => {
-    if (!Number.isInteger(amount) || amount <= 0) {
+    if (!Number.isInteger(amount) || amount <= 0 || amount > MAX_SHOP_PRICE) {
       throw new MedusaError(
         MedusaError.Types.INVALID_DATA,
-        "The price must be a whole number of taka above 0.",
+        `The price must be a whole number of taka above 0 and at most ${MAX_SHOP_PRICE}.`,
       );
     }
     const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({

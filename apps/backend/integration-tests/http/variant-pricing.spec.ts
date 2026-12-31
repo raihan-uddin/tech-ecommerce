@@ -170,6 +170,7 @@ medusaIntegrationTestRunner({
       let productId: string;
       let variantId: string;
       let plainId: string;
+      let plainProductId: string;
       let regionId: string;
       let listId: string;
 
@@ -213,6 +214,7 @@ medusaIntegrationTestRunner({
         productId = result[0]!.id;
         variantId = result[0]!.variants[0]!.id;
         plainId = result[1]!.variants[0]!.id;
+        plainProductId = result[1]!.id;
         // A price-list price (a deal above the price, so it never wins) must stay as it is.
         const lists = await createPriceListsWorkflow(container).run({
           input: {
@@ -394,6 +396,7 @@ medusaIntegrationTestRunner({
           { amount: 0 },
           { amount: -5 },
           { amount: 4999.5 },
+          { amount: 100_000_001 }, // above the typo guard
           { amount: "5000" },
           { amount: 5000, remove_region: "yes" },
           { amount: 5000, card_amount: 1 },
@@ -417,6 +420,31 @@ medusaIntegrationTestRunner({
         expect(refused.data.message).toMatch(/Call for price is on.*Switch it off first/);
         expect((await stored()).filter((p) => p.list)).toEqual(before.filter((p) => p.list));
         expect((await stored()).filter((p) => !p.list)).toEqual([]); // call for price removed them
+      });
+
+      it("call for price clears a variant that has only quantity prices (review of #2326)", async () => {
+        const owner = await staffUser(getContainer(), "owner");
+        const only = await api.post(
+          `/admin/products/${plainProductId}/variants/${plainId}`,
+          { prices: [{ currency_code: "bdt", amount: 4000, min_quantity: 10 }] },
+          { headers: owner.headers, ...ok },
+        );
+        expect(only.status).toBe(200);
+        expect((await read(plainId, owner.headers)).data.pricing.amount).toBeNull();
+        const cfp = await api.post(
+          `/admin/variants/${plainId}/pricing`,
+          { card_amount: null, call_for_price: true },
+          { headers: owner.headers, ...ok },
+        );
+        expect(cfp.status).toBe(200);
+        const { data } = await getContainer()
+          .resolve("query")
+          .graph({ entity: "product_variant", fields: ["prices.id"], filters: { id: plainId } });
+        expect((data[0] as { prices?: unknown[] }).prices ?? []).toEqual([]);
+        // The highest shop price is accepted; the call-for-price refusal comes after the limit.
+        expect((await save({ amount: 100_000_000 }, owner.headers, plainId)).data.message).toMatch(
+          /Call for price is on/,
+        );
       });
 
       it("without the rights: 403 with the keys; reading needs prices.view; no cost without cost.view", async () => {
