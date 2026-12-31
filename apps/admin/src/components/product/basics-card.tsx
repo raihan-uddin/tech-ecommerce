@@ -117,7 +117,7 @@ export function BasicsCard() {
 }
 
 /** packages/ui has no multi-line field yet: the same label, box and help as its Input. */
-function TextArea({
+export function TextArea({
   label,
   ref,
   value,
