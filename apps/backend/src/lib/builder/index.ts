@@ -374,3 +374,13 @@ export async function engineInput(container: MedusaContainer, draft?: BuilderSet
   };
   return { catalogue, ctx };
 }
+
+/**
+ * The limit for accepting a quotation: the percentage on top of the cost, as when quotations were
+ * first sent, so a sent one is not refused by the stricter share of the price (issue 2167).
+ * n% on the cost is n / (100 + n) of the price; the last term keeps the boundary itself allowed.
+ */
+export const quotedContext = (ctx: EngineContext): EngineContext => ({
+  ...ctx,
+  min_margin_pct: Math.max(0, (100 * ctx.min_margin_pct) / (100 + ctx.min_margin_pct) - 1e-9),
+});

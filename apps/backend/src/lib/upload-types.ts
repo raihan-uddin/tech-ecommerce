@@ -65,9 +65,17 @@ export function imageUploadsOnly(
 }
 
 /**
+ * Without file storage a product import cannot start. Medusa's import page shows this message as
+ * it is, so it has both languages.
+ */
+export const IMPORT_NEEDS_STORAGE =
+  "Nothing was imported. The import needs file storage, and that is not set up yet. Tell our support. / কিছুই ইমপোর্ট হয়নি। ইমপোর্টের জন্য ফাইল স্টোরেজ লাগে, আর সেটি এখনো চালু করা হয়নি। আমাদের সাপোর্টকে জানান।";
+
+/**
  * `POST /admin/uploads/presigned-urls` lets the browser put a file straight into the bucket,
  * where its bytes can't be checked. Only private uploads (the product CSV import) may use it;
- * the private bucket is never served publicly.
+ * the private bucket is never served publicly. Without a bucket (medusa-config.ts) there is nowhere
+ * to put it.
  */
 export function privatePresignedOnly(
   req: MedusaRequest,
@@ -82,5 +90,14 @@ export function privatePresignedOnly(
     });
     return;
   }
+  if (!process.env.S3_BUCKET) {
+    res.status(400).json({ type: "invalid_data", message: IMPORT_NEEDS_STORAGE });
+    return;
+  }
   next();
+}
+
+/** Files are deleted in the media library, which refuses one that is in use (issue 1970). */
+export function mediaLibraryDeletesOnly(_req: MedusaRequest, res: MedusaResponse) {
+  res.status(403).json({ type: "not_allowed", message: "Delete files in the media library." });
 }

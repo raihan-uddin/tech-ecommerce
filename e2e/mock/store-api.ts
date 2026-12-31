@@ -48,6 +48,13 @@ const stockNow = new Map<string, { stock_state: string; low_stock_qty?: number }
 let readyNow = true;
 
 /**
+ * Test hook (backend-away.spec.ts, issue 1940): POST /__mock/away?state=on|hang|index|off. While on, every
+ * other path closes the connection without an answer, as a stopped backend does. `hang`: the
+ * connection stays open and never gets one (issue 1996). `index`: only the search index is away.
+ */
+let awayNow = "off";
+
+/**
  * Test hook (theme.spec.ts): Theme & Layout as the shop published it in admin (issue 353).
  * POST /__mock/theme with the theme as JSON; an empty body goes back to "nothing published".
  * The storefront shows it after its `settings` tag is revalidated.
@@ -75,6 +82,17 @@ let feesNow: { inside_dhaka?: number | null; outside_dhaka?: number | null } = {
  * empty body goes back to none saved (client.json banners).
  */
 let homeBannersNow: unknown = undefined;
+
+/**
+ * Test hook (meta-pixel.spec.ts, issue 558): the Meta pixel id and whether a Conversions API
+ * token is saved, as `analytics` of the storefront settings. POST /__mock/analytics with
+ * `{ meta_pixel_id?, meta_server_events? }`; an empty body goes back to GA4 only (and forgets the
+ * relayed events). The storefront shows it after its `settings` tag is revalidated.
+ * `metaEvents`: what the storefront's relay sent to POST /store/meta/events, read back with
+ * GET /__mock/meta-events.
+ */
+let analyticsNow: Record<string, unknown> = storefront.analytics;
+let metaEvents: unknown[] = [];
 
 /**
  * Test hook (feature-switches.spec.ts): the shop's demand switches (Business & legal → Stock,
@@ -192,6 +210,11 @@ function handle(req: IncomingMessage, res: ServerResponse) {
   const q = url.searchParams;
   const limit = Number(q.get("limit") ?? 50);
   const offset = Number(q.get("offset") ?? 0);
+  if (!url.pathname.startsWith("/__mock/")) {
+    if (awayNow === "on") return void req.socket.destroy();
+    if (awayNow === "hang") return;
+    if (awayNow === "index" && url.pathname === "/multi-search") return json(res, 503, {});
+  }
   switch (url.pathname) {
     case "/store/regions":
       return json(res, 200, { regions: [region], count: 1, limit, offset });
@@ -312,6 +335,9 @@ function handle(req: IncomingMessage, res: ServerResponse) {
     // The backend's readiness (shop-status.spec.ts, issue 1872).
     case "/ready":
       return json(res, readyNow ? 200 : 503, { status: readyNow ? "ok" : "error" });
+    case "/__mock/away":
+      awayNow = q.get("state") ?? "off";
+      return json(res, 200, { ok: true });
     case "/__mock/ready":
       readyNow = q.get("state") !== "down";
       return json(res, 200, { ok: true });
@@ -354,6 +380,7 @@ function handle(req: IncomingMessage, res: ServerResponse) {
             ...(freeOverNow === undefined ? {} : { free_over: freeOverNow }),
           },
           ...(homeBannersNow === undefined ? {} : { home_banners: homeBannersNow }),
+          analytics: analyticsNow,
           demand: demandNow,
           listing: listingNow,
           theme: themeNow,
@@ -472,6 +499,29 @@ function handle(req: IncomingMessage, res: ServerResponse) {
     }
     case "/__mock/not-found-reports":
       return json(res, 200, { reports: notFoundReports });
+    // The Meta Conversions API relay (issue 558): the mock keeps what the storefront sent.
+    case "/store/meta/events": {
+      if (req.method !== "POST") break;
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        metaEvents.push(JSON.parse(raw || "{}"));
+        res.writeHead(204).end();
+      });
+      return;
+    }
+    case "/__mock/meta-events":
+      return json(res, 200, { events: metaEvents });
+    case "/__mock/analytics": {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        analyticsNow = { ...storefront.analytics, ...(raw ? JSON.parse(raw) : {}) };
+        metaEvents = [];
+        json(res, 200, { ok: true });
+      });
+      return;
+    }
     case "/__mock/theme": {
       let raw = "";
       req.on("data", (c) => (raw += c));
@@ -639,6 +689,7 @@ function handle(req: IncomingMessage, res: ServerResponse) {
       url,
       (source) => (builderOnNow ? packageForCart(source) : null),
       pickupOnNow,
+      (id) => stockNow.get(id),
     )
   )
     return;

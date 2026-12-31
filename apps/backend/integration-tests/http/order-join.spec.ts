@@ -3,10 +3,13 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { confirmCustomerEmail } from "../../src/lib/email-confirmation";
 import { joinAuditId, joinGuestOrders } from "../../src/lib/order-join";
 import { resetRateLimits } from "../../src/lib/rate-limit";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
 import { placeOrder } from "../helpers/checkout";
 import { loadAllClients } from "../helpers/clients";
 import { configureEmail, mockBrevo } from "../helpers/email";
+import { eraseCustomer } from "../helpers/erase";
+import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(300 * 1000);
 
@@ -286,8 +289,110 @@ medusaIntegrationTestRunner({
         });
         await pg().raw(`update order_change set status = 'confirmed' where id = ?`, [transfer.id]);
 
-        expect(await join(me.id)).toEqual([open]);
+        // The newer order can never join: it does not take the one place of this run.
+        expect(await joinGuestOrders(getContainer(), me.id, "sign_in", 1)).toEqual([open]);
         expect(await ownerOf(moved)).not.toBe(me.id);
+      });
+
+      it("an account with a Google login for another address joins nothing", async () => {
+        const email = "google-other@example.test";
+        const me = await holder("01711211218", email);
+        const orderId = await guestOrder(email, "01711211218");
+        const auth = getContainer().resolve(Modules.AUTH);
+        const login = (entity_id: string, address: string) =>
+          auth.createAuthIdentities({
+            app_metadata: { customer_id: me.id },
+            provider_identities: [
+              {
+                provider: "google",
+                entity_id,
+                user_metadata: { email: address, email_verified: true },
+              },
+            ],
+          });
+        await login("g-join-other", "someone@example.test");
+        expect(await join(me.id)).toEqual([]);
+        expect(await ownerOf(orderId)).not.toBe(me.id);
+
+        // Only a Google login for the account's own email is left.
+        await pg().raw(`delete from provider_identity where entity_id = 'g-join-other'`);
+        await login("g-join-own", "Google-Other@example.test");
+        expect(await join(me.id)).toEqual([orderId]);
+      });
+
+      it("while an email change waits for its link nothing joins", async () => {
+        const me = await holder("01711211219", "stays@example.test");
+        const orderId = await guestOrder("stays@example.test", "01711211219");
+        const asked = await api.post(
+          "/store/customers/me/email",
+          { current_password: PASSWORD, new_email: "next@example.test" },
+          me.auth,
+        );
+        expect(asked.status).toBe(200);
+        expect(await join(me.id)).toEqual([]);
+
+        // The link ran out unused: the account keeps its email.
+        await pg().raw(`update email_change_token set expires_at = now() where customer_id = ?`, [
+          me.id,
+        ]);
+        expect(await join(me.id)).toEqual([orderId]);
+      });
+
+      it("two guests with one mobile number and two emails: only the account's own email joins", async () => {
+        const me = await holder("01711211220", "first@example.test");
+        const mine = await guestOrder("first@example.test", "01711211220");
+        const theirs = await guestOrder("second@example.test", "01711211220");
+        const guest = await ownerOf(theirs);
+        expect(await join(me.id)).toEqual([mine]);
+        expect(await ownerOf(theirs)).toBe(guest);
+      });
+
+      it("the mobile number changed: orders with the new number join, the old number counts no more", async () => {
+        const me = await holder("01711211221", "number@example.test");
+        const joined = await guestOrder("number@example.test", "01711211221");
+        expect(await join(me.id)).toEqual([joined]);
+
+        const withOld = await guestOrder("number@example.test", "01711211221");
+        const withNew = await guestOrder("number@example.test", "01711211222");
+        await pg().raw(`update customer set phone = '01711211222' where id = ?`, [me.id]);
+        expect(await join(me.id)).toEqual([withNew]);
+        expect(await ownerOf(withOld)).not.toBe(me.id);
+        // What joined before stays.
+        expect(await ownerOf(joined)).toBe(me.id);
+      });
+
+      it("the erase of the account covers a joined order and its checkout; nothing joins it afterwards", async () => {
+        await seedRoles(getContainer());
+        const owner = await staffUser(getContainer(), "owner");
+        const email = "gone@example.test";
+        const me = await holder("01711211223", email);
+        const orderId = await guestOrder(email, "01711211223");
+        expect(await join(me.id)).toEqual([orderId]);
+        const cancelled = await api.post(
+          `/admin/orders/${orderId}/cancel`,
+          {},
+          { headers: owner.headers },
+        );
+        expect(cancelled.status).toBe(200);
+        expect((await eraseCustomer(api, me.id, owner.headers)).status).toBe(200);
+
+        const { rows } = await pg().raw(
+          `select o.email, oa.phone, oa.address_1, c.email as cart_email,
+                  ca.phone as cart_phone, ca.address_1 as cart_address
+             from "order" o
+             left join order_address oa on oa.id = o.shipping_address_id
+             join order_cart oc on oc.order_id = o.id
+             join cart c on c.id = oc.cart_id
+             left join cart_address ca on ca.id = c.shipping_address_id
+            where o.id = ?`,
+          [orderId],
+        );
+        expect(rows).toHaveLength(1);
+        expect(Object.values(rows[0]!).filter((v) => v !== null)).toEqual([]);
+
+        const later = await guestOrder(email, "01711211223");
+        expect(await join(me.id)).toEqual([]);
+        expect(await ownerOf(later)).not.toBe(me.id);
       });
 
       it("an order of another account never moves; two accounts with one email or number get nothing", async () => {

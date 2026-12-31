@@ -206,12 +206,11 @@ test("a logo uploaded in Admin → Payments shows in the method's tile; others k
 }) => {
   const file = new URL(`../../clients/${process.env.CLIENT}/client.json`, import.meta.url);
   const domain = (JSON.parse(readFileSync(file, "utf8")) as { domains: string[] }).domains[0];
-  const logo = { url: `https://media.${domain}/e2e-bkash.png`, width: 1, height: 1 };
-  // A 1 px PNG stands in for the upload (the media host is not reachable in e2e).
-  const PIXEL =
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+  const logo = { url: `https://media.${domain}/e2e-bkash.png`, width: 300, height: 100 };
+  // A plain 3:1 drawing stands in for the upload (the media host is not reachable in e2e).
+  const WIDE = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"/>';
   await page.route(`https://media.${domain}/**`, (r) =>
-    r.fulfill({ status: 200, contentType: "image/png", body: Buffer.from(PIXEL, "base64") }),
+    r.fulfill({ status: 200, contentType: "image/svg+xml", body: WIDE }),
   );
   const cartId = await cartWithRules(page, isMobile, [
     { code: "bkash", name: { en: "bKash", bn: "bKash" }, logo },
@@ -231,9 +230,49 @@ test("a logo uploaded in Admin → Payments shows in the method's tile; others k
     await expect(img).toHaveAttribute("src", logo.url);
     await expect(img).toHaveAttribute("alt", "");
     await expect(img).toBeVisible();
-    expect(await img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1);
+    await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(300);
+    // A wide logo widens its tile, up to 80 px, instead of shrinking into a square (issue 2267).
+    const tile = (await img.locator("..").boundingBox())!;
+    expect(tile.height).toBeLessThanOrEqual(30);
+    expect(tile.width).toBeGreaterThan(70);
+    expect(tile.width).toBeLessThanOrEqual(80);
     const cod = page.locator("label", { has: page.getByRole("radio", { name: cash }) });
     await expect(cod.locator("img")).toHaveCount(0);
     await expect(cod.locator("svg")).toHaveCount(1);
+  }
+});
+
+test("a method alone in its group fills the payment step's width (issue 2267)", async ({
+  page,
+  isMobile,
+}) => {
+  const cartId = await cartWithRules(page, isMobile, [
+    { code: "cod" },
+    { code: "sslcommerz" },
+    { code: "bkash", name: { en: "bKash", bn: "bKash" } },
+  ]);
+  await page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, {
+    data: { state: "unpaid", gateways: ["sslcommerz", "bkash"] },
+  });
+  if (isMobile) await page.setViewportSize({ width: 360, height: 800 });
+  for (const [path, delivery] of [
+    ["/checkout", /Home delivery/],
+    ["/bn/checkout", /হোম ডেলিভারি/],
+  ] as const) {
+    await page.goto(path);
+    await page.getByRole("radio", { name: delivery }).check();
+    await expect(paymentRadios(page)).toHaveCount(3);
+    const step = page.locator('section[aria-labelledby="step-3"] > fieldset');
+    const width = (await step.boundingBox())!.width;
+    const tiles = await step.locator("label").evaluateAll((labels) =>
+      labels.map((l) => ({
+        width: l.getBoundingClientRect().width,
+        overflow: l.scrollWidth - l.clientWidth,
+      })),
+    );
+    for (const tile of tiles) {
+      expect(Math.abs(tile.width - width)).toBeLessThanOrEqual(1);
+      expect(tile.overflow).toBeLessThanOrEqual(0); // the long card name wraps
+    }
   }
 });

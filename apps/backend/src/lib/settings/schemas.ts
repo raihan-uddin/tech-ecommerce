@@ -9,7 +9,6 @@ export const SETTING_KEYS = [
   "stock",
   "pricing",
   "demand",
-  "checkout",
   "tax",
   "order_alerts",
   "couriers",
@@ -23,6 +22,7 @@ export const SETTING_KEYS = [
   "campaign_pages",
   "shop_by_need",
   "notifications",
+  "quotations",
   "staff_login",
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
@@ -108,6 +108,36 @@ export const paymentFee = feePkg.paymentFee;
 export const paymentFeeOf = feePkg.paymentFeeOf;
 /** Lines without the fee line, the fee and its percent. */
 export const withoutPaymentFee = feePkg.withoutPaymentFee;
+
+type TaxLines = readonly ({ rate?: unknown; total?: unknown } | null)[] | null;
+type OrderAmountsPackage = {
+  orderAmounts<
+    T extends { quantity: unknown; original_total?: unknown; tax_lines?: TaxLines },
+  >(order: {
+    items?: readonly T[] | null;
+    item_total?: unknown;
+    item_discount_total?: unknown;
+    shipping_total?: unknown;
+    shipping_methods?: readonly ({ tax_lines?: TaxLines } | null)[] | null;
+    credit_line_total?: unknown;
+    total: unknown;
+  }): {
+    items: { line: T; returned: number; remaining: number; ordered: number }[];
+    subtotal: number;
+    discount: number;
+    returned: number;
+    delivery: number;
+    fee: { amount: number; percent: number } | null;
+    adjustment: number;
+    vat: { rate_pct: number; amount: number }[];
+    total: number;
+  };
+};
+const amountsSpecifier: string = "@technova/clients/order-amounts";
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const amountsPkg = require(amountsSpecifier) as OrderAmountsPackage;
+/** An order's amounts as its customer pays them, for the invoice and the emails (issue 2122). */
+export const orderAmounts = amountsPkg.orderAmounts;
 
 export const isSettingKey = (k: string): k is SettingKey =>
   (SETTING_KEYS as readonly string[]).includes(k);

@@ -147,10 +147,10 @@ describe("hoursSummary and telHref", () => {
       fri: "Fri",
     };
     const label = (day: OpeningHours["day"]) => short[day];
-    expect(hoursSummary([...week, { day: "fri", closed: true }], label, "Closed")).toBe(
-      "Sat–Thu 10:00–20:00 · Fri Closed",
+    expect(hoursSummary([...week, { day: "fri", closed: true }], label, "Closed", "en")).toBe(
+      "Sat–Thu 10:00 AM – 8:00 PM · Fri Closed",
     );
-    expect(hoursSummary([], label, "Closed")).toBeUndefined();
+    expect(hoursSummary([], label, "Closed", "bn")).toBeUndefined();
   });
 
   it("builds a tel link from the published number", () => {

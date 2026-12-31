@@ -149,4 +149,34 @@ test("nothing to pay any more: paid nothing, and the cash page still lists the o
   await expect(row).toContainText("E2ECASH1");
   await expect(row).toContainText(taka(before));
   await expect(page.getByText("Customer paid less than was to be collected")).toBeVisible();
+  // Part of it comes in later (issue 1965): never more than is missing.
+  await row.getByRole("button", { name: /^Record later money/ }).click();
+  const form = page.getByRole("dialog");
+  const save = form.getByRole("button", { name: "Record later money" });
+  await form.getByLabel("Money received (৳)").fill(String(before + 1));
+  await expect(form.getByRole("alert")).toContainText("ask the Owner");
+  await expect(save).toBeDisabled();
+  await form.getByLabel("Money received (৳)").fill("100");
+  await save.click();
+  await expect(page.getByText("Recorded: ৳100").first()).toBeVisible();
+  await expect(row).toContainText("৳100");
+});
+
+test("all of it came back and nothing was paid: the Owner gives up the delivery charge", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { id, before, after } = await changedOnItsWay(1, 0);
+  await page.goto(`/app/orders/${id}`, { waitUntil: "domcontentloaded" });
+  const give = page.getByRole("button", { name: new RegExp(`^Paid nothing, give up .*${after}$`) });
+  await expect(give).toBeDisabled(); // no note yet
+  await page.locator("#give-up-note").fill("Refused at the door");
+  await give.click();
+  await expect(page.getByText("The order's total goes down by")).toBeVisible();
+  await page.getByRole("button", { name: new RegExp(`^Give up .*${after}$`) }).click();
+  await expect(page.getByText("Cash on Delivery money")).toHaveCount(0);
+  await page.goto("/app/cash-on-delivery", { waitUntil: "domcontentloaded" });
+  const row = page.getByRole("row").filter({ has: page.locator(`a[href$="/orders/${id}"]`) });
+  await expect(row).toContainText(taka(before));
+  await expect(row).toContainText("Refused at the door");
 });

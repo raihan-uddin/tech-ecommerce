@@ -25,7 +25,7 @@ export const ConnectBody = z.object({
 export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   const { code, state, grant } = req.validatedBody as z.infer<typeof ConnectBody>;
   const customerId = req.auth_context.actor_id;
-  if (!checkConnectGrant(req.scope, customerId, grant)) {
+  if (!(await checkConnectGrant(req.scope, customerId, grant))) {
     res.status(403).json({
       type: "not_allowed",
       code: "reauth_required",
@@ -39,6 +39,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       req.scope,
       customerId,
       { query: { code, state }, url: req.url, headers: req.headers as Record<string, unknown> },
+      grant,
       shopperActor(),
     );
     if (!before) await notifyLoginAdded(req.scope, customerId);

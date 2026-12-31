@@ -8,6 +8,7 @@ import { localePath } from "../../i18n/alternates.ts";
 import { parseAddress, toCustomerAddress, type AddressErrors } from "../addresses.ts";
 import {
   isEmailToken,
+  isStaffEmailToken,
   parseEmailChange,
   parsePasswordChange,
   safeNext,
@@ -79,17 +80,53 @@ export async function saveAddress(_prev: AddressState, form: FormData): Promise<
   redirect(localePath(routes.accountAddresses, locale));
 }
 
+/**
+ * Deletes a saved address. When that leaves addresses but no default (the default was the one
+ * deleted), the first one left becomes the default, so the checkout still starts filled in
+ * (issue 2113). `removed`: the page says so and moves focus there (the focused card is gone).
+ */
 export async function deleteAddress(form: FormData): Promise<void> {
   const locale = localeOf(form);
   const id = idOf(form);
-  try {
-    if (id) await medusa().store.customer.deleteAddress(id, await backendClientHeaders());
-  } catch (err) {
-    if (status(err) === 401) toLogin(locale, routes.accountAddresses);
-    // Already deleted (a second click, another tab): the list shows the truth.
-    if (status(err) !== 404) throw err;
+  let moved = false;
+  if (id) {
+    const headers = await backendClientHeaders();
+    try {
+      await medusa().store.customer.deleteAddress(id, headers);
+    } catch (err) {
+      if (status(err) === 401) toLogin(locale, routes.accountAddresses);
+      // Already deleted (a second click, another tab): the list shows the truth, and the
+      // default still moves if that deletion left none.
+      if (status(err) !== 404) addressFailed(locale, "delete", err);
+    }
+    moved = await keepDefaultAddress(headers);
   }
-  redirect(localePath(routes.accountAddresses, locale));
+  redirect(`${localePath(routes.accountAddresses, locale)}?removed=${moved ? "default" : "1"}`);
+}
+
+/** The backend failed: back to the list, which says "That didn't work" (not the error page). */
+function addressFailed(locale: "en" | "bn", what: string, err: unknown): never {
+  console.error(`address ${what} failed`, status(err) ?? err);
+  redirect(`${localePath(routes.accountAddresses, locale)}?failed=1`);
+}
+
+/** True when it made another address the default. The address is deleted either way. */
+async function keepDefaultAddress(headers: Record<string, string>): Promise<boolean> {
+  try {
+    const { addresses } = await medusa().store.customer.listAddress({ limit: 50 }, headers);
+    const next = addresses[0];
+    if (!next || addresses.some((a) => a.is_default_shipping)) return false;
+    await medusa().store.customer.updateAddress(
+      next.id,
+      { is_default_shipping: true },
+      {},
+      headers,
+    );
+    return true;
+  } catch (err) {
+    console.error("default address not moved", status(err));
+    return false;
+  }
 }
 
 /** Cancels one of the customer's own waiting stock or price alerts (issues 925, 905). */
@@ -131,7 +168,7 @@ export async function setDefaultAddress(form: FormData): Promise<void> {
     }
   } catch (err) {
     if (status(err) === 401) toLogin(locale, routes.accountAddresses);
-    if (status(err) !== 404) throw err;
+    if (status(err) !== 404) addressFailed(locale, "default", err);
   }
   redirect(localePath(routes.accountAddresses, locale));
 }
@@ -372,6 +409,48 @@ export type EmailConfirmState =
   | { status: "taken" }
   | { status: "rate"; minutes: number }
   | { status: "error" };
+
+export type AddEmailState =
+  | { status: "idle" }
+  | { status: "invalid"; errors: Errors<"phone"> }
+  | { status: "done" }
+  /** A wrong number or a link that no longer works: the backend answers both the same. */
+  | { status: "refused" }
+  | { status: "taken" }
+  | { status: "rate"; minutes: number }
+  | { status: "error" };
+
+/**
+ * /account/add-email, the link that staff started for an account without an email (issue 2000):
+ * the email is added only with the mobile number the customer signs in with.
+ */
+export async function addEmailWithNumber(
+  _prev: AddEmailState,
+  form: FormData,
+): Promise<AddEmailState> {
+  const token = form.get("token");
+  const rawPhone = form.get("phone");
+  if (typeof token !== "string" || !isStaffEmailToken(token)) return { status: "refused" };
+  const phone = typeof rawPhone === "string" ? normalizeBdMobile(rawPhone.slice(0, 40)) : null;
+  if (!phone) return { status: "invalid", errors: { phone: "invalid" } };
+  try {
+    const res = await post<{ ok: true; token?: string }>(
+      "/store/customers/email-confirm",
+      { token, phone },
+      await backendClientHeaders(),
+    );
+    if (res.token) await setSessionCookie(res.token);
+    return { status: "done" };
+  } catch (err) {
+    if (err instanceof BackendError) {
+      if (err.status === 400) return { status: "refused" };
+      if (err.status === 409 && err.code === "email_in_use") return { status: "taken" };
+      if (err.status === 429) return { status: "rate", minutes: err.minutes };
+    }
+    console.error("add email failed", err instanceof BackendError ? err.status : err);
+    return { status: "error" };
+  }
+}
 
 /**
  * The button on /account/confirm-email: uses up the link's single-use token, for an email change

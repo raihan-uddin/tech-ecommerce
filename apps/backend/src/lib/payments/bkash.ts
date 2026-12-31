@@ -1,7 +1,15 @@
+import type { GatewayConfig } from "./gateway-config";
 import { createHash } from "node:crypto";
 import Redis from "ioredis";
 import { decryptJson, encryptJson } from "../secrets/encryption";
-import { GatewayError, GatewayNoAnswer, gatewayJson, sameAmount } from "./gateways";
+import {
+  GatewayError,
+  GatewayKeysRefused,
+  GatewayNoAnswer,
+  GatewayUnclear,
+  gatewayJson,
+  sameAmount,
+} from "./gateways";
 
 /**
  * bKash tokenised checkout without agreement, API v2 (https://developer.bka.sh/docs):
@@ -22,6 +30,18 @@ export type BkashConfig = {
   app_secret: string;
 };
 
+/** The saved keys, as this file's calls take them. */
+export const bkashConfig = (cfg: GatewayConfig): BkashConfig => ({
+  mode: cfg.mode,
+  username: cfg.values.username!,
+  password: cfg.values.password!,
+  app_key: cfg.values.app_key!,
+  app_secret: cfg.values.app_secret!,
+});
+
+/** bKash's code for a log line: anything that is not a short code is not written. */
+const codeText = (code: unknown) => (/^\w{1,10}$/.test(String(code)) ? String(code) : "unreadable");
+
 // --- Grant token -------------------------------------------------------------------------
 // bKash blocks an app for an hour when it asks for more than two tokens in an hour, so the token
 // is shared by every server process (Redis, encrypted) and survives a restart. Without REDIS_URL
@@ -29,17 +49,28 @@ export type BkashConfig = {
 
 type Token = { id_token: string; expires_at: number };
 const TOKEN_AAD = "bkash.token";
+/** A Redis that takes the connection but does not answer must not hold up a payment (issue 1797). */
+const REDIS_TIMEOUT_MS = 2000;
 /** Stop using a token this long before bKash expires it. */
 const EXPIRY_MARGIN_SEC = 300;
 
+/** After a login without a readable answer, this long passes before the next one. */
+const NO_ANSWER_MS = 60_000;
+/** In Redis in the token's place while that lasts, with the time it ends. */
+const NO_ANSWER = "no-answer:";
+
 const memory = new Map<string, Token>();
+const unanswered = new Map<string, number>();
 const granting = new Map<string, Promise<string>>();
 let redis: Redis | null | undefined;
 
 function redisClient(): Redis | null {
   if (redis === undefined) {
     redis = process.env.REDIS_URL
-      ? new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: 2 })
+      ? new Redis(process.env.REDIS_URL, {
+          maxRetriesPerRequest: 2,
+          commandTimeout: REDIS_TIMEOUT_MS,
+        })
       : null;
   }
   return redis;
@@ -53,16 +84,34 @@ const tokenKey = (cfg: BkashConfig) =>
     .slice(0, 32);
 
 async function cachedToken(key: string): Promise<Token | null> {
-  let token = memory.get(key) ?? null;
-  if (!token) {
-    try {
-      const stored = await redisClient()?.get(key);
-      if (stored) token = decryptJson<Token>(stored, { aad: TOKEN_AAD });
-    } catch {
-      // Redis down or an old envelope: ask bKash for a new token.
+  const valid = (token?: Token) => (token && token.expires_at > Date.now() ? token : null);
+  const own = valid(memory.get(key));
+  if (own) return own;
+  try {
+    const stored = await redisClient()?.get(key);
+    if (stored?.startsWith(NO_ANSWER)) {
+      unanswered.set(key, Number(stored.slice(NO_ANSWER.length)));
+      return null;
     }
+    const shared = valid(stored ? decryptJson<Token>(stored, { aad: TOKEN_AAD }) : undefined);
+    // Kept here too: the next payment needs no Redis, and no new token while Redis is away.
+    if (shared) memory.set(key, shared);
+    return shared;
+  } catch {
+    // Redis down or an old envelope: ask bKash for a new token.
+    return null;
   }
-  return token && token.expires_at > Date.now() ? token : null;
+}
+
+async function noteNoAnswer(key: string) {
+  const until = Date.now() + NO_ANSWER_MS;
+  unanswered.set(key, until);
+  try {
+    // NX: never over a token that another process has got meanwhile.
+    await redisClient()?.set(key, `${NO_ANSWER}${until}`, "PX", NO_ANSWER_MS, "NX");
+  } catch {
+    // Redis down: this process still knows.
+  }
 }
 
 async function grantToken(cfg: BkashConfig, key: string): Promise<string> {
@@ -75,11 +124,14 @@ async function grantToken(cfg: BkashConfig, key: string): Promise<string> {
       password: cfg.password,
     },
     body: JSON.stringify({ app_key: cfg.app_key, app_secret: cfg.app_secret }),
+  }).catch(async (err: unknown) => {
+    if (err instanceof GatewayNoAnswer) await noteNoAnswer(key);
+    throw err;
   });
   if (res.statusCode !== "0000" || typeof res.id_token !== "string") {
     // bKash answered and said no: asking again at once only burns the two grants an hour.
     refused.set(refusalKey(cfg), Date.now() + REFUSAL_SEC * 1000);
-    throw new GatewayError(`bKash refused the keys (code ${String(res.statusCode).slice(0, 10)})`);
+    throw new GatewayKeysRefused(`bKash refused the keys (code ${codeText(res.statusCode)})`);
   }
   const ttl = Math.max(60, (Number(res.expires_in) || 3600) - EXPIRY_MARGIN_SEC);
   const token = { id_token: res.id_token, expires_at: Date.now() + ttl * 1000 };
@@ -93,7 +145,7 @@ async function grantToken(cfg: BkashConfig, key: string): Promise<string> {
 }
 
 // A refused grant is remembered for ten minutes (per process), for exactly these keys: saving
-// corrected keys in admin tries again at once. A grant that got no answer is not remembered.
+// corrected keys in admin tries again at once. For a grant without an answer see NO_ANSWER_MS.
 const REFUSAL_SEC = 600;
 const refused = new Map<string, number>();
 const refusalKey = (cfg: BkashConfig) =>
@@ -103,11 +155,16 @@ const refusalKey = (cfg: BkashConfig) =>
 
 async function idToken(cfg: BkashConfig): Promise<string> {
   if ((refused.get(refusalKey(cfg)) ?? 0) > Date.now()) {
-    throw new GatewayError("bKash refused these keys a few minutes ago; not asking again yet");
+    throw new GatewayKeysRefused(
+      "bKash refused these keys a few minutes ago; not asking again yet",
+    );
   }
   const key = tokenKey(cfg);
   const cached = await cachedToken(key);
   if (cached) return cached.id_token;
+  if ((unanswered.get(key) ?? 0) > Date.now()) {
+    throw new GatewayNoAnswer("bKash did not answer the login a moment ago; not asking again yet");
+  }
   // One grant at a time per key, however many shoppers are waiting.
   let grant = granting.get(key);
   if (!grant) {
@@ -120,6 +177,7 @@ async function idToken(cfg: BkashConfig): Promise<string> {
 /** Test helper: forget every cached token. */
 export function resetBkashTokens() {
   memory.clear();
+  unanswered.clear();
   refused.clear();
 }
 
@@ -168,17 +226,58 @@ export async function createPayment(cfg: BkashConfig, p: BkashPayment) {
   });
   const url = res.bkashURL ?? res.bKashURL;
   if (typeof res.paymentId !== "string" || !isBkashPage(url)) {
-    throw new GatewayError(
-      `bKash refused the payment (code ${String(res.externalCode).slice(0, 10)})`,
-    );
+    throw new GatewayError(`bKash refused the payment (code ${codeText(res.externalCode)})`);
   }
   return { payment_id: res.paymentId, redirect_url: url };
 }
 
+/** The bKash account and mode a payment belongs to, without showing the key. */
+const account = (cfg: BkashConfig) =>
+  createHash("sha256").update(`${cfg.mode}:${cfg.app_key}`).digest("hex").slice(0, 16);
+
+/** Kept with a payment as it is created, for `pastLife`. */
+export const madeWith = (cfg: BkashConfig) => ({
+  created_at: new Date().toISOString(),
+  account: account(cfg),
+});
+
+/** "Valid for 24 hours from creation": https://developer.bka.sh/docs/execute-payment-4 */
+const PAYMENT_ID_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Whether nobody can pay with this payment's id any more: bKash documents that an id lives 24
+ * hours. Known only for a payment of this same account and mode, whose creation time we kept.
+ */
+export function pastLife(cfg: BkashConfig, data: Record<string, unknown>, now = Date.now()) {
+  return data.account === account(cfg) && now - Date.parse(String(data.created_at)) > PAYMENT_ID_MS;
+}
+
+/**
+ * Execute's answers that say it was done before, so the money may have been taken: "The payment has
+ * already been completed", "Transaction has already been completed", "The payment execution has
+ * already been completed", "The authorized payment has already been processed"
+ * (https://developer.bka.sh/docs/payment-error-codes).
+ */
+const DONE_BEFORE = new Set(["2062", "2068", "2117", "2119"]);
+
+/**
+ * Execute's answers that do not say that nothing was taken: "Process failed", "Exception occurred"
+ * (two codes), "Duplicate for all transactions". Not 2056 "Invalid Payment State": that is what
+ * execute says of a payment the shopper did not approve (sandbox, 30 Dec 2026).
+ */
+const UNCLEAR = new Set(["2003", "2020", "2024", "2029"]);
+/**
+ * Whether execute's code is certain to mean that nothing was taken. A code outside 2xxx is about
+ * bKash's system, not about this payment: after 9999 "System Error." the sandbox answered a later
+ * execute with 2117, so the first one had been registered (30 Dec 2026).
+ */
+const clearRefusal = (code: string) =>
+  /^2\d{3}$/.test(code) && !DONE_BEFORE.has(code) && !UNCLEAR.has(code);
+
 const NOT_PAID = new Set(["initiated", "expired", "declined", "cancelled", "canceled", "failed"]);
 
 export type BkashVerdict =
-  { state: "paid"; data: Record<string, unknown> } | { state: "mismatch" | "failed" };
+  { state: "paid"; data: Record<string, unknown> } | { state: "mismatch" | "failed" | "pending" };
 
 /**
  * Executes the payment, then asks Query Payment what really happened (bKash's own advice when
@@ -190,38 +289,83 @@ export async function settlePayment(
   cfg: BkashConfig,
   paymentId: string,
   amount: string,
-  /** false = only ask (a session being thrown away must never take the shopper's money). */
-  execute = true,
+  /**
+   * Runs before the money is taken; when it throws, nothing is sent (issue 1820). null = only ask
+   * (a session being thrown away must never take the shopper's money).
+   */
+  beforeExecute: (() => Promise<unknown>) | null,
+  /** `executed`: kept from an earlier check that ended without knowing (`keep`). */
+  {
+    executed = false,
+    past = false,
+    ref,
+    refused,
+  }: {
+    executed?: boolean;
+    past?: boolean;
+    /** Our reference, sent as the invoice. */ ref?: string;
+    /** Told bKash's code when it answers execute with an error (issue 2268). */
+    refused?: (code: string) => void;
+  } = {},
 ): Promise<BkashVerdict> {
   /** What execute itself said: undefined when it did not answer (it may still go through). */
-  let executed: Record<string, unknown> | undefined;
-  if (execute) {
+  let answer: Record<string, unknown> | undefined;
+  /** Kept with the payment when this check does not end: the money may have been taken. */
+  let keep: { executed: true } | undefined;
+  // Never a second execute after one without a clear answer: from then on bKash is only asked.
+  const send = !!beforeExecute && !executed;
+  if (send) {
+    // Without a token nothing is sent, so there is nothing to keep or to note.
+    await idToken(cfg);
+    await beforeExecute();
     try {
-      executed = await call(cfg, "/payment/execute", { paymentId });
+      answer = await call(cfg, "/payment/execute", { paymentId });
+      const code = String(answer.externalCode ?? "");
+      if (!clearRefusal(code)) keep = { executed: true };
+      if (code) refused?.(codeText(code));
     } catch (err) {
       if (!(err instanceof GatewayError)) throw err;
+      if (err instanceof GatewayNoAnswer) keep = { executed: true };
     }
   }
-  const q = await call(cfg, "/query/payment", { paymentId });
+  const q = await call(cfg, "/query/payment", { paymentId }).catch((err: unknown) => {
+    if (err instanceof GatewayError) err.keep = keep;
+    throw err;
+  });
   if (q.paymentId === paymentId && q.transactionStatus === "Completed") {
+    // An invoice that is not ours: the payment of another checkout. The sandbox calls the field
+    // `merchantInvoice` (30 Dec 2026); an answer without it is taken as before.
+    const invoice = q.merchantInvoice ?? q.merchantInvoiceNumber;
+    if (ref && invoice && invoice !== ref) return { state: "mismatch" };
     if (q.currency !== "BDT" || !sameAmount(q.amount, amount)) return { state: "mismatch" };
     return { state: "paid", data: { trx_id: q.trxId, paid_amount: q.amount } };
   }
-  // Not completed after execute refused: the payment was cancelled or failed, its id cannot be
-  // used again, and the shopper starts a new one. Only then is it safe to call it failed: when
-  // execute did not answer, or said Completed, the money may have moved, so we ask again later.
+  // Not completed. That is final, and the shopper may start a new payment, only while no execute can
+  // still go through:
+  // - execute refused just now, or we only look; and
+  // - no execute is open from an earlier check. bKash's answer to that one never came, so "Initiated"
+  //   may become "Completed": the payment stays open, and every later check (the shopper's return,
+  //   a cancel) asks again, until the id is past its life. On purpose stricter than bKash's page
+  //   "Execute Payment", which lets a shop start again as soon as the query says "Initiated" 30
+  //   seconds after an execute without an answer: we cannot see whether that execute is still on
+  //   its way, and being wrong takes the shopper's money twice, or for a cart that has changed.
   // bKash's documents name only "Initiated" here; the other words are final states its other
   // products use, accepted in case this API reports them. An unknown status stays open.
-  // When only looking, nothing was executed here, so a not-completed payment took no money.
-  if (
-    q.paymentId === paymentId &&
-    NOT_PAID.has(String(q.transactionStatus).toLowerCase()) &&
-    (!execute || (executed && executed.transactionStatus !== "Completed"))
-  ) {
+  const unpaid =
+    q.paymentId === paymentId && NOT_PAID.has(String(q.transactionStatus).toLowerCase());
+  // "Invalid Payment ID" also comes for other keys or the other mode, so it counts only for an id
+  // that is past its life. bKash documents that an executed one can still be queried.
+  const gone = q.externalCode === "2002" && past && !executed;
+  if (((unpaid && (!executed || past)) || gone) && (!send || answer) && !keep) {
+    // Only asked, and the id still lives: the shopper can pay it. Past its life this answer came
+    // after the end, so it is final.
+    const started = String(q.transactionStatus).toLowerCase() === "initiated";
+    if (!beforeExecute && started && !past) return { state: "pending" };
     return { state: "failed" };
   }
-  throw new GatewayError(
-    `bKash could not report the payment (code ${String(q.externalCode).slice(0, 10)})`,
+  throw Object.assign(
+    new GatewayUnclear(`bKash could not report the payment (code ${codeText(q.externalCode)})`),
+    { keep },
   );
 }
 
@@ -343,7 +487,7 @@ export async function refundStatus(cfg: BkashConfig, paymentId: string, trxId: s
   const res = await call(cfg, "/refund/payment/status", { paymentId, trxId });
   if (res.originalTrxId !== trxId || !Array.isArray(res.refundTransactions)) {
     throw new GatewayError(
-      `bKash could not report the refunds (code ${String(res.externalCode).slice(0, 10)})`,
+      `bKash could not report the refunds (code ${codeText(res.externalCode)})`,
     );
   }
   const completed: { refund_trx_id: string; amount: string | number }[] = [];

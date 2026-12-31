@@ -69,6 +69,15 @@ export function formatClock(value: string, locale: "en" | "bn"): string {
   return clockFormats[locale].format(new Date(Date.UTC(2000, 0, 1, h, min)));
 }
 
+/**
+ * "10:00", "20:00" -> "10:00 AM – 8:00 PM": the one way the shop writes opening hours, on every
+ * page (issue 2141). Structured data keeps the 24-hour times.
+ */
+export function formatHours(open: string, close: string, locale: string): string {
+  const l = locale === "bn" ? "bn" : "en";
+  return `${formatClock(open, l)} – ${formatClock(close, l)}`;
+}
+
 export interface ShowroomHoursRow extends OpeningHoursRow {
   /** Set on the first row of "every day except X": the one day that differs. */
   except?: Weekday;

@@ -61,6 +61,7 @@ export interface Config {
   user: User;
   jobs: {
     tasks: {
+      deleteOldImageFiles: TaskDeleteOldImageFiles;
       schedulePublish: TaskSchedulePublish;
       inline: {
         input: unknown;
@@ -417,7 +418,7 @@ export interface PayloadJob {
     | {
         executedAt: string;
         completedAt: string;
-        taskSlug: 'inline' | 'schedulePublish';
+        taskSlug: 'inline' | 'deleteOldImageFiles' | 'schedulePublish';
         taskID: string;
         input?:
           | {
@@ -450,7 +451,7 @@ export interface PayloadJob {
         id?: string | null;
       }[]
     | null;
-  taskSlug?: ('inline' | 'schedulePublish') | null;
+  taskSlug?: ('inline' | 'deleteOldImageFiles' | 'schedulePublish') | null;
   queue?: string | null;
   waitUntil?: string | null;
   processing?: boolean | null;
@@ -941,6 +942,17 @@ export interface CollectionsWidget {
     [k: string]: unknown;
   };
   width: 'full';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDeleteOldImageFiles".
+ */
+export interface TaskDeleteOldImageFiles {
+  input: {
+    image: number;
+    files: string[];
+  };
+  output?: unknown;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

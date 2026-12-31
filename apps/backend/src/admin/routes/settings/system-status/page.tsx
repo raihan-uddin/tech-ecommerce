@@ -8,6 +8,7 @@ import { askWhoAgain, usePermissions } from "../../../lib/permissions";
 import { apiGet } from "../../../lib/sdk";
 import {
   checkedLine,
+  NO_ALERT_ADDRESS,
   noticeLines,
   partBadge,
   partLines,
@@ -120,6 +121,11 @@ export default function SystemStatusPage() {
           </ul>
           <div className="px-6 py-4">
             <Heading level="h2">{t({ en: "Emails", bn: "ইমেইল" })}</Heading>
+            {data.order_alerts === false && (
+              <Text size="small" className="text-ui-fg-error">
+                {t(NO_ALERT_ADDRESS)}
+              </Text>
+            )}
             {!emails && (
               <Help
                 en="The email numbers could not be read just now."
@@ -137,7 +143,7 @@ export default function SystemStatusPage() {
             label={{ en: "Emails waiting", bn: "অপেক্ষায় থাকা ইমেইল" }}
             help={{
               en: "The shop sends these again by itself, for up to 12 hours. If the number keeps growing, check Settings → Business & legal → Integrations → Transactional email (Brevo).",
-              bn: "এই ইমেইলগুলো নিজে থেকেই আবার পাঠানো হবে, সর্বোচ্চ 12 ঘণ্টা পর্যন্ত। সংখ্যা বাড়তে থাকলে সেটিংস → ব্যবসা ও আইনি তথ্য → ইন্টিগ্রেশন → Transactional email (Brevo) দেখুন।",
+              bn: "এই ইমেইলগুলো নিজে থেকেই আবার পাঠানো হবে, সর্বোচ্চ 12 ঘণ্টা পর্যন্ত। সংখ্যা বাড়তে থাকলে Settings → Business & legal → ইন্টিগ্রেশন ট্যাবে Transactional email (Brevo) দেখুন।",
             }}
           />
           <Count
@@ -148,8 +154,8 @@ export default function SystemStatusPage() {
               bn: `যে ইমেইল পাঠানো যায়নি, গত ${emails.failed_days} দিনে`,
             }}
             help={{
-              en: "These are not tried again. Look at the orders of those days and at the Demand page, and call the customers who need to know something or who are waiting for an answer.",
-              bn: "এগুলো আর নিজে থেকে পাঠানো হবে না। ওই দিনগুলোর অর্ডার ও “চাহিদা” (Demand) পেজ দেখুন। যে গ্রাহকদের কিছু জানানো দরকার বা যাঁরা উত্তরের অপেক্ষায় আছেন, তাঁদের কল করুন।",
+              en: "These are not tried again. Look at the orders of those days and at the Demand page, and call the customers who need to know something or who are waiting for an answer. Emails to staff count here too. For an invite, copy the link under Settings → Roles & staff and send it yourself. For a password reset, the person asks for a new link once emails work again.",
+              bn: "এগুলো আর নিজে থেকে পাঠানো হবে না। ওই দিনগুলোর অর্ডার ও “চাহিদা” (Demand) পেজ দেখুন। যে গ্রাহকদের কিছু জানানো দরকার বা যাঁরা উত্তরের অপেক্ষায় আছেন, তাঁদের কল করুন। স্টাফের ইমেইলও এখানে ধরা হয়। আমন্ত্রণের ইমেইল না গেলে Settings → Roles & staff থেকে লিংক কপি করে নিজে পাঠান। পাসওয়ার্ড রিসেটের ইমেইল না গেলে, ইমেইল আবার চালু হওয়ার পরে ওই ব্যক্তিকে নতুন লিংক নিতে বলুন।",
             }}
           />
         </>

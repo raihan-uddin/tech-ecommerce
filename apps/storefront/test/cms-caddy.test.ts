@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { listClients } from "@technova/clients";
+import type { NextConfig } from "next";
+import { describe, expect, it, vi } from "vitest";
 
 // Where the CMS is served (owner, 16 Dec 2026; issue 1303): Payload's admin at /cms and its REST
 // API at /cms/api on admin.<domain>, behind the same Cloudflare Access check as Medusa's admin,
@@ -54,6 +56,20 @@ describe("CMS routing in Caddy", () => {
 
   it("the shop's storefront container is never the CMS upstream", () => {
     expect(admin).not.toMatch(/upstream storefront:3000/);
+  });
+
+  it("only the admin host takes bodies as large as a photo", async () => {
+    expect(shop).toMatch(/^\trequest_body @no_length \{\s*max_size 10MiB\s*\}$/m);
+    expect(shop).toContain("int({header.Content-Length}) > 10485760");
+    // It would keep every error of the shop, such as a 502, out of the error log.
+    expect(shop).not.toMatch(/^\s*handle_errors/m);
+    // Nothing on the CMS's host or the backend's: photos and the import file keep their limits.
+    expect(admin).not.toMatch(/request_body/);
+    expect(site("http://api.{$DOMAIN}:8080")).not.toMatch(/request_body/);
+    vi.stubEnv("CLIENT", process.env.CLIENT || listClients()[0]);
+    const { default: config } = await import("../next.config.ts");
+    vi.unstubAllEnvs();
+    expect((config as NextConfig).experimental?.proxyClientMaxBodySize).toBe("32mb");
   });
 
   it("there is no separate cms. host any more", () => {

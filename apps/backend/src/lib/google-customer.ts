@@ -11,6 +11,8 @@ import { createPhoneCustomerAccountWorkflow } from "../workflows/customers/creat
 import type { AuditActor } from "./audit/record";
 import { recordAuditWithRetry } from "./audit/record";
 import { confirmCustomerEmail } from "./email-confirmation";
+import { checkConnectGrant } from "./google-connect-grant";
+import { forgetRevocation } from "./session-revocation";
 
 /**
  * The customer account behind a Google sign-in (#920), run once right after the callback, while
@@ -45,7 +47,8 @@ export class GoogleCustomerError extends Error {
       | "wrong_google"
       | "already_connected"
       | "not_connected"
-      | "last_login",
+      | "last_login"
+      | "reauth_required",
     readonly status: number,
   ) {
     super(code);
@@ -149,8 +152,8 @@ type Pg = {
 export async function customerLogins(
   scope: MedusaContainer,
   customerId: string,
+  pg = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg,
 ): Promise<{ auth_identity_id: string; provider: string }[]> {
-  const pg = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
   const { rows } = await pg.raw(
     `select a.id as auth_identity_id, p.provider
        from auth_identity a join provider_identity p on p.auth_identity_id = a.id
@@ -208,6 +211,7 @@ export async function connectGoogle(
   scope: MedusaContainer,
   customerId: string,
   callback: Callback,
+  grant: string,
   actor: AuditActor,
 ): Promise<{ connected: true }> {
   const auth = scope.resolve(Modules.AUTH);
@@ -217,14 +221,33 @@ export async function connectGoogle(
   if (typeof linked === "string" && linked) {
     throw new GoogleCustomerError("linked_elsewhere", 409);
   }
-  if ((await customerLogins(scope, customerId)).some((l) => l.provider === GOOGLE)) {
-    await drop();
-    throw new GoogleCustomerError("already_connected", 409);
-  }
-  await auth.updateAuthIdentities({
-    id: identity.id,
-    app_metadata: { ...(identity.app_metadata ?? {}), customer_id: customerId },
+  // Google's answer took a moment: everything is checked under the customer's lock, which another
+  // connect, an erase and support's removal of an email take too, so they come one after the other.
+  const pg = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+    transaction<T>(work: (trx: Pg) => Promise<T>): Promise<T>;
+  };
+  const refused = await pg.transaction(async (trx) => {
+    await trx.raw(`select 1 from customer where id = ? for update`, [customerId]);
+    if ((await customerLogins(scope, customerId, trx)).some((l) => l.provider === GOOGLE)) {
+      return new GoogleCustomerError("already_connected", 409);
+    }
+    if (!(await checkConnectGrant(scope, customerId, grant, Date.now(), trx))) {
+      return new GoogleCustomerError("reauth_required", 403);
+    }
+    // Only a login that still belongs to nobody: another customer may be connecting the same one.
+    const { rows } = await trx.raw(
+      `update auth_identity
+          set app_metadata = coalesce(app_metadata, '{}'::jsonb) || ?::jsonb, updated_at = now()
+        where id = ? and deleted_at is null and app_metadata->>'customer_id' is null
+        returning id`,
+      [JSON.stringify({ customer_id: customerId }), identity.id],
+    );
+    return rows.length ? null : new GoogleCustomerError("linked_elsewhere", 409);
   });
+  if (refused) {
+    await drop();
+    throw refused;
+  }
   const connected = await auth.retrieveAuthIdentity(identity.id, {
     relations: ["provider_identities"],
   });
@@ -277,6 +300,7 @@ export async function disconnectGoogle(
     throw new GoogleCustomerError("last_login", 409);
   }
   await scope.resolve(Modules.AUTH).deleteAuthIdentities(google);
+  forgetRevocation(google); // a device signed in with that Google login is signed out now
   await recordAuditWithRetry(scope, {
     actor,
     action: "customer.google_disconnected",

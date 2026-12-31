@@ -9,8 +9,11 @@ import {
   optionName,
   paymentsErrors,
   paymentsValue,
+  addressPreview,
+  blankDay,
   businessErrors,
   businessToSave,
+  repeatedInStreet,
   CHECK_VALUE,
   courierErrors,
   couriersValue,
@@ -28,6 +31,7 @@ import {
   deliveryErrors,
   freeOverValue,
   taxErrors,
+  vatOnTopSaved,
   testModeAtCheckout,
   thresholdHelp,
   timeInputValue,
@@ -101,6 +105,56 @@ describe("businessErrors (shared schema)", () => {
     expect(businessErrors({ ...base, opening_hours: saved })).toEqual({});
     // A fresh install (no hours saved) can still save other details.
     expect(businessErrors({ ...base, opening_hours: fullWeek(base.opening_hours) })).toEqual({});
+  });
+
+  it("a day without times is known, so the form can say the shop leaves it out (issue 2141)", () => {
+    const week = fullWeek([
+      { day: "sat", open: "10:00", close: "20:00", closed: false },
+      { day: "fri", open: null, close: null, closed: true },
+    ]);
+    expect(week.filter(blankDay).map((h) => h.day)).toEqual(["sun", "mon", "tue", "wed", "thu"]);
+  });
+
+  it("the address preview is the shop's line; parts that Street already says are named (issue 2141)", () => {
+    const blank = {
+      shop: "",
+      floor: "",
+      building: "",
+      street: "",
+      area: "",
+      city: "",
+      postcode: "",
+    };
+    const installed = {
+      ...blank,
+      street: "583 Sample Tower, 1st floor, Shop 243–245",
+      city: "Dhaka",
+    };
+    expect(addressPreview(installed)).toBe("583 Sample Tower, 1st floor, Shop 243–245, Dhaka");
+    expect(repeatedInStreet(installed)).toEqual([]);
+
+    const doubled = {
+      ...installed,
+      shop: " shop 243–245 ",
+      floor: "1st Floor",
+      building: "Sample Tower",
+    };
+    expect(addressPreview(doubled)).toBe(
+      "shop 243–245, 1st Floor, Sample Tower, 583 Sample Tower, 1st floor, Shop 243–245, Dhaka",
+    );
+    expect(repeatedInStreet(doubled)).toEqual(["shop 243–245", "1st Floor", "Sample Tower"]);
+
+    // Whole words only: floor "1" is not the "1" of "12", and a bracket is plain text.
+    const fine = { ...blank, shop: "Shop 2", floor: "1", building: "Tower (A)", street: "Road 12" };
+    expect(repeatedInStreet(fine)).toEqual([]);
+    // A Bangla vowel sign is part of its word.
+    expect(repeatedInStreet({ ...blank, floor: "তল", street: "৩য় তলা, রোড ১২" })).toEqual([]);
+    expect(repeatedInStreet({ ...blank, floor: "৩য় তলা", street: "৩য় তলা, রোড ১২" })).toEqual([
+      "৩য় তলা",
+    ]);
+    expect(repeatedInStreet({ ...fine, street: "Tower (A), Road 12" })).toEqual(["Tower (A)"]);
+    expect(repeatedInStreet(undefined)).toEqual([]);
+    expect(addressPreview(undefined)).toBe("");
   });
 });
 
@@ -196,6 +250,17 @@ describe("form helpers", () => {
       "vat_rate_pct",
     );
   });
+  it("VAT on top of the prices: refused with a rate, warned about when it is already saved (#2122)", () => {
+    const refused = taxErrors({ vat_rate_pct: 7.5, prices_include_tax: false });
+    expect(Object.keys(refused)).toEqual(["prices_include_tax"]);
+    expect(refused.prices_include_tax!.en).toMatch(/^VAT on top of the prices is not supported/);
+    expect(refused.prices_include_tax!.bn).toContain("ভ্যাট");
+    expect(taxErrors({ vat_rate_pct: 0, prices_include_tax: false })).toEqual({});
+    const saved = (vat_rate_pct: number, prices_include_tax: boolean) =>
+      vatOnTopSaved({ vat_rate_pct, prices_include_tax });
+    expect([saved(7.5, false), saved(0, false), saved(7.5, true)]).toEqual([true, false, false]);
+    expect(vatOnTopSaved(undefined)).toBe(false);
+  });
   it("low-stock threshold: a whole number from 1, explained in both languages (#314)", () => {
     expect(stockErrors({ in_stock_min: 4 })).toEqual({});
     for (const bad of [0, 2.5, NaN, 1001]) {
@@ -225,7 +290,7 @@ describe("form helpers", () => {
 });
 
 describe("settingsAccess", () => {
-  it("tax is Owner only; Developer can edit settings and keys but not tax", () => {
+  it("tax is Owner only; a Developer given settings and keys for a support access still cannot edit tax", () => {
     const dev = {
       role: "developer",
       permissions: [

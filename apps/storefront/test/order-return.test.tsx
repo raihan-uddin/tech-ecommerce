@@ -178,7 +178,15 @@ describe("ReturnRequestForm", () => {
 });
 
 describe("ReturnStates", () => {
-  const STATES = ["asked", "accepted", "received", "finished", "declined", "closed"] as const;
+  const STATES = [
+    "asked",
+    "accepted",
+    "received",
+    "refund_noted",
+    "finished",
+    "declined",
+    "closed",
+  ] as const;
   const render = (locale: "en" | "bn", returns: OrderReturn[]) =>
     renderToStaticMarkup(
       createElement(NextIntlClientProvider, {

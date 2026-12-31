@@ -63,7 +63,9 @@ export async function mockGateway(
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const local = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-  const realFetch = global.fetch;
+  // Beside another gateway: a second spy is the same mock, so what it does now is asked next.
+  const now = global.fetch;
+  const realFetch = (jest.isMockFunction(now) && now.getMockImplementation()) || now;
   const spy = jest.spyOn(global, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
     const origin = origins.find((o) => url.startsWith(o));

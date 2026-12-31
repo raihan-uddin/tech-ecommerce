@@ -161,10 +161,10 @@ own_lines() {
     my $l = $2; $l =~ s/\$\{(?:[^{}]|\{[^{}]*\})*\}/someone\@example.test/g; print "$l\n" }' \
     "$HERE"/../../apps/backend/src/jobs/*.ts
 }
-# Expected in normal life, no email: the next run does the work.
-EXPECTED='\[pickup hold\] order .* skipped: staff have a change open|\[demand\] .* claimed but never queued'
+# Expected in normal life, no email: the next run does the work, or staff get their own email.
+EXPECTED='\[pickup hold\] order .* skipped: staff have a change open|\[demand\] .* claimed but never queued|\[unfinished orders\] .* not finished: staff are told'
 own_lines | grep -E "$EXPECTED" > "$FAKE_LOG"
-[ "$(wc -l < "$FAKE_LOG")" = 2 ] || fail "the expected lines are not in the jobs any more: $(cat "$FAKE_LOG")"
+[ "$(wc -l < "$FAKE_LOG")" = 3 ] || fail "the expected lines are not in the jobs any more: $(cat "$FAKE_LOG")"
 run 9 "lines that are expected in normal life: quiet"
 own_lines | grep -vE "$EXPECTED" > "$T/own"
 [ "$(wc -l < "$T/own")" -ge 15 ] || fail "the jobs' own error lines were not found"
@@ -188,5 +188,15 @@ sed -i 's/^[0-9]* search-reindex$/1 search-reindex/' "$T/env/log-alerts.own-sent
 ! FAKE_CURL_FAIL=1 bash "$HERE/log-alerts.sh" "$T/env" > /dev/null 2>&1 || fail "a failed send must fail the run"
 run $((before + 2)) "after an hour it is emailed again, also when the first try could not be sent"
 grep -qx 'search-reindex' "$T/sent/mail.$((before + 1))" || fail "the job's name is not in the email"
+
+# A product the search index refuses for about an hour (apps/backend/src/lib/search/gather.ts):
+# one "[jobs] ALERT" line with its id, emailed like a failed event.
+before=$(mails)
+echo '{"level":"error","message":"[jobs] ALERT search: a product cannot be indexed after 7 tries: ids=prod_01TEST"}' > "$FAKE_LOG"
+run $((before + 1)) "a product the search refuses for an hour: one email"
+grep -qF 'search: a product cannot be indexed after 7 tries: ids=prod_01TEST' "$T/sent/mail.$before" \
+  || fail "the refused product is not in the email"
+echo '{"level":"warn","message":"[search] a product that cannot be indexed (try 3): prod_01TEST: someone@example.test"}' > "$FAKE_LOG"
+run $((before + 1)) "its other tries are warnings: quiet"
 
 echo "log-alerts.sh: all checks passed"

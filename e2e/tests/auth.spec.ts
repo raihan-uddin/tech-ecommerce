@@ -98,6 +98,34 @@ test("register: validation, then a taken number links to sign in with it", async
   await expect(page.getByRole("textbox", { name: "Mobile number" })).toHaveValue(phone);
 });
 
+test("register: an email in use says what to do, keeps what was typed, then works without it", async ({
+  page,
+  request,
+}) => {
+  const email = `used-${Date.now()}@example.test`;
+  await customer(request, newPhone(), email);
+  const phone = newPhone();
+  await page.goto("/account/register");
+  await page.getByLabel("First name").fill("Rahim");
+  await page.getByLabel("Mobile number").fill(phone);
+  await page.getByLabel("Email (optional)").fill(email);
+  await page.getByRole("textbox", { name: "Password", exact: true }).fill(PASSWORD);
+  await page.getByLabel(/I agree to the/).check();
+  await page.getByRole("button", { name: "Create account" }).click();
+  const notice = page.getByRole("alert").filter({ hasText: /If you already have an account/ });
+  await expect(notice).toContainText(/sign in or reset/);
+  await expect(notice.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(notice.getByRole("link", { name: "Forgot password?" })).toBeVisible();
+  await expect(page.getByLabel("First name")).toHaveValue("Rahim");
+  await expect(page.getByRole("textbox", { name: "Password", exact: true })).toHaveValue(PASSWORD);
+  // Left out: the same number and password make the account at once, and the next page says so.
+  await page.getByLabel("Email (optional)").fill("");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.waitForURL((u) => u.pathname === "/");
+  await expect(page.getByText("Your account is ready.")).toBeVisible();
+  expect(await sessionCookie(page)).toBeTruthy();
+});
+
 test("/bn register: a taken number in Bangla", async ({ page, request }) => {
   const phone = newPhone();
   await customer(request, phone);
@@ -266,7 +294,9 @@ test("forgot password by email, then a new password; the link works once", async
   await page.goto("/account/forgot-password");
   // An account without an email cannot get a new password yet (#2000): the page says so.
   await expect(
-    page.getByText(/No email on your account\? Then we can't send you a new password yet/),
+    page.getByText(
+      /No email on your account\? Contact us\. We call the mobile number of your account/,
+    ),
   ).toBeVisible();
   await expect(page.locator("main").getByRole("link", { name: /^Call / })).toHaveAttribute(
     "href",

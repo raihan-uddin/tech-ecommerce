@@ -33,9 +33,16 @@ vi.mock("next/cache", () => ({ refresh: () => undefined, unstable_cache: <T>(fn:
 
 let calls: string[] = [];
 /** What the backend says about cart_old; anything else is the shopper's own cart. */
-let old: "other" | "paying" | "paid" | "gone";
+let old: "other" | "paying" | "paid" | "open" | "gone";
+/** What the backend answers to "Cancel payment" of the shopper's own cart. */
+let cancelled: string;
+/** The shopper's own cart still has its payment. */
+let open: boolean;
+/** The state of that payment, and what the gateway says when it is asked. */
+let session: string;
+let asked: string;
 /** The backend finds out on a renewal that the old payment arrived. */
-let renewal: { skipped: number; status: number; paid?: boolean };
+let renewal: { skipped: number; status: number; paid?: boolean; body?: string };
 let completion: { status: number; body: unknown };
 
 const json = (body: unknown, status = 200) =>
@@ -44,6 +51,7 @@ const REFUSED = {
   other: { code: "cart_not_yours", message: "This cart belongs to another customer." },
   paying: { code: "cart_paying", message: "A payment for this cart is in progress." },
   paid: { code: "cart_paid", message: "The payment for this cart was received." },
+  open: { code: "cart_payment_open", message: "An online payment for this cart is open." },
 };
 const refusal = (why: keyof typeof REFUSED) => json({ type: "not_allowed", ...REFUSED[why] }, 409);
 
@@ -52,6 +60,9 @@ beforeEach(() => {
   process.env.MEDUSA_PUBLISHABLE_KEY = "pk_test";
   calls = [];
   old = "other";
+  open = true;
+  session = "pending";
+  asked = "open";
   renewal = { skipped: 0, status: 200 };
   completion = {
     status: 400,
@@ -67,6 +78,7 @@ beforeEach(() => {
     if (pathname === "/store/carts/cart_old/renew") {
       if (renewal.paid) old = "paid";
       if (old === "paying" || old === "paid") return refusal(old);
+      if (renewal.body) return new Response(renewal.body, { status: renewal.status });
       if (renewal.status !== 200) return json({ message: "down" }, renewal.status);
       return json({
         cart_id: "cart_new",
@@ -75,12 +87,35 @@ beforeEach(() => {
         total_changed: false,
       });
     }
+    if (pathname === "/store/regions")
+      return json({
+        regions: [{ id: "reg_1", currency_code: "bdt", countries: [{ iso_2: "bd" }] }],
+      });
     if (pathname === "/store/customers/me/wishlist") return json({ items: [], count: 0 });
     if (pathname === "/store/carts/cart_old/complete") {
       return json(completion.body, completion.status);
     }
+    if (pathname === "/store/carts/cart_old/cancel-payment" && old === "open") {
+      return json({ status: cancelled });
+    }
+    if (pathname === "/store/carts/cart_old/open-payment") return json({ status: asked });
+    // Reading the shopper's own cart works while its payment is open.
+    if (pathname === "/store/carts/cart_old" && old === "open" && calls.at(-1)!.startsWith("GET")) {
+      return json({
+        cart: {
+          id: "cart_old",
+          items: [],
+          currency_code: "bdt",
+          payment_collection: {
+            payment_sessions: open ? [{ provider_id: "pp_bkash_default", status: session }] : [],
+          },
+        },
+      });
+    }
     if (pathname.startsWith("/store/carts/cart_old")) {
-      return old === "gone" ? json({ message: "not found" }, 404) : refusal(old);
+      return old === "gone"
+        ? json({ type: "not_found", message: "Cart id not found: cart_old" }, 404)
+        : refusal(old);
     }
     return json({
       cart: { id: "cart_new", items: [{ id: "line_new", quantity: 1 }], currency_code: "bdt" },
@@ -95,7 +130,8 @@ afterEach(() => {
 const { addBuilderPackage, addBundleToCart, addToCart, addWishlistToCart, buyAgain, updateLine } =
   await import("../src/lib/actions/cart.ts");
 const { acceptQuotation } = await import("../src/lib/actions/builder-account.ts");
-const { confirmPayment, leavePaidCart } = await import("../src/lib/actions/checkout.ts");
+const { cancelPayment, confirmPayment, leavePaidCart } =
+  await import("../src/lib/actions/checkout.ts");
 const { GET } = await import("../src/app/api/cart/renew/route.ts");
 const { GET: cartSummary } = await import("../src/app/api/cart/summary/route.ts");
 const { pageCart } = await import("../src/lib/cart.ts");
@@ -149,6 +185,32 @@ describe("another customer's cart", () => {
     renewal.status = 500;
     expect(await renew("page=cart&locale=en")).toBe("/");
     expect(await renew("page=https://evil.test&locale=//evil.test")).toBe("/");
+  });
+});
+
+describe("a 404 to the renewal (issue 2060)", () => {
+  const add = () => addToCart({ status: "idle" }, form({ variant_id: "variant_1", quantity: "1" }));
+  const addAll = () => addWishlistToCart({ status: "idle" }, form({ locale: "en" }));
+  const answer = (message: string) => JSON.stringify({ type: "not_found", message });
+
+  it("the backend's own: the cart is gone, so a new one is started", async () => {
+    renewal = { skipped: 0, status: 404, body: answer("Cart with id: cart_old not found") };
+    expect((await add()).status).toBe("added");
+    expect(jar.get("tn_cart")?.value).toBe("cart_new");
+    jar.set("tn_cart", { value: "cart_old" });
+    expect((await addAll()).status).not.toBe("error");
+    expect(jar.get("tn_cart")?.value).toBe("cart_new");
+  });
+
+  it.each([
+    ["another one", answer("Not found")],
+    ["with an HTML body", "<html>Cannot POST /store/carts/cart_old/renew</html>"],
+  ])("%s: the cart stays, and the shopper can try again", async (_name, body) => {
+    renewal = { skipped: 0, status: 404, body };
+    expect((await add()).status).toBe("error");
+    expect((await addAll()).status).toBe("error");
+    expect(jar.get("tn_cart")?.value).toBe("cart_old");
+    expect(calls).not.toContain("POST /store/carts");
   });
 });
 
@@ -206,12 +268,12 @@ describe("the session ended while the shopper was paying", () => {
       status: 409,
       body: { type: "not_allowed", message: "This cart belongs to another customer." },
     };
-    expect(await redirected(confirmPayment("en"))).toBe("/checkout");
+    expect(await redirected(confirmPayment("en"))).toBe("/checkout?payment=failed");
   });
 
   it("a payment started long ago: asked for once more, then back to the checkout", async () => {
     old = "other";
-    expect(await redirected(confirmPayment("en"))).toBe("/checkout");
+    expect(await redirected(confirmPayment("en"))).toBe("/checkout?payment=failed");
     expect(calls).toContain("POST /store/carts/cart_old/complete");
     // Paid after all: the order is its customer's, so there is nothing to pay again.
     completion = { status: 409, body: { type: "not_allowed", ...REFUSED.paid } };
@@ -263,5 +325,108 @@ describe("the session ended while the shopper was paying", () => {
     expect(jar.has("tn_cart")).toBe(false);
     expect(jar.has("tn_order")).toBe(false);
     expect(await confirmPayment("en")).toEqual({ status: "none" });
+  });
+});
+
+describe("the shopper's own cart while its payment is open (issue 1887)", () => {
+  beforeEach(() => {
+    old = "open";
+    jar.set("tn_pay", { value: "delivery" });
+  });
+  const cancel = () => cancelPayment({ status: "idle" }, form({ locale: "bn" }));
+
+  it("every way to fill the cart leads to the cart page, and no second cart is made", async () => {
+    const one = form({ locale: "bn", variant_id: "variant_1", quantity: "1" });
+    const pkg = { answers: {}, picks: {} } as unknown as Parameters<typeof addBuilderPackage>[0];
+    for (const add of [
+      () => addToCart({ status: "idle" }, one),
+      () => addBundleToCart({ status: "idle" }, one),
+      () => addWishlistToCart({ status: "idle" }, form({ locale: "bn" })),
+      () => buyAgain(one),
+      () => acceptQuotation(form({ locale: "bn", id: "quote_1" })),
+      () => addBuilderPackage(pkg, "bn"),
+    ]) {
+      expect(await redirected(add())).toBe("/bn/cart");
+    }
+    expect(jar.get("tn_cart")?.value).toBe("cart_old");
+    expect(calls.some((c) => c.includes("cart_new"))).toBe(false);
+  });
+
+  it("cancelled: the same cart; without an answer nothing changes", async () => {
+    cancelled = "unknown";
+    expect(await cancel()).toEqual({ status: "unknown" });
+    expect(jar.has("tn_pay")).toBe(true);
+    cancelled = "cancelled";
+    expect(await redirected(cancel())).toBe("/bn/cart?payment=cancelled");
+    expect([jar.get("tn_cart")?.value, jar.has("tn_pay")]).toEqual(["cart_old", false]);
+    expect(calls).not.toContain("POST /store/carts/cart_old/complete");
+  });
+
+  it("cancelled in another tab while this one comes back: nothing to confirm", async () => {
+    completion = { status: 400, body: { message: "Payment sessions are required" } };
+    const { fetch } = globalThis;
+    vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
+      const res = await fetch(...args);
+      if (calls.at(-1)!.endsWith("/complete")) open = false;
+      return res;
+    });
+    expect(await confirmPayment("en")).toEqual({ status: "none" });
+  });
+
+  describe("the payment is saved as failed (issue 2101)", () => {
+    beforeEach(() => {
+      session = "error";
+    });
+    /** Like the backend: the payment is open again after it was asked about once more. */
+    const reopened = () => {
+      const { fetch } = globalThis;
+      vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
+        const res = await fetch(...args);
+        if (calls.at(-1)!.endsWith("/complete")) session = "pending";
+        return res;
+      });
+    };
+
+    it("paid after all: the order", async () => {
+      completion = { status: 200, body: { type: "order", order: { id: "order_1" } } };
+      expect(await redirected(confirmPayment("bn"))).toBe("/bn/order-confirmed");
+    });
+
+    it("paid, but there is no order: the payment is safe", async () => {
+      completion = { status: 400, body: { message: "No shipping method selected" } };
+      expect(await confirmPayment("en")).toEqual({ status: "problem" });
+    });
+
+    it("the gateway does not answer: not sure yet, never failed", async () => {
+      reopened();
+      asked = "unknown";
+      expect(await confirmPayment("en")).toEqual({ status: "unsure" });
+      session = "error";
+      asked = "open";
+      expect(await confirmPayment("en")).toEqual({ status: "pending" });
+    });
+
+    it("still failed: back to checkout", async () => {
+      completion = {
+        status: 400,
+        body: { message: "Payment sessions are required to complete cart" },
+      };
+      expect(await redirected(confirmPayment("en"))).toBe("/checkout?payment=failed");
+      expect(calls).toContain("POST /store/carts/cart_old/complete");
+      expect(calls.some((c) => c.endsWith("/open-payment"))).toBe(false);
+    });
+  });
+
+  it("paid after all: the order, with the reason; or the return page while it is not placed", async () => {
+    cancelled = "paid";
+    expect(await redirected(cancel())).toBe("/bn/checkout/payment/return");
+    completion = {
+      status: 200,
+      body: { type: "order", order: { id: "order_1" }, order_token: "a1".repeat(16) },
+    };
+    expect(await redirected(cancel())).toBe("/bn/order-confirmed?payment=late");
+    jar.set("tn_cart", { value: "cart_old" });
+    cancelled = "ordered";
+    expect(await redirected(cancel())).toBe("/bn/order-confirmed");
   });
 });

@@ -32,12 +32,20 @@ const T = {
     quantity: "Quantity",
     price: "Price",
     total: "Total",
+    toReturnValue: "Items to return",
+    paid: "Paid",
+    due: "Still to pay",
     subtotal: "Subtotal",
     discount: "Discount",
     coupon: (code: string) => `Coupon (${code})`,
+    returned: "Returned",
+    remaining: "Kept",
+    replacement: "Replacement",
+    toReturn: "To return",
+    returnedItems: "Returned items",
+    adjustment: "Adjustment",
     deliveryCharge: "Delivery charge",
     paymentFee: (pct: number) => `Payment fee (${pct}%)`,
-    vat: (pct: number) => `VAT (${pct}%)`,
     vatIncluded: (pct: number) => `VAT (${pct}%, included in prices)`,
     hotline: "Hotline",
     tradeLicence: "Trade licence",
@@ -60,12 +68,20 @@ const T = {
     quantity: "পরিমাণ",
     price: "দাম",
     total: "মোট",
+    toReturnValue: "যে পণ্য ফেরত দেবেন",
+    paid: "পেমেন্ট হয়েছে",
+    due: "দেওয়া বাকি",
     subtotal: "সাবটোটাল",
     discount: "ছাড়",
     coupon: (code: string) => `কুপন (${code})`,
+    returned: "ফেরত দিয়েছেন",
+    remaining: "রেখেছেন",
+    replacement: "রিপ্লেসমেন্ট পণ্য",
+    toReturn: "ফেরত দিতে হবে",
+    returnedItems: "ফেরত দেওয়া পণ্য",
+    adjustment: "সমন্বয়",
     deliveryCharge: "ডেলিভারি চার্জ",
     paymentFee: (pct: number) => `পেমেন্ট ফি (${pct}%)`,
-    vat: (pct: number) => `ভ্যাট (${pct}%)`,
     vatIncluded: (pct: number) => `ভ্যাট (${pct}%, দামে অন্তর্ভুক্ত)`,
     hotline: "হটলাইন",
     tradeLicence: "ট্রেড লাইসেন্স",
@@ -155,7 +171,9 @@ const LEGAL_LABEL: Record<LegalId, (t: (typeof T)[Locale]) => string> = {
 
 /**
  * The totals lines under the items: [label, amount, bold]. Items before the coupon, the coupon
- * (issue 1162), delivery, the payment fee, VAT only when the shop charges it, then the total.
+ * (issue 1162), what came back (issue 2047), delivery, the payment fee, VAT only when the shop
+ * charges it, an adjustment (`InvoiceData.adjustment`), then the total and, after an
+ * exchange (issue 2098), what is paid and still to pay.
  * Exported for tests.
  */
 export function invoiceTotals(inv: InvoiceData, locale: Locale): [string, number, boolean][] {
@@ -164,15 +182,19 @@ export function invoiceTotals(inv: InvoiceData, locale: Locale): [string, number
   if (inv.discount > 0) {
     totals.push([inv.coupon ? t.coupon(inv.coupon) : t.discount, -inv.discount, false]);
   }
+  if (inv.returned > 0) totals.push([t.returnedItems, -inv.returned, false]);
   totals.push([t.deliveryCharge, inv.shipping, false]);
   if (inv.payment_fee) {
     totals.push([t.paymentFee(inv.payment_fee.percent), inv.payment_fee.amount, false]);
   }
-  if (inv.vat) {
-    const label = inv.vat.included ? t.vatIncluded : t.vat;
-    totals.push([label(inv.vat.rate_pct), inv.vat.amount, false]);
-  }
+  if (inv.adjustment) totals.push([t.adjustment, inv.adjustment, false]);
   totals.push([t.total, inv.total, true]);
+  // Under the total: it is part of it, not added to it (issue 2122).
+  for (const v of inv.vat) totals.push([t.vatIncluded(v.rate_pct), v.amount, false]);
+  if (inv.money) {
+    if (inv.money.to_return > 0) totals.push([t.toReturnValue, -inv.money.to_return, false]);
+    totals.push([t.paid, inv.money.paid, false], [t.due, inv.money.due, true]);
+  }
   return totals;
 }
 
@@ -246,15 +268,19 @@ function drawInvoice(doc: Doc, inv: InvoiceData, locale: Locale) {
     price: MARGIN + full - col.total - col.price,
     total: MARGIN + full - col.total,
   };
-  const row = (cells: [string, string, string, string, string], bold: boolean, sku?: string) => {
+  const row = (
+    cells: [string, string, string, string, string],
+    bold: boolean,
+    notes: string[] = [],
+  ) => {
     if (y > doc.page.height - MARGIN - 60) {
       doc.addPage();
       y = MARGIN;
     }
     write(doc, cells[0], x.n, y, { bold });
     let bottom = write(doc, cells[1], x.title, y, { bold, width: titleW });
-    if (sku)
-      bottom = write(doc, `SKU: ${sku}`, x.title, bottom, { width: titleW, muted: true, size: 8 });
+    for (const note of notes)
+      bottom = write(doc, note, x.title, bottom, { width: titleW, muted: true, size: 8 });
     write(doc, cells[2], x.qty, y, { bold, width: col.qty, right: true });
     write(doc, cells[3], x.price, y, { bold, width: col.price, right: true });
     write(doc, cells[4], x.total, y, { bold, width: col.total, right: true });
@@ -268,7 +294,14 @@ function drawInvoice(doc: Doc, inv: InvoiceData, locale: Locale) {
     row(
       [String(n + 1), i.title, String(i.quantity), formatPrice(i.unit_price), formatPrice(i.total)],
       false,
-      i.sku ?? undefined,
+      [
+        ...(i.sku ? [`SKU: ${i.sku}`] : []),
+        ...(i.replacement ? [t.replacement] : []),
+        ...(i.to_return > 0 ? [`${t.toReturn}: ${i.to_return}`] : []),
+        ...(i.returned > 0
+          ? [`${t.returned}: ${i.returned} · ${t.remaining}: ${i.remaining}`]
+          : []),
+      ],
     ),
   );
 

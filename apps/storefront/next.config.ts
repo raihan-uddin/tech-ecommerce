@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { withPayload } from "@payloadcms/next/withPayload";
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import bn from "./messages/bn.json" with { type: "json" };
 import en from "./messages/en.json" with { type: "json" };
 import { mergeMessages } from "./src/i18n/message-overrides.ts";
 import { cmsEdgeCacheRules, edgeCacheRules } from "./src/lib/query-route.ts";
@@ -24,6 +25,7 @@ checkActionKey(process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY);
 const messageOverrides = loadMessageOverrides(site.id);
 // Checked by loadMessageOverrides (message-checks.ts).
 const enMessages = mergeMessages(en, messageOverrides.en as Parameters<typeof mergeMessages>[1]);
+const bnMessages = mergeMessages(bn, messageOverrides.bn as Parameters<typeof mergeMessages>[1]);
 
 const nextConfig: NextConfig = {
   // TN_CONTENT: the client's info and policy pages (Markdown), read on the server (lib/content.ts).
@@ -36,7 +38,10 @@ const nextConfig: NextConfig = {
     TN_MESSAGES: JSON.stringify(messageOverrides),
     // global-error.tsx is a client component, so it is in every page's JS: it gets only the two
     // groups it shows, not the whole English catalogue (issue 1098).
-    TN_GLOBAL_ERROR: JSON.stringify({ notFound: enMessages.notFound, error: enMessages.error }),
+    TN_GLOBAL_ERROR: JSON.stringify({
+      en: { notFound: enMessages.notFound, error: enMessages.error },
+      bn: { notFound: bnMessages.notFound, error: bnMessages.error },
+    }),
     // The client's palettes, read on the server only; a page inlines one (lib/theme.ts, issue 359).
     // `pnpm typecheck` (TN_TYPEGEN) only writes route types, with whichever client: no CSS needed.
     TN_PALETTES: JSON.stringify(process.env.TN_TYPEGEN ? {} : loadPaletteCss(site.id)),
@@ -105,6 +110,8 @@ const nextConfig: NextConfig = {
       { source: "/:locale/account/reset-password", headers: noReferrer },
       { source: "/account/confirm-email", headers: noReferrer },
       { source: "/:locale/account/confirm-email", headers: noReferrer },
+      { source: "/account/add-email", headers: noReferrer },
+      { source: "/:locale/account/add-email", headers: noReferrer },
       { source: "/email-preferences", headers: noReferrer },
       { source: "/:locale/email-preferences", headers: noReferrer },
       { source: "/api/email-opt-out", headers: noReferrer },
@@ -122,7 +129,13 @@ const nextConfig: NextConfig = {
   // Disabling optimisticRouting restores server /_tree resolution while keeping prefetch intact.
   // A contact attachment is up to 5 MB. The server action receives the file, then posts base64
   // to the backend, which has its own 8 MB body cap and a 5 MB decoded check (#851).
-  experimental: { optimisticRouting: false, serverActions: { bodySizeLimit: "6mb" } },
+  // `proxyClientMaxBodySize`: a photo of up to 30 MB for the CMS (payload.config.ts); proxy.ts sees
+  // every request to /cms, and Next.js cuts a longer body off. Caddy allows the shop's host 10 MB.
+  experimental: {
+    optimisticRouting: false,
+    serverActions: { bodySizeLimit: "6mb" },
+    proxyClientMaxBodySize: "32mb",
+  },
 };
 
 const withIntl = createNextIntlPlugin("./src/i18n/request.ts")(nextConfig);

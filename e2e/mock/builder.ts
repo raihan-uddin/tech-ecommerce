@@ -40,6 +40,11 @@ let installModeNow: "band" | "phone" = "band";
  * overrides are the store mock's own (`/__mock/stock`), passed in by the router.
  */
 const priceNow = new Map<number, number>();
+/**
+ * Test hook: a slow or failing engine. POST /__mock/builder-evaluate with `{ delay?, fail? }`:
+ * every evaluate answers after `delay` ms, with a 503 while `fail` is true. An empty body clears.
+ */
+let evaluateNow = { delay: 0, fail: false };
 /** Quotes "emailed" by POST /store/builder/cctv/quote/email (issue 603). */
 const quoteEmails: { to: string; locale: string; total: number }[] = [];
 /** Builder leads as the storefront sent them (issue 610), newest first. */
@@ -718,6 +723,8 @@ function shareView(code: string) {
   };
 }
 
+const securityShares = new Map<string, object>();
+
 /** The builder routes; true when it answered. `on`: the published theme's switch. */
 export function handleBuilder(
   req: IncomingMessage,
@@ -762,6 +769,27 @@ export function handleBuilder(
     });
     return true;
   }
+  // A shared Security package (issue 609), answered as sent here: the mock has no such engine.
+  if (url.pathname === "/__mock/security-share" && req.method === "POST") {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const code = randomBytes(16).toString("base64url");
+      securityShares.set(code, { ...(JSON.parse(raw) as object), code });
+      json(res, 200, { code });
+    });
+    return true;
+  }
+  if (url.pathname === "/__mock/builder-evaluate" && req.method === "POST") {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const body = raw ? (JSON.parse(raw) as { delay?: number; fail?: boolean }) : null;
+      evaluateNow = { delay: body?.delay ?? 0, fail: body?.fail === true };
+      json(res, 200, { ok: true });
+    });
+    return true;
+  }
   if (url.pathname === "/__mock/quote-emails" && req.method === "GET") {
     json(res, 200, { emails: quoteEmails });
     return true;
@@ -786,9 +814,9 @@ export function handleBuilder(
     json(res, 200, { step, options: options(step, answers, picks) });
     return true;
   }
-  const shared = /^\/store\/builder\/cctv\/share\/([^/]+)$/.exec(url.pathname)?.[1];
+  const shared = /^\/store\/builder(?:\/cctv)?\/share\/([^/]+)$/.exec(url.pathname)?.[1];
   if (req.method === "GET" && shared !== undefined) {
-    const view = SHARE_CODE.test(shared) ? shareView(shared) : null;
+    const view = securityShares.get(shared) ?? (SHARE_CODE.test(shared) ? shareView(shared) : null);
     if (!view) json(res, 404, { type: "not_found", message: "Shared package not found" });
     else json(res, 200, { share: view });
     return true;
@@ -816,11 +844,16 @@ export function handleBuilder(
     if (url.pathname === "/store/builder/cctv/evaluate") {
       // Like the backend's validator: no answers is a 400, never a crashed mock.
       if (!body.answers) return json(res, 400, { type: "invalid_data", message: "answers" });
-      return json(
-        res,
-        200,
-        build(body.answers as Answers, body.picks as never, body.seen_prices as never),
-      );
+      const { delay, fail } = evaluateNow;
+      const send = () =>
+        fail
+          ? json(res, 503, { type: "unavailable", message: "mock failure" })
+          : json(
+              res,
+              200,
+              build(body.answers as Answers, body.picks as never, body.seen_prices as never),
+            );
+      return delay ? void setTimeout(send, delay) : send();
     }
     if (url.pathname === "/store/builder/cctv/share") {
       const request = (body.request ?? {}) as { answers?: Answers; picks?: Picks };
