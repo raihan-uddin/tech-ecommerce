@@ -145,6 +145,10 @@ export const STOCK = {
     title: "The stock changed meanwhile",
     body: "Someone packed or changed it just now. The new number is shown; check yours and save again.",
   },
+  unread: {
+    title: "The stock of this product could not be loaded",
+    body: "The stock list did not find it by its name. Try again, or check it in the old admin.",
+  },
   notCounted: "Stock is not counted: customers can order any number.",
   notCountedFor: (sku: string) => `${sku}: stock is not counted: customers can order any number.`,
   countOn: "Count stock",

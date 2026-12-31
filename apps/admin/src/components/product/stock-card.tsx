@@ -23,6 +23,7 @@ import {
   STOCK_PRODUCT_FIELDS,
   stockSearch,
   stockSummary,
+  unread,
   variantStock,
   type StockAnswer,
   type StockLocation,
@@ -113,6 +114,7 @@ export function StockCard() {
           views={variantStock(variants.data.product.variants ?? [], stock.data.rows)}
           locations={stock.data.locations}
           canSwitch={canSwitch}
+          onRetry={() => void stock.refetch()}
         />
       )}
     </section>
@@ -163,12 +165,31 @@ function Loaded({
   views,
   locations,
   canSwitch,
+  onRetry,
 }: {
   views: VariantStock[];
   locations: StockLocation[];
   canSwitch: boolean;
+  onRetry: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  // Never "not counted" or 0 for a stock that was not read.
+  if (unread(views).length) {
+    return (
+      <Alert
+        variant="error"
+        live
+        title={T.unread.title}
+        action={
+          <Button variant="secondary" onClick={onRetry}>
+            {SCREEN_STATES.error.action}
+          </Button>
+        }
+      >
+        {T.unread.body}
+      </Alert>
+    );
+  }
   const summary = stockSummary(views, locations);
   const several = views.length > 1;
   return (

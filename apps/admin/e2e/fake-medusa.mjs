@@ -166,7 +166,7 @@ const server = createServer(async (req, res) => {
     slowMs = JSON.parse(raw).ms;
     return send(res, 204);
   }
-  // The product's stock: `manage_inventory`, `kit`, `own` locations, `levels` (replaced whole).
+  // The product's stock: `manage_inventory`, `kit`, `missed`, `own` locations, `levels` (replaced whole).
   if (req.method === "POST" && url.pathname === "/fake/stock") {
     const next = JSON.parse(raw);
     if ("manage_inventory" in next) product.variants[0].manage_inventory = next.manage_inventory;
@@ -331,7 +331,8 @@ function stockRoutes(method, url, body) {
     );
     const best = Math.max(0, ...free);
     const rows =
-      variant.manage_inventory && product.title.toLowerCase().includes(q)
+      // `missed`: the name search does not find the product (another product's rows only).
+      variant.manage_inventory && !stock.missed && product.title.toLowerCase().includes(q)
         ? [
             {
               variant_id: variant.id,

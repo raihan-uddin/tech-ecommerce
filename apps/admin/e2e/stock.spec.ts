@@ -264,6 +264,21 @@ test("a read that fails says so and retries", async ({ page }) => {
   await expect(tile(page)).toContainText("10 in 2 locations");
 });
 
+test("rows the name search does not find: could not load, never not counted or 0", async ({
+  page,
+}) => {
+  await fakePost("/fake/stock", { missed: true });
+  await open(page, warehouse);
+  await expect(card(page).getByRole("alert")).toContainText(
+    "The stock of this product could not be loaded",
+  );
+  await expect(card(page)).not.toContainText("Not counted");
+  await expect(tile(page)).toHaveCount(0);
+  await fakePost("/fake/stock", { missed: false });
+  await card(page).getByRole("button", { name: "Retry" }).click();
+  await expect(tile(page)).toContainText("10 in 2 locations");
+});
+
 test("1280 px and tablet", async ({ page }) => {
   await open(page, warehouse);
   await page.setViewportSize({ width: 1280, height: 900 });

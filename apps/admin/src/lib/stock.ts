@@ -58,6 +58,11 @@ export type VariantStock = {
   levels: Record<string, LocationQty>;
   available: number;
   status: StockState;
+  /**
+   * The variant has its row in Stock by location. Every counted variant has one there, so a
+   * counted variant without it means the search missed it: its stock is unknown, not zero.
+   */
+  found: boolean;
 };
 
 export function kindOf(v: StockVariant): VariantKind {
@@ -82,6 +87,7 @@ export function variantStock(variants: readonly StockVariant[], rows: readonly S
       levels: kind === "untracked" ? {} : (row?.levels ?? {}),
       available: row?.available ?? 0,
       status: row?.status ?? "out",
+      found: !!row,
     };
   });
 }
@@ -110,6 +116,10 @@ export function stockSummary(
     atNoLocation: counted.every((v) => Object.keys(v.levels).length === 0),
   };
 }
+
+/** Counted variants whose row was not found: their stock could not be read. */
+export const unread = (views: readonly VariantStock[]) =>
+  views.filter((v) => v.kind !== "untracked" && !v.found);
 
 /** The search Stock by location takes (product name, variant name or SKU contains it). */
 export function stockSearch(title: string): string {

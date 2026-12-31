@@ -5,6 +5,7 @@ import {
   parseQuantity,
   stockSearch,
   stockSummary,
+  unread,
   variantStock,
   type StockLocation,
   type StockRow,
@@ -115,6 +116,20 @@ describe("variantStock and stockSummary", () => {
     });
     const off = variantStock([{ id: "v1", sku: null, manage_inventory: false }], []);
     expect(stockSummary(off, places)).toBeNull();
+  });
+});
+
+describe("unread", () => {
+  it("names counted variants the search did not find, never untracked ones", () => {
+    const views = variantStock(
+      [
+        { id: "v1", sku: "S1", inventory_items: [{ inventory_item_id: ITEM }] },
+        { id: "v2", sku: "S2", inventory_items: [{ inventory_item_id: ITEM }] },
+        { id: "v3", sku: "S3", manage_inventory: false },
+      ],
+      [row({})],
+    );
+    expect(unread(views).map((v) => v.id)).toEqual(["v2"]);
   });
 });
 
