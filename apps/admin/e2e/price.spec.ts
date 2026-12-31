@@ -285,6 +285,45 @@ test("call for price off: a failed price keeps the input, and Retry sends only t
   expect(await writes()).toEqual([`POST ${pricing}`, `POST ${shopPrice}`, `POST ${shopPrice}`]);
 });
 
+test("call for price off: closing after a failed price switches call for price on again", async ({
+  page,
+}) => {
+  await publish();
+  await fakePost("/fake/pricing", { shop: null, card: null, cfp: true });
+  await open(page, owner);
+  const toggle = prices(page).getByRole("switch", { name: "Call for price" });
+  await toggle.click();
+  const dialog = page.getByRole("dialog", { name: "Switch off call for price" });
+  await expect(dialog).toContainText("Enter the new cash price to switch it off.");
+  await fakePost("/fake/answer", { method: "POST", path: shopPrice, status: 503, body: {} });
+  await dialog.getByLabel("New cash price (whole taka)").fill("20000");
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("alert")).toContainText("Not saved");
+  await dialog.getByRole("button", { name: "Cancel" }).last().click();
+  await expect(dialog).toBeHidden();
+  await expect(toggle).toBeChecked();
+  await expect(tile(page, "Cash price")).toContainText("Call for price");
+  await expect(page.getByText("This product has no price")).toHaveCount(0);
+  expect(await writes()).toEqual([`POST ${pricing}`, `POST ${shopPrice}`, `POST ${pricing}`]);
+  expect(await posted(pricing)).toEqual({ card_amount: null, call_for_price: true });
+  const state = (await (await fetch(`${fake}/fake/pricing`)).json()) as { cfp: boolean };
+  expect(state.cfp).toBe(true);
+});
+
+test("after a save or Cancel, focus is back on the tile's Change button", async ({ page }) => {
+  await open(page, owner);
+  const change = prices(page).getByRole("button", { name: "Change cash price" });
+  await change.click();
+  await page.getByLabel("New cash price (whole taka)").fill("21000");
+  await page.keyboard.press("Enter");
+  await expect(tile(page, "Cash price")).toContainText("৳21,000");
+  await expect(change).toBeFocused();
+  const card = prices(page).getByRole("button", { name: "Change card price" });
+  await card.click();
+  await prices(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(card).toBeFocused();
+});
+
 test("card price: empty is none, the server's limits are shown next to the field", async ({
   page,
 }) => {
@@ -439,6 +478,13 @@ test("a failed save keeps the input and Retry saves it", async ({ page }) => {
   await expect(prices(page).getByRole("alert")).toContainText("Not saved");
   await expect(page.getByLabel("New cash price (whole taka)")).toHaveValue("21000");
   await shot(page, "error");
+  // A new value clears the failure: it goes through the checks again.
+  await page.getByLabel("New cash price (whole taka)").fill("21500");
+  await expect(prices(page).getByRole("alert")).toHaveCount(0);
+  await page.getByLabel("New cash price (whole taka)").fill("21000");
+  await fakePost("/fake/answer", { method: "POST", path: shopPrice, status: 503, body: {} });
+  await page.keyboard.press("Enter");
+  await expect(prices(page).getByRole("alert")).toContainText("Not saved");
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(tile(page, "Cash price")).toContainText("৳21,000");
   await expect(prices(page).getByRole("status").filter({ hasText: "Saved" })).toBeVisible();

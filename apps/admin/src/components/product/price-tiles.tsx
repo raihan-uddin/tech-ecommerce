@@ -3,7 +3,7 @@
 import { Alert, Button, Checkbox, Input, Modal, Skeleton, Toggle, formatPrice } from "@technova/ui";
 import { belowMinMargin, lowestAllowedPrice } from "@technova/clients/pricing-guard";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { PRICES, SCREEN_STATES } from "../../lib/messages.ts";
@@ -81,6 +81,16 @@ function VariantPrices({
   const [editing, setEditing] = useState<Editing>(null);
   const [saved, setSaved] = useState(false);
   const [ask, setAsk] = useState<"on" | "off" | null>(null);
+  // After a save or Cancel, focus goes back to the tile's "Change" button.
+  const changeButtons = useRef<Partial<Record<Exclude<Editing, null>, HTMLButtonElement | null>>>(
+    {},
+  );
+  const [focusBack, setFocusBack] = useState<Editing>(null);
+  useEffect(() => {
+    if (!focusBack) return;
+    changeButtons.current[focusBack]?.focus();
+    setFocusBack(null);
+  }, [focusBack]);
   const name = title;
 
   if (query.isPending || (query.isError && query.isFetching)) {
@@ -136,10 +146,15 @@ function VariantPrices({
       qc.setQueryData(key, answer ?? (await adminFetch<PricingAnswer>(pricingPath(variant.id))));
     });
   };
-  const done = () => {
+  const done = (which: Editing = editing) => {
     setEditing(null);
     setAsk(null);
     setSaved(true);
+    setFocusBack(which);
+  };
+  const cancel = () => {
+    setFocusBack(editing);
+    setEditing(null);
   };
   const start = (which: Editing) => {
     setSaved(false);
@@ -176,12 +191,18 @@ function VariantPrices({
           value={cash}
           change={r.shop && !p.call_for_price ? () => start("cash") : undefined}
           changeLabel={T.changeLabel(T.cash, name)}
+          buttonRef={(b) => {
+            changeButtons.current.cash = b;
+          }}
         />
         <Tile
           label={T.card}
           value={card}
           change={r.card && !p.call_for_price ? () => start("card") : undefined}
           changeLabel={T.changeLabel(T.card, name)}
+          buttonRef={(b) => {
+            changeButtons.current.card = b;
+          }}
         />
         {r.costView ? (
           <Tile
@@ -189,6 +210,9 @@ function VariantPrices({
             value={costText}
             change={r.costEdit ? () => start("cost") : undefined}
             changeLabel={T.changeLabel(T.cost, name)}
+            buttonRef={(b) => {
+              changeButtons.current.cost = b;
+            }}
           />
         ) : null}
       </div>
@@ -231,8 +255,8 @@ function VariantPrices({
           warnLow={warnLow}
           commit={commit}
           reload={reload}
-          onDone={done}
-          onCancel={() => setEditing(null)}
+          onDone={() => done()}
+          onCancel={cancel}
           variantId={variant.id}
         />
       ) : null}
@@ -273,8 +297,8 @@ function VariantPrices({
             )
           }
           reload={reload}
-          onDone={done}
-          onCancel={() => setEditing(null)}
+          onDone={() => done()}
+          onCancel={cancel}
         />
       ) : null}
       {editing === "cost" ? (
@@ -296,8 +320,8 @@ function VariantPrices({
             })
           }
           reload={reload}
-          onDone={done}
-          onCancel={() => setEditing(null)}
+          onDone={() => done()}
+          onCancel={cancel}
         />
       ) : null}
 
@@ -333,18 +357,26 @@ function Tile({
   value,
   change,
   changeLabel,
+  buttonRef,
 }: {
   label: string;
   value: string;
   change: (() => void) | undefined;
   changeLabel: string;
+  buttonRef: (button: HTMLButtonElement | null) => void;
 }) {
   return (
     <div className={TILE}>
       <p className="text-caption text-fg-muted">{label}</p>
       <p className="text-price break-words text-fg-primary">{value}</p>
       {change ? (
-        <button type="button" className={LINK} onClick={change} aria-label={changeLabel}>
+        <button
+          ref={buttonRef}
+          type="button"
+          className={LINK}
+          onClick={change}
+          aria-label={changeLabel}
+        >
           {T.change}
         </button>
       ) : null}
@@ -430,7 +462,7 @@ function CallForPriceDialogs({
   warnLow: WarnLow;
   commit: Commit;
   reload: () => Promise<void>;
-  onDone: () => void;
+  onDone: (which?: Editing) => void;
   onClose: () => void;
 }) {
   const on = useMutation({
@@ -442,13 +474,25 @@ function CallForPriceDialogs({
           body: { card_amount: null, call_for_price: true },
         }),
       ),
-    onSuccess: onDone,
+    onSuccess: () => onDone(null),
   });
   // Set once call for price is off: a retry then only sends the price.
   const offDone = useRef(false);
   const offField = useRef<HTMLInputElement>(null);
   const close = () => {
     on.reset();
+    if (offDone.current) {
+      // Call for price went off but the price was not saved: switch it on again, so a published
+      // product is not left without a price (the server takes a price only after it is off).
+      void commit(
+        () =>
+          adminFetch<PricingAnswer>(pricingPath(variantId), {
+            method: "POST",
+            body: { card_amount: null, call_for_price: true },
+          }),
+        false,
+      ).catch(() => reload());
+    }
     offDone.current = false;
     onClose();
   };
@@ -525,7 +569,7 @@ function CallForPriceDialogs({
             reload={reload}
             onDone={() => {
               offDone.current = false;
-              onDone();
+              onDone("cash");
             }}
             onCancel={close}
           />
@@ -616,6 +660,8 @@ function AmountForm({
           setText(e.target.value);
           setError(null);
           setLow(null);
+          // A new value goes through the checks again, the margin warning too.
+          mutation.reset();
         }}
         helper={helper}
         error={error ?? undefined}

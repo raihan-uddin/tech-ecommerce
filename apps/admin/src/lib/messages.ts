@@ -187,7 +187,7 @@ export const PRICES = {
         : "Customers see “Call for price” and cannot buy online. The card price is deleted.",
     onConfirm: "Switch on",
     offTitle: "Switch off call for price",
-    offBody: "Customers need a price to buy. Enter the new cash price; both are saved together.",
+    offBody: "Enter the new cash price to switch it off.",
     offConfirm: "Save price",
   },
   saveError: {
