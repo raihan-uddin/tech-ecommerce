@@ -1,6 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { resetRateLimits } from "../../src/lib/rate-limit";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
 import { newCustomer } from "../helpers/customer";
 import {
@@ -300,6 +301,35 @@ medusaIntegrationTestRunner({
           expect(last).toBe(429);
           // Only the question is limited: the payment still becomes the order.
           await cart.pay();
+          expect((await cart.complete()).type).toBe("order");
+        });
+
+        it("the page and its button share one limit on asking whether it was paid (issue 2270)", async () => {
+          const cart = await paying("sslcommerz");
+          const complete = () =>
+            api
+              .post(
+                `/store/carts/${cart.cartId}/complete`,
+                {},
+                { headers: cart.headers, validateStatus: () => true },
+              )
+              .then((r: { status: number }) => r.status);
+          // Kept with the payment: the storefront reads there that nobody could say.
+          gw.down = true;
+          expect(await complete()).toBe(200);
+          expect((await cart.session()).data.no_answer).toBe(true);
+          gw.down = false;
+          for (let i = 1; i < 30; i++) expect(await complete()).toBe(200);
+          expect((await cart.session()).data.no_answer).toBe(false);
+          expect(await complete()).toBe(429);
+          // Paid meanwhile: nothing is lost by the refusal, and another cart is not held up.
+          await cart.pay();
+          expect(await complete()).toBe(429);
+          expect((await cart.session()).status).toBe("pending");
+          const other = await paying("sslcommerz");
+          await other.pay();
+          expect((await other.complete()).type).toBe("order");
+          resetRateLimits();
           expect((await cart.complete()).type).toBe("order");
         });
 

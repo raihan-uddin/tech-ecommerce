@@ -19,8 +19,9 @@ const TRIES = 3;
 const WAIT_MS = 3000;
 /**
  * Nobody could say yet (issue 2268): bKash can need half a minute after it took the money. Asked for
- * this long, then the shopper gets the button. Each question counts for the backend's limit per
- * cart (`open-payment`: 30 in 15 minutes), so not more often.
+ * this long, then the shopper gets the button. The questions of the page and of the button count
+ * together for the backend's limit per cart (`payment-check`: 30 in 5 minutes); over it, the page
+ * stops at once.
  */
 const UNSURE_FOR_MS = 40_000;
 const UNSURE_WAIT_MS = 5000;
@@ -32,6 +33,7 @@ const VARIANT = {
   problem: "warning",
   soldOut: "warning",
   none: "info",
+  replaced: "info",
   received: "success",
 } as const;
 const TEXT = {
@@ -40,6 +42,7 @@ const TEXT = {
   problem: "payProblem",
   soldOut: "paySoldOut",
   none: "payNone",
+  replaced: "payReplaced",
   received: "payReceived",
 } as const;
 
@@ -61,13 +64,16 @@ export function PaymentReturn({
   const [status, setStatus] = useState<Status>("checking");
   const waiting = status === "pending" || status === "unsure";
   /**
-   * An earlier answer was "unsure": the wait then says that it can take a minute and not to pay
-   * again, as plain text. The warning comes only once the page has stopped asking (issue 2270).
+   * An earlier answer was "unsure": the wait then says that it can take a minute. Every wait says
+   * not to pay again, as plain text; the warning comes only once the page has stopped asking
+   * (issue 2270).
    */
   const [doubt, setDoubt] = useState(false);
   const said = status === "checking" ? null : status;
   /** Counts the checks: a check that is not the last one, or whose page is gone, stops. */
   const run = useRef(0);
+  /** The payment this page asks about: it stops when the cart has another one (issue 2270). */
+  const payment = useRef<string>(undefined);
   /** "Back to checkout" while the payment is unknown warns first: paying again charges twice. */
   const [leaving, setLeaving] = useState(false);
   const [canLeave, setCanLeave] = useState(false);
@@ -93,10 +99,12 @@ export function PaymentReturn({
           // which hands its referrer to analytics (issue 558). Next's own state is kept, so the
           // router does not start a navigation; it may write the address back, hence every time.
           window.history.replaceState(window.history.state, "", window.location.pathname);
-          result = await confirmPayment(locale);
+          result = await confirmPayment(locale, payment.current);
+          if ("payment" in result) payment.current ??= result.payment;
           const unsure = result.status === "unsure";
           if (unsure) setDoubt(true);
           else if (result.status !== "pending") break;
+          if (unsure && result.limited) break;
           if (unsure ? Date.now() > until : ++pending >= TRIES) break;
           await new Promise((r) => setTimeout(r, unsure ? UNSURE_WAIT_MS : WAIT_MS));
           if (run.current !== id) return;
@@ -140,8 +148,6 @@ export function PaymentReturn({
   return (
     <section
       aria-labelledby="pay-title"
-      // Not busy once the wait says "do not pay again": a busy section may hold that text back.
-      aria-busy={!said && !doubt}
       className="mx-auto flex w-full max-w-120 flex-col items-center gap-3.5 rounded-2xl bg-surface-card p-6 shadow-overlay md:p-8"
     >
       {status === "checking" ? (
@@ -206,7 +212,7 @@ export function PaymentReturn({
             </>
           ) : null}
         </form>
-      ) : status === "none" || status === "received" ? (
+      ) : status === "none" || status === "replaced" || status === "received" ? (
         <ButtonLink href={cart} size="lg" variant="secondary" className="self-stretch">
           {t("payCart")}
         </ButtonLink>

@@ -2,7 +2,12 @@ import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusaj
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { refuseCart } from "../cart-owner";
 import { rateLimit } from "../rate-limit";
-import { hasFailedPayment, reopenFailedPayment, reopenInTurn } from "./failed-payment";
+import {
+  hasFailedPayment,
+  hasWaitingPayment,
+  reopenFailedPayment,
+  reopenInTurn,
+} from "./failed-payment";
 
 /** The cart that is asked about: one limit for it, whichever route asks. */
 type Asked = MedusaRequest & { failedPaymentCart?: string };
@@ -14,6 +19,21 @@ const failedPaymentLimit = rateLimit({
   perIp: 120,
   perIdentifier: 30,
   identifiers: (req) => [(req as Asked).failedPaymentCart],
+});
+
+/**
+ * "Was it paid?" of a cart that waits for its gateway (issue 2270): the shopper's page asks by
+ * itself, up to 9 times in 40 seconds, and its button asks again. Both complete the cart, so they
+ * share this count. Who waits a minute between two rounds, as the page says, never reaches it. The
+ * payment is not touched by a refusal: the next question after the window places the order. Per
+ * address it is wide, because shoppers on mobile data share one, and starting payments is limited.
+ */
+const paymentCheckLimit = rateLimit({
+  name: "payment-check",
+  windowSec: 300,
+  perIp: 600,
+  perIdentifier: 30,
+  identifiers: (req) => [req.params.id],
 });
 
 /** Within the limit, asks about the failed payment of a cart, if it has one (cash never waits). */
@@ -35,7 +55,8 @@ async function askFirst(
 
 /**
  * Before POST /store/carts/:id/complete, and before the cart's owner is checked (that check takes
- * the turn again). A payment that is open when the request arrives there is completed, not refused.
+ * the turn again). A payment that is open when the request arrives there is completed, not refused,
+ * within `paymentCheckLimit`.
  */
 export async function reopenBeforeComplete(
   req: MedusaRequest,
@@ -44,6 +65,9 @@ export async function reopenBeforeComplete(
 ) {
   if (req.method !== "POST") return next();
   try {
+    if (await hasWaitingPayment(req.scope, req.params.id!)) {
+      return await paymentCheckLimit(req, res, next);
+    }
     await askFirst(req, res, next, req.params.id!, reopenInTurn, () => next());
   } catch (err) {
     next(err);

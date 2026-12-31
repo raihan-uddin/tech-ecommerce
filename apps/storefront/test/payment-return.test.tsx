@@ -10,15 +10,24 @@ import en from "../messages/en.json" with { type: "json" };
 // The page a payment gateway sends the shopper back to (issue 2268): bKash can take the money and
 // only say so half a minute later, so the page asks again by itself before it shows the button.
 
-const confirmPayment = vi.hoisted(() => vi.fn<() => Promise<ConfirmPaymentState>>());
+const confirmPayment = vi.hoisted(() =>
+  vi.fn<(locale: string, paying?: string) => Promise<ConfirmPaymentState>>(),
+);
 vi.mock("../src/lib/actions/checkout.ts", () => ({
   confirmPayment,
   cancelPayment: async () => ({ status: "idle" }),
   leavePaidCart: async () => undefined,
 }));
 
-const { payUnsure, payPending, payChecking, payCheckingLong, payCheckAgain, payReceived } =
-  en.checkout;
+const {
+  payUnsure,
+  payPending,
+  payChecking,
+  payCheckingLong,
+  payCheckAgain,
+  payReceived,
+  payReplaced,
+} = en.checkout;
 let root: Root;
 const text = () => document.body.textContent;
 const button = () =>
@@ -124,6 +133,44 @@ describe("the payment return page asks again by itself (issue 2268)", () => {
     await wait(5000);
     expect(button()).toBeDefined();
     expect(text()).toContain(payUnsure);
+  });
+
+  it("before any answer the page already says not to pay again (issue 2270)", async () => {
+    confirmPayment.mockReturnValue(new Promise(() => undefined));
+    await open();
+    expect(text()).toContain(payChecking);
+    expect(payChecking).toMatch(/do not pay again/i);
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+  });
+
+  it("asked too often: it stops at once, the button gives no new round of questions (issue 2270)", async () => {
+    confirmPayment.mockResolvedValue({ status: "unsure", limited: true });
+    await open();
+    expect(button()).toBeDefined();
+    expect(text()).toContain(payUnsure);
+    await act(async () => button()!.click());
+    await wait(60_000);
+    expect(confirmPayment).toHaveBeenCalledTimes(2);
+    expect(button()).toBeDefined();
+  });
+
+  it("asks about the payment it opened for, after the button too, and stops when it was replaced (issue 2270)", async () => {
+    confirmPayment.mockResolvedValue({ status: "pending", payment: "payses_1" });
+    await open();
+    await wait(6000);
+    await act(async () => button()!.click());
+    expect(confirmPayment.mock.calls.map(([, paying]) => paying)).toEqual([
+      undefined,
+      "payses_1",
+      "payses_1",
+      "payses_1",
+    ]);
+    confirmPayment.mockResolvedValue({ status: "replaced" });
+    await wait(60_000);
+    expect(confirmPayment).toHaveBeenCalledTimes(5);
+    expect(text()).toContain(payReplaced);
+    expect(button()).toBeUndefined();
+    expect(document.querySelector('a[href="/cart"]')).not.toBeNull();
   });
 
   it("the shopper leaves the page: it asks no more and leaves the next page's address alone", async () => {
