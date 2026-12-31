@@ -1,0 +1,311 @@
+import { defineWidgetConfig } from "@medusajs/admin-sdk";
+import type { AdminProduct, DetailWidgetProps } from "@medusajs/framework/types";
+import { Button, Checkbox, Container, Input, Label, Text, toast, usePrompt } from "@medusajs/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { belowMinMargin, lowestAllowedPrice } from "@technova/clients/pricing-guard";
+import { Help, PageHeader } from "../components/notices";
+import { parseTaka } from "../lib/catalogue";
+import { useLang } from "../lib/i18n";
+import { formatTaka } from "../lib/money";
+import { usePermissions } from "../lib/permissions";
+import {
+  cardOutOfRange,
+  pricesToSave,
+  readPrices,
+  regionConflict,
+  type VariantPrice,
+} from "../lib/product-price";
+import { apiGet, apiPost, errorText } from "../lib/sdk";
+
+const LINK = "text-ui-fg-interactive-hover hover:underline";
+const FIELDS = [
+  "id",
+  "title",
+  "sku",
+  "prices.id",
+  "prices.amount",
+  "prices.currency_code",
+  "prices.min_quantity",
+  "prices.max_quantity",
+  "prices.price_rules.attribute",
+  "prices.price_rules.value",
+].join(",");
+
+type Variant = { id: string; title: string | null; sku: string | null; prices?: VariantPrice[] };
+/** GET /admin/variants/:id/pricing; cost and the minimum margin only with `cost.view`. */
+type Pricing = {
+  card_amount: number | null;
+  call_for_price: boolean;
+  cost_amount?: number | null;
+  min_margin_pct?: number;
+};
+
+/**
+ * One variant's line: what customers pay, and (with the rights) a new price + Save. Saved with
+ * Medusa's own variant save, the same as its "Edit prices" table: the server checks
+ * `catalogue.edit` + `prices.edit`, audits it as `price.update`, and price history and price
+ * alerts follow from Medusa's `product-variant.updated`.
+ */
+function VariantLine({
+  product,
+  variant,
+  showTitle,
+  canEdit,
+}: {
+  product: AdminProduct;
+  variant: Variant;
+  showTitle: boolean;
+  canEdit: boolean;
+}) {
+  const { t } = useLang();
+  const qc = useQueryClient();
+  const prompt = usePrompt();
+  const [text, setText] = useState("");
+  const [removeRegion, setRemoveRegion] = useState(true);
+  // Same query (and cache) as the variant's Price info card.
+  const infoQ = useQuery({
+    queryKey: ["variant-pricing", variant.id],
+    queryFn: () => apiGet<{ pricing: Pricing }>(`/admin/variants/${variant.id}/pricing`),
+  });
+  const info = infoQ.data?.pricing;
+  const { shop, region, paid } = readPrices(variant.prices);
+  const amount = parseTaka(text);
+  const variantPage = `/products/${product.id}/variants/${variant.id}`;
+
+  const save = useMutation({
+    mutationFn: (value: number) =>
+      apiPost(`/admin/products/${product.id}/variants/${variant.id}`, {
+        prices: pricesToSave(variant.prices, value, region !== null && removeRegion),
+      }),
+    onSuccess: () => {
+      toast.success(t({ en: "Price saved", bn: "দাম সেভ হয়েছে" }));
+      setText("");
+      void qc.invalidateQueries({ queryKey: ["product-price", product.id] });
+      void qc.invalidateQueries({ queryKey: ["variant-pricing", variant.id] });
+      void qc.invalidateQueries({ queryKey: ["products"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+
+  const guardOn = typeof info?.cost_amount === "number" && info.min_margin_pct !== undefined;
+  const tooLow = guardOn && belowMinMargin(amount, info.cost_amount, info.min_margin_pct);
+  const confirmSave = async () => {
+    if (typeof amount !== "number" || amount <= 0) return;
+    if (tooLow) {
+      const lowest = formatTaka(
+        lowestAllowedPrice(info!.cost_amount as number, info!.min_margin_pct),
+      );
+      const ok = await prompt({
+        title: t({ en: "Price is too low", bn: "দাম খুব কম" }),
+        description: t({
+          en: `Below cost plus the minimum margin (${info!.min_margin_pct}%). The lowest price that keeps it is ${lowest}.`,
+          bn: `কেনা দাম ও ন্যূনতম মার্জিনের (${info!.min_margin_pct}%) নিচে। এর মধ্যে থাকা সর্বনিম্ন দাম ${lowest}।`,
+        }),
+        confirmText: t({ en: "Save anyway", bn: "তবুও সেভ করুন" }),
+        cancelText: t({ en: "Go back", bn: "ফিরে যান" }),
+      });
+      if (!ok) return;
+    }
+    save.mutate(amount);
+  };
+
+  const noPrice = product.status === "published" && paid === null && info?.call_for_price === false;
+  const card = info?.card_amount ?? null;
+
+  return (
+    <div className="flex flex-col gap-y-3 px-6 py-4">
+      {showTitle && (
+        <Text size="small" weight="plus">
+          {variant.title ?? "—"}
+          {variant.sku && <span className="text-ui-fg-subtle font-normal"> · {variant.sku}</span>}
+        </Text>
+      )}
+      <div className="flex items-baseline justify-between gap-x-4">
+        <Text size="small" className="text-ui-fg-subtle">
+          {t({ en: "Price now", bn: "এখনকার দাম" })}
+        </Text>
+        <Text size="large" weight="plus">
+          {info?.call_for_price
+            ? t({ en: "Call for price", bn: "দাম জানতে কল করুন" })
+            : formatTaka(paid)}
+        </Text>
+      </div>
+
+      {noPrice && (
+        <Text size="small" className="text-ui-fg-error">
+          {t({
+            en: "This product has no price: customers cannot buy it.",
+            bn: "এই পণ্যের কোনো দাম নেই: গ্রাহক এটি কিনতে পারবেন না।",
+          })}
+        </Text>
+      )}
+
+      {region !== null && (
+        <div className="flex flex-col gap-y-2 rounded-md border border-ui-border-base p-3">
+          <Text size="small">
+            {!regionConflict(region, shop)
+              ? t({
+                  en: `This product also has a “Price Bangladesh” of ${formatTaka(region)}. Customers pay that one, so a new price here would not reach them while it stays.`,
+                  bn: `এই পণ্যের একটি “Price Bangladesh” দামও আছে: ${formatTaka(region)}। গ্রাহক সেটিই দেন, তাই এটি থাকলে এখানে নতুন দাম গ্রাহকের কাছে পৌঁছাবে না।`,
+                })
+              : t({
+                  en: `This product also has a “Price Bangladesh” of ${formatTaka(region)}, different from the shop price ${formatTaka(shop)}. Customers pay ${formatTaka(region)}.`,
+                  bn: `এই পণ্যের একটি “Price Bangladesh” দামও আছে: ${formatTaka(region)}, যা দোকানের দাম ${formatTaka(shop)} থেকে আলাদা। গ্রাহক ${formatTaka(region)} দেন।`,
+                })}
+          </Text>
+          {canEdit && (
+            <div className="flex items-center gap-x-2">
+              <Checkbox
+                id={`remove-region-${variant.id}`}
+                checked={removeRegion}
+                onCheckedChange={(v) => setRemoveRegion(v === true)}
+              />
+              <Label htmlFor={`remove-region-${variant.id}`} size="small">
+                {t({
+                  en: "Remove “Price Bangladesh” when I save (recommended)",
+                  bn: "সেভ করার সময় “Price Bangladesh” মুছে দিন (পরামর্শ)",
+                })}
+              </Label>
+            </div>
+          )}
+        </div>
+      )}
+
+      {canEdit && !info?.call_for_price && (
+        <div className="flex flex-col gap-y-1">
+          <Label htmlFor={`new-price-${variant.id}`} size="small">
+            {t({ en: "New price (whole taka)", bn: "নতুন দাম (পূর্ণ টাকা)" })}
+          </Label>
+          <div className="flex items-start gap-x-2">
+            <Input
+              id={`new-price-${variant.id}`}
+              inputMode="numeric"
+              placeholder={shop === null ? "" : String(shop)}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void confirmSave();
+              }}
+            />
+            <Button
+              size="small"
+              className="shrink-0"
+              disabled={typeof amount !== "number" || amount <= 0 || infoQ.isLoading}
+              isLoading={save.isPending}
+              onClick={() => void confirmSave()}
+            >
+              {t({ en: "Save price", bn: "দাম সেভ করুন" })}
+            </Button>
+          </div>
+          {(amount === undefined || amount === 0) && (
+            <Text size="xsmall" className="text-ui-fg-error">
+              {t({ en: "Whole taka above 0 only", bn: "শুধু 0-এর বেশি পূর্ণ টাকা লিখুন" })}
+            </Text>
+          )}
+          {typeof amount === "number" && amount > 0 && cardOutOfRange(card, amount) && (
+            <Text size="xsmall" className="text-ui-fg-subtle">
+              {t({
+                en: `The card price ${formatTaka(card)} should be between the new price and 1.5 × it: change it on the variant after saving.`,
+                bn: `কার্ডে দাম ${formatTaka(card)} নতুন দাম ও তার 1.5 গুণের মধ্যে থাকা উচিত: সেভের পর ভ্যারিয়েন্টে গিয়ে বদলান।`,
+              })}
+            </Text>
+          )}
+        </div>
+      )}
+
+      {info?.call_for_price && (
+        <Text size="small" className="text-ui-fg-subtle">
+          {t({
+            en: "Call for price is on, so the shop shows no price. To sell at a price, switch it off under Price info on the variant, then type the price here.",
+            bn: "“দাম জানতে কল করুন” চালু, তাই দোকানে দাম দেখায় না। দামে বিক্রি করতে ভ্যারিয়েন্টের “দামের তথ্য” থেকে এটি বন্ধ করুন, তারপর এখানে দাম লিখুন।",
+          })}
+        </Text>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <Text size="small" className="text-ui-fg-subtle">
+          {t({ en: "Card price", bn: "কার্ডে দাম" })}: {card === null ? "—" : formatTaka(card)}
+          {" · "}
+          {t({ en: "Call for price", bn: "দাম জানতে কল করুন" })}:{" "}
+          {info?.call_for_price ? t({ en: "on", bn: "চালু" }) : t({ en: "off", bn: "বন্ধ" })}
+        </Text>
+        <Link to={variantPage} className={`${LINK} text-small`}>
+          {t({
+            en: "Change card price or call for price",
+            bn: "কার্ডে দাম বা দাম জানতে কল বদলান",
+          })}
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The Price box at the top of every product page (issue 2303): each variant's price in taka and,
+ * for roles that may change prices, one field + Save per variant, so nobody needs Medusa's
+ * "Edit prices" table. Read-only for roles without the rights; the server enforces them.
+ */
+const ProductPriceWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) => {
+  const { t } = useLang();
+  const { can } = usePermissions();
+  const canRead = can("prices.view");
+  // Medusa's variant save needs both (route-table.ts, product-write.ts).
+  const canEdit = can("prices.edit", "catalogue.edit");
+  const q = useQuery({
+    queryKey: ["product-price", product.id],
+    queryFn: () =>
+      apiGet<{ variants: Variant[] }>(`/admin/products/${product.id}/variants`, {
+        fields: FIELDS,
+        limit: 100,
+      }),
+    enabled: canRead,
+  });
+  if (!canRead) return null;
+  const variants = q.data?.variants ?? [];
+
+  return (
+    <Container className="divide-y p-0">
+      <PageHeader
+        title={{ en: "Price", bn: "দাম" }}
+        level="h2"
+        help={
+          canEdit
+            ? {
+                en: "What customers pay, in whole taka. Type the new price and press Save price.",
+                bn: "গ্রাহক যে দাম দেন, পূর্ণ টাকায়। নতুন দাম লিখে “দাম সেভ করুন” চাপুন।",
+              }
+            : {
+                en: "What customers pay. Your role cannot change prices.",
+                bn: "গ্রাহক যে দাম দেন। আপনার রোল দাম বদলাতে পারে না।",
+              }
+        }
+      />
+      {q.isError ? (
+        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
+      ) : q.isLoading ? null : variants.length === 0 ? (
+        <div className="px-6 py-4">
+          <Help
+            en="This product has no variants yet, so it has no price."
+            bn="এই পণ্যের এখনো কোনো ভ্যারিয়েন্ট নেই, তাই দামও নেই।"
+          />
+        </div>
+      ) : (
+        variants.map((v) => (
+          <VariantLine
+            key={v.id}
+            product={product}
+            variant={v}
+            showTitle={variants.length > 1}
+            canEdit={canEdit}
+          />
+        ))
+      )}
+    </Container>
+  );
+};
+
+export const config = defineWidgetConfig({ zone: "product.details.before" });
+
+export default ProductPriceWidget;

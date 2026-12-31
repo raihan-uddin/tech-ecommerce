@@ -1,0 +1,88 @@
+import { expect, test } from "@playwright/test";
+import { createProduct, ok, staffApi } from "../../api.ts";
+import { staffState } from "../../staff.ts";
+
+// The Price box at the top of the product page (issue 2303): the Owner changes the price there and
+// removes a conflicting "Price Bangladesh"; the save is Medusa's own (audited as `price.update`).
+// A role that may only view prices sees them read-only; a published product without a price says so.
+
+type Price = { amount: number; currency_code: string; rules?: Record<string, string> };
+const variantPrices = async (productId: string, variantId: string) => {
+  const owner = await staffApi("owner");
+  const { variant } = await ok<{ variant: { prices: Price[] } }>(
+    await owner.get(
+      `/admin/products/${productId}/variants/${variantId}?fields=prices.amount,prices.currency_code,prices.price_rules.attribute,prices.price_rules.value`,
+    ),
+  );
+  return variant.prices;
+};
+
+test("Owner: a new price in the box, and the conflicting Price Bangladesh goes", async ({
+  browser,
+}) => {
+  const owner = await staffApi("owner");
+  const product = await createProduct(owner, {
+    sku: `E2E-PRICE-${Date.now()}`,
+    manageInventory: false,
+  });
+  const variantId = product.variants[0]!.id;
+  const { regions } = await ok<{ regions: { id: string }[] }>(
+    await owner.get("/admin/regions?limit=1&fields=id"),
+  );
+  await ok(
+    await owner.post(`/admin/products/${product.id}/variants/${variantId}`, {
+      data: {
+        prices: [
+          { currency_code: "bdt", amount: 5000 },
+          { currency_code: "bdt", amount: 4500, rules: { region_id: regions[0]!.id } },
+        ],
+      },
+    }),
+  );
+
+  const page = await (await browser.newContext({ storageState: staffState("owner") })).newPage();
+  await page.goto(`/app/products/${product.id}`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: "Price", exact: true })).toBeVisible();
+  await expect(page.getByText("৳4,500").first()).toBeVisible();
+  await expect(page.getByText(/also has a “Price Bangladesh” of ৳4,500/)).toBeVisible();
+  await expect(page.getByLabel(/Remove “Price Bangladesh” when I save/)).toBeChecked();
+  await page.getByLabel("New price (whole taka)").fill("5200");
+  await page.getByRole("button", { name: "Save price" }).click();
+  await expect(page.getByText("Price saved")).toBeVisible();
+
+  await expect
+    .poll(async () => (await variantPrices(product.id, variantId)).map((p) => p.amount))
+    .toEqual([5200]);
+  await expect(page.getByText(/also has a “Price Bangladesh”/)).toHaveCount(0);
+
+  const { entries } = await ok<{
+    entries: { actor_role: string; after: { prices?: { amount: number }[] } | null }[];
+  }>(await owner.get(`/admin/audit?action=price.update&entity_id=${variantId}&limit=50`));
+  expect(
+    entries.some(
+      (e) => e.actor_role === "owner" && e.after?.prices?.some((p) => p.amount === 5200),
+    ),
+  ).toBe(true);
+});
+
+test("Accounts: sees the price, cannot change it; a published product without a price warns", async ({
+  browser,
+}) => {
+  const owner = await staffApi("owner");
+  const product = await createProduct(owner, {
+    sku: `E2E-NOPRICE-${Date.now()}`,
+    manageInventory: false,
+  });
+  await ok(
+    await owner.post(`/admin/products/${product.id}/variants/${product.variants[0]!.id}`, {
+      data: { prices: [] },
+    }),
+  );
+  const page = await (await browser.newContext({ storageState: staffState("accounts") })).newPage();
+  await page.goto(`/app/products/${product.id}`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: "Price", exact: true })).toBeVisible();
+  await expect(page.getByText("This product has no price: customers cannot buy it.")).toBeVisible();
+  await expect(page.getByText("What customers pay. Your role cannot change prices.")).toBeVisible();
+  await expect(page.getByLabel("New price (whole taka)")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save price" })).toHaveCount(0);
+});
