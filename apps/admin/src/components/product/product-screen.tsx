@@ -11,6 +11,7 @@ import {
   oldAdminHref,
   productPath,
   skusOf,
+  withExpected,
   type Product,
 } from "../../lib/product.ts";
 import { EmptyState, ErrorState, LoadingState } from "../screen-state.tsx";
@@ -80,11 +81,14 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
     async (body: Record<string, unknown>) => {
       const now = await adminFetch<Answer>(productPath(id, "id,updated_at"));
       if (now.product.updated_at !== base.current) throw new ApiError(409);
-      const answer = await adminFetch<Answer>(productPath(id), { method: "POST", body });
+      // The route table counts `additional_data` as more than text, so a text-only role (no
+      // catalogue.edit) sends the bare body until it allows the version there too.
+      const sent = rights.edit ? withExpected(body, base.current ?? now.product.updated_at) : body;
+      const answer = await adminFetch<Answer>(productPath(id), { method: "POST", body: sent });
       base.current = answer.product.updated_at;
       qc.setQueryData(key, answer);
     },
-    [id, key, qc],
+    [id, key, qc, rights.edit],
   );
 
   if (query.isPending || (query.isError && query.isFetching)) return <LoadingState />;

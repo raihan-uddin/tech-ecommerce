@@ -12,6 +12,7 @@ import {
   oldAdminHref,
   productPath,
   skusOf,
+  withExpected,
   type Product,
 } from "../src/lib/product.ts";
 
@@ -127,5 +128,18 @@ describe("product read", () => {
       ],
     } as Product;
     expect(skusOf(product)).toEqual(["A"]);
+  });
+});
+
+describe("withExpected", () => {
+  it("adds the version to additional_data, beside the brand", () => {
+    const at = "2026-12-30T10:00:00.000Z";
+    expect(withExpected({ title: "A" }, at)).toEqual({
+      title: "A",
+      additional_data: { expected_updated_at: at },
+    });
+    expect(withExpected({ additional_data: { brand_id: null } }, at)).toEqual({
+      additional_data: { brand_id: null, expected_updated_at: at },
+    });
   });
 });

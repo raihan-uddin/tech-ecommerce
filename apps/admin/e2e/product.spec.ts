@@ -26,6 +26,11 @@ async function fakePost(route: string, body: unknown) {
   await fetch(`${fake}${route}`, { method: "POST", body: JSON.stringify(body) });
 }
 
+/** The version a save carries (#2325): the product's `updated_at` from the last read or save. */
+const version = (at: unknown = expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/)) => ({
+  expected_updated_at: at,
+});
+
 async function posted(): Promise<unknown> {
   return (await fetch(`${fake}/fake/body?path=${path}`)).json();
 }
@@ -106,7 +111,12 @@ test("name and description save with one Save; an empty name is refused next to 
   await basics.getByLabel("Description").fill("New text.");
   await basics.getByRole("button", { name: "Save" }).click();
   await expect(basics.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-  expect(await posted()).toEqual({ title: "Dome Camera 4MP Pro", description: "New text." });
+  expect(await posted()).toEqual({
+    title: "Dome Camera 4MP Pro",
+    description: "New text.",
+    // The version of the first read.
+    additional_data: version("2026-12-30T10:00:00.000Z"),
+  });
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dome Camera 4MP Pro");
 
   // The address: the old one will lead to the new one; the next save sends only it.
@@ -116,7 +126,11 @@ test("name and description save with one Save; an empty name is refused next to 
   ).toBeVisible();
   await basics.getByRole("button", { name: "Save" }).click();
   await expect(basics.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-  expect(await posted()).toEqual({ handle: "dome-camera-4mp-pro" });
+  expect(await posted()).toEqual({
+    handle: "dome-camera-4mp-pro",
+    // The version the first save answered with, not the first read's.
+    additional_data: version("2026-12-30T10:01:00.000Z"),
+  });
 });
 
 test("a name over the shared limit is refused", async ({ page }) => {
@@ -152,7 +166,7 @@ test("publishing with something missing asks first and names it", async ({ page 
   await status.getByRole("button", { name: "Save" }).click();
   await page.getByRole("button", { name: "Publish anyway" }).click();
   await expect(status.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-  expect(await posted()).toEqual({ status: "published" });
+  expect(await posted()).toEqual({ status: "published", additional_data: version() });
   await expect(page.getByText("Published · SKU: DC-4MP-01")).toBeVisible();
   // Published: Preview opens the live page in a new tab.
   const preview = page.getByRole("link", { name: "Preview (opens in a new tab)" });
@@ -166,11 +180,11 @@ test("publishing with nothing missing saves at once; draft never asks", async ({
   await status.getByRole("radio", { name: "Published" }).check();
   await status.getByRole("button", { name: "Save" }).click();
   await expect(status.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-  expect(await posted()).toEqual({ status: "published" });
+  expect(await posted()).toEqual({ status: "published", additional_data: version() });
   await status.getByRole("radio", { name: "Draft" }).check();
   await status.getByRole("button", { name: "Save" }).click();
   await expect(status.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-  expect(await posted()).toEqual({ status: "draft" });
+  expect(await posted()).toEqual({ status: "draft", additional_data: version() });
 });
 
 test("brand: search, pick, and no brand", async ({ page }) => {
@@ -182,14 +196,14 @@ test("brand: search, pick, and no brand", async ({ page }) => {
   await brand.getByRole("button", { name: "Save" }).click();
   await expect(brand.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
   expect(await posted()).toEqual({
-    additional_data: { brand_id: "brand_01JG3Z8Q4W5E6R7T8Y9W0V1B02" },
+    additional_data: { brand_id: "brand_01JG3Z8Q4W5E6R7T8Y9W0V1B02", ...version() },
   });
   await brand.getByLabel("Search brands").fill("zzz");
   await expect(brand.getByText("No brand matches.")).toBeVisible();
   await brand.getByRole("radio", { name: "No brand" }).check();
   await brand.getByRole("button", { name: "Save" }).click();
   await expect(brand.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-  expect(await posted()).toEqual({ additional_data: { brand_id: null } });
+  expect(await posted()).toEqual({ additional_data: { brand_id: null, ...version() } });
 });
 
 test("categories: a searchable tree, several allowed", async ({ page }) => {
@@ -207,6 +221,7 @@ test("categories: a searchable tree, several allowed", async ({ page }) => {
       { id: "pcat_01JG3Z8Q4W5E6R7T8Y9W0V1C03" },
       { id: "pcat_01JG3Z8Q4W5E6R7T8Y9W0V1C04" },
     ],
+    additional_data: version(),
   });
 });
 
@@ -230,6 +245,7 @@ test("a content role saves texts only: the address, status, brand and categories
   await basics.getByLabel("Name").fill("Dome Camera");
   await basics.getByRole("button", { name: "Save" }).click();
   await expect(basics.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  // No additional_data: the route table would ask catalogue.edit for it.
   expect(await posted()).toEqual({ title: "Dome Camera" });
 });
 
@@ -247,6 +263,25 @@ test("changed meanwhile: nothing is written, Load again shows the other change",
   await basics.getByRole("button", { name: "Load again" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dome Camera 4MP (changed)");
   await expect(card(page, "Basics").getByLabel("Name")).toHaveValue("Dome Camera 4MP (changed)");
+});
+
+test("the API refuses a save made from an older version: nothing is written", async ({ page }) => {
+  await open(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dome Camera 4MP");
+  // The browser's own check reads the old version; the API has the new one.
+  await fakePost("/fake/answer", {
+    method: "GET",
+    path,
+    status: 200,
+    body: { product: { id, updated_at: "2026-12-30T10:00:00.000Z" } },
+  });
+  await fakePost("/fake/product/touch", {});
+  const basics = card(page, "Basics");
+  await basics.getByLabel("Name").fill("Mine");
+  await basics.getByRole("button", { name: "Save" }).click();
+  await expect(basics.getByText("Changed meanwhile, check and save again")).toBeVisible();
+  const res = await fetch(`${fake}/fake/state`);
+  expect(((await res.json()) as { title: string }).title).toBe("Dome Camera 4MP (changed)");
 });
 
 test("a 409 from the API is the same state", async ({ page }) => {

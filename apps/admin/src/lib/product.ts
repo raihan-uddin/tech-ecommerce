@@ -142,3 +142,16 @@ export function oldAdminHref(storeHost: string, id: string): string | null {
   if (!HOST.test(storeHost) || storeHost.includes("..")) return null;
   return `https://admin.${storeHost}/app/products/${encodeURIComponent(id)}`;
 }
+
+/**
+ * A save carries the version it was made from (`additional_data.expected_updated_at`, #2325): the
+ * API refuses it with 409 when the product changed since, and writes nothing. Merged with what
+ * else the body has in `additional_data` (the brand).
+ */
+export function withExpected(
+  body: Record<string, unknown>,
+  updatedAt: string,
+): Record<string, unknown> {
+  const extra = (body.additional_data ?? {}) as Record<string, unknown>;
+  return { ...body, additional_data: { ...extra, expected_updated_at: updatedAt } };
+}

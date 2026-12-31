@@ -113,6 +113,7 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, { "content-type": "image/png" });
     return res.end(PNG);
   }
+  if (req.method === "GET" && url.pathname === "/fake/state") return send(res, 200, product);
   // Someone else changes the product meanwhile.
   if (req.method === "POST" && url.pathname === "/fake/product/touch") {
     product.title = `${product.title} (changed)`;
@@ -208,6 +209,16 @@ const server = createServer(async (req, res) => {
   if (req.method === "POST") bodies.set(url.pathname, body);
   if (url.pathname === `/admin/products/${PRODUCT_ID}`) {
     if (req.method === "POST") {
+      // #2325: a save made from an older version is refused and writes nothing.
+      const expected = body.additional_data?.expected_updated_at;
+      if (expected !== undefined && expected !== product.updated_at) {
+        return send(res, 409, {
+          type: "conflict",
+          code: "product_changed",
+          message: "This product was changed meanwhile.",
+          updated_at: product.updated_at,
+        });
+      }
       for (const key of ["title", "description", "handle", "status"]) {
         if (key in body) product[key] = body[key];
       }
