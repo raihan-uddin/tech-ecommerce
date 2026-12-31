@@ -21,6 +21,7 @@ import { BrandCard } from "./brand-card.tsx";
 import { CategoriesCard } from "./categories-card.tsx";
 import { ProductContext, type Rights } from "./context.ts";
 import { StatusCard } from "./status-card.tsx";
+import { StockCard } from "./stock-card.tsx";
 
 type Answer = { product: Product };
 
@@ -149,6 +150,7 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
           </div>
           <div className="flex flex-col gap-4">
             <StatusCard />
+            <StockCard />
             <BrandCard />
             <CategoriesCard />
           </div>
