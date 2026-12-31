@@ -135,7 +135,9 @@ without cash is delivered. What if the customer paid it already?
 When no amount was saved for a delivered parcel, the open payment still knows it (`cash_out` 0: all of the
 cash was recorded before the change). An order paid at the showroom counter keeps its button. Not covered:
 the cash of the first parcel is not recorded, a dearer exchange is accepted, and then the total goes down. The
-lower of the two amounts that staff can choose then also has the difference in it.
+lower of the two amounts that staff can choose then also has the difference in it (#2291, with cash in more
+than one parcel). A parcel that is coming back, or whose booking was cancelled in the shop, brought nothing
+either (`stillToDeliver`); the cash list says "Check" for it.
 
 **What the server knows.** "Cash out" is the open amount just before the change, if a parcel left, was
 handed over, or may be at a courier (a booking without an answer counts). Not if it was sent out with

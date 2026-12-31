@@ -152,13 +152,12 @@ export type ReturnRow = {
   status: string;
   exchange_id?: string | null;
   claim_id?: string | null;
-  /** `quantity`: asked for; `damaged_quantity`: arrived, but cannot be sold again. */
+  /** `quantity`: asked for; `received_quantity`: arrived, the damaged units too. */
   items?:
     | {
         item_id: string;
         quantity: unknown;
         received_quantity?: unknown;
-        damaged_quantity?: unknown;
       }[]
     | null;
 };
@@ -484,6 +483,13 @@ export function sentCod(f: FulfilmentRow): number | null {
  */
 export const carriedBy = (f: FulfilmentRow) => (parcelBooking(f) ? bookingOf(f) : null);
 
+/**
+ * A parcel that is still in the shop after its booking was cancelled at the courier: that booking,
+ * and the cash it was to collect, are about no parcel any more.
+ */
+export const inShop = (f: FulfilmentRow) =>
+  f.shipped_at || f.delivered_at || f.canceled_at ? f : withoutCancelled(f);
+
 /** It was handed over: marked shipped, or booked by API. */
 const left = (f: FulfilmentRow) => !!f.shipped_at || !!carriedBy(f);
 
@@ -541,8 +547,7 @@ function valueComingBack(order: Pick<CodOrder, "items" | "returns" | "version">)
     if (!r.exchange_id && !r.claim_id) continue;
     if (!["requested", "partially_received"].includes(r.status)) continue;
     for (const i of r.items ?? []) {
-      const coming =
-        Number(i.quantity) - Number(i.received_quantity ?? 0) - Number(i.damaged_quantity ?? 0);
+      const coming = Number(i.quantity) - Number(i.received_quantity ?? 0);
       units.set(i.item_id, (units.get(i.item_id) ?? 0) + coming);
     }
   }
@@ -657,6 +662,17 @@ export const moreToCome = (order: CodOrder): boolean =>
   );
 
 /**
+ * The same, and also a parcel that comes back or whose booking was cancelled in the shop (`inShop`): what
+ * it was to collect never came in, so "Cash received" does not record it. The cash list keeps
+ * `moreToCome`: there such an order says "Check" (issue 499).
+ */
+export const stillToDeliver = (order: CodOrder): boolean =>
+  deliveryToCome(order) ||
+  (order.fulfillments ?? []).some(
+    (f) => !f.canceled_at && !f.delivered_at && canHoldCash(order, f) && sentCod(inShop(f)) !== 0,
+  );
+
+/**
  * The cash of the delivered parcels, while more is still to be delivered (issue 2100). `amount`: what
  * they brought, `unrecorded`: what of it is not recorded yet. null = no cash on delivery order, nothing
  * more is to come, no parcel is delivered, or our records do not say.
@@ -665,12 +681,15 @@ export const moreToCome = (order: CodOrder): boolean =>
  * a parcel left with its amount; then cash was recorded, staff said that the customer paid less, or an
  * online payment was counted instead. Later money (`late_for`) belongs to such an answer.
  */
-function brought(order: CodOrder): { amount: number; unrecorded: number } | null {
+function brought(
+  order: CodOrder,
+  more = stillToDeliver(order),
+): { amount: number; unrecorded: number } | null {
   const cod = (order.payment_collections ?? [])
     .flatMap((c) => c.payments ?? [])
     .filter((p) => p.provider_id === COD_PROVIDER);
   // At the showroom the customer pays at the counter, before or after a product is handed over.
-  if (!cod.length || !moreToCome(order)) return null;
+  if (!cod.length || !more) return null;
   const done = (order.fulfillments ?? []).filter(
     (f) => !f.canceled_at && !!f.delivered_at && canHoldCash(order, f),
   );
@@ -709,7 +728,8 @@ function brought(order: CodOrder): { amount: number; unrecorded: number } | null
  * What of the delivered parcels' cash is not recorded yet; null as in `brought`. 0 = what is open now
  * is for a parcel that is still to come, as after an exchange for a dearer product.
  */
-export const deliveredCash = (order: CodOrder): number | null => brought(order)?.unrecorded ?? null;
+export const deliveredCash = (order: CodOrder, more?: boolean): number | null =>
+  brought(order, more)?.unrecorded ?? null;
 
 /** What the delivered parcels of such an order brought in; null as in `brought`. */
 export const broughtCash = (order: CodOrder): number | null => brought(order)?.amount ?? null;
@@ -800,7 +820,7 @@ export function deliveredCod(
 ): { parcel: FulfilmentRow; amount: number | null } | null {
   const { due, advance } = openCod(order);
   // Also nothing yet when what is open belongs to a parcel that is still to come.
-  if (due === 0 || deliveredCash(order) === 0) return null;
+  if (due === 0 || deliveredCash(order, moreToCome(order)) === 0) return null;
   const parcels = parcelsOf(order).filter((f) => !carriedBy(f)?.sandbox);
   const delivered = parcels.filter((f) => f.delivered_at && !f.canceled_at).sort(oldestFirst);
   if (!delivered.length) return null;

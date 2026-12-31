@@ -318,7 +318,15 @@ describe("deliveredCash: what delivered parcels brought while more is to come (i
     [
       "the next one is coming back",
       order([first(0), parcel("2", booked(2000, { status: "returning" }))]),
-      null,
+      0,
+    ],
+    [
+      "the next one's booking was cancelled in the shop",
+      order([
+        first(0),
+        parcel("2", { ...booked(2000, { status: "cancelled" }), shipped_at: undefined }),
+      ]),
+      0,
     ],
     ["no amount was saved for it", toCome(order([first()])), null],
     ["nothing more is to come", order([first(5080)]), null],
@@ -378,13 +386,25 @@ describe("balanceOf: goods of an accepted exchange or claim that are still comin
       2500,
     ],
     [
-      "both arrived, one of them broken",
+      "one arrived broken, one is still coming",
       back(
         2,
         {},
         {
           status: "partially_received",
           items: [{ item_id: "old", quantity: 2, received_quantity: 1, damaged_quantity: 1 }],
+        },
+      ),
+      2500,
+    ],
+    [
+      "both arrived, one of them broken",
+      back(
+        2,
+        {},
+        {
+          status: "partially_received",
+          items: [{ item_id: "old", quantity: 2, received_quantity: 2, damaged_quantity: 1 }],
         },
       ),
       5000,

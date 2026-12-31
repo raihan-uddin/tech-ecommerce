@@ -1588,6 +1588,62 @@ medusaIntegrationTestRunner({
         expect((await money(id)).recorded).toBe(5080);
       });
 
+      it("an exchange of two, one comes back damaged first: the difference stays the same (#2100)", async () => {
+        const id = await paidOrder("before", 2);
+        const x = await exchange(id, 2, 7000);
+        const parcel = await packLine(id, x.added, 2);
+        const same = { open: [4000], recorded: 10080, waiting: 0 };
+        expect(await money(id)).toEqual({ owed: 14000, ...same });
+        const items = [{ id: x.back.items[0]!.id, quantity: 1 }];
+        const base = `/admin/returns/${x.back.id}`;
+        for (const [step, owed] of [
+          ["dismiss-items", 9000],
+          ["receive-items", 4000],
+        ] as const) {
+          await post(`${base}/receive`);
+          await post(`${base}/${step}`, { items });
+          await post(`${base}/receive/confirm`);
+          expect(await money(id)).toEqual({ owed, ...same });
+          expect(await cashOf(id, parcel)).toBe(4000);
+        }
+      });
+
+      it.each([
+        ["before", "cancelled in the shop"],
+        ["after", "cancelled in the shop"],
+        ["before", "coming back"],
+        ["after", "coming back"],
+      ] as const)(
+        "a dearer replacement, first parcel paid %s, booked and then %s: nothing to record (#2100)",
+        async (when, what) => {
+          const id = await paidOrder(when, 1);
+          const x = await exchange(id, 1, 7000);
+          const parcel = await packLine(id, x.added, 1);
+          const booking = (status: string) =>
+            getContainer()
+              .resolve(Modules.FULFILLMENT)
+              .updateFulfillment(parcel, {
+                metadata: {
+                  cod_amount: 2000,
+                  courier_booking: {
+                    courier: "test",
+                    consignment_id: "C2",
+                    tracking_number: "TRACK-002", // as in shipLine
+                    status,
+                  },
+                },
+              });
+          await booking("packed");
+          if (what === "coming back") await shipLine(id, parcel, x.added);
+          await booking(what === "coming back" ? "returning" : "cancelled");
+          expect(await next(id)).toMatchObject({ record: { kind: "ahead", amount: 2000 } });
+          for (const refused of [await collected(id, 2000), await capture(id, 2000)]) {
+            expect(refusedAs(refused)).toEqual([409, "not_delivered"]);
+          }
+          expect(await money(id)).toMatchObject({ open: [2000], recorded: 5080 });
+        },
+      );
+
       it("a second dearer exchange, after a replacement whose amount was not certain (#2100)", async () => {
         const id = await paidOrder("after", 1);
         const x = await exchange(id, 1, 7000);

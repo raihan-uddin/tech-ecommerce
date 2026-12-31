@@ -21,8 +21,8 @@ import {
   cashOnItsWay,
   deliveredCash,
   deliveryToCome,
-  moreToCome,
   sentCod,
+  stillToDeliver,
 } from "./courier-api/booking";
 import { openAmount } from "./open-amount";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "./seed-store";
@@ -62,7 +62,7 @@ export function isToCome(cash: Cash): boolean {
   const { order, provider, open } = cash;
   if (provider !== COD_PROVIDER) return false;
   if (deliveredAt(cash) === null || deliveredCash(order) === 0) return true;
-  return open.length === 1 && cashOut(order, open[0]!) === 0 && moreToCome(order);
+  return open.length === 1 && cashOut(order, open[0]!) === 0 && stillToDeliver(order);
 }
 
 /** The money of a cash on delivery order (`readCash`) that is still to come; null for any other. */
