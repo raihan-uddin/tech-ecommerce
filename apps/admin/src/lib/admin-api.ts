@@ -6,9 +6,20 @@ import type { FetchLike } from "./medusa-auth.ts";
  * token and nothing else. It decides no right: the API's RBAC answers for the token's own role.
  *
  * Only the paths R1 screens use are forwarded. A screen that needs one more adds it here, in one
- * place to review. `:id` stands for one plain segment.
+ * place to review. A `:name` segment is one id of that kind (ID below); every other segment must
+ * match exactly, case included. So `/admin/products/batch` is not `/admin/products/:product`.
  */
 type Method = "GET" | "POST";
+
+/** Medusa's ids: a prefix and a ULID (generateEntityId). Nothing else stands in for an id. */
+const ULID = "[0-9A-HJKMNP-TV-Z]{26}";
+const ID: Record<string, RegExp> = {
+  product: new RegExp(`^prod_${ULID}$`),
+  variant: new RegExp(`^variant_${ULID}$`),
+  item: new RegExp(`^iitem_${ULID}$`),
+  location: new RegExp(`^sloc_${ULID}$`),
+};
+
 type Route = { methods: Method[]; path: string; multipart?: true };
 
 export const ALLOWED: readonly Route[] = [
@@ -19,20 +30,20 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/product-categories" },
   // Product screen: basics, a new product, specifications (R1-8, R1-11).
   { methods: ["POST"], path: "/admin/products" },
-  { methods: ["GET", "POST"], path: "/admin/products/:id" },
-  { methods: ["POST"], path: "/admin/products/:id/details" },
-  { methods: ["POST"], path: "/admin/products/:id/variants/:id" },
+  { methods: ["GET", "POST"], path: "/admin/products/:product" },
+  { methods: ["POST"], path: "/admin/products/:product/details" },
+  { methods: ["POST"], path: "/admin/products/:product/variants/:variant" },
   // Prices (R1-5, R1-9).
-  { methods: ["GET", "POST"], path: "/admin/variants/:id/pricing" },
-  { methods: ["POST"], path: "/admin/variants/:id/cost" },
+  { methods: ["GET", "POST"], path: "/admin/variants/:variant/pricing" },
+  { methods: ["POST"], path: "/admin/variants/:variant/cost" },
   // Photos (R1-10). Only the upload takes a file.
   { methods: ["POST"], path: "/admin/uploads", multipart: true },
   { methods: ["GET"], path: "/admin/media" },
   { methods: ["POST"], path: "/admin/media/attach" },
   // Stock counts (R1-12).
   { methods: ["GET"], path: "/admin/stock-by-location" },
-  { methods: ["POST"], path: "/admin/inventory-items/:id/location-levels" },
-  { methods: ["POST"], path: "/admin/inventory-items/:id/location-levels/:id" },
+  { methods: ["POST"], path: "/admin/inventory-items/:item/location-levels" },
+  { methods: ["POST"], path: "/admin/inventory-items/:item/location-levels/:location" },
 ];
 
 /** Plain segments only: no dots, no percent-encoding, no empty segment, no trailing slash. */
@@ -48,7 +59,9 @@ export function allowedRoute(method: string, path: string): Route | null {
       const want = route.path.split("/");
       return (
         want.length === parts.length &&
-        want.every((seg, i) => seg === ":id" || seg === parts[i]!.toLowerCase())
+        want.every((seg, i) =>
+          seg.startsWith(":") ? ID[seg.slice(1)]!.test(parts[i]!) : seg === parts[i],
+        )
       );
     }) ?? null
   );

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ALLOWED,
   allowedRoute,
@@ -14,7 +14,7 @@ import type { FetchLike } from "../src/lib/medusa-auth.ts";
 
 const base: PassRequest = {
   method: "GET",
-  path: "/admin/products/prod_01",
+  path: "/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B",
   search: "",
   site: "same-origin",
   contentType: null,
@@ -24,16 +24,26 @@ const base: PassRequest = {
 describe("allowedRoute", () => {
   it("lets through the R1 paths with their own methods only", () => {
     expect(allowedRoute("GET", "/admin/me/permissions")).not.toBeNull();
-    expect(allowedRoute("GET", "/admin/products/prod_01")).not.toBeNull();
-    expect(allowedRoute("POST", "/admin/products/prod_01")).not.toBeNull();
-    expect(allowedRoute("POST", "/admin/products/prod_01/variants/variant_02")).not.toBeNull();
-    expect(allowedRoute("POST", "/admin/inventory-items/iitem_1/location-levels/sloc_1")).not.toBe(
-      null,
-    );
+    expect(allowedRoute("GET", "/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B")).not.toBeNull();
+    expect(allowedRoute("POST", "/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B")).not.toBeNull();
+    expect(
+      allowedRoute(
+        "POST",
+        "/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/variants/variant_01JG3Z8Q4W5E6R7T8Y9W0V1A2C",
+      ),
+    ).not.toBeNull();
+    expect(
+      allowedRoute(
+        "POST",
+        "/admin/inventory-items/iitem_01JG3Z8Q4W5E6R7T8Y9W0V1A2D/location-levels/sloc_01JG3Z8Q4W5E6R7T8Y9W0V1A2E",
+      ),
+    ).not.toBe(null);
     expect(allowedRoute("POST", "/admin/uploads")?.multipart).toBe(true);
-    expect(allowedRoute("POST", "/admin/products/prod_01")?.multipart).toBeUndefined();
+    expect(
+      allowedRoute("POST", "/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B")?.multipart,
+    ).toBeUndefined();
     // Methods the route does not list.
-    expect(allowedRoute("DELETE", "/admin/products/prod_01")).toBeNull();
+    expect(allowedRoute("DELETE", "/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B")).toBeNull();
     expect(allowedRoute("POST", "/admin/me/permissions")).toBeNull();
     expect(allowedRoute("GET", "/admin/uploads")).toBeNull();
   });
@@ -42,7 +52,7 @@ describe("allowedRoute", () => {
     for (const path of [
       "/admin/orders",
       "/admin/users",
-      "/admin/products/prod_01/variants",
+      "/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/variants",
       "/admin/products/batch/x/y",
       "/auth/user/emailpass",
       "/auth/session",
@@ -57,21 +67,61 @@ describe("allowedRoute", () => {
 
   it("matches a path only in its plain spelling", () => {
     for (const path of [
-      "/admin/products/prod_01/",
+      "/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/",
       "/admin//products",
       "/admin/products/..",
       "/admin/products/%2e%2e/users",
-      "/admin/products/prod_01%2Fvariants",
+      "/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B%2Fvariants",
       "/admin/products/prod.01",
-      "/admin/products/prod_01;x",
+      "/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B;x",
       "/admin\\products",
-      "admin/products/prod_01",
+      "admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B",
       `/admin/products/${"a".repeat(121)}`,
     ]) {
       expect(allowedRoute("GET", path), path).toBeNull();
     }
-    // Literal segments ignore case, as the API's router does; the RBAC sees the same route.
-    expect(allowedRoute("GET", "/ADMIN/Brands")).not.toBeNull();
+    // Literal segments match in their own case only.
+    expect(allowedRoute("GET", "/admin/brands")).not.toBeNull();
+    expect(allowedRoute("GET", "/ADMIN/Brands")).toBeNull();
+    expect(allowedRoute("GET", "/admin/PRODUCTS/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B")).toBeNull();
+  });
+
+  it("takes an id only in Medusa's own shape, of the kind the route names", () => {
+    expect(allowedRoute("POST", "/admin/products")).not.toBeNull();
+    for (const path of [
+      "/admin/products/prod_01",
+      "/admin/products/prod_01jg3z8q4w5e6r7t8y9u0v1a2b",
+      "/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2Bx",
+      "/admin/products/variant_01JG3Z8Q4W5E6R7T8Y9W0V1A2C",
+      "/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/variants/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B",
+      "/admin/variants/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/pricing",
+      "/admin/inventory-items/sloc_01JG3Z8Q4W5E6R7T8Y9W0V1A2E/location-levels/iitem_01JG3Z8Q4W5E6R7T8Y9W0V1A2D",
+    ]) {
+      expect(allowedRoute("POST", path), path).toBeNull();
+    }
+  });
+
+  it("refuses Medusa's own routes that share a prefix with an allowed one", () => {
+    for (const [method, path] of [
+      ["POST", "/admin/products/batch"],
+      ["POST", "/admin/products/export"],
+      ["POST", "/admin/products/import"],
+      ["POST", "/admin/products/imports"],
+      ["GET", "/admin/products/import-template"],
+      ["POST", "/admin/PRODUCTS/batch"],
+      ["POST", "/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/variants/batch"],
+      ["POST", "/admin/inventory-items/iitem_01JG3Z8Q4W5E6R7T8Y9W0V1A2D/location-levels/batch"],
+    ] as const) {
+      expect(allowedRoute(method, path), `${method} ${path}`).toBeNull();
+    }
+  });
+
+  it("knows the kind of every placeholder", () => {
+    for (const route of ALLOWED) {
+      for (const seg of route.path.split("/").filter((s) => s.startsWith(":"))) {
+        expect(["product", "variant", "item", "location"], route.path).toContain(seg.slice(1));
+      }
+    }
   });
 
   it("names every route once", () => {
@@ -143,7 +193,9 @@ describe("forward", () => {
     });
 
   it("adds the staff token and copies nothing else of the browser's request", async () => {
-    const { seen, fetchImpl } = fake(() => json(200, { product: { id: "prod_01" } }));
+    const { seen, fetchImpl } = fake(() =>
+      json(200, { product: { id: "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B" } }),
+    );
     const body = new TextEncoder().encode('{"title":"A"}').buffer;
     const out = await forward(
       fetchImpl,
@@ -151,16 +203,21 @@ describe("forward", () => {
       "tok.en.x",
       {
         method: "POST",
-        path: "/admin/products/prod_01",
+        path: "/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B",
         search: "?fields=id",
         contentType: "application/json",
       },
       body,
       "198.51.100.7",
     );
-    expect(out).toEqual({ status: 200, body: { product: { id: "prod_01" } } });
+    expect(out).toEqual({
+      status: 200,
+      body: { product: { id: "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B" } },
+    });
     expect(seen).toHaveLength(1);
-    expect(seen[0]!.url).toBe("http://api.internal/admin/products/prod_01?fields=id");
+    expect(seen[0]!.url).toBe(
+      "http://api.internal/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B?fields=id",
+    );
     const headers = new Headers(seen[0]!.init.headers);
     expect(headers.get("authorization")).toBe("Bearer tok.en.x");
     expect(headers.get("content-type")).toBe("application/json");
@@ -228,5 +285,33 @@ describe("sessionEndedPath", () => {
       "/login?next=%2Fcatalogue%3Fq%3Dcam&error=expired",
     );
     expect(sessionEndedPath("//evil.example")).toBe("/login?error=expired");
+  });
+});
+
+describe("session cookie", () => {
+  it("is a Secure __Host- cookie, SameSite=Strict, in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.resetModules();
+    const prod = await import("../src/lib/session-cookie.ts");
+    expect(prod.SESSION_COOKIE).toBe("__Host-tn_admin");
+    expect(prod.sessionCookie(false)).toMatchObject({
+      httpOnly: true,
+      secure: true,
+      sameSite: "strict",
+      path: "/",
+    });
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it("keeps the plain name over http outside production", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.resetModules();
+    const dev = await import("../src/lib/session-cookie.ts");
+    expect(dev.SESSION_COOKIE).toBe("tn_admin");
+    expect(dev.sessionCookie(false)).toMatchObject({ secure: false, sameSite: "strict" });
+    expect(dev.sessionCookie(true).secure).toBe(true);
+    vi.unstubAllEnvs();
+    vi.resetModules();
   });
 });
