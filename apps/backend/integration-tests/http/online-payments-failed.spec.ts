@@ -69,9 +69,9 @@ medusaIntegrationTestRunner({
           });
           // As the storefront reads it.
           const read = await api.get(`/store/carts/${cart.cartId}`, { headers: cart.headers });
-          expect(read.data.cart.payment_collection.payment_sessions[0].data.failed_reason).toBe(
-            "cancelled",
-          );
+          expect(read.data.cart.payment_collection.payment_sessions[0].data).toEqual({
+            failed_reason: "cancelled",
+          });
           expect((await failed("bkash").then((c) => c.session())).data.failed_reason).toBeNull();
         });
 

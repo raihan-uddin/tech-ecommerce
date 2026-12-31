@@ -1,5 +1,5 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { cutText, isGatewayProvider } from "./gateways";
+import { cutText, isGatewayProvider, type FailedReason } from "./gateways";
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
@@ -7,14 +7,21 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 /**
  * A payment session's `data` in a store answer: the gateway's page while an online payment is
  * pending, and that the gateway was asked and did not say (the return page then tells the shopper
- * not to pay again, issue 2270). Nothing in any other state, for any other provider or key.
+ * not to pay again, issue 2270). Of a failed one: whether the shopper cancelled it (issue 2267).
+ * Nothing in any other state, for any other provider or key.
  */
 export function publicSessionData(session: Record<string, unknown>): {
   redirect_url?: string;
   no_answer?: true;
+  failed_reason?: FailedReason;
 } {
   const { data, provider_id, status } = session;
-  if (status !== "pending" || !isGatewayProvider(provider_id) || !isRecord(data)) return {};
+  if (!isGatewayProvider(provider_id) || !isRecord(data)) return {};
+  if (status === "error") {
+    const why = data.failed_reason;
+    return why === "cancelled" || why === "failed" ? { failed_reason: why } : {};
+  }
+  if (status !== "pending") return {};
   return {
     ...(typeof data.redirect_url === "string" && { redirect_url: data.redirect_url }),
     ...(data.no_answer === true && { no_answer: true as const }),

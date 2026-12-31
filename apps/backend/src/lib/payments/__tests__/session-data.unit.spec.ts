@@ -20,6 +20,19 @@ describe("payment session data in store answers", () => {
     expect([told(false), told("yes"), told(true, "error")]).toEqual([{}, {}, {}]);
   });
 
+  it("says why a payment failed, and nothing else of it (issue 2267)", () => {
+    const told = (failed_reason: unknown, status = "error") =>
+      publicSessionData({
+        provider_id: GATEWAYS[0].provider_id,
+        status,
+        data: { ...data, failed_reason },
+      });
+    expect(told("cancelled")).toEqual({ failed_reason: "cancelled" });
+    expect(told("failed")).toEqual({ failed_reason: "failed" });
+    expect([told(null), told("other"), told("failed", "canceled")]).toEqual([{}, {}, {}]);
+    expect(told("failed", "pending")).toEqual({ redirect_url: data.redirect_url });
+  });
+
   it("nothing for any other provider, or when there is no page", () => {
     for (const provider_id of [
       "pp_system_default",

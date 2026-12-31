@@ -609,12 +609,15 @@ function serialize(c: Cart) {
                   status: isGateway(c.provider_id) && c.gateway === "failed" ? "error" : "pending",
                   amount: item_total + shipping_total,
                   ...(isGateway(c.provider_id) && {
-                    data: {
-                      redirect_url: GATEWAYS[c.provider_id!]!.page,
-                      // Kept by the backend: the gateway was asked and did not say.
-                      no_answer: c.gateway === "silent",
-                      failed_reason: (c.gateway === "failed" && c.failed_reason) || null,
-                    },
+                    // Only what the backend lets through (publicSessionData).
+                    data:
+                      c.gateway === "failed"
+                        ? { failed_reason: c.failed_reason }
+                        : {
+                            redirect_url: GATEWAYS[c.provider_id!]!.page,
+                            // The gateway was asked and did not say.
+                            no_answer: c.gateway === "silent" || undefined,
+                          },
                   }),
                 },
               ]
