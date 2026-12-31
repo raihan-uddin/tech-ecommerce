@@ -143,7 +143,7 @@ These six and no others (the job through the subscriber):
 | Checkout: `orderCreated` hook (`payment-matches-shipping.ts`) | Last thing in the hook, after the payment is confirmed. Cash, showroom and online | The order stays placed. See below |
 | Draft: `convertDraftOrderWithPaymentWorkflow` | New last step | The same. The payment opened just before it has no undo |
 | `announce` in `finish-paid-order.ts` (repair, payment check, payment counted by staff) | Before `order.placed` | It stops before `order.placed` and answers `unclear`. The payment is saved; the job comes again |
-| `order.placed`: the subscriber `order-placed-email`, and only this one | First line | It stops. The job sends the event again |
+| `order.placed`: the subscriber `order-placed-email`, and only this one | First line | It **returns, it does not throw**: subscribers run side by side, and after a throw the stock subscriber could fail in the same try and the job would then skip the order. The job sends the event again |
 | Cancel: `cancelOrderPayableWorkflow` (staff, customer, pickup hold) | New first step, only for a finished order | The cancel answers 409 "try again". No money has moved |
 | Job `unfinished-orders` (every 10 minutes) | Finished orders without a number, older than 10 minutes. It gives no number itself: it only sends `order.placed` again | Next run |
 
@@ -195,12 +195,12 @@ One helper, `realOrderNumber(n)`, answers the number or nothing. No customer, em
 `deploy.sh` runs it after the release is live, on every deploy and on a first install. #2042's `upgrade-postgres.sh` must do the same. A failure is a loud warning, not a roll back: the shop works as before. Steps:
 
 1. Counter row there: change nothing (but see the floor in §6.3).
-2. `lock_timeout` 5 seconds. `lock table "order" in exclusive mode`, then the counter.
+2. `lock_timeout` 5 seconds. `lock table "order" in exclusive mode`, then the counter. Look for the counter row again: another run may have written it meanwhile.
 3. Stop if a number above 0 is there twice. Create `UX_order_real_number`.
 4. Write the counter row: `last_number` = the highest `display_id`, **deleted orders included**; `first_number` = the next one.
 5. Let the sequence count down from -1.
 
-It runs as the superuser, so the rights of the shop's role do not matter. `ALTER SEQUENCE … RESTART` is transactional ([docs, 17](https://www.postgresql.org/docs/17/sql-altersequence.html)). A checkout under way keeps its old number. If it fails, that is the last old gap.
+It runs as the superuser, so the rights of the shop's role do not matter. `ALTER SEQUENCE … RESTART` is transactional ([docs, 17](https://www.postgresql.org/docs/17/sql-altersequence.html)). A checkout under way keeps its old number. If it fails, that is the last old gap. **Do the first "on" at a quiet hour:** checkouts wait up to 5 seconds for the table lock.
 
 ### 6.2 Off: `infra/postgres/order-numbers-off.sql`, before an older release
 
@@ -220,7 +220,7 @@ The server's own copy of the scripts is not taken back with the release, so the 
 
 Line for `docs/runbooks/rollback.md`:
 
-> **Order numbers (issue 2271).** Before you go back to a release from before gap-free numbers, run `order-numbers-off.sql` (`deploy.sh` prints the command and refuses until then), and deploy the older release right after it. Never delete the counter row by hand. The table's `down` only after "off".
+> **Order numbers (issue 2271).** Before you go back to a release from before gap-free numbers, run `order-numbers-off.sql` (`deploy.sh` prints the command and refuses until then), and deploy the older release right after it. Never delete the counter row by hand. The table's `down` only after "off". While the newer release still runs after "off", the `[jobs] ALERT` "counter row is missing" comes: that is expected.
 
 ### 6.3 Restore
 
@@ -277,8 +277,8 @@ The design review ran 20 clients and 10,000 numbers: no gap, no duplicate, about
 | 2 | The files "on" and "off"; `giveOrderNumber`, `takeBackOrderNumber`, `realOrderNumber`; test helper | Many at once, time limit, `spare` twice, on, off, floor, locks |
 | 3 | Backend part of §5.7: store answers, messages, personal-data file, packing, courier, invoice, CSV, Meta, activity log | One per row of §5.7 |
 | 4 | Storefront part of §5.7; new English and Bangla text (Bangla review) | Each page; no purchase sent |
-| 5 | The callers of §5.5 and the check of §5.6. Too large: the job and the check become 5b | Payments, drafts, repair, cancel, job, alerts; the payment specs we have |
-| 6 | `deploy.sh`: "on" and the guard; `restore.sh`: the floor; local demo; runbooks | Shell tests of both scripts |
+| 5 | The callers of §5.5 and the check of §5.6, without the alert "counter row is missing". Too large: the job and the check become 5b | Payments, drafts, repair, cancel, job, alerts; the payment specs we have |
+| 6 | `deploy.sh`: "on" and the guard; the alert "counter row is missing" (earlier it would fire although nothing is wrong); `restore.sh`: the floor; local demo; runbooks | Shell tests of both scripts |
 
 Order: 1, 2, then 3 and 4 side by side, 5, 6. Database review for 1, 2, 5 and 6; security review for 3 and 5. Before PR 6 is released: on, off and a restore on staging.
 
