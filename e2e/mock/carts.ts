@@ -1323,6 +1323,8 @@ export function handleCarts(
           label: result.label,
           edit: result.edit(id),
           install: result.installation.mode,
+          // The backend puts it there at the price check before the order (issue 2106).
+          install_amount: result.installation.amount || null,
         },
       });
       for (const l of result.lines) {

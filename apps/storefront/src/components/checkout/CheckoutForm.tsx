@@ -590,7 +590,9 @@ function Form(
 
   const failure =
     state.status === "stock"
-      ? t("stock")
+      ? state.products.length
+        ? t("stockNamed", { products: state.products.join(", ") })
+        : t("stock")
       : state.status === "pickupOff"
         ? t("pickupOff")
         : state.status === "zoneOff" && isDelivery && state.district === district && !zoneOff

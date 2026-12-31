@@ -1,5 +1,6 @@
 import { formatPrice } from "./format";
 import type { EmailMessage } from "./brevo";
+import type { OrderInstallation } from "../order-installation";
 import type { MissingProduct } from "../stock-short";
 import type { LineChange, OrderEdit } from "./order-edit";
 
@@ -68,6 +69,8 @@ export type OrderEmailData = {
     customer_cancel?: { reason: string | null; outcome: "cancelled" | "requested" } | null;
     /** Locks asked for but not enough in stock (issue 609), staff email only. */
     missing_locks?: { title: string; quantity: number }[];
+    /** The installation of the order's builder packages (issue 2106); in none of the amounts. */
+    installations?: OrderInstallation[];
   };
   shipment?: { courier: string | null; tracking_number: string; tracking_url: string | null };
   /** The shop's own people bring the parcel: it has no `shipment`. */
@@ -164,6 +167,11 @@ const T = {
     deliveryCharge: "Delivery charge",
     free: "Free",
     paymentFee: "Payment fee",
+    // The cart's words (cart.packageInstallationNote, builder.installationPhone).
+    installation: "Installation",
+    installationPhone: "Price confirmed over the phone",
+    installationSurvey: "Quoted after a site survey",
+    installationPaidThere: "Paid at installation. Not part of this order.",
     total: "Total",
     deliveryMethod: "Delivery method",
     homeDelivery: "Home delivery",
@@ -332,6 +340,10 @@ const T = {
     deliveryCharge: "ডেলিভারি চার্জ",
     free: "ফ্রি",
     paymentFee: "পেমেন্ট ফি",
+    installation: "ইনস্টলেশন",
+    installationPhone: "দাম ফোনে নিশ্চিত করা হবে",
+    installationSurvey: "সাইট সার্ভের পর দাম",
+    installationPaidThere: "ইনস্টলেশনের সময় পেমেন্ট করবেন। এই অর্ডারের মধ্যে এটি ধরা নেই।",
     total: "মোট",
     deliveryMethod: "ডেলিভারি পদ্ধতি",
     homeDelivery: "হোম ডেলিভারি",
@@ -551,6 +563,23 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
   ];
 }
 
+/**
+ * Under the summary of a new order (issue 2106): what is said about the installation of each
+ * builder package, never in the totals. In the email's own language: a staff email is English.
+ */
+function installation(t: Strings, o: OrderEmailData["order"]): Block[] {
+  const lang = t === T.bn ? "bn" : "en";
+  const rows = (o.installations ?? []).map(({ label, price, amount }): [string, string] => [
+    label[lang] ? `${t.installation} (${label[lang]})` : t.installation,
+    price === "phone"
+      ? t.installationPhone
+      : price === "survey"
+        ? t.installationSurvey
+        : [amount && formatPrice(amount), t.installationPaidThere].filter(Boolean).join(" · "),
+  ]);
+  return rows.length ? [{ rows }] : [];
+}
+
 /** The sentence about paying, from the payment method (gateways need none). */
 function paySentence(t: Strings, o: OrderEmailData["order"]): string | null {
   return o.payment === "cod" ? t.payCod : o.payment === "showroom" ? t.payShowroom : null;
@@ -652,6 +681,7 @@ export function renderEmail(
                 },
               ]),
           ...summary(t, o),
+          ...installation(t, o),
           ...contact(t, data.store, o.fulfilment === "pickup"),
         ],
         data.store,
@@ -779,6 +809,7 @@ export function renderEmail(
             ],
           },
           ...summary(t, o),
+          ...installation(t, o),
         ],
         data.store,
       );

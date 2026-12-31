@@ -1,4 +1,6 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { packageOf } from "./builder/cart-line";
+import { orderInstallations } from "./order-installation";
 import { publicSessionData } from "./payments/session-data";
 import { publicProductMetadata } from "./product-privacy";
 import { STOCK_SHORT, STOCK_SHORT_SOLVED } from "./stock-short";
@@ -19,7 +21,8 @@ const asSent = (v: unknown): unknown =>
  * staff id or email leaves the API; `sale_unit` is how an order line was sold (metre or piece);
  * `tracking` keeps when the order was packed and the ETA, without the staff ids; "out for delivery"
  * is only in the tracking answer, which works it out from the parcels (issue 483); `stock_short`
- * is only a yes or no.
+ * is only a yes or no; `package` keeps a builder package's id, name and installation, not the
+ * builder's state, the part's role or the locks asked for.
  */
 const PUBLIC_METADATA: Record<string, (v: unknown) => unknown> = {
   courier: (v) => v,
@@ -33,6 +36,16 @@ const PUBLIC_METADATA: Record<string, (v: unknown) => unknown> = {
           percent: Number((v as { percent?: unknown }).percent ?? 0),
         }
       : null,
+  // On a line of a builder package (issue 2106).
+  package: (v) => {
+    const p = packageOf({ metadata: { package: v } });
+    if (!p) return null;
+    const [told] = orderInstallations([{ metadata: { package: p } }]);
+    return {
+      id: p.id,
+      ...(told && { label: told.label, install: p.install, install_amount: told.amount }),
+    };
+  },
   pickup_ready: (v) =>
     v && typeof v === "object" && "at" in v ? { at: (v as { at: unknown }).at } : null,
   // Missing when the paid order was placed (issue 1820): only that, not what or how many. An

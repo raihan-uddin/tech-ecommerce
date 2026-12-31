@@ -10,6 +10,7 @@ import { z } from "@medusajs/framework/zod";
 import { refreshCartItemsWorkflow } from "@medusajs/medusa/core-flows";
 import { PRICING_EXTRAS_MODULE } from "../modules/pricing-extras";
 import type PricingExtrasModuleService from "../modules/pricing-extras/service";
+import { keepInstallationAmounts } from "./builder/cart-installation";
 import { itemsTotalWithoutFee } from "./payment-rule";
 import { isGatewayProvider } from "./payments/gateways";
 import { dropTakenCoupons, PRICES_CHANGED_TEXT, recheckDiscounts } from "./payments/kept-discount";
@@ -65,6 +66,7 @@ const FIELDS = [
 type Line = {
   id: string;
   variant_id?: string | null;
+  quantity?: BigNumberInput;
   title?: string | null;
   product_title?: string | null;
   unit_price: BigNumberInput;
@@ -212,6 +214,8 @@ export async function checkCartPrices(container: MedusaContainer, cartId: string
         });
         cart = (await readCart(container, cartId))!;
       }
+      // For the order: the amount of a package's installation, which is in no price here.
+      await keepInstallationAmounts(container, cart.items);
       const told = Seen.safeParse(seen);
       const was = told.success
         ? { total: told.data.items_total, lines: new Map(Object.entries(told.data.lines)) }
