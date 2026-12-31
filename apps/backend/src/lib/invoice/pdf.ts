@@ -170,8 +170,8 @@ const LEGAL_LABEL: Record<LegalId, (t: (typeof T)[Locale]) => string> = {
 };
 
 /**
- * The totals lines under the items: [label, amount, bold]. Items before discounts, the
- * discounts (issues 1162, 2045), what came back (issue 2047), delivery, the payment fee, VAT only when the shop
+ * The totals lines under the items: [label, amount, bold]. Items before discounts, the discounts
+ * (issues 1162, 2045), what came back (issue 2047), delivery, the payment fee, VAT only when the shop
  * charges it, an adjustment (`InvoiceData.adjustment`), then the total and, after an
  * exchange (issue 2098), what is paid and still to pay.
  * Exported for tests.

@@ -69,8 +69,13 @@ async function expectOrderLines(
   expect(o.subtotal - (o.coupon?.[1] ?? 0) + delivery).toBe(total);
 }
 
-/** A COD order placed straight on the mock as that customer, with a coupon if given. */
-async function placeOrderApi(request: APIRequestContext, token: string, code?: string) {
+/** A COD order placed straight on the mock as that customer, with the discounts given. */
+async function placeOrderApi(
+  request: APIRequestContext,
+  token: string,
+  code?: string,
+  itemsOff = 0,
+) {
   const post = async (path: string, data: object = {}) =>
     (await (
       await request.post(`${MOCK}${path}`, { data, headers: { authorization: `Bearer ${token}` } })
@@ -80,6 +85,7 @@ async function placeOrderApi(request: APIRequestContext, token: string, code?: s
   await request.post(`${MOCK}/store/carts/${cart.id}/customer`, {
     headers: { authorization: `Bearer ${token}` },
   });
+  await post(`/__mock/carts/${cart.id}/prices`, { items_off: itemsOff });
   if (code)
     expect(
       (
@@ -371,6 +377,15 @@ test("account order page: the coupon line on an order with one, none on an order
 
   await page.goto(`/account/orders/${without.id}`);
   await expectOrderLines(page, { subtotal: 3200 }, 3260);
+
+  // With 5 % off everything on top: a line each (issue 2045).
+  const both = await placeOrderApi(request, token, "SAVE10", 5);
+  expect(both.total).toBe(3200 - 320 - 144 + 60);
+  await page.goto(`/account/orders/${both.id}`);
+  await expect(summaryAmount(page, /^Discount$/)).toHaveText("− ৳144");
+  await expect(summaryAmount(page, "Coupon (SAVE10)")).toHaveText("− ৳320");
+  await page.goto(`/bn/account/orders/${both.id}`);
+  await expect(summaryAmount(page, /^ছাড়$/)).toHaveText("− ৳144");
 });
 
 test("/bn cart: the coupon field, its messages and the applied line are in Bangla", async ({
