@@ -141,13 +141,8 @@ async function candidates(
     `select o.id, o.customer_id as guest, a.phone
        from customer g
        join "order" o on o.customer_id = g.id
-<<<<<<< HEAD
-       left join order_address a on a.id = o.shipping_address_id
-      where g.email in (?, ?) and g.has_account = false and ${LIVE_CUSTOMER("g")}
-=======
        left join order_address a on a.id = o.shipping_address_id and a.deleted_at is null
-      where g.email in (?, ?) and g.has_account = false and ${LIVE("g")}
->>>>>>> feat/2112-guest-orders-join
+      where g.email in (?, ?) and g.has_account = false and ${LIVE_CUSTOMER("g")}
         and o.deleted_at is null and o.is_draft_order = false
         and lower(btrim(o.email)) = ?
         and not ${JOINED_BEFORE("o.id")} and not ${HELD("o.id")}
