@@ -308,6 +308,10 @@ One module for everything that is "one value per store". Every key has a zod sch
 | `shop_setting` | key | text, unique | `business`, `stock`, `demand`, `checkout`, `tax`, `order_alerts`, `couriers`, `theme`, `payments` |
 | | value | json | validated by the key's schema |
 | | updated_by | text, null | user id; null = seed |
+| `order_number_counter` (issue 2271, not used yet) | id | text, PK | check `= 'order'`: one row, or none before the switch. No personal data |
+| | first_number | int | `> 0`; first number of the series without gaps |
+| | last_number | int | `>= first_number - 1`; highest number given |
+| | spare | int[], default `{}` | numbers that came back, given out next; each within `first_number`..`last_number`, no null. The model says `text[]`: Medusa's DML has no integer array |
 | `notification_template` (post-launch) | event | text | `order.placed`, `stock.back_in_stock` … |
 | | channel | enum `email` \| `sms` \| `whatsapp` \| `push` | |
 | | locale | enum `en` \| `bn` | |
