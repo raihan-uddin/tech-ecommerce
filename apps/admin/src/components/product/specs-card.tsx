@@ -95,10 +95,8 @@ export function SpecsCard({ oldAdmin }: { oldAdmin: string | null }) {
       </Card>
     );
   }
-  // A fresh answer (a save, a new category) fills the form anew.
-  return (
-    <SpecsForm key={query.dataUpdatedAt} data={query.data} queryKey={key} oldAdmin={oldAdmin} />
-  );
+  // Another category brings other attributes: a new form. A save's answer fills it in place.
+  return <SpecsForm key={key.join("|")} data={query.data} queryKey={key} oldAdmin={oldAdmin} />;
 }
 
 function SpecsForm({
@@ -126,7 +124,10 @@ function SpecsForm({
   const mutation = useMutation({
     mutationFn: () =>
       send<Attributes>(attributesPath(product.id), attributesBody(data.attributes, fields)),
-    onSuccess: (answer) => qc.setQueryData(queryKey, answer),
+    onSuccess: (answer) => {
+      qc.setQueryData(queryKey, answer);
+      setFields(fieldsOf(answer));
+    },
     onError: (e) => {
       if (e instanceof ApiError && e.status === 400) {
         setRefused(refusedAttribute(e.detail, data.attributes));
