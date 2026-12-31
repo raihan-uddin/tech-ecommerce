@@ -38,7 +38,9 @@ for (const lang of ["en", "bn"] as const) {
     const { orders } = await ok<{
       orders: { id: string; customer_id: string; items: { id: string; title: string }[] }[];
     }>(
-      await owner.get("/admin/orders?limit=50&order=-created_at&fields=id,customer_id,items.id,items.title"),
+      await owner.get(
+        "/admin/orders?limit=50&order=-created_at&fields=id,customer_id,items.id,items.title",
+      ),
     );
     const order = orders.find((o) => o.items.some((i) => i.title === `E2E joined ${lang}`))!;
     expect(order, "the seeded order").toBeTruthy();
