@@ -237,6 +237,12 @@ medusaIntegrationTestRunner({
         expect((await login(away.phone)).status).toBe(200);
         expect(await join(away.id)).toEqual([]);
         for (const id of [awayOrder, oldOrder]) expect(await ownerOf(id)).not.toBe(away.id);
+        // The old address is not kept.
+        const kept = await pg().raw(
+          `select email, holder_email from customer_email_confirmation where customer_id = ?`,
+          [away.id],
+        );
+        expect(kept.rows).toEqual([{ email: "new-away@example.test", holder_email: null }]);
       });
 
       it("an account confirmed only by an earlier order joins nothing until its holder confirms", async () => {

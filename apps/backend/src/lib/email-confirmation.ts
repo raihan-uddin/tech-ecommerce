@@ -88,7 +88,7 @@ export const holderConfirmedSql = (ref: string) => `exists (
  * of it. A pending link is dropped. `holder`: the account's holder confirmed it (see
  * `holderConfirmedSql`). Marking the same address again writes nothing, except a holder's
  * confirmation the row does not have yet: only that is added then. Without `holder`, what the
- * holder confirmed stays as it is: it counts only for the address it names.
+ * holder confirmed stays while it is for this address, and goes when it is for another one.
  */
 export async function markEmailConfirmed(
   db: Trx,
@@ -106,7 +106,8 @@ export async function markEmailConfirmed(
         set email = excluded.email,
             confirmed_at = case when ${fresh} then now() else e.confirmed_at end,
             source = case when ${fresh} then excluded.source else e.source end,
-            holder_email = coalesce(excluded.holder_email, e.holder_email),
+            holder_email = coalesce(excluded.holder_email,
+              case when e.holder_email = excluded.email then e.holder_email end),
             token_hash = null, token_email = null, token_expires_at = null, updated_at = now()
       where ${fresh}
          or (excluded.holder_email is not null
@@ -297,7 +298,7 @@ export async function sendEmailConfirmation(
  * address, it is refused. Any refusal is the same 400 `invalid_token`.
  * `actorId`: the customer the request is signed in as, if any. Only when that is the link's own
  * customer does the address count as confirmed by the account's holder (`holder` in the answer);
- * a link opened anywhere else leaves that as it was.
+ * a link opened anywhere else adds nothing to it.
  */
 export async function completeEmailConfirmation(
   scope: MedusaContainer,
@@ -330,7 +331,7 @@ export async function completeEmailConfirmation(
     await trx.raw(
       `update customer_email_confirmation
           set email = token_email, confirmed_at = now(), source = 'link',
-              holder_email = case when ? then token_email else holder_email end,
+              holder_email = case when ? or holder_email = token_email then token_email end,
               token_hash = null, token_email = null, token_expires_at = null, updated_at = now()
         where id = ?`,
       [holder, row.id],
