@@ -14,6 +14,7 @@ import {
   PASSWORD_MIN,
   PHONEPASS,
   RESET_UNFINISHED,
+  WRONG_CREDENTIALS,
   isStrongPassword,
 } from "../modules/auth-phonepass/policy";
 import { hashPhonepassPassword } from "../modules/auth-phonepass/service";
@@ -34,6 +35,7 @@ import {
   renderEmailRecovery,
 } from "./email/templates";
 import { notifyLoginRemoved } from "./google-connect-grant";
+import { JOB_ALERT } from "./job-alerts";
 import { hit, unhit } from "./rate-limit";
 import { forgetRevocation, SESSIONS_REVOKED_AT } from "./session-revocation";
 
@@ -189,7 +191,8 @@ async function passwordHash(db: Trx, providerIdentityId: string, lock = false) {
 /** Every login of the customer: auth identity and provider identity ids, provider, entity id. */
 async function loginsOf(db: Trx, customerId: string) {
   const { rows } = await db.raw(
-    `select a.id as auth_identity_id, p.id as provider_identity_id, p.provider, p.entity_id
+    `select a.id as auth_identity_id, p.id as provider_identity_id, p.provider, p.entity_id,
+            coalesce(p.provider_metadata->>'${RESET_UNFINISHED}' = 'true', false) as reset_unfinished
        from auth_identity a join provider_identity p on p.auth_identity_id = a.id
       where a.app_metadata->>'customer_id' = ? and a.deleted_at is null and p.deleted_at is null`,
     [customerId],
@@ -199,6 +202,7 @@ async function loginsOf(db: Trx, customerId: string) {
     provider_identity_id: string;
     provider: string;
     entity_id: string;
+    reset_unfinished: boolean;
   }[];
 }
 
@@ -383,11 +387,14 @@ async function finishPasswordReset(scope: MedusaContainer, customerId: string) {
   return attempt().catch(attempt);
 }
 
-/** The 500 of a reset whose work failed. Its `code` tells the shop to offer a new link. */
+/**
+ * The 500 of a reset whose work failed. Its `code` tells the shop to offer a new link. While the
+ * cause lasts the customer cannot sign in with the password, so the log line is an alert.
+ */
 function resetUnfinished(scope: MedusaContainer, res: MedusaResponse, err: Error) {
   scope
     .resolve(ContainerRegistrationKeys.LOGGER)
-    .error(`phonepass reset: sign-out and clean-up failed: ${err.message}`);
+    .error(`${JOB_ALERT} phonepass reset: sign-out and clean-up failed: ${err.message}`);
   res.status(500);
   return {
     type: "unexpected_state",
@@ -425,7 +432,8 @@ export function finishAfterReset(
 /**
  * Middleware on POST /auth/customer/phonepass, after `resolveLoginIdentifier`: when the password
  * was right and the last reset's work is still to be done (it failed, or the server stopped), it
- * is done before the answer. That signs out every token so far, so the answer carries a new one.
+ * is done before the answer. That signs out every token so far, so the answer carries a new one,
+ * after the password was checked again: another reset may have changed it meanwhile (401).
  */
 export function finishResetAtSignIn(
   req: MedusaRequest,
@@ -433,22 +441,30 @@ export function finishResetAtSignIn(
   next: MedusaNextFunction,
 ) {
   const json = res.json.bind(res);
+  const { identifier, password } = req.body as { identifier: string; password: string };
   const finish = async (body: unknown) => {
     const { rows } = await pgOf(req.scope).raw(
       `select a.id, a.app_metadata->>'customer_id' as customer_id
          from provider_identity p join auth_identity a on a.id = p.auth_identity_id
         where p.provider = ? and p.entity_id = ? and p.deleted_at is null
           and a.deleted_at is null and p.provider_metadata->>'${RESET_UNFINISHED}' = 'true'`,
-      [PHONEPASS, (req.body as { identifier: string }).identifier],
+      [PHONEPASS, identifier],
     );
     const login = rows[0] as { id: string; customer_id: string | null } | undefined;
     if (!login?.customer_id) return body;
     await untilStamp(await finishPasswordReset(req.scope, login.customer_id));
+    await verifyCurrentPassword(req.scope, identifier, password);
     return { token: await freshToken(req.scope, login.id, PHONEPASS) };
   };
   res.json = (body: unknown) => {
     if (res.statusCode !== 200) return json(body);
-    void finish(body).then(json, (err: Error) => json(resetUnfinished(req.scope, res, err)));
+    void finish(body).then(json, (err: Error) => {
+      if (!(err instanceof CustomerCredentialsError)) {
+        return json(resetUnfinished(req.scope, res, err));
+      }
+      res.status(401);
+      return json({ type: "unauthorized", message: WRONG_CREDENTIALS });
+    });
     return res;
   };
   next();
@@ -912,6 +928,10 @@ export async function confirmCustomerEmailChange(
         `select email from customer where id = ? and deleted_at is null for update`,
         [seen[0]!.customer_id],
       );
+      // A reset that is still to be finished ends this link.
+      if ((await loginsOf(trx, seen[0]!.customer_id as string)).some((l) => l.reset_unfinished)) {
+        throw invalid();
+      }
       const { rows } = await trx.raw(
         `update email_change_token set consumed_at = now(), updated_at = now()
           where ${live}

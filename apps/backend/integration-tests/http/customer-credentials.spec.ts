@@ -697,8 +697,8 @@ medusaIntegrationTestRunner({
               .text.match(/https?:\/\/\S+/)![0],
           );
           const token = url.searchParams.get("token");
-          return () =>
-            api.post("/auth/customer/phonepass/update", { token, password: NEW_PASSWORD }, ok);
+          return (password = NEW_PASSWORD) =>
+            api.post("/auth/customer/phonepass/update", { token, password }, ok);
         }
         async function resetPassword() {
           const res = await (await resetLink())();
@@ -960,6 +960,70 @@ medusaIntegrationTestRunner({
           expect((await login(PHONE, NEW_PASSWORD)).status).toBe(200);
           expect((await me(signedIn.data.token)).status).toBe(200);
           expect(await removals(customer.id)).toHaveLength(1);
+        });
+
+        it("a sign-in that finishes a reset checks the password again: another reset may have changed it", async () => {
+          await configureEmail(getContainer());
+          const customer = await signUp(PHONE, EMAIL);
+          await failing(2, async () => {
+            expect((await (await resetLink())()).status).toBe(500);
+          });
+          const again = await resetLink();
+          // The sign-in's password was right and it waits with the clean-up; then a reset
+          // writes another password.
+          const signedIn = { data: {} as { token?: string } };
+          const answers = await behindTheRow(customer.id, [
+            async () => Object.assign(signedIn, await login(PHONE, NEW_PASSWORD)) as never,
+            () => again(CHANGED),
+          ]);
+          expect(answers.map(([status]) => status)).toEqual([401, 200]);
+          expect(signedIn.data.token).toBeUndefined();
+          expect((await login(PHONE, NEW_PASSWORD)).status).toBe(401);
+          expect((await login(PHONE, CHANGED)).status).toBe(200);
+        });
+
+        it("an email-change link does not work while a reset is still to be finished", async () => {
+          await configureEmail(getContainer());
+          const customer = await signUp(PHONE, EMAIL);
+          expect((await askEmailChange((await login(PHONE)).data.token)()).status).toBe(200);
+          const link = tokenIn(sent.find((m) => m.to === "after@example.test")!.text);
+          await failing(2, async () => {
+            expect((await (await resetLink())()).status).toBe(500);
+          });
+          const confirm = await api.post(
+            "/store/customers/email-confirm",
+            { token: link },
+            { headers: store, ...ok },
+          );
+          expect([confirm.status, confirm.data.code]).toEqual([400, "invalid_token"]);
+          const now = await getContainer().resolve(Modules.CUSTOMER).retrieveCustomer(customer.id);
+          expect(now.email).toBe(EMAIL);
+        });
+
+        it("Google sessions are refused while a reset is still to be finished", async () => {
+          await configureEmail(getContainer());
+          const customer = await signUp(PHONE, EMAIL);
+          // Not used before the reset: a cached time would be used for up to 30 seconds.
+          const same = await googleLogin("sub-wait-same", EMAIL, customer.id);
+          const other = await googleLogin("sub-wait-other", "other@example.test", customer.id);
+          await failing(2, async () => {
+            expect((await (await resetLink())()).status).toBe(500);
+          });
+          for (const { id, session } of [same, other]) {
+            for (const token of [session, await googleSession(id)]) {
+              expect((await me(token)).status).toBe(401);
+              const refresh = await api.post(
+                "/auth/token/refresh",
+                {},
+                { headers: bearer(token), ...ok },
+              );
+              expect(refresh.status).toBe(401);
+            }
+          }
+          // Finished at the sign-in: the login with the account's address works again.
+          expect((await login(PHONE, NEW_PASSWORD)).status).toBe(200);
+          expect((await me(await googleSession(same.id))).status).toBe(200);
+          expect(await auth().listAuthIdentities({ id: [other.id] })).toEqual([]);
         });
 
         it("a password change removes a Google login with another address and tells the customer", async () => {
