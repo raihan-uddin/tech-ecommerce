@@ -103,6 +103,7 @@ export const PRODUCT = {
       no_price: "No price",
       no_category: "No category",
       stock_not_counted: "Stock not counted (Managed inventory is off)",
+      needs_photo: "No photo, or the photo is marked for replacing",
     },
   },
   brand: {
@@ -125,4 +126,65 @@ export const PRODUCT = {
 export const NO_PERMISSIONS = {
   title: "No permissions yet",
   description: "Your role has no rights in this app yet. Ask the Owner.",
+} as const;
+
+// --- Add a new product (issue 2318) ---
+export const NEW_PRODUCT = {
+  pageTitle: "New product",
+  add: "Add product",
+  back: "Back to products",
+  intro:
+    "It is saved as a draft: customers do not see it until you publish it. Photos and specifications come next.",
+  details: "Product details",
+  name: "Name",
+  nameHelp: "As customers will see it, with the model, for example “Dome Camera 4MP IR”.",
+  nameRequired: "Enter a name.",
+  sku: "SKU",
+  skuHelp: "Your own code for this product. One product only: never use an old SKU again.",
+  skuRequired: "Enter the SKU.",
+  skuTaken: "Another product already has this SKU. Use a different one.",
+  brand: "Brand",
+  noBrand: "No brand",
+  category: "Category",
+  categoryHelp: "Where customers find it in the shop. You can add more categories later.",
+  categoryRequired: "Choose a category.",
+  choose: "Choose…",
+  priceTitle: "Price",
+  priceKind: "How customers see the price",
+  withPrice: "Price",
+  withPriceHelp: "Customers see this price and can order.",
+  callForPrice: "Call for price",
+  callForPriceHelp: "No price is shown; customers call or ask for a quote.",
+  price: "Cash price (Tk)",
+  priceHelp: "Whole taka, no decimals.",
+  priceRequired: "Enter the price.",
+  priceNotWhole: "Enter a whole number of taka above 0, without commas.",
+  description: "Description (optional)",
+  create: "Create as draft",
+  creating: "Creating…",
+  cancel: "Cancel",
+  loadFailed: "Brands and categories could not be loaded.",
+  noCategories: "There are no categories yet. Make them in the current admin first.",
+  noChannel: {
+    title: "The shop has no sales channel",
+    body: "The product was not created. Tell our support.",
+  },
+  refused: {
+    title: "The shop did not accept this product",
+    body: "Nothing was created. Another product may have the same name (each page address is unique): change the name a little and try again.",
+  },
+  unfinished: {
+    title: "Finish this product",
+    body: "The draft was created, but call for price is not switched on yet.",
+    retry: "Try again",
+    open: "Open the product",
+  },
+  nextSteps: {
+    title: "Next steps",
+    intro: "The draft is saved. To put it on sale:",
+    photos: "Add photos",
+    specs: "Fill in the specifications",
+    publish: "Check and publish",
+    publishHelp: "Publishing names anything still missing before it goes live.",
+  },
 } as const;

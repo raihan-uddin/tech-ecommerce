@@ -5,7 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { PRODUCT } from "../../lib/messages.ts";
-import { gapsOf, OVERVIEW_Q_MAX, statusOf, type Gap } from "../../lib/product.ts";
+import { gapsOf, OVERVIEW_Q_MAX, SECTION, statusOf, type Gap } from "../../lib/product.ts";
 import { Card } from "./card.tsx";
 import { useProduct } from "./context.ts";
 
@@ -47,6 +47,7 @@ export function StatusCard() {
 
   return (
     <Card
+      id={SECTION.status}
       title={T.title}
       save={{ ...mutation, saved: mutation.data === true }}
       onSave={rights.edit ? () => value !== saved && mutation.mutate(false) : undefined}

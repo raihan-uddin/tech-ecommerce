@@ -68,6 +68,8 @@ describe("gapsOf", () => {
       "no_price",
       "stock_not_counted",
     ]);
+    // Issue 2318: Publish also names a missing photo.
+    expect(gapsOf({ needs_photo: true, no_category: true })).toEqual(["no_category", "needs_photo"]);
   });
 });
 

@@ -85,8 +85,8 @@ export function basicsChanges(saved: Basics, form: Basics): Partial<Basics> {
 
 // --- Status ---
 
-export type Gap = "no_price" | "no_category" | "stock_not_counted";
-const GAPS: readonly Gap[] = ["no_price", "no_category", "stock_not_counted"];
+export type Gap = "no_price" | "no_category" | "stock_not_counted" | "needs_photo";
+const GAPS: readonly Gap[] = ["no_price", "no_category", "stock_not_counted", "needs_photo"];
 
 /**
  * What the products overview (the server's own flags) says is missing for publishing; null when
@@ -102,6 +102,9 @@ export const OVERVIEW_Q_MAX = 100;
 /** Medusa also has `proposed` and `rejected`: the shop shows only `published`, so they are drafts. */
 export const statusOf = (status: string): "published" | "draft" =>
   status === "published" ? "published" : "draft";
+
+/** The product screen's sections that "Next steps" after "Add product" link to (#2315, #2316). */
+export const SECTION = { photos: "photos", specs: "specs", status: "status" } as const;
 
 // --- Categories ---
 
