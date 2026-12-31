@@ -126,3 +126,77 @@ export const NO_PERMISSIONS = {
   title: "No permissions yet",
   description: "Your role has no rights in this app yet. Ask the Owner.",
 } as const;
+
+/** Catalogue → Products, the list (issue 382, A04). */
+export const PRODUCTS = {
+  title: "Products",
+  summary: (count: string, needContent: string) =>
+    `${count} products · ${needContent} need unique content`,
+  tabsLabel: "Show products",
+  tabs: {
+    all: "All",
+    published: "Active",
+    draft: "Draft",
+    low_stock: "Low stock",
+    out_of_stock: "Out of stock",
+    missing_seo: "Missing SEO",
+  },
+  filters: {
+    label: "Filter products",
+    search: "Search",
+    searchHelp: "Name, SKU or web address",
+    searchPlaceholder: "Search products",
+    brand: "Brand",
+    brandPlaceholder: "All brands",
+    category: "Category",
+    categoryAll: "All categories",
+    subcats: "Include sub-categories",
+    stock: "Stock",
+    stockAll: "Any stock",
+    stockOptions: { low: "Low stock", out: "Out of stock", not_counted: "Not counted" },
+    noPrice: "No price only",
+    clear: "Clear filters",
+  },
+  columns: {
+    product: "Product",
+    sku: "SKU",
+    brand: "Brand",
+    price: "Cash price",
+    stock: "Stock (all showrooms)",
+    content: "Content",
+    status: "Status",
+  },
+  price: {
+    from: (amount: string) => `From ${amount}`,
+    call: "Call for price",
+    none: "No price",
+  },
+  stock: {
+    notCounted: "Not counted",
+    notSold: (name: string, units: string) => `${name} ${units} (not for sale)`,
+  },
+  content: { unique: "Unique", distributor_copy: "Distributor copy", missing: "No text" },
+  status: {
+    active: "Active",
+    draft: "Draft",
+    low: "Low stock",
+    out: "Out of stock",
+    other: "Hidden",
+  },
+  noPhoto: "No photo",
+  empty: {
+    title: "No products yet",
+    description: "Products appear here once they are added or imported.",
+  },
+  noMatch: {
+    title: "No products match these filters",
+    description: "Change the search or the filters, or clear them.",
+  },
+  paging: {
+    label: "Pages",
+    previous: "Previous page",
+    next: "Next page",
+    page: "Page",
+    showing: (from: string, to: string, total: string) => `${from}–${to} of ${total}`,
+  },
+} as const;
