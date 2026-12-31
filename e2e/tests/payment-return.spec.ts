@@ -454,7 +454,10 @@ test("a newer payment was started in another tab: this page stops and leaves it 
   expect(started.status()).toBe(200);
   // Even when the newer one is paid, this page does not settle it.
   await gateway("paid");
-  await expect(page.getByText(/A newer payment was started for this cart/)).toBeVisible();
+  // The next question comes after 5 seconds.
+  await expect(page.getByText(/A newer payment was started for this cart/)).toBeVisible({
+    timeout: 15_000,
+  });
   await expect(page.getByRole("link", { name: "View Cart" })).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
   expect(await orders()).toBe(0);

@@ -104,7 +104,7 @@ export function PaymentReturn({
           const unsure = result.status === "unsure";
           if (unsure) setDoubt(true);
           else if (result.status !== "pending") break;
-          if (unsure && result.limited) break;
+          if (result.status === "unsure" && result.limited) break;
           if (unsure ? Date.now() > until : ++pending >= TRIES) break;
           await new Promise((r) => setTimeout(r, unsure ? UNSURE_WAIT_MS : WAIT_MS));
           if (run.current !== id) return;

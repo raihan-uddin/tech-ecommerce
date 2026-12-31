@@ -316,10 +316,10 @@ medusaIntegrationTestRunner({
               .then((r: { status: number }) => r.status);
           // Kept with the payment: the storefront reads there that nobody could say.
           gw.down = true;
-          expect(await complete()).toBe(200);
+          expect(await complete()).toBe(400); // "not authorized with the provider"
           expect((await cart.session()).data.no_answer).toBe(true);
           gw.down = false;
-          for (let i = 1; i < 30; i++) expect(await complete()).toBe(200);
+          for (let i = 1; i < 30; i++) expect(await complete()).toBe(400);
           expect((await cart.session()).data.no_answer).toBe(false);
           expect(await complete()).toBe(429);
           // Paid meanwhile: nothing is lost by the refusal, and another cart is not held up.
