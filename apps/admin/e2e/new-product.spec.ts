@@ -185,7 +185,7 @@ test("asks for what is missing and a whole-taka price before sending anything", 
   await expect(page.getByLabel("Cash price (Tk)")).toBeFocused();
   await page.getByLabel("Cash price (Tk)").fill("100000001");
   await create(page);
-  await expect(page.getByText("The price can be at most 100,000,000 taka.")).toBeVisible();
+  await expect(page.getByText("The price can be at most 10,00,00,000 taka.")).toBeVisible();
   expect(await requests("POST /admin/")).toEqual([]);
 });
 
