@@ -1,4 +1,5 @@
 import { lengthCheck } from "@technova/clients/content-rules";
+import { MAX_PRICE } from "./price.ts";
 import { DESCRIPTION_MAX, NAME_MAX, OVERVIEW_Q_MAX } from "./product.ts";
 
 /**
@@ -40,9 +41,6 @@ export type NewProductErrors = Partial<
 
 const WHOLE = /^[0-9]+$/;
 
-/** The highest shop price the API takes (MAX_SHOP_PRICE in the backend's set-variant-shop-price). */
-export const MAX_PRICE = 100_000_000;
-
 /** The price in whole taka, or null when it is not a whole number from 1 to MAX_PRICE. */
 export function takaOf(price: string): number | null {
   const text = price.trim();
@@ -80,16 +78,24 @@ export const skuSearchPath = (sku: string, offset = 0) =>
 
 type OverviewPage = { products: { skus?: string[] | null }[]; count: number };
 
-/** Whether any product has the SKU: every page of the search is read until it is found. */
+/** The most pages the check reads; past them the server's own refusal decides. */
+export const SKU_PAGES = 20;
+
+/**
+ * Whether a product has the SKU, page by page. False also when it cannot tell within
+ * SKU_PAGES pages: the API refuses a SKU used twice anyway, and the form then says so.
+ */
 export async function skuInUse(
   sku: string,
   read: (path: ReturnType<typeof skuSearchPath>) => Promise<OverviewPage>,
 ): Promise<boolean> {
-  for (let offset = 0; ; offset += PAGE) {
+  for (let i = 0; i < SKU_PAGES; i++) {
+    const offset = i * PAGE;
     const page = await read(skuSearchPath(sku, offset));
     if (skuTaken(page.products, sku)) return true;
     if (!page.products.length || offset + page.products.length >= page.count) return false;
   }
+  return false;
 }
 
 /** Whether a row of that search already has the SKU; case is ignored, so `ab-1` is `AB-1`. */

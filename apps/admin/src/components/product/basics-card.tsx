@@ -15,6 +15,7 @@ import {
   type BasicsErrors,
 } from "../../lib/product.ts";
 import { Card } from "./card.tsx";
+import { PriceTiles } from "./price-tiles.tsx";
 import { useProduct } from "./context.ts";
 
 const T = PRODUCT.basics;
@@ -62,6 +63,7 @@ export function BasicsCard() {
       title={T.title}
       save={{ ...mutation, saved: mutation.isSuccess }}
       onSave={rights.text ? onSave : undefined}
+      after={<PriceTiles />}
     >
       {product.thumbnail ? (
         <img

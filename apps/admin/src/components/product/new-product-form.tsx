@@ -15,11 +15,11 @@ import {
   EMPTY,
   newProductBody,
   newProductErrors,
-  MAX_PRICE,
   skuInUse,
   type NewProduct,
   type NewProductErrors,
 } from "../../lib/new-product.ts";
+import { MAX_PRICE } from "../../lib/price.ts";
 import { categoryOptions, DESCRIPTION_MAX, NAME_MAX, type Category } from "../../lib/product.ts";
 import { ErrorState, LoadingState } from "../screen-state.tsx";
 import { TextArea } from "./basics-card.tsx";

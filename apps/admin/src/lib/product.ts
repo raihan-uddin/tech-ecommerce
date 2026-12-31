@@ -17,11 +17,14 @@ export const PRODUCT_FIELDS = [
   "thumbnail",
   "updated_at",
   "variants.id",
+  "variants.title",
   "variants.sku",
   "categories.id",
   "categories.name",
   "brand.id",
   "brand.name",
+  // Model, warranty and key specs (issue 2316) live in metadata.
+  "metadata",
 ].join(",");
 
 export type Product = {
@@ -32,9 +35,10 @@ export type Product = {
   description: string | null;
   thumbnail: string | null;
   updated_at: string;
-  variants?: { id: string; sku: string | null }[] | null;
+  variants?: { id: string; title?: string | null; sku: string | null }[] | null;
   categories?: { id: string; name: string }[] | null;
   brand?: { id: string; name: string } | null;
+  metadata?: Record<string, unknown> | null;
 };
 
 export const productPath = (id: string, fields = PRODUCT_FIELDS) =>

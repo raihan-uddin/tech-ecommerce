@@ -101,6 +101,18 @@ describe("allowedRoute", () => {
     }
   });
 
+  it("forwards the shop-price save of a variant (issue 2314), POST only, variant ids only", () => {
+    const v = "variant_01JG3Z8Q4W5E6R7T8Y9W0V1A2C";
+    expect(allowedRoute("POST", `/admin/variants/${v}/shop-price`)).not.toBeNull();
+    expect(allowedRoute("GET", `/admin/variants/${v}/shop-price`)).toBeNull();
+    expect(
+      allowedRoute("POST", "/admin/variants/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/shop-price"),
+    ).toBeNull();
+    expect(allowedRoute("POST", `/admin/variants/${v}/shop-price/x`)).toBeNull();
+    expect(allowedRoute("POST", `/admin/variants/${v}/cost`)).not.toBeNull();
+    expect(allowedRoute("GET", `/admin/variants/${v}/cost`)).toBeNull();
+  });
+
   it("refuses Medusa's own routes that share a prefix with an allowed one", () => {
     for (const [method, path] of [
       ["POST", "/admin/products/batch"],

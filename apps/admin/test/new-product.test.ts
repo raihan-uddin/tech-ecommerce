@@ -8,13 +8,14 @@ import {
   EMPTY,
   newProductBody,
   newProductErrors,
-  MAX_PRICE,
+  SKU_PAGES,
   skuInUse,
   skuSearchPath,
   skuTaken,
   takaOf,
   type NewProduct,
 } from "../src/lib/new-product.ts";
+import { MAX_PRICE } from "../src/lib/price.ts";
 import { NAME_MAX } from "../src/lib/product.ts";
 
 // Issue 2318: Add product.
@@ -110,6 +111,16 @@ describe("skuInUse", () => {
     expect(await skuInUse("DC", read)).toBe(false);
     expect(calls).toBe(2);
     expect(await skuInUse("DC", async () => ({ products: rows(3), count: 3 }))).toBe(false);
+  });
+
+  it("reads at most SKU_PAGES pages; past them the server decides", async () => {
+    let calls = 0;
+    const read = async () => {
+      calls += 1;
+      return { products: rows(100), count: 1_000_000 };
+    };
+    expect(await skuInUse("DC", read)).toBe(false);
+    expect(calls).toBe(SKU_PAGES);
   });
 });
 
