@@ -4,7 +4,7 @@ name: technova
 
 services:
   postgres:
-    image: postgres:17.12-alpine
+    image: postgres:18.7-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-technova}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-technova}
@@ -14,7 +14,8 @@ services:
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      # A volume of its own: Postgres 18 cannot open the files of 17 (docs/runbooks/postgres-upgrade.md).
+      - postgres-data-18:/var/lib/postgresql
       - ./docker/postgres/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
@@ -51,6 +52,6 @@ services:
       retries: 10
 
 volumes:
-  postgres-data:
+  postgres-data-18:
   redis-data:
   meili-data:
