@@ -1,6 +1,6 @@
 # Order and invoice numbers without gaps (issue 2271)
 
-**Status:** design, nothing built. A database design review comes before any code.
+**Status:** design, nothing built. The database design review of 31 Dec 2026 (pass with changes) is worked in.
 **Decided by the owner (30 Dec 2026):** order numbers must not skip, and an order and its invoice keep one number.
 **Checked against:** Medusa 2.25.5 (source in `node_modules`), PostgreSQL 17 docs, our code at `bb0c05076`.
 
@@ -53,21 +53,19 @@ Run on 31 Dec 2026 in a throwaway database with the mocked SSLCOMMERZ of `online
 | Contact ticket `C-…`, builder request `R-…` | `contact_ticket_no_seq`, `builder_lead_no_seq` | Possible, harmless |
 | Gateway reference (`merchantInvoice`, `tran_id`) | The payment session's id, never the order number | Not touched |
 
-50 source files (backend, admin screens, storefront; tests not counted) read `display_id`. The groups:
+50 source files (backend, admin screens, storefront; tests not counted) read `display_id`. §5.7 says what each does with a temporary number. The groups:
 
-| Place | Use | With a negative number |
-|---|---|---|
-| Storefront: confirmation, account, return, warranty | Shown | Must not be shown (§5.4) |
-| Storefront search in the account | Part of the number | Finds nothing useful |
-| Guest tracking (`lookupInput`, `parseOrderNumber`) | Read: 1 to 9 digits, above 0 | Cannot be found, which is right |
-| Emails, SMS texts (`order_no`), staff emails | Shown, in subjects too | Must not be sent (§5.4) |
-| Invoice PDF, parcel label | Printed | Refused (§5.4) |
-| Courier booking (`parcelOf`: `1042`, `1042-2`) and callbacks (`bookedParcel`) | Sent, then read back: digits only | Refused (§5.4) |
-| Our admin: order queue, cash on delivery, shipments, unsettled payments, personal data | Shown | Shown as it is |
-| Medusa's admin: list, detail, search, drafts, customer page, export | Shown and searched | Shown as it is |
-| CSV exports, activity log | Written | Written as it is |
-| Google Analytics and Meta (`purchase.<number>`) | Id of the purchase | Sent for placed orders only |
-| `book-recorded-cash` script, runbook queries | Read | Digits only |
+| Place | Use |
+|---|---|
+| Storefront: confirmation, account and its search, return, warranty | Shown and searched |
+| Guest tracking (`lookupInput`, `parseOrderNumber`) | Read: 1 to 9 digits, above 0 |
+| Emails, SMS texts (`order_no`), staff emails | Shown, in subjects too |
+| Invoice PDF, parcel label | Printed |
+| Courier booking (`parcelOf`: `1042`, `1042-2`) and callbacks (`bookedParcel`) | Sent, then read back: digits only |
+| Our admin: order queue, cash on delivery, shipments, unsettled payments, personal data | Shown |
+| Medusa's admin: list, detail, search, drafts, customer page, export | Shown and searched |
+| Google Analytics and Meta (`purchase.<number>`) | Id of the purchase |
+| CSV exports, activity log; `book-recorded-cash` script, runbook queries | Written; read |
 
 ## 4. Options
 
@@ -101,109 +99,168 @@ The sequence is switched to count down from -1, so Medusa itself hands out the t
 | Column | Type | Rule |
 |---|---|---|
 | `id` | text, primary key | `check (id = 'order')`: never a second row |
-| `first_number` | integer, not null | First number of the gap-free series, for the check in §5.5. `> 0` |
+| `first_number` | integer, not null | First number of the gap-free series, for the check in §5.6. `> 0` |
 | `last_number` | integer, not null | Highest number given. `>= first_number - 1` |
-| `spare` | integer[], not null, default `{}` | Numbers that came back (§5.3) |
-| `created_at`, `updated_at`, `deleted_at` | timestamptz | Medusa's usual columns |
+| `spare` | integer[], not null, default `{}` | Numbers that came back (§5.4). `check (first_number <= all(spare) and last_number >= all(spare))` and no null inside |
 
-On Medusa's `order` table: a unique index on `display_id` `where display_id > 0`, deleted orders included. It is the second lock against duplicates. Medusa's own index on the column is not unique.
+And Medusa's usual `created_at`, `updated_at`, `deleted_at`. A `CHECK` cannot see a number that is in `spare` twice. The one function that writes `spare` refuses that, while it holds the counter row.
 
-Not stored twice: the number lives on the order only. The counter knows the last one, not which order has it.
+On Medusa's `order` table: a unique index `UX_order_real_number` on `display_id` `where display_id > 0`, deleted orders included. The name is unlike Medusa's own `IDX_order_display_id`, which is not unique. It is the second lock against duplicates. Nothing is stored twice: the number lives on the order only. The counter knows the last one, not which order has it.
 
 ### 5.3 Giving the number
 
-`giveOrderNumber(orderId)`, one short transaction:
+`giveOrderNumber(orderId)` opens **its own short transaction**, on its own connection:
 
-1. Lock the order's row. It has a number above 0 already: answer that one, change nothing.
-2. Lock the counter row. Take the smallest number in `spare`, else `last_number + 1`.
-3. Save the counter and `order.display_id`. Commit.
+1. `set local lock_timeout = '2s'`.
+2. Lock the order's row. It has a number above 0 already: answer that one, change nothing.
+3. Lock the counter row. No row: the switch is not made yet, change nothing.
+4. Take the smallest number in `spare`, else `last_number + 1`.
+5. Save the counter, then `display_id` and `updated_at` of the order. Commit.
+
+A lock that does not come in 2 seconds ends the try. There are 3 tries. So one stuck session cannot hold up every checkout for long.
+
+**Never call it inside a transaction that already holds the order's row:** it would wait for its own caller. `noteCounted` runs in such a transaction, so it does not call it.
 
 | Case | Result |
 |---|---|
-| Two orders at once | The second waits for the counter row, about a millisecond, and gets the next number |
+| Two orders at once | The second waits some milliseconds and gets the next number |
 | Server stops before the commit | Neither is saved. No gap. The order is still without a number |
-| Server stops after the commit | The order is there and has its number. The repairs of today go on from there |
+| Server stops after the commit | The order is there and has its number. Today's repairs go on from there |
 | Called twice for one order | The same number |
 
-**Lock order:** turn → cart → refund → order → **counter**. The counter is always last, and no gateway, email or other lock is asked while it is held.
+**Lock order:** turn → cart → refund → order → **counter**. The counter is last. Nothing else is asked while it is held.
 
-**Coming back.** One Medusa step follows ours in the checkout: releasing the cart's lock. If Redis is lost right there, Medusa deletes the order. Our step then has an undo: it puts the number into `spare` and gives the order a temporary one. Nobody has seen that number, because the messages wait for the end of the workflow. The next order takes it.
+**No event is sent.** Medusa's Index module copies orders when it hears an event. It is off here. If somebody switches it on, its copy would keep the temporary number: `order.updated` must then be sent after the commit.
 
-### 5.4 Who calls it
+### 5.4 Coming back
 
-| Caller | When |
+One Medusa step follows ours in the checkout: releasing the cart's lock. If Redis is lost right there, Medusa deletes the order. Our step then has an undo, `takeBackOrderNumber`, with the same transaction, time limit and tries. It puts the number into `spare` and gives the order a temporary one. Nobody has seen that number: the messages wait for the end of the workflow. The next order takes it. `spare` stays by decision of the lead: the owner's rule "must not skip" has no exception.
+
+It refuses a number that is in `spare` already. It never throws, because Medusa's other undo steps still have to run. If all tries fail, it logs an alert with the order's id, and the check in §5.6 finds the gap.
+
+### 5.5 Who calls it
+
+These six and no others:
+
+| Caller | When | When no number can be given |
+|---|---|---|
+| Checkout: `orderCreated` hook (`payment-matches-shipping.ts`) | Last thing in the hook, after the payment is confirmed. Cash, showroom and online | The order stays placed. See below |
+| Draft: `convertDraftOrderWithPaymentWorkflow` | New last step | The same. The payment opened just before it has no undo |
+| `announce` in `finish-paid-order.ts` (repair, payment check, payment counted by staff) | Before `order.placed` | It stops before `order.placed` and answers `unclear`. The payment is saved; the job comes again |
+| `order.placed` subscribers | First line | They send nothing. The job sends the event again later |
+| Cancel: `cancelOrderPayableWorkflow` (staff, customer, pickup hold) | New first step, only for a finished order | The cancel answers 409 "try again". No money has moved |
+| Job `unfinished-orders` (every 10 minutes) | Finished orders without a number, older than 10 minutes | Next run |
+
+**A paid order never fails because of its number.** An error in the hook would make Medusa undo the order and the payment. So the hook writes a log line and goes on. Then:
+
+- the customer sees the order as placed, with "we will send you the order number";
+- the job gives the number and sends `order.placed` again. Each message has a key of its own, so nobody gets it twice;
+- staff get an entry in the order's activity log, `order.numbered_late`, with the real number;
+- an order still without a number after 30 minutes gives one `[jobs] ALERT`.
+
+**"Finished"** means: not a draft, not deleted, and with a payment record **that is not cancelled**, or nothing to pay. Medusa's undo leaves a cancelled payment behind, so `NO_PAYMENT` in `unfinished-orders.ts` alone is not enough. The job also leaves out cancelled orders; they do not need it, because cancelling numbers a finished order first.
+
+An order that was never finished gets no number. Staff cancel it as today, and it leaves no gap. A new way to make orders (the counter sale of #400) joins this list.
+
+### 5.6 Check
+
+The same job compares `first_number` to `last_number` with the orders and `spare`. It sends one `[jobs] ALERT` when a number is missing, **or when the counter row is missing**. It repairs nothing: a missing number may have been on an invoice.
+
+### 5.7 Where a number below 0 could show, and how it is closed
+
+One helper, `realOrderNumber(n)`, answers the number or nothing. No customer, email, gateway reference or courier booking ever carries a number below 0.
+
+| Place | How it is closed |
 |---|---|
-| Checkout, `orderCreated` hook (`payment-matches-shipping.ts`) | Last thing in the hook, after the payment is confirmed. Same for cash, showroom and online |
-| `convertDraftOrderWithPaymentWorkflow` | A new last step. It must not fail: the payment opened just before it has no undo |
-| `announce` in `finish-paid-order.ts` | Before `order.placed`. Covers the repair, the payment check and a payment that staff counted |
-| `order.placed` subscribers that send messages | First line. Normally it changes nothing |
-| Job `unfinished-orders` (every 10 minutes) | Finished orders without a number, older than 10 minutes |
+| Store API: `/store/orders*`, `/store/carts/:id/complete`, tracking and lookup answers | One middleware sends `display_id: null` |
+| Storefront: confirmation, account list and detail, return, warranty, cancel | Show the text above, or no number. They must not print "null" |
+| Google Analytics and Meta purchase, browser and server copy | Nothing is sent. Such a purchase is not counted |
+| Guest tracking, account search | A number below 0 is refused or finds nothing, as today |
+| Order emails and texts to customers | Not built without a number. **Also "order cancelled":** a never finished order that staff cancel sends none |
+| Email to staff about unfinished orders | "No number yet", with the time and the link |
+| Packing (`POST /admin/orders/:id/fulfillments`) | 409 "this order is not finished". So there is no parcel, label, delivery email or cash list for it. Courier booking (`parcelOf`) refuses as well: the second lock |
+| Invoice PDF, one or many | 409. In a batch, the message names the orders by time |
+| Files for staff | Order queue CSV: empty field. Medusa's own export is not changed and shows drafts below 0 |
+| Admin screens, ours and Medusa's | Staff only: `#-12`. Short, clearly not an order number |
+| Gateway and refund reference; server log | The payment session's id; the order's id |
 
-Rules:
-
-- **Placing an order never fails because of the number.** An error in the hook would undo a paid order. The step tries a few times, writes a log line and goes on; the subscriber or the job gives the number later.
-- "Finished" means: not a draft, not deleted, not cancelled, and with a payment record or nothing to pay (`NO_PAYMENT` in `unfinished-orders.ts`).
-- An order that was never finished gets no number. Staff cancel it as today, and it leaves no gap.
-- Customer pages show no number while it is below 0. Messages wait. Invoice, label and courier booking answer 409 "this order is not finished".
-- Staff see a draft as `#-12`. It is short, clearly not an order number, and still searchable.
-- A new way to make orders (the counter sale of #400) has to call it before `order.placed`.
-
-### 5.5 Check
-
-The same job compares the numbers from `first_number` to `last_number` with the orders and `spare`. A missing number sends one `[jobs] ALERT` email. It repairs nothing. It also catches an order deleted by hand in the database.
+**The activity log can only be added to,** so a temporary number would stay for ever. Entries written before the number exists leave it out: `order.late_payment_found` from the repair and from `noteCounted`, `order.paid_without_stock`, and staff entries about unsettled money. The order's id is in every entry. `order.finished_late` reads the number again after `giveOrderNumber`.
 
 ## 6. Existing orders, switch and way back
 
 **Numbers already given never change.** Drafts from before keep their number too, also when they are converted. The gaps of the past stay: filling them would put new invoices between old ones.
 
-`deploy.sh` migrates while the old release still serves, and it goes back to the old release by itself when a check fails. The old code would leave orders with negative numbers. So the migration only creates the empty table, and a script makes the switch.
+`deploy.sh` migrates while the old release still serves, and goes back to it by itself when a check fails. The old code would then place orders as `#-5`. So the migration only creates the empty table. Two plain SQL files make the switch, run by `psql` in one transaction, like `audit-owner.sql`. They need no code of any release.
 
-| Step | What happens |
-|---|---|
-| 1. Release | The table is created. The code is there. No counter row: everything works as today |
-| 2. Switch **on** (`medusa exec`, by `deploy.sh` after the release is live; safe to repeat) | One transaction: lock the `order` table against new rows, stop if a number is there twice, create the unique index, write the counter row with the highest number in `display_id`, let the sequence count down from -1 |
-| New installation | `seedStore` does the same. The first order is number 1. Tests get it too |
+### 6.1 On: `infra/postgres/order-numbers-on.sql`
 
-The switch waits at most 5 seconds for its lock. If it does not get it, nothing has changed and it runs again. `ALTER SEQUENCE … RESTART` is transactional ([docs, 17](https://www.postgresql.org/docs/17/sql-altersequence.html)) and needs the owner of the sequence, which is the role that runs the migrations. **To confirm** on a copy of the live shop.
+`deploy.sh` runs it after the release is live, on every deploy and on a first install. #2042's `upgrade-postgres.sh` must do the same. A failure is a loud warning, not a roll back: the shop works as before. Steps:
 
-A checkout that is under way during the switch keeps its old number. If it fails, that is the last old gap, before `first_number`.
+1. Counter row there: change nothing (but see the floor in §6.3).
+2. `lock_timeout` 5 seconds. Lock the `order` table against new rows.
+3. Stop if a number above 0 is there twice. Create `UX_order_real_number`.
+4. Write the counter row: `last_number` = the highest `display_id`, **deleted orders included**; `first_number` = the next one.
+5. Let the sequence count down from -1.
 
-**Way back:** the script's **off**, run from the new release before the older one is deployed: every order below 0 gets a real number, the sequence counts up again from the last number, the counter row and the index go. Numbers that customers have stay. A line in `docs/runbooks/rollback.md` is part of the build. The table's `down` runs only after "off".
+It runs as the superuser, so the rights of the shop's role do not matter. `ALTER SEQUENCE … RESTART` is transactional ([docs, 17](https://www.postgresql.org/docs/17/sql-altersequence.html)). A checkout under way keeps its old number. If it fails, that is the last old gap.
 
-**Backup and move to Postgres 18 (#2042):** the counter, the sequence and the orders are in one database, so a restore has them from one moment. A restore to an older backup can give numbers again that customers already have. That is so today; the restore runbook gets a line to raise `last_number` first.
+### 6.2 Off: `infra/postgres/order-numbers-off.sql`, before an older release
+
+1. Lock the counter row first, then the `order` table: the same order as `giveOrderNumber`, so they cannot block each other for good.
+2. Every order below 0 gets a real number, oldest first: numbers in `spare`, then upwards. Drafts and unfinished orders too, because the old code cannot handle them.
+3. The sequence counts up again from the highest number. The counter row and the index go.
+
+Numbers that customers have stay. The newer release keeps working after "off", as before the switch. The next deploy of a release with this feature switches on again; `first_number` is then a new one.
+
+**`deploy.sh` refuses the mistake.** A release knows this feature when its `infra/` folder has `order-numbers-off.sql`. If it has not, and the counter row exists or cannot be read, `deploy.sh` stops before it changes anything and prints the command. This works because the server's own copy of the scripts is not taken back with the release.
+
+Line for `docs/runbooks/rollback.md`:
+
+> **Order numbers (issue 2271).** Before you go back to a release from before gap-free numbers, run `order-numbers-off.sql` (`deploy.sh` prints the command and refuses until then), and deploy the older release right after it. Never delete the counter row by hand. The table's `down` only after "off".
+
+### 6.3 Restore
+
+A backup holds the orders, the sequence and the counter from one moment. But orders placed after it are lost, and their numbers are on invoices. `order-numbers-on.sql` takes a **floor**: the highest number any customer has. If it is above `last_number`, the series goes on after it, `first_number` moves too, and `spare` is emptied.
+
+Line for `docs/runbooks/restore.md`, between "Restore" and "Start the apps":
+
+> **Order numbers (issue 2271).** Look up the highest order number in the staff order emails. While the apps are stopped, run `order-numbers-on.sql` with that number as the floor. **Also for a backup from before the switch:** without it the gaps come back. Write the lost range into `deploy.log` for the accountant. The deploy of the next step runs the file again; it then changes nothing. A `[jobs] ALERT` about the counter row means that this step was missed.
+
+A backup from before the table existed: deploy first with `MAINTENANCE=on` (the migration makes the table), then the same step.
 
 ## 7. What a Medusa upgrade can break
 
 | Change in Medusa | What protects us |
 |---|---|
-| The `orderCreated` hook goes or moves. It is marked internal | Boot fails when the hook is missing, as for our other hooks. The spec in §8 |
-| The sequence is renamed, or a migration sets it | The switch and the spec fail; the job finds orders without a number |
-| `display_id` becomes unique, or must be positive | Unique is fine: temporary numbers are unique too. Positive would stop us: read the order module's migrations at each upgrade (`medusa-upgrade.md`) |
-| A new step after our hook | The undo gives the number back |
+| The `orderCreated` hook goes or moves. It is marked internal | Boot fails when it is missing, as for our other hooks. The spec in §8 |
+| The sequence is renamed, or a migration sets it | The spec fails; the job finds orders without a number |
+| `display_id` must be positive | It would stop us: read the order module's migrations at each upgrade (`medusa-upgrade.md`). "Unique" is fine |
 
 ## 8. Tests
 
-**Tried with a prototype on 31 Dec 2026** (not in the repo; SSLCOMMERZ mocked):
+**Tried on 31 Dec 2026** with a prototype that is not in the repo (SSLCOMMERZ mocked):
 
 | Case | Result |
 |---|---|
 | Order 1, then three failed or cancelled tries, then paid | -4 while the gateway was asked, then **2**, also in the answer to the shop |
 | Six checkouts at the same moment | 3 to 8, each once |
 | Releasing the cart's lock fails | Order undone, 9 came back, the next order got 9 |
-| Transaction rolled back | Counter and order unchanged |
-| One order numbered three times at once | The same number each time |
-| Switched back | The next order got the next number from Medusa's sequence |
+| Transaction rolled back; one order numbered three times at once | Nothing changed; the same number each time |
+| Limits of `spare` (value too low, too high, null) | Refused by the database, PostgreSQL 17 |
+| The numbering of "off", on small test tables | Spare numbers first, then upwards |
 
-**Needed in the build:** the cases above as a spec, for cash, showroom, bKash and SSLCOMMERZ, plus:
+The design review ran 20 clients and 10,000 numbers: no gap, no duplicate, about 6 ms each. **Not tried:** the time limit, the subscribers, `deploy.sh`, PostgreSQL 18, live data.
 
-- a draft that is deleted (no gap), converted (next number), and one from before the switch (keeps its number);
-- the repair, the payment check and a payment counted by staff;
-- the number step fails: the paid order stays, no message goes out with a number below 0, the job gives the number;
-- an order cancelled by the customer keeps its number; a never finished one gets none;
-- switch on twice, off, and on again; a duplicate stops it;
-- invoice, label and booking refuse an order without a number; tracking does not find it;
-- the check reports a number that was removed by hand;
-- a full run of the existing payment specs. Some expect fixed numbers.
+**Needed in the build**, for cash, showroom, bKash and SSLCOMMERZ:
+
+- the cases above, and a counter row held by another session: the order stays placed, the job numbers it, each message goes out once;
+- a draft deleted, converted, and from before the switch;
+- the repair, the payment check, a payment counted by staff;
+- a half-undone order with a cancelled payment gets no number; a finished one that is cancelled gets one first;
+- after all of these, no entry in the activity log, no queued message and no store answer holds a number below 0;
+- on twice, off, on again; duplicates stop it; the floor; a deleted order with the highest number;
+- `deploy.sh`: refuses an older release while the row exists, lets it pass after "off";
+- the check reports a removed number and a missing counter row.
 
 ## 9. Questions for the owner
 
