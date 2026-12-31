@@ -67,7 +67,7 @@ test("a page asks the API for the staff member once", async ({ page }) => {
   await signIn(page, "staff@example.com", "right-password");
   await expect(page.getByText("Permissions 1")).toBeVisible();
   await reset();
-  // The HTML only: the page's own script asks /api/me once more.
+  // The HTML only: the page's own script asks once more, through /api/admin.
   expect((await page.request.get("/")).status()).toBe(200);
   expect((await log()).filter((line) => line === "GET /admin/me/permissions")).toHaveLength(1);
 });
@@ -161,11 +161,13 @@ test("sign-in and sign-out take JSON from this app's own pages only", async ({ r
 test("a stale token is refreshed before the page loads", async ({ page, context }) => {
   await context.addCookies([
     {
-      name: "tn_admin",
+      name: "__Host-tn_admin",
       value: token({ iat: Math.floor(Date.now() / 1000) - 300, actor_id: "user_1" }),
-      url: "http://127.0.0.1:3101",
+      // A __Host- cookie is set for a secure URL; Chromium sends it to http on 127.0.0.1 too.
+      url: "https://127.0.0.1:3101",
       httpOnly: true,
-      sameSite: "Lax",
+      secure: true,
+      sameSite: "Strict",
     },
   ]);
   await page.goto("/");
@@ -176,11 +178,13 @@ test("a stale token is refreshed before the page loads", async ({ page, context 
 test("a cookie that is not a token returns to login", async ({ page, context }) => {
   await context.addCookies([
     {
-      name: "tn_admin",
+      name: "__Host-tn_admin",
       value: "not-a-token",
-      url: "http://127.0.0.1:3101",
+      // A __Host- cookie is set for a secure URL; Chromium sends it to http on 127.0.0.1 too.
+      url: "https://127.0.0.1:3101",
       httpOnly: true,
-      sameSite: "Lax",
+      secure: true,
+      sameSite: "Strict",
     },
   ]);
   await page.goto("/");
