@@ -679,6 +679,9 @@ export const ROUTE_TABLE: Rule[] = [
   // Erases an order without a customer record (issue 2059): Owner only, as for a customer.
   { methods: ["GET"], path: "/admin/orders/:id/open-points", need: OWNER },
   { methods: ["POST"], path: "/admin/orders/:id/erase", need: OWNER },
+  // An order that joined a customer's account by its email and number (issue 2112).
+  { methods: ["GET"], path: "/admin/orders/:id/joined-account", need: key("orders.view") },
+  { methods: ["DELETE"], path: "/admin/orders/:id/joined-account", need: key("orders.edit") },
   { methods: ["POST"], path: "/admin/orders/:id/cod-call", need: key("orders.edit") },
   // Internal staff notes (#755): the same key as a COD call note.
   { methods: ["POST"], path: "/admin/orders/:id/notes", need: key("orders.edit") },

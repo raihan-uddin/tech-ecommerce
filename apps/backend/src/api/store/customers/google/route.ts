@@ -1,5 +1,6 @@
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "@medusajs/framework/zod";
+import { joinInBackground } from "../../../../lib/order-join";
 import { GoogleCustomerError, googleCustomer, shopperActor } from "../../../../lib/google-customer";
 
 export const GoogleCustomerBody = z.object({
@@ -15,12 +16,12 @@ export const GoogleCustomerBody = z.object({
 export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   const body = (req.validatedBody ?? {}) as z.infer<typeof GoogleCustomerBody>;
   try {
-    res.json(
-      await googleCustomer(req.scope, req.auth_context.auth_identity_id, {
-        termsAccepted: body.terms_accepted === true,
-        actor: shopperActor(),
-      }),
-    );
+    const done = await googleCustomer(req.scope, req.auth_context.auth_identity_id, {
+      termsAccepted: body.terms_accepted === true,
+      actor: shopperActor(),
+    });
+    if (done.has_phone) joinInBackground(res, req.scope, done.customer_id, "sign_in");
+    res.json(done);
   } catch (err) {
     if (!(err instanceof GoogleCustomerError)) throw err;
     res.status(err.status).json({ type: "not_allowed", code: err.code, message: err.code });

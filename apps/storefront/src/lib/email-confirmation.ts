@@ -6,7 +6,8 @@ import { cookies } from "next/headers";
 /**
  * The signed-in customer's own email and whether it is confirmed (issue 1588), or null when
  * nobody is signed in or it cannot be read. `holder`: confirmed from inside the account, which
- * is what adds orders placed without signing in to it (issue 2112). Never throws: it only decides whether a hint shows.
+ * is what adds orders placed without signing in to it (issue 2112). Never throws: it only decides
+ * whether a hint shows.
  */
 export async function emailConfirmation(): Promise<{
   email: string | null;

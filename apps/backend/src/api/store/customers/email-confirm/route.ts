@@ -4,6 +4,7 @@ import {
   CustomerCredentialsError,
   type ConfirmEmailBody,
 } from "../../../../lib/customer-credentials";
+import { joinInBackground } from "../../../../lib/order-join";
 import {
   completeEmailConfirmation,
   EmailConfirmationError,
@@ -26,15 +27,16 @@ export async function POST(req: AuthenticatedMedusaRequest<ConfirmEmailBody>, re
   const { token, phone } = req.validatedBody;
   const actorId = req.auth_context?.actor_id;
   try {
-    res.json({
-      ...(await confirmCustomerEmailChange(req.scope, token, req.auth_context, phone)),
-      kind: "changed",
-    });
+    const changed = await confirmCustomerEmailChange(req.scope, token, req.auth_context, phone);
+    // The fresh token comes only when the link is the signed-in customer's own.
+    if (changed.token && actorId) joinInBackground(res, req.scope, actorId, "email_confirmed");
+    res.json({ ...changed, kind: "changed" });
   } catch (err) {
     if (!(err instanceof CustomerCredentialsError)) throw err;
     if (err.code === "invalid_token") {
       try {
         const { ok, holder } = await completeEmailConfirmation(req.scope, token, actorId);
+        if (holder && actorId) joinInBackground(res, req.scope, actorId, "email_confirmed");
         res.json({ ok, holder, kind: "confirmed" });
         return;
       } catch (other) {

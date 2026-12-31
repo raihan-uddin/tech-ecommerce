@@ -7,6 +7,7 @@ import { INTEGRATIONS_MODULE } from "../modules/integrations";
 import type IntegrationsModuleService from "../modules/integrations/service";
 import { recordAuditInTransaction } from "./audit/record";
 import { linkLocale } from "./bangla-site";
+import { normalizeBdMobile } from "./bd-mobile";
 import { sendBrevoEmail, type BrevoConfig } from "./email/brevo";
 import { storeInfo } from "./email/order-emails";
 import { renderEmailAddressConfirm } from "./email/templates";
@@ -198,6 +199,13 @@ const unavailable = () =>
     "Email confirmation is temporarily unavailable.",
   );
 
+/** The account's mobile number for an email to an unproven address, "017******01"; or null. */
+async function maskedMobile(scope: MedusaContainer, customerId: string) {
+  const { rows } = await pgOf(scope).raw(`select phone from customer where id = ?`, [customerId]);
+  const mobile = normalizeBdMobile(typeof rows[0]?.phone === "string" ? rows[0].phone : "");
+  return mobile ? `${mobile.slice(0, 3)}******${mobile.slice(-2)}` : null;
+}
+
 /**
  * Emails the customer a link that confirms their account email. `confirmed` when it already is,
  * by the account's holder (nothing is sent); an address confirmed in another way gets the link,
@@ -269,6 +277,7 @@ export async function sendEmailConfirmation(
         store,
         confirm_url: url,
         ttl_minutes: EMAIL_CONFIRM_TTL_SECONDS / 60,
+        mobile: await maskedMobile(scope, customerId),
       }),
       tags: ["customer-email-confirm"],
     });

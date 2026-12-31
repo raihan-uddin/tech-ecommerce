@@ -538,6 +538,7 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
       const sameCustomer = customerFor(req)?.id === c.id;
       c.email = pending.newEmail;
       c.confirmedEmail = pending.newEmail;
+      if (sameCustomer) c.holderEmail = pending.newEmail;
       c.tokenVersion += 1;
       if (pending.oldEmail) emailNotices.push({ to: pending.oldEmail, stage: "completed" });
       const done = { ok: true, kind: "changed" };

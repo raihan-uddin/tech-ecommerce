@@ -1,9 +1,16 @@
 import { createHash } from "node:crypto";
+import type { MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { recordAuditInTransaction } from "./audit/record";
 import { normalizeBdMobile } from "./bd-mobile";
+import { sendBrevoEmail, type BrevoConfig } from "./email/brevo";
+import { storeInfo } from "./email/order-emails";
+import { renderOrdersJoined } from "./email/templates";
 import { holderConfirmedSql } from "./email-confirmation";
+import { INTEGRATIONS_MODULE } from "../modules/integrations";
+import type IntegrationsModuleService from "../modules/integrations/service";
+import { linkLocale } from "./bangla-site";
 import { withOrderMetadataLock } from "./order-metadata";
 
 /**
@@ -28,14 +35,19 @@ import { withOrderMetadataLock } from "./order-metadata";
  *
  * `joinGuestOrders` never throws: a failure is logged and the next run tries again. At most
  * `JOIN_MAX_ORDERS` orders a run. `trigger` says what started the run; it is kept in the log.
- * Nothing calls it yet: the calls come with the email to the customer and the staff's undo.
+ *
+ * It runs beside the answer, never before it (`joinInBackground`): when the email is confirmed,
+ * at a sign-in, when a Google customer adds the mobile number, and when an order is placed
+ * (subscribers/order-placed-join.ts). The customer gets one email about a run that added earlier
+ * orders; a run that is cut off half-way sends none, the activity log has every order. Staff can
+ * move an order back (lib/order-join-undo.ts).
  */
 
 export const JOIN_MAX_ORDERS = 50;
 /** How long one order may wait for a customer row that an erase or an email change holds. */
-const ROW_LOCK_TIMEOUT = "3s";
+export const ROW_LOCK_TIMEOUT = "3s";
 
-export type JoinTrigger = "email_confirmed" | "sign_in" | "order_placed";
+export type JoinTrigger = "email_confirmed" | "sign_in" | "number_added" | "order_placed";
 
 type Row = Record<string, unknown>;
 type Trx = {
@@ -79,13 +91,15 @@ const EMAIL_CHANGING = (c: string) =>
             where ct.customer_id = ${c}.id and ct.consumed_at is null and ct.expires_at > now()
               and ct.deleted_at is null)`;
 
-const LIVE = (c: string) => `${c}.deleted_at is null and ${c}.metadata->>'erased_at' is null`;
+/** The customer row `c` is neither deleted nor erased. */
+export const LIVE_CUSTOMER = (c: string) =>
+  `${c}.deleted_at is null and ${c}.metadata->>'erased_at' is null`;
 
 /** The account as the join needs it, or null when its holder has not confirmed its email. */
 async function accountOf(db: Trx, customerId: string) {
   const { rows } = await db.raw(
     `select c.email, c.phone from customer c
-      where c.id = ? and c.has_account = true and ${LIVE("c")} and ${holderConfirmedSql("c.id")}
+      where c.id = ? and c.has_account = true and ${LIVE_CUSTOMER("c")} and ${holderConfirmedSql("c.id")}
         and not ${OTHER_GOOGLE("c")} and not ${EMAIL_CHANGING("c")}`,
     [customerId],
   );
@@ -128,7 +142,7 @@ async function candidates(
        from customer g
        join "order" o on o.customer_id = g.id
        left join order_address a on a.id = o.shipping_address_id
-      where g.email in (?, ?) and g.has_account = false and ${LIVE("g")}
+      where g.email in (?, ?) and g.has_account = false and ${LIVE_CUSTOMER("g")}
         and o.deleted_at is null and o.is_draft_order = false
         and lower(btrim(o.email)) = ?
         and not ${JOINED_BEFORE("o.id")} and not ${HELD("o.id")}
@@ -166,7 +180,7 @@ async function joinOne(
            left join order_address a on a.id = o.shipping_address_id
           where o.id = ? and o.customer_id = ? and o.deleted_at is null
             and o.is_draft_order = false
-            and g.has_account = false and ${LIVE("g")}
+            and g.has_account = false and ${LIVE_CUSTOMER("g")}
             and not ${JOINED_BEFORE("o.id")}
             and not ${HELD("o.id")}
           for update of o`,
@@ -226,4 +240,66 @@ export async function joinGuestOrders(
     logger.error(`order join failed: ${(err as Error).message}`);
   }
   return joined;
+}
+
+/** Tells the account's email that earlier orders were added. Never throws. */
+async function tellOrdersJoined(scope: MedusaContainer, customerId: string) {
+  try {
+    const { rows } = await pgOf(scope).raw(
+      `select email, metadata->>'locale' as locale from customer where id = ?`,
+      [customerId],
+    );
+    const to = text(rows[0]?.email).trim();
+    const config = await scope
+      .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
+      .getConfig("email");
+    if (!to || !config) return;
+    const locale = rows[0]?.locale === "bn" ? "bn" : "en";
+    const store = await storeInfo(scope, locale);
+    const path = (await linkLocale(scope, locale)) === "bn" ? "/bn" : "";
+    await sendBrevoEmail(config.values as unknown as BrevoConfig, {
+      to: [{ email: to }],
+      ...renderOrdersJoined(locale, { store, orders_url: `${store.url}${path}/account/orders` }),
+      tags: ["customer-orders-joined"],
+    });
+  } catch (err) {
+    scope
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .warn(`order join: email not sent: ${(err as Error).message}`);
+  }
+}
+
+/** `placed`: the order that was just placed. Its own order email went to this address already. */
+export async function joinAndTell(
+  scope: MedusaContainer,
+  customerId: string,
+  trigger: JoinTrigger,
+  placed?: string,
+) {
+  const joined = await joinGuestOrders(scope, customerId, trigger);
+  if (joined.some((id) => id !== placed)) await tellOrdersJoined(scope, customerId);
+}
+
+/** Joins once the answer has gone out, and only if it was a 200: nobody waits for it. */
+export function joinInBackground(
+  res: MedusaResponse,
+  scope: MedusaContainer,
+  customerId: string,
+  trigger: JoinTrigger,
+) {
+  res.once("finish", () => {
+    if (res.statusCode === 200) void joinAndTell(scope, customerId, trigger);
+  });
+}
+
+/** The account with the email of this order, which was placed without signing in; or null. */
+export async function accountOfGuestOrder(scope: MedusaContainer, orderId: string) {
+  const { rows } = await pgOf(scope).raw(
+    `select c.id from "order" o
+       join customer g on g.id = o.customer_id and g.has_account = false
+       join customer c on c.email = lower(btrim(o.email)) and c.has_account = true
+      where o.id = ? and c.deleted_at is null`,
+    [orderId],
+  );
+  return rows[0] ? text(rows[0].id) : null;
 }
