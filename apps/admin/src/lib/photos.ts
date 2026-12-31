@@ -45,11 +45,14 @@ export function photoProblem(file: { type: string; size: number }): "type" | "si
 /** Why an upload or a save failed, in the card's words. `0` is no answer at all. */
 export type UploadFailure = "type" | "size" | ReturnType<typeof stateOf>;
 
-export function uploadFailure(status: number): UploadFailure {
+/**
+ * `uploading`: the upload itself failed. Only then do 400/415/413 speak of the file (the API read
+ * its bytes); a failed product save after a stored upload is one of the shared states.
+ */
+export function uploadFailure(status: number, uploading: boolean): UploadFailure {
   if (status === 0) return "unavailable";
-  if (status === 413) return "size";
-  // The API read the bytes and found no allowed image.
-  if (status === 400 || status === 415) return "type";
+  if (uploading && status === 413) return "size";
+  if (uploading && (status === 400 || status === 415)) return "type";
   return stateOf(status);
 }
 
@@ -71,11 +74,16 @@ const image = ({ id, url }: Photo) => (id ? { id, url } : { url });
 
 /**
  * The new order, for core `POST /admin/products/:id` as the Medusa admin's "Edit images" sends
- * it: the list sets each image's rank, and the first one becomes the thumbnail (the main photo).
- * A removed image leaves the product only; the file and its library entry stay.
+ * it: the list sets each image's rank. The thumbnail is sent only when the first photo changed:
+ * the importer stores a smaller copy there for the shop's cards, which a mere reorder or the
+ * removal of another photo must keep. A removed image leaves the product only; the file and its
+ * library entry stay.
  */
-export function orderBody(photos: readonly Photo[]) {
-  return { images: photos.map(image), thumbnail: photos[0]?.url ?? null };
+export function orderBody(photos: readonly Photo[], saved: readonly Photo[]) {
+  const images = photos.map(image);
+  return photos[0]?.url === saved[0]?.url
+    ? { images }
+    : { images, thumbnail: photos[0]?.url ?? null };
 }
 
 /** A new photo goes last; the main photo stays, or the new one is it when there was none. */

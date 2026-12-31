@@ -142,6 +142,7 @@ export const PHOTOS = {
   dropHelp:
     "JPEG, PNG, WebP, AVIF or GIF, up to 5 MB each. Drag a photo to move it, or use its arrows.",
   pick: "Pick from library",
+  added: "Photo added.",
   finishOrder: "Save or undo the new order before adding photos.",
   undo: "Undo changes",
   confirmRemove: {
@@ -163,7 +164,7 @@ export const PHOTOS = {
       forbidden: "Your role does not allow adding photos.",
       conflict: "This product was changed meanwhile. Load it again, then add the photo.",
       unavailable: "The shop's server does not answer. Try again in a moment.",
-      error: "It could not be uploaded. Try again; if it keeps happening, tell our support.",
+      error: "It could not be added. Try again; if it keeps happening, tell our support.",
       session: "Your session has ended.",
     },
   },

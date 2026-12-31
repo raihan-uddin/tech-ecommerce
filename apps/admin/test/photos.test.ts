@@ -54,13 +54,20 @@ describe("photoProblem", () => {
 
 describe("uploadFailure", () => {
   it("says why in the card's words", () => {
-    expect(uploadFailure(0)).toBe("unavailable");
-    expect(uploadFailure(400)).toBe("type");
-    expect(uploadFailure(413)).toBe("size");
-    expect(uploadFailure(403)).toBe("forbidden");
-    expect(uploadFailure(409)).toBe("conflict");
-    expect(uploadFailure(503)).toBe("unavailable");
-    expect(uploadFailure(500)).toBe("error");
+    expect(uploadFailure(0, true)).toBe("unavailable");
+    expect(uploadFailure(400, true)).toBe("type");
+    expect(uploadFailure(415, true)).toBe("type");
+    expect(uploadFailure(413, true)).toBe("size");
+    expect(uploadFailure(403, true)).toBe("forbidden");
+    expect(uploadFailure(409, false)).toBe("conflict");
+    expect(uploadFailure(503, false)).toBe("unavailable");
+    expect(uploadFailure(500, true)).toBe("error");
+  });
+
+  it("speaks of the file only when the upload itself failed", () => {
+    // The file is stored; the product save refused the body: not the file's fault.
+    expect(uploadFailure(400, false)).toBe("error");
+    expect(uploadFailure(413, false)).toBe("error");
   });
 });
 
@@ -79,15 +86,30 @@ describe("move", () => {
 
 describe("bodies", () => {
   it("an order sets the ranks by position and the first as the main photo", () => {
-    const photos = move(photosOf(base), 1, 0);
-    expect(orderBody(photos)).toEqual({
+    const saved = photosOf(base);
+    const photos = move(saved, 1, 0);
+    expect(orderBody(photos, saved)).toEqual({
       images: [
         { id: "img_2", url: "https://media.shop.example/a.png" },
         { id: "img_1", url: "https://media.shop.example/b.png" },
       ],
       thumbnail: "https://media.shop.example/a.png",
     });
-    expect(orderBody([])).toEqual({ images: [], thumbnail: null });
+    expect(orderBody([], saved)).toEqual({ images: [], thumbnail: null });
+  });
+
+  it("keeps the thumbnail (the importer's smaller copy) while the first photo stays", () => {
+    const three: PhotoProduct = {
+      ...base,
+      thumbnail: "https://media.shop.example/b-400.png",
+      images: [...base.images!, { id: "img_3", url: "https://media.shop.example/c.png", rank: 2 }],
+    };
+    const saved = photosOf(three);
+    // Photo 3 removed, or photos 2 and 3 swapped: no thumbnail sent.
+    expect(orderBody(saved.slice(0, 2), saved)).toEqual({ images: saved.slice(0, 2) });
+    expect(orderBody(move(saved, 2, 1), saved)).not.toHaveProperty("thumbnail");
+    // The first photo changed: it becomes the thumbnail.
+    expect(orderBody(saved.slice(1), saved).thumbnail).toBe("https://media.shop.example/a.png");
   });
 
   it("a new photo goes last and leaves the main photo alone", () => {
