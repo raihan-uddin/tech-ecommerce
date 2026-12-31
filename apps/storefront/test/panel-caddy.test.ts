@@ -164,6 +164,17 @@ describe("panel. in the repo files", () => {
     expect(service).toContain("init: true");
     expect(service).toContain("mem_limit: ${ADMIN_MEM_LIMIT:-384m}");
     expect(service).not.toMatch(/^\s*ports:/m);
+    // The session cookie's production settings are compiled in by `next build` (#2320 re-check).
+    expect(service).toContain("NODE_ENV: production");
+  });
+
+  it("the image runs the standalone server of `next build`, in production mode", () => {
+    const dockerfile = readFileSync(join(root, "infra/docker/admin.Dockerfile"), "utf8");
+    const runtime = dockerfile.slice(dockerfile.indexOf("AS runtime"));
+    expect(runtime).toMatch(/^ENV NODE_ENV=production /m);
+    expect(runtime).toMatch(/^CMD \["node", "apps\/admin\/server\.js"\]$/m);
+    expect(dockerfile).not.toMatch(/next (dev|start)/);
+    expect(dockerfile).not.toMatch(/^EXPOSE .*:/m);
   });
 });
 
