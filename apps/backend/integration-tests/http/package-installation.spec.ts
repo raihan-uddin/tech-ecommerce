@@ -30,7 +30,7 @@ const [client] = loadAllClients();
 const ok = { validateStatus: () => true };
 
 type Pkg = { id: string; install?: string; install_amount?: number | null; edit?: string };
-type Line = { id: string; metadata?: { package?: Pkg } | null };
+type Line = { id: string; unit_price: number; metadata?: { package?: Pkg } | null };
 
 medusaIntegrationTestRunner({
   env: {},
@@ -96,14 +96,22 @@ medusaIntegrationTestRunner({
         expect(`${added.status} ${JSON.stringify(added.data).slice(0, 300)}`).toMatch(/^200 /);
         return cartId;
       };
-      /** What the checkout asks before it places the order. */
-      const check = async (cartId: string) => {
+      /** What the checkout asks before it places the order; `shown`: the amount it had on screen. */
+      const check = async (cartId: string, shown?: unknown) => {
+        const cart = await read(cartId);
+        const seen = {
+          items_total: cart.item_total,
+          lines: Object.fromEntries(cart.items.map((i) => [i.id, i.unit_price])),
+          ...(shown !== undefined && {
+            installations: { [cart.items[0]!.metadata!.package!.id]: shown },
+          }),
+        };
         const { status, data } = await api.post(
           `/store/carts/${cartId}/prices`,
-          {},
+          { seen },
           { headers, ...ok },
         );
-        expect([status, data]).toEqual([200, { items_total: (await read(cartId)).item_total }]);
+        expect([status, data]).toEqual([200, { items_total: cart.item_total }]);
       };
       const startPayment = async (cartId: string) => {
         const { data } = await api.post(
@@ -142,13 +150,11 @@ medusaIntegrationTestRunner({
       const said = async (orderId: string) =>
         (await buildOrderEmailData(container, orderId))!.order.installations;
 
-      it("paid there: the order has today's amount, in none of its totals", async () => {
-        await bands(2500);
-        const cartId = await cartWithPackage();
-        // The shop changes it while the package is in the cart.
+      it("paid there: the order has the amount the checkout showed, in none of its totals", async () => {
         await bands(2600);
+        const cartId = await cartWithPackage();
         const parts = (await read(cartId)).item_total;
-        await check(cartId);
+        await check(cartId, 2600);
         const placed = await order(cartId);
         expect([placed.item_total, placed.total]).toEqual([parts, parts + placed.shipping_total]);
         for (const { metadata } of placed.items) {
@@ -165,10 +171,30 @@ medusaIntegrationTestRunner({
         ]);
       });
 
+      it.each([
+        ["the shop changed it while the checkout was open", 2500],
+        ["the checkout showed none (its parts cost something else, or an older tab)", undefined],
+        ["a browser that sends its own", 1],
+        ["not an amount at all", "2600"],
+      ])("not the one that was shown, no amount on the order: %s", async (_why, shown) => {
+        await bands(2500);
+        const cartId = await cartWithPackage();
+        // An earlier press kept what was right then.
+        await check(cartId, 2500);
+        for (const p of await packages(cartId)) expect(p.install_amount).toBe(2500);
+        await bands(2600);
+        await check(cartId, shown);
+        for (const p of await packages(cartId)) expect(p.install_amount).toBeNull();
+        const placed = await order(cartId);
+        expect(await said(placed.id)).toEqual([
+          expect.objectContaining({ price: "paid_there", amount: null }),
+        ]);
+      });
+
       it("by phone: said on the order, with no amount kept anywhere", async () => {
         await setInstallation({ pricing: "phone" });
         const cartId = await cartWithPackage();
-        await check(cartId);
+        await check(cartId, 2500);
         for (const p of await packages(cartId)) expect(p).not.toHaveProperty("install_amount");
         const placed = await order(cartId);
         expect(placed.items[0]!.metadata!.package).toMatchObject({
@@ -183,10 +209,10 @@ medusaIntegrationTestRunner({
       it("the shop went over to phone prices meanwhile: the order says that, and no amount", async () => {
         await bands(2500);
         const cartId = await cartWithPackage();
-        await check(cartId);
+        await check(cartId, 2500);
         for (const p of await packages(cartId)) expect(p.install_amount).toBe(2500);
         await setInstallation({ pricing: "phone" });
-        await check(cartId);
+        await check(cartId, 2500);
         const placed = await order(cartId);
         expect(await said(placed.id)).toEqual([
           expect.objectContaining({ price: "phone", amount: null }),
@@ -196,7 +222,7 @@ medusaIntegrationTestRunner({
       it("not worked out: no amount, and the order goes through; an open payment stays", async () => {
         await bands(2500);
         const cartId = await cartWithPackage();
-        await check(cartId);
+        await check(cartId, 2500);
         await startPayment(cartId);
         await container.resolve(Modules.CART).updateLineItems(
           (await read(cartId)).items.map((l) => ({
@@ -204,7 +230,7 @@ medusaIntegrationTestRunner({
             metadata: { package: { ...l.metadata!.package!, edit: "bm90IGEgc3RhdGU" } },
           })),
         );
-        await check(cartId);
+        await check(cartId, 2500);
         const after = await read(cartId);
         for (const l of after.items) expect(l.metadata!.package!.install_amount).toBeNull();
         expect(after.payment_collection?.payment_sessions).toEqual([

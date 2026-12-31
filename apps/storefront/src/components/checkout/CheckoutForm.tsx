@@ -631,13 +631,16 @@ function Form(
   const total = shown?.total ?? subtotal + (fee ?? 0) + payFee;
   const discount = p.discount ?? 0;
   /** What is on screen, sent with the order: the shopper is asked before paying anything else. */
-  const seen: SeenPrices = shown ?? {
-    items_total: subtotal,
-    lines: Object.fromEntries(p.items.map((i) => [i.id, i.unitPrice])),
-    option: option?.id ?? null,
-    delivery: fee,
-    payment: paymentCode ?? null,
-    total,
+  const seen: SeenPrices = {
+    ...(shown ?? {
+      items_total: subtotal,
+      lines: Object.fromEntries(p.items.map((i) => [i.id, i.unitPrice])),
+      option: option?.id ?? null,
+      delivery: fee,
+      payment: paymentCode ?? null,
+      total,
+    }),
+    installations: p.packageInstallations ?? {},
   };
   // Not beside the price question, which has its own button.
   const failed = payChanged || state.status === "price_changed" ? undefined : p.paymentFailed;

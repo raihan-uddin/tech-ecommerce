@@ -66,7 +66,6 @@ const FIELDS = [
 type Line = {
   id: string;
   variant_id?: string | null;
-  quantity?: BigNumberInput;
   title?: string | null;
   product_title?: string | null;
   unit_price: BigNumberInput;
@@ -167,6 +166,8 @@ const Seen = z.object({
   items_total: z.number(),
   lines: z.record(z.string(), z.number()),
 });
+/** The installation amount the page showed per package id. Read on its own: it is no price. */
+const SeenInstallations = z.object({ installations: z.record(z.string(), z.number()) });
 export const CartPricesBody = z.object({ seen: z.unknown().optional() });
 
 /**
@@ -215,7 +216,8 @@ export async function checkCartPrices(container: MedusaContainer, cartId: string
         cart = (await readCart(container, cartId))!;
       }
       // For the order: the amount of a package's installation, which is in no price here.
-      await keepInstallationAmounts(container, cart.items);
+      const shown = SeenInstallations.safeParse(seen).data?.installations ?? {};
+      await keepInstallationAmounts(container, cart.items, shown);
       const told = Seen.safeParse(seen);
       const was = told.success
         ? { total: told.data.items_total, lines: new Map(Object.entries(told.data.lines)) }

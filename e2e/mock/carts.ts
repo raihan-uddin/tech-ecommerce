@@ -87,6 +87,8 @@ type Cart = {
   saved?: Record<string, number>;
   /** Applied right after the next price check: a change in the middle of placing the order. */
   today_later?: Record<string, number>;
+  /** What the installation of a package costs today, by package id (issue 2106). */
+  installations?: Record<string, number>;
   /** Variants that cannot be sold any more, and whether the price check breaks down. */
   not_sold?: string[];
   prices_down?: boolean;
@@ -1265,7 +1267,22 @@ export function handleCarts(
         const { item_total } = serialize(c);
         return item_total - (c.fee?.amount ?? 0);
       };
-      const seen = body.seen as { items_total: number; lines: Record<string, number> } | undefined;
+      const seen = body.seen as
+        | {
+            items_total: number;
+            lines: Record<string, number>;
+            installations?: Record<string, number>;
+          }
+        | undefined;
+      // Like the backend (issue 2106): the shop's own amount, when the page showed the same one.
+      for (const l of c.items) {
+        const pkg = l.metadata?.package as Json | undefined;
+        const today = pkg && c.installations?.[String(pkg.id)];
+        if (today) {
+          const same = seen?.installations?.[String(pkg.id)] === today;
+          l.metadata = { ...l.metadata, package: { ...pkg, install_amount: same ? today : null } };
+        }
+      }
       const from = seen?.items_total ?? itemsTotal();
       const was = new Map(c.items.map((l) => [l.id, savedPrice(c, l.variant_id)]));
       const coupon = c.coupon;
@@ -1316,6 +1333,9 @@ export function handleCarts(
         }
       }
       const id = `pkg_${Date.now().toString(16)}${(seq++).toString(16).padStart(4, "0")}`;
+      if (result.installation.amount) {
+        c.installations = { ...c.installations, [id]: result.installation.amount };
+      }
       const meta = (role: string) => ({
         package: {
           id,
@@ -1323,8 +1343,6 @@ export function handleCarts(
           label: result.label,
           edit: result.edit(id),
           install: result.installation.mode,
-          // The backend puts it there at the price check before the order (issue 2106).
-          install_amount: result.installation.amount || null,
         },
       });
       for (const l of result.lines) {

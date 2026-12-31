@@ -8,8 +8,6 @@ import { EvaluateBody } from "./validators";
 
 type Line = {
   id: string;
-  variant_id?: string | null;
-  quantity?: unknown;
   metadata?: Record<string, unknown> | null;
 };
 
@@ -28,28 +26,23 @@ function priceAgain(container: MedusaContainer, edit: string) {
       );
 }
 
-/** The same parts in the same numbers, else the amount is for another package. */
-function sameParts(a: Line[], b: { variant_id: string; quantity: number }[]) {
-  const key = (lines: Pick<Line, "variant_id" | "quantity">[]) =>
-    lines
-      .map((l) => `${l.variant_id}:${Number(l.quantity)}`)
-      .sort()
-      .join("|");
-  return key(a) === key(b);
-}
-
 /**
- * Keeps today's installation amount with each package that has one (`install_amount`), just
- * before the order: the order's lines carry it from there (issue 2106). The cart and the checkout
- * do not read it, they ask the engine. It is information only, so nothing here stops an order:
- * without an answer the package has no amount.
+ * Keeps the installation amount with each package (`install_amount`), just before the order: the
+ * order's lines carry it from there (issue 2106). It is the engine's own amount for today, and
+ * only when the checkout showed the same one (`shown`, by package id): the order never says a
+ * figure the customer did not see, and what the browser sends is compared, never stored. It is
+ * information only, so nothing here stops an order: otherwise the package has no amount.
  *
  * A package whose installation is priced by phone is left alone: no amount is ever kept for it.
  * One that the shop now prices another way than when it was added gets that way.
  *
  * With the cart module, not a cart workflow: those can end an open payment.
  */
-export async function keepInstallationAmounts(container: MedusaContainer, lines: Line[]) {
+export async function keepInstallationAmounts(
+  container: MedusaContainer,
+  lines: Line[],
+  shown: Record<string, number>,
+) {
   const groups = new Map<string, Line[]>();
   for (const line of lines) {
     const pkg = packageOf(line);
@@ -65,8 +58,9 @@ export async function keepInstallationAmounts(container: MedusaContainer, lines:
       try {
         const result = await priceAgain(container, pkg.edit);
         install = result.installation.mode;
-        if (result.status === "ok" && sameParts(group, result.lines)) {
-          amount = installAmount(result.installation.amount);
+        const today = installAmount(result.installation.amount);
+        if (result.status === "ok" && Object.hasOwn(shown, id) && shown[id] === today) {
+          amount = today;
         }
       } catch (err) {
         warn(container, id, err);

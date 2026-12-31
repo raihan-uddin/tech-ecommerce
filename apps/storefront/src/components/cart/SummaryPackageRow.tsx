@@ -58,7 +58,7 @@ export function SummaryPackageRow({
             {installationPhone}
           </span>
         ) : null}
-        {group.install === "band" && installation ? (
+        {(group.install === "band" || group.install === "per_door") && installation ? (
           <span
             data-testid="summary-package-installation"
             className="flex flex-col gap-0.5 text-caption text-fg-secondary"
