@@ -408,6 +408,66 @@ medusaIntegrationTestRunner({
           (await post(`/admin/products/${productId}`, { additional_data: { brand_id: 7 } })).status,
         ).toBe(400);
       });
+
+      it("stale-write check (issue 2325): the same expected updated_at twice, the second is a 409", async () => {
+        const path = `/admin/products/${productId}`;
+        const seen = (await get(`${path}?fields=id,updated_at`)).data.product.updated_at;
+        const save = (title: string, expected?: string, h = owner.headers) =>
+          post(path, { title, additional_data: { expected_updated_at: expected } }, h);
+
+        // Checked after the permissions: a role without them gets 403, not 409, and writes nothing.
+        expect(
+          (
+            await save(
+              "Nobody",
+              "2020-01-01T00:00:00.000Z",
+              (await staffUser(getContainer())).headers,
+            )
+          ).status,
+        ).toBe(403);
+        expect(
+          (await post(path, { additional_data: { expected_updated_at: "yesterday" } })).status,
+        ).toBe(400);
+
+        // A failed write gives the claim back, so the same value still saves.
+        const failed = await post(path, {
+          additional_data: { expected_updated_at: seen, brand_id: "brand_missing" },
+        });
+        expect(failed.status).toBe(400);
+
+        const first = await save("First", seen);
+        expect([first.status, first.data.product.title]).toEqual([200, "First"]);
+        expect(first.data.product.updated_at).not.toBe(seen);
+        const second = await save("Second", seen);
+        expect([second.status, second.data]).toEqual([
+          409,
+          {
+            type: "conflict",
+            code: "product_changed",
+            message: expect.stringMatching(/changed while you were editing/),
+            updated_at: first.data.product.updated_at,
+          },
+        ]);
+        expect((await get(`${path}?fields=title`)).data.product.title).toBe("First");
+
+        // The answer's updated_at is the next precondition.
+        expect((await save("Third", first.data.product.updated_at)).status).toBe(200);
+        // Without a precondition (Medusa's own admin) both saves go through, as before.
+        expect((await save("Fourth")).status).toBe(200);
+        expect((await save("Fifth")).status).toBe(200);
+        expect((await get(`${path}?fields=title`)).data.product.title).toBe("Fifth");
+      });
+
+      it("stale-write check: of two saves sent at once with the same value, exactly one is written", async () => {
+        const path = `/admin/products/${productId}`;
+        const seen = (await get(`${path}?fields=id,updated_at`)).data.product.updated_at;
+        const answers = await Promise.all(
+          ["A", "B"].map((title) =>
+            post(path, { title, additional_data: { expected_updated_at: seen } }),
+          ),
+        );
+        expect(answers.map((a) => a.status).sort()).toEqual([200, 409]);
+      });
     });
   },
 });
