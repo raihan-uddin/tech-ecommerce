@@ -212,7 +212,7 @@ It runs as the superuser, so the rights of the shop's role do not matter. `ALTER
 
 Numbers that customers have stay. The newer release keeps working after "off", as before the switch. The next deploy of a release with this feature switches on again; `first_number` is then a new one.
 
-**`deploy.sh` refuses the mistake.** A release knows this feature when its `infra/` folder has `order-numbers-off.sql`. If it has not, and the counter row exists or cannot be read, `deploy.sh` stops before it changes anything and prints the command. This works because the server's own copy of the scripts is not taken back with the release.
+**`deploy.sh` refuses the mistake.** A release knows this feature when its own `deploy.sh` runs `order-numbers-on.sql`; that line comes in the last PR of the build, so a release from the middle of the build does not count. If it does not, and the counter row exists or cannot be read, `deploy.sh` stops before it changes anything and prints the command. This works because the server's own copy of the scripts is not taken back with the release.
 
 Line for `docs/runbooks/rollback.md`:
 
