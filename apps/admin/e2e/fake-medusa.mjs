@@ -266,6 +266,12 @@ const server = createServer(async (req, res) => {
     attrValues.attr_door = { value_text: "lock" };
     return send(res, 204);
   }
+  // Someone else changes one attribute value meanwhile: `{id, value}` (typed columns).
+  if (req.method === "POST" && url.pathname === "/fake/attribute") {
+    const { id: attrId, value } = JSON.parse(raw);
+    attrValues[attrId] = value;
+    return send(res, 204);
+  }
   if (req.method === "POST" && url.pathname === "/fake/slow") {
     slowMs = JSON.parse(raw).ms;
     return send(res, 204);
@@ -395,6 +401,7 @@ const server = createServer(async (req, res) => {
   // Specifications (issue 2316).
   if (url.pathname === `/admin/products/${PRODUCT_ID}/attributes`) {
     if (req.method === "POST") {
+      if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
       const refused = setAttributes(body.values ?? []);
       if (refused) return send(res, 400, { type: "invalid_data", message: refused });
     }

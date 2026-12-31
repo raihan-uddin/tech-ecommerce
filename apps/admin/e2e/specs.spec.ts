@@ -309,3 +309,53 @@ test("keyboard: Tab reaches the fields in order and Enter saves", async ({ page 
     values: expect.arrayContaining([{ attribute_id: "attr_ir", value: 35 }]),
   });
 });
+
+test("after a 409, Load again shows the values someone else saved meanwhile", async ({ page }) => {
+  await open(page);
+  const card = specs(page);
+  await expect(card.getByRole("textbox", { name: "Housing" })).toBeVisible();
+  await fakePost("/fake/product/touch");
+  await fakePost("/fake/attribute", { id: "attr_housing", value: { value_text: "Steel" } });
+  await card.getByRole("textbox", { name: "IR range" }).fill("50");
+  await card.getByRole("button", { name: "Save" }).click();
+  await card.getByRole("button", { name: "Load again" }).click();
+  // Read from the API anew, not the copy from before: the next save keeps "Steel".
+  await expect(card.getByRole("textbox", { name: "Housing" })).toHaveValue("Steel");
+  await expect(card.getByRole("textbox", { name: "IR range" })).toHaveValue("30");
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(card.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  expect(await posted(attributes)).toMatchObject({
+    values: expect.arrayContaining([{ attribute_id: "attr_housing", value: "Steel" }]),
+  });
+});
+
+test("a refused value of a field the card does not draw is named under the card", async ({
+  page,
+}) => {
+  await fakePost("/fake/door-product");
+  await open(page, owner);
+  const card = specs(page);
+  await expect(card.getByRole("textbox", { name: "Housing" })).toBeVisible();
+  await fakePost("/fake/answer", {
+    method: "POST",
+    path: attributes,
+    status: 400,
+    body: { message: 'Attribute "door_part" (enum): "lock" is not one of bracket' },
+  });
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(card.getByText("Nothing was saved")).toBeVisible();
+  await expect(card.getByText("stored for “Door part”", { exact: false })).toBeVisible();
+  await expect(card.getByText("The shop refused this value.", { exact: false })).toHaveCount(0);
+});
+
+test("what is typed while a save runs is kept", async ({ page }) => {
+  await open(page);
+  const card = specs(page);
+  await fakePost("/fake/slow", { ms: 1500 });
+  await card.getByRole("textbox", { name: "Housing" }).fill("Metal");
+  await card.getByRole("button", { name: "Save" }).click();
+  await card.getByRole("textbox", { name: "IR range" }).fill("45");
+  await expect(card.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await expect(card.getByRole("textbox", { name: "IR range" })).toHaveValue("45");
+  await expect(card.getByRole("textbox", { name: "Housing" })).toHaveValue("Metal");
+});

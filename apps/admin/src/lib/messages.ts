@@ -154,6 +154,9 @@ export const SPECS = {
       `${values.map((v) => `“${v}”`).join(", ")} ${values.length === 1 ? "is" : "are"} not in the list. Choose from the list.`,
     refused: "The shop refused this value. Check it against the list or the allowed numbers.",
     fix: "Fix the fields marked in red, then save.",
+    refusedHiddenTitle: "Nothing was saved",
+    refusedHidden: (label: string) =>
+      `The shop refused the value already stored for “${label}”, a field this screen does not show. Correct it in the old admin, then save here again.`,
   },
   readOnlyField: "Your role cannot change this field.",
   door: {

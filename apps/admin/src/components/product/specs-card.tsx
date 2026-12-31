@@ -49,6 +49,9 @@ export function SpecsCard({ oldAdmin }: { oldAdmin: string | null }) {
     queryKey: key,
     queryFn: () => adminFetch<Attributes>(attributesPath(product.id)),
     enabled: categories.length > 0,
+    // A card mounted anew (Load again) reads the API, never a copy that a full-replace save
+    // would then write back over newer values.
+    gcTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
@@ -61,7 +64,10 @@ export function SpecsCard({ oldAdmin }: { oldAdmin: string | null }) {
       </Card>
     );
   }
-  if (query.isPending || (query.isError && query.isFetching)) {
+  // Until this card's own read is back: a copy kept from before would fill the form, and its
+  // full-replace save would write old values over newer ones.
+  const stale = query.isSuccess && !query.isFetchedAfterMount;
+  if (query.isPending || stale || (query.isError && query.isFetching)) {
     return (
       <Card id={SPECS_ID} title={SPECS.title} save={idle}>
         <div role="status" className="flex flex-col gap-3">
@@ -112,6 +118,8 @@ function SpecsForm({
   const qc = useQueryClient();
   const [fields, setFields] = useState(() => fieldsOf(data));
   const [refused, setRefused] = useState<string | null>(null);
+  /** A refused stored value this card does not draw (a door field): named under the card. */
+  const [refusedHidden, setRefusedHidden] = useState<AttributeDef | null>(null);
   const [showErrors, setShowErrors] = useState(false);
   const shown = data.attributes.filter((d) => !isDoorKey(d.key));
   const errors = new Map<string, FieldError>();
@@ -122,15 +130,26 @@ function SpecsForm({
   if (refused && !errors.has(refused)) errors.set(refused, { kind: "refused" });
 
   const mutation = useMutation({
-    mutationFn: () =>
-      send<Attributes>(attributesPath(product.id), attributesBody(data.attributes, fields)),
-    onSuccess: (answer) => {
+    mutationFn: (sent: Record<string, FieldValue>) =>
+      send<Attributes>(attributesPath(product.id), attributesBody(data.attributes, sent)),
+    onSuccess: (answer, sent) => {
       qc.setQueryData(queryKey, answer);
-      setFields(fieldsOf(answer));
+      // What was typed while the save ran stays; the rest is what the API now holds.
+      const fresh = fieldsOf(answer);
+      setFields((now) => {
+        const next = { ...fresh };
+        for (const id of Object.keys(now)) {
+          if (JSON.stringify(now[id]) !== JSON.stringify(sent[id])) next[id] = now[id] ?? null;
+        }
+        return next;
+      });
     },
     onError: (e) => {
       if (e instanceof ApiError && e.status === 400) {
-        setRefused(refusedAttribute(e.detail, data.attributes));
+        const id = refusedAttribute(e.detail, data.attributes);
+        const def = data.attributes.find((d) => d.id === id);
+        if (def && shown.some((d) => d.id === id)) setRefused(def.id);
+        else if (def) setRefusedHidden(def);
       }
     },
   });
@@ -148,12 +167,16 @@ function SpecsForm({
       document.getElementById(fieldId(first))?.focus();
       return;
     }
-    mutation.mutate();
+    setRefusedHidden(null);
+    mutation.mutate(fields);
   }
 
   const empty = shown.filter((d) => isEmptyField(fields[d.id] ?? null)).length;
   // A refusal placed next to its field needs no second message under the card.
-  const placed = mutation.error instanceof ApiError && mutation.error.status === 400 && refused;
+  const placed =
+    mutation.error instanceof ApiError &&
+    mutation.error.status === 400 &&
+    (refused || refusedHidden);
   return (
     <Card
       id={SPECS_ID}
@@ -186,6 +209,11 @@ function SpecsForm({
           ))}
         </div>
       )}
+      {refusedHidden ? (
+        <Alert variant="error" live title={SPECS.errors.refusedHiddenTitle}>
+          {SPECS.errors.refusedHidden(refusedHidden.label.en)}
+        </Alert>
+      ) : null}
       {showErrors && errors.size > 0 ? (
         <p role="alert" className="text-body-sm text-status-danger-text">
           {SPECS.errors.fix}
