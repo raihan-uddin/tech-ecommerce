@@ -134,6 +134,7 @@ medusaIntegrationTestRunner({
         try {
           await run(trx, "down");
           expect(await shape(trx)).toEqual([[], [], [], [{ other: "shop_setting" }]]);
+          await run(trx, "down"); // the table is not there: no error
           await run(trx, "up");
           expect(await shape(trx)).toEqual(before);
         } finally {
