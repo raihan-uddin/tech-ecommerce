@@ -433,11 +433,7 @@ medusaIntegrationTestRunner({
           ((await get("/admin/order-queue")).data.orders as QueueRow[]).find(
             (o) => o.id === order.id,
           )!;
-        expect(await queueRow()).toMatchObject({
-          status: "delivered",
-          to_send: false,
-          to_pack: [],
-        });
+        expect(await queueRow()).toMatchObject({ to_send: false, to_pack: [] });
         // The replacement is reserved only when the exchange has an outbound delivery method.
         const delivery = await post(`/admin/exchanges/${exchangeId}/outbound/shipping-method`, {
           shipping_option_id: deliveryOptionId,
@@ -575,6 +571,8 @@ medusaIntegrationTestRunner({
           },
         );
         expect(shipped.status).toBe(200);
+        // It left the shop: no work any more.
+        expect(await queueRow()).toMatchObject({ to_send: false, parcel_waiting: true });
         const now = await order.lookup();
         expect(now.delivered_at).toBe(looked.delivered_at);
         expect(now.shipments).toHaveLength(1);

@@ -53,6 +53,7 @@ async function choose(page: Page, heading: string, item: string) {
 
 async function fulfil(page: Page) {
   await choose(page, "Unfulfilled Items", "Fulfill items");
+  await loaded(page, "the packing form");
   await page.getByRole("button", { name: "Create Fulfillment", exact: true }).click();
 }
 
@@ -109,10 +110,17 @@ test("a confirmed exchange shows on the order page and is work to do in the queu
   const url = `/admin/orders/${id}`;
   const post = async <T = unknown>(path: string, data: object = {}) =>
     ok<T>(await owner.post(path, { data }));
-  type Order = { items: { id: string }[]; fulfillments: { id: string }[] };
+  type Order = {
+    items: { id: string }[];
+    fulfillments: { id: string }[];
+    shipping_methods: { shipping_option_id: string }[];
+  };
+  const fields = "items.id,fulfillments.id,shipping_methods.shipping_option_id";
   const read = async () =>
-    (await ok<{ order: Order }>(await owner.get(`${url}?fields=items.id,fulfillments.id`))).order;
-  const items = (await read()).items.map((i) => ({ id: i.id, quantity: 1 }));
+    (await ok<{ order: Order }>(await owner.get(`${url}?fields=${fields}`))).order;
+  const placed = await read();
+  const items = placed.items.map((i) => ({ id: i.id, quantity: 1 }));
+  const delivery = placed.shipping_methods[0]!.shipping_option_id;
   await post(`${url}/fulfillments`, { items });
   const parcel = `${url}/fulfillments/${(await read()).fulfillments[0]!.id}`;
   const additional_data = { courier: "own_delivery" };
@@ -128,6 +136,11 @@ test("a confirmed exchange shows on the order page and is work to do in the queu
   await post(`/admin/exchanges/${exchange.id}/inbound/items`, { items });
   await post(`/admin/exchanges/${exchange.id}/outbound/items`, {
     items: [{ variant_id, quantity: 1 }],
+  });
+  // Without a delivery method Medusa reserves nothing for the new product, and it cannot be packed.
+  await post(`/admin/exchanges/${exchange.id}/outbound/shipping-method`, {
+    shipping_option_id: delivery,
+    custom_amount: 0,
   });
   await page.reload({ waitUntil: "domcontentloaded" });
   await loaded(page, "the exchange form");
