@@ -22,7 +22,7 @@ for (const [name, path] of [
   ["category", "/bn/cctv-camera/ip-camera"],
   ["product", "/bn/hikvision-ipc2102-4mp"],
 ]) {
-  test(`${name}: nothing moves when the Bangla font arrives`, async ({ page }) => {
+  test(`${name}: nothing moves when the Bangla font arrives`, async ({ page, isMobile }) => {
     await page.route("**/*.css*", async (route) => {
       const response = await route.fetch();
       const css = (await response.text()).replace(
@@ -76,6 +76,11 @@ for (const [name, path] of [
     await expect.poll(() => faces("Hind Siliguri", "loaded")).toBeGreaterThan(1);
     await expect.poll(() => faces("Hind Siliguri", "loading")).toBe(0);
     await page.evaluate(() => new Promise((done) => setTimeout(done, 500)));
-    expect(await page.evaluate(() => (window as unknown as Moved).moved)).toBeLessThan(0.005);
+    // The wanted limit is 0.005. Without the scaling, home moves 0.0023 and category 0.0037 on
+    // desktop (with it at most 0.0007), so there the limit is tighter to notice lost scaling.
+    // On phones only the product page notices it (0.018): the other two move 0 without the scaling
+    // (with it up to 0.003 and 0).
+    const limit = name === "product" || isMobile ? 0.005 : 0.0015;
+    expect(await page.evaluate(() => (window as unknown as Moved).moved)).toBeLessThan(limit);
   });
 }

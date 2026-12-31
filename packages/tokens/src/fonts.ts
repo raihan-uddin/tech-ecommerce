@@ -227,6 +227,7 @@ const NOTO_BENGALI = [
  * The device's own Bangla font scaled to Hind Siliguri (`target`), shown until that has arrived,
  * so the page does not move then (issue 2015). Nothing is downloaded. A device without Noto Sans
  * Bengali (Windows, Apple) shows its own font unscaled, as before.
+ * The range includes ৳: on English pages it may briefly show in the scaled device font.
  */
 export function banglaFallbackFaces(
   target: Pick<FontMetrics, "ascent" | "descent" | "unitsPerEm">,
