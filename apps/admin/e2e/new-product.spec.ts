@@ -122,6 +122,14 @@ test("Add product leads to a short form; Create as draft makes a ready draft and
   const steps = page.getByRole("region", { name: "Next steps" });
   await expect(steps.getByRole("link")).toHaveText(["Add photos", "Check and publish"]);
   await shot(page, "new-product-next-steps");
+  // Each step leads to a section that is there on this screen.
+  for (const [link, section] of [
+    ["Add photos", "Photos"],
+    ["Check and publish", "Status"],
+  ] as const) {
+    await steps.getByRole("link", { name: link }).click();
+    await expect(page.getByRole("region", { name: section })).toBeInViewport();
+  }
 
   // Publish names what is still missing (here: the photo) and asks to confirm.
   await steps.getByRole("link", { name: "Check and publish" }).click();
@@ -144,7 +152,7 @@ test("a role that may not create products sees no button, and the address refuse
 }) => {
   await signIn(page, writer);
   await page.goto("/catalogue");
-  await expect(page.getByRole("heading", { level: 1, name: "Catalogue" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Products" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Add product" })).toHaveCount(0);
   await page.goto("/catalogue/products/new");
   await expect(page.getByText("Your role does not allow this")).toBeVisible();

@@ -18,6 +18,11 @@ export type RateLimit = {
   identifiers?: (req: MedusaRequest) => (string | null | undefined)[];
   perIdentifier?: number;
   /**
+   * Count the identifiers before the IP address, so that a request refused for its identifier does
+   * not use up an address that others share. Default: the address first.
+   */
+  identifiersFirst?: boolean;
+  /**
    * Count only responses with these status codes (e.g. [401] = failed logins): every request is
    * counted while it runs, and the count is given back when it ends with another status.
    * Default: every request counts.
@@ -198,6 +203,7 @@ export function rateLimit(opts: RateLimit) {
       // Hashed, so no personal data sits in Redis keys.
       if (id) keys.push([`rl:${opts.name}:id:${digest(id)}`, opts.perIdentifier ?? opts.perIp]);
     }
+    if (opts.identifiersFirst) keys.push(keys.shift()!);
     // With countStatuses every attempt is counted on the way in (atomic, so a burst of parallel
     // requests cannot slip past the limit) and given back when its answer is not counted.
     const statuses = opts.countStatuses;

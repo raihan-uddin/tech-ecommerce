@@ -43,6 +43,20 @@ async function failedPayments(scope: MedusaContainer, cartId: string): Promise<R
 export const hasFailedPayment = async (scope: MedusaContainer, cartId: string) =>
   (await failedPayments(scope, cartId)).length > 0;
 
+/** Whether an open cart waits for a gateway: completing it asks the gateway (issue 2270). */
+export async function hasWaitingPayment(scope: MedusaContainer, cartId: string) {
+  const { rows } = await pgOf(scope).raw<Pick<Row, "provider_id">>(
+    `select s.provider_id
+       from cart c
+       join cart_payment_collection l on l.cart_id = c.id and l.deleted_at is null
+       join payment_session s on s.payment_collection_id = l.payment_collection_id
+        and s.deleted_at is null and s.status = 'pending'
+      where c.id = ? and c.completed_at is null and c.deleted_at is null`,
+    [cartId],
+  );
+  return rows.some((s) => isGatewayProvider(s.provider_id));
+}
+
 /**
  * A payment the gateway once called failed can be paid after all: the shopper tries again on the
  * gateway's own page (issue 2101). Medusa keeps such a session at `error` and never completes the
