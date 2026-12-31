@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PaymentReturn } from "../src/components/checkout/PaymentReturn.tsx";
 import type { ConfirmPaymentState } from "../src/lib/actions/checkout.ts";
 import en from "../messages/en.json" with { type: "json" };
+import bn from "../messages/bn.json" with { type: "json" };
 
 // The page a payment gateway sends the shopper back to (issue 2268): bKash can take the money and
 // only say so half a minute later, so the page asks again by itself before it shows the button.
@@ -169,6 +170,9 @@ describe("the payment return page asks again by itself (issue 2268)", () => {
     await wait(60_000);
     expect(confirmPayment).toHaveBeenCalledTimes(5);
     expect(text()).toContain(payReplaced);
+    // They may have paid in this tab before the newer payment was started.
+    expect(payReplaced).toMatch(/If money was taken, do not pay again\.$/);
+    expect(bn.checkout.payReplaced).toMatch(/টাকা কেটে থাকলে আবার পেমেন্ট করবেন না।$/);
     expect(button()).toBeUndefined();
     expect(document.querySelector('a[href="/cart"]')).not.toBeNull();
   });

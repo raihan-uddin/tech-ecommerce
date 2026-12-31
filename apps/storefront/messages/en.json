@@ -1023,7 +1023,7 @@
     "payRetry": "Retry Payment",
     "payChange": "Change Payment Method",
     "payNone": "There is no payment to confirm here.",
-    "payReplaced": "A newer payment was started for this cart, so this page has stopped checking. Please continue in the tab with the newer payment, or open your cart.",
+    "payReplaced": "A newer payment was started for this cart, so this page has stopped checking. Please continue in the tab with the newer payment, or open your cart. If money was taken, do not pay again.",
     "payReceivedTitle": "Payment received",
     "payReceived": "The payment for this cart was received and the order is placed. Please do not pay for it again. To see the order, log in with the account that was used for the payment.",
     "payCheckAgain": "Check again",
