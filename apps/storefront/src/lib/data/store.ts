@@ -2,11 +2,11 @@ import "server-only";
 import { FetchError } from "@medusajs/js-sdk";
 import { serverEnv } from "../env.ts";
 import { medusa } from "../medusa.ts";
+import { SLOW_READ_LIMIT_MS, withReadLimit } from "../read-limit.ts";
+import { MedusaUnavailableError } from "../unavailable.ts";
+import { lastGood } from "./last-good.ts";
 
-/** Medusa is down, unreachable or not configured. Pages show the "temporarily unavailable" state. */
-export class MedusaUnavailableError extends Error {
-  override name = "MedusaUnavailableError";
-}
+export { MedusaUnavailableError };
 
 export const SAFETY_REVALIDATE_SECONDS = 600;
 
@@ -25,6 +25,8 @@ type StoreGetOptions = {
   | {
       /** Never cached: free-text queries (search) must not grow the data cache. */
       noStore: true;
+      /** A page of the whole catalogue (sitemaps, feeds): the longer read limit (read-limit.ts). */
+      slow?: boolean;
       tags?: never;
       revalidate?: never;
     }
@@ -33,12 +35,26 @@ type StoreGetOptions = {
 /**
  * GET a Store API route through the JS SDK, cached with tags.
  * Returns null for 404 (callers turn it into notFound()); network errors and 5xx become
- * MedusaUnavailableError; other errors (4xx = our bug) are rethrown unchanged.
+ * MedusaUnavailableError; other errors (4xx = our bug) are rethrown unchanged. A tagged read answers
+ * with its last good answer instead of MedusaUnavailableError when it has one (last-good.ts).
  */
 export async function storeGet<T>(path: string, options: StoreGetOptions): Promise<T | null> {
+  if (options.noStore) {
+    if (options.slow) return withReadLimit(SLOW_READ_LIMIT_MS, () => read<T>(path, options));
+    return read<T>(path, options);
+  }
+  return lastGood(`${path} ${JSON.stringify(options.query ?? {})}`, () => read<T>(path, options));
+}
+
+async function read<T>(path: string, options: StoreGetOptions): Promise<T | null> {
   if (!serverEnv().MEDUSA_PUBLISHABLE_KEY) {
     throw new MedusaUnavailableError("MEDUSA_PUBLISHABLE_KEY is not set");
   }
+  const unavailable = (message: string, cause: unknown) => {
+    const error = new MedusaUnavailableError(`Medusa ${path}: ${message}`, { cause });
+    error.retry = () => read(path, { query: options.query, noStore: true });
+    return error;
+  };
   try {
     return await medusa().client.fetch<T>(path, {
       method: "GET",
@@ -62,15 +78,13 @@ export async function storeGet<T>(path: string, options: StoreGetOptions): Promi
     if (err instanceof FetchError) {
       if (err.status === 404) return null;
       if (err.status === undefined || err.status >= 500) {
-        throw new MedusaUnavailableError(`Medusa ${path}: ${err.status ?? ""} ${err.message}`, {
-          cause: err,
-        });
+        throw unavailable(`${err.status ?? ""} ${err.message}`, err);
       }
       throw err;
     }
     // fetch() itself failed: DNS, refused connection, timeout.
     if (err instanceof TypeError || (err instanceof DOMException && err.name === "TimeoutError")) {
-      throw new MedusaUnavailableError(`Medusa ${path}: ${err.message}`, { cause: err });
+      throw unavailable(err.message, err);
     }
     throw err;
   }

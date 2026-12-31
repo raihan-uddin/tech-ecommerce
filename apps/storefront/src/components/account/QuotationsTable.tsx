@@ -3,9 +3,11 @@ import type { Locale } from "next-intl";
 import { Fragment } from "react";
 import { getTranslations } from "next-intl/server";
 import { acceptQuotation } from "../../lib/actions/builder-account.ts";
+import { AcceptWithContact } from "./AcceptWithContact.tsx";
 import { PendingSubmit } from "./PendingSubmit.tsx";
 import {
   pieceCount,
+  requestedSummary,
   type Quotation,
   type QuotationStatus,
 } from "../../lib/builder/account-view.ts";
@@ -13,7 +15,8 @@ import { ActionForm } from "../ActionForm.tsx";
 
 // F-33 (252:53897) quotations table (issue 925): number, items, pieces, amount, status, and
 // Accept & Order (quoted only, within its 7 days; a builder quotation only while the builder is
-// on) and Download PDF. Accept prices the package
+// on) and Download PDF. A lock that is out of stock is named as
+// requested, outside the amount, and Accept asks who to call about it (issue 609). Accept prices the package
 // again at today's prices; when anything changed, `confirm` holds the backend's two totals and
 // the row asks before accepting at today's total. Phones: each row stacks.
 
@@ -39,13 +42,16 @@ export async function QuotationsTable({
   locale,
   quotations,
   confirm,
-  builderOn,
+  contact,
+  builders,
 }: {
   locale: Locale;
   quotations: readonly Quotation[];
   confirm: PriceConfirm | null;
-  /** While the builder is off the backend refuses Accept on a builder quotation (404). */
-  builderOn: boolean;
+  /** The quotation whose lock went out of stock since: Accept asks who to call about it. */
+  contact: string | null;
+  /** While its builder is off the backend refuses Accept on a builder quotation (404). */
+  builders: Record<"cctv" | "security", boolean>;
 }) {
   const t = await getTranslations({ locale, namespace: "account" });
   const cell = "px-3 py-3.5 max-md:p-0";
@@ -81,8 +87,10 @@ export async function QuotationsTable({
         <tbody role="rowgroup" className="divide-y divide-line-default max-md:flex max-md:flex-col">
           {quotations.map((q) => {
             // Staff quotations can always be accepted; builder ones only while the builder is on.
-            const acceptable = q.status === "quoted" && (q.source === "staff" || builderOn);
-            const asking = acceptable && confirm?.id === q.id ? confirm : null;
+            const acceptable =
+              q.status === "quoted" && (q.source === "staff" || builders[q.builder ?? "cctv"]);
+            const who = acceptable && (!!q.requested?.length || contact === q.id);
+            const asking = acceptable && !who && confirm?.id === q.id ? confirm : null;
             const date =
               q.status === "quoted"
                 ? t("quoteAcceptBy", { date: formatDate(q.expires_at, locale) })
@@ -107,6 +115,14 @@ export async function QuotationsTable({
                   </td>
                   <td role="cell" className={cx(cell, "max-md:order-3 max-md:w-full")}>
                     {q.title}
+                    {q.requested?.length ? (
+                      <span
+                        data-testid="quotation-requested"
+                        className="block text-caption text-fg-secondary"
+                      >
+                        {t("requestedItems", { items: requestedSummary(q.requested) })}
+                      </span>
+                    ) : null}
                   </td>
                   <td
                     role="cell"
@@ -148,7 +164,7 @@ export async function QuotationsTable({
                     className="py-3.5 pr-5 pl-3 max-md:order-6 max-md:w-full max-md:p-0"
                   >
                     <span className="flex flex-col items-stretch gap-2">
-                      {acceptable && !asking ? (
+                      {acceptable && !asking && !who ? (
                         <ActionForm action={acceptQuotation} className="flex">
                           <input type="hidden" name="locale" value={locale} />
                           <input type="hidden" name="id" value={q.id} />
@@ -173,6 +189,13 @@ export async function QuotationsTable({
                     </span>
                   </td>
                 </tr>
+                {who ? (
+                  <tr role="row" className="max-md:flex max-md:px-4 max-md:pb-4">
+                    <td role="cell" className="px-5 pb-4 max-md:w-full max-md:p-0" colSpan={6}>
+                      <AcceptWithContact id={q.id} number={q.number} />
+                    </td>
+                  </tr>
+                ) : null}
                 {asking ? (
                   <tr role="row" className="max-md:flex max-md:px-4 max-md:pb-4">
                     <td role="cell" className="px-5 pb-4 max-md:w-full max-md:p-0" colSpan={6}>

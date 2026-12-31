@@ -8,8 +8,10 @@
 | this file | context, containers, request flows, where things run, versions |
 | [`data-model.md`](data-model.md) | Medusa entities we use, every custom module, ER diagram |
 | [`modules-and-apis.md`](modules-and-apis.md) | per module: owner, links, workflows, routes, events, jobs; storefront data layer |
+| [`suppliers.md`](suppliers.md) | who the shop buys from (issue 420): design, tables, rights; not built |
 | [`environments.md`](environments.md) | local, staging, production; env vars and secrets; deploy; backups; isolation |
 | [`payment-check.md`](payment-check.md) | the job that asks the gateways about started payments (issue 521): design, table, staff list |
+| [`purchase-orders.md`](purchase-orders.md) | orders to suppliers (issue 423): design, tables, statuses; not built |
 | [`adr/`](adr/) | decision records 0001–0008 (index below) |
 
 ## 1. In one paragraph
@@ -253,8 +255,8 @@ Versions to pin at scaffold time (checked 3 Dec 2026). Each ADR lists its detail
 |---|---|---|
 | Node.js | 26 LTS (≥ 26.13.1) | https://github.com/nodejs/Release/blob/main/schedule.json |
 | pnpm | 12.x (12.25.1) | https://pnpm.io/installation |
-| Turborepo | 2.11.x (2.11.13) | https://turborepo.dev/docs |
-| Medusa (`@medusajs/*`) | **2.23.1 exact** | https://registry.npmjs.org/@medusajs/medusa |
+| Turborepo | 2.11.x (2.11.17) | https://turborepo.dev/docs |
+| Medusa (`@medusajs/*`) | **2.25.5 exact** | https://registry.npmjs.org/@medusajs/medusa |
 | Next.js | 16.x within Payload's range (≥ 16.4.5 < 17; latest 16.5.0) | https://github.com/vercel/next.js/releases, https://payloadcms.com/docs/v3/getting-started/installation.md |
 | Payload | 3.94.x (not the 4.0 beta) | https://github.com/payloadcms/payload/releases |
 | PostgreSQL | 17 (supported to 2029; 18 and 19 also supported) | https://www.postgresql.org/support/versioning/ |

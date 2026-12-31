@@ -8,9 +8,11 @@ import {
   paymentRules,
   paymentsSettingsSchema,
   pricingSettingsSchema,
+  quotationsSettingsSchema,
   stockSettingsSchema,
   demandSettingsSchema,
   taxSettingsSchema,
+  VAT_ON_TOP_REFUSED,
   type BusinessSettings,
   type DeliverySettings,
   type ShopSettings,
@@ -27,6 +29,7 @@ export type TaxSettings = ShopSettings["tax"];
 export type OrderAlerts = ShopSettings["order_alerts"];
 export type StockSettings = ShopSettings["stock"];
 export type PricingSettings = ShopSettings["pricing"];
+export type QuotationsSettings = ShopSettings["quotations"];
 export type DemandSettings = ShopSettings["demand"];
 export type { DeliverySettings };
 
@@ -122,6 +125,10 @@ const SCHEMA_MESSAGES: Record<string, Text> = {
     en: "Only online payment methods can carry a fee",
     bn: "শুধু অনলাইন পেমেন্টে ফি রাখা যায়",
   },
+  [VAT_ON_TOP_REFUSED]: {
+    en: VAT_ON_TOP_REFUSED,
+    bn: "দামের সাথে আলাদা করে ভ্যাট যোগ করা যায় না। “দামের মধ্যে ভ্যাট ধরা আছে” চালু করুন, অথবা হার 0 দিন।",
+  },
 };
 
 export const CLOSES_BEFORE_OPENS: Text = {
@@ -171,8 +178,41 @@ function issuesByPath(issues: Issue[]): Record<string, Text> {
 }
 
 type Hours = BusinessSettings["opening_hours"][number];
-/** A day row nobody filled in (the form shows all seven days); it is not saved. */
-const blankDay = (h: Hours) => !h.closed && h.open === null && h.close === null;
+/**
+ * A day row nobody filled in (the form shows all seven days); it is not saved, so the shop does
+ * not list that day at all. The form says so under the row (issue 2141).
+ */
+export const blankDay = (h: Hours) => !h.closed && h.open === null && h.close === null;
+
+type AddressText = BusinessSettings["address"]["en"];
+
+/**
+ * The address in one line, as the shop writes it: shop, floor, building, street, area, city
+ * (storefront `addressLine`). The form shows it under the boxes (issue 2141).
+ */
+export function addressPreview(a: AddressText | undefined): string {
+  return [a?.shop, a?.floor, a?.building, a?.street, a?.area, a?.city]
+    .map((p) => p?.trim())
+    .filter(Boolean)
+    .join(", ");
+}
+
+/**
+ * What Shop, Floor and Building say that Street already says (whole words, any capitals): the
+ * shop would print it twice. A new shop's Street holds the whole address from the installation.
+ */
+export function repeatedInStreet(a: AddressText | undefined): string[] {
+  const street = a?.street?.trim().toLowerCase() ?? "";
+  // Marks too: a Bangla vowel sign belongs to its word ("তল" is not in "তলা").
+  const edge = "[^\\p{L}\\p{M}\\p{N}]";
+  return [a?.shop, a?.floor, a?.building]
+    .map((p) => p?.trim() ?? "")
+    .filter((p) => {
+      if (!p || !street) return false;
+      const text = p.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return new RegExp(`(^|${edge})${text}(${edge}|$)`, "u").test(street);
+    });
+}
 
 /**
  * The value to save: untouched day rows are left out, because the schema needs both times for
@@ -205,6 +245,10 @@ export function taxErrors(t: TaxSettings): Record<string, Text> {
   return r.success ? {} : issuesByPath(r.error.issues);
 }
 
+/** A saved rate with prices without VAT: refused since issue 2122, but a shop may still have it. */
+export const vatOnTopSaved = (saved: TaxSettings | undefined) =>
+  !!saved && saved.vat_rate_pct > 0 && !saved.prices_include_tax;
+
 export function stockErrors(s: StockSettings): Record<string, Text> {
   const r = stockSettingsSchema.safeParse(s);
   return r.success ? {} : issuesByPath(r.error.issues);
@@ -217,6 +261,16 @@ export function demandErrors(s: DemandSettings): Record<string, Text> {
 
 export function pricingErrors(s: PricingSettings): Record<string, Text> {
   const r = pricingSettingsSchema.safeParse(s);
+  return r.success ? {} : issuesByPath(r.error.issues);
+}
+
+/** Quotation share links (issue 1786): an empty field is null = off; otherwise the days typed. */
+export function linkDaysValue(text: string): QuotationsSettings {
+  return { link_days: text.trim() === "" ? null : Number(text) };
+}
+
+export function quotationsErrors(s: QuotationsSettings): Record<string, Text> {
+  const r = quotationsSettingsSchema.safeParse(s);
   return r.success ? {} : issuesByPath(r.error.issues);
 }
 

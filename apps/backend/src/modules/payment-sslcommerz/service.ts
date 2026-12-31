@@ -1,4 +1,5 @@
-import { PaymentActions, PaymentSessionStatus } from "@medusajs/framework/utils";
+import { container as appContainer } from "@medusajs/framework";
+import { Modules, PaymentActions, PaymentSessionStatus } from "@medusajs/framework/utils";
 import type {
   AuthorizePaymentInput,
   AuthorizePaymentOutput,
@@ -14,15 +15,27 @@ import {
   type StartInput,
   type Verdict,
 } from "../../lib/payments/gateway-provider";
-import { GatewayError, storefrontUrl, text, webhookUrl, whole } from "../../lib/payments/gateways";
+import {
+  GatewayError,
+  money,
+  storefrontUrl,
+  text,
+  webhookUrl,
+  whole,
+} from "../../lib/payments/gateways";
 import { gatewayConfig } from "../../lib/payments/gateway-config";
 import {
   closeHandedOver,
   eventOutcome,
   handOver,
   keepGatewayEvent,
+  paymentSaved,
   paymentStanding,
 } from "../../lib/payments/gateway-events";
+import { reopenInTurn } from "../../lib/payments/failed-payment";
+import { cartOfPayment, finishPaidOrder } from "../../lib/payments/finish-paid-order";
+import { orderedSince } from "../../lib/payments/newer-order";
+import { tellRefundNeeded } from "../../lib/payments/refund-needed";
 import {
   checkPayment,
   createSession,
@@ -166,12 +179,19 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
     const standing = await paymentStanding(ref);
     if (standing === "unknown") {
       await eventOutcome(event, "unmatched");
-      // Signed by SSLCOMMERZ, but the shopper's cart no longer has this payment (they started
-      // another one): if money was taken, only staff can match it.
+      // Signed by SSLCOMMERZ, but the shopper's cart no longer has this payment (it was cancelled,
+      // or staff dealt with it): if money was taken, only staff can match it. Told once: an entry
+      // they closed stays closed, and a saved payment is on their list itself.
+      await this.tellUnlessSaved(ref, signedFields(fields).amount);
       this.logger.warn(
         `[payments] sslcommerz: a signed payment notification for a payment the shop no longer ` +
           `has, reference ${ref}: check the merchant panel`,
       );
+      return nothing;
+    }
+    // The checkout stopped between its order and the payment (issue 2119): finished now.
+    if (standing === "ordered" && (await this.finishOrder(ref, signedFields(fields).amount))) {
+      await eventOutcome(event, "updated");
       return nothing;
     }
     if (standing === "ordered" || standing === "returned" || standing === "odd") {
@@ -184,6 +204,17 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
       }
       return nothing;
     }
+    const cartId = await orderedSince(sessionIdOf(ref));
+    if (cartId) {
+      await this.tellSecondPayment(ref, cartId, fields);
+      await eventOutcome(event, "unchanged");
+      return nothing;
+    }
+    // Paid on a second try: Medusa completes no cart with a payment that is saved as failed.
+    if (standing === "open") {
+      const cartId = await cartOfPayment(appContainer, sessionIdOf(ref));
+      if (cartId) await reopenInTurn(appContainer, cartId);
+    }
     await handOver(event);
     if (standing === "taken") {
       // Medusa does not ask the gateway again for a captured payment: this is its outcome.
@@ -193,6 +224,60 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
       );
     }
     return { action: PaymentActions.AUTHORIZED, data: { session_id: sessionIdOf(ref), amount: 0 } };
+  }
+
+  /**
+   * The shopper has ordered with another cart since this payment was started, so it places no second
+   * order: staff ask them (issue 521). Under the cart's lock, which Medusa holds while it places an
+   * order: never both.
+   */
+  private async tellSecondPayment(ref: string, cart_id: string, fields: Record<string, unknown>) {
+    const { amount } = signedFields(fields);
+    await appContainer.resolve(Modules.LOCKING).execute(
+      cart_id,
+      async () => {
+        const standing = await paymentStanding(ref);
+        if (standing === "ordered" || standing === "returned") return;
+        await tellRefundNeeded({
+          gateway: this.slug,
+          ref,
+          reference: ref,
+          amount: Number(amount) > 0 ? money(Number(amount)) : "?",
+          cart_id,
+        });
+      },
+      { timeout: 5 },
+    );
+  }
+
+  private async tellUnlessSaved(ref: string, amount: unknown) {
+    if (await paymentSaved(ref)) return;
+    await tellRefundNeeded({
+      gateway: this.slug,
+      ref,
+      reference: ref,
+      amount: Number(amount) > 0 ? money(Number(amount)) : "?",
+    });
+  }
+
+  /**
+   * True when the order is finished now. Money for an order that is cancelled or paid in another
+   * way goes to staff. Never throws: the job for unfinished orders does it later.
+   */
+  private async finishOrder(ref: string, amount: unknown) {
+    try {
+      const sessionId = sessionIdOf(ref);
+      const cartId = await cartOfPayment(appContainer, sessionId);
+      if (!cartId) return false;
+      const result = await finishPaidOrder(appContainer, { cartId, sessionId });
+      if (result === "not_for_order") await this.tellUnlessSaved(ref, amount);
+      return result === "repaired";
+    } catch (err) {
+      this.logger.warn(
+        `[payments] sslcommerz: the order of payment ${ref} is not finished yet: ${(err as Error).name}`,
+      );
+      return false;
+    }
   }
 
   /** The check a notification led to: what SSLCOMMERZ said is that notification's outcome. */

@@ -79,6 +79,25 @@ export async function signIn(page: Page, phone: string, next: string) {
 }
 
 /**
+ * From now on every press that adds to the cart reaches the server twice, as when the browser sends
+ * a lost request again (issue 2083), and the page gets the answer to the second one. Returns how
+ * many presses there were.
+ */
+export async function sendAddsTwice(page: Page): Promise<() => number> {
+  let presses = 0;
+  await page.route("**/*", async (route) => {
+    const req = route.request();
+    // An action with the id of a press.
+    const adds = req.headers()["next-action"] && /\b[0-9a-f]{32}\b/.test(req.postData() ?? "");
+    if (req.method() !== "POST" || !adds) return route.fallback();
+    presses++;
+    const answers = await Promise.all([route.fetch(), route.fetch()]);
+    await route.fulfill({ response: answers[1]! });
+  });
+  return () => presses;
+}
+
+/**
  * Stall script responses until `release`. The document still renders, so a shopper can change a
  * server-rendered control before React hydrates (issue 1044). Call `release` when that choice is
  * made; a second call does nothing.
@@ -117,18 +136,54 @@ export interface AxeViolation {
   nodes: string[];
 }
 
+/** Every text of the shop as `namespace.key`: what next-intl shows when a text is missing. */
+const messageKeys: string[] = [];
+const collectKeys = (tree: object, prefix = "") => {
+  for (const [key, value] of Object.entries(tree)) {
+    if (typeof value === "string") messageKeys.push(prefix + key);
+    else collectKeys(value as object, `${prefix}${key}.`);
+  }
+};
+collectKeys(
+  JSON.parse(
+    readFileSync(new URL("../../apps/storefront/messages/en.json", import.meta.url), "utf8"),
+  ) as object,
+);
+
+/**
+ * Keys on the current page where a text should be, seen or read aloud: a client component whose
+ * texts its page does not send to the browser shows "checkout.openTitle" (issue 1887).
+ */
+export const rawMessageKeys = (page: Page): Promise<string[]> =>
+  page.evaluate((keys) => {
+    const known = new Set(keys);
+    const texts: string[] = [];
+    for (const el of document.body.querySelectorAll("*")) {
+      if (el.matches("script, style, noscript, template")) continue;
+      for (const node of el.childNodes) if (node instanceof Text) texts.push(node.data);
+      for (const name of ["aria-label", "alt", "title", "placeholder"]) {
+        texts.push(el.getAttribute(name) ?? "");
+      }
+    }
+    return [...new Set(texts.flatMap((text) => text.match(/\w+(?:\.\w+)+/g) ?? []))].filter(
+      (word) => known.has(word),
+    );
+  }, messageKeys);
+
 /**
  * axe violations on the current page: WCAG 2 A/AA and best practice (issue 799).
  * The colour-contrast rule alone is off: the shop carries Figma's exact muted, success and
  * danger colours, which are below AA (owner, 4 Dec 2026, issue 933). The tokens build reports
- * those pairs as advisory.
+ * those pairs as advisory. A message key instead of its text is a violation here too, so every
+ * page that is scanned is also checked for that.
  */
 export async function axeViolations(page: Page): Promise<AxeViolation[]> {
   // Metadata is streamed: after a server action re-renders the page, the title can be absent for
   // a moment (seen on CI). Scan the settled page.
   await page.waitForFunction(() => document.title !== "");
+  const keys = await rawMessageKeys(page);
   await page.evaluate(axeSource);
-  return page.evaluate(async () => {
+  const violations = await page.evaluate(async () => {
     type Result = { id: string; impact: string | null; nodes: { target: unknown[] }[] };
     const axe = (
       window as unknown as {
@@ -148,6 +203,9 @@ export async function axeViolations(page: Page): Promise<AxeViolation[]> {
       nodes: v.nodes.slice(0, 5).map((n) => n.target.join(" ")),
     }));
   });
+  return keys.length
+    ? [...violations, { id: "message-key-instead-of-text", impact: "critical", nodes: keys }]
+    : violations;
 }
 
 /**

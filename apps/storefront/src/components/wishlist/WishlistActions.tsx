@@ -92,7 +92,7 @@ export function WishlistActions({
         <Button type="button" variant="secondary" onClick={share} data-testid="wishlist-share">
           {labels.share}
         </Button>
-        <form action={action}>
+        <form action={action} data-once="">
           <input type="hidden" name="locale" value={locale} />
           <Button type="submit" loading={pending} data-testid="wishlist-add-all">
             {labels.addAll}

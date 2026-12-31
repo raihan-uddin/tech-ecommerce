@@ -1,0 +1,144 @@
+{
+  "categories": [
+    {
+      "handle": "ip-camera",
+      "content": {
+        "description": "An IP camera sends its picture over a network, which is why it pairs with an NVR and not with a recorder built only for HD analog. Shoppers in Bangladesh use this category for a home, a shop counter, a stair or a warehouse aisle where a network cable can run back to one place. Some of these cameras can take power on that same cable, so people often look at a PoE switch in the same visit. Choose by the spot, indoor or outdoor, and by the recorder you already have. Picture detail and how the camera is powered are written on each product.",
+        "description_bn": "IP ক্যামেরা ছবি পাঠায় নেটওয়ার্ক দিয়ে, তাই রেকর্ডার হিসেবে এর সাথে সাধারণত NVR নেওয়া হয়। বাসা, দোকান, সিঁড়ি বা গুদামে যেখানে নেটওয়ার্ক ক্যাবল টানা যাবে, সেখানে এই ক্যামেরা ভাবতে পারেন। যে ক্যামেরায় PoE আছে, তার ছবি আর পাওয়ার একই ক্যাবলে যেতে পারে। সে জন্য PoE সুইচ বা PoE পোর্টওয়ালা NVR লাগে। কেনার আগে তিনটি জিনিস ঠিক করুন: ক্যামেরা ভেতরে বসবে না বাইরে, কত রেজোলিউশন চান, আর আপনার রেকর্ডারে এটি চলবে কি না। পণ্যের পেজে এগুলো মিলিয়ে নিন।"
+      }
+    },
+    {
+      "handle": "hd-analog-camera",
+      "content": {
+        "description": "If coaxial cable already runs through your building, an HD analog camera can use it. The picture goes to a DVR or XVR, so this is the usual choice when the recorder on site is not an NVR. Power normally comes from a separate lead or adaptor at the camera. Use this category for a gate, a shop front, a stair or a room, and match the body to the recorder you already own. Whether a particular XVR will accept a particular camera is on those two products.",
+        "description_bn": "দেয়ালে কোঅ্যাক্সিয়াল ক্যাবল টানা আছে? তাহলে HD অ্যানালগ ক্যামেরা লাগিয়ে সেই ক্যাবলই কাজে লাগাতে পারেন। এই ক্যামেরার ভিডিও রেকর্ড হয় DVR বা XVR-এ, NVR-এ নয়। পাওয়ারের জন্য সাধারণত ক্যামেরার কাছে আলাদা অ্যাডাপ্টার বা পাওয়ার লাইন লাগে। গেট, সিঁড়ি, দোকানের সামনে বা ঘরের ভেতরে, কোথায় লাগাবেন তা আগে ঠিক করুন। বাইরে হলে আউটডোর ক্যামেরা নিন। যে রেকর্ডার আছে তার সাথে ক্যামেরাটি চলবে কি না, দুটি পণ্যের পেজ মিলিয়ে দেখে নিন।"
+      }
+    },
+    {
+      "handle": "wifi-camera",
+      "content": {
+        "description": "A Wi-Fi camera joins a wireless network instead of needing a network cable all the way to the recorder. In Bangladesh people often look here for a flat or a small shop where a new cable is awkward and a router is already close by. The camera still needs power, unless that product says otherwise. If you want days of video kept on a recorder, rather than a short clip on the camera, you still match it to an NVR that accepts it. Walls weaken Wi-Fi, so check the signal at the spot before you fix the camera there. Read the product for power and for how it records.",
+        "description_bn": "ক্যাবল টানা ঝামেলা, কিন্তু কাছেই রাউটার আছে? এমন ফ্ল্যাট বা ছোট দোকানে Wi-Fi ক্যামেরা সুবিধার। রেকর্ডার পর্যন্ত নেটওয়ার্ক ক্যাবল লাগে না, তবে বেশির ভাগ মডেলে পাওয়ারের জন্য কাছে সকেট থাকতে হয়। ক্যামেরা লাগানোর আগে সেই জায়গায় ফোন ধরে Wi-Fi সিগন্যাল দেখে নিন। রেকর্ড কোথায় থাকবে সেটাও ভাবুন: মেমোরি কার্ডে, না রেকর্ডারে। রেকর্ডারে ভিডিও রাখতে চাইলে এমন NVR লাগবে, যেটাতে এই ক্যামেরা চলে। পাওয়ার আর রেকর্ডিংয়ের তথ্য পণ্যের পেজে মিলিয়ে নিন।"
+      }
+    },
+    {
+      "handle": "ptz-camera",
+      "content": {
+        "description": "A PTZ camera can pan, tilt and zoom, so one camera can look across a yard, a long shop floor or a gate instead of holding a single fixed view. It is still a CCTV camera. You match it to a recorder that can control it, and it still needs power at the mount, and usually a video or network cable too. People in Bangladesh look at this category when a fixed camera would leave a corner they care about. How far a unit turns, and how far the zoom goes, are on the product.",
+        "description_bn": "PTZ ক্যামেরা ডানে-বাঁয়ে আর ওপরে-নিচে ঘোরে, জুমও করা যায়। তাই বড় উঠান, লম্বা দোকান বা গেটের মতো জায়গায় একটি ক্যামেরা দিয়েই নানা দিক দেখা যায়। মনে রাখবেন, ক্যামেরা যখন এক দিকে ঘুরে থাকে তখন অন্য দিক সাধারণত রেকর্ড হয় না। যে জায়গা সব সময় দেখা দরকার, সেখানে একটি সাধারণ ফিক্সড ক্যামেরাও রাখুন। রেকর্ডার থেকে ঘোরাতে চাইলে দেখে নিন আপনার রেকর্ডারে এই ক্যামেরা চলে কি না। কতটা ঘোরে আর কত দূর জুম হয়, প্রতিটি পণ্যের পেজে দেখুন।"
+      }
+    },
+    {
+      "handle": "nvr",
+      "content": {
+        "description": "An NVR is the recorder for IP cameras. It keeps their picture on a hard disk and plays it back on a monitor, or on a phone when that unit and your network allow it. If the cameras you already have are HD analog, this is the wrong family: those cameras use a DVR or an XVR. People in Bangladesh choose an NVR when each camera will come back on network cable, often with power on that cable too. Channels and disk bays change from box to box, so read them on the product. How many days of video you keep depends on your cameras, their settings and the size of the disk.",
+        "description_bn": "IP ক্যামেরার ভিডিও রেকর্ড করার যন্ত্র হলো NVR। ভিডিও জমা থাকে হার্ডডিস্কে, পরে মনিটরে চালিয়ে দেখা যায়। মডেল আর আপনার নেটওয়ার্ক সাপোর্ট করলে ফোন থেকেও দেখা যায়। আগে ক্যামেরা গুনুন, তারপর তত চ্যানেলের বা তার বেশি চ্যানেলের NVR নিন। কিছু NVR-এ PoE পোর্ট থাকে, তখন ক্যামেরার পাওয়ারের জন্য আলাদা সুইচ না-ও লাগতে পারে। রেকর্ড কত দিন থাকবে, তা নির্ভর করে ক্যামেরার সংখ্যা, সেটিংস আর হার্ডডিস্কের সাইজের ওপর। আপনার ক্যামেরা HD অ্যানালগ হলে NVR নয়, DVR বা XVR দেখুন।"
+      }
+    },
+    {
+      "handle": "dvr-xvr",
+      "content": {
+        "description": "A DVR records HD analog cameras that arrive on coaxial cable. An XVR records them too, and many XVRs also take some IP cameras, which helps when one site has both kinds. If every camera you already have is IP, start with an NVR instead of this category. Shops and homes in Bangladesh use a DVR or XVR when coax is already in the building, or when an old recorder is being replaced without a new cable to every point. Channel count and disk bays change from unit to unit. Whether one XVR will take the IP cameras you own is on that product.",
+        "description_bn": "HD অ্যানালগ ক্যামেরার ভিডিও রেকর্ড করতে লাগে DVR বা XVR। বাসা বা দোকানে আগে থেকে কোঅ্যাক্সিয়াল ক্যাবল টানা থাকলে, কিংবা পুরোনো রেকর্ডার বদলাতে চাইলে এই ক্যাটাগরি দেখুন। অনেক XVR-এ অ্যানালগ ক্যামেরার সাথে কিছু IP ক্যামেরাও চলে। আপনার ক্যামেরাগুলো চলবে কি না, তা ওই XVR-এর পেজে দেখে নিন। সব ক্যামেরা IP হলে NVR দেখুন। কেনার আগে ক্যামেরা গুনে চ্যানেল ঠিক করুন, পরে বাড়ানোর ইচ্ছা থাকলে কয়েকটা চ্যানেল বাড়তি রাখুন। কয়টা হার্ডডিস্ক বসানো যায়, সেটাও মডেল অনুযায়ী আলাদা।"
+      }
+    },
+    {
+      "handle": "poe-switch",
+      "content": {
+        "description": "A PoE switch is a network switch that can also feed power down the same cable. For a cabled IP camera that accepts PoE, one run can carry both the picture and the supply, back to the rack or the recorder. Shops and offices in Bangladesh pick one when several cameras share a floor and a power adaptor at every camera would mean a socket at every point. A plain network switch does not do this. It only passes data. How many cameras one unit can feed depends on that unit's ports and power budget, which are on the product.",
+        "description_bn": "প্রতিটি ক্যামেরার পাশে বিদ্যুতের সকেট নেই? PoE সুইচ থাকলে একটি নেটওয়ার্ক ক্যাবলেই IP ক্যামেরার ছবি আর পাওয়ার দুটিই চলে। তবে ক্যামেরাতেও PoE থাকতে হবে। একই ফ্লোরে কয়েকটা ক্যামেরা থাকলে আলাদা আলাদা অ্যাডাপ্টার লাগানোর ঝামেলা কমে। একটি সুইচে কয়টা ক্যামেরা চলবে, তা নির্ভর করে তার PoE পোর্ট আর PoE বাজেটের ওপর। সব ক্যামেরার মোট পাওয়ার যেন বাজেটের মধ্যে থাকে, সেটা মিলিয়ে নিন। সাধারণ নেটওয়ার্ক সুইচ ক্যামেরায় পাওয়ার দেয় না, তাই কেনার আগে নামটা ভালো করে দেখুন।"
+      }
+    },
+    {
+      "handle": "network-switch",
+      "content": {
+        "description": "A network switch joins cabled devices so they can pass data: cameras, a recorder, a router, a PC. It does not feed power down the cable. If your IP cameras need power from the switch, look at a PoE switch instead. Offices and CCTV racks in Bangladesh use a plain switch when each device already has power, or when the extra ports are for computers rather than cameras. Port count and speed are on each product. How many cameras one switch can carry depends on that switch and on the cameras.",
+        "description_bn": "রাউটার, রেকর্ডার, কম্পিউটার আর ক্যামেরা ক্যাবল দিয়ে এক নেটওয়ার্কে আনতে নেটওয়ার্ক সুইচ লাগে। এটি শুধু ডেটা পাঠায়, ক্যাবলে পাওয়ার দেয় না। যেসব ডিভাইসের নিজের পাওয়ার আছে, তাদের জন্য এটি যথেষ্ট। IP ক্যামেরায় ক্যাবল দিয়েই পাওয়ার দিতে চাইলে PoE সুইচ দেখুন। কেনার আগে গুনে নিন কয়টা ডিভাইস লাগাবেন, আর রাউটার বা আরেকটি সুইচে যাওয়ার জন্য একটা পোর্ট বাড়তি ধরুন। পোর্ট কয়টা আর স্পিড কত, পণ্যের পেজে দেখে নিন।"
+      }
+    },
+    {
+      "handle": "router-wifi",
+      "content": {
+        "description": "Routers and Wi-Fi products are how phones, cameras and office computers share one internet line and reach each other. A Wi-Fi camera needs a wireless network it can join. A cabled NVR often needs a router as well if you want to watch from outside the building. In a Dhaka flat or a small shop, start from the router you already have. Add another unit only if that one does not reach the camera. How many devices one router can serve, and the speed it offers, are on the product. Walls and distance weaken Wi-Fi, so check the signal at the spot where the camera will sit.",
+        "description_bn": "একই ইন্টারনেট লাইন ফোন, কম্পিউটার আর ক্যামেরায় একসাথে চালাতে রাউটার লাগে। Wi-Fi ক্যামেরা চালাতে তার কাছে ভালো সিগন্যাল থাকা দরকার। বাইরে থেকে ফোনে NVR-এর ছবি দেখতে চাইলেও সাধারণত রেকর্ডারটি রাউটারের সাথে যুক্ত থাকতে হয়। আগে দেখুন এখনকার রাউটারের সিগন্যাল ক্যামেরার জায়গায় পৌঁছায় কি না। দেয়াল আর দূরত্ব বেশি হলে সিগন্যাল কমে যায়, তখন বাড়তি একটা রাউটার বা এক্সটেন্ডার লাগতে পারে। স্পিড কত আর কয়টা ডিভাইস চলবে, পণ্যের পেজে দেখে নিন।"
+      }
+    },
+    {
+      "handle": "hard-disk-storage",
+      "content": {
+        "description": "Hard disks and memory are where a recorder keeps video and where a PC keeps files. For CCTV you look here after the NVR, DVR or XVR is chosen, because the recorder does not by itself tell you how many days you will keep. Days depend on how many cameras record, at what resolution, and on the size of the disk. Memory cards in this category are for devices that take a card instead of a drive in a bay. Capacity, and whether a disk is meant for a recorder, are on the product.",
+        "description_bn": "সিসিটিভির ভিডিও জমা থাকে রেকর্ডারের হার্ডডিস্কে, আর কম্পিউটারের ফাইল থাকে কম্পিউটারের ডিস্কে। দুই কাজের স্টোরেজই এখানে দেখুন। রেকর্ড কত দিন থাকবে, তা নির্ভর করে কয়টা ক্যামেরা রেকর্ড করছে, রেজোলিউশন কত আর হার্ডডিস্ক কত বড় তার ওপর। তাই আগে রেকর্ডার ঠিক করুন, তারপর দেখুন সেটি কত TB পর্যন্ত হার্ডডিস্ক নেয়। হার্ডডিস্কটি রেকর্ডারে সারাক্ষণ চালানোর মতো কি না, পণ্যের পেজে দেখে নিন। যেসব ক্যামেরা বা ডিভাইসে কার্ড লাগে, সেগুলোর জন্য মেমোরি কার্ডও এই ক্যাটাগরিতে।"
+      }
+    },
+    {
+      "handle": "ups-power",
+      "content": {
+        "description": "UPS and power supply products feed cameras, recorders and switches, or sit in front of them when the mains drops. In Bangladesh the practical ask is often a camera adaptor, a shared supply for several HD analog cameras, or a UPS so a brief cut does not stop the recorder at once. How long any UPS will run depends on that unit and on what you hang off it. Read the output and the connector on the product, and match them to the device you already have. If the page does not show those figures, call us before you order.",
+        "description_bn": "কারেন্ট গেলে রেকর্ডার যেন সাথে সাথে বন্ধ না হয়, সে জন্য UPS লাগে। ক্যামেরার অ্যাডাপ্টার আর একসাথে কয়েকটা HD অ্যানালগ ক্যামেরা চালানোর পাওয়ার সাপ্লাইও এই ক্যাটাগরিতে। UPS কতক্ষণ চলবে, তা নির্ভর করে UPS কত বড় আর তাতে কী কী লাগানো আছে তার ওপর। ক্যামেরা, সুইচ আর রেকর্ডার সবই চালু রাখতে চাইলে সবগুলোর পাওয়ার যোগ করে হিসাব করুন। পাওয়ার সাপ্লাই নিলে ভোল্ট আর কানেক্টর ক্যামেরার সাথে মিলতে হবে, আর অ্যাম্পিয়ার হতে হবে সব ক্যামেরার মোট দরকারের সমান বা বেশি। পণ্যের পেজে এগুলো লেখা না থাকলে অর্ডার করার আগে আমাদের কল করুন।"
+      }
+    },
+    {
+      "handle": "access-control",
+      "content": {
+        "description": "Access control and attendance products decide who may open a door, and some of them keep a record of who came through. A shop, a factory gate or an office in Bangladesh might use a fingerprint reader, a face terminal, a card reader, or the lock those readers drive. This is not the camera category. A camera watches the door. A terminal here is for acting on it. What a unit needs, such as power at the door or a cable to the lock, is written on that product. Which reader suits your doorway depends on who uses the door and how they pass.",
+        "description_bn": "দরজা কে খুলতে পারবে তা ঠিক করা, আর কে কখন এলো তার হিসাব রাখা: এই দুই কাজের পণ্য এখানে দেখুন। দোকান, অফিস বা কারখানার গেটে কেউ নেন ফিঙ্গারপ্রিন্ট রিডার, কেউ ফেস টার্মিনাল বা কার্ড রিডার। দরজা খোলা-বন্ধ করতে চাইলে সাথে লকও লাগে। সব মেশিন হাজিরার রেকর্ড রাখে না, তাই হাজিরা দরকার হলে পণ্যের পেজে দেখে নিন। দরজার কাছে পাওয়ার আছে কি না আর লক পর্যন্ত ক্যাবল টানা যাবে কি না, সেটাও আগে দেখুন। আপনার দরজায় কোনটি মানাবে তা বুঝতে না পারলে আমাদের কল করুন বা শোরুমে জিজ্ঞেস করুন।"
+      }
+    },
+    {
+      "handle": "intercom-telephone",
+      "content": {
+        "description": "Intercom and telephone products let a person at a gate or a door talk to someone inside, and let a shop or an office share a handset between rooms. In a Bangladeshi building that might be a video unit at the front gate, a desk phone on the counter, or a handset between the store room and the floor. The Mihan Engineer’s keeps this category next to access control, because the question is often who is outside and how you answer. Wiring and power are different on each unit. If you also want it to release a door lock, check that on the product page.",
+        "description_bn": "গেটে কে এসেছে, ভেতর থেকেই কথা বলে জেনে নিতে ইন্টারকম লাগে। অফিস বা দোকানের এক রুম থেকে আরেক রুমে কথা বলার টেলিফোন সেটও এই ক্যাটাগরিতে দেখুন। বাসার গেটে ভিডিও ইন্টারকম নিলে কথা বলার আগে মানুষটিকে দেখেও নেওয়া যায়। কোথায় কোথায় সেট বসবে, আগে গুনে নিন। একেকটির ক্যাবল আর পাওয়ার একেক রকম, তাই পণ্যের পেজ দেখে নিন। ইন্টারকম থেকে দরজার লকও খুলতে চাইলে মিলিয়ে দেখুন পণ্যটিতে সেই সুবিধা আছে কি না, কারণ সবগুলোতে থাকে না।"
+      }
+    },
+    {
+      "handle": "monitor",
+      "content": {
+        "description": "A monitor is the screen you sit in front of to watch cameras, open a recorder menu or use a computer. A CCTV set is unfinished until someone can see the picture in the shop or the guard room. Check the inputs on the monitor against the output on your recorder or PC before you assume the lead you own will fit. Size is listed on each product. If you need a wall mount or a cable with it, check what the product page lists in the box.",
+        "description_bn": "ক্যামেরার ছবি দেখতে, রেকর্ডারের মেনু চালাতে বা কম্পিউটারে কাজ করতে মনিটর লাগে। দোকানের কাউন্টারে বা গার্ড রুমে একটা মনিটর থাকলে ক্যামেরার ছবি সহজেই চোখে রাখা যায়। কেনার আগে রেকর্ডার বা কম্পিউটারের পেছনে দেখুন কোন পোর্ট আছে, যেমন HDMI বা VGA। মনিটরেও সেই পোর্ট থাকলে ঝামেলা কম। কত দূর থেকে দেখবেন, সেটা ভেবে সাইজ বাছুন। দেয়ালে লাগাতে চাইলে বা সাথে ক্যাবল দরকার হলে পণ্যের পেজে দেখে নিন বাক্সে কী কী থাকে।"
+      }
+    },
+    {
+      "handle": "smart-tv-media",
+      "content": {
+        "description": "Smart TVs and media players are screens and boxes for a broadcast, a video app, or a file from a USB stick or the network. Customers ask for them when a lobby, a shop or a living room needs a larger picture than a CCTV monitor, or when a recorder should show on a television. Check the ports on the set against the device you will plug in. Which apps a set can open, and which channels it can show, depend on that product and on services this shop does not run.",
+        "description_bn": "বসার ঘর, দোকান বা অফিসের লবিতে বড় পর্দা চাইলে স্মার্ট টিভি দেখুন। ইন্টারনেট থাকলে এতে ভিডিও অ্যাপ চলে, আর বেশির ভাগ টিভিতে পেনড্রাইভের ফাইলও চালানো যায়। পুরোনো টিভিতে এমন সুবিধা যোগ করতে অনেকে মিডিয়া প্লেয়ার নেন। সিসিটিভির ছবি টিভিতে দেখতে চাইলে রেকর্ডার আর টিভির পোর্ট মিলিয়ে নিন, সাধারণত HDMI লাগে। কোন অ্যাপ চলবে আর কোন চ্যানেল দেখা যাবে, তা টিভির মডেল আর আপনার সংযোগের ওপর নির্ভর করে। কেনার আগে পণ্যের পেজ দেখুন।"
+      }
+    },
+    {
+      "handle": "pa-sound-system",
+      "content": {
+        "description": "A PA and sound system is the microphone, amplifier and speaker set used so a voice carries across a shop floor, a yard, a school hall or a small stage. It is for customers who need to be heard across a room or a yard. Match the amplifier to the speakers you already have, and read the connectors before you assume a lead will fit. Not sure what your room needs? Call us or ask at the showroom.",
+        "description_bn": "স্কুলের হল, মসজিদ, দোকান, কারখানার উঠান বা ছোট স্টেজে সবার কানে কথা পৌঁছাতে লাগে মাইক্রোফোন, অ্যামপ্লিফায়ার আর স্পিকার। পুরো সেট নতুন করে সাজাতে পারেন, আবার যেটা নষ্ট হয়েছে শুধু সেটাও বদলাতে পারেন। আগের স্পিকার রেখে নতুন অ্যামপ্লিফায়ার নিলে দুটির পাওয়ার আর কানেক্টর মিলিয়ে নিন। ঘরের ভেতরে আর খোলা জায়গায় একই স্পিকার একই রকম শোনায় না, তাই কোথায় বাজাবেন তা আগে ঠিক করুন। আপনার জায়গার জন্য কী লাগবে বুঝতে না পারলে আমাদের কল করুন বা শোরুমে জিজ্ঞেস করুন।"
+      }
+    },
+    {
+      "handle": "computer-accessories",
+      "content": {
+        "description": "Computer accessories are the small pieces around a PC: a keyboard, a mouse, a lead, an adaptor. Look here when a workstation needs a replacement, or when a recorder and a monitor still need the cable that joins them. The plug shape and the length, where they matter, are on the product. Look at the port on your PC, recorder or monitor before you choose a cable. If the page does not show the plug, call us before you order.",
+        "description_bn": "কিবোর্ড, মাউস, ক্যাবল, অ্যাডাপ্টার: কম্পিউটারের সাথে রোজ যে ছোট জিনিসগুলো লাগে, সেগুলো এই ক্যাটাগরিতে। অফিসের পুরোনো কিবোর্ড বা মাউস বদলাতে, কিংবা রেকর্ডারের সাথে মনিটর লাগানোর ক্যাবল খুঁজতে এখানে আসুন। ক্যাবল বা অ্যাডাপ্টার কেনার আগে আপনার কম্পিউটার, রেকর্ডার বা মনিটরের পোর্টটা দেখে নিন। একটা ছবি তুলে রাখলে মেলাতে সুবিধা হয়। কত লম্বা ক্যাবল লাগবে, সেটাও মেপে নিন। কোন পোর্টে লাগবে তা পণ্যের পেজে লেখা না থাকলে অর্ডার করার আগে আমাদের কল করুন।"
+      }
+    },
+    {
+      "handle": "printer-toner",
+      "content": {
+        "description": "Printers and toner are the machines and the supplies an office uses to put a document on paper. A shop or a small office in Bangladesh comes here for a printer, or for toner that matches the machine already on the desk. The cartridge has to match the printer. That match is on the product. Before you order toner, write down the full model name of your printer. How many pages a toner prints differs from one cartridge to the next.",
+        "description_bn": "অফিস বা দোকানের কাগজ ছাপানোর প্রিন্টার আর তার টোনার এই ক্যাটাগরিতে। নতুন প্রিন্টার নিলে আগে ভাবুন কী ছাপাবেন, দিনে কতটা ছাপাবেন আর রঙিন দরকার কি না। শুধু টোনার লাগলে প্রিন্টারের পুরো মডেল নম্বরটা লিখে রাখুন, কারণ এক টোনার সব প্রিন্টারে লাগে না। কোন টোনার কোন প্রিন্টারের জন্য, পণ্যের পেজে মিলিয়ে নিন। এক টোনারে কত পেজ ছাপা যাবে, তা টোনার আর লেখার পরিমাণ অনুযায়ী কমবেশি হয়। মিলিয়ে নিতে না পারলে অর্ডার করার আগে আমাদের কল করুন।"
+      }
+    },
+    {
+      "handle": "cctv-accessories",
+      "content": {
+        "description": "CCTV accessories are the fittings around the camera: brackets, junction boxes, power plugs and the small pieces that finish a fixing. You come here after the camera and the recorder are chosen, when the wall still needs a mount or the joints still need a box. In Dhaka flats and roadside shops those parts are what keep a cable run tidy instead of hanging loose. The Mihan Engineer’s lists them on their own so you can add only the piece the job is missing. A bracket made for one housing may not fit the next. Check the product. If the page does not say what it fits, call us before you order.",
+        "description_bn": "ক্যামেরা আর রেকর্ডার বাছাই হয়ে গেলেও কিছু ছোট জিনিস বাকি থাকে: ব্র্যাকেট, জাংশন বক্স, পাওয়ার কানেক্টর। দেয়ালে বা সিলিংয়ে ক্যামেরা শক্ত করে বসাতে আর ক্যাবলের জোড়া ঢেকে রাখতে এগুলো লাগে। ক্যাবল ঝুলে থাকে না, কাজটাও পরিপাটি দেখায়। পুরো সেট না কিনে শুধু যেটা কম আছে সেটাই এখান থেকে নিতে পারেন। তবে এক ক্যামেরার ব্র্যাকেট আরেক ক্যামেরায় না-ও লাগতে পারে। কোন ক্যামেরায় লাগবে তা পণ্যের পেজে লেখা না থাকলে অর্ডার করার আগে আমাদের কল করুন।"
+      }
+    },
+    {
+      "handle": "cable-connectors",
+      "content": {
+        "description": "Cable and connectors are the leads and plugs that join a camera to a recorder, a switch or a screen. In a flat, a shop or an office in Bangladesh you open this category when a new camera needs cable, or when a BNC, RJ45 or power plug on an old run has pulled loose. At The Mihan Engineer’s those parts sit together so you can match them to the camera you already own, IP or HD analog. Read the length, the cable family and the connector on the product itself. Measure the run in your building before you order.",
+        "description_bn": "ক্যামেরার সাথে রেকর্ডার, সুইচ বা মনিটর যুক্ত হয় ক্যাবল আর কানেক্টর দিয়ে। নতুন ক্যামেরার জন্য ক্যাবল দরকার হলে, কিংবা পুরোনো লাইনের BNC, RJ45 বা পাওয়ার কানেক্টর ঢিলা হয়ে গেলে এখানে দেখুন। আগে জেনে নিন আপনার ক্যামেরা কোন ধরনের: IP ক্যামেরায় সাধারণত নেটওয়ার্ক ক্যাবল লাগে, HD অ্যানালগ ক্যামেরায় কোঅ্যাক্সিয়াল ক্যাবল। অর্ডারের আগে ক্যামেরা থেকে রেকর্ডার পর্যন্ত পথটা মেপে নিন। ক্যাবলের ধরন, দৈর্ঘ্য আর কানেক্টর পণ্যের পেজে মিলিয়ে নিন।"
+      }
+    }
+  ]
+}

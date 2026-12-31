@@ -1,6 +1,11 @@
 import { Modules } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import {
+  createProductsWorkflow,
+  createStockLocationsWorkflow,
+  linkSalesChannelsToStockLocationWorkflow,
+} from "@medusajs/medusa/core-flows";
+import { assertStockBeforePayment } from "../../src/lib/cart-stock";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
 import { loadAllClients } from "../helpers/clients";
@@ -21,7 +26,7 @@ medusaIntegrationTestRunner({
     describe("stock of a product on several cart lines (issue 1775)", () => {
       let headers: Record<string, string>;
       let seeded: Awaited<ReturnType<typeof seedStore>>;
-      let cam: string, cable: string, item: string;
+      let cam: string, cable: string, item: string, cableItem: string;
       /** A set of 2 cameras and 1 cable. */
       let set: string;
 
@@ -46,7 +51,8 @@ medusaIntegrationTestRunner({
         seeded = await seedStore(container, client!);
         headers = { "x-publishable-api-key": seeded.publishableKey };
         const items = await inventory().createInventoryItems([{ sku: "CAM" }, { sku: "CABLE" }]);
-        const [camItem, cableItem] = items.map((i) => i.id) as [string, string];
+        const camItem = items[0]!.id;
+        cableItem = items[1]!.id;
         item = camItem;
         await inventory().createInventoryLevels(
           [camItem, cableItem].map((inventory_item_id, i) => ({
@@ -140,6 +146,36 @@ medusaIntegrationTestRunner({
       };
       const gift = { gift: "x" };
 
+      let second: string;
+      /** `[cameras, cables]` at the shop's location and at a second one. */
+      const stockAt = (first: number[], other: number[]) =>
+        inventory().updateInventoryLevels(
+          [first, other].flatMap((stock, l) =>
+            [item, cableItem].map((inventory_item_id, i) => ({
+              inventory_item_id,
+              location_id: l ? second : seeded.locationIds[0]!,
+              stocked_quantity: stock[i]!,
+            })),
+          ),
+        );
+      async function twoLocations(first: number[], other: number[]) {
+        const container = getContainer();
+        const { result } = await createStockLocationsWorkflow(container).run({
+          input: { locations: [{ name: "Second shop" }] },
+        });
+        second = result[0]!.id;
+        await linkSalesChannelsToStockLocationWorkflow(container).run({
+          input: { id: second, add: [seeded.salesChannelId] },
+        });
+        await inventory().createInventoryLevels(
+          [item, cableItem].map((inventory_item_id) => ({
+            inventory_item_id,
+            location_id: second,
+          })),
+        );
+        await stockAt(first, other);
+      }
+
       async function checkout(cart: string) {
         const options = await getContainer()
           .resolve(Modules.FULFILLMENT)
@@ -154,7 +190,10 @@ medusaIntegrationTestRunner({
           { provider_id: COD_PROVIDER },
           { headers },
         );
-        return () => api.post(`/store/carts/${cart}/complete`, {}, { headers, ...ok });
+        return Object.assign(
+          () => api.post(`/store/carts/${cart}/complete`, {}, { headers, ...ok }),
+          { collection: payment_collection.id as string },
+        );
       }
 
       it("adds the lines up before the cart takes more: new cart, added line, higher quantity", async () => {
@@ -269,6 +308,190 @@ medusaIntegrationTestRunner({
         }
         expect(await camera()).toEqual({ stocked: 3, reserved: placed * 2 });
         expect(await orders.listOrders({})).toHaveLength(placed);
+      });
+
+      // Medusa reserves each line at one location. A cart that cannot be reserved must be refused
+      // before an online payment, not after it (issue 1795).
+      it.each([
+        ["one line, no location with enough", [["cam", 2]], [1, 50], [1, 50], false],
+        ["one line, enough at the second location", [["cam", 2]], [1, 50], [2, 50], true],
+        ["a set of 2 cameras, no location with 2", [["set", 1]], [1, 50], [1, 50], false],
+        ["a set, each part at a location of its own", [["set", 1]], [0, 1], [2, 0], false],
+        [
+          "two lines, enough for both at one location",
+          [
+            ["cam", 2],
+            ["cam", 1],
+          ],
+          [3, 0],
+          [1, 0],
+          true,
+        ],
+      ] as [string, [string, number][], number[], number[], boolean][])(
+        "before an online payment: %s",
+        async (_, wanted, main, second, fits) => {
+          await twoLocations([9, 9], [9, 9]);
+          const cart = await cartOf(
+            wanted.map(([v, quantity], i) => ({
+              variant_id: v === "set" ? set : cam,
+              quantity,
+              ...(i && { metadata: gift }),
+            })),
+          );
+          const complete = await checkout(cart);
+          await stockAt(main, second);
+          const allowed = await assertStockBeforePayment(getContainer(), complete.collection).then(
+            () => true,
+            () => false,
+          );
+          const ordered = (await complete()).data.type === "order";
+          // The check and Medusa agree.
+          expect([allowed, ordered]).toEqual([fits, fits]);
+        },
+      );
+
+      it("before an online payment: two lines, each from a location of its own", async () => {
+        await twoLocations([2, 0], [2, 0]);
+        const cart = await cartOf([
+          { variant_id: cam, quantity: 2 },
+          { variant_id: cam, quantity: 2, metadata: gift },
+        ]);
+        const complete = await checkout(cart);
+        await assertStockBeforePayment(getContainer(), complete.collection);
+        expect((await complete()).data.type).toBe("order");
+        expect(await reserved()).toEqual(["main: 2", "second: 2"]);
+      });
+
+      /** Every reservation as "location: quantity". */
+      const reserved = async () =>
+        (await inventory().listReservationItems({}))
+          .map((r) => `${r.location_id === second ? "second" : "main"}: ${Number(r.quantity)}`)
+          .sort();
+
+      it("2 at one location and 1 at another: lines of 2 and 1, each from one of them, never one of 3", async () => {
+        await twoLocations([2, 0], [1, 0]);
+        refused(await newCart([{ variant_id: cam, quantity: 3 }]));
+        const cart = await cartOf([
+          { variant_id: cam, quantity: 2 },
+          { variant_id: cam, quantity: 1, metadata: gift },
+        ]);
+        refused(await add(cart, cam, 1, { gift: "y" }));
+        const complete = await checkout(cart);
+        expect((await complete()).data.type).toBe("order");
+        // Medusa alone reserves both at the main shop, which has 2.
+        expect(await reserved()).toEqual(["main: 2", "second: 1"]);
+      });
+
+      it("a set only from a location with all its parts, and reserved there", async () => {
+        await twoLocations([1, 50], [3, 0]);
+        refused(await newCart([{ variant_id: set, quantity: 1 }]));
+        await stockAt([1, 50], [3, 1]);
+        const cart = await cartOf([{ variant_id: set, quantity: 1 }]);
+        const complete = await checkout(cart);
+        expect((await complete()).data.type).toBe("order");
+        expect(await reserved()).toEqual(["second: 1", "second: 2"]);
+      });
+
+      describe("somebody holds the product's stock lock, from right after the reservation", () => {
+        let timer: NodeJS.Timeout | undefined;
+        const release = () =>
+          getContainer().resolve(Modules.LOCKING).release(item, { ownerId: "staff" });
+        const hold = (ms: number, camerasAt?: string) => {
+          const locking = getContainer().resolve(Modules.LOCKING);
+          const service = inventory();
+          const list = service.listReservationItems.bind(service);
+          let held: Promise<unknown> | undefined;
+          // The first to read reservations is our own check, once Medusa has given its lock back.
+          jest.spyOn(service, "listReservationItems").mockImplementation(async (...args) => {
+            held ??= (async () => {
+              for (const { id } of camerasAt ? await list({ inventory_item_id: item }) : []) {
+                await service.updateReservationItems([{ id, location_id: camerasAt! }]);
+              }
+              await locking.acquire(item, { ownerId: "staff", expire: 60 });
+              timer = setTimeout(() => void release(), ms);
+            })();
+            await held;
+            return list(...args);
+          });
+          return () => held;
+        };
+        afterEach(() => {
+          clearTimeout(timer);
+          jest.restoreAllMocks();
+        });
+
+        it("nothing to arrange: the order is placed at once", async () => {
+          await setStock(20);
+          const cart = await cartOf([{ variant_id: cam, quantity: 2 }]);
+          const complete = await checkout(cart);
+          const held = hold(8_000);
+          const start = Date.now();
+          expect((await complete()).data.type).toBe("order");
+          expect(Date.now() - start).toBeLessThan(5_000);
+          expect(held()).toBeDefined();
+          expect(await camera()).toEqual({ stocked: 20, reserved: 2 });
+        });
+
+        it("sold on backorder: placed at once, with more reserved than there is", async () => {
+          await sellAnyway({ allow_backorder: true });
+          const cart = await cartOf([{ variant_id: cam, quantity: 5 }]);
+          const complete = await checkout(cart);
+          const held = hold(4_500);
+          expect((await complete()).data.type).toBe("order");
+          expect(held()).toBeDefined();
+          expect(await camera()).toEqual({ stocked: 3, reserved: 5 });
+        });
+
+        it("a set to move to one location: try again (503), nothing reserved, then it is ordered", async () => {
+          await twoLocations([2, 0], [2, 1]);
+          const cart = await cartOf([{ variant_id: set, quantity: 1 }]);
+          const complete = await checkout(cart);
+          // Medusa may take the cameras from either location: here from the one without the cable.
+          const held = hold(6_000, seeded.locationIds[0]!);
+          const res = await complete();
+          expect(held()).toBeDefined();
+          expect([res.status, res.data.code]).toEqual([503, "try_again"]);
+          expect(await getContainer().resolve(Modules.ORDER).listOrders({})).toHaveLength(0);
+          jest.restoreAllMocks();
+          expect(await inventory().listReservationItems({})).toHaveLength(0);
+          await release();
+          expect((await complete()).data.type).toBe("order");
+        });
+      });
+
+      it("GET /store/carts/:id/stock names the lines to change, with a count only for low stock", async () => {
+        const short = async (cart: string) => {
+          const res = await api.get(`/store/carts/${cart}/stock`, { headers, ...ok });
+          expect(res.status).toBe(200);
+          return res.data.lines as object[];
+        };
+        await setStock(10);
+        const cart = await cartOf([
+          { variant_id: cam, quantity: 8 },
+          { variant_id: set, quantity: 1 },
+        ]);
+        const [own, pack] = [cam, set].map(
+          async (v) => (await lines(cart)).find((l) => l.variant_id === v)!.id,
+        );
+        expect(await short(cart)).toEqual([]);
+        // Plenty for the product page, so no number is given.
+        await setStock(9);
+        expect(await short(cart)).toEqual([{ id: await pack, state: "short", shared: "cart" }]);
+        await setStock(3);
+        expect(await short(cart)).toEqual([
+          { id: await own, state: "short", left: 3, max: 1, shared: "cart" },
+        ]);
+        await setStock(0);
+        expect(await short(cart)).toEqual(
+          expect.arrayContaining([
+            { id: await own, state: "out" },
+            { id: await pack, state: "out" },
+          ]),
+        );
+        const unknown = await api.get("/store/carts/cart_none/stock", { headers, ...ok });
+        expect(unknown.status).toBe(404);
+        const noKey = await api.get(`/store/carts/${cart}/stock`, ok);
+        expect(noKey.status).toBe(400);
       });
 
       it("a checkout sent twice answers with the same order, though its stock is gone", async () => {

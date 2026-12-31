@@ -24,6 +24,7 @@
     "dealerMode": false,
     "smsOtp": false
   },
+  "builder": { "installationPricing": "phone" },
   "home": {
     "featuredSubtitle": {
       "en": "Hand-picked by our experts this week",

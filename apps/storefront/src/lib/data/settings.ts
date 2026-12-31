@@ -2,9 +2,11 @@ import "server-only";
 import type { PaymentMark } from "@technova/clients/settings";
 import type { Locale } from "next-intl";
 import { unstable_cache } from "next/cache";
-import { MedusaUnavailableError, SAFETY_REVALIDATE_SECONDS, storeGet } from "./store.ts";
+import { lastGood } from "./last-good.ts";
+import { SAFETY_REVALIDATE_SECONDS, storeGet } from "./store.ts";
 import { tags } from "./tags.ts";
 import { outOfStockMode, type OutOfStockMode } from "../catalog/listing.ts";
+import { isMedusaUnavailable } from "../unavailable.ts";
 
 // Business details from admin settings (issue 367): GET /store/settings/business, shape =
 // docs/architecture/data-model.md §2.8 `business`, wrapped as { business } (lead, 3 Dec).
@@ -114,7 +116,7 @@ export async function getBusinessSettings(): Promise<BusinessSettings | null> {
   try {
     return await readBusinessSettings();
   } catch (err) {
-    if (err instanceof MedusaUnavailableError) return null;
+    if (isMedusaUnavailable(err)) return null;
     throw err;
   }
 }
@@ -137,7 +139,13 @@ export interface StorefrontSettings {
     free_over?: number | null;
   };
   /** GA4 measurement id from admin Integrations (#549); null when not set. Public by nature. */
-  analytics?: { ga4_measurement_id?: string | null };
+  analytics?: {
+    ga4_measurement_id?: string | null;
+    /** Meta pixel id from admin Integrations (issue 558); null when not set. Public by nature. */
+    meta_pixel_id?: string | null;
+    /** A Conversions API token is saved (never the token itself): the relay may be called. */
+    meta_server_events?: boolean;
+  };
   /**
    * Where category and brand pages put sold-out products (issue 817); read with
    * `outOfStockMode`. Absent = `last`.
@@ -184,7 +192,7 @@ export async function getStorefrontSettings(): Promise<StorefrontSettings | null
     });
     return res?.storefront ?? null;
   } catch (err) {
-    if (err instanceof MedusaUnavailableError) return null;
+    if (isMedusaUnavailable(err)) return null;
     throw err;
   }
 }
@@ -212,11 +220,14 @@ const cachedPublishedTheme = unstable_cache(
   { tags: [tags.theme], revalidate: SAFETY_REVALIDATE_SECONDS },
 );
 
+/** Throws when Medusa is down and nothing was read before. */
+export const readPublishedTheme = () => lastGood("published-theme", cachedPublishedTheme);
+
 export async function getPublishedTheme(): Promise<unknown> {
   try {
-    return await cachedPublishedTheme();
+    return await readPublishedTheme();
   } catch (err) {
-    if (err instanceof MedusaUnavailableError) return null;
+    if (isMedusaUnavailable(err)) return null;
     throw err;
   }
 }

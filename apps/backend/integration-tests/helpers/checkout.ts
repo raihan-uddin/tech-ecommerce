@@ -10,6 +10,23 @@ type Api = {
 
 const [client] = loadAllClients();
 
+type Staff = { headers: object };
+type Answers = {
+  get: (path: string, config: object) => Promise<{ data: any }>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  post: (path: string, body: object, config: object) => Promise<{ status: number; data: any }>; // eslint-disable-line @typescript-eslint/no-explicit-any
+};
+
+/**
+ * Staff record money on a cash on delivery order that is not delivered (issue 1921): `amount`, or
+ * all that is open. Resolves with the server's answer, also when it refuses.
+ */
+export async function recordAdvance(api: Answers, id: string, staff: Staff, amount?: number) {
+  const opts = { headers: staff.headers, validateStatus: () => true };
+  const { data } = await api.get(`/admin/orders/${id}/advance`, opts);
+  const open = data.advance?.open || 1;
+  return api.post(`/admin/orders/${id}/advance`, { amount: amount ?? open, open }, opts);
+}
+
 /**
  * Places an order through the Store API like the storefront does: seeded store, one product,
  * a shipping option by code (delivery-dhaka / store-pickup) and a payment provider. Test data

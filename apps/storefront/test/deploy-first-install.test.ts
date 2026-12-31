@@ -171,6 +171,7 @@ const BOOTSTRAP = {
   BOOTSTRAP_ADMIN_PASSWORD: randomUUID(),
 };
 const KEYS = { MEDUSA_PUBLISHABLE_KEY: "pk_0a1b2c", MEILI_SEARCH_KEY: "s1", MEILI_ADMIN_KEY: "a1" };
+const MFA = "AUTH_MFA_ENCRYPTION_KEY";
 const START = "--wait-timeout 300 --remove-orphans";
 
 // Each run starts some hundred small programs: slow on a busy machine.
@@ -422,6 +423,33 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     expect(res.calls).not.toMatch(/medusa user|seed-store|7700\/keys/);
     expect(res.current).toBe(true);
     expect(jobsIn(res.cron)).toEqual([1, 1, 1, 1]);
+  });
+
+  it("warns in every deploy while the two-factor key is empty, and never stops for it", () => {
+    const warned = (res: Run) => res.out.split(`⚠⚠⚠ ${MFA} is empty`).length - 1;
+    // At the start, and again right above the line that says it is live.
+    for (const vars of [KEYS, { ...KEYS, [MFA]: "" }]) {
+      const s = shop(vars);
+      const res = s.run();
+      expect([res.code, warned(res)]).toEqual([0, 2]);
+      expect(res.out).toMatch(
+        /infra\/README\.md §2 step 4\), then deploy .*\n.*✔ v1 is live on shop/,
+      );
+      expect(log(s)).toContain(`${MFA} is empty`);
+    }
+    // First install, step 1: at the start and with what to do next.
+    const first = shop(BOOTSTRAP).run({}, "--first-install");
+    expect([first.code, warned(first)]).toEqual([0, 2]);
+    expect(first.out).toMatch(/step 1 of 2 done.*\n.*is empty/);
+  });
+
+  it("says nothing with the two-factor key set, and never shows it", () => {
+    const value = randomUUID();
+    const s = shop({ ...KEYS, [MFA]: value });
+    const res = s.run();
+    expect(res.code).toBe(0);
+    expect(res.out + log(s)).not.toContain(MFA);
+    expect(res.out + log(s) + output(s)).not.toContain(value);
   });
 
   it("names only the keys that are missing", () => {

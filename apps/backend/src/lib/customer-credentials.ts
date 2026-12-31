@@ -21,14 +21,17 @@ import type IntegrationsModuleService from "../modules/integrations/service";
 import type { AuditActor, AuditInput } from "./audit/record";
 import { recordAuditInTransaction } from "./audit/record";
 import { linkLocale } from "./bangla-site";
+import { normalizeBdMobile } from "./bd-mobile";
 import { sendBrevoEmail, type BrevoConfig } from "./email/brevo";
-import { markEmailConfirmed } from "./email-confirmation";
+import { giveBackEmailLink, markEmailConfirmed, takeEmailLink } from "./email-confirmation";
 import { storeInfo } from "./email/order-emails";
 import {
   renderEmailChangeConfirm,
   renderEmailChangeNotice,
   renderEmailInUseNotice,
+  renderEmailRecovery,
 } from "./email/templates";
+import { hit, unhit } from "./rate-limit";
 import { forgetRevocation, SESSIONS_REVOKED_AT } from "./session-revocation";
 
 /**
@@ -43,6 +46,9 @@ import { forgetRevocation, SESSIONS_REVOKED_AT } from "./session-revocation";
  *   the old one. Only the link's SHA-256 is stored (`email_change_token`); a new request replaces
  *   the pending one. Confirming consumes it in one conditional update, changes the email, signs
  *   the customer out everywhere else, and notifies the old address.
+ * - The Owner can start the same link for an account without an email whose customer forgot the
+ *   password (issue 2000, `startEmailRecovery`): the customer finishes it by opening the link and
+ *   entering the number they sign in with.
  * - Each change and its audit row are written in one database transaction. Audit rows hold field
  *   names only, and no IP or user agent (docs/privacy-data-map.md).
  * - A taken address is answered neutrally: "That email can't be used."
@@ -51,6 +57,7 @@ import { forgetRevocation, SESSIONS_REVOKED_AT } from "./session-revocation";
 export const EMAIL_CHANGE_TTL_SECONDS = 30 * 60;
 export const EMAIL_UNUSABLE = "That email can't be used.";
 const INVALID_LINK = "This confirmation link is invalid or has expired.";
+const REFUSED_STAFF_LINK = "The mobile number is not right, or this link no longer works.";
 
 const strongPassword = z
   .string()
@@ -73,10 +80,46 @@ export const ChangeEmailBody = z
   .strict();
 export type ChangeEmailBody = z.infer<typeof ChangeEmailBody>;
 
-/** The link's token: 32 random bytes, base64url (43 characters). */
-export const ConfirmEmailBody = z
-  .object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
+/**
+ * The Owner starts the link for a customer without an email (issue 2000), after both checks: the
+ * Owner called the account's own number, and the person knew or showed one thing from the account.
+ */
+export const RecoverEmailBody = z
+  .object({
+    new_email: z.string().trim().email().max(254),
+    called_number: z.literal(true),
+    proof: z.enum(["recent_order", "id_with_name"]),
+    locale: z.enum(["en", "bn"]).optional(),
+  })
   .strict();
+export type RecoverEmailBody = z.infer<typeof RecoverEmailBody>;
+
+/**
+ * How the token of a link that staff started begins. Its stored hash covers the whole token, so a
+ * token without the mark matches nothing: the number check cannot be left out.
+ */
+const STAFF_LINK = "s.";
+const isStaffLink = (token: string) => token.startsWith(STAFF_LINK);
+/** Numbers that may be tried on one such link, and a day on all links of one account. */
+const STAFF_LINK_TRIES = 5;
+const STAFF_LINK_TRIES_PER_DAY = 10;
+const DAY_SECONDS = 86_400;
+const dayTriesKey = (customerId: string) => `rl:email-recovery:tries:${customerId}`;
+
+/**
+ * The link's token: 32 random bytes, base64url (43 characters). A link that staff started also
+ * needs the mobile number the customer signs in with.
+ */
+export const ConfirmEmailBody = z
+  .object({
+    token: z.string().regex(/^(s\.)?[A-Za-z0-9_-]{43}$/),
+    phone: z.string().max(40).optional(),
+  })
+  .strict()
+  .refine((b) => !isStaffLink(b.token) || !!normalizeBdMobile(b.phone ?? ""), {
+    path: ["phone"],
+    message: "Enter a valid Bangladesh mobile number.",
+  });
 export type ConfirmEmailBody = z.infer<typeof ConfirmEmailBody>;
 
 export type CredentialsErrorCode =
@@ -85,7 +128,11 @@ export type CredentialsErrorCode =
   | "same_email"
   | "email_in_use"
   | "invalid_token"
-  | "email_unavailable";
+  | "email_unavailable"
+  | "not_found"
+  | "has_email"
+  | "recipient_limit"
+  | "too_many_tries";
 
 export class CustomerCredentialsError extends Error {
   constructor(
@@ -116,13 +163,13 @@ type Pg = Trx & { transaction<T>(fn: (trx: Trx) => Promise<T>): Promise<T> };
 const pgOf = (scope: MedusaContainer) =>
   scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
 
-const audit = (trx: Trx, customerId: string, action: string) =>
+const audit = (trx: Trx, customerId: string, action: string, extra: Row = {}) =>
   recordAuditInTransaction(trx, {
     actor: PRIVACY_CUSTOMER_ACTOR,
     action,
     entity_type: "customer",
     entity_id: customerId,
-    after: { fields: [action === "customer.password_changed" ? "password" : "email"] },
+    after: { fields: [action === "customer.password_changed" ? "password" : "email"], ...extra },
   } satisfies AuditInput);
 
 /** Every login of the customer: auth identity and provider identity ids, provider, entity id. */
@@ -139,6 +186,12 @@ async function loginsOf(db: Trx, customerId: string) {
     provider: string;
     entity_id: string;
   }[];
+}
+
+/** The number the customer signs in with ("01XXXXXXXXX"), or undefined without a password login. */
+export async function loginPhoneOfCustomer(scope: MedusaContainer, customerId: string) {
+  const logins = await loginsOf(pgOf(scope), customerId);
+  return logins.find((l) => l.provider === PHONEPASS)?.entity_id;
 }
 
 /** The customer's password login, or 409 `no_password` (a Google-only account). */
@@ -167,10 +220,8 @@ export async function attachLoginPhone(
 ) {
   const customerId = (req as AuthenticatedMedusaRequest).auth_context?.actor_id;
   if (customerId) {
-    const login = (await loginsOf(pgOf(req.scope), customerId)).find(
-      (l) => l.provider === PHONEPASS,
-    );
-    if (login) (req as unknown as WithPhone).tnLoginPhone = login.entity_id;
+    const phone = await loginPhoneOfCustomer(req.scope, customerId);
+    if (phone) (req as unknown as WithPhone).tnLoginPhone = phone;
   }
   next();
 }
@@ -322,6 +373,71 @@ export async function changeCustomerPassword(
   };
 }
 
+/** The email connection, or 503 when no working link can be sent. */
+async function emailConnection(scope: MedusaContainer): Promise<BrevoConfig> {
+  const logger = scope.resolve(ContainerRegistrationKeys.LOGGER);
+  if (!process.env.STOREFRONT_URL && process.env.NODE_ENV === "production") {
+    logger.error("customer email-change: STOREFRONT_URL is not set; no link sent");
+    throw unavailable();
+  }
+  const emailConfig = await scope
+    .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
+    .getConfig("email");
+  if (!emailConfig) {
+    logger.warn("customer email-change: email connector is not configured");
+    throw unavailable();
+  }
+  return emailConfig.values as unknown as BrevoConfig;
+}
+
+/** Stores a new link in place of the customer's pending one and returns its token. */
+async function newChangeToken(
+  trx: Trx,
+  change: {
+    customerId: string;
+    oldEmail: string | null;
+    newEmail: string;
+    locale: "en" | "bn";
+  },
+  mark = "",
+) {
+  const token = mark + randomBytes(32).toString("base64url");
+  // Only the latest link works.
+  await trx.raw(`delete from email_change_token where customer_id = ? and consumed_at is null`, [
+    change.customerId,
+  ]);
+  await trx.raw(
+    `insert into email_change_token
+       (id, customer_id, token_hash, old_email, new_email, locale, expires_at)
+     values (?, ?, ?, ?, ?, ?, now() + make_interval(secs => ?))`,
+    [
+      generateEntityId(undefined, "emchg"),
+      change.customerId,
+      hashToken(token),
+      change.oldEmail,
+      change.newEmail,
+      change.locale,
+      EMAIL_CHANGE_TTL_SECONDS,
+    ],
+  );
+  return token;
+}
+
+/**
+ * The token goes in the fragment: it never reaches a server log or a referrer, and the page posts
+ * it (lib/actions/account.ts confirmEmail, addEmailWithNumber).
+ */
+async function confirmUrl(
+  scope: MedusaContainer,
+  storeUrl: string,
+  locale: "en" | "bn",
+  token: string,
+  page: "confirm-email" | "add-email" = "confirm-email",
+) {
+  const path = (await linkLocale(scope, locale)) === "bn" ? "/bn" : "";
+  return `${storeUrl}${path}/account/${page}#token=${token}`;
+}
+
 export async function requestCustomerEmailChange(
   scope: MedusaContainer,
   customerId: string,
@@ -342,17 +458,7 @@ export async function requestCustomerEmailChange(
     );
   }
   const logger = scope.resolve(ContainerRegistrationKeys.LOGGER);
-  if (!process.env.STOREFRONT_URL && process.env.NODE_ENV === "production") {
-    logger.error("customer email-change: STOREFRONT_URL is not set; no link sent");
-    throw unavailable();
-  }
-  const emailConfig = await scope
-    .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
-    .getConfig("email");
-  if (!emailConfig) {
-    logger.warn("customer email-change: email connector is not configured");
-    throw unavailable();
-  }
+  const brevo = await emailConnection(scope);
 
   const locale = body.locale === "bn" ? "bn" : "en";
   // A taken address gets the same answer as a sent link (issue 1557), so the answer does not
@@ -363,7 +469,6 @@ export async function requestCustomerEmailChange(
   // write, then one email to the new address, then the notice to the old one. If the email to the
   // new address cannot be sent, both answer 503 `email_unavailable` (so an outage does not tell
   // taken addresses apart); the notice to the old address never fails the request.
-  const brevo = emailConfig.values as unknown as BrevoConfig;
   const store = await storeInfo(scope, locale);
   const sendToNewAddress = async (message: Parameters<typeof sendBrevoEmail>[1]) => {
     try {
@@ -405,44 +510,108 @@ export async function requestCustomerEmailChange(
     await noticeToOldAddress();
     return { ok: true };
   }
-  const token = randomBytes(32).toString("base64url");
-  await pgOf(scope).transaction(async (trx) => {
-    // Only the latest link works.
-    await trx.raw(`delete from email_change_token where customer_id = ? and consumed_at is null`, [
-      customerId,
-    ]);
-    await trx.raw(
-      `insert into email_change_token
-         (id, customer_id, token_hash, old_email, new_email, locale, expires_at)
-       values (?, ?, ?, ?, ?, ?, now() + make_interval(secs => ?))`,
-      [
-        generateEntityId(undefined, "emchg"),
-        customerId,
-        hashToken(token),
-        oldEmail,
-        newEmail,
-        locale,
-        EMAIL_CHANGE_TTL_SECONDS,
-      ],
-    );
+  const token = await pgOf(scope).transaction(async (trx) => {
+    const t = await newChangeToken(trx, { customerId, oldEmail, newEmail, locale });
     await audit(trx, customerId, "customer.email_change_requested");
+    return t;
   });
 
-  const path = (await linkLocale(scope, locale)) === "bn" ? "/bn" : "";
-  // The token goes in the fragment: it never reaches a server log or a referrer, and the page
-  // posts it (lib/actions/account.ts confirmEmailChange).
-  const url = `${store.url}${path}/account/confirm-email#token=${token}`;
   await sendToNewAddress({
     to: [{ email: newEmail }],
     ...renderEmailChangeConfirm(locale, {
       store,
-      confirm_url: url,
+      confirm_url: await confirmUrl(scope, store.url, locale, token),
       ttl_minutes: EMAIL_CHANGE_TTL_SECONDS / 60,
     }),
     tags: ["customer-email-change-confirm"],
   });
   await noticeToOldAddress();
   return { ok: true };
+}
+
+/**
+ * For a customer who forgot the password of an account without an email (issue 2000): sends the
+ * email-change link to `new_email`. The account gets the email only when the link is opened and
+ * the number the customer signs in with is entered there (`checkStaffLink`), so whoever starts
+ * this never sets an email or sees the link, and a mistyped address adds nothing.
+ * `log` writes the audit entry, after the checks and before anything changes.
+ */
+export async function startEmailRecovery(
+  scope: MedusaContainer,
+  customerId: string,
+  body: RecoverEmailBody,
+  log: () => Promise<unknown>,
+) {
+  const [customer] = await scope
+    .resolve(Modules.CUSTOMER)
+    .listCustomers({ id: customerId, has_account: true }, { select: ["id", "email"], take: 1 });
+  if (!customer) {
+    throw new CustomerCredentialsError(
+      "not_found",
+      404,
+      "There is no customer account with this id.",
+    );
+  }
+  if (customer.email) {
+    throw new CustomerCredentialsError(
+      "has_email",
+      409,
+      "This account has an email. The customer can press “Forgot password?” on the login page of the shop.",
+    );
+  }
+  await passwordLogin(scope, customerId);
+  const newEmail = body.new_email.toLowerCase();
+  if (await emailTaken(pgOf(scope), newEmail, customerId)) {
+    throw new CustomerCredentialsError(
+      "email_in_use",
+      409,
+      "Another account uses this email address.",
+    );
+  }
+  // With the account's tries used up, a new link could not work today.
+  const triesKey = dayTriesKey(customerId);
+  const spent = (await hit(triesKey, DAY_SECONDS)) > STAFF_LINK_TRIES_PER_DAY;
+  await unhit(triesKey);
+  if (spent) {
+    throw new CustomerCredentialsError(
+      "too_many_tries",
+      429,
+      "The link was not sent. Too many wrong mobile numbers were entered for this account today. Try again tomorrow.",
+    );
+  }
+  const brevo = await emailConnection(scope);
+  if (!(await takeEmailLink(newEmail))) {
+    throw new CustomerCredentialsError(
+      "recipient_limit",
+      429,
+      "This address has had its links for today. Try again tomorrow.",
+    );
+  }
+
+  try {
+    await log();
+    const locale = body.locale ?? "en";
+    const token = await pgOf(scope).transaction((trx) =>
+      newChangeToken(trx, { customerId, oldEmail: null, newEmail, locale }, STAFF_LINK),
+    );
+    const store = await storeInfo(scope, locale);
+    await sendBrevoEmail(brevo, {
+      to: [{ email: newEmail }],
+      ...renderEmailRecovery(locale, {
+        store,
+        confirm_url: await confirmUrl(scope, store.url, locale, token, "add-email"),
+        ttl_minutes: EMAIL_CHANGE_TTL_SECONDS / 60,
+      }),
+      tags: ["customer-email-recovery"],
+    });
+  } catch (err) {
+    // Nothing went out. Brevo's error carries no address or key (brevo.ts).
+    scope
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .warn(`customer email recovery: link not sent: ${(err as Error).message}`);
+    await giveBackEmailLink(newEmail);
+    throw unavailable();
+  }
 }
 
 const unavailable = () =>
@@ -462,6 +631,106 @@ async function emailTaken(db: Trx, email: string, customerId: string) {
 }
 
 /**
+ * The number check of a link that staff started: the number must be the one the account signs in
+ * with. A wrong number and a link that does not work get the same answer. The last wrong try uses
+ * the link up.
+ */
+async function checkStaffLink(scope: MedusaContainer, token: string, phone: string | undefined) {
+  const refused = () => new CustomerCredentialsError("invalid_token", 400, REFUSED_STAFF_LINK);
+  const pg = pgOf(scope);
+  const hash = hashToken(token);
+  const { rows } = await pg.raw(
+    `select c.id from email_change_token t join customer c on c.id = t.customer_id
+      where t.token_hash = ? and t.consumed_at is null and t.expires_at > now()
+        and t.deleted_at is null and c.deleted_at is null and c.email is null`,
+    [hash],
+  );
+  const customerId = rows[0]?.id as string | undefined;
+  if (!customerId) throw refused();
+  // Counted before the number is compared, so tries at the same moment count too.
+  const onLink = await hit(`rl:email-recovery:link:${hash}`, EMAIL_CHANGE_TTL_SECONDS);
+  const today = await hit(dayTriesKey(customerId), DAY_SECONDS);
+  if (onLink > STAFF_LINK_TRIES || today > STAFF_LINK_TRIES_PER_DAY) throw refused();
+  if (normalizeBdMobile(phone ?? "") === (await loginPhoneOfCustomer(scope, customerId))) return;
+  if (onLink === STAFF_LINK_TRIES || today === STAFF_LINK_TRIES_PER_DAY) {
+    await pg.transaction(async (trx) => {
+      await trx.raw(
+        `update email_change_token set consumed_at = now(), updated_at = now()
+          where token_hash = ? and consumed_at is null`,
+        [hash],
+      );
+      await audit(trx, customerId, "customer.email_recovery_stopped", { reason: "wrong_number" });
+    });
+  }
+  throw refused();
+}
+
+/** Whether an email was ever added through the staff-started link, whatever changed later. */
+async function addedByStaffLink(scope: MedusaContainer, customerId: string) {
+  const { rows } = await pgOf(scope).raw(
+    `select 1 from audit_entry
+      where entity_type = 'customer' and entity_id = ? and action = 'customer.email_changed'
+        and after->>'started_by' = 'staff'
+      limit 1`,
+    [customerId],
+  );
+  return rows.length > 0;
+}
+
+/**
+ * Takes an email that was not the customer's off their account again (issue 2000;
+ * scripts/remove-account-email.ts, docs/runbooks/admin-access.md). Whoever had it may have chosen
+ * a password and connected Google, so these go too, with every session and pending link. The
+ * number stays the login; the customer gets a new password through a new link from the Owner.
+ */
+export async function removeAccountEmail(
+  scope: MedusaContainer,
+  customerId: string,
+  force = false,
+) {
+  if (!force && !(await addedByStaffLink(scope, customerId))) {
+    throw new Error(
+      "Nothing was changed: no email was ever added to this account through a link that staff " +
+        "sent. Check the customer id. If it is right, run the command again with the word force after it.",
+    );
+  }
+  const login = await passwordLogin(scope, customerId);
+  const unknown = await hashPhonepassPassword(randomBytes(32).toString("base64url"));
+  const stamp = revocationStamp();
+  const at = new Date(stamp).toISOString();
+  const ids = await pgOf(scope).transaction(async (trx) => {
+    await trx.raw(`update customer set email = null, updated_at = now() where id = ?`, [
+      customerId,
+    ]);
+    await trx.raw(`delete from email_change_token where customer_id = ? and consumed_at is null`, [
+      customerId,
+    ]);
+    await trx.raw(`delete from auth_password_reset_token where auth_identity_id = ?`, [
+      login.auth_identity_id,
+    ]);
+    await trx.raw(
+      `update provider_identity
+          set provider_metadata = coalesce(provider_metadata, '{}'::jsonb) || ?::jsonb,
+              updated_at = now()
+        where id = ?`,
+      [JSON.stringify({ password: unknown, password_updated_at: at }), login.provider_identity_id],
+    );
+    const signedOut = await signOutEverywhere(trx, customerId, at);
+    await recordAuditInTransaction(trx, {
+      actor: { user_id: null, role: null },
+      action: "customer.email_removed",
+      entity_type: "customer",
+      entity_id: customerId,
+      after: { fields: ["email", "password"], reason: "not_the_customer" },
+    });
+    return signedOut;
+  });
+  forgetRevocation(ids);
+  const others = ids.filter((id) => id !== login.auth_identity_id);
+  if (others.length) await scope.resolve(Modules.AUTH).deleteAuthIdentities(others);
+}
+
+/**
  * Confirms an email change. `session` is the caller's own sign-in, when it has one: if it is the
  * same customer, a fresh token comes back so that browser stays signed in; every other session of
  * the customer is signed out.
@@ -470,8 +739,12 @@ export async function confirmCustomerEmailChange(
   scope: MedusaContainer,
   token: string,
   session?: { actor_id?: string; auth_identity_id?: string; auth_provider?: string },
+  phone?: string,
 ): Promise<{ ok: true; token?: string }> {
-  const invalid = () => new CustomerCredentialsError("invalid_token", 400, INVALID_LINK);
+  const byStaff = isStaffLink(token);
+  if (byStaff) await checkStaffLink(scope, token, phone);
+  const invalid = () =>
+    new CustomerCredentialsError("invalid_token", 400, byStaff ? REFUSED_STAFF_LINK : INVALID_LINK);
   const stamp = revocationStamp();
   const at = new Date(stamp).toISOString();
   let done: { customerId: string; oldEmail: string | null; locale: "en" | "bn"; ids: string[] };
@@ -519,7 +792,12 @@ export async function confirmCustomerEmailChange(
         session?.actor_id === row.customer_id,
       );
       const ids = await signOutEverywhere(trx, row.customer_id, at);
-      await audit(trx, row.customer_id, "customer.email_changed");
+      await audit(
+        trx,
+        row.customer_id,
+        "customer.email_changed",
+        byStaff ? { started_by: "staff" } : {},
+      );
       return {
         customerId: row.customer_id,
         oldEmail: row.old_email,

@@ -12,7 +12,8 @@ import {
 import { RequestProductButton } from "../../../../components/stock/Demand.tsx";
 import { listQuotations, listRequests, requireCustomer } from "../../../../lib/account.ts";
 import { withQuery } from "../../../../lib/auth.ts";
-import { builderOn } from "../../../../lib/builder/server.ts";
+import { builderOn, securityOn } from "../../../../lib/builder/server.ts";
+import { acceptMessages } from "../../../../lib/builder/lock-contact.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { getStorefrontSettings } from "../../../../lib/data/settings.ts";
 import { demandFlags } from "../../../../lib/demand.ts";
@@ -44,7 +45,9 @@ const ERRORS = [
   "quotation_expired",
   "quotation_cancelled",
   "quotation_accepted",
+  "quotation_outdated",
   "lines_unavailable",
+  "out_of_stock",
 ] as const;
 const money = (v: unknown) => {
   const n = Number(v);
@@ -83,12 +86,13 @@ export default async function QuotationsPage({ params, searchParams }: Props) {
   const customer = await requireCustomer(locale, here);
   // Quotations are always listed (staff quotes do not need the builder); while the builder is
   // off, a builder quotation keeps its PDF but not Accept (lead decision, PR 1514 review).
-  const [t, requests, storefront, messages, builder, quotes] = await Promise.all([
+  const [t, requests, storefront, messages, builder, security, quotes] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
     listRequests(locale, here),
     getStorefrontSettings(),
     getMessages({ locale }),
     builderOn(),
+    securityOn(),
     listQuotations(locale, here),
   ]);
   const quoteList = quotes.status === "ok" ? quotes.data : [];
@@ -147,12 +151,15 @@ export default async function QuotationsPage({ params, searchParams }: Props) {
           ) : (
             <>
               <p className="text-body-sm text-fg-secondary">{t("quoteAcceptNote")}</p>
-              <QuotationsTable
-                locale={locale}
-                quotations={quoteList}
-                confirm={priceConfirm(query)}
-                builderOn={builder}
-              />
+              <NextIntlClientProvider messages={acceptMessages(messages)}>
+                <QuotationsTable
+                  locale={locale}
+                  quotations={quoteList}
+                  confirm={priceConfirm(query)}
+                  contact={typeof query.contact === "string" ? query.contact : null}
+                  builders={{ cctv: builder, security }}
+                />
+              </NextIntlClientProvider>
             </>
           )}
         </section>

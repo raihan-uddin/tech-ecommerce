@@ -1,6 +1,6 @@
 // Customer auth routes of the mock Store API, in memory, following the merged `phonepass`
 // contract (#213 / #734, apps/backend/README.md "Customer login"):
-// - register {phone, password, email?} → 200 {token} | 409 {code: "phone_taken"};
+// - register {phone, password, email?} → 200 {token} | 409 {code: "phone_taken" | "email_in_use"};
 // - POST /store/customers with that token (no phone needed: it comes from the login; email
 //   optional, null when left out);
 // - login {identifier (phone in any format, or email), password} → 200 {token} | 401 (same for
@@ -196,6 +196,16 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
     return (json(res, c ? 200 : 404, { ok: !!c }), true);
   }
 
+  // Test hook (issue 2000): the link the Owner starts for an account without an email.
+  if (path === "/__mock/email-recovery" && method === "POST") {
+    const c = [...customers.values()].find((x) => x.phone === url.searchParams.get("phone"));
+    if (!c) return (json(res, 404, { ok: false }), true);
+    const tok = `s.${linkToken()}`;
+    const newEmail = url.searchParams.get("email") ?? "";
+    emailChanges.set(tok, { customer: c.id, oldEmail: c.email, newEmail, locale: "en" });
+    return (json(res, 200, { token: tok }), true);
+  }
+
   // Test hook: create a Google-only customer with no password (issue 789).
   if (path === "/__mock/google-customer" && method === "POST") {
     return run((b) => {
@@ -256,6 +266,10 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
           message: "This mobile number is already registered.",
         });
       }
+      const email = b.email ? String(b.email).toLowerCase() : null;
+      if (email && [...customers.values()].some((c) => c.email === email)) {
+        return json(res, 409, { type: "conflict", code: "email_in_use", message: "Taken" });
+      }
       const token = nextId("reg");
       registrations.set(token, {
         phone,
@@ -281,6 +295,9 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         return json(res, 409, { type: "conflict", code: "phone_taken", message: "taken" });
       }
       const email = typeof b.email === "string" ? b.email.toLowerCase() : null;
+      if (email && [...customers.values()].some((other) => other.email === email)) {
+        return json(res, 409, { type: "conflict", code: "email_in_use", message: "Taken" });
+      }
       const c: Customer = {
         id: nextId("cus"),
         phone: reg.phone,
@@ -488,7 +505,8 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         return json(res, 400, { type: "not_allowed", code: "invalid_token", message: "Invalid" });
       }
       const c = [...customers.values()].find((x) => x.id === pending.customer);
-      if (!c || c.email !== pending.oldEmail) {
+      const wrongNumber = tok.startsWith("s.") && bdMobile(b.phone) !== c?.phone;
+      if (!c || c.email !== pending.oldEmail || wrongNumber) {
         return json(res, 400, { type: "not_allowed", code: "invalid_token", message: "Invalid" });
       }
       const existing = byEmail(pending.newEmail);
