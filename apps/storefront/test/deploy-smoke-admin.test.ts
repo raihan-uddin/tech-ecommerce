@@ -78,6 +78,122 @@ describe("smoke_admin (deploy.sh)", () => {
   });
 });
 
+// panel.<domain>, the new admin (issue 2308): checked only with the admin profile. Public, no
+// Access step (owner, 31 Dec 2026), whatever ADMIN_ACCESS says. compose() stands in for the
+// robots.txt read through Caddy: it prints ROBOTS.
+const panel = (env: Record<string, string>, failing = "", robots = "User-agent: *\nDisallow: /") =>
+  bash(
+    `expect() { echo "EXPECT $2 $3$4\${5:+ $5 $6}"; [ "$4" != "$FAIL" ]; }
+    compose() { echo "COMPOSE $*" >&2; printf '%b\n' "$ROBOTS"; }
+    log() { echo "LOG $*"; }
+    smoke_panel v1 2>/dev/null && echo RESULT ok || echo RESULT failed`,
+    { FAIL: failing, ROBOTS: robots, ...env },
+  );
+
+describe("smoke_panel (deploy.sh)", () => {
+  it("checks nothing without the admin profile", () => {
+    for (const profiles of [
+      "",
+      "storefront",
+      "storefront,cms",
+      "administrator",
+      "storefront,admins",
+    ]) {
+      expect([profiles, panel({ COMPOSE_PROFILES: profiles })]).toEqual([profiles, ["RESULT ok"]]);
+    }
+  });
+
+  for (const profiles of ["admin", "storefront,cms,admin", "admin,storefront"]) {
+    it(`expects the sign-in page and a disallow-all robots.txt (${profiles})`, () => {
+      for (const access of [{}, { ADMIN_ACCESS: "on" }, { ADMIN_ACCESS: "off" }] as Record<
+        string,
+        string
+      >[]) {
+        expect(panel({ COMPOSE_PROFILES: profiles, ...access })).toEqual([
+          "EXPECT 200 panel.shop.test/login",
+          "LOG   ✔ panel.shop.test/robots.txt disallows everything",
+          "RESULT ok",
+        ]);
+      }
+    });
+  }
+
+  it("fails when the sign-in page does not answer, or robots.txt allows anything", () => {
+    expect(panel({ COMPOSE_PROFILES: "admin" }, "/login").at(-1)).toBe("RESULT failed");
+    for (const robots of ["", "User-agent: *\nDisallow:", "User-agent: *\nAllow: /"]) {
+      const out = panel({ COMPOSE_PROFILES: "admin" }, "", robots);
+      expect([robots, out.slice(1)]).toEqual([
+        robots,
+        ["LOG   ✖ panel.shop.test/robots.txt does not disallow everything", "RESULT failed"],
+      ]);
+    }
+  });
+
+  it("deploy.sh runs it in the smoke test", () => {
+    const deploy = readFileSync(
+      new URL("../../../infra/scripts/deploy.sh", import.meta.url),
+      "utf8",
+    );
+    const smokeTest = /^smoke_test\(\) \{[\s\S]*?^\}$/m.exec(deploy)![0];
+    expect(smokeTest).toMatch(/^\s*smoke_panel "\$v" \|\| ok=1$/m);
+  });
+});
+
+describe("admin_stop_off (deploy.sh)", () => {
+  // A `docker` on the PATH that writes down each call; `ps` answers with the given ids.
+  const run = (env: Record<string, string>, ids: string, failing = "none") => {
+    const dir = mkdtempSync(join(tmpdir(), "admin-off-"));
+    try {
+      writeFileSync(
+        join(dir, "docker"),
+        `#!/usr/bin/env bash\necho "DOCKER $*" >> "${dir}/trace"\ncase "$1" in ps) printf '%s' "$IDS" ;; ${failing}) exit 1 ;; esac\n`,
+        { mode: 0o755 },
+      );
+      const out = bash(`log() { echo "LOG $*"; }\nadmin_stop_off; echo END`, {
+        PATH: `${dir}:${process.env.PATH}`,
+        COMPOSE_PROJECT_NAME: "shop",
+        IDS: ids,
+        ...env,
+      });
+      let trace: string[] = [];
+      try {
+        trace = readFileSync(join(dir, "trace"), "utf8").trim().split("\n");
+      } catch {
+        trace = [];
+      }
+      return { out, trace };
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  };
+
+  it("does nothing at all while the admin profile is on", () => {
+    expect(run({ COMPOSE_PROFILES: "storefront,admin" }, "abc")).toEqual({
+      out: ["END"],
+      trace: [],
+    });
+  });
+
+  it("with the profile off and no container: asks, says nothing, starts nothing", () => {
+    const { out, trace } = run({ COMPOSE_PROFILES: "storefront" }, "");
+    expect(out).toEqual(["END"]);
+    expect(trace).toEqual([
+      "DOCKER ps -aq --filter label=com.docker.compose.project=shop --filter label=com.docker.compose.service=admin",
+    ]);
+  });
+
+  it("with the profile off: removes a container left from when it was on", () => {
+    const { out, trace } = run({ COMPOSE_PROFILES: "storefront" }, "abc\ndef");
+    expect(out[0]).toMatch(/^LOG .*✔ the new admin is switched off/);
+    expect(trace.at(-1)).toBe("DOCKER rm -f abc def");
+  });
+
+  it("only warns when Docker cannot remove it", () => {
+    const { out } = run({ COMPOSE_PROFILES: "storefront" }, "abc", "rm");
+    expect(out).toEqual([expect.stringMatching(/⚠⚠⚠ the new admin is switched off, but/), "END"]);
+  });
+});
+
 describe("admin_off_problem (deploy.sh, before ADMIN_ACCESS=off goes out)", () => {
   const check = (env: Record<string, string>, users: string, noMfa = "0") =>
     bash(`admin_off_problem "${users}" "${noMfa}" && echo GO || echo STOP`, env);
