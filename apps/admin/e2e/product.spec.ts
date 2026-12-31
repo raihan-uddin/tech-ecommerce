@@ -310,7 +310,8 @@ test("a content role saves texts only: the address, status, brand and categories
   await open(page, writer);
   const basics = card(page, "Basics");
   await expect(basics.getByLabel("Page address")).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Save" })).toHaveCount(1);
+  // Basics, and Photos (a photo is content too, issue 2315).
+  await expect(page.getByRole("button", { name: "Save" })).toHaveCount(2);
   await basics.getByLabel("Name").fill("Dome Camera");
   await basics.getByRole("button", { name: "Save" }).click();
   await expect(basics.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();

@@ -623,9 +623,9 @@ function LibraryPicker({
                           )
                         }
                         label={item.filename}
-                        {...(already ? { meta: L.onProduct } : {})}
                         className="min-w-0 break-all"
                       />
+                      {already ? <p className="text-caption text-fg-muted">{L.onProduct}</p> : null}
                     </li>
                   );
                 })}
