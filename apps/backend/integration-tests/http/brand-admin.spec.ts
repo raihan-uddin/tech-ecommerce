@@ -458,6 +458,24 @@ medusaIntegrationTestRunner({
         expect((await get(`${path}?fields=title`)).data.product.title).toBe("Fifth");
       });
 
+      it("stale-write check: a Writer's save carries the precondition; a stale one is a 409, not a 403", async () => {
+        const path = `/admin/products/${productId}`;
+        const writer = (await staffUser(getContainer(), "writer")).headers;
+        const seen = (await get(`${path}?fields=id,updated_at`)).data.product.updated_at;
+        const save = (title: string) =>
+          post(path, { title, additional_data: { expected_updated_at: seen } }, writer);
+        expect((await save("Writer's title")).status).toBe(200);
+        const stale = await save("Writer again");
+        expect([stale.status, stale.data.code]).toEqual([409, "product_changed"]);
+        // The brand is still not a Writer's to change.
+        const brand = await post(
+          path,
+          { additional_data: { expected_updated_at: seen, brand_id: null } },
+          writer,
+        );
+        expect(brand.status).toBe(403);
+      });
+
       it("stale-write check: of two saves sent at once with the same value, exactly one is written", async () => {
         const path = `/admin/products/${productId}`;
         const seen = (await get(`${path}?fields=id,updated_at`)).data.product.updated_at;
