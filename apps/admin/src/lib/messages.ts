@@ -122,6 +122,51 @@ export const PRODUCT = {
   },
 } as const;
 
+/** Stock on the product screen (issue 2317). */
+export const STOCK = {
+  title: "Stock",
+  canBeSold: "Can be sold",
+  total: (units: number, places: number) =>
+    `${units} in ${places} ${places === 1 ? "location" : "locations"}`,
+  open: "Stock per location",
+  panelTitle: "Stock per location",
+  state: { in: "In stock", low: "Low", out: "Out" },
+  stateLabel: "In the shop",
+  location: "Location",
+  onHand: "On hand",
+  reserved: "Reserved",
+  reservedHelp: "for orders not packed yet",
+  notStocked: "–",
+  notSold: "Not sold in the shop",
+  notSoldHelp: "Stock here does not count for the shop.",
+  onHandAt: (place: string) => `On hand at ${place}`,
+  quantityError: "Enter a whole number from 0 to 1,000,000.",
+  changed: {
+    title: "The stock changed meanwhile",
+    body: "Someone packed or changed it just now. The new number is shown; check yours and save again.",
+  },
+  notCounted: "Stock is not counted: customers can order any number.",
+  notCountedFor: (sku: string) => `${sku}: stock is not counted: customers can order any number.`,
+  countOn: "Count stock",
+  countOnTitle: "Count this product's stock?",
+  countOnBody: [
+    "From now on the shop counts the units of this product.",
+    "Customers can buy only as many as there are at the locations the shop sells from.",
+    "Until you enter a number, the shop shows it as out of stock.",
+  ],
+  countOnConfirm: "Count stock",
+  cancel: "Go back",
+  noLocation: "Not counted at any location yet.",
+  startAt: "Start counting at",
+  startQuantity: "Units on the shelf",
+  start: "Start counting",
+  chooseLocation: "Choose a location",
+  noRightToStart: "Your role cannot add stock at a location.",
+  kit: "A kit or bundle: its stock comes from its parts. Change the stock of the parts.",
+  noItem: "This product has no stock item yet. Set it up in the old admin.",
+  variant: (sku: string | null) => sku ?? "Variant without SKU",
+} as const;
+
 export const NO_PERMISSIONS = {
   title: "No permissions yet",
   description: "Your role has no rights in this app yet. Ask the Owner.",
