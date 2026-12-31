@@ -20,6 +20,9 @@ const ID: Record<string, RegExp> = {
   location: new RegExp(`^sloc_${ULID}$`),
 };
 
+/** Whether `value` is a product id, the same check the pass-through makes (a screen's address). */
+export const isProductId = (value: string): boolean => ID.product!.test(value);
+
 type Route = { methods: Method[]; path: string; multipart?: true };
 
 export const ALLOWED: readonly Route[] = [

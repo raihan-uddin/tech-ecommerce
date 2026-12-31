@@ -54,6 +54,72 @@ export function knownError(value: unknown): string {
   return SIGN_IN_ERRORS.unavailable;
 }
 
+/** The product screen (issue 2313). */
+export const PRODUCT = {
+  pageTitle: "Product",
+  preview: "Preview",
+  oldAdmin: "Open in the old admin",
+  newTab: " (opens in a new tab)",
+  back: "Back to products",
+  notFound: {
+    title: "Product not found",
+    description: "It may have been deleted, or the link is not right.",
+  },
+  readOnly: "Your role can see this product but not change it.",
+  close: "Close",
+  save: "Save",
+  saving: "Saving…",
+  saved: "Saved",
+  skus: "SKU",
+  noSku: "No SKU yet",
+  noPhoto: "No photo yet",
+  photoAlt: (name: string) => `Photo of ${name}`,
+  tooLong: (max: number) => `Too long: at most ${max} characters.`,
+  count: (count: number, max: number) => `${count} / ${max}`,
+  basics: {
+    title: "Basics",
+    name: "Name",
+    nameRequired: "Enter a name.",
+    description: "Description",
+    descriptionHelp: "Plain text, shown on the product page.",
+    handle: "Page address",
+    handleHelp: "The last part of the product page's web address.",
+    handleRequired: "Enter an address.",
+    handleChanged: (old: string) => `The old address /${old} will lead to the new one.`,
+  },
+  status: {
+    title: "Status",
+    published: "Published",
+    publishedHelp: "Customers can see and buy it.",
+    draft: "Draft",
+    draftHelp: "Hidden from the shop; texts, stock and history stay.",
+    confirmTitle: "Publish with something missing?",
+    confirmBody: "Customers will see this product, but it has:",
+    confirm: "Publish anyway",
+    cancel: "Go back",
+    gaps: {
+      no_price: "No price",
+      no_category: "No category",
+      stock_not_counted: "Stock not counted (Managed inventory is off)",
+    },
+  },
+  brand: {
+    title: "Brand",
+    search: "Search brands",
+    none: "No brand",
+    noMatch: "No brand matches.",
+    more: "Only the first ones are shown: type to narrow.",
+  },
+  categories: {
+    title: "Categories",
+    help: "A product can be in several categories.",
+    search: "Search categories",
+    noMatch: "No category matches.",
+    none: "In no category yet.",
+    chosen: (n: number) => (n === 1 ? "1 chosen" : `${n} chosen`),
+  },
+} as const;
+
 export const NO_PERMISSIONS = {
   title: "No permissions yet",
   description: "Your role has no rights in this app yet. Ask the Owner.",
