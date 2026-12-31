@@ -227,6 +227,7 @@ const pv = (id, title, sku, shop, extra = {}) => ({
   sku,
   shop,
   region: null,
+  card: null,
   cfp: false,
   cost: null,
   ...extra,
@@ -249,7 +250,10 @@ function freshPriceCatalogue() {
       title: "Bolt Bullet range",
       brand_id: BRANDS[1].id,
       variants: [
-        pv("variant_01JG3Z8Q4W5E6R7T8Y9W0VP201", "2 MP", "PR-BUL-2", 3000, { cost: 2000 }),
+        pv("variant_01JG3Z8Q4W5E6R7T8Y9W0VP201", "2 MP", "PR-BUL-2", 3000, {
+          cost: 2000,
+          card: 4000,
+        }),
         pv("variant_01JG3Z8Q4W5E6R7T8Y9W0VP202", "4 MP", "PR-BUL-4", 3500, { cost: 2500 }),
       ],
     },
@@ -291,7 +295,7 @@ function pricingOf(v) {
     amount: v.cfp ? null : (v.region ?? v.shop),
     shop_amount: v.cfp ? null : v.shop,
     region_amount: v.cfp ? null : v.region,
-    card_amount: null,
+    card_amount: v.cfp ? null : v.card,
     call_for_price: v.cfp,
     price_updated_at: null,
   };
@@ -358,6 +362,7 @@ function priceTableRoute(req, url, body) {
     if (v.cfp) {
       v.shop = null;
       v.region = null;
+      v.card = null;
     }
     return [200, pricingOf(v)];
   }
@@ -368,6 +373,10 @@ function priceTableRoute(req, url, body) {
       return [400, { message: "The price must be a whole number of taka above 0." }];
     }
     if (v.cfp) return [400, { message: "Call for price is on for this variant." }];
+    // #2307: the card price lies between the price and 1.5 × it.
+    if (v.card !== null && (v.card < amount || v.card > Math.floor(amount * 1.5))) {
+      return [400, { message: "The card price must be between the cash price and 1.5 × it." }];
+    }
     v.shop = amount;
     if (body.remove_region) v.region = null;
     return [200, pricingOf(v)];
@@ -632,6 +641,13 @@ const server = createServer(async (req, res) => {
   // Catalogue → Prices (issue 2319): its own catalogue, and a look at a variant's prices.
   if (req.method === "POST" && url.pathname === "/fake/prices") {
     pricesOn = true;
+    return send(res, 204);
+  }
+  // Someone else changes a variant's shop price meanwhile: `{id, shop}`.
+  if (req.method === "POST" && url.pathname === "/fake/prices/touch") {
+    const { id: vid, shop } = JSON.parse(raw);
+    const v = allVariants().find((x) => x.id === vid);
+    if (v) v.shop = shop;
     return send(res, 204);
   }
   if (req.method === "GET" && url.pathname === "/fake/prices/variant") {

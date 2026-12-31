@@ -447,11 +447,15 @@ export const PRICE_TABLE = {
   noSku: "—",
   callForPriceOn: "Customers call for the price",
   regionNote: "Customers pay “Price Bangladesh”. Saving a price removes it.",
+  cfpBackOn: "Call for price is on again, as before: the price was not saved.",
+  openProduct: "Open the product page",
   cfpOnWarning: "Switching it on deletes the cash price when you save.",
   rowErrors: {
     required: "Type a price, or switch call for price on.",
     whole: "Whole taka above 0 only.",
     too_high: (max: string) => `Too high: at most ${max}.`,
+    card: (card: string) =>
+      `The card price (${card}) must be between this price and 1.5× it. Change it on the product page first.`,
   },
   margin: (lowest: string) =>
     `Below cost plus the minimum margin. Lowest that keeps it: ${lowest}.`,
@@ -463,6 +467,8 @@ export const PRICE_TABLE = {
     unavailable: "Not saved: the shop's server did not answer. Save again.",
     invalid: "Not saved: the shop did not accept it. Check the price and call for price.",
     error: "Not saved. Save again; if it keeps happening, tell our support.",
+    conflict: "Changed by someone else meanwhile: check the new price and save again.",
+    card: "Not saved: the card price no longer fits this price. Change it on the product page first.",
   },
   bar: {
     label: "Unsaved changes",

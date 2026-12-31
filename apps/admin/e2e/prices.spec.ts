@@ -206,29 +206,115 @@ test("call for price per row: on warns and deletes the price; off needs a price 
   );
   await cfp(page, "Clearview Recorder 16").uncheck();
   await expect(price(page, "Clearview Recorder 16")).toBeEnabled();
+  // The row that needs a price is held back; the other one is saved.
   await bar(page).getByRole("button", { name: "Save" }).click();
-  await expect(bar(page)).toContainText("1 row needs a fix");
   await expect(row(page, "Clearview Recorder 16")).toContainText(
     "Type a price, or switch call for price on.",
   );
-  await expect(price(page, "Clearview Recorder 16")).toBeFocused();
-  expect(await writes()).toEqual([]);
-  await shot(page, "prices-cfp-fix");
-
-  await price(page, "Clearview Recorder 16").fill("25000");
-  await bar(page).getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "2 saved." })).toBeAttached();
-  const log = await writes();
-  // Switched off first, then the price.
-  expect(log.filter((l) => l.includes(NVR))).toEqual([
-    `POST /admin/variants/${NVR}/pricing`,
-    `POST /admin/variants/${NVR}/shop-price`,
-  ]);
-  expect(await variant(NVR)).toMatchObject({ cfp: false, shop: 25000 });
+  await expect(row(page, "Patch cord 02")).toContainText("Saved");
+  await expect(bar(page)).toContainText("1 change");
+  await expect(bar(page)).toContainText("1 row needs a fix");
+  expect((await writes()).filter((l) => l.includes(NVR))).toEqual([]);
   expect(await variant("variant_01JG3Z8Q4W5E6R7T8Y9W0VPX02")).toMatchObject({
     cfp: true,
     shop: null,
   });
+  await shot(page, "prices-cfp-fix");
+
+  await price(page, "Clearview Recorder 16").fill("25000");
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "1 saved." })).toBeAttached();
+  // Switched off first, then the price.
+  expect((await writes()).filter((l) => l.includes(NVR))).toEqual([
+    `POST /admin/variants/${NVR}/pricing`,
+    `POST /admin/variants/${NVR}/shop-price`,
+  ]);
+  expect(await variant(NVR)).toMatchObject({ cfp: false, shop: 25000 });
+});
+
+test("call for price off, then the price fails: call for price goes back on", async ({ page }) => {
+  await open(page);
+  await fakePost("/fake/answer", {
+    method: "POST",
+    path: `/admin/variants/${NVR}/shop-price`,
+    status: 503,
+    body: {},
+  });
+  await cfp(page, "Clearview Recorder 16").uncheck();
+  await price(page, "Clearview Recorder 16").fill("25000");
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(row(page, "Clearview Recorder 16")).toContainText(
+    "Not saved: the shop's server did not answer",
+  );
+  await expect(row(page, "Clearview Recorder 16")).toContainText(
+    "Call for price is on again, as before: the price was not saved.",
+  );
+  await expect(price(page, "Clearview Recorder 16")).toHaveValue("25000");
+  expect(await variant(NVR)).toMatchObject({ cfp: true, shop: null });
+  expect((await writes()).filter((l) => l.includes(NVR))).toEqual([
+    `POST /admin/variants/${NVR}/pricing`,
+    `POST /admin/variants/${NVR}/shop-price`,
+    `POST /admin/variants/${NVR}/pricing`,
+  ]);
+  await shot(page, "prices-cfp-back-on");
+
+  // Saving again works: off, then the price.
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(row(page, "Clearview Recorder 16")).toContainText("Saved");
+  expect(await variant(NVR)).toMatchObject({ cfp: false, shop: 25000 });
+});
+
+test("changed by someone else meanwhile: that row writes nothing and keeps the typed price", async ({
+  page,
+}) => {
+  await open(page);
+  await price(page, "Patch cord 03").fill("170");
+  await price(page, "Patch cord 04").fill("180");
+  await fakePost("/fake/prices/touch", { id: "variant_01JG3Z8Q4W5E6R7T8Y9W0VPX03", shop: 160 });
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(row(page, "Patch cord 03")).toContainText(
+    "Changed by someone else meanwhile: check the new price and save again.",
+  );
+  await expect(price(page, "Patch cord 03")).toHaveValue("170");
+  await expect(row(page, "Patch cord 04")).toContainText("Saved");
+  await expect(bar(page)).toContainText("1 change · 1 saved, 1 not saved.");
+  expect(await variant("variant_01JG3Z8Q4W5E6R7T8Y9W0VPX03")).toMatchObject({ shop: 160 });
+  expect((await writes()).some((l) => l.includes("VPX03"))).toBe(false);
+  await shot(page, "prices-conflict");
+
+  // The row now knows the new price: saving again writes it.
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(row(page, "Patch cord 03")).toContainText("Saved");
+  expect(await variant("variant_01JG3Z8Q4W5E6R7T8Y9W0VPX03")).toMatchObject({ shop: 170 });
+});
+
+test("a price that leaves the card price outside 1×–1.5× is held back with a link", async ({
+  page,
+}) => {
+  await open(page);
+  // Card price ৳4,000: a price of ৳2,000 allows at most ৳3,000.
+  await price(page, "Bolt Bullet range · 2 MP").fill("2000");
+  const r = row(page, "Bolt Bullet range · 2 MP");
+  await expect(r).toContainText(
+    "The card price (৳4,000) must be between this price and 1.5× it. Change it on the product page first.",
+  );
+  await expect(r.getByRole("link", { name: "Open the product page" })).toHaveAttribute(
+    "href",
+    "/catalogue/products/prod_01JG3Z8Q4W5E6R7T8Y9W0VP002",
+  );
+  await expect(price(page, "Bolt Bullet range · 2 MP")).toHaveAttribute("aria-invalid", "true");
+  await price(page, "Patch cord 05").fill("155");
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(row(page, "Patch cord 05")).toContainText("Saved");
+  await expect(bar(page)).toContainText("1 change");
+  expect((await writes()).some((l) => l.includes("VP201"))).toBe(false);
+  expect(await variant(BUL2)).toMatchObject({ shop: 3000 });
+  await shot(page, "prices-card");
+
+  // Within the limits it saves.
+  await price(page, "Bolt Bullet range · 2 MP").fill("3200");
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(r).toContainText("Saved");
 });
 
 test("filters live in the URL; changing page with unsaved changes asks first; Discard", async ({

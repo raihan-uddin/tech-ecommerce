@@ -14,18 +14,21 @@ describe("visibleRail", () => {
     expect(visibleRail([])).toHaveLength(11);
   });
 
-  it("shows Prices only to a role with prices.view, under the Catalogue menu (issue 2319)", () => {
+  it("shows Prices only with prices.view and catalogue.view, under the Catalogue menu (issue 2319)", () => {
     const labels = (hidden: string[], rights: string[]) =>
       visibleRail(hidden, rights).map((item) => item.label);
+    const both = ["prices.view", "catalogue.view"];
     expect(labels([], [])).not.toContain("Prices");
-    expect(labels([], ["prices.view"])).toContain("Prices");
-    expect(labels(["/products"], ["prices.view"])).not.toContain("Prices");
+    expect(labels([], ["prices.view"])).not.toContain("Prices");
+    expect(labels([], ["catalogue.view"])).not.toContain("Prices");
+    expect(labels([], both)).toContain("Prices");
+    expect(labels(["/products"], both)).not.toContain("Prices");
   });
 });
 
 describe("currentItem", () => {
   it("marks the item that matches the address most closely", () => {
-    const items = visibleRail([], ["prices.view"]);
+    const items = visibleRail([], ["prices.view", "catalogue.view"]);
     expect(currentItem(items, "/catalogue/prices")).toBe("prices");
     expect(currentItem(items, "/catalogue/products/prod_1")).toBe("catalogue");
     expect(currentItem(items, "/catalogue")).toBe("catalogue");

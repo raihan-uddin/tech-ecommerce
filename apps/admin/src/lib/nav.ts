@@ -5,8 +5,8 @@ export type RailItem = {
   /** Medusa menu path. Hidden when this path is in hidden_menu. */
   menu?: string;
   external?: boolean;
-  /** Shown only to a role with this right (the screen asks for it again; the API decides). */
-  permission?: string;
+  /** Shown only to a role with all these rights (the screen asks again; the API decides). */
+  permissions?: readonly string[];
 };
 
 /**
@@ -25,7 +25,7 @@ export const RAIL: readonly RailItem[] = [
     label: "Prices",
     href: "/catalogue/prices",
     menu: "/products",
-    permission: "prices.view",
+    permissions: ["prices.view", "catalogue.view"],
   },
   { id: "promotions", label: "Promotions", href: "/promotions", menu: "/promotions" },
   { id: "automations", label: "Automations", href: "/automations" },
@@ -45,7 +45,7 @@ export function visibleRail(
   return RAIL.filter(
     (item) =>
       (!item.menu || !blocked.has(item.menu)) &&
-      (!item.permission || permissions.includes(item.permission)),
+      (item.permissions ?? []).every((right) => permissions.includes(right)),
   );
 }
 

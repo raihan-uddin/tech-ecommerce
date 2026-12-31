@@ -34,11 +34,12 @@ import {
   marginFloor,
   overviewPath,
   parseParams,
-  saveRequests,
+  saveRow,
   toSearch,
   variantsPath,
   type Change,
   type Draft,
+  type Failure,
   type OverviewProduct,
   type Params,
   type Pricing,
@@ -57,8 +58,7 @@ const TD = "px-3 py-3 align-middle text-body text-fg-primary";
 
 type Page = { rows: Row[]; count: number; all: number | undefined };
 type Brand = { id: string; name: string };
-type Failure = keyof typeof PRICE_TABLE.failed;
-type RowState = { kind: "saved" } | { kind: "failed"; reason: Failure };
+type RowState = { kind: "saved" } | { kind: "failed"; reason: Failure; reverted: boolean };
 type Pending = { row: Row; change: Change }[];
 
 /** The page's rows: the overview (filters, paging), the products' variants, each one's pricing. */
@@ -81,12 +81,11 @@ async function loadPage(path: `/admin/${string}`): Promise<Page> {
 
 const initialText = (row: Row) => (row.pricing.amount === null ? "" : String(row.pricing.amount));
 
-function failureOf(error: unknown): Failure {
-  if (!(error instanceof ApiError)) return "error";
-  if (error.state === "forbidden") return "forbidden";
-  if (error.state === "unavailable") return "unavailable";
-  return error.status === 400 ? "invalid" : "error";
-}
+const rowApi = {
+  get: async (path: `/admin/${string}`) => (await adminFetch<PricingAnswer>(path)).pricing,
+  post: async (path: `/admin/${string}`, body: Record<string, unknown>) =>
+    (await adminFetch<PricingAnswer>(path, { method: "POST", body })).pricing,
+};
 
 /**
  * Catalogue → Prices (issue 2319, in the A04/A10 table style): one row per variant, its price
@@ -220,9 +219,10 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
 
   function startSave() {
     if (saving) return;
-    if (invalid.length) {
-      setShowErrors(true);
-      document.getElementById(`price-${invalid[0]!.row.variantId}`)?.focus();
+    // A row that needs a fix stays as it is; it never holds back the others.
+    if (invalid.length) setShowErrors(true);
+    if (!valid.length) {
+      if (invalid.length) document.getElementById(`price-${invalid[0]!.row.variantId}`)?.focus();
       return;
     }
     const batch = valid.slice(0, SAVE_MAX);
@@ -247,26 +247,21 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
     setSaving(true);
     setResult("");
     const outcome = await inPool(batch, PARALLEL, async ({ row, change }) => {
-      let latest: Pricing | null = null;
-      try {
-        for (const req of saveRequests(row.variantId, change)) {
-          latest = (
-            await adminFetch<PricingAnswer>(req.path, {
-              method: "POST",
-              body: req.body,
-            })
-          ).pricing;
-        }
-        setPricing(row.variantId, latest!);
+      const result = await saveRow(row, change, rowApi);
+      // The row shows the prices as they are now; a failed one keeps what was typed.
+      if (result.pricing) setPricing(row.variantId, result.pricing);
+      if (result.ok) {
         setDrafts((all) => without(all, row.variantId));
         setStates((s) => ({ ...s, [row.variantId]: { kind: "saved" } }));
-        return true;
-      } catch (error) {
-        // Call for price may have gone through before the price failed: show what is saved.
-        if (latest) setPricing(row.variantId, latest);
-        setStates((s) => ({ ...s, [row.variantId]: { kind: "failed", reason: failureOf(error) } }));
-        return false;
+      } else {
+        const failed: RowState = {
+          kind: "failed",
+          reason: result.reason,
+          reverted: result.reverted,
+        };
+        setStates((s) => ({ ...s, [row.variantId]: failed }));
       }
+      return result.ok;
     });
     const saved = outcome.filter(Boolean).length;
     setResult(PRICE_TABLE.bar.result(saved, outcome.length - saved));
@@ -455,6 +450,8 @@ function SaveBar({
         {count && overLimit ? (
           <span className="text-fg-secondary"> · {T.limit(SAVE_MAX)}</span>
         ) : null}
+        {/* After a save, what it did; failed rows stay counted as changes. */}
+        {count && result ? <span className="text-fg-secondary"> · {result}</span> : null}
         {!count && result ? <span>{result}</span> : null}
       </p>
       {count ? (
@@ -565,16 +562,31 @@ function PriceRow({
   const hasRegion = typeof row.pricing.region_amount === "number";
   const noteId = `note-${id}`;
 
-  const notes: { text: string; tone: "danger" | "warning" | "success" | "muted" }[] = [];
-  if (state?.kind === "failed")
-    notes.push({ text: PRICE_TABLE.failed[state.reason], tone: "danger" });
+  const notes: {
+    text: string;
+    tone: "danger" | "warning" | "success" | "muted";
+    /** A link to the product page, where the card price is changed. */
+    product?: boolean;
+  }[] = [];
+  const card = row.pricing.card_amount === null ? "" : formatPrice(row.pricing.card_amount);
+  if (state?.kind === "failed") {
+    notes.push({
+      text: PRICE_TABLE.failed[state.reason],
+      tone: "danger",
+      product: state.reason === "card",
+    });
+    if (state.reverted) notes.push({ text: PRICE_TABLE.cfpBackOn, tone: "warning" });
+  }
   if (error && (showErrors || error !== "required")) {
     notes.push({
       text:
         error === "too_high"
           ? PRICE_TABLE.rowErrors.too_high(formatPrice(MAX_PRICE))
-          : PRICE_TABLE.rowErrors[error],
+          : error === "card"
+            ? PRICE_TABLE.rowErrors.card(card)
+            : PRICE_TABLE.rowErrors[error],
       tone: "danger",
+      product: error === "card",
     });
   }
   if (floor !== null) notes.push({ text: PRICE_TABLE.margin(formatPrice(floor)), tone: "warning" });
@@ -656,6 +668,17 @@ function PriceRow({
               )}
             >
               {n.text}
+              {n.product ? (
+                <>
+                  {" "}
+                  <Link
+                    href={`/catalogue/products/${row.productId}`}
+                    className="text-brand-primary-text underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                  >
+                    {PRICE_TABLE.openProduct}
+                  </Link>
+                </>
+              ) : null}
             </span>
           ))}
         </div>

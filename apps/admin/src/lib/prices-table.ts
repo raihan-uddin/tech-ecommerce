@@ -1,5 +1,13 @@
 import { belowMinMargin, lowestAllowedPrice } from "@technova/clients/pricing-guard";
-import { parseTaka, pricingPath, shopPricePath, type Pricing } from "./price.ts";
+import { ApiError } from "./api-state.ts";
+import {
+  cardRefused,
+  parseTaka,
+  pricingChanged,
+  pricingPath,
+  shopPricePath,
+  type Pricing,
+} from "./price.ts";
 import { DEFAULTS, parseParams as parseListParams, type ListParams } from "./products-list.ts";
 
 /**
@@ -89,7 +97,7 @@ export function buildRows(
 /** What was typed in a row; a field left alone is undefined. */
 export type Draft = { price?: string; callForPrice?: boolean };
 
-export type RowError = "required" | "whole" | "too_high";
+export type RowError = "required" | "whole" | "too_high" | "card";
 
 /** The typed price as whole taka, or the reason it is not one. "" is no price. */
 export function parsePrice(text: string): number | RowError | null {
@@ -117,6 +125,9 @@ export function changeOf(row: Row, draft: Draft | undefined): Change | RowError 
   if (amount === null)
     return draft.price === undefined && out.callForPrice === undefined ? null : "required";
   if (amount !== row.pricing.amount || out.callForPrice === false) out.amount = amount;
+  // The card price must stay between the price and 1.5 × it (#2307): change it first.
+  const card = row.pricing.card_amount;
+  if (out.amount !== undefined && card !== null && cardRefused(card, out.amount)) return "card";
   return Object.keys(out).length ? out : null;
 }
 
@@ -172,4 +183,83 @@ export function saveRequests(
     });
   }
   return out;
+}
+
+/** Why a row was not saved; each has its own sentence (messages.ts PRICE_TABLE.failed). */
+export type Failure = "forbidden" | "unavailable" | "invalid" | "error" | "conflict" | "card";
+
+/**
+ * The reason for a failed request. A 400 on the price save of a row whose card price no longer
+ * fits it is the card rule; the API's own text is never shown.
+ */
+export function failureOf(error: unknown, cardRule = false): Failure {
+  if (!(error instanceof ApiError)) return "error";
+  if (error.state === "forbidden") return "forbidden";
+  if (error.state === "unavailable") return "unavailable";
+  if (error.state === "conflict") return "conflict";
+  if (error.status === 400) return cardRule ? "card" : "invalid";
+  return "error";
+}
+
+export type RowOutcome =
+  | { ok: true; pricing: Pricing }
+  | {
+      ok: false;
+      reason: Failure;
+      /** The prices as they are now, when known: the row shows them. */
+      pricing: Pricing | null;
+      /** Call for price was switched off, the price failed, and it was switched on again. */
+      reverted: boolean;
+    };
+
+/**
+ * Saves one row. It first reads the prices again and writes nothing when they changed since the
+ * table showed them (the price routes have no stale-write check of their own; as the product
+ * screen, lib/price.ts `pricingChanged`). When the price fails after call for price was switched
+ * off, call for price goes back on, so the variant is never left without either.
+ */
+export async function saveRow(
+  row: Row,
+  change: Change,
+  api: {
+    get: (path: `/admin/${string}`) => Promise<Pricing>;
+    post: (path: `/admin/${string}`, body: Record<string, unknown>) => Promise<Pricing>;
+  },
+): Promise<RowOutcome> {
+  let now: Pricing;
+  try {
+    now = await api.get(pricingPath(row.variantId));
+  } catch (error) {
+    return { ok: false, reason: failureOf(error), pricing: null, reverted: false };
+  }
+  if (pricingChanged(row.pricing, now)) {
+    return { ok: false, reason: "conflict", pricing: now, reverted: false };
+  }
+  let latest = now;
+  let switchedOff = false;
+  for (const req of saveRequests(row.variantId, change)) {
+    try {
+      latest = await api.post(req.path, req.body);
+      if (req.body.call_for_price === false) switchedOff = true;
+    } catch (error) {
+      const isPrice = req.path === shopPricePath(row.variantId);
+      const card = now.card_amount;
+      const cardRule =
+        isPrice && card !== null && change.amount !== undefined && cardRefused(card, change.amount);
+      let reverted = false;
+      if (switchedOff) {
+        try {
+          latest = await api.post(pricingPath(row.variantId), {
+            card_amount: null,
+            call_for_price: true,
+          });
+          reverted = true;
+        } catch {
+          // Left as it is: the row shows the prices read last.
+        }
+      }
+      return { ok: false, reason: failureOf(error, cardRule), pricing: latest, reverted };
+    }
+  }
+  return { ok: true, pricing: latest };
 }

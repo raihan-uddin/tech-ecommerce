@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { refuse } from "../src/lib/admin-api.ts";
+import { ApiError } from "../src/lib/api-state.ts";
 import {
   DEFAULTS,
   PAGE_SIZE,
@@ -11,6 +12,7 @@ import {
   parseParams,
   parsePrice,
   saveRequests,
+  saveRow,
   toSearch,
   variantsPath,
   type Pricing,
@@ -231,5 +233,100 @@ describe("inPool", () => {
     });
     expect(out).toEqual([50, 10, 40, 20, 30]);
     expect(most).toBe(2);
+  });
+});
+
+describe("changeOf and the card price", () => {
+  it("refuses a price that leaves the card price outside 1×–1.5× it", () => {
+    const withCard = row({ card_amount: 6000 });
+    // 6000 must lie between the price and 1.5 × it: 4000–6000 fits, 3999 and 6001 do not.
+    expect(changeOf(withCard, { price: "4000" })).toEqual({ amount: 4000 });
+    expect(changeOf(withCard, { price: "6000" })).toEqual({ amount: 6000 });
+    expect(changeOf(withCard, { price: "3999" })).toBe("card");
+    expect(changeOf(withCard, { price: "6001" })).toBe("card");
+    // Call for price on sends no price, so the card price does not matter.
+    expect(changeOf(withCard, { price: "1", callForPrice: true })).toEqual({ callForPrice: true });
+  });
+});
+
+describe("saveRow", () => {
+  const api = (answers: {
+    get?: Pricing;
+    post?: Record<string, (body: Record<string, unknown>) => Pricing>;
+  }) => {
+    const calls: string[] = [];
+    return {
+      calls,
+      get: async (path: string) => {
+        calls.push(`GET ${path}`);
+        return answers.get ?? pricing();
+      },
+      post: async (path: string, body: Record<string, unknown>) => {
+        calls.push(`POST ${path} ${JSON.stringify(body)}`);
+        const fn = answers.post?.[path.split("/").pop()!];
+        if (!fn) throw new Error("not scripted");
+        return fn(body);
+      },
+    };
+  };
+  const fail = (status: number) => () => {
+    throw new ApiError(status);
+  };
+
+  it("reads again first and writes nothing when the prices changed meanwhile", async () => {
+    const now = pricing({ amount: 5100, shop_amount: 5100 });
+    const fake = api({ get: now });
+    const out = await saveRow(row(), { amount: 5200 }, fake);
+    expect(out).toEqual({ ok: false, reason: "conflict", pricing: now, reverted: false });
+    expect(fake.calls).toEqual(["GET /admin/variants/variant_1/pricing"]);
+  });
+
+  it("saves through the shop-price rule and answers with the new prices", async () => {
+    const after = pricing({ amount: 5200, shop_amount: 5200 });
+    const fake = api({ post: { "shop-price": () => after } });
+    expect(await saveRow(row(), { amount: 5200 }, fake)).toEqual({ ok: true, pricing: after });
+  });
+
+  it("switches call for price on again when the price fails after switching it off", async () => {
+    const cfp = row({ amount: null, shop_amount: null, call_for_price: true });
+    const off = pricing({ amount: null, shop_amount: null, call_for_price: false });
+    const on = pricing({ amount: null, shop_amount: null, call_for_price: true });
+    const fake = api({
+      get: cfp.pricing,
+      post: {
+        pricing: (body) => (body.call_for_price ? on : off),
+        "shop-price": fail(503),
+      },
+    });
+    const out = await saveRow(cfp, { callForPrice: false, amount: 4500 }, fake);
+    expect(out).toEqual({ ok: false, reason: "unavailable", pricing: on, reverted: true });
+    expect(fake.calls.slice(1)).toEqual([
+      'POST /admin/variants/variant_1/pricing {"card_amount":null,"call_for_price":false}',
+      'POST /admin/variants/variant_1/shop-price {"amount":4500,"remove_region":true}',
+      'POST /admin/variants/variant_1/pricing {"card_amount":null,"call_for_price":true}',
+    ]);
+  });
+
+  it("a 400 on the price is the card rule only when the card price no longer fits", async () => {
+    const withCard = row({ card_amount: 6000 });
+    const fake = api({ get: withCard.pricing, post: { "shop-price": fail(400) } });
+    expect(await saveRow(withCard, { amount: 3000 }, fake)).toMatchObject({ reason: "card" });
+    expect(await saveRow(withCard, { amount: 5000 }, fake)).toMatchObject({ reason: "invalid" });
+    const noCard = api({ post: { "shop-price": fail(400) } });
+    expect(await saveRow(row(), { amount: 3000 }, noCard)).toMatchObject({ reason: "invalid" });
+  });
+
+  it("a refused read writes nothing", async () => {
+    const fake = {
+      calls: [] as string[],
+      get: fail(403),
+      post: async () => pricing(),
+    };
+    expect(await saveRow(row(), { amount: 5200 }, fake)).toEqual({
+      ok: false,
+      reason: "forbidden",
+      pricing: null,
+      reverted: false,
+    });
   });
 });
