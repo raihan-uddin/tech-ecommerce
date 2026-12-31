@@ -1,6 +1,37 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 27 Dec 2026, night. Read this first in any new session, then `docs/WORKFLOW.md`. Start with §0-dec27, then §0-dec24; the older §0 sections hold rules that still apply, by date. What each release brought: `gh release view <tag>`.
+**Last updated:** 30 Dec 2026, night. Read this first in any new session, then `docs/WORKFLOW.md`. Start with §0-dec30, then §0-dec27 and §0-dec24; the older §0 sections hold rules that still apply, by date. What each release brought: `gh release view <tag>`.
+
+## 0-dec30. Online payments tried in the sandboxes; checkout fixes (30 Dec 2026)
+
+Nothing here is released: `main` is ahead of v0.39.0 by PRs 2262 (builder, 27 Dec), 2266, 2269, 2272 and 2273, plus docs. No migration in any of them. The gateways stay **off** at both shops.
+
+**Merged**
+- **Payment failed at checkout (#2265, PR 2266):** the failed state is clear and "Retry Payment" opens the gateway again.
+- **bKash is slow to report (#2268, PR 2269):** after the shopper pays, bKash can need up to half a minute before it reports the payment. The return page now asks again by itself: every 5 seconds, no new question later than 40 seconds, then the "Check again" button. A refused execute is logged as `[payments] bkash: execute answered with an error (code …), reference …`. A bKash login without a readable answer is remembered for 60 seconds. Runbook: `docs/runbooks/online-payments.md`.
+- **Return page wording (#2270 first item, PR 2273):** while the page asks, it shows only the spinner and plain text (`payChecking`, and after a first "not sure" answer `payCheckingLong`, which says not to pay again). The warning box, the phone number and the buttons come only when it has stopped asking.
+- **Payment method tiles (#2267 part, PR 2272):** tiles fill the row (phone one per row, 1024 px up to two, 1440 px up to three, tablet unchanged). A logo uploaded in Admin → Settings → Business & legal → Payments replaces the icon; a wide logo gets up to 80 px. The layout was chosen without Figma (#1609): on phones Figma M40 (171:1258) draws two columns, compare when access is back. **No gateway logo files go into the repo**; the client uploads them (PNG or WebP, square about 120×120 or wide about 240×90, white background, under 50 KB).
+
+**Tried in the sandboxes on 30 Dec (local demo, public sandbox keys; the first run is on #863 and #512, from before PR 2269; the runs on merged code and the fee results are only here)**
+- **bKash, pass:** paid order placed without a press (twice on merged code); wallet without balance, blocked wallet and Cancel on bKash's page all come back to checkout with the cart kept and no order; refunds by hand and through bKash's API, partial twice and the amount above the rest refused; Refund Status shows them Completed.
+- **Customer fee (#494), pass:** 1.85% for bKash and 2.5% for SSLCOMMERZ on items + delivery, rounded up to a whole taka, never on cash or showroom; bKash's page showed the total with the fee; the fee is refunded with the rest.
+- **SSLCOMMERZ, pass locally:** paid, failed, cancelled and risk payments, and refunds through the API. **Not tried:** the IPN with the browser closed (needs staging, a public address), refunds seen in the merchant panel, the expired page, refund by hand, min/max.
+- **bKash sandbox facts:** token at `/auth/grant-token`; execute on a payment that was not approved answers 2056, a repeated execute 2117; the query right after execute can answer 2033; the sandbox sometimes answers 9999 "System Error", and for one payment it kept doing so for hours (the shopper then stays on "not sure" and the payment check takes over). A completed query carries our reference in `merchantInvoice` (not `merchantInvoiceNumber`); this answers the open point in §0-dec27 for the sandbox, to be confirmed with the client's keys.
+- Other public bKash sandbox key sets are refused for tokenised checkout. The demo page `merchantdemo.sandbox.bka.sh` is the old pop-up product, not ours.
+
+**Owner decisions, 30 Dec**
+- The owner gets each client's own bKash and SSLCOMMERZ merchant accounts later; until then we finish our side.
+- Order numbers must not skip, and the order and the invoice keep one number (#2271; the lead's choice, the owner said to go with it). Needs a DB design review before any code.
+
+**Open**
+- **#2267:** failed-payment card against Figma F-19, "cancelled" told apart from "failed", the old amount on a changed cart; a logo that fails to load leaves an empty box (no fallback to the icon); the browser test covers one tile per group only.
+- **#2270:** the first wait (before any answer) does not say "do not pay again"; the shared limit on the status check; stop when the cart's payment changes; log noise; the browser test for leaving the page.
+- **#2271:** not started.
+- `docs/runbooks/payments-go-live.md`: tick what the sandbox runs above proved, when the same runs pass on staging with the client's keys.
+
+**Local computer**
+- The demo (`.claude/worktrees/demo`, ports 9200 and 3200, database `demo_store`) runs `main` of 30 Dec with bKash and SSLCOMMERZ in sandbox mode, fees 1.85% and 2.5%, bKash refunds through the API on. Test orders up to #36.
+- A leftover `jest` run and 20 old `caddy-*-test` containers with their 12 networks were removed (owner's yes). The Caddy test file that failed locally with "no free network address pool" was not run again.
 
 ## 0-dec27. State, order of work and new rules (27 Dec 2026, evening)
 
