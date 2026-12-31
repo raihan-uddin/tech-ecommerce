@@ -6,6 +6,7 @@ import { formatPrice } from "../../src/lib/email/format";
 import { sellerOf, type BusinessSetting } from "../../src/lib/invoice/data";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { alreadyBooked, BOOKING_UNDER_WAY } from "../../src/lib/courier-api/booking";
+import { OWN_DELIVERY } from "../../src/lib/couriers";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import {
   COD_PROVIDER,
@@ -220,7 +221,10 @@ medusaIntegrationTestRunner({
             `${base}/${id}/shipments`,
             {
               items,
-              labels: [{ tracking_number, tracking_url: "", label_url: "" }],
+              labels:
+                courier === OWN_DELIVERY
+                  ? []
+                  : [{ tracking_number, tracking_url: "", label_url: "" }],
               additional_data: { courier },
             },
             { headers, validateStatus: () => true },
@@ -431,57 +435,74 @@ medusaIntegrationTestRunner({
         expect(await o.amount(a)).toMatchObject({ cod_amount: o.total });
       });
 
-      it("a booking cancelled at the courier, the other parcel has the cash, then sent by hand: no screen uses the booking (issue 1925)", async () => {
-        const o = await parcels(2);
-        const a = await o.pack();
-        const b = await o.pack();
-        const at = new Date(Date.now() - 600_000).toISOString();
-        const fulfillments = o.container.resolve(Modules.FULFILLMENT);
-        await fulfillments.updateFulfillment(a, {
-          metadata: {
-            courier_booking: {
-              courier: "pathao",
-              consignment_id: "OLD-1",
-              tracking_number: "OLD-1",
-              status: "cancelled",
-              raw_status: "Cancelled",
-              booked_at: at,
-              status_at: at,
+      it.each([
+        ["sent by hand", "Sundarban Courier", {}],
+        ["sent by hand, after a test booking", "Sundarban Courier", { sandbox: true }],
+        ["with our own people", OWN_DELIVERY, {}],
+      ])(
+        "a booking cancelled at the courier, the other parcel has the cash, then %s: no screen uses the booking (issue 1925)",
+        async (_name, courier, mode) => {
+          const o = await parcels(2);
+          const a = await o.pack();
+          const b = await o.pack();
+          const at = new Date(Date.now() - 600_000).toISOString();
+          const fulfillments = o.container.resolve(Modules.FULFILLMENT);
+          await fulfillments.updateFulfillment(a, {
+            metadata: {
+              courier_booking: {
+                courier: "pathao",
+                consignment_id: "OLD-0001",
+                tracking_number: "OLD-0001",
+                status: "cancelled",
+                raw_status: "Cancelled",
+                booked_at: at,
+                status_at: at,
+                ...mode,
+              },
+              cod_amount: o.total,
             },
-            cod_amount: o.total,
-          },
-        });
-        expect((await o.ship(b, "BB-1")).status).toBe(200);
-        await fulfillments.updateFulfillment(b, {
-          metadata: { courier: "Pathao", cod_amount: o.total },
-        });
-        expect(await o.amount(a)).toMatchObject({ cod_amount: 0 });
-        expect(await o.text()).not.toContain("OLD-1");
+          });
+          expect((await o.ship(b, "PATHAO-B1")).status).toBe(200);
+          // Which parcel has the cash was not certain then: staff gave it to this one.
+          await fulfillments.updateFulfillment(b, { metadata: { cod_amount: o.total } });
+          expect(await o.amount(a)).toMatchObject({ cod_amount: 0, sent: null });
+          expect(await o.text()).not.toContain("OLD-0001");
 
-        expect((await o.ship(a, "SB-1", "Sundarban Courier")).status).toBe(200);
-        expect(await o.saved(a)).toMatchObject({ courier: "Sundarban Courier", cod_amount: 0 });
-        expect(await o.cash()).toMatchObject({ uncollected: 0 });
-        const label = await o.text();
-        expect(label).toContain("SB-1");
-        expect(label).not.toContain("OLD-1");
-        const { data } = await api.get("/admin/shipments", { headers: o.headers });
-        const row = (id: string) => data.shipments.find((s: { id: string }) => s.id === id);
-        expect(row(a)).toMatchObject({
-          group: "on_the_way",
-          courier: "Sundarban Courier",
-          tracking_number: "SB-1",
-          raw_status: null,
-          by_hand: true,
-          cod_amount: 0,
-        });
-        expect(row(b)).toMatchObject({ cod_amount: o.total });
-        expect((await o.deliver(b)).status).toBe(200);
-        const later = await api.get("/admin/shipments", { headers: o.headers });
-        expect(later.data.shipments.find((s: { id: string }) => s.id === b)).toMatchObject({
-          group: "delivered",
-          cod_amount: o.total,
-        });
-      });
+          const own = courier === OWN_DELIVERY;
+          expect((await o.ship(a, "SUNDARBAN-A1", courier)).status).toBe(200);
+          expect(await o.saved(a)).toMatchObject({ courier, cod_amount: 0 });
+          expect(await o.amount(a)).toMatchObject({ cod_amount: 0, sent: 0 });
+          expect(await o.cash()).toMatchObject({ uncollected: 0 });
+          const label = await o.text();
+          expect(label).not.toContain("OLD-0001");
+          if (!own) expect(label).toContain("SUNDARBAN-A1");
+          expect(count(label, taka(o.total))).toBe(1);
+          expect(count(label, "Collect no cash")).toBe(1);
+
+          const row = async (id: string) =>
+            (await api.get("/admin/shipments", { headers: o.headers })).data.shipments.find(
+              (s: { id: string }) => s.id === id,
+            );
+          expect(await row(a)).toMatchObject({
+            group: "on_the_way",
+            courier: own ? "Own delivery" : courier,
+            tracking_number: own ? null : "SUNDARBAN-A1",
+            raw_status: null,
+            by_hand: true,
+            own_delivery: own,
+            sandbox: false,
+            cod_amount: 0,
+          });
+          expect(await row(b)).toMatchObject({ group: "on_the_way", cod_amount: o.total });
+
+          expect((await o.deliver(b)).status).toBe(200);
+          expect(await row(b)).toMatchObject({ group: "delivered", cod_amount: o.total });
+          const list = await api.get("/admin/cod-cash", { headers: o.headers });
+          expect(list.data.orders).toMatchObject([
+            { order_id: o.id, courier: "Pathao", tracking_number: "PATHAO-B1", amount: o.total },
+          ]);
+        },
+      );
 
       it("cash: pay at showroom: nothing is saved, the money is taken at the counter", async () => {
         const o = await parcels(1, SHOWROOM_PROVIDER, STORE_PICKUP);

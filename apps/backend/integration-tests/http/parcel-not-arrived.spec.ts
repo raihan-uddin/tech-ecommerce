@@ -7,7 +7,11 @@ import {
   FAKE_VALUES,
   installFakeCourier,
 } from "../../src/lib/courier-api/__tests__/fake-connector";
-import { activeProvider, refreshStatus } from "../../src/lib/courier-api/booking";
+import {
+  activeProvider,
+  refreshStatus,
+  syncCourierStatuses,
+} from "../../src/lib/courier-api/booking";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
 import type { inStockTransaction } from "../../src/lib/stock-transaction";
@@ -644,12 +648,29 @@ medusaIntegrationTestRunner({
           const lost = await sent(1);
           await save(lost.f, booking("in_transit", "Parcel lost"));
           expect((await notArrived(lost.id, lost.f, LOST)).status).toBe(200);
-          // The courier's news about a closed parcel changes nothing.
-          courier.state.status = "delivered";
+          // The courier's news about a closed parcel does not change the order. "Delivered" is
+          // written in the order's history, once (issue 1925).
           const provider = (await activeProvider(c, FAKE_COURIER))!;
+          const late = () => entries("order.parcel_delivered_late");
+          courier.state.status = "in_transit";
           expect(await refreshStatus(c, lost.f, provider)).toBe(false);
+          expect(await late()).toEqual([]);
+          const before = await order(lost.id);
+          courier.state.status = "delivered";
+          expect(await syncCourierStatuses(c)).toBe(1);
+          expect(await syncCourierStatuses(c)).toBe(0);
+          expect(await refreshStatus(c, lost.f, provider)).toBe(false);
+          expect(await late()).toMatchObject([
+            {
+              entity_id: lost.id,
+              actor_user_id: null,
+              after: { fulfillment_id: lost.f, state: "delivered", tracking_number: "TRACK-001" },
+            },
+          ]);
           const after = await order(lost.id);
           expect(after.fulfillments[0].delivered_at).toBeNull();
+          expect(after.fulfillments[0].canceled_at).toEqual(before.fulfillments[0].canceled_at);
+          expect(after.items).toEqual(before.items);
 
           // Switched off: nobody tells us, so staff's word counts.
           const unknown = await sent(1);

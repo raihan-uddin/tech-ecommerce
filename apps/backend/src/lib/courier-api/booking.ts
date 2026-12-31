@@ -10,6 +10,7 @@ import { recordAudit, recordAuditWithRetry, type AuditActor } from "../audit/rec
 import { normalizeBdMobile } from "../bd-mobile";
 import { COURIERS, isOwnDelivery, parcelBooking } from "../couriers";
 import { isFailedAttempt, queueParcelStatusEmail } from "../email/delivery-status-emails";
+import { notArrivedOf } from "../not-arrived";
 import { didNotArrive } from "../parcel-state";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { endEmptyChange } from "../order-empty-change";
@@ -466,7 +467,7 @@ export const carriedBy = (f: FulfilmentRow) => (parcelBooking(f) ? bookingOf(f) 
  * A parcel that is still in the shop after its booking was cancelled at the courier: that booking,
  * and the cash it was to collect, are about no parcel any more.
  */
-const inShop = (f: FulfilmentRow) =>
+export const inShop = (f: FulfilmentRow) =>
   f.shipped_at || f.delivered_at || f.canceled_at ? f : withoutCancelled(f);
 /** The booking to print on the parcel's label. */
 export const labelBooking = (f: FulfilmentRow) => carriedBy(inShop(f));
@@ -1063,8 +1064,8 @@ export const statusJob = { pageSize: 200 };
 /**
  * Asks the couriers for the status of every parcel booked by API that is shipped and not yet
  * delivered (last 30 days), and saves a changed status on the fulfilment. "Delivered" marks the
- * fulfilment delivered, as staff would by hand. A parcel that fails is tried again on the next
- * run. Does nothing while no courier API is switched on. Returns how many statuses changed.
+ * fulfilment delivered, as staff would by hand. A parcel that staff closed (`didNotArrive`) is asked
+ * about too: "delivered" is still news then. A parcel that fails is tried again on the next run. Does nothing while no courier API is switched on. Returns how many statuses changed.
  */
 export async function syncCourierStatuses(container: MedusaContainer): Promise<number> {
   const providers = new Map<string, ActiveProvider>();
@@ -1085,7 +1086,7 @@ export async function syncCourierStatuses(container: MedusaContainer): Promise<n
     const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "fulfillment",
       fields: ["id", "metadata", "order.id"],
-      filters: { shipped_at: { $gte: since }, delivered_at: null, canceled_at: null },
+      filters: { shipped_at: { $gte: since }, delivered_at: null },
       pagination: { skip, take: statusJob.pageSize, order: { shipped_at: "DESC", id: "ASC" } },
     });
     const page = data as unknown as Row[];
@@ -1133,13 +1134,47 @@ export async function refreshStatus(
       (FulfilmentRow & { delivered_at?: unknown; order?: { id: string } | null }) | undefined;
     const booking = f && bookingOf(f);
     if (!f || !booking || FINAL_STATUSES.includes(booking.status)) return false;
-    // Staff said that it came back or is lost: the order went on without it.
-    if (didNotArrive(f)) return false;
     // Only the server the parcel was booked on knows it: the other one may hold another parcel
     // under the same number.
     if (!!booking.sandbox !== provider.sandbox) return false;
 
     const { status, raw_status } = await provider.track(booking.consignment_id);
+    // Staff said that it came back or is lost: the order went on without it. Only "delivered" is news
+    // then: the customer may have the products and the courier the cash. Staff get an entry in the
+    // order's history, once; the order, its cash and the customer are left alone.
+    if (didNotArrive(f)) {
+      if (status !== "delivered" || !f.order?.id) return false;
+      const { courier, consignment_id, tracking_number } = booking;
+      const kept = await recordAuditWithRetry(container, {
+        actor: { user_id: null, role: null },
+        action: "order.parcel_delivered_late",
+        entity_type: "order",
+        entity_id: f.order.id,
+        before: { fulfillment_id: f.id, state: notArrivedOf(f)?.result ?? "cancelled" },
+        after: {
+          fulfillment_id: f.id,
+          state: "delivered",
+          courier,
+          consignment_id,
+          tracking_number,
+          raw_status,
+        },
+        source: "system",
+      });
+      if (kept === "lost") return false; // asked again on the next run
+      await container.resolve(Modules.FULFILLMENT).updateFulfillment(f.id, {
+        metadata: {
+          ...(f.metadata ?? {}),
+          courier_booking: {
+            ...booking,
+            status,
+            raw_status,
+            status_at: new Date().toISOString(),
+          },
+        },
+      });
+      return true;
+    }
     const next = status ?? booking.status;
     if (next === booking.status && raw_status === booking.raw_status) return false;
     // Once per new wording: the parcel keeps its status until the word is added to the courier's

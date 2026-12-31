@@ -66,7 +66,11 @@ goods again needs "I checked the courier portal", also when the order is paid.
   5. Follow it on the courier's website. When it is delivered, mark the parcel delivered and record
      the payment on the order, as for any parcel booked by hand.
 - **Status** comes from the courier's API: the store asks every 15 minutes about parcels that
-  are not yet delivered, returned or cancelled.
+  are not yet delivered, returned or cancelled. A parcel that staff closed as came back or lost is asked
+  about too: if the courier later says "delivered", the order's **History** gets
+  `order.parcel_delivered_late` and Shipments shows the courier's word on that parcel. The order does
+  not change: ask the courier where the parcel and its cash are, and record cash that came in under
+  Orders → Cash on delivery.
 - **Switching between `Sandbox` and `Live`:** a parcel is asked about and cancelled only in the
   mode it was booked in. Before switching, finish the open parcels: until you switch back their
   status stands still and they are handled on the courier's website.
