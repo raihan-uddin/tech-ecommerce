@@ -211,7 +211,7 @@ const T = {
     emailNoticeDoneSubject: "Your account email address was changed",
     emailNoticeDoneHeading: "Your email address was changed",
     emailNoticeDoneBody:
-      "The email address on your account has been updated. If you did not make this change, contact us right away.",
+      "The email address on your account has been updated. If you did not make this change, contact us right away. If Google sign-in is connected to your account, it stays connected. You can disconnect it on Profile & Security.",
     emailInUseSubject: "Someone tried to use this email address",
     emailInUseHeading: "This address is already on an account",
     emailInUseBody:
@@ -383,7 +383,7 @@ const T = {
     emailNoticeDoneSubject: "আপনার অ্যাকাউন্টের ইমেইল ঠিকানা বদলানো হয়েছে",
     emailNoticeDoneHeading: "আপনার ইমেইল ঠিকানা বদলানো হয়েছে",
     emailNoticeDoneBody:
-      "আপনার অ্যাকাউন্টের ইমেইল ঠিকানা বদলানো হয়েছে। এটি আপনি না করে থাকলে এখনই আমাদের সাথে যোগাযোগ করুন।",
+      "আপনার অ্যাকাউন্টের ইমেইল ঠিকানা বদলানো হয়েছে। এটি আপনি না করে থাকলে এখনই আমাদের সাথে যোগাযোগ করুন। আপনার অ্যাকাউন্টে Google লগইন সংযুক্ত থাকলে তা সংযুক্তই থাকবে। প্রোফাইল ও নিরাপত্তা থেকে সেটি বিচ্ছিন্ন করতে পারবেন।",
     emailInUseSubject: "কেউ এই ইমেইল ঠিকানাটি ব্যবহার করার চেষ্টা করেছে",
     emailInUseHeading: "এই ঠিকানাটি একটি অ্যাকাউন্টে আছে",
     emailInUseBody:

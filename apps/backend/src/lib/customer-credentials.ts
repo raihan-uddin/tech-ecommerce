@@ -174,6 +174,16 @@ const audit = (trx: Trx, customerId: string, action: string, extra: Row = {}) =>
     after: { fields: [action === "customer.password_changed" ? "password" : "email"], ...extra },
   } satisfies AuditInput);
 
+/** The stored hash of a password login; with `lock`, the row is held until the transaction ends. */
+async function passwordHash(db: Trx, providerIdentityId: string, lock = false) {
+  const { rows } = await db.raw(
+    `select provider_metadata->>'password' as hash from provider_identity
+      where id = ? and deleted_at is null ${lock ? "for update" : ""}`,
+    [providerIdentityId],
+  );
+  return rows[0]?.hash as string | undefined;
+}
+
 /** Every login of the customer: auth identity and provider identity ids, provider, entity id. */
 async function loginsOf(db: Trx, customerId: string) {
   const { rows } = await db.raw(
@@ -230,6 +240,9 @@ export async function attachLoginPhone(
 
 export const loginPhoneOf = (req: MedusaRequest) => (req as unknown as WithPhone).tnLoginPhone;
 
+const wrongPassword = () =>
+  new CustomerCredentialsError("wrong_password", 401, "Current password is incorrect.");
+
 async function verifyCurrentPassword(scope: MedusaContainer, phone: string, password: string) {
   const res = await scope.resolve(Modules.AUTH).authenticate(PHONEPASS, {
     url: "/store/customers/me/password",
@@ -239,7 +252,7 @@ async function verifyCurrentPassword(scope: MedusaContainer, phone: string, pass
     protocol: "https",
   });
   if (!res.success) {
-    throw new CustomerCredentialsError("wrong_password", 401, "Current password is incorrect.");
+    throw wrongPassword();
   }
 }
 
@@ -324,30 +337,43 @@ async function finishPasswordReset(scope: MedusaContainer, customerId: string) {
     return { ids, removed: await removeOtherGoogleLogins(trx, customerId, email) };
   });
   forgetRevocation(done.ids);
-  if (done.removed) await notifyLoginRemoved(scope, customerId);
+  if (done.removed) void notifyLoginRemoved(scope, customerId); // the answer does not wait for it
 }
 
 /**
  * Middleware on core's POST /auth/customer/phonepass/update (forgot-password reset; issue 1557).
  * Core stamps only the phone login, so a session under the customer's Google login survived a
- * reset. When the reset succeeds, `finishPasswordReset` runs for the customer. Core's
- * `validateToken` puts the customer on `req.auth_context`, read once the answer is sent.
+ * reset. When the reset succeeds, `finishPasswordReset` runs before the answer goes out, twice if
+ * needed. If it fails both times the answer is 500: the customer asks for a new link, and that
+ * reset runs it again. Core's `validateToken` puts the customer on `req.auth_context`.
  */
 export function finishAfterReset(
   req: MedusaRequest,
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
-  res.on("finish", () => {
-    if (res.statusCode !== 200) return;
+  const json = res.json.bind(res);
+  res.json = (body: unknown) => {
     const customerId = (req as AuthenticatedMedusaRequest).auth_context?.actor_id;
-    if (!customerId) return;
-    finishPasswordReset(req.scope, customerId).catch((err: Error) =>
-      req.scope
-        .resolve(ContainerRegistrationKeys.LOGGER)
-        .error(`phonepass reset: sign-out and clean-up failed: ${err.message}`),
-    );
-  });
+    if (res.statusCode !== 200 || !customerId) return json(body);
+    const finish = () => finishPasswordReset(req.scope, customerId);
+    void finish()
+      .catch(finish)
+      .then(
+        () => json(body),
+        (err: Error) => {
+          req.scope
+            .resolve(ContainerRegistrationKeys.LOGGER)
+            .error(`phonepass reset: sign-out and clean-up failed: ${err.message}`);
+          res.status(500);
+          json({
+            type: "unexpected_state",
+            message: "The password reset could not be finished. Ask for a new link and try again.",
+          });
+        },
+      );
+    return res;
+  };
   next();
 }
 
@@ -487,7 +513,16 @@ export async function requestCustomerEmailChange(
   body: ChangeEmailBody,
 ): Promise<{ ok: true }> {
   const login = await passwordLogin(scope, customerId);
+  const checkedHash = await passwordHash(pgOf(scope), login.provider_identity_id);
   await verifyCurrentPassword(scope, login.entity_id, body.current_password);
+  // Before a link is saved: the password that was checked is still the account's. The customer's
+  // row is locked first, as everywhere, then the login, which a password change writes.
+  const samePassword = async (trx: Trx) => {
+    await trx.raw(`select 1 from customer where id = ? for update`, [customerId]);
+    if ((await passwordHash(trx, login.provider_identity_id, true)) !== checkedHash) {
+      throw wrongPassword();
+    }
+  };
 
   const customers = scope.resolve(Modules.CUSTOMER);
   const customer = await customers.retrieveCustomer(customerId, { select: ["id", "email"] });
@@ -538,6 +573,7 @@ export async function requestCustomerEmailChange(
 
   if (await emailTaken(pgOf(scope), newEmail, customerId)) {
     await pgOf(scope).transaction(async (trx) => {
+      await samePassword(trx);
       // As for a free address, older links stop working (issue 1595).
       await dropPendingEmailChange(trx, customerId);
       await audit(trx, customerId, "customer.email_change_requested");
@@ -551,6 +587,7 @@ export async function requestCustomerEmailChange(
     return { ok: true };
   }
   const token = await pgOf(scope).transaction(async (trx) => {
+    await samePassword(trx);
     const t = await newChangeToken(trx, { customerId, oldEmail, newEmail, locale });
     await audit(trx, customerId, "customer.email_change_requested");
     return t;
