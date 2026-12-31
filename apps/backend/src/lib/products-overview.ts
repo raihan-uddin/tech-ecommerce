@@ -25,6 +25,9 @@ import { getStockState, type StockState } from "./stock-state";
  *   has it;
  * - `low_stock` / `out_of_stock`: the stock state of lib/stock-state (the same as the shop).
  *
+ * A row also carries its brand and the category paths it is in (issue 2302), for the brand
+ * and category filters.
+ *
  * The whole catalogue is read and filtered in memory: there is no index on metadata, and the stock
  * state is not a column. The rows are kept between requests while a cheap fingerprint of the
  * tables they come from is unchanged (`getOverviewRows`, issue 1076), so a request costs one
@@ -57,6 +60,10 @@ const GAPS = ["no_price", "no_category", "stock_not_counted"] as const;
 export type Gaps = Record<(typeof GAPS)[number], boolean>;
 const NO_GAPS: Gaps = { no_price: false, no_category: false, stock_not_counted: false };
 
+/** Where a product sits (issue 2302): its brand, and each category's path (`root.child.self`). */
+export type Placement = { brand_id: string | null; category_paths: string[] };
+const NO_PLACEMENT: Placement = { brand_id: null, category_paths: [] };
+
 export type OverviewProduct = {
   id: string;
   title: string;
@@ -68,29 +75,30 @@ export type OverviewProduct = {
   variants?: { sku?: string | null }[] | null;
 };
 
-export type OverviewRow = Gaps & {
-  id: string;
-  title: string;
-  handle: string;
-  status: string;
-  thumbnail: string | null;
-  skus: string[];
-  missing_seo: boolean;
-  missing_content: boolean;
-  /** Whose text the product page shows (issue 303); `missing` = no description. */
-  content_status: "unique" | "distributor_copy" | "missing";
-  needs_photo: boolean;
-  noindex: boolean;
-  needs_check: boolean;
-  possible_duplicates: boolean;
-  /** The open check: why and the staff note. */
-  check?: { reasons: string[]; note: string | null };
-  /** The other products that look the same. */
-  twins?: Twin[];
-  /** Only with `stock.view`. */
-  stock_state?: StockState;
-  low_stock_qty?: number;
-};
+export type OverviewRow = Gaps &
+  Placement & {
+    id: string;
+    title: string;
+    handle: string;
+    status: string;
+    thumbnail: string | null;
+    skus: string[];
+    missing_seo: boolean;
+    missing_content: boolean;
+    /** Whose text the product page shows (issue 303); `missing` = no description. */
+    content_status: "unique" | "distributor_copy" | "missing";
+    needs_photo: boolean;
+    noindex: boolean;
+    needs_check: boolean;
+    possible_duplicates: boolean;
+    /** The open check: why and the staff note. */
+    check?: { reasons: string[]; note: string | null };
+    /** The other products that look the same. */
+    twins?: Twin[];
+    /** Only with `stock.view`. */
+    stock_state?: StockState;
+    low_stock_qty?: number;
+  };
 
 const written = (v: unknown) => typeof v === "string" && v.trim() !== "";
 
@@ -101,6 +109,7 @@ export function overviewRow(
     check?: CheckView | undefined;
     twins?: Twin[] | undefined;
     gaps?: Gaps | undefined;
+    placement?: Placement | undefined;
   } = {},
 ): OverviewRow {
   const check = extra.check?.status === "open" ? extra.check : undefined;
@@ -115,6 +124,8 @@ export function overviewRow(
     skus: (p.variants ?? []).flatMap((v) => (v.sku ? [v.sku] : [])),
     ...NO_GAPS,
     ...extra.gaps,
+    ...NO_PLACEMENT,
+    ...extra.placement,
     missing_seo: !written(meta.seo_title) || !written(meta.seo_description),
     missing_content: !written(p.description),
     content_status: !written(p.description)
@@ -168,6 +179,23 @@ export function tabCounts(rows: OverviewRow[], tabs: readonly OverviewTab[]) {
   return Object.fromEntries(tabs.map((tab) => [tab, rows.filter((r) => inTab(r, tab)).length]));
 }
 
+/**
+ * In the brand (issue 2302), and in the category: directly, or with `subcats` also in one of
+ * its sub-categories at any depth (the category is then anywhere on the path).
+ */
+export function matchesPlacement(
+  row: OverviewRow,
+  f: { brand?: string | undefined; category?: string | undefined; subcats: boolean },
+): boolean {
+  if (f.brand && row.brand_id !== f.brand) return false;
+  if (!f.category) return true;
+  const category = f.category;
+  return row.category_paths.some((path) => {
+    const ids = path.split(".");
+    return f.subcats ? ids.includes(category) : ids[ids.length - 1] === category;
+  });
+}
+
 /** Extra filters that narrow the tab: every one must hold (the tab itself is one of them). */
 export const ALSO_FILTERS = OVERVIEW_TABS.filter((t) => t !== "all");
 
@@ -176,6 +204,11 @@ export type OverviewQuery = {
   q: string;
   /** Narrow the tab further: a row must be in every one of these as well. */
   also: OverviewTab[];
+  /** Only this brand's products (issue 2302). */
+  brand?: string | undefined;
+  /** Only this category's products; with `subcats` also its sub-categories' (issue 2302). */
+  category?: string | undefined;
+  subcats?: boolean;
   limit: number;
   offset: number;
   /** Tabs this role may see (stock tabs only with `stock.view`). */
@@ -188,8 +221,16 @@ export type OverviewQuery = {
  * forgotten things show published products first: those are in the shop already.
  */
 export function queryOverview(rows: OverviewRow[], query: OverviewQuery) {
+  const placement = {
+    brand: query.brand,
+    category: query.category,
+    subcats: query.subcats ?? true,
+  };
   const narrowed = rows.filter(
-    (r) => matchesSearch(r, query.q) && query.also.every((f) => inTab(r, f)),
+    (r) =>
+      matchesSearch(r, query.q) &&
+      query.also.every((f) => inTab(r, f)) &&
+      matchesPlacement(r, placement),
   );
   const matching = narrowed.filter((r) => inTab(r, query.tab));
   if (GAPS.some((gap) => gap === query.tab)) {
@@ -202,15 +243,27 @@ export function queryOverview(rows: OverviewRow[], query: OverviewQuery) {
   };
 }
 
-/** The forgotten things per product. A price list's price is not the normal price. */
-async function loadGaps(container: MedusaContainer): Promise<Map<string, Gaps>> {
+/**
+ * The forgotten things per product, and its brand and category paths (issue 2302), in one
+ * query. A price list's price is not the normal price. The brand and categories are read by
+ * `product_id`, which both link tables index.
+ */
+async function loadGaps(
+  container: MedusaContainer,
+): Promise<Map<string, { gaps: Gaps; placement: Placement }>> {
   const { rows } = (await container.resolve(ContainerRegistrationKeys.PG_CONNECTION).raw(
     `select p.id,
             coalesce(v.no_price, true) as no_price,
             coalesce(v.stock_not_counted, false) as stock_not_counted,
             not exists (select 1 from product_category_product pc
                           join product_category c on c.id = pc.product_category_id
-                         where pc.product_id = p.id and c.deleted_at is null) as no_category
+                         where pc.product_id = p.id and c.deleted_at is null) as no_category,
+            (select l.brand_id from product_product_brand_brand l
+              where l.product_id = p.id and l.deleted_at is null
+              limit 1) as brand_id,
+            array(select coalesce(nullif(c.mpath, ''), c.id) from product_category_product pc
+                    join product_category c on c.id = pc.product_category_id
+                   where pc.product_id = p.id and c.deleted_at is null) as category_paths
        from product p
        left join (
          select pv.product_id,
@@ -231,8 +284,13 @@ async function loadGaps(container: MedusaContainer): Promise<Map<string, Gaps>> 
           group by pv.product_id
        ) v on v.product_id = p.id
       where p.deleted_at is null`,
-  )) as { rows: ({ id: string } & Gaps)[] };
-  return new Map(rows.map(({ id, ...gaps }) => [id, gaps]));
+  )) as { rows: ({ id: string } & Gaps & Placement)[] };
+  return new Map(
+    rows.map(({ id, brand_id, category_paths, ...gaps }) => [
+      id,
+      { gaps, placement: { brand_id, category_paths } },
+    ]),
+  );
 }
 
 /** Every product as an overview row, by name. Stock only when `withStock` (`stock.view`). */
@@ -274,7 +332,8 @@ export async function loadOverview(
       overviewRow(p, stock[p.id], {
         check: checkOf.get(p.id),
         twins: twins.get(p.id),
-        gaps: gaps.get(p.id),
+        gaps: gaps.get(p.id)?.gaps,
+        placement: gaps.get(p.id)?.placement,
       }),
     )
     .sort((a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" }));
@@ -303,6 +362,8 @@ const STAMP_TABLES = [
   "price",
   "variant_price_info",
   "product_category",
+  // The brand of a product (issue 2302).
+  "product_product_brand_brand",
   // The locations the shop sells from (issue 1761).
   "store",
   "stock_location",

@@ -34,6 +34,8 @@ describe("products overview flags (issue 306)", () => {
       no_price: false,
       no_category: false,
       stock_not_counted: false,
+      brand_id: null,
+      category_paths: [],
       missing_seo: false,
       missing_content: false,
       content_status: "distributor_copy",
@@ -244,5 +246,65 @@ describe("what is easily forgotten (issue 2139)", () => {
     expect(ids("no_price").products.map((r) => r.id)).toEqual(["live_1", "live_2"]);
     expect(ids("all").products.map((r) => r.id)).toEqual(["draft_1", "live_1"]);
     expect(ids("all").counts).toMatchObject({ no_price: 3, no_category: 0 });
+  });
+});
+
+describe("brand and category filters (issue 2302)", () => {
+  // Cameras (pcat_cam) › Dome (pcat_dome); Recorders (pcat_nvr) on its own.
+  const row = (id: string, status: string, brand_id: string | null, category_paths: string[]) =>
+    overviewRow(
+      product({ id, title: id, status, description: id === "d1" ? "" : "ok" }),
+      undefined,
+      {
+        placement: { brand_id, category_paths },
+      },
+    );
+  const rows = [
+    row("a1", "published", "brand_a", ["pcat_cam"]),
+    row("a2", "draft", "brand_a", ["pcat_cam.pcat_dome"]),
+    row("b1", "published", "brand_b", ["pcat_cam.pcat_dome", "pcat_nvr"]),
+    row("d1", "published", null, []),
+  ];
+  const run = (over: Partial<Parameters<typeof queryOverview>[1]>) =>
+    queryOverview(rows, {
+      tab: "all",
+      q: "",
+      also: [],
+      limit: 50,
+      offset: 0,
+      tabs: OVERVIEW_TABS,
+      ...over,
+    });
+  const ids = (over: Partial<Parameters<typeof queryOverview>[1]>) =>
+    run(over).products.map((r) => r.id);
+
+  it("a brand shows only its products", () => {
+    expect(ids({ brand: "brand_a" })).toEqual(["a1", "a2"]);
+    expect(ids({ brand: "brand_none" })).toEqual([]);
+  });
+
+  it("a category includes its sub-categories by default; subcats off keeps only its own", () => {
+    expect(ids({ category: "pcat_cam" })).toEqual(["a1", "a2", "b1"]);
+    expect(ids({ category: "pcat_cam", subcats: false })).toEqual(["a1"]);
+    expect(ids({ category: "pcat_dome" })).toEqual(["a2", "b1"]);
+    expect(ids({ category: "pcat_nvr" })).toEqual(["b1"]);
+  });
+
+  it("works with the tab, search, extra filters, paging and narrows the counts", () => {
+    const r = run({ brand: "brand_a", category: "pcat_cam", tab: "draft" });
+    expect(r.products.map((x) => x.id)).toEqual(["a2"]);
+    expect(r.count).toBe(1);
+    expect(r.counts).toMatchObject({ all: 2, published: 1, draft: 1 });
+    expect(ids({ category: "pcat_cam", q: "b1" })).toEqual(["b1"]);
+    expect(ids({ category: "pcat_cam", also: ["published"] })).toEqual(["a1", "b1"]);
+    const paged = run({ category: "pcat_cam", limit: 2, offset: 2 });
+    expect(paged.products.map((x) => x.id)).toEqual(["b1"]);
+    expect(paged.count).toBe(3);
+  });
+
+  it("a row without brand or category is in neither filter", () => {
+    expect(rows[3]).toMatchObject({ brand_id: null, category_paths: [] });
+    expect(ids({ brand: "brand_a" })).not.toContain("d1");
+    expect(ids({ category: "pcat_cam" })).not.toContain("d1");
   });
 });

@@ -339,6 +339,41 @@ medusaIntegrationTestRunner({
         expect((await get("?tab=no_price")).data.count).toBe(0);
       });
 
+      it("brand and category filters, with or without sub-categories (issue 2302)", async () => {
+        const post = async (path: string, body: object, status = 200) => {
+          const res = await api.post(path, body, { headers: owner, ...ok });
+          expect([path, res.status]).toEqual([path, status]);
+          return res.data;
+        };
+        const idOf = async (sku: string) => (await get(`?q=${sku}`)).data.products[0].id as string;
+        const x = await idOf("SKU-A");
+        const y = await idOf("SKU-C");
+        const { brand } = await post("/admin/brands", { name: "Overview brand" }, 201);
+        const parent = (await post("/admin/product-categories", { name: "Parent" }))
+          .product_category.id as string;
+        const child = (
+          await post("/admin/product-categories", { name: "Child", parent_category_id: parent })
+        ).product_category.id as string;
+        await post(`/admin/product-categories/${child}/products`, { add: [x] });
+        await post(`/admin/product-categories/${parent}/products`, { add: [y] });
+        await post(`/admin/products/${x}`, { additional_data: { brand_id: brand.id } });
+
+        expect(titles(await get(`?category=${parent}`))).toEqual([
+          "Alpha camera",
+          "Charlie recorder",
+        ]);
+        expect(titles(await get(`?category=${parent}&subcats=no`))).toEqual(["Charlie recorder"]);
+        expect(titles(await get(`?category=${child}`))).toEqual(["Alpha camera"]);
+        const branded = await get(`?brand=${brand.id}`);
+        expect(titles(branded)).toEqual(["Alpha camera"]);
+        expect(branded.data.counts.all).toBe(1);
+        expect((await get(`?brand=${encodeURIComponent("x'y")}`)).status).toBe(400);
+
+        // The brand link is in the cache fingerprint: taking the brand off shows at once.
+        await post(`/admin/products/${x}`, { additional_data: { brand_id: null } });
+        expect(titles(await get(`?brand=${brand.id}`))).toEqual([]);
+      });
+
       it("a role without stock.view gets no stock states and no stock tabs", async () => {
         const res = await get("", writer);
         expect(res.status).toBe(200);
