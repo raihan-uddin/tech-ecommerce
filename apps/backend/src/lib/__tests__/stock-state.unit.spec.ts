@@ -5,6 +5,7 @@ import {
   inStockMin,
   outOfStockListing,
   productInStockMin,
+  productStockByLocation,
   sellableLocations,
   stockOf,
   variantAvailability,
@@ -257,5 +258,64 @@ describe("only stock at locations the shop sells from counts (issue 1761)", () =
     await expect(getStockState(container, ["p"])).rejects.toThrow("db down");
     await expect(variantAvailability(container, ["p"])).rejects.toThrow("db down");
     await expect(availableQuantities(container, ["v_p"])).rejects.toThrow("db down");
+  });
+});
+
+describe("a product's units by location (issue 2312)", () => {
+  const tracked = (...levels: Level[][]) => ({
+    manage_inventory: true,
+    inventory_items: levels.map((location_levels) => ({
+      required_quantity: 1,
+      inventory: { location_levels },
+    })),
+  });
+
+  it("one variant: free units per location; the total only where the shop sells", () => {
+    expect(
+      productStockByLocation(
+        [tracked([at("A", 8), at("W", 31, 1), at("X", 4)])],
+        new Set(["A", "W"]),
+      ),
+    ).toEqual({ total: 38, by_location: { A: 8, W: 30, X: 4 } });
+    // No selling location known (setup mistake): every location counts, as the stock state does.
+    expect(productStockByLocation([tracked([at("A", 8), at("X", 4)])], null)?.total).toBe(12);
+  });
+
+  it("several variants are summed per location", () => {
+    expect(
+      productStockByLocation(
+        [tracked([at("A", 2)]), tracked([at("A", 3), at("W", 5)])],
+        new Set(["A", "W"]),
+      ),
+    ).toEqual({ total: 10, by_location: { A: 5, W: 5 } });
+  });
+
+  it("a kit or bundle counts as many as its scarcest part allows; oversold is 0", () => {
+    const kit = {
+      manage_inventory: true,
+      inventory_items: [
+        { required_quantity: 2, inventory: { location_levels: [at("A", 7), at("W", 1)] } },
+        { required_quantity: 1, inventory: { location_levels: [at("A", 9)] } },
+      ],
+    };
+    expect(productStockByLocation([kit], new Set(["A", "W"]))).toEqual({
+      total: 4, // 8 of the first part over both, 9 of the second
+      by_location: { A: 3, W: 0 },
+    });
+    expect(productStockByLocation([tracked([at("A", 1, 3)])], new Set(["A"]))).toEqual({
+      total: 0,
+      by_location: { A: 0 },
+    });
+  });
+
+  it("not counted (managed inventory off on any variant): null; no level: nothing listed", () => {
+    expect(
+      productStockByLocation(
+        [tracked([at("A", 8)]), { manage_inventory: false, inventory_items: [] }],
+        null,
+      ),
+    ).toBeNull();
+    expect(productStockByLocation([tracked([])], null)).toEqual({ total: 0, by_location: {} });
+    expect(productStockByLocation([], null)).toEqual({ total: 0, by_location: {} });
   });
 });

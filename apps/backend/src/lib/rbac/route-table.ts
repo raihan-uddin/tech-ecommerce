@@ -372,6 +372,9 @@ const changeStockLocations =
  * the URL, status, categories, variants, prices, sales channels, brand …) needs `catalogue.edit`.
  * The only metadata key they may set here is `seo_noindex`, and only with `content.publish` too;
  * SEO and content text go through our own routes, which check them (issues 304, 303).
+ * `additional_data` is content-safe only when it holds nothing but `expected_updated_at` (the
+ * stale-write check, issue 2325) or is empty or null (no change); any other key, such as
+ * `brand_id`, needs `catalogue.edit`.
  */
 export const PRODUCT_CONTENT_FIELDS = new Set([
   "title",
@@ -389,9 +392,21 @@ export const productUpdate: Need = {
     const meta = b.metadata;
     const metaKeys =
       meta && typeof meta === "object" && !Array.isArray(meta) ? Object.keys(meta) : null;
+    const extra = b.additional_data;
+    const extraSafe =
+      extra === null ||
+      (!!extra &&
+        typeof extra === "object" &&
+        !Array.isArray(extra) &&
+        Object.keys(extra).every((k) => k === "expected_updated_at"));
     const contentOnly =
       fields.length > 0 &&
-      fields.every((f) => PRODUCT_CONTENT_FIELDS.has(f) || f === "metadata") &&
+      fields.every(
+        (f) =>
+          PRODUCT_CONTENT_FIELDS.has(f) ||
+          f === "metadata" ||
+          (f === "additional_data" && extraSafe),
+      ) &&
       (!("metadata" in b) || (metaKeys !== null && metaKeys.every((k) => k === "seo_noindex")));
     if (!contentOnly) return productWrite((c) => productEdit(c.body, c.params.id ?? ""));
     return metaKeys?.includes("seo_noindex")

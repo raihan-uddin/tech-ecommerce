@@ -1,5 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { ContainerRegistrationKeys, ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
@@ -17,10 +17,11 @@ medusaIntegrationTestRunner({
     describe("GET /admin/products-overview (issue 306)", () => {
       let owner: Record<string, string>;
       let writer: Record<string, string>;
+      let seeded: Awaited<ReturnType<typeof seedStore>>;
 
       beforeEach(async () => {
         const container = getContainer();
-        const seeded = await seedStore(container, client!);
+        seeded = await seedStore(container, client!);
         await seedRoles(container);
         owner = (await staffUser(container, "owner")).headers;
         writer = (await staffUser(container, "writer")).headers; // catalogue.view, no stock.view
@@ -372,6 +373,151 @@ medusaIntegrationTestRunner({
         // The brand link is in the cache fingerprint: taking the brand off shows at once.
         await post(`/admin/products/${x}`, { additional_data: { brand_id: null } });
         expect(titles(await get(`?brand=${brand.id}`))).toEqual([]);
+      });
+
+      it("rows carry the cash price and stock per location; stripped for a role without the rights (issue 2312)", async () => {
+        const container = getContainer();
+        // A location the shop does not sell from: listed, not counted.
+        const [store] = await container
+          .resolve(Modules.STOCK_LOCATION)
+          .createStockLocations([{ name: "Back store" }]);
+        // Neither the region price nor a quantity price is the cash price.
+        const echoPrices = [
+          { currency_code: "bdt", amount: 5000 },
+          { currency_code: "bdt", amount: 4000, rules: { region_id: seeded.regionId } },
+          { currency_code: "bdt", amount: 3500, min_quantity: 5 },
+        ];
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Echo kit",
+                handle: "echo-kit",
+                status: ProductStatus.PUBLISHED,
+                options: [{ title: "Size", values: ["4", "8"] }],
+                sales_channels: [{ id: seeded.salesChannelId }],
+                variants: [
+                  {
+                    title: "4",
+                    sku: "SKU-E4",
+                    options: { Size: "4" },
+                    prices: echoPrices,
+                  },
+                  {
+                    title: "8",
+                    sku: "SKU-E8",
+                    options: { Size: "8" },
+                    prices: [{ currency_code: "bdt", amount: 6000 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        const variants = (result[0] as { variants: { id: string; sku: string }[] }).variants;
+        const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "product_variant",
+          fields: ["sku", "inventory_items.inventory_item_id"],
+          filters: { sku: ["SKU-D", "SKU-E4", "SKU-E8"] },
+        });
+        const item = (sku: string) =>
+          (data as { sku: string; inventory_items: { inventory_item_id: string }[] }[]).find(
+            (v) => v.sku === sku,
+          )!.inventory_items[0]!.inventory_item_id;
+        const [shop] = seeded.locationIds;
+        const levels = await api.post(
+          "/admin/inventory-items/location-levels/batch",
+          {
+            create: [
+              { inventory_item_id: item("SKU-D"), location_id: store!.id, stocked_quantity: 31 },
+              { inventory_item_id: item("SKU-E4"), location_id: shop, stocked_quantity: 3 },
+              { inventory_item_id: item("SKU-E8"), location_id: shop, stocked_quantity: 4 },
+            ],
+          },
+          { headers: owner, ...ok },
+        );
+        expect(levels.status).toBeLessThan(300);
+        // Charlie goes to call for price.
+        const charlie = (await get("?q=SKU-C")).data.products[0];
+        const { data: c } = await api.get(`/admin/products/${charlie.id}?fields=variants.id`, {
+          headers: owner,
+        });
+        const asked = await api.post(
+          `/admin/variants/${c.product.variants[0].id}/pricing`,
+          { card_amount: null, call_for_price: true },
+          { headers: owner, ...ok },
+        );
+        expect(asked.status).toBe(200);
+
+        const all = await get("");
+        expect(all.data.prices).toBe(true);
+        const row = (title: string) =>
+          (all.data.products as { title: string }[]).find((p) => p.title === title);
+        const { name: shopName } = await container
+          .resolve(Modules.STOCK_LOCATION)
+          .retrieveStockLocation(shop!);
+        // One variant, stock not counted.
+        expect(row("Alpha camera")).toMatchObject({
+          price: 3000,
+          price_varies: false,
+          call_for_price: false,
+          stock_total: null,
+          stock_by_location: null,
+        });
+        // No level anywhere.
+        expect(row("Bravo camera")).toMatchObject({ stock_total: 0, stock_by_location: [] });
+        expect(row("Charlie recorder")).toMatchObject({
+          price: null,
+          call_for_price: true,
+          stock_total: 2,
+          stock_by_location: [{ location_id: shop, name: shopName, units: 2, sells: true }],
+        });
+        expect(row("Delta recorder")).toMatchObject({
+          price: 3000,
+          stock_total: 10,
+          stock_by_location: [
+            { location_id: store!.id, name: "Back store", units: 31, sells: false },
+            { location_id: shop, name: shopName, units: 10, sells: true },
+          ],
+        });
+        // Several variants: the lowest cash price, not the region or quantity price.
+        expect(row("Echo kit")).toMatchObject({
+          price: 5000,
+          price_varies: true,
+          call_for_price: false,
+          stock_total: 7,
+          stock_by_location: [{ location_id: shop, name: shopName, units: 7, sells: true }],
+        });
+        expect(variants).toHaveLength(2);
+
+        // Writer: catalogue.view only. Neither prices nor stock leave the server.
+        const bare = await get("", writer);
+        expect(bare.status).toBe(200);
+        expect(bare.data).toMatchObject({ prices: false, stock: false, count: 5 });
+        for (const p of bare.data.products) {
+          for (const f of [
+            "price",
+            "price_varies",
+            "call_for_price",
+            "stock_state",
+            "stock_total",
+            "stock_by_location",
+          ]) {
+            expect(p).not.toHaveProperty(f);
+          }
+        }
+        // The filters of issue 2302 still answer with the price.
+        const { brand } = (
+          await api.post("/admin/brands", { name: "Echo brand" }, { headers: owner, ...ok })
+        ).data;
+        await api.post(
+          `/admin/products/${result[0]!.id}`,
+          { additional_data: { brand_id: brand.id } },
+          { headers: owner, ...ok },
+        );
+        const branded = await get(`?brand=${brand.id}`);
+        expect(titles(branded)).toEqual(["Echo kit"]);
+        expect(branded.data.products[0]).toMatchObject({ price: 5000, stock_total: 7 });
       });
 
       it("a role without stock.view gets no stock states and no stock tabs", async () => {
