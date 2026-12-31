@@ -27,6 +27,11 @@ export type OrderEmailData = {
   order: {
     id: string;
     display_id: number;
+    /**
+     * It has no number yet (issue 2271), and `display_id` is not to be shown: named by its time and
+     * the link to it. Emails to staff only; a customer's email is never built for such an order.
+     */
+    unnumbered?: { placed: string; url: string | null };
     /** null: the customer gave none (issue 2135). */
     email: string | null;
     customer_name: string | null;
@@ -489,6 +494,23 @@ function customerRow(o: OrderEmailData["order"]): [string, string][] {
   return who ? [["Customer", who]] : [];
 }
 
+/** The number; an order without one: its time, and the link to it (staff only). */
+function orderNumber(t: Strings, o: OrderEmailData["order"]): Block[] {
+  if (!o.unnumbered) return [{ rows: [[t.orderNumber, `#${o.display_id}`]] }];
+  const { placed, url } = o.unnumbered;
+  return [
+    {
+      rows: [
+        [t.orderNumber, NO_NUMBER],
+        ["Placed", placed],
+      ],
+    },
+    ...(url ? [{ link: { label: `Open order of ${placed}`, href: url } }] : []),
+  ];
+}
+
+const NO_NUMBER = "No number yet";
+
 function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
   const items: [string, string][] = o.items.map((i) => [
     `${i.title} × ${i.quantity}` +
@@ -543,12 +565,7 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
       ? ([[t.paymentMethod, o.payment === "cod" ? t.cod : t.showroom]] as [string, string][])
       : []),
   ];
-  return [
-    { rows: [[t.orderNumber, `#${o.display_id}`]] },
-    { rows: items },
-    { rows: totals },
-    { rows: method },
-  ];
+  return [...orderNumber(t, o), { rows: items }, { rows: totals }, { rows: method }];
 }
 
 /** The sentence about paying, from the payment method (gateways need none). */
@@ -625,6 +642,8 @@ export function renderEmail(
   const locale: Locale = template.startsWith("staff-") || data.locale !== "bn" ? "en" : "bn";
   const t = T[locale];
   const o = data.order;
+  /** For staff. */
+  const no = o.unnumbered ? "(no number yet)" : `#${o.display_id}`;
   const part =
     data.parcel && (data.parcel.count > 1 || data.parcel.partial) ? data.parcel : undefined;
   switch (template) {
@@ -760,9 +779,9 @@ export function renderEmail(
     case "staff-new-order":
       return render(
         "en",
-        `New order #${o.display_id}: ${formatPrice(o.total)}, ${o.payment === "cod" ? "COD" : o.payment === "showroom" ? "pay at showroom" : "paid online"}`,
+        `New order ${no}: ${formatPrice(o.total)}, ${o.payment === "cod" ? "COD" : o.payment === "showroom" ? "pay at showroom" : "paid online"}`,
         [
-          { h: `New order #${o.display_id}` },
+          { h: `New order ${no}` },
           {
             p:
               o.fulfilment === "delivery"
@@ -787,13 +806,13 @@ export function renderEmail(
       return render(
         "en",
         asked
-          ? `Order #${o.display_id}: the customer asks to cancel (paid online)`
-          : `Order #${o.display_id} cancelled by the customer`,
+          ? `Order ${no}: the customer asks to cancel (paid online)`
+          : `Order ${no} cancelled by the customer`,
         [
           {
             h: asked
-              ? `The customer asks to cancel order #${o.display_id}`
-              : `Order #${o.display_id} cancelled by the customer`,
+              ? `The customer asks to cancel order ${no}`
+              : `Order ${no} cancelled by the customer`,
           },
           {
             p: asked
@@ -811,9 +830,9 @@ export function renderEmail(
     case "staff-stock-short":
       return render(
         "en",
-        `Order #${o.display_id}: paid online, but too little stock`,
+        `Order ${no}: paid online, but too little stock`,
         [
-          { h: `Order #${o.display_id} is paid, but part of it is not in stock` },
+          { h: `Order ${no} is paid, but part of it is not in stock` },
           {
             p: "The last pieces were sold while the customer was paying. Get the missing products, or call the customer to agree on something else. Nothing is refunded by itself.",
           },
@@ -834,9 +853,9 @@ export function renderEmail(
     case "staff-return-request":
       return render(
         "en",
-        `Order #${o.display_id}: the customer asks to return items`,
+        `Order ${no}: the customer asks to return items`,
         [
-          { h: `The customer asks to return items from order #${o.display_id}` },
+          { h: `The customer asks to return items from order ${no}` },
           {
             p: 'Nothing was confirmed or refunded. Open the order in the admin: under "Return initiated", choose Continue to see the items, the reason and the customer\'s note. Confirm the return to accept it, or cancel it and tell the customer. Until then no other change can be made to the order.',
           },
@@ -1115,7 +1134,7 @@ export function renderUnfinishedOrders(data: {
       },
       {
         rows: [
-          ...orders.map((o): [string, string] => [o.number ?? "No number yet", o.placed]),
+          ...orders.map((o): [string, string] => [o.number ?? NO_NUMBER, o.placed]),
           ...(more > 0 ? [[`and ${more} more`, ""] as [string, string]] : []),
         ],
       },

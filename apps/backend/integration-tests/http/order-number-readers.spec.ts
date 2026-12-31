@@ -20,6 +20,7 @@ import { loadAllClients } from "../helpers/clients";
 import { newCustomer } from "../helpers/customer";
 import { configureEmail, mockBrevo } from "../helpers/email";
 import { orderNumbers } from "../helpers/order-numbers";
+import { pdfText } from "../helpers/pdf-text";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(240 * 1000);
@@ -227,6 +228,27 @@ medusaIntegrationTestRunner({
         return api.post(`/admin/orders/${id}/fulfillments`, { items }, any(owner.headers));
       }
 
+      /** Statuses: marked as packed, marked ready for pickup, an order edit begun. */
+      async function otherSteps(id: string) {
+        const steps: [string, object][] = [
+          [`/admin/orders/${id}/tracking`, { packed: true }],
+          [`/admin/orders/${id}`, { metadata: { pickup_ready: true } }],
+          ["/admin/order-edits", { order_id: id }],
+        ];
+        const answers = [];
+        for (const [path, body] of steps) {
+          const { status, data } = await api.post(path, body, any(owner.headers));
+          answers.push(status === 200 ? 200 : [status, data.message]);
+        }
+        return answers;
+      }
+      const label = async (id: string) =>
+        pdfText(
+          Buffer.from((await pdf(`/admin/parcel-labels?order_ids=${id}`, owner.headers)).data),
+        );
+      const cancelAsCustomer = (o: Awaited<ReturnType<typeof customerOrder>>) =>
+        api.post(`/store/orders/${o.id}/cancel`, {}, any(o.customer.headers));
+
       it("the switch is not made: every place shows the number, as before", async () => {
         expect(await numbers.counter()).toBeUndefined();
         const o = await customerOrder();
@@ -236,6 +258,8 @@ medusaIntegrationTestRunner({
         expect(subjects(BUYER)).toEqual([expect.stringContaining(`#${number}`)]);
         expect(subjects(STAFF)).toEqual([expect.stringContaining(`#${number}`)]);
         expect((await pack(o.id)).status).toBe(200);
+        expect(await label(o.id)).toContain(String(number));
+        expect(await otherSteps(o.id)).toEqual([200, 200, 200]);
 
         const bare = await numbers.order();
         const order = await numbers.numberOf(bare);
@@ -272,6 +296,51 @@ medusaIntegrationTestRunner({
         await giveOrderNumber(container, o.id);
         expect((await pack(o.id)).status).toBe(200);
       });
+
+      it("neither marked as packed or ready for pickup, nor edited; with the number it is", async () => {
+        await numbers.on();
+        const { id } = await customerOrder();
+        expect(await otherSteps(id)).toEqual(Array(3).fill([409, NOT_FINISHED]));
+        const [order] = await numbers.sql<{ metadata: object }>(
+          `select metadata from "order" where id = ?`,
+          [id],
+        );
+        expect(order!.metadata).not.toHaveProperty("pickup_ready");
+        expect(order!.metadata).not.toHaveProperty("tracking");
+        expect(await numbers.sql(`select id from order_change`)).toEqual([]);
+        // Other metadata is saved as before.
+        const other = await api.post(
+          `/admin/orders/${id}`,
+          { metadata: { colour: "red" } },
+          any(owner.headers),
+        );
+        expect(other.status).toBe(200);
+        await giveOrderNumber(container, id);
+        expect(await otherSteps(id)).toEqual([200, 200, 200]);
+      });
+
+      it.each([
+        ["cash", 200, "Order (no number yet) cancelled by the customer"],
+        ["paid online", 409, "Order (no number yet): the customer asks to cancel (paid online)"],
+      ])(
+        "the customer cancels it (%s): staff get the email, once",
+        async (how, status, subject) => {
+          await numbers.on();
+          const o = await customerOrder();
+          if (how === "paid online") await numbers.sql(`update payment set captured_at = now()`);
+          expect((await cancelAsCustomer(o)).status).toBe(status);
+          expect(subjects(STAFF)).toEqual([subject]);
+          expect(subjects(BUYER)).toEqual([]);
+          const [email] = messages();
+          expect(email!.text).toContain("No number yet");
+          expect(email!.text).toContain(`Open order of ${await placedTime(o.id)}`);
+          expect(email!.text).toContain(`/orders/${o.id}`);
+          expect(email!.text + email!.html).not.toMatch(/#-?\d/);
+          // Nothing is left that System status would count as not sent.
+          const rows = await container.resolve(Modules.NOTIFICATION).listNotifications({});
+          expect(rows).toMatchObject([{ template: "staff-customer-cancel", status: "success" }]);
+        },
+      );
 
       it("a batch of invoices names the order by its time; another customer still gets 404", async () => {
         await numbers.on();

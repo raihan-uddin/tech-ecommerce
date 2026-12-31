@@ -324,7 +324,11 @@ medusaIntegrationTestRunner({
         );
 
         await saveSetting("theme", { flags: { reviews: true } });
-        await expect(reviewRequestData(container, { order_id: asked.id })).resolves.toBeTruthy();
+        // A shop without the switch of issue 2271: the number is there.
+        expect(asked.display_id).toBeGreaterThan(0);
+        await expect(reviewRequestData(container, { order_id: asked.id })).resolves.toMatchObject({
+          order: { display_id: asked.display_id },
+        });
         // No email without an order number (issue 2271).
         const turnNumber = () =>
           container

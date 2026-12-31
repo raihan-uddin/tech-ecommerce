@@ -195,6 +195,12 @@ medusaIntegrationTestRunner({
         expect(data.order.payment_status).toBe("captured");
         expect(placed).toEqual(ids);
         expect(await actions()).toEqual(["order.late_payment_found", "order.finished_late"]);
+        // A shop without the switch of issue 2271: both entries have the number.
+        const [numbered] = await rows(`select display_id from "order"`);
+        expect(Number(numbered!.display_id)).toBeGreaterThan(0);
+        for (const { after } of await audit().listAuditEntries({ entity_id: ids[0]! })) {
+          expect(after).toMatchObject({ order: numbered!.display_id });
+        }
         expect(await finishPaidOrder(container, cart)).toBe("complete");
         return ids[0]!;
       };

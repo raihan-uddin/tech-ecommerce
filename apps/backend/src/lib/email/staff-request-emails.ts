@@ -5,7 +5,7 @@ import type DemandModuleService from "../../modules/demand/service";
 import { renderLeadEmail, type LeadPackage } from "../builder-lead";
 import { renderContactEmail } from "../contact-message";
 import { placedAt, realOrderNumber } from "../order-number";
-import { adminAppUrl } from "../staff/invite-email";
+import { adminAppUrl } from "../staff/admin-url";
 import {
   storeInfo,
   type PaymentChecksRef,

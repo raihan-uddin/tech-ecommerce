@@ -89,23 +89,35 @@ export function dropServerParcelKeys(
 }
 
 /**
- * For `POST /admin/orders/:id/fulfillments`, inside the order's lock: an order without a number
- * (issue 2271) is not packed. So it has no parcel, label, delivery email or cash to collect.
+ * An order without a number (issue 2271) is not packed, marked as packed or ready for pickup, or
+ * edited: 409. So it has no parcel, label or cash to collect, and no email about one of these is
+ * lost, as none is sent without a number. `when`: only for these requests.
  */
-export async function refuseUnnumbered(
-  req: MedusaRequest,
-  _res: MedusaResponse,
-  next: MedusaNextFunction,
-) {
-  const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "order",
-    fields: ["display_id"],
-    filters: { id: req.params.id! },
-  });
-  const order = data[0] as { display_id?: unknown } | undefined;
-  // An unknown id is Medusa's 404.
-  next(order && !(Number(order.display_id) > 0) ? new NoOrderNumberError() : undefined);
-}
+export const refuseUnnumbered =
+  (orderIdOf: OrderIdOf = orderInPath, when: (req: MedusaRequest) => boolean = () => true) =>
+  async (req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) => {
+    const id = when(req) && (await orderIdOf(req));
+    if (!id) return next();
+    const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "order",
+      fields: ["display_id"],
+      filters: { id },
+    });
+    const order = data[0] as { display_id?: unknown } | undefined;
+    // An unknown id is Medusa's 404.
+    next(order && !(Number(order.display_id) > 0) ? new NoOrderNumberError() : undefined);
+  };
+
+/** Staff mark the order ready for pickup (`metadata.pickup_ready`, the core order route). */
+export const marksPickupReady = (req: MedusaRequest) =>
+  [req.body, req.validatedBody].some(
+    (body) =>
+      !!(body as { metadata?: Record<string, unknown> } | undefined)?.metadata?.pickup_ready,
+  );
+
+/** Staff mark the order as packed (POST /admin/orders/:id/tracking). */
+export const marksPacked = (req: MedusaRequest) =>
+  (req.body as { packed?: unknown } | undefined)?.packed === true;
 
 /**
  * Holds the order's one lock (`orderMetadataLockKey`, the one the customer cancel, the customer

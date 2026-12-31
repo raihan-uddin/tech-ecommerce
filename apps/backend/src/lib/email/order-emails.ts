@@ -27,8 +27,9 @@ import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { stockShortOf } from "../stock-short";
 import { orderAmounts } from "../settings/schemas";
 import { customerCancelOf } from "../order-cancel";
-import { realOrderNumber } from "../order-number";
+import { placedAt, realOrderNumber } from "../order-number";
 import { milestonesOf } from "../order-tracking";
+import { adminAppUrl } from "../staff/admin-url";
 import { readShipment } from "../shipments";
 import type {
   BACK_IN_STOCK,
@@ -72,6 +73,7 @@ export function retryDue(createdAt: string | Date, attempts: number, now: Date):
 const ORDER_FIELDS = [
   "id",
   "display_id",
+  "created_at",
   "email",
   "metadata",
   "item_total",
@@ -113,6 +115,7 @@ const ORDER_FIELDS = [
 type OrderRow = {
   id: string;
   display_id: number;
+  created_at: string | Date;
   email: string | null;
   metadata: Record<string, unknown> | null;
   item_total: number;
@@ -249,6 +252,8 @@ export async function buildOrderEmailData(
   container: MedusaContainer,
   orderId: string,
   localeOverride?: Locale,
+  /** Also for an order without a number (issue 2271): only for an email to staff. */
+  forStaff = false,
 ): Promise<OrderEmailData | null> {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "order",
@@ -256,8 +261,9 @@ export async function buildOrderEmailData(
     filters: { id: orderId },
   });
   const order = data[0] as unknown as OrderRow | undefined;
-  // No message about an order without a number (issue 2271), to customers or to staff.
-  if (!order || realOrderNumber(order.display_id) === null) return null;
+  if (!order) return null;
+  const unnumbered = realOrderNumber(order.display_id) === null;
+  if (unnumbered && !forStaff) return null;
 
   const providers = (order.payment_collections ?? []).flatMap((c) =>
     (c.payment_sessions ?? []).map((s) => s.provider_id),
@@ -275,6 +281,12 @@ export async function buildOrderEmailData(
     order: {
       id: order.id,
       display_id: order.display_id,
+      ...(unnumbered && {
+        unnumbered: {
+          placed: placedAt(order.created_at),
+          url: adminAppUrl(process.env, `/orders/${order.id}`),
+        },
+      }),
       email: order.email || null,
       customer_name: name,
       phone: a.phone ?? null,
@@ -544,8 +556,9 @@ async function stockAlertPhone(container: MedusaContainer, id: string): Promise<
 }
 
 /**
- * The template data for a stored ref, built from the order now (provider, retry job). Throws for an
- * order without a number: the email is tried again, and goes out if the number has come by then.
+ * The template data for a stored ref, built from the order now (provider, retry job). Throws for a
+ * customer's email about an order without a number: it is tried again, and goes out if the number
+ * has come by then.
  */
 export async function emailDataFor(
   container: MedusaContainer,
@@ -554,7 +567,12 @@ export async function emailDataFor(
 ): Promise<OrderEmailData> {
   if (!ref?.order_id) throw new Error("Email has no order_id");
   const locale = ref.locale === "bn" || ref.locale === "en" ? ref.locale : undefined;
-  const data = await buildOrderEmailData(container, ref.order_id, locale);
+  const data = await buildOrderEmailData(
+    container,
+    ref.order_id,
+    locale,
+    template.startsWith("staff-"),
+  );
   if (!data) throw new Error(`Order ${ref.order_id} not found, or it has no number yet`);
   // Also a customer email that still waited when their data was erased: it never goes out.
   if (!data.order.email && !template.startsWith("staff-")) {
