@@ -1,0 +1,44 @@
+import { ApiError } from "./api-state.ts";
+import { loginPath } from "./paths.ts";
+
+/**
+ * Every R1 screen reads and writes `/admin/*` through this, and so through the pass-through
+ * (`/api/admin/*`). Writes are JSON. A 401 means the session has ended: the pass-through has
+ * dropped the cookie, and the page goes to the sign-in page.
+ */
+export async function adminFetch<T>(
+  path: `/admin/${string}`,
+  init?: { method?: "GET" | "POST"; body?: unknown },
+): Promise<T> {
+  const method = init?.method ?? "GET";
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      method,
+      headers:
+        method === "GET"
+          ? { accept: "application/json" }
+          : { accept: "application/json", "content-type": "application/json" },
+      body: method === "GET" ? undefined : JSON.stringify(init?.body ?? {}),
+    });
+  } catch {
+    throw new ApiError(503);
+  }
+  if (res.status === 401) {
+    window.location.assign(sessionEndedPath(window.location.pathname + window.location.search));
+    throw new ApiError(401);
+  }
+  if (!res.ok) throw new ApiError(res.status);
+  if (res.status === 204) return null as T;
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw new ApiError(503);
+  }
+}
+
+/** The sign-in page with "Your session has ended", coming back here afterwards. */
+export function sessionEndedPath(current: string): string {
+  const target = loginPath(current);
+  return `${target}${target.includes("?") ? "&" : "?"}error=expired`;
+}
