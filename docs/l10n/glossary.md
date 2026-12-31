@@ -286,6 +286,7 @@ Our admin extensions show one language at a time (EN / বাংলা switch). 
 | cash received (COD order, staff button) | ক্যাশ পেয়েছি | |
 | provider / sender / reply-to email (integration fields) | প্রোভাইডার / প্রেরক / উত্তর পাঠানোর ইমেইল | |
 | API key / Measurement ID (integration fields) | API কী / মেজারমেন্ট আইডি | |
+| guest (ordered without signing in) | গেস্ট | অতিথি |
 
 CMS (articles, pages, menus; issue 1804):
 

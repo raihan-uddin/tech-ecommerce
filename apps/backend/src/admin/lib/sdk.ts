@@ -66,7 +66,7 @@ export function errorMessage(err: unknown): string {
 const KNOWN_BN: Record<string, string> = {
   // lib/order-join-undo.ts
   "Not moved: this order is not in a customer's account because of its email and mobile number. Reload the page.":
-    "ফেরানো হয়নি: ইমেইল ও মোবাইল নম্বর মিলিয়ে অর্ডারটি কোনো গ্রাহকের অ্যাকাউন্টে যোগ হয়ে নেই। পেজটি আবার লোড করুন।",
+    "ফেরানো হয়নি: ইমেইল ও মোবাইল নম্বর মিলিয়ে অর্ডারটি কোনো গ্রাহকের অ্যাকাউন্টে যোগ করা নেই। পেজটি আবার লোড করুন।",
   "Not moved: the customer has asked for a return on this order from the account.":
     "ফেরানো হয়নি: গ্রাহক এই অ্যাকাউন্ট থেকে অর্ডারটির রিটার্ন চেয়েছেন।",
   "Not moved: the guest customer record no longer exists.":
