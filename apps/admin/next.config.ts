@@ -22,7 +22,12 @@ const nextConfig: NextConfig = {
     TN_ADMIN_MARK: install.mark,
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders(process.env.NODE_ENV !== "production") }];
+    return [
+      {
+        source: "/:path*",
+        headers: securityHeaders(process.env.NODE_ENV !== "production", install.domains),
+      },
+    ];
   },
 };
 
@@ -34,8 +39,9 @@ function loadInstall(): {
   css: string;
   host: string;
   mark: string;
+  domains: string[];
 } {
-  const empty = { palette: "", appearance: "light", css: "", host: "", mark: "" };
+  const empty = { palette: "", appearance: "light", css: "", host: "", mark: "", domains: [] };
   if (process.env.TN_TYPEGEN || !process.env.CLIENT) return empty;
   // A theme that cannot be read stops the build: an admin without its colours must not ship.
   const client = loadClient();
@@ -57,6 +63,8 @@ function loadInstall(): {
     css,
     host: shopHost(client.domains[0]),
     mark: shopMark(client.displayName),
+    // Product photos come from these (media.<domain>): the panel's img-src (security-headers.ts).
+    domains: client.domains,
   };
 }
 

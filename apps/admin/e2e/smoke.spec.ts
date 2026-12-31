@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 const fake = "http://127.0.0.1:4011";
@@ -202,4 +203,18 @@ test("every answer carries the admin's own security headers (issue 2308)", async
     expect(headers["referrer-policy"]).toBe("no-referrer");
     expect(headers["x-powered-by"]).toBeUndefined();
   }
+});
+
+test("product photos from the client's media host are allowed (issue 2308)", async ({
+  request,
+}) => {
+  const client = process.env.CLIENT;
+  expect(client, "test:e2e sets CLIENT").toBeTruthy();
+  const { domains } = JSON.parse(
+    readFileSync(new URL(`../../../clients/${client}/client.json`, import.meta.url), "utf8"),
+  ) as { domains: string[] };
+  const policy = (await request.get("/login")).headers()["content-security-policy"] ?? "";
+  const img = policy.split("; ").find((part) => part.startsWith("img-src "));
+  expect(img).toContain(`https://*.${domains[0]}`);
+  expect(img).toContain(`https://${domains[0]}`);
 });
