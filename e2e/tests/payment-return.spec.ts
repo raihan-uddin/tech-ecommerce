@@ -469,6 +469,7 @@ test("a newer payment was started in another tab: this page stops and leaves it 
   await expect(page.getByText(/A newer payment was started for this cart/)).toBeVisible({
     timeout: 15_000,
   });
+  await expect(page.getByText(/If money was taken, do not pay again\./)).toBeVisible();
   await expect(page.getByRole("link", { name: "View Cart" })).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
   expect(await orders()).toBe(0);
