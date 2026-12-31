@@ -240,22 +240,14 @@ function NotCounted({
   });
   return (
     <div className="flex flex-col gap-3">
-      <Alert
-        variant="error"
-        action={
-          canSwitch ? (
-            <Button
-              variant="secondary"
-              loading={mutation.isPending}
-              onClick={() => setAsking(true)}
-            >
-              {T.countOn}
-            </Button>
-          ) : null
-        }
-      >
-        {several ? T.notCountedFor(T.variant(view.sku)) : T.notCounted}
-      </Alert>
+      <Alert variant="error">{several ? T.notCountedFor(T.variant(view.sku)) : T.notCounted}</Alert>
+      {canSwitch ? (
+        <div>
+          <Button variant="secondary" loading={mutation.isPending} onClick={() => setAsking(true)}>
+            {T.countOn}
+          </Button>
+        </div>
+      ) : null}
       <WriteError error={mutation.error} />
       <Modal
         open={asking}
