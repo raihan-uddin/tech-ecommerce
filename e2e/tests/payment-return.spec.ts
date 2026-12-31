@@ -149,9 +149,11 @@ async function toGateway(page: Page, isMobile: boolean, provider: Provider = "ss
       | "yesterday",
     /** After "failed": what the gateway says when it is asked once more. */
     then?: "paid" | "silent" | "problem",
+    /** After "failed": which one it was, when the gateway told the shop (issue 2267). */
+    reason?: "cancelled" | "failed",
   ) =>
     page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, {
-      data: { state, then, gateways: [provider] },
+      data: { state, then, reason, gateways: [provider] },
     });
   await gateway("unpaid");
   const { name, pages, control, statuses } = PROVIDERS[provider];
@@ -203,10 +205,16 @@ async function toGateway(page: Page, isMobile: boolean, provider: Provider = "ss
 }
 
 /** The F-19 card (252:45935) a refused payment comes back to, with its two actions. */
-const failedCard = async (page: Page) => {
-  const card = page.getByRole("region", { name: "Payment failed" });
+const failedCard = async (page: Page, reason?: "cancelled" | "failed") => {
+  const card = page.getByRole("region", {
+    name: reason === "cancelled" ? "Payment cancelled" : "Payment failed",
+  });
   await expect(card.getByRole("alert")).toContainText(
-    /Your payment of ৳3,260 \(.+\) did not go through or was cancelled\./,
+    reason === "cancelled"
+      ? /You cancelled your payment of ৳3,260 \(.+\)\./
+      : reason === "failed"
+        ? /Your payment of ৳3,260 \(.+\) did not go through\./
+        : /Your payment of ৳3,260 \(.+\) did not go through or was cancelled\./,
   );
   await expect(card.getByRole("alert")).toContainText(
     "Your cart is saved and no order was placed. Retry or choose another payment method.",
@@ -262,13 +270,16 @@ for (const provider of Object.keys(PROVIDERS) as Provider[]) {
     }) => {
       test.setTimeout(60_000);
       const { gateway, orders, phone } = await toGateway(page, isMobile, provider);
-      await gateway("failed");
+      // SSLCOMMERZ says which one it was; bKash answers the same after both (issue 2267).
+      const told = outcome === "Fail" ? "failed" : "cancelled";
+      const reason = provider === "bkash" ? undefined : told;
+      await gateway("failed", undefined, reason);
       await page.getByText(outcome, { exact: true }).click();
 
       // Checkout again, not a dead end: the card, the cart, the shopper's details and every
       // method, with the refused one still chosen.
       await expect(page).toHaveURL(/\/checkout$/);
-      const card = await failedCard(page);
+      const card = await failedCard(page, reason);
       await expect(page.getByText(/Hikvision/).first()).toBeVisible();
       expect(await orders()).toBe(0);
       expect(await axeViolations(page)).toEqual([]);
@@ -641,6 +652,29 @@ test("the total changes after a failed payment: Retry asks first, and a reload i
   await expect(page.getByRole("button", { name: "Place Order" })).toBeVisible();
   await expect(card).toHaveCount(0);
   await expect(page.getByLabel(/I agree to the/)).not.toBeChecked();
+});
+
+test("another delivery choice after a failed payment: the card no longer names the old amount (issue 2267)", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway } = await toGateway(page, isMobile);
+  await gateway("failed");
+  await page.getByText("Fail", { exact: true }).click();
+  const card = await failedCard(page);
+  if (isMobile) {
+    await page.getByTestId("deliver-to-card").getByRole("button", { name: "Change" }).click();
+  }
+  // Outside Dhaka city delivery costs more, and Retry charges the new total.
+  await page.getByLabel("District").selectOption("gazipur");
+  await expect(card.getByRole("alert")).toContainText(
+    /Your payment \([^৳]+\) did not go through or was cancelled\./,
+  );
+  await expect(card.getByRole("alert")).not.toContainText("৳");
+  await expect(card.getByRole("button", { name: "Retry Payment" })).toBeVisible();
+  await page.getByLabel("District").selectOption("dhaka");
+  await failedCard(page);
 });
 
 // Issue 1795: the shopper must not pay for something that is gone.

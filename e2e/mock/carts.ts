@@ -42,6 +42,8 @@ type Cart = {
   provider_id?: string;
   /** Of the gateway payment: a new one with every payment that starts. */
   session_id?: string;
+  /** Why it failed, when the gateway told the backend (issue 2267). */
+  failed_reason?: "cancelled" | "failed";
   /** Set by the test hook: the gateway is on for this cart, and what it says about the payment. */
   gateway?:
     | "unpaid"
@@ -189,6 +191,7 @@ const GATEWAYS: Record<string, { code: string; page: string }> = {
     page: "https://sandbox.sslcommerz.com/EasyCheckOut/mock",
   },
   pp_bkash_default: { code: "bkash", page: "https://sandbox.payment.bkash.com/mock" },
+  pp_nagad_default: { code: "nagad", page: "https://sandbox.mynagad.com/mock" },
 };
 const isGateway = (providerId: string | undefined) =>
   !!providerId && Object.hasOwn(GATEWAYS, providerId);
@@ -610,6 +613,7 @@ function serialize(c: Cart) {
                       redirect_url: GATEWAYS[c.provider_id!]!.page,
                       // Kept by the backend: the gateway was asked and did not say.
                       no_answer: c.gateway === "silent",
+                      failed_reason: (c.gateway === "failed" && c.failed_reason) || null,
                     },
                   }),
                 },
@@ -691,6 +695,7 @@ export function handleCarts(
   // "other_amount" = the shop received money, but not the amount of the order.
   // "yesterday" = its order is older than 24 hours: the confirmation does not open again.
   // {then: "paid" | "silent" | "problem"} with "failed": what it says when it is asked once more.
+  // {reason: "cancelled" | "failed"} with "failed": which one the gateway told the backend.
   // {gateways: ["sslcommerz", "bkash"]} chooses which are on (SSLCOMMERZ when left out).
   const gateway = /^\/__mock\/carts\/([^/]+)\/gateway$/.exec(path);
   if (gateway && method === "POST") {
@@ -712,6 +717,7 @@ export function handleCarts(
           ] as const
         ).find((s) => s === body.state) ?? "unpaid";
       c.gateway_then = body.then as typeof c.gateway_then;
+      c.failed_reason = body.reason as typeof c.failed_reason;
       if (Array.isArray(body.gateways)) c.gateways = body.gateways.map(String);
       json(res, 200, { gateway: c.gateway });
     });

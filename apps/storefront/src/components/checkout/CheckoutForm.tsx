@@ -118,10 +118,18 @@ export interface CheckoutFormProps {
    */
   defaults?: CheckoutDefaults | undefined;
   /** Just back from a gateway that said no (F-19 252:45935): no order, the cart is kept. */
-  paymentFailed?: { code: PaymentCode; amount: number } | undefined;
+  paymentFailed?:
+    { code: PaymentCode; amount: number; reason?: "cancelled" | "failed" } | undefined;
   /** Somebody is signed in: details kept over a reload are not shown after that changed. */
   signedIn?: boolean;
 }
+
+/** What the gateway told the shop of the payment; most of the time bKash does not say (issue 2267). */
+const FAILED_DETAIL = {
+  cancelled: "payCancelledDetail",
+  failed: "payRefusedDetail",
+  unknown: "payFailedDetail",
+} as const;
 
 export interface CheckoutDefaults {
   name: string;
@@ -676,7 +684,7 @@ function Form(
       {failed ? (
         <div className="col-span-full">
           <PaymentFailedCard
-            title={t("payFailedTitle")}
+            title={t(failed.reason === "cancelled" ? "payCancelledTitle" : "payFailedTitle")}
             actions={
               <>
                 {canRetry ? (
@@ -696,8 +704,9 @@ function Form(
               </>
             }
           >
-            {t("payFailedDetail", {
-              amount: formatPrice(failed.amount),
+            {t(FAILED_DETAIL[failed.reason ?? "unknown"], {
+              // Not beside another total: the cart or the delivery changed since (issue 2267).
+              amount: failed.amount === total ? formatPrice(failed.amount) : "none",
               method:
                 [...p.payment.delivery, ...p.payment.pickup].find((o) => o.code === failed.code)
                   ?.name ?? t(failed.code),

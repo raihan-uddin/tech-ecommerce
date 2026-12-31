@@ -85,17 +85,25 @@ export function gatewaySession(cart: {
 }
 
 /**
- * The method and amount of the payment that failed, for a cart whose `gatewayPayment` is "failed".
- * The backend keeps one state for declined, cancelled and expired, so these are not told apart.
+ * The method and amount of the payment that failed, for a cart whose `gatewayPayment` is "failed",
+ * and whether the shopper cancelled it or it did not go through. No `reason` when the gateway did
+ * not tell the backend (bKash answers the same after both, issue 2267).
  */
 export function failedPayment(cart: {
   payment_collection?: {
-    payment_sessions?: { provider_id: string; amount: number }[] | null;
+    payment_sessions?:
+      { provider_id: string; amount: number; data?: Record<string, unknown> | null }[] | null;
   } | null;
-}): { code: OnlinePaymentCode; amount: number } | undefined {
+}): { code: OnlinePaymentCode; amount: number; reason?: "cancelled" | "failed" } | undefined {
   for (const s of cart.payment_collection?.payment_sessions ?? []) {
     const code = onlinePaymentCode(s.provider_id);
-    if (code) return { code, amount: s.amount };
+    if (!code) continue;
+    const reason = s.data?.failed_reason;
+    return {
+      code,
+      amount: s.amount,
+      ...(reason === "cancelled" || reason === "failed" ? { reason } : {}),
+    };
   }
   return undefined;
 }

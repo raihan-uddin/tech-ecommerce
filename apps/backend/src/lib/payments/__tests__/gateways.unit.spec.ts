@@ -167,6 +167,19 @@ describe("SSLCOMMERZ", () => {
     expect(verdict(answer(row({ status })), REF, "5060.00").state).toBe(state);
   });
 
+  it.each([
+    [["CANCELLED"], "cancelled"],
+    [["CANCELLED", "CANCELLED"], "cancelled"],
+    [["FAILED"], "failed"],
+    [["EXPIRED", "FAILED"], "failed"],
+    // Which came last is not said, so neither is claimed.
+    [["FAILED", "CANCELLED"], undefined],
+    [["UNATTEMPTED"], undefined],
+  ])("%j: the shopper reads that it was %s (issue 2267)", (statuses, reason) => {
+    const rows = statuses.map((status) => row({ status }));
+    expect(verdict(answer(...rows), REF, "5060.00")).toEqual({ state: "failed", reason });
+  });
+
   it.each(["PROCESSING", "INVALID", "SOMETHING_NEW", undefined])(
     "a %s transaction: nobody can say, never 'not paid', but a paid one next to it counts (#521)",
     (status) => {
@@ -627,6 +640,17 @@ describe("bKash", () => {
       expect((await settlePayment(BKASH, ID, "5060.00", noted)).state).toBe("failed");
     },
   );
+
+  it.each([
+    // What bKash says after Cancel and after a wrong PIN alike: not told apart (issue 2267).
+    ["2056", "Initiated", undefined],
+    ["2023", "Initiated", "failed"],
+    ["2056", "Declined", "failed"],
+    ["2056", "Cancelled", "cancelled"],
+  ])("execute says %s, the query %s: the reason is %s", async (code, transactionStatus, reason) => {
+    bkash({ externalCode: code }, { paymentId: ID, transactionStatus });
+    expect(await settlePayment(BKASH, ID, "5060.00", noted)).toEqual({ state: "failed", reason });
+  });
 
   it("an unknown status stays open", async () => {
     bkash({ externalCode: "2056" }, { paymentId: ID, transactionStatus: "Authorized" });

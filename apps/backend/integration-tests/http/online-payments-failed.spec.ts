@@ -55,6 +55,26 @@ medusaIntegrationTestRunner({
           return { ...cart, pay };
         }
 
+        it("the reason is kept with the payment, and is the new one's own (issue 2267)", async () => {
+          const cart = await failed("sslcommerz");
+          expect((await cart.session()).data.failed_reason).toBe("failed");
+          expect((await cart.startPayment(SSL_PROVIDER)).status).toBe(200);
+          const { data } = await cart.session();
+          expect(data.failed_reason).toBeUndefined();
+          gw.sslRows.set(data.ref!, [{ status: "CANCELLED", amount: data.amount! }]);
+          expect((await cart.complete()).type).toBe("refused");
+          expect(await cart.session()).toMatchObject({
+            status: "error",
+            data: { failed_reason: "cancelled" },
+          });
+          // As the storefront reads it.
+          const read = await api.get(`/store/carts/${cart.cartId}`, { headers: cart.headers });
+          expect(read.data.cart.payment_collection.payment_sessions[0].data.failed_reason).toBe(
+            "cancelled",
+          );
+          expect((await failed("bkash").then((c) => c.session())).data.failed_reason).toBeNull();
+        });
+
         it.each(both)("%s, paid: one order with one captured payment", async (gateway) => {
           const cart = await failed(gateway);
           cart.pay();

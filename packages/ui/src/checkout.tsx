@@ -2,6 +2,7 @@ import { useId, type ReactNode } from "react";
 import { cx } from "./cx.ts";
 import { formatPrice } from "./format.ts";
 import { IconX } from "./icons/generated.tsx";
+import { PaymentPicture } from "./PaymentPicture.tsx";
 
 export {
   PhoneInput,
@@ -132,7 +133,8 @@ export interface PaymentMethodOption {
   /**
    * The method's own logo uploaded in admin (T-07 198:7760 "Gateway logo (uploaded in admin)"),
    * drawn in the tile instead of `icon`: on the card colour, never a copied brand colour. Its
-   * size in pixels keeps the room for a wide logo while the file loads.
+   * size in pixels keeps the room for a wide logo while the file loads. One that does not load
+   * gives way to `icon`.
    */
   logo?: { url: string; width: number; height: number };
 }
@@ -202,29 +204,7 @@ export function PaymentMethodGroup({
               onChange={() => onChange(o.value)}
               className="size-4 shrink-0 cursor-pointer appearance-none rounded-full border border-line-strong bg-surface-card checked:border-5 checked:border-brand-primary focus-visible:outline-none max-lg:absolute max-lg:inset-0 max-lg:size-full max-lg:opacity-0"
             />
-            {o.logo ? (
-              <span
-                aria-hidden
-                className="flex h-7 max-w-20 min-w-7 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line-default bg-surface-card md:max-lg:hidden lg:h-7.5 lg:min-w-7.5"
-              >
-                {/* Decorative (the name follows). A square logo fills the icon's tile; a wide one
-                    widens it, up to 80 px, so that it stays readable. */}
-                <img
-                  src={o.logo.url}
-                  alt=""
-                  width={o.logo.width}
-                  height={o.logo.height}
-                  className="h-full w-auto object-contain"
-                />
-              </span>
-            ) : o.icon ? (
-              <span
-                aria-hidden
-                className="flex size-7 shrink-0 items-center justify-center rounded-md bg-brand-primary text-brand-on-primary md:max-lg:hidden lg:size-7.5"
-              >
-                {o.icon}
-              </span>
-            ) : null}
+            <PaymentPicture key={o.logo?.url} icon={o.icon} logo={o.logo} />
             <span className="flex min-w-0 flex-col gap-0.5">
               <span className="text-body-sm font-bold wrap-break-word text-fg-primary md:max-lg:text-body">
                 {o.title}

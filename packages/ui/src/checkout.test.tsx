@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { useState } from "react";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { normalizeBdMobile, isValidBdMobile, toLatinDigits } from "./phone.ts";
@@ -420,6 +420,32 @@ describe("PaymentMethodGroup", () => {
     expect(cod.querySelector("img")).toBeNull();
     expect(cod.querySelector('[data-icon="box"]')).not.toBeNull();
     expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it("a logo that does not load gives way to the icon, and a new address is tried again (issue 2267)", () => {
+    const group = (url: string) => (
+      <PaymentMethodGroup
+        legend="Mobile wallets"
+        name="payment"
+        value="bkash"
+        onChange={() => {}}
+        options={[
+          {
+            value: "bkash",
+            title: "bKash",
+            icon: <svg data-icon="phone" />,
+            logo: { url, width: 300, height: 100 },
+          },
+        ]}
+      />
+    );
+    const { container, rerender } = render(group("/m/gone.png"));
+    fireEvent.error(container.querySelector("img")!);
+    expect(container.querySelector("img")).toBeNull();
+    const tile = container.querySelector('[data-icon="phone"]')!.parentElement!;
+    expect(tile.className).toContain("bg-brand-primary");
+    rerender(group("/m/new.png"));
+    expect(container.querySelector("img")!.getAttribute("src")).toBe("/m/new.png");
   });
 
   it("keeps every group name for screen readers where tablets hide it (TT-04)", () => {
