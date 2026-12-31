@@ -17,15 +17,21 @@ const CARD =
  * right, `onSave` is left out and the card has no Save button.
  */
 export function Card({
+  id,
   title,
   children,
   save,
   onSave,
+  after,
 }: {
+  /** The section's address on the screen (`#status`), for links to it. */
+  id?: string;
   title: string;
   children: ReactNode;
   save: SaveState;
   onSave?: () => void;
+  /** Below the card's form, with forms of its own (the price tiles, issue 2314). */
+  after?: ReactNode;
 }) {
   const titleId = useId();
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -33,7 +39,7 @@ export function Card({
     if (onSave && !save.isPending) onSave();
   }
   return (
-    <section aria-labelledby={titleId} className={CARD}>
+    <section id={id} aria-labelledby={titleId} className={`${CARD} scroll-mt-4`}>
       <h2 id={titleId} className="text-h3 text-fg-primary">
         {title}
       </h2>
@@ -41,6 +47,7 @@ export function Card({
         {children}
         {onSave ? <SaveRow save={save} /> : null}
       </form>
+      {after}
     </section>
   );
 }

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { ProductScreen } from "../../../../../components/product/product-screen.tsx";
 import { isProductId } from "../../../../../lib/admin-api.ts";
 import { PRODUCT, SIGN_IN_ERRORS } from "../../../../../lib/messages.ts";
+import { priceRights } from "../../../../../lib/price.ts";
 import { readStaff } from "../../../../../lib/staff.ts";
 
 export const metadata = { title: PRODUCT.pageTitle };
@@ -33,6 +34,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
         // The route table: name and description are content; everything else needs catalogue.edit.
         text: has.has("catalogue.edit") || has.has("catalogue.edit_content"),
         edit: has.has("catalogue.edit"),
+        price: priceRights(has),
       }}
       storeHost={process.env.TN_ADMIN_STORE_HOST ?? ""}
     />
