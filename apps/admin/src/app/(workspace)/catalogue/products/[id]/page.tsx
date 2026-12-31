@@ -33,6 +33,8 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
         // The route table: name and description are content; everything else needs catalogue.edit.
         text: has.has("catalogue.edit") || has.has("catalogue.edit_content"),
         edit: has.has("catalogue.edit"),
+        stockView: has.has("stock.view"),
+        stockEdit: has.has("stock.edit"),
       }}
       storeHost={process.env.TN_ADMIN_STORE_HOST ?? ""}
     />

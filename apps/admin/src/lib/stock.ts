@@ -1,3 +1,5 @@
+import { adminFetch } from "./admin-fetch.ts";
+
 /**
  * Stock on the product screen (issue 2317): what it reads, and how the answers of two API routes
  * become one view per variant. The API decides the rest: who may change stock where (`editable`),
@@ -55,6 +57,13 @@ export type VariantStock = {
   kind: VariantKind;
   /** The stock item, for `item` only. */
   itemId: string | null;
+  /** Several stock items, or several units of one (also when not counted). */
+  kit: boolean;
+  /**
+   * Counting can be switched on here: not counted and no stock item linked yet, so Medusa makes
+   * a new one with no stock. A variant that already has items would count their stock at once.
+   */
+  canCountOn: boolean;
   levels: Record<string, LocationQty>;
   available: number;
   status: StockState;
@@ -65,12 +74,15 @@ export type VariantStock = {
   found: boolean;
 };
 
+const isKit = (v: StockVariant) => {
+  const items = v.inventory_items ?? [];
+  return items.length > 1 || (items.length === 1 && (items[0]!.required_quantity ?? 1) !== 1);
+};
+
 export function kindOf(v: StockVariant): VariantKind {
   if (v.manage_inventory === false) return "untracked";
-  const items = v.inventory_items ?? [];
-  if (!items.length) return "no_item";
-  if (items.length > 1 || (items[0]!.required_quantity ?? 1) !== 1) return "kit";
-  return "item";
+  if (!(v.inventory_items ?? []).length) return "no_item";
+  return isKit(v) ? "kit" : "item";
 }
 
 /** One view per variant, from the product's variants and their rows of Stock by location. */
@@ -84,6 +96,8 @@ export function variantStock(variants: readonly StockVariant[], rows: readonly S
       sku: v.sku,
       kind,
       itemId: kind === "item" ? (v.inventory_items![0]!.inventory_item_id ?? null) : null,
+      kit: isKit(v),
+      canCountOn: kind === "untracked" && !(v.inventory_items ?? []).length,
       levels: kind === "untracked" ? {} : (row?.levels ?? {}),
       available: row?.available ?? 0,
       status: row?.status ?? "out",
@@ -113,13 +127,40 @@ export function stockSummary(
     units: counted.reduce((n, v) => n + v.available, 0),
     places: places.length,
     state,
-    atNoLocation: counted.every((v) => Object.keys(v.levels).length === 0),
+    // A kit's parts can lie at different locations: no whole set at one, yet some can be sold.
+    atNoLocation: counted.every((v) => v.kind !== "kit" && Object.keys(v.levels).length === 0),
   };
 }
 
 /** Counted variants whose row was not found: their stock could not be read. */
 export const unread = (views: readonly VariantStock[]) =>
   views.filter((v) => v.kind !== "untracked" && !v.found);
+
+const PAGE = 100;
+/** Pages of Stock by location read at most: a name that many other products contain. */
+const MAX_PAGES = 10;
+
+/**
+ * This product's rows of Stock by location, found by its name: the route searches name or SKU and
+ * has no product filter yet (#2335). A row it does not reach shows up in `unread`.
+ */
+export async function loadStock(
+  productId: string,
+  title: string,
+): Promise<{ locations: StockLocation[]; rows: StockRow[] }> {
+  const q = encodeURIComponent(stockSearch(title));
+  const rows: StockRow[] = [];
+  let locations: StockLocation[] = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const answer = await adminFetch<StockAnswer>(
+      `/admin/stock-by-location?q=${q}&limit=${PAGE}&offset=${page * PAGE}`,
+    );
+    locations = answer.locations;
+    rows.push(...answer.rows.filter((r) => r.product_id === productId));
+    if ((page + 1) * PAGE >= answer.count) break;
+  }
+  return { locations, rows };
+}
 
 /** The search Stock by location takes (product name, variant name or SKU contains it). */
 export function stockSearch(title: string): string {

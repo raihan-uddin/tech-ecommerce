@@ -126,8 +126,9 @@ export const PRODUCT = {
 export const STOCK = {
   title: "Stock",
   canBeSold: "Can be sold",
+  // 0 places: a kit whose parts lie at different locations.
   total: (units: number, places: number) =>
-    `${units} in ${places} ${places === 1 ? "location" : "locations"}`,
+    places ? `${units} in ${places} ${places === 1 ? "location" : "locations"}` : `${units}`,
   open: "Stock per location",
   panelTitle: "Stock per location",
   state: { in: "In stock", low: "Low", out: "Out" },
@@ -152,9 +153,9 @@ export const STOCK = {
   notCounted: "Stock is not counted: customers can order any number.",
   notCountedFor: (sku: string) => `${sku}: stock is not counted: customers can order any number.`,
   countOn: "Count stock",
-  countOnTitle: "Count this product's stock?",
-  countOnBody: [
-    "From now on the shop counts the units of this product.",
+  countOnTitle: (what: string | null) => `Count the stock of ${what ?? "this product"}?`,
+  countOnBody: (what: string | null) => [
+    `From now on the shop counts the units of ${what ?? "this product"}.`,
     "Customers can buy only as many as there are at the locations the shop sells from.",
     "Until you enter a number, the shop shows it as out of stock.",
   ],

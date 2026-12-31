@@ -166,12 +166,14 @@ const server = createServer(async (req, res) => {
     slowMs = JSON.parse(raw).ms;
     return send(res, 204);
   }
-  // The product's stock: `manage_inventory`, `kit`, `missed`, `own` locations, `levels` (replaced whole).
+  // The product's stock: `manage_inventory`, `kit`, `missed`, `items` (false: no stock item
+  // linked), `own` locations, `levels` (replaced whole).
   if (req.method === "POST" && url.pathname === "/fake/stock") {
     const next = JSON.parse(raw);
     if ("manage_inventory" in next) product.variants[0].manage_inventory = next.manage_inventory;
     // A bundle: two units of the one item make one sold.
     if ("kit" in next) product.variants[0].inventory_items[0].required_quantity = next.kit ? 2 : 1;
+    if (next.items === false) product.variants[0].inventory_items = [];
     stock = { ...stock, ...next };
     return send(res, 204);
   }
@@ -393,6 +395,12 @@ function stockRoutes(method, url, body) {
   if (method === "POST" && url.pathname === variantPath) {
     if (!may("catalogue.edit") || !may("stock.edit")) return [403, { message: "forbidden" }];
     if ("manage_inventory" in body) variant.manage_inventory = body.manage_inventory;
+    // As Medusa's update workflow: switching on makes a stock item only when none is linked, and
+    // a new item is at no location yet.
+    if (body.manage_inventory === true && !variant.inventory_items.length) {
+      variant.inventory_items = [{ inventory_item_id: ITEM_ID, required_quantity: 1 }];
+      stock.levels = {};
+    }
     return [200, { product }];
   }
   return null;
