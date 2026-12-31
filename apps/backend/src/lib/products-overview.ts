@@ -1,10 +1,16 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { listChecks, type CheckView, type Twin } from "./product-check-store";
 import { findDuplicateGroups, twinsOf } from "./product-checks";
 import { needsPhoto } from "./search/documents";
 import { CURRENCY } from "./seed-store";
-import { getStockState, type StockState } from "./stock-state";
+import { loadShopPrices } from "./shop-price";
+import {
+  loadVariantStock,
+  productStockByLocation,
+  stockStates,
+  type StockState,
+} from "./stock-state";
 
 /**
  * Products overview (issue 306): the product list with the filters Medusa's own list lacks.
@@ -26,7 +32,8 @@ import { getStockState, type StockState } from "./stock-state";
  * - `low_stock` / `out_of_stock`: the stock state of lib/stock-state (the same as the shop).
  *
  * A row also carries its brand and the category paths it is in (issue 2302), for the brand
- * and category filters.
+ * and category filters; its cash price (issue 2312, only for `prices.view`) and its stock by
+ * location (issue 2312, only for `stock.view`).
  *
  * The whole catalogue is read and filtered in memory: there is no index on metadata, and the stock
  * state is not a column. The rows are kept between requests while a cheap fingerprint of the
@@ -72,7 +79,41 @@ export type OverviewProduct = {
   thumbnail?: string | null;
   description?: string | null;
   metadata?: Record<string, unknown> | null;
-  variants?: { sku?: string | null }[] | null;
+  variants?: { id?: string; sku?: string | null }[] | null;
+};
+
+/**
+ * The product's cash price (issue 2312): the lowest shop price (lib/shop-price) of its variants
+ * that are not call for price, and whether they differ. `call_for_price` when every variant is.
+ */
+export type CashPrice = { price: number | null; price_varies: boolean; call_for_price: boolean };
+/** The row fields only roles with `prices.view` receive. */
+export const PRICE_FIELDS = ["price", "price_varies", "call_for_price"] as const;
+
+export function cashPrice(
+  variantIds: readonly string[],
+  shopPrices: ReadonlyMap<string, number>,
+  callForPrice: ReadonlySet<string>,
+): CashPrice {
+  const amounts = variantIds.flatMap((id) => {
+    const amount = callForPrice.has(id) ? undefined : shopPrices.get(id);
+    return amount === undefined ? [] : [amount];
+  });
+  return {
+    price: amounts.length ? Math.min(...amounts) : null,
+    price_varies: new Set(amounts).size > 1,
+    call_for_price: variantIds.length > 0 && variantIds.every((id) => callForPrice.has(id)),
+  };
+}
+
+/** Units at one stock location; `sells`: the shop sells from it, so it counts in the total. */
+export type LocationStock = { location_id: string; name: string; units: number; sells: boolean };
+/** A row's stock (only with `stock.view`); the counts are null when stock is not counted. */
+export type RowStock = {
+  stock_state: StockState;
+  low_stock_qty?: number;
+  stock_total?: number | null;
+  stock_by_location?: LocationStock[] | null;
 };
 
 export type OverviewRow = Gaps &
@@ -98,18 +139,22 @@ export type OverviewRow = Gaps &
     /** Only with `stock.view`. */
     stock_state?: StockState;
     low_stock_qty?: number;
-  };
+    /** Units that can be sold over the locations the shop sells from; only with `stock.view`. */
+    stock_total?: number | null;
+    stock_by_location?: LocationStock[] | null;
+  } & Partial<CashPrice>;
 
 const written = (v: unknown) => typeof v === "string" && v.trim() !== "";
 
 export function overviewRow(
   p: OverviewProduct,
-  stock?: { stock_state: StockState; low_stock_qty?: number },
+  stock?: RowStock,
   extra: {
     check?: CheckView | undefined;
     twins?: Twin[] | undefined;
     gaps?: Gaps | undefined;
     placement?: Placement | undefined;
+    price?: CashPrice | undefined;
   } = {},
 ): OverviewRow {
   const check = extra.check?.status === "open" ? extra.check : undefined;
@@ -139,13 +184,25 @@ export function overviewRow(
     possible_duplicates: !!twins,
     ...(check ? { check: { reasons: check.reasons, note: check.note } } : {}),
     ...(twins ? { twins } : {}),
+    ...extra.price,
     ...(stock
       ? {
           stock_state: stock.stock_state,
           ...(stock.low_stock_qty !== undefined ? { low_stock_qty: stock.low_stock_qty } : {}),
+          ...(stock.stock_total !== undefined ? { stock_total: stock.stock_total } : {}),
+          ...(stock.stock_by_location !== undefined
+            ? { stock_by_location: stock.stock_by_location }
+            : {}),
         }
       : {}),
   };
+}
+
+/** The row without its cash price: for a role without `prices.view` (issue 2312). */
+export function withoutPrices(row: OverviewRow): OverviewRow {
+  const out: Partial<OverviewRow> = { ...row };
+  for (const f of PRICE_FIELDS) delete out[f];
+  return out as OverviewRow;
 }
 
 export function inTab(row: OverviewRow, tab: OverviewTab): boolean {
@@ -293,7 +350,69 @@ async function loadGaps(
   );
 }
 
-/** Every product as an overview row, by name. Stock only when `withStock` (`stock.view`). */
+/** The variants switched to call for price (#301). */
+async function loadCallForPrice(container: MedusaContainer): Promise<Set<string>> {
+  const { rows } = (await container
+    .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+    .raw(
+      `select variant_id from variant_price_info where call_for_price and deleted_at is null`,
+    )) as { rows: { variant_id: string }[] };
+  return new Set(rows.map((r) => r.variant_id));
+}
+
+/**
+ * Stock state, units over the selling locations and units per location of every product, from
+ * one read of the variants' levels (lib/stock-state) and the location names.
+ */
+async function loadRowStock(
+  container: MedusaContainer,
+  productIds: string[],
+): Promise<Record<string, RowStock>> {
+  if (!productIds.length) return {};
+  const [read, places] = await Promise.all([
+    loadVariantStock(container, productIds),
+    container
+      .resolve(Modules.STOCK_LOCATION)
+      .listStockLocations({}, { select: ["id", "name"] }) as Promise<
+      { id: string; name: string }[]
+    >,
+  ]);
+  const nameOf = new Map(places.map((l) => [l.id, l.name]));
+  const states = stockStates(read, productIds);
+  const variantsOf = new Map<string, typeof read.variants>();
+  for (const v of read.variants) {
+    variantsOf.set(v.product_id, [...(variantsOf.get(v.product_id) ?? []), v]);
+  }
+  return Object.fromEntries(
+    productIds.map((id) => {
+      const { stock_state, low_stock_qty } = states[id]!;
+      const counted = productStockByLocation(variantsOf.get(id) ?? [], read.locations);
+      const byLocation = counted
+        ? Object.entries(counted.by_location)
+            .flatMap(([location_id, units]) => {
+              const name = nameOf.get(location_id);
+              // A deleted location's levels are not stock.
+              if (name === undefined) return [];
+              const sells = !read.locations || read.locations.has(location_id);
+              return [{ location_id, name, units, sells }];
+            })
+            .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }))
+        : null;
+      const stock: RowStock = {
+        stock_state,
+        ...(low_stock_qty !== undefined ? { low_stock_qty } : {}),
+        stock_total: counted?.total ?? null,
+        stock_by_location: byLocation,
+      };
+      return [id, stock];
+    }),
+  );
+}
+
+/**
+ * Every product as an overview row, by name, with its cash price (the route strips it for roles
+ * without `prices.view`). Stock only when `withStock` (`stock.view`).
+ */
 export async function loadOverview(
   container: MedusaContainer,
   withStock: boolean,
@@ -308,11 +427,17 @@ export async function loadOverview(
       "thumbnail",
       "description",
       "metadata",
+      "variants.id",
       "variants.sku",
     ],
   });
   const products = data as OverviewProduct[];
-  const [checks, gaps] = await Promise.all([listChecks(container), loadGaps(container)]);
+  const [checks, gaps, shopPrices, callForPrice] = await Promise.all([
+    listChecks(container),
+    loadGaps(container),
+    loadShopPrices(container),
+    loadCallForPrice(container),
+  ]);
   const byId = new Map(products.map((p) => [p.id, p]));
   const twins = new Map<string, Twin[]>(
     [...twinsOf(findDuplicateGroups(products))].map(([id, others]) => [
@@ -322,7 +447,7 @@ export async function loadOverview(
   );
   const checkOf = new Map(checks.map((c) => [c.product_id, c]));
   const stock = withStock
-    ? await getStockState(
+    ? await loadRowStock(
         container,
         products.map((p) => p.id),
       )
@@ -334,6 +459,11 @@ export async function loadOverview(
         twins: twins.get(p.id),
         gaps: gaps.get(p.id)?.gaps,
         placement: gaps.get(p.id)?.placement,
+        price: cashPrice(
+          (p.variants ?? []).flatMap((v) => (v.id ? [v.id] : [])),
+          shopPrices,
+          callForPrice,
+        ),
       }),
     )
     .sort((a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" }));
@@ -348,7 +478,7 @@ export async function loadOverview(
  * read by the server process itself, so it is right whichever process (server or worker) made
  * the change: no event has to reach this process. null when it cannot be read: no caching.
  */
-// Every table `loadOverview` and `getStockState` read. A new table either of them reads must be
+// Every table `loadOverview` and `loadVariantStock` (lib/stock-state) read. A new table either of them reads must be
 // added here, or a change to it would not refresh the cached rows (review of #1321).
 const STAMP_TABLES = [
   "product",

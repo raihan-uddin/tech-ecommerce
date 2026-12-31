@@ -1,10 +1,13 @@
 import {
+  cashPrice,
   inTab,
   matchesSearch,
   OVERVIEW_TABS,
   overviewRow,
+  PRICE_FIELDS,
   queryOverview,
   tabCounts,
+  withoutPrices,
   type OverviewProduct,
   type OverviewTab,
 } from "../products-overview";
@@ -306,5 +309,77 @@ describe("brand and category filters (issue 2302)", () => {
     expect(rows[3]).toMatchObject({ brand_id: null, category_paths: [] });
     expect(ids({ brand: "brand_a" })).not.toContain("d1");
     expect(ids({ category: "pcat_cam" })).not.toContain("d1");
+  });
+});
+
+describe("cash price on the row (issue 2312)", () => {
+  const prices = new Map([
+    ["v1", 4500],
+    ["v2", 5200],
+    ["v3", 4500],
+    ["v4", 9000],
+  ]);
+  const none = new Set<string>();
+
+  it("one variant: its shop price", () => {
+    expect(cashPrice(["v1"], prices, none)).toEqual({
+      price: 4500,
+      price_varies: false,
+      call_for_price: false,
+    });
+  });
+
+  it("several variants: the lowest, and whether they differ", () => {
+    expect(cashPrice(["v2", "v1"], prices, none)).toEqual({
+      price: 4500,
+      price_varies: true,
+      call_for_price: false,
+    });
+    expect(cashPrice(["v1", "v3"], prices, none).price_varies).toBe(false);
+    // A variant without a price does not make the prices vary.
+    expect(cashPrice(["v1", "v9"], prices, none)).toMatchObject({
+      price: 4500,
+      price_varies: false,
+    });
+  });
+
+  it("call for price: no price shown; on only when every variant is", () => {
+    expect(cashPrice(["v4"], prices, new Set(["v4"]))).toEqual({
+      price: null,
+      price_varies: false,
+      call_for_price: true,
+    });
+    // The other variant's price is the one shown.
+    expect(cashPrice(["v1", "v4"], prices, new Set(["v4"]))).toEqual({
+      price: 4500,
+      price_varies: false,
+      call_for_price: false,
+    });
+    expect(cashPrice([], prices, none)).toEqual({
+      price: null,
+      price_varies: false,
+      call_for_price: false,
+    });
+  });
+
+  it("the row carries it, and a role without prices.view gets the row without it", () => {
+    const stock = {
+      stock_state: "in" as const,
+      stock_total: 39,
+      stock_by_location: [{ location_id: "sloc_1", name: "Agargaon", units: 8, sells: true }],
+    };
+    const row = overviewRow(product(), stock, { price: cashPrice(["v1"], prices, none) });
+    expect(row).toMatchObject({
+      price: 4500,
+      price_varies: false,
+      call_for_price: false,
+      ...stock,
+    });
+    const stripped = withoutPrices(row);
+    for (const f of PRICE_FIELDS) expect(stripped).not.toHaveProperty(f);
+    expect(stripped).toMatchObject(stock);
+    expect(row).toHaveProperty("price", 4500);
+    // No stock given: no stock fields.
+    expect(overviewRow(product())).not.toHaveProperty("stock_total");
   });
 });
