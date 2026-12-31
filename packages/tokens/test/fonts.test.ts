@@ -155,7 +155,7 @@ test("Bangla fallback (issue 2015): the device's font, scaled, for Bangla only, 
   // Scaled back up, the line is as high as Hind Siliguri's own: 1.116 em up, 0.501 em down.
   assert.match(
     faces[0]!,
-    /size-adjust: 91\.99%;\s+ascent-override: 121\.32%;\s+descent-override: 54\.46%/,
+    /size-adjust: 92\.2%;\s+ascent-override: 121\.04%;\s+descent-override: 54\.34%/,
   );
   const stacks = [baseCss(), displayStack("poppins")].join("\n").match(/"Hind Siliguri",[^;]*/g)!;
   assert.ok(stacks.length >= 4);

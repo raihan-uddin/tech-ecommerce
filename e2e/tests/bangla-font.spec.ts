@@ -46,32 +46,36 @@ for (const [name, path] of [
         for (const e of list.getEntries()) w.moved += (e as unknown as { value: number }).value;
       }).observe({ type: "layout-shift", buffered: true });
     });
-    const loaded = (family: string) =>
+    /** How many faces of the family have this status. */
+    const faces = (family: string, status: FontFaceLoadStatus) =>
       page.evaluate(
-        (f) =>
+        ([f, s]) =>
           [...document.fonts].filter(
-            (face) => face.family.replace(/["']/g, "") === f && face.status === "loaded",
+            (face) => face.family.replace(/["']/g, "") === f && face.status === s,
           ).length,
-        family,
+        [family, status],
       );
+    /** What moved during half a second. */
+    const moved = () =>
+      page.evaluate(async () => {
+        const w = window as unknown as Moved;
+        w.moved = 0;
+        await new Promise((done) => setTimeout(done, 500));
+        return w.moved;
+      });
 
+    // Not "load": the preloaded font (lib/font-preload.tsx) holds that event back.
     await page.goto(path!, { waitUntil: "domcontentloaded" });
-    await expect.poll(() => loaded("Hind Siliguri Fallback")).toBeGreaterThan(1);
-    await page.waitForLoadState("load");
+    await expect.poll(() => faces("Hind Siliguri Fallback", "loaded")).toBeGreaterThan(1);
     await expect.poll(() => late).toBeGreaterThan(1);
-    expect(await loaded("Hind Siliguri")).toBe(0);
-    // Two frames: what moved until here is not the font's doing.
-    const settle = () =>
-      page.evaluate(
-        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
-      );
-    await settle();
-    await page.evaluate(() => void ((window as unknown as Moved).moved = 0));
+    // What moves before the font is here is not the font's doing: wait until the page is still.
+    await expect.poll(moved).toBe(0);
+    expect(await faces("Hind Siliguri", "loaded")).toBe(0);
 
     arrive();
-    await expect.poll(() => loaded("Hind Siliguri")).toBeGreaterThan(1);
-    await page.evaluate(() => document.fonts.ready);
-    await settle();
+    await expect.poll(() => faces("Hind Siliguri", "loaded")).toBeGreaterThan(1);
+    await expect.poll(() => faces("Hind Siliguri", "loading")).toBe(0);
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 500)));
     expect(await page.evaluate(() => (window as unknown as Moved).moved)).toBeLessThan(0.005);
   });
 }

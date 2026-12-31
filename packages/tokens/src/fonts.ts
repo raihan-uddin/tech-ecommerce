@@ -212,13 +212,15 @@ export function fallbackFace(
 
 /**
  * How wide Hind Siliguri sets Bangla text compared with the device's Noto Sans Bengali (Android,
- * Linux): all 1,222 different Bangla words of the storefront's messages, measured in Chromium
- * (issue 2015). Published font metrics only count Latin letters. One word is up to about 6% off.
+ * Linux): all 1,292 different Bangla words of the storefront's messages, measured in Chromium
+ * (issue 2015). Published font metrics only count Latin letters. Two versions of Noto are in use
+ * under one name, so `size` is the middle of both (2.x / 3.x): 0.916 / 0.928, 0.876 / 0.920,
+ * 0.890 / 0.934. Nine words in ten are within about 6% of the measured size.
  */
 const NOTO_BENGALI = [
-  { weight: 400, local: "Regular", size: 0.9199 },
-  { weight: 600, local: "Bold", size: 0.8761 },
-  { weight: 700, local: "Bold", size: 0.8899 },
+  { weight: 400, local: "Regular", size: 0.922 },
+  { weight: 600, local: "Bold", size: 0.898 },
+  { weight: 700, local: "Bold", size: 0.912 },
 ];
 
 /**
