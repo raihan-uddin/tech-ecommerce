@@ -652,14 +652,21 @@ medusaIntegrationTestRunner({
           // written in the order's history, once (issue 1925).
           const provider = (await activeProvider(c, FAKE_COURIER))!;
           const late = () => entries("order.parcel_delivered_late");
+          const asked = () => courier.calls.filter((call) => call.startsWith("track ")).length;
+          const before = await order(lost.id);
           courier.state.status = "in_transit";
           expect(await refreshStatus(c, lost.f, provider)).toBe(false);
           expect(await late()).toEqual([]);
-          const before = await order(lost.id);
+          // The courier said "lost": the job does not ask again, a callback still does.
+          const calls = asked();
           courier.state.status = "delivered";
-          expect(await syncCourierStatuses(c)).toBe(1);
           expect(await syncCourierStatuses(c)).toBe(0);
+          expect(asked()).toBe(calls);
+          expect(await refreshStatus(c, lost.f, provider)).toBe(true);
           expect(await refreshStatus(c, lost.f, provider)).toBe(false);
+          // Asked again, as if saving the status had failed: still one entry.
+          await save(lost.f, booking("in_transit"));
+          expect(await syncCourierStatuses(c)).toBe(1);
           expect(await late()).toMatchObject([
             {
               entity_id: lost.id,
@@ -671,6 +678,30 @@ medusaIntegrationTestRunner({
           expect(after.fulfillments[0].delivered_at).toBeNull();
           expect(after.fulfillments[0].canceled_at).toEqual(before.fulfillments[0].canceled_at);
           expect(after.items).toEqual(before.items);
+
+          // Coming back: asked about until the courier's last word, which is saved without an entry.
+          const back = await sent(1);
+          await save(back.f, booking("returning"));
+          expect((await notArrived(back.id, back.f, BACK)).status).toBe(200);
+          const saved = async () => (await order(back.id)).fulfillments[0].metadata.courier_booking;
+          courier.state.status = "in_transit";
+          expect(await syncCourierStatuses(c)).toBe(0);
+          expect((await saved()).status).toBe("returning");
+          for (const [status, unknown, kept] of [
+            ["in_transit", "Parcel lost", { status: "returning", raw_status: "Parcel lost" }],
+            ["returned", null, { status: "returned" }],
+            ["cancelled", null, { status: "cancelled" }],
+          ] as const) {
+            await save(back.f, booking("returning"));
+            Object.assign(courier.state, { status, unknown });
+            expect(await syncCourierStatuses(c)).toBe(1);
+            expect(await saved()).toMatchObject(kept);
+            const asks = asked();
+            expect(await syncCourierStatuses(c)).toBe(0);
+            expect(asked()).toBe(asks);
+          }
+          courier.state.unknown = null;
+          expect(await late()).toHaveLength(1);
 
           // Switched off: nobody tells us, so staff's word counts.
           const unknown = await sent(1);

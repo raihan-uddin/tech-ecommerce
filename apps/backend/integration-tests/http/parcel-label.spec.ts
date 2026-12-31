@@ -443,8 +443,8 @@ medusaIntegrationTestRunner({
         "a booking cancelled at the courier, the other parcel has the cash, then %s: no screen uses the booking (issue 1925)",
         async (_name, courier, mode) => {
           const o = await parcels(2);
-          const a = await o.pack();
           const b = await o.pack();
+          const a = await o.pack();
           const at = new Date(Date.now() - 600_000).toISOString();
           const fulfillments = o.container.resolve(Modules.FULFILLMENT);
           await fulfillments.updateFulfillment(a, {
@@ -463,8 +463,7 @@ medusaIntegrationTestRunner({
             },
           });
           expect((await o.ship(b, "PATHAO-B1")).status).toBe(200);
-          // Which parcel has the cash was not certain then: staff gave it to this one.
-          await fulfillments.updateFulfillment(b, { metadata: { cod_amount: o.total } });
+          expect(await o.saved(b)).toMatchObject({ cod_amount: o.total });
           expect(await o.amount(a)).toMatchObject({ cod_amount: 0, sent: null });
           expect(await o.text()).not.toContain("OLD-0001");
 
@@ -503,6 +502,36 @@ medusaIntegrationTestRunner({
           ]);
         },
       );
+
+      it("the booking of the parcel with the cash is cancelled, the other one leaves first: one of them has it (issue 1925)", async () => {
+        const o = await parcels(3);
+        const a = await o.pack();
+        const b = await o.pack();
+        const at = new Date(Date.now() - 600_000).toISOString();
+        await o.container.resolve(Modules.FULFILLMENT).updateFulfillment(a, {
+          metadata: {
+            courier_booking: {
+              courier: "pathao",
+              consignment_id: "OLD-0001",
+              tracking_number: "OLD-0001",
+              status: "cancelled",
+              booked_at: at,
+              status_at: at,
+            },
+            cod_amount: o.total,
+          },
+        });
+        expect((await o.ship(b, "PATHAO-B1")).status).toBe(200);
+        expect(await o.saved(b)).toMatchObject({ cod_amount: 0 });
+        expect(await o.amount(a)).toMatchObject({ cod_amount: o.total, sent: null });
+        // Cancelled here too: the next parcel collects it.
+        await o.cancel(a);
+        const c = await o.pack();
+        expect(await o.amount(c)).toMatchObject({ cod_amount: o.total });
+        expect((await o.ship(c, "PATHAO-C1")).status).toBe(200);
+        expect(await o.saved(c)).toMatchObject({ cod_amount: o.total });
+        expect(await o.cash()).toMatchObject({ uncollected: 0 });
+      });
 
       it("cash: pay at showroom: nothing is saved, the money is taken at the counter", async () => {
         const o = await parcels(1, SHOWROOM_PROVIDER, STORE_PICKUP);

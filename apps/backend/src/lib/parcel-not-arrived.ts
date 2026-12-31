@@ -13,6 +13,7 @@ import {
   bookingOf,
   bookingUnderWay,
   cashMayBeOut,
+  saysLost,
   type FulfilmentRow,
 } from "./courier-api/booking";
 import {
@@ -135,8 +136,7 @@ async function reserve(
 async function courierStillBrings(container: MedusaContainer, f: Pick<FulfilmentRow, "metadata">) {
   const booking = bookingOf(f);
   if (!booking || ["returning", "returned", "cancelled"].includes(booking.status)) return false;
-  // No courier's status list has "lost": it stays in the courier's own words.
-  if (/lost|damage|missing/i.test(booking.raw_status ?? "")) return false;
+  if (saysLost(booking.raw_status)) return false;
   return !!(await activeProvider(container, booking.courier));
 }
 

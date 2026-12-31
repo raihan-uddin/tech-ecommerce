@@ -4,6 +4,8 @@ import {
   createOrderShipmentWorkflow,
   markOrderFulfillmentAsDeliveredWorkflow,
 } from "@medusajs/medusa/core-flows";
+import { AUDIT_LOG_MODULE } from "../../modules/audit-log";
+import type AuditLogModuleService from "../../modules/audit-log/service";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
 import type IntegrationsModuleService from "../../modules/integrations/service";
 import { recordAudit, recordAuditWithRetry, type AuditActor } from "../audit/record";
@@ -292,7 +294,7 @@ export function withBookingLock<T>(
 
 /** Shown in Bangla too: admin/lib/sdk.ts has the same sentences as keys. */
 export const COD_UNSURE =
-  "It is not certain how much cash this parcel must collect: another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, or the order's total or payment changed. Is cash from an earlier parcel in the shop, but not recorded yet? Record it first, then try again. If not, check with the office, then book this parcel by hand with the right amount. If another parcel's booking was cancelled, book that parcel again first.";
+  "It is not certain how much cash this parcel must collect: another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, or the order's total or payment changed. Is cash from an earlier parcel in the shop, but not recorded yet? Record it first, then try again. If not, check with the office, then book this parcel by hand with the right amount.";
 export const PARCEL_MAYBE_THERE =
   "An earlier parcel of this order was cancelled here but may still be at the courier. Check the courier portal before booking again.";
 export const MODE_SWITCHED =
@@ -506,13 +508,19 @@ export const cashParcels = (order: CodOrder) =>
 export const cashMayBeOut = (order: CodOrder): boolean => cashParcels(order).length > 0;
 
 /**
- * The order's parcels; a cancelled one only while a courier may still hold a parcel for it. Not one
- * that staff said came back or is lost (lib/parcel-not-arrived.ts).
+ * The order's parcels, each as it is now (`inShop`); a cancelled one only while a courier may still
+ * hold a parcel for it, so not after its booking was cancelled there. Not one that staff said came
+ * back or is lost (lib/parcel-not-arrived.ts).
  */
 const parcelsOf = (order: CodOrder) =>
-  (order.fulfillments ?? []).filter(
-    (f) => !f.canceled_at || (!didNotArrive(f) && (!!carriedBy(f) || !!pendingOf(f))),
-  );
+  (order.fulfillments ?? [])
+    .filter(
+      (f) =>
+        !f.canceled_at ||
+        (!didNotArrive(f) &&
+          (!!pendingOf(f) || (!!carriedBy(f) && carriedBy(f)!.status !== "cancelled"))),
+    )
+    .map(inShop);
 
 /**
  * What the goods are worth that a customer sends back for an accepted exchange or claim and that have
@@ -682,7 +690,7 @@ export function parcelCod(order: CodOrder, f: { id: string }, sandbox?: boolean)
 export function uncollectedCod(order: CodOrder): number | null {
   const { due } = openCod(order);
   if (!due) return due;
-  const parcels = parcelsOf(order).map(inShop);
+  const parcels = parcelsOf(order);
   if (parcels.some((f) => f.canceled_at || pendingOf(f) || cancelUnclear(f))) return null;
   // Its parcel is not packed yet, or has not left: that one takes the money.
   const holders = parcels.filter((f) => canHoldCash(order, f));
@@ -711,9 +719,7 @@ export function deliveredCod(
 ): { parcel: FulfilmentRow; amount: number | null } | null {
   const { due, advance } = openCod(order);
   if (due === 0) return null;
-  const parcels = parcelsOf(order)
-    .map(inShop)
-    .filter((f) => !carriedBy(f)?.sandbox);
+  const parcels = parcelsOf(order).filter((f) => !carriedBy(f)?.sandbox);
   const delivered = parcels.filter((f) => f.delivered_at && !f.canceled_at).sort(oldestFirst);
   if (!delivered.length) return null;
   const collects = (f: FulfilmentRow) => sentCod(f) !== 0 && canHoldCash(order, f);
@@ -1057,6 +1063,9 @@ export async function bookFulfilment(
   return booking;
 }
 
+/** No courier's status list has "lost": it stays in the courier's own words. */
+export const saysLost = (raw: string | null | undefined) => /lost|damage|missing/i.test(raw ?? "");
+
 const WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 /** Fulfilments read per query by the status job. Tests make it small. */
 export const statusJob = { pageSize: 200 };
@@ -1065,7 +1074,7 @@ export const statusJob = { pageSize: 200 };
  * Asks the couriers for the status of every parcel booked by API that is shipped and not yet
  * delivered (last 30 days), and saves a changed status on the fulfilment. "Delivered" marks the
  * fulfilment delivered, as staff would by hand. A parcel that staff closed (`didNotArrive`) is asked
- * about too: "delivered" is still news then. A parcel that fails is tried again on the next run. Does nothing while no courier API is switched on. Returns how many statuses changed.
+ * about until the courier has a last word for it: "delivered" is still news then. A parcel that fails is tried again on the next run. Does nothing while no courier API is switched on. Returns how many statuses changed.
  */
 export async function syncCourierStatuses(container: MedusaContainer): Promise<number> {
   const providers = new Map<string, ActiveProvider>();
@@ -1085,7 +1094,7 @@ export async function syncCourierStatuses(container: MedusaContainer): Promise<n
   for (let skip = 0; ; skip += statusJob.pageSize) {
     const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "fulfillment",
-      fields: ["id", "metadata", "order.id"],
+      fields: ["id", "metadata", "shipped_at", "canceled_at", "order.id"],
       filters: { shipped_at: { $gte: since }, delivered_at: null },
       pagination: { skip, take: statusJob.pageSize, order: { shipped_at: "DESC", id: "ASC" } },
     });
@@ -1098,6 +1107,7 @@ export async function syncCourierStatuses(container: MedusaContainer): Promise<n
     const booking = bookingOf(f);
     const provider = booking && providers.get(booking.courier);
     if (!booking || !provider || FINAL_STATUSES.includes(booking.status)) continue;
+    if (didNotArrive(f) && saysLost(booking.raw_status)) continue;
     try {
       if (await refreshStatus(container, f.id, provider)) changed++;
     } catch (err) {
@@ -1108,6 +1118,41 @@ export async function syncCourierStatuses(container: MedusaContainer): Promise<n
     }
   }
   return changed;
+}
+
+/**
+ * The courier delivered a parcel that staff had closed: an entry in the order's history, once per
+ * parcel, also when saving the status after it fails and the courier is asked again.
+ */
+async function recordLateDelivery(
+  container: MedusaContainer,
+  f: FulfilmentRow,
+  order_id: string,
+  { courier, consignment_id, tracking_number, raw_status }: CourierBooking,
+) {
+  const entry = {
+    action: "order.parcel_delivered_late",
+    entity_type: "order",
+    entity_id: order_id,
+  };
+  const written = await container
+    .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+    .listAuditEntries(entry, { take: null });
+  if (written.some((e) => e.after?.fulfillment_id === f.id)) return;
+  await recordAuditWithRetry(container, {
+    ...entry,
+    actor: { user_id: null, role: null },
+    before: { fulfillment_id: f.id, state: notArrivedOf(f)?.result ?? "cancelled" },
+    after: {
+      fulfillment_id: f.id,
+      state: "delivered",
+      courier,
+      consignment_id,
+      tracking_number,
+      raw_status,
+    },
+    source: "system",
+  });
 }
 
 /**
@@ -1139,35 +1184,22 @@ export async function refreshStatus(
     if (!!booking.sandbox !== provider.sandbox) return false;
 
     const { status, raw_status } = await provider.track(booking.consignment_id);
-    // Staff said that it came back or is lost: the order went on without it. Only "delivered" is news
-    // then: the customer may have the products and the courier the cash. Staff get an entry in the
-    // order's history, once; the order, its cash and the customer are left alone.
+    // Staff said that it came back or is lost: the order went on without it, and its cash and the
+    // customer are left alone. Only the courier's last word is saved, so that the job stops asking.
+    // "Delivered" is news: the customer may have the products and the courier the cash.
     if (didNotArrive(f)) {
-      if (status !== "delivered" || !f.order?.id) return false;
-      const { courier, consignment_id, tracking_number } = booking;
-      const kept = await recordAuditWithRetry(container, {
-        actor: { user_id: null, role: null },
-        action: "order.parcel_delivered_late",
-        entity_type: "order",
-        entity_id: f.order.id,
-        before: { fulfillment_id: f.id, state: notArrivedOf(f)?.result ?? "cancelled" },
-        after: {
-          fulfillment_id: f.id,
-          state: "delivered",
-          courier,
-          consignment_id,
-          tracking_number,
-          raw_status,
-        },
-        source: "system",
-      });
-      if (kept === "lost") return false; // asked again on the next run
+      if (!(status && FINAL_STATUSES.includes(status)) && !saysLost(raw_status)) return false;
+      const next = status ?? booking.status;
+      if (next === booking.status && raw_status === booking.raw_status) return false;
+      if (next === "delivered" && f.order?.id) {
+        await recordLateDelivery(container, f, f.order.id, { ...booking, raw_status });
+      }
       await container.resolve(Modules.FULFILLMENT).updateFulfillment(f.id, {
         metadata: {
           ...(f.metadata ?? {}),
           courier_booking: {
             ...booking,
-            status,
+            status: next,
             raw_status,
             status_at: new Date().toISOString(),
           },
