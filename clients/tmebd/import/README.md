@@ -14,10 +14,23 @@ Reviewable config for the one-time ERP import (#57: #60–#63), read by `package
 | `overrides.csv`       | Product-owner decisions per ERP id: exclude, discontinued, call for price, no photo, category, name, model number (no prices)                                                                                                                                                                            | #73        |
 | `REPORT.md`           | Generated data-quality report (counts and ERP ids only)                                                                                                                                                                                                                                                  | #60–#63    |
 | `copy-drafts.csv`     | Draft product descriptions and Bangla summaries waiting for staff approval (see "Draft copy" below). **Not read by the import or the loader**: only rows staff approve leave it, through `copy-approve`                                                                                                  | #76, #77   |
+| `page-content.json`   | Approved page text for `import-page-content`: the 20 category intros (see "Category intros" below); `copy-approve` adds product notes here. This shop's own text: a shop that shares the catalogue does not get it                                                                                       | #553       |
+
+## Category intros (#553)
+
+`page-content.json` holds the English and Bangla intro of 20 categories (`description`, `description_bn`), approved by the owner on 27 Dec 2026. A deploy does not put them on the shop. After the catalogue load, write them once:
+
+```sh
+medusa exec ./src/scripts/import-page-content.js file=<absolute path of clients/tmebd/import/page-content.json> dry-run
+```
+
+then the same without `dry-run` (`pnpm --filter @technova/backend import:page-content` locally). The dry run must report 20 categories, 0 refused and 0 not in the store. After that staff edit the text in the admin ("Category page text"). A second run overwrites what they changed, so do not repeat it without checking. Product notes added later by copy-approve are in the same file: import them from a copy without "categories", or the intros go back to this text.
+
+`test/page-content-files.test.ts` in `packages/catalogue-import` checks the file: known categories, both languages, the admin's own limits, Latin digits, no price or phone number, no safety promise, and no sentence of another shop.
 
 ## Shared catalogue (#113)
 
-Another client can sell this catalogue: its `clients/<id>/import/import.json` names this folder's client in `catalogueFrom` and sets its own `outDir` and `report`. Every file in the table above is then read from here for both shops, and that client's own optional `overrides.csv` is laid over this one (`clients/arvex/import/README.md`, `packages/clients/src/import-config.ts`). So a row in this folder decides for every shop that sells the catalogue: keep shop-only decisions out of it. That shop's files never hold this shop's cost prices or stock (owner, 12 Dec 2026): the import removes them for every `catalogueFrom`, and its placeholder SKUs can take another prefix (`skuPrefix` in its own `import.json`).
+Another client can sell this catalogue: its `clients/<id>/import/import.json` names this folder's client in `catalogueFrom` and sets its own `outDir` and `report`. Every file in the table above except `page-content.json` is then read from here for both shops, and that client's own optional `overrides.csv` is laid over this one (`clients/arvex/import/README.md`, `packages/clients/src/import-config.ts`). So a row in this folder decides for every shop that sells the catalogue: keep shop-only decisions out of it. That shop's files never hold this shop's cost prices or stock (owner, 12 Dec 2026): the import removes them for every `catalogueFrom`, and its placeholder SKUs can take another prefix (`skuPrefix` in its own `import.json`).
 
 ## Run
 

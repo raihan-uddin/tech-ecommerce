@@ -21,14 +21,15 @@ const method = (code: string, logo?: unknown) => ({
 describe("paymentOptions logos", () => {
   const media = `https://media.${site.domains[0]}/media-bkash.png`;
 
-  it("passes an uploaded logo on the media host; none or null keeps the icon", () => {
+  it("passes an uploaded logo on the media host with its size; none or null keeps the icon", () => {
+    const logo = { url: media, width: 300, height: 100 };
     const options = paymentOptions([
-      method("bkash", { url: media, width: 120, height: 120 }),
+      method("bkash", logo),
       method("cod", null),
       method("showroom"),
     ] as never);
     expect(options.map((o) => [o.code, o.logo])).toEqual([
-      ["bkash", media],
+      ["bkash", logo],
       ["cod", undefined],
       ["showroom", undefined],
     ]);

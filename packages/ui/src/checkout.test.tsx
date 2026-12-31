@@ -395,7 +395,12 @@ describe("PaymentMethodGroup", () => {
         value="bkash"
         onChange={() => {}}
         options={[
-          { value: "bkash", title: "bKash", icon: <svg data-icon="phone" />, logo: "/m/bkash.png" },
+          {
+            value: "bkash",
+            title: "bKash",
+            icon: <svg data-icon="phone" />,
+            logo: { url: "/m/bkash.png", width: 300, height: 100 },
+          },
           { value: "cod", title: "Cash on Delivery", icon: <svg data-icon="box" /> },
         ]}
       />,
@@ -404,6 +409,9 @@ describe("PaymentMethodGroup", () => {
     const img = bkash.querySelector("img")!;
     expect(img.getAttribute("src")).toBe("/m/bkash.png");
     expect(img.getAttribute("alt")).toBe("");
+    // The file's own size, so the tile has its width before the logo loads (issue 2267).
+    expect(img.getAttribute("width")).toBe("300");
+    expect(img.getAttribute("height")).toBe("100");
     expect(bkash.querySelector("[data-icon]")).toBeNull();
     // The logo's tile is the card colour, not the brand fill the icon tile uses.
     expect(img.parentElement!.className).toContain("bg-surface-card");
@@ -438,13 +446,14 @@ describe("PaymentFailedCard", () => {
             </>
           }
         >
-          Your cart is saved.
+          Your payment of ৳3,260 (bKash) did not go through. Your cart is saved.
         </PaymentFailedCard>
       </main>,
     );
     const card = screen.getByRole("region", { name: "Payment failed" });
     const alert = within(card).getByRole("alert");
     expect(alert).toHaveTextContent("Payment failed");
+    expect(alert).toHaveTextContent("Your payment of ৳3,260 (bKash) did not go through.");
     expect(alert).toHaveTextContent("Your cart is saved.");
     expect(within(alert).queryByRole("button")).toBeNull();
     expect(within(card).getByRole("heading", { level: 2, name: "Payment failed" })).toBeVisible();

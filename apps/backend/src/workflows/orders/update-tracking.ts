@@ -4,18 +4,16 @@ import {
   createWorkflow,
   StepResponse,
   transform,
-  when,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
-import { emitEventStep } from "@medusajs/medusa/core-flows";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
-import { ORDER_OUT_FOR_DELIVERY } from "../../lib/email/delivery-status-emails";
 import { fulfilmentType } from "../../lib/email/order-emails";
 import { restoreOrderMetadataKey, writeOrderMetadataKey } from "../../lib/order-metadata";
 import { milestonesOf, type OrderMilestones } from "../../lib/order-tracking";
 
-// Delivery milestones on an order (issue 789): packed, out for delivery and the estimated day of
-// delivery, in `metadata.tracking`. The server sets the times and who set them (`*_by`, a staff
+// Delivery milestones on an order (issue 789): packed and the estimated day of delivery, in
+// `metadata.tracking`. "Out for delivery" is entered on the parcel now (issue 483,
+// lib/parcel-events.ts); an older order's own mark can only be cleared here. The server sets the times and who set them (`*_by`, a staff
 // id the store routes never return); the route holds the order's metadata lock (issue 1539). Refused on a cancelled or
 // delivered order and on a store pickup. Audited with the three milestone fields only (no staff ids, no customer data).
 
@@ -23,7 +21,8 @@ type Input = {
   order_id: string;
   /** true sets the time now (kept when already set); false clears it. */
   packed?: boolean;
-  out_for_delivery?: boolean;
+  /** Only to clear an older order's mark. */
+  out_for_delivery?: false;
   /** A Dhaka day, YYYY-MM-DD (checked by the route); null clears it. */
   eta?: string | null;
   actor: AuditActor;
@@ -79,18 +78,16 @@ const updateTrackingStep = createStep(
           current && typeof current === "object" && !Array.isArray(current) ? current : {}
         ) as Record<string, unknown>;
         const next: Record<string, unknown> = { ...prev };
-        for (const [flag, at, who] of [
-          ["packed", "packed_at", "packed_by"],
-          ["out_for_delivery", "out_for_delivery_at", "out_for_delivery_by"],
-        ] as const) {
-          const value = input[flag];
-          if (value === true && !prev[at]) {
-            next[at] = now;
-            next[who] = by;
-          } else if (value === false) {
-            next[at] = null;
-            next[who] = null;
-          }
+        if (input.packed === true && !prev.packed_at) {
+          next.packed_at = now;
+          next.packed_by = by;
+        } else if (input.packed === false) {
+          next.packed_at = null;
+          next.packed_by = null;
+        }
+        if (input.out_for_delivery === false) {
+          next.out_for_delivery_at = null;
+          next.out_for_delivery_by = null;
         }
         if (input.eta !== undefined) next.eta = input.eta;
         return next;
@@ -121,16 +118,6 @@ export const updateOrderTrackingWorkflow = createWorkflow(
         after: result.after,
       })),
     );
-    // Out for delivery was just set (issue 508): the customer's email, sent once.
-    when(
-      { result },
-      ({ result }) => !result.before.out_for_delivery_at && !!result.after.out_for_delivery_at,
-    ).then(() => {
-      emitEventStep({
-        eventName: ORDER_OUT_FOR_DELIVERY,
-        data: transform({ result }, ({ result }) => ({ id: result.order_id })),
-      });
-    });
     return new WorkflowResponse(result);
   },
 );

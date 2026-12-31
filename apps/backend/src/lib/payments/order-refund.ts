@@ -14,7 +14,7 @@ import { money } from "./gateways";
 // transaction: a refund is on the order completely or not at all, and `finishRefunds` finds one
 // that is not. It never makes a refund: it only writes down one that staff already made.
 
-type Trx = { raw: (sql: string, bindings: unknown[]) => Promise<unknown> };
+export type Trx = { raw: (sql: string, bindings: unknown[]) => Promise<unknown> };
 type Context = { transactionManager: { getTransactionContext: () => Trx } };
 /** Medusa's order module, with the shared context its own methods pass on. */
 type Orders = {
@@ -25,6 +25,20 @@ type Orders = {
   createOrderChange: (data: Record<string, unknown>, context: Context) => Promise<{ id: string }>;
   confirmOrderChange: (data: { id: string }[], context: Context) => Promise<unknown>;
 };
+
+/**
+ * One database transaction for a decision about money: the order's books (Medusa's order module
+ * joins it through `context`), the refund rows and the audit entry (`trx`) are all saved, or none
+ * is. A try that failed halfway leaves nothing, so staff simply try again.
+ */
+export function together<T>(
+  fn: (orders: Orders, context: Context, trx: Trx) => Promise<T>,
+): Promise<T> {
+  const orders = appContainer.resolve(Modules.ORDER) as unknown as Orders;
+  return orders.baseRepository_.transaction((transactionManager) =>
+    fn(orders, { transactionManager }, transactionManager.getTransactionContext()),
+  );
+}
 
 /** A refund on the payment's books that is not on its order's. */
 type Unfinished = {
@@ -79,10 +93,66 @@ async function overpaid(orderId: string): Promise<number> {
 }
 
 /**
+ * The credit line for a refund of `amount`, in taka: what the order was not overpaid, as Medusa
+ * counts it. Without it the order would owe the refunded money again. A cancel balances the books
+ * as they were then, so this holds for a cancelled order too.
+ */
+export const creditFor = async (orderId: string, amount: number) =>
+  Number(money(Math.max(amount - (await overpaid(orderId)), 0)));
+
+/** The order's side of one refund, in the caller's transaction: the entry and the credit line. */
+export async function addRefundToOrder(
+  orders: Orders,
+  context: Context,
+  refund: {
+    order_id: string;
+    refund_id: string;
+    /** The part that the order's books counted; 0 = none, and the entry only says so. */
+    amount: number;
+    /** From `creditFor`, read before the transaction. */
+    credit: number;
+    currency_code: string;
+    /** The credit line's: the refund reason, else the payment collection. */
+    reference: string;
+    reference_id: string;
+  },
+) {
+  const { order_id, amount, credit } = refund;
+  await orders.addOrderTransactions(
+    {
+      order_id,
+      amount: amount ? -amount : 0,
+      currency_code: refund.currency_code,
+      reference: "refund",
+      reference_id: refund.refund_id,
+    },
+    context,
+  );
+  if (credit <= 0) return;
+  // The action goes in with the change: added on its own, it reaches the database only at the end
+  // of the transaction, and Medusa would confirm the change without it.
+  const change = await orders.createOrderChange(
+    {
+      change_type: OrderChangeType.CREDIT_LINE,
+      order_id,
+      actions: [
+        {
+          order_id,
+          action: ChangeActionType.CREDIT_LINE_ADD,
+          reference: refund.reference,
+          reference_id: refund.reference_id,
+          amount: credit,
+        },
+      ],
+    },
+    context,
+  );
+  await orders.confirmOrderChange([{ id: change.id }], context);
+}
+
+/**
  * Puts every refund of this payment that the order's books miss on the order: the entry, the
- * credit line (what the order was not overpaid, as Medusa counts it; a cancel balances the books
- * as they were then, so this holds for a cancelled order too) and the log entry of the staff
- * member who asked for it now. Returns their amounts.
+ * credit line and the log entry of the staff member who asked for it now. Returns their amounts.
  * The caller holds the payment's refund lock and the order's lock, and has looked at the refunds
  * with `refundInTheWay`: one still `pending` here was cut off, and only staff send it.
  */
@@ -95,7 +165,6 @@ export async function finishRefunds(
   const refunds = await unfinishedRefunds(paymentId);
   if (!refunds.length) return [];
   const email = await actorEmail(appContainer, actor.user_id);
-  const orders = appContainer.resolve(Modules.ORDER) as unknown as Orders;
   if (leftOver) {
     // What Medusa does last with a refund: the stop may have come before it. Harmless twice.
     const payments = appContainer.resolve(Modules.PAYMENT) as unknown as {
@@ -105,41 +174,17 @@ export async function finishRefunds(
   }
   for (const r of refunds) {
     const amount = Number(r.amount);
-    const credit = Number(money(Math.max(amount - (await overpaid(r.order_id)), 0)));
-    await orders.baseRepository_.transaction(async (transactionManager) => {
-      const context = { transactionManager };
-      const trx = transactionManager.getTransactionContext();
-      await orders.addOrderTransactions(
-        {
-          order_id: r.order_id,
-          amount: -amount,
-          currency_code: r.currency_code,
-          reference: "refund",
-          reference_id: r.id,
-        },
-        context,
-      );
-      if (credit > 0) {
-        // The action goes in with the change: added on its own, it reaches the database only at
-        // the end of the transaction, and Medusa would confirm the change without it.
-        const change = await orders.createOrderChange(
-          {
-            change_type: OrderChangeType.CREDIT_LINE,
-            order_id: r.order_id,
-            actions: [
-              {
-                order_id: r.order_id,
-                action: ChangeActionType.CREDIT_LINE_ADD,
-                reference: r.reason_label ?? "payment_collection",
-                reference_id: r.reason_code ?? r.collection_id,
-                amount: credit,
-              },
-            ],
-          },
-          context,
-        );
-        await orders.confirmOrderChange([{ id: change.id }], context);
-      }
+    const credit = await creditFor(r.order_id, amount);
+    await together(async (orders, context, trx) => {
+      await addRefundToOrder(orders, context, {
+        order_id: r.order_id,
+        refund_id: r.id,
+        amount,
+        credit,
+        currency_code: r.currency_code,
+        reference: r.reason_label ?? "payment_collection",
+        reference_id: r.reason_code ?? r.collection_id,
+      });
       if (leftOver) {
         // From now on it counts as just made: pressing once more is a repeat, not a second one.
         await trx.raw(`update refund set status = 'succeeded', updated_at = now() where id = ?`, [

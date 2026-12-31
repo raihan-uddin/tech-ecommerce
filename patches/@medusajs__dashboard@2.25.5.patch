@@ -1,0 +1,862 @@
+diff --git a/dist/app.js b/dist/app.js
+index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e83febc690 100644
+--- a/dist/app.js
++++ b/dist/app.js
+@@ -162933,12 +162933,7 @@ var init_hooks = __esm({
+       const { hasPermission } = usePermissions();
+       const { mutateAsync } = useLogout();
+       const handleLogout = async () => {
+-        await mutateAsync(void 0, {
+-          onSuccess: () => {
+-            queryClient.clear();
+-            navigate("/login");
+-          }
+-        });
++        await mutateAsync(void 0); /* patched: medusajs/medusa#17285, the per-call onSuccess is dropped once the menu unmounts */ if (typeof document !== "undefined") document.body.style.pointerEvents = ""; queryClient.clear(); navigate("/login");
+       };
+       const globalShortcuts = [
+         // "Jump to" entries come from the search entity registry, so apps and
+@@ -167018,12 +167013,7 @@ var init_user_menu = __esm({
+       const navigate = (0, import_react_router_dom14.useNavigate)();
+       const { mutateAsync: logoutMutation } = useLogout();
+       const handleLogout = async () => {
+-        await logoutMutation(void 0, {
+-          onSuccess: () => {
+-            queryClient.clear();
+-            navigate("/login");
+-          }
+-        });
++        await logoutMutation(void 0); /* patched: medusajs/medusa#17285, the per-call onSuccess is dropped once the menu unmounts */ if (typeof document !== "undefined") document.body.style.pointerEvents = ""; queryClient.clear(); navigate("/login");
+       };
+       return /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(import_ui22.DropdownMenu.Item, { onClick: handleLogout, children: /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "flex items-center gap-x-2", children: [
+         /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(import_icons15.OpenRectArrowOut, { className: "text-ui-fg-subtle" }),
+@@ -167184,12 +167174,7 @@ var init_main_layout = __esm({
+       const navigate = (0, import_react_router_dom15.useNavigate)();
+       const { mutateAsync: logoutMutation } = useLogout();
+       const handleLogout = async () => {
+-        await logoutMutation(void 0, {
+-          onSuccess: () => {
+-            queryClient.clear();
+-            navigate("/login");
+-          }
+-        });
++        await logoutMutation(void 0); /* patched: medusajs/medusa#17285, the per-call onSuccess is dropped once the menu unmounts */ if (typeof document !== "undefined") document.body.style.pointerEvents = ""; queryClient.clear(); navigate("/login");
+       };
+       return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(import_ui23.DropdownMenu.Item, { onClick: handleLogout, children: /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "flex items-center gap-x-2", children: [
+         /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(import_icons16.OpenRectArrowOut, { className: "text-ui-fg-subtle" }),
+@@ -208063,7 +208048,8 @@ var init_order_summary_section = __esm({
+             }
+           )),
+           showAllocateButton && /* @__PURE__ */ (0, import_jsx_runtime308.jsx)(import_ui207.Button, { asChild: true, variant: "secondary", size: "small", children: /* @__PURE__ */ (0, import_jsx_runtime308.jsx)(import_react_router_dom93.Link, { to: "allocate-items", children: t5("orders.allocateItems.action") }) }),
+-          showPayment && /* @__PURE__ */ (0, import_jsx_runtime308.jsx)(
++          // technova patch (issue 2097): no "Copy payment link". The shop has no page for that link.
++          false && /* @__PURE__ */ (0, import_jsx_runtime308.jsx)(
+             CopyPaymentLink,
+             {
+               paymentCollection: unpaidPaymentCollection,
+@@ -209248,7 +209234,7 @@ function OrderCreateFulfillmentForm({
+         },
+         {}
+       ),
+-      send_notification: !order.no_notification
++      send_notification: false // technova patch (issue 2089): no email goes out for this
+     },
+     resolver: (0, import_zod32.zodResolver)(CreateFulfillmentSchema)
+   });
+@@ -209475,7 +209461,7 @@ function OrderCreateFulfillmentForm({
+               }
+             )
+           ] }),
+-          /* @__PURE__ */ (0, import_jsx_runtime311.jsx)("div", { className: "mt-8 pt-8", children: /* @__PURE__ */ (0, import_jsx_runtime311.jsx)(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ (0, import_jsx_runtime311.jsx)("div", { className: "mt-8 pt-8", children: /* @__PURE__ */ (0, import_jsx_runtime311.jsx)(
+             Form.Field,
+             {
+               control: form.control,
+@@ -209814,6 +209800,8 @@ function OrderReceiveReturnForm({
+   const handleSubmit = form.handleSubmit(async (data) => {
+     try {
+       await confirmReturnReceive({ no_notification: !data.send_notification });
++      // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++      CHANGE_ENDED = true;
+       handleSuccess(`/orders/${order.id}`);
+       import_ui211.toast.success(t5("general.success"), {
+         description: t5("orders.returns.receive.toast.success")
+@@ -209866,8 +209854,12 @@ function OrderReceiveReturnForm({
+     }
+   };
+   const onFormClose = async (isSubmitSuccessful) => {
++    // technova patch (issue 1941): "unsaved changes?" comes first. Medusa calls this again, with false, when staff leave.
++    if (isSubmitSuccessful === undefined && form.formState.isDirty) return;
+     try {
+       if (!isSubmitSuccessful) {
++        // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++        CHANGE_ENDED = true;
+         await cancelReceiveReturn();
+       }
+     } catch (e) {
+@@ -209982,7 +209974,7 @@ function OrderReceiveReturnForm({
+             ] })
+           ] }),
+           /* @__PURE__ */ (0, import_jsx_runtime314.jsx)(import_ui211.Alert, { className: "rounded-xl", variant: "warning", children: t5("orders.returns.receive.inventoryWarning") }),
+-          /* @__PURE__ */ (0, import_jsx_runtime314.jsx)("div", { className: "my-2 rounded-xl bg-ui-bg-subtle p-3 shadow-elevation-card-rest", children: /* @__PURE__ */ (0, import_jsx_runtime314.jsx)(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ (0, import_jsx_runtime314.jsx)("div", { className: "my-2 rounded-xl bg-ui-bg-subtle p-3 shadow-elevation-card-rest", children: /* @__PURE__ */ (0, import_jsx_runtime314.jsx)(
+             Form.Field,
+             {
+               control: form.control,
+@@ -210069,10 +210061,13 @@ function OrderReceiveReturn() {
+     return_id ?? "",
+     id2 ?? ""
+   );
++  (0, import_react217.useEffect)(() => {
++    CHANGE_ENDED = false;
++  }, []);
+   (0, import_react217.useEffect)(() => {
+     ;
+     (async function() {
+-      if (IS_REQUEST_RUNNING || !preview) {
++      if (CHANGE_ENDED || IS_REQUEST_RUNNING || !preview) {
+         return;
+       }
+       if (preview.order_change) {
+@@ -210115,7 +210110,7 @@ function OrderReceiveReturn() {
+     )
+   ] });
+ }
+-var import_react_router_dom96, import_react_i18next225, import_ui212, import_react217, import_jsx_runtime315, IS_REQUEST_RUNNING;
++var import_react_router_dom96, import_react_i18next225, import_ui212, import_react217, import_jsx_runtime315, IS_REQUEST_RUNNING, CHANGE_ENDED;
+ var init_order_receive_return = __esm({
+   "src/routes/orders/order-receive-return/order-receive-return.tsx"() {
+     "use strict";
+@@ -211938,6 +211933,8 @@ var init_return_create_form = __esm({
+             return;
+           }
+           await confirmReturnRequest({ no_notification: !data.send_notification });
++          // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++          CHANGE_ENDED2 = true;
+           handleSuccess();
+         } catch (e) {
+           import_ui218.toast.error(t5("general.error"), {
+@@ -212038,6 +212035,8 @@ var init_return_create_form = __esm({
+       (0, import_react222.useEffect)(() => {
+         return () => {
+           if (shouldCancelOnUnmount.current) {
++            // technova patch (issue 1941): cancelled, so the page may not start another change.
++            CHANGE_ENDED2 = true;
+             cancelReturnRequest();
+           }
+         };
+@@ -212307,7 +212306,7 @@ var init_return_create_form = __esm({
+                   /* @__PURE__ */ (0, import_jsx_runtime325.jsx)("span", { className: "txt-small font-medium", children: getStylizedAmount(estimatedDifference, order.currency_code) })
+                 ] })
+               ] }),
+-              /* @__PURE__ */ (0, import_jsx_runtime325.jsx)("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ (0, import_jsx_runtime325.jsx)(
++              /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ (0, import_jsx_runtime325.jsx)("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ (0, import_jsx_runtime325.jsx)(
+                 Form.Field,
+                 {
+                   control: form.control,
+@@ -212367,7 +212366,7 @@ var init_return_create_form2 = __esm({
+ });
+ 
+ // src/routes/orders/order-create-return/return-create.tsx
+-var import_react_router_dom100, import_react223, import_react_i18next235, import_ui219, import_jsx_runtime326, IS_REQUEST_RUNNING2, ReturnCreate;
++var import_react_router_dom100, import_react223, import_react_i18next235, import_ui219, import_jsx_runtime326, IS_REQUEST_RUNNING2, CHANGE_ENDED2, ReturnCreate;
+ var init_return_create = __esm({
+   "src/routes/orders/order-create-return/return-create.tsx"() {
+     "use strict";
+@@ -212395,9 +212394,12 @@ var init_return_create = __esm({
+       const { return: activeReturn } = useReturn(activeReturnId ?? "", void 0, {
+         enabled: !!activeReturnId
+       });
++      (0, import_react223.useEffect)(() => {
++        CHANGE_ENDED2 = false;
++      }, []);
+       (0, import_react223.useEffect)(() => {
+         async function run() {
+-          if (IS_REQUEST_RUNNING2 || !preview || !order) {
++          if (CHANGE_ENDED2 || IS_REQUEST_RUNNING2 || !preview || !order) {
+             return;
+           }
+           if (preview.order_change) {
+@@ -214071,6 +214073,8 @@ var init_claim_create_form = __esm({
+           {
+             onSuccess: () => {
+               import_ui225.toast.success(t5("orders.claims.toast.confirmedSuccessfully"));
++              // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++              CHANGE_ENDED3 = true;
+               handleSuccess();
+             },
+             onError: (error) => {
+@@ -214612,7 +214616,7 @@ var init_claim_create_form = __esm({
+               }
+             }
+           ) }),
+-          /* @__PURE__ */ (0, import_jsx_runtime335.jsx)("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ (0, import_jsx_runtime335.jsx)(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ (0, import_jsx_runtime335.jsx)("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ (0, import_jsx_runtime335.jsx)(
+             Form.Field,
+             {
+               control: form.control,
+@@ -214679,7 +214683,7 @@ var init_claim_create_form2 = __esm({
+ });
+ 
+ // src/routes/orders/order-create-claim/claim-create.tsx
+-var import_ui226, import_react230, import_react_i18next246, import_react_router_dom101, import_jsx_runtime336, IS_REQUEST_RUNNING3, ClaimCreate;
++var import_ui226, import_react230, import_react_i18next246, import_react_router_dom101, import_jsx_runtime336, IS_REQUEST_RUNNING3, CHANGE_ENDED3, ClaimCreate;
+ var init_claim_create = __esm({
+   "src/routes/orders/order-create-claim/claim-create.tsx"() {
+     "use strict";
+@@ -214711,9 +214715,12 @@ var init_claim_create = __esm({
+       const { return: orderReturn } = useReturn(claim?.return_id, void 0, {
+         enabled: !!claim?.return_id
+       });
++      (0, import_react230.useEffect)(() => {
++        CHANGE_ENDED3 = false;
++      }, []);
+       (0, import_react230.useEffect)(() => {
+         async function run() {
+-          if (IS_REQUEST_RUNNING3 || !preview) {
++          if (CHANGE_ENDED3 || IS_REQUEST_RUNNING3 || !preview) {
+             return;
+           }
+           if (preview.order_change) {
+@@ -216543,6 +216550,8 @@ var init_exchange_create_form = __esm({
+             return;
+           }
+           await confirmExchangeRequest({ no_notification: !data.send_notification });
++          // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++          CHANGE_ENDED4 = true;
+           handleSuccess();
+         } catch (e) {
+           import_ui233.toast.error(t5("general.error"), {
+@@ -216812,7 +216821,7 @@ var init_exchange_create_form = __esm({
+               }
+             }
+           ) }),
+-          /* @__PURE__ */ (0, import_jsx_runtime345.jsx)("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ (0, import_jsx_runtime345.jsx)(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ (0, import_jsx_runtime345.jsx)("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ (0, import_jsx_runtime345.jsx)(
+             Form.Field,
+             {
+               control: form.control,
+@@ -216879,7 +216888,7 @@ var init_exchange_create_form2 = __esm({
+ });
+ 
+ // src/routes/orders/order-create-exchange/exchange-create.tsx
+-var import_ui234, import_react238, import_react_i18next258, import_react_router_dom102, import_jsx_runtime346, IS_REQUEST_RUNNING4, ExchangeCreate;
++var import_ui234, import_react238, import_react_i18next258, import_react_router_dom102, import_jsx_runtime346, IS_REQUEST_RUNNING4, CHANGE_ENDED4, ExchangeCreate;
+ var init_exchange_create = __esm({
+   "src/routes/orders/order-create-exchange/exchange-create.tsx"() {
+     "use strict";
+@@ -216911,9 +216920,12 @@ var init_exchange_create = __esm({
+       const { return: orderReturn } = useReturn(exchange?.return_id, void 0, {
+         enabled: !!exchange?.return_id
+       });
++      (0, import_react238.useEffect)(() => {
++        CHANGE_ENDED4 = false;
++      }, []);
+       (0, import_react238.useEffect)(() => {
+         async function run() {
+-          if (IS_REQUEST_RUNNING4 || !preview) {
++          if (CHANGE_ENDED4 || IS_REQUEST_RUNNING4 || !preview) {
+             return;
+           }
+           if (preview.order_change) {
+@@ -217570,6 +217582,8 @@ var init_order_edit_create_form = __esm({
+             await updateOrderChange({ internal_note: data.note });
+           }
+           await requestOrderEdit({ no_notification: !data.send_notification });
++          // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++          CHANGE_ENDED5 = true;
+           import_ui238.toast.success(t5("orders.edits.createSuccessToast"));
+           handleSuccess();
+         } catch (e) {
+@@ -217583,7 +217597,11 @@ var init_order_edit_create_form = __esm({
+         {
+           form,
+           onClose: (isSubmitSuccessful) => {
++            // technova patch (issue 1941): "unsaved changes?" comes first. Medusa calls this again, with false, when staff leave.
++            if (isSubmitSuccessful === undefined && form.formState.isDirty) return;
+             if (!isSubmitSuccessful) {
++              // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++              CHANGE_ENDED5 = true;
+               cancelOrderEditRequest(void 0, {
+                 onSuccess: () => {
+                   import_ui238.toast.success(t5("orders.edits.cancelSuccessToast"));
+@@ -217693,7 +217711,7 @@ var init_order_edit_create_form2 = __esm({
+ });
+ 
+ // src/routes/orders/order-create-edit/order-edit-create.tsx
+-var import_ui239, import_react243, import_react_i18next265, import_react_router_dom103, import_jsx_runtime352, IS_REQUEST_RUNNING5, OrderEditCreate;
++var import_ui239, import_react243, import_react_i18next265, import_react_router_dom103, import_jsx_runtime352, IS_REQUEST_RUNNING5, CHANGE_ENDED5, OrderEditCreate;
+ var init_order_edit_create = __esm({
+   "src/routes/orders/order-create-edit/order-edit-create.tsx"() {
+     "use strict";
+@@ -217717,9 +217735,12 @@ var init_order_edit_create = __esm({
+       });
+       const { order: preview } = useOrderPreview(id2);
+       const { mutateAsync: createOrderEdit } = useCreateOrderEdit(order?.id ?? "");
++      (0, import_react243.useEffect)(() => {
++        CHANGE_ENDED5 = false;
++      }, []);
+       (0, import_react243.useEffect)(() => {
+         async function run() {
+-          if (IS_REQUEST_RUNNING5 || !preview) {
++          if (CHANGE_ENDED5 || IS_REQUEST_RUNNING5 || !preview) {
+             return;
+           }
+           if (preview.order_change) {
+diff --git a/dist/chunk-Z7I64UFZ.mjs b/dist/chunk-Z7I64UFZ.mjs
+index f23f761e338a90da0d9de83bb3f39cbbcdec3289..eb521f52b79f03fdfcf6a613ee407fe1bc6cdf9c 100644
+--- a/dist/chunk-Z7I64UFZ.mjs
++++ b/dist/chunk-Z7I64UFZ.mjs
+@@ -17302,11 +17302,11 @@ var en_default = {
+     alreadyHaveAccount: "Already have an account? - <0>Log in</0>",
+     emailTooltip: "Your email cannot be changed. If you would like to use another email, a new invite must be sent.",
+     invalidInvite: "The invite is invalid or has expired.",
+-    successTitle: "Your account has been registered",
+-    successHint: "Get started with Medusa Admin right away.",
+-    successAction: "Start Medusa Admin",
+-    invalidTokenTitle: "Your invite token is invalid",
+-    invalidTokenHint: "Try requesting a new invite link.",
++    successTitle: "Your account is ready. / আপনার অ্যাকাউন্ট তৈরি হয়েছে।",
++    successHint: "Sign in now. / এখন লগইন করুন।",
++    successAction: "Sign in · লগইন",
++    invalidTokenTitle: "This invite link does not work. / এই আমন্ত্রণ লিংকটি কাজ করছে না।",
++    invalidTokenHint: "It may be incomplete. Open the link in the newest invite email, or ask the person who invited you for a new invite. / হয়তো লিংকটি সম্পূর্ণ নয়। সবচেয়ে নতুন আমন্ত্রণ ইমেইলের লিংকটি খুলুন, অথবা যিনি আমন্ত্রণ পাঠিয়েছেন তাঁর কাছে নতুন আমন্ত্রণ চান।",
+     passwordMismatch: "Passwords do not match",
+     signedInTitle: "You're already signed in",
+     signedInHint: "You're signed in as {{email}}. Sign out to accept this invite.",
+@@ -17332,11 +17332,11 @@ var en_default = {
+     tokenExpiresIn: "Token expires in <0>{{time}}</0> minutes",
+     successfulRequestTitle: "Successfully sent you an email",
+     successfulRequest: "We've sent you an email which you can use to reset your password. Check your spam folder if you haven't received it after a few minutes.",
+-    successfulResetTitle: "Password reset successful",
+-    successfulReset: "Please login in on the login page.",
++    successfulResetTitle: "Your password was changed. / আপনার পাসওয়ার্ড বদলানো হয়েছে।",
++    successfulReset: "Sign in now. / এখন লগইন করুন।",
+     passwordMismatch: "Passwords do no match",
+-    invalidLinkTitle: "Your reset link is invalid",
+-    invalidLinkHint: "Try resetting your password again."
++    invalidLinkTitle: "This reset link does not work. / এই রিসেট লিংকটি কাজ করছে না।",
++    invalidLinkHint: "It may have expired, been used already or be incomplete. Ask for a new one on the sign-in page. / হয়তো এর মেয়াদ শেষ, এটি আগেই ব্যবহার হয়েছে, অথবা লিংকটি সম্পূর্ণ নয়। লগইন পেজ থেকে নতুন লিংক নিন।"
+   },
+   workflowExecutions: {
+     domain: "Workflows",
+@@ -21732,11 +21732,11 @@ var enGB_default = {
+     alreadyHaveAccount: "Already have an account? - <0>Log in</0>",
+     emailTooltip: "Your email cannot be changed. If you would like to use another email, a new invite must be sent.",
+     invalidInvite: "The invite is invalid or has expired.",
+-    successTitle: "Your account has been registered",
+-    successHint: "Get started with Medusa Admin right away.",
+-    successAction: "Start Medusa Admin",
+-    invalidTokenTitle: "Your invite token is invalid",
+-    invalidTokenHint: "Try requesting a new invite link.",
++    successTitle: "Your account is ready. / আপনার অ্যাকাউন্ট তৈরি হয়েছে।",
++    successHint: "Sign in now. / এখন লগইন করুন।",
++    successAction: "Sign in · লগইন",
++    invalidTokenTitle: "This invite link does not work. / এই আমন্ত্রণ লিংকটি কাজ করছে না।",
++    invalidTokenHint: "It may be incomplete. Open the link in the newest invite email, or ask the person who invited you for a new invite. / হয়তো লিংকটি সম্পূর্ণ নয়। সবচেয়ে নতুন আমন্ত্রণ ইমেইলের লিংকটি খুলুন, অথবা যিনি আমন্ত্রণ পাঠিয়েছেন তাঁর কাছে নতুন আমন্ত্রণ চান।",
+     passwordMismatch: "Passwords do not match",
+     signedInTitle: "You're already signed in",
+     signedInHint: "You're signed in as {{email}}. Sign out to accept this invite.",
+@@ -21762,11 +21762,11 @@ var enGB_default = {
+     tokenExpiresIn: "Token expires in <0>{{time}}</0> minutes",
+     successfulRequestTitle: "Successfully sent you an email",
+     successfulRequest: "We've sent you an email which you can use to reset your password. Check your spam folder if you haven't received it after a few minutes.",
+-    successfulResetTitle: "Password reset successful",
+-    successfulReset: "Please log in on the login page.",
++    successfulResetTitle: "Your password was changed. / আপনার পাসওয়ার্ড বদলানো হয়েছে।",
++    successfulReset: "Sign in now. / এখন লগইন করুন।",
+     passwordMismatch: "Passwords do not match",
+-    invalidLinkTitle: "Your reset link is invalid",
+-    invalidLinkHint: "Try resetting your password again."
++    invalidLinkTitle: "This reset link does not work. / এই রিসেট লিংকটি কাজ করছে না।",
++    invalidLinkHint: "It may have expired, been used already or be incomplete. Ask for a new one on the sign-in page. / হয়তো এর মেয়াদ শেষ, এটি আগেই ব্যবহার হয়েছে, অথবা লিংকটি সম্পূর্ণ নয়। লগইন পেজ থেকে নতুন লিংক নিন।"
+   },
+   workflowExecutions: {
+     domain: "Workflows",
+@@ -156797,12 +156797,7 @@ var useGlobalShortcuts = () => {
+   const { hasPermission } = usePermissions();
+   const { mutateAsync } = useLogout();
+   const handleLogout = async () => {
+-    await mutateAsync(void 0, {
+-      onSuccess: () => {
+-        queryClient.clear();
+-        navigate("/login");
+-      }
+-    });
++    await mutateAsync(void 0); /* patched: medusajs/medusa#17285, the per-call onSuccess is dropped once the menu unmounts */ if (typeof document !== "undefined") document.body.style.pointerEvents = ""; queryClient.clear(); navigate("/login");
+   };
+   const globalShortcuts = [
+     // "Jump to" entries come from the search entity registry, so apps and
+@@ -158698,12 +158693,7 @@ var Logout = () => {
+   const navigate = useNavigate3();
+   const { mutateAsync: logoutMutation } = useLogout();
+   const handleLogout = async () => {
+-    await logoutMutation(void 0, {
+-      onSuccess: () => {
+-        queryClient.clear();
+-        navigate("/login");
+-      }
+-    });
++    await logoutMutation(void 0); /* patched: medusajs/medusa#17285, the per-call onSuccess is dropped once the menu unmounts */ if (typeof document !== "undefined") document.body.style.pointerEvents = ""; queryClient.clear(); navigate("/login");
+   };
+   return /* @__PURE__ */ jsx15(DropdownMenu2.Item, { onClick: handleLogout, children: /* @__PURE__ */ jsxs8("div", { className: "flex items-center gap-x-2", children: [
+     /* @__PURE__ */ jsx15(OpenRectArrowOut, { className: "text-ui-fg-subtle" }),
+@@ -158831,12 +158821,7 @@ var Logout2 = () => {
+   const navigate = useNavigate4();
+   const { mutateAsync: logoutMutation } = useLogout();
+   const handleLogout = async () => {
+-    await logoutMutation(void 0, {
+-      onSuccess: () => {
+-        queryClient.clear();
+-        navigate("/login");
+-      }
+-    });
++    await logoutMutation(void 0); /* patched: medusajs/medusa#17285, the per-call onSuccess is dropped once the menu unmounts */ if (typeof document !== "undefined") document.body.style.pointerEvents = ""; queryClient.clear(); navigate("/login");
+   };
+   return /* @__PURE__ */ jsx16(DropdownMenu3.Item, { onClick: handleLogout, children: /* @__PURE__ */ jsxs9("div", { className: "flex items-center gap-x-2", children: [
+     /* @__PURE__ */ jsx16(OpenRectArrowOut2, { className: "text-ui-fg-subtle" }),
+diff --git a/dist/invite-NGWJV3KW.mjs b/dist/invite-NGWJV3KW.mjs
+index af1bcc85767016f5ddf723c9ffd289989765683d..a75bbacd97a60f01338294990e46a294f14490c2 100644
+--- a/dist/invite-NGWJV3KW.mjs
++++ b/dist/invite-NGWJV3KW.mjs
+@@ -24,6 +24,9 @@ import {
+   queryClient
+ } from "./chunk-56JWEPQ5.mjs";
+ import "./chunk-NFEK63OE.mjs";
++import {
++  useExtension
++} from "./chunk-5SZFF255.mjs"; // technova patch (issue 2137): the shop's sign-in widget, the reason of a refusal
+ import "./chunk-QZ7TP4HQ.mjs";
+ 
+ // src/routes/invite/invite.tsx
+@@ -54,6 +57,7 @@ var CreateAccountSchema = z.object({
+   }
+ });
+ var Invite = () => {
++  const { getWidgets } = useExtension();
+   const [searchParams] = useSearchParams();
+   const [success, setSuccess] = useState(false);
+   const token = searchParams.get("token");
+@@ -64,7 +68,7 @@ var Invite = () => {
+     return null;
+   }
+   return /* @__PURE__ */ jsx("div", { className: "bg-ui-bg-subtle relative flex min-h-dvh w-dvw items-center justify-center p-4", children: /* @__PURE__ */ jsxs("div", { className: "flex w-full max-w-[360px] flex-col items-center", children: [
+-    /* @__PURE__ */ jsx(AvatarBox, { checked: success }),
++    /* @__PURE__ */ jsx("div", { className: "mb-4 w-full", children: getWidgets("login.before").map((Component, i) => /* @__PURE__ */ jsx(Component, {}, i)) }),
+     /* @__PURE__ */ jsx("div", { className: "max-h-[557px] w-full will-change-contents", children: user ? /* @__PURE__ */ jsx(SignedInView, { email: user.email }) : isValidInvite ? /* @__PURE__ */ jsx(AnimatePresence, { children: !success ? /* @__PURE__ */ jsx(
+       motion.div,
+       {
+@@ -155,7 +159,7 @@ var InvalidView = () => {
+   const { t } = useTranslation();
+   return /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-center", children: [
+     /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-center gap-y-1", children: [
+-      /* @__PURE__ */ jsx(Heading, { children: t("invite.invalidTokenTitle") }),
++      /* @__PURE__ */ jsx(Heading, { className: "text-center", children: t("invite.invalidTokenTitle") }),
+       /* @__PURE__ */ jsx(Text, { size: "small", className: "text-ui-fg-subtle text-center", children: t("invite.invalidTokenHint") })
+     ] }),
+     /* @__PURE__ */ jsx(LoginLink, {})
+@@ -207,7 +211,8 @@ var CreateView = ({
+     try {
+       return await signUpEmailPass({
+         email,
+-        password
++        password,
++        ...isFirstRun ? {} : { invite_token: token }
+       });
+     } catch (error) {
+       if (isFetchError(error) && error.status === 401 && error.message === "Identity with email already exists") {
+@@ -255,12 +260,11 @@ var CreateView = ({
+       toast.success(t("invite.toast.accepted"));
+       onSuccess();
+     } catch (error) {
+-      if (isFetchError(error) && error.status === 400) {
++      if (isFetchError(error) && (error.status === 400 || error.status === 429)) {
+         form.setError("root", {
+           type: "manual",
+-          message: t("invite.invalidInvite")
++          message: error.message
+         });
+-        setInvalid(true);
+         return;
+       }
+       form.setError("root", {
+@@ -272,10 +276,6 @@ var CreateView = ({
+   const serverError = form.formState.errors.root?.message;
+   const validationError = form.formState.errors.email?.message || form.formState.errors.password?.message || form.formState.errors.repeat_password?.message || form.formState.errors.first_name?.message || form.formState.errors.last_name?.message;
+   return /* @__PURE__ */ jsxs("div", { className: "flex w-full flex-col items-center", children: [
+-    /* @__PURE__ */ jsxs("div", { className: "mb-4 flex flex-col items-center", children: [
+-      /* @__PURE__ */ jsx(Heading, { children: t("invite.title") }),
+-      /* @__PURE__ */ jsx(Text, { size: "small", className: "text-ui-fg-subtle text-center", children: t("invite.hint") })
+-    ] }),
+     /* @__PURE__ */ jsx(Form, { ...form, children: /* @__PURE__ */ jsxs("form", { onSubmit: handleSubmit, className: "flex w-full flex-col gap-y-6", children: [
+       /* @__PURE__ */ jsxs("div", { className: "flex flex-col gap-y-2", children: [
+         /* @__PURE__ */ jsx(
+@@ -289,6 +289,7 @@ var CreateView = ({
+                 {
+                   autoComplete: "off",
+                   ...field,
++                  readOnly: !isFirstRun && !!invite.email,
+                   className: "bg-ui-bg-field-component",
+                   placeholder: t("fields.email")
+                 }
+diff --git a/dist/order-create-claim-NCO7BRAM.mjs b/dist/order-create-claim-NCO7BRAM.mjs
+index c24668f6073d11b5504edb47d44dd15ce755386c..e87955b480b7380a4751e226131bdecba7a4a18c 100644
+--- a/dist/order-create-claim-NCO7BRAM.mjs
++++ b/dist/order-create-claim-NCO7BRAM.mjs
+@@ -1585,6 +1585,8 @@ var ClaimCreateForm = ({
+       {
+         onSuccess: () => {
+           toast2.success(t("orders.claims.toast.confirmedSuccessfully"));
++          // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++          CHANGE_ENDED = true;
+           handleSuccess();
+         },
+         onError: (error) => {
+@@ -2126,7 +2128,7 @@ var ClaimCreateForm = ({
+           }
+         }
+       ) }),
+-      /* @__PURE__ */ jsx8("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ jsx8(
++      /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ jsx8("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ jsx8(
+         Form.Field,
+         {
+           control: form.control,
+@@ -2185,6 +2187,7 @@ var ClaimCreateForm = ({
+ // src/routes/orders/order-create-claim/claim-create.tsx
+ import { jsx as jsx9 } from "react/jsx-runtime";
+ var IS_REQUEST_RUNNING = false;
++var CHANGE_ENDED = false;
+ var ClaimCreate = () => {
+   const { id } = useParams();
+   const navigate = useNavigate();
+@@ -2201,9 +2204,12 @@ var ClaimCreate = () => {
+   const { return: orderReturn } = useReturn(claim?.return_id, void 0, {
+     enabled: !!claim?.return_id
+   });
++  useEffect3(() => {
++    CHANGE_ENDED = false;
++  }, []);
+   useEffect3(() => {
+     async function run() {
+-      if (IS_REQUEST_RUNNING || !preview) {
++      if (CHANGE_ENDED || IS_REQUEST_RUNNING || !preview) {
+         return;
+       }
+       if (preview.order_change) {
+diff --git a/dist/order-create-edit-6GL2PA7E.mjs b/dist/order-create-edit-6GL2PA7E.mjs
+index 4c47f821503ac5fbf304f0081ead51595ad506ab..e993e6954cf0a0bbb0837ae4adfba0c6b629c841 100644
+--- a/dist/order-create-edit-6GL2PA7E.mjs
++++ b/dist/order-create-edit-6GL2PA7E.mjs
+@@ -654,6 +654,8 @@ var OrderEditCreateForm = ({
+         await updateOrderChange({ internal_note: data.note });
+       }
+       await requestOrderEdit({ no_notification: !data.send_notification });
++      // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++      CHANGE_ENDED = true;
+       toast3.success(t("orders.edits.createSuccessToast"));
+       handleSuccess();
+     } catch (e) {
+@@ -667,7 +669,11 @@ var OrderEditCreateForm = ({
+     {
+       form,
+       onClose: (isSubmitSuccessful) => {
++        // technova patch (issue 1941): "unsaved changes?" comes first. Medusa calls this again, with false, when staff leave.
++        if (isSubmitSuccessful === undefined && form.formState.isDirty) return;
+         if (!isSubmitSuccessful) {
++          // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++          CHANGE_ENDED = true;
+           cancelOrderEditRequest(void 0, {
+             onSuccess: () => {
+               toast3.success(t("orders.edits.cancelSuccessToast"));
+@@ -769,6 +775,7 @@ var OrderEditCreateForm = ({
+ // src/routes/orders/order-create-edit/order-edit-create.tsx
+ import { jsx as jsx6 } from "react/jsx-runtime";
+ var IS_REQUEST_RUNNING = false;
++var CHANGE_ENDED = false;
+ var OrderEditCreate = () => {
+   const { id } = useParams();
+   const navigate = useNavigate();
+@@ -778,9 +785,12 @@ var OrderEditCreate = () => {
+   });
+   const { order: preview } = useOrderPreview(id);
+   const { mutateAsync: createOrderEdit } = useCreateOrderEdit(order?.id ?? "");
++  useEffect(() => {
++    CHANGE_ENDED = false;
++  }, []);
+   useEffect(() => {
+     async function run() {
+-      if (IS_REQUEST_RUNNING || !preview) {
++      if (CHANGE_ENDED || IS_REQUEST_RUNNING || !preview) {
+         return;
+       }
+       if (preview.order_change) {
+diff --git a/dist/order-create-exchange-JT2TACQ7.mjs b/dist/order-create-exchange-JT2TACQ7.mjs
+index 9c37cfbd8cd235724dc2b538df8212c1abbcb0bc..0b828a961c69871c1e36f7206695831d15974e13 100644
+--- a/dist/order-create-exchange-JT2TACQ7.mjs
++++ b/dist/order-create-exchange-JT2TACQ7.mjs
+@@ -1802,6 +1802,8 @@ var ExchangeCreateForm = ({
+         return;
+       }
+       await confirmExchangeRequest({ no_notification: !data.send_notification });
++      // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++      CHANGE_ENDED = true;
+       handleSuccess();
+     } catch (e) {
+       toast3.error(t("general.error"), {
+@@ -2071,7 +2073,7 @@ var ExchangeCreateForm = ({
+           }
+         }
+       ) }),
+-      /* @__PURE__ */ jsx9("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ jsx9(
++      /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ jsx9("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ jsx9(
+         Form.Field,
+         {
+           control: form.control,
+@@ -2130,6 +2132,7 @@ var ExchangeCreateForm = ({
+ // src/routes/orders/order-create-exchange/exchange-create.tsx
+ import { jsx as jsx10 } from "react/jsx-runtime";
+ var IS_REQUEST_RUNNING = false;
++var CHANGE_ENDED = false;
+ var ExchangeCreate = () => {
+   const { id } = useParams();
+   const navigate = useNavigate();
+@@ -2146,9 +2149,12 @@ var ExchangeCreate = () => {
+   const { return: orderReturn } = useReturn(exchange?.return_id, void 0, {
+     enabled: !!exchange?.return_id
+   });
++  useEffect4(() => {
++    CHANGE_ENDED = false;
++  }, []);
+   useEffect4(() => {
+     async function run() {
+-      if (IS_REQUEST_RUNNING || !preview) {
++      if (CHANGE_ENDED || IS_REQUEST_RUNNING || !preview) {
+         return;
+       }
+       if (preview.order_change) {
+diff --git a/dist/order-create-fulfillment-43PSO5V4.mjs b/dist/order-create-fulfillment-43PSO5V4.mjs
+index 516a1f5a41ff8f9e94d0e6c3eda962e6b0722f60..f8fa991ddffe1171ae752981e748168606e81afa 100644
+--- a/dist/order-create-fulfillment-43PSO5V4.mjs
++++ b/dist/order-create-fulfillment-43PSO5V4.mjs
+@@ -324,7 +324,7 @@ function OrderCreateFulfillmentForm({
+         },
+         {}
+       ),
+-      send_notification: !order.no_notification
++      send_notification: false // technova patch (issue 2089): no email goes out for this
+     },
+     resolver: zodResolver(CreateFulfillmentSchema)
+   });
+@@ -551,7 +551,7 @@ function OrderCreateFulfillmentForm({
+               }
+             )
+           ] }),
+-          /* @__PURE__ */ jsx2("div", { className: "mt-8 pt-8", children: /* @__PURE__ */ jsx2(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ jsx2("div", { className: "mt-8 pt-8", children: /* @__PURE__ */ jsx2(
+             Form.Field,
+             {
+               control: form.control,
+diff --git a/dist/order-create-return-TBLSNV6I.mjs b/dist/order-create-return-TBLSNV6I.mjs
+index 852e75118ea32269a5616b7ce4da59ce79654d05..fd77b8434910d8d46f12f45b0e0e5899f3093dde 100644
+--- a/dist/order-create-return-TBLSNV6I.mjs
++++ b/dist/order-create-return-TBLSNV6I.mjs
+@@ -852,6 +852,8 @@ var ReturnCreateForm = ({
+         return;
+       }
+       await confirmReturnRequest({ no_notification: !data.send_notification });
++      // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++      CHANGE_ENDED = true;
+       handleSuccess();
+     } catch (e) {
+       toast.error(t("general.error"), {
+@@ -952,6 +954,8 @@ var ReturnCreateForm = ({
+   useEffect(() => {
+     return () => {
+       if (shouldCancelOnUnmount.current) {
++        // technova patch (issue 1941): cancelled, so the page may not start another change.
++        CHANGE_ENDED = true;
+         cancelReturnRequest();
+       }
+     };
+@@ -1221,7 +1225,7 @@ var ReturnCreateForm = ({
+               /* @__PURE__ */ jsx4("span", { className: "txt-small font-medium", children: getStylizedAmount(estimatedDifference, order.currency_code) })
+             ] })
+           ] }),
+-          /* @__PURE__ */ jsx4("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ jsx4(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ jsx4("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ jsx4(
+             Form.Field,
+             {
+               control: form.control,
+@@ -1273,6 +1277,7 @@ var ReturnCreateForm = ({
+ // src/routes/orders/order-create-return/return-create.tsx
+ import { jsx as jsx5 } from "react/jsx-runtime";
+ var IS_REQUEST_RUNNING = false;
++var CHANGE_ENDED = false;
+ var ReturnCreate = () => {
+   const { id } = useParams();
+   const navigate = useNavigate();
+@@ -1286,9 +1291,12 @@ var ReturnCreate = () => {
+   const { return: activeReturn } = useReturn(activeReturnId ?? "", void 0, {
+     enabled: !!activeReturnId
+   });
++  useEffect2(() => {
++    CHANGE_ENDED = false;
++  }, []);
+   useEffect2(() => {
+     async function run() {
+-      if (IS_REQUEST_RUNNING || !preview || !order) {
++      if (CHANGE_ENDED || IS_REQUEST_RUNNING || !preview || !order) {
+         return;
+       }
+       if (preview.order_change) {
+diff --git a/dist/order-detail-GNLJQA5L.mjs b/dist/order-detail-GNLJQA5L.mjs
+index 268be9770f3f983745415cd8595f2fc9ddc82bd1..bcdff663cc3093f347c3e533c88db88f8496aafe 100644
+--- a/dist/order-detail-GNLJQA5L.mjs
++++ b/dist/order-detail-GNLJQA5L.mjs
+@@ -3127,7 +3127,8 @@ var OrderSummarySection = ({
+         }
+       )),
+       showAllocateButton && /* @__PURE__ */ jsx17(Button9, { asChild: true, variant: "secondary", size: "small", children: /* @__PURE__ */ jsx17(Link3, { to: "allocate-items", children: t("orders.allocateItems.action") }) }),
+-      showPayment && /* @__PURE__ */ jsx17(
++      // technova patch (issue 2097): no "Copy payment link". The shop has no page for that link.
++      false && /* @__PURE__ */ jsx17(
+         CopyPaymentLink,
+         {
+           paymentCollection: unpaidPaymentCollection,
+diff --git a/dist/order-receive-return-Z37UDUFE.mjs b/dist/order-receive-return-Z37UDUFE.mjs
+index 1b39b5ea0c2b7fa194f574f3d232de0f41f1b9dc..74d70e60258113511d0b8d6b33c2f42ebe53e109 100644
+--- a/dist/order-receive-return-Z37UDUFE.mjs
++++ b/dist/order-receive-return-Z37UDUFE.mjs
+@@ -299,6 +299,8 @@ function OrderReceiveReturnForm({
+   const handleSubmit = form.handleSubmit(async (data) => {
+     try {
+       await confirmReturnReceive({ no_notification: !data.send_notification });
++      // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++      CHANGE_ENDED = true;
+       handleSuccess(`/orders/${order.id}`);
+       toast2.success(t("general.success"), {
+         description: t("orders.returns.receive.toast.success")
+@@ -351,8 +353,12 @@ function OrderReceiveReturnForm({
+     }
+   };
+   const onFormClose = async (isSubmitSuccessful) => {
++    // technova patch (issue 1941): "unsaved changes?" comes first. Medusa calls this again, with false, when staff leave.
++    if (isSubmitSuccessful === undefined && form.formState.isDirty) return;
+     try {
+       if (!isSubmitSuccessful) {
++        // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
++        CHANGE_ENDED = true;
+         await cancelReceiveReturn();
+       }
+     } catch (e) {
+@@ -467,7 +473,7 @@ function OrderReceiveReturnForm({
+             ] })
+           ] }),
+           /* @__PURE__ */ jsx2(Alert, { className: "rounded-xl", variant: "warning", children: t("orders.returns.receive.inventoryWarning") }),
+-          /* @__PURE__ */ jsx2("div", { className: "my-2 rounded-xl bg-ui-bg-subtle p-3 shadow-elevation-card-rest", children: /* @__PURE__ */ jsx2(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ jsx2("div", { className: "my-2 rounded-xl bg-ui-bg-subtle p-3 shadow-elevation-card-rest", children: /* @__PURE__ */ jsx2(
+             Form.Field,
+             {
+               control: form.control,
+@@ -508,6 +514,7 @@ function OrderReceiveReturnForm({
+ // src/routes/orders/order-receive-return/order-receive-return.tsx
+ import { jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
+ var IS_REQUEST_RUNNING = false;
++var CHANGE_ENDED = false;
+ function OrderReceiveReturn() {
+   const { id, return_id } = useParams();
+   const { t } = useTranslation3();
+@@ -525,10 +532,13 @@ function OrderReceiveReturn() {
+     return_id ?? "",
+     id ?? ""
+   );
++  useEffect2(() => {
++    CHANGE_ENDED = false;
++  }, []);
+   useEffect2(() => {
+     ;
+     (async function() {
+-      if (IS_REQUEST_RUNNING || !preview) {
++      if (CHANGE_ENDED || IS_REQUEST_RUNNING || !preview) {
+         return;
+       }
+       if (preview.order_change) {
+diff --git a/dist/reset-password-64RJ65HF.mjs b/dist/reset-password-64RJ65HF.mjs
+index 38fd7f0c9b5974a2689a4d08426e27cc7630011f..b2d7e4bf60ab85fd350422fbd3cf1f5fc031b3fb 100644
+--- a/dist/reset-password-64RJ65HF.mjs
++++ b/dist/reset-password-64RJ65HF.mjs
+@@ -15,7 +15,9 @@ import {
+   useResetPasswordForEmailPass,
+   useUpdateProviderForEmailPass
+ } from "./chunk-2C33I7TD.mjs";
+-import "./chunk-5SZFF255.mjs";
++import {
++  useExtension
++} from "./chunk-5SZFF255.mjs"; // technova patch (issue 2137): the shop's sign-in widget
+ import "./chunk-NFEK63OE.mjs";
+ import "./chunk-AGJ6YGYG.mjs";
+ import "./chunk-QZ7TP4HQ.mjs";
+@@ -138,12 +140,13 @@ var validateDecodedResetPasswordToken = (decoded) => {
+   return ResetPasswordTokenSchema.safeParse(decoded).success;
+ };
+ var InvalidResetToken = () => {
++  const { getWidgets } = useExtension();
+   const { t } = useTranslation();
+   const navigate = useNavigate();
+   return /* @__PURE__ */ jsx2("div", { className: "bg-ui-bg-base flex min-h-dvh w-dvw items-center justify-center", children: /* @__PURE__ */ jsxs2("div", { className: "m-4 flex w-full max-w-[300px] flex-col items-center", children: [
+-    /* @__PURE__ */ jsx2(LogoBox, { className: "mb-4" }),
++    /* @__PURE__ */ jsx2("div", { className: "mb-4 w-full", children: getWidgets("login.before").map((Component, i) => /* @__PURE__ */ jsx2(Component, {}, i)) }),
+     /* @__PURE__ */ jsxs2("div", { className: "mb-6 flex flex-col items-center", children: [
+-      /* @__PURE__ */ jsx2(Heading, { children: t("resetPassword.invalidLinkTitle") }),
++      /* @__PURE__ */ jsx2(Heading, { className: "text-center", children: t("resetPassword.invalidLinkTitle") }),
+       /* @__PURE__ */ jsx2(Text, { size: "small", className: "text-ui-fg-subtle text-center", children: t("resetPassword.invalidLinkHint") })
+     ] }),
+     /* @__PURE__ */ jsx2("div", { className: "flex w-full flex-col gap-y-3", children: /* @__PURE__ */ jsx2(
+@@ -174,6 +177,7 @@ var InvalidResetToken = () => {
+   ] }) });
+ };
+ var ChooseNewPassword = ({ token }) => {
++  const { getWidgets } = useExtension();
+   const { t } = useTranslation();
+   const [showAlert, setShowAlert] = useState(false);
+   const invite = token ? decodeToken(token) : null;
+@@ -212,7 +216,7 @@ var ChooseNewPassword = ({ token }) => {
+     return /* @__PURE__ */ jsx2(InvalidResetToken, {});
+   }
+   return /* @__PURE__ */ jsx2("div", { className: "bg-ui-bg-subtle flex min-h-dvh w-dvw items-center justify-center", children: /* @__PURE__ */ jsxs2("div", { className: "m-4 flex w-full max-w-[280px] flex-col items-center", children: [
+-    /* @__PURE__ */ jsx2(LogoBox, { className: "mb-4" }),
++    /* @__PURE__ */ jsx2("div", { className: "mb-4 w-full", children: getWidgets("login.before").map((Component, i) => /* @__PURE__ */ jsx2(Component, {}, i)) }),
+     /* @__PURE__ */ jsxs2("div", { className: "mb-6 flex flex-col items-center", children: [
+       /* @__PURE__ */ jsx2(Heading, { children: t("resetPassword.resetPassword") }),
+       /* @__PURE__ */ jsx2(Text, { size: "small", className: "text-ui-fg-subtle text-center", children: t("resetPassword.newPasswordHint") })
+@@ -303,6 +307,7 @@ var ChooseNewPassword = ({ token }) => {
+   ] }) });
+ };
+ var ResetPassword = () => {
++  const { getWidgets } = useExtension();
+   const { t } = useTranslation();
+   const [searchParams] = useSearchParams();
+   const [showAlert, setShowAlert] = useState(false);
+@@ -334,7 +339,7 @@ var ResetPassword = () => {
+     return /* @__PURE__ */ jsx2(ChooseNewPassword, { token });
+   }
+   return /* @__PURE__ */ jsx2("div", { className: "bg-ui-bg-base flex min-h-dvh w-dvw items-center justify-center", children: /* @__PURE__ */ jsxs2("div", { className: "m-4 flex w-full max-w-[300px] flex-col items-center", children: [
+-    /* @__PURE__ */ jsx2(LogoBox, { className: "mb-4" }),
++    /* @__PURE__ */ jsx2("div", { className: "mb-4 w-full", children: getWidgets("login.before").map((Component, i) => /* @__PURE__ */ jsx2(Component, {}, i)) }),
+     /* @__PURE__ */ jsxs2("div", { className: "mb-4 flex flex-col items-center", children: [
+       /* @__PURE__ */ jsx2(Heading, { children: t("resetPassword.resetPassword") }),
+       /* @__PURE__ */ jsx2(Text, { size: "small", className: "text-ui-fg-subtle text-center", children: t("resetPassword.hint") })
+diff --git a/dist/user-invite-U4XFXVKS.mjs b/dist/user-invite-U4XFXVKS.mjs
+index 3706acb128c75be4a369d8c8089f2894dbe87d7d..25bb91c55e4317f2fb91bd2d61ddb2e70c49904c 100644
+--- a/dist/user-invite-U4XFXVKS.mjs
++++ b/dist/user-invite-U4XFXVKS.mjs
+@@ -329,7 +329,8 @@ var InviteActions = ({ invite }) => {
+       ]
+     });
+   }
+-  if (invite.token) {
++  // technova patch (issue 2137): "Copy link" on Roles & staff does this, with an activity log entry.
++  if (false) {
+     groups.push({
+       actions: [
+         {

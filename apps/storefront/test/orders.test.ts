@@ -5,7 +5,6 @@ import {
   formatOrderDate,
   buyAgainLines,
   listAction,
-  orderDiscount,
   orderPay,
   orderStatus,
   pageOrders,
@@ -37,6 +36,12 @@ describe("orderStatus", () => {
     // Packed but not handed over yet is still "processing" for the customer.
     expect(orderStatus({ status: "pending", fulfillment_status: "fulfilled" })).toBe("processing");
     expect(orderStatus({})).toBe("processing");
+  });
+
+  it("a cancelled parcel is not a cancelled order (issue 2086)", () => {
+    // Medusa says `canceled` when staff cancelled every parcel to pack the order again.
+    expect(orderStatus({ status: "pending", fulfillment_status: "canceled" })).toBe("processing");
+    expect(orderStatus({ status: "canceled", fulfillment_status: "canceled" })).toBe("cancelled");
   });
 });
 
@@ -71,6 +76,11 @@ describe("pageOrders", () => {
     expect([p1.rows.length, p1.totalPages, p1.matches]).toEqual([10, 2, 12]);
     const p2 = pageOrders(all, { tab: "processing", q: "", page: 2 });
     expect(p2.rows.map((r) => r.displayId)).toEqual([1011, 1012]);
+  });
+
+  it("finds an order number typed in Bangla digits (issue 2113)", () => {
+    const found = pageOrders(all, { tab: "all", q: "১০১৩", page: 1 });
+    expect(found.rows.map((r) => r.displayId)).toEqual([1013]);
   });
 
   it("clamps a page that does not exist", () => {
@@ -150,6 +160,14 @@ describe("timeline", () => {
     // First hand-over and last delivery when an order ships in parts.
     expect(timeline(two, PLACED, null).slice(1)).toEqual([
       { key: "shipped", at: "2026-12-02T00:00:00.000Z", done: true },
+      { key: "delivered", at: "2026-12-04T00:00:00.000Z", done: true },
+    ]);
+  });
+
+  it("delivered without a parcel on record: sent is done too, never 'not yet' above 'delivered'", () => {
+    const done = tracking({ status: "delivered", delivered_at: "2026-12-04T00:00:00.000Z" });
+    expect(timeline(done, PLACED, null).slice(1)).toEqual([
+      { key: "sent", at: null, done: true },
       { key: "delivered", at: "2026-12-04T00:00:00.000Z", done: true },
     ]);
   });
@@ -258,31 +276,6 @@ describe("delivery milestones (issue 789)", () => {
     ]) {
       expect(etaDate({ ...t, ...over }, "en")).toBeNull();
     }
-  });
-});
-
-describe("orderDiscount (issue 917)", () => {
-  it("reads the discount and the typed code; an automatic promotion has no code to show", () => {
-    expect(
-      orderDiscount({
-        item_discount_total: 320,
-        promotions: [
-          { code: "AUTO5", is_automatic: true },
-          { code: "SAVE10", is_automatic: false },
-        ],
-      }),
-    ).toEqual({ discount: 320, coupon: "SAVE10" });
-    expect(
-      orderDiscount({
-        item_discount_total: 50,
-        promotions: [{ code: "AUTO5", is_automatic: true }],
-      }),
-    ).toEqual({ discount: 50 });
-  });
-
-  it("no promotion, or fields the backend did not send: nothing taken off", () => {
-    expect(orderDiscount({ item_discount_total: 0, promotions: [] })).toEqual({ discount: 0 });
-    expect(orderDiscount({})).toEqual({ discount: 0 });
   });
 });
 

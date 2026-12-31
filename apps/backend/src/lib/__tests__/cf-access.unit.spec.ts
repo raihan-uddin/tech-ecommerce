@@ -175,6 +175,34 @@ describe("Cloudflare Access staff sync run", () => {
     expect(t.saved).toEqual([]);
   });
 
+  it("a follow-up run that cannot read the settings is logged, not left unhandled (issue 2084)", async () => {
+    const t = setup();
+    const resolve = t.container.resolve.bind(t.container);
+    let reads = 0;
+    t.container.resolve = ((key: string) =>
+      key === INTEGRATIONS_MODULE
+        ? {
+            getConfig: async () => {
+              if (reads++) throw new Error("select ... owner@shop.example - Connection terminated");
+              return { values: cfg };
+            },
+          }
+        : resolve(key)) as never;
+    const unhandled = jest.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      // Two staff changes close together: the second asks for one more run after the first.
+      const runs = [1, 2].map(() => syncAccessGroup(t.container, { fetchFn: t.fetchFn }));
+      await expect(Promise.all(runs)).resolves.toEqual(["updated", "updated"]);
+      await new Promise((done) => setTimeout(done, 20));
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+    expect(reads).toBe(2);
+    expect(unhandled).not.toHaveBeenCalled();
+    expect(t.logs).toEqual(["cloudflare access sync: the follow-up run failed (Error)"]);
+  });
+
   it("listens to invite and user changes, runs nightly, and keeps the token secret", () => {
     expect(subscriberConfig.event).toEqual([
       "invite.created",

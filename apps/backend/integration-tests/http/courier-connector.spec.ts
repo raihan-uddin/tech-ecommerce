@@ -867,9 +867,10 @@ medusaIntegrationTestRunner({
           const started = api.post(o.base, { courier: FAKE_COURIER }, opts(o.manager.headers));
           await new Promise((r) => setTimeout(r, 1500)); // it has read the order and waits
           expect(courier.calls).toEqual([]);
-          expect(await writeAdvance(o.container, o.order.id, { amount: 1000, open }, actor)).toBe(
-            "recorded",
-          );
+          // null = recorded.
+          expect(
+            await writeAdvance(o.container, o.order.id, { amount: 1000, open }, actor),
+          ).toBeNull();
           return [started];
         });
         expect((await book!).status).toBe(200);
@@ -903,6 +904,37 @@ medusaIntegrationTestRunner({
         expect((await finish!).status).toBe(400);
         const audit = o.container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
         expect(await audit.listAuditEntries({ action: "courier.book" })).toEqual([]);
+      });
+
+      it("the courier says yes after the parcel left with our own people: staff are told and can cancel it", async () => {
+        const o = await packedOrder();
+        await configure(o.container, FAKE_VALUES);
+        const parcels = o.container.resolve(Modules.FULFILLMENT);
+        courier.state.bookMs = 1500;
+        const booking = api.post(o.base, { courier: FAKE_COURIER }, opts(o.manager.headers));
+        await new Promise((r) => setTimeout(r, 700));
+        await parcels.updateFulfillment(o.id, {
+          shipped_at: new Date(),
+          metadata: { courier: "own_delivery", courier_booking_pending: null },
+        });
+        const late = await booking;
+        const number = `TC1-${o.order.display_id}`;
+        expect([late.status, late.data.message]).toEqual([
+          400,
+          `The courier accepted booking ${number}. Cancel it there.`,
+        ]);
+        // It stays our own delivery for every reader, and the booking can be cancelled from here.
+        expect((await o.fulfilment()).metadata).toMatchObject({ courier: "own_delivery" });
+        const cancelled = await api.post(
+          `${o.base}/cancel`,
+          { reason: "late" },
+          opts(o.manager.headers),
+        );
+        expect(cancelled.status).toBe(200);
+        expect(courier.calls).toContain(`cancel ${number} late`);
+        expect((await o.fulfilment()).metadata?.courier_booking).toMatchObject({
+          status: "cancelled",
+        });
       });
 
       it("a test booking that never finished is not shipped by hand with any number", async () => {

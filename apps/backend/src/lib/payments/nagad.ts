@@ -9,7 +9,7 @@ import {
   randomBytes,
   type KeyObject,
 } from "node:crypto";
-import { cutText, GatewayError, gatewayJson, sameAmount } from "./gateways";
+import { cutText, GatewayError, GatewayUnclear, gatewayJson, sameAmount } from "./gateways";
 
 /**
  * Nagad online payment (merchant checkout), from "Nagad Online Payment API Integration Guide"
@@ -239,14 +239,16 @@ const FAILED = new Set([
   "Failed",
 ]);
 
+/** Nobody has paid yet, and the shopper still can. */
+const OPEN = new Set(["OrderInitiated", "Ready", "InProgress"]);
+
 export type NagadVerdict =
   { state: "paid"; data: Record<string, unknown> } | { state: "mismatch" | "failed" | "pending" };
 
 /**
  * Check Payment Status. Paid = "Success" for our merchant, our order id, this payment reference
- * and exactly our amount. Any other state than a failed end state stays open (still being paid,
- * or one we must not guess about, such as PartialCancelled). Throws GatewayError when Nagad
- * cannot answer. The payer's number in the answer is never kept.
+ * and exactly our amount. Throws GatewayError when Nagad cannot answer, or answers with a state we
+ * must not guess about, such as PartialCancelled. The payer's number in the answer is never kept.
  */
 export async function checkPayment(
   cfg: NagadConfig,
@@ -254,7 +256,7 @@ export async function checkPayment(
 ): Promise<NagadVerdict> {
   const res = await call(cfg, `/verify/payment/${encodeURIComponent(p.payment_ref_id)}`);
   if (typeof res.status !== "string") {
-    throw new GatewayError(`Nagad could not report the payment (${code(res)})`);
+    throw new GatewayUnclear(`Nagad could not report the payment (${code(res)})`);
   }
   if (res.status === "Success") {
     const ours =
@@ -273,5 +275,9 @@ export async function checkPayment(
       },
     };
   }
-  return { state: FAILED.has(res.status) ? "failed" : "pending" };
+  if (FAILED.has(res.status)) return { state: "failed" };
+  if (OPEN.has(res.status)) return { state: "pending" };
+  throw new GatewayUnclear(
+    `Nagad could not report the payment (status ${cutText(res.status, 20)})`,
+  );
 }

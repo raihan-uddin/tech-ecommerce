@@ -169,6 +169,8 @@ export function contentRoutePath(
 
 /** Edge only (`s-maxage`): browsers keep asking, so a purge or a new price shows on reload. */
 export const EDGE_CACHE = "public, s-maxage=60";
+/** The same while the backend is away (issue 1940): as long as the page itself is kept. */
+export const EDGE_AWAY = "public, s-maxage=10";
 
 /**
  * For Cloudflare only (it removes this header): fresh for the same 60 s, then for 5 minutes the old

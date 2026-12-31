@@ -3,7 +3,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Payload } from "payload";
 import sharp from "sharp";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+// Every test here talks to a real database: on a busy machine one can take longer than Vitest's
+// 5 s without anything being wrong (issue 2084). Tests with their own limit keep it.
+vi.setConfig({ testTimeout: 30_000 });
 
 // Images in the CMS with files on the local disk, or in an S3-compatible store when PAYLOAD_S3_*
 // are set (as on a server, where it is R2). CI runs this file once each way. Skipped unless
@@ -201,12 +205,12 @@ describe.skipIf(!url)(`CMS images, ${publicUrl ? "object storage" : "local disk"
 
     it("too many pixels are refused, whatever the dialog sends", async () => {
       const big = await sharp({
-        create: { width: 8000, height: 6000, channels: 3, background: "grey" },
+        create: { width: 9000, height: 6000, channels: 3, background: "grey" },
       })
         .png()
         .toBuffer();
-      await expect(create(big, noCrop(8000, 6000), `big-${run}.png`, "image/png")).rejects.toThrow(
-        /problem while uploading/i,
+      await expect(create(big, noCrop(9000, 6000), `big-${run}.png`, "image/png")).rejects.toThrow(
+        /image is too large/,
       );
     }, 60_000);
   });

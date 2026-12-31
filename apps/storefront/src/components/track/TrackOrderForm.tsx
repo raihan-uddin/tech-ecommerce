@@ -19,6 +19,7 @@ import {
 import { CancelOrder } from "../account/CancelOrder.tsx";
 import { OrderStatusBadge } from "../account/OrderStatusBadge.tsx";
 import { GuestStepper } from "./GuestStepper.tsx";
+import { ExchangeStates } from "./ExchangeStates.tsx";
 import { ReturnStates } from "./ReturnStates.tsx";
 import { Turnstile } from "../Turnstile.tsx";
 
@@ -224,8 +225,10 @@ export function TrackOrderForm({
               pickup={order.fulfilment === "pickup"}
               locale={locale}
               eta={etaDate(order, locale)}
+              didNotArrive={!!order.parcel_did_not_arrive && status !== "cancelled"}
             />
             <ReturnStates returns={orderReturns(order)} locale={locale} />
+            <ExchangeStates exchanges={order.exchanges ?? []} locale={locale} />
             {found?.cancel ? (
               <CancelOrder
                 key={found.cancel.token}

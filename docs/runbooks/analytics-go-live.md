@@ -13,22 +13,20 @@ The code is already in the shop. Each platform stays **off until its ID is saved
 
 IDs and tokens are entered in the admin only. **Never put them in the code, an issue, a PR or a chat:** the repository is public.
 
-Meta sections need PRs "Meta connector and Conversions API relay" and "Meta Pixel behind its own consent" to be released. Until then the Meta card is not in the admin.
-
 ## What visitors are asked, and what runs when
 
 | | No answer yet | Reject | Accept |
 |---|---|---|---|
 | **GA4** (owner decision 14 Dec 2026: Consent Mode for all) | Loads, **cookieless**: anonymous signals, no cookies | Same as no answer | Analytics cookies on. Ad signals stay off |
 | **Meta Pixel** | **Nothing loads, nothing is sent** | Nothing; its cookies are removed | Pixel loads, sets `_fbp` (and `_fbc` after an ad click), sends events |
-| **Meta Conversions API** (server) | Nothing | Nothing | Add to cart, checkout start, leads and the purchase; the purchase carries the order's email and mobile number as SHA-256 hashes only |
+| **Meta Conversions API** (server) | Nothing | Nothing | Add to cart, leads and the purchase; the purchase carries the order's email and mobile number as SHA-256 hashes only |
 
 - The banner names Meta as soon as a pixel ID is saved. A visitor who pressed Accept **before** that is asked once more: the earlier Accept was about Google Analytics only.
 - Nothing runs on staging, previews or localhost, and never on the password-reset and email-confirmation pages.
 - GA4 never gets a name, phone, email or address. The browser pixel does not either.
 - Full list of what goes where: [privacy-data-map.md](../privacy-data-map.md) section 8.
 
-**Before you save a Meta pixel ID:** the shop's Privacy Policy must name Meta. Today both shops' pages name Google Analytics only. Ask for the page to be updated (TMEBD's page is approved text, so the shop agrees the wording first), then save the ID.
+**Before you save a Meta pixel ID:** check that the shop's published Privacy Policy names Meta and says that Meta also learns that a visitor sent a request or made an account, in English and বাংলা. Both shops' texts in the code do.
 
 ## 1. Google Analytics 4
 
@@ -70,33 +68,37 @@ Use the client's own Meta Business portfolio. Meta renames its menus from time t
 2. Copy the **Pixel ID** (Events Manager → Data sources → the pixel → Settings; a number of 15 or 16 digits).
 3. **Settings of the pixel in Events Manager**, set these so the shop's promise to visitors stays true:
    - **Automatic advanced matching: off.** With it on, the pixel would read emails and phone numbers typed into the shop's forms.
-   - Do not add events with the Event Setup Tool: the shop sends its own.
+   - **Automatic events (events without code): off**, and do not add events with the Event Setup Tool: the shop sends its own.
 4. **Verify the domain:** Business settings → Brand safety → **Domains** → add the bare domain (`<shop domain>`, no `www`, no `https://`) → choose **DNS TXT** → add the record in Cloudflare DNS → Verify.
 5. **Conversions API token:** Events Manager → the pixel → **Settings** → section Conversions API → under "Set up manually" press **Generate access token** (needs developer rights on the business). Copy it at once, straight into the admin (step 6); do not keep it in a note or a chat.
 6. Shop admin → Integrations → **Meta Pixel and Conversions API**: paste the **Pixel ID** and the **access token** → Save.
    - Pixel ID only = browser events only. Add the token later if you want.
    - The token is stored encrypted and is never shown again or sent to the storefront.
    - Server events also need the backend's `STOREFRONT_URL` to be the shop's public address (it is on a deployed shop): the page address sent to Meta is built from it, and without it nothing is sent.
-7. **Test before real traffic counts:** Events Manager → the pixel → **Test events** → copy the code under "Confirm your server's events are set up correctly" (`TEST12345`) → paste it into **Test event code** in the admin → Save. Then, in a normal browser window on the live shop: Accept the banner, open a product, add it to the cart, start checkout, place a test order.
-   - Test events shows `PageView`, `ViewContent`, `AddToCart`, `InitiateCheckout`, `Purchase`.
-   - `AddToCart`, `InitiateCheckout` and `Purchase` appear from **Browser and Server**, marked **Deduplicated**.
+7. **Test before real traffic counts:** Events Manager → the pixel → **Test events** → copy the code under "Confirm your server's events are set up correctly" (`TEST12345`) → paste it into **Test event code** in the admin → Save. Then, in a normal browser window on the live shop: Accept the banner, open a product, add it to the cart, place a test order.
+   - Test events shows `PageView`, `ViewContent`, `AddToCart`, `Purchase`.
+   - `AddToCart` and `Purchase` appear from **Browser and Server**, marked **Deduplicated**.
    - `Purchase` shows value and currency BDT, and "Email, Phone" under the server event's parameters as hashed.
 8. **Empty the Test event code field and save.** While a code is saved, Meta treats the server events as tests.
 9. Cancel the test order in the admin.
+10. Before the shop takes online payments: one paid sandbox order through each gateway. The gateway sends the shopper back with its own parameters in the address (`?status=…&tran_id=…`): check that the address loses them and that one `Purchase` follows on the order page.
+
+To switch Meta off, remove the pixel ID: the banner goes back to its earlier text and nothing of Meta loads.
 
 ### What the shop sends to Meta
 
 | Event | When | Browser | Server |
 |---|---|---|---|
-| `PageView` | every page | yes | no |
+| `PageView` | every page the pixel runs on (below) | yes | no |
 | `ViewContent` | product page | yes | no |
-| `Search` | search results | yes | no |
 | `AddToCart` | add to cart | yes | yes |
-| `InitiateCheckout` | checkout opens | yes | yes |
-| `AddPaymentInfo` | payment method chosen | yes | no |
 | `Lead` | contact form, notify me, product request, price alert, site survey | yes | yes |
 | `CompleteRegistration` | account created | yes | no |
 | `Purchase` | order confirmed, once per order | yes | yes, with hashed email and mobile |
+
+**Not sent, on purpose:** Meta gets the page's address with every event, so the pixel does not run on search, account, checkout, order tracking or shared package pages, nor on an address with a parameter the shop does not know as harmless (the package builder with a saved package, `?p=`, for example). So there is no `Search`, `InitiateCheckout` or `AddPaymentInfo`, and a `Lead` or `CompleteRegistration` made on such a page is not sent either. A purchase on `/order-confirmed?payment=late` is not sent.
+
+**Naming campaigns:** use plain Latin letters, digits, spaces, `-`, `_`, `.`, `,`, `|` and `+` in campaign, ad set and ad names, up to 60 characters. The names travel in the landing address (`utm_campaign=…`), and Meta gets that address. A name in Bangla, with another sign, or with a number that looks like a mobile number (10 digits starting with 13 to 19 are enough) switches the pixel off for that landing page.
 
 Product ids are the same as in the Meta catalogue feed (`/feeds/meta.csv`), so the pixel can be connected to the catalogue (Commerce Manager → Catalogue → Events).
 

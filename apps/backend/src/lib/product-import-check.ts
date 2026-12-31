@@ -50,19 +50,28 @@ export type FileProducts = { create: FileProduct[]; update: FileProduct[] };
 /** What only the reading of the file shows, so not known at the second check. */
 export type FileRows = {
   count: number;
-  /** Header names in lower case. */
+  /** The column names as they are in the file. */
+  header: string[];
+  /** The same in lower case, each once. */
   columns: string[];
+  /** The price columns that have a price in some row, in lower case. */
+  priceColumns: string[];
   examples: number[];
   /** Prices that the shop can't use. */
   noNumbers: ({ row: number; column: string; value: string } & VariantName)[];
   /** Cells that a spreadsheet program damaged. */
   damaged: Omit<Extract<ImportProblem, { kind: "damaged" }>, "kind">[];
+  /** Cells that can only be TRUE or FALSE. */
+  notTrueFalse: Omit<Extract<ImportProblem, { kind: "true_false" }>, "kind">[];
   rows: {
     row: number;
     id?: string;
     handle?: string;
     title?: string;
     variantId?: string;
+    sku?: string;
+    /** The price columns in which it has a price, in lower case. */
+    prices: string[];
     /** The numbers of its "Variant Option <n>" columns. */
     options: number[];
   }[];
@@ -293,6 +302,71 @@ async function taken(container: MedusaContainer, all: FileProduct[]): Promise<Im
   ).flat();
 }
 
+/** Currency and region of a price column, read as Medusa does. */
+function priceColumn(name: string) {
+  const text = name.toLowerCase().replace(/^variant price /, "");
+  const exported = /^(.+) \[([^\]]+)\]$/.exec(text);
+  return {
+    currency: exported?.[2] ?? text.split(" ").pop()!,
+    region: exported?.[1] ?? /\[(.*)\]/.exec(text)?.[1] ?? "",
+  };
+}
+
+/**
+ * Columns that are in the file twice, where only the last one would count, and two columns with
+ * prices in one currency. The price of a region beside the normal one is fine when that variant has it
+ * in the shop already, as in Medusa's export: a new one would replace the normal price for customers.
+ */
+function doubleColumns(read: FileRows, inShop: Map<string, ShopPrice[]>): ImportProblem[] {
+  const written = (key: string) => read.header.find((h) => h.toLowerCase() === key) ?? key;
+  const again = twice(read.header.map((h) => h.toLowerCase()));
+  const keyOf = (name: string) => {
+    const { currency, region } = priceColumn(name);
+    return `${currency}|${region}`;
+  };
+  const regions = new Map(
+    [...inShop].map(([id, prices]) => [id, new Set(prices.map((p) => keyOf(p.column)))]),
+  );
+  const known = new Set([...regions.values()].flatMap((keys) => [...keys]));
+  const currencies = unique(read.priceColumns.map((name) => priceColumn(name).currency));
+  return [
+    ...again.map((key) => ({ kind: "columns" as const, columns: [written(key)] })),
+    ...currencies.flatMap((currency): ImportProblem[] => {
+      const normal = `variant price ${currency}`;
+      const names = read.priceColumns
+        .filter((name) => priceColumn(name).currency === currency)
+        .sort((a, b) => Number(b === normal) - Number(a === normal));
+      if (names.length < 2) return [];
+      const seen = new Set<string>();
+      const wrong = names.filter((name) => {
+        const key = keyOf(name);
+        const bad = seen.has(key) || (!!priceColumn(name).region && !known.has(key));
+        seen.add(key);
+        return bad;
+      });
+      if (wrong.length) {
+        const columns = names.map(written);
+        return [{ kind: "columns" as const, columns, wrong: wrong.map(written), currency }];
+      }
+      // Right for another product of the file, so only the cell is wrong.
+      return names
+        .filter((name) => priceColumn(name).region)
+        .flatMap((name) =>
+          read.rows
+            .filter((r) => r.prices.includes(name) && !regions.get(r.variantId!)?.has(keyOf(name)))
+            .map((r) => ({
+              kind: "region_price" as const,
+              row: r.row,
+              product: r.title ?? r.handle ?? r.id ?? "",
+              ...(r.sku && { sku: r.sku }),
+              column: written(name),
+              currency,
+            })),
+        );
+    }),
+  ];
+}
+
 /** Variants and prices that the shop has and the file does not. */
 async function lost(
   container: MedusaContainer,
@@ -342,6 +416,7 @@ async function lost(
   }
   const { shown, more } = capped(gone);
   return [
+    ...(read ? doubleColumns(read, priced) : []),
     ...(gone.length ? [{ kind: "variants" as const, variants: shown, more }] : []),
     ...[...columns].map(([column, products]) => ({
       kind: "price_column" as const,
@@ -553,6 +628,7 @@ export async function checkProductImport(
     ...(read?.examples ?? []).map((row) => ({ kind: "example" as const, row })),
     ...(read?.noNumbers ?? []).map((x) => ({ kind: "number" as const, ...x })),
     ...(read?.damaged ?? []).map((x) => ({ kind: "damaged" as const, ...x })),
+    ...(read?.notTrueFalse ?? []).map((x) => ({ kind: "true_false" as const, ...x })),
     ...doubles(file, read),
     // A product id that the shop does not know has its own text.
     ...(await taken(

@@ -1,6 +1,7 @@
-import { discountLines } from "../settings/schemas";
 import { formatPrice } from "./format";
 import type { EmailMessage } from "./brevo";
+import type { MissingProduct } from "../stock-short";
+import type { LineChange, OrderEdit } from "./order-edit";
 
 /**
  * Order email templates, EN + বাংলা (#487). Words follow docs/l10n/glossary.md §4; digits are
@@ -45,36 +46,46 @@ export type OrderEmailData = {
     }[];
     subtotal: number;
     shipping_total: number;
+    /** The order has a delivery method: only then does a delivery charge of 0 read "Free". */
+    delivery_method?: boolean;
     /** The online-payment fee (issue 494); null when the order has none. */
     payment_fee?: { amount: number; percent: number } | null;
-    /** All that promotions took off the items (issue 912); 0 or absent when the order has none. */
-    discount?: number;
-    /** The code the shopper typed (issue 1162). */
-    coupon?: string | null;
-    /** The coupon's part of `discount` (issue 2045): "Coupon (CODE)"; the rest is "Discount". */
-    coupon_discount?: number;
+    /**
+     * What promotions took off the items (issue 912), as `InvoiceData.discounts`: with the code
+     * the shopper typed the line reads "Coupon (CODE)", without one "Discount".
+     */
+    discounts?: { code: string | null; amount: number }[];
     /** What the returned items took off the order (issue 2047); 0 or absent without a return. */
     returned?: number;
     /** Taken off (below 0) or added to the total beyond that; as `InvoiceData.adjustment`. */
     adjustment?: number;
+    /** The VAT inside the total, as `InvoiceData.vat`. */
+    vat?: { rate_pct: number; amount: number }[];
     total: number;
     address: string | null; // delivery address, one line
+    /** Missing when the paid order was placed (issue 1820); the customer's emails name no product. */
+    stock_short?: MissingProduct[];
     /** Cancelled or asked to be cancelled by the customer (issue 1554), staff email only. */
     customer_cancel?: { reason: string | null; outcome: "cancelled" | "requested" } | null;
+    /** Locks asked for but not enough in stock (issue 609), staff email only. */
+    missing_locks?: { title: string; quantity: number }[];
   };
   shipment?: { courier: string | null; tracking_number: string; tracking_url: string | null };
   /** The shop's own people bring the parcel: it has no `shipment`. */
   own_delivery?: boolean;
   /**
    * Parcel status emails (issue 508): parcel `n` of `count`, and the cash it collects (0 =
-   * nothing, null = not certain: neither is ever written). `partial`: it is the only parcel so far and other units of the order are not packed yet.
+   * nothing, null = not certain: the email names no amount). `partial`: it is the only parcel so far and other units of the order are not packed yet.
    */
   parcel?: PartOf & { cod_amount: number | null };
+  /** Order edited (issue 2089). */
+  edit?: OrderEdit;
 };
 type PartOf = { n: number; count: number; partial?: boolean };
 
 export const TEMPLATES = [
   "order-placed",
+  "order-edited",
   "order-shipped",
   "order-out-for-delivery",
   "order-delivered",
@@ -84,6 +95,7 @@ export const TEMPLATES = [
   "staff-new-order",
   "staff-customer-cancel",
   "staff-return-request",
+  "staff-stock-short",
 ] as const;
 export type TemplateId = (typeof TEMPLATES)[number];
 
@@ -93,7 +105,23 @@ const T = {
     placedHeading: "Thank you, your order is placed",
     callToConfirm: "We'll call you to confirm your order before we send it.",
     tellWhenReady: "We'll tell you when your order is ready to collect at our showroom.",
+    checkingStock: "We are checking the stock for part of your order and will contact you.",
     payCod: "Pay cash when it is delivered.",
+    payParcel: (amount: string) => `Please keep ${amount} in cash ready for this parcel.`,
+    editedSubject: (n: number) => `Your order #${n} was changed`,
+    editedHeading: "Your order was changed",
+    editedBody:
+      "We changed your order as shown below. If you did not agree to this, please contact us.",
+    editAdded: (n: number) => `added, quantity ${n}`,
+    editRemoved: "removed",
+    editQuantity: (before: number, after: number) => `quantity now ${after} (was ${before})`,
+    editPrice: (before: string, after: string) => `price now ${after} (was ${before})`,
+    newTotal: "New total",
+    stillToPay: "Still to pay",
+    nothingToPay: "Nothing more to pay.",
+    askAboutPayment: "Please contact us about your payment.",
+    payPerParcel:
+      "Your order comes in more than one parcel. If you have to pay cash for a parcel, the email about it says how much.",
     payShowroom: "Pay at the showroom when you collect it.",
     shippedSubject: (n: number) => `Order #${n} is on its way`,
     ownShippedSubject: (n: number) => `Order #${n} is on its way`,
@@ -133,7 +161,9 @@ const T = {
     remaining: "Kept",
     returnedItems: "Returned items",
     adjustment: "Adjustment",
+    vatIncluded: (pct: number) => `VAT (${pct}%, included in prices)`,
     deliveryCharge: "Delivery charge",
+    free: "Free",
     paymentFee: "Payment fee",
     total: "Total",
     deliveryMethod: "Delivery method",
@@ -155,6 +185,13 @@ const T = {
       `We received a request to reset the password of your account. The link below works once, within ${min} minutes.`,
     resetButton: "Choose a new password",
     resetIgnore: "If you did not ask for this, ignore this email. Your password stays the same.",
+    emailRecoverySubject: "Add this email address to your account",
+    emailRecoveryBody: (min: number) =>
+      `We received a request to add this email address to your account. The link below works once, within ${min} minutes. Open it, enter the mobile number you sign in with and press the button.`,
+    emailRecoveryButton: "Open the link",
+    emailRecoveryThen:
+      "After that, press “Forgot password?” on the login page and enter this email address. We then send you a second link to choose a new password.",
+    emailRecoveryIgnore: "If you did not ask for this, ignore this email. Nothing will change.",
     emailConfirmSubject: "Confirm your new email address",
     emailConfirmHeading: "Confirm your new email address",
     emailConfirmBody: (min: number) =>
@@ -235,7 +272,23 @@ const T = {
     placedHeading: "ধন্যবাদ! আপনার অর্ডারটি গ্রহণ করা হয়েছে",
     callToConfirm: "পাঠানোর আগে অর্ডার নিশ্চিত করতে আমরা আপনাকে কল করব।",
     tellWhenReady: "অর্ডারটি শোরুম থেকে নেওয়ার জন্য প্রস্তুত হলে আমরা আপনাকে জানাব।",
+    checkingStock: "আপনার অর্ডারের কিছু পণ্যের স্টক আমরা যাচাই করছি এবং আপনার সাথে যোগাযোগ করব।",
     payCod: "পণ্য হাতে পাওয়ার পর ক্যাশে পেমেন্ট করবেন।",
+    payParcel: (amount: string) => `এই পার্সেলের জন্য ${amount} ক্যাশ প্রস্তুত রাখুন।`,
+    editedSubject: (n: number) => `অর্ডার #${n}-এ পরিবর্তন করা হয়েছে`,
+    editedHeading: "আপনার অর্ডারে পরিবর্তন করা হয়েছে",
+    editedBody:
+      "আমরা আপনার অর্ডারে নিচের পরিবর্তনগুলো করেছি। আপনি এতে রাজি না থাকলে আমাদের সাথে যোগাযোগ করুন।",
+    editAdded: (n: number) => `যোগ করা হয়েছে, পরিমাণ ${n}`,
+    editRemoved: "বাদ দেওয়া হয়েছে",
+    editQuantity: (before: number, after: number) => `পরিমাণ এখন ${after} (আগে ছিল ${before})`,
+    editPrice: (before: string, after: string) => `দাম এখন ${after} (আগে ছিল ${before})`,
+    newTotal: "নতুন মোট",
+    stillToPay: "দেওয়া বাকি",
+    nothingToPay: "আর কোনো টাকা দিতে হবে না।",
+    askAboutPayment: "পেমেন্টের বিষয়ে আমাদের সাথে যোগাযোগ করুন।",
+    payPerParcel:
+      "আপনার অর্ডারটি একাধিক পার্সেলে আসবে। কোনো পার্সেলের জন্য ক্যাশ দিতে হলে কত টাকা, তা সেই পার্সেলের ইমেইলে লেখা থাকবে।",
     payShowroom: "নেওয়ার সময় শোরুমে পেমেন্ট করবেন।",
     shippedSubject: (n: number) => `অর্ডার #${n} কুরিয়ারে দেওয়া হয়েছে`,
     shippedHeading: "আপনার অর্ডারটি কুরিয়ারে দেওয়া হয়েছে",
@@ -276,7 +329,9 @@ const T = {
     remaining: "রেখেছেন",
     returnedItems: "ফেরত দেওয়া পণ্য",
     adjustment: "সমন্বয়",
+    vatIncluded: (pct: number) => `ভ্যাট (${pct}%, দামে অন্তর্ভুক্ত)`,
     deliveryCharge: "ডেলিভারি চার্জ",
+    free: "ফ্রি",
     paymentFee: "পেমেন্ট ফি",
     total: "মোট",
     deliveryMethod: "ডেলিভারি পদ্ধতি",
@@ -298,6 +353,13 @@ const T = {
       `আপনার অ্যাকাউন্টের পাসওয়ার্ড রিসেট করার একটি অনুরোধ আমরা পেয়েছি। নিচের লিংকটি ${min} মিনিটের মধ্যে একবারই ব্যবহার করা যাবে।`,
     resetButton: "নতুন পাসওয়ার্ড দিন",
     resetIgnore: "আপনি যদি এই অনুরোধ না করে থাকেন, তাহলে কিছু করতে হবে না। আপনার পাসওয়ার্ড বদলাবে না।",
+    emailRecoverySubject: "আপনার অ্যাকাউন্টে এই ইমেইল ঠিকানা যোগ করুন",
+    emailRecoveryBody: (min: number) =>
+      `আপনার অ্যাকাউন্টে এই ইমেইল ঠিকানা যোগ করার একটি অনুরোধ আমরা পেয়েছি। নিচের লিংকটি ${min} মিনিটের মধ্যে একবারই ব্যবহার করা যাবে। লিংকটি খুলে, যে মোবাইল নম্বর দিয়ে লগইন করেন সেটি লিখে বাটনে চাপ দিন।`,
+    emailRecoveryButton: "লিংকটি খুলুন",
+    emailRecoveryThen:
+      "এরপর লগইন পেজে “পাসওয়ার্ড ভুলে গেছেন?” চেপে এই ইমেইল ঠিকানাটি লিখুন। তখন নতুন পাসওয়ার্ড দেওয়ার জন্য আরেকটি লিংক পাঠাব।",
+    emailRecoveryIgnore: "আপনি যদি এই অনুরোধ না করে থাকেন, তাহলে কিছু করতে হবে না। কিছুই বদলাবে না।",
     emailConfirmSubject: "আপনার নতুন ইমেইল ঠিকানা নিশ্চিত করুন",
     emailConfirmHeading: "আপনার নতুন ইমেইল ঠিকানা নিশ্চিত করুন",
     emailConfirmBody: (min: number) =>
@@ -434,28 +496,25 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
       (i.returned ? ` (${t.returned}: ${i.returned} · ${t.remaining}: ${i.remaining})` : ""),
     formatPrice(i.total),
   ]);
-  const { automatic, coupon } = discountLines(o.discount ?? 0, o.coupon_discount ?? 0, {
-    others: [
-      o.subtotal,
-      -(o.returned ?? 0),
-      o.shipping_total,
-      o.payment_fee?.amount ?? 0,
-      o.adjustment ?? 0,
-    ],
-    total: o.total,
-  });
   const totals: [string, string][] = [
     [t.subtotal, formatPrice(o.subtotal)],
-    ...(automatic > 0 ? ([[t.discount, `− ${formatPrice(automatic)}`]] as [string, string][]) : []),
-    ...(o.coupon && coupon > 0
-      ? ([[t.coupon(o.coupon), `− ${formatPrice(coupon)}`]] as [string, string][])
-      : []),
+    ...(o.discounts ?? []).map((d): [string, string] => [
+      d.code ? t.coupon(d.code) : t.discount,
+      `− ${formatPrice(d.amount)}`,
+    ]),
     ...(o.returned
       ? ([[t.returnedItems, `− ${formatPrice(o.returned)}`]] as [string, string][])
       : []),
-    ...(o.fulfilment === "delivery"
-      ? ([[t.deliveryCharge, formatPrice(o.shipping_total)]] as [string, string][])
-      : []),
+    // Free delivery reads "Free", as on the confirmation page (issue 2106), not ৳0: only for an
+    // order with a delivery method whose charge is exactly 0. Any other amount that is not a
+    // charge has no line.
+    ...(o.fulfilment !== "delivery"
+      ? []
+      : o.shipping_total > 0
+        ? ([[t.deliveryCharge, formatPrice(o.shipping_total)]] as [string, string][])
+        : o.shipping_total === 0 && o.delivery_method
+          ? ([[t.deliveryCharge, t.free]] as [string, string][])
+          : []),
     ...(o.payment_fee
       ? ([[`${t.paymentFee} (${o.payment_fee.percent}%)`, formatPrice(o.payment_fee.amount)]] as [
           string,
@@ -468,6 +527,11 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
         ] as [string, string][])
       : []),
     [t.total, formatPrice(o.total)],
+    // Under the total: it is part of it, not added to it (issue 2122).
+    ...(o.vat ?? []).map((v): [string, string] => [
+      t.vatIncluded(v.rate_pct),
+      formatPrice(v.amount),
+    ]),
   ];
   const method: [string, string][] = [
     [t.deliveryMethod, o.fulfilment === "pickup" ? t.storePickup : t.homeDelivery],
@@ -517,14 +581,39 @@ function parcel(t: Strings, data: OrderEmailData): Block[] {
   ];
 }
 
+/** One changed line: the product, and what is different now. */
+function changeRow(t: Strings, c: LineChange): [string, string] {
+  const { before, after } = c.quantity;
+  if (after === null) return [c.title, t.editRemoved];
+  if (before === null) return [c.title, t.editAdded(after)];
+  return [
+    c.title,
+    [
+      before !== after && t.editQuantity(before, after),
+      c.price && t.editPrice(formatPrice(c.price.before), formatPrice(c.price.after)),
+    ]
+      .filter(Boolean)
+      .join(", "),
+  ];
+}
+
+/** The sentence about paying. Not certain, or paid more than the total: the customer asks us. */
+function editPayment(t: Strings, data: OrderEmailData): string | null {
+  const { to_pay, parcels } = data.edit!;
+  if (to_pay === null || to_pay < 0) return t.askAboutPayment;
+  if (to_pay === 0) return t.nothingToPay;
+  return data.order.payment === "cod" && parcels > 1 ? t.payPerParcel : null;
+}
+
 /**
- * The cash sentence of "out for delivery": only for the parcel that collects it. Left out when this
- * parcel collects nothing (0) and when the store is not certain (null).
+ * The cash sentence of "shipped" and "out for delivery": the amount for the parcel that collects it,
+ * nothing for one that collects nothing (0), and "contact us" when the store is not certain (null).
  */
 function parcelCash(t: Strings, data: OrderEmailData): string | null {
   const p = data.parcel;
-  if (data.order.payment !== "cod" || (p && !p.cod_amount)) return null;
-  return t.payCod;
+  if (data.order.payment !== "cod" || !p || p.cod_amount === 0) return null;
+  if (p.cod_amount === null) return t.askAboutPayment;
+  return t.payParcel(formatPrice(p.cod_amount));
 }
 
 /** Subject, HTML and text for one template. Staff alerts are always in English. */
@@ -550,7 +639,11 @@ export function renderEmail(
             : [
                 {
                   p: [
-                    o.fulfilment === "pickup" ? t.tellWhenReady : t.callToConfirm,
+                    o.stock_short?.length
+                      ? t.checkingStock
+                      : o.fulfilment === "pickup"
+                        ? t.tellWhenReady
+                        : t.callToConfirm,
                     paySentence(t, o),
                   ]
                     .filter(Boolean)
@@ -562,15 +655,46 @@ export function renderEmail(
         ],
         data.store,
       );
-    case "order-shipped":
+    case "order-edited": {
+      if (!data.edit) throw new Error("Email has no order edit");
+      const { changes, to_pay } = data.edit;
+      const pay = editPayment(t, data);
+      return render(
+        locale,
+        t.editedSubject(o.display_id),
+        [
+          { h: t.editedHeading },
+          { p: t.editedBody },
+          ...(changes.length ? [{ rows: changes.map((c) => changeRow(t, c)) }] : []),
+          {
+            rows: [
+              [t.newTotal, formatPrice(o.total)],
+              ...(to_pay !== null && to_pay > 0
+                ? ([[t.stillToPay, formatPrice(to_pay)]] as [string, string][])
+                : []),
+            ],
+          },
+          ...(pay ? [{ p: pay }] : []),
+          ...contact(t, data.store, false),
+        ],
+        data.store,
+      );
+    }
+    case "order-shipped": {
+      const cash = parcelCash(t, data);
       return render(
         locale,
         data.own_delivery ? t.ownShippedSubject(o.display_id) : t.shippedSubject(o.display_id),
         data.own_delivery
-          ? [{ h: t.ownShippedHeading }, { p: t.ownShippedBody }, ...parcel(t, data)]
-          : [{ h: t.shippedHeading }, ...parcel(t, data)],
+          ? [
+              { h: t.ownShippedHeading },
+              { p: [t.ownShippedBody, cash].filter(Boolean).join(" ") },
+              ...parcel(t, data),
+            ]
+          : [{ h: t.shippedHeading }, ...(cash ? [{ p: cash }] : []), ...parcel(t, data)],
         data.store,
       );
+    }
     // Parcel status emails (issue 508): the same rows as the shipped email, then the hotline.
     case "order-out-for-delivery":
       return render(
@@ -645,7 +769,13 @@ export function renderEmail(
                 : "Store pickup: prepare the order and tell the customer when it is ready.",
           },
           {
-            rows: customerRow(o),
+            rows: [
+              ...customerRow(o),
+              ...(o.missing_locks ?? []).map(({ quantity, title }): [string, string] => [
+                "Lock missing (not enough in stock), call the customer",
+                `${quantity} × ${title}`,
+              ]),
+            ],
           },
           ...summary(t, o),
         ],
@@ -677,6 +807,29 @@ export function renderEmail(
         data.store,
       );
     }
+    case "staff-stock-short":
+      return render(
+        "en",
+        `Order #${o.display_id}: paid online, but too little stock`,
+        [
+          { h: `Order #${o.display_id} is paid, but part of it is not in stock` },
+          {
+            p: "The last pieces were sold while the customer was paying. Get the missing products, or call the customer to agree on something else. Nothing is refunded by itself.",
+          },
+          ...(o.stock_short?.length
+            ? [
+                {
+                  rows: o.stock_short.map((m): [string, string] => [m.title, `${m.short} missing`]),
+                },
+              ]
+            : []),
+          {
+            rows: customerRow(o),
+          },
+          ...summary(t, o),
+        ],
+        data.store,
+      );
     case "staff-return-request":
       return render(
         "en",
@@ -734,6 +887,28 @@ export function renderEmailChangeConfirm(
       { p: t.emailConfirmBody(data.ttl_minutes) },
       { link: { label: t.emailConfirmButton, href: data.confirm_url } },
       { p: t.emailConfirmIgnore },
+      ...contact(t, data.store, false),
+    ],
+    data.store,
+  );
+}
+
+/** The link the Owner starts for an account without an email (issue 2000). */
+export function renderEmailRecovery(
+  locale: Locale,
+  data: { store: OrderEmailData["store"]; confirm_url: string; ttl_minutes: number },
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const l: Locale = locale === "bn" ? "bn" : "en";
+  const t = T[l];
+  return render(
+    l,
+    t.emailRecoverySubject,
+    [
+      { h: t.emailRecoverySubject },
+      { p: t.emailRecoveryBody(data.ttl_minutes) },
+      { link: { label: t.emailRecoveryButton, href: data.confirm_url } },
+      { p: t.emailRecoveryThen },
+      { p: t.emailRecoveryIgnore },
       ...contact(t, data.store, false),
     ],
     data.store,
@@ -883,6 +1058,8 @@ export const STAFF_BUILDER_LEAD = "staff-builder-lead";
 export const STAFF_PRODUCT_REQUESTS = "staff-product-requests";
 /** Orders that were not finished at the checkout (issue 1976). */
 export const STAFF_UNFINISHED_ORDERS = "staff-unfinished-orders";
+/** Online payments the shop could not settle by itself (issue 521). */
+export const STAFF_PAYMENT_CHECKS = "staff-payment-checks";
 
 /** New product requests: how many, and which products. Never who asked (English: staff read it). */
 export function renderProductRequests(data: {
@@ -943,6 +1120,35 @@ export function renderUnfinishedOrders(data: {
       ...orders.flatMap((o) =>
         o.url ? [{ link: { label: `Open order ${o.number}`, href: o.url } }] : [],
       ),
+    ],
+    data.store,
+  );
+}
+
+/** By the gateway's reference, never the customer (English: staff read it). */
+export function renderPaymentChecks(data: {
+  store: OrderEmailData["store"];
+  payments: { gateway: string; reference: string; amount: string; paid: boolean }[];
+  url: string | null;
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const { payments, url } = data;
+  const n = payments.length;
+  const subject = n === 1 ? "1 online payment needs you" : `${n} online payments need you`;
+  return render(
+    "en",
+    subject,
+    [
+      { h: subject },
+      {
+        p: "The shop could not match these payments with an order by itself. Open the order queue page: it says what to do for each payment. The shop does not send money back by itself.",
+      },
+      {
+        rows: payments.map((p): [string, string] => [
+          `${p.gateway} ${p.reference}`,
+          `BDT ${p.amount}, ${p.paid ? "paid, no order" : "not known whether it was paid"}`,
+        ]),
+      },
+      ...(url ? [{ link: { label: "Open the order queue", href: url } }] : []),
     ],
     data.store,
   );
@@ -1053,6 +1259,7 @@ export const RETRIED: readonly (readonly string[])[] = [
     STAFF_BUILDER_LEAD,
     STAFF_PRODUCT_REQUESTS,
     STAFF_UNFINISHED_ORDERS,
+    STAFF_PAYMENT_CHECKS,
   ],
   [BACK_IN_STOCK, PRICE_DROP],
   [REVIEW_REQUEST],
@@ -1148,7 +1355,7 @@ export function renderStaffInvite(data: {
   role: string | null;
   expires_at: Date;
 }): Pick<EmailMessage, "subject" | "html" | "text"> {
-  const subject = `You're invited to the ${data.store.name} admin`;
+  const subject = `${data.store.name}: your staff invite`;
   const until = data.expires_at.toLocaleString("en-GB", {
     timeZone: "Asia/Dhaka",
     day: "numeric",
@@ -1185,7 +1392,7 @@ export function renderStaffPasswordReset(data: {
   reset_url: string;
   ttl_minutes: number;
 }): Pick<EmailMessage, "subject" | "html" | "text"> {
-  const subject = `Reset your ${data.store.name} admin password`;
+  const subject = `${data.store.name}: reset your admin password`;
   return render(
     "en",
     subject,
@@ -1206,11 +1413,11 @@ export function renderStaffPasswordReset(data: {
 
 const OWNER_NOTICES = {
   "owner-added": {
-    subject: (store: string) => `A new Owner was added to the ${store} admin`,
+    subject: (store: string) => `${store}: a new Owner was added to the admin`,
     text: (account: string) => `The account ${account} now has the Owner role.`,
   },
   "account-off": {
-    subject: (store: string) => `A staff account of the ${store} admin was switched off`,
+    subject: (store: string) => `${store}: a staff account was switched off`,
     text: (account: string) =>
       `The account ${account} is switched off. It is signed out everywhere and cannot sign in any more.`,
   },

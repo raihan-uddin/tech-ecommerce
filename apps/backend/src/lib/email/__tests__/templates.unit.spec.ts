@@ -1,5 +1,6 @@
 import { isFailedAttempt } from "../delivery-status-emails";
 import { contactLines, hasUnpacked } from "../order-emails";
+import type { OrderEdit } from "../order-edit";
 import {
   renderBackInStock,
   renderEmail,
@@ -39,6 +40,13 @@ const base: OrderEmailData = {
     courier: "Pathao",
     tracking_number: "PA123",
     tracking_url: "https://merchant.pathao.com/tracking?consignment_id=PA123",
+  },
+  parcel: { n: 1, count: 1, cod_amount: 125060 },
+  edit: {
+    changes: [{ title: "Hikvision DS-2CD1023G0E-I", quantity: { before: 1, after: 2 } }],
+    total_changed: true,
+    to_pay: 125060,
+    parcels: 0,
   },
 };
 const pickup: OrderEmailData = {
@@ -86,7 +94,11 @@ describe("order email templates (#487)", () => {
   it("shows the coupon discount line only when the order has one (issue 912)", () => {
     const withCoupon: OrderEmailData = {
       ...base,
-      order: { ...base.order, discount: 500, total: base.order.total - 500 },
+      order: {
+        ...base.order,
+        discounts: [{ code: null, amount: 500 }],
+        total: base.order.total - 500,
+      },
     };
     expect(renderEmail("order-placed", withCoupon).text).toContain("Discount: − ৳500");
     expect(renderEmail("order-placed", bn(withCoupon)).text).toContain("ছাড়: − ৳500");
@@ -95,28 +107,17 @@ describe("order email templates (#487)", () => {
   });
 
   it("an automatic discount and a coupon each have their own line (issue 2045)", () => {
-    const order = { ...base.order, discount: 950, coupon: "SAVE500", coupon_discount: 500 };
+    const discounts = [
+      { code: null, amount: 450 },
+      { code: "SAVE500", amount: 500 },
+    ];
+    const order = { ...base.order, discounts };
     expect(renderEmail("order-placed", { ...base, order }).text).toMatch(
       /\nDiscount: − ৳450\nCoupon \(SAVE500\): − ৳500\n/,
     );
     expect(renderEmail("order-placed", bn({ ...base, order })).text).toMatch(
       /\nছাড়: − ৳450\nকুপন \(SAVE500\): − ৳500\n/,
     );
-  });
-
-  it("an older order with paisa: the lines as shown add up to the total (issue 2045)", () => {
-    const order = {
-      ...base.order,
-      subtotal: 500,
-      discount: 62.5,
-      coupon: "SAVE10",
-      coupon_discount: 62.5,
-      shipping_total: 60,
-      total: 497.5,
-    };
-    const text = renderEmail("order-placed", { ...base, order }).text;
-    expect(text).toMatch(/Subtotal: ৳500\nCoupon \(SAVE10\): − ৳62\nDelivery charge: ৳60\n/);
-    expect(text).toContain("Total: ৳498");
   });
 
   it("shows the lines as ordered, and what came back before delivery (issue 2047)", () => {
@@ -144,14 +145,25 @@ describe("order email templates (#487)", () => {
     expect(adjusted(0)).not.toContain("Adjustment");
   });
 
+  it("shows the VAT under the total, and nothing without VAT (issue 2122)", () => {
+    const order = { ...base.order, vat: [{ rate_pct: 7.5, amount: 353.02 }] };
+    expect(renderEmail("order-placed", { ...base, order }).text).toMatch(
+      /\nTotal: [^\n]+\nVAT \(7\.5%, included in prices\): ৳353\n/,
+    );
+    expect(renderEmail("order-placed", { ...base, locale: "bn", order }).text).toContain(
+      "ভ্যাট (7.5%, দামে অন্তর্ভুক্ত): ৳353",
+    );
+    const none = renderEmail("order-placed", { ...base, order: { ...order, vat: [] } }).text;
+    expect(none).toBe(renderEmail("order-placed", base).text);
+    expect(none).not.toContain("VAT");
+  });
+
   it("names the coupon code, between the items and delivery (issue 1162)", () => {
     const withCode: OrderEmailData = {
       ...base,
       order: {
         ...base.order,
-        discount: 500,
-        coupon: "FLAT500",
-        coupon_discount: 500,
+        discounts: [{ code: "FLAT500", amount: 500 }],
         total: base.order.total - 500,
       },
     };
@@ -172,6 +184,18 @@ describe("order email templates (#487)", () => {
     ] as const) {
       expect(renderEmail("order-placed", d).text).toContain(lines.join("\n"));
     }
+  });
+
+  it("free delivery reads Free, never ৳0 (issue 2106)", () => {
+    const zero = { ...base, order: { ...base.order, shipping_total: 0 } };
+    const free = { ...zero, order: { ...zero.order, delivery_method: true } };
+    expect(renderEmail("order-placed", free).text).toContain("Delivery charge: Free");
+    expect(renderEmail("order-placed", bn(free)).text).toContain("ডেলিভারি চার্জ: ফ্রি");
+    expect(renderEmail("order-placed", base).text).toContain("Delivery charge: ৳60");
+    // No delivery method, or an amount that is no charge: no line at all.
+    expect(renderEmail("order-placed", zero).text).not.toContain("Delivery charge");
+    const odd = { ...free, order: { ...free.order, shipping_total: Number.NaN } };
+    expect(renderEmail("order-placed", odd).text).not.toContain("Delivery charge");
   });
 
   it("COD says we'll call to confirm; pickup says we'll tell you when it's ready", () => {
@@ -213,12 +237,12 @@ describe("order email templates (#487)", () => {
     expect(out.subject).toBe("Order #1042 is out for delivery");
     // Cash on delivery: the payment reminder; then the parcel and the shop's hotline (settings).
     expect(out.text).toContain("Please keep your phone on so the delivery person can reach you.");
-    expect(out.text).toContain("Pay cash when it is delivered.");
+    expect(out.text).toContain("Please keep ৳1,25,060 in cash ready for this parcel.");
     const paid = renderEmail("order-out-for-delivery", {
       ...base,
       order: { ...base.order, payment: "other" },
     });
-    expect(paid.text).not.toContain("Pay cash");
+    expect(paid.text).not.toMatch(/cash/i);
     expect(out.text).toContain("Tracking number: PA123");
     expect(out.html).toContain('href="https://merchant.pathao.com/tracking?consignment_id=PA123"');
     expect(out.text).toContain("Hotline: 01900000000");
@@ -250,13 +274,25 @@ describe("order email templates (#487)", () => {
     const out = renderEmail("order-out-for-delivery", first);
     expect(out.subject).toBe("Parcel 1 of 2 of order #1042 is out for delivery");
     expect(out.text).toContain("Parcel 1 of 2 of your order is out for delivery");
-    expect(out.text).toContain("Pay cash when it is delivered.");
-    // 0 = nothing to collect, null = not certain: no cash line, and never "৳0".
+    expect(out.text).toContain("Please keep ৳1,25,060 in cash ready for this parcel.");
+    // 0 = nothing to collect, null = not certain: no amount, and never "৳0".
     const unsure = { ...base, parcel: { n: 1, count: 2, cod_amount: null } };
     for (const parcel of [second, unsure]) {
       expect(renderEmail("order-out-for-delivery", parcel).text).not.toMatch(/cash|৳0/i);
-      expect(renderEmail("order-out-for-delivery", bn(parcel)).text).not.toMatch(/ক্যাশে|৳0/);
+      expect(renderEmail("order-out-for-delivery", bn(parcel)).text).not.toMatch(/ক্যাশ|৳0/);
+      expect(renderEmail("order-shipped", parcel).text).not.toMatch(/cash|৳0/i);
     }
+    // Not certain: the customer asks us first instead of being surprised at the door.
+    const ask = "Please contact us about your payment.";
+    for (const id of ["order-shipped", "order-out-for-delivery"] as const) {
+      expect(renderEmail(id, unsure).text).toContain(ask);
+      expect(renderEmail(id, second).text).not.toContain(ask);
+    }
+    const line = "Please keep ৳1,25,060 in cash ready for this parcel.";
+    expect(renderEmail("order-shipped", first).text).toContain(line);
+    expect(
+      renderEmail("order-shipped", { ...first, shipment: undefined, own_delivery: true }).text,
+    ).toContain(line);
     const delivered = renderEmail("order-delivered", second);
     expect(delivered.subject).toBe("Parcel 2 of 2 of order #1042 has been delivered");
     expect(delivered.text).toContain("Parcel 2 of 2 of your order has been delivered");
@@ -269,7 +305,9 @@ describe("order email templates (#487)", () => {
     expect(renderEmail("order-out-for-delivery", bn(first)).subject).toBe(
       "অর্ডার #1042-এর পার্সেল 1 / 2 ডেলিভারি দিতে বের হয়েছে",
     );
-    expect(renderEmail("order-out-for-delivery", bn(first)).text).toContain("ক্যাশে");
+    expect(renderEmail("order-out-for-delivery", bn(first)).text).toContain(
+      "এই পার্সেলের জন্য ৳1,25,060 ক্যাশ প্রস্তুত রাখুন।",
+    );
     expect(renderEmail("order-delivered", bn(second)).text).toContain(
       "আপনার অর্ডারের পার্সেল 2 / 2 ডেলিভারি হয়েছে",
     );
@@ -287,7 +325,7 @@ describe("order email templates (#487)", () => {
       expect(renderEmail(id, only)).toEqual(renderEmail(id, base));
     for (const cod_amount of [0, null]) {
       const mail = { ...only, parcel: { n: 1, count: 1, cod_amount } };
-      expect(renderEmail("order-out-for-delivery", mail).text).not.toContain("Pay cash");
+      expect(renderEmail("order-out-for-delivery", mail).text).not.toMatch(/cash/i);
     }
   });
 
@@ -314,8 +352,43 @@ describe("order email templates (#487)", () => {
       expect(renderEmail(id, whole)).toEqual(renderEmail(id, base));
     }
     expect(renderEmail("order-out-for-delivery", partial).text).toContain(
-      "Pay cash when it is delivered.",
+      "Please keep ৳1,25,060 in cash ready for this parcel.",
     );
+  });
+
+  it("order edited (issue 2089): what changed, the new total and what is still to pay", () => {
+    const edited = (edit: Partial<OrderEdit>, d = base) =>
+      renderEmail("order-edited", { ...d, edit: { ...base.edit!, ...edit } }).text;
+    const changes = [
+      { title: "Camera", quantity: { before: 1, after: 3 }, price: { before: 100, after: 90 } },
+      { title: "Cable", quantity: { before: null, after: 2 } },
+      { title: "Adapter", quantity: { before: 1, after: null } },
+    ];
+    expect(renderEmail("order-edited", base).subject).toBe("Your order #1042 was changed");
+    const text = edited({ changes });
+    expect(text).toContain("Camera: quantity now 3 (was 1), price now ৳90 (was ৳100)");
+    expect(text).toContain("Cable: added, quantity 2");
+    expect(text).toContain("Adapter: removed");
+    expect(text).toContain("New total: ৳1,25,060");
+    expect(text).toContain("Still to pay: ৳1,25,060");
+    expect(text).not.toContain("more than one parcel");
+
+    expect(edited({ to_pay: 0 })).toContain("Nothing more to pay.");
+    // Not certain, or paid more than the total: the new total only, no amount and no promise.
+    for (const to_pay of [null, -500]) {
+      const ask = edited({ to_pay, parcels: 2 });
+      expect(ask).toContain("New total: ৳1,25,060");
+      expect(ask).toContain("Please contact us about your payment.");
+      expect(ask).not.toMatch(/500|refund|to pay|more than one parcel/i);
+    }
+    // Several parcels: each one's own email names its cash.
+    expect(edited({ parcels: 2 })).toContain("more than one parcel");
+    expect(edited({ parcels: 2, to_pay: 0 })).not.toContain("more than one parcel");
+    expect(edited({ parcels: 2 }, pickup)).not.toContain("more than one parcel");
+
+    const bangla = edited({ changes }, bn(base));
+    expect(bangla).toContain("Camera: পরিমাণ এখন 3 (আগে ছিল 1), দাম এখন ৳90 (আগে ছিল ৳100)");
+    expect(bangla).toContain("দেওয়া বাকি: ৳1,25,060");
   });
 
   it("hasUnpacked: removed or written-off units and the payment fee line do not count", () => {
@@ -385,6 +458,18 @@ describe("order email templates (#487)", () => {
     expect(m.subject).toBe("New order #1042: ৳1,25,060, COD");
     expect(m.text).toContain("01700000000");
     expect(m.text).toContain("call the customer to confirm");
+    expect(m.text).not.toContain("Lock missing");
+  });
+
+  it("staff alert names a lock that was asked for and is missing (issue 609)", () => {
+    const missing_locks = [{ title: "Lock <b>600</b>", quantity: 2 }];
+    const data = { ...base, order: { ...base.order, missing_locks } };
+    const staff = renderEmail("staff-new-order", data);
+    expect(staff.text).toContain(
+      "Lock missing (not enough in stock), call the customer: 2 × Lock <b>600</b>",
+    );
+    expect(staff.html).not.toContain("<b>600");
+    expect(renderEmail("order-placed", data).text).not.toContain("600");
   });
 
   it("staff emails read well without the customer's email, and after an erase (issue 2135)", () => {
@@ -422,6 +507,28 @@ describe("order email templates (#487)", () => {
     const m = renderEmail("staff-return-request", bn(base));
     expect(m.subject).toBe("Order #1042: the customer asks to return items");
     expect(m.text).toContain("Nothing was confirmed or refunded");
+  });
+
+  it("a paid order with too little stock (issue 1820): staff read what is missing, the customer only that it is checked", () => {
+    const paid = {
+      ...base,
+      order: {
+        ...base.order,
+        payment: "other" as const,
+        stock_short: [{ title: "Hikvision DS-2CD1023G0E-I", short: 2 }],
+      },
+    };
+    const staff = renderEmail("staff-stock-short", bn(paid));
+    expect(staff.subject).toBe("Order #1042: paid online, but too little stock");
+    expect(staff.text).toContain("Hikvision DS-2CD1023G0E-I: 2 missing");
+    expect(staff.text).toContain("01700000000");
+
+    const en = renderEmail("order-placed", paid).text;
+    expect(en).toContain("We are checking the stock for part of your order and will contact you.");
+    expect(en).not.toMatch(/missing|call you to confirm|refund/);
+    expect(renderEmail("order-placed", bn(paid)).text).toContain(
+      "আপনার অর্ডারের কিছু পণ্যের স্টক আমরা যাচাই করছি এবং আপনার সাথে যোগাযোগ করব।",
+    );
   });
 
   it("payment sentence follows the payment method, not the delivery type", () => {

@@ -3,6 +3,10 @@ import type { Payload } from "payload";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+// Every test here talks to a real database: on a busy machine one can take longer than Vitest's
+// 5 s without anything being wrong (issue 2084). Tests with their own limit keep it.
+vi.setConfig({ testTimeout: 30_000 });
+
 // Local smoke test of the CMS against a real, throwaway Postgres (issue 1303). Skipped unless
 // PAYLOAD_SMOKE_DATABASE_URL points at an EMPTY database (it runs the migrations and creates
 // the first account). See apps/storefront/README.md "CMS (Payload)".
@@ -490,10 +494,10 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
     ).rejects.toThrow(/not available/);
   });
 
-  it("refuses an image over 40 million pixels and re-encodes the others", async () => {
+  it("refuses an image over 52 megapixels and re-encodes the others", async () => {
     const writer = await user(`writer-${run}@example.test`);
     const big = await sharp({
-      create: { width: 8000, height: 6000, channels: 3, background: { r: 128, g: 128, b: 128 } },
+      create: { width: 9000, height: 6000, channels: 3, background: { r: 128, g: 128, b: 128 } },
     })
       .png()
       .toBuffer();
@@ -506,7 +510,7 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
         user: writer,
         overrideAccess: false,
       }),
-    ).rejects.toThrow(/problem while uploading/i);
+    ).rejects.toThrow(/at most 52 megapixels/);
 
     const small = await sharp({
       create: { width: 64, height: 48, channels: 3, background: { r: 128, g: 128, b: 128 } },

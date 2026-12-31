@@ -100,9 +100,13 @@ export function groupCartLines(items: readonly CartLineView[]): CartEntry[] {
  */
 export function bandInstallation(
   group: Pick<PackageGroup, "install" | "total">,
-  result: Pick<BuildResult, "installation" | "totals"> | null | undefined,
+  result:
+    | { installation: { mode: string; amount: number | null }; totals: { items: number } }
+    | null
+    | undefined,
 ): number | null {
-  if (group.install !== "band" || result?.installation.mode !== "band") return null;
+  if (group.install !== "band" && group.install !== "per_door") return null;
+  if (result?.installation.mode !== group.install) return null;
   const amount = result.installation.amount;
   if (typeof amount !== "number" || amount <= 0) return null;
   return result.totals.items === group.total ? amount : null;

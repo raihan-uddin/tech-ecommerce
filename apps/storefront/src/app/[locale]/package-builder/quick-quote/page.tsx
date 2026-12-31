@@ -10,7 +10,7 @@ import { DEFAULT_SPOTS, spotCounts } from "../../../../lib/builder/state.ts";
 import { socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
 
-// Quick quote /package-builder/quick-quote (issue 578; P-00 239:10232, phones PM-03 in Bangla):
+// Quick quote /package-builder/quick-quote (issue 578; P-00 239:10232, the same frame for phones and Bangla):
 // three questions and a priced package beside them. The default answers are priced here, so the
 // first paint already shows a quote. 404 while the package builder is off. Prices are today's:
 // never cached. noindex: a tool page (the hub is the indexable builder page).

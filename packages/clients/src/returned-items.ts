@@ -11,7 +11,7 @@ export type ReturnedLine = {
   /** Before the discount, on the units that remain. */
   subtotal?: unknown;
   /** What promotions took off the whole line, as ordered. */
-  adjustments?: ({ amount?: unknown } | null)[] | null;
+  adjustments?: ({ code?: string | null; amount?: unknown } | null)[] | null;
   detail?: { return_received_quantity?: unknown; return_dismissed_quantity?: unknown } | null;
 };
 

@@ -4,8 +4,7 @@ import {
   freeDeliveryProgress,
   isFreeDelivery,
   cartStockIssues,
-  discountRows,
-  lineStockIssue,
+  type ShortLine,
   toCartView,
   lineUnits,
 } from "../src/lib/cart-view.ts";
@@ -87,77 +86,34 @@ describe("freeDeliveryProgress (issue 1028)", () => {
   });
 });
 
-describe("cartStockIssues: a product on several lines is added up (issue 1775)", () => {
-  const line = (id: string, variantId: string, quantity: number, more: object = {}) => ({
-    id,
-    productId: "p1",
-    variantId,
-    quantity,
-    ...more,
-  });
-  const pkg = { pkg: { id: "pkg_1" } } as object;
-  const issues = (lines: ReturnType<typeof line>[], left: number) =>
-    Object.fromEntries(
-      cartStockIssues(lines, new Map([["p1", { stock_state: "low", low_stock_qty: left }]])),
-    );
+describe("cartStockIssues: the backend's short lines, for the cart page (issue 1775)", () => {
+  const issue = (short: Partial<ShortLine>, unit: object = {}) =>
+    cartStockIssues([{ id: "a", ...unit }, { id: "b" }], [{ id: "a", state: "short", ...short }]);
 
-  it("names the line on its own, and how far it has to go down next to the package", () => {
-    expect(issues([line("pkg", "v1", 2, pkg), line("own", "v1", 2)], 3)).toEqual({
-      pkg: null,
-      own: { kind: "short", left: 3, max: 1, shared: true },
-    });
-    expect(issues([line("pkg", "v1", 2, pkg), line("own", "v1", 1)], 3)).toEqual({
-      pkg: null,
-      own: null,
-    });
+  it("no short line, or one that is not in the cart any more: no issue", () => {
+    expect(cartStockIssues([{ id: "a" }], []).size).toBe(0);
+    expect(cartStockIssues([{ id: "a" }], [{ id: "gone", state: "out" }]).size).toBe(0);
   });
 
-  it("no `max` (remove it) when the package needs all there is", () => {
-    expect(issues([line("pkg", "v1", 3, pkg), line("own", "v1", 1)], 3)).toEqual({
-      pkg: null,
-      own: { kind: "short", left: 3, shared: true },
-    });
+  it("only the named line, with the count, what it can go down to, and what shares the stock", () => {
+    const issues = issue({ left: 3, max: 1, shared: "package" });
+    expect([...issues]).toEqual([["a", { kind: "short", left: 3, max: 1, shared: "package" }]]);
+    expect(issue({ state: "out" }).get("a")).toEqual({ kind: "out" });
   });
 
-  it("packages that need too many on their own are named, also two of them together", () => {
-    expect(issues([line("a", "v1", 2, pkg), line("b", "v1", 2, pkg)], 3)).toEqual({
-      a: { kind: "short", left: 3 },
-      b: { kind: "short", left: 3 },
+  it("no `max` when the line has to be removed, no count when the backend gives none", () => {
+    expect(issue({ left: 3, max: 0, shared: "cart" }).get("a")).toEqual({
+      kind: "short",
+      left: 3,
+      shared: "cart",
     });
-  });
-
-  it("one line goes down to what is left; other variants and products do not count", () => {
-    expect(
-      issues([line("a", "v1", 5), line("b", "v2", 2), line("c", "v3", 9, { productId: "p2" })], 2),
-    ).toEqual({ a: { kind: "short", left: 2, max: 2 }, b: null, c: null });
+    expect(issue({}).get("a")).toEqual({ kind: "short" });
   });
 
   it("a line sold by the metre goes down to a length that can be ordered", () => {
     const metres = { minQuantity: 5, quantityStep: 5 };
-    expect(issues([line("a", "v1", 20, metres)], 13)).toEqual({
-      a: { kind: "short", left: 13, max: 10 },
-    });
-    expect(issues([line("a", "v1", 20, metres)], 4)).toEqual({ a: { kind: "short", left: 4 } });
-  });
-});
-
-describe("lineStockIssue (cart after a failed checkout, issue 800)", () => {
-  it("out of stock blocks the line", () => {
-    expect(lineStockIssue(1, { stock_state: "out" })).toEqual({ kind: "out" });
-  });
-
-  it("low stock blocks only a quantity above what is left", () => {
-    expect(lineStockIssue(3, { stock_state: "low", low_stock_qty: 2 })).toEqual({
-      kind: "short",
-      left: 2,
-    });
-    expect(lineStockIssue(2, { stock_state: "low", low_stock_qty: 2 })).toBeNull();
-  });
-
-  it("in stock, or unknown stock, is no issue", () => {
-    expect(lineStockIssue(9, { stock_state: "in" })).toBeNull();
-    expect(lineStockIssue(9, {})).toBeNull();
-    expect(lineStockIssue(9, undefined)).toBeNull();
+    expect(issue({ left: 13, max: 13 }, metres).get("a")).toMatchObject({ max: 10 });
+    expect(issue({ left: 4, max: 4 }, metres).get("a")).toEqual({ kind: "short", left: 4 });
   });
 });
 
@@ -200,7 +156,7 @@ describe("toCartView", () => {
       count: 3,
       subtotal: 5600,
       discount: 0,
-      couponDiscount: 0,
+      discounts: [],
       shipping: 60,
       total: 5660,
       items: [
@@ -288,13 +244,15 @@ describe("toCartView", () => {
     } as unknown as HttpTypes.StoreCart);
     expect(auto.discount).toBe(235);
     expect(auto).not.toHaveProperty("coupon");
+    expect(auto.discounts).toEqual([{ code: null, amount: 235 }]);
   });
 
-  it("an automatic discount and a coupon each have their own part (issue 2045)", () => {
+  it("an automatic discount and a coupon each have their own line (issue 2045)", () => {
     const view = toCartView({
       id: "cart_6",
       items: [
         line({
+          original_total: 4700,
           total: 3730,
           adjustments: [
             { code: "AUTO5", amount: 470 },
@@ -310,13 +268,23 @@ describe("toCartView", () => {
         { id: "p_1", code: "SAVE500", is_automatic: false },
       ],
     } as unknown as HttpTypes.StoreCart);
-    expect(view).toMatchObject({ discount: 970, coupon: "SAVE500", couponDiscount: 500 });
-    expect(discountRows(view)).toEqual([{ amount: 470 }, { code: "SAVE500", amount: 500 }]);
-    expect(discountRows({ discount: 470, couponDiscount: 0 })).toEqual([{ amount: 470 }]);
-    expect(discountRows({ discount: 500, coupon: "SAVE500", couponDiscount: 500 })).toEqual([
+    expect(view.discounts).toEqual([
+      { code: null, amount: 470 },
       { code: "SAVE500", amount: 500 },
     ]);
-    expect(discountRows({ discount: 0, couponDiscount: 0 })).toEqual([]);
+  });
+
+  it("paisa on a cart: the lines as shown add up to its total (issue 2046)", () => {
+    const view = toCartView({
+      id: "cart_7",
+      items: [line({ original_total: 500, total: 437.5 })],
+      item_total: 437.5,
+      item_discount_total: 62.5,
+      total: 437.5,
+      promotions: [{ id: "p_1", code: "EIGHTH", is_automatic: false }],
+    } as unknown as HttpTypes.StoreCart);
+    // ৳500 - ৳62 = ৳438
+    expect(view.discounts).toEqual([{ code: "EIGHTH", amount: 62 }]);
   });
 
   it("an empty cart", () => {

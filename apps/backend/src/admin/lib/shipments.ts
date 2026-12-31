@@ -1,5 +1,7 @@
 import type { Text } from "./i18n";
+import type { NotArrivedMark } from "../../lib/not-arrived";
 import { formatTaka } from "./money";
+import { NOT_ARRIVED } from "./not-arrived";
 import { COURIER_STATUS, type Courier } from "./orders";
 
 // Shipments screen (#492): the row and filter shapes of GET /admin/shipments, its labels, and what
@@ -26,6 +28,8 @@ export type Shipment = {
   group: ShipmentGroup;
   status: string | null;
   raw_status: string | null;
+  /** Staff said that it came back or is lost (issue 1965). */
+  not_arrived: NotArrivedMark["result"] | null;
   by_hand: boolean;
   own_delivery: boolean;
   /** Who brings an own delivery, when staff wrote it down. For staff only. */
@@ -78,7 +82,10 @@ export const SHIPMENT_TABS: { tab: ShipmentTab; label: Text }[] = [
 ];
 
 /** What the status badge says: the exact step where we know it, else the group. */
-export function statusText(s: Pick<Shipment, "group" | "status" | "own_delivery">): Text {
+export function statusText(
+  s: Pick<Shipment, "group" | "status" | "own_delivery"> & Partial<Pick<Shipment, "not_arrived">>,
+): Text {
+  if (s.not_arrived) return NOT_ARRIVED[s.not_arrived];
   // A courier's "failed attempt" status also covers a hold; the group tells the two apart. "Handed
   // to courier" is not true for a parcel our own people bring.
   const vague = s.own_delivery ? "handed_to_courier" : "failed_attempt";
@@ -97,7 +104,8 @@ export function codText(s: Pick<Shipment, "cod_amount" | "sandbox">): Text {
 
 /** "#1042", and "#1042 (2/3)" when the order has more parcels. */
 export const parcelName = (s: Pick<Shipment, "display_id" | "parcel">) =>
-  `#${s.display_id}` + (s.parcel.count > 1 ? ` (${s.parcel.n}/${s.parcel.count})` : "");
+  `#${s.display_id}` +
+  (s.parcel.n > 0 && s.parcel.count > 1 ? ` (${s.parcel.n}/${s.parcel.count})` : "");
 
 /** The orders of the ticked parcels, for "Print labels" (one entry per order). */
 export function labelRows(rows: Shipment[]): { id: string; status: string }[] {
