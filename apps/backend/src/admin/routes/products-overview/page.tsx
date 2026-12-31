@@ -33,6 +33,8 @@ type Tab =
   | "needs_check"
   | "possible_duplicates";
 
+const STOCK_TABS: Tab[] = ["low_stock", "out_of_stock"];
+
 /** The Select value for "no brand / category chosen": Select items cannot be empty. */
 const ANY = "__any";
 
@@ -148,10 +150,15 @@ const ProductsOverviewPage = () => {
   const { can, isLoading } = usePermissions();
   // Every filter lives in the URL (issue 2302): the back button and a shared link keep them.
   const [params, setParams] = useSearchParams();
-  const tab = (params.get("tab") as Tab | null) ?? "all";
+  // A shared link may name a tab this role cannot see (stock tabs need `stock.view`): ignored,
+  // so the page loads instead of a 403.
+  const visible = (x: string): x is Tab =>
+    TABS.some((d) => d.tab === x) && (can("stock.view") || !STOCK_TABS.includes(x as Tab));
+  const urlTab = params.get("tab") ?? "";
+  const tab: Tab = visible(urlTab) ? urlTab : "all";
   const search = params.get("q") ?? "";
   const offset = Math.max(0, Number(params.get("offset")) || 0);
-  const also = (params.get("also") ?? "").split(",").filter(Boolean) as Tab[];
+  const also = (params.get("also") ?? "").split(",").filter(visible);
   const brand = params.get("brand") ?? "";
   const category = params.get("category") ?? "";
   const subcats = params.get("subcats") !== "no";
@@ -203,7 +210,7 @@ const ProductsOverviewPage = () => {
   const rows = q.data?.products ?? [];
   const count = q.data?.count ?? 0;
   const showStock = q.data?.stock ?? can("stock.view");
-  const tabs = TABS.filter((x) => showStock || !["low_stock", "out_of_stock"].includes(x.tab));
+  const tabs = TABS.filter((x) => showStock || !STOCK_TABS.includes(x.tab));
 
   return (
     <Container className="divide-y p-0">
@@ -236,8 +243,8 @@ const ProductsOverviewPage = () => {
           <SearchInput
             placeholder={t({ en: "Search name, handle or SKU", bn: "নাম, হ্যান্ডেল বা SKU খুঁজুন" })}
             value={search}
-            // One history entry per search, not per key.
-            onChange={(e) => setFilters({ q: e.target.value }, { replace: true })}
+            // One history entry per search: the first key adds it, the next keys replace it.
+            onChange={(e) => setFilters({ q: e.target.value }, { replace: search !== "" })}
           />
         </div>
         <div className="flex flex-wrap items-center gap-3 px-6 pb-3">

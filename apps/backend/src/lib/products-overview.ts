@@ -248,7 +248,9 @@ export function queryOverview(rows: OverviewRow[], query: OverviewQuery) {
  * query. A price list's price is not the normal price. The brand and categories are read by
  * `product_id`, which both link tables index.
  */
-async function loadGaps(container: MedusaContainer): Promise<Map<string, Gaps & Placement>> {
+async function loadGaps(
+  container: MedusaContainer,
+): Promise<Map<string, { gaps: Gaps; placement: Placement }>> {
   const { rows } = (await container.resolve(ContainerRegistrationKeys.PG_CONNECTION).raw(
     `select p.id,
             coalesce(v.no_price, true) as no_price,
@@ -283,7 +285,12 @@ async function loadGaps(container: MedusaContainer): Promise<Map<string, Gaps & 
        ) v on v.product_id = p.id
       where p.deleted_at is null`,
   )) as { rows: ({ id: string } & Gaps & Placement)[] };
-  return new Map(rows.map(({ id, ...gaps }) => [id, gaps]));
+  return new Map(
+    rows.map(({ id, brand_id, category_paths, ...gaps }) => [
+      id,
+      { gaps, placement: { brand_id, category_paths } },
+    ]),
+  );
 }
 
 /** Every product as an overview row, by name. Stock only when `withStock` (`stock.view`). */
@@ -325,8 +332,8 @@ export async function loadOverview(
       overviewRow(p, stock[p.id], {
         check: checkOf.get(p.id),
         twins: twins.get(p.id),
-        gaps: gaps.get(p.id),
-        placement: gaps.get(p.id),
+        gaps: gaps.get(p.id)?.gaps,
+        placement: gaps.get(p.id)?.placement,
       }),
     )
     .sort((a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" }));
