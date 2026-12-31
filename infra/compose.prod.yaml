@@ -314,6 +314,45 @@ services:
       start_period: 60s
       retries: 5
 
+  # The new admin (apps/admin, B · Modern; issue 2308) at panel.<domain>: public through the tunnel
+  # and Caddy, no Access step, its own sign-in is the door (owner, 31 Dec 2026). Off until
+  # COMPOSE_PROFILES names `admin` (docs/runbooks/new-admin.md);
+  # deploy.sh then smoke-tests it, and removes a container left from when it was on. It asks
+  # Medusa from its server over this network, with the staff member's token: the browser never
+  # calls the API, so ADMIN_CORS and AUTH_CORS do not list panel.<domain>.
+  admin:
+    <<: [*service, *hardened]
+    profiles: [admin]
+    image: ${IMAGE_REGISTRY:?}/admin-${CLIENT:?}:${RELEASE:?}
+    # The image's own user (node); nothing is written but Next's cache, in memory.
+    user: "1000:1000"
+    read_only: true
+    init: true
+    tmpfs:
+      - /app/apps/admin/.next/cache:uid=1000,gid=1000,mode=0700,size=32m
+      - /tmp:uid=1000,gid=1000,mode=0700,size=16m
+    environment:
+      NODE_ENV: production
+      PORT: "3100"
+      HOSTNAME: 0.0.0.0
+      MEDUSA_BACKEND_URL: http://medusa-server:9000
+      NODE_OPTIONS: --max-old-space-size=${ADMIN_HEAP_MB:-256}
+    depends_on:
+      medusa-server: { condition: service_healthy }
+    # Measured in docs/runbooks/new-admin.md ("Memory").
+    mem_limit: ${ADMIN_MEM_LIMIT:-384m}
+    # The sign-in page renders without asking the API, so a slow backend cannot mark it unhealthy.
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3100/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+
   # Checks the Cloudflare Access token of every admin. request for Caddy (forward_auth,
   # issue 676): signature against the team's keys, issuer, Access application (AUD) and expiry.
   # The stock Node image (the backend's base, already on the host) runs the mounted script: no

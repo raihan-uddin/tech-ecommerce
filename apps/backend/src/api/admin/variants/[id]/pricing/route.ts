@@ -4,33 +4,40 @@ import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
 import { can, staffAccess } from "../../../../../lib/rbac/guard";
 import { updateVariantPriceInfoWorkflow } from "../../../../../workflows/pricing/update-variant-price-info";
-import { CURRENCY } from "../../../../../lib/seed-store";
+import {
+  readShopPrice,
+  VARIANT_PRICE_FIELDS,
+  type VariantPrice,
+} from "../../../../../lib/shop-price";
 import { PRICING_EXTRAS_MODULE } from "../../../../../modules/pricing-extras";
 import type PricingExtrasModuleService from "../../../../../modules/pricing-extras/service";
 
 /**
  * GET /admin/variants/:id/pricing (`prices.view`, modules-and-apis §1.2): cash price, card price,
  * call for price; cost and margin only with `cost.view` (#285). The response filter strips them
- * again for any role without it.
+ * again for any role without it. `amount` is what customers pay; `shop_amount` ("Price BDT") and
+ * `region_amount` ("Price Bangladesh", null when none) come from the same rule (lib/shop-price.ts,
+ * issue 2311): customers pay the region price when there is one.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const variantId = req.params.id!;
   const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product_variant",
-    fields: ["id", "prices.amount", "prices.currency_code"],
+    fields: ["id", ...VARIANT_PRICE_FIELDS],
     filters: { id: variantId },
   });
-  const variant = data[0] as
-    { id: string; prices?: { amount: number; currency_code: string }[] } | undefined;
+  const variant = data[0] as { id: string; prices?: VariantPrice[] } | undefined;
   if (!variant) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Variant not found");
 
   const pricing = req.scope.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
   const [info] = await pricing.listVariantPriceInfos({ variant_id: variantId });
-  const amount = variant.prices?.find((p) => p.currency_code === CURRENCY)?.amount ?? null;
+  const { shop, region, paid: amount } = readShopPrice(variant.prices);
 
   const body: Record<string, unknown> = {
     variant_id: variantId,
     amount,
+    shop_amount: shop,
+    region_amount: region,
     card_amount: info?.card_amount ?? null,
     call_for_price: info?.call_for_price ?? false,
     price_updated_at: info?.price_updated_at ?? null,

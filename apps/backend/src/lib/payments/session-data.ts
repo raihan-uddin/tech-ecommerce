@@ -6,12 +6,19 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 
 /**
  * A payment session's `data` in a store answer: the gateway's page while an online payment is
- * pending, nothing in any other state, for any other provider or any other key.
+ * pending, and that the gateway was asked and did not say (the return page then tells the shopper
+ * not to pay again, issue 2270). Nothing in any other state, for any other provider or key.
  */
-export function publicSessionData(session: Record<string, unknown>): { redirect_url?: string } {
+export function publicSessionData(session: Record<string, unknown>): {
+  redirect_url?: string;
+  no_answer?: true;
+} {
   const { data, provider_id, status } = session;
   if (status !== "pending" || !isGatewayProvider(provider_id) || !isRecord(data)) return {};
-  return typeof data.redirect_url === "string" ? { redirect_url: data.redirect_url } : {};
+  return {
+    ...(typeof data.redirect_url === "string" && { redirect_url: data.redirect_url }),
+    ...(data.no_answer === true && { no_answer: true as const }),
+  };
 }
 
 /** What the checkout sends about the shopper, and its longest text (MAX_TEXT in the storefront). */
