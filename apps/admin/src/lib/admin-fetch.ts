@@ -28,12 +28,22 @@ export async function adminFetch<T>(
     window.location.assign(sessionEndedPath(window.location.pathname + window.location.search));
     throw new ApiError(401);
   }
+  if (res.status === 400) throw new ApiError(400, await messageOf(res));
   if (!res.ok) throw new ApiError(res.status);
   if (res.status === 204) return null as T;
   try {
     return (await res.json()) as T;
   } catch {
     throw new ApiError(503);
+  }
+}
+
+async function messageOf(res: Response): Promise<string | null> {
+  try {
+    const body = (await res.json()) as { message?: unknown } | null;
+    return typeof body?.message === "string" ? body.message : null;
+  } catch {
+    return null;
   }
 }
 

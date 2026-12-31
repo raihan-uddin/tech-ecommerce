@@ -52,6 +52,128 @@ const MEDIA = [
 let uploads = 0;
 let me = DEFAULT_ME;
 let product = freshProduct();
+
+// --- Specifications (issue 2316): the attributes route and the details route. ---
+const opt = (...values) => values.map((value) => ({ value, label: { en: value, bn: value } }));
+const ATTRIBUTES = [
+  {
+    id: "attr_res",
+    key: "resolution",
+    label: { en: "Resolution" },
+    type: "enum",
+    unit: null,
+    options: opt("2MP", "4MP", "8MP"),
+  },
+  {
+    id: "attr_ir",
+    key: "ir_range",
+    label: { en: "IR range" },
+    type: "number",
+    unit: "m",
+    options: null,
+  },
+  {
+    id: "attr_audio",
+    key: "audio",
+    label: { en: "Audio" },
+    type: "boolean",
+    unit: null,
+    options: null,
+  },
+  {
+    id: "attr_feat",
+    key: "smart_features",
+    label: { en: "Smart features" },
+    type: "enum_multi",
+    unit: null,
+    options: opt("Human detection", "Line crossing"),
+  },
+  {
+    id: "attr_housing",
+    key: "housing",
+    label: { en: "Housing" },
+    type: "text",
+    unit: null,
+    options: null,
+  },
+  {
+    id: "attr_uplink",
+    key: "uplink_ports",
+    label: { en: "Uplink ports" },
+    type: "number",
+    unit: null,
+    options: null,
+  },
+];
+const DOOR = [
+  {
+    id: "attr_door",
+    key: "door_part",
+    label: { en: "Door part" },
+    type: "enum",
+    unit: null,
+    options: opt("lock", "bracket"),
+  },
+];
+function freshValues() {
+  return {
+    attr_res: { value_text: "4MP" },
+    attr_ir: { value_number: 30 },
+    attr_audio: { value_bool: false },
+    attr_feat: { value_list: ["Human detection"] },
+  };
+}
+let attrValues = freshValues();
+/** `/fake/door-product`: the product has a door value, so its door fields are listed. */
+let doorProduct = false;
+
+function attributesAnswer() {
+  const mayEditDoor = me.permissions.includes("builder.edit");
+  const attributes = doorProduct ? [...ATTRIBUTES, ...DOOR] : ATTRIBUTES;
+  return {
+    attributes,
+    door_attributes: doorProduct || !mayEditDoor ? [] : DOOR,
+    read_only: doorProduct && !mayEditDoor ? DOOR.map((d) => d.id) : [],
+    values: Object.entries(attrValues).map(([attribute_id, v]) => ({
+      attribute_id,
+      value_text: null,
+      value_list: null,
+      value_number: null,
+      value_bool: null,
+      ...v,
+    })),
+  };
+}
+
+/** As toTypedValue: a 400 that names the attribute, and nothing changes. */
+function setAttributes(values) {
+  const next = {};
+  for (const { attribute_id, value } of values) {
+    const a = [...ATTRIBUTES, ...DOOR].find((x) => x.id === attribute_id);
+    if (!a) return `Unknown attribute: ${attribute_id}`;
+    const bad = (why) => `Attribute "${a.key}" (${a.type}): ${JSON.stringify(value)} ${why}`;
+    const listed = (v) => !a.options || a.options.some((o) => o.value === v);
+    if (a.type === "number") {
+      if (typeof value !== "number") return bad("must be a number");
+      if (a.key === "uplink_ports" && !(Number.isInteger(value) && value >= 0 && value <= 8)) {
+        return `uplink_ports must be a whole number from 0 to 8; got ${value}`;
+      }
+      // The fake's own server-only rule, for a refusal the screen cannot foresee.
+      if (a.key === "ir_range" && value > 500) return bad("is too far");
+      next[attribute_id] = { value_number: value };
+    } else if (a.type === "boolean") next[attribute_id] = { value_bool: value };
+    else if (a.type === "enum_multi") {
+      if (!value.every(listed)) return bad("is not one of the options");
+      next[attribute_id] = { value_list: value };
+    } else {
+      if (!listed(value)) return bad("is not one of the options");
+      next[attribute_id] = { value_text: value };
+    }
+  }
+  attrValues = next;
+  return null;
+}
+// --- end specifications ---
 let gaps = { no_price: false, no_category: false, stock_not_counted: false };
 /** `/fake/slow {ms}`: each product write answers this much later. */
 let slowMs = 0;
@@ -69,7 +191,12 @@ function freshProduct() {
       { id: "img_01", url: photo("photo"), rank: 0 },
       { id: "img_02", url: photo("photo-back"), rank: 1 },
     ],
-    metadata: { needs_photo: false },
+    metadata: {
+      needs_photo: false,
+      model_number: "DC-4MP",
+      warranty: 12,
+      features: ["Night vision"],
+    },
     updated_at: "2026-12-30T10:00:00.000Z",
     variants: [{ id: VARIANT_ID, title: "Default", sku: "DC-4MP-01" }],
     categories: [{ id: CATEGORIES[2].id, name: CATEGORIES[2].name }],
@@ -297,6 +424,8 @@ const server = createServer(async (req, res) => {
     bodies.clear();
     me = DEFAULT_ME;
     product = freshProduct();
+    attrValues = freshValues();
+    doorProduct = false;
     uploads = 0;
     gaps = { no_price: false, no_category: false, stock_not_counted: false };
     slowMs = 0;
@@ -337,6 +466,17 @@ const server = createServer(async (req, res) => {
   // Until the next reset: who is signed in, and what the overview says is missing.
   if (req.method === "POST" && url.pathname === "/fake/me") {
     me = JSON.parse(raw);
+    return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/door-product") {
+    doorProduct = true;
+    attrValues.attr_door = { value_text: "lock" };
+    return send(res, 204);
+  }
+  // Someone else changes one attribute value meanwhile: `{id, value}` (typed columns).
+  if (req.method === "POST" && url.pathname === "/fake/attribute") {
+    const { id: attrId, value } = JSON.parse(raw);
+    attrValues[attrId] = value;
     return send(res, 204);
   }
   if (req.method === "POST" && url.pathname === "/fake/slow") {
@@ -457,11 +597,6 @@ const server = createServer(async (req, res) => {
     }
     return send(res, 200, { product: pick(url.searchParams.get("fields")) });
   }
-  if (req.method === "POST" && url.pathname === `/admin/products/${PRODUCT_ID}/details`) {
-    product.metadata = { ...product.metadata, ...body };
-    touch();
-    return send(res, 200, { details: body });
-  }
   if (req.method === "GET" && url.pathname === "/admin/media") {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
     const found = MEDIA.filter((m) => m.filename.includes(q));
@@ -500,6 +635,24 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/admin/product-categories") {
     return send(res, 200, { product_categories: CATEGORIES, count: CATEGORIES.length });
+  }
+  // Specifications (issue 2316).
+  if (url.pathname === `/admin/products/${PRODUCT_ID}/attributes`) {
+    if (req.method === "POST") {
+      if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
+      const refused = setAttributes(body.values ?? []);
+      if (refused) return send(res, 400, { type: "invalid_data", message: refused });
+    }
+    return send(res, 200, attributesAnswer());
+  }
+  if (req.method === "POST" && url.pathname === `/admin/products/${PRODUCT_ID}/details`) {
+    const needsEdit = "warranty" in body || "featured" in body;
+    if (needsEdit && !me.permissions.includes("catalogue.edit")) {
+      return send(res, 403, { message: "forbidden" });
+    }
+    product.metadata = { ...product.metadata, ...body };
+    touch();
+    return send(res, 200, { details: body });
   }
   const other = url.pathname.match(/^\/admin\/products\/([\w-]+)$/);
   // A product id the fake does not hold, as Medusa: not found.

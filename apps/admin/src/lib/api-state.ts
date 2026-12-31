@@ -13,9 +13,15 @@ export function stateOf(status: number): ApiState {
 export class ApiError extends Error {
   readonly state: ApiState;
   readonly status: number;
-  constructor(status: number) {
+  /**
+   * The API's own message of a 400, for code that places the error next to a field (issue
+   * 2316). Never shown: it can name internals.
+   */
+  readonly detail: string | null;
+  constructor(status: number, detail: string | null = null) {
     super(`admin api ${status}`);
     this.state = stateOf(status);
     this.status = status;
+    this.detail = detail;
   }
 }
