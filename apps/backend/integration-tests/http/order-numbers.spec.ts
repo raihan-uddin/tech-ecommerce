@@ -12,8 +12,9 @@ jest.setTimeout(300 * 1000);
 medusaIntegrationTestRunner({
   testSuite: ({ getContainer }) => {
     describe("order numbers without gaps", () => {
-      const { sql, session, on, off, asBefore, order, numberOf, counter } =
-        orderNumbers(getContainer);
+      const numbers = orderNumbers(getContainer);
+      const { sql, session, on, off, asBefore, order, numberOf, counter, byHand, untilWaiting } =
+        numbers;
       const give = (id: string) => giveOrderNumber(getContainer(), id);
       const takeBack = (id: string) => takeBackOrderNumber(getContainer(), id);
       const orders = async (n: number) => {
@@ -152,25 +153,44 @@ medusaIntegrationTestRunner({
             await other.raw(`select 1 from order_number_counter for update`);
             const started = Date.now();
             expect(await give(id)).toBeNull();
-            expect(Date.now() - started).toBeGreaterThan(5_500);
-            expect(Date.now() - started).toBeLessThan(15_000);
+            expect(Date.now() - started).toBeGreaterThan(2_800);
+            expect(Date.now() - started).toBeLessThan(5_500);
           } finally {
             await other.rollback();
           }
-          expect(logged()).toEqual([expect.stringMatching(/got no number: .*55P03/)]);
+          expect(logged()).toEqual([expect.stringMatching(/got no number: .*57014/)]);
           expect(await numberOf(id)).toBe(-1);
           expect(await give(id)).toBe(101);
         });
 
-        it("the counter is held for 3 seconds: a later try gives the number", async () => {
+        it("the counter is held for 1.5 seconds: a later try gives the number", async () => {
           const id = await order();
           const other = await session();
           await other.raw(`select 1 from order_number_counter for update`);
           const given = give(id);
-          await wait(3_000);
+          await wait(1_500);
           await other.rollback();
           expect(await given).toBe(101);
           expect(logged()).toEqual([]);
+        });
+
+        it("others wait for the held counter too: the time limit holds for each of them", async () => {
+          const ids = await orders(3);
+          const other = await session();
+          try {
+            await other.raw(`select 1 from order_number_counter for update`);
+            const timed = async (id: string) => {
+              const started = Date.now();
+              expect(await give(id)).toBeNull();
+              return Date.now() - started;
+            };
+            const all = ids.map(timed);
+            await untilWaiting(3);
+            expect(Math.max(...(await Promise.all(all)))).toBeLessThan(5_500);
+          } finally {
+            await other.rollback();
+          }
+          expect(sorted(await Promise.all(ids.map(give)))).toEqual([101, 102, 103]);
         });
 
         it("an order that does not exist: null, and the counter stays", async () => {
@@ -180,7 +200,7 @@ medusaIntegrationTestRunner({
       });
 
       describe("taking it back", () => {
-        beforeEach(on.bind(null, undefined));
+        beforeEach(async () => void (await on()));
 
         it("the order is below 0 again, and the next orders get the smallest first", async () => {
           const [a, b, c] = (await orders(3)) as [string, string, string];
@@ -309,12 +329,57 @@ medusaIntegrationTestRunner({
           expect(await counter()).toBeUndefined();
         });
 
+        it("always prints the floor and the next number", async () => {
+          await order({ number: 10 });
+          const line = (floor: string, next: number) =>
+            `order numbers without gaps are on; floor: ${floor}; next number: ${next}`;
+          expect(await on()).toBe(line("none", 11));
+          expect(await on()).toBe(line("none", 11));
+          expect(await on(8)).toBe(line("8, too low to count (the last number is 10)", 11));
+          expect(await on(50)).toBe(line("50", 51));
+          const [a, b] = (await orders(2)) as [string, string];
+          await give(a);
+          await give(b);
+          await takeBack(a);
+          expect(await on()).toBe(line("none", 51));
+        });
+
         it("the row was deleted by hand: temporary numbers are not used twice", async () => {
           await on();
           const id = await order();
           await sql(`delete from order_number_counter`);
           await on();
           expect([await numberOf(id), await numberOf(await order())]).toEqual([-1, -2]);
+        });
+      });
+
+      describe("run by hand, without --single-transaction", () => {
+        it("on and off do the same", async () => {
+          const before = await setup();
+          await order();
+          await byHand.on();
+          expect(await counter()).toEqual({ first_number: 2, last_number: 1, spare: [] });
+          const id = await order();
+          expect(await numberOf(id)).toBe(-1);
+          await byHand.off();
+          expect(await setup()).toEqual(before);
+          expect([await numberOf(id), await numberOf(await order())]).toEqual([2, 3]);
+        });
+
+        it.each(["on", "off"] as const)("%s gives up after 5 seconds too", async (name) => {
+          const id = await order();
+          if (name === "off") await on();
+          const before = [await counter(), await setup()];
+          const checkout = await session();
+          try {
+            await checkout.raw(`select 1 from "order" where id = ? for update`, [id]);
+            const started = Date.now();
+            await expect(byHand[name]()).rejects.toThrow(/lock timeout/);
+            expect(Date.now() - started).toBeLessThan(8_000);
+          } finally {
+            await checkout.rollback();
+          }
+          expect([await counter(), await setup()]).toEqual(before);
         });
       });
 
@@ -389,6 +454,7 @@ medusaIntegrationTestRunner({
           const checkout = await session();
           await checkout.raw(`select 1 from "order" where id = ? for update`, [id]);
           const switched = off();
+          await untilWaiting();
           await wait(1_500); // longer than the time after which Postgres looks for a deadlock
           await checkout.raw(`select 1 from order_number_counter for update`);
           await checkout.raw(`update order_number_counter set last_number = 1`);
@@ -405,7 +471,7 @@ medusaIntegrationTestRunner({
           const reader = await session();
           await reader.raw(`select 1 from "order" where id = ?`, [id]);
           const switched = off();
-          await wait(300);
+          await untilWaiting();
           await reader.raw(`update "order" set updated_at = now() where id = ?`, [id]);
           await reader.commit();
           await switched;
@@ -425,6 +491,17 @@ medusaIntegrationTestRunner({
           }
           expect([await counter(), await setup()]).toEqual(before);
           expect(await numberOf(id)).toBe(-1);
+        });
+
+        it("a soft-deleted order stays below 0, and no number is skipped for it", async () => {
+          await on();
+          const deleted = await order({ deleted: true });
+          const draft = await order();
+          await off();
+          expect([await numberOf(deleted), await numberOf(draft)]).toEqual([-1, 1]);
+          expect(await numberOf(await order())).toBe(2);
+          await on(); // starts below the deleted one
+          expect(await numberOf(await order())).toBe(-2);
         });
 
         it("off and on while numbers are being given: none twice", async () => {

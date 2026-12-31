@@ -2,13 +2,12 @@
 -- Run it right before going back to a release from before this feature: that one would show and send
 -- the temporary numbers below 0. Medusa's sequence numbers the orders again, as before, with gaps.
 -- Numbers that orders have stay; every order below 0 gets one, drafts and unfinished orders too.
+-- Not a deleted order: it stays below 0, because its number would look like a gap.
 --
--- Run as a superuser on the Medusa database, always with --single-transaction, ON_ERROR_STOP=1 and
--- PGOPTIONS='-c search_path=pg_catalog'. Harmless when it runs again. If a lock does not come within
--- 5 seconds, nothing has changed: run it again. Undo: order-numbers-on.sql.
-
-SET LOCAL lock_timeout = '5s';
-SET LOCAL search_path = pg_catalog, pg_temp;
+-- Run as a superuser on the Medusa database, with ON_ERROR_STOP=1. It is one statement: all of it
+-- happens, or nothing, also without --single-transaction. Harmless when it runs again. If a lock does
+-- not come within 5 seconds, nothing has changed: run it again. Never during a backup: it waits for
+-- pg_dump too, and every checkout waits behind it. Undo: order-numbers-on.sql.
 
 DO $$
 DECLARE
@@ -16,6 +15,10 @@ DECLARE
   highest integer;
   unused text;
 BEGIN
+  -- In here, because SET LOCAL does nothing outside a transaction.
+  PERFORM pg_catalog.set_config('search_path', 'pg_catalog, pg_temp', true);
+  PERFORM set_config('lock_timeout', '5s', true);
+
   IF to_regclass('public.order_number_counter') IS NULL THEN
     RETURN;
   END IF;
@@ -31,7 +34,7 @@ BEGIN
   -- Oldest first: the numbers that came back, smallest first, then on from the last one.
   WITH waiting AS (
     SELECT id, row_number() OVER (ORDER BY created_at, display_id DESC) AS place
-      FROM public."order" WHERE display_id < 0
+      FROM public."order" WHERE display_id < 0 AND deleted_at IS NULL
   ), came_back AS (
     SELECT n, row_number() OVER (ORDER BY n) AS place FROM unnest(counter.spare) n
   )

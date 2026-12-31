@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 
@@ -8,6 +9,11 @@ export type Trx = {
   raw(sql: string, bindings?: unknown[]): Promise<{ rows: Row[] }>;
   commit(): Promise<void>;
   rollback(): Promise<void>;
+  client: {
+    acquireConnection(): Promise<
+      Record<"on" | "off", (event: "notice", run: (n: { message?: string }) => void) => void>
+    >;
+  };
 };
 type Pg = Pick<Trx, "raw"> & {
   transaction(): Promise<Trx>;
@@ -34,14 +40,38 @@ export function orderNumbers(getContainer: () => MedusaContainer) {
     sql,
     /** A second session with an open transaction, e.g. to hold a lock. End it. */
     session: () => pg().transaction(),
+    /** Answers what the file prints. */
     on: (floor?: number | string) =>
       pg().transaction(async (trx) => {
         await trx.raw(`select set_config('technova.order_number_floor', ?, true)`, [
           String(floor ?? ""),
         ]);
-        await trx.raw(ON);
+        const connection = await trx.client.acquireConnection();
+        const printed: string[] = [];
+        const print = (notice: { message?: string }) => printed.push(notice.message ?? "");
+        connection.on("notice", print);
+        try {
+          await trx.raw(ON);
+        } finally {
+          connection.off("notice", print);
+        }
+        return printed.join("\n");
       }),
     off: () => pg().transaction(async (trx) => void (await trx.raw(OFF))),
+    /** The files as somebody runs them by hand, without --single-transaction. */
+    byHand: { on: () => sql(ON), off: () => sql(OFF) },
+    /** Until this many sessions of this database wait for a lock. */
+    untilWaiting: async (sessions = 1) => {
+      for (let tries = 0; tries < 200; tries++) {
+        const [row] = await sql<{ n: number }>(
+          `select count(distinct l.pid)::int as n from pg_locks l join pg_stat_activity a using (pid)
+            where not l.granted and a.datname = current_database()`,
+        );
+        if (row!.n >= sessions) return;
+        await wait(25);
+      }
+      throw new Error(`fewer than ${sessions} session(s) wait for a lock`);
+    },
     /** A shop that never had the switch. */
     asBefore: async () => {
       await sql(`delete from order_number_counter`);

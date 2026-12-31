@@ -16,8 +16,12 @@ type Raw = {
 };
 type Pg = { transaction<T>(run: (trx: Raw) => Promise<T>): Promise<T> };
 
-/** One stuck session must not hold up every checkout: the longest wait for a lock, and the tries. */
-const LOCK_TIMEOUT = "2s";
+/**
+ * One stuck session must not hold up every checkout. The limit is for a whole statement: a row that
+ * others wait for too is two waits, and `lock_timeout` counts each of them alone. With the tries:
+ * about 3 seconds when the counter is held, 6 when the order's row is as well.
+ */
+const STATEMENT_TIMEOUT = "1s";
 const TRIES = 3;
 
 /** The order's number as customers may see it, or null: a number below 0 is temporary. */
@@ -30,7 +34,7 @@ async function inOwnTransaction<T>(container: MedusaContainer, work: (trx: Raw) 
   for (let attempt = 1; ; attempt++) {
     try {
       return await pg.transaction(async (trx) => {
-        await trx.raw(`set local lock_timeout = '${LOCK_TIMEOUT}'`);
+        await trx.raw(`set local statement_timeout = '${STATEMENT_TIMEOUT}'`);
         return work(trx);
       });
     } catch (err) {
@@ -96,8 +100,9 @@ export async function giveOrderNumber(
 }
 
 /**
- * Only for the undo of the step that gave the number, while nobody has seen it: the next order gets
- * it, and this one a temporary number again. Does nothing for an order without a number, or before
+ * ONLY for the undo of the step that gave this order its number, in the same checkout: it cannot see
+ * who gave the number, or whether a customer has it already. The next order gets the number, and this
+ * one a temporary one again. Does nothing for an order without a number, or before
  * the switch. A number that is spare already, or from before the series, is refused. Never throws,
  * because Medusa's other undo steps still have to run: what fails is an alert in the log.
  *
