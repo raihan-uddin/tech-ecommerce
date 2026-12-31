@@ -203,6 +203,75 @@ export const DETAILS = {
     `This text says: ${words.map((w) => `“${w}”`).join(", ")}. Never promise that a lock or bracket is for fire doors or gives a safe way out. Say what a lock does in a power cut in plain words, and only if the maker's sheet for this model says so. You can still save.`,
 } as const;
 
+// --- Prices on the product screen (issue 2314) ---
+
+/** The price tiles of the product screen's Basics card (issue 2314). Amounts come formatted. */
+export const PRICES = {
+  label: "Prices",
+  variant: (title: string, sku: string | null) => (sku ? `${title} · ${sku}` : title),
+  untitled: "Variant",
+  noVariants: "This product has no variants yet, so it has no price.",
+  cash: "Cash price",
+  card: "Card price",
+  cost: "Cost",
+  costMargin: "Cost · margin",
+  margin: (pct: number) => `margin ${pct}%`,
+  none: "Not set",
+  callForPrice: "Call for price",
+  change: "Change",
+  changeLabel: (tile: string, variant: string | null) =>
+    variant ? `Change ${tile.toLowerCase()} of ${variant}` : `Change ${tile.toLowerCase()}`,
+  cancel: "Cancel",
+  save: "Save",
+  saving: "Saving…",
+  saved: "Saved",
+  loading: "Loading prices…",
+  loadError: "The prices could not be loaded.",
+  retry: "Retry",
+  readOnly: "Your role can see prices but not change them.",
+  noPrice: "This product has no price: customers cannot buy it",
+  newPrice: "New cash price (whole taka)",
+  priceHelp: "What customers pay. Whole taka, for example 18,500.",
+  priceInvalid: "Enter a whole number of taka above 0, at most 10,00,00,000.",
+  region: (region: string, shop: string | null) =>
+    shop === null
+      ? `This product also has a “Price Bangladesh” of ${region}, which customers pay instead of the price here.`
+      : `This product also has a “Price Bangladesh” of ${region}, which customers pay instead of the shop price ${shop}.`,
+  removeRegion: "Remove “Price Bangladesh” when I save (recommended)",
+  cardField: "Card price (whole taka)",
+  cardHelp: "Empty means no card price.",
+  cardLimits: (min: string, max: string) => `Between ${min} and ${max}.`,
+  cardNeedsCash: "A card price needs a cash price first.",
+  cardInvalid: (min: string, max: string) =>
+    `Enter whole taka between ${min} and ${max}, or leave it empty.`,
+  costField: "Cost (whole taka)",
+  costHelp: "What the shop paid for one. Only roles that may see costs see it.",
+  costInvalid: "Enter a whole number of taka, 0 or more.",
+  tooLow: {
+    title: "Price is too low",
+    body: (pct: number, lowest: string) =>
+      `It is below cost plus the minimum margin (${pct}%). The lowest price that keeps it is ${lowest}.`,
+    confirm: "Save anyway",
+    back: "Go back",
+  },
+  cfp: {
+    help: "The shop shows “Call for price” instead of a price.",
+    onTitle: "Switch on call for price?",
+    onBody: (cash: string | null) =>
+      cash
+        ? `The cash price ${cash} is deleted, and so is the card price. Customers see “Call for price” and cannot buy online.`
+        : "Customers see “Call for price” and cannot buy online. The card price is deleted.",
+    onConfirm: "Switch on",
+    offTitle: "Switch off call for price",
+    offBody: "Enter the new cash price to switch it off.",
+    offConfirm: "Save price",
+  },
+  saveError: {
+    title: "Not saved",
+    body: "What you typed is kept. Try again; if it keeps happening, tell our support.",
+  },
+} as const;
+
 /** The product's photos card (issue 2315). */
 export const PHOTOS = {
   title: "Photos",
