@@ -11,6 +11,7 @@ import {
   oldAdminHref,
   productPath,
   skusOf,
+  statusOf,
   withExpected,
   type Product,
 } from "../../lib/product.ts";
@@ -77,16 +78,24 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
     setRound((r) => r + 1);
   }, [query]);
 
+  // One save at a time: each one's check reads the version after the previous save's answer, so
+  // two cards saved back to back are not "changed meanwhile".
+  const queue = useRef<Promise<void>>(Promise.resolve());
   const save = useCallback(
-    async (body: Record<string, unknown>) => {
-      const now = await adminFetch<Answer>(productPath(id, "id,updated_at"));
-      if (now.product.updated_at !== base.current) throw new ApiError(409);
-      // The route table counts `additional_data` as more than text, so a text-only role (no
-      // catalogue.edit) sends the bare body until it allows the version there too.
-      const sent = rights.edit ? withExpected(body, base.current ?? now.product.updated_at) : body;
-      const answer = await adminFetch<Answer>(productPath(id), { method: "POST", body: sent });
-      base.current = answer.product.updated_at;
-      qc.setQueryData(key, answer);
+    (body: Record<string, unknown>) => {
+      const run = queue.current.then(async () => {
+        const now = await adminFetch<Answer>(productPath(id, "id,updated_at"));
+        if (now.product.updated_at !== base.current) throw new ApiError(409);
+        // The route table counts `additional_data` as more than text, so a text-only role (no
+        // catalogue.edit) sends the bare body until it allows the version there too.
+        const sent = rights.edit ? withExpected(body, now.product.updated_at) : body;
+        const answer = await adminFetch<Answer>(productPath(id), { method: "POST", body: sent });
+        base.current = answer.product.updated_at;
+        qc.setQueryData(key, answer);
+      });
+      // A failed save does not stop the next one.
+      queue.current = run.catch(() => undefined);
+      return run;
     },
     [id, key, qc, rights.edit],
   );
@@ -102,7 +111,7 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
   const preview = product.status === "published" ? livePageHref(storeHost, product.handle) : null;
   const old = oldAdminHref(storeHost, product.id);
   const skus = skusOf(product);
-  const published = product.status === "published";
+  const published = statusOf(product.status) === "published";
 
   return (
     <ProductContext.Provider value={{ product, rights, save, reload }}>

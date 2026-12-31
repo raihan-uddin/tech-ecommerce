@@ -88,10 +88,20 @@ export function basicsChanges(saved: Basics, form: Basics): Partial<Basics> {
 export type Gap = "no_price" | "no_category" | "stock_not_counted";
 const GAPS: readonly Gap[] = ["no_price", "no_category", "stock_not_counted"];
 
-/** What the products overview (the server's own flags) says is missing for publishing. */
-export function gapsOf(row: Partial<Record<Gap, unknown>> | undefined): Gap[] {
-  return row ? GAPS.filter((g) => row[g] === true) : [];
+/**
+ * What the products overview (the server's own flags) says is missing for publishing; null when
+ * the product's row was not found, so nobody can say nothing is missing.
+ */
+export function gapsOf(row: Partial<Record<Gap, unknown>> | undefined): Gap[] | null {
+  return row ? GAPS.filter((g) => row[g] === true) : null;
 }
+
+/** The overview's search takes at most this many characters (products-overview route). */
+export const OVERVIEW_Q_MAX = 100;
+
+/** Medusa also has `proposed` and `rejected`: the shop shows only `published`, so they are drafts. */
+export const statusOf = (status: string): "published" | "draft" =>
+  status === "published" ? "published" : "draft";
 
 // --- Categories ---
 

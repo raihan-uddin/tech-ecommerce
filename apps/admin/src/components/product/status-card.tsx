@@ -5,13 +5,15 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { PRODUCT } from "../../lib/messages.ts";
-import { gapsOf, type Gap } from "../../lib/product.ts";
+import { gapsOf, OVERVIEW_Q_MAX, statusOf, type Gap } from "../../lib/product.ts";
 import { Card } from "./card.tsx";
 import { useProduct } from "./context.ts";
 
 const T = PRODUCT.status;
 type Status = "published" | "draft";
 type OverviewRow = { id: string } & Partial<Record<Gap, boolean>>;
+/** What the dialog names: the gaps found, or null when they could not be checked. */
+type Ask = { gaps: Gap[] | null } | null;
 
 /**
  * Published or draft. Publishing a product the overview flags (no price, no category, stock not
@@ -19,15 +21,16 @@ type OverviewRow = { id: string } & Partial<Record<Gap, boolean>>;
  */
 export function StatusCard() {
   const { product, rights, save } = useProduct();
-  const [saved, setSaved] = useState(product.status);
-  const [value, setValue] = useState(product.status);
-  const [missing, setMissing] = useState<Gap[]>([]);
+  const [saved, setSaved] = useState<Status>(statusOf(product.status));
+  const [value, setValue] = useState<Status>(saved);
+  const [ask, setAsk] = useState<Ask>(null);
   const mutation = useMutation({
     mutationFn: async (confirmed: boolean = false) => {
       if (value === "published" && saved !== "published" && !confirmed) {
         const gaps = await gapsFor(product.id, product.handle);
-        if (gaps.length) {
-          setMissing(gaps);
+        // Not found is not "nothing missing": ask too.
+        if (gaps === null || gaps.length) {
+          setAsk({ gaps });
           return false;
         }
       }
@@ -68,18 +71,18 @@ export function StatusCard() {
         ))}
       </fieldset>
       <Modal
-        open={missing.length > 0}
-        onClose={() => setMissing([])}
+        open={ask !== null}
+        onClose={() => setAsk(null)}
         title={T.confirmTitle}
         closeLabel={PRODUCT.close}
         footer={
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="secondary" onClick={() => setMissing([])}>
+            <Button variant="secondary" onClick={() => setAsk(null)}>
               {T.cancel}
             </Button>
             <Button
               onClick={() => {
-                setMissing([]);
+                setAsk(null);
                 mutation.mutate(true);
               }}
             >
@@ -88,21 +91,28 @@ export function StatusCard() {
           </div>
         }
       >
-        <p className="text-body text-fg-primary">{T.confirmBody}</p>
-        <ul className="mt-2 list-disc pl-5 text-body text-fg-primary">
-          {missing.map((gap) => (
-            <li key={gap}>{T.gaps[gap]}</li>
-          ))}
-        </ul>
+        {ask?.gaps ? (
+          <>
+            <p className="text-body text-fg-primary">{T.confirmBody}</p>
+            <ul className="mt-2 list-disc pl-5 text-body text-fg-primary">
+              {ask.gaps.map((gap) => (
+                <li key={gap}>{T.gaps[gap]}</li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className="text-body text-fg-primary">{T.unknownGaps}</p>
+        )}
       </Modal>
     </Card>
   );
 }
 
 /** The product's row of the products overview, found by its address. */
-async function gapsFor(id: string, handle: string): Promise<Gap[]> {
+async function gapsFor(id: string, handle: string): Promise<Gap[] | null> {
+  const q = encodeURIComponent(handle.slice(0, OVERVIEW_Q_MAX));
   const answer = await adminFetch<{ products: OverviewRow[] }>(
-    `/admin/products-overview?q=${encodeURIComponent(handle)}&limit=100`,
+    `/admin/products-overview?q=${q}&limit=100`,
   );
   return gapsOf(answer.products.find((p) => p.id === id));
 }

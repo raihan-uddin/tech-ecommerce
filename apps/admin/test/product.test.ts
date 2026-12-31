@@ -12,6 +12,7 @@ import {
   oldAdminHref,
   productPath,
   skusOf,
+  statusOf,
   withExpected,
   type Product,
 } from "../src/lib/product.ts";
@@ -60,7 +61,8 @@ describe("basicsChanges", () => {
 
 describe("gapsOf", () => {
   it("names the overview's flags that are set, in a fixed order", () => {
-    expect(gapsOf(undefined)).toEqual([]);
+    // Not found is unknown, never "nothing missing".
+    expect(gapsOf(undefined)).toBeNull();
     expect(gapsOf({ no_price: false, no_category: false, stock_not_counted: false })).toEqual([]);
     expect(gapsOf({ stock_not_counted: true, no_price: true })).toEqual([
       "no_price",
@@ -141,5 +143,12 @@ describe("withExpected", () => {
     expect(withExpected({ additional_data: { brand_id: null } }, at)).toEqual({
       additional_data: { brand_id: null, expected_updated_at: at },
     });
+  });
+});
+
+describe("statusOf", () => {
+  it("treats every status but published as a draft", () => {
+    expect(statusOf("published")).toBe("published");
+    for (const s of ["draft", "proposed", "rejected", ""]) expect(statusOf(s)).toBe("draft");
   });
 });

@@ -3,7 +3,7 @@
 import { Input } from "@technova/ui";
 import { charCount } from "@technova/clients/content-rules";
 import { useMutation } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId, useRef, useState, type Ref } from "react";
 import { PRODUCT } from "../../lib/messages.ts";
 import {
   basicsChanges,
@@ -25,6 +25,11 @@ export function BasicsCard() {
   const [saved, setSaved] = useState<Basics>(() => basicsOf(product));
   const [form, setForm] = useState<Basics>(saved);
   const [errors, setErrors] = useState<BasicsErrors>({});
+  const fields = {
+    title: useRef<HTMLInputElement>(null),
+    description: useRef<HTMLTextAreaElement>(null),
+    handle: useRef<HTMLInputElement>(null),
+  };
   const mutation = useMutation({
     mutationFn: async () => {
       await save(basicsChanges(saved, form));
@@ -41,7 +46,12 @@ export function BasicsCard() {
   function onSave() {
     const found = basicsErrors(form);
     setErrors(found);
-    if (Object.keys(found).length) return;
+    // Focus goes to the first field refused, in the card's order.
+    const first = (["title", "description", "handle"] as const).find((f) => found[f]);
+    if (first) {
+      fields[first].current?.focus();
+      return;
+    }
     if (!Object.keys(basicsChanges(saved, form)).length) return;
     mutation.mutate();
   }
@@ -66,6 +76,7 @@ export function BasicsCard() {
       )}
       <Input
         label={T.name}
+        ref={fields.title}
         value={form.title}
         required
         disabled={!rights.text}
@@ -81,6 +92,7 @@ export function BasicsCard() {
       />
       <TextArea
         label={T.description}
+        ref={fields.description}
         value={form.description}
         disabled={!rights.text}
         onChange={(v) => change("description", v)}
@@ -89,6 +101,7 @@ export function BasicsCard() {
       />
       <Input
         label={T.handle}
+        ref={fields.handle}
         value={form.handle}
         required
         // The address is not content: the route table asks catalogue.edit for it.
@@ -104,6 +117,7 @@ export function BasicsCard() {
 /** packages/ui has no multi-line field yet: the same label, box and help as its Input. */
 function TextArea({
   label,
+  ref,
   value,
   onChange,
   helper,
@@ -111,6 +125,7 @@ function TextArea({
   disabled,
 }: {
   label: string;
+  ref: Ref<HTMLTextAreaElement>;
   value: string;
   onChange: (value: string) => void;
   helper: string;
@@ -125,6 +140,7 @@ function TextArea({
       </label>
       <textarea
         id={id}
+        ref={ref}
         value={value}
         rows={8}
         disabled={disabled}

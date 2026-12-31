@@ -95,6 +95,8 @@ export const PRODUCT = {
     draftHelp: "Hidden from the shop; texts, stock and history stay.",
     confirmTitle: "Publish with something missing?",
     confirmBody: "Customers will see this product, but it has:",
+    unknownGaps:
+      "Could not check what is missing (price, category, stock count). Check them before you publish.",
     confirm: "Publish anyway",
     cancel: "Go back",
     gaps: {
