@@ -110,7 +110,7 @@ export function ProductsTable({
                 onClick={(e) => open(e, row.id)}
               >
                 <td className={TD}>
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-56 items-center gap-3">
                     <Photo src={row.thumbnail} />
                     <Link
                       href={`/catalogue/products/${row.id}`}

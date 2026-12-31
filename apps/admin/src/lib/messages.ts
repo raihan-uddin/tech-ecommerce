@@ -145,7 +145,6 @@ export const PRODUCTS = {
     label: "Filter products",
     search: "Search",
     searchHelp: "Name, SKU or web address",
-    searchPlaceholder: "Search products",
     brand: "Brand",
     brandPlaceholder: "All brands",
     category: "Category",

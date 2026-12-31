@@ -75,6 +75,187 @@ function pick(fields) {
 }
 const rightPassword = "right-password";
 
+// The products list (issue 382): a small catalogue the overview filters as the real one does.
+// Brands and categories are the product screen's (BRANDS, CATEGORIES above).
+const [ACME, BOLT] = BRANDS;
+const [SECURITY, CAMERAS, DOME, NETWORKING] = CATEGORIES.map((c) => c.id);
+const at = (location_id, name, units, sells = true) => ({ location_id, name, units, sells });
+const products = [
+  {
+    id: "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B",
+    title: "Acme Dome 4MP",
+    handle: "acme-dome-4mp",
+    status: "published",
+    thumbnail: null,
+    skus: ["TN-CAM-0001"],
+    brand_id: ACME.id,
+    category_paths: [`${SECURITY}.${CAMERAS}.${DOME}`],
+    content_status: "unique",
+    missing_seo: false,
+    no_price: false,
+    stock_not_counted: false,
+    price: 118500,
+    price_varies: false,
+    call_for_price: false,
+    stock_state: "in",
+    stock_total: 42,
+    stock_by_location: [
+      at("sloc_a", "Agargaon", 8),
+      at("sloc_w", "WH", 31),
+      at("sloc_r", "Repair", 3, false),
+    ],
+  },
+  {
+    id: "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2C",
+    title: "Acme Bullet range",
+    handle: "acme-bullet",
+    status: "published",
+    thumbnail: null,
+    skus: ["TN-CAM-0002", "TN-CAM-0003"],
+    brand_id: ACME.id,
+    category_paths: [`${SECURITY}.${CAMERAS}`],
+    content_status: "distributor_copy",
+    missing_seo: true,
+    no_price: false,
+    stock_not_counted: false,
+    price: 32900,
+    price_varies: true,
+    call_for_price: false,
+    stock_state: "low",
+    stock_total: 2,
+    stock_by_location: [at("sloc_w", "WH", 2)],
+  },
+  {
+    id: "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2D",
+    title: "Zenit Recorder 16",
+    handle: "zenit-recorder-16",
+    status: "draft",
+    thumbnail: null,
+    skus: ["TN-NVR-0016"],
+    brand_id: BOLT.id,
+    category_paths: [NETWORKING],
+    content_status: "missing",
+    missing_seo: true,
+    no_price: true,
+    stock_not_counted: true,
+    price: null,
+    price_varies: false,
+    call_for_price: true,
+    stock_state: "in",
+    stock_total: null,
+    stock_by_location: null,
+  },
+  {
+    id: "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2E",
+    title: "Zenit Cable",
+    handle: "zenit-cable",
+    status: "published",
+    thumbnail: null,
+    skus: ["TN-CBL-0001"],
+    brand_id: BOLT.id,
+    category_paths: [],
+    content_status: "unique",
+    missing_seo: false,
+    no_price: true,
+    stock_not_counted: false,
+    price: null,
+    price_varies: false,
+    call_for_price: false,
+    stock_state: "out",
+    stock_total: 0,
+    stock_by_location: [at("sloc_w", "WH", 0)],
+  },
+  // Enough more for a second page.
+  ...Array.from({ length: 56 }, (_, i) => {
+    const n = String(i + 1).padStart(2, "0");
+    return {
+      id: `prod_01JG3Z8Q4W5E6R7T8Y9W0VX0${n}`,
+      title: `Patch cord ${n}`,
+      handle: `patch-cord-${n}`,
+      status: "published",
+      thumbnail: null,
+      skus: [`TN-PC-00${n}`],
+      brand_id: null,
+      category_paths: [],
+      content_status: "unique",
+      missing_seo: false,
+      no_price: false,
+      stock_not_counted: false,
+      price: 150,
+      price_varies: false,
+      call_for_price: false,
+      stock_state: "in",
+      stock_total: 100,
+      stock_by_location: [at("sloc_w", "WH", 100)],
+    };
+  }),
+];
+const TABS = [
+  "all",
+  "published",
+  "draft",
+  "low_stock",
+  "out_of_stock",
+  "stock_not_counted",
+  "no_price",
+  "missing_seo",
+  "unique_content",
+];
+const inTab = (p, tab) =>
+  tab === "all" ||
+  (tab === "published" || tab === "draft" ? p.status === tab : false) ||
+  (tab === "low_stock" && p.stock_state === "low") ||
+  (tab === "out_of_stock" && p.stock_state === "out") ||
+  (tab === "unique_content" && p.content_status === "unique") ||
+  (["stock_not_counted", "no_price", "missing_seo"].includes(tab) && p[tab] === true);
+
+function overview(params) {
+  const stock = me.permissions.includes("stock.view");
+  const prices = me.permissions.includes("prices.view");
+  const tab = params.get("tab") ?? "all";
+  const also = (params.get("also") ?? "").split(",").filter(Boolean);
+  if (!stock && [tab, ...also].some((t) => t === "low_stock" || t === "out_of_stock")) {
+    return [403, { message: "Your role does not allow this." }];
+  }
+  const q = (params.get("q") ?? "").trim().toLowerCase();
+  const brand = params.get("brand");
+  const category = params.get("category");
+  const subcats = params.get("subcats") !== "no";
+  const narrowed = products.filter(
+    (p) =>
+      (!q || [p.title, p.handle, ...p.skus].some((s) => s.toLowerCase().includes(q))) &&
+      also.every((f) => inTab(p, f)) &&
+      (!brand || p.brand_id === brand) &&
+      (!category ||
+        p.category_paths.some((path) => {
+          const ids = path.split(".");
+          return subcats ? ids.includes(category) : ids.at(-1) === category;
+        })),
+  );
+  const matching = narrowed.filter((p) => inTab(p, tab));
+  const limit = Number(params.get("limit") ?? 50);
+  const offset = Number(params.get("offset") ?? 0);
+  const strip = (p) => {
+    const row = { ...p };
+    if (!prices) for (const f of ["price", "price_varies", "call_for_price"]) delete row[f];
+    if (!stock) for (const f of ["stock_state", "stock_total", "stock_by_location"]) delete row[f];
+    return row;
+  };
+  const tabs = TABS.filter((t) => stock || (t !== "low_stock" && t !== "out_of_stock"));
+  return [
+    200,
+    {
+      products: matching.slice(offset, offset + limit).map(strip),
+      count: matching.length,
+      offset,
+      limit,
+      counts: Object.fromEntries(tabs.map((t) => [t, narrowed.filter((p) => inTab(p, t)).length])),
+      stock,
+      prices,
+    },
+  ];
+}
+
 function token(claims) {
   const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
   return `${part({ alg: "none", typ: "JWT" })}.${part(claims)}.sig`;
@@ -245,6 +426,11 @@ const server = createServer(async (req, res) => {
     return send(res, 200, { product: pick(url.searchParams.get("fields")) });
   }
   if (req.method === "GET" && url.pathname === "/admin/products-overview") {
+    // The products list (issue 382) always names a tab; the product screen's check does not.
+    if (url.searchParams.has("tab")) {
+      const [status, answer] = overview(url.searchParams);
+      return send(res, status, answer);
+    }
     // As the real route: q is at most 100 characters.
     if ((url.searchParams.get("q") ?? "").length > 100) return send(res, 400, { message: "q" });
     // `/fake/gaps {no_row: true}`: the search does not find the product.

@@ -251,8 +251,7 @@ function Filters({
         className="w-full md:w-64"
         type="search"
         label={T.search}
-        helper={T.searchHelp}
-        placeholder={T.searchPlaceholder}
+        placeholder={T.searchHelp}
         value={text}
         maxLength={100}
         onChange={(e) => setText(e.target.value)}
