@@ -62,7 +62,7 @@ On an installation still on an older release, a switched-off account is already 
 | The **Owner role** or the Integrations screen in the admin | The API keys entered there: email provider, payment gateways, couriers, Cloudflare Access sync token, analytics service account. Make a new key at the provider, paste it in Integrations, send a test, delete the old key at the provider. The admin never shows a saved key, but the person who typed it has seen it |
 | A **Cloudflare account** role | API tokens they could view or create; the tunnel token if they could open the tunnel page |
 | A **provider portal login** that was shared (courier or payment merchant panel, a shop mailbox) | That password, and move the account to named users where the provider allows it |
-| The **backup key** (an age private key holder leaves) | New key pair on the client owner's machine, new `BACKUP_AGE_RECIPIENT` in the env file; keep the old private key until backups made with it have expired (up to 180 days) |
+| The **backup key** (an age private key holder leaves) | New key pair on the client owner's machine (`age-keygen -pq=false`, see [../runbooks/rotate-secrets.md](../runbooks/rotate-secrets.md)), new `BACKUP_AGE_RECIPIENT` in the env file; keep the old private key until backups made with it have expired (up to 180 days) |
 | Nothing but their **own** admin account with a working role | Nothing to rotate: rows 3, 7 and 8 are enough |
 
 When in doubt whether they could read it, rotate it.
