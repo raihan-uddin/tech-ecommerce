@@ -4,6 +4,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { generateJwtTokenForAuthIdentity } from "@medusajs/medusa/api/auth/utils/generate-jwt-token";
 import { pruneEmailChangeTokens } from "../../src/jobs/prune-email-change-tokens";
 import { BREVO_API } from "../../src/lib/email/brevo";
+import { removeAccountEmail, startEmailRecovery } from "../../src/lib/customer-credentials";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -998,6 +999,32 @@ medusaIntegrationTestRunner({
           expect([confirm.status, confirm.data.code]).toEqual([400, "invalid_token"]);
           const now = await getContainer().resolve(Modules.CUSTOMER).retrieveCustomer(customer.id);
           expect(now.email).toBe(EMAIL);
+        });
+
+        it("staff can still help an account whose reset was not finished: email off, then a new link", async () => {
+          await configureEmail(getContainer());
+          const customer = await signUp(PHONE, EMAIL);
+          await failing(2, async () => {
+            expect((await (await resetLink())()).status).toBe(500);
+          });
+          await removeAccountEmail(getContainer(), customer.id, true);
+
+          await startEmailRecovery(
+            getContainer(),
+            customer.id,
+            { new_email: "recovered@example.test", called_number: true, proof: "recent_order" },
+            async () => undefined,
+          );
+          const link = tokenIn(sent.find((m) => m.to === "recovered@example.test")!.text);
+          const added = await api.post(
+            "/store/customers/email-confirm",
+            { token: link, phone: PHONE },
+            { headers: store, ...ok },
+          );
+          expect(added.status).toBe(200);
+          await resetPassword();
+          const signedIn = await login("recovered@example.test", NEW_PASSWORD);
+          expect(signedIn.status).toBe(200);
         });
 
         it("Google sessions are refused while a reset is still to be finished", async () => {

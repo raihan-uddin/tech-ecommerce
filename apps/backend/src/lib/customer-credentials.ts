@@ -873,12 +873,17 @@ export async function removeAccountEmail(
     await trx.raw(`delete from auth_password_reset_token where auth_identity_id = ?`, [
       login.auth_identity_id,
     ]);
+    // This does all that an unfinished reset still had to do, so its mark goes too.
     await trx.raw(
       `update provider_identity
-          set provider_metadata = coalesce(provider_metadata, '{}'::jsonb) || ?::jsonb,
+          set provider_metadata = (coalesce(provider_metadata, '{}'::jsonb) - ?::text) || ?::jsonb,
               updated_at = now()
         where id = ?`,
-      [JSON.stringify({ password: unknown, password_updated_at: at }), login.provider_identity_id],
+      [
+        RESET_UNFINISHED,
+        JSON.stringify({ password: unknown, password_updated_at: at }),
+        login.provider_identity_id,
+      ],
     );
     const signedOut = await signOutEverywhere(trx, customerId, at);
     await recordAuditInTransaction(trx, {
