@@ -395,15 +395,6 @@ test("bKash cannot say at first, then says paid: the order is placed without pre
   expect(await orders()).toBe(1);
 });
 
-/** The questions "was it paid?" the page's own scripts send (server actions), counted from now on. */
-const questions = (page: Page) => {
-  const asked = { n: 0 };
-  page.on("request", (r) => {
-    if (r.method() === "POST" && r.headers()["next-action"]) asked.n++;
-  });
-  return asked;
-};
-
 test("the shopper leaves while the page is still asking: it asks no more (issues 2268, 2270)", async ({
   page,
   isMobile,
@@ -421,14 +412,23 @@ test("the shopper leaves while the page is still asking: it asks no more (issues
   await expect(page).toHaveURL(/\/checkout\/payment\/return$/);
   await gateway("silent");
   await expect(page.getByText(/We are still confirming your payment/)).toBeVisible();
+  // Counted in the page: the requests its own scripts send from now on.
+  await page.evaluate(() => {
+    const w = window as { asked?: number };
+    w.asked = 0;
+    const send = window.fetch;
+    window.fetch = (input, init) => {
+      if (init?.method === "POST") w.asked = (w.asked ?? 0) + 1;
+      return send(input, init);
+    };
+  });
   await page.goBack();
   await expect(page).toHaveURL(/\/checkout$/);
-  await expect(page.getByText(/confirming your payment/)).toHaveCount(0);
+  // At once, not when the next question (5 seconds apart) is through.
+  await expect(page.getByText(/confirming your payment/)).toHaveCount(0, { timeout: 2_500 });
   expect(await page.evaluate(() => (window as { stays?: true }).stays)).toBe(true);
-  const asked = questions(page);
-  // The next question would come within 5 seconds.
   await page.waitForTimeout(7000);
-  expect(asked.n).toBe(0);
+  expect(await page.evaluate(() => (window as { asked?: number }).asked)).toBe(0);
   await expect(page).toHaveURL(/\/checkout$/);
 });
 
