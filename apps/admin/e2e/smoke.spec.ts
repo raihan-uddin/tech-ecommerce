@@ -67,7 +67,7 @@ test("a page asks the API for the staff member once", async ({ page }) => {
   await signIn(page, "staff@example.com", "right-password");
   await expect(page.getByText("Permissions 1")).toBeVisible();
   await reset();
-  // The HTML only: the page's own script asks /api/me once more.
+  // The HTML only: the page's own script asks once more, through /api/admin.
   expect((await page.request.get("/")).status()).toBe(200);
   expect((await log()).filter((line) => line === "GET /admin/me/permissions")).toHaveLength(1);
 });
