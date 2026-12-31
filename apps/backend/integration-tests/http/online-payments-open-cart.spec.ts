@@ -314,13 +314,18 @@ medusaIntegrationTestRunner({
                 { headers: cart.headers, validateStatus: () => true },
               )
               .then((r: { status: number }) => r.status);
-          // Kept with the payment: the storefront reads there that nobody could say.
+          // As the storefront reads it from the cart: nobody could say.
+          const read = async () => {
+            const res = await api.get(`/store/carts/${cart.cartId}`, { headers: cart.headers });
+            return res.data.cart.payment_collection.payment_sessions[0].data;
+          };
+          const { redirect_url } = await read();
           gw.down = true;
           expect(await complete()).toBe(400); // "not authorized with the provider"
-          expect((await cart.session()).data.no_answer).toBe(true);
+          expect(await read()).toEqual({ redirect_url, no_answer: true });
           gw.down = false;
           for (let i = 1; i < 30; i++) expect(await complete()).toBe(400);
-          expect((await cart.session()).data.no_answer).toBe(false);
+          expect(await read()).toEqual({ redirect_url });
           expect(await complete()).toBe(429);
           // Paid meanwhile: nothing is lost by the refusal, and another cart is not held up.
           await cart.pay();
