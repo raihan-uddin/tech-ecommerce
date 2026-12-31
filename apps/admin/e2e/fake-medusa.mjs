@@ -75,6 +75,165 @@ function pick(fields) {
 }
 const rightPassword = "right-password";
 
+// --- Catalogue → Prices (issue 2319) -----------------------------------------------------------
+// Switched on with `/fake/prices`, so the other screens keep their overview. Each variant holds
+// "Price BDT" (shop), "Price Bangladesh" (region) and call for price, as #2311's rule reads them.
+let pricesOn = false;
+const pv = (id, title, sku, shop, extra = {}) => ({
+  id,
+  title,
+  sku,
+  shop,
+  region: null,
+  cfp: false,
+  cost: null,
+  ...extra,
+});
+function freshPriceCatalogue() {
+  const products = [
+    {
+      id: "prod_01JG3Z8Q4W5E6R7T8Y9W0VP001",
+      title: "Acme Dome 4MP",
+      brand_id: BRANDS[0].id,
+      variants: [
+        pv("variant_01JG3Z8Q4W5E6R7T8Y9W0VP101", "Default", "PR-DOME-4", 5000, {
+          region: 4500,
+          cost: 4000,
+        }),
+      ],
+    },
+    {
+      id: "prod_01JG3Z8Q4W5E6R7T8Y9W0VP002",
+      title: "Bolt Bullet range",
+      brand_id: BRANDS[1].id,
+      variants: [
+        pv("variant_01JG3Z8Q4W5E6R7T8Y9W0VP201", "2 MP", "PR-BUL-2", 3000, { cost: 2000 }),
+        pv("variant_01JG3Z8Q4W5E6R7T8Y9W0VP202", "4 MP", "PR-BUL-4", 3500, { cost: 2500 }),
+      ],
+    },
+    {
+      id: "prod_01JG3Z8Q4W5E6R7T8Y9W0VP003",
+      title: "Clearview Recorder 16",
+      brand_id: BRANDS[2].id,
+      variants: [
+        pv("variant_01JG3Z8Q4W5E6R7T8Y9W0VP301", "Default", "PR-NVR-16", null, { cfp: true }),
+      ],
+    },
+    {
+      id: "prod_01JG3Z8Q4W5E6R7T8Y9W0VP004",
+      title: "Clearview Cable",
+      brand_id: BRANDS[2].id,
+      variants: [pv("variant_01JG3Z8Q4W5E6R7T8Y9W0VP401", "Default", "PR-CBL-1", null)],
+    },
+    // Enough more for a second page of 50 products.
+    ...Array.from({ length: 52 }, (_, i) => {
+      const n = String(i + 1).padStart(2, "0");
+      return {
+        id: `prod_01JG3Z8Q4W5E6R7T8Y9W0VPX${n}`,
+        title: `Patch cord ${n}`,
+        brand_id: null,
+        variants: [
+          pv(`variant_01JG3Z8Q4W5E6R7T8Y9W0VPX${n}`, "Default", `PR-PC-${n}`, 150, { cost: 100 }),
+        ],
+      };
+    }),
+  ];
+  return products;
+}
+let priceCatalogue = freshPriceCatalogue();
+const allVariants = () => priceCatalogue.flatMap((p) => p.variants);
+/** GET /admin/variants/:id/pricing: what customers pay is the region price when set (#2311). */
+function pricingOf(v) {
+  const body = {
+    variant_id: v.id,
+    amount: v.cfp ? null : (v.region ?? v.shop),
+    shop_amount: v.cfp ? null : v.shop,
+    region_amount: v.cfp ? null : v.region,
+    card_amount: null,
+    call_for_price: v.cfp,
+    price_updated_at: null,
+  };
+  if (me.permissions.includes("cost.view")) {
+    body.cost_amount = v.cost;
+    body.min_margin_pct = 20;
+  }
+  return { pricing: body };
+}
+/** The Prices screen's routes, or null when the request is not one of them. */
+function pricesRoute(req, url, body) {
+  if (!pricesOn) return null;
+  const has = (k) => me.permissions.includes(k);
+  if (req.method === "GET" && url.pathname === "/admin/products-overview") {
+    const q = (url.searchParams.get("q") ?? "").toLowerCase();
+    const brand = url.searchParams.get("brand");
+    const noPrice = (url.searchParams.get("also") ?? "").split(",").includes("no_price");
+    const hit = priceCatalogue.filter(
+      (p) =>
+        (!q ||
+          p.title.toLowerCase().includes(q) ||
+          p.variants.some((v) => v.sku.toLowerCase().includes(q))) &&
+        (!brand || p.brand_id === brand) &&
+        (!noPrice || p.variants.some((v) => v.shop === null && !v.cfp)),
+    );
+    const limit = Number(url.searchParams.get("limit") ?? 50);
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    return [
+      200,
+      {
+        products: hit
+          .slice(offset, offset + limit)
+          .map((p) => ({ id: p.id, title: p.title, thumbnail: null, brand_id: p.brand_id })),
+        count: hit.length,
+        counts: { all: priceCatalogue.length },
+        stock: false,
+        prices: has("prices.view"),
+      },
+    ];
+  }
+  if (req.method === "GET" && url.pathname === "/admin/products") {
+    const ids = url.searchParams.getAll("id[]");
+    return [
+      200,
+      {
+        products: priceCatalogue
+          .filter((p) => ids.includes(p.id))
+          .map((p) => ({
+            id: p.id,
+            variants: p.variants.map(({ id, title, sku }) => ({ id, title, sku })),
+          })),
+      },
+    ];
+  }
+  const m = url.pathname.match(/^\/admin\/variants\/(variant_\w+)\/(pricing|shop-price)$/);
+  const v = m && allVariants().find((x) => x.id === m[1]);
+  if (!m) return null;
+  if (!v) return [404, { message: "Variant not found" }];
+  if (!has("prices.view")) return [403, { message: "no" }];
+  if (m[2] === "pricing" && req.method === "GET") return [200, pricingOf(v)];
+  if (m[2] === "pricing" && req.method === "POST") {
+    if (!has("prices.edit")) return [403, { message: "no" }];
+    v.cfp = body.call_for_price === true;
+    if (v.cfp) {
+      v.shop = null;
+      v.region = null;
+    }
+    return [200, pricingOf(v)];
+  }
+  if (m[2] === "shop-price" && req.method === "POST") {
+    if (!has("prices.edit") || !has("catalogue.edit")) return [403, { message: "no" }];
+    const amount = body.amount;
+    if (!Number.isInteger(amount) || amount <= 0 || amount > 100_000_000) {
+      return [400, { message: "The price must be a whole number of taka above 0." }];
+    }
+    if (v.cfp) return [400, { message: "Call for price is on for this variant." }];
+    v.shop = amount;
+    if (body.remove_region) v.region = null;
+    return [200, pricingOf(v)];
+  }
+  return null;
+}
+// --- end Catalogue → Prices ------------------------------------------------------------------
+
 function token(claims) {
   const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
   return `${part({ alg: "none", typ: "JWT" })}.${part(claims)}.sig`;
@@ -103,6 +262,8 @@ const server = createServer(async (req, res) => {
     product = freshProduct();
     gaps = { no_price: false, no_category: false, stock_not_counted: false };
     slowMs = 0;
+    pricesOn = false;
+    priceCatalogue = freshPriceCatalogue();
     return send(res, 204);
   }
   if (req.method === "GET" && url.pathname === "/fake/headers") {
@@ -135,6 +296,14 @@ const server = createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === "/fake/me") {
     me = JSON.parse(raw);
     return send(res, 204);
+  }
+  // Catalogue → Prices (issue 2319): its own catalogue, and a look at a variant's prices.
+  if (req.method === "POST" && url.pathname === "/fake/prices") {
+    pricesOn = true;
+    return send(res, 204);
+  }
+  if (req.method === "GET" && url.pathname === "/fake/prices/variant") {
+    return send(res, 200, allVariants().find((v) => v.id === url.searchParams.get("id")) ?? null);
   }
   if (req.method === "POST" && url.pathname === "/fake/slow") {
     slowMs = JSON.parse(raw).ms;
@@ -214,6 +383,8 @@ const server = createServer(async (req, res) => {
     return send(res, 200, { files: [{ id: "file_1", url: "https://media.example/a.png" }] });
   }
   if (req.method === "POST") bodies.set(url.pathname, body);
+  const priced = pricesRoute(req, url, body);
+  if (priced) return send(res, priced[0], priced[1]);
   if (url.pathname === `/admin/products/${PRODUCT_ID}`) {
     if (req.method === "POST") {
       if (slowMs) await new Promise((r) => setTimeout(r, slowMs));

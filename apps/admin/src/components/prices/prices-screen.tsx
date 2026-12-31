@@ -52,7 +52,7 @@ import { EmptyState, ErrorState } from "../screen-state.tsx";
 const BASE = "/catalogue/prices";
 const CARD = "rounded-tile border border-line-default bg-surface-card shadow-card";
 const TH = "whitespace-nowrap px-3 py-2.5 text-left text-body-sm font-medium text-fg-secondary";
-const TD = "px-3 py-3 align-top text-body text-fg-primary";
+const TD = "px-3 py-3 align-middle text-body text-fg-primary";
 
 type Page = { rows: Row[]; count: number; all: number | undefined };
 type Brand = { id: string; name: string };
