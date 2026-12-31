@@ -130,7 +130,7 @@ There are 3 tries, so one stuck session cannot hold up every checkout for long. 
 | Server stops after the commit | The order is there and has its number. Today's repairs go on from there |
 | Called twice for one order | The same number |
 
-**One lock order, for every statement that touches both:** turn → cart → refund → **order → counter**. The counter is last, and nothing else is asked while it is held. Giving a number and taking it back lock the order's row, then the counter. "On" and "off" lock the whole `order` table (`exclusive` mode, reading stays possible), then the counter. That mode also waits for row locks, so they first let every number under way finish.
+**One lock order, for every statement that touches both:** turn → cart → refund → **order → counter**. The counter is last, and nothing else is asked while it is held. Giving a number and taking it back lock the order's row, then the counter. "On" and "off" lock the whole `order` table ("on" in `exclusive` mode, where reading stays possible; "off" in `access exclusive`), then the counter. Both modes also wait for row locks, so they first let every number under way finish.
 
 **No event is sent.** Medusa's Index module copies orders when it hears an event. It is off here. If somebody switches it on, its copy would keep the temporary number: `order.updated` must then be sent after the commit.
 
@@ -208,7 +208,7 @@ It runs as the superuser, so the rights of the shop's role do not matter. `ALTER
 
 ### 6.2 Off: `infra/postgres/order-numbers-off.sql`, before an older release
 
-1. `lock_timeout` 5 seconds. `lock table "order" in exclusive mode`, **then** the counter row. The other way round, the reviewer's test ended in a deadlock. If a lock does not come, nothing has changed: run it again.
+1. `lock_timeout` 5 seconds. `lock table "order" in access exclusive mode` (reading waits too), **then** the counter row. Dropping the index needs this mode. With `exclusive` first and more later, a transaction that had read an order and then changed it was killed as a deadlock (tried in PR 2). The other way round, the reviewer's test ended in a deadlock. If a lock does not come, nothing has changed: run it again.
 2. Every order below 0 gets a real number, oldest first: numbers in `spare`, then upwards. Drafts and unfinished orders too, because the old code cannot handle them.
 3. The sequence counts up again from the highest number. The counter row and the index go.
 
