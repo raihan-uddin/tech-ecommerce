@@ -3,6 +3,7 @@
 import { Skeleton, cx } from "@technova/ui";
 import Link from "next/link";
 import type { MouseEvent } from "react";
+import { isProductId } from "../../lib/admin-api.ts";
 import { PRODUCTS, SCREEN_STATES } from "../../lib/messages.ts";
 import {
   priceCell,
@@ -103,21 +104,30 @@ export function ProductsTable({
             const status = statusOf(row);
             const skus =
               row.skus.length > 1 ? `${row.skus[0]} +${row.skus.length - 1}` : (row.skus[0] ?? "—");
+            // Only an id in Medusa's shape becomes a link: anything else is not a product page.
+            const linked = isProductId(row.id);
             return (
               <tr
                 key={row.id}
-                className="cursor-pointer border-b border-line-default hover:bg-surface-page [&>td]:border-b [&>td]:border-line-default"
-                onClick={(e) => open(e, row.id)}
+                className={cx(
+                  "border-b border-line-default [&>td]:border-b [&>td]:border-line-default",
+                  linked && "cursor-pointer hover:bg-surface-page",
+                )}
+                onClick={linked ? (e) => open(e, row.id) : undefined}
               >
                 <td className={TD}>
                   <div className="flex min-w-56 items-center gap-3">
                     <Photo src={row.thumbnail} />
-                    <Link
-                      href={`/catalogue/products/${row.id}`}
-                      className="font-semibold text-fg-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-                    >
-                      {row.title}
-                    </Link>
+                    {linked ? (
+                      <Link
+                        href={`/catalogue/products/${row.id}`}
+                        className="font-semibold text-fg-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                      >
+                        {row.title}
+                      </Link>
+                    ) : (
+                      <span className="font-semibold text-fg-primary">{row.title}</span>
+                    )}
                   </div>
                 </td>
                 <td className={cx(TD, "whitespace-nowrap text-fg-secondary")}>{skus}</td>

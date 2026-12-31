@@ -160,7 +160,7 @@ export const PRODUCTS = {
     product: "Product",
     sku: "SKU",
     brand: "Brand",
-    price: "Cash price",
+    price: "Price",
     stock: "Stock (all showrooms)",
     content: "Content",
     status: "Status",
@@ -187,6 +187,7 @@ export const PRODUCTS = {
     title: "No products yet",
     description: "Products appear here once they are added or imported.",
   },
+  emptyTab: "No products here.",
   noMatch: {
     title: "No products match these filters",
     description: "Change the search or the filters, or clear them.",

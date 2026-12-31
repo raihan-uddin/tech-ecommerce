@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Button, Checkbox, Input, Pagination, Select, Tabs, formatNumber } from "@technova/ui";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type MouseEvent } from "react";
+import { isProductId } from "../../lib/admin-api.ts";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { PRODUCTS } from "../../lib/messages.ts";
@@ -35,7 +36,13 @@ type Brand = { id: string; name: string };
  * the URL; the overview does the filtering and paging. `canSeeStock` only chooses what is drawn
  * (the stock tabs and filter): the overview refuses stock to a role without `stock.view` anyway.
  */
-export function ProductsList({ canSeeStock }: { canSeeStock: boolean }) {
+export function ProductsList({
+  canSeeStock,
+  canSeePrices,
+}: {
+  canSeeStock: boolean;
+  canSeePrices: boolean;
+}) {
   const router = useRouter();
   const search = useSearchParams();
   const params = parseParams(new URLSearchParams(search.toString()), canSeeStock);
@@ -96,7 +103,7 @@ export function ProductsList({ canSeeStock }: { canSeeStock: boolean }) {
         const state = overview.error instanceof ApiError ? overview.error.state : "error";
         return <ErrorState state={state} onRetry={() => void overview.refetch()} />;
       }
-      return <SkeletonTable showPrice showStock={canSeeStock} />;
+      return <SkeletonTable showPrice={canSeePrices} showStock={canSeeStock} />;
     }
     if (overview.isError) {
       const state = overview.error instanceof ApiError ? overview.error.state : "error";
@@ -104,6 +111,10 @@ export function ProductsList({ canSeeStock }: { canSeeStock: boolean }) {
     }
     if (!isFiltered(params) && (counts.all ?? data.count) === 0) {
       return <EmptyState title={PRODUCTS.empty.title} description={PRODUCTS.empty.description} />;
+    }
+    // A tab that is empty with nothing filtered: there is nothing to clear.
+    if (data.products.length === 0 && !isFiltered(params) && params.page === 1) {
+      return <p className="py-6 text-body text-fg-secondary">{PRODUCTS.emptyTab}</p>;
     }
     if (data.products.length === 0) {
       return (
@@ -127,7 +138,7 @@ export function ProductsList({ canSeeStock }: { canSeeStock: boolean }) {
           brandNames={brandNames}
           showPrice={data.prices === true}
           showStock={data.stock}
-          onOpen={(id) => router.push(`${BASE}/products/${id}`)}
+          onOpen={(id) => isProductId(id) && router.push(`${BASE}/products/${id}`)}
         />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-body-sm text-fg-secondary">

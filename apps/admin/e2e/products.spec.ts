@@ -40,6 +40,11 @@ async function answer(script: Record<string, unknown>) {
   });
 }
 
+async function overviewCalls(): Promise<number> {
+  const log = (await (await fetch(`${fake}/log`)).json()) as string[];
+  return log.filter((l) => l === "GET /admin/products-overview").length;
+}
+
 const rows = (page: Page) => page.locator("tbody tr");
 const row = (page: Page, name: string) => rows(page).filter({ hasText: name });
 
@@ -51,7 +56,7 @@ test.beforeEach(async () => {
   await fetch(`${fake}/log/reset`, { method: "POST" });
 });
 
-test("A04 table: 50 a page with tab counts, cash price and stock", async ({ page }) => {
+test("A04 table: 50 a page with tab counts, price and stock", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await as(page, OWNER);
   await page.goto("/catalogue");
@@ -72,12 +77,12 @@ test("A04 table: 50 a page with tab counts, cash price and stock", async ({ page
     "Product",
     "SKU",
     "Brand",
-    "Cash price",
+    "Price",
     "Stock (all showrooms)",
     "Content",
     "Status",
   ]) {
-    await expect(page.getByRole("columnheader", { name: col })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: col, exact: true })).toBeVisible();
   }
   const dome = row(page, "Acme Dome 4MP");
   await expect(dome).toContainText("TN-CAM-0001");
@@ -108,7 +113,20 @@ test("A04 table: 50 a page with tab counts, cash price and stock", async ({ page
   await expect(rows(page)).toHaveCount(50);
 });
 
-test("search waits for typing, and every filter works together in the URL", async ({ page }) => {
+test("search asks the overview once, 300 ms after the last key", async ({ page }) => {
+  await as(page, OWNER);
+  await page.goto("/catalogue");
+  await expect(rows(page)).toHaveCount(50);
+  const before = await overviewCalls();
+  await page.getByLabel("Search").pressSequentially("tn-cam", { delay: 60 });
+  await expect(page).toHaveURL(/\?q=tn-cam$/);
+  await expect(rows(page)).toHaveCount(2);
+  // Nothing more comes after the answer.
+  await page.waitForTimeout(500);
+  expect((await overviewCalls()) - before).toBe(1);
+});
+
+test("search and every filter work together in the URL", async ({ page }) => {
   await as(page, OWNER);
   await page.goto("/catalogue");
   await expect(rows(page)).toHaveCount(50);
@@ -178,7 +196,7 @@ test("a role without prices.view and stock.view: no price, no stock, a stock lin
   await page.goto("/catalogue?tab=low_stock&stock=out");
   await expect(rows(page)).toHaveCount(50);
   await expect(page.getByRole("tab", { name: /^All/ })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("columnheader", { name: "Cash price" })).toHaveCount(0);
+  await expect(page.getByRole("columnheader", { name: "Price", exact: true })).toHaveCount(0);
   await expect(page.getByRole("columnheader", { name: /^Stock/ })).toHaveCount(0);
   await expect(page.getByRole("tab", { name: /Low stock|Out of stock/ })).toHaveCount(0);
   await expect(page.getByLabel("Stock", { exact: true })).toHaveCount(0);
@@ -264,4 +282,39 @@ test("works at 1280 px and tablet width", async ({ page }) => {
     await expect(page.getByLabel("Search")).toBeVisible();
     await shot(page, name);
   }
+});
+
+test("an empty tab with nothing filtered says so, with nothing to clear", async ({ page }) => {
+  await as(page, OWNER);
+  await answer({
+    status: 200,
+    body: { products: [], count: 0, counts: { all: 5, draft: 0 }, stock: true, prices: true },
+  });
+  await page.goto("/catalogue?tab=draft");
+  await expect(page.getByText("No products here.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
+});
+
+test("a row whose id is not a product id is plain text, not a link", async ({ page }) => {
+  await as(page, OWNER);
+  const odd = {
+    id: "prod_../../users",
+    title: "Odd row",
+    status: "published",
+    thumbnail: null,
+    skus: ["X-1"],
+    brand_id: null,
+    content_status: "unique",
+    no_price: false,
+  };
+  await answer({
+    status: 200,
+    body: { products: [odd], count: 1, counts: { all: 1 }, stock: false, prices: false },
+  });
+  await page.goto("/catalogue");
+  await expect(row(page, "Odd row")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Odd row" })).toHaveCount(0);
+  await row(page, "Odd row").getByText("X-1").click();
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(/\/catalogue$/);
 });

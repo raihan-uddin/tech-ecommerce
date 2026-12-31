@@ -148,7 +148,7 @@ export type Overview = {
 
 export type PriceCell = { text: string; tone: "normal" | "muted" | "danger" };
 
-/** The cash price cell: "৳1,18,500", "From ৳32,900", "Call for price" or "No price". */
+/** The price cell: "৳1,18,500", "From ৳32,900", "Call for price" or "No price". */
 export function priceCell(row: OverviewRow): PriceCell {
   if (typeof row.price === "number") {
     const amount = formatPrice(row.price);
