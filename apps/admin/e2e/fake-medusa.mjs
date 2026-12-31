@@ -12,6 +12,7 @@ const rightEmail = "staff@example.com";
 
 // The product screen (issue 2313): one product the e2e reads and changes.
 const PRODUCT_ID = "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2P";
+const VARIANT_ID = "variant_01JG3Z8Q4W5E6R7T8Y9W0V1V01";
 const BRANDS = [
   { id: "brand_01JG3Z8Q4W5E6R7T8Y9W0V1B01", name: "Acme Vision" },
   { id: "brand_01JG3Z8Q4W5E6R7T8Y9W0V1B02", name: "Bolt Networks" },
@@ -56,7 +57,7 @@ function freshProduct() {
     description: "A 4 MP dome camera for indoor use.",
     thumbnail: `http://127.0.0.1:${port}/fake/photo.png`,
     updated_at: "2026-12-30T10:00:00.000Z",
-    variants: [{ id: "variant_01JG3Z8Q4W5E6R7T8Y9W0V1V01", sku: "DC-4MP-01" }],
+    variants: [{ id: VARIANT_ID, title: "Default", sku: "DC-4MP-01" }],
     categories: [{ id: CATEGORIES[2].id, name: CATEGORIES[2].name }],
     brand: { ...BRANDS[0] },
   };
@@ -103,6 +104,7 @@ const server = createServer(async (req, res) => {
     product = freshProduct();
     gaps = { no_price: false, no_category: false, stock_not_counted: false };
     slowMs = 0;
+    resetPrices();
     return send(res, 204);
   }
   if (req.method === "GET" && url.pathname === "/fake/headers") {
@@ -214,6 +216,7 @@ const server = createServer(async (req, res) => {
     return send(res, 200, { files: [{ id: "file_1", url: "https://media.example/a.png" }] });
   }
   if (req.method === "POST") bodies.set(url.pathname, body);
+  if (pricesRoute(req, url, body, res)) return;
   if (url.pathname === `/admin/products/${PRODUCT_ID}`) {
     if (req.method === "POST") {
       if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
@@ -272,5 +275,135 @@ const server = createServer(async (req, res) => {
 
   send(res, 404, { message: "not found" });
 });
+
+// --- Prices of the product screen (issue 2314) ---
+// GET/POST /admin/variants/:id/pricing, POST …/shop-price and …/cost, with the server's rights:
+// cost, margin and the minimum margin only for `cost.view` (route + response filter).
+// `/fake/pricing {variant?, ...}` sets a variant's prices (someone else changes them meanwhile);
+// `/fake/variants {two: true}` gives the product a second variant.
+const VARIANT_2 = "variant_01JG3Z8Q4W5E6R7T8Y9W0V1V02";
+const MAX_SHOP_PRICE = 100_000_000;
+let prices = new Map();
+
+function freshPrices() {
+  return {
+    shop: 18500,
+    region: null,
+    card: 19425,
+    cfp: false,
+    cost: 16000,
+    updated: "2026-12-30T10:00:00.000Z",
+  };
+}
+
+function resetPrices() {
+  prices = new Map([
+    [VARIANT_ID, freshPrices()],
+    [VARIANT_2, { ...freshPrices(), shop: 24000, card: null, cost: null }],
+  ]);
+}
+resetPrices();
+
+const can = (key) => (me.permissions ?? []).includes(key);
+const refused = (res, required) =>
+  send(res, 403, { type: "not_allowed", message: "Not allowed", required });
+
+function pricingView(id) {
+  const v = prices.get(id);
+  const paid = v.region ?? v.shop;
+  const out = {
+    variant_id: id,
+    amount: paid,
+    shop_amount: v.shop,
+    region_amount: v.region,
+    card_amount: v.card,
+    call_for_price: v.cfp,
+    price_updated_at: v.updated,
+  };
+  if (can("cost.view")) {
+    out.cost_amount = v.cost;
+    out.margin_pct =
+      v.cost !== null && paid ? Math.round(((paid - v.cost) / paid) * 1000) / 10 : null;
+    out.min_margin_pct = 10;
+  }
+  return { pricing: out };
+}
+
+function pricesRoute(req, url, body, res) {
+  if (req.method === "POST" && url.pathname === "/fake/pricing") {
+    const id = body.variant ?? VARIANT_ID;
+    const rest = { ...body };
+    delete rest.variant;
+    prices.set(id, { ...prices.get(id), ...rest, updated: new Date().toISOString() });
+    send(res, 204);
+    return true;
+  }
+  if (req.method === "GET" && url.pathname === "/fake/pricing") {
+    send(res, 200, prices.get(url.searchParams.get("variant") ?? VARIANT_ID) ?? null);
+    return true;
+  }
+  if (req.method === "POST" && url.pathname === "/fake/variants") {
+    product.variants = body.two
+      ? [
+          { id: VARIANT_ID, title: "4 mm lens", sku: "DC-4MP-01" },
+          { id: VARIANT_2, title: "2.8 mm lens", sku: "DC-4MP-02" },
+        ]
+      : freshProduct().variants;
+    send(res, 204);
+    return true;
+  }
+  const m = url.pathname.match(/^\/admin\/variants\/([\w-]+)\/(pricing|shop-price|cost)$/);
+  if (!m) return false;
+  const [, id, what] = m;
+  const v = prices.get(id);
+  if (!v) {
+    send(res, 404, { message: "Variant not found" });
+    return true;
+  }
+  if (what === "pricing" && req.method === "GET") {
+    if (!can("prices.view")) refused(res, ["prices.view"]);
+    else send(res, 200, pricingView(id));
+    return true;
+  }
+  if (what === "pricing" && req.method === "POST") {
+    if (!can("prices.edit")) return (refused(res, ["prices.edit"]), true);
+    const { card_amount: card, call_for_price: cfp } = body;
+    if (cfp) {
+      v.shop = null;
+      v.region = null;
+    }
+    const cash = cfp ? null : (v.region ?? v.shop);
+    if (card !== null && (cash === null || card < cash || card > cash * 1.5)) {
+      send(res, 400, { type: "invalid_data", message: "card price" });
+      return true;
+    }
+    Object.assign(v, { card, cfp, updated: new Date().toISOString() });
+    send(res, 200, pricingView(id));
+    return true;
+  }
+  if (what === "shop-price" && req.method === "POST") {
+    if (!can("prices.edit") || !can("catalogue.edit")) {
+      return (refused(res, ["catalogue.edit", "prices.edit"]), true);
+    }
+    const a = body.amount;
+    if (!Number.isInteger(a) || a <= 0 || a > MAX_SHOP_PRICE) {
+      send(res, 400, { type: "invalid_data", message: "The price must be a whole number" });
+    } else if (v.cfp) {
+      send(res, 400, { type: "not_allowed", message: "Call for price is on" });
+    } else {
+      v.shop = a;
+      if (body.remove_region) v.region = null;
+      send(res, 200, pricingView(id));
+    }
+    return true;
+  }
+  if (what === "cost" && req.method === "POST") {
+    if (!can("cost.edit")) return (refused(res, ["cost.edit"]), true);
+    v.cost = body.cost_amount;
+    send(res, 200, { variant_id: id, cost_amount: v.cost });
+    return true;
+  }
+  return false;
+}
 
 server.listen(port, "127.0.0.1");

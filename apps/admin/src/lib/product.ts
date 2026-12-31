@@ -17,6 +17,7 @@ export const PRODUCT_FIELDS = [
   "thumbnail",
   "updated_at",
   "variants.id",
+  "variants.title",
   "variants.sku",
   "categories.id",
   "categories.name",
@@ -32,7 +33,7 @@ export type Product = {
   description: string | null;
   thumbnail: string | null;
   updated_at: string;
-  variants?: { id: string; sku: string | null }[] | null;
+  variants?: { id: string; title?: string | null; sku: string | null }[] | null;
   categories?: { id: string; name: string }[] | null;
   brand?: { id: string; name: string } | null;
 };
