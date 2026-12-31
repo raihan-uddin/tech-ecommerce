@@ -127,6 +127,7 @@ import {
   orderOfReturn,
   refuseCancelWhileBooking,
   refuseOpenChange,
+  refuseUnnumbered,
   refuseUnusedOrderRoute,
   refuseWhileBooking,
   requireSessionOfOrder,
@@ -1741,6 +1742,7 @@ export default defineMiddlewares({
       middlewares: [
         dropServerParcelKeys,
         ...nextOrderStep(orderInPath),
+        refuseUnnumbered,
         refuseOpenChange,
         refuseQueuePackOfRefunded,
       ],

@@ -4,6 +4,7 @@ import { DEMAND_MODULE } from "../../modules/demand";
 import type DemandModuleService from "../../modules/demand/service";
 import { renderLeadEmail, type LeadPackage } from "../builder-lead";
 import { renderContactEmail } from "../contact-message";
+import { placedAt, realOrderNumber } from "../order-number";
 import { adminAppUrl } from "../staff/invite-email";
 import {
   storeInfo,
@@ -102,12 +103,8 @@ async function unfinishedOrders(container: MedusaContainer, data: Data): Promise
     store: await storeInfo(container, "en"),
     count,
     orders: orders.map((o) => ({
-      number: `#${o.display_id}`,
-      placed: new Date(o.created_at).toLocaleString("en-GB", {
-        timeZone: "Asia/Dhaka",
-        dateStyle: "medium",
-        timeStyle: "short",
-      }),
+      number: realOrderNumber(o.display_id) ? `#${o.display_id}` : null,
+      placed: placedAt(o.created_at),
       url: adminAppUrl(process.env, `/orders/${o.id}`),
     })),
   });

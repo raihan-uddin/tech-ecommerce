@@ -27,6 +27,7 @@ import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { stockShortOf } from "../stock-short";
 import { orderAmounts } from "../settings/schemas";
 import { customerCancelOf } from "../order-cancel";
+import { realOrderNumber } from "../order-number";
 import { milestonesOf } from "../order-tracking";
 import { readShipment } from "../shipments";
 import type {
@@ -255,7 +256,8 @@ export async function buildOrderEmailData(
     filters: { id: orderId },
   });
   const order = data[0] as unknown as OrderRow | undefined;
-  if (!order) return null;
+  // No message about an order without a number (issue 2271), to customers or to staff.
+  if (!order || realOrderNumber(order.display_id) === null) return null;
 
   const providers = (order.payment_collections ?? []).flatMap((c) =>
     (c.payment_sessions ?? []).map((s) => s.provider_id),
@@ -541,7 +543,10 @@ async function stockAlertPhone(container: MedusaContainer, id: string): Promise<
   return row?.phone ?? null;
 }
 
-/** The template data for a stored ref, built from the order now (provider, retry job). */
+/**
+ * The template data for a stored ref, built from the order now (provider, retry job). Throws for an
+ * order without a number: the email is tried again, and goes out if the number has come by then.
+ */
 export async function emailDataFor(
   container: MedusaContainer,
   ref: Partial<EmailRef> | null | undefined,
@@ -550,7 +555,7 @@ export async function emailDataFor(
   if (!ref?.order_id) throw new Error("Email has no order_id");
   const locale = ref.locale === "bn" || ref.locale === "en" ? ref.locale : undefined;
   const data = await buildOrderEmailData(container, ref.order_id, locale);
-  if (!data) throw new Error(`Order ${ref.order_id} not found`);
+  if (!data) throw new Error(`Order ${ref.order_id} not found, or it has no number yet`);
   // Also a customer email that still waited when their data was erased: it never goes out.
   if (!data.order.email && !template.startsWith("staff-")) {
     throw new Error(`Order ${ref.order_id} has no email address`);

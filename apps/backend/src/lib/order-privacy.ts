@@ -1,4 +1,5 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { realOrderNumber } from "./order-number";
 import { publicSessionData } from "./payments/session-data";
 import { publicProductMetadata } from "./product-privacy";
 import { STOCK_SHORT, STOCK_SHORT_SOLVED } from "./stock-short";
@@ -120,7 +121,7 @@ const publicPayment = (given: unknown, session: boolean): unknown => {
 /**
  * Any store answer: whatever sits under `order` or `orders`, at any depth, is reduced like an
  * order answer; Medusa's staff-id fields, its stock fields and a payment provider's own data are
- * left out. All other `metadata` (the customer's, the cart's, a product's) stays, less the few keys
+ * left out, and an order without a number yet has `display_id: null`. All other `metadata` (the customer's, the cart's, a product's) stays, less the few keys
  * that `publicProductMetadata` names.
  * An object is copied only when something in it changes: long product lists pass through as is.
  */
@@ -142,6 +143,8 @@ export function customerFacing(given: unknown): unknown {
 
 function answerField(key: string, v: unknown): unknown {
   if (key === "metadata") return publicProductMetadata(asSent(v));
+  // Below 0 = no order number yet (issue 2271).
+  if (key === "display_id" && typeof v === "number") return realOrderNumber(v);
   if (key === "credit_lines") return customerFacing(publicCreditLines(v));
   if (key === "order" || key === "orders") return customerFacing(publicOrderMetadata(v));
   if (key === "payment_session" || key === "payment_sessions") {

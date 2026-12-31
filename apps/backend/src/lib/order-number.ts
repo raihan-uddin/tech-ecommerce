@@ -28,6 +28,36 @@ const TRIES = 3;
 export const realOrderNumber = (n: number | null | undefined): number | null =>
   typeof n === "number" && n > 0 ? n : null;
 
+/** For the activity log, which nobody can change: the number under `order`, or nothing. */
+export const orderNumberFact = (n: number | null | undefined): { order?: number } => {
+  const order = realOrderNumber(n);
+  return order === null ? {} : { order };
+};
+
+/** How an order without a number is named: when it was placed, in Dhaka time. */
+export const placedAt = (at: string | Date, locale: "en" | "bn" = "en") =>
+  new Date(at).toLocaleString(locale === "bn" ? "bn-BD-u-nu-latn" : "en-GB", {
+    timeZone: "Asia/Dhaka",
+    dateStyle: "medium",
+    timeStyle: "short",
+    ...(locale === "bn" && { hour12: false }),
+  });
+
+/** Staff, on packing and booking. */
+export const NOT_FINISHED =
+  "This order is not finished: it has no order number yet. If it was placed just now, try again in 10 minutes. If not, call the customer. / " +
+  "এই অর্ডারটি সম্পন্ন হয়নি: এর অর্ডার নম্বর এখনও নেই। এইমাত্র অর্ডার করা হলে ১০ মিনিট পরে আবার চেষ্টা করুন। তা না হলে গ্রাহককে কল করুন।";
+
+/** Answered as 409 with its own text: an error of this shape keeps it (see StockBusyError). */
+export class NoOrderNumberError extends Error {
+  readonly status = 409;
+  readonly statusCode = 409;
+  readonly expose = true;
+  constructor(message = NOT_FINISHED) {
+    super(message);
+  }
+}
+
 /** `work` in a short transaction of its own, tried again when it fails. Repeating is safe. */
 async function inOwnTransaction<T>(container: MedusaContainer, work: (trx: Raw) => Promise<T>) {
   const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;

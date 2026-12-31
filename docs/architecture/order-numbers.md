@@ -173,20 +173,21 @@ One helper, `realOrderNumber(n)`, answers the number or nothing. No customer, em
 
 | Place | How it is closed |
 |---|---|
-| Store API: orders, cart completion, tracking, lookup, and an order **inside** another answer (`fields=order.display_id` on a cart, a customer's orders) | One middleware for all `/store` answers, at any depth: `display_id: null` |
+| Store API: orders, cart completion, tracking, lookup, and an order **inside** another answer | One filter for all `/store` answers, at any depth (`customerFacing`): `display_id: null`. Medusa itself also refuses `fields=order.display_id` on a cart or a customer |
 | The customer's personal-data file (`personal-data.ts`) | The order is in it, with an empty number |
 | Storefront: confirmation, account list and detail, return, warranty, cancel | Show the text above, or no number. They must not print "null" |
 | Google Analytics and Meta purchase, browser and server copy | Nothing is sent. Such a purchase is not counted |
 | Guest tracking, account search | A number below 0 is refused or finds nothing, as today |
-| Order emails and texts to customers | Not built without a number. **Also "order cancelled":** a never finished order that staff cancel sends none |
+| Order emails and texts to customers | Not built without a number. **Also "order cancelled":** a never finished order that staff cancel sends none. One that was queued all the same is tried again for a day and goes out when the number is there |
+| Emails to staff about one order (new order, too little stock, the customer cancels or returns) | The same. So staff get no email when the customer cancels a never finished order: they have the email about unfinished orders |
 | Email to staff about unfinished orders | "No number yet", with the time and the link |
-| Packing (`POST /admin/orders/:id/fulfillments`) | 409 "this order is not finished". So there is no parcel, label, delivery email or cash list for it. Courier booking (`parcelOf`) refuses as well: the second lock |
-| Invoice PDF, one or many | 409. In a batch, the message names the orders by time |
+| Packing (`POST /admin/orders/:id/fulfillments`) | 409 "this order is not finished", inside the order's lock. So there is no parcel, label, delivery email or cash list for it. Courier booking and the label (`parcelReference`) refuse as well: the second lock. `parcelOf` itself does not, so that a list for staff never breaks over one order |
+| Invoice PDF, one or many | 409. The message names the orders by time |
 | Files for staff | Order queue CSV: empty field. Medusa's own export is not changed and shows drafts below 0 |
 | Admin screens, ours and Medusa's | Staff only: `#-12`. Short, clearly not an order number |
 | Gateway and refund reference; server log | The payment session's id; the order's id |
 
-**The activity log can only be added to,** so a temporary number would stay for ever. Entries written before the number exists leave it out: `order.late_payment_found` from the repair and from `noteCounted`, `order.paid_without_stock`, and staff entries about unsettled money. The order's id is in every entry. `order.finished_late` reads the number again after `giveOrderNumber`.
+**The activity log can only be added to,** so a temporary number would stay for ever. Entries written before the number exists leave it out: `order.late_payment_found` from the repair and from `noteCounted`, `order.paid_without_stock`, and staff entries about unsettled money (these never had it). The order's id is in every entry. `order.finished_late` reads the number again after `giveOrderNumber`.
 
 ## 6. Existing orders, switch and way back
 

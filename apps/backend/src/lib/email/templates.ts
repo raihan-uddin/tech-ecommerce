@@ -1099,7 +1099,8 @@ export function renderProductRequests(data: {
 export function renderUnfinishedOrders(data: {
   store: OrderEmailData["store"];
   count: number;
-  orders: { number: string; placed: string; url: string | null }[];
+  /** `number`: null = it has none yet (issue 2271). */
+  orders: { number: string | null; placed: string; url: string | null }[];
 }): Pick<EmailMessage, "subject" | "html" | "text"> {
   const { count, orders } = data;
   const subject = count === 1 ? "1 order was not finished" : `${count} orders were not finished`;
@@ -1114,12 +1115,14 @@ export function renderUnfinishedOrders(data: {
       },
       {
         rows: [
-          ...orders.map((o): [string, string] => [o.number, o.placed]),
+          ...orders.map((o): [string, string] => [o.number ?? "No number yet", o.placed]),
           ...(more > 0 ? [[`and ${more} more`, ""] as [string, string]] : []),
         ],
       },
       ...orders.flatMap((o) =>
-        o.url ? [{ link: { label: `Open order ${o.number}`, href: o.url } }] : [],
+        o.url
+          ? [{ link: { label: `Open order ${o.number ?? `of ${o.placed}`}`, href: o.url } }]
+          : [],
       ),
     ],
     data.store,

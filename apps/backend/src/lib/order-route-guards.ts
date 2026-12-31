@@ -11,6 +11,7 @@ import {
 } from "./courier-api/booking";
 import { isOwnDelivery, OWN_DELIVERY } from "./couriers";
 import { withOrderMetadataLock } from "./order-metadata";
+import { NoOrderNumberError } from "./order-number";
 import { endEmptyChange } from "./order-empty-change";
 import { openOrderChange } from "./order-return";
 import { untilAnswered } from "./until-answered";
@@ -85,6 +86,25 @@ export function dropServerParcelKeys(
     for (const key of SERVER_PARCEL_KEYS) delete (meta as Record<string, unknown>)[key];
   }
   next();
+}
+
+/**
+ * For `POST /admin/orders/:id/fulfillments`, inside the order's lock: an order without a number
+ * (issue 2271) is not packed. So it has no parcel, label, delivery email or cash to collect.
+ */
+export async function refuseUnnumbered(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "order",
+    fields: ["display_id"],
+    filters: { id: req.params.id! },
+  });
+  const order = data[0] as { display_id?: unknown } | undefined;
+  // An unknown id is Medusa's 404.
+  next(order && !(Number(order.display_id) > 0) ? new NoOrderNumberError() : undefined);
 }
 
 /**

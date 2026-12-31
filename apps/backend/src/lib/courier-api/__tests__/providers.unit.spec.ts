@@ -11,7 +11,10 @@ import {
   COURIER_WEBHOOKS,
   parcelCod,
   parcelFor,
+  parcelOf,
 } from "../booking";
+import { NOT_FINISHED } from "../../order-number";
+import { labelsOf } from "../../parcel-label/data";
 import { clearPathaoTokens, PATHAO_BASE, pathaoStatus } from "../pathao";
 import { COURIER_STATUSES, CourierError, MAX_RAW_STATUS, retry, type Parcel } from "../provider";
 import { STEADFAST_BASE, steadfastStatus } from "../steadfast";
@@ -556,6 +559,15 @@ describe("parcelFor: the parcel sent to a courier", () => {
     summary: {
       pending_difference: payments.reduce((s, p) => s + (p.captured_at ? 0 : p.amount), 0),
     },
+  });
+
+  it("an order without a number is never booked or labelled (issue 2271)", () => {
+    const one = f("ful_1");
+    const unnumbered = { ...order([one]), display_id: -12 };
+    expect(() => parcelFor(unnumbered, one)).toThrow(NOT_FINISHED);
+    expect(() => labelsOf(unnumbered as never, null, "en")).toThrow(NOT_FINISHED);
+    // The lists of staff do not break over it.
+    expect(parcelOf(unnumbered, one)).toEqual({ n: 1, count: 1 });
   });
 
   it("takes the address, a normalised mobile number and the unpaid COD amount", () => {
