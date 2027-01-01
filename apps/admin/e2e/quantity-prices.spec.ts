@@ -260,11 +260,21 @@ test("below the minimum margin: the row warns, a manager is refused, the Owner g
     body: { message: "down" },
     delayMs: 1500,
   });
-  await reason.press("Enter");
+  // Presses in the same moment send one save; one more while it runs sends none.
+  const sent = async () => {
+    const log = (await (await fetch(`${fake}/log`)).json()) as string[];
+    return log.filter((l) => l === `POST ${path}`).length;
+  };
+  const before = await sent();
+  await reason.evaluate((field) => {
+    const enter = { key: "Enter", bubbles: true, cancelable: true };
+    for (let i = 0; i < 3; i++) field.dispatchEvent(new KeyboardEvent("keydown", enter));
+  });
   await reason.press("Enter");
   // A price typed while it runs goes with the next try, not the one sent before.
   await amount(page, 1).fill("16900");
   await expect(card(page).getByRole("alert")).toBeVisible();
+  expect(await sent()).toBe(before + 1);
   await expect(reason).toHaveValue("Clearing old stock");
   await card(page).getByRole("button", { name: "Save with this reason" }).click();
   await expect(card(page).getByText("Saved", { exact: true })).toBeVisible();

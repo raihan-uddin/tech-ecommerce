@@ -670,6 +670,101 @@ test("a failed save keeps the input and Retry saves it", async ({ page }) => {
   await expect(prices(page).getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
 });
 
+/** Holds the cash price's saves until the test lets them go. */
+async function holdSaves(page: Page) {
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route(`**${shopPrice}`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return letGo;
+}
+const changeOf = (page: Page, what: string) =>
+  prices(page).getByRole("button", { name: `Change ${what}` });
+
+test("while a price saves no other tile opens, so a cost typed after it is kept", async ({
+  page,
+}) => {
+  await open(page, owner);
+  const letGo = await holdSaves(page);
+  await changeOf(page, "cash price").click();
+  await page.getByLabel("New cash price (whole taka)").fill("21000");
+  await page.keyboard.press("Enter");
+  for (const what of ["cash price", "card price", "cost"]) {
+    await expect(changeOf(page, what)).toBeDisabled();
+  }
+  await expect(prices(page).getByRole("switch", { name: "Call for price" })).toBeDisabled();
+  await expect(prices(page).getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await expect(page.getByLabel("New cash price (whole taka)")).toBeFocused();
+  letGo();
+  await expect(tile(page, "Cash price")).toContainText("৳21,000");
+  await expect(changeOf(page, "cash price")).toBeFocused();
+  await expect(prices(page).getByRole("switch", { name: "Call for price" })).toBeEnabled();
+  await changeOf(page, "cost").click();
+  await page.getByLabel("Cost (whole taka)").fill("15000");
+  await page.waitForTimeout(300);
+  await expect(page.getByLabel("Cost (whole taka)")).toHaveValue("15000");
+});
+
+test("a save that fails is always said: Change and Cancel wait, also with the Owner's reason", async ({
+  page,
+}) => {
+  await open(page, owner);
+  const fails = { method: "POST", path: shopPrice, status: 503, body: {}, delayMs: 1500 };
+  const waits = async () => {
+    await expect(changeOf(page, "cost")).toBeDisabled();
+    await expect(prices(page).getByRole("switch", { name: "Call for price" })).toBeDisabled();
+  };
+  const cash = page.getByLabel("New cash price (whole taka)");
+  const alert = prices(page).getByRole("alert");
+  await changeOf(page, "cash price").click();
+  await cash.fill("21000");
+  await fakePost("/fake/answer", fails);
+  await page.keyboard.press("Enter");
+  await waits();
+  await expect(prices(page).getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await expect(alert).toContainText("Not saved");
+  await expect(changeOf(page, "cost")).toBeEnabled();
+  // Retry goes away with the error: the focus goes to the field, not to the top of the page.
+  await fakePost("/fake/answer", fails);
+  await prices(page).getByRole("button", { name: "Retry" }).click();
+  await waits();
+  await expect(cash).toBeFocused();
+  await expect(alert).toContainText("Not saved");
+
+  await cash.fill("17000");
+  await cash.press("Enter");
+  const reason = page.getByLabel(/^Reason/);
+  await reason.fill("Clearing old stock");
+  await fakePost("/fake/answer", fails);
+  await reason.press("Enter");
+  await waits();
+  await expect(prices(page).getByRole("button", { name: "Go back" })).toBeDisabled();
+  await expect(reason).toBeFocused();
+  await expect(alert).toContainText("Not saved");
+  await expect(changeOf(page, "cost")).toBeEnabled();
+});
+
+test("presses in the same moment send one save", async ({ page }) => {
+  await open(page, owner);
+  await changeOf(page, "cash price").click();
+  const cash = page.getByLabel("New cash price (whole taka)");
+  await cash.fill("17000");
+  await cash.evaluate((field: HTMLInputElement) => {
+    for (let i = 0; i < 3; i++) field.form!.requestSubmit();
+  });
+  const reason = page.getByLabel(/^Reason/);
+  await reason.fill("Clearing old stock");
+  expect(await writes()).toHaveLength(1);
+  await reason.evaluate((field) => {
+    const enter = { key: "Enter", bubbles: true, cancelable: true };
+    for (let i = 0; i < 3; i++) field.dispatchEvent(new KeyboardEvent("keydown", enter));
+  });
+  await expect(tile(page, "Cash price")).toContainText("৳17,000");
+  expect(await writes()).toHaveLength(2);
+});
+
 test("changed meanwhile: nothing is written, Load again shows the new prices", async ({ page }) => {
   await open(page, owner);
   await prices(page).getByRole("button", { name: "Change cash price" }).click();
