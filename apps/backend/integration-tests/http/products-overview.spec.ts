@@ -222,6 +222,12 @@ medusaIntegrationTestRunner({
         expect(titles(await get("?q=recorder&tab=noindex"))).toEqual(["Delta recorder"]);
         expect(titles(await get("?q=sku-b"))).toEqual(["Bravo camera"]);
 
+        // One product by its id (issue 2370), with the same flags.
+        const [delta] = (await get("?q=delta")).data.products;
+        const one = await get(`?id=${delta.id}&limit=1`);
+        expect([one.data.count, one.data.products]).toEqual([1, [delta]]);
+        expect((await get("?id=prod_none")).data.count).toBe(0);
+
         const page = await get("?limit=2&offset=2");
         expect(titles(page)).toEqual(["Charlie recorder", "Delta recorder"]);
         expect(page.data.count).toBe(4);

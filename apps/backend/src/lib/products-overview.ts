@@ -393,6 +393,8 @@ export function matchesPlacement(
 export const ALSO_FILTERS = OVERVIEW_TABS.filter((t) => t !== "all");
 
 export type OverviewQuery = {
+  /** Only this product (issue 2370). */
+  id?: string | undefined;
   tab: OverviewTab;
   q: string;
   /** Narrow the tab further: a row must be in every one of these as well. */
@@ -421,6 +423,7 @@ export function queryOverview(rows: OverviewRow[], query: OverviewQuery) {
   };
   const narrowed = rows.filter(
     (r) =>
+      (!query.id || r.id === query.id) &&
       matchesSearch(r, query.q) &&
       query.also.every((f) => inTab(r, f)) &&
       matchesPlacement(r, placement),

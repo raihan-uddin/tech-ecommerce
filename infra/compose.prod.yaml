@@ -158,6 +158,10 @@ services:
     environment:
       <<: *backend-env
       MEDUSA_WORKER_MODE: server
+      # Links from Medusa's admin to the new one at panel.<domain> (issue 384): only while the
+      # profile `admin` below is on, so this is the same value that starts it.
+      COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}
+      ADMIN_CATALOGUE_MODERN: ${ADMIN_CATALOGUE_MODERN:-off}
       # Cloudflare Turnstile bot check on the public forms (issue 34): empty = off.
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       # "Continue with Google" for customers (#920, docs/runbooks/google-sign-in.md): both empty = off.

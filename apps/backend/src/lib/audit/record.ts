@@ -1,3 +1,4 @@
+/// <reference lib="es2024.string" /> // `toWellFormed`: newer than the ES2022 types
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, generateEntityId, Modules } from "@medusajs/framework/utils";
 import { createStep, StepResponse } from "@medusajs/framework/workflows-sdk";
@@ -89,6 +90,8 @@ export function isSecretKey(key: string): boolean {
 }
 
 const NUL = String.fromCharCode(0);
+/** Text that Postgres json can store: without NUL and without half of a surrogate pair. */
+const storableText = (text: string) => text.replaceAll(NUL, "").toWellFormed();
 
 /** `https://x/cb?token=…#frag` → `https://x/cb`: query strings often carry tokens (A1). */
 function stripUrlQuery(value: string): string {
@@ -96,16 +99,16 @@ function stripUrlQuery(value: string): string {
 }
 
 /**
- * Masks secret values, strips query strings from URL values and NUL characters (Postgres json
- * cannot store them, H2).
+ * Masks secret values, strips query strings from URL values and what Postgres json cannot store
+ * (`storableText`, H2).
  */
 export function maskSecrets(value: unknown): unknown {
-  if (typeof value === "string") return stripUrlQuery(value.replaceAll(NUL, ""));
+  if (typeof value === "string") return stripUrlQuery(storableText(value));
   if (Array.isArray(value)) return value.map(maskSecrets);
   if (value && typeof value === "object" && !(value instanceof Date)) {
     return Object.fromEntries(
       Object.entries(value).map(([k, v]) => [
-        k.replaceAll(NUL, ""),
+        storableText(k),
         isSecretKey(k) && v !== null && v !== undefined && v !== "" ? MASK : maskSecrets(v),
       ]),
     );
@@ -121,7 +124,11 @@ function storable(v: unknown): Record<string, unknown> | null {
   const masked = maskSecrets(v);
   const json = JSON.stringify(masked);
   if (json.length > MAX_STORED_JSON) {
-    return { _truncated: true, _size: json.length, head: json.slice(0, MAX_STORED_JSON) };
+    return {
+      _truncated: true,
+      _size: json.length,
+      head: json.slice(0, MAX_STORED_JSON).toWellFormed(),
+    };
   }
   return (typeof masked === "object" ? masked : { value: masked }) as Record<string, unknown>;
 }
@@ -147,7 +154,7 @@ function entryOf(input: AuditInput, actorEmail: string | null) {
     user_agent: input.actor.user_agent?.slice(0, 512) ?? null,
     action: input.action,
     entity_type: input.entity_type,
-    entity_id: input.entity_id ?? null,
+    entity_id: (input.entity_id && storableText(input.entity_id)) ?? null,
     before: storable(input.before),
     after: storable(input.after),
     source: input.source ?? "medusa",
@@ -209,6 +216,9 @@ export async function recordAudits(
     .createAuditEntries(inputs.map((i) => entryOf({ ...i, actor }, email)));
 }
 
+/** Longer than any id of ours, also two joined by ":". */
+const MAX_ENTITY_ID = 100;
+
 export const AUDIT_RETRY_DELAYS_MS = [200, 1000, 5000];
 
 /**
@@ -218,15 +228,24 @@ export const AUDIT_RETRY_DELAYS_MS = [200, 1000, 5000];
  * request (#294 owner rule, security review H2). `onRetry` is called when a try has failed and
  * another will follow after a wait.
  */
-export async function recordAuditWithRetry(
+export const recordAuditWithRetry = (
   container: MedusaContainer,
   input: AuditInput,
   delays = AUDIT_RETRY_DELAYS_MS,
   onRetry?: () => void,
+) => auditRowsWithRetry(container, [input], delays, onRetry);
+
+/** The same for one save with several entries by one person: all of them, or none (#2443). */
+export async function auditRowsWithRetry(
+  container: MedusaContainer,
+  inputs: AuditInput[],
+  delays = AUDIT_RETRY_DELAYS_MS,
+  onRetry?: () => void,
 ): Promise<"stored" | "minimal" | "lost"> {
+  const [input] = inputs as [AuditInput];
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     try {
-      await recordAudit(container, input);
+      await recordAudits(container, input.actor, inputs);
       return "stored";
     } catch {
       onRetry?.();
@@ -234,22 +253,29 @@ export async function recordAuditWithRetry(
     }
   }
   try {
-    await recordAudit(container, {
-      ...input,
-      before: null,
-      after: { _unstorable: true },
-    });
+    await recordAudits(
+      container,
+      input.actor,
+      inputs.map((i) => ({
+        ...i,
+        // A very long id (it can come from the path) may be why: it does not fit the index.
+        entity_id: i.entity_id && i.entity_id.length > MAX_ENTITY_ID ? null : i.entity_id,
+        before: null,
+        after: { _unstorable: true },
+      })),
+    );
     return "minimal";
   } catch (err) {
-    // infra/scripts/log-alerts.sh emails this line (at most hourly): the action and the record id
-    // only. An id that does not look like one (it can come from the path) is left out. The rest
+    // infra/scripts/log-alerts.sh emails this line (at most hourly): the action, the record id
+    // and the number of entries only. An id that does not look like one (it can come from the path) is left out. The rest
     // is for the server log. Nothing here needs the database, so it cannot fail for the same
     // reason or loop.
     const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
-    const id = input.entity_id ?? "";
+    const id = (inputs.length === 1 && input.entity_id) || "";
     logger.error(
       `[audit] ALERT: entry lost after ${delays.length + 2} attempts: action=${input.action} ` +
-        `id=${id.split(":").every((part) => RECORD_ID.test(part)) ? id : "none"}`,
+        `id=${id.split(":").every((part) => RECORD_ID.test(part)) ? id : "none"} ` +
+        `entries=${inputs.length}`,
     );
     logger.warn(
       `[audit] lost entry: action=${input.action} entity_type=${input.entity_type} ` +

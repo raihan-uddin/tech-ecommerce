@@ -83,6 +83,22 @@ function Filters(props: { value: AuditFilters; onChange: (f: AuditFilters) => vo
         />
       </div>
       <div className="flex flex-col gap-y-1">
+        <Label htmlFor="a-product">
+          {t({
+            en: "Product ID (with its variants and stock)",
+            bn: "পণ্যের ID (ভ্যারিয়েন্ট ও স্টকসহ)",
+          })}
+        </Label>
+        <Input
+          id="a-product"
+          size="small"
+          maxLength={100}
+          placeholder={t({ en: "e.g. prod_01…", bn: "যেমন prod_01…" })}
+          value={f.product_id}
+          onChange={(e) => set({ product_id: e.target.value })}
+        />
+      </div>
+      <div className="flex flex-col gap-y-1">
         <Label>{t({ en: "Where", bn: "কোথায়" })}</Label>
         <Select
           value={f.source || ALL}

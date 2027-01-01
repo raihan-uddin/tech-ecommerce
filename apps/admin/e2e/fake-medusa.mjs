@@ -269,8 +269,11 @@ function newProductRoute(req, url, body) {
     !url.searchParams.has("tab")
   ) {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
+    const one = url.searchParams.get("id");
     const hit = (texts) => q && texts.some((t) => t.toLowerCase().includes(q));
-    const rows = [...made.values()].map(madeRow).filter((r) => hit([r.handle, ...r.skus]));
+    const rows = [...made.values()]
+      .map(madeRow)
+      .filter((r) => (one ? r.id === one : hit([r.handle, ...r.skus])));
     // The fixed product by its SKU; by its address the answer below stays.
     const skus = product.variants.map((v) => v.sku);
     if (hit(skus)) rows.unshift({ id: PRODUCT_ID, handle: product.handle, skus, ...gaps });
@@ -560,6 +563,7 @@ function priceTableRoute(req, url, body) {
   if (req.method === "GET" && url.pathname === "/admin/products-overview") {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
     const brand = url.searchParams.get("brand");
+    const one = url.searchParams.get("id");
     const noPrice = (url.searchParams.get("also") ?? "").split(",").includes("no_price");
     const variants = url.searchParams.get("variants") === "true";
     if (variants && !has("prices.view"))
@@ -570,6 +574,7 @@ function priceTableRoute(req, url, body) {
           p.title.toLowerCase().includes(q) ||
           p.variants.some((v) => v.sku.toLowerCase().includes(q))) &&
         (!brand || p.brand_id === brand) &&
+        (!one || p.id === one) &&
         (!noPrice || p.variants.some((v) => v.shop === null && !v.cfp)),
     );
     const limit = Number(url.searchParams.get("limit") ?? 50);
@@ -1411,9 +1416,29 @@ const server = createServer(async (req, res) => {
     // As the real route: q is at most 100 characters.
     if ((url.searchParams.get("q") ?? "").length > 100) return send(res, 400, { message: "q" });
     // `/fake/gaps {no_row: true}`: the search does not find the product.
-    if (gaps.no_row) return send(res, 200, { products: [], count: 0 });
+    const one = url.searchParams.get("id");
+    if (gaps.no_row || (one && one !== PRODUCT_ID))
+      return send(res, 200, { products: [], count: 0 });
+    // `{crowded}`: a search by text finds more products than one answer holds.
+    if (gaps.crowded && !one) {
+      const others = Array.from({ length: 100 }, (_, i) => ({ id: `prod_other${i}` }));
+      return send(res, 200, { products: others, count: 101 });
+    }
     return send(res, 200, {
-      products: [{ id: PRODUCT_ID, ...gaps, no_category: product.categories.length === 0 }],
+      products: [
+        {
+          id: PRODUCT_ID,
+          // As lib/products-overview.ts reads them from the product and its check (issue 2370).
+          needs_photo: product.metadata.needs_photo === true || !product.thumbnail,
+          missing_content: !product.description.trim(),
+          content_status: "unique",
+          noindex: product.metadata.seo_noindex === true,
+          needs_check: productCheck?.status === "open",
+          possible_duplicates: twins.length > 0,
+          ...gaps,
+          no_category: product.categories.length === 0,
+        },
+      ],
       count: 1,
     });
   }
@@ -1807,13 +1832,15 @@ async function seoRoute(req, url, body, res) {
 // --- Quantity prices of the product screen (issue 2366) ---
 // GET/POST /admin/variants/:id/quantity-prices as the real route (issue 905): `enabled` is the
 // shop's flag, tiers are checked as assertSaneTiers against the variant's own shop price.
-// `/fake/quantity-prices {enabled?, restricted?, variant?, tiers?}` sets them (someone else changes them).
+// `/fake/quantity-prices {enabled?, restricted?, variant?, tiers?, list?, other_lists?}` sets them (someone else changes them).
 let quantity = freshQuantity();
 function freshQuantity() {
   return {
     enabled: true,
     delayMs: 0,
     restricted: false,
+    // Its own price list, and others that sell the variant too (issue 2442).
+    lists: { list: null, other_lists: [] },
     tiers: new Map([[VARIANT_ID, [{ min_quantity: 5, amount: 18000 }]]]),
   };
 }
@@ -1825,6 +1852,7 @@ function quantityView(id) {
       amount: v.shop,
       tiers: quantity.tiers.get(id) ?? [],
       restricted: quantity.restricted,
+      ...quantity.lists,
     },
   };
 }
@@ -1853,6 +1881,7 @@ function quantityPricesRoute(req, url, body, res) {
     if (typeof body.enabled === "boolean") quantity.enabled = body.enabled;
     if (typeof body.restricted === "boolean") quantity.restricted = body.restricted;
     if (typeof body.delayMs === "number") quantity.delayMs = body.delayMs;
+    for (const k of ["list", "other_lists"]) if (body[k]) quantity.lists[k] = body[k];
     if (body.tiers) quantity.tiers.set(body.variant ?? VARIANT_ID, body.tiers);
     send(res, 204);
     return true;

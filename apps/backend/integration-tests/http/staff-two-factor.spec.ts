@@ -42,6 +42,7 @@ medusaIntegrationTestRunner({
           role: Role;
           roles: Role[];
           support_ends_at?: string | null;
+          new_admin?: { url: string; catalogue_modern: boolean } | null;
           staff: {
             id: string;
             mfa: boolean | null;
@@ -170,6 +171,38 @@ medusaIntegrationTestRunner({
         expect((await call("get", "/admin/products", manager.headers)).status).toBe(200);
         const me = await call("get", "/admin/me/permissions", manager.headers);
         expect(me.data.two_factor).toBeNull();
+      });
+
+      it("says where the new admin is: only while it is on, and to who can sign in there (issue 384)", async () => {
+        const before = { ...process.env };
+        const newAdmin = async (headers: object) => {
+          const me = await call("get", "/admin/me/permissions", headers);
+          expect(me.status).toBe(200);
+          return me.data.new_admin;
+        };
+        try {
+          process.env.STOREFRONT_URL = "https://shop.example";
+          process.env.COMPOSE_PROFILES = "storefront,cms";
+          const boss = await owner();
+          const manager = await staff("manager");
+          const writer = await staff("writer");
+          expect(await newAdmin(manager.headers)).toBeNull();
+
+          process.env.COMPOSE_PROFILES = "storefront,cms,admin";
+          const there = { url: "https://panel.shop.example", catalogue_modern: false };
+          expect(await newAdmin(manager.headers)).toEqual(there);
+          expect(await newAdmin(writer.headers)).toEqual(there);
+          process.env.ADMIN_CATALOGUE_MODERN = "on";
+          expect(await newAdmin(writer.headers)).toEqual({ ...there, catalogue_modern: true });
+
+          // The new admin cannot ask for a code yet (issue 2309): a link would end at its sign-in.
+          expect(await newAdmin(boss.headers)).toBeNull();
+          expect((await requires(boss.headers, "manager", true)).status).toBe(200);
+          expect(await newAdmin(manager.headers)).toBeNull();
+          expect((await call("get", "/admin/me/permissions")).status).toBe(401);
+        } finally {
+          process.env = before;
+        }
       });
 
       it("a role that requires it: set up, sign in with a code, then everything works", async () => {

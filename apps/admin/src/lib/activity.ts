@@ -163,10 +163,13 @@ const WHEN = new Intl.DateTimeFormat("en-GB", {
 /** "30 Dec 2026, 16:00", Dhaka time. */
 export const whenOf = (iso: string): string => WHEN.format(new Date(iso));
 
-/** The old admin's Activity log filtered to this record, or null without a valid host. */
-export function activityLogHref(storeHost: string, entityId: string): string | null {
+/**
+ * The old admin's Activity log of this product, its variants and its stock, as the card (issue
+ * 2443), or null without a valid host.
+ */
+export function activityLogHref(storeHost: string, productId: string): string | null {
   // The same host check as the product's own old-admin link.
-  if (!oldAdminHref(storeHost, entityId)) return null;
-  const q = new URLSearchParams({ entity_id: entityId });
+  if (!oldAdminHref(storeHost, productId)) return null;
+  const q = new URLSearchParams({ product_id: productId });
   return `https://admin.${storeHost}/app/settings/activity-log?${q}`;
 }

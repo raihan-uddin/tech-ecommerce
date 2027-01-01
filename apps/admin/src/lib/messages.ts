@@ -60,6 +60,32 @@ export function knownError(value: unknown): string {
   return SIGN_IN_ERRORS.unavailable;
 }
 
+/** "Needs work": the products list's chips (issue 2367) and the product's own (issue 2370). */
+const NEEDS_WORK = {
+  label: "Needs work",
+  countsHelp: "Counts cover the search and filters, not the tab.",
+  chips: {
+    no_price: "No price",
+    no_category: "No category",
+    needs_photo: "Needs photo",
+    missing_content: "Missing content",
+    needs_check: "Needs check",
+    possible_duplicates: "Possible duplicates",
+    noindex: "Hidden from Google",
+    distributor_copy: "Distributor text",
+  },
+  help: {
+    no_price: "Customers cannot buy it: no price and not call for price.",
+    no_category: "In no category: shoppers find it only by search.",
+    needs_photo: "No photo yet, or marked as needing a better one.",
+    missing_content: "It has no description yet.",
+    needs_check: "Someone asked for its data to be checked.",
+    possible_duplicates: "Another product has the same model code or name.",
+    noindex: "Marked so that Google does not show it.",
+    distributor_copy: "Its text is the distributor's, not the shop's own.",
+  },
+} as const;
+
 /** The product screen (issue 2313). */
 export const PRODUCT = {
   pageTitle: "Product",
@@ -99,6 +125,19 @@ export const PRODUCT = {
     handleRefused:
       "This address cannot be used. Use small letters, numbers and dashes (for example dome-camera-4mp), one that no other product has.",
     handleChanged: (old: string) => `The old address /${old} will lead to the new one.`,
+  },
+  // What the product still needs, in the meta line (issue 2370), in the words of the list's chips.
+  work: {
+    loading: "Checking what needs work",
+    nothing: "Nothing to fix",
+    unknown: "Could not check what needs work.",
+    retry: "Retry",
+    inOldAdmin: " (opens in the old admin, in a new tab)",
+    items: { ...NEEDS_WORK.chips, stock_not_counted: "Stock not counted" },
+    help: {
+      ...NEEDS_WORK.help,
+      stock_not_counted: "The shop does not count its stock, so it never shows as sold out.",
+    },
   },
   status: {
     title: "Status",
@@ -724,30 +763,7 @@ export const PRODUCTS = {
     notCounted: "Not counted",
     notSold: (name: string, units: string) => `${name} ${units} (not for sale)`,
   },
-  needs: {
-    label: "Needs work",
-    countsHelp: "Counts cover the search and filters, not the tab.",
-    chips: {
-      no_price: "No price",
-      no_category: "No category",
-      needs_photo: "Needs photo",
-      missing_content: "Missing content",
-      needs_check: "Needs check",
-      possible_duplicates: "Possible duplicates",
-      noindex: "Hidden from Google",
-      distributor_copy: "Distributor text",
-    },
-    help: {
-      no_price: "Customers cannot buy it: no price and not call for price.",
-      no_category: "In no category: shoppers find it only by search.",
-      needs_photo: "No photo yet, or marked as needing a better one.",
-      missing_content: "It has no description yet.",
-      needs_check: "Someone asked for its data to be checked.",
-      possible_duplicates: "Another product has the same model code or name.",
-      noindex: "Marked so that Google does not show it.",
-      distributor_copy: "Its text is the distributor's, not the shop's own.",
-    },
-  },
+  needs: NEEDS_WORK,
   content: { unique: "Unique", distributor_copy: "Distributor copy", missing: "No text" },
   // Publishing only; the stock state is its own pill in the Stock column (issue 2400).
   status: {
@@ -1767,6 +1783,8 @@ export const ACTIVITY = {
     "products.create": "Added the product",
     "products.update": "Changed the product",
     "products.delete": "Deleted the product",
+    "products.import": "In an imported file",
+    "products.imports": "In an imported file",
     "product.attributes.update": "Changed specifications",
     "product.content.update": "Changed product texts",
     "product.seo.update": "Changed search texts (SEO)",
@@ -2048,6 +2066,27 @@ export const QUANTITY_PRICES = {
   staleBody: "The price of one piece and the rows may be old. What you typed stays. Try again.",
   retry: "Retry",
   readOnly: "Your role can see quantity prices but not change them.",
+  lists: {
+    offTitle: "Customers do not pay these prices",
+    off: (title: string) =>
+      `The price list of this card, “${title}”, is switched off. To switch it on, open it in the old admin under Price Lists and set its status to Active. Not sure? Ask the Owner or our support.`,
+    ended: (title: string, when: string) =>
+      `The price list of this card, “${title}”, ended on ${when}. To use the prices again, open it in the old admin under Price Lists and change its end date. Not sure? Ask the Owner or our support.`,
+    offEnded: (title: string, when: string) =>
+      `The price list of this card, “${title}”, is switched off, and it ended on ${when}. To use the prices again, open it in the old admin under Price Lists, set its status to Active and change its end date. Not sure? Ask the Owner or our support.`,
+    own: (title: string, terms: string) =>
+      `The prices in this card are in the price list “${title}”: ${terms}.`,
+    other: (title: string, terms: string) =>
+      `Another quantity price list has prices for this variant too: “${title}” (${terms}). They are not in this card. To see or change them, open that list in the old admin under Price Lists.`,
+    everyone: "for every customer",
+    some: "only for some customers or one region",
+    groups: (names: readonly string[]) =>
+      `only for the customer group${names.length > 1 ? "s" : ""} ${names.join(", ")}`,
+    from: (when: string) => `from ${when}`,
+    until: (when: string) => `until ${when}`,
+    fromUntil: (from: string, until: string) => `from ${from} until ${until}`,
+    noEnd: "no end date",
+  },
   restricted:
     "At least one of these prices is for one customer group or one region only, so they cannot be changed here. To keep that price, or if you are not sure which one it is, remove nothing and ask the Owner or our support. To remove it, in the old admin: open “Bulk pricing” under Price Lists and press “Edit prices” in the Products box. Press the small icon in the price cell of the variant, remove the row with its X and press “Save”, then save the page too. After that you can change the prices here again. Prices in this card are for every customer: do not type the price of one group here.",
 } as const;
