@@ -247,6 +247,30 @@ describe("admin route table (#284)", () => {
     expect(satisfies(role("manager"), noindex)).toBe(true);
   });
 
+  it("product edits: the stale-write precondition alone needs no catalogue.edit (issue 2325)", async () => {
+    const p = "/admin/products/prod_1";
+    const at = "2026-12-31T10:00:00.123Z";
+    const writer = role("writer");
+    // Only expected_updated_at, or an empty/null additional_data (no change): content-safe.
+    for (const additional_data of [{ expected_updated_at: at }, {}, null]) {
+      const n = await need("POST", p, { title: "y", additional_data });
+      expect(n).toEqual({ any: ["catalogue.edit_content", "catalogue.edit"] });
+      expect(satisfies(writer, n)).toBe(true);
+    }
+    // Any other key, the brand included, still needs catalogue.edit.
+    for (const additional_data of [
+      { brand_id: "brand_1", expected_updated_at: at },
+      { brand_id: null },
+      { description_approved: true },
+      [at],
+      "x",
+    ]) {
+      const n = await need("POST", p, { title: "y", additional_data });
+      expect(n).toEqual({ all: ["catalogue.edit"] });
+      expect(satisfies(writer, n)).toBe(false);
+    }
+  });
+
   it("product details: content roles edit the facts; the warranty needs catalogue.edit (issue 297)", async () => {
     const p = "/admin/products/prod_1/details";
     expect(await need("POST", p, { model_number: "X", features: ["a"] })).toEqual({

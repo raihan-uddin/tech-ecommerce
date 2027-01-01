@@ -40,6 +40,8 @@ type Cart = {
   items: Line[];
   shipping_option_id?: string;
   provider_id?: string;
+  /** Of the gateway payment: a new one with every payment that starts. */
+  session_id?: string;
   /** Set by the test hook: the gateway is on for this cart, and what it says about the payment. */
   gateway?:
     | "unpaid"
@@ -609,11 +611,16 @@ function serialize(c: Cart) {
           payment_sessions: c.provider_id
             ? [
                 {
+                  id: c.session_id ?? `payses_${c.id}`,
                   provider_id: c.provider_id,
                   status: isGateway(c.provider_id) && c.gateway === "failed" ? "error" : "pending",
                   amount: item_total + shipping_total,
                   ...(isGateway(c.provider_id) && {
-                    data: { redirect_url: GATEWAYS[c.provider_id!]!.page },
+                    data: {
+                      redirect_url: GATEWAYS[c.provider_id!]!.page,
+                      // Kept by the backend: the gateway was asked and did not say.
+                      no_answer: c.gateway === "silent",
+                    },
                   }),
                 },
               ]
@@ -863,6 +870,7 @@ export function handleCarts(
           });
         }
         c.provider_id = providerId;
+        c.session_id = nextId("payses");
         // Like the backend (issue 494): the fee of this method, on items + delivery, before
         // the session is opened for the new total.
         c.fee = undefined;
