@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, type ReactNode, type RefObject } from "react";
+import { useId, useRef, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { cx } from "./cx.ts";
 import { IconX } from "./icons/generated.tsx";
@@ -39,6 +39,18 @@ interface DialogBaseProps {
   fullscreen?: boolean;
   className?: string;
 }
+
+const never = () => () => {};
+/**
+ * False on the server and while its page hydrates, so a dialog that is open from the start renders
+ * nothing there, as the server did, and opens right after. True at once for any later render.
+ */
+const useInBrowser = () =>
+  useSyncExternalStore(
+    never,
+    () => true,
+    () => false,
+  );
 
 const closeBtn =
   "inline-flex size-11 md:size-9 shrink-0 items-center justify-center rounded-md text-fg-secondary hover:bg-surface-page hover:text-fg-primary " +
@@ -125,8 +137,9 @@ export function Modal({
   const panel = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const titleId = useId();
-  useDialog(open, onClose, panel, root, initialFocus);
-  if (!open || typeof document === "undefined") return null;
+  const shown = useInBrowser() && open;
+  useDialog(shown, onClose, panel, root, initialFocus);
+  if (!shown) return null;
   return createPortal(
     <div
       ref={root}
@@ -205,8 +218,9 @@ export function Drawer({
   const panel = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const titleId = useId();
-  useDialog(open, onClose, panel, root, initialFocus);
-  if (!open || typeof document === "undefined") return null;
+  const shown = useInBrowser() && open;
+  useDialog(shown, onClose, panel, root, initialFocus);
+  if (!shown) return null;
   return createPortal(
     <div ref={root} className="fixed inset-0 z-50">
       <div
