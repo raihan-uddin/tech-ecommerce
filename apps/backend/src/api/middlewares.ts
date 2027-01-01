@@ -275,13 +275,8 @@ import { hasLimitedCoupon, hideMark, refuseMarkedCode } from "../lib/payments/ke
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
 import { webhookFailureAnswer } from "../lib/payments/webhook-answer";
-import {
-  handleError,
-  noNulCharacter,
-  withinLimits,
-  plainPathOnly,
-  validPathOnly,
-} from "../lib/plain-path";
+import { handleErrorWithPhoneClash } from "../lib/phone-clash";
+import { noNulCharacter, withinLimits, plainPathOnly, validPathOnly } from "../lib/plain-path";
 import { maskRequestLog } from "../lib/request-log";
 import { hit, ipKey, rateLimit } from "../lib/rate-limit";
 import { cartNeedsRedis } from "../lib/redis-outage";
@@ -290,6 +285,8 @@ import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
 import { addReservationOrders } from "../lib/reservation-orders";
+import { holdTaxLock, regionTaxGuard, storeTaxGuard } from "../lib/tax-setting-guard";
+import { revokeAtOnceOnly } from "../lib/api-key-revoke";
 import { connectorGuard } from "../lib/rbac/connector-guard";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import {
@@ -1064,7 +1061,7 @@ const IN_AND_OUT = [
 ] as const;
 
 export default defineMiddlewares({
-  errorHandler: handleError,
+  errorHandler: handleErrorWithPhoneClash,
   routes: [
     // Stays first, on every route: request paths must be valid, bodies without very many levels
     // or parts, and texts without a NUL character.
@@ -1344,11 +1341,22 @@ export default defineMiddlewares({
       middlewares: [invoiceLimit("admin-parcel-labels")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
+    { matcher: "/admin/api-keys/:id/revoke", methods: ["POST"], middlewares: [revokeAtOnceOnly] },
     // An online gateway stays in its region (issue 2174).
     {
       matcher: "/admin/regions/:id",
       methods: ["POST", "DELETE"],
       middlewares: [keepGatewaysInRegion],
+    },
+    // The VAT values Medusa keeps itself: only the Owner changes them, as in Settings → Tax.
+    { matcher: "/admin/regions/:id", methods: ["POST"], middlewares: [regionTaxGuard] },
+    { matcher: "/admin/stores/:id", methods: ["POST"], middlewares: [storeTaxGuard] },
+    { matcher: "/admin/settings/tax", methods: ["POST"], middlewares: [holdTaxLock] },
+    { matcher: "/admin/price-preferences", methods: ["POST"], middlewares: [holdTaxLock] },
+    {
+      matcher: "/admin/price-preferences/:id",
+      methods: ["POST", "DELETE"],
+      middlewares: [holdTaxLock],
     },
     // Settings Medusa saves but that never work in the shop (issue 2051), and no promotion below
     // cost plus the minimum margin without a reason (issue 352).

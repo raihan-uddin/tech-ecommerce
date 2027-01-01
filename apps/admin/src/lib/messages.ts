@@ -498,14 +498,8 @@ export const PRICES = {
   costField: "Cost (whole taka)",
   costHelp: "What the shop paid for one. Only roles that may see costs see it.",
   costInvalid: "Enter a whole number of taka, 0 or more.",
-  tooLow: {
-    title: "Price is too low",
-    body: (pct: number, lowest: string) =>
-      `It is below cost plus the minimum margin (${pct}%). The lowest price that keeps it is ${lowest}.`,
-    confirm: "Save anyway",
-    back: "Go back",
-  },
   cfp: {
+    back: "Go back",
     help: "The shop shows “Call for price” instead of a price.",
     onTitle: "Switch on call for price?",
     onBody: (cash: string | null, special = 0) =>
@@ -611,7 +605,9 @@ export const SALE = {
     reason: "Write a reason of 3 to 500 characters.",
   } as Record<string, string>,
   belowMargin: (pct: number, lowest: string) =>
-    `Below cost plus the minimum margin (${pct}%). The lowest price that keeps it is ${lowest}.`,
+    pct === 0
+      ? `Below the cost price. The lowest price without a loss is ${lowest}.`
+      : `Below cost plus the minimum margin (${pct}%). The lowest price that keeps it is ${lowest}.`,
   belowMarginOwner: "Only you can save it, with a reason.",
   belowMarginOthers: "Only the Owner can save a sale this low.",
   reason: "Reason (the activity log keeps it)",
@@ -1265,18 +1261,12 @@ export const PRICE_TABLE = {
         .filter(Boolean)
         .join(" "),
   },
-  confirm: {
-    title: "Save below the minimum margin?",
-    body: "These prices are below cost plus your shop's minimum margin:",
-    line: (name: string, price: string, lowest: string) =>
-      `${name}: ${price} (lowest that keeps it: ${lowest})`,
-    save: "Save anyway",
-    back: "Go back",
-  },
   // After a save: the rows only the Owner can save (issue 2435).
   owner: {
     title: "Save below the minimum margin with a reason?",
     body: "These prices were not saved: they are below cost plus your shop's minimum margin. Only you can save them.",
+    line: (name: string, price: string, lowest: string) =>
+      `${name}: ${price} (lowest that keeps it: ${lowest})`,
     /** On the row once the question is closed. */
     again: "Not saved: below cost plus the minimum margin. Save again to give a reason.",
   },
@@ -2074,13 +2064,6 @@ export const QUANTITY_PRICES = {
     amountNotFalling: "Must be lower than the price above it.",
   },
   fixFirst: "Fix the marked rows, then save.",
-  tooLow: {
-    title: "A quantity price is below the minimum margin",
-    row: (pieces: string, lowest: string) =>
-      `From ${pieces} pieces: below cost plus the minimum margin. Lowest that keeps it: ${lowest}.`,
-    confirm: "Save anyway",
-    back: "Go back",
-  },
   rowLow: (lowest: string) =>
     `Below cost plus the minimum margin. Lowest that keeps it: ${lowest}.`,
   refusedTitle: "The shop refused these prices",
@@ -2152,4 +2135,55 @@ export const EMAIL_RECOVERY = {
     invalid: "Check the email address and both checks.",
     unavailable: "The link was not sent. Try again later. If it happens again, tell the developer.",
   },
+} as const;
+
+/** Apps & integrations (issue 576, B07 149:2674): read only; set up in the old admin. */
+export const APPS = {
+  title: "Apps & integrations",
+  meta: (available: number, on: number) =>
+    `What the shop is connected to · ${available} listed · ${on} on`,
+  note: "Keys are added and changed in the old admin. This page shows only whether something is set up, never a key.",
+  all: "All",
+  filter: "Show",
+  categories: {
+    payments: "Payments",
+    couriers: "Couriers",
+    messaging: "Messaging",
+    marketing: "Marketing",
+    analytics: "Analytics & SEO",
+    security: "Security",
+  },
+  states: {
+    connected: "Connected",
+    untested: "Set up, not tested yet",
+    attention: "Needs a look",
+    off: "Not set up",
+  },
+  tested: (day: string) => `Last test ${day}`,
+  where: {
+    "/settings/business": "Set up in the old admin: Settings → Business & legal → Integrations",
+    "/seo": "Set up in the old admin: SEO",
+  },
+  open: (name: string) => `Open ${name} in the old admin`,
+  indexnow: "IndexNow",
+  feeds: "Product feeds (Google, Meta)",
+  lines: {
+    email: "Order and account emails",
+    search_console: "Search queries and indexing",
+    bing_webmaster: "Bing search data",
+    cloudflare_access: "Staff sign-in to the admin",
+    ga4: "Visits and sales, with Consent Mode",
+    meta: "Pixel and Conversions API",
+    pathao: "Book, track, COD settlement",
+    steadfast: "Book, track, COD settlement",
+    redx: "Book, track, COD settlement",
+    ecourier: "Book, track, COD settlement",
+    indexnow: "Tells search engines about new and changed pages",
+    feeds: "Product listings for Merchant Center and Meta",
+  } as Record<string, string>,
+  empty: {
+    title: "Nothing to show for your role",
+    description: "Your role cannot see the shop's integrations. Ask the Owner if you need them.",
+  },
+  noneHere: "No apps in this group.",
 } as const;

@@ -35,7 +35,7 @@ export type { DeliverySettings };
 
 /** What the server uses until the shop saves its own: in stock from 4, both forms on. */
 export const STOCK_DEFAULT: StockSettings = { in_stock_min: 4, out_of_stock_listing: "last" };
-/** What the server uses until the shop saves its own: warn only below cost (#753). */
+/** What the server uses until the shop saves its own: the cost price is the limit (#753). */
 export const PRICING_DEFAULT: PricingSettings = { min_margin_pct: 0 };
 export const DEMAND_DEFAULT: DemandSettings = {
   notify_me: true,
@@ -354,6 +354,10 @@ export function settingsAccess(me: MyPermissions | undefined) {
     highlightsOnly: !edit && has("content.publish"),
     // VAT is Owner-only (lead brief, 3 Dec); Developer has settings.edit but not tax.
     tax: me?.role === "owner",
+    // The minimum margin: read-only for everyone else.
+    pricing: me?.role === "owner",
+    // The addresses that get the order emails: the same.
+    orderAlerts: me?.role === "owner",
     integrations: has("integrations.keys.view_status"),
     integrationsEdit: has("integrations.keys.edit"),
   };
