@@ -753,6 +753,8 @@ export const ORDERS = {
   },
   filters: {
     label: "Filter orders",
+    toggle: "Filters",
+    toggleCount: (n: string) => `Filters (${n})`,
     payment: "Payment",
     paymentAll: "Any payment",
     delivery: "Delivery",
@@ -766,7 +768,6 @@ export const ORDERS = {
   search: {
     label: "Find an order",
     placeholder: "Order number, name or phone",
-    help: "Searches all orders, not only the ones in the list below.",
     results: (count: string) => `Orders found: ${count}`,
     more: (count: string) => `The first ${count} are shown. Type more to narrow it down.`,
     none: "No order matches. Check the number or the spelling.",
@@ -861,6 +862,7 @@ export const ORDERS = {
     actionsHelp:
       "These steps are not in the new admin yet. Each button opens this order in the old admin, where its box is.",
     oldAdmin: " (opens the old admin)",
+    oldAdminShort: "· old admin",
     openOld: "Open in the old admin",
     noOldAdmin: "The old admin's address is not set for this shop.",
     act: {

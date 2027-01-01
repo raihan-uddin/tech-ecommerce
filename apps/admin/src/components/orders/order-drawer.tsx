@@ -113,7 +113,7 @@ export function OrderDrawer({
               )}
             </Section>
           </div>
-          <Parcels order={o} />
+          <Parcels order={o} courier={row?.courier ?? null} />
           <Notes order={o} />
           {canSeeHistory ? <History query={history} /> : null}
         </div>
@@ -179,6 +179,9 @@ function Actions({
               className={pillClass("secondary")}
             >
               {D.act[a.id]}
+              <span aria-hidden className="text-caption font-normal text-fg-muted">
+                {D.oldAdminShort}
+              </span>
               <span className="sr-only">
                 {D.oldAdmin}
                 {SHELL.newTab}
@@ -247,25 +250,27 @@ function Amounts({ order }: { order: OrderDetail }) {
   ];
   return (
     <Section title={D.amounts}>
-      <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-body">
+      <dl className="flex flex-col gap-1 text-body">
         {lines
           .filter(([, v]) => typeof v === "number" && v !== 0)
           .map(([label, v]) => (
-            <div key={label} className="contents">
+            <div key={label} className="flex justify-between gap-4">
               <dt className="text-fg-secondary">{label}</dt>
-              <dd className="text-right text-fg-primary tabular-nums">{formatPrice(v!)}</dd>
+              <dd className="text-fg-primary tabular-nums">{formatPrice(v!)}</dd>
             </div>
           ))}
-        <dt className="border-t border-line-default pt-1.5 font-bold text-fg-primary">{D.total}</dt>
-        <dd className="border-t border-line-default pt-1.5 text-right font-extrabold text-fg-primary tabular-nums">
-          {formatPrice(order.total)}
-        </dd>
+        <div className="flex justify-between gap-4 border-t border-line-default pt-1.5">
+          <dt className="font-bold text-fg-primary">{D.total}</dt>
+          <dd className="font-extrabold text-fg-primary tabular-nums">
+            {formatPrice(order.total)}
+          </dd>
+        </div>
       </dl>
     </Section>
   );
 }
 
-function Parcels({ order }: { order: OrderDetail }) {
+function Parcels({ order, courier: named }: { order: OrderDetail; courier: string | null }) {
   const parcels = order.fulfillments ?? [];
   return (
     <Section title={D.parcels}>
@@ -274,7 +279,9 @@ function Parcels({ order }: { order: OrderDetail }) {
       ) : (
         <ul className="flex flex-col gap-2">
           {parcels.map((f, n) => {
-            const courier = typeof f.metadata?.courier === "string" ? f.metadata.courier : null;
+            // The queue names the courier (Pathao); the parcel keeps its code (pathao).
+            const code = typeof f.metadata?.courier === "string" ? f.metadata.courier : null;
+            const courier = code && named?.toLowerCase() === code.toLowerCase() ? named : code;
             const tracking = (f.labels ?? []).map((l) => l.tracking_number).filter(Boolean);
             return (
               <li

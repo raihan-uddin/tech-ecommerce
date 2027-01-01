@@ -903,6 +903,8 @@ const server = createServer(async (req, res) => {
   if (req.method === "POST") bodies.set(url.pathname, body);
   const priced = priceTableRoute(req, url, body);
   if (priced) return send(res, priced[0], priced[1]);
+  const orderAnswer = ordersRoute(req, url); // Orders (issue 2360)
+  if (orderAnswer) return send(res, ...orderAnswer);
   const madeAnswer = newProductRoute(req, url, body); // Add a new product (issue 2318)
   if (madeAnswer) return send(res, ...madeAnswer);
   if (pricesRoute(req, url, body, res)) return;
@@ -1173,6 +1175,304 @@ function contentRoute(body) {
   product.metadata = meta;
   touch();
   return [200, { content: body }];
+}
+
+// --- Orders (issue 2360): the shapes of GET /admin/order-queue (apps/backend/src/api/admin/
+// order-queue/route.ts and lib/order-queue.ts toRow), Medusa's GET /admin/orders (list and one
+// order) and GET /admin/audit. The queue filters, counts and pages here as the route does.
+const QUEUE_NOW = Date.now();
+const NAMES = [
+  "Arif Hossain",
+  "Mitu Akter",
+  "Rahim Uddin",
+  "Nusrat Jahan",
+  "Karim Traders",
+  "Sadia Islam",
+  "Imran Khan",
+  "Tania Rahman",
+];
+const DISTRICTS = ["Khulna", "Chattogram", "Sylhet", "Rajshahi"];
+const STAGES = [
+  "new",
+  "new",
+  "paid",
+  "packed",
+  "shipped",
+  "delivered",
+  "delivered",
+  "returns",
+  "cancelled",
+];
+const ORDER_PRODUCTS = [
+  ["4MP Dome Camera", 3690],
+  ["8-Port PoE Switch", 6800],
+  ["2TB Surveillance Disk", 7400],
+  ["Coaxial Cable 90 m", 2450],
+];
+const orderId = (i) => `order_01JG3Z8Q4W5E6R7T8Y9W0V${String(1000 + i)}`;
+function freshOrders() {
+  return Array.from({ length: 64 }, (_, i) => {
+    const status = STAGES[i % STAGES.length];
+    const payment = i % 4 === 3 ? "other" : i % 7 === 5 ? "showroom" : "cod";
+    const delivery = i % 6 === 4 ? "pickup" : i % 3 === 0 ? "outside_dhaka" : "inside_dhaka";
+    const sent =
+      ["shipped", "delivered", "returns"].includes(status) || (status === "packed" && i % 2 === 0);
+    const courier = delivery !== "pickup" && sent ? (i % 2 ? "Pathao" : "Steadfast") : null;
+    const count = 1 + (i % 3);
+    const items = Array.from({ length: count }, (_, k) => {
+      const [title, price] = ORDER_PRODUCTS[(i + k) % ORDER_PRODUCTS.length];
+      return { id: `ordli_${i}_${k}`, title, quantity: 1 + ((i + k) % 2), unit_price: price };
+    });
+    const total =
+      items.reduce((t, it) => t + it.quantity * it.unit_price, 0) +
+      (delivery === "pickup" ? 0 : 120);
+    const name = NAMES[i % NAMES.length];
+    const district =
+      delivery === "pickup"
+        ? null
+        : delivery === "inside_dhaka"
+          ? "Dhaka"
+          : DISTRICTS[i % DISTRICTS.length];
+    return {
+      id: orderId(i),
+      display_id: 1100 - i,
+      // Newest first: 12 minutes, then about 3 hours apart.
+      created_at: new Date(QUEUE_NOW - (12 + i * 190) * 60_000).toISOString(),
+      customer: name,
+      phone: `0171${String(1000000 + i * 7919).slice(-7)}`,
+      district,
+      address: district ? `House ${i + 3}, Road ${i % 9}, ${district}` : null,
+      items: items.map(({ title, quantity }) => ({ title, quantity })),
+      total,
+      payment,
+      paid: payment !== "cod" ? status !== "new" && status !== "cancelled" : status === "delivered",
+      cod_call:
+        payment === "cod" && status === "new" ? [null, "confirmed", "no_answer"][i % 3] : null,
+      delivery,
+      courier,
+      tracking_number: courier ? `DX${String(50000 + i)}` : null,
+      status,
+      stock_short: status === "paid" && i % 2 === 0,
+      to_pack: ["new", "paid"].includes(status)
+        ? items.map(({ id, quantity }) => ({ id, quantity }))
+        : [],
+      _items: items,
+    };
+  });
+}
+const ORDERS_LIST = freshOrders();
+const QUEUE_TABS = ["all", "new", "paid", "packed", "shipped", "delivered", "cancelled", "returns"];
+const publicRow = (row) => Object.fromEntries(Object.entries(row).filter(([k]) => k !== "_items"));
+const dhakaDay = (ms) => new Date(ms + 6 * 3600_000).toISOString().slice(0, 10);
+
+function queueMatches(r, q) {
+  if (q.get("payment") && r.payment !== q.get("payment")) return false;
+  if (q.get("delivery") && r.delivery !== q.get("delivery")) return false;
+  if (q.get("district") && r.district !== q.get("district")) return false;
+  const call = q.get("cod_call");
+  if (call && (r.payment !== "cod" || (r.cod_call ?? "none") !== call)) return false;
+  const courier = q.get("courier");
+  if (courier) {
+    if (r.delivery === "pickup") return false;
+    if (r.courier !== (courier === "none" ? null : courier)) return false;
+  }
+  return true;
+}
+
+function detailOf(r) {
+  const [first_name, ...rest] = (r.customer ?? "").split(" ");
+  const sent = !!r.courier || ["shipped", "delivered"].includes(r.status);
+  const packed = sent || r.status === "packed";
+  const at = (min) => new Date(Date.parse(r.created_at) + min * 60_000).toISOString();
+  return {
+    id: r.id,
+    display_id: r.display_id,
+    created_at: r.created_at,
+    email: `${first_name.toLowerCase()}@example.com`,
+    total: r.total,
+    item_total: r.total - (r.delivery === "pickup" ? 0 : 120),
+    shipping_total: r.delivery === "pickup" ? 0 : 120,
+    discount_total: 0,
+    tax_total: 0,
+    metadata: {
+      staff_notes:
+        r.display_id % 2 === 0
+          ? [
+              {
+                text: "Customer asked for an evening delivery.",
+                staff_id: "user_1",
+                staff_name: "Sabbir",
+                at: at(20),
+              },
+            ]
+          : [],
+      ...(r.payment === "cod" && r.cod_call
+        ? {
+            cod_call: [
+              {
+                outcome: r.cod_call,
+                note: "Called from the shop phone.",
+                staff_id: "user_1",
+                staff_email: "staff@example.com",
+                at: at(30),
+              },
+            ],
+          }
+        : {}),
+    },
+    items: r._items.map((it) => ({
+      ...it,
+      product_title: it.title,
+      variant_title: "Default variant",
+      variant_sku: `SKU-${it.id.slice(-3)}`,
+      thumbnail: null,
+      total: it.quantity * it.unit_price,
+    })),
+    shipping_address:
+      r.delivery === "pickup"
+        ? { first_name, last_name: rest.join(" "), phone: r.phone }
+        : {
+            first_name,
+            last_name: rest.join(" "),
+            phone: r.phone,
+            address_1: `House ${r.display_id % 40}`,
+            address_2: null,
+            city: r.district,
+            province: null,
+            postal_code: null,
+          },
+    fulfillments: packed
+      ? [
+          {
+            id: `ful_${r.display_id}`,
+            created_at: at(120),
+            shipped_at: sent ? at(240) : null,
+            delivered_at: r.status === "delivered" ? at(2000) : null,
+            canceled_at: null,
+            metadata: r.courier ? { courier: r.courier.toLowerCase() } : {},
+            labels: r.tracking_number ? [{ tracking_number: r.tracking_number }] : [],
+          },
+        ]
+      : [],
+  };
+}
+
+function ordersRoute(req, url) {
+  if (req.method !== "GET") return null;
+  const q = url.searchParams;
+  if (url.pathname === "/admin/order-queue") {
+    if (!can("orders.view")) return [403, { type: "not_allowed", message: "Not allowed" }];
+    const tab = q.get("tab") ?? "all";
+    if (!QUEUE_TABS.includes(tab)) return [400, { type: "invalid_data", message: "tab" }];
+    const limit = Number(q.get("limit") ?? 50);
+    const offset = Number(q.get("offset") ?? 0);
+    const limited = !can("customers.export");
+    // query.ts: a role without customers.export reads the first 200 rows, 31 days at a time.
+    if (limited && offset + limit > 200) {
+      return [
+        403,
+        {
+          type: "not_allowed",
+          message: "Your role sees the first 200 rows of this list only. Use the filters.",
+        },
+      ];
+    }
+    const filtered = ORDERS_LIST.filter((r) => queueMatches(r, q));
+    const rows = tab === "all" ? filtered : filtered.filter((r) => r.status === tab);
+    const counts = Object.fromEntries(QUEUE_TABS.map((t) => [t, 0]));
+    counts.all = filtered.length;
+    for (const r of filtered) counts[r.status] += 1;
+    const names = (key) => [...new Set(ORDERS_LIST.map((r) => r[key]).filter(Boolean))].sort();
+    return [
+      200,
+      {
+        orders: rows.slice(offset, offset + limit).map(publicRow),
+        count: rows.length,
+        offset,
+        limit,
+        counts,
+        districts: names("district"),
+        couriers: names("courier"),
+        capped: false,
+        from: limited ? dhakaDay(QUEUE_NOW - 30 * 86_400_000) : (q.get("from") ?? undefined),
+        to: limited ? dhakaDay(QUEUE_NOW) : (q.get("to") ?? undefined),
+      },
+    ];
+  }
+  if (url.pathname === "/admin/orders") {
+    if (!can("orders.view")) return [403, { type: "not_allowed", message: "Not allowed" }];
+    const text = (q.get("q") ?? "").trim().toLowerCase();
+    const limit = Number(q.get("limit") ?? 20);
+    const hits = ORDERS_LIST.filter(
+      (r) =>
+        !text ||
+        String(r.display_id) === text ||
+        r.customer.toLowerCase().includes(text) ||
+        r.phone.includes(text),
+    );
+    return [
+      200,
+      {
+        orders: hits.slice(0, limit).map((r) => {
+          const d = detailOf(r);
+          return {
+            id: d.id,
+            display_id: d.display_id,
+            created_at: d.created_at,
+            total: d.total,
+            shipping_address: {
+              first_name: d.shipping_address.first_name,
+              last_name: d.shipping_address.last_name,
+              city: d.shipping_address.city ?? null,
+            },
+          };
+        }),
+        count: hits.length,
+        offset: 0,
+        limit,
+      },
+    ];
+  }
+  const one = url.pathname.match(/^\/admin\/orders\/(order_\w+)$/);
+  if (one) {
+    if (!can("orders.view")) return [403, { type: "not_allowed", message: "Not allowed" }];
+    const r = ORDERS_LIST.find((o) => o.id === one[1]);
+    return r
+      ? [200, { order: detailOf(r) }]
+      : [404, { type: "not_found", message: "Order not found" }];
+  }
+  if (url.pathname === "/admin/audit") {
+    if (!can("audit.view")) return [403, { type: "not_allowed", message: "Not allowed" }];
+    const r = ORDERS_LIST.find((o) => o.id === q.get("entity_id"));
+    const entries = r
+      ? [
+          {
+            id: "aud_2",
+            actor_user_id: "user_1",
+            actor_email: "staff@example.com",
+            actor_role: "owner",
+            breakglass: false,
+            action: "order.note",
+            entity_type: "order",
+            entity_id: r.id,
+            created_at: r.created_at,
+          },
+          {
+            id: "aud_1",
+            actor_user_id: null,
+            actor_email: null,
+            actor_role: null,
+            breakglass: false,
+            action: "order.placed",
+            entity_type: "order",
+            entity_id: r.id,
+            created_at: r.created_at,
+          },
+        ]
+      : [];
+    return [200, { entries, count: entries.length }];
+  }
+  return null;
 }
 
 server.listen(port, "127.0.0.1");

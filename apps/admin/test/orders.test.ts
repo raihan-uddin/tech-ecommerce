@@ -32,7 +32,7 @@ describe("orders URL state", () => {
       delivery: "pickup",
       courier: "Pathao",
       codCall: "no_answer",
-      q: "#1042",
+      q: `${"#"}1042`,
       page: 3,
       order: ORDER,
     });
@@ -73,7 +73,7 @@ describe("orders URL state", () => {
 
 describe("orders requests", () => {
   it("searches Medusa's order list, a # in front or not", () => {
-    const url = new URL(searchPath("#1042"), "http://x");
+    const url = new URL(searchPath(`${"#"}1042`), "http://x");
     expect(url.pathname).toBe("/admin/orders");
     expect(url.searchParams.get("q")).toBe("1042");
     expect(url.searchParams.get("limit")).toBe("20");
@@ -108,7 +108,7 @@ describe("how a row reads", () => {
         { title: "Cable", quantity: 1 },
         { title: "NVR", quantity: 1 },
       ]),
-    ).toBe("2 x Dome, 1 x Cable +1");
+    ).toBe("2 × Dome, 1 × Cable +1");
   });
 
   it("names the courier and tracking, a pickup, or a parcel with no courier yet", () => {

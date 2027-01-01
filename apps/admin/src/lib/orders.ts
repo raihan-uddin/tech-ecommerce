@@ -325,9 +325,9 @@ export function addressLines(a: OrderAddress | null | undefined): string[] {
 /** "#1042" */
 export const orderNumber = (displayId: number) => `#${displayId}`;
 
-/** "2 x Dome camera, 1 x Cable +1" */
+/** "2 × Dome camera, 1 × Cable +1" */
 export function itemsLine(items: QueueRow["items"], max = 2): string {
-  const shown = items.slice(0, max).map((i) => `${formatNumber(i.quantity)} x ${i.title}`);
+  const shown = items.slice(0, max).map((i) => `${formatNumber(i.quantity)} × ${i.title}`);
   const more = items.length - shown.length;
   return shown.join(", ") + (more > 0 ? ` +${formatNumber(more)}` : "");
 }

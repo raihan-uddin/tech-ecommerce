@@ -1,7 +1,16 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Button, Input, Pagination, Skeleton, Tabs, formatNumber, formatPrice } from "@technova/ui";
+import {
+  Button,
+  Input,
+  cx,
+  Pagination,
+  Skeleton,
+  Tabs,
+  formatNumber,
+  formatPrice,
+} from "@technova/ui";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type MouseEvent } from "react";
@@ -35,7 +44,14 @@ import {
   type SearchHit,
 } from "../../lib/orders.ts";
 import { EmptyState, ErrorState } from "../screen-state.tsx";
-import { Combobox, PageHeader, ResponsiveTable, cardClass, type Column } from "../ui/index.ts";
+import {
+  Combobox,
+  PageHeader,
+  ResponsiveTable,
+  cardClass,
+  pillClass,
+  type Column,
+} from "../ui/index.ts";
 import { OrderDrawer } from "./order-drawer.tsx";
 import { Pill, STATUS_TONE } from "./pill.tsx";
 
@@ -138,6 +154,7 @@ export function OrdersScreen({
     return (
       <div className="flex flex-col gap-4" aria-busy={queue.isFetching} onClick={onLinkClick}>
         <ResponsiveTable
+          className="md:rounded-3xl md:border md:border-line-default md:bg-surface-card md:px-2 md:pb-2 md:shadow-float"
           caption={ORDERS.title}
           columns={columns(params.tab === "all", (id) => hrefFor({ order: id }))}
           rows={rows}
@@ -314,6 +331,8 @@ function columns(showStage: boolean, hrefFor: (id: string) => string): Column<Qu
     {
       key: "delivery",
       header: C.delivery,
+      // On phones B05's card is short: the courier line says enough.
+      phone: "hide",
       cell: (r) => <span className="whitespace-nowrap">{ORDERS.delivery[r.delivery]}</span>,
     },
     {
@@ -369,7 +388,6 @@ function FindOrder({
       type="search"
       label={ORDERS.search.label}
       placeholder={ORDERS.search.placeholder}
-      helper={ORDERS.search.help}
       value={text}
       maxLength={100}
       onChange={(e) => setText(e.target.value)}
@@ -395,56 +413,78 @@ function Filters({
     ]),
   ];
   const disabled = params.q.length > 0;
+  // Phones: the filters fold away behind one button (B05's "Filters" pill).
+  const [open, setOpen] = useState(false);
+  const chosen = [params.payment, params.delivery, params.courier, params.codCall].filter(
+    Boolean,
+  ).length;
   return (
     <>
-      <div className="w-full md:w-48">
-        <Combobox
-          label={T.payment}
-          placeholder={T.paymentAll}
-          disabled={disabled}
-          options={PAYMENTS.map((p) => ({ value: p, label: ORDERS.payment[p] }))}
-          value={params.payment || null}
-          onChange={(v) => go({ payment: (v ?? "") as ListParams["payment"] })}
-        />
+      <button
+        type="button"
+        className={pillClass("secondary", "self-start md:hidden")}
+        aria-expanded={open}
+        aria-controls="order-filters"
+        onClick={() => setOpen(!open)}
+      >
+        {chosen ? T.toggleCount(formatNumber(chosen)) : T.toggle}
+      </button>
+      <div
+        id="order-filters"
+        className={cx(
+          open ? "flex" : "hidden",
+          "flex-col gap-3.5 md:flex md:flex-row md:flex-wrap md:items-end",
+        )}
+      >
+        <div className="w-full md:w-48">
+          <Combobox
+            label={T.payment}
+            placeholder={T.paymentAll}
+            disabled={disabled}
+            options={PAYMENTS.map((p) => ({ value: p, label: ORDERS.payment[p] }))}
+            value={params.payment || null}
+            onChange={(v) => go({ payment: (v ?? "") as ListParams["payment"] })}
+          />
+        </div>
+        <div className="w-full md:w-48">
+          <Combobox
+            label={T.delivery}
+            placeholder={T.deliveryAll}
+            disabled={disabled}
+            options={DELIVERIES.map((d) => ({ value: d, label: ORDERS.delivery[d] }))}
+            value={params.delivery || null}
+            onChange={(v) => go({ delivery: (v ?? "") as ListParams["delivery"] })}
+          />
+        </div>
+        <div className="w-full md:w-48">
+          <Combobox
+            label={T.courier}
+            placeholder={T.courierAll}
+            disabled={disabled}
+            options={[
+              { value: NO_COURIER, label: ORDERS.courier.none },
+              ...courierNames.map((c) => ({ value: c, label: c })),
+            ]}
+            value={params.courier || null}
+            onChange={(v) => go({ courier: v ?? "" })}
+          />
+        </div>
+        <div className="w-full md:w-48">
+          <Combobox
+            label={T.codCall}
+            placeholder={T.codCallAll}
+            disabled={disabled}
+            options={COD_CALLS.map((c) => ({ value: c, label: ORDERS.codCall[c] }))}
+            value={params.codCall || null}
+            onChange={(v) => go({ codCall: (v ?? "") as ListParams["codCall"] })}
+          />
+        </div>
+        {isFiltered(params) && !disabled ? (
+          <Button variant="ghost" onClick={() => go({ ...DEFAULTS, tab: params.tab })}>
+            {T.clear}
+          </Button>
+        ) : null}
       </div>
-      <div className="w-full md:w-48">
-        <Combobox
-          label={T.delivery}
-          placeholder={T.deliveryAll}
-          disabled={disabled}
-          options={DELIVERIES.map((d) => ({ value: d, label: ORDERS.delivery[d] }))}
-          value={params.delivery || null}
-          onChange={(v) => go({ delivery: (v ?? "") as ListParams["delivery"] })}
-        />
-      </div>
-      <div className="w-full md:w-48">
-        <Combobox
-          label={T.courier}
-          placeholder={T.courierAll}
-          disabled={disabled}
-          options={[
-            { value: NO_COURIER, label: ORDERS.courier.none },
-            ...courierNames.map((c) => ({ value: c, label: c })),
-          ]}
-          value={params.courier || null}
-          onChange={(v) => go({ courier: v ?? "" })}
-        />
-      </div>
-      <div className="w-full md:w-48">
-        <Combobox
-          label={T.codCall}
-          placeholder={T.codCallAll}
-          disabled={disabled}
-          options={COD_CALLS.map((c) => ({ value: c, label: ORDERS.codCall[c] }))}
-          value={params.codCall || null}
-          onChange={(v) => go({ codCall: (v ?? "") as ListParams["codCall"] })}
-        />
-      </div>
-      {isFiltered(params) && !disabled ? (
-        <Button variant="ghost" onClick={() => go({ ...DEFAULTS, tab: params.tab })}>
-          {T.clear}
-        </Button>
-      ) : null}
     </>
   );
 }
