@@ -23,6 +23,7 @@ import {
 } from "../../lib/promotions.ts";
 import { isDirty } from "../../lib/ui.ts";
 import { useLeaveWarning } from "../product/use-leave-warning.ts";
+import { dropTyped, keepTyped, takeTyped } from "./typed-coupon.ts";
 import { ErrorState, LoadingState } from "../screen-state.tsx";
 import { Card, PageHeader, TextField, pillClass, useToast } from "../ui/index.ts";
 import { StatePill } from "./promotions-screen.tsx";
@@ -71,16 +72,11 @@ function Editor({ saved }: { saved: Promotion | null }) {
   );
   const [showErrors, setShowErrors] = useState(false);
   useEffect(() => {
-    if (saved) {
-      try {
-        sessionStorage.removeItem(typedKey(saved.id));
-      } catch {
-        // Nothing kept.
-      }
-    }
+    if (saved) dropTyped(saved.id);
   }, [saved]);
   const [failure, setFailure] = useState<Failure | null>(
-    saved && failedBefore === "below"
+    // Only while it is still off: a reload after "Switch on anyway" must not say it again.
+    saved && failedBefore === "below" && saved.status !== "active"
       ? { text: T.belowMargin, below: true }
       : saved && failedBefore === "partly"
         ? { text: T.partly }
@@ -101,6 +97,13 @@ function Editor({ saved }: { saved: Promotion | null }) {
   const datesLocked =
     campaignId !== null &&
     (!sharing.isSuccess || (sharing.data.campaign.promotions ?? []).length > 1);
+  const datesNote = !datesLocked
+    ? T.datesHelp
+    : sharing.isError
+      ? T.sharedCheckFailed
+      : sharing.isSuccess
+        ? T.sharedDates
+        : PROMOTIONS.editor.loadingDates;
   const dirty = isDirty(initial, draft);
   useLeaveWarning(dirty);
   const errors = checkCoupon(draft, T.checks);
@@ -113,8 +116,10 @@ function Editor({ saved }: { saved: Promotion | null }) {
   const done = async (id: string) => {
     toast({ variant: "success", message: T.saved });
     await qc.invalidateQueries({ queryKey: ["coupons"] });
-    // A new coupon's page, or this one without `?failed=` (what it said is no longer true).
+    // A new coupon's page, or this one without `?failed=` (what it said is no longer true):
+    // the address changes before the coupon is loaded again.
     if (!saved || failedBefore) router.replace(`/promotions/coupons/${id}`);
+    setFailure(null);
     if (saved) await qc.invalidateQueries({ queryKey: ["coupon", id] });
   };
 
@@ -209,7 +214,7 @@ function Editor({ saved }: { saved: Promotion | null }) {
           : below
             ? { text: T.belowMargin, below: true }
             : status === 409
-              ? { text: T.belowMarginEdit }
+              ? { text: err.wrote ? `${T.partly} ${T.belowMarginEdit}` : T.belowMarginEdit }
               : { text: err.wrote ? T.partly : T.failed },
       );
     },
@@ -350,9 +355,18 @@ function Editor({ saved }: { saved: Promotion | null }) {
               />
             ))}
           </fieldset>
-          <p className="text-caption text-fg-muted">
-            {datesLocked && sharing.isSuccess ? T.sharedDates : T.datesHelp}
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-caption text-fg-muted">{datesNote}</p>
+            {sharing.isError ? (
+              <button
+                type="button"
+                className={pillClass("secondary")}
+                onClick={() => void sharing.refetch()}
+              >
+                {PROMOTIONS.editor.retry}
+              </button>
+            ) : null}
+          </div>
           <Select
             label={T.status}
             helper={T.statusHelp}
@@ -373,25 +387,6 @@ function Editor({ saved }: { saved: Promotion | null }) {
       </fieldset>
     </main>
   );
-}
-
-/** The form as typed, for the new coupon's own page after a failed later step (this tab only). */
-const typedKey = (id: string) => `technova.coupon-typed.${id}`;
-function keepTyped(id: string, draft: CouponDraft) {
-  try {
-    sessionStorage.setItem(typedKey(id), JSON.stringify(draft));
-  } catch {
-    // Storage full or off: the page shows the saved values.
-  }
-}
-/** Read in the state's first value (React may call it twice); dropped once shown (an effect). */
-function takeTyped(id: string): CouponDraft | null {
-  try {
-    const raw = sessionStorage.getItem(typedKey(id));
-    return raw ? (JSON.parse(raw) as CouponDraft) : null;
-  } catch {
-    return null;
-  }
 }
 
 /** The coupon's dates live in its Medusa campaign: changed there, or a campaign made for them. */

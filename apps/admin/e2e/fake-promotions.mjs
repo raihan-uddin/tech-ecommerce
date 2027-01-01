@@ -25,10 +25,15 @@ let writes = [];
 let failFill = false;
 /** `/fake/promotions {failPreview: true}`: previews answer 500 until set back. */
 let failPreview = false;
+/** `/fake/promotions {capWarning: true}`: fills answer the sold-out check's warning. */
+let capWarning = false;
+/** A list's version, as Medusa's `updated_at`: every change gives a new one. */
+let version = 0;
 
 export function setPromotionsFake(body) {
   if ("failFill" in body) failFill = !!body.failFill;
   if ("failPreview" in body) failPreview = !!body.failPreview;
+  if ("capWarning" in body) capWarning = !!body.capWarning;
 }
 
 export function resetPromotions() {
@@ -36,6 +41,8 @@ export function resetPromotions() {
   writes = [];
   failFill = false;
   failPreview = false;
+  capWarning = false;
+  version = 0;
   lists = [
     {
       id: ulid("plist", 1),
@@ -170,10 +177,15 @@ export function resetPromotions() {
 }
 resetPromotions();
 
+const touch = (list) => {
+  list.updated_at = new Date(Date.UTC(2027, 0, 1) + ++version * 1000).toISOString();
+};
+
 const view = (list, seesCost = true) => {
-  const { products, claimed, ...rest } = list;
+  const { products, claimed, ...raw } = list;
   void products;
   void claimed;
+  const rest = { updated_at: "2026-12-01T00:00:00.000Z", ...raw };
   if (seesCost || !rest.metadata?.price_campaign) return rest;
   // As the API: campaign settings only for roles that can use campaigns.
   const { price_campaign, ...metadata } = rest.metadata;
@@ -332,6 +344,7 @@ export function promotionsRoute(req, url, body, { me, catalogue }) {
         products: [],
       };
       if (!list.title || !list.description) return invalid("title");
+      touch(list);
       lists.unshift(list);
       return [200, { price_list: view(list) }];
     }
@@ -342,6 +355,7 @@ export function promotionsRoute(req, url, body, { me, catalogue }) {
         for (const k of ["title", "description", "status", "starts_at", "ends_at"]) {
           if (k in body) list[k] = body[k];
         }
+        touch(list);
       }
       return [200, { price_list: view(list, can("cost.view")) }];
     }
@@ -361,6 +375,7 @@ export function promotionsRoute(req, url, body, { me, catalogue }) {
           meta.flash_quantities = q;
         }
         list.metadata = meta;
+        touch(list);
       }
       return [200, flashAnswer(list, catalogue)];
     }
@@ -389,7 +404,9 @@ export function promotionsRoute(req, url, body, { me, catalogue }) {
       ...(list.metadata ?? {}),
       price_campaign: { ...body.campaign, include_below_margin: !!body.below_margin_reason },
     };
-    return [200, { campaign: answer(p, can("cost.view")) }];
+    touch(list);
+    const warning = capWarning ? { warning: "Saved, but the sold-out check could not run." } : {};
+    return [200, { campaign: answer(p, can("cost.view")), ...warning }];
   }
   if (path === "/admin/price-campaigns/preview" && req.method === "POST") {
     if (!can("prices.view") || !can("cost.view")) return forbidden;

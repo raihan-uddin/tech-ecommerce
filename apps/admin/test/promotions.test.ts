@@ -21,7 +21,9 @@ import {
   type Promotion,
   isSaleForEveryone,
   campaignSteps,
-  statusDuringSave,
+  changedListFields,
+  sells,
+  willSell,
   flashQuantity,
   needsFill,
   promotionRights,
@@ -337,15 +339,41 @@ describe("saving a campaign (review of PR 2396)", () => {
       "fill",
       "on",
     ]);
-    expect(statusDuringSave({ wasActive: true, active: true, fill: true })).toBe(false);
     // Running, a new name only: no fill, stays on.
     expect(campaignSteps({ ...base, fill: false, flash: false })).toEqual(["fields"]);
-    expect(statusDuringSave({ wasActive: true, active: true, fill: false })).toBe(true);
     // Switching off never waits for the fill.
     expect(campaignSteps({ ...base, active: false })).toEqual(["fields", "fill", "flash"]);
     // Switching on is last.
     expect(campaignSteps({ ...base, wasActive: false })).toEqual(["fill", "fields", "flash", "on"]);
     expect(campaignSteps({ ...base, fields: false, fill: false, flash: false })).toEqual([]);
+  });
+
+  it("writes only the name and dates staff changed, never the status (review H1)", () => {
+    const initial = {
+      ...emptyCampaign(),
+      title: "Eid",
+      starts: "2027-01-10T00:00",
+      ends: "2027-01-20T23:59",
+    };
+    expect(changedListFields(initial, { ...initial, title: "Eid 2", active: false })).toEqual({
+      title: "Eid 2",
+      description: "Eid 2",
+    });
+    expect(changedListFields(initial, { ...initial, ends: "" })).toEqual({ ends_at: null });
+    expect(changedListFields(initial, initial)).toEqual({});
+  });
+
+  it("an ended campaign sells again only with a later end (review M2)", () => {
+    const now = new Date("2027-01-15T00:00:00Z").getTime();
+    const ended = { status: "active", ends_at: "2027-01-10T00:00:00Z" };
+    expect(sells(ended, now)).toBe(false);
+    expect(sells({ status: "active", ends_at: null }, now)).toBe(true);
+    expect(sells({ status: "draft", ends_at: null }, now)).toBe(false);
+    const draft = { ...emptyCampaign(), active: true, ends: "2027-01-09T23:59" };
+    expect(willSell(draft, now)).toBe(false);
+    expect(willSell({ ...draft, ends: "2027-02-01T23:59" }, now)).toBe(true);
+    expect(willSell({ ...draft, ends: "" }, now)).toBe(true);
+    expect(willSell({ ...draft, active: false, ends: "" }, now)).toBe(false);
   });
 
   it("keeps the seconds of a saved time", () => {

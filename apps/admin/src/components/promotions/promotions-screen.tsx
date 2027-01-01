@@ -235,17 +235,16 @@ function CampaignsPanel({
       key: "name",
       header: C.name,
       phone: "title",
-      cell: (l) =>
-        campaignOf(l) ? (
-          <Link
-            href={`/promotions/campaigns/${l.id}`}
-            className="font-semibold text-fg-primary hover:text-brand-primary-text hover:underline"
-          >
-            {l.title}
-          </Link>
-        ) : (
-          <span className="font-semibold">{l.title}</span>
-        ),
+      // Every one opens: a campaign, a first save that stopped half way (finished there), or one
+      // made in the old admin (shown read-only, with the way to change it).
+      cell: (l) => (
+        <Link
+          href={`/promotions/campaigns/${l.id}`}
+          className="font-semibold text-fg-primary hover:text-brand-primary-text hover:underline"
+        >
+          {l.title}
+        </Link>
+      ),
     },
     {
       key: "discount",

@@ -895,8 +895,14 @@ export const PROMOTIONS = {
       "Only part of the change was saved. Nothing was switched on that you did not confirm. Save again to finish.",
     needPreview: "Wait for the preview: saving needs the prices worked out for what you chose.",
     retry: "Try again",
+    loadingDates: "Checking whether other coupons share these dates…",
     partlyOff:
-      "The campaign is switched off for now: its new prices could not all be saved. Save again to finish and switch it back on.",
+      "The campaign may be switched off now: its new prices could not all be saved. Save again to finish and switch it back on.",
+    stale:
+      "Someone changed this campaign after you opened it. Nothing was saved. Load it again, then make your change.",
+    loadAgain: "Load it again",
+    savedCapCheck:
+      "Saved, but the deal quantity check could not run. A product may sell past its quantity at the deal price: save again in a moment.",
     confirmNone: "No product would get the discount. Change the products or the discount first.",
     confirmReplaces:
       "Saving replaces every price in this campaign, also any added to it in the old admin.",
@@ -913,7 +919,7 @@ export const PROMOTIONS = {
     confirmCancel: "Go back",
     close: "Close",
     overrideLost:
-      "The Owner included products below the margin in this campaign. Saving a new scope or discount leaves them out. Ask the Owner to save it instead, or go on.",
+      "The Owner included products below the margin in this campaign. Saving works its prices out again without them. Ask the Owner to save it instead, or go on.",
     mixedQuantity:
       "The products have different deal quantities now. Leave this empty to keep them, or type one number for all.",
     notSale:
@@ -966,6 +972,8 @@ export const PROMOTIONS = {
     partly: "The coupon is saved, but not all of the change. Save again to finish.",
     belowMarginEdit:
       "Not saved: with this change the running coupon would sell products below cost plus your minimum margin. Make the discount smaller or the minimum order higher, or set it to Draft first.",
+    sharedCheckFailed:
+      "The dates are locked for now: we could not check whether other coupons share them. Try again.",
     sharedDates:
       "These dates belong to a campaign other coupons use too, so they can't be changed here. Change them in the old admin.",
   },

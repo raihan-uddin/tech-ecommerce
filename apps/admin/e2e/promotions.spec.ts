@@ -295,6 +295,109 @@ test("editing a running campaign: switched off, new prices, then on again; a new
   expect([list.status, list.products]).toEqual(["active", [BULLET]]);
 });
 
+/** A change made elsewhere (another tab, the old admin), straight to the fake API. */
+async function changeElsewhere(id: string, body: Record<string, unknown>) {
+  const res = await fetch(`${fake}/admin/price-lists/${id}`, {
+    method: "POST",
+    headers: { authorization: "Bearer test" },
+    body: JSON.stringify(body),
+  });
+  expect(res.status).toBe(200);
+}
+
+test("a save never writes over a change made elsewhere, and sends only what staff changed", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const EID = "plist_01JG3Z8Q4W5E6R7T8Y9W0V0001";
+  await open(page, manager, `/promotions/campaigns/${EID}`);
+  await expect(page.getByText("Sale campaign · Running")).toBeVisible();
+  // Switched off in another tab while this page is open.
+  await changeElsewhere(EID, { status: "draft" });
+  await page.getByRole("textbox", { name: "Name" }).fill("Eid camera sale 2");
+  await page.getByRole("button", { name: "Save campaign" }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Someone changed this campaign" }),
+  ).toBeVisible();
+  expect((await state()).writes).toEqual([`POST /admin/price-lists/${EID}`]);
+  expect((await state()).lists.find((l) => l.id === EID)!.status).toBe("draft");
+
+  await page.getByRole("button", { name: "Load it again" }).click();
+  await expect(page.getByText("Sale campaign · Off")).toBeVisible();
+  await page.getByRole("textbox", { name: "Name" }).fill("Eid camera sale 2");
+  await page.getByRole("button", { name: "Save campaign" }).click();
+  await expect
+    .poll(async () => (await state()).lists.find((l) => l.id === EID)!.title)
+    .toBe("Eid camera sale 2");
+  const sent = await (await fetch(`${fake}/fake/body?path=/admin/price-lists/${EID}`)).json();
+  expect(sent).toEqual({ title: "Eid camera sale 2", description: "Eid camera sale 2" });
+  expect((await state()).lists.find((l) => l.id === EID)!.status).toBe("draft");
+});
+
+test("a refill that stops half way keeps the campaign Off until a save finishes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const EID = "plist_01JG3Z8Q4W5E6R7T8Y9W0V0001";
+  await open(page, manager, `/promotions/campaigns/${EID}`);
+  await fetch(`${fake}/fake/promotions`, {
+    method: "POST",
+    body: JSON.stringify({ failFill: true }),
+  });
+  const percent = page.getByRole("textbox", { name: "Percent off (1–90)" });
+  await percent.fill("10");
+  await expect(
+    page.getByRole("region", { name: "Live preview" }).getByText("1 product on sale"),
+  ).toBeVisible();
+  const save = page.getByRole("button", { name: "Save campaign" });
+  await save.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  const off = page.getByRole("alert").filter({ hasText: "may be switched off" });
+  await expect(off).toBeVisible();
+  expect((await state()).lists.find((l) => l.id === EID)!.status).toBe("draft");
+  await expect(page.getByText("Sale campaign · Off")).toBeVisible();
+  // Typing keeps it; back to the old discount, Save still finishes the job.
+  await percent.fill("5");
+  await expect(off).toBeVisible();
+  await expect(save).toBeEnabled();
+  await fetch(`${fake}/fake/promotions`, {
+    method: "POST",
+    body: JSON.stringify({ failFill: false }),
+  });
+  await save.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect
+    .poll(async () => (await state()).lists.find((l) => l.id === EID)!.status)
+    .toBe("active");
+  await expect(off).toBeHidden();
+});
+
+test("an ended campaign given a later end is confirmed and refilled before it sells", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const EID = "plist_01JG3Z8Q4W5E6R7T8Y9W0V0001";
+  // Still switched on, but its end has passed.
+  await open(page, owner, "/promotions");
+  await changeElsewhere(EID, { ends_at: "2026-12-20T17:59:00.000Z" });
+  const before = (await state()).writes.length;
+  await open(page, manager, `/promotions/campaigns/${EID}`);
+  await page.getByLabel("Ends (Dhaka time)").fill("2027-12-31T23:59");
+  await expect(
+    page.getByRole("region", { name: "Live preview" }).getByText(/products? on sale/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Save campaign" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect
+    .poll(async () => (await state()).writes.slice(before))
+    .toEqual([
+      `POST /admin/price-lists/${EID}`,
+      `POST /admin/price-lists/${EID}/campaign`,
+      `POST /admin/price-lists/${EID}`,
+    ]);
+  expect((await state()).lists.find((l) => l.id === EID)!.status).toBe("active");
+});
+
 test("a failed preview offers Try again; Save waits for it", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const EID = "plist_01JG3Z8Q4W5E6R7T8Y9W0V0001";
@@ -329,6 +432,10 @@ test("a flash deal's one quantity caps the products a fill adds", async ({ page 
   await expect(
     page.getByRole("region", { name: "Live preview" }).getByText("2 products on sale"),
   ).toBeVisible();
+  await fetch(`${fake}/fake/promotions`, {
+    method: "POST",
+    body: JSON.stringify({ capWarning: true }),
+  });
   await page.getByRole("button", { name: "Save campaign" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await expect
@@ -336,6 +443,8 @@ test("a flash deal's one quantity caps the products a fill adds", async ({ page 
       async () => (await state()).lists.find((l) => l.id === MIDNIGHT)!.metadata?.flash_quantities,
     )
     .toEqual({ [BULLET]: 50, [DOME]: 50 });
+  // The server could not check the caps after the fill: staff are told.
+  await expect(page.getByText(/deal quantity check could not run/)).toBeVisible();
   expect((await state()).lists.find((l) => l.id === MIDNIGHT)!.status).toBe("active");
 });
 
@@ -453,6 +562,7 @@ test("a coupon follows chapter 6: minimum order for an amount off, no usage limi
   await expect
     .poll(async () => (await state()).promotions.find((p) => p.code === "BIG45")?.status)
     .toBe("active");
+  await expect(page.getByText(/Not switched on/)).toBeHidden();
   // What it said is no longer true: the page drops `?failed=`.
   await expect(page).toHaveURL(/\/promotions\/coupons\/promo_\w+$/);
 });

@@ -92,6 +92,7 @@ export type PriceList = {
   status?: string | null;
   starts_at?: string | null;
   ends_at?: string | null;
+  updated_at?: string | null;
   rules_count?: number | null;
   /** Medusa's answer: `{"customer.groups.id": [...]}` for a customer group's list. */
   rules?: Record<string, unknown> | null;
@@ -320,9 +321,37 @@ export function campaignSteps(o: {
   );
 }
 
-/** The status the "fields" step writes: on only for a running campaign that keeps its prices. */
-export const statusDuringSave = (o: { wasActive: boolean; active: boolean; fill: boolean }) =>
-  o.wasActive && o.active && !o.fill;
+/**
+ * Whether shoppers get (or will get, once it starts) the list's prices: switched on and not
+ * ended. An ended campaign keeps status active: a new end date puts it back on sale.
+ */
+export const sells = (list: { status?: string | null; ends_at?: string | null }, now: number) =>
+  list.status === "active" && (!list.ends_at || new Date(list.ends_at).getTime() > now);
+
+/** Whether the campaign as typed would sell: on, and its end (if any) still to come. */
+export function willSell(draft: CampaignDraft, now: number) {
+  const ends = draft.ends ? fromDhakaInput(draft.ends) : null;
+  return draft.active && (!ends || new Date(ends).getTime() > now);
+}
+
+/**
+ * Only the name and dates staff changed, so a save never writes back what someone else changed
+ * meanwhile (another tab switched it off, for example). The status is not here: it is written
+ * only when a save pauses the campaign or switches it on.
+ */
+export function changedListFields(initial: CampaignDraft, draft: CampaignDraft) {
+  const body: Record<string, string | null> = {};
+  if (draft.title.trim() !== initial.title.trim()) {
+    body.title = draft.title.trim();
+    // Medusa requires a description; the shop shows neither.
+    body.description = draft.title.trim();
+  }
+  if (draft.starts !== initial.starts) {
+    body.starts_at = draft.starts ? fromDhakaInput(draft.starts) : null;
+  }
+  if (draft.ends !== initial.ends) body.ends_at = draft.ends ? fromDhakaInput(draft.ends) : null;
+  return body;
+}
 
 /** What the preview and the fill answer (apps/backend/src/lib/price-campaign.ts). */
 export type CampaignAnswer = {
