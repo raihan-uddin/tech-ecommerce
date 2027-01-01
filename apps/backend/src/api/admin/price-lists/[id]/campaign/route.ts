@@ -2,7 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
-import { recordAudit, recordAudits, type AuditActor } from "../../../../../lib/audit/record";
+import { auditRowsWithRetry, recordAudit } from "../../../../../lib/audit/record";
 import {
   hasRules,
   isFlash,
@@ -19,6 +19,7 @@ import {
   CampaignScope,
   planCampaign,
 } from "../../../../../lib/price-campaign";
+import { keepPriceListVersion, priceListChanged } from "../../../../../lib/record-version";
 import { BULK_KEY } from "../../../../../lib/quantity-prices";
 import { SINGLE_SALE_KEY } from "../../../../../lib/variant-sale";
 import { can, staffAccess } from "../../../../../lib/rbac/guard";
@@ -27,7 +28,7 @@ import { withVariantPriceLock } from "../../../../../lib/variant-price-lock";
 import { revalidateStorefront } from "../../../../../lib/settings/revalidate";
 import { syncFlashDealSoldOutWorkflow } from "../../../../../workflows/pricing/sync-flash-deal-sold-out";
 import {
-  AUDIT_PRICES_PER_ENTRY,
+  auditPrices,
   campaignAudit,
   fillPriceCampaignWorkflow,
 } from "../../../../../workflows/pricing/fill-price-campaign";
@@ -61,7 +62,9 @@ export async function POST(
   const { campaign, below_margin_reason: reason } = req.validatedBody;
   // A reason (products below the margin) is Owner only: rbac/route-table.ts refuses it otherwise.
   const pricing = req.scope.resolve(Modules.PRICING);
-  const { answer, flash } = await withListLock(req.scope, req.params.id!, async () => {
+  const filled = await withListLock(req.scope, req.params.id!, async () => {
+    // Not the list the caller read: answered (issue 2429).
+    if (await priceListChanged(req, res)) return null;
     const [list] = (await pricing.listPriceLists(
       { id: [req.params.id!] },
       { select: LIST_FIELDS, take: 1 },
@@ -122,8 +125,11 @@ export async function POST(
       await logFailedFill(req, list, input.was, keptBefore, err as Error);
       throw err;
     }
+    await keepPriceListVersion(req, res);
     return { answer, flash: isFlash(list) };
   });
+  if (!filled) return;
+  const { answer, flash } = filled;
   const logger = req.scope.resolve(ContainerRegistrationKeys.LOGGER);
   // A flash deal: the new prices may have put back a product past its quantity. The caps are
   // checked again, outside the lock the check takes itself. The fill is committed: a failure
@@ -202,10 +208,13 @@ const priceKey = (rows: PriceRow[]) =>
 
 /**
  * `price_list.campaign.failed`, checked, not assumed: the list's prices, campaign settings and
- * kept sold-out prices are read again and compared with those from before the fill. Changed (or
- * unreadable): `changed: true`, and the prices there now in parts of 100
- * (`price_list.campaign.prices`, `state: "after_failed_fill"`). A failure here is logged only:
- * the fill's own error is the answer.
+ * kept sold-out prices are read again and compared with those from before the fill. `differs` names
+ * what is not as it was; `readable: false`: not all of it could be read, counted as changed. When
+ * changed, the prices before and now per variant follow (the kept ones only when they differ), as a
+ * fill logs them (`price_list.campaign.prices`, `state: "after_failed_fill"`), in a write of their
+ * own, so the first entry never depends on them. Written with the usual retries. Like other changes
+ * (lib/audit/core-writes.ts), only the first try is waited for: the retries run without the list's
+ * lock. The fill's own error is the answer.
  */
 async function logFailedFill(
   req: MedusaRequest,
@@ -214,53 +223,55 @@ async function logFailedFill(
   keptBefore: Record<string, StoredPrice[]>,
   error: Error,
 ) {
-  const actor: AuditActor = auditActor(req);
+  const actor = auditActor(req);
   let now: PriceRow[] | null = null;
-  let changed = true;
+  let fresh: FlashList | undefined;
   try {
     now = (await listDealPrices(req.scope, list.id)).map((p) => ({
       variant_id: p.variant_id,
       amount: p.amount,
     }));
-    const [fresh] = (await req.scope
+    [fresh] = (await req.scope
       .resolve(Modules.PRICING)
       .listPriceLists({ id: [list.id] }, { select: LIST_FIELDS, take: 1 })) as FlashList[];
-    changed =
-      !fresh ||
-      priceKey(now) !== priceKey(was) ||
-      JSON.stringify(fresh.metadata?.[CAMPAIGN_KEY] ?? null) !==
-        JSON.stringify(list.metadata?.[CAMPAIGN_KEY] ?? null) ||
-      JSON.stringify(soldOutPrices(fresh.metadata)) !== JSON.stringify(keptBefore);
   } catch {
-    // Unreadable: counted as changed (set above).
+    // Said by `readable` below.
   }
-  const base = { entity_type: "price_list", entity_id: list.id } as const;
-  const rows =
-    changed && now ? [...now].sort((x, y) => x.variant_id.localeCompare(y.variant_id)) : [];
-  const parts = Math.ceil(rows.length / AUDIT_PRICES_PER_ENTRY);
-  try {
-    await recordAudits(req.scope, actor, [
-      {
-        ...base,
-        action: "price_list.campaign.failed",
-        before: null,
-        after: { changed, readable: now !== null, prices: now?.length ?? null, error: error.name },
-      },
-      ...Array.from({ length: parts }, (_, i) => ({
-        ...base,
-        action: "price_list.campaign.prices",
-        before: null,
-        after: {
-          state: "after_failed_fill",
-          part: i + 1,
-          of: parts,
-          prices: rows.slice(i * AUDIT_PRICES_PER_ENTRY, (i + 1) * AUDIT_PRICES_PER_ENTRY),
-        },
-      })),
-    ]);
-  } catch (auditErr) {
-    req.scope
-      .resolve(ContainerRegistrationKeys.LOGGER)
-      .error(`[price-campaign] failed-fill entry not written: ${(auditErr as Error).name}`);
-  }
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const keptNow = fresh ? soldOutPrices(fresh.metadata) : null;
+  const differs = [
+    ...(now && priceKey(now) !== priceKey(was) ? ["prices"] : []),
+    ...(fresh && !same(fresh.metadata?.[CAMPAIGN_KEY], list.metadata?.[CAMPAIGN_KEY])
+      ? ["settings"]
+      : []),
+    ...(keptNow && !same(keptNow, keptBefore) ? ["kept"] : []),
+  ];
+  const readable = !!now && !!fresh;
+  const changed = !readable || differs.length > 0;
+  const failed = {
+    action: "price_list.campaign.failed",
+    entity_type: "price_list",
+    entity_id: list.id,
+    before: null,
+    after: { changed, readable, differs, prices: now?.length ?? null, error: error.name },
+  };
+  const prices =
+    changed && now
+      ? auditPrices(
+          list.id,
+          { was, now },
+          differs.includes("kept") ? { was: keptBefore, now: keptNow } : { was: null, now: null },
+          { state: "after_failed_fill" },
+        )
+      : [];
+  await new Promise<void>((done) => {
+    const write = async () => {
+      for (const entries of [[failed], prices]) {
+        if (!entries.length) continue;
+        const rows = entries.map((e) => ({ ...e, actor }));
+        await auditRowsWithRetry(req.scope, rows, undefined, done);
+      }
+    };
+    void write().finally(done);
+  });
 }

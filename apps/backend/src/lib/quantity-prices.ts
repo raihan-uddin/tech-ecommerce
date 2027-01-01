@@ -4,6 +4,7 @@ import { type AuditActor, actorEmail, recordAuditInTransaction } from "./audit/r
 import { loadClient } from "./client";
 import { pricingContext } from "./search/documents";
 import { CURRENCY } from "./seed-store";
+import { readShopPrice, type VariantPrice } from "./shop-price";
 import { withVariantPriceLock } from "./variant-price-lock";
 
 /**
@@ -85,14 +86,16 @@ type PriceRow = {
   max_quantity?: number | string | null;
   price_list_id?: string | null;
   rules_count?: number | null;
+  /** Only when asked for (`variantPrices`). */
+  price_rules?: VariantPrice["price_rules"];
 };
 type VariantRow = { id: string; price_set_id: string; prices: PriceRow[] };
 
 /**
  * The variants' price sets with every price in them, price-list prices included (a variant's
- * `prices` in a graph query leaves those out).
+ * `prices` in a graph query leaves those out). `withRules`: each with its rules.
  */
-async function variantPrices(container: MedusaContainer, variantIds: string[]) {
+async function variantPrices(container: MedusaContainer, variantIds: string[], withRules = false) {
   if (!variantIds.length) return [];
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product_variant_price_set",
@@ -113,6 +116,7 @@ async function variantPrices(container: MedusaContainer, variantIds: string[]) {
         "price_set_id",
         "rules_count",
       ],
+      ...(withRules ? { relations: ["price_rules"] } : {}),
       take: null,
     },
   )) as unknown as (PriceRow & { price_set_id: string })[];
@@ -124,14 +128,6 @@ async function variantPrices(container: MedusaContainer, variantIds: string[]) {
 }
 
 const num = (v: number | string | null | undefined) => (v == null ? null : Number(v));
-
-/** The variant's own single-unit price: no price list, no quantity. Null for call for price. */
-function baseAmount(prices: readonly PriceRow[]): number | null {
-  const row = prices.find(
-    (p) => !p.price_list_id && p.currency_code === CURRENCY && (num(p.min_quantity) ?? 1) <= 1,
-  );
-  return row ? Number(row.amount) : null;
-}
 
 type BulkList = {
   id: string;
@@ -157,9 +153,11 @@ const sellsAs = (l: BulkList) =>
 
 /**
  * The price list with staff's bulk prices, and the extra ones that sell exactly the same (issue
- * 2440: two first saves at once could each make one). Of several lists, the one that sells to every
- * customer without an end comes first, then an active one, then the oldest. A list that sells
- * differently (switched off, an end or a later start, for a customer group) is left alone.
+ * 2440: two first saves at once could each make one). Of several lists, one for every customer
+ * comes before one for some, also when it is switched off or ended: the card then says so, and a
+ * save does not go into a customer group's list when there is one for everyone. Then one that is
+ * on, without dates first, then the oldest. A list that sells differently (switched off, an end or
+ * a later start, for a customer group) is left alone.
  */
 async function bulkLists(
   container: MedusaContainer,
@@ -189,7 +187,7 @@ async function bulkLists(
       l.starts_at && new Date(l.starts_at).getTime() <= now ? { ...l, starts_at: null } : l,
     );
   const rank = (l: BulkList) =>
-    l.status !== "active" ? 2 : l.starts_at || l.ends_at || l.rules_count ? 1 : 0;
+    (l.rules_count ? 3 : 0) + (l.status !== "active" ? 2 : l.starts_at || l.ends_at ? 1 : 0);
   const [list, ...others] = all.sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? -1 : 1));
   const extra = list?.rules_count
     ? []
@@ -278,13 +276,17 @@ export async function variantBulkLists(
   return { list: list ? await listInfo(container, list, seesGroups) : null, other_lists };
 }
 
-/** What staff see and edit on the variant page: the single-unit price and the saved tiers. */
+/**
+ * What staff see and edit on the variant page: the single-unit price customers pay (the region's
+ * when set, else the shop price, as the Price box; issue 2415), null without one, and the saved
+ * tiers.
+ */
 export async function readVariantTiers(container: MedusaContainer, variantId: string) {
   const [exists] = await container
     .resolve(Modules.PRODUCT)
     .listProductVariants({ id: [variantId] }, { select: ["id"], take: 1 });
   if (!exists) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Variant not found");
-  const [variant] = await variantPrices(container, [variantId]);
+  const [variant] = await variantPrices(container, [variantId], true);
   const all = variant?.prices ?? [];
   const { list, extra } = await bulkLists(container);
   const lists = [list, ...extra].map((l) => l?.id);
@@ -297,7 +299,7 @@ export async function readVariantTiers(container: MedusaContainer, variantId: st
         Number(a.min_quantity) - Number(b.min_quantity) || Number(a.amount) - Number(b.amount),
     );
   return {
-    amount: baseAmount(all),
+    amount: readShopPrice(all).paid,
     tiers: rows.map((p): Tier => ({
       min_quantity: Number(p.min_quantity),
       amount: Number(p.amount),

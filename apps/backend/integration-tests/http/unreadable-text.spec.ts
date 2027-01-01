@@ -1,6 +1,12 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { UNREADABLE_TEXT } from "../../src/lib/plain-path";
+import {
+  MAX_LEVELS,
+  MAX_PARTS,
+  TOO_MANY_LEVELS,
+  TOO_MANY_PARTS,
+  UNREADABLE_TEXT,
+} from "../../src/lib/plain-path";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
@@ -72,6 +78,81 @@ medusaIntegrationTestRunner({
       it("callbacks are not looked at", async () => {
         const res = await api.post("/hooks/couriers/steadfast", { note: "a\0b" }, ok);
         expect(res.data.message).not.toBe(UNREADABLE_TEXT);
+      });
+
+      describe("bodies with many levels", () => {
+        /** A body with this many levels, as text: `{"metadata":{"a":{"a":…}}}`. */
+        const nested = (levels: number, rest = "") =>
+          `{${rest}"metadata":${'{"a":'.repeat(levels - 1)}1${"}".repeat(levels)}`;
+        const json = { "content-type": "application/json" };
+
+        it("one level too many gives 400 on every kind of route, and no error in the log", async () => {
+          const error = jest.spyOn(logger(), "error");
+          for (const [path, headers] of [
+            ["/store/carts", store],
+            ["/store/contact", store],
+            ["/admin/products", staff],
+            ["/admin/products/batch", staff],
+            ["/auth/customer/emailpass", {}],
+            ["/hooks/couriers/steadfast", {}],
+            ["/hooks/payment/some-gateway", {}],
+          ] as const) {
+            for (const levels of [MAX_LEVELS + 1, 2000]) {
+              const body = nested(levels);
+              const res = await api.post(path, body, { headers: { ...headers, ...json }, ...ok });
+              expect([path, res.status, res.data]).toEqual([
+                path,
+                400,
+                { type: "invalid_data", message: TOO_MANY_LEVELS },
+              ]);
+            }
+          }
+          expect(error).not.toHaveBeenCalled();
+        });
+
+        it("the same for one part too many", async () => {
+          const body = (parts: number) => `{"items":[${"1,".repeat(parts - 2)}1]}`;
+          for (const [path, headers] of [
+            ["/store/contact", store],
+            ["/admin/products/batch", staff],
+          ] as const) {
+            const send = (parts: number) =>
+              api.post(path, body(parts), { headers: { ...headers, ...json }, ...ok });
+            const res = await send(MAX_PARTS + 1);
+            expect([path, res.status, res.data]).toEqual([
+              path,
+              400,
+              { type: "invalid_data", message: TOO_MANY_PARTS },
+            ]);
+            expect((await send(MAX_PARTS)).data.message).not.toBe(TOO_MANY_PARTS);
+          }
+        });
+
+        it("up to the limit, and JSON as text in a field, are saved", async () => {
+          const headers = { ...staff, ...json };
+          const create = (body: string) => api.post("/admin/customers", body, { headers, ...ok });
+          const deep = await create(nested(MAX_LEVELS, '"email":"a@example.test",'));
+          expect(deep.status).toBe(200);
+          const text = nested(1500);
+          const flat = await create(
+            JSON.stringify({ email: "b@example.test", metadata: { text } }),
+          );
+          expect([flat.status, flat.data.customer?.metadata]).toEqual([200, { text }]);
+        });
+
+        it("form fields and query strings with many levels never fail on our side", async () => {
+          const key = `a${"[b]".repeat(1500)}`;
+          const form = { "content-type": "application/x-www-form-urlencoded" };
+          const res = await api.post("/hooks/couriers/steadfast", `${key}=1`, {
+            headers: form,
+            ...ok,
+          });
+          expect(res.status).toBe(400);
+          for (const query of [`${key}=1`, `metadata${key.slice(1)}=1`]) {
+            const list = await api.get(`/admin/customers?${query}`, { headers: staff, ...ok });
+            expect(list.status).toBe(400);
+          }
+        });
       });
 
       it("an unexpected error of the database: code and table in the log, a general answer", async () => {
