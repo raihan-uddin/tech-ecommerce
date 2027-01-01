@@ -569,6 +569,8 @@ export const PRICE_TABLE = {
   },
   close: "Close",
   noPhoto: "No photo",
+} as const;
+
 // --- Product screen: Bangla version card (issue 2371) ---
 export const BANGLA = {
   // Figma B06 "বাংলা version"; the Bangla word carries lang="bn".
