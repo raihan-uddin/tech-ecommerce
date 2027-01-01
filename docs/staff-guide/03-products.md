@@ -31,6 +31,8 @@ You never need the menu of the box **Variants** or its **Edit prices** table for
 
 **Does the box say "This product has no price: customers cannot buy it"?** Type the price and press **Save price**.
 
+**Does a field New card price (whole taka) appear?** The product has a card price that does not fit the new price (it must lie between the price and 1.5 × the price). The box suggests one with the same markup as now; change it if you like, or tick **Remove the card price instead**. **Save price** saves both together.
+
 Customers who set a **price alert** at or above the new price get an email.
 
 Is there a warning that the price is too low? Then it is below the cost price plus the minimum margin of your shop. Check the number. **Save anyway** saves it all the same.
@@ -41,7 +43,7 @@ Roles that may see prices but not change them see the box without the field and 
 
 The box **Price** shows the card price and whether call for price is on. To change them, press **Change card price or call for price** in the box: it opens the variant. Its card **Price info** has:
 
-- **Card price**: only if paying by card costs more. Empty = no separate card price. It must lie between the price and 1.5 × the price; the box **Price** reminds you when a new price no longer fits it.
+- **Card price**: only if paying by card costs more. Empty = no separate card price. It must lie between the price and 1.5 × the price; when a new price no longer fits it, the box **Price** asks for the new card price and saves both together.
 - **Call for price**: hides the price and the cart button, and customers call you. **Switching it on deletes the price.** To sell normally again, switch it off, save, and type the price again in the box **Price** on the product page.
 - **Cost price** and the margin: only roles that may see the cost price see this part.
 

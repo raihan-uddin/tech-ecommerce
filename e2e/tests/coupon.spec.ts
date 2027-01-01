@@ -69,8 +69,13 @@ async function expectOrderLines(
   expect(o.subtotal - (o.coupon?.[1] ?? 0) + delivery).toBe(total);
 }
 
-/** A COD order placed straight on the mock as that customer, with a coupon if given. */
-async function placeOrderApi(request: APIRequestContext, token: string, code?: string) {
+/** A COD order placed straight on the mock as that customer, with the discounts given. */
+async function placeOrderApi(
+  request: APIRequestContext,
+  token: string,
+  code?: string,
+  itemsOff = 0,
+) {
   const post = async (path: string, data: object = {}) =>
     (await (
       await request.post(`${MOCK}${path}`, { data, headers: { authorization: `Bearer ${token}` } })
@@ -80,6 +85,7 @@ async function placeOrderApi(request: APIRequestContext, token: string, code?: s
   await request.post(`${MOCK}/store/carts/${cart.id}/customer`, {
     headers: { authorization: `Bearer ${token}` },
   });
+  await post(`/__mock/carts/${cart.id}/prices`, { items_off: itemsOff });
   if (code)
     expect(
       (
@@ -255,6 +261,44 @@ test("checkout: the coupon line, delivery and the online-payment fee add up, and
   await expectOrderLines(page, { subtotal: 3200, coupon: ["Coupon (SAVE10)", 320] }, 2940);
 });
 
+test("an automatic discount and a coupon: a line each in cart, checkout and confirmation (issue 2045)", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const coupon = await cartWithProduct(page, isMobile);
+  const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+  // 5 % off everything, on top of the coupon.
+  await page.request.post(`${MOCK}/__mock/carts/${cartId}/prices`, { data: { items_off: 5 } });
+  await page.reload();
+  await expect(summaryAmount(page, /^Discount$/)).toHaveText("− ৳160");
+  await expect(page.locator("dt", { hasText: "Coupon" })).toHaveCount(0);
+
+  await coupon.getByLabel("Coupon code").fill("SAVE10");
+  await coupon.getByRole("button", { name: "Apply" }).click();
+  await expect(coupon.getByRole("status")).toHaveText("SAVE10 applied — you saved ৳320");
+  const lines = async (couponLabel: string) => {
+    await expect(summaryAmount(page, /^Discount$/)).toHaveText("− ৳144");
+    await expect(summaryAmount(page, couponLabel)).toHaveText("− ৳320");
+  };
+  await lines("Coupon (SAVE10)");
+  expect(taka(await cartTotal(page, isMobile).textContent())).toBe(3200 - 320 - 144);
+  await page.goto("/bn/cart");
+  await expect(summaryAmount(page, /^ছাড়$/)).toHaveText("− ৳144");
+  await expect(summaryAmount(page, "কুপন (SAVE10)")).toHaveText("− ৳320");
+
+  await checkoutDhaka(page);
+  await lines("Coupon SAVE10");
+  const total = summaryAmount(page, "Total payable");
+  await expect.poll(async () => taka(await total.textContent())).toBe(2736 + 60);
+  await page.getByLabel(/I agree to the/).check();
+  await page.getByRole("button", { name: "Place Order" }).click();
+  await expect(page).toHaveURL(/\/order-confirmed/);
+  await lines("Coupon (SAVE10)");
+  expect(taka(await summaryAmount(page, /^Subtotal$/).textContent())).toBe(3200);
+  expect(taka(await summaryAmount(page, /^Total$/).textContent())).toBe(2796);
+});
+
 for (const { code, off, refusal } of [
   { code: "WINTER500", off: 500, refusal: "This coupon needs an order of ৳20,000 or more." },
   { code: "LAPTOP2K", off: 2000, refusal: "This coupon can't be used on this cart." },
@@ -333,6 +377,15 @@ test("account order page: the coupon line on an order with one, none on an order
 
   await page.goto(`/account/orders/${without.id}`);
   await expectOrderLines(page, { subtotal: 3200 }, 3260);
+
+  // With 5 % off everything on top: a line each (issue 2045).
+  const both = await placeOrderApi(request, token, "SAVE10", 5);
+  expect(both.total).toBe(3200 - 320 - 144 + 60);
+  await page.goto(`/account/orders/${both.id}`);
+  await expect(summaryAmount(page, /^Discount$/)).toHaveText("− ৳144");
+  await expect(summaryAmount(page, "Coupon (SAVE10)")).toHaveText("− ৳320");
+  await page.goto(`/bn/account/orders/${both.id}`);
+  await expect(summaryAmount(page, /^ছাড়$/)).toHaveText("− ৳144");
 });
 
 test("/bn cart: the coupon field, its messages and the applied line are in Bangla", async ({
