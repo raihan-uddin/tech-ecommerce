@@ -143,7 +143,7 @@ async function shopPrices(container: MedusaContainer, orderId: string, lines: Or
   return prices;
 }
 
-/** `low`: the price needs the Owner's reason. `typed`: what the activity log keeps. */
+/** `refusal`: null when every price may be saved. `typed`: what the activity log keeps. */
 export async function checkOrderPrices(
   container: MedusaContainer,
   orderId: string,
@@ -301,14 +301,15 @@ export type PriceCheck = { sees_cost: boolean; reason: boolean };
 
 /**
  * POST /admin/draft-orders with items (no screen does it): no Confirm follows, so the order is
- * checked as it is made, its promotions included (workflows/hooks/order-prices.ts).
+ * checked as it is made, its promotions included (workflows/hooks/normal-email.ts).
  */
 export function newOrderPrices(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const body = req.validatedBody as {
     items?: TypedItem[];
     additional_data?: Record<string, unknown>;
   };
-  const typed = (body.items ?? []).filter((i) => i.variant_id && typeof i.unit_price === "number");
+  // Medusa takes an amount as a number, a text or `{value, precision}` here.
+  const typed = (body.items ?? []).filter((i) => i.variant_id && i.unit_price != null);
   const locals = res.locals as Locals;
   if (!typed.length) {
     delete locals.belowMarginReason;
@@ -319,13 +320,10 @@ export function newOrderPrices(req: MedusaRequest, res: MedusaResponse, next: Me
     reason: !!locals.belowMarginReason,
   };
   body.additional_data = { ...body.additional_data, price_check };
-  locals.typedPrices = typed.map((i) => ({
-    variant_id: i.variant_id!,
-    quantity: i.quantity!,
-    was: null,
-    now: i.unit_price!,
-    paid_each: i.unit_price!,
-  }));
+  locals.typedPrices = typed.map((i) => {
+    const now = MathBN.convert(i.unit_price!).toNumber();
+    return { variant_id: i.variant_id!, quantity: i.quantity!, was: null, now, paid_each: now };
+  });
   next();
 }
 

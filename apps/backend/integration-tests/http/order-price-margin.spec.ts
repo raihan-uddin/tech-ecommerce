@@ -443,6 +443,10 @@ medusaIntegrationTestRunner({
         expect(refused.data.message).toBe(orderBelowMarginMessage("Dome camera (DOME-CAMERA)"));
         expect((await post(path, low, typist)).data.message).toBe(ORDER_NEEDS_COST_VIEW);
         expect((await post(path, low, owner)).status).toBe(400);
+        for (const unit_price of ["700", { value: "700", precision: 20 }]) {
+          const other = made([{ variant_id: camera, quantity: 1, unit_price }]);
+          expect((await post(path, other, manager)).data.message).toBe(refused.data.message);
+        }
         const withReason = { ...low, below_margin_reason: REASON };
         expect((await post(path, withReason, manager)).status).toBe(403);
         const forged = {
