@@ -750,6 +750,7 @@ const server = createServer(async (req, res) => {
     resetPrices();
     pricesOn = false;
     priceCatalogue = freshPriceCatalogue();
+    customers = freshCustomers();
     return send(res, 204);
   }
   if (req.method === "GET" && url.pathname === "/fake/headers") {
@@ -960,6 +961,7 @@ const server = createServer(async (req, res) => {
     if (added.length) touch();
     return send(res, 200, { product_id: PRODUCT_ID, added: added.map((m) => m.id) });
   }
+  if (customersRoute(req, url, res)) return;
   if (req.method === "GET" && url.pathname === "/admin/products-overview") {
     // The products list (issue 382) always names a tab; the product screen's check does not.
     if (url.searchParams.has("tab")) {
@@ -1176,3 +1178,239 @@ function contentRoute(body) {
 }
 
 server.listen(port, "127.0.0.1");
+
+// --- Customers (issue 422): Medusa's customer list and one customer, with its summary, orders,
+// quotations and audit entries, in the shapes the real routes answer with. ---
+const CUS = (n) => `cus_01JG3Z8Q4W5E6R7T8Y9W0V${String(n).padStart(4, "0")}`;
+/** Rahim Ahmed: an account with orders, an address, a quotation and activity. */
+const RAHIM = CUS(1);
+/** A guest who ordered once without an account. */
+const GUEST = CUS(2);
+const FIRST = [
+  "Rahim",
+  "Karim",
+  "Sadia",
+  "Nusrat",
+  "Imran",
+  "Mitu",
+  "Arif",
+  "Tania",
+  "Sabbir",
+  "Farhana",
+];
+const LAST = ["Ahmed", "Hossain", "Islam", "Rahman", "Chowdhury", "Khan", "Akter", "Uddin"];
+const DAY = 24 * 60 * 60 * 1000;
+let customers = freshCustomers();
+function freshCustomers() {
+  const now = Date.now();
+  const list = [
+    {
+      id: RAHIM,
+      email: "rahim@example.com",
+      first_name: "Rahim",
+      last_name: "Ahmed",
+      company_name: null,
+      phone: "01711000001",
+      has_account: true,
+      created_at: new Date(now - 2 * DAY).toISOString(),
+      addresses: [
+        {
+          id: "cuaddr_01JG3Z8Q4W5E6R7T8Y9W0VA001",
+          address_name: "Home",
+          first_name: "Rahim",
+          last_name: "Ahmed",
+          company: null,
+          address_1: "House 12, Road 5",
+          address_2: null,
+          city: "Mirpur",
+          province: "Dhaka",
+          postal_code: "1216",
+          country_code: "bd",
+          phone: "01711000001",
+          is_default_shipping: true,
+          is_default_billing: true,
+        },
+      ],
+    },
+    {
+      id: GUEST,
+      email: "guest.buyer@example.com",
+      first_name: "Karim",
+      last_name: "Traders",
+      company_name: "Karim Traders",
+      phone: "01811000002",
+      has_account: false,
+      created_at: new Date(now - 20 * DAY).toISOString(),
+      addresses: [],
+    },
+  ];
+  for (let n = 3; n <= 230; n += 1) {
+    list.push({
+      id: CUS(n),
+      email: n % 7 === 0 ? null : `customer${n}@example.com`,
+      first_name: n % 11 === 0 ? null : FIRST[n % FIRST.length],
+      last_name: n % 11 === 0 ? null : LAST[n % LAST.length],
+      company_name: null,
+      phone: n % 5 === 0 ? null : `0171${String(n).padStart(7, "0")}`,
+      has_account: n % 3 !== 0,
+      created_at: new Date(now - (n * 3 + 40) * DAY).toISOString(),
+      addresses: [],
+    });
+  }
+  return list;
+}
+
+const RAHIM_ORDERS = Array.from({ length: 23 }, (_, i) => ({
+  id: `order_01JG3Z8Q4W5E6R7T8Y9W0V${String(i + 1).padStart(4, "0")}`,
+  display_id: 20140 + i,
+  status: i === 1 ? "canceled" : i === 0 ? "pending" : "completed",
+  payment_status: i === 0 ? "not_paid" : i === 1 ? "canceled" : "captured",
+  fulfillment_status: i === 0 ? "not_fulfilled" : i === 1 ? "canceled" : "delivered",
+  total: 68500 - i * 1000,
+  currency_code: "bdt",
+  created_at: new Date(Date.now() - (i + 1) * 5 * DAY).toISOString(),
+})).sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+function customerFields(c, fields) {
+  const wanted = (fields ?? "").split(",").filter(Boolean);
+  if (!wanted.length) {
+    const rest = { ...c };
+    delete rest.addresses;
+    return rest;
+  }
+  const out = {};
+  for (const f of wanted) {
+    if (f === "*addresses") out.addresses = c.addresses;
+    else if (f in c) out[f] = c[f];
+  }
+  return out;
+}
+
+function customersRoute(req, url, res) {
+  if (req.method !== "GET") return false;
+  const q = url.searchParams;
+  if (url.pathname === "/admin/customers") {
+    if (!can("customers.view")) return (refused(res, ["customers.view"]), true);
+    const limit = Number(q.get("limit") ?? 50);
+    const offset = Number(q.get("offset") ?? 0);
+    // As the guard (lib/rbac/guard.ts): without customers.export, 50 a page and 200 rows deep.
+    if (!can("customers.export") && (limit > 50 || offset + limit > 200)) {
+      return (refused(res, ["customers.export"]), true);
+    }
+    const text = (q.get("q") ?? "").toLowerCase();
+    const kind = q.get("has_account");
+    const since = q.get("created_at[$gte]");
+    const found = customers
+      .filter(
+        (c) =>
+          !text ||
+          [c.first_name, c.last_name, c.company_name, c.email, c.phone].some((v) =>
+            (v ?? "").toLowerCase().includes(text),
+          ),
+      )
+      .filter((c) => kind === null || String(c.has_account) === kind)
+      .filter((c) => !since || c.created_at >= since)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    send(res, 200, {
+      customers: found.slice(offset, offset + limit).map((c) => customerFields(c, q.get("fields"))),
+      count: found.length,
+      offset,
+      limit,
+    });
+    return true;
+  }
+  const one = url.pathname.match(/^\/admin\/customers\/(cus_\w+)(\/summary)?$/);
+  if (one) {
+    if (!can("customers.view")) return (refused(res, ["customers.view"]), true);
+    const c = customers.find((x) => x.id === one[1]);
+    if (!c) return (send(res, 404, { type: "not_found", message: "Customer not found" }), true);
+    if (!one[2]) return (send(res, 200, { customer: customerFields(c, q.get("fields")) }), true);
+    const mine = c.id === RAHIM ? RAHIM_ORDERS : [];
+    const live = mine.filter((o) => o.status !== "canceled");
+    const spent = live.reduce((sum, o) => sum + o.total, 0);
+    send(res, 200, {
+      summary: {
+        customer_id: c.id,
+        reviews_count: c.id === RAHIM ? 2 : 0,
+        wishlist_count: c.id === RAHIM ? 3 : 0,
+        orders: can("orders.view")
+          ? {
+              count: mine.length,
+              cancelled_count: mine.length - live.length,
+              last_order_at: mine[0]?.created_at ?? null,
+              returns_count: c.id === RAHIM ? 1 : 0,
+              total_spent: spent,
+              paid_total: spent - (live[0]?.total ?? 0),
+              average_order_value: live.length ? Math.round(spent / live.length) : null,
+              currency_code: "bdt",
+            }
+          : null,
+        demand: can("demand.view")
+          ? {
+              open_quotations: c.id === RAHIM ? 1 : 0,
+              open_leads: 0,
+              active_alerts: c.id === RAHIM ? 1 : 0,
+              deletion_requested_at: null,
+            }
+          : null,
+      },
+    });
+    return true;
+  }
+  if (url.pathname === "/admin/orders") {
+    if (!can("orders.view")) return (refused(res, ["orders.view"]), true);
+    const mine = q.get("customer_id") === RAHIM ? RAHIM_ORDERS : [];
+    const limit = Number(q.get("limit") ?? 50);
+    send(res, 200, { orders: mine.slice(0, limit), count: mine.length, offset: 0, limit });
+    return true;
+  }
+  if (url.pathname === "/admin/quotations") {
+    if (!can("demand.view")) return (refused(res, ["demand.view"]), true);
+    const mine =
+      q.get("customer_id") === RAHIM
+        ? [
+            {
+              id: "quo_01",
+              number: "Q-2027-0012",
+              title: "4-camera package, Mirpur office",
+              source: "staff",
+              status: "quoted",
+              total: 48500,
+              currency_code: "bdt",
+              quoted_at: new Date(Date.now() - 3 * DAY).toISOString(),
+              expires_at: new Date(Date.now() + 4 * DAY).toISOString(),
+              customer_id: RAHIM,
+            },
+          ]
+        : [];
+    send(res, 200, { quotations: mine, count: mine.length, limit: 10, offset: 0 });
+    return true;
+  }
+  if (url.pathname === "/admin/audit") {
+    if (!can("audit.view")) return (refused(res, ["audit.view"]), true);
+    const mine =
+      q.get("entity_id") === RAHIM
+        ? [
+            {
+              id: "audit_02",
+              action: "customers.addresses",
+              entity_type: "customers",
+              entity_id: RAHIM,
+              actor_email: "manager@example.com",
+              created_at: new Date(Date.now() - DAY).toISOString(),
+            },
+            {
+              id: "audit_01",
+              action: "customer.password_changed",
+              entity_type: "customer",
+              entity_id: RAHIM,
+              actor_email: null,
+              created_at: new Date(Date.now() - 2 * DAY).toISOString(),
+            },
+          ]
+        : [];
+    send(res, 200, { entries: mine, count: mine.length, limit: 20, offset: 0 });
+    return true;
+  }
+  return false;
+}

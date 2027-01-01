@@ -505,6 +505,173 @@ export const PRODUCTS = {
   },
 } as const;
 
+/** Customers: the list and one customer (issue 422, B11 150:2292). Read-only for now. */
+export const CUSTOMERS = {
+  title: "Customers",
+  summary: (count: string) => `${count} customers · accounts and guest orders`,
+  filters: {
+    label: "Filter customers",
+    search: "Search",
+    searchHelp: "Name, mobile or email",
+    kind: "Type",
+    kindAll: "Accounts and guests",
+    kinds: { account: "Has an account", guest: "Guest (ordered without an account)" },
+    joined: "Joined",
+    joinedAll: "Any time",
+    joinedOptions: {
+      "7d": "Last 7 days",
+      "30d": "Last 30 days",
+      "90d": "Last 3 months",
+      "365d": "Last 12 months",
+    },
+    clear: "Clear filters",
+  },
+  columns: {
+    customer: "Customer",
+    mobile: "Mobile",
+    email: "Email",
+    kind: "Type",
+    joined: "Joined",
+  },
+  kind: { account: "Account", guest: "Guest" },
+  noName: "No name",
+  none: "—",
+  empty: {
+    title: "No customers yet",
+    description: "Customers appear here after the first account or order.",
+  },
+  noMatch: {
+    title: "No customers match",
+    description: "Check the spelling, search by mobile number, or clear the filters.",
+  },
+  capped: (rows: string) =>
+    `Your role sees the first ${rows} customers of a list. Search by name, mobile or email to find anyone else.`,
+  paging: {
+    label: "Pages",
+    previous: "Previous page",
+    next: "Next page",
+    page: "Page",
+    showing: (from: string, to: string, total: string) => `${from}–${to} of ${total}`,
+  },
+} as const;
+
+/** One customer (issue 422): Customer 360 (150:2521) in the B06 card layout. */
+export const CUSTOMER = {
+  pageTitle: "Customer",
+  back: "Customers",
+  meta: (kind: string, joined: string) => `${kind} · joined ${joined}`,
+  oldAdmin: "Edit in the old admin",
+  oldAdminHelp: "Changes to a customer are made in the old admin for now.",
+  newTab: " (opens in a new tab)",
+  notFound: {
+    title: "This customer does not exist",
+    description: "It may have been deleted. Go back to the list and search again.",
+  },
+  deletion: (day: string) =>
+    `This customer asked to delete their account (${day}). The Owner handles it.`,
+  glance: {
+    title: "At a glance",
+    help: "Money counts placed orders only: cancelled orders and drafts are left out.",
+    lifetime: "Lifetime spend",
+    orders: "Orders",
+    ordersValue: (count: string) => (count === "1" ? "1 order" : `${count} orders`),
+    average: "Average order",
+    paid: "Paid so far",
+    lastOrder: "Last order",
+    cancelled: "Cancelled",
+    returns: "Returns",
+    quotations: "Open quotations",
+    leads: "Open installation requests",
+    alerts: "Watching (price and stock alerts)",
+    reviews: "Reviews",
+    wishlist: "Wishlist",
+    noOrders: "No orders yet. Figures appear after the first order.",
+    riskHint:
+      "Many cancelled orders or returns? Phone the customer before sending cash on delivery.",
+  },
+  contact: {
+    title: "Contact",
+    email: "Email",
+    mobile: "Mobile",
+    company: "Company",
+    kind: "Type",
+    none: "Not given",
+    call: (phone: string) => `Call ${phone}`,
+    mail: (email: string) => `Email ${email}`,
+  },
+  addresses: {
+    title: "Addresses",
+    empty: "No saved addresses.",
+    shipping: "Default delivery",
+    billing: "Default billing",
+  },
+  orders: {
+    title: "Orders",
+    empty: "No orders yet.",
+    more: (shown: string, total: string) => `Latest ${shown} of ${total} orders.`,
+    caption: "Orders of this customer",
+    number: "Order",
+    date: "Date",
+    status: "Status",
+    payment: "Payment",
+    delivery: "Delivery",
+    total: "Total",
+    open: (n: string) => `Open order ${n}`,
+  },
+  quotations: {
+    title: "Quotations",
+    empty: "No quotations.",
+    caption: "Quotations of this customer",
+    number: "Quotation",
+    date: "Quoted",
+    status: "Status",
+    total: "Total",
+    statuses: {
+      quoted: "Open",
+      accepted: "Accepted",
+      cancelled: "Cancelled",
+      expired: "Expired",
+    } as Record<string, string>,
+  },
+  activity: {
+    title: "Activity",
+    help: "Changes to this account and its addresses, by staff or by the customer.",
+    empty: "No changes recorded yet.",
+    by: (who: string) => `by ${who}`,
+  },
+  /** Medusa's order states, in plain words. Unknown ones show as they are. */
+  status: {
+    pending: "Open",
+    completed: "Completed",
+    canceled: "Cancelled",
+    archived: "Archived",
+    requires_action: "Needs action",
+    draft: "Draft",
+  } as Record<string, string>,
+  payment: {
+    not_paid: "Not paid",
+    awaiting: "Awaiting",
+    authorized: "Authorised",
+    partially_authorized: "Part authorised",
+    captured: "Paid",
+    partially_captured: "Part paid",
+    partially_refunded: "Part refunded",
+    refunded: "Refunded",
+    canceled: "Cancelled",
+    requires_action: "Needs action",
+  } as Record<string, string>,
+  delivery: {
+    not_fulfilled: "Not packed",
+    partially_fulfilled: "Part packed",
+    fulfilled: "Packed",
+    partially_shipped: "Part with courier",
+    shipped: "With courier",
+    partially_delivered: "Part delivered",
+    delivered: "Delivered",
+    canceled: "Cancelled",
+  } as Record<string, string>,
+} as const;
+
 // --- The B · Modern shell and shared components (issue 2360) ---
 export const SHELL = {
   skip: "Skip to content",

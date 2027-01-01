@@ -1,7 +1,28 @@
-import { ModulePage } from "../../../components/module-page.tsx";
+import { redirect } from "next/navigation";
+import { CustomersList } from "../../../components/customers/customers-list.tsx";
+import { ErrorState } from "../../../components/screen-state.tsx";
+import { CUSTOMERS } from "../../../lib/messages.ts";
+import { readStaff } from "../../../lib/staff.ts";
 
-export const metadata = { title: "Customers" };
+export const metadata = { title: CUSTOMERS.title };
+export const dynamic = "force-dynamic";
 
-export default function CustomersPage() {
-  return <ModulePage title={metadata.title} />;
+/**
+ * Customers (issue 422). The rights only choose what is drawn: the API answers for the role, and
+ * stops a role without `customers.export` after the first 200 rows.
+ */
+export default async function CustomersPage() {
+  const staff = await readStaff();
+  if (staff.kind === "anonymous") redirect("/login");
+  if (staff.kind === "gone") redirect("/api/session/clear");
+  if (staff.kind === "down") return null;
+  const has = new Set(staff.permissions.permissions);
+  if (!has.has("customers.view")) {
+    return (
+      <main>
+        <ErrorState state="forbidden" />
+      </main>
+    );
+  }
+  return <CustomersList limited={!has.has("customers.export")} />;
 }
