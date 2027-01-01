@@ -6,6 +6,7 @@ import { recordAudit, recordAudits, type AuditActor } from "../../../../../lib/a
 import {
   hasRules,
   isFlash,
+  keptForSome,
   LIST_FIELDS,
   listDealPrices,
   soldOutPrices,
@@ -66,11 +67,11 @@ export async function POST(
       { select: LIST_FIELDS, take: 1 },
     )) as FlashList[];
     if (!list) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Price list not found");
-    const existing = await pricing.listPrices(
+    const existing = (await pricing.listPrices(
       { price_list_id: [list.id] },
-      { select: ["id"], take: null },
-    );
-    refuseList(list, existing.length);
+      { select: ["id", "rules_count"], take: null },
+    )) as { id: string; rules_count?: number | null }[];
+    refuseList(list, existing);
     const plan = await planCampaign(req.scope, campaign, { includeBelowMargin: !!reason, list });
     if (!plan.lines.length && !plan.held.length) {
       throw new MedusaError(
@@ -145,9 +146,9 @@ export async function POST(
 /**
  * Lists a campaign must never replace (the fill deletes every price in the list): not a Sale; the
  * shop's bulk (quantity) prices; a list with rules (a customer group's prices would become
- * everyone's); and a list with prices that is not a campaign yet (made by hand in the old admin).
+ * everyone's) or with such a price in it; and a list with prices that is not a campaign yet (made by hand in the old admin).
  */
-export function refuseList(list: FlashList, prices: number) {
+export function refuseList(list: FlashList, prices: { rules_count?: number | null }[]) {
   const meta = (list.metadata ?? {}) as Record<string, unknown>;
   const refuse = (why: string) => {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, why);
@@ -161,8 +162,16 @@ export function refuseList(list: FlashList, prices: number) {
   if (hasRules(list)) {
     refuse("This price list is for some customers only. It cannot be a campaign.");
   }
+  if (prices.some((p) => p.rules_count) || keptForSome(list)) {
+    refuse(
+      "A price in this list is for one customer group or one region only. Change it in the old admin first.",
+    );
+  }
   // Prices set by hand, in the list or kept aside for a sold-out flash product.
-  if (!meta[CAMPAIGN_KEY] && (prices > 0 || Object.keys(soldOutPrices(list.metadata)).length)) {
+  if (
+    !meta[CAMPAIGN_KEY] &&
+    (prices.length > 0 || Object.keys(soldOutPrices(list.metadata)).length)
+  ) {
     refuse("This price list already has prices set by hand. Make a new campaign instead.");
   }
 }

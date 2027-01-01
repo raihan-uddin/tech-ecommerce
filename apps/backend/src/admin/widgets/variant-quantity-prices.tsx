@@ -14,7 +14,13 @@ import { belowMinMargin, lowestAllowedPrice } from "@technova/clients/pricing-gu
 import { apiGet, apiPost, errorText, isBelowMargin, isMarginRefusal } from "../lib/sdk";
 
 type Tier = { min_quantity: number; amount: number };
-type QuantityPrices = { enabled: boolean; amount: number | null; tiers: Tier[] };
+type QuantityPrices = {
+  enabled: boolean;
+  amount: number | null;
+  tiers: Tier[];
+  /** One is for a customer group or region only: shown, not changed here. */
+  restricted?: boolean;
+};
 type Row = { quantity: string; amount: string };
 /** The parts of GET /admin/variants/:id/pricing the margin guard needs (`cost.view` only). */
 type Guard = { cost_amount?: number | null; min_margin_pct?: number };
@@ -109,7 +115,7 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
   };
 
   if (!can("prices.view") || (saved && !saved.enabled)) return null;
-  const canEdit = can("prices.edit");
+  const canEdit = can("prices.edit") && !saved?.restricted;
   const changed =
     saved &&
     JSON.stringify(tiers) !==
@@ -131,6 +137,14 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
           <Text size="small" className="text-ui-fg-subtle">
             {t({ en: "Normal price (1 unit)", bn: "সাধারণ দাম (1টি)" })}: {formatTaka(saved.amount)}
           </Text>
+          {saved.restricted && (
+            <Text size="small">
+              {t({
+                en: "At least one of these prices is for one customer group or one region only, so they cannot be changed here. Change them on the page of the price list “Bulk pricing”.",
+                bn: "এই দামগুলোর অন্তত একটি শুধু একটি গ্রাহক গ্রুপ বা একটি অঞ্চলের জন্য, তাই এখানে বদলানো যায় না। “Bulk pricing” প্রাইস লিস্টের পেজে বদলান।",
+              })}
+            </Text>
+          )}
           {rows.map((r, i) => (
             <div key={i} className="flex items-end gap-x-3">
               <div className="flex flex-1 flex-col gap-y-1">

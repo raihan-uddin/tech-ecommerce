@@ -121,7 +121,7 @@ function VariantQuantityPrices({ variant, title }: { variant: Variant; title: st
   // The shop does not sell with quantity prices (`features.quantityPrices` off).
   if (!data.enabled) return null;
   const guard = guardOf(guardQuery.data?.pricing);
-  if (!rights.price.card) return <ReadOnly title={title} data={data} />;
+  if (!rights.price.card || data.restricted) return <ReadOnly title={title} data={data} />;
   return (
     <Editor
       title={title}
@@ -140,12 +140,14 @@ function VariantQuantityPrices({ variant, title }: { variant: Variant; title: st
   );
 }
 
-/** `prices.view` without `prices.edit`: the rows as text. */
+/** The rows as text: `prices.view` without `prices.edit`, or one is for a group or region only. */
 function ReadOnly({ title, data }: { title: string; data: QuantityPrices }) {
   return (
     <Card title={title}>
       <Prices base={data.amount} tiers={data.tiers} />
-      <p className="text-body-sm text-fg-secondary">{T.readOnly}</p>
+      <p className="text-body-sm text-fg-secondary">
+        {data.restricted ? T.restricted : T.readOnly}
+      </p>
     </Card>
   );
 }
@@ -163,7 +165,10 @@ function Prices({ base, tiers }: { base: number | null; tiers: readonly Tier[] }
       {tiers.map((t) => {
         const off = discountOf(base, t.amount);
         return (
-          <li key={t.min_quantity} className="flex flex-wrap justify-between gap-3 py-2 text-body">
+          <li
+            key={`${t.min_quantity}:${t.amount}`}
+            className="flex flex-wrap justify-between gap-3 py-2 text-body"
+          >
             <span className="text-fg-primary">
               {T.from} {formatNumber(t.min_quantity)} {T.pieces}
             </span>

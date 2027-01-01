@@ -84,6 +84,7 @@ type PriceRow = {
   min_quantity?: number | string | null;
   max_quantity?: number | string | null;
   price_list_id?: string | null;
+  rules_count?: number | null;
 };
 type VariantRow = { id: string; price_set_id: string; prices: PriceRow[] };
 
@@ -110,6 +111,7 @@ async function variantPrices(container: MedusaContainer, variantIds: string[]) {
         "max_quantity",
         "price_list_id",
         "price_set_id",
+        "rules_count",
       ],
       take: null,
     },
@@ -222,6 +224,8 @@ export async function readVariantTiers(container: MedusaContainer, variantId: st
       amount: Number(p.amount),
     })),
     price_ids: rows.map((p) => p.id),
+    /** One of them is for a customer group or region only: the card must not save over it. */
+    restricted: rows.some((p) => !!p.rules_count),
   };
 }
 

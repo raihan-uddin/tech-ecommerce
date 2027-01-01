@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import {
   createStep,
   createWorkflow,
@@ -9,6 +9,7 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { batchPriceListPricesWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { RESTRICTED_PRICES } from "../../lib/price-margin-text";
 import {
   assertSaneTiers,
   readVariantTiers,
@@ -31,14 +32,18 @@ type Input = {
 };
 
 type Row = Record<string, unknown> & { id: string };
-/** The variant's rows in the bulk lists and their rules, every column, to put them back exactly. */
-type Undo = { price_ids: string[]; prices: Row[]; rules: Row[]; variant_id: string };
+/** The variant's rows in the bulk lists, every column, to put them back exactly. */
+type Undo = { price_ids: string[]; prices: Row[]; variant_id: string };
 
 const setTiersStep = createStep(
   "update-variant-quantity-prices",
   async ({ variant_id, price_list_id, tiers }: Input, { container }) => {
     const sorted = [...tiers].sort((a, b) => a.min_quantity - b.min_quantity);
     const current = await readVariantTiers(container, variant_id);
+    // The route answers this one itself. A row with a rule is never written here.
+    if (current.restricted) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, RESTRICTED_PRICES);
+    }
     assertSaneTiers(sorted, current.amount);
     const result = { before: { tiers: current.tiers }, after: { tiers: sorted } };
     if (!sorted.length && !current.price_ids.length) return new StepResponse(result, null);
@@ -47,9 +52,6 @@ const setTiersStep = createStep(
       variant_id,
       price_ids: current.price_ids,
       prices: await knex("price").whereIn("id", current.price_ids),
-      rules: await knex("price_rule")
-        .whereIn("price_id", current.price_ids)
-        .whereNull("deleted_at"),
     };
     try {
       await writeTiers(container, variant_id, price_list_id, sorted, current);
@@ -92,8 +94,7 @@ async function writeTiers(
         create: rows.filter((r) => !ids.has(r.min_quantity)),
         update: rows.flatMap((r) => {
           const id = ids.get(r.min_quantity);
-          // Without rules: one made in Medusa's own page can have a region, and the card cannot show it.
-          return id ? [{ id, ...r, rules: {} }] : [];
+          return id ? [{ id, ...r }] : [];
         }),
         delete: [...ids].filter(([min]) => !kept.has(min)).map(([, id]) => id),
       },
@@ -102,7 +103,7 @@ async function writeTiers(
 }
 
 /** The old rows as they were, and none of the new ones. Together or not at all. */
-async function putBack(container: MedusaContainer, { variant_id, price_ids, prices, rules }: Undo) {
+async function putBack(container: MedusaContainer, { variant_id, price_ids, prices }: Undo) {
   const added = (await readVariantTiers(container, variant_id)).price_ids.filter(
     (id) => !price_ids.includes(id),
   );
@@ -110,8 +111,6 @@ async function putBack(container: MedusaContainer, { variant_id, price_ids, pric
   await knex.transaction(async (trx: typeof knex) => {
     await trx("price").whereIn("id", added).update({ deleted_at: new Date() });
     for (const { id, ...row } of prices) await trx("price").where({ id }).update(row);
-    await trx("price_rule").whereIn("price_id", price_ids).delete();
-    if (rules.length) await trx("price_rule").insert(rules);
   });
 }
 

@@ -7,6 +7,7 @@ import {
   hasRules,
   isFlash,
   LIST_FIELDS,
+  keptForSome,
   soldOutPrices,
   type FlashList,
 } from "./flash-deal";
@@ -195,9 +196,14 @@ export async function listProblem(
   }
   const prices = (await container
     .resolve(Modules.PRICING)
-    .listPrices({ price_list_id: [list.id] }, { select: ["price_set_id"], take: null })) as {
-    price_set_id?: string | null;
-  }[];
+    .listPrices(
+      { price_list_id: [list.id] },
+      { select: ["price_set_id", "rules_count"], take: null },
+    )) as { price_set_id?: string | null; rules_count?: number | null }[];
+  // Such a price stays as it is.
+  if (prices.some((p) => p.rules_count) || keptForSome(list)) {
+    return "A price of this sale is for one customer group or one region only (changed in the old admin). Change it there.";
+  }
   if (prices.some((p) => p.price_set_id !== priceSetId)) {
     return "This sale's price list also holds other products now (changed in the old admin). Change it there.";
   }

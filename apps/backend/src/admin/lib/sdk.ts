@@ -1,4 +1,9 @@
-import { NEEDS_COST_VIEW, PRICE_NOT_HERE, TOO_MANY_PRICES } from "../../lib/price-margin-text";
+import {
+  NEEDS_COST_VIEW,
+  PRICE_NOT_HERE,
+  RESTRICTED_PRICES,
+  TOO_MANY_PRICES,
+} from "../../lib/price-margin-text";
 import { bnMonth } from "./dates";
 import Medusa, { FetchError } from "@medusajs/js-sdk";
 import type { Text } from "./i18n";
@@ -316,6 +321,8 @@ const KNOWN_BN: Record<string, string> = {
     "কিছু সেভ হয়নি। একটি ভ্যারিয়েন্টের নিজের সর্বোচ্চ 50টি দাম থাকতে পারে, আর একটি প্রাইস লিস্টে তার সর্বোচ্চ 50টি দাম।",
   [PRICE_NOT_HERE]:
     "কিছু সেভ হয়নি। এই দামগুলোর একটি আর নেই, অথবা সেটি অন্য কিছুর দাম। পেজটি আবার লোড করুন।",
+  [RESTRICTED_PRICES]:
+    "কিছু সেভ হয়নি। এই ভ্যারিয়েন্টের অন্তত একটি পাইকারি দাম শুধু একটি গ্রাহক গ্রুপ বা একটি অঞ্চলের জন্য। এই ভ্যারিয়েন্টের পাইকারি দাম “Bulk pricing” প্রাইস লিস্টের পেজে বদলান।",
   // src/lib/variant-price-lock.ts
   "Another save of these prices is still running. Try again in a moment.":
     "এই দামগুলোর আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",

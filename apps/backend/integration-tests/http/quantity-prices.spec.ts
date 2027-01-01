@@ -9,8 +9,14 @@ import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { seedStore } from "../../src/lib/seed-store";
+import { RESTRICTED_PRICES } from "../../src/lib/price-margin-text";
+import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
+import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { PRICES_BUSY_MESSAGE } from "../../src/lib/variant-price-lock";
 import { loadAllClients } from "../helpers/clients";
+import { newCustomer } from "../helpers/customer";
 import { holdPriceLock } from "../helpers/price-lock";
 import { staffUser } from "../helpers/staff";
 
@@ -74,16 +80,16 @@ medusaIntegrationTestRunner({
         { min_quantity: 10, amount: 2750 },
       ];
 
-      async function cartWith(quantity: number) {
+      async function cartWith(quantity: number, region = seed.regionId, customer: object = {}) {
         const cart = await api.post(
           "/store/carts",
-          { region_id: seed.regionId, sales_channel_id: seed.salesChannelId },
-          { headers: seed.storeHeaders },
+          { region_id: region, sales_channel_id: seed.salesChannelId },
+          { headers: { ...seed.storeHeaders, ...customer } },
         );
         const res = await api.post(
           `/store/carts/${cart.data.cart.id}/line-items`,
           { variant_id: variantId, quantity },
-          { headers: seed.storeHeaders, ...ok },
+          { headers: { ...seed.storeHeaders, ...customer }, ...ok },
         );
         expect(res.status).toBe(200);
         return res.data.cart;
@@ -196,40 +202,6 @@ medusaIntegrationTestRunner({
           } finally {
             spy.mockRestore();
           }
-          expect(await stored()).toEqual(START);
-        });
-
-        it("a region rule from Medusa's own page goes with the next save: for every customer", async () => {
-          const { headers } = await staffUser(getContainer(), "manager");
-          await post({ tiers: TIERS }, headers);
-          const pricing = getContainer().resolve(Modules.PRICING);
-          const bulk = async () =>
-            (await pricing.listPrices({}, { relations: ["price_rules"], take: null })).filter(
-              (p) => (p as { price_list_id?: string | null }).price_list_id,
-            ) as unknown as {
-              id: string;
-              price_list_id: string;
-              price_set_id: string;
-              amount: number;
-              price_rules: unknown[];
-            }[];
-          const [first] = await bulk();
-          await pricing.updatePriceListPrices([
-            {
-              price_list_id: first!.price_list_id,
-              prices: [
-                {
-                  id: first!.id,
-                  price_set_id: first!.price_set_id,
-                  rules: { region_id: "reg_other" },
-                },
-              ],
-            } as never,
-          ]);
-          const rules = async () => (await bulk()).map((p) => p.price_rules.length).sort();
-          expect(await rules()).toEqual([0, 1]);
-          expect((await post({ tiers: TIERS }, headers)).status).toBe(200);
-          expect(await rules()).toEqual([0, 0]);
           expect(await stored()).toEqual(START);
         });
 
@@ -468,6 +440,78 @@ medusaIntegrationTestRunner({
           expect(await lists()).toEqual([first, later].sort());
         });
 
+        it.each(["customer group", "other region", "shop's region"])(
+          "a bulk price for one %s only: no save changes it",
+          async (who) => {
+            const container = getContainer();
+            const customer = await newCustomer(api, seed.storeHeaders, "dealer@example.test");
+            const customers = container.resolve(Modules.CUSTOMER);
+            const [group] = await customers.createCustomerGroups([{ name: "Dealers" }]);
+            const [row] = await customers.listCustomers({ email: "dealer@example.test" });
+            await customers.addCustomerToGroup({
+              customer_id: row!.id,
+              customer_group_id: group!.id,
+            });
+            const abroad = await container
+              .resolve(Modules.REGION)
+              .createRegions({ name: "Abroad", currency_code: "bdt", countries: ["us"] });
+            await container
+              .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
+              .createVariantCosts([{ variant_id: variantId, cost_amount: 800, source: "manual" }]);
+            await container
+              .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
+              .createShopSettings({ key: "pricing", value: { min_margin_pct: 20 } });
+            const rules = {
+              "customer group": { "customer.groups.id": group!.id },
+              "other region": { region_id: abroad.id },
+              "shop's region": { region_id: seed.regionId },
+            }[who]!;
+            await bulkList([{ ...tier(variantId, 5, null, 500), rules }]);
+            const everyone = async () =>
+              (
+                await Promise.all([
+                  cartWith(5),
+                  cartWith(5, abroad.id),
+                  cartWith(5, seed.regionId, customer.headers),
+                ])
+              ).map((c) => c.items[0].unit_price);
+            const paid = await everyone();
+            expect(paid).toEqual(
+              {
+                "customer group": [2850, 2850, 500],
+                "other region": [2850, 500, 2850],
+                "shop's region": [500, 2850, 500],
+              }[who],
+            );
+            const before = await rows();
+
+            for (const role of ["manager", "owner"]) {
+              const { headers } = await staffUser(container, role);
+              const shown = await api.get(admin(), { headers });
+              expect(shown.data.quantity_prices).toMatchObject({
+                restricted: true,
+                tiers: [{ min_quantity: 5, amount: 500 }],
+              });
+              for (const tiers of [
+                shown.data.quantity_prices.tiers, // unchanged
+                [{ min_quantity: 5, amount: 2500 }],
+                [{ min_quantity: 10, amount: 2500 }],
+                [], // the card cleared
+              ]) {
+                const reason = role === "owner" ? { below_margin_reason: "agreed price" } : {};
+                const res = await post({ tiers, ...reason }, headers);
+                expect([res.status, res.data]).toEqual([
+                  409,
+                  { type: "not_allowed", code: "restricted_prices", message: RESTRICTED_PRICES },
+                ]);
+              }
+            }
+            expect(await rows()).toEqual(before);
+            expect(await everyone()).toEqual(paid);
+            expect(await logged("price.bulk.update")).toEqual([]);
+          },
+        );
+
         it("a save waits for another save of the list, and reads the rows again then", async () => {
           const list = await bulkList([tier(variantId, 5, null, 2800)]);
           const { headers } = await staffUser(getContainer(), "manager");
@@ -504,16 +548,13 @@ medusaIntegrationTestRunner({
           expect(await rows()).toEqual(before);
         });
 
-        it("a failed save puts old rows back exactly: the same quantity twice, limits, rules", async () => {
+        it("a failed save puts old rows back exactly: the same quantity twice, limits", async () => {
           await bulkList([
             tier(variantId, 5, 9, 2800),
             tier(variantId, 5, 9, 2790),
-            { ...tier(variantId, 5, null, 2780), rules: { region_id: "reg_other" } },
+            tier(variantId, 5, null, 2780),
             tier(variantId, 10, 12, 2750),
-            {
-              ...tier(variantId, 20, null, 2700),
-              rules: { item_total: [{ operator: "gte", value: 500 }] },
-            },
+            tier(variantId, 20, null, 2700),
           ]);
           const before = await rows();
           const { headers } = await staffUser(getContainer(), "manager");
@@ -572,7 +613,12 @@ medusaIntegrationTestRunner({
         const manager = await staffUser(container, "manager");
         const res = await post({ tiers: [...TIERS].reverse() }, manager.headers);
         expect(res.status).toBe(200);
-        expect(res.data.quantity_prices).toEqual({ enabled: true, amount: 2850, tiers: TIERS });
+        expect(res.data.quantity_prices).toEqual({
+          enabled: true,
+          amount: 2850,
+          tiers: TIERS,
+          restricted: false,
+        });
 
         // The variant's own price is untouched, and the pricing card still reads it.
         const pricing = await api.get(`/admin/variants/${variantId}/pricing`, {

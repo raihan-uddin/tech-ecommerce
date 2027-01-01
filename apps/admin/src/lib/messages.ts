@@ -1936,4 +1936,6 @@ export const QUANTITY_PRICES = {
   staleBody: "The price of one piece and the rows may be old. What you typed stays. Try again.",
   retry: "Retry",
   readOnly: "Your role can see quantity prices but not change them.",
+  restricted:
+    "At least one of these prices is for one customer group or one region only, so they cannot be changed here. Change them in the old admin, on the page of the price list “Bulk pricing”.",
 } as const;

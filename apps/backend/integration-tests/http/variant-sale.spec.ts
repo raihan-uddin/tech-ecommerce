@@ -547,6 +547,48 @@ medusaIntegrationTestRunner({
         expect(await cartPrice()).toBe(4000);
       });
 
+      it("a sale with a price for one region or group only is not written (409)", async () => {
+        const pricing = getContainer().resolve(Modules.PRICING);
+        const owner = await staffUser(getContainer(), "owner");
+        const body = { sale_amount: 4500, starts_at: at(-HOUR), ends_at: at(HOUR) };
+        const listId = (await post(body, owner.headers)).data.sale.sales[0].price_list_id;
+        const [price] = (await pricing.listPrices(
+          { price_list_id: [listId] },
+          { select: ["id", "price_set_id"] },
+        )) as unknown as { id: string; price_set_id: string }[];
+        await pricing.updatePriceListPrices([
+          {
+            price_list_id: listId,
+            prices: [{ ...price!, rules: { region_id: "reg_other" } }],
+          } as never,
+        ]);
+        const saved = await post({ ...body, sale_amount: 4000 }, owner.headers);
+        expect([saved.status, saved.data.code]).toEqual([409, "sale_list_changed"]);
+        expect(await cartPrice()).toBe(5000);
+
+        // Sold out: the price is kept aside with its rule.
+        await pricing.softDeletePrices([price!.id]);
+        await pricing.updatePriceLists([
+          {
+            id: listId,
+            metadata: {
+              flash_sold_out: {
+                prod_x: [
+                  {
+                    variant_id: variantId,
+                    amount: 4500,
+                    currency_code: "bdt",
+                    rules: { region_id: "reg_other" },
+                  },
+                ],
+              },
+            },
+          },
+        ]);
+        const again = await post({ ...body, sale_amount: 4000 }, owner.headers);
+        expect([again.status, again.data.code]).toEqual([409, "sale_list_changed"]);
+      });
+
       it("a campaign's list is never written, also when it says single sale (409)", async () => {
         const pricing = getContainer().resolve(Modules.PRICING);
         const owner = await staffUser(getContainer(), "owner");
