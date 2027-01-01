@@ -59,18 +59,18 @@ export type RefundRow = {
 
 /** Refund pressed again can send the money a second time while `refund_api` is on. */
 const PAID_BACK_EN =
-  "Did you already give this money back another way? Then do not press Refund yet: it can send the money a second time. First make sure that “Send approved refunds through …” is Off for this gateway (Settings → Business & legal → Integrations) and saved. Refund then only records it. Not given back yet?";
+  "Did the customer pay online, and did you already give this money back another way? Then do not press Refund yet: it can send the money a second time. First make sure that “Send approved refunds through …” is Off for this gateway (Settings → Business & legal → Integrations) and saved. Refund then only records it. In every other case:";
 const PAID_BACK_BN =
-  "এই টাকা কি আগেই অন্যভাবে ফেরত দিয়েছেন? তাহলে এখনই Refund চাপবেন না: টাকা দ্বিতীয়বার চলে যেতে পারে। আগে Settings → Business & legal → ইন্টিগ্রেশন ট্যাবে এই গেটওয়ের “অনুমোদিত রিফান্ড … পাঠান” বন্ধ করে সেভ করুন (আগে থেকে বন্ধ থাকলে কিছু করতে হবে না)। এরপর Refund চাপলে শুধু রেকর্ড হবে। এখনো ফেরত দেননি?";
+  "গ্রাহক কি অনলাইনে পেমেন্ট করেছিলেন, আর আপনি আগেই অন্যভাবে টাকা ফেরত দিয়েছেন? তাহলে এখনই Refund চাপবেন না: টাকা দ্বিতীয়বার চলে যেতে পারে। আগে Settings → Business & legal → ইন্টিগ্রেশন ট্যাবে এই গেটওয়ের “অনুমোদিত রিফান্ড … পাঠান” বন্ধ করে সেভ করুন (আগে থেকে বন্ধ থাকলে কিছু করতে হবে না)। এরপর Refund চাপলে শুধু রেকর্ড হবে। অন্য সব ক্ষেত্রে:";
 
 /** Refunds of other payments were first; this one was never started. */
 const OTHERS_FIRST =
-  `Refunds of other payments are still being sent. Nothing was refunded now: nothing was sent from here or recorded. ${PAID_BACK_EN} Try again shortly. / ` +
+  `Refunds of other payments are still being sent. Nothing was refunded now: nothing was sent from here or recorded. ${PAID_BACK_EN} try again shortly. / ` +
   `অন্য পেমেন্টের রিফান্ড এখনো পাঠানো হচ্ছে। আপনার অনুরোধে এখন কোনো রিফান্ড হয়নি: এখান থেকে কোনো টাকা পাঠানো হয়নি, কিছু রেকর্ডও হয়নি। ${PAID_BACK_BN} একটু পরে আবার চেষ্টা করুন।`;
 
 /** The gateway's keys were being changed (`whileNoRefundIsOpen`); this one was never sent. */
 const KEYS_FIRST =
-  `The keys of this payment gateway are being changed right now. Nothing was refunded now: nothing was sent from here or recorded. ${PAID_BACK_EN} Try again shortly. / ` +
+  `The keys of this payment gateway are being changed right now. Nothing was refunded now: nothing was sent from here or recorded. ${PAID_BACK_EN} try again shortly. / ` +
   `এই পেমেন্ট গেটওয়ের API কীগুলো এখন বদলানো হচ্ছে। আপনার অনুরোধে এখন কোনো রিফান্ড হয়নি: এখান থেকে কোনো টাকা পাঠানো হয়নি, কিছু রেকর্ডও হয়নি। ${PAID_BACK_BN} একটু পরে আবার চেষ্টা করুন।`;
 
 /** Another refund of the same payment held the lock for too long; nothing was sent. */
@@ -80,7 +80,7 @@ export class RefundBusy extends MedusaError {
       // Not CONFLICT: Medusa replaces the text of a conflict with its own.
       MedusaError.Types.NOT_ALLOWED,
       message ??
-        `Another refund of this payment is still being sent. Nothing was sent or recorded for yours. ${PAID_BACK_EN} It may be the same refund: wait a minute, reload the order and check what is already refunded. Try again only if a refund is still missing. / ` +
+        `Another refund of this payment is still being sent. Nothing was sent or recorded for yours. ${PAID_BACK_EN} it may be the same refund: wait a minute, reload the order and check what is already refunded. Try again only if a refund is still missing. / ` +
           `এই পেমেন্টের আরেকটি রিফান্ড এখনো পাঠানো হচ্ছে। আপনার রিফান্ডের জন্য কিছু পাঠানো বা রেকর্ড করা হয়নি। ${PAID_BACK_BN} দুটি একই রিফান্ড হতে পারে: এক মিনিট অপেক্ষা করে অর্ডারটি রিলোড করুন, আর দেখুন কত টাকা আগেই রিফান্ড হয়েছে। এরপরও রিফান্ড বাকি থাকলে তবেই আবার চেষ্টা করুন।`,
     );
   }
