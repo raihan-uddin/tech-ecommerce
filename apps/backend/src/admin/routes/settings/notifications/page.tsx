@@ -293,8 +293,8 @@ const NotificationsPage = () => {
         <div className="px-6 py-4">
           <InlineTip variant="warning" label={t({ en: "Other websites", bn: "অন্য ওয়েবসাইট" })}>
             {t({
-              en: "These saved messages have an address that is not on the shop's own website. They are still sent. Check each one, and take it out if you don't know it:",
-              bn: "সেভ করা এই মেসেজগুলোতে এমন ঠিকানা আছে যা শপের নিজের ওয়েবসাইটের নয়। এগুলো এখনো পাঠানো হয়। প্রতিটি দেখে নিন, আর ঠিকানাটি না চিনলে মুছে দিন:",
+              en: "These saved messages have an address that is not on the shop's own website. Emails that are switched on still go out with it. Check each address. If you don't know it, take it out of the message and save:",
+              bn: "সেভ করা এই মেসেজগুলোতে এমন ঠিকানা আছে যা শপের নিজের ওয়েবসাইটের নয়। যে ইমেইলগুলো চালু আছে, সেগুলো এই ঠিকানাসহই গ্রাহকের কাছে যাচ্ছে। প্রতিটি ঠিকানা দেখে নিন। না চিনলে মেসেজ থেকে মুছে দিয়ে সেভ করুন:",
             })}
             <ul className="list-disc ps-4">
               {stored.data.other_addresses.map((a, i) => (

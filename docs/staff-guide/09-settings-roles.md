@@ -45,7 +45,7 @@ Not happy? In the list of versions, choose an older one and press **Roll back**.
 
 ## Notifications
 
-**Settings → Notifications:** the words of the emails that the shop sends. An empty box keeps the built-in text. Keep the words in curly brackets, such as `{order_no}`: the shop puts the real number there. A web address in a message must be on the shop's own website; for a parcel or a product use the link in curly brackets, such as `{tracking_url}`. Look at the preview before you save. SMS and push are not connected yet: switching one on sends nothing.
+**Settings → Notifications:** the words of the emails that the shop sends. An empty box keeps the built-in text. Keep the words in curly brackets, such as `{order_no}`: the shop puts the real number there. A web address in a message must be on the shop's own website; for a parcel or a product use the link in curly brackets, such as `{tracking_url}` or `{product_url}`, if the “Variables” line of that message has it. Look at the preview before you save. SMS and push are not connected yet: switching one on sends nothing.
 
 ## Staff and roles
 

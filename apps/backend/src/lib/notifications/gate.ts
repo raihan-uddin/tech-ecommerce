@@ -73,7 +73,7 @@ export async function shopHosts(): Promise<string[]> {
 
 /** Shown to staff (বাংলা in src/admin/lib/sdk.ts). */
 export const addressRefused = (address: string) =>
-  `Nothing was saved: “${address}” is not on the shop's own website. In a message to customers, use only the shop's own web addresses, or a link in curly brackets from the list. If it is not a web address, put a space after the full stop.`;
+  `Nothing was saved: “${address}” is not on the shop's own website. In a message to customers, use only the shop's own web addresses, or a link from the “Variables” line if it has one (its name ends in _url). If you did not mean to write a web address, put a space after the full stop.`;
 
 function registered(container: MedusaContainer, key: string): boolean {
   const fn = (container as { hasRegistration?: (k: string) => boolean }).hasRegistration;

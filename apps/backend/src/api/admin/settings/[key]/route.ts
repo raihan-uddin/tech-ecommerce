@@ -64,7 +64,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   res.json({
     key,
     value,
-    // Saved before these were refused, and still sent: the screen names them.
+    // Saved before these were refused, and in the emails that are switched on: the screen names them.
     ...(key === "notifications" && {
       other_addresses: otherAddressesIn(value as NotificationsSettings | null, await shopHosts()),
     }),
