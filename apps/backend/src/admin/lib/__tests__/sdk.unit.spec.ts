@@ -71,7 +71,7 @@ describe("prices below the minimum margin (issue 2435)", () => {
 
   it("says in both languages that photos were not saved (issue 2482)", () => {
     const changed = photosNotSaved(sent(PRODUCT_CHANGED_MESSAGE));
-    expect(changed?.en).toMatch(/Load the page again.*New photos you chose here are not kept/);
+    expect(changed?.en).toMatch(/Load the page again.*They disappear when you load the page again/);
     expect(changed?.bn).toMatch(/^[\u0980-\u09ff]/);
     expect(photosNotSaved(sent(PHOTOS_BUSY_MESSAGE))).toEqual(errorText(sent(PHOTOS_BUSY_MESSAGE)));
     expect(errorText(sent(PRODUCT_CHANGED_MESSAGE)).bn).toMatch(/^[\u0980-\u09ff]/);

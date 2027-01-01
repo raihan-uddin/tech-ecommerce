@@ -423,8 +423,8 @@ export function photosNotSaved(err: unknown): Text | null {
   if (errorMessage(err) === PHOTOS_BUSY_MESSAGE) return errorText(err);
   if (errorMessage(err) !== PRODUCT_CHANGED_MESSAGE) return null;
   return {
-    en: "Nothing was saved: this product's photos changed while this page was open. Load the page again and repeat your change. New photos you chose here are not kept: choose them again.",
-    bn: "কিছুই সেভ হয়নি: এই পেজ খোলা থাকার সময় পণ্যটির ছবি বদলে গেছে। পেজটি আবার লোড করে আপনার বদলটি আবার করুন। এখানে নতুন যে ছবি বেছে নিয়েছেন সেগুলো থাকবে না, আবার বেছে নিন।",
+    en: "Nothing was saved: this product's photos changed while this page was open. Load the page again and repeat your change. Did you choose new photos here? They disappear when you load the page again: choose them once more.",
+    bn: "কিছুই সেভ হয়নি: এই পেজ খোলা থাকার সময় পণ্যটির ছবি বদলে গেছে। পেজটি আবার লোড করে আপনার বদলটি আবার করুন। এখানে নতুন ছবি বেছে নিয়েছিলেন? পেজ আবার লোড করলে সেগুলো চলে যাবে, তাই আবার বেছে নিতে হবে।",
   };
 }
 
