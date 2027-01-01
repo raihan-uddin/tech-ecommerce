@@ -664,7 +664,7 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
       title: t({ en: "Cancel this invite?", bn: "এই আমন্ত্রণ বাতিল করবেন?" }),
       description: t({
         en: `${i.email}: the link in the invite stops working at once. To let this person in later, send a new invite.`,
-        bn: `${i.email}: আমন্ত্রণের লিংকটি সাথে সাথে আর কাজ করবে না। পরে এই ব্যক্তিকে নিতে চাইলে নতুন আমন্ত্রণ পাঠান।`,
+        bn: `${i.email}: আমন্ত্রণের লিংকটি সাথে সাথে বন্ধ হয়ে যাবে। পরে এই ব্যক্তিকে অ্যাডমিনে ঢুকতে দিতে চাইলে নতুন আমন্ত্রণ পাঠান।`,
       }),
       confirmText: t({ en: "Cancel invite", bn: "আমন্ত্রণ বাতিল করুন" }),
       cancelText: t({ en: "Keep it", bn: "রেখে দিন" }),
