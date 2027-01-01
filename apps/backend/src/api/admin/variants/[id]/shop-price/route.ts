@@ -1,6 +1,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
+import { withVariantPriceLock } from "../../../../../lib/variant-price-lock";
 import {
   MAX_SHOP_PRICE,
   setVariantShopPriceWorkflow,
@@ -33,17 +34,21 @@ export async function POST(
   req: MedusaRequest<z.infer<typeof SetShopPriceBody>>,
   res: MedusaResponse,
 ) {
-  await setVariantShopPriceWorkflow(req.scope).run({
-    input: {
-      variant_id: req.params.id!,
-      amount: req.validatedBody.amount,
-      remove_region: req.validatedBody.remove_region ?? false,
-      call_for_price_off: req.validatedBody.call_for_price === false,
-      ...(req.validatedBody.card_amount === undefined
-        ? {}
-        : { card_amount: req.validatedBody.card_amount }),
-      actor: auditActor(req),
-    },
-  });
+  const variant_id = req.params.id!;
+  // One price save of a variant at a time, with /pricing (issue 2377).
+  await withVariantPriceLock(req.scope, variant_id, () =>
+    setVariantShopPriceWorkflow(req.scope).run({
+      input: {
+        variant_id,
+        amount: req.validatedBody.amount,
+        remove_region: req.validatedBody.remove_region ?? false,
+        call_for_price_off: req.validatedBody.call_for_price === false,
+        ...(req.validatedBody.card_amount === undefined
+          ? {}
+          : { card_amount: req.validatedBody.card_amount }),
+        actor: auditActor(req),
+      },
+    }),
+  );
   return GET(req, res);
 }
