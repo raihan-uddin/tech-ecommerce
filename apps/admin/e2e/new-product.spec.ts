@@ -153,6 +153,38 @@ test("Add product leads to a short form; Create as draft makes a ready draft and
   expect((await made())[0]!.status).toBe("published");
 });
 
+test("leaving a typed form asks first; an empty one leaves at once (issue 2400)", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/catalogue/products/new");
+  const asked: string[] = [];
+  page.on("dialog", (d) => {
+    asked.push(d.message());
+    void d.dismiss();
+  });
+  // Nothing typed: nothing to lose.
+  await page.getByRole("link", { name: "Catalogue" }).click();
+  await expect(page).toHaveURL(/\/catalogue$/);
+  expect(asked).toEqual([]);
+
+  await page.goto("/catalogue/products/new");
+  await page.getByLabel("Name").fill("Dome Camera 4MP IR");
+  await page.getByRole("link", { name: "Catalogue" }).click();
+  await expect.poll(() => asked).toEqual([
+    "You have changes that are not saved. Leave this page and lose them?",
+  ]);
+  await expect(page).toHaveURL(/\/catalogue\/products\/new$/);
+  await expect(page.getByLabel("Name")).toHaveValue("Dome Camera 4MP IR");
+
+  // Created: opening the new draft asks nothing.
+  await page.getByLabel("Name").fill("");
+  await fill(page);
+  await create(page);
+  await expect(page).toHaveURL(`/catalogue/products/${MADE}?new=1`);
+  expect(asked).toHaveLength(1);
+});
+
 test("a role that may not create products sees no button, and the address refuses", async ({
   page,
 }) => {
