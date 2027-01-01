@@ -74,6 +74,10 @@ function Editor({ saved }: { saved: Promotion | null }) {
   useEffect(() => {
     if (saved) dropTyped(saved.id);
   }, [saved]);
+  // The address lost `?failed=` (a good save): what it said is no longer true.
+  useEffect(() => {
+    if (!failedBefore) setFailure((f) => (f?.text === T.partly ? null : f));
+  }, [failedBefore]);
   const [failure, setFailure] = useState<Failure | null>(
     // Only while it is still off: a reload after "Switch on anyway" must not say it again.
     saved && failedBefore === "below" && saved.status !== "active"

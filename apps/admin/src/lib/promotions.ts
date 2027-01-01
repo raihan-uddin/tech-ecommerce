@@ -335,6 +335,23 @@ export function willSell(draft: CampaignDraft, now: number) {
 }
 
 /**
+ * What staff edit on a campaign, as one text: compared before a save to find a change made
+ * elsewhere. Not `updated_at`: the shop's own sold-out check changes prices and kept prices.
+ */
+export function editedKey(list: PriceList) {
+  const meta = list.metadata ?? {};
+  return JSON.stringify([
+    list.title,
+    list.status ?? null,
+    list.starts_at ?? null,
+    list.ends_at ?? null,
+    meta.price_campaign ?? null,
+    meta.flash_deal ?? null,
+    meta.flash_quantities ?? null,
+  ]);
+}
+
+/**
  * Only the name and dates staff changed, so a save never writes back what someone else changed
  * meanwhile (another tab switched it off, for example). The status is not here: it is written
  * only when a save pauses the campaign or switches it on.

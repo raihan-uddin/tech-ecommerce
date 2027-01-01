@@ -817,6 +817,7 @@ export const PROMOTIONS = {
     back: "Promotions",
     meta: {
       new: "Sale campaign · not saved yet",
+      unknown: "Sale campaign · state not known",
       saved: (state: string) => `Sale campaign · ${state}`,
     },
     save: "Save campaign",
@@ -897,7 +898,10 @@ export const PROMOTIONS = {
     retry: "Try again",
     loadingDates: "Checking whether other coupons share these dates…",
     partlyOff:
-      "The campaign may be switched off now: its new prices could not all be saved. Save again to finish and switch it back on.",
+      "The campaign is switched off now: its new prices could not all be saved. Save again to finish and switch it back on.",
+    stateUnknown:
+      "The save stopped part way and the campaign could not be read again, so whether it is on is not known. Read it again before saving.",
+    readAgain: "Read it again",
     stale:
       "Someone changed this campaign after you opened it. Nothing was saved. Load it again, then make your change.",
     loadAgain: "Load it again",

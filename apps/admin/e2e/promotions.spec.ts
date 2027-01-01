@@ -352,7 +352,7 @@ test("a refill that stops half way keeps the campaign Off until a save finishes"
   const save = page.getByRole("button", { name: "Save campaign" });
   await save.click();
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
-  const off = page.getByRole("alert").filter({ hasText: "may be switched off" });
+  const off = page.getByRole("alert").filter({ hasText: "is switched off now" });
   await expect(off).toBeVisible();
   expect((await state()).lists.find((l) => l.id === EID)!.status).toBe("draft");
   await expect(page.getByText("Sale campaign · Off")).toBeVisible();

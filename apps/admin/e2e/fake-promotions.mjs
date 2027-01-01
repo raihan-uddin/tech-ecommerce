@@ -383,7 +383,10 @@ export function promotionsRoute(req, url, body, { me, catalogue }) {
     if (req.method !== "POST") return notFound;
     if (!can("cost.view")) return forbidden;
     if ("below_margin_reason" in body && !owner) return forbidden;
-    if (failFill) return [500, { message: "fill failed" }];
+    if (failFill) {
+      touch(list); // its undo moves the version too, as Medusa's does
+      return [500, { message: "fill failed" }];
+    }
     const meta = list.metadata ?? {};
     if (
       meta.bulk_pricing ||
