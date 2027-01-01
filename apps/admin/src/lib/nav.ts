@@ -1,3 +1,5 @@
+import { SHELL } from "./messages.ts";
+
 export type RailItem = {
   id: string;
   label: string;
@@ -63,4 +65,109 @@ export function currentItem(items: readonly RailItem[], path: string): string | 
 export function siteEditorHref(storeHost: string): string | null {
   if (!/^[a-z0-9.-]+$/.test(storeHost)) return null;
   return `https://admin.${storeHost}/cms`;
+}
+
+/** A ⌘K entry that opens a page: a rail item, a sub-page or an action (issue 2360). */
+export type PaletteEntry = {
+  id: string;
+  label: string;
+  href: string;
+  /** Where it lives, shown beside the label ("Catalogue"). */
+  section?: string;
+  kind: "page" | "action";
+  external?: boolean;
+  /** The rail icon it uses. */
+  icon: string;
+};
+
+type Extra = Omit<PaletteEntry, "kind"> & {
+  kind: PaletteEntry["kind"];
+  /** The rail item it belongs to: hidden with it. */
+  parent: string;
+  requires: readonly string[];
+};
+
+/** Sub-pages and actions. Each needs every right in `requires`; the API still decides. */
+const A = SHELL.palette.actions;
+
+const EXTRAS: readonly Extra[] = [
+  {
+    id: "products",
+    label: A.products,
+    href: "/catalogue",
+    section: A.catalogue,
+    kind: "page",
+    icon: "catalogue",
+    parent: "catalogue",
+    requires: ["catalogue.view"],
+  },
+  {
+    id: "new-product",
+    label: A.newProduct,
+    href: "/catalogue/products/new",
+    section: A.catalogue,
+    kind: "action",
+    icon: "catalogue",
+    parent: "catalogue",
+    requires: ["catalogue.edit", "prices.edit"],
+  },
+  {
+    id: "no-price",
+    label: A.noPrice,
+    href: "/catalogue?noprice=1",
+    section: A.catalogue,
+    kind: "action",
+    icon: "catalogue",
+    parent: "catalogue",
+    requires: ["catalogue.view"],
+  },
+  {
+    id: "drafts",
+    label: A.drafts,
+    href: "/catalogue?tab=draft",
+    section: A.catalogue,
+    kind: "action",
+    icon: "catalogue",
+    parent: "catalogue",
+    requires: ["catalogue.view"],
+  },
+  {
+    id: "out-of-stock",
+    label: A.outOfStock,
+    href: "/catalogue?tab=out_of_stock",
+    section: A.catalogue,
+    kind: "action",
+    icon: "catalogue",
+    parent: "catalogue",
+    requires: ["catalogue.view", "stock.view"],
+  },
+];
+
+/** What ⌘K offers: the visible rail, then the sub-pages and actions the role's rights allow. */
+export function paletteEntries(
+  rail: readonly RailItem[],
+  permissions: readonly string[],
+): PaletteEntry[] {
+  const has = new Set(permissions);
+  const shown = new Set(rail.map((item) => item.id));
+  return [
+    ...rail.map((item): PaletteEntry => ({
+      id: item.id,
+      label: item.label,
+      href: item.href,
+      kind: "page",
+      icon: item.id,
+      ...(item.external ? { external: true } : {}),
+    })),
+    ...EXTRAS.filter((e) => shown.has(e.parent) && e.requires.every((r) => has.has(r))).map(
+      (e): PaletteEntry => ({
+        id: e.id,
+        label: e.label,
+        href: e.href,
+        kind: e.kind,
+        icon: e.icon,
+        ...(e.section ? { section: e.section } : {}),
+      }),
+    ),
+  ];
 }

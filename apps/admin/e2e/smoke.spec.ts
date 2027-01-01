@@ -17,6 +17,9 @@ async function log(): Promise<string[]> {
   return (await res.json()) as string[];
 }
 
+const home = (page: Page) => page.getByRole("heading", { level: 1, name: "Home" });
+const access = (page: Page) => page.getByRole("region", { name: "Your access" });
+
 async function signIn(page: Page, email: string, password: string) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
@@ -45,7 +48,7 @@ test("the keyboard passes the rail in one step, and the site editor says where i
   await page.goto("/login");
   await expect(page).toHaveTitle("Sign in · Admin");
   await signIn(page, "staff@example.com", "right-password");
-  await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
+  await expect(home(page)).toBeVisible();
   const editor = page.getByRole("link", { name: "Site editor (opens in a new tab)" });
   await expect(editor).toHaveAttribute("href", /^https:\/\/admin\.[a-z0-9.-]+\/cms$/);
 
@@ -55,18 +58,13 @@ test("the keyboard passes the rail in one step, and the site editor says where i
   await expect(skip).toBeFocused();
   await skip.press("Enter");
   await expect(page).toHaveURL(/#content$/);
-  await page.goto("/");
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeEnabled();
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Enter");
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeFocused();
+  await expect(page.locator("#content")).toBeFocused();
 });
 
 test("a page asks the API for the staff member once", async ({ page }) => {
   await page.goto("/login");
   await signIn(page, "staff@example.com", "right-password");
-  await expect(page.getByText("Permissions 1")).toBeVisible();
+  await expect(access(page)).toContainText(/Permissions\s*1/);
   await reset();
   // The HTML only: the page's own script asks once more, through /api/admin.
   expect((await page.request.get("/")).status()).toBe(200);
@@ -93,19 +91,20 @@ test("staff can sign in, see their permissions, and sign out", async ({ page }) 
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/login");
   await signIn(page, "staff@example.com", "right-password");
-  await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
-  await expect(page.getByText("Role")).toContainText("sales");
-  await expect(page.getByText("Permissions 1")).toBeVisible();
+  await expect(home(page)).toBeVisible();
+  await expect(page.getByRole("main").getByText("Signed in as sales")).toBeVisible();
+  await expect(access(page)).toContainText(/Permissions\s*1/);
   await expect(page.getByRole("navigation", { name: "Admin" })).toBeVisible();
   await expect(page).toHaveTitle("Home · Admin");
-  // Nothing is offered before it works: Search is #377, Copilot a later issue.
-  await expect(page.getByRole("button")).toHaveText(["Sign out"]);
+  // Nothing is offered before it works: search (⌘K) and the account menu; no Copilot yet.
+  await expect(page.getByRole("button")).toHaveText([/^Ask or jump anywhere/, "Account"]);
   await expect(page.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: "Orders" }).click();
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
   await expect(page).toHaveTitle("Orders · Admin");
   await expect(page.getByRole("link", { name: "Orders" })).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: "Home" }).click();
+  await page.getByRole("button", { name: "Account" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto("/");
@@ -131,7 +130,7 @@ test("the form waits for the page's script and never puts its fields in the addr
 test("`next` always opens a page of this app", async ({ page }) => {
   await page.goto("/login?next=/%09/evil.example");
   await signIn(page, "staff@example.com", "right-password");
-  await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
+  await expect(home(page)).toBeVisible();
   await expect(page).toHaveURL("http://127.0.0.1:3101/");
   for (const next of [
     "/%09/evil.example",
@@ -172,7 +171,7 @@ test("a stale token is refreshed before the page loads", async ({ page, context 
     },
   ]);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
+  await expect(home(page)).toBeVisible();
   expect(await log()).toContain("POST /auth/token/refresh");
 });
 
