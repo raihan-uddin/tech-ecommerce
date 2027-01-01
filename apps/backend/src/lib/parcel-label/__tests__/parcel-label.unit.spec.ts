@@ -137,6 +137,11 @@ describe("parcel label data (issue 495)", () => {
         courier_booking: { courier: "pathao", consignment_id: "C1", tracking_number: "T1", status },
       },
     });
+    /** The booking was cancelled at the courier before the parcel left: it is still in the shop. */
+    const backInShop = (f: object, cod_amount: number) => ({
+      ...booked(f, cod_amount, "cancelled"),
+      shipped_at: null,
+    });
     const test = (f: object, cod_amount: number) => {
       const b = booked(f, cod_amount);
       b.metadata.courier_booking = { ...b.metadata.courier_booking, sandbox: true } as never;
@@ -215,6 +220,34 @@ describe("parcel label data (issue 495)", () => {
         order([booked(one, DUE, "cancelled"), two]),
         [DUE, check],
       ],
+      // Issue 1925: the old amount of a cancelled booking is not asked for a second time.
+      ["cancelled before it left, alone", order([backInShop(one, DUE)]), [DUE]],
+      ["the same, the other has the cash", order([backInShop(one, DUE), sent(two, DUE)]), [0, DUE]],
+      ["the same, the other left with 0", order([backInShop(one, DUE), sent(two, 0)]), [DUE, 0]],
+      ["the same, the other is packed", order([backInShop(one, DUE), two]), [DUE, 0]],
+      ["the second one's booking cancelled", order([one, backInShop(two, 0)]), [DUE, 0]],
+      [
+        "the same, the first lost, a third packed",
+        order([didNotArrive(sent(one, DUE)), backInShop(two, 0), three]),
+        [DUE, 0],
+      ],
+      [
+        "the same, the first cancelled",
+        order([cancelled(one), backInShop(two, 0), three]),
+        [DUE, 0],
+      ],
+      [
+        "the same, but booked again without an answer first",
+        order([
+          cancelled({
+            ...backInShop(one, 0),
+            metadata: { ...backInShop(one, 0).metadata, ...pending(one).metadata },
+          }),
+          two,
+        ]),
+        [check],
+      ],
+      ["cancelled at the courier, then here", order([cancelled(backInShop(one, DUE)), two]), [DUE]],
       ["the first on its way back", order([booked(one, DUE, "returning"), two]), [DUE, check]],
       ["the first returned", order([booked(one, DUE, "returned"), two]), [DUE, check]],
       ["a parcel with 0 returned", order([one, booked(two, 0, "returned")]), [DUE, 0]],
@@ -330,6 +363,7 @@ describe("parcel label data (issue 495)", () => {
       ["a test booking, the other left with 0", order([test(one, DUE), sent(two, 0)]), DUE],
       ["a test booking, the cash is on a real one", order([test(one, 0), sent(two, DUE)]), 0],
       ["the first is on its way", order([sent(one, DUE), sent(two, 0)]), 0],
+      ["its booking was cancelled, it is here", order([backInShop(one, DUE), sent(two, 0)]), 0],
       ["nothing is packed yet", order([]), 0],
       [
         "it is coming back, one without delivery was handed over",
@@ -390,6 +424,33 @@ describe("parcel label data (issue 495)", () => {
       ["Pathao", "PT-123", "PT-123", { n: 1, count: 2 }],
       ["Sundarban Courier", "SB 55", "SB 55", { n: 2, count: 2 }],
     ]);
+  });
+
+  it("prints nothing of a booking that was cancelled before the parcel left (issue 1925)", () => {
+    const at = "2026-12-05T05:00:00.000Z";
+    const courier_booking = {
+      courier: "pathao",
+      consignment_id: "C1",
+      tracking_number: "PT-123",
+      status: "cancelled",
+      status_at: at,
+    };
+    const waiting = parcel("ful_1", "2026-12-04", { metadata: { courier_booking } });
+    expect(labelsOf(order([waiting]), business, "en")[0]).toMatchObject({
+      courier: null,
+      tracking_number: null,
+      code: "42",
+    });
+    const byHand = parcel("ful_1", "2026-12-04", {
+      shipped_at: "2026-12-06T05:00:00.000Z",
+      metadata: { courier: "sundarban", courier_booking },
+      labels: [{ tracking_number: "SB 55" }],
+    });
+    expect(labelsOf(order([byHand]), business, "en")[0]).toMatchObject({
+      courier: "Sundarban Courier",
+      tracking_number: "SB 55",
+      code: "SB 55",
+    });
   });
 
   it("never prints the number of a test booking", () => {

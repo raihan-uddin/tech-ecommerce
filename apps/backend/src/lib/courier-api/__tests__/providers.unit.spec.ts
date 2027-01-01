@@ -622,7 +622,10 @@ describe("parcelFor: the parcel sent to a courier", () => {
       parcelFor(order([first, second], payments), second, sandbox).cod_amount;
 
     it.each([
-      ["cancelled", { metadata: booking({ status: "cancelled" }) }],
+      [
+        "cancelled at the courier after it left",
+        { metadata: booking({ status: "cancelled" }), shipped_at: "2026-12-02" },
+      ],
       ["returning", { metadata: booking({ status: "returning" }) }],
       ["returned", { metadata: booking({ status: "returned" }) }],
       ["without a clear answer", { metadata: pending }],
@@ -637,6 +640,12 @@ describe("parcelFor: the parcel sent to a courier", () => {
       const first = f("ful_1", extra);
       expect(() => book(first)).toThrow(COD_UNSURE);
       expect(book(first, [{ ...cod, captured_at: "2026-12-04" as never }])).toBe(0);
+    });
+
+    it("a booking cancelled while its parcel is in the shop: that parcel collects, or this one once that is cancelled here too", () => {
+      const metadata = booking({ status: "cancelled" });
+      expect(book(f("ful_1", { metadata }))).toBe(0);
+      expect(book(f("ful_1", { metadata, canceled_at: "2026-12-02" }))).toBe(5060);
     });
 
     it("the booking sends exactly what the label prints", () => {
