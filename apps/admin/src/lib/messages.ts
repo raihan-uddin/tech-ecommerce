@@ -746,3 +746,42 @@ export const BANGLA = {
   copyEnglishHelp: "Fills the empty name and description with the English text, to translate.",
   unsaved: "Unsaved changes",
 } as const;
+
+// --- Product screen: activity card (issue 2364) ---
+export const ACTIVITY = {
+  title: "Activity",
+  help: "The last 20 changes recorded for this product.",
+  empty: "No changes recorded yet.",
+  forbidden: "Your role cannot see the activity log.",
+  system: "System",
+  supportAccess: "Support access",
+  all: "All",
+  filter: "Show changes of one kind",
+  showChanges: (n: number) => (n === 1 ? "Show 1 change" : `Show ${n} changes`),
+  before: "Before",
+  after: "After",
+  fullLog: "Full activity log",
+  kinds: {
+    details: "Details",
+    text: "Texts",
+    prices: "Prices",
+    stock: "Stock",
+    photos: "Photos",
+    checks: "Data checks",
+    other: "Other",
+  },
+  actions: {
+    "products.create": "Added the product",
+    "products.update": "Changed the product",
+    "products.delete": "Deleted the product",
+    "product.attributes.update": "Changed specifications",
+    "product.content.update": "Changed product texts",
+    "product.seo.update": "Changed search texts (SEO)",
+    "product.details.update": "Changed details",
+    "product.documents.update": "Changed documents",
+    "product.discontinued.update": "Changed discontinued",
+    "product.stock_threshold.update": "Changed the low-stock level",
+    "product.check.flag": "Flagged for a data check",
+    "product.check.resolve": "Marked as checked",
+  } as Record<string, string>,
+} as const;
