@@ -663,8 +663,8 @@ export const moreToCome = (order: CodOrder): boolean =>
 
 /**
  * The same, and also a parcel that comes back or whose booking was cancelled in the shop (`inShop`): what
- * it was to collect never came in, so "Cash received" does not record it. The cash list keeps
- * `moreToCome`: there such an order says "Check" (issue 499).
+ * it was to collect never came in, so "Cash received" does not record it. The cash list leaves an order
+ * out only for `moreToCome`: with such a parcel it says "Check" (issue 499).
  */
 export const stillToDeliver = (order: CodOrder): boolean =>
   deliveryToCome(order) ||
@@ -695,7 +695,11 @@ function brought(
   );
   if (!done.length || done.some((f) => sentCod(f) === null || carriedBy(f)?.sandbox)) return null;
   const time = (at: unknown) => +new Date(at as string);
-  const parcels = done.map((f) => ({ at: time(f.shipped_at ?? f.delivered_at), sum: sentCod(f)! }));
+  // Some are marked as shipped only after the delivery.
+  const parcels = done.map((f) => ({
+    at: Math.min(time(f.delivered_at), time(f.shipped_at ?? f.delivered_at)),
+    sum: sentCod(f)!,
+  }));
   const recorded: { at: number; sum: number }[] = [];
   const notPaid: { at: number; sum: number }[] = [];
   let late = 0;
@@ -839,6 +843,8 @@ export function deliveredCod(
     (f) => f !== parcel && (sent === null || left(f) ? sentCod(f) !== 0 : collects(f)),
   );
   const certain =
+    // 0: this parcel's cash is recorded, and what is open is for one that did not bring it.
+    deliveredCash(order) !== 0 &&
     !comingBack(parcel) &&
     !cancelUnclear(parcel) &&
     (sent === null

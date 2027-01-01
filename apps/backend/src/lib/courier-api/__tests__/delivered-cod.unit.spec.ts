@@ -328,6 +328,18 @@ describe("deliveredCash: what delivered parcels brought while more is to come (i
       ]),
       0,
     ],
+    [
+      "marked as shipped only after it was delivered and its cash recorded",
+      toCome(
+        order(
+          [first(5080)].map((f) => ({ ...f, shipped_at: "2026-12-22T10:00:00Z" })),
+          {
+            payment: at(LATER, 5080),
+          },
+        ),
+      ),
+      0,
+    ],
     ["no amount was saved for it", toCome(order([first()])), null],
     ["nothing more is to come", order([first(5080)]), null],
     ["nothing is delivered", toCome(order([parcel("1", sent(5080))])), null],
@@ -340,6 +352,24 @@ describe("deliveredCash: what delivered parcels brought while more is to come (i
   it("then the cash list has nothing for this order yet", () => {
     expect(deliveredCod(toCome(order([first(0)])))).toBeNull();
   });
+  it.each([
+    ["is coming back", "returning", AT],
+    ["has a booking that was cancelled in the shop", "cancelled", undefined],
+  ])(
+    "a next parcel with the same amount that %s: check, never certain",
+    (_, status, shipped_at) => {
+      const second = parcel("2", { ...booked(2000, { status }), shipped_at });
+      const recorded = {
+        amount: 2000,
+        captured_at: LATER,
+        captures: [{ amount: 2000, created_at: LATER }],
+      };
+      const o = withPayments(order([first(2000), second]) as Order, [
+        { ...recorded, provider_id: COD_PROVIDER },
+      ]);
+      expect(deliveredCod(o)).toMatchObject({ parcel: { id: "1" }, amount: null });
+    },
+  );
 });
 
 describe("balanceOf: goods of an accepted exchange or claim that are still coming back (issue 2072)", () => {
