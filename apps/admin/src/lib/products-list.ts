@@ -46,6 +46,20 @@ export const NEEDS = [
 ] as const;
 export type Need = (typeof NEEDS)[number];
 
+/** What a product can still need: the chips above, and stock that is not counted (Stock filter). */
+export type Work = Need | "stock_not_counted";
+
+/**
+ * What one product still needs (issue 2370), by the server's flags the chips above filter on;
+ * null when its row was not found, so nobody can say nothing is missing.
+ */
+export function workOf(row: OverviewRow | undefined): Work[] | null {
+  if (!row) return null;
+  return ([...NEEDS, "stock_not_counted"] as const).filter((work) =>
+    work === "distributor_copy" ? row.content_status === "distributor_copy" : row[work] === true,
+  );
+}
+
 export const PAGE_SIZE = 50;
 
 export type ListParams = {
@@ -175,6 +189,11 @@ export type OverviewRow = {
   no_category?: boolean;
   stock_not_counted?: boolean;
   needs_photo?: boolean;
+  // The rest of what the "Needs work" chips filter on (workOf).
+  missing_content?: boolean;
+  needs_check?: boolean;
+  possible_duplicates?: boolean;
+  noindex?: boolean;
   // Only with `prices: true`.
   price?: number | null;
   price_varies?: boolean;

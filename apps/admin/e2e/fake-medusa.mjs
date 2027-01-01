@@ -1265,7 +1265,20 @@ const server = createServer(async (req, res) => {
     // `/fake/gaps {no_row: true}`: the search does not find the product.
     if (gaps.no_row) return send(res, 200, { products: [], count: 0 });
     return send(res, 200, {
-      products: [{ id: PRODUCT_ID, ...gaps, no_category: product.categories.length === 0 }],
+      products: [
+        {
+          id: PRODUCT_ID,
+          // As lib/products-overview.ts reads them from the product and its check (issue 2370).
+          needs_photo: product.metadata.needs_photo === true || !product.thumbnail,
+          missing_content: !product.description.trim(),
+          content_status: "unique",
+          noindex: product.metadata.seo_noindex === true,
+          needs_check: productCheck?.status === "open",
+          possible_duplicates: twins.length > 0,
+          ...gaps,
+          no_category: product.categories.length === 0,
+        },
+      ],
       count: 1,
     });
   }
