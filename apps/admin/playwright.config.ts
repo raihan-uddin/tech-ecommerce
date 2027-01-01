@@ -27,7 +27,8 @@ export default defineConfig({
     {
       command: `pnpm exec next start -H 127.0.0.1 -p ${port}`,
       url: `http://127.0.0.1:${port}/login`,
-      env: { ...process.env, MEDUSA_BACKEND_URL: api },
+      // As on a server with the CMS switched on (issue 590: the rail's Content (CMS) link).
+      env: { ...process.env, MEDUSA_BACKEND_URL: api, COMPOSE_PROFILES: "storefront,cms,admin" },
       reuseExistingServer: false,
       timeout: 60_000,
     },
