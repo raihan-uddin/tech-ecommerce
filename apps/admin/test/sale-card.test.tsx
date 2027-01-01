@@ -39,6 +39,10 @@ function mount() {
     text: true,
     edit: true,
     price: priceRights(["prices.view", "prices.edit", "cost.view"]),
+    stockView: false,
+    stockEdit: false,
+    audit: false,
+    noindex: false,
   };
   const product = { id: "prod_1", variants: [{ id: "variant_1", title: "One", sku: "S1" }] };
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
