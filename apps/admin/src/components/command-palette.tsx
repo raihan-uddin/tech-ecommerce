@@ -78,8 +78,9 @@ function useDebounced(value: string, ms: number): string {
 
 /**
  * The top bar's "Search products or pages" (149:2486; the owner's wording, issue 2400) and ⌘K /
- * Ctrl+K: jump to a page or action the role may use, or to a product found by name or SKU through the products overview. Recent picks
- * first while nothing is typed. No AI: nothing is asked of a model.
+ * Ctrl+K: jump to a page or action the role may use, or to a product found by name or SKU through
+ * the products overview. Recent picks first while nothing is typed. No AI: nothing is asked of a
+ * model.
  */
 export function CommandPalette({
   entries,
