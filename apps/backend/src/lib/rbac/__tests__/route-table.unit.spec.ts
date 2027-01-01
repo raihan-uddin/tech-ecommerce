@@ -811,3 +811,21 @@ describe("Notifications (issue 368)", () => {
     stored = null;
   });
 });
+
+describe("Put on sale (issue 2390)", () => {
+  const SALE = "/admin/variants/:id/sale";
+  it("prices.view reads, prices.edit writes, a below-margin reason is the Owner's", async () => {
+    const may = async (r: string, m: string, body?: unknown) =>
+      satisfies(role(r), await need(m, SALE, body));
+    expect(await may("sales_showroom", "GET")).toBe(true);
+    expect(await may("writer", "GET")).toBe(false);
+    for (const m of ["POST", "DELETE"]) {
+      expect(await may("manager", m, { sale_amount: 1 })).toBe(true);
+      expect(await may("sales_showroom", m, { sale_amount: 1 })).toBe(false);
+    }
+    const reason = { sale_amount: 1, below_margin_reason: "Clearance" };
+    expect(await may("manager", "POST", reason)).toBe(false);
+    expect(await may("developer", "POST", reason)).toBe(false);
+    expect(await may("owner", "POST", reason)).toBe(true);
+  });
+});
