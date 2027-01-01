@@ -1,8 +1,10 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
+import { type AuditActor, actorEmail, recordAuditInTransaction } from "./audit/record";
 import { loadClient } from "./client";
 import { pricingContext } from "./search/documents";
 import { CURRENCY } from "./seed-store";
+import { withVariantPriceLock } from "./variant-price-lock";
 
 /**
  * Bulk (quantity) prices, issue 905. They are Medusa's own tiered prices: prices with
@@ -129,15 +131,61 @@ function baseAmount(prices: readonly PriceRow[]): number | null {
   return row ? Number(row.amount) : null;
 }
 
-/** Ids of the price lists that hold staff's bulk prices (normally one). */
-async function bulkListIds(container: MedusaContainer): Promise<string[]> {
-  const lists = await container
-    .resolve(Modules.PRICING)
-    .listPriceLists({}, { select: ["id", "metadata"], take: null });
-  return lists
-    .filter((l) => (l.metadata as Record<string, unknown> | null)?.[BULK_KEY] === true)
-    .map((l) => l.id)
-    .sort();
+type BulkList = {
+  id: string;
+  title?: string | null;
+  type?: string;
+  status?: string;
+  starts_at?: Date | string | null;
+  ends_at?: Date | string | null;
+  rules_count?: number | null;
+  metadata?: Record<string, unknown> | null;
+};
+
+/** What decides when a list sells, and to whom. Two lists without rules and equal here sell the same. */
+const sellsAs = (l: BulkList) =>
+  JSON.stringify([
+    l.type,
+    l.status,
+    ...[l.starts_at, l.ends_at].map((d) => d && new Date(d).getTime()),
+  ]);
+
+/**
+ * The price list with staff's bulk prices, and the extra ones that sell exactly the same (issue
+ * 2440: two first saves at once could each make one). Of several lists, the one that sells to every
+ * customer without an end comes first, then an active one, then the oldest. A list that sells
+ * differently (switched off, with dates, for a customer group) is left alone.
+ */
+async function bulkLists(
+  container: MedusaContainer,
+): Promise<{ list: BulkList | undefined; extra: BulkList[] }> {
+  const all = (
+    (await container.resolve(Modules.PRICING).listPriceLists(
+      {},
+      {
+        select: [
+          "id",
+          "title",
+          "type",
+          "status",
+          "starts_at",
+          "ends_at",
+          "rules_count",
+          "metadata",
+        ],
+        take: null,
+      },
+    )) as unknown as BulkList[]
+  ).filter((l) => l.metadata?.[BULK_KEY] === true);
+  const rank = (l: BulkList) =>
+    l.status !== "active" ? 2 : l.starts_at || l.ends_at || l.rules_count ? 1 : 0;
+  const [list, ...others] = all.sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? -1 : 1));
+  return {
+    list,
+    extra: list?.rules_count
+      ? []
+      : others.filter((l) => !l.rules_count && sellsAs(l) === sellsAs(list!)),
+  };
 }
 
 /** What staff see and edit on the variant page: the single-unit price and the saved tiers. */
@@ -148,12 +196,16 @@ export async function readVariantTiers(container: MedusaContainer, variantId: st
   if (!exists) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Variant not found");
   const [variant] = await variantPrices(container, [variantId]);
   const all = variant?.prices ?? [];
-  const lists = await bulkListIds(container);
+  const { list, extra } = await bulkLists(container);
+  const lists = [list, ...extra].map((l) => l?.id);
   const rows = all
     .filter(
       (p) => p.price_list_id && lists.includes(p.price_list_id) && p.currency_code === CURRENCY,
     )
-    .sort((a, b) => Number(a.min_quantity) - Number(b.min_quantity));
+    .sort(
+      (a, b) =>
+        Number(a.min_quantity) - Number(b.min_quantity) || Number(a.amount) - Number(b.amount),
+    );
   return {
     amount: baseAmount(all),
     tiers: rows.map((p): Tier => ({
@@ -161,13 +213,74 @@ export async function readVariantTiers(container: MedusaContainer, variantId: st
       amount: Number(p.amount),
     })),
     price_ids: rows.map((p) => p.id),
-    lists,
   };
 }
 
-/** The bulk price list, created on first use. */
-export async function ensureBulkList(container: MedusaContainer, lists: string[]): Promise<string> {
-  if (lists[0]) return lists[0];
+/**
+ * The bulk price list's id. Made on first use, and extra lists that sell the same are merged into
+ * it, both under a lock: saves at the same time get the same list. Call it before taking the
+ * list's own price lock.
+ */
+export async function ensureBulkList(
+  container: MedusaContainer,
+  actor: AuditActor,
+): Promise<string> {
+  const found = await bulkLists(container);
+  if (found.list && !found.extra.length) return found.list.id;
+  return withVariantPriceLock(container, BULK_KEY, async () => {
+    const { list, extra } = await bulkLists(container);
+    if (!list) return createBulkList(container);
+    if (extra.length) {
+      await withVariantPriceLock(
+        container,
+        [list, ...extra].map((l) => l.id),
+        () => mergeBulkLists(container, actor),
+      );
+    }
+    return list.id;
+  });
+}
+
+/**
+ * Moves every price of the extra lists into the bulk list, as it is, and deletes the empty lists.
+ * The lists sell the same, so every customer pays what they paid. All or nothing, with its entry
+ * in the activity log (`price_list.bulk.merged`).
+ */
+async function mergeBulkLists(container: MedusaContainer, actor: AuditActor) {
+  const { list, extra } = await bulkLists(container);
+  if (!list || !extra.length) return;
+  const email = await actorEmail(container, actor.user_id);
+  await container
+    .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+    .transaction(async (trx: { raw(sql: string, bindings: unknown[]): Promise<unknown> }) => {
+      const merged: { id: string; title: string | null; prices: number }[] = [];
+      for (const { id, title } of extra) {
+        const { rowCount } = (await trx.raw(
+          `update price set price_list_id = ?, updated_at = now()
+            where price_list_id = ? and deleted_at is null`,
+          [list.id, id],
+        )) as { rowCount: number };
+        await trx.raw(`update price_list set deleted_at = now(), updated_at = now() where id = ?`, [
+          id,
+        ]);
+        merged.push({ id, title: title ?? null, prices: rowCount });
+      }
+      await recordAuditInTransaction(
+        trx,
+        {
+          actor,
+          action: "price_list.bulk.merged",
+          entity_type: "price_list",
+          entity_id: list.id,
+          before: { price_lists: merged },
+          after: { price_list_id: list.id },
+        },
+        email,
+      );
+    });
+}
+
+async function createBulkList(container: MedusaContainer): Promise<string> {
   const [list] = await container.resolve(Modules.PRICING).createPriceLists([
     {
       title: "Bulk pricing",

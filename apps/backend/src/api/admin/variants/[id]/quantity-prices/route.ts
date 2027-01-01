@@ -4,6 +4,7 @@ import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
 import { checkMargin, MarginReason } from "../../../../../lib/price-margin-guard";
 import {
+  ensureBulkList,
   MAX_TIER_QUANTITY,
   MAX_TIERS,
   quantityPricesEnabled,
@@ -65,8 +66,8 @@ export async function POST(
   }
   const variant_id = req.params.id!;
   const { tiers, below_margin_reason } = req.validatedBody;
-  // Checked and saved under the variant's price lock, as its other price saves.
-  const refusal = await withVariantPriceLock(req.scope, variant_id, async () => {
+  const actor = auditActor(req);
+  const save = async (price_list_id: string) => {
     const saved = await readVariantTiers(req.scope, variant_id);
     const withTiers = (rows: Tier[]) => [
       { currency_code: CURRENCY, amount: saved.amount! },
@@ -85,12 +86,20 @@ export async function POST(
     await updateVariantQuantityPricesWorkflow(req.scope).run({
       input: {
         variant_id,
+        price_list_id,
         tiers,
         reason: margin.approved ? below_margin_reason! : null,
-        actor: auditActor(req),
+        actor,
       },
     });
     return null;
+  };
+  // Checked and saved under the variant's price lock, as its other price saves, and then the price
+  // list's, as Medusa's own price list pages. Always in this order.
+  const refusal = await withVariantPriceLock(req.scope, variant_id, async () => {
+    await readVariantTiers(req.scope, variant_id); // 404
+    const list = await ensureBulkList(req.scope, actor);
+    return withVariantPriceLock(req.scope, list, () => save(list));
   });
   if (refusal) {
     res.status(409).json(refusal);

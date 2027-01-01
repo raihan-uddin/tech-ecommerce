@@ -1,5 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import {
   batchPriceListPricesWorkflow,
   createPriceListsWorkflow,
@@ -9,7 +9,9 @@ import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { seedStore } from "../../src/lib/seed-store";
+import { PRICES_BUSY_MESSAGE } from "../../src/lib/variant-price-lock";
 import { loadAllClients } from "../helpers/clients";
+import { holdPriceLock } from "../helpers/price-lock";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(240 * 1000);
@@ -247,6 +249,295 @@ medusaIntegrationTestRunner({
             expect(await stored()).toEqual(START);
           },
         );
+      });
+
+      describe("one bulk price list (issue 2440)", () => {
+        type Row = {
+          id: string;
+          amount: number;
+          min_quantity: number | null;
+          max_quantity: number | null;
+          price_list_id: string | null;
+          price_rules: { attribute: string; operator: string; value: string }[];
+        };
+        const pricing = () => getContainer().resolve(Modules.PRICING);
+        /** Every price in the lists, with its list and rules, in a fixed order. */
+        const rows = async () =>
+          (
+            (await pricing().listPrices(
+              {},
+              { relations: ["price_rules"], take: null },
+            )) as unknown as Row[]
+          )
+            .filter((p) => p.price_list_id)
+            .map((p) => ({
+              id: p.id,
+              list: p.price_list_id,
+              from: Number(p.min_quantity),
+              to: p.max_quantity === null ? null : Number(p.max_quantity),
+              amount: Number(p.amount),
+              rules: p.price_rules.map((r) => `${r.attribute} ${r.operator} ${r.value}`),
+            }))
+            .sort((a, b) => a.id.localeCompare(b.id));
+        const lists = async () =>
+          (await pricing().listPriceLists({}, { take: null })).map((l) => l.id).sort();
+        const logged = (action: string) =>
+          getContainer()
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({ action });
+
+        const tier = (variant_id: string, min: number, max: number | null, amount: number) => ({
+          variant_id,
+          currency_code: "bdt",
+          min_quantity: min,
+          max_quantity: max,
+          amount,
+        });
+        /** A bulk list as an earlier save (or a race of two) left it. Ids rise in the order made. */
+        async function bulkList(prices: object[], over: object = {}) {
+          const { result } = await createPriceListsWorkflow(getContainer()).run({
+            input: {
+              price_lists_data: [
+                {
+                  title: "Bulk pricing",
+                  description: "",
+                  type: "sale",
+                  status: "active",
+                  metadata: { bulk_pricing: true },
+                  prices,
+                  ...over,
+                } as never,
+              ],
+            },
+          });
+          return result[0]!.id;
+        }
+
+        async function otherVariant() {
+          const { result } = await createProductsWorkflow(getContainer()).run({
+            input: {
+              products: [
+                {
+                  title: "Dome camera 5MP",
+                  status: ProductStatus.PUBLISHED,
+                  sales_channels: [{ id: seed.salesChannelId }],
+                  options: [{ title: "Default", values: ["Default"] }],
+                  variants: [
+                    {
+                      title: "Default",
+                      options: { Default: "Default" },
+                      manage_inventory: false,
+                      prices: [{ currency_code: "bdt", amount: 2850 }],
+                    },
+                  ],
+                },
+              ],
+            },
+          });
+          return { id: result[0]!.variants[0]!.id, product_id: result[0]!.id };
+        }
+        const levels = async (product: string) =>
+          (
+            await api.get(`/store/products/${product}/quantity-prices`, {
+              headers: seed.storeHeaders,
+            })
+          ).data.quantity_prices[0]?.tiers;
+
+        it("two first saves at once leave one list, with both prices in it", async () => {
+          const other = await otherVariant();
+          const { headers } = await staffUser(getContainer(), "manager");
+          const service = pricing();
+          const create = service.createPriceLists.bind(service);
+          // Both saves have read "no list yet" before the first one is there.
+          const spy = jest.spyOn(service, "createPriceLists").mockImplementation((async (
+            ...args: Parameters<typeof create>
+          ) => {
+            await new Promise((r) => setTimeout(r, 300));
+            return create(...args);
+          }) as never);
+          try {
+            const saves = await Promise.all([
+              post({ tiers: TIERS }, headers),
+              api.post(
+                `/admin/variants/${other.id}/quantity-prices`,
+                { tiers: TIERS },
+                { headers, ...ok },
+              ),
+            ]);
+            expect(saves.map((r) => r.status)).toEqual([200, 200]);
+          } finally {
+            spy.mockRestore();
+          }
+          expect(await lists()).toHaveLength(1);
+          expect(await rows()).toHaveLength(4);
+        });
+
+        it("the list that sells to everyone is used, not an older one that is off or for some", async () => {
+          const off = await bulkList([tier(variantId, 3, null, 2400)], { status: "draft" });
+          const dated = await bulkList([tier(variantId, 7, null, 2700)], {
+            ends_at: new Date(Date.now() + 86_400_000).toISOString(),
+          });
+          const on = await bulkList([tier(variantId, 5, null, 2800)]);
+          const before = (await rows()).filter((r) => r.list !== on);
+          const { headers } = await staffUser(getContainer(), "manager");
+          const res = await post({ tiers: TIERS }, headers);
+          expect(res.status).toBe(200);
+          expect(res.data.quantity_prices.tiers).toEqual(TIERS);
+          // The other lists sell differently: they stay as they are.
+          expect((await rows()).filter((r) => r.list !== on)).toEqual(before);
+          expect(await lists()).toEqual([off, dated, on].sort());
+          expect(await logged("price_list.bulk.merged")).toEqual([]);
+          expect((await rows()).filter((r) => r.list === on).map((r) => r.from)).toEqual(
+            expect.arrayContaining([5, 10]),
+          );
+        });
+
+        it("an extra list that sells the same is merged: no price lost or changed; in the log", async () => {
+          const other = await otherVariant();
+          const keep = await bulkList([tier(other.id, 5, null, 2800)]);
+          // The same product in both: customers pay the lower one at each quantity, before and after.
+          const extra = await bulkList([
+            tier(other.id, 5, 9, 2790),
+            tier(other.id, 10, null, 2810),
+            { ...tier(other.id, 20, null, 2500), rules: { region_id: "reg_other" } },
+            tier(variantId, 6, null, 2600),
+          ]);
+          const before = { levels: await levels(other.product_id), rows: await rows() };
+          expect(before.levels).toHaveLength(3);
+          const manager = await staffUser(getContainer(), "manager");
+          const save = () => post({ tiers: TIERS }, manager.headers);
+
+          // No entry in the activity log: nothing is merged.
+          const knex = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          await knex.raw(
+            "alter table audit_entry add constraint no_merge check (action <> 'price_list.bulk.merged')",
+          );
+          expect((await save()).status).toBeGreaterThanOrEqual(500);
+          expect(await rows()).toEqual(before.rows);
+          expect(await lists()).toEqual([keep, extra].sort());
+          await knex.raw("alter table audit_entry drop constraint no_merge");
+
+          expect((await save()).status).toBe(200);
+          expect(await lists()).toEqual([keep]);
+          const of = (all: typeof before.rows, skip: string[]) =>
+            all.filter((r) => !skip.includes(r.id)).map((r) => ({ ...r, list: keep }));
+          const mine = before.rows.filter((r) => r.from === 6).map((r) => r.id);
+          const now = await rows();
+          const saved = now.filter((r) => !before.rows.some((b) => b.id === r.id));
+          expect(
+            of(
+              now,
+              saved.map((r) => r.id),
+            ),
+          ).toEqual(of(before.rows, mine));
+          expect(saved.map((r) => r.from).sort()).toEqual([10, 5]);
+          expect(await levels(other.product_id)).toEqual(before.levels);
+          expect(await logged("price_list.bulk.merged")).toEqual([
+            expect.objectContaining({
+              actor_user_id: manager.user.id,
+              entity_id: keep,
+              before: { price_lists: [{ id: extra, title: "Bulk pricing", prices: 4 }] },
+            }),
+          ]);
+        });
+
+        it("a save waits for another save of the list, and reads the rows again then", async () => {
+          const list = await bulkList([tier(variantId, 5, null, 2800)]);
+          const { headers } = await staffUser(getContainer(), "manager");
+          let lock = await holdPriceLock(getContainer(), list);
+          const saving = post({ tiers: TIERS }, headers);
+          await new Promise((r) => setTimeout(r, 500));
+          expect(await rows()).toHaveLength(1);
+          await batchPriceListPricesWorkflow(getContainer()).run({
+            input: {
+              data: {
+                id: list,
+                create: [tier(variantId, 20, null, 2000)],
+                update: [],
+                delete: [],
+              },
+            },
+          });
+          await lock.release();
+          expect((await saving).status).toBe(200);
+          expect((await rows()).map((r) => r.from).sort()).toEqual([10, 5]);
+          const [entry] = await logged("price.bulk.update");
+          expect(entry!.before).toEqual({
+            tiers: [
+              { min_quantity: 5, amount: 2800 },
+              { min_quantity: 20, amount: 2000 },
+            ],
+          });
+
+          const before = await rows();
+          lock = await holdPriceLock(getContainer(), list);
+          const busy = await post({ tiers: [] }, headers);
+          expect([busy.status, busy.data.message]).toEqual([409, PRICES_BUSY_MESSAGE]);
+          await lock.release();
+          expect(await rows()).toEqual(before);
+        });
+
+        it("a failed save puts old rows back exactly: the same quantity twice, limits, rules", async () => {
+          await bulkList([
+            tier(variantId, 5, 9, 2800),
+            tier(variantId, 5, 9, 2790),
+            { ...tier(variantId, 5, null, 2780), rules: { region_id: "reg_other" } },
+            tier(variantId, 10, 12, 2750),
+            {
+              ...tier(variantId, 20, null, 2700),
+              rules: { item_total: [{ operator: "gte", value: 500 }] },
+            },
+          ]);
+          const before = await rows();
+          const { headers } = await staffUser(getContainer(), "manager");
+          const body = {
+            tiers: [
+              { min_quantity: 5, amount: 2600 },
+              { min_quantity: 20, amount: 2500 },
+              { min_quantity: 30, amount: 2400 },
+            ],
+          };
+          const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+          for (const [target, method] of [
+            [audit, "createAuditEntries"],
+            [pricing(), "addPriceListPrices"],
+            [pricing(), "updatePriceListPrices"],
+          ] as const) {
+            const spy = jest
+              .spyOn(target as never, method as never)
+              .mockRejectedValueOnce(new Error("db down") as never);
+            try {
+              expect((await post(body, headers)).status).toBeGreaterThanOrEqual(500);
+              expect(spy).toHaveBeenCalled();
+            } finally {
+              spy.mockRestore();
+            }
+            expect([method, await rows()]).toEqual([method, before]);
+          }
+          // And a save that works leaves only its own rows, each once.
+          expect((await post(body, headers)).status).toBe(200);
+          const now = (await rows()).sort((a, b) => a.from - b.from);
+          expect(now.map((r) => [r.from, r.to, r.amount, r.rules])).toEqual([
+            [5, 19, 2600, []],
+            [20, 29, 2500, []],
+            [30, null, 2400, []],
+          ]);
+        });
+      });
+
+      it("the shop's region is the one the storefront sells in (issue 2440)", async () => {
+        const container = getContainer();
+        const { headers } = await staffUser(container, "manager");
+        await post({ tiers: TIERS }, headers);
+        const expected = (await store()).data.quantity_prices;
+        expect(expected).toHaveLength(1);
+        const abroad = await container
+          .resolve(Modules.REGION)
+          .createRegions({ name: "Abroad", currency_code: "usd", countries: ["us"] });
+        const stores = container.resolve(Modules.STORE);
+        const [shop] = await stores.listStores({});
+        await stores.updateStores(shop!.id, { default_region_id: abroad.id });
+        expect((await store()).data.quantity_prices).toEqual(expected);
       });
 
       it("staff set tiers; the store lists them; the cart charges them; audited", async () => {
