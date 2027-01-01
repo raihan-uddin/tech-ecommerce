@@ -27,7 +27,6 @@ import {
   etaDate,
   lineInExchanges,
   lineWarrantyMonths,
-  orderDiscount,
   orderReturns,
   timeline,
   trackingStatus,
@@ -124,7 +123,6 @@ export default async function OrderPage({ params, searchParams }: Props) {
   // As on the invoice and in the emails (issue 2122): the lines as ordered, what came back as its
   // own line (issue 2047), and the payment fee as a totals line, not an item.
   const amounts = orderAmounts(order);
-  const { coupon } = orderDiscount(order);
   const a = order.shipping_address;
   const showroom = settings ? addressLine(settings, locale) : undefined;
   const ordersHref = href(routes.accountOrders, locale);
@@ -346,15 +344,11 @@ export default async function OrderPage({ params, searchParams }: Props) {
             {[
               { label: t("subtotal"), value: formatPrice(amounts.subtotal) },
               // Like the cart's Order Summary: "− ৳320" in the success colour.
-              ...(amounts.discount > 0
-                ? [
-                    {
-                      label: coupon ? t("couponLine", { code: coupon }) : t("discount"),
-                      value: `− ${formatPrice(amounts.discount)}`,
-                      saving: true,
-                    },
-                  ]
-                : []),
+              ...amounts.discounts.map(({ code, amount }) => ({
+                label: code ? t("couponLine", { code }) : t("discount"),
+                value: `− ${formatPrice(amount)}`,
+                saving: true,
+              })),
               ...(amounts.returned > 0
                 ? [{ label: t("returnedItems"), value: `− ${formatPrice(amounts.returned)}` }]
                 : []),
@@ -378,19 +372,21 @@ export default async function OrderPage({ params, searchParams }: Props) {
                     },
                   ]
                 : []),
-            ].map(({ label, value, saving }) => (
-              <div key={label} className="flex justify-between gap-4">
-                <dt className="text-fg-secondary">{label}</dt>
-                <dd
-                  className={cx(
-                    "tabular-nums",
-                    saving ? "text-status-success-text" : "text-fg-primary",
-                  )}
-                >
-                  {value}
-                </dd>
-              </div>
-            ))}
+            ].map(
+              ({ label, value, saving }: { label: string; value: string; saving?: boolean }) => (
+                <div key={label} className="flex justify-between gap-4">
+                  <dt className="text-fg-secondary">{label}</dt>
+                  <dd
+                    className={cx(
+                      "tabular-nums",
+                      saving ? "text-status-success-text" : "text-fg-primary",
+                    )}
+                  >
+                    {value}
+                  </dd>
+                </div>
+              ),
+            )}
             <div className="flex justify-between gap-4 border-t border-line-default pt-1.5 font-semibold text-fg-primary">
               <dt>{t("total")}</dt>
               <dd className="tabular-nums" data-testid="order-total">
