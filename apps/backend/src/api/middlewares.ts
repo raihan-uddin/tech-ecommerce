@@ -315,6 +315,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { stripSuccessorKeys } from "../lib/discontinued";
 import { checkProductText } from "../lib/product-text-guard";
 import { productImportRights } from "../lib/rbac/product-import";
+import { CHANGED_ITEM_STEPS } from "../lib/rbac/route-table";
 import { staffPricesIncludeVat } from "../lib/staff-prices";
 import { answerImportProblems, recheckImport } from "../workflows/hooks/product-import-check";
 import { auditImportStrips } from "../workflows/hooks/product-import-metadata";
@@ -2132,7 +2133,7 @@ export default defineMiddlewares({
     // No typed price below cost plus the minimum margin without the Owner's reason: while typing, and
     // at Confirm, which decides. After the steps above, so under the order's lock.
     ...["/admin/draft-orders/:id/edit", "/admin/order-edits/:id"].flatMap((edit) => [
-      ...["items", "items/item/:item_id", "items/:action_id"].map((step) => ({
+      ...["items", ...CHANGED_ITEM_STEPS].map((step) => ({
         matcher: `${edit}/${step}`,
         methods: ["POST" as const],
         middlewares: [orderPriceTyped],

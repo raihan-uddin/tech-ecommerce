@@ -80,6 +80,39 @@ test("a Manager gets the reason in the chosen language, and a good price goes th
   expect(await price(id)).toBe(4500);
 });
 
+// Medusa's form sends the price along with the number of pieces (issue 2511).
+for (const [role, lang, refusal] of [
+  ["sales_showroom", "bn", "আপনার রোলে এটি করা যায় না।"],
+  ["order_manager", "en", "Your role (order_manager) does not allow this."],
+] as const) {
+  test(`${role} changes the number of pieces on a draft, not the price`, async ({ browser }) => {
+    const { title, variant } = await product();
+    const id = await draft(variant);
+    const page = await open(browser, role, lang, `/draft-orders/${id}/items`);
+    const form = page.getByRole("dialog");
+    const row = form.locator("form").filter({ hasText: title });
+    const button = row.getByRole("button").last();
+    await button.click();
+    await row.locator("input").first().fill("3");
+    await button.click();
+    await expect(row.locator("input")).toHaveCount(0);
+    await expect(row.getByText("3", { exact: true })).toBeVisible();
+
+    await type(page, title, "4900");
+    await expect(page.getByText(refusal)).toHaveCount(1);
+    await type(page, title, "5000");
+    await expect(row.locator("input")).toHaveCount(0);
+
+    await form.getByRole("button", { name: "Save", exact: true }).click();
+    await page.waitForURL(`**/app/draft-orders/${id}`);
+    const res = await (
+      await staffApi("owner")
+    ).get(`/admin/orders/${id}?fields=items.unit_price,items.quantity`);
+    const { order } = await ok<{ order: { items: object[] } }>(res);
+    expect(order.items).toMatchObject([{ quantity: 3, unit_price: 5000 }]);
+  });
+}
+
 for (const [width, height] of [
   [1440, 900],
   [390, 844],

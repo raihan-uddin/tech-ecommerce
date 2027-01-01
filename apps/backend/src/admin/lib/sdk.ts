@@ -72,6 +72,10 @@ export function isTwoFactorRefusal(err: unknown): boolean {
   return err instanceof Error && err.message.startsWith(TWO_FACTOR);
 }
 
+/** The guard's answer to someone who misses a permission (src/lib/rbac/guard.ts). */
+export const isRoleRefusal = (err: unknown) =>
+  /^Your role \(\w+\) does not allow this\.$/.test(errorMessage(err));
+
 const FALLBACK = "Something went wrong. Try again.";
 
 /** The server's readable reason (our guard returns `{message}` on 400/403). */

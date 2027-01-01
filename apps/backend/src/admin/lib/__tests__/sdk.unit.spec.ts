@@ -25,7 +25,7 @@ import {
   RULED_PRICE,
 } from "../../../lib/price-margin-text";
 import { specialPriceMessage } from "../../../lib/special-prices";
-import { errorText, isBelowMargin, isMarginRefusal, photosNotSaved } from "../sdk";
+import { errorText, isBelowMargin, isMarginRefusal, isRoleRefusal, photosNotSaved } from "../sdk";
 
 /** The source of the courier messages: a text we translate must be one it sends. */
 const booking = readFileSync(join(__dirname, "../../../lib/courier-api/booking.ts"), "utf8");
@@ -284,6 +284,8 @@ describe("errorText (server errors in the chosen language)", () => {
       en: "Your role (writer) does not allow this.",
       bn: "আপনার রোলে এটি করা যায় না।",
     });
+    expect(isRoleRefusal(err)).toBe(true);
+    expect(isRoleRefusal(new FetchError("Boom", "Forbidden", 403))).toBe(false);
     expect(errorText(new FetchError("Boom", "Server Error", 502)).bn).toMatch(/সার্ভারে/);
   });
 

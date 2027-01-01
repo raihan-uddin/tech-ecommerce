@@ -16,7 +16,7 @@ import {
   orderBelowMarginMessage,
 } from "./price-margin-text";
 import { belowMinMargin, lowestAllowedPrice } from "./pricing-guard";
-import { can, staffAccess } from "./rbac/guard";
+import { can, deny, staffAccess } from "./rbac/guard";
 import { OWNER_ROLE } from "./rbac/matrix";
 import { CURRENCY } from "./seed-store";
 
@@ -308,15 +308,20 @@ async function shopPrices(container: MedusaContainer, orderId: string, lines: Or
   return prices;
 }
 
-/** `refusal`: null when every price may be saved. `typed`: what the activity log keeps. */
+/**
+ * `refusal`: null when every price may be saved. `typed`: what the activity log keeps. `now`: the
+ * lines as the open edit has them before this change, for an item that was not saved yet.
+ */
 export async function checkOrderPrices(
   container: MedusaContainer,
   orderId: string,
   before: OrderLine[],
   after: OrderLine[],
   seesCost: boolean,
+  now: OrderLine[] = [],
 ): Promise<{ refusal: OrderPriceRefusal | null; typed: TypedPrice[] }> {
   const was = new Map(before.map((l) => [l.id, l]));
+  const earlier = new Map([...now, ...before].map((l) => [l.id, l]));
   const lines = after.filter((l) => l.variant_id && l.quantity > 0);
   const less = await paidLess(
     container,
@@ -329,16 +334,16 @@ export async function checkOrderPrices(
   );
   const lower = (l: OrderLine) => sellsLower(was.get(l.id), l) || less.has(l.id);
   // Fewer pieces: a bulk price of the shop may be for more of them, and then counts as typed.
-  const fewer = lines.filter((l) => l.quantity < (was.get(l.id)?.quantity ?? 0));
+  const fewer = lines.filter((l) => l.quantity < (earlier.get(l.id)?.quantity ?? 0));
   const shop = await shopPrices(container, orderId, [
     ...lines.filter(lower),
     ...fewer,
-    ...fewer.map((l) => ({ ...was.get(l.id)!, variant_id: l.variant_id })),
+    ...fewer.map((l) => ({ ...earlier.get(l.id)!, variant_id: l.variant_id })),
   ]);
   const priceOf = (l: OrderLine) => shop.get(at(l)) ?? null;
   const losesBulk = (l: OrderLine) => {
     const own = fewer.includes(l) ? priceOf(l) : null;
-    const then = own && priceOf({ ...was.get(l.id)!, variant_id: l.variant_id });
+    const then = own && priceOf({ ...earlier.get(l.id)!, variant_id: l.variant_id });
     return !!own && !!then && then < own && l.unit_price < own;
   };
   const changed = lines.filter((l) => lower(l) || losesBulk(l));
@@ -379,8 +384,10 @@ export async function checkOrderPrices(
   const help = (refused: OrderLine[]) => {
     const more = refused.some((l) => morePieces(was.get(l.id), l));
     // An item with packed pieces can only be lowered to their number, not taken out.
-    const bulk = refused.filter((l) => losesBulk(l) && !lower(l));
-    const less = bulk.length > 0 && bulk.every((l) => !was.get(l.id)!.packed);
+    const kept = (l: OrderLine) =>
+      was.has(l.id) ? !lower(l) : l.unit_price === earlier.get(l.id)!.unit_price;
+    const bulk = refused.filter((l) => losesBulk(l) && kept(l));
+    const less = bulk.length > 0 && bulk.every((l) => !earlier.get(l.id)!.packed);
     return (more ? ` ${MORE_PIECES}` : "") + (less ? ` ${FEWER_PIECES}` : "");
   };
   if (!seesCost) {
@@ -520,6 +527,11 @@ type TypedItem = {
 /**
  * While staff type: an item added or changed in an open edit. Below 0 is for nobody. With any other
  * price the Owner goes on, and gives the reason at Confirm, which looks again, whoever confirms.
+ *
+ * A price sent with a changed item that is the one it has in the edit now counts as not sent: to
+ * change the number of pieces, staff need no right to change prices (issue 2511). Any other price
+ * needs `prices.edit`, which the permission rule of these routes leaves to this check
+ * (rbac/route-table.ts). Runs under the order's lock, so the price is the one of now.
  */
 export async function orderPriceTyped(
   req: MedusaRequest,
@@ -535,14 +547,24 @@ export async function orderPriceTyped(
     return { id, variant_id, quantity, unit_price, paid: unit_price * quantity };
   };
   let after: OrderLine[];
-  if (body.items) {
-    after = body.items.map((i, n) => line(`new ${n}`, { ...i, unit_price: i.unit_price ?? 0 }));
+  let now: OrderLine[] = [];
+  const { item_id, action_id } = req.params;
+  if (!item_id && !action_id) {
+    after = (body.items ?? []).map((i, n) =>
+      line(`new ${n}`, { ...i, unit_price: i.unit_price ?? 0 }),
+    );
   } else {
-    const { item_id, action_id } = req.params;
     const found = (await preview(req)).items.find((i) =>
       item_id ? i.id === item_id : i.actions?.some((a) => a.id === action_id),
     );
-    after = found ? [line(found.id, body, lineOf(found))] : []; // Medusa answers for it
+    now = found ? [lineOf(found)] : [];
+    if (body.unit_price !== undefined) {
+      if (body.unit_price === now[0]?.unit_price) delete body.unit_price;
+      else if (!can(access, "prices.edit")) {
+        return deny(req, res, `Your role (${access.role}) does not allow this.`, ["prices.edit"]);
+      }
+    }
+    after = now.map((l) => line(l.id, body, l)); // none: Medusa answers for it
   }
   const before = await savedOrder(req.scope, req.params.id!);
   if (belowZero(before, { items: after, delivery: [] })) return next(refuseBelowZero());
@@ -555,6 +577,7 @@ export async function orderPriceTyped(
     before.items,
     after,
     can(access, "cost.view"),
+    now,
   );
   if (refusal) res.status(409).json(refusal);
   else next();

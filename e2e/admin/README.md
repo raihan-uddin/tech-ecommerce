@@ -56,6 +56,7 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   Owner saves it with a reason, which a failed save does not lose (issue 2435).
   `tests/changes/order-typed-price.spec.ts`: a price below the minimum margin typed on Medusa's
   pages for a staff order and an order edit: refused, and the Owner's dialog on top of them.
+  Staff without the right to change prices change the number of pieces on a draft (issue 2511).
   `tests/changes/stop-emails.spec.ts`: the form under the customer list starts with nothing ticked.
   `tests/changes/customer-email-recovery.spec.ts`: the Owner's card for an account without an email
   (issue 2000).

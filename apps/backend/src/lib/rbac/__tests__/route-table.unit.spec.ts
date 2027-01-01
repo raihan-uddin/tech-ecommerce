@@ -366,6 +366,25 @@ describe("admin route table (#284)", () => {
     expect(
       await need("POST", "/admin/order-edits/o_1/items/item/i_1", { is_custom_price: true }),
     ).toEqual({ all: ["orders.edit", "prices.edit"] });
+    // The price of an item the edit has: `orderPriceTyped` asks for it when it changes (issue 2511).
+    for (const [edit, base] of [
+      ["/admin/draft-orders/o_1/edit", "orders.create"],
+      ["/admin/order-edits/o_1", "orders.edit"],
+    ]) {
+      for (const step of ["items/item/i_1", "items/a_1", "ITEMS/item/i_1/"]) {
+        const write = (body: object) => need("POST", `${edit}/${step}`, body);
+        const sent = { quantity: 9, unit_price: 3900 };
+        expect(await write(sent)).toEqual({ all: [base] });
+        for (const other of [
+          { compare_at_unit_price: 1 },
+          { metadata: { unit_price: 1 } },
+          { items: [{ unit_price: 1 }] },
+        ]) {
+          expect(await write({ ...sent, ...other })).toEqual({ all: [base, "prices.edit"] });
+        }
+        expect(await write({ ...sent, below_margin_reason: "x" })).toEqual({ owner: true });
+      }
+    }
     // G1: a shipping method amount (e.g. free delivery) is a price too.
     expect(
       await need("POST", "/admin/draft-orders/d_1/edit/shipping-methods", {
