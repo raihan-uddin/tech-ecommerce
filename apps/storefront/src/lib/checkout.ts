@@ -69,6 +69,22 @@ export function gatewayPayment(cart: {
 }
 
 /**
+ * The gateway payment of a cart (there is one at most): its id, and whether the gateway gave no
+ * answer when the backend asked about it last (its `no_answer`, issue 2270).
+ */
+export function gatewaySession(cart: {
+  payment_collection?: {
+    payment_sessions?:
+      { id: string; provider_id: string; data?: Record<string, unknown> | null }[] | null;
+  } | null;
+}): { id: string; noAnswer: boolean } | undefined {
+  const s = cart.payment_collection?.payment_sessions?.find((s) =>
+    onlinePaymentCode(s.provider_id),
+  );
+  return s && { id: s.id, noAnswer: s.data?.no_answer === true };
+}
+
+/**
  * The method and amount of the payment that failed, for a cart whose `gatewayPayment` is "failed".
  * The backend keeps one state for declined, cancelled and expired, so these are not told apart.
  */

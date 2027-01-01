@@ -72,7 +72,7 @@ case "$*" in
     case " \${DB_FAILS:-} " in *" $RELEASE "*) echo "postgres is unhealthy"; exit 1 ;; esac ;;
   "volume ls "*_postgres-data\\$) echo "\${PG_FILES:+shop_postgres-data}" ;;
   "run --rm --network none "*) echo "\${PG_FILES:-}" ;;
-  *"medusa db:migrate") [ -z "\${MIGRATE_FAILS:-}" ] || exit 1 ;;
+  *"medusa db:migrate") [ -z "\${MIGRATE_FAILS:-}" ] || { echo "$MIGRATE_FAILS"; exit 1; } ;;
   *"up -d --wait --"*) echo "UP $*"; sleep "\${SLOW:-0}"; echo "after" ;;
   *seed-store.js*) if [ -n "\${SEED_FAILS:-}" ]; then echo "no region"; exit 1; fi
     echo "Publishable key (MEDUSA_PUBLISHABLE_KEY): pk_0a1b2c" ;;
@@ -358,6 +358,51 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     );
   });
 
+  // upgrade-postgres.sh marked the new volume, but was cut off before it wrote current-release.
+  it("never goes back to a release with another Postgres: the shop stays closed", () => {
+    const failing = (previousImage: string, env: Record<string, string>) => {
+      const s = withReleases("v0", "v0");
+      const file = join(s.dir, "releases/v0/infra/compose.prod.yaml");
+      const compose = readFileSync(file, "utf8");
+      const image = /image: postgres:\S+/;
+      expect(compose).toMatch(image);
+      writeFileSync(file, compose.replace(image, `image: ${previousImage}`));
+      const res = s.run({ DB_RUNS: "3f2a", ...env });
+      return { s, res, ups: res.calls.match(/^docker compose .*releases\/v0\/.* up -d.*$/gm) };
+    };
+    const faults: Record<string, string>[] = [{ HOME_PAGE: "500" }, { DB_FAILS: "v1" }];
+    for (const env of faults) {
+      const { s, res, ups } = failing("postgres:17.12-alpine", env);
+      expect(ups).toBeNull();
+      expect(res.calls).toMatch(/releases\/v1\/.* stop cloudflared\n/);
+      expect(log(s)).toMatch(
+        /✖ v0 is not started: it uses Postgres 17, and the shop's data is in Postgres 18\. The shop stays closed/,
+      );
+      expect(lastLine(s, res)).toBe(
+        "⚠⚠⚠ THE SHOP IS CLOSED. v0 cannot open the shop's data. Repair the cause (the lines above), then run: SCRIPTS/deploy.sh DIR v1   See docs/runbooks/postgres-upgrade.md",
+      );
+    }
+    // Another version of the same Postgres: back as always, and the tunnel is left alone.
+    const { s, res, ups } = failing("postgres:18.1-alpine", { HOME_PAGE: "500" });
+    expect(ups).toHaveLength(1);
+    expect(res.calls).not.toContain("stop cloudflared");
+    expect(lastLine(s, res)).toBe(`The shop runs v0 again. ${CAUSE}`);
+  });
+
+  it("explains the lock of a migration that was stopped earlier, and leaves it alone", () => {
+    const HINT = 'docs/runbooks/deploy.md, "Failed to acquire lock"';
+    const locked = shop(KEYS).run({
+      DB_RUNS: "3f2a",
+      MIGRATE_FAILS: "Failed to acquire lock for key",
+    });
+    expect(locked.code).toBe(1);
+    expect(locked.out).toContain(HINT);
+    expect(locked.calls).not.toMatch(/redis-cli/);
+    const other = shop(KEYS).run({ DB_RUNS: "3f2a", MIGRATE_FAILS: "syntax error" });
+    expect(other.out).toContain("✖ the migrations failed");
+    expect(other.out).not.toContain(HINT);
+  });
+
   it("for a wrong database version, never says to run the same command again", () => {
     const s = withReleases("v0", "v0");
     const { code, out, calls } = s.run({ DB_RUNS: "3f2a", PG_FILES: "15" });
@@ -452,6 +497,13 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     expect(res.out + log(s) + output(s)).not.toContain(value);
   });
 
+  it("ADMIN_ACCESS=off is still refused without the two-factor key", () => {
+    const res = shop({ ...KEYS, ADMIN_ACCESS: "off" }).run();
+    expect(res.code).toBe(1);
+    expect(res.out).toContain(`✖ ADMIN_ACCESS=off needs ${MFA}`);
+    expect(res.calls).not.toContain(START);
+  });
+
   it("names only the keys that are missing", () => {
     const res = shop({ ...KEYS, MEDUSA_PUBLISHABLE_KEY: "" }).run({}, "--first-install");
     expect(res.out).toContain("Set MEDUSA_PUBLISHABLE_KEY.");
@@ -482,5 +534,51 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     expect(res.code).toBe(0);
     expect(jobsIn(res.cron)).toEqual([0, 0, 0, 0]);
     expect(res.calls).not.toMatch(/seed-store|medusa user/);
+  });
+});
+
+describe("check-env.sh", () => {
+  const check = (vars: Record<string, string>, mode = 0o600) => {
+    const { dir } = shop(vars);
+    chmodSync(join(dir, ".env"), mode);
+    const res = spawnSync("bash", [join(infra, "scripts/check-env.sh"), dir], {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH } as never,
+    });
+    return { code: res.status, out: res.stdout + res.stderr };
+  };
+
+  it("warns while the two-factor key is empty, whatever ADMIN_ACCESS says, except off", () => {
+    const shops: Record<string, string>[] = [
+      {},
+      { [MFA]: "" },
+      { ADMIN_ACCESS: "on" },
+      { ADMIN_ACCESS: "Off" },
+    ];
+    for (const vars of shops) {
+      const res = check(vars);
+      expect(res.code).toBe(0);
+      expect(res.out).toContain(`⚠⚠⚠ ${MFA} is empty`);
+    }
+    const off = check({ ADMIN_ACCESS: "off" });
+    expect(off.code).toBe(1);
+    expect(off.out).toContain(`✖ ADMIN_ACCESS=off needs ${MFA}`);
+  });
+
+  it("says nothing about a key that is set, and never shows a value", () => {
+    const value = randomUUID();
+    for (const access of ["on", "off"]) {
+      const res = check({ [MFA]: value, ADMIN_ACCESS: access });
+      expect(res).toMatchObject({ code: 0, out: expect.stringMatching(/^✔ .*\n$/) });
+      expect(res.out).not.toContain(value);
+    }
+  });
+
+  it("refuses a file a deploy would refuse, without showing the value", () => {
+    expect(check({}, 0o644)).toMatchObject({ code: 1, out: expect.stringContaining("mode 600") });
+    const value = `${randomUUID()} x`;
+    const res = check({ [MFA]: value });
+    expect(res).toMatchObject({ code: 1, out: expect.stringContaining("use KEY=value") });
+    expect(res.out).not.toContain(value.slice(0, 36));
   });
 });

@@ -392,19 +392,6 @@ export function lineWarrantyMonths(item: {
 }
 
 /**
- * The coupon on a placed order (issues 912, 917), read like the cart's (lib/cart-view.ts): what
- * promotions took off the items (`item_discount_total`, 0 when none) and the code the shopper
- * typed, if any. Both come from ORDER_FIELDS (lib/order.ts); `item_total` is after the discount.
- */
-export function orderDiscount(o: {
-  item_discount_total?: number | null;
-  promotions?: { code?: string | null; is_automatic?: boolean | null }[] | null;
-}): { discount: number; coupon?: string } {
-  const coupon = o.promotions?.find((p) => p.code && !p.is_automatic)?.code;
-  return { discount: o.item_discount_total ?? 0, ...(coupon ? { coupon } : {}) };
-}
-
-/**
  * Shipment timeline from what the backend records: placed, handed to the courier, delivered; for
  * store pickup: placed, ready, collected. Packed and out for delivery (issue 789) are added only
  * once staff set them, so an order without them shows exactly the three steps it always did.

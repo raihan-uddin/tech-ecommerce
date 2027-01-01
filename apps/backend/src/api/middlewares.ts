@@ -66,6 +66,7 @@ import { SetCostBody } from "./admin/variants/[id]/cost/route";
 import { SetFlashDealBody } from "./admin/price-lists/[id]/flash-deal/route";
 import { SetPriceInfoBody } from "./admin/variants/[id]/pricing/route";
 import { SetQuantityPricesBody } from "./admin/variants/[id]/quantity-prices/route";
+import { SetShopPriceBody } from "./admin/variants/[id]/shop-price/route";
 import { SetSaleUnitBody } from "./admin/variants/[id]/sale-unit/route";
 import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
@@ -132,6 +133,7 @@ import {
   requireSessionOfOrder,
   stepOfOpenChange,
 } from "../lib/order-route-guards";
+import { checkProductStaleWrite } from "../lib/product-stale-write";
 import { checkStockEdit } from "../lib/stock-edit-check";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { packFromReservedLocation } from "../lib/packing-location";
@@ -1421,7 +1423,13 @@ export default defineMiddlewares({
     {
       matcher: "/admin/products/:id",
       methods: ["POST"],
-      middlewares: [staffOwnsNoindex, guardSuccessorMetadata, guardProductText],
+      // checkProductStaleWrite last: it claims the product's updated_at (issue 2325).
+      middlewares: [
+        staffOwnsNoindex,
+        guardSuccessorMetadata,
+        guardProductText,
+        checkProductStaleWrite,
+      ],
     },
     // Medusa's CSV import: a note in the audit log when guarded keys were left out (issue 1627).
     // The file is checked at the upload and again before the import starts (issue 1964).
@@ -1602,11 +1610,21 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateAttributeBody)],
     },
+    // A new product's brand (issue 2318): POST /admin/products {additional_data: {brand_id}}.
+    {
+      matcher: "/admin/products",
+      methods: ["POST"],
+      additionalDataValidator: { brand_id: z.string().min(1).max(100).optional() },
+    },
     // The product's brand (#299): POST /admin/products/:id {additional_data: {brand_id}}.
+    // expected_updated_at: the stale-write check of issue 2325 (lib/product-stale-write.ts).
     {
       matcher: "/admin/products/:id",
       methods: ["POST"],
-      additionalDataValidator: { brand_id: z.string().min(1).max(100).nullable().optional() },
+      additionalDataValidator: {
+        brand_id: z.string().min(1).max(100).nullable().optional(),
+        expected_updated_at: z.string().datetime({ offset: true }).optional(),
+      },
     },
     {
       matcher: "/admin/staff/invites",
@@ -1622,6 +1640,11 @@ export default defineMiddlewares({
       matcher: "/admin/variants/:id/pricing",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(SetPriceInfoBody)],
+    },
+    {
+      matcher: "/admin/variants/:id/shop-price",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SetShopPriceBody)],
     },
     {
       matcher: "/admin/variants/:id/quantity-prices",

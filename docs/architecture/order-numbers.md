@@ -103,7 +103,11 @@ The sequence is switched to count down from -1, so Medusa itself hands out the t
 | `last_number` | integer, not null | Highest number given. `>= first_number - 1` |
 | `spare` | integer[], not null, default `{}` | Numbers that came back (§5.4). `check (first_number <= all(spare) and last_number >= all(spare))` and no null inside |
 
-And Medusa's usual `created_at`, `updated_at`, `deleted_at`. A `CHECK` cannot see a number that is in `spare` twice. The one function that writes `spare` refuses that, while it holds the counter row.
+And `created_at`, `updated_at` (plain SQL sets `updated_at` itself).
+
+**Migration only, no Medusa model.** All access is plain SQL. A model would force `deleted_at`: a soft-deleted counter is gone for Medusa's readers, but SQL still counts with it and the primary key blocks a new one. It would also add service methods that write without the locks of §5.3. And it knows no `integer[]`. The table's `down` refuses while the row exists.
+
+A `CHECK` cannot see a number that is in `spare` twice. The one function that writes `spare` refuses that, while it holds the counter row.
 
 On Medusa's `order` table: a unique index `UX_order_real_number` on `display_id` `where display_id > 0`, deleted orders included. The name is unlike Medusa's own `IDX_order_display_id`, which is not unique. It is the second lock against duplicates. Nothing is stored twice: the number lives on the order only. The counter knows the last one, not which order has it.
 
@@ -273,7 +277,7 @@ The design review ran 20 clients and 10,000 numbers: no gap, no duplicate, about
 
 | PR | Content | Tests |
 |---|---|---|
-| 1 | Migration and model of `order_number_counter`, alone; `data-model.md` | Up, down, every constraint |
+| 1 | Migration of `order_number_counter`, alone (no model); `data-model.md` | Up, down, every constraint |
 | 2 | The files "on" and "off"; `giveOrderNumber`, `takeBackOrderNumber`, `realOrderNumber`; test helper | Many at once, time limit, `spare` twice, on, off, floor, locks |
 | 3 | Backend part of §5.7: store answers, messages, personal-data file, packing, courier, invoice, CSV, Meta, activity log | One per row of §5.7 |
 | 4 | Storefront part of §5.7; new English and Bangla text (Bangla review) | Each page; no purchase sent |

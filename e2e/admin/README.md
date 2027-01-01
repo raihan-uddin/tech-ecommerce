@@ -38,6 +38,9 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   overview's "Distributor's copy" filter and count, and the Bangla labels (issue 303).
   `tests/changes/safety-words.spec.ts`: the warning on safety promises in product and category
   texts, which never stops a save (issue 1881).
+  `tests/changes/product-price.spec.ts`: the Price box on the product page: a new price saved
+  there with a conflicting "Price Bangladesh" removed and audited, read-only for Accounts, and the
+  warning on a published product without a price (issue 2303).
   `tests/changes/promotion-problem.spec.ts`: the notice on a promotion saved in another currency; the
   server's answer is played in the browser (issue 2051).
   `tests/changes/promotion-subcategories.spec.ts`: a promotion's page names the subcategories its
@@ -60,7 +63,7 @@ CI runs it in the `admin e2e` job (`.github/workflows/ci.yml`), with generated c
 ```bash
 export PATH=/opt/homebrew/bin:$PATH
 docker run -d --name pg-admin-e2e -e POSTGRES_USER=e2e -e POSTGRES_PASSWORD=e2e-local \
-  -e POSTGRES_DB=medusa_e2e -p 127.0.0.1:55432:5432 postgres:17.12-alpine
+  -e POSTGRES_DB=medusa_e2e -p 127.0.0.1:55432:5432 postgres:18.7-alpine
 export DATABASE_URL=postgres://e2e:e2e-local@localhost:55432/medusa_e2e CLIENT=<id>
 export E2E_ADMIN_PASSWORD=$(openssl rand -hex 16) JWT_SECRET=$(openssl rand -hex 32) \
   COOKIE_SECRET=$(openssl rand -hex 32) AUTH_MFA_ENCRYPTION_KEY=$(openssl rand -hex 32)
