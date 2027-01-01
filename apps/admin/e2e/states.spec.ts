@@ -158,7 +158,9 @@ test("outside the allow-list, or from another site: 403 and nothing sent", async
   const own = { "sec-fetch-site": "same-origin" };
   const refused: [string, Record<string, string>][] = [
     ["/api/admin/order-queue/export", own],
-    ["/api/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000/invoice.pdf", own],
+    // The invoice (issue 2406) is the only file route; another file of the order is not.
+    ["/api/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000/label.pdf", own],
+    ["/api/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000/invoice.pdf", {}],
     ["/api/admin/draft-orders", own],
     ["/api/admin/users/me", own],
     ["/api/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/../../users", own],

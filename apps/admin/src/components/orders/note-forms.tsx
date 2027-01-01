@@ -108,7 +108,10 @@ export function StaffNoteForm({ orderId }: { orderId: string }) {
 const tooLong = (max: number) => (value: string) =>
   value.trim().length > max ? D.tooLong(formatNumber(max)) : null;
 
-/** Sends one body; once saved the order and the queue (its COD call column) are read again. */
+/**
+ * Sends one body; once saved the order, its history, the queue (its COD call column) and a search
+ * the drawer was opened from are read again.
+ */
 function useSave(orderId: string, path: `/admin/${string}`, cleared: () => void) {
   const qc = useQueryClient();
   return useMutation({
@@ -119,6 +122,7 @@ function useSave(orderId: string, path: `/admin/${string}`, cleared: () => void)
         qc.invalidateQueries({ queryKey: ["order", orderId] }),
         qc.invalidateQueries({ queryKey: ["order-history", orderId] }),
         qc.invalidateQueries({ queryKey: ["order-queue"] }),
+        qc.invalidateQueries({ queryKey: ["order-search"] }),
       ]);
     },
   });
