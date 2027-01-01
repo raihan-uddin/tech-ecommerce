@@ -140,7 +140,11 @@ function VariantPrices({
   }
 
   const p = query.data.pricing;
+  // The Sale card reads the price customers pay and the margin: it follows every price read and
+  // write here (review of #2412).
+  const saleFollows = () => void qc.invalidateQueries({ queryKey: saleKey(variant.id) });
   const reload = async () => {
+    saleFollows();
     await query.refetch();
   };
   /**
@@ -151,11 +155,9 @@ function VariantPrices({
     const now = await adminFetch<PricingAnswer>(pricingPath(variant.id));
     if (pricingChanged(p, now.pricing)) throw new ApiError(409);
     await write().then(async (answer) => {
+      saleFollows();
       qc.setQueryData(key, answer ?? (await adminFetch<PricingAnswer>(pricingPath(variant.id))));
     });
-    // The Sale card reads the price customers pay and the margin: it follows a cash, card or cost
-    // change (review of #2412).
-    void qc.invalidateQueries({ queryKey: saleKey(variant.id) });
   };
   const done = (which: Editing = editing) => {
     setEditing(null);

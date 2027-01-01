@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   amountFromPercent,
+  editorOf,
+  editorStep,
   endPath,
   errorField,
   expectedOf,
-  sameForm,
-  typed,
   formatWhen,
   formDirty,
   formOf,
@@ -14,7 +14,11 @@ import {
   percentFromAmount,
   saleBody,
   saleNow,
+  switched,
   toDhakaInput,
+  typed,
+  type Editor,
+  type EditorEvent,
   type Sale,
   type SaleForm,
 } from "../src/lib/sale.ts";
@@ -29,6 +33,7 @@ const sale = (over: Partial<Sale> = {}): Sale => ({
 });
 const own = (over: object) => ({
   price_list_id: "plist_1",
+  updated_at: "2027-01-10T05:00:00.000Z",
   state: "current" as const,
   starts_at: "2027-01-10T04:00:00.000Z",
   ends_at: "2027-01-12T12:00:00.000Z",
@@ -39,8 +44,9 @@ const own = (over: object) => ({
 });
 const form = (over: Partial<SaleForm> = {}): SaleForm => ({
   by: "amount",
+  typed: null,
   amount: "4500",
-  percent: "10",
+  percent: "",
   starts: "2027-01-10T10:00",
   ends: "2027-01-12T18:00",
   flash: false,
@@ -69,7 +75,7 @@ describe("sale card helpers (issue 2390)", () => {
     expect(parsePercent(" ")).toBeNull();
   });
 
-  it("builds the body or names what is wrong", () => {
+  it("builds the body (the price shown, also for a percent) or names what is wrong", () => {
     expect(saleBody(form(), 5000, NOW)).toEqual({
       amount: 4500,
       body: {
@@ -79,12 +85,11 @@ describe("sale card helpers (issue 2390)", () => {
         flash: null,
       },
     });
-    expect(
-      saleBody(form({ by: "percent", percent: "20", flash: true, quantity: "5" }), 5000, NOW),
-    ).toEqual({
+    const pct = typed(form({ by: "percent", flash: true, quantity: "5" }), "20");
+    expect(saleBody(pct, 5000, NOW)).toEqual({
       amount: 4000,
       body: {
-        percent: 20,
+        sale_amount: 4000,
         starts_at: "2027-01-10T10:00",
         ends_at: "2027-01-12T18:00",
         flash: { quantity: 5 },
@@ -97,59 +102,67 @@ describe("sale card helpers (issue 2390)", () => {
     expect(
       (saleBody(form({ reason: "Clearance" }), 5000, NOW) as { body: object }).body,
     ).not.toHaveProperty("below_margin_reason");
-    const err = (f: Partial<SaleForm>) => saleBody(form(f), 5000, NOW);
+    const err = (f: Partial<SaleForm>, withReason = false) =>
+      saleBody(form(f), 5000, NOW, withReason);
     expect(err({ amount: "" })).toEqual({ error: "price" });
     expect(err({ amount: "5000" })).toEqual({ error: "above" });
     expect(err({ amount: "4,500" })).toMatchObject({ amount: 4500 });
-    expect(err({ by: "percent", percent: "95" })).toEqual({ error: "percent" });
+    expect(err({ typed: "percent", percent: "95" })).toEqual({ error: "percent" });
     expect(err({ starts: "" })).toEqual({ error: "dates" });
     expect(err({ ends: "2027-01-10T09:00" })).toEqual({ error: "order" });
     expect(err({ starts: "2027-01-01T10:00", ends: "2027-01-02T10:00" })).toEqual({
       error: "past",
     });
     expect(err({ flash: true, quantity: "0" })).toEqual({ error: "quantity" });
-    expect(["price", "dates", "past", "quantity"].map((e) => errorField(e as never))).toEqual([
-      "price",
-      "starts",
-      "ends",
-      "quantity",
-    ]);
+    // H: the reason is checked at its field, 3 to 500 characters.
+    expect(err({ reason: "ok" }, true)).toEqual({ error: "reason" });
+    expect(err({ reason: "x".repeat(501) }, true)).toEqual({ error: "reason" });
+    expect(
+      ["price", "dates", "past", "quantity", "reason"].map((e) => errorField(e as never)),
+    ).toEqual(["price", "starts", "ends", "quantity", "reason"]);
   });
 
-  it("switching ৳ → % → ৳ keeps the price typed (review of PR 2412)", () => {
-    let f = typed(form({ amount: "", percent: "" }), "18000", 18_550);
-    expect(f).toMatchObject({ amount: "18000", percent: "3" });
-    f = { ...f, by: "percent" };
-    f = { ...f, by: "amount" };
+  it("E, I: ৳ → % → ৳ keeps what was typed; the other half follows the price now", () => {
+    let f = typed(form({ amount: "" }), "18000");
+    f = switched(f, "percent", 18_550);
+    expect(f.percent).toBe("3");
+    // I: the switch alone is no change.
+    expect(formDirty(f, typed(form({ amount: "" }), "18000"), 18_550)).toBe(false);
+    f = switched(f, "amount", 18_550);
     expect(f.amount).toBe("18000");
     expect(saleBody(f, 18_550, NOW)).toMatchObject({ amount: 18000 });
-    // Typing a percent fills the price it gives.
-    expect(typed({ ...f, by: "percent" }, "10", 5000)).toMatchObject({ amount: "4500" });
+    // E: 20% typed at ৳18,500; the cash price becomes ৳20,000: the price is worked out anew.
+    let p = typed(switched(form({ amount: "" }), "percent", 18_500), "20");
+    expect(typedAmount20(p, 18_500)).toBe(14_800);
+    p = switched(p, "amount", 20_000);
+    expect(p.amount).toBe("16000");
+    // A saved sale switched to % and back, nothing typed: unchanged.
+    const saved = formOf(sale({ sales: [own({})] }));
+    expect(formDirty(switched(saved, "percent", 5000), saved, 5000)).toBe(false);
+    expect(switched(switched(saved, "percent", 5000), "amount", 5000).amount).toBe("4500");
   });
 
-  it("expected and the end query name the open sale the editor shows", () => {
-    const s = sale({ sales: [own({ updated_at: "2027-01-10T05:00:00.000Z" })] });
+  it("fills from the open sale; a reason alone is no change (G)", () => {
+    const s = sale({ sales: [own({ flash: { quantity: 5, sold_out: false } })] });
+    const saved = formOf(s);
+    expect(saved).toEqual(form({ flash: true, quantity: "5" }));
+    expect(formDirty(saved, saved, 5000)).toBe(false);
+    expect(formDirty({ ...saved, reason: "Clearance" }, saved, 5000)).toBe(false);
+    expect(formDirty(typed(saved, "4400"), saved, 5000)).toBe(true);
+    expect(formDirty({ ...saved, quantity: "6" }, saved, 5000)).toBe(true);
+    expect(formOf(sale())).toEqual(form({ amount: "", starts: "", ends: "" }));
+  });
+
+  it("expected and the end query name the open sale", () => {
+    const s = sale({ sales: [own({})] });
     expect(expectedOf(s)).toEqual({
       price_list_id: "plist_1",
       updated_at: "2027-01-10T05:00:00.000Z",
     });
     expect(expectedOf(sale())).toEqual({ price_list_id: null, updated_at: null });
-    expect(endPath("variant_1", s)).toBe(
+    expect(endPath("variant_1", expectedOf(s))).toBe(
       "/admin/variants/variant_1/sale?price_list_id=plist_1&updated_at=2027-01-10T05%3A00%3A00.000Z",
     );
-    expect(sameForm(form(), form({ by: "percent" }), 5000)).toBe(true);
-    expect(sameForm(form(), form({ amount: "4400" }), 5000)).toBe(false);
-  });
-
-  it("fills from the open sale; switching ৳ and % with the same price is no change", () => {
-    const s = sale({ sales: [own({ flash: { quantity: 5, sold_out: false } })] });
-    const saved = formOf(s);
-    expect(saved).toEqual(form({ flash: true, quantity: "5" }));
-    expect(formDirty(saved, saved, 5000)).toBe(false);
-    expect(formDirty({ ...saved, by: "percent" }, saved, 5000)).toBe(false);
-    expect(formDirty({ ...saved, amount: "4400" }, saved, 5000)).toBe(true);
-    expect(formDirty({ ...saved, quantity: "6" }, saved, 5000)).toBe(true);
-    expect(formOf(sale())).toEqual(form({ amount: "", percent: "", starts: "", ends: "" }));
   });
 
   it("the sale customers get now is the lowest current one, a campaign's too", () => {
@@ -163,5 +176,77 @@ describe("sale card helpers (issue 2390)", () => {
     // A sold-out flash deal, or a sale no longer below the price, is not what customers pay.
     expect(saleNow(sale({ sales: [own({ flash: { quantity: 3, sold_out: true } })] }))).toBeNull();
     expect(saleNow(sale({ paid_amount: 4500, sales: [own({})] }))).toBeNull();
+  });
+});
+
+const typedAmount20 = (f: SaleForm, paid: number) =>
+  (
+    saleBody({ ...f, starts: "2099-01-01T10:00", ends: "2099-01-02T10:00" }, paid) as {
+      amount: number;
+    }
+  ).amount;
+
+describe("the Sale card's editor (review of PR 2412)", () => {
+  const step = (e: Editor, ev: EditorEvent, paid = 5000) => editorStep(e, ev, paid);
+  const mine = sale({ sales: [own({})] });
+  const theirs = sale({
+    sales: [own({ amount: 4400, updated_at: "2027-01-10T06:00:00.000Z" })],
+  });
+
+  it("A: a read does not move `expected` under unsaved input; it says changed meanwhile", () => {
+    let e = editorOf(mine);
+    e = step(e, { type: "input", form: { ...e.form, ends: "2027-01-13T18:00" } });
+    // Someone else changed the sale; a cash save made the card read it again.
+    e = step(e, { type: "read", sale: theirs });
+    expect(e.expected).toEqual(expectedOf(mine));
+    expect(e.changed).toBe(true);
+    expect(e.form.ends).toBe("2027-01-13T18:00");
+    expect(e.form.amount).toBe("4500");
+    // An untouched form follows the read, and so does `expected`.
+    const clean = step(editorOf(mine), { type: "read", sale: theirs });
+    expect(clean).toEqual(editorOf(theirs));
+    // A read of the same sale (a new price customers pay) changes nothing.
+    const same = step(e, { type: "read", sale: { ...mine, paid_amount: 6000 } });
+    expect(same).toBe(e);
+  });
+
+  it("B: only this card's own answer refills; typing during the save is kept", () => {
+    let e = editorOf(mine);
+    const sent = typed(e.form, "4300");
+    e = step(e, { type: "input", form: sent });
+    // Typed again while the save ran.
+    e = step(e, { type: "input", form: typed(sent, "4200") });
+    const answer = sale({ sales: [own({ amount: 4300, updated_at: "2027-01-10T07:00:00.000Z" })] });
+    e = step(e, { type: "saved", sale: answer, sent });
+    expect(e.form.amount).toBe("4200");
+    expect(e.base.amount).toBe("4300");
+    expect(e.expected.updated_at).toBe("2027-01-10T07:00:00.000Z");
+    expect(formDirty(e.form, e.base, 5000)).toBe(true);
+    // Nothing typed since: the form is what was saved.
+    const done = step(step(editorOf(mine), { type: "input", form: sent }), {
+      type: "saved",
+      sale: answer,
+      sent,
+    });
+    expect(done).toEqual(editorOf(answer));
+  });
+
+  it("G: an Owner's save with a reason leaves the card clean, with no reason left", () => {
+    let e = editorOf(mine);
+    const sent = { ...typed(e.form, "3000"), reason: "Clearance" };
+    e = step(e, { type: "input", form: sent });
+    const answer = sale({ sales: [own({ amount: 3000, updated_at: "2027-01-10T07:00:00.000Z" })] });
+    e = step(e, { type: "saved", sale: answer, sent });
+    expect(formDirty(e.form, e.base, 5000)).toBe(false);
+    expect(e.form.reason).toBe("");
+  });
+
+  it("D: Load again fills anew only with an answer", () => {
+    let e = editorOf(mine);
+    e = step(e, { type: "input", form: typed(e.form, "4300") });
+    e = step(e, { type: "read", sale: theirs });
+    expect(e.changed).toBe(true);
+    e = step(e, { type: "filled", sale: theirs });
+    expect(e).toEqual(editorOf(theirs));
   });
 });

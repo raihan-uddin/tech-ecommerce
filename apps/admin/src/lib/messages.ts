@@ -395,8 +395,14 @@ export const SALE = {
     until
       ? `Flash deal at ${amount} is sold out: customers pay ${paid}. It runs until ${until}.`
       : `Flash deal at ${amount} is sold out: customers pay ${paid}.`,
-  notBelow: (amount: string, paid: string) =>
-    `The sale price ${amount} is not below the price now (${paid}), so customers pay ${paid}. Change the sale or end it.`,
+  notBelow: (amount: string, paid: string, advice: "change" | "end" | null) =>
+    `The sale price ${amount} is not below the price now (${paid}), so customers pay ${paid}.${
+      advice === "change"
+        ? " Change the sale or end it."
+        : advice === "end"
+          ? " You can end it."
+          : ""
+    }`,
   ended: (amount: string, at: string) => `Last sale: ${amount}, ended ${at}`,
   cancelled: (amount: string) => `Last sale: ${amount}, cancelled before it started`,
   other: (title: string, amount: string, until: string | null) =>
@@ -424,6 +430,7 @@ export const SALE = {
     order: "The sale must end after it starts.",
     past: "The end is in the past.",
     quantity: "Enter the deal quantity as a whole number from 1.",
+    reason: "Write a reason of 3 to 500 characters.",
   } as Record<string, string>,
   belowMargin: (pct: number, lowest: string) =>
     `Below cost plus the minimum margin (${pct}%). The lowest price that keeps it is ${lowest}.`,
@@ -455,7 +462,9 @@ export const SALE = {
   cancelConfirm: "Cancel sale",
   back: "Keep it",
   readOnly: "Your role can see sales but not change them.",
-  endOnly: "Your role can end a sale but not set one: a sale price is checked against the cost.",
+  endOnly: "Your role can end a sale but not set one.",
+  soldOutCheckLater:
+    "Saved. Whether the deal quantity is already sold could not be checked now; it is checked again with the next order.",
 } as const;
 
 /** The product's photos card (issue 2315). */

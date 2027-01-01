@@ -3,7 +3,7 @@
 import { Alert, Button, cx, formatPrice, Modal, Skeleton, Toggle } from "@technova/ui";
 import { belowMinMargin } from "@technova/clients/pricing-guard";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useReducer, useRef, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { PRICES, SALE, SCREEN_STATES } from "../../lib/messages.ts";
@@ -11,22 +11,24 @@ import {
   applies,
   endPath,
   errorField,
-  expectedOf,
   formatWhen,
   formDirty,
-  formOf,
   openSale,
   percentFromAmount,
   saleBody,
   saleNow,
   salePath,
-  sameForm,
   typed,
   typedAmount,
   type Sale,
   type SaleAnswer,
   type SaleForm,
   type SaleFormError,
+  editorOf,
+  editorStep,
+  switched,
+  type Editor,
+  type EditorEvent,
 } from "../../lib/sale.ts";
 import { TextField } from "../ui/index.ts";
 import { Card } from "./card.tsx";
@@ -121,7 +123,10 @@ function SaleCard({ variant, title }: { variant: Variant; title: string }) {
       variant={variant}
       title={title}
       sale={query.data.sale}
-      reload={async () => (await query.refetch()).data}
+      reload={async () => {
+        const r = await query.refetch();
+        return r.isError ? undefined : r.data;
+      }}
       // A save is checked against the margin: prices.edit and cost.view, as the server asks.
       canSave={rights.price.card && rights.price.costView}
       canEnd={rights.price.card}
@@ -171,32 +176,23 @@ function SaleEditor({
 }) {
   const qc = useQueryClient();
   const paid = s.paid_amount;
-  const fresh = formOf(s);
-  const freshKey = JSON.stringify(fresh);
-  const [base, setBase] = useState(fresh);
-  const [form, setForm] = useState<SaleForm>(fresh);
-  const [seen, setSeen] = useState(freshKey);
-  // What the last save sent: when the answer comes, the form follows it only if nothing was typed
-  // since, so typing during a save is kept (and stays unsaved).
-  const sent = useRef<SaleForm | null>(null);
-  if (freshKey !== seen) {
-    setSeen(freshKey);
-    if (sameForm(form, base, paid) || (sent.current && sameForm(form, sent.current, paid))) {
-      setForm(fresh);
-    }
-    setBase(fresh);
-    sent.current = null;
-  }
+  const [editor, dispatch] = useReducer(
+    (e: Editor, ev: EditorEvent) => editorStep(e, ev, paid),
+    s,
+    editorOf,
+  );
+  const { form, base } = editor;
   const [shown, setShown] = useState<SaleFormError | null>(null);
   const [ask, setAsk] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [needReason, setNeedReason] = useState(false);
-  const [warning, setWarning] = useState<string | null>(null);
+  const [warned, setWarned] = useState(false);
   const fields = {
     price: useRef<HTMLInputElement>(null),
     starts: useRef<HTMLInputElement>(null),
     ends: useRef<HTMLInputElement>(null),
     quantity: useRef<HTMLInputElement>(null),
+    reason: useRef<HTMLInputElement>(null),
   };
   const open = openSale(s);
   const sellable = !s.call_for_price && paid !== null;
@@ -211,10 +207,6 @@ function SaleEditor({
       : false;
   const askReason = owner && (below || needReason);
 
-  const apply = (answer: SaleAnswer) => {
-    setWarning(answer.warning ?? null);
-    qc.setQueryData(saleKey(variant.id), answer);
-  };
   const mutation = useMutation({
     mutationFn: async () => {
       const built = paid === null ? null : saleBody(form, paid, new Date(), askReason);
@@ -224,21 +216,23 @@ function SaleEditor({
         fields[errorField(error)].current?.focus();
         return false;
       }
-      sent.current = form;
+      const sent = form;
+      let answer: SaleAnswer;
       try {
-        apply(
-          await adminFetch<SaleAnswer>(salePath(variant.id), {
-            method: "POST",
-            body: { ...built.body, expected: expectedOf(s) },
-          }),
-        );
+        answer = await adminFetch<SaleAnswer>(salePath(variant.id), {
+          method: "POST",
+          body: { ...built.body, expected: editor.expected },
+        });
       } catch (err) {
-        sent.current = null;
         if (err instanceof ApiError && err.code === "below_margin" && owner) setNeedReason(true);
         setProblem(problemOf(err, owner));
         return false;
       }
+      // The answer fills the form only now, on success, and only where nothing was typed since.
+      dispatch({ type: "saved", sale: answer.sale, sent });
+      setWarned(Boolean(answer.warning));
       setNeedReason(false);
+      qc.setQueryData(saleKey(variant.id), answer);
       return true;
     },
   });
@@ -246,19 +240,19 @@ function SaleEditor({
     mutationFn: async () => {
       try {
         // Read again first: an upcoming sale may have started meanwhile, and "Cancel sale" must
-        // not end a running one (the server checks the list itself, not the clock).
+        // not end a running one (the server checks the list, not the clock).
         const now = await adminFetch<SaleAnswer>(salePath(variant.id));
         const then = openSale(s);
         const still = openSale(now.sale);
-        if (
-          still?.price_list_id !== then?.price_list_id ||
-          still?.state !== then?.state ||
-          still?.updated_at !== then?.updated_at
-        ) {
+        if (still?.state !== then?.state) {
           qc.setQueryData(saleKey(variant.id), now);
           throw new ApiError(409, null, "sale_changed");
         }
-        apply(await adminFetch<SaleAnswer>(endPath(variant.id, now.sale), { method: "DELETE" }));
+        const answer = await adminFetch<SaleAnswer>(endPath(variant.id, editor.expected), {
+          method: "DELETE",
+        });
+        dispatch({ type: "filled", sale: answer.sale });
+        qc.setQueryData(saleKey(variant.id), answer);
         setAsk(false);
       } catch (err) {
         setAsk(false);
@@ -267,20 +261,31 @@ function SaleEditor({
     },
   });
 
-  const set = (patch: Partial<SaleForm>) => {
-    setForm((f) => ({ ...f, ...patch }));
+  // A read of the sale (another card's save, a refetch) goes to the editor, but not while this
+  // card's own save runs: its answer decides then.
+  const [seen, setSeen] = useState(s);
+  if (seen !== s) {
+    setSeen(s);
+    if (!mutation.isPending) dispatch({ type: "read", sale: s });
+  }
+
+  const input = (next: SaleForm) => {
+    dispatch({ type: "input", form: next });
     setShown(null);
     setProblem(null);
-    setWarning(null);
+    setWarned(false);
     if (mutation.isSuccess) mutation.reset();
   };
-  const type = (text: string) => {
-    setForm((f) => (paid === null ? f : typed(f, text, paid)));
-    setShown(null);
+  const set = (patch: Partial<SaleForm>) => input({ ...form, ...patch });
+  const type = (text: string) => input(typed(form, text));
+  const loadAgain = async () => {
+    const answer = await reload();
+    // A failed read keeps what was typed and the alert.
+    if (!answer) return;
     setProblem(null);
-    setWarning(null);
-    if (mutation.isSuccess) mutation.reset();
+    dispatch({ type: "filled", sale: answer.sale });
   };
+  const changed = editor.changed || problem?.kind === "changed";
 
   const previewOther =
     amount !== null && paid && amount < paid
@@ -308,7 +313,7 @@ function SaleEditor({
     >
       <div className="flex flex-col gap-3">
         <p className="text-caption text-fg-muted">{SALE.help}</p>
-        <Status sale={s} />
+        <Status sale={s} advice={canSave ? "change" : canEnd ? "end" : null} />
         {!open && last?.amount != null ? (
           <p className="text-body-sm text-fg-secondary">
             {last.state === "ended" && last.ends_at
@@ -328,56 +333,46 @@ function SaleEditor({
             </p>
           ))}
 
-        {s.call_for_price ? <Alert variant="info">{SALE.callForPrice}</Alert> : null}
-        {!s.call_for_price && paid === null ? <Alert variant="info">{SALE.noPrice}</Alert> : null}
+        {/* The advice to give a price is for those who may set a sale. */}
+        {canSave && s.call_for_price ? <Alert variant="info">{SALE.callForPrice}</Alert> : null}
+        {canSave && !s.call_for_price && paid === null ? (
+          <Alert variant="info">{SALE.noPrice}</Alert>
+        ) : null}
         {!canSave ? (
           <p className="text-body-sm text-fg-secondary">{canEnd ? SALE.endOnly : SALE.readOnly}</p>
         ) : null}
 
-        {warning ? (
+        {warned ? (
           <Alert variant="warning" live>
-            {warning}
+            {SALE.soldOutCheckLater}
           </Alert>
         ) : null}
-        {problem ? (
+        {changed ? (
           <Alert
-            variant={problem.kind === "changed" ? "warning" : "error"}
+            variant="warning"
             live
-            title={
-              problem.kind === "changed"
-                ? SCREEN_STATES.conflict.title
-                : problem.kind === "forbidden"
-                  ? SCREEN_STATES.forbidden.title
-                  : PRICES.saveError.title
-            }
+            title={SCREEN_STATES.conflict.title}
             action={
-              problem.kind === "changed" ? (
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setProblem(null);
-                    // "Load again" replaces what was typed here with the sale as it is now.
-                    void reload().then((answer) => {
-                      if (!answer) return;
-                      const now = formOf(answer.sale);
-                      setForm(now);
-                      setBase(now);
-                      setSeen(JSON.stringify(now));
-                    });
-                  }}
-                >
-                  {SCREEN_STATES.conflict.action}
-                </Button>
-              ) : null
+              <Button variant="secondary" onClick={() => void loadAgain()}>
+                {SCREEN_STATES.conflict.action}
+              </Button>
             }
           >
-            {problem.kind === "changed"
-              ? SALE.changed
-              : problem.kind === "forbidden"
-                ? SCREEN_STATES.forbidden.body
-                : problem.kind === "text"
-                  ? problem.text
-                  : PRICES.saveError.body}
+            {SALE.changed}
+          </Alert>
+        ) : problem ? (
+          <Alert
+            variant="error"
+            live
+            title={
+              problem.kind === "forbidden" ? SCREEN_STATES.forbidden.title : PRICES.saveError.title
+            }
+          >
+            {problem.kind === "forbidden"
+              ? SCREEN_STATES.forbidden.body
+              : problem.kind === "text"
+                ? problem.text
+                : PRICES.saveError.body}
           </Alert>
         ) : null}
         {mutation.isError ? (
@@ -407,7 +402,7 @@ function SaleEditor({
                       name={`sale-by-${variant.id}`}
                       value={by}
                       checked={form.by === by}
-                      onChange={() => set({ by })}
+                      onChange={() => input(switched(form, by, paid))}
                       className="absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0"
                     />
                     {by === "amount" ? SALE.byAmount : SALE.byPercent}
@@ -476,10 +471,12 @@ function SaleEditor({
             ) : null}
             {askReason ? (
               <TextField
+                ref={fields.reason}
                 label={SALE.reason}
                 value={form.reason}
                 onValueChange={(reason) => set({ reason })}
                 maxLength={500}
+                error={shown === "reason" ? error : null}
               />
             ) : null}
           </>
@@ -511,7 +508,7 @@ function SaleEditor({
 }
 
 /** The open sale in one line, with its flash badge; says so when it does not apply now. */
-function Status({ sale: s }: { sale: Sale }) {
+function Status({ sale: s, advice }: { sale: Sale; advice: "change" | "end" | null }) {
   const open = openSale(s);
   if (!open || open.amount === null || s.paid_amount === null) {
     return <p className="text-body font-semibold text-fg-primary">{SALE.none}</p>;
@@ -525,7 +522,7 @@ function Status({ sale: s }: { sale: Sale }) {
       : open.flash?.sold_out
         ? SALE.soldOutNow(amount, paid, until)
         : !applies(open, s.paid_amount)
-          ? SALE.notBelow(amount, paid)
+          ? SALE.notBelow(amount, paid, advice)
           : until
             ? SALE.now(amount, paid, until)
             : SALE.nowOpenEnded(amount, paid);

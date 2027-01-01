@@ -129,8 +129,9 @@ test("below the margin: a warning, the Manager is refused, the Owner saves with 
   await card(page).getByLabel("Reason (the activity log keeps it)").fill("Clearance");
   await card(page).getByRole("button", { name: "Save sale" }).click();
   await expect(card(page).getByText("Flash deal · 5")).toBeVisible();
+  // The price shown is what is saved, also when given as a percent.
   expect(await posted()).toEqual({
-    percent: 10,
+    sale_amount: 16650,
     starts_at: expect.any(String),
     ends_at: END,
     flash: { quantity: 5 },
@@ -248,7 +249,9 @@ test("the server's warning shows; a sold-out flash deal is not 'now'", async ({ 
   await card(page).getByRole("switch", { name: "Show as a flash deal" }).check();
   await card(page).getByLabel("Deal quantity").fill("3");
   await card(page).getByRole("button", { name: "Save sale" }).click();
-  await expect(card(page).getByText("Saved. The sold-out check did not run.")).toBeVisible();
+  await expect(
+    card(page).getByText(/could not be checked now; it is checked again with the next order/),
+  ).toBeVisible();
 
   await touch({ sold_out: true });
   await open(page, owner);
