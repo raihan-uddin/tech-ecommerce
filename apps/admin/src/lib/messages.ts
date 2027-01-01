@@ -156,11 +156,10 @@ export const NEW_PRODUCT = {
   brandCreated: (name: string) => `Brand “${name}” added.`,
   category: "Category",
   categoryPlaceholder: "Type to find or add a category",
-  categoryCreated: (name: string) =>
-    `Category “${name}” added. It stays hidden in the shop until it is switched on under Categories.`,
+  categoryCreated: (name: string) => `Category “${name}” added, hidden in the shop for now.`,
   addFailed: "It could not be added. Try again, or choose one from the list.",
   addForbidden: "Your role cannot add brands or categories. Choose one from the list.",
-  addRefused: "The shop did not accept this name; it may already exist. Choose it from the list.",
+  addRefused: "Not added: it may exist already.",
   confirmBrand: (name: string) => `Add the brand “${name}”?`,
   confirmBrandBody:
     "A new brand shows in the shop at once, on its brand page and in filters. Check the spelling first.",
@@ -199,7 +198,7 @@ export const NEW_PRODUCT = {
   },
   refused: {
     title: "The shop did not accept this product",
-    body: "Nothing was created. Check the name, SKU and brand, then create it again.",
+    body: "Nothing was created. Check the name, SKU, brand and page address, then create it again.",
   },
   unfinished: {
     title: "Finish this product",

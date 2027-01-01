@@ -258,12 +258,12 @@ function newProductRoute(req, url, body) {
         { type: "invalid_data", message: `Product variant with sku: ${sku}, already exists.` },
       ];
     }
-    // Medusa: a taken address is a duplicate (422), like its unique index.
+    // Medusa 2.25 answers a taken address with 400 invalid_data (backend new-product.spec.ts).
     const handle = body.handle ?? body.title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
     if ([product.handle, ...[...made.values()].map((p) => p.handle)].includes(handle)) {
       return [
-        422,
-        { type: "duplicate_error", message: `Product with handle: ${handle}, already exists.` },
+        400,
+        { type: "invalid_data", message: `Product with handle: ${handle}, already exists.` },
       ];
     }
     const n = made.size + 1;

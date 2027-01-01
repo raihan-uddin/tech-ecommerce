@@ -455,7 +455,9 @@ test("a missing brand and category are added from their pickers and used", async
   );
   await page.getByRole("combobox", { name: "Category" }).fill("Thermal");
   await page.getByRole("option", { name: "Create “Thermal”" }).click();
-  await expect(page.getByText(/Category “Thermal” added\. It stays hidden/)).toBeVisible();
+  await expect(
+    page.getByText("Category “Thermal” added, hidden in the shop for now."),
+  ).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Category" })).toHaveValue("Thermal");
   expect(await sent("/admin/product-categories")).toEqual({ name: "Thermal" });
 
@@ -514,10 +516,43 @@ test("the page address: a bad one and a taken one are named at the field", async
   ).toBeVisible();
   await expect(address).toBeFocused();
   await expect(page.getByText("The shop did not accept this product")).toHaveCount(0);
+  // A new name makes a new address: the old "taken" goes.
+  await page.getByLabel("Name").fill("Dome Camera 4MP Pro");
+  await expect(page.getByText("Another product already has the address")).toHaveCount(0);
 
   await address.fill("dome-camera-4mp-2");
   await create(page);
   await expect(page).toHaveURL(`/catalogue/products/${MADE}?new=1`);
+});
+
+test("while a brand is being added, Create waits and the brand picker is locked", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/catalogue/products/new");
+  await fill(page);
+  await fakePost("/fake/answer", {
+    method: "POST",
+    path: "/admin/brands",
+    status: 201,
+    delayMs: 2000,
+    body: { brand: { id: "brand_01JG3Z8Q4W5E6R7T8Y9W0V1N09", name: "Slow Optics" } },
+  });
+  const brand = page.getByRole("combobox", { name: "Brand" });
+  await brand.fill("Slow Optics");
+  await page.getByRole("option", { name: "Create “Slow Optics”" }).click();
+  await page
+    .getByRole("dialog", { name: "Add the brand “Slow Optics”?" })
+    .getByRole("button", { name: "Add brand" })
+    .click();
+  const submit = page.getByRole("button", { name: "Create as draft" });
+  await expect(brand).toBeDisabled();
+  await expect(submit).toBeDisabled();
+  expect(await made()).toEqual([]);
+  await expect(page.getByText("Brand “Slow Optics” added.")).toBeVisible();
+  await expect(brand).toBeEnabled();
+  await expect(brand).toHaveValue("Slow Optics");
+  await expect(submit).toBeEnabled();
 });
 
 test("B06 layout for both sizes: no sideways scroll at 1440, 768 and 390", async ({ page }) => {

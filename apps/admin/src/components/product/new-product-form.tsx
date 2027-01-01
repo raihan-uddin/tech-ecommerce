@@ -44,6 +44,7 @@ const BRANDS_KEY = ["brands", "all"];
 const CATEGORIES_KEY = ["categories"];
 /** The products list's keys for the same lists (its filters): refreshed after an add. */
 const LIST_KEYS = [["brands"], ["product-categories"]];
+const HANDLE_TAKEN = /\bhandle: .*already exists/i;
 
 type Brand = { id: string; name: string };
 type Created = { product: { id: string; variants?: { id: string }[] | null } };
@@ -132,12 +133,14 @@ export function NewProductForm() {
           body: newProductBody(sent, sales_channel_id),
         });
       } catch (err) {
-        // The API's own words are never shown: a refusal is the SKU when the search now finds
-        // it (another person was quicker). A duplicate (422) that is not the SKU is the page
-        // address, the product's other unique field.
+        // The API's own words are never shown, only read: Medusa answers a taken page address
+        // with 400 invalid_data "Product with handle: x, already exists." (backend
+        // integration-tests/http/new-product.spec.ts). Else a refusal is the SKU when the search
+        // now finds it (another person was quicker).
         if (err instanceof ApiError && (err.status === 400 || err.status === 422)) {
+          if (err.detail && HANDLE_TAKEN.test(err.detail)) throw new NotCreated("handle");
           if (await taken().catch(() => false)) throw new NotCreated("sku");
-          throw new NotCreated(err.status === 422 ? "handle" : "refused");
+          throw new NotCreated("refused");
         }
         throw err;
       }
@@ -168,7 +171,7 @@ export function NewProductForm() {
       queryClient.setQueryData<{ brands: Brand[] }>(BRANDS_KEY, (old) => ({
         brands: [...(old?.brands ?? []), brand],
       }));
-      void queryClient.invalidateQueries({ queryKey: LIST_KEYS[0] });
+      void queryClient.invalidateQueries({ queryKey: LIST_KEYS[0], exact: true });
       change("brandId", brand.id);
       toast({ variant: "success", tone: "dark", message: T.brandCreated(brand.name) });
     },
@@ -187,7 +190,7 @@ export function NewProductForm() {
           { id: made.id, name: made.name, parent_category_id: made.parent_category_id ?? null },
         ],
       }));
-      void queryClient.invalidateQueries({ queryKey: LIST_KEYS[1] });
+      void queryClient.invalidateQueries({ queryKey: LIST_KEYS[1], exact: true });
       change("categoryId", made.id);
       toast({ variant: "success", tone: "dark", message: T.categoryCreated(made.name) });
     },
@@ -217,6 +220,8 @@ export function NewProductForm() {
     setForm((f) => ({ ...f, [field]: value }));
     if (field === "title" || field === "sku") setLastTyped(field);
     if (field in errors) setErrors((e) => ({ ...e, [field]: undefined }));
+    // A new name makes a new address: "taken" was about the old one.
+    if (field === "title" && errors.handle) setErrors((e) => ({ ...e, handle: undefined }));
     if (create.isError) create.reset();
   }
 
@@ -310,7 +315,8 @@ export function NewProductForm() {
     }
     return undefined;
   };
-  const busy = create.isPending || create.isSuccess || adding;
+  const creating = create.isPending || create.isSuccess;
+  const busy = creating || adding;
 
   return (
     <Page
@@ -326,7 +332,7 @@ export function NewProductForm() {
             disabled={busy}
             aria-busy={busy || undefined}
           >
-            {busy ? T.creating : T.create}
+            {creating ? T.creating : T.create}
           </button>
         </>
       }
