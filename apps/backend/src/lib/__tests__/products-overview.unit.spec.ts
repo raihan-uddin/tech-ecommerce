@@ -1,10 +1,16 @@
 import {
+  cashPrice,
   inTab,
   matchesSearch,
+  noPrice,
   OVERVIEW_TABS,
   overviewRow,
+  PRICE_FIELDS,
   queryOverview,
   tabCounts,
+  variantsPaid,
+  withoutPrices,
+  withoutVariants,
   type OverviewProduct,
   type OverviewTab,
 } from "../products-overview";
@@ -127,6 +133,7 @@ describe("products overview tabs and search", () => {
       all: 3,
       published: 2,
       draft: 1,
+      in_stock: 1,
       low_stock: 1,
       out_of_stock: 1,
       stock_not_counted: 0,
@@ -142,10 +149,12 @@ describe("products overview tabs and search", () => {
       possible_duplicates: 0,
     });
     expect(rows.filter((r) => inTab(r, "out_of_stock")).map((r) => r.id)).toEqual(["prod_2"]);
+    expect(rows.filter((r) => inTab(r, "in_stock")).map((r) => r.id)).toEqual(["prod_1"]);
   });
 
   it("without stock states the stock tabs hold nothing", () => {
     const row = overviewRow(product());
+    expect(inTab(row, "in_stock")).toBe(false);
     expect(inTab(row, "low_stock")).toBe(false);
     expect(inTab(row, "out_of_stock")).toBe(false);
   });
@@ -306,5 +315,119 @@ describe("brand and category filters (issue 2302)", () => {
     expect(rows[3]).toMatchObject({ brand_id: null, category_paths: [] });
     expect(ids({ brand: "brand_a" })).not.toContain("d1");
     expect(ids({ category: "pcat_cam" })).not.toContain("d1");
+  });
+});
+
+describe("cash price on the row (issue 2312)", () => {
+  const prices = new Map([
+    ["v1", 4500],
+    ["v2", 5200],
+    ["v3", 4500],
+    ["v4", 9000],
+  ]);
+  const none = new Set<string>();
+
+  it("one variant: its shop price", () => {
+    expect(cashPrice(["v1"], prices, none)).toEqual({
+      price: 4500,
+      price_varies: false,
+      call_for_price: false,
+    });
+  });
+
+  it("several variants: the lowest, and whether they differ", () => {
+    expect(cashPrice(["v2", "v1"], prices, none)).toEqual({
+      price: 4500,
+      price_varies: true,
+      call_for_price: false,
+    });
+    expect(cashPrice(["v1", "v3"], prices, none).price_varies).toBe(false);
+    // A variant without a price does not make the prices vary.
+    expect(cashPrice(["v1", "v9"], prices, none)).toMatchObject({
+      price: 4500,
+      price_varies: false,
+    });
+  });
+
+  it("call for price: no price shown; on only when every variant is", () => {
+    expect(cashPrice(["v4"], prices, new Set(["v4"]))).toEqual({
+      price: null,
+      price_varies: false,
+      call_for_price: true,
+    });
+    // The other variant's price is the one shown.
+    expect(cashPrice(["v1", "v4"], prices, new Set(["v4"]))).toEqual({
+      price: 4500,
+      price_varies: false,
+      call_for_price: false,
+    });
+    expect(cashPrice([], prices, none)).toEqual({
+      price: null,
+      price_varies: false,
+      call_for_price: false,
+    });
+  });
+
+  it("the row carries it, and a role without prices.view gets the row without it", () => {
+    const stock = {
+      stock_state: "in" as const,
+      stock_total: 39,
+      stock_by_location: [{ location_id: "sloc_1", name: "Agargaon", units: 8, sells: true }],
+    };
+    const row = overviewRow(product(), stock, { price: cashPrice(["v1"], prices, none) });
+    expect(row).toMatchObject({
+      price: 4500,
+      price_varies: false,
+      call_for_price: false,
+      ...stock,
+    });
+    const stripped = withoutPrices(row);
+    for (const f of PRICE_FIELDS) expect(stripped).not.toHaveProperty(f);
+    expect(stripped).toMatchObject(stock);
+    expect(row).toHaveProperty("price", 4500);
+    // No stock given: no stock fields.
+    expect(overviewRow(product())).not.toHaveProperty("stock_total");
+  });
+});
+
+describe("variants with what customers pay (issue 2329)", () => {
+  const paid = new Map([
+    ["v1", 4000],
+    ["v2", 6000],
+    ["v3", 7000],
+  ]);
+  const variants = [
+    { id: "v1", title: "4", sku: "E4" },
+    { id: "v2", title: "8", sku: null },
+    { id: "v3", title: "16", sku: "E16" },
+    { id: "v4", title: "32", sku: "E32" },
+  ];
+
+  it("each variant: id, title, sku, paid and call for price; call for price shows no price", () => {
+    expect(variantsPaid(variants, paid, new Set(["v3"]))).toEqual([
+      { id: "v1", title: "4", sku: "E4", paid: 4000, call_for_price: false },
+      { id: "v2", title: "8", sku: null, paid: 6000, call_for_price: false },
+      { id: "v3", title: "16", sku: "E16", paid: null, call_for_price: true },
+      { id: "v4", title: "32", sku: "E32", paid: null, call_for_price: false },
+    ]);
+    expect(variantsPaid(null, paid, new Set())).toEqual([]);
+  });
+
+  it("no price: no variant, or one without a paid price that is not call for price", () => {
+    const list = variantsPaid(variants, paid, new Set(["v3"]));
+    expect(noPrice(list)).toBe(true); // v4
+    expect(noPrice(list.slice(0, 3))).toBe(false); // v3 is call for price
+    expect(noPrice([])).toBe(true);
+  });
+
+  it("only roles with prices.view get them, and only when asked for", () => {
+    const list = variantsPaid(variants.slice(0, 1), paid, new Set());
+    const row = overviewRow(product(), undefined, { variants: list });
+    expect(row.variants).toEqual(list);
+    expect(withoutVariants(row)).not.toHaveProperty("variants");
+    expect(withoutPrices(row)).not.toHaveProperty("variants");
+    expect(withoutVariants(row)).toEqual(overviewRow(product()));
+    // Never the cost.
+    expect(JSON.stringify(row)).not.toMatch(/cost|margin/);
   });
 });

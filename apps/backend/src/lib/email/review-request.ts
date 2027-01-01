@@ -11,6 +11,7 @@ import {
   reviewRequestDays,
   reviewRequestSince,
 } from "../notifications/gate";
+import { realOrderNumber } from "../order-number";
 import { themeFlagOn } from "../theme-flags";
 import { queueEmail, storeInfo, type EmailRef } from "./order-emails";
 import { REVIEW_REQUEST, type Locale, type ReviewRequestData } from "./templates";
@@ -193,7 +194,13 @@ export async function reviewRequestData(
   const delivered = order && canBeAsked(order) ? orderDeliveredAt(order) : null;
   // Switched off and on again since it was queued: the new moment counts.
   const since = reviewRequestSince(await loadNotifications(container));
-  if (!order || !delivered || !since || delivered < since) {
+  if (
+    !order ||
+    realOrderNumber(order.display_id) === null ||
+    !delivered ||
+    !since ||
+    delivered < since
+  ) {
     throw new NothingToReview(ref.order_id);
   }
   const locale: Locale = ref.locale === "bn" || ref.locale === "en" ? ref.locale : localeOf(order);

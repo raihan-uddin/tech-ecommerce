@@ -17,7 +17,7 @@ import {
   renderStaffDeletionRequest,
 } from "./email/templates";
 import type { DoneRequest } from "./personal-data";
-import { adminAppUrl } from "./staff/invite-email";
+import { adminAppUrl } from "./staff/admin-url";
 
 // "Delete my account" is a request (issue 223): the customer asks, the Owner erases with the
 // personal-data tool (lib/personal-data.ts). Nothing is deleted automatically. The table holds

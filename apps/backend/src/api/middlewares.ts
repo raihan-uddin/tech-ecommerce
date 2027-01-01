@@ -66,6 +66,7 @@ import { SetCostBody } from "./admin/variants/[id]/cost/route";
 import { SetFlashDealBody } from "./admin/price-lists/[id]/flash-deal/route";
 import { SetPriceInfoBody } from "./admin/variants/[id]/pricing/route";
 import { SetQuantityPricesBody } from "./admin/variants/[id]/quantity-prices/route";
+import { SetShopPriceBody } from "./admin/variants/[id]/shop-price/route";
 import { SetSaleUnitBody } from "./admin/variants/[id]/sale-unit/route";
 import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
@@ -127,11 +128,15 @@ import {
   orderOfReturn,
   refuseCancelWhileBooking,
   refuseOpenChange,
+  refuseUnnumbered,
+  marksPacked,
+  marksPickupReady,
   refuseUnusedOrderRoute,
   refuseWhileBooking,
   requireSessionOfOrder,
   stepOfOpenChange,
 } from "../lib/order-route-guards";
+import { checkProductStaleWrite } from "../lib/product-stale-write";
 import { checkStockEdit } from "../lib/stock-edit-check";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { packFromReservedLocation } from "../lib/packing-location";
@@ -215,11 +220,7 @@ import { staffRegisterLimit } from "../lib/staff/invite-limit";
 import { hideInviteToken } from "../lib/staff/invite-link";
 import { staffTwoFactorLog } from "../lib/staff/sign-in-log";
 import { noNewRecoveryCodes, oldRecoveryCodesOut } from "../lib/staff/two-factor";
-import {
-  attachLoginPhone,
-  loginPhoneOf,
-  signOutEverywhereAfterReset,
-} from "../lib/customer-credentials";
+import { attachLoginPhone, loginPhoneOf, finishAfterReset } from "../lib/customer-credentials";
 import { GoogleCustomerBody } from "./store/customers/google/route";
 import { DeletionRequestBody } from "./store/customers/me/deletion-request/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
@@ -1420,7 +1421,13 @@ export default defineMiddlewares({
     {
       matcher: "/admin/products/:id",
       methods: ["POST"],
-      middlewares: [staffOwnsNoindex, guardSuccessorMetadata, guardProductText],
+      // checkProductStaleWrite last: it claims the product's updated_at (issue 2325).
+      middlewares: [
+        staffOwnsNoindex,
+        guardSuccessorMetadata,
+        guardProductText,
+        checkProductStaleWrite,
+      ],
     },
     // Medusa's CSV import: a note in the audit log when guarded keys were left out (issue 1627).
     // The file is checked at the upload and again before the import starts (issue 1964).
@@ -1601,11 +1608,21 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateAttributeBody)],
     },
+    // A new product's brand (issue 2318): POST /admin/products {additional_data: {brand_id}}.
+    {
+      matcher: "/admin/products",
+      methods: ["POST"],
+      additionalDataValidator: { brand_id: z.string().min(1).max(100).optional() },
+    },
     // The product's brand (#299): POST /admin/products/:id {additional_data: {brand_id}}.
+    // expected_updated_at: the stale-write check of issue 2325 (lib/product-stale-write.ts).
     {
       matcher: "/admin/products/:id",
       methods: ["POST"],
-      additionalDataValidator: { brand_id: z.string().min(1).max(100).nullable().optional() },
+      additionalDataValidator: {
+        brand_id: z.string().min(1).max(100).nullable().optional(),
+        expected_updated_at: z.string().datetime({ offset: true }).optional(),
+      },
     },
     {
       matcher: "/admin/staff/invites",
@@ -1621,6 +1638,11 @@ export default defineMiddlewares({
       matcher: "/admin/variants/:id/pricing",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(SetPriceInfoBody)],
+    },
+    {
+      matcher: "/admin/variants/:id/shop-price",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SetShopPriceBody)],
     },
     {
       matcher: "/admin/variants/:id/quantity-prices",
@@ -1741,6 +1763,7 @@ export default defineMiddlewares({
       middlewares: [
         dropServerParcelKeys,
         ...nextOrderStep(orderInPath),
+        refuseUnnumbered(),
         refuseOpenChange,
         refuseQueuePackOfRefunded,
       ],
@@ -1869,6 +1892,11 @@ export default defineMiddlewares({
         middlewares: nextOrderStep(orderInBody),
       }),
     ),
+    {
+      matcher: "/admin/order-edits",
+      methods: ["POST"],
+      middlewares: [refuseUnnumbered(orderInBody)],
+    },
     {
       matcher: "/admin/returns/:id/receive",
       methods: ["POST"],
@@ -2829,8 +2857,9 @@ export default defineMiddlewares({
         rateLimit({ name: "phonepass-update", windowSec: 900, perIp: 10 }),
         validateAndTransformBody(UpdateBody),
         tokenFromBody,
-        // A reset also signs out the customer's other logins, e.g. Google (issue 1557).
-        signOutEverywhereAfterReset,
+        // A reset also signs out the customer's other logins, e.g. Google (issue 1557), and ends
+        // a pending email change.
+        finishAfterReset,
       ],
     },
     // One account per mobile number; a phonepass customer's phone is their login.
@@ -2878,12 +2907,20 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id/tracking",
       methods: ["POST"],
-      middlewares: [validateAndTransformBody(OrderTrackingBody)],
+      middlewares: [
+        validateAndTransformBody(OrderTrackingBody),
+        refuseUnnumbered(orderInPath, marksPacked),
+      ],
     },
     {
       matcher: "/admin/orders/:id",
       methods: ["POST"],
-      middlewares: [normalEmailBody, guardServerOrderMetadata, holdOrderMetadataLock],
+      middlewares: [
+        normalEmailBody,
+        guardServerOrderMetadata,
+        holdOrderMetadataLock,
+        refuseUnnumbered(orderInPath, marksPickupReady),
+      ],
     },
     {
       matcher: "/admin/draft-orders/:id",

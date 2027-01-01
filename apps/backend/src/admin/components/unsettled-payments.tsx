@@ -187,7 +187,6 @@ function useSettle(order: OrderRef | null, gateway: string) {
     onSettled: () => {
       qc.invalidateQueries({ queryKey: KEY });
       qc.invalidateQueries({ queryKey: ["orders"] });
-      if (order) qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
     },
   });
 }

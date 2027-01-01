@@ -11,31 +11,26 @@ import { useLang } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
 import { usePermissions } from "../lib/permissions";
 import {
-  cardOutOfRange,
-  pricesToSave,
-  readPrices,
+  cardBlocksSave,
+  cardRange,
+  paidAfterSave,
   regionConflict,
-  type VariantPrice,
+  suggestCard,
 } from "../lib/product-price";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 
 const LINK = "text-ui-fg-interactive-hover hover:underline";
-const FIELDS = [
-  "id",
-  "title",
-  "sku",
-  "prices.id",
-  "prices.amount",
-  "prices.currency_code",
-  "prices.min_quantity",
-  "prices.max_quantity",
-  "prices.price_rules.attribute",
-  "prices.price_rules.value",
-].join(",");
+const FIELDS = "id,title,sku";
 
-type Variant = { id: string; title: string | null; sku: string | null; prices?: VariantPrice[] };
-/** GET /admin/variants/:id/pricing; cost and the minimum margin only with `cost.view`. */
+type Variant = { id: string; title: string | null; sku: string | null };
+/**
+ * GET /admin/variants/:id/pricing; cost and the minimum margin only with `cost.view`. The server
+ * reads the prices by one rule (lib/shop-price.ts, issue 2311): `amount` is what customers pay.
+ */
 type Pricing = {
+  amount: number | null;
+  shop_amount: number | null;
+  region_amount: number | null;
   card_amount: number | null;
   call_for_price: boolean;
   cost_amount?: number | null;
@@ -44,9 +39,9 @@ type Pricing = {
 
 /**
  * One variant's line: what customers pay, and (with the rights) a new price + Save. Saved with
- * Medusa's own variant save, the same as its "Edit prices" table: the server checks
- * `catalogue.edit` + `prices.edit`, audits it as `price.update`, and price history and price
- * alerts follow from Medusa's `product-variant.updated`.
+ * POST /admin/variants/:id/shop-price (issue 2311): the server checks `catalogue.edit` +
+ * `prices.edit`, keeps every other price of the variant, audits it as `price.update`, and price
+ * history and price alerts follow from Medusa's `product-variant.updated`.
  */
 function VariantLine({
   product,
@@ -64,34 +59,53 @@ function VariantLine({
   const prompt = usePrompt();
   const [text, setText] = useState("");
   const [removeRegion, setRemoveRegion] = useState(true);
+  // The card price typed with a new price (null: the suggestion), or removed instead.
+  const [cardText, setCardText] = useState<string | null>(null);
+  const [removeCard, setRemoveCard] = useState(false);
   // Same query (and cache) as the variant's Price info card.
   const infoQ = useQuery({
     queryKey: ["variant-pricing", variant.id],
     queryFn: () => apiGet<{ pricing: Pricing }>(`/admin/variants/${variant.id}/pricing`),
   });
   const info = infoQ.data?.pricing;
-  const { shop, region, paid } = readPrices(variant.prices);
+  const shop = info?.shop_amount ?? null;
+  const region = info?.region_amount ?? null;
+  const paid = info?.amount ?? null;
   const amount = parseTaka(text);
+  const removeRegionSent = region !== null && removeRegion;
+  const card = info?.card_amount ?? null;
+  // What customers will pay after the save: the value the server checks the card price against.
+  const willPay =
+    typeof amount === "number" && amount > 0
+      ? paidAfterSave(region, removeRegionSent, amount)
+      : null;
+  // The current card price no longer fits: the box asks for a new one, saved with the price.
+  const cardNeeded = willPay !== null && cardBlocksSave(card, paid, willPay);
+  const range = willPay === null ? null : cardRange(willPay);
+  const suggested = cardNeeded ? suggestCard(card!, paid, willPay) : null;
+  const newCard = cardText === null ? suggested : parseTaka(cardText);
+  const cardFits =
+    typeof newCard === "number" && range !== null && newCard >= range.min && newCard <= range.max;
+  const cardBlocked = cardNeeded && !removeCard && !cardFits;
   const variantPage = `/products/${product.id}/variants/${variant.id}`;
 
   const save = useMutation({
-    // Built from the prices as they are now, not as the box loaded them: another save in between
-    // must not be rolled back or deleted.
-    mutationFn: async (value: number) => {
-      const { variant: fresh } = await apiGet<{ variant: Variant }>(
-        `/admin/products/${product.id}/variants/${variant.id}`,
-        { fields: FIELDS },
-      );
-      const hasRegion = readPrices(fresh.prices).region !== null;
-      return apiPost(`/admin/products/${product.id}/variants/${variant.id}`, {
-        prices: pricesToSave(fresh.prices, value, hasRegion && removeRegion),
-      });
-    },
-    onSuccess: () => {
+    // The server builds the prices from the variant as it is at the save, so a save in between
+    // is neither rolled back nor deleted. A region price is removed only when this box showed it.
+    // With a new card price (or null: removed) when the current one no longer fits: one save,
+    // checked together by the server.
+    mutationFn: (value: number) =>
+      apiPost<{ pricing: Pricing }>(`/admin/variants/${variant.id}/shop-price`, {
+        amount: value,
+        remove_region: removeRegionSent,
+        ...(cardNeeded ? { card_amount: removeCard ? null : newCard } : {}),
+      }),
+    onSuccess: (res) => {
       toast.success(t({ en: "Price saved", bn: "দাম সেভ হয়েছে" }));
       setText("");
-      void qc.invalidateQueries({ queryKey: ["product-price", product.id] });
-      void qc.invalidateQueries({ queryKey: ["variant-pricing", variant.id] });
+      setCardText(null);
+      setRemoveCard(false);
+      qc.setQueryData(["variant-pricing", variant.id], res);
       void qc.invalidateQueries({ queryKey: ["products"] });
     },
     onError: (e) => toast.error(t(errorText(e))),
@@ -101,6 +115,7 @@ function VariantLine({
   const tooLow = guardOn && belowMinMargin(amount, info.cost_amount, info.min_margin_pct);
   const confirmSave = async () => {
     if (save.isPending || infoQ.isLoading || typeof amount !== "number" || amount <= 0) return;
+    if (cardBlocked) return;
     if (tooLow) {
       const lowest = formatTaka(
         lowestAllowedPrice(info!.cost_amount as number, info!.min_margin_pct),
@@ -120,7 +135,6 @@ function VariantLine({
   };
 
   const noPrice = product.status === "published" && paid === null && info?.call_for_price === false;
-  const card = info?.card_amount ?? null;
 
   return (
     <div className="flex flex-col gap-y-3 px-6 py-4">
@@ -200,7 +214,7 @@ function VariantLine({
             <Button
               size="small"
               className="shrink-0"
-              disabled={typeof amount !== "number" || amount <= 0 || infoQ.isLoading}
+              disabled={typeof amount !== "number" || amount <= 0 || infoQ.isLoading || cardBlocked}
               isLoading={save.isPending}
               onClick={() => void confirmSave()}
             >
@@ -212,13 +226,46 @@ function VariantLine({
               {t({ en: "Whole taka above 0 only", bn: "শুধু 0-এর বেশি পূর্ণ টাকা লিখুন" })}
             </Text>
           )}
-          {typeof amount === "number" && amount > 0 && cardOutOfRange(card, amount) && (
-            <Text size="xsmall" className="text-ui-fg-subtle">
-              {t({
-                en: `The card price ${formatTaka(card)} should be between the new price and 1.5 × it: change it on the variant after saving.`,
-                bn: `কার্ডে দাম ${formatTaka(card)} নতুন দাম ও তার 1.5 গুণের মধ্যে থাকা উচিত: সেভের পর ভ্যারিয়েন্টে গিয়ে বদলান।`,
-              })}
-            </Text>
+          {cardNeeded && range && (
+            <div className="mt-2 flex flex-col gap-y-2 rounded-md border border-ui-border-base p-3">
+              <Text size="small">
+                {t({
+                  en: `The card price ${formatTaka(card)} does not fit the new price. A card price lies between ${formatTaka(range.min)} and ${formatTaka(range.max)}: change it here, and both are saved together.`,
+                  bn: `কার্ডে দাম ${formatTaka(card)} নতুন দামের সাথে মেলে না। কার্ডে দাম ${formatTaka(range.min)} থেকে ${formatTaka(range.max)}-এর মধ্যে হয়: এখানে বদলান, দুটো একসাথে সেভ হবে।`,
+                })}
+              </Text>
+              <Label htmlFor={`new-card-${variant.id}`} size="small">
+                {t({ en: "New card price (whole taka)", bn: "নতুন কার্ডে দাম (পূর্ণ টাকা)" })}
+              </Label>
+              <Input
+                id={`new-card-${variant.id}`}
+                inputMode="numeric"
+                disabled={removeCard}
+                value={cardText ?? String(suggested)}
+                onChange={(e) => setCardText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void confirmSave();
+                }}
+              />
+              {!removeCard && !cardFits && (
+                <Text size="xsmall" className="text-ui-fg-error">
+                  {t({
+                    en: `Whole taka from ${formatTaka(range.min)} to ${formatTaka(range.max)} only`,
+                    bn: `শুধু ${formatTaka(range.min)} থেকে ${formatTaka(range.max)}-এর মধ্যে পূর্ণ টাকা`,
+                  })}
+                </Text>
+              )}
+              <div className="flex items-center gap-x-2">
+                <Checkbox
+                  id={`remove-card-${variant.id}`}
+                  checked={removeCard}
+                  onCheckedChange={(v) => setRemoveCard(v === true)}
+                />
+                <Label htmlFor={`remove-card-${variant.id}`} size="small">
+                  {t({ en: "Remove the card price instead", bn: "বদলে কার্ডে দাম মুছে দিন" })}
+                </Label>
+              </div>
+            </div>
           )}
         </div>
       )}
@@ -259,7 +306,7 @@ const ProductPriceWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) 
   const { t } = useLang();
   const { can } = usePermissions();
   const canRead = can("prices.view");
-  // Medusa's variant save needs both (route-table.ts, product-write.ts).
+  // The shop-price save needs both (route-table.ts), as Medusa's own variant price save does.
   const canEdit = can("prices.edit", "catalogue.edit");
   const q = useQuery({
     queryKey: ["product-price", product.id],

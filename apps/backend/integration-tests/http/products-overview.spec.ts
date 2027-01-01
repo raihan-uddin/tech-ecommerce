@@ -1,9 +1,11 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { ContainerRegistrationKeys, ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { loadAllClients } from "../helpers/clients";
+import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
+import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
@@ -17,10 +19,11 @@ medusaIntegrationTestRunner({
     describe("GET /admin/products-overview (issue 306)", () => {
       let owner: Record<string, string>;
       let writer: Record<string, string>;
+      let seeded: Awaited<ReturnType<typeof seedStore>>;
 
       beforeEach(async () => {
         const container = getContainer();
-        const seeded = await seedStore(container, client!);
+        seeded = await seedStore(container, client!);
         await seedRoles(container);
         owner = (await staffUser(container, "owner")).headers;
         writer = (await staffUser(container, "writer")).headers; // catalogue.view, no stock.view
@@ -118,6 +121,7 @@ medusaIntegrationTestRunner({
           all: 4,
           published: 3,
           draft: 1,
+          in_stock: 2,
           low_stock: 1,
           out_of_stock: 1,
           stock_not_counted: 1,
@@ -142,6 +146,7 @@ medusaIntegrationTestRunner({
 
         const expected: Record<string, string[]> = {
           draft: ["Bravo camera"],
+          in_stock: ["Alpha camera", "Delta recorder"],
           out_of_stock: ["Bravo camera"],
           low_stock: ["Charlie recorder"],
           missing_seo: ["Charlie recorder"],
@@ -331,6 +336,20 @@ medusaIntegrationTestRunner({
           remove: [alpha.product],
         });
         expect((await get("?tab=no_category")).data.count).toBe(4);
+        // Issue 2329: the flag follows the price shown. Only the region price: customers pay it.
+        await post(`/admin/products/${charlie.product}/variants/${charlie.variant}`, {
+          prices: [{ currency_code: "bdt", amount: 4100, rules: { region_id: seeded.regionId } }],
+        });
+        expect((await get("?tab=no_price")).data.count).toBe(0);
+        expect((await get("?q=SKU-C")).data.products[0]).toMatchObject({
+          price: 4100,
+          no_price: false,
+        });
+        // Only a quantity price: nothing for one unit.
+        await post(`/admin/products/${charlie.product}/variants/${charlie.variant}`, {
+          prices: [{ currency_code: "bdt", amount: 3000, min_quantity: 5 }],
+        });
+        expect(titles(await get("?tab=no_price"))).toEqual(["Charlie recorder"]);
         // Staff decided on it: call for price is not a forgotten price.
         await post(`/admin/variants/${charlie.variant}/pricing`, {
           card_amount: null,
@@ -374,6 +393,194 @@ medusaIntegrationTestRunner({
         expect(titles(await get(`?brand=${brand.id}`))).toEqual([]);
       });
 
+      it("rows carry the cash price and stock per location; stripped for a role without the rights (issue 2312)", async () => {
+        const container = getContainer();
+        // A location the shop does not sell from: listed, not counted.
+        const [store] = await container
+          .resolve(Modules.STOCK_LOCATION)
+          .createStockLocations([{ name: "Back store" }]);
+        // Customers pay the region price when there is one (issue 2329), never a quantity price.
+        const echoPrices = [
+          { currency_code: "bdt", amount: 5000 },
+          { currency_code: "bdt", amount: 4000, rules: { region_id: seeded.regionId } },
+          { currency_code: "bdt", amount: 3500, min_quantity: 5 },
+        ];
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Echo kit",
+                handle: "echo-kit",
+                status: ProductStatus.PUBLISHED,
+                options: [{ title: "Size", values: ["4", "8"] }],
+                sales_channels: [{ id: seeded.salesChannelId }],
+                variants: [
+                  {
+                    title: "4",
+                    sku: "SKU-E4",
+                    options: { Size: "4" },
+                    prices: echoPrices,
+                  },
+                  {
+                    title: "8",
+                    sku: "SKU-E8",
+                    options: { Size: "8" },
+                    prices: [{ currency_code: "bdt", amount: 6000 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        const variants = (result[0] as { variants: { id: string; sku: string }[] }).variants;
+        const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "product_variant",
+          fields: ["sku", "inventory_items.inventory_item_id"],
+          filters: { sku: ["SKU-D", "SKU-E4", "SKU-E8"] },
+        });
+        const item = (sku: string) =>
+          (data as { sku: string; inventory_items: { inventory_item_id: string }[] }[]).find(
+            (v) => v.sku === sku,
+          )!.inventory_items[0]!.inventory_item_id;
+        const [shop] = seeded.locationIds;
+        const levels = await api.post(
+          "/admin/inventory-items/location-levels/batch",
+          {
+            create: [
+              { inventory_item_id: item("SKU-D"), location_id: store!.id, stocked_quantity: 31 },
+              { inventory_item_id: item("SKU-E4"), location_id: shop, stocked_quantity: 3 },
+              { inventory_item_id: item("SKU-E8"), location_id: shop, stocked_quantity: 4 },
+            ],
+          },
+          { headers: owner, ...ok },
+        );
+        expect(levels.status).toBeLessThan(300);
+        // Charlie goes to call for price.
+        const charlie = (await get("?q=SKU-C")).data.products[0];
+        const { data: c } = await api.get(`/admin/products/${charlie.id}?fields=variants.id`, {
+          headers: owner,
+        });
+        const asked = await api.post(
+          `/admin/variants/${c.product.variants[0].id}/pricing`,
+          { card_amount: null, call_for_price: true },
+          { headers: owner, ...ok },
+        );
+        expect(asked.status).toBe(200);
+
+        const all = await get("");
+        expect(all.data.prices).toBe(true);
+        const row = (title: string) =>
+          (all.data.products as { title: string }[]).find((p) => p.title === title);
+        const { name: shopName } = await container
+          .resolve(Modules.STOCK_LOCATION)
+          .retrieveStockLocation(shop!);
+        // One variant, stock not counted.
+        expect(row("Alpha camera")).toMatchObject({
+          price: 3000,
+          price_varies: false,
+          call_for_price: false,
+          stock_total: null,
+          stock_by_location: null,
+        });
+        // No level anywhere.
+        expect(row("Bravo camera")).toMatchObject({ stock_total: 0, stock_by_location: [] });
+        expect(row("Charlie recorder")).toMatchObject({
+          price: null,
+          call_for_price: true,
+          stock_total: 2,
+          stock_by_location: [{ location_id: shop, name: shopName, units: 2, sells: true }],
+        });
+        expect(row("Delta recorder")).toMatchObject({
+          price: 3000,
+          stock_total: 10,
+          stock_by_location: [
+            { location_id: store!.id, name: "Back store", units: 31, sells: false },
+            { location_id: shop, name: shopName, units: 10, sells: true },
+          ],
+        });
+        // Several variants: the lowest price customers pay (E4's region price), not a quantity price.
+        expect(row("Echo kit")).toMatchObject({
+          price: 4000,
+          price_varies: true,
+          call_for_price: false,
+          stock_total: 7,
+          stock_by_location: [{ location_id: shop, name: shopName, units: 7, sells: true }],
+        });
+        expect(variants).toHaveLength(2);
+        // Variants only when asked for (issue 2329).
+        for (const p of all.data.products) expect(p).not.toHaveProperty("variants");
+        const withVariants = await get("?variants=true");
+        expect(withVariants.status).toBe(200);
+        // In Medusa's variant order (variant_rank); here both ranks are the same, so by SKU.
+        const variantsOf = (title: string) =>
+          (withVariants.data.products as { title: string; variants: { sku: string }[] }[])
+            .find((p) => p.title === title)!
+            .variants.sort((a, b) => a.sku.localeCompare(b.sku));
+        expect(variantsOf("Echo kit")).toEqual([
+          { id: expect.any(String), title: "4", sku: "SKU-E4", paid: 4000, call_for_price: false },
+          { id: expect.any(String), title: "8", sku: "SKU-E8", paid: 6000, call_for_price: false },
+        ]);
+        expect(variantsOf("Charlie recorder")).toEqual([
+          {
+            id: expect.any(String),
+            title: "Default",
+            sku: "SKU-C",
+            paid: null,
+            call_for_price: true,
+          },
+        ]);
+        // Paging stays by product; never the cost.
+        const paged = await get("?variants=true&limit=2&offset=1");
+        expect(titles(paged)).toEqual(["Bravo camera", "Charlie recorder"]);
+        expect(paged.data.count).toBe(5);
+        expect(JSON.stringify(withVariants.data)).not.toMatch(/cost|margin/);
+
+        // Writer: catalogue.view only. Neither prices nor stock leave the server.
+        expect((await get("?variants=true", writer)).status).toBe(403);
+        const bare = await get("", writer);
+        expect(bare.status).toBe(200);
+        expect(bare.data).toMatchObject({ prices: false, stock: false, count: 5 });
+        for (const p of bare.data.products) {
+          for (const f of [
+            "price",
+            "price_varies",
+            "call_for_price",
+            "variants",
+            "stock_state",
+            "stock_total",
+            "stock_by_location",
+          ]) {
+            expect(p).not.toHaveProperty(f);
+          }
+        }
+        // The filters of issue 2302 still answer with the price.
+        const { brand } = (
+          await api.post("/admin/brands", { name: "Echo brand" }, { headers: owner, ...ok })
+        ).data;
+        await api.post(
+          `/admin/products/${result[0]!.id}`,
+          { additional_data: { brand_id: brand.id } },
+          { headers: owner, ...ok },
+        );
+        const branded = await get(`?brand=${brand.id}`);
+        expect(titles(branded)).toEqual(["Echo kit"]);
+        expect(branded.data.products[0]).toMatchObject({ price: 4000, stock_total: 7 });
+
+        // The region price is a price with a rule: a change to the rule alone shows at once (the
+        // cache fingerprint reads price_rule). Without its rule E4 has no region price any more.
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        const { rows: ruled } = (await pg.raw(
+          `select r.id from price_rule r join price p on p.id = r.price_id
+            where r.attribute = 'region_id' and p.amount = 4000 and r.deleted_at is null`,
+        )) as { rows: { id: string }[] };
+        expect(ruled).toHaveLength(1);
+        await pg.raw(`update price_rule set deleted_at = now() where id = ?`, [ruled[0]!.id]);
+        expect((await get(`?brand=${brand.id}`)).data.products[0]).toMatchObject({
+          price: 5000,
+          price_varies: true,
+        });
+      });
+
       it("a role without stock.view gets no stock states and no stock tabs", async () => {
         const res = await get("", writer);
         expect(res.status).toBe(200);
@@ -387,6 +594,53 @@ medusaIntegrationTestRunner({
 
         const none = (await staffUser(getContainer())).headers;
         expect((await get("", none)).status).toBe(403);
+      });
+
+      it("stock.view without prices.view, and the reverse: each gets only its own fields (issue 2329)", async () => {
+        const container = getContainer();
+        const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+        const roleWith = async (key: string, permissions: string[]) => {
+          const role = await rbac.createRoles({
+            key,
+            name: { en: key, bn: key },
+            description: { en: "", bn: "" },
+            base_role_key: "support_readonly",
+          });
+          for (const permission_key of permissions) {
+            await rbac.createRolePermissions({ role_id: role.id, permission_key });
+          }
+          return (await staffUser(container, key)).headers;
+        };
+        const stockOnly = await roleWith("custom_stock", ["catalogue.view", "stock.view"]);
+        const pricesOnly = await roleWith("custom_prices", ["catalogue.view", "prices.view"]);
+
+        const s = await get("", stockOnly);
+        expect(s.status).toBe(200);
+        expect(s.data).toMatchObject({ stock: true, prices: false });
+        expect(s.data.counts).toHaveProperty("in_stock", 2);
+        for (const p of s.data.products) {
+          expect(p).toHaveProperty("stock_state");
+          for (const f of ["price", "price_varies", "call_for_price", "variants"]) {
+            expect(p).not.toHaveProperty(f);
+          }
+        }
+        expect((await get("?tab=in_stock", stockOnly)).status).toBe(200);
+        expect((await get("?variants=true", stockOnly)).status).toBe(403);
+
+        const p = await get("?variants=true", pricesOnly);
+        expect(p.status).toBe(200);
+        expect(p.data).toMatchObject({ stock: false, prices: true });
+        expect(p.data.counts).not.toHaveProperty("in_stock");
+        for (const row of p.data.products) {
+          expect(row).toMatchObject({
+            price: 3000,
+            variants: [expect.objectContaining({ paid: 3000 })],
+          });
+          for (const f of ["stock_state", "stock_total", "stock_by_location"]) {
+            expect(row).not.toHaveProperty(f);
+          }
+        }
+        expect((await get("?tab=in_stock", pricesOnly)).status).toBe(403);
       });
     });
   },

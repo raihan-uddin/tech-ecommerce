@@ -676,6 +676,33 @@ medusaIntegrationTestRunner({
         expect(await prints()).toHaveLength(0);
       });
 
+      it("a parcel the customer has is not printed again while another one waits, also at two locations (issue 2090)", async () => {
+        const o = await parcels(2);
+        const a = await o.pack();
+        await o.ship(a);
+        expect((await o.deliver(a)).status).toBe(200);
+        const stock = o.container.resolve(Modules.STOCK_LOCATION);
+        const elsewhere = (await stock.createStockLocations({ name: "Second warehouse" })).id;
+        const b = await o.pack({ location_id: elsewhere });
+        const first = await o.container.resolve(Modules.FULFILLMENT).retrieveFulfillment(a);
+        const rbac = o.container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+        const here = await staffUser(o.container, "warehouse_stock");
+        await rbac.setUserRole(here.user.id, "warehouse_stock", first.location_id);
+        const there = await staffUser(o.container, "warehouse_stock");
+        await rbac.setUserRole(there.user.id, "warehouse_stock", elsewhere);
+
+        const refused = await get(labels([o.id]), here.headers);
+        expect(refused.status).toBe(403);
+        expect(message(refused)).toContain("own location");
+        for (const headers of [there.headers, o.headers]) {
+          expect(isPdf(await get(labels([o.id]), headers))).toBe(true);
+        }
+        expect((await prints()).map((e) => e.after)).toEqual([
+          expect.objectContaining({ fulfillment_ids: [b] }),
+          expect.objectContaining({ fulfillment_ids: [b] }),
+        ]);
+      });
+
       it("staff limited to a location print the parcels packed at their own location only", async () => {
         const container = getContainer();
         const o = await order();
