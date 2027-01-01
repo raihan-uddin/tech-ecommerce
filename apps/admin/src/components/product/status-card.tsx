@@ -40,6 +40,15 @@ export function StatusCard() {
     },
   });
 
+  // Another write on this screen changed the status (a data check flag that also takes it off
+  // the website, #2365): follow it while nothing is picked here. This card's own save sets the
+  // product first and its `saved` next, and is left alone (`value` differs from `saved` then).
+  const current = statusOf(product.status);
+  if (current !== saved && value === saved && !mutation.isPending) {
+    setSaved(current);
+    setValue(current);
+  }
+
   function pick(next: Status) {
     setValue(next);
     if (mutation.isSuccess || mutation.isError) mutation.reset();

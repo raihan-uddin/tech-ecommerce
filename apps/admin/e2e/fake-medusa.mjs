@@ -1092,6 +1092,12 @@ function checksRoute(req, url, body, res) {
     send(res, 204);
     return true;
   }
+  // The fixed product's status, as if it had been published before.
+  if (req.method === "POST" && url.pathname === "/fake/product/status") {
+    product.status = body.status;
+    send(res, 204);
+    return true;
+  }
   if (req.method === "GET" && url.pathname === "/admin/product-checks") {
     if (!can("catalogue.view")) return (refused(res, ["catalogue.view"]), true);
     const mine = url.searchParams.get("product_id") === PRODUCT_ID;
@@ -1119,7 +1125,7 @@ function checksRoute(req, url, body, res) {
     send(res, 400, { type: "invalid_data", message: "Pick at least one reason." });
     return true;
   }
-  if (typeof body.note === "string" && [...body.note].length > 500) {
+  if (typeof body.note === "string" && body.note.trim().length > 500) {
     send(res, 400, { type: "invalid_data", message: "The note is too long." });
     return true;
   }

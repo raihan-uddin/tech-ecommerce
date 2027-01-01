@@ -49,9 +49,9 @@ export function flagBody(form: FlagForm): {
   };
 }
 
-/** Whether the flag may be sent: a reason picked and the note within its limit. */
+/** Whether the flag may be sent: a reason picked and the note within its limit (zod counts `.length`). */
 export const flagReady = (form: FlagForm): boolean =>
-  form.reasons.length > 0 && [...form.note.trim()].length <= NOTE_MAX;
+  form.reasons.length > 0 && form.note.trim().length <= NOTE_MAX;
 
 /** An open check only: a checked one is history, shown in the activity log. */
 export const openCheck = (answer: CheckAnswer | undefined): Check | null =>

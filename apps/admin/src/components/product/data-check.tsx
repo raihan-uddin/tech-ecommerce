@@ -85,6 +85,7 @@ export function DataCheck() {
           flaggedAt={check.flagged_at}
           canResolve={rights.text}
           onResolved={() => refresh(T.checked)}
+          onGone={() => void qc.invalidateQueries({ queryKey: key })}
         />
       ) : null}
       {twins.length ? <Duplicates twins={twins} /> : null}
@@ -101,18 +102,24 @@ function OpenCheck({
   flaggedAt,
   canResolve,
   onResolved,
+  onGone,
 }: {
   reasons: string[];
   note: string | null;
   flaggedAt: string | null;
   canResolve: boolean;
   onResolved: () => void;
+  /** Someone else resolved it meanwhile (404): read the checks again. */
+  onGone: () => void;
 }) {
   const { product } = useProduct();
   const titleId = useId();
   const resolve = useMutation({
     mutationFn: () => adminFetch(resolvePath(product.id), { method: "POST", body: {} }),
     onSuccess: onResolved,
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 404) onGone();
+    },
   });
   return (
     <section
@@ -232,7 +239,7 @@ function FlagForCheck({
       ...f,
       reasons: f.reasons.includes(r) ? f.reasons.filter((x) => x !== r) : [...f.reasons, r],
     }));
-  const noteCount = [...form.note.trim()].length;
+  const noteCount = form.note.trim().length;
   const noteTooLong = noteCount > NOTE_MAX;
   const submit = () => {
     setTried(true);

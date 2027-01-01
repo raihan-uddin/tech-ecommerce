@@ -97,7 +97,10 @@ test("shows the open check and the possible duplicates, and marks it checked", a
 test("flags for check with a suggested reason, a note and the draft switch", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await fakePost("/fake/check", { twins: [twin] });
+  await fakePost("/fake/product/status", { status: "published" });
   await open(page);
+  const status = page.getByRole("region", { name: "Status" });
+  await expect(status.getByRole("radio", { name: "Published" })).toBeChecked();
   await page.getByRole("button", { name: "Flag for check" }).click();
   const form = page.getByRole("region", { name: "Flag for check" });
   await expect(form.getByRole("button", { name: "Listed twice (suggested)" })).toBeVisible();
@@ -112,6 +115,9 @@ test("flags for check with a suggested reason, a note and the draft switch", asy
   await form.getByRole("button", { name: "Flag for check" }).click();
 
   await expect(banner(page).getByRole("listitem")).toHaveText(["No price", "Listed twice"]);
+  // The draft is drawn at once, in the Status card too.
+  await expect(status.getByRole("radio", { name: "Draft" })).toBeChecked();
+  await expect(page.getByText("Draft · SKU: DC-4MP-01")).toBeVisible();
   const sent = await (await fetch(`${fake}/fake/body?path=${flagPath}`)).json();
   expect(sent).toEqual({
     reasons: ["no_price", "duplicate"],
@@ -162,6 +168,16 @@ test("a refused flag keeps the form as typed", async ({ page }) => {
   await expect(form.getByText("Your role does not allow this")).toBeVisible();
   await expect(form.getByLabel("Note")).toHaveValue("please look");
   await expect(form.getByRole("button", { name: "Other" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a check resolved meanwhile: the banner reads again", async ({ page }) => {
+  await fakePost("/fake/check", { check: open_check });
+  await open(page, writer);
+  await expect(banner(page)).toBeVisible();
+  // Someone else marks it checked first.
+  await fakePost("/fake/check", { check: { ...open_check, status: "checked" } });
+  await banner(page).getByRole("button", { name: "Mark as checked" }).click();
+  await expect(banner(page)).toHaveCount(0);
 });
 
 test("a failed read offers Retry and the screen goes on", async ({ page }) => {
