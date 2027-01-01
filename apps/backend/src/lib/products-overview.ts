@@ -71,9 +71,16 @@ const GAPS = ["no_price", "no_category", "stock_not_counted"] as const;
 export type Gaps = Record<(typeof GAPS)[number], boolean>;
 const NO_GAPS: Gaps = { no_price: false, no_category: false, stock_not_counted: false };
 
-/** Where a product sits (issue 2302): its brand, and each category's path (`root.child.self`). */
-export type Placement = { brand_id: string | null; category_paths: string[] };
-const NO_PLACEMENT: Placement = { brand_id: null, category_paths: [] };
+/**
+ * Where a product sits (issue 2302): its brand (and its name, issue 2339: a list shows it without
+ * reading every brand), and each category's path (`root.child.self`).
+ */
+export type Placement = {
+  brand_id: string | null;
+  brand_name: string | null;
+  category_paths: string[];
+};
+const NO_PLACEMENT: Placement = { brand_id: null, brand_name: null, category_paths: [] };
 
 export type OverviewProduct = {
   id: string;
@@ -348,13 +355,16 @@ export function inTab(row: OverviewRow, tab: OverviewTab): boolean {
 }
 
 /**
- * Every word of `q` is in the name, handle or a SKU (any case, any order; issue 2400: "hikvision
- * 4mp" finds "Hikvision Bullet 4MP"). An empty search matches everything.
+ * Every word of `q` is in the name, handle, a SKU or the brand's name (any case, any order; issue
+ * 2400: "hikvision 4mp" finds "Hikvision Bullet 4MP"; issue 2339: also when the name leaves the
+ * brand out). An empty search matches everything.
  */
 export function matchesSearch(row: OverviewRow, q: string): boolean {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
-  const fields = [row.title, row.handle, ...row.skus].map((s) => s.toLowerCase());
+  const fields = [row.title, row.handle, ...row.skus, row.brand_name ?? ""].map((s) =>
+    s.toLowerCase(),
+  );
   return words.every((w) => fields.some((s) => s.includes(w)));
 }
 
@@ -441,9 +451,8 @@ async function loadGaps(
             not exists (select 1 from product_category_product pc
                           join product_category c on c.id = pc.product_category_id
                          where pc.product_id = p.id and c.deleted_at is null) as no_category,
-            (select l.brand_id from product_product_brand_brand l
-              where l.product_id = p.id and l.deleted_at is null
-              limit 1) as brand_id,
+            b.brand_id,
+            b.brand_name,
             array(select coalesce(nullif(c.mpath, ''), c.id) from product_category_product pc
                     join product_category c on c.id = pc.product_category_id
                    where pc.product_id = p.id and c.deleted_at is null) as category_paths
@@ -455,12 +464,19 @@ async function loadGaps(
           where pv.deleted_at is null
           group by pv.product_id
        ) v on v.product_id = p.id
+       left join lateral (
+         select l.brand_id, br.name as brand_name
+           from product_product_brand_brand l
+           left join brand br on br.id = l.brand_id and br.deleted_at is null
+          where l.product_id = p.id and l.deleted_at is null
+          limit 1
+       ) b on true
       where p.deleted_at is null`,
   )) as { rows: ({ id: string } & Omit<Gaps, "no_price"> & Placement)[] };
   return new Map(
-    rows.map(({ id, brand_id, category_paths, ...gaps }) => [
+    rows.map(({ id, brand_id, brand_name, category_paths, ...gaps }) => [
       id,
-      { gaps, placement: { brand_id, category_paths } },
+      { gaps, placement: { brand_id, brand_name, category_paths } },
     ]),
   );
 }
@@ -648,8 +664,9 @@ const STAMP_TABLES = [
   "price_rule",
   "variant_price_info",
   "product_category",
-  // The brand of a product (issue 2302).
+  // The brand of a product (issue 2302), and its name (issue 2339).
   "product_product_brand_brand",
+  "brand",
   // The locations the shop sells from (issue 1761).
   "store",
   "stock_location",

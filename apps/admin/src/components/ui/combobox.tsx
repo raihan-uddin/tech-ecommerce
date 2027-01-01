@@ -47,6 +47,8 @@ type Base = {
   limit?: number;
   /** Told what is typed, for a list searched on the server (brands): `options` then follow. */
   onQuery?: (query: string) => void;
+  /** With `onQuery`: said at the foot of the open list when the server holds more than it sent. */
+  more?: string;
 };
 
 export type ComboboxProps = Base &
@@ -195,7 +197,9 @@ export function Combobox(props: ComboboxProps) {
     ? (props.noMatch ?? UI.combobox.noMatch)
     : open && capped
       ? UI.combobox.more(limit)
-      : "";
+      : open && props.more
+        ? props.more
+        : "";
   const selectedLabel =
     !props.multiple && props.value ? (byValue.get(props.value)?.label ?? "") : "";
   const describedBy =

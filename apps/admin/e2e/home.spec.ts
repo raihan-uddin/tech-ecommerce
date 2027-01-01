@@ -180,7 +180,7 @@ test("Find a product opens the ⌘K search", async ({ page }) => {
   await as(page, "owner", OWNER);
   await page.goto("/");
   await expect(
-    page.getByRole("button", { name: /Ask or jump anywhere/ }).locator("kbd"),
+    page.getByRole("button", { name: /Search products or pages/ }).locator("kbd"),
   ).toBeVisible();
   await page.getByRole("button", { name: "Find a product" }).click();
   await expect(page.getByRole("dialog", { name: "Jump to a page or product" })).toBeVisible();

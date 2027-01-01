@@ -15,6 +15,7 @@ import {
   dayQueuePath,
   detailPath,
   historyPath,
+  invoiceHref,
   notesOf,
   orderNumber,
   personName,
@@ -26,23 +27,22 @@ import {
 import { oldAdminHref } from "../../lib/product.ts";
 import { ErrorState, LoadingState } from "../screen-state.tsx";
 import { pillClass } from "../ui/index.ts";
+import { CodCallForm, StaffNoteForm } from "./note-forms.tsx";
 import { Pill, STATUS_TONE } from "./pill.tsx";
 
 const D = ORDERS.drawer;
 
 /** The steps not built here yet, each with the right the route table asks for it. */
 const ACTIONS = [
-  { id: "codCall", right: "orders.edit", cod: true },
   { id: "pack", right: "orders.fulfil" },
   { id: "booking", right: "orders.fulfil" },
-  { id: "invoice", right: "orders.view" },
   { id: "returns", right: "refunds.create" },
 ] as const;
 
 /**
  * One order (A03's content in B05's drawer): items, amounts, customer, address, parcels, notes and
- * history, as the API returns them for the role. Nothing here changes the order: each step opens
- * the old admin's order page, and says so.
+ * history, as the API returns them for the role. A COD call and a staff note are recorded here
+ * (note-forms.tsx, issue 2405); every other step opens the old admin's order page, and says so.
  */
 export function OrderDrawer({
   id,
@@ -103,7 +103,7 @@ export function OrderDrawer({
             lookup={row ? "ok" : day.isPending ? "loading" : state ? "ok" : "failed"}
             onRetry={() => void day.refetch()}
           />
-          <Actions id={o.id} row={state} permissions={permissions} storeHost={storeHost} />
+          <Actions id={o.id} permissions={permissions} storeHost={storeHost} />
           <Amounts order={o} />
           <div className="grid gap-5 sm:grid-cols-2">
             <Section title={D.customer}>
@@ -129,7 +129,12 @@ export function OrderDrawer({
             </Section>
           </div>
           <Parcels order={o} courier={state?.courier ?? null} />
-          <Notes order={o} />
+          <Notes
+            order={o}
+            canEdit={permissions.includes("orders.edit")}
+            // A COD call only for an order the queue says is COD.
+            cod={state?.payment === "cod"}
+          />
           {canSeeHistory ? <History query={history} /> : null}
         </div>
       )}
@@ -195,23 +200,40 @@ function Head({
 
 function Actions({
   id,
-  row,
   permissions,
   storeHost,
 }: {
   id: string;
-  row: QueueRow | null;
   permissions: readonly string[];
   storeHost: string;
 }) {
   const href = oldAdminHref(storeHost, id, "orders");
-  const shown = ACTIONS.filter(
-    // A COD step only for an order the queue says is COD.
-    (a) => permissions.includes(a.right) && (!("cod" in a) || row?.payment === "cod"),
-  );
+  const shown = ACTIONS.filter((a) => permissions.includes(a.right));
   return (
     <section className="flex flex-col gap-2.5 rounded-xl bg-surface-tile p-3.5">
       <h3 className="text-body font-bold text-fg-primary">{D.actions}</h3>
+      {/* Everyone who sees the order may print it (orders.view); the API checks it again. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <a
+          href={invoiceHref(id, "en")}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={pillClass("primary")}
+        >
+          {D.invoice}
+          <span className="sr-only">{SHELL.newTab}</span>
+        </a>
+        <a
+          href={invoiceHref(id, "bn")}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={pillClass("ghost")}
+        >
+          {D.invoiceBn}
+          <span className="sr-only">{SHELL.newTab}</span>
+        </a>
+      </div>
+      <p className="text-body-sm text-fg-secondary">{D.invoiceHelp}</p>
       <p className="text-body-sm text-fg-secondary">{D.actionsHelp}</p>
       {href ? (
         <div className="flex flex-wrap gap-2">
@@ -359,10 +381,11 @@ function Parcels({ order, courier: named }: { order: OrderDetail; courier: strin
   );
 }
 
-function Notes({ order }: { order: OrderDetail }) {
+function Notes({ order, canEdit, cod }: { order: OrderDetail; canEdit: boolean; cod: boolean }) {
   const notes = notesOf(order.metadata);
   return (
     <Section title={D.notes}>
+      {canEdit && cod ? <CodCallForm orderId={order.id} /> : null}
       {notes.length === 0 ? (
         <p className="text-body-sm text-fg-secondary">{D.noNotes}</p>
       ) : (
@@ -387,6 +410,7 @@ function Notes({ order }: { order: OrderDetail }) {
           ))}
         </ul>
       )}
+      {canEdit ? <StaffNoteForm orderId={order.id} /> : null}
     </Section>
   );
 }

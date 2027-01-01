@@ -18,6 +18,11 @@ import {
   queuePath,
   searchPath,
   toSearch,
+  codCallBody,
+  codCallPath,
+  notesPath,
+  staffNoteBody,
+  writeFailure,
 } from "../src/lib/orders.ts";
 
 const ORDER = "order_01JG3Z8Q4W5E6R7T8Y9W0V1000";
@@ -281,5 +286,34 @@ describe("how a row reads", () => {
 
   it("turns an audit code into words", () => {
     expect(actionText("order.cod_call")).toBe("Order cod call");
+  });
+});
+
+describe("a COD call and a staff note (issue 2405)", () => {
+  it("sends a call only with a result, the note trimmed and within 500", () => {
+    expect(codCallBody("", "rang twice")).toBeNull();
+    expect(codCallBody("confirmed", "  ok, evening  ")).toEqual({
+      outcome: "confirmed",
+      note: "ok, evening",
+    });
+    expect(codCallBody("no_answer", "")).toEqual({ outcome: "no_answer", note: "" });
+    expect(codCallBody("call_again", "x".repeat(500))).not.toBeNull();
+    expect(codCallBody("call_again", "x".repeat(501))).toBeNull();
+  });
+
+  it("sends a note only with text, trimmed and within 1,000", () => {
+    expect(staffNoteBody("   ")).toBeNull();
+    expect(staffNoteBody(" গ্রাহক সন্ধ্যায় চান \n")).toEqual({ text: "গ্রাহক সন্ধ্যায় চান" });
+    expect(staffNoteBody("x".repeat(1000))).not.toBeNull();
+    expect(staffNoteBody("x".repeat(1001))).toBeNull();
+  });
+
+  it("writes to the order's own routes and names a refusal", () => {
+    expect(codCallPath(ORDER)).toBe(`/admin/orders/${ORDER}/cod-call`);
+    expect(notesPath(ORDER)).toBe(`/admin/orders/${ORDER}/notes`);
+    expect(writeFailure(403)).toBe("forbidden");
+    expect(writeFailure(404)).toBe("notFound");
+    expect(writeFailure(400)).toBe("other");
+    expect(writeFailure(null)).toBe("other");
   });
 });

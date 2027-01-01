@@ -169,6 +169,8 @@ export type OverviewRow = {
   thumbnail: string | null;
   skus: string[];
   brand_id: string | null;
+  /** Null without a brand (issue 2339). */
+  brand_name?: string | null;
   content_status: "unique" | "distributor_copy" | "missing";
   no_price: boolean;
   // The server's flags the product screen's publish check reads (gapsOf).
@@ -244,6 +246,28 @@ export function tabShown(tab: Tab, counts: Partial<Record<string, number>>, open
   if (tab !== "missing_seo" || tab === open) return true;
   const all = counts.all ?? 0;
   return !(all > 0 && counts.missing_seo === all);
+}
+
+export type Brand = { id: string; name: string };
+
+/** Brands per search in the Brand filter (issue 2339); the rest are found by typing. */
+export const BRAND_PAGE = 50;
+
+/** The brands the Brand filter lists for what is typed: matched by name on the server. */
+export function brandListPath(q: string): `/admin/${string}` {
+  const out = new URLSearchParams({ limit: String(BRAND_PAGE) });
+  const typed = q.trim().slice(0, 100);
+  if (typed) out.set("q", typed);
+  return `/admin/brands?${out.toString()}`;
+}
+
+/** The filter's options: the chosen brand first when the page of brands does not hold it. */
+export function brandOptions(
+  listed: readonly Brand[],
+  chosen?: Brand | null,
+): { value: string; label: string }[] {
+  const all = chosen && !listed.some((b) => b.id === chosen.id) ? [chosen, ...listed] : listed;
+  return all.map((b) => ({ value: b.id, label: b.name }));
 }
 
 export type Category = { id: string; name: string; parent_category_id: string | null };

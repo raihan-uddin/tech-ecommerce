@@ -175,6 +175,37 @@ describe("admin route table (#284)", () => {
     expect(findRule("GET", "/admin/something-new")).toBeUndefined();
   });
 
+  it("the workflow engine: every writing route in Medusa's files is refused for all; reads stay Owner only (issue 2246)", async () => {
+    const routes = adminRoutes(
+      join(CORE_ADMIN_API, "workflows-executions"),
+      /^route\.js$/,
+      /exports\.(GET|POST|PUT|PATCH|DELETE) =/g,
+    ).map((r) => r.replace(" /admin", " /admin/workflows-executions"));
+    const writes = routes.filter((r) => !r.startsWith("GET "));
+    expect(writes.length).toBeGreaterThanOrEqual(5);
+    expect(routes.length - writes.length).toBeGreaterThanOrEqual(1);
+    for (const r of routes) {
+      const [method, path] = r.split(" ") as [string, string];
+      const got = findRule(method, path.replace(/:\w+/g, "x_1"))?.need;
+      if (method === "GET") expect([r, got]).toEqual([r, undefined]);
+      else expect([r, got]).toEqual([r, { blocked: expect.stringContaining("its own page") }]);
+    }
+    // Any writing method, also on a path Medusa may add later, and in any case.
+    for (const m of ["POST", "PUT", "PATCH", "DELETE"]) {
+      for (const p of [
+        "/admin/workflows-executions",
+        "/admin/Workflows-Executions/wf/new-action",
+        "/admin/workflows-executions/wf/tx/steps/other/",
+      ]) {
+        expect([m, p, await need(m, p)]).toEqual([
+          m,
+          p,
+          { blocked: expect.stringContaining("its own page") },
+        ]);
+      }
+    }
+  });
+
   it("maps core routes to the matrix keys, case-insensitively (security review C1)", async () => {
     expect(await need("GET", "/admin/products")).toEqual({ all: ["catalogue.view"] });
     expect(await need("GET", "/admin/products/prod_1/variants")).toEqual({
