@@ -1240,7 +1240,6 @@ export const PRICE_TABLE = {
     /** On the row once the question is closed. */
     again: "Not saved: below cost plus the minimum margin. Save again to give a reason.",
   },
-  leave: "You have unsaved price changes. Leave without saving them?",
   empty: {
     title: "No products yet",
     description: "Products appear here once they are added or imported.",
@@ -1258,6 +1257,40 @@ export const PRICE_TABLE = {
   },
   close: "Close",
   noPhoto: "No photo",
+} as const;
+
+/** The stock columns of Catalogue → Prices (issue 2319). English only in R1. */
+export const PRICE_STOCK = {
+  title: "Prices & stock",
+  intro:
+    "Change the prices and stock of many products, then save them together. The price is what customers pay.",
+  column: (place: string) => `Stock: ${place}`,
+  notSold: "not sold in the shop",
+  label: (name: string, place: string) => `Stock of ${name} at ${place}`,
+  reserved: (n: number) => `${n} reserved`,
+  untracked: "Not counted",
+  untrackedHelp: "Stock is not counted: customers can order any number.",
+  kit: "Kit",
+  kitHelp: "A kit's stock comes from its parts: change it on the parts.",
+  none: "–",
+  noneHelp: "No stock here yet. Count it first on the product page.",
+  invalid: "Enter a whole number from 0 to 1,000,000.",
+  changed: "Changed",
+  saved: "Saved",
+  failed: {
+    changed: (now: number) =>
+      `Changed by someone else meanwhile: it is ${now} now. Check your number and save again.`,
+    busy: "Not saved: someone is changing this stock right now. Save again in a moment.",
+    unclear: "Changed meanwhile, and the new number could not be read. Not saved.",
+    forbidden: "Not saved: your role cannot change stock here.",
+    unavailable: "Not saved: the shop's server did not answer. Save again.",
+    session: "Not saved: you were signed out.",
+    conflict: "Not saved: changed meanwhile. Save again.",
+    error: "Not saved. Save again; if it keeps happening, tell our support.",
+  },
+  loadFailed: "The stock could not be loaded, so the stock columns are hidden.",
+  retry: "Try again",
+  leave: "You have unsaved changes. Leave without saving them?",
 } as const;
 
 /** The product screen's SEO card (issue 2362, A05 143:414). */
