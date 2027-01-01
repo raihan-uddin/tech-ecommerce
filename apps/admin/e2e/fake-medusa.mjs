@@ -1322,6 +1322,19 @@ const server = createServer(async (req, res) => {
   if (stocked) return send(res, stocked[0], stocked[1]);
   const priced = priceTableRoute(req, url, body);
   if (priced) return send(res, priced[0], priced[1]);
+  // The order's invoice (issue 2406): a tiny PDF, orders.view, as invoice.pdf/route.ts sends it.
+  const invoice = url.pathname.match(/^\/admin\/orders\/(order_\w+)\/invoice\.pdf$/);
+  if (req.method === "GET" && invoice) {
+    if (!can("orders.view")) return send(res, 403, { type: "not_allowed", message: "Not allowed" });
+    const order = ORDERS_LIST.find((o) => o.id === invoice[1]);
+    if (!order) return send(res, 404, { type: "not_found", message: "Order not found" });
+    res.writeHead(200, {
+      "content-type": "application/pdf",
+      "content-disposition": `inline; filename="invoice-${order.display_id}.pdf"`,
+      "cache-control": "private, no-store",
+    });
+    return res.end(`%PDF-1.4\n% ${url.searchParams.get("locale")} ${order.display_id}\n%%EOF\n`);
+  }
   const orderAnswer = orderWriteRoute(req, url, body) ?? ordersRoute(req, url); // Orders (2360, 2405)
   if (orderAnswer) return send(res, ...orderAnswer);
   const madeAnswer = newProductRoute(req, url, body); // Add a new product (issue 2318)
