@@ -1,0 +1,239 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { Modules } from "@medusajs/framework/utils";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { seedStore } from "../../src/lib/seed-store";
+import { withLocks } from "../../src/lib/stock-lock";
+import { TAX_LOCK } from "../../src/lib/tax-setting-guard";
+import { TAX_OWNER_ONLY } from "../../src/lib/tax-setting-text";
+import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
+import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
+import { loadAllClients } from "../helpers/clients";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(240 * 1000);
+
+// The VAT values Medusa keeps in regions and price preferences: only the Owner changes them, as in
+// Settings → Tax. A save that sends them as they are goes on. The seeded shop has prices with VAT.
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("VAT values in Medusa's own settings", () => {
+      let container: MedusaContainer;
+      let regionId: string;
+      let storeId: string;
+      let owner: object;
+      let manager: object;
+      /** Who may save settings, but is not the Owner. */
+      let editors: [string, object][];
+
+      beforeEach(async () => {
+        container = getContainer();
+        await seedRoles(container);
+        regionId = (await seedStore(container, loadAllClients()[0]!)).regionId;
+        storeId = (await container.resolve(Modules.STORE).listStores({}))[0]!.id;
+        owner = (await staffUser(container, "owner")).headers;
+        manager = (await staffUser(container, "manager")).headers;
+        const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+        const role = await rbac.createRoles({
+          key: "custom_settings",
+          name: { en: "Settings", bn: "সেটিংস" },
+          description: { en: "", bn: "" },
+          base_role_key: "manager",
+        });
+        await rbac.createRolePermissions(
+          ["settings.view", "settings.edit"].map((permission_key) => ({
+            role_id: role.id,
+            permission_key,
+          })),
+        );
+        const custom = await staffUser(container, "manager");
+        await rbac.setUserRole(custom.user.id, role.key);
+        const developer = await staffUser(container, "developer", ["settings.edit"]);
+        editors = [
+          ["custom", custom.headers],
+          ["developer", developer.headers],
+        ];
+      });
+
+      const post = (path: string, body: object, headers: object) =>
+        api.post(path, body, { headers, validateStatus: () => true });
+      const pricing = () => container.resolve(Modules.PRICING);
+      const pref = async (attribute: string, value: string) =>
+        (await pricing().listPricePreferences({ attribute: [attribute], value: [value] }))[0];
+      const values = async () => ({
+        automatic: (await container.resolve(Modules.REGION).retrieveRegion(regionId))
+          .automatic_taxes,
+        region: (await pref("region_id", regionId))?.is_tax_inclusive,
+        currency: (await pref("currency_code", "bdt"))?.is_tax_inclusive,
+      });
+      const SEEDED = { automatic: true, region: true, currency: true };
+      const refused = async (path: string, body: object) => {
+        for (const [who, headers] of editors) {
+          const res = await post(path, body, headers);
+          expect([who, res.status, res.data.message]).toEqual([who, 403, TAX_OWNER_ONLY]);
+        }
+        expect((await post(path, body, manager)).status).toBe(403);
+      };
+      const allowed = async (path: string, body: object) => {
+        for (const [who, headers] of editors) {
+          expect([who, (await post(path, body, headers)).status]).toEqual([who, 200]);
+        }
+        expect((await post(path, body, manager)).status).toBe(403);
+      };
+
+      it("a region: the same values go through with the other fields, a change is the Owner's", async () => {
+        const path = `/admin/regions/${regionId}`;
+        expect(await values()).toEqual(SEEDED);
+        await allowed(path, {
+          name: "Bangladesh 2",
+          automatic_taxes: true,
+          is_tax_inclusive: true,
+        });
+        await allowed(path, { name: "Bangladesh 3" });
+        await refused(path, { name: "No", automatic_taxes: false, is_tax_inclusive: true });
+        await refused(path, { name: "No", is_tax_inclusive: false });
+        expect(await values()).toEqual(SEEDED);
+        const region = await container.resolve(Modules.REGION).retrieveRegion(regionId);
+        expect(region.name).toBe("Bangladesh 3");
+
+        const body = { automatic_taxes: false, is_tax_inclusive: false };
+        expect((await post(path, body, owner)).status).toBe(200);
+        expect(await values()).toEqual({ automatic: false, region: false, currency: true });
+      });
+
+      it("a region without a preference counts as prices without VAT, as its form shows it", async () => {
+        const path = `/admin/regions/${regionId}`;
+        await pricing().deletePricePreferences([(await pref("region_id", regionId))!.id]);
+        await allowed(path, { name: "B", automatic_taxes: true, is_tax_inclusive: false });
+        await refused(path, { is_tax_inclusive: true });
+      });
+
+      it("a region's countries and currency; making and deleting a region", async () => {
+        const path = `/admin/regions/${regionId}`;
+        await allowed(path, { name: "B", countries: ["BD"], currency_code: "BDT" });
+        await refused(path, { countries: [] });
+        await refused(path, { countries: ["bd", "in"] });
+        await refused(path, { currency_code: "usd" });
+
+        const made = { name: "Two", currency_code: "bdt", is_tax_inclusive: true };
+        for (const headers of [manager, ...editors.map(([, h]) => h)]) {
+          expect((await post("/admin/regions", made, headers)).status).toBe(403);
+          const del = await api.delete(path, { headers, validateStatus: () => true });
+          expect(del.status).toBe(403);
+        }
+        const two = await post("/admin/regions", made, owner);
+        expect(two.status).toBe(200);
+        const change = { countries: ["in"], currency_code: "usd" };
+        expect((await post(`/admin/regions/${two.data.region.id}`, change, owner)).status).toBe(
+          200,
+        );
+        const gone = await api.delete(`/admin/regions/${two.data.region.id}`, { headers: owner });
+        expect(gone.status).toBe(200);
+      });
+
+      it("the store's currencies", async () => {
+        const path = `/admin/stores/${storeId}`;
+        const currency = (is_tax_inclusive?: boolean, currency_code = "bdt") => ({
+          currency_code,
+          is_default: currency_code === "bdt",
+          ...(is_tax_inclusive === undefined ? {} : { is_tax_inclusive }),
+        });
+        await allowed(path, { supported_currencies: [currency(true)] });
+        await allowed(path, { supported_currencies: [currency()] });
+        await refused(path, { supported_currencies: [currency(false)] });
+        // A currency the shop did not have: no preference, so without VAT.
+        await refused(path, { supported_currencies: [currency(), currency(true, "usd")] });
+        await allowed(path, { supported_currencies: [currency(), currency(false, "usd")] });
+        expect(await values()).toEqual(SEEDED);
+        expect((await post(path, { name: "Shop" }, editors[0]![1])).status).toBe(200);
+
+        const off = { supported_currencies: [currency(false)] };
+        expect((await post(path, off, owner)).status).toBe(200);
+        expect(await values()).toEqual({ ...SEEDED, currency: false });
+      });
+
+      it("price preferences: every write is the Owner's, also with the same value", async () => {
+        const own = (await pref("region_id", regionId))!;
+        const path = `/admin/price-preferences/${own.id}`;
+        const made = { attribute: "region_id", value: regionId, is_tax_inclusive: true };
+        for (const headers of [manager, ...editors.map(([, h]) => h)]) {
+          for (const res of [
+            await post(path, { is_tax_inclusive: true }, headers),
+            await post(path, { value: "reg_other" }, headers),
+            await post("/admin/price-preferences", made, headers),
+            await api.delete(path, { headers, validateStatus: () => true }),
+          ]) {
+            expect(res.status).toBe(403);
+          }
+        }
+        expect(await values()).toEqual(SEEDED);
+        expect((await post(path, { is_tax_inclusive: false }, owner)).status).toBe(200);
+        expect((await api.delete(path, { headers: owner })).status).toBe(200);
+        expect((await post("/admin/price-preferences", made, owner)).status).toBe(200);
+        expect(await values()).toEqual(SEEDED);
+      });
+
+      it("the stored value is read under the lock that Settings → Tax holds too", async () => {
+        let release!: () => void;
+        const released = new Promise<void>((r) => (release = r));
+        let holding!: Promise<void>;
+        await new Promise<void>((locked) => {
+          holding = withLocks(
+            container,
+            [TAX_LOCK],
+            () => {
+              locked();
+              return released;
+            },
+            () => new Error("busy"),
+          );
+        });
+        let answered = 0;
+        const count = <T>(res: T) => (answered++, res);
+        // Sent while VAT is included; the Owner's change is saved first.
+        const stale = post(
+          `/admin/regions/${regionId}`,
+          { is_tax_inclusive: true },
+          editors[0]![1],
+        ).then(count);
+        await new Promise((r) => setTimeout(r, 500));
+        expect(answered).toBe(0);
+        await pricing().updatePricePreferences(
+          { attribute: ["region_id"], value: [regionId] },
+          { is_tax_inclusive: false },
+        );
+        release();
+        await holding;
+        expect((await stale).status).toBe(403);
+        expect((await values()).region).toBe(false);
+      });
+
+      it("Settings → Tax waits for the lock, and both saves at once end as the Owner's", async () => {
+        const save = () =>
+          post(
+            "/admin/settings/tax",
+            { value: { vat_rate_pct: 0, prices_include_tax: false } },
+            owner,
+          );
+        await withLocks(
+          container,
+          [TAX_LOCK],
+          async () => {
+            const waiting = await save(); // Gives up after 3 seconds.
+            expect(waiting.status).toBe(409);
+          },
+          () => new Error("busy"),
+        );
+        const [tax, same] = await Promise.all([
+          save(),
+          post(`/admin/regions/${regionId}`, { is_tax_inclusive: true }, editors[1]![1]),
+        ]);
+        expect(tax.status).toBe(200);
+        expect([200, 403]).toContain(same.status);
+        expect(await values()).toEqual({ automatic: true, region: false, currency: false });
+      });
+    });
+  },
+});

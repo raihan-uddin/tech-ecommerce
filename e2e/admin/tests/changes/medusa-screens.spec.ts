@@ -170,4 +170,29 @@ test.describe("what a role may not view", () => {
       await expect(page.locator("main").getByRole("button").first()).toBeVisible();
     });
   }
+
+  // The server's answer is played in the browser: no default role but the Owner saves settings.
+  test("a region refused for its VAT values says so in বাংলা", async ({ browser }) => {
+    const page = await (await browser.newContext({ storageState: staffState("owner") })).newPage();
+    // TAX_OWNER_ONLY in apps/backend/src/lib/tax-setting-text.ts.
+    const refusal =
+      "Nothing was saved. Only the Owner can change the VAT settings (whether prices include VAT, and whether VAT is added automatically) and a region's currency and countries. Leave them as they are, or ask the Owner.";
+    const region = screens.find(([s]) => s.startsWith("/settings/regions/"))![0];
+    await page.route("**/admin/regions/reg_*", (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({ status: 403, json: { type: "not_allowed", message: refusal } })
+        : route.continue(),
+    );
+    await page.goto(`/app${region}/edit`, { waitUntil: "domcontentloaded" });
+    const me = await ok<{ user: { id: string } }>(
+      await (await staffApi("owner")).get("/admin/users/me"),
+    );
+    await page.evaluate(
+      (id) => localStorage.setItem(`technova.admin.lang.${id}`, "bn"),
+      me.user.id,
+    );
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText(/^কিছুই সেভ হয়নি। ভ্যাটের সেটিংস শুধু মালিক/)).toBeVisible();
+  });
 });

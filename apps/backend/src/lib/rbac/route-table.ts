@@ -1320,7 +1320,8 @@ export const ROUTE_TABLE: Rule[] = [
 
   // --- Prices ---
   ...resource("/admin/price-lists", key("prices.view"), key("prices.edit")),
-  ...resource("/admin/price-preferences", key("settings.view"), key("settings.edit")),
+  // Whether prices include VAT: the Owner's, as Settings → Tax.
+  ...resource("/admin/price-preferences", key("settings.view"), OWNER),
 
   // --- Stock ---
   { methods: ["POST"], path: "/admin/inventory-items/export", need: key("stock.view") },
@@ -1538,6 +1539,10 @@ export const ROUTE_TABLE: Rule[] = [
   ...resource("/admin/tax-rates", key("settings.view"), TAX_BLOCKED),
   ...resource("/admin/tax-regions", key("settings.view"), TAX_BLOCKED),
   ...resource("/admin/tax-providers", key("settings.view"), key("settings.edit")),
+  // A region decides how VAT is counted: made and deleted by the Owner. A save of one, and the
+  // store's currencies below: lib/tax-setting-guard.ts.
+  { methods: ["POST"], path: "/admin/regions", need: OWNER },
+  { methods: ["DELETE"], path: "/admin/regions/:id", need: OWNER },
   { methods: WRITE, path: "/admin/regions/*", need: key("settings.edit") },
   { methods: WRITE, path: "/admin/stores/*", need: key("settings.edit") },
 

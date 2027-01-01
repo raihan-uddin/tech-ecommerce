@@ -7,6 +7,7 @@ import {
   RULED_PRICE,
   TOO_MANY_PRICES,
 } from "../../lib/price-margin-text";
+import { TAX_BUSY, TAX_OWNER_ONLY } from "../../lib/tax-setting-text";
 import { bnMonth } from "./dates";
 import Medusa, { FetchError } from "@medusajs/js-sdk";
 import type { Text } from "./i18n";
@@ -229,6 +230,10 @@ const KNOWN_BN: Record<string, string> = {
   [FALLBACK]: "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
   "Your role does not allow this.": "আপনার রোলে এটি করা যায় না।",
   "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",
+  // lib/tax-setting-text.ts
+  [TAX_OWNER_ONLY]:
+    "কিছুই সেভ হয়নি। ভ্যাটের সেটিংস (দামের মধ্যে ভ্যাট ধরা আছে কি না, আর ভ্যাট নিজে থেকে যোগ হবে কি না) এবং রিজিয়নের কারেন্সি ও দেশ শুধু মালিক বদলাতে পারেন। এগুলো যেমন আছে তেমনই রাখুন, অথবা মালিককে বলুন।",
+  [TAX_BUSY]: "ভ্যাটের সেটিংসের আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
   // lib/api-key-revoke.ts
   "Not revoked: a key is revoked at once, without a time. Leave out “revoke_in”.":
     "বাতিল হয়নি: API কী সাথে সাথেই বাতিল হয়, পরের কোনো সময় দেওয়া যায় না। “revoke_in” বাদ দিন।",
@@ -411,6 +416,10 @@ export const isMarginRefusal = (err: unknown) =>
   MARGIN_REFUSAL.test(errorMessage(err)) ||
   SPECIAL_PRICE.test(errorMessage(err)) ||
   [NEEDS_COST_VIEW, RULED_PRICE, PRICE_TWICE, PROMOTION_BUSY_MESSAGE].includes(errorMessage(err));
+
+/** A save refused for the VAT values in it: Medusa's own forms show it in English only. */
+export const isTaxRefusal = (err: unknown) =>
+  [TAX_OWNER_ONLY, TAX_BUSY].includes(errorMessage(err));
 
 /** The names as `namesOf` (src/lib/price-margin-guard.ts) lists them, "and 4 more" in বাংলা. */
 const namesBn = (names: string) => names.replace(/ and (\d+) more$/, " এবং আরও $1টি");

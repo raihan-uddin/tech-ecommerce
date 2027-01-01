@@ -17,7 +17,8 @@ import {
   twoFactorRedirect,
   usePermissions,
 } from "../lib/permissions";
-import { isTwoFactorRefusal } from "../lib/sdk";
+import { noticeOf } from "../lib/margin-refusal";
+import { isTaxRefusal, isTwoFactorRefusal } from "../lib/sdk";
 
 const STYLE_ID = "tn-menu-guard";
 const SETTINGS_LINK = 'a[href="/app/settings"]';
@@ -85,6 +86,15 @@ const MenuGuard = () => {
         if (event.type !== "updated" || event.action.type !== "error") return;
         if (!isTwoFactorRefusal(event.action.error)) return;
         void queries.invalidateQueries({ queryKey: myPermissions.queryKey });
+      }),
+    [queries],
+  );
+  // Medusa's region and store forms: why the VAT values in them were refused.
+  useEffect(
+    () =>
+      queries.getMutationCache().subscribe((event) => {
+        if (event.type !== "updated" || event.action.type !== "error") return;
+        if (isTaxRefusal(event.action.error)) noticeOf(queries, event.action.error, "tax-refusal");
       }),
     [queries],
   );

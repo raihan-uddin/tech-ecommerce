@@ -6,6 +6,13 @@ import { errorText, isBelowMargin, isMarginRefusal } from "./sdk";
 
 const watched = new WeakSet<QueryClient>();
 
+/** The refusal in the chosen language, for longer. One id: a second try replaces the notice. */
+export function noticeOf(client: QueryClient, error: unknown, id: string) {
+  const me = client.getQueryData<{ user: { id: string } }>(["users-me"]);
+  const lang = me ? readLang(me.user.id) : DEFAULT_LANG;
+  toast.warning(errorText(error)[lang], { id, duration: 30_000 });
+}
+
 /**
  * Says why a promotion (issue 352) or a price (issue 2435) was not saved: Medusa's own forms show it
  * only for a few seconds, and in English. Opening the page of a product, variant, price list or
@@ -20,13 +27,7 @@ export function useMarginRefusal() {
     client.getMutationCache().subscribe((event) => {
       if (event.type !== "updated" || event.action.type !== "error") return;
       if (!isMarginRefusal(event.action.error)) return;
-      const me = client.getQueryData<{ user: { id: string } }>(["users-me"]);
-      const lang = me ? readLang(me.user.id) : DEFAULT_LANG;
-      // One id: a second try replaces the notice.
-      toast.warning(errorText(event.action.error)[lang], {
-        id: "margin-refusal",
-        duration: 30_000,
-      });
+      noticeOf(client, event.action.error, "margin-refusal");
     });
   }, [client]);
 }
