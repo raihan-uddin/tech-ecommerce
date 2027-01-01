@@ -40,6 +40,8 @@ type Cart = {
   items: Line[];
   shipping_option_id?: string;
   provider_id?: string;
+  /** Of the gateway payment: a new one with every payment that starts. */
+  session_id?: string;
   /** Set by the test hook: the gateway is on for this cart, and what it says about the payment. */
   gateway?:
     | "unpaid"
@@ -102,6 +104,8 @@ type Cart = {
    * it, only the charge once an option is on the cart.
    */
   delivery_off?: number;
+  /** An automatic promotion on the items, in percent of what the coupon leaves (issue 2045). */
+  items_off?: number;
 };
 
 /** The mock shop's coupon codes: percent or fixed taka off the items. */
@@ -535,19 +539,27 @@ function serialize(c: Cart) {
       subtotal: unit * l.quantity,
       original_total: unit * l.quantity,
       total: unit * l.quantity,
+      adjustments: [] as { code: string; amount: number }[],
     };
   });
   // Like Medusa: a coupon whose minimum the items no longer reach is off the cart.
   const full = items.reduce((s, i) => s + i.original_total, 0);
   const coupon = c.coupon ? COUPONS[c.coupon] : undefined;
   if (coupon?.minimum && full < coupon.minimum) c.coupon = undefined;
-  const item_discount_total =
+  const coupon_total =
     c.coupon && coupon
       ? Math.min(full, coupon.fixed ?? Math.round((full * (coupon.percent ?? 0)) / 100))
       : 0;
+  const automatic_total = Math.ceil(((full - coupon_total) * (c.items_off ?? 0)) / 100);
+  const item_discount_total = coupon_total + automatic_total;
   // Like Medusa: a line's `total` is after its share of the discount, `original_total` before.
   for (const i of items) {
-    i.total -= full ? Math.round((item_discount_total * i.original_total) / full) : 0;
+    const share = full ? i.original_total / full : 0;
+    i.total -= Math.round(item_discount_total * share);
+    i.adjustments = [
+      ...(c.coupon && coupon_total ? [{ code: c.coupon, amount: coupon_total * share }] : []),
+      ...(automatic_total ? [{ code: "AUTO", amount: automatic_total * share }] : []),
+    ];
   }
   const option = shippingOptions.find((o) => o.id === c.shipping_option_id);
   // Free delivery is decided on the products after the coupon (issue 912), before the payment
@@ -599,18 +611,26 @@ function serialize(c: Cart) {
           payment_sessions: c.provider_id
             ? [
                 {
+                  id: c.session_id ?? `payses_${c.id}`,
                   provider_id: c.provider_id,
                   status: isGateway(c.provider_id) && c.gateway === "failed" ? "error" : "pending",
                   amount: item_total + shipping_total,
                   ...(isGateway(c.provider_id) && {
-                    data: { redirect_url: GATEWAYS[c.provider_id!]!.page },
+                    data: {
+                      redirect_url: GATEWAYS[c.provider_id!]!.page,
+                      // Kept by the backend: the gateway was asked and did not say.
+                      no_answer: c.gateway === "silent",
+                    },
                   }),
                 },
               ]
             : [],
         }
       : null,
-    promotions: c.coupon ? [{ id: `promo_${c.coupon}`, code: c.coupon, is_automatic: false }] : [],
+    promotions: [
+      ...(automatic_total ? [{ id: "promo_AUTO", code: "AUTO", is_automatic: true }] : []),
+      ...(c.coupon ? [{ id: `promo_${c.coupon}`, code: c.coupon, is_automatic: false }] : []),
+    ],
     item_total,
     original_item_total: full + (c.fee?.amount ?? 0),
     subtotal: item_total,
@@ -756,6 +776,7 @@ export function handleCarts(
       if (Array.isArray(body.not_sold)) c.not_sold = body.not_sold.map(String);
       c.prices_down = body.down === true;
       if (typeof body.delivery_off === "number") c.delivery_off = body.delivery_off;
+      if (typeof body.items_off === "number") c.items_off = body.items_off;
       if (body.coupon_ends) c.coupon_ends = body.coupon_ends as typeof c.coupon_ends;
       if (body.coupon_starts) c.coupon_starts = true;
       json(res, 200, { ok: true });
@@ -849,6 +870,7 @@ export function handleCarts(
           });
         }
         c.provider_id = providerId;
+        c.session_id = nextId("payses");
         // Like the backend (issue 494): the fee of this method, on items + delivery, before
         // the session is opened for the new total.
         c.fee = undefined;

@@ -7,6 +7,7 @@ Source: `docs/HANDOFF.md` §2 (owner decisions), `infra/README.md` §2, `infra/c
 - A person must pass two doors: **Access** (a one-time code sent to their email address) and then the **admin's own login** with their role. Access decides who may see the login page at all.
 - The origin double-checks: Caddy answers **403** to any `admin.` request (including `/cms`) that did not come through Access. The deploy smoke test checks this on every release.
 - The free plan covers up to 50 users. The Cloudflare account is the client's; we work in it with delegated access.
+- **`panel.<domain>` (the new admin, issue 2308) is NOT behind Access** (owner decision, 31 Dec 2026): staff go straight to its own sign-in. Do not add `panel.<domain>` to the Access application; it is protected by the app's sign-in, Turnstile, account lockout and rate limits ([new-admin.md](new-admin.md)). On **staging** it is covered like every other hostname.
 - **The check can be switched off** per installation with `ADMIN_ACCESS=off` in the env file (owner decision, 19 Dec 2026). See "Turning Access off" below for what that costs and the exact order.
 
 The dashboard steps below are written from the design, not from a session in the dashboard: **menu names are unverified.**

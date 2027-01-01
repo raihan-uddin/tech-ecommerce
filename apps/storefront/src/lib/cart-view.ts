@@ -1,5 +1,6 @@
 import type { HttpTypes } from "@medusajs/types";
 import { byMetre } from "./builder/state.ts";
+import { discountLines, typedCoupon, type DiscountLine } from "@technova/clients/discount-lines";
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { packageMeta, type CartPackageMeta } from "./builder/cart-package.ts";
 import { saleRule, type SaleUnitRecord } from "./catalog/sale-unit.ts";
@@ -49,6 +50,8 @@ export interface CartView {
   discount: number;
   /** The coupon code on the cart (a promotion the shopper typed), if any. */
   coupon?: string;
+  /** `discount` as the lines to show (issue 2045). */
+  discounts: DiscountLine[];
   /** Delivery fee; null until a delivery method is chosen. */
   shipping: number | null;
   /** The chosen delivery or pickup option, if any. */
@@ -179,14 +182,23 @@ export function toCartView(cart: HttpTypes.StoreCart): CartView {
       ? cart.item_total - fee
       : items.reduce((s, i) => s + i.total, 0);
   const shippingOption = cart.shipping_methods?.[0]?.shipping_option_id;
-  const coupon = cart.promotions?.find((p) => p.code && !p.is_automatic)?.code;
+  const coupon = typedCoupon(cart.promotions);
+  // In Medusa's default cart fields, but not in the SDK's `StoreCart` type.
+  const discount = (cart as { item_discount_total?: number | null }).item_discount_total ?? 0;
   return {
     id: cart.id,
     count: items.reduce((n, i) => n + lineUnits(i), 0),
     subtotal,
-    // In Medusa's default cart fields, but not in the SDK's `StoreCart` type.
-    discount: (cart as { item_discount_total?: number | null }).item_discount_total ?? 0,
+    discount,
     ...(coupon ? { coupon } : {}),
+    // What stands above and under them; delivery and the fee come on top at checkout.
+    discounts: discountLines({
+      lines,
+      promotions: cart.promotions,
+      discount,
+      others: [subtotal + discount],
+      total: subtotal,
+    }),
     shipping: cart.shipping_methods?.length ? (cart.shipping_total ?? 0) : null,
     ...(shippingOption ? { shippingOption } : {}),
     total: typeof cart.total === "number" ? cart.total - fee : subtotal,

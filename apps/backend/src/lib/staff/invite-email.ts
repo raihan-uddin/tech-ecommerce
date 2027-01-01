@@ -40,7 +40,7 @@ export function adminAppUrl(env: NodeJS.ProcessEnv, path: string, token?: string
   return url.href;
 }
 
-/** Where an invite is accepted: the path the admin's own "Copy invite link" uses. */
+/** Where an invite is accepted: the path "Copy link" under Roles & staff → Waiting invites uses. */
 export const adminInviteUrl = (env: NodeJS.ProcessEnv, token: string) =>
   adminAppUrl(env, "/invite", token);
 

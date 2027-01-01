@@ -9,6 +9,7 @@ import {
   type BkashConfig,
 } from "../bkash";
 import { offeredGateways } from "../gateway-config";
+import { resetWrittenLines } from "../gateway-provider";
 import {
   GATEWAYS,
   GatewayError,
@@ -359,6 +360,8 @@ describe("bKash", () => {
   });
 
   describe("bKash's error codes are logged (issue 2268)", () => {
+    beforeEach(resetWrittenLines);
+
     /** One check as the shop runs it: its lines in the log, and what the payment became. */
     const checked = async (execute: object | "down", query: object | "down", data = {}) => {
       const calls = bkash(execute, query);
@@ -403,12 +406,32 @@ describe("bKash", () => {
       // One execute and one question: the shopper's page asks again.
       expect(result.asked.slice(-2)).toEqual(["execute", "payment"]);
       jest.restoreAllMocks();
+      resetWrittenLines();
       expect((await checked(refused, slow)).lines).toEqual([refusal, failed]);
       jest.restoreAllMocks();
       // The next check only asks, and finds it paid.
       const next = await checked("down", completed, { executed: true });
       expect(next).toMatchObject({ lines: [], status: "captured" });
       expect(next.asked).not.toContain("execute");
+    });
+
+    it("asked again within a minute: the same line is written once, another one at once (issue 2270)", async () => {
+      jest.useFakeTimers({ now: Date.now(), doNotFake: ["nextTick", "setImmediate"] });
+      try {
+        const slow = { externalCode: "2033" };
+        const lines = async (query: object) => {
+          jest.restoreAllMocks();
+          return (await checked("down", query, { executed: true })).lines.length;
+        };
+        expect(await lines(slow)).toBe(1);
+        jest.advanceTimersByTime(5000);
+        expect(await lines(slow)).toBe(0);
+        expect(await lines({ externalCode: "9999" })).toBe(1);
+        jest.advanceTimersByTime(60_000);
+        expect(await lines(slow)).toBe(1);
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it("a system error at both: only asked from then on, until bKash says what became of it", async () => {

@@ -496,6 +496,81 @@ medusaIntegrationTestRunner({
         ).toBe(200);
       });
 
+      it("issue 2347: expected_version refuses a save over values that changed meanwhile (409)", async () => {
+        const read = async () => (await api.get(path(), { headers: writer.headers, ...ok })).data;
+        const save = (values: object[], expected_version?: unknown, h = writer.headers) =>
+          api.post(path(), { values, expected_version }, { headers: h, ...ok });
+        const audits = async () =>
+          (
+            await getContainer()
+              .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+              .listAuditEntries({ entity_id: productId, action: "product.attributes.update" })
+          ).length;
+
+        const first = await read();
+        expect(first.version).toMatch(/^[0-9a-f]{32}$/);
+        const saved = await save([{ attribute_id: ids.lens, value: "2.8mm" }], first.version);
+        expect(saved.status).toBe(200);
+        expect(saved.data.version).not.toBe(first.version);
+        expect((await read()).version).toBe(saved.data.version);
+
+        // An editor still holding the first version: refused, nothing written, not audited.
+        const count = await audits();
+        const stale = await save([{ attribute_id: ids.lens, value: "3.6mm" }], first.version);
+        expect(stale.status).toBe(409);
+        expect(stale.data).toEqual({
+          type: "conflict",
+          code: "attributes_changed",
+          message: expect.stringMatching(/changed while you were editing/),
+          version: saved.data.version,
+        });
+        expect((await read()).values).toEqual([
+          expect.objectContaining({ attribute_id: ids.lens, value_text: "2.8mm" }),
+        ]);
+        expect(await audits()).toBe(count);
+
+        // Saving the same values again leaves the version as it was; no precondition: as before.
+        const same = await save([{ attribute_id: ids.lens, value: "2.8mm" }], saved.data.version);
+        expect(same.data.version).toBe(saved.data.version);
+        expect((await save([{ attribute_id: ids.audio, value: true }])).status).toBe(200);
+
+        // Validation and rights come first.
+        expect((await save([], "")).status).toBe(400);
+        expect((await save([], 7)).status).toBe(400);
+        const sales = await staffUser(getContainer(), "sales_showroom");
+        expect((await save([], (await read()).version, sales.headers)).status).toBe(403);
+      });
+
+      it("issue 2347: of two saves sent at once with the same version, exactly one gets through", async () => {
+        const { version } = (await api.get(path(), { headers: writer.headers, ...ok })).data;
+        const bodies = [
+          [{ attribute_id: ids.lens, value: "2.8mm" }],
+          [
+            { attribute_id: ids.lens, value: "3.6mm" },
+            { attribute_id: ids.audio, value: true },
+          ],
+        ];
+        const results = await Promise.all(
+          bodies.map((values) =>
+            api.post(
+              path(),
+              { values, expected_version: version },
+              { headers: writer.headers, ...ok },
+            ),
+          ),
+        );
+        expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+        const won = results.find((r) => r.status === 200)!;
+        const lost = results.find((r) => r.status === 409)!;
+        const now = (await api.get(path(), { headers: writer.headers, ...ok })).data;
+        expect(now.values).toEqual(won.data.values);
+        expect(lost.data.version).toBe(now.version);
+        const entries = await getContainer()
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ entity_id: productId, action: "product.attributes.update" });
+        expect(entries).toHaveLength(1);
+      });
+
       it("facet display chip is saved, audited, and returned by the store facets route", async () => {
         const container = getContainer();
         const manager = await staffUser(container, "manager");

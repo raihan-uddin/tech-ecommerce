@@ -12,6 +12,14 @@ describe("payment session data in store answers", () => {
     }
   });
 
+  it("says that the gateway was asked and did not answer, while pending (issue 2270)", () => {
+    const session = { provider_id: GATEWAYS[0].provider_id, status: "pending" };
+    const told = (no_answer: unknown, status = "pending") =>
+      publicSessionData({ ...session, status, data: { ref: "r", no_answer } });
+    expect(told(true)).toEqual({ no_answer: true });
+    expect([told(false), told("yes"), told(true, "error")]).toEqual([{}, {}, {}]);
+  });
+
   it("nothing for any other provider, or when there is no page", () => {
     for (const provider_id of [
       "pp_system_default",

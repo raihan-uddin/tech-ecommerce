@@ -4,6 +4,7 @@ import { FetchError } from "@medusajs/js-sdk";
 import { moneyOfOrder, refundOpen } from "../../../lib/erase-refusals";
 import * as notArrived from "../../../lib/not-arrived";
 import { UNREADABLE_TEXT } from "../../../lib/plain-path";
+import { assertCardFitsNewPrice } from "../../../workflows/pricing/set-variant-shop-price";
 import { errorText } from "../sdk";
 
 /** The source of the courier messages: a text we translate must be one it sends. */
@@ -156,6 +157,19 @@ describe("errorText (server errors in the chosen language)", () => {
       'Door button is not marked as "Exit button". Set its "Part of a door" value first, or choose another product.';
     const { bn } = errorText(new FetchError(en, "Bad Request", 400));
     expect(bn).toMatch(/^Door button-এর "দরজার অংশ" ঘরে "এক্সিট বাটন" দেওয়া নেই/);
+  });
+
+  it("translates the card price refusal of a shop price save, as the server words it (issue 2350)", () => {
+    let en = "";
+    try {
+      assertCardFitsNewPrice(6000, 5000, 3000);
+    } catch (e) {
+      en = (e as Error).message;
+    }
+    const { bn } = errorText(new FetchError(en, "Bad Request", 400));
+    expect(bn).toBe(
+      "এই দামে কার্ডে দাম (6000) 3000–4500 সীমার (নগদ দামের 1 থেকে 1.5 গুণ) বাইরে চলে যায়। আগে কার্ডে দাম বদলান বা মুছুন, তারপর এই দাম সেভ করুন।",
+    );
   });
 
   it("falls back to the server's English for anything else", () => {
