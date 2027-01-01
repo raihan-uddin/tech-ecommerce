@@ -476,3 +476,20 @@ export const PRODUCTS = {
     showing: (from: string, to: string, total: string) => `${from}–${to} of ${total}`,
   },
 } as const;
+
+// --- Product screen: Bangla version card (issue 2371) ---
+export const BANGLA = {
+  // Figma B06 "বাংলা version"; the Bangla word carries lang="bn".
+  titleBn: "বাংলা",
+  titleEn: "version",
+  help: "What customers see on the Bangla page. Brand and model names stay in English.",
+  name: "Name in Bangla",
+  description: "Description in Bangla",
+  summary: "Short summary in Bangla",
+  nameEmpty: "Empty: the Bangla page shows the English name.",
+  descriptionEmpty: "Empty: the Bangla page shows the English description.",
+  summaryHelp: "A few lines near the top of the Bangla page. Empty: no summary is shown.",
+  copyEnglish: "Copy English to start",
+  copyEnglishHelp: "Fills the empty name and description with the English text, to translate.",
+  unsaved: "Unsaved changes",
+} as const;

@@ -745,6 +745,10 @@ const server = createServer(async (req, res) => {
     touch();
     return send(res, 200, { details: body });
   }
+  // The Bangla version card (issue 2371): the content route with the route table's rights.
+  if (req.method === "POST" && url.pathname === `/admin/products/${PRODUCT_ID}/content`) {
+    return send(res, ...contentRoute(body));
+  }
   const other = url.pathname.match(/^\/admin\/products\/([\w-]+)$/);
   // A product id the fake does not hold, as Medusa: not found.
   if (other && other[1].endsWith("404")) return send(res, 404, { message: "not found" });
@@ -884,6 +888,30 @@ function pricesRoute(req, url, body, res) {
     return true;
   }
   return false;
+}
+
+// --- Product content (issue 2371): POST /admin/products/:id/content ---
+// Only the keys sent change; "" clears one. The warranty terms need `catalogue.edit`.
+const CONTENT_MAX = { title_bn: 200, description_bn: 10000, summary_bn: 600 };
+function contentRoute(body) {
+  const warranty = "warranty_text" in body || "warranty_text_bn" in body;
+  const mayWrite = warranty
+    ? can("catalogue.edit")
+    : can("catalogue.edit") || can("catalogue.edit_content");
+  if (!mayWrite) return [403, { type: "not_allowed", message: "Not allowed" }];
+  const meta = { ...product.metadata };
+  for (const [key, value] of Object.entries(body)) {
+    if (typeof value !== "string") return [400, { type: "invalid_data", message: key }];
+    const text = value.trim();
+    if (key in CONTENT_MAX && [...text].length > CONTENT_MAX[key]) {
+      return [400, { type: "invalid_data", message: `${key}: too long` }];
+    }
+    if (text) meta[key] = text;
+    else delete meta[key];
+  }
+  product.metadata = meta;
+  touch();
+  return [200, { content: body }];
 }
 
 server.listen(port, "127.0.0.1");
