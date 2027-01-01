@@ -4,6 +4,7 @@ import { ErrorState } from "../../../../components/screen-state.tsx";
 import { PRICE_TABLE } from "../../../../lib/messages.ts";
 import { priceRights } from "../../../../lib/price.ts";
 import { readStaff } from "../../../../lib/staff.ts";
+import { SessionEnded } from "../../../../components/session-ended.tsx";
 
 export const metadata = { title: PRICE_TABLE.title };
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ export const dynamic = "force-dynamic";
 export default async function PricesPage() {
   const staff = await readStaff();
   if (staff.kind === "anonymous") redirect("/login");
-  if (staff.kind === "gone") redirect("/api/session/clear");
+  if (staff.kind === "gone") return <SessionEnded />;
   // The layout says the API is down.
   if (staff.kind === "down") return null;
   const has = new Set(staff.permissions.permissions);
