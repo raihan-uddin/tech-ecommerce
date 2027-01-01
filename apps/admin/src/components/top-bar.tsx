@@ -21,10 +21,11 @@ export function TopBar({
   mark: string;
 }) {
   return (
-    // Sticky with the page's colour behind it, so content scrolls under it (B06 149:2485).
+    // Sticky with the page's colour behind it, so content scrolls under it (B06 149:2485). Its
+    // height is --admin-bar (app/globals.css), which sticky table headers and scroll-padding use.
     <div
       data-top-bar=""
-      className="sticky top-0 z-40 -mt-3 flex items-center gap-2 bg-surface-page pt-3 pb-1 md:-mt-4 md:gap-3 md:pt-4"
+      className="sticky top-0 z-40 -mt-3 flex h-(--admin-bar) items-center gap-2 bg-surface-page pt-3 pb-1 md:-mt-4 md:gap-3 md:pt-4"
     >
       <span
         aria-hidden

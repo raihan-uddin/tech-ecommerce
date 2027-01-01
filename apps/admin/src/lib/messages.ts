@@ -487,7 +487,6 @@ export const SHELL = {
   palette: {
     /** The top bar's search (149:2486). */
     trigger: "Ask or jump anywhere",
-    triggerShort: "Search",
     shortcutMac: "⌘K",
     shortcutOther: "Ctrl K",
     title: "Jump to a page or product",
@@ -514,14 +513,11 @@ export const SHELL = {
     tooShort: "Type 2 letters or more to search products.",
   },
   shop: {
-    /** The shop status pill (149:2492): the shop's address and that it is live. */
-    live: (host: string) => `${host} · Live`,
     open: "Open the shop",
   },
   user: {
     button: "Account",
     role: (role: string) => `Signed in as ${role}`,
-    signOut: "Sign out",
   },
   toast: { region: "Notifications", close: "Dismiss" },
 } as const;
@@ -560,7 +556,6 @@ export const UI = {
     recent: "Recent",
     suggested: "Suggested",
     all: "All",
-    results: "Matches",
     create: (query: string) => `Create “${query}”`,
     more: (shown: number) => `Showing the first ${shown}. Type to narrow.`,
     selected: (n: number) => (n === 1 ? "1 chosen" : `${n} chosen`),

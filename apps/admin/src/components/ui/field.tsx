@@ -2,6 +2,7 @@
 
 import { cx } from "@technova/ui";
 import { useId, useState, type ReactNode } from "react";
+import { UI } from "../../lib/messages.ts";
 import { counterTone } from "../../lib/ui.ts";
 
 const TONE = {
@@ -24,6 +25,7 @@ export type FieldProps = {
   maxLength?: number;
   /** Suggestions as chips under the field, from the current value; a click puts one in. */
   onSuggest?: (value: string) => readonly string[];
+  /** Names the chips group; "Suggestions" by default. */
   suggestLabel?: string;
 };
 
@@ -91,7 +93,11 @@ export function Field({
         </p>
       ) : null}
       {suggestions.length ? (
-        <div role="group" aria-label={suggestLabel} className="flex flex-wrap gap-1.5">
+        <div
+          role="group"
+          aria-label={suggestLabel ?? UI.suggestions}
+          className="flex flex-wrap gap-1.5"
+        >
           {suggestions.map((s) => (
             <button
               key={s}

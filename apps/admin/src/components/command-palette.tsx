@@ -226,6 +226,8 @@ function Palette({
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    // Enter that confirms an IME composition (e.g. Bangla input) must not jump.
+    if (e.nativeEvent.isComposing) return;
     if (
       ["ArrowDown", "ArrowUp"].includes(e.key) ||
       (["Home", "End"].includes(e.key) && e.ctrlKey)
@@ -355,7 +357,10 @@ function Palette({
                 );
               })}
             </ul>
-            <p role="status" className="px-3 py-2 text-body-sm text-fg-muted empty:hidden">
+            <p
+              role="status"
+              className={cx("px-3 py-2 text-body-sm text-fg-muted", !status && "sr-only")}
+            >
               {status}
             </p>
           </div>

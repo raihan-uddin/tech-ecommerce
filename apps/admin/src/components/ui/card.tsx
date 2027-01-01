@@ -56,11 +56,7 @@ export function Card({
   );
   if (!save) {
     return (
-      <section
-        id={id}
-        aria-labelledby={titleId}
-        className={cx(cardClass, "scroll-mt-4", className)}
-      >
+      <section id={id} aria-labelledby={titleId} className={cx(cardClass, className)}>
         {header}
         {children}
       </section>
@@ -71,14 +67,25 @@ export function Card({
     if (save && save.dirty && !save.pending) save.onSave();
   }
   const showSave = save.dirty || save.pending;
+  const savedText = save.saved && !save.dirty ? UI.saved : "";
   return (
-    <section id={id} aria-labelledby={titleId} className={cx(cardClass, "scroll-mt-4", className)}>
+    <section id={id} aria-labelledby={titleId} className={cx(cardClass, className)}>
       {header}
       <form noValidate onSubmit={submit} className="flex flex-col gap-3.5">
         {children}
-        <div className="flex min-h-0 items-center justify-end gap-3 empty:hidden">
-          <p role="status" className="text-body-sm text-status-success-text empty:hidden">
-            {save.saved && !save.dirty ? UI.saved : ""}
+        {/* The status region stays in the page while empty, so screen readers hear "Saved" when it
+            comes (review of #2374); with nothing to show the row takes no space. */}
+        <div
+          className={cx(
+            "flex items-center justify-end gap-3",
+            !showSave && !savedText && "contents",
+          )}
+        >
+          <p
+            role="status"
+            className={cx("text-body-sm text-status-success-text", !savedText && "sr-only")}
+          >
+            {savedText}
           </p>
           {showSave ? (
             <button
