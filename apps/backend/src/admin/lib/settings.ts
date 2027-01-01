@@ -354,6 +354,10 @@ export function settingsAccess(me: MyPermissions | undefined) {
     highlightsOnly: !edit && has("content.publish"),
     // VAT is Owner-only (lead brief, 3 Dec); Developer has settings.edit but not tax.
     tax: me?.role === "owner",
+    // The minimum margin: read-only for everyone else.
+    pricing: me?.role === "owner",
+    // The addresses that get the order emails: the same.
+    orderAlerts: me?.role === "owner",
     integrations: has("integrations.keys.view_status"),
     integrationsEdit: has("integrations.keys.edit"),
   };
