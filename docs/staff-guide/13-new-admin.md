@@ -212,6 +212,8 @@ You find these links here:
 - **Order:** the buttons with "old admin", for example **Pack** or **Book the courier**.
 - **Site editor** opens the editor for pages, banners and blog posts, also in a new tab.
 
+**The other way round:** in the old admin, a product and the page **Products overview** have the link **Open in the new admin ↗**. You do not see it if your sign-in asks for a code from an app: the new admin cannot do that yet.
+
 ## When something goes wrong
 
 | You see | Do this |

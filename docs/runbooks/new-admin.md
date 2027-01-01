@@ -39,7 +39,8 @@ Needs a release that has the `admin` service (this one or newer); `release.yml` 
 2. Deploy the live version again (or the next one): `~/tech-ecommerce/infra/scripts/deploy.sh /srv/<project> <version>`. The deploy pulls `admin-<client>`, starts it and smoke-tests it; the log shows
    `✔ panel.<domain>/login → 200` and `✔ panel.<domain>/robots.txt disallows everything`. If either fails, the deploy rolls back by itself.
 3. From outside: `https://panel.<domain>/login` shows the sign-in page; sign in as a staff member; `https://admin.<domain>/app` and `/cms` work as before (still behind Access).
-4. Start the trial (next section): the owner and one or two staff first.
+4. Medusa's admin now shows "Open in the new admin" on a product and on Products overview, for every role that can open the new Catalogue. Accounts with two-factor do not see it until issue 2309: they cannot sign in there yet. No link at all while `admin` is not in `COMPOSE_PROFILES`.
+5. Start the trial (next section): the owner and one or two staff first.
 
 ## The trial (issue 384)
 Owner, 31 Dec 2026: the owner and one or two staff use the new admin for about a week, then everyone moves. Everyone else keeps Medusa's admin meanwhile.
@@ -69,12 +70,20 @@ All of these, then the owner decides. Write the result and the owner's yes on #3
 - [ ] The sign-in log of the week shows nothing odd.
 - [ ] Memory measured on the server and `ADMIN_MEM_LIMIT` set to fit ("Memory" below).
 - [ ] Every role that will use it was tried once: it sees its own cards, and no cost price without the right.
-- [ ] Medusa's product page and Products overview have the link "Open in the new admin", and each screen of the new admin links back.
+- [ ] Medusa's product page and Products overview show "Open in the new admin", each screen of the new admin links back, and `ADMIN_CATALOGUE_MODERN=on` is set for the day everyone moves.
 - [ ] The staff guide points staff to `panel.<domain>` for these jobs, and it says which jobs stay in Medusa's admin.
 - [ ] Medusa's admin stays reachable at `admin.<domain>/app`, for everything else and as the fallback.
 - [ ] Every staff member knows the address, the day and where to report a problem.
 
 Do the check for each installation: a yes for one shop is not a yes for another.
+
+## Which admin the product links prefer
+`ADMIN_CATALOGUE_MODERN` in `/srv/<project>/.env` (the flag `admin.catalogue.modern`), default `off`; then deploy the live version again.
+
+- `off` (the trial): a product's name in Medusa's Products overview opens Medusa's page, and "Open in the new admin" above the list opens the new one.
+- `on` (when everyone moves): the name opens the new admin, and "Open here" under it opens Medusa's page.
+
+It never closes a page of Medusa's admin, and does nothing while the new admin is off.
 
 ## Switch off
 1. Take `admin` out of `COMPOSE_PROFILES` in the env file.
@@ -84,6 +93,7 @@ At once, without a deploy (same result until the next deploy, which keeps it off
 
 ```sh
 dc rm -sf admin        # dc: docs/runbooks/README.md "The shell helper used below"
+dc up -d --no-deps medusa-server   # drops the links to it in Medusa's admin; the admin and API restart (after step 1)
 ```
 
 ## Roll back
