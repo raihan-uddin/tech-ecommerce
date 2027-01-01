@@ -64,6 +64,10 @@ export function isStatusBatch(json: unknown): boolean {
   );
 }
 
+/** `{}` and nothing else: the SEO Center's buttons send no data. */
+export const isEmptyBody = (json: unknown): boolean =>
+  isPlain(json) && Object.keys(json).length === 0;
+
 const isPlain = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -148,6 +152,13 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["POST"], path: "/admin/campaigns" },
   // GET: how many coupons share the dates (only then are they read-only here).
   { methods: ["GET", "POST"], path: "/admin/campaigns/:campaign" },
+  // SEO & growth (issue 587): the reads of the SEO Center, and its three "do it now" buttons,
+  // which take no body (content.publish on the API, each audited there).
+  { methods: ["GET"], path: "/admin/seo/issues" },
+  { methods: ["POST"], path: "/admin/seo/issues/run", body: isEmptyBody },
+  { methods: ["GET", "POST"], path: "/admin/seo/sitemaps", body: isEmptyBody },
+  { methods: ["GET", "POST"], path: "/admin/seo/indexnow", body: isEmptyBody },
+  { methods: ["GET"], path: "/admin/seo/feeds" },
 ];
 
 /**
