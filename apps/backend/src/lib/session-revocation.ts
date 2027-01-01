@@ -2,6 +2,7 @@ import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusaj
 import { getAuthContextFromJwtToken } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { PHONEPASS, RESET_UNFINISHED } from "../modules/auth-phonepass/policy";
 
 /**
  * Signing a customer out everywhere (issue 789). Core Medusa only checks a token against the
@@ -35,6 +36,9 @@ export function credentialsTime(meta: Record<string, unknown> | null | undefined
 /**
  * The latest credentials time of a login (auth identity), in ms; null when never changed. Infinity
  * when the login no longer exists (the customer's data was erased): every session of it has ended.
+ * Also Infinity for a customer's Google login while a password reset of that customer is still to
+ * be finished (`RESET_UNFINISHED`). A time that was cached just before that reset is used for up
+ * to `CACHE_MS` (30 seconds) more.
  */
 export async function revokedBefore(
   scope: MedusaContainer,
@@ -45,7 +49,7 @@ export async function revokedBefore(
   if (hit && hit.at > now - CACHE_MS) return hit.until;
   const pg = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
   const { rows } = await pg.raw(
-    `select provider_metadata from provider_identity
+    `select provider, provider_metadata from provider_identity
       where auth_identity_id = ? and deleted_at is null`,
     [authIdentityId],
   );
@@ -54,9 +58,27 @@ export async function revokedBefore(
     const t = credentialsTime(r.provider_metadata as Record<string, unknown> | null);
     if (t !== null && (until === null || t > until)) until = t;
   }
+  if (rows.some((r) => r.provider !== PHONEPASS) && (await resetUnfinished(pg, authIdentityId))) {
+    until = Infinity;
+  }
   if (cache.size >= CACHE_MAX) cache.clear();
   cache.set(authIdentityId, { at: now, until });
   return until;
+}
+
+/** Whether the customer of this login has a password login whose reset is still to be finished. */
+async function resetUnfinished(pg: Pg, authIdentityId: string) {
+  const { rows } = await pg.raw(
+    `select 1
+       from auth_identity own
+       join auth_identity a on a.app_metadata->>'customer_id' = own.app_metadata->>'customer_id'
+       join provider_identity p on p.auth_identity_id = a.id
+      where own.id = ? and p.provider = ? and a.deleted_at is null and p.deleted_at is null
+        and p.provider_metadata->>'${RESET_UNFINISHED}' = 'true'
+      limit 1`,
+    [authIdentityId, PHONEPASS],
+  );
+  return rows.length > 0;
 }
 
 /** Drops cached times, so a change made here applies to the next request at once. */

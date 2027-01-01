@@ -288,6 +288,15 @@ describe("stock by location: search, low-stock filter and pages", () => {
     expect(queryStock(rows, { ...all, q: "nothing" })).toEqual({ rows: [], count: 0 });
   });
 
+  it("one product's rows only, by its id (issue 2335)", () => {
+    const [first, ...rest] = rows;
+    const mixed = [{ ...first!, product_id: "prod_other" }, ...rest];
+    expect(ids(queryStock(mixed, { ...all, product_id: "prod_other" }))).toEqual([
+      first!.variant_id,
+    ]);
+    expect(queryStock(mixed, { ...all, product_id: "prod_none" }).count).toBe(0);
+  });
+
   it("one page at a time; the count is of everything that matches", () => {
     expect(queryStock(rows, { ...all, limit: 3 })).toMatchObject({ count: 4 });
     expect(ids(queryStock(rows, { ...all, limit: 3 }))).toHaveLength(3);

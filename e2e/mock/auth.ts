@@ -27,6 +27,8 @@ type Customer = {
   tokenVersion: number;
   /** The address that was confirmed; the flag is true only while it is still `email`. */
   confirmedEmail?: string | null;
+  /** The address confirmed from inside the account (issue 2112); counts while it is `email`. */
+  holderEmail?: string | null;
   metadata: Json | null;
 };
 
@@ -58,7 +60,7 @@ const customers = new Map<string, Customer>();
 const addresses = new Map<string, Json[]>();
 const registrations = new Map<string, { phone: string; email?: string; password: string }>();
 const failures = new Map<string, number>();
-const resets = new Map<string, { customer: string; locale: string }>();
+const resets = new Map<string, { customer: string; locale: string; fails?: boolean }>();
 const emailChanges = new Map<
   string,
   { customer: string; oldEmail: string | null; newEmail: string; locale: string }
@@ -120,6 +122,7 @@ export function customerFor(req: IncomingMessage): Customer | undefined {
 const linkToken = () => randomBytes(32).toString("base64url");
 
 export const emailConfirmed = (c: Customer) => !!c.email && c.confirmedEmail === c.email;
+const holderConfirmed = (c: Customer) => emailConfirmed(c) && c.holderEmail === c.email;
 
 /** "Emails" the confirm link; false when the address has had its links for the day. */
 function sendConfirmLink(c: Customer, locale: string): boolean {
@@ -146,6 +149,7 @@ function publicCustomer(c: Customer) {
   const copy: Partial<Customer> = { ...c };
   delete copy.password;
   delete copy.confirmedEmail;
+  delete copy.holderEmail;
   return copy;
 }
 
@@ -166,6 +170,13 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
     const c = byEmail(url.searchParams.get("email"));
     const hit = [...resets].reverse().find(([, r]) => r.customer === c?.id);
     return (json(res, 200, { token: hit?.[0] ?? null, locale: hit?.[1].locale ?? null }), true);
+  }
+
+  // Test hook: the backend cannot finish the reset with this link (500 `reset_unfinished`).
+  if (path === "/__mock/reset-fails") {
+    const hit = resets.get(url.searchParams.get("token") ?? "");
+    if (hit) hit.fails = true;
+    return (json(res, hit ? 200 : 404, {}), true);
   }
 
   // Test hook: latest email-change confirmation token & old-address notices (issue 789).
@@ -192,7 +203,11 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
   }
   if (path === "/__mock/confirm-email" && method === "POST") {
     const c = byEmail(url.searchParams.get("email"));
-    if (c) c.confirmedEmail = c.email;
+    // `?holder=0`: confirmed, but not from inside the account (issue 2112).
+    if (c) {
+      c.confirmedEmail = c.email;
+      c.holderEmail = url.searchParams.get("holder") === "0" ? null : c.email;
+    }
     return (json(res, c ? 200 : 404, { ok: !!c }), true);
   }
 
@@ -204,6 +219,13 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
     const newEmail = url.searchParams.get("email") ?? "";
     emailChanges.set(tok, { customer: c.id, oldEmail: c.email, newEmail, locale: "en" });
     return (json(res, 200, { token: tok }), true);
+  }
+
+  // Test hook: the customer also signs in with Google, under an email that is not the account's.
+  if (path === "/__mock/other-google") {
+    const c = [...customers.values()].find((x) => x.phone === url.searchParams.get("phone"));
+    if (c) c.google = true;
+    return (json(res, c ? 200 : 404, {}), true);
   }
 
   // Test hook: create a Google-only customer with no password (issue 789).
@@ -222,6 +244,7 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         google: true,
         tokenVersion: 0,
         confirmedEmail: email,
+        holderEmail: email,
         metadata: { signed_up_with: "google" },
       };
       customers.set(c.id, c);
@@ -388,7 +411,9 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
       }
       c.password = String(b.new_password);
       c.tokenVersion += 1;
-      json(res, 200, { ok: true, token: tokenOf(c) });
+      const google_removed = !!c.google;
+      c.google = false;
+      json(res, 200, { ok: true, token: tokenOf(c), google_removed });
     });
   }
 
@@ -436,7 +461,14 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
     const c = customerFor(req);
     if (!c) return (json(res, 401, { type: "unauthorized", message: "Unauthorized" }), true);
     if (method === "GET") {
-      return (json(res, 200, { email: c.email, confirmed: emailConfirmed(c) }), true);
+      return (
+        json(res, 200, {
+          email: c.email,
+          confirmed: emailConfirmed(c),
+          holder: holderConfirmed(c),
+        }),
+        true
+      );
     }
     return run((b) => {
       const n = (confirmRequests.get(c.id) ?? 0) + 1;
@@ -449,7 +481,7 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         return json(res, 400, { type: "invalid_data", message: "Unrecognized fields" });
       }
       if (!c.email) return json(res, 409, { type: "not_allowed", code: "no_email" });
-      if (emailConfirmed(c)) return json(res, 200, { status: "confirmed" });
+      if (holderConfirmed(c)) return json(res, 200, { status: "confirmed" });
       if (!sendConfirmLink(c, b.locale === "bn" ? "bn" : "en")) {
         return json(res, 429, { ...tooMany, code: "recipient_limit" }, { "retry-after": "86400" });
       }
@@ -497,9 +529,12 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
       const link = [...emailConfirms].find(([, l]) => l.token === tok);
       const owner = link && [...customers.values()].find((x) => x.id === link[0]);
       if (owner && owner.email === link[1].email) {
+        // Opened while signed in to the link's own account: the holder's confirmation.
+        const holder = customerFor(req)?.id === owner.id;
         owner.confirmedEmail = owner.email;
+        if (holder) owner.holderEmail = owner.email;
         emailConfirms.delete(owner.id);
-        return json(res, 200, { ok: true, kind: "confirmed" });
+        return json(res, 200, { ok: true, kind: "confirmed", holder });
       }
       if (!pending) {
         return json(res, 400, { type: "not_allowed", code: "invalid_token", message: "Invalid" });
@@ -519,6 +554,7 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
       const sameCustomer = customerFor(req)?.id === c.id;
       c.email = pending.newEmail;
       c.confirmedEmail = pending.newEmail;
+      if (sameCustomer) c.holderEmail = pending.newEmail;
       c.tokenVersion += 1;
       if (pending.oldEmail) emailNotices.push({ to: pending.oldEmail, stage: "completed" });
       const done = { ok: true, kind: "changed" };
@@ -636,6 +672,7 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
       if (!c) return json(res, 401, { type: "unauthorized", message: "Invalid or expired token" });
       c.password = String(b.password);
       resets.delete(String(b.token));
+      if (r?.fails) return json(res, 500, { type: "unexpected_state", code: "reset_unfinished" });
       json(res, 200, { success: true });
     });
   }

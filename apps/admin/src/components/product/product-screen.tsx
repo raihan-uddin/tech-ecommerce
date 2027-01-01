@@ -22,10 +22,14 @@ import { BasicsCard } from "./basics-card.tsx";
 import { BrandCard } from "./brand-card.tsx";
 import { CategoriesCard } from "./categories-card.tsx";
 import { NextSteps } from "./next-steps.tsx";
+import { DataCheck } from "./data-check.tsx";
 import { ProductContext, type Rights } from "./context.ts";
 import { PhotosCard } from "./photos-card.tsx";
+import { SeoCard } from "./seo-card.tsx";
+import { AdvancedSeoCard } from "./seo-advanced-card.tsx";
 import { DetailsCard, SpecsCard } from "./specs-card.tsx";
 import { StatusCard } from "./status-card.tsx";
+import { StockCard } from "./stock-card.tsx";
 
 type Answer = { product: Product };
 
@@ -168,6 +172,7 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
           <p className="text-body text-fg-secondary">{PRODUCT.readOnly}</p>
         )}
         <NextSteps />
+        <DataCheck />
         <div key={round} className="grid items-start gap-4 lg:grid-cols-3">
           <div className="flex flex-col gap-4 lg:col-span-2">
             <BasicsCard />
@@ -175,9 +180,12 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
             <SpecsCard oldAdmin={old} />
             <DetailsCard />
             <BanglaCard />
+            <SeoCard storeHost={storeHost} />
+            <AdvancedSeoCard />
           </div>
           <div className="flex flex-col gap-4">
             <StatusCard />
+            <StockCard />
             <BrandCard />
             <CategoriesCard />
             <ActivityCard storeHost={storeHost} />

@@ -142,6 +142,9 @@ Category names for TMEBD are in `clients/tmebd/import/categories.csv` (`name_bn`
 | tracking number                 | ট্র্যাকিং নম্বর                         |
 | track order                     | অর্ডার ট্র্যাক করুন                      |
 | payment / payment method        | পেমেন্ট / পেমেন্ট পদ্ধতি                |
+| payment failed                  | পেমেন্ট ব্যর্থ হয়েছে                     |
+| payment cancelled               | পেমেন্ট বাতিল হয়েছে                     |
+| retry payment (button)          | আবার চেষ্টা করুন                        |
 | cash on delivery (COD)          | ক্যাশ অন ডেলিভারি                     |
 | pay at showroom                 | শোরুমে পেমেন্ট                         |
 | showroom                        | শোরুম                                 |
@@ -286,6 +289,7 @@ Our admin extensions show one language at a time (EN / বাংলা switch). 
 | cash received (COD order, staff button) | ক্যাশ পেয়েছি | |
 | provider / sender / reply-to email (integration fields) | প্রোভাইডার / প্রেরক / উত্তর পাঠানোর ইমেইল | |
 | API key / Measurement ID (integration fields) | API কী / মেজারমেন্ট আইডি | |
+| guest (ordered without signing in) | গেস্ট | অতিথি |
 
 CMS (articles, pages, menus; issue 1804):
 

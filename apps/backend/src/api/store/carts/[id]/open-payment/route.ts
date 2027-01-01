@@ -8,7 +8,7 @@ import { reopenInTurn } from "../../../../../lib/payments/failed-payment";
  *
  * A payment that failed is asked about once more, and is open again unless it still failed.
  *
- * 200 `{ status }` (`OpenPaymentState`, lib/cart-owner.ts): `open`, `settled` or `unknown`.
+ * 200 `{ status }` (`OpenPaymentState`, lib/cart-owner.ts): `open`, `settled`, `held` or `unknown`.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   await reopenInTurn(req.scope, req.params.id!);

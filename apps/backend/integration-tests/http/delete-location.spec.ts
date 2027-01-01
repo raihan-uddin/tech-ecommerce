@@ -13,6 +13,7 @@ import { seedSettings } from "../../src/lib/settings/seed-settings";
 import { replaceSettingValue } from "../../src/lib/shop-setting-value";
 import { forgetSystemStatus } from "../../src/lib/system-status";
 import strandedLinksRepair from "../../src/scripts/stranded-links-repair";
+import { waitForAuditEntries } from "../helpers/audit";
 import { loadAllClients } from "../helpers/clients";
 import { gatewayCart } from "../helpers/gateway-cart";
 import { staffUser } from "../helpers/staff";
@@ -295,8 +296,7 @@ medusaIntegrationTestRunner({
         expect(await exists(id)).toBe(true);
         expect((await remove(id)).status).toBe(200);
         expect((await remove("sloc_unknown")).status).toBe(200); // as Medusa answers
-        const log = await sql(`select action from audit_entry where entity_id = ?`, [id]);
-        expect(log).toHaveLength(1);
+        expect(await waitForAuditEntries(container, { entity_id: id })).toHaveLength(1);
       });
 
       it("a link to something deleted: checkout works, System status names it, one command removes it", async () => {

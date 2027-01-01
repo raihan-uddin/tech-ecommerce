@@ -62,6 +62,12 @@ function VariantLine({
   // The card price typed with a new price (null: the suggestion), or removed instead.
   const [cardText, setCardText] = useState<string | null>(null);
   const [removeCard, setRemoveCard] = useState(false);
+  // A new price customers pay (typed, or the region price kept or removed) gets a new suggestion:
+  // the card field follows it again (issue 2377).
+  const resetCard = () => {
+    setCardText(null);
+    setRemoveCard(false);
+  };
   // Same query (and cache) as the variant's Price info card.
   const infoQ = useQuery({
     queryKey: ["variant-pricing", variant.id],
@@ -99,12 +105,22 @@ function VariantLine({
         amount: value,
         remove_region: removeRegionSent,
         ...(cardNeeded ? { card_amount: removeCard ? null : newCard } : {}),
+        // What this box showed: refused with 409 if another save changed it meanwhile (#2377).
+        ...(info
+          ? {
+              expected: {
+                shop_amount: shop,
+                region_amount: region,
+                card_amount: card,
+                call_for_price: info.call_for_price,
+              },
+            }
+          : {}),
       }),
     onSuccess: (res) => {
       toast.success(t({ en: "Price saved", bn: "দাম সেভ হয়েছে" }));
       setText("");
-      setCardText(null);
-      setRemoveCard(false);
+      resetCard();
       qc.setQueryData(["variant-pricing", variant.id], res);
       void qc.invalidateQueries({ queryKey: ["products"] });
     },
@@ -182,7 +198,10 @@ function VariantLine({
               <Checkbox
                 id={`remove-region-${variant.id}`}
                 checked={removeRegion}
-                onCheckedChange={(v) => setRemoveRegion(v === true)}
+                onCheckedChange={(v) => {
+                  setRemoveRegion(v === true);
+                  resetCard();
+                }}
               />
               <Label htmlFor={`remove-region-${variant.id}`} size="small">
                 {t({
@@ -206,7 +225,10 @@ function VariantLine({
               inputMode="numeric"
               placeholder={shop === null ? "" : String(shop)}
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value);
+                resetCard();
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") void confirmSave();
               }}

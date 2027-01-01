@@ -276,3 +276,79 @@ test("a method alone in its group fills the payment step's width (issue 2267)", 
     }
   }
 });
+
+test("every tile of every group: fills its row, nothing cut off, a picture in each (issue 2267)", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const file = new URL(`../../clients/${process.env.CLIENT}/client.json`, import.meta.url);
+  const domain = (JSON.parse(readFileSync(file, "utf8")) as { domains: string[] }).domains[0];
+  const media = `https://media.${domain}`;
+  const logo = (name: string) => ({ url: `${media}/${name}`, width: 300, height: 100 });
+  const WIDE = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"/>';
+  await page.route(`${media}/**`, (r) =>
+    r.request().url().endsWith("gone.png")
+      ? r.fulfill({ status: 404 })
+      : r.fulfill({ status: 200, contentType: "image/svg+xml", body: WIDE }),
+  );
+  const cartId = await cartWithRules(page, isMobile, [
+    // Its logo does not load: the icon stands in for it.
+    { code: "bkash", name: { en: "bKash", bn: "bKash" }, logo: logo("gone.png") },
+    { code: "nagad", name: { en: "Nagad", bn: "Nagad" }, logo: logo("nagad.png") },
+    { code: "sslcommerz" },
+    { code: "cod" },
+  ]);
+  await page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, {
+    data: { state: "unpaid", gateways: ["sslcommerz", "bkash", "nagad"] },
+  });
+  for (const [path, delivery] of [
+    ["/checkout", /Home delivery/],
+    ["/bn/checkout", /হোম ডেলিভারি/],
+  ] as const) {
+    await page.goto(path);
+    await page.getByRole("radio", { name: delivery }).check();
+    await expect(paymentRadios(page)).toHaveCount(4);
+    const tiles = page.locator('section[aria-labelledby="step-3"] fieldset fieldset label');
+    await expect(tiles).toHaveCount(4);
+    // bKash's logo is gone, before or after the page's scripts were ready; Nagad's is drawn.
+    await expect(tiles.nth(0).locator("img")).toHaveCount(0);
+    await expect(tiles.nth(1).locator("img")).toHaveAttribute("src", `${media}/nagad.png`);
+
+    for (const width of isMobile ? [360, 390] : [834, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const tablet = width === 834;
+      const boxes = await tiles.evaluateAll((labels) =>
+        labels.map((l) => {
+          const row = l.parentElement!.getBoundingClientRect();
+          const r = l.getBoundingClientRect();
+          return {
+            row: [row.left, row.right],
+            left: r.left,
+            right: r.right,
+            top: Math.round(r.top),
+            overflow: l.scrollWidth - l.clientWidth,
+            pictures: [...l.querySelectorAll("img, svg")].filter(
+              (p) => p.getBoundingClientRect().width > 0,
+            ).length,
+          };
+        }),
+      );
+      for (const box of boxes) {
+        const at = `${path} at ${width}`;
+        expect(box.overflow, at).toBeLessThanOrEqual(0);
+        // TT-04 draws names only.
+        expect(box.pictures, at).toBe(tablet ? 0 : 1);
+        // The tiles beside it in its group reach from edge to edge.
+        const line = boxes.filter((b) => b.top === box.top && b.row[0] === box.row[0]);
+        expect(Math.abs(Math.min(...line.map((b) => b.left)) - box.row[0]!), at).toBeLessThan(1);
+        expect(Math.abs(Math.max(...line.map((b) => b.right)) - box.row[1]!), at).toBeLessThan(1);
+        if (isMobile) expect(line, at).toHaveLength(1);
+      }
+      if (tablet) expect(new Set(boxes.map((b) => b.top)).size).toBe(1);
+      // The two wallets share a row from 1024 px.
+      if (width >= 1024) expect(boxes[0]!.top).toBe(boxes[1]!.top);
+    }
+    if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 });
+  }
+});

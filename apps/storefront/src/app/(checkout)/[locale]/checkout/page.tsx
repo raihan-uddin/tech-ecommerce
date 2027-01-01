@@ -34,6 +34,7 @@ import {
   failedCheckoutDefaults,
   failedPayment,
   gatewayPayment,
+  gatewaySession,
   openPaymentUrl,
 } from "../../../../lib/checkout.ts";
 import {
@@ -101,6 +102,11 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
   }
   // Read before the failed payment's fee line (and with it the session) goes (issue 494).
   const failed = gatewayPayment(loaded) === "failed";
+  // Money came for this cart and staff decide about it: the return page says so, and the form does
+  // not ask for a second payment (issue 2267).
+  if (answer === "held" || (failed && answer === "unknown" && gatewaySession(loaded)?.needsCheck)) {
+    redirect(href(routes.paymentReturn, locale));
+  }
   // Said once, on the way back from the gateway: a later visit is a normal checkout (issue 2265).
   const justFailed =
     failed && (await searchParams).payment === "failed" ? failedPayment(loaded) : undefined;

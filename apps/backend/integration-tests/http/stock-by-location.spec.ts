@@ -1,5 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import {
   createProductsWorkflow,
   linkSalesChannelsToStockLocationWorkflow,
@@ -38,6 +38,7 @@ type Body = {
   count: number;
   offset: number;
   limit: number;
+  product_status?: string;
 };
 
 // Stock by location (issue 315): the matrix is the inventory levels, the low-stock filter is the
@@ -287,6 +288,225 @@ medusaIntegrationTestRunner({
         const audit = await waitForAuditEntries(getContainer(), { action: "stock.adjust" });
         expect(audit).toHaveLength(1);
         expect(audit[0]).toMatchObject({ entity_id: `${items["SBL-A"]}:${own}` });
+      });
+
+      it("one product by its id, whatever its name, with the product's state as the shop shows it (issue 2335)", async () => {
+        const { data } = await getContainer()
+          .resolve(ContainerRegistrationKeys.QUERY)
+          .graph({ entity: "product", fields: ["id", "title"] });
+        const idOf = (title: string) => data.find((p) => p.title === title)!.id;
+        const bravo = await get(`?product_id=${idOf("Bravo camera")}`);
+        expect([skus(bravo), bravo.data.count]).toEqual([["SBL-B"], 1]);
+        expect(bravo.data.product_status).toBe("in");
+        const charlie = await get(`?product_id=${idOf("Charlie recorder")}`, viewer);
+        expect([skus(charlie), charlie.data.product_status]).toEqual([["SBL-C"], "low"]);
+        // Not counted: no row, and the shop sells it.
+        const delta = await get(`?product_id=${idOf("Delta cable")}`);
+        expect([skus(delta), delta.data.product_status]).toEqual([[], "in"]);
+        expect((await get("")).data).not.toHaveProperty("product_status");
+        expect((await get(`?product_id=${idOf("Bravo camera")}`, writer)).status).toBe(403);
+        for (const bad of ["?product_id=", "?product_id=Bravo", "?product_id=variant_01"]) {
+          expect([bad, (await get(bad)).status]).toEqual([bad, 400]);
+        }
+      });
+
+      describe("counting switched off and on again (issue 2317)", () => {
+        const variant = async (sku: string) => {
+          const { data } = await getContainer()
+            .resolve(ContainerRegistrationKeys.QUERY)
+            .graph({
+              entity: "variant",
+              fields: [
+                "id",
+                "product_id",
+                "inventory_items.inventory_item_id",
+                "inventory_items.required_quantity",
+              ],
+              filters: { sku },
+            });
+          return data[0] as unknown as {
+            id: string;
+            product_id: string;
+            inventory_items?: { inventory_item_id: string; required_quantity: number }[];
+          };
+        };
+        const parts = async (sku: string) =>
+          ((await variant(sku)).inventory_items ?? [])
+            .map((i) => [i.inventory_item_id, i.required_quantity])
+            .sort();
+        const count = async (sku: string, manage_inventory: boolean | string, headers = owner) => {
+          const v = await variant(sku);
+          return api.post(
+            `/admin/products/${v.product_id}/variants/${v.id}`,
+            { manage_inventory },
+            { headers, ...ok },
+          );
+        };
+
+        it("never counted: a new stock item, at no location yet", async () => {
+          expect(await parts("SBL-D")).toEqual([]);
+          expect((await count("SBL-D", true)).status).toBe(200);
+          expect(await parts("SBL-D")).toHaveLength(1);
+          expect((await get("?q=SBL-D")).data.rows[0]).toMatchObject({ levels: {}, status: "out" });
+        });
+
+        it("counted before: the same stock item comes back with its numbers, every time", async () => {
+          for (let i = 0; i < 2; i++) {
+            expect((await count("SBL-A", false)).status).toBe(200);
+            expect(await parts("SBL-A")).toEqual([]);
+            expect((await count("SBL-A", true)).status).toBe(200);
+            expect(await parts("SBL-A")).toEqual([[items["SBL-A"], 1]]);
+          }
+          expect((await get("?q=SBL-A")).data.rows[0]).toMatchObject({
+            inventory_item_id: items["SBL-A"],
+            levels: { [own]: { stocked: 10 }, [other]: { stocked: 5 } },
+          });
+        });
+
+        it("a kit keeps the parts it had last, not one that was taken out before", async () => {
+          const kit = await variant("SBL-E");
+          const link = getContainer().resolve(ContainerRegistrationKeys.LINK);
+          const part = (inventory_item_id: string) => ({
+            [Modules.PRODUCT]: { variant_id: kit.id },
+            [Modules.INVENTORY]: { inventory_item_id },
+          });
+          const first = kit.inventory_items![0]!.inventory_item_id;
+          await link.create([
+            { ...part(items["SBL-A"]!), data: { required_quantity: 1 } },
+            { ...part(items["SBL-C"]!), data: { required_quantity: 2 } },
+          ]);
+          await link.dismiss([part(first)]);
+          const before = await parts("SBL-E");
+          expect(before).toHaveLength(2);
+
+          expect((await count("SBL-E", false)).status).toBe(200);
+          expect((await count("SBL-E", true)).status).toBe(200);
+          expect(await parts("SBL-E")).toEqual(before);
+        });
+
+        it("a save that is refused links nothing", async () => {
+          expect((await count("SBL-A", false)).status).toBe(200);
+          expect((await count("SBL-A", true, viewer)).status).toBe(403);
+          const v = await variant("SBL-A");
+          const bad = await api.post(
+            `/admin/products/${v.product_id}/variants/${v.id}`,
+            { manage_inventory: true, no_such_field: 1 },
+            { headers: owner, ...ok },
+          );
+          expect(bad.status).toBe(400);
+          expect(await parts("SBL-A")).toEqual([]);
+        });
+
+        /** The catalogue form of a role that may edit products, but not stock. */
+        const editor = async () => {
+          const rbac = getContainer().resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+          const role = await rbac.createRoles({
+            key: "catalogue_editor",
+            name: { en: "Catalogue editor", bn: "Catalogue editor" },
+            description: { en: "", bn: "" },
+          });
+          for (const permission_key of ["catalogue.view", "catalogue.edit"]) {
+            await rbac.createRolePermissions({ role_id: role.id, permission_key });
+          }
+          const staff = await staffUser(getContainer(), "writer");
+          await rbac.setUserRole(staff.user.id, role.key);
+          return staff.headers;
+        };
+        const dismiss = async (sku: string) =>
+          getContainer()
+            .resolve(ContainerRegistrationKeys.LINK)
+            .dismiss({
+              [Modules.PRODUCT]: { variant_id: (await variant(sku)).id },
+              [Modules.INVENTORY]: { inventory_item_id: items[sku]! },
+            });
+
+        it("relinks only when counting was off: a counted variant keeps the items it has", async () => {
+          const without = await editor();
+          expect((await count("SBL-A", false, without)).status).toBe(403);
+          // Counted, its item taken out by hand: that stays so, whoever sends the flag.
+          await dismiss("SBL-A");
+          for (const headers of [without, owner]) {
+            await count("SBL-A", true, headers);
+            expect((await parts("SBL-A")).map(([id]) => id)).not.toContain(items["SBL-A"]);
+          }
+          // Counted with its item: nothing changes, and the form of the other role still saves.
+          const before = await parts("SBL-B");
+          for (const headers of [without, owner]) {
+            expect((await count("SBL-B", true, headers)).status).toBe(200);
+            expect(await parts("SBL-B")).toEqual(before);
+          }
+          // Off: switching it on needs the stock permission.
+          expect((await count("SBL-C", false)).status).toBe(200);
+          expect((await count("SBL-C", true, without)).status).toBe(403);
+          expect(await parts("SBL-C")).toEqual([]);
+        });
+
+        it("the flag as text, and several variants in one batch", async () => {
+          const before = [await parts("SBL-A"), await parts("SBL-B")];
+          expect((await count("SBL-A", "false")).status).toBe(200);
+          expect(await parts("SBL-A")).toEqual([]);
+          expect((await count("SBL-A", "true")).status).toBe(200);
+          expect(await parts("SBL-A")).toEqual(before[0]);
+
+          const batch = async (sku: string, manage_inventory: boolean | string) => {
+            const v = await variant(sku);
+            return api.post(
+              `/admin/products/${v.product_id}/variants/batch`,
+              { update: [{ id: v.id, manage_inventory }] },
+              { headers: owner, ...ok },
+            );
+          };
+          for (const flag of [true, "true"]) {
+            expect((await batch("SBL-B", false)).status).toBe(200);
+            expect(await parts("SBL-B")).toEqual([]);
+            expect((await batch("SBL-B", flag)).status).toBe(200);
+            expect(await parts("SBL-B")).toEqual(before[1]);
+          }
+        });
+
+        it("a save that fails later on links nothing either, and the next one still works", async () => {
+          const before = await parts("SBL-A");
+          expect((await count("SBL-A", false)).status).toBe(200);
+          const v = await variant("SBL-A");
+          for (const [path, body] of [
+            [v.id, { manage_inventory: true, sku: "SBL-B" }],
+            ["batch", { update: [{ id: v.id, manage_inventory: true, sku: "SBL-B" }] }],
+          ] as const) {
+            const taken = await api.post(`/admin/products/${v.product_id}/variants/${path}`, body, {
+              headers: owner,
+              ...ok,
+            });
+            expect([path, taken.status]).toEqual([path, 400]);
+            expect(await parts("SBL-A")).toEqual([]);
+          }
+          expect((await count("SBL-A", true)).status).toBe(200);
+          expect(await parts("SBL-A")).toEqual(before);
+        });
+
+        it("the activity log shows that counting was switched, and the stock items", async () => {
+          const v = await variant("SBL-A");
+          const entry = { action: "variant.update", entity_id: v.id };
+          const seen = (state: unknown) => {
+            const s = state as {
+              manage_inventory: boolean;
+              inventory_items?: { inventory_item_id: string }[];
+            };
+            return [s.manage_inventory, (s.inventory_items ?? []).map((i) => i.inventory_item_id)];
+          };
+          await count("SBL-A", false);
+          const [off] = await waitForAuditEntries(getContainer(), entry);
+          expect([seen(off!.before), seen(off!.after)]).toEqual([
+            [true, [items["SBL-A"]]],
+            [false, []],
+          ]);
+          await count("SBL-A", true);
+          const both = await waitForAuditEntries(getContainer(), entry, 2);
+          const on = both.find((e) => e.id !== off!.id)!;
+          expect([seen(on.before), seen(on.after)]).toEqual([
+            [false, []],
+            [true, [items["SBL-A"]]],
+          ]);
+        });
       });
 
       describe("a quantity changed in place (issue 1813)", () => {

@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
 import { can, staffAccess } from "../../../../../lib/rbac/guard";
+import { withVariantPriceLock } from "../../../../../lib/variant-price-lock";
 import { updateVariantPriceInfoWorkflow } from "../../../../../workflows/pricing/update-variant-price-info";
 import {
   readShopPrice,
@@ -76,8 +77,12 @@ export async function POST(
   req: MedusaRequest<z.infer<typeof SetPriceInfoBody>>,
   res: MedusaResponse,
 ) {
-  await updateVariantPriceInfoWorkflow(req.scope).run({
-    input: { variant_id: req.params.id!, ...req.validatedBody, actor: auditActor(req) },
-  });
+  const variant_id = req.params.id!;
+  // One price save of a variant at a time, with /shop-price (issue 2377).
+  await withVariantPriceLock(req.scope, variant_id, () =>
+    updateVariantPriceInfoWorkflow(req.scope).run({
+      input: { variant_id, ...req.validatedBody, actor: auditActor(req) },
+    }),
+  );
   return GET(req, res);
 }

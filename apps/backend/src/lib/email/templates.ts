@@ -214,10 +214,16 @@ const T = {
       "If you did not ask for this, ignore this email. Your account email stays the same.",
     addressConfirmSubject: "Confirm your email address",
     addressConfirmHeading: "Confirm your email address",
-    addressConfirmBody: (min: number) =>
-      `Confirm this address to get quotations and price and stock alerts from us by email. The link below works once, within ${min} minutes.`,
+    addressConfirmBody: (min: number, mobile: string | null) =>
+      `An account was created with this email address${mobile ? ` and the mobile number ${mobile}` : ""}. Confirm the address to get quotations and price and stock alerts by email. The link below works once, within ${min} minutes. Don't forward this link.`,
     addressConfirmButton: "Confirm email",
-    addressConfirmIgnore: "If you did not create an account with us, ignore this email.",
+    addressConfirmIgnore: (mobile: string | null) =>
+      `Not your account${mobile ? ", or not your number" : ""}? Do not open the link, and ignore this email.`,
+    ordersJoinedSubject: "Earlier orders were added to your account",
+    ordersJoinedBody:
+      "Orders that were placed without signing in, with this email address and your mobile number, are now in your account.",
+    ordersJoinedButton: "See my orders",
+    ordersJoinedNotYours: "Not your orders, or didn't you make an account with us? Call us.",
     emailNoticeRequestedSubject: "Email change requested on your account",
     emailNoticeRequestedHeading: "Email change requested",
     emailNoticeRequestedBody:
@@ -237,7 +243,7 @@ const T = {
     loginRemovedSubject: "A way to sign in was removed from your account",
     loginRemovedHeading: "Google sign-in was removed",
     loginRemovedBody:
-      "Your password was reset. Google sign-in was removed from your account because it used a different email address. You can connect your own Google account again on Profile & Security. If you did not reset your password, contact us right away.",
+      "Your password was changed. Google sign-in was removed from your account because it used a different email address. You can connect your own Google account again on Profile & Security. If you did not change your password, contact us right away.",
     deletionReceivedSubject: "We received your request to delete your account",
     deletionReceivedHeading: "Your request was received",
     deletionReceivedBody:
@@ -390,10 +396,17 @@ const T = {
       "আপনি যদি এই অনুরোধ না করে থাকেন, তাহলে কিছু করতে হবে না। আপনার অ্যাকাউন্টের ইমেইল বদলাবে না।",
     addressConfirmSubject: "আপনার ইমেইল ঠিকানা নিশ্চিত করুন",
     addressConfirmHeading: "আপনার ইমেইল ঠিকানা নিশ্চিত করুন",
-    addressConfirmBody: (min: number) =>
-      `আমাদের কাছ থেকে কোটেশন এবং দাম ও স্টকের অ্যালার্ট ইমেইলে পেতে এই ঠিকানাটি নিশ্চিত করুন। নিচের লিংকটি ${min} মিনিটের মধ্যে একবারই ব্যবহার করা যাবে।`,
+    addressConfirmBody: (min: number, mobile: string | null) =>
+      `এই ইমেইল ঠিকানা ${mobile ? `ও ${mobile} মোবাইল নম্বর ` : ""}দিয়ে একটি অ্যাকাউন্ট খোলা হয়েছে। কোটেশন এবং দাম ও স্টকের অ্যালার্ট ইমেইলে পেতে ঠিকানাটি নিশ্চিত করুন। নিচের লিংকটি ${min} মিনিটের মধ্যে একবারই ব্যবহার করা যাবে। লিংকটি কাউকে ফরোয়ার্ড করবেন না।`,
     addressConfirmButton: "ইমেইল নিশ্চিত করুন",
-    addressConfirmIgnore: "আপনি যদি আমাদের কাছে অ্যাকাউন্ট না খুলে থাকেন, তাহলে কিছু করতে হবে না।",
+    addressConfirmIgnore: (mobile: string | null) =>
+      `অ্যাকাউন্টটি ${mobile ? "বা নম্বরটি " : ""}আপনার নয়? তাহলে লিংকটি খুলবেন না, আর কিছু করতে হবে না।`,
+    ordersJoinedSubject: "আগের অর্ডার আপনার অ্যাকাউন্টে যোগ হয়েছে",
+    ordersJoinedBody:
+      "এই ইমেইল ঠিকানা ও আপনার মোবাইল নম্বর দিয়ে লগইন না করে করা অর্ডার এখন আপনার অ্যাকাউন্টে আছে।",
+    ordersJoinedButton: "আমার অর্ডার দেখুন",
+    ordersJoinedNotYours:
+      "অর্ডারগুলো আপনার নয়, বা আমাদের কাছে আপনি কোনো অ্যাকাউন্ট খোলেননি? আমাদের কল করুন।",
     emailNoticeRequestedSubject: "আপনার অ্যাকাউন্টের ইমেইল বদলানোর অনুরোধ করা হয়েছে",
     emailNoticeRequestedHeading: "ইমেইল বদলানোর অনুরোধ",
     emailNoticeRequestedBody:
@@ -413,7 +426,7 @@ const T = {
     loginRemovedSubject: "আপনার অ্যাকাউন্ট থেকে লগইনের একটি উপায় সরানো হয়েছে",
     loginRemovedHeading: "Google লগইন সরানো হয়েছে",
     loginRemovedBody:
-      "আপনার পাসওয়ার্ড রিসেট করা হয়েছে। Google লগইনে অন্য একটি ইমেইল ঠিকানা থাকায় সেটি আপনার অ্যাকাউন্ট থেকে সরানো হয়েছে। প্রোফাইল ও নিরাপত্তা থেকে আপনার নিজের Google অ্যাকাউন্ট আবার সংযুক্ত করতে পারবেন। পাসওয়ার্ড আপনি রিসেট না করে থাকলে এখনই আমাদের সাথে যোগাযোগ করুন।",
+      "আপনার পাসওয়ার্ড বদলানো হয়েছে। Google লগইনে অন্য একটি ইমেইল ঠিকানা থাকায় সেটি আপনার অ্যাকাউন্ট থেকে সরানো হয়েছে। প্রোফাইল ও নিরাপত্তা থেকে আপনার নিজের Google অ্যাকাউন্ট আবার সংযুক্ত করতে পারবেন। আপনি নিজে পাসওয়ার্ড না বদলে থাকলে এখনই আমাদের সাথে যোগাযোগ করুন।",
     deletionReceivedSubject: "অ্যাকাউন্ট মুছে ফেলার অনুরোধ আমরা পেয়েছি",
     deletionReceivedHeading: "আপনার অনুরোধ পেয়েছি",
     deletionReceivedBody:
@@ -976,7 +989,13 @@ export function renderEmailRecovery(
 /** "Confirm your email address" (issue 1588): sent on registration and when the customer asks. */
 export function renderEmailAddressConfirm(
   locale: Locale,
-  data: { store: OrderEmailData["store"]; confirm_url: string; ttl_minutes: number },
+  data: {
+    store: OrderEmailData["store"];
+    confirm_url: string;
+    ttl_minutes: number;
+    /** The account's number, masked: a reader who has no account here sees that it is not theirs. */
+    mobile: string | null;
+  },
 ): Pick<EmailMessage, "subject" | "html" | "text"> {
   const l: Locale = locale === "bn" ? "bn" : "en";
   const t = T[l];
@@ -985,9 +1004,30 @@ export function renderEmailAddressConfirm(
     t.addressConfirmSubject,
     [
       { h: t.addressConfirmHeading },
-      { p: t.addressConfirmBody(data.ttl_minutes) },
+      { p: t.addressConfirmBody(data.ttl_minutes, data.mobile) },
       { link: { label: t.addressConfirmButton, href: data.confirm_url } },
-      { p: t.addressConfirmIgnore },
+      { p: t.addressConfirmIgnore(data.mobile) },
+      ...contact(t, data.store, false),
+    ],
+    data.store,
+  );
+}
+
+/** Orders placed without signing in joined the account (issue 2112). No order details. */
+export function renderOrdersJoined(
+  locale: Locale,
+  data: { store: OrderEmailData["store"]; orders_url: string },
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const l: Locale = locale === "bn" ? "bn" : "en";
+  const t = T[l];
+  return render(
+    l,
+    t.ordersJoinedSubject,
+    [
+      { h: t.ordersJoinedSubject },
+      { p: t.ordersJoinedBody },
+      { link: { label: t.ordersJoinedButton, href: data.orders_url } },
+      { p: t.ordersJoinedNotYours },
       ...contact(t, data.store, false),
     ],
     data.store,
@@ -1047,7 +1087,7 @@ export function renderLoginAddedNotice(
   );
 }
 
-/** To the account's email when a password reset removed Google sign-in from it. */
+/** To the account's email when a new password removed Google sign-in from it. */
 export function renderLoginRemovedNotice(
   locale: Locale,
   data: { store: OrderEmailData["store"] },

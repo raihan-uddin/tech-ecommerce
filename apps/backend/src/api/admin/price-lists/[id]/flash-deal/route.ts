@@ -14,6 +14,7 @@ import {
 import { revalidateStorefront } from "../../../../../lib/settings/revalidate";
 import { syncFlashDealSoldOutWorkflow } from "../../../../../workflows/pricing/sync-flash-deal-sold-out";
 import { updateFlashDealWorkflow } from "../../../../../workflows/pricing/update-flash-deal";
+import { failureOf } from "../../../../../lib/db-failure";
 
 /**
  * GET /admin/price-lists/:id/flash-deal (`prices.view`, issue 1073) → `{flash_deal: {enabled,
@@ -83,7 +84,7 @@ export async function POST(
       input: { price_list_id: req.params.id!, actor: auditActor(req) },
     });
   } catch (err) {
-    logger.error(`[flash-deal] cap check after a save failed: ${(err as Error).message}`);
+    logger.error(`[flash-deal] cap check after a save failed: ${failureOf(err)}`);
     warning = CAP_WARNING;
   }
   void revalidateStorefront(["listing"], logger);

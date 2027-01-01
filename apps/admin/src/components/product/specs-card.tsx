@@ -542,6 +542,8 @@ function detailsErrorText(e: DetailsError): string {
       return T.spec_name(e.name, DETAILS_LIMITS.specName);
     case "spec_value":
       return T.spec_value(e.name);
+    case "mpn":
+      return T.mpn;
     case "check":
       return T.check;
   }

@@ -236,6 +236,41 @@ medusaIntegrationTestRunner({
         expect(await levels("camera")).toEqual({ main: "-", branch: "3/0" });
       });
 
+      it("an order placed while the product was not counted: packed with counting off, not after (issue 2317)", async () => {
+        await stock("camera", main, 5);
+        const { data } = await getContainer()
+          .resolve(ContainerRegistrationKeys.QUERY)
+          .graph({
+            entity: "variant",
+            fields: ["product_id"],
+            filters: { id: variants.camera! },
+          });
+        const path = `/admin/products/${data[0]!.product_id}/variants/${variants.camera}`;
+        const count = async (manage_inventory: boolean) => {
+          const res = await api.post(path, { manage_inventory }, { headers: owner, ...ok });
+          expect(res.status).toBe(200);
+        };
+        await count(false);
+        const o = await order({ camera: 2 });
+        await count(true);
+        // Nothing is held for it, and it cannot be packed.
+        expect(await levels("camera")).toEqual({ main: "5/0", branch: "-" });
+        const refused = await pack(o.id, { location_id: main, items: o.pick("camera") });
+        expect([refused.status, refused.data.message]).toEqual([
+          400,
+          expect.stringContaining("No stock reservation found"),
+        ]);
+
+        // The way out (staff guide, chapter 3): off, pack, on again.
+        await count(false);
+        const packed = await pack(o.id, { location_id: main, items: o.pick("camera") });
+        expect([packed.status, packed.data.message]).toEqual([200, undefined]);
+        await count(true);
+        expect(await parcels(o.id)).toHaveLength(1);
+        // The packed units did not come off the number: staff correct it.
+        expect(await levels("camera")).toEqual({ main: "5/0", branch: "-" });
+      });
+
       it("another location than the reserved one is refused and nothing is written", async () => {
         await stock("camera", branch, 5);
         const o = await order({ camera: 2 });

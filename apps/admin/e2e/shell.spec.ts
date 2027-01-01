@@ -59,20 +59,20 @@ test("⌘K opens the palette; typing ranks pages and Enter jumps", async ({ page
   await expect(search(page)).toBeFocused();
   // Nothing typed: actions and pages the role may use.
   await expect(palette(page).getByRole("option", { name: /Add product/ })).toBeVisible();
-  await search(page).fill("ordrs");
+  await search(page).fill("catlg");
   const first = palette(page).getByRole("option").first();
-  await expect(first).toHaveText(/Orders/);
+  await expect(first).toHaveText(/Catalogue/);
   await expect(first).toHaveAttribute("aria-selected", "true");
   await expect(first.locator("mark").first()).toBeVisible();
   await search(page).press("Enter");
-  await expect(page).toHaveURL(/\/orders$/);
+  await expect(page).toHaveURL(/\/catalogue$/);
   await expect(palette(page)).toBeHidden();
 
   // Esc closes and returns focus to the opener.
   await page.getByRole("button", { name: /Ask or jump anywhere/ }).click();
   await expect(palette(page)).toBeVisible();
   // The last jump is first, as Recent.
-  await expect(palette(page).getByRole("option").first()).toHaveText(/Orders/);
+  await expect(palette(page).getByRole("option").first()).toHaveText(/Catalogue/);
   await page.keyboard.press("Escape");
   await expect(palette(page)).toBeHidden();
   await expect(page.getByRole("button", { name: /Ask or jump anywhere/ })).toBeFocused();
@@ -165,7 +165,7 @@ test("on a phone the rail is a bottom bar and search opens full screen", async (
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Admin" });
   await expect(nav).toBeVisible();
-  await expect(nav.getByRole("link")).toHaveText(["Home", "Orders", "Catalogue", "Prices"]);
+  await expect(nav.getByRole("link")).toHaveText(["Home", /^Orders/, "Catalogue", "Prices"]);
   await expect(page.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
   await shot(page, "home-390");
   // No sideways scrolling.
@@ -174,8 +174,10 @@ test("on a phone the rail is a bottom bar and search opens full screen", async (
   await nav.getByRole("button", { name: "More" }).click();
   const menu = page.getByRole("dialog", { name: "Menu" });
   await expect(menu.getByRole("link", { name: "Settings" })).toBeVisible();
-  await menu.getByRole("link", { name: "Customers" }).click();
-  await expect(page).toHaveURL(/\/customers$/);
+  // Customers is still in the old admin (issue 384): a new tab, this one stays.
+  await expect(menu.getByRole("link", { name: /^Customers/ })).toHaveAttribute("target", "_blank");
+  await menu.getByRole("link", { name: "Automations" }).click();
+  await expect(page).toHaveURL(/\/automations$/);
 
   await page.getByRole("button", { name: /Ask or jump anywhere/ }).click();
   await expect(palette(page)).toBeVisible();

@@ -51,6 +51,7 @@ import {
   GatewayUnclear,
   money,
   panelReference,
+  type FailedReason,
   type GatewaySlug,
 } from "./gateways";
 
@@ -61,7 +62,7 @@ export type Verdict =
   | { state: "paid"; data: SessionData }
   /** Paid, but not the amount or currency of our session: never captured, staff must look. */
   | { state: "mismatch" }
-  | { state: "failed" }
+  | { state: "failed"; reason?: FailedReason | undefined }
   /** Not paid yet, or the gateway could not tell us: the session stays open for another check. */
   | { state: "pending" };
 
@@ -282,7 +283,14 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     return {
       status:
         verdict.state === "pending" ? PaymentSessionStatus.PENDING : PaymentSessionStatus.ERROR,
-      data: { ...data, ...keep, no_answer, mismatch: verdict.state === "mismatch" },
+      data: {
+        ...data,
+        ...keep,
+        no_answer,
+        mismatch: verdict.state === "mismatch",
+        // Checkout tells the shopper which one it was (issue 2267).
+        failed_reason: (verdict.state === "failed" && verdict.reason) || null,
+      },
     };
   }
 
