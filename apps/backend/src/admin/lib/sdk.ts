@@ -7,6 +7,7 @@ import {
   RULED_PRICE,
   TOO_MANY_PRICES,
 } from "../../lib/price-margin-text";
+import { PHOTOS_BUSY_MESSAGE, PRODUCT_CHANGED_MESSAGE } from "../../lib/product-photo-text";
 import { bnMonth } from "./dates";
 import Medusa, { FetchError } from "@medusajs/js-sdk";
 import type { Text } from "./i18n";
@@ -341,9 +342,10 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/variant-price-lock.ts
   "Another save of these prices is still running. Try again in a moment.":
     "এই দামগুলোর আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
-  // src/lib/product-photo-lock.ts (issue 2480)
-  "Another change of this product's photos is still running. Try again in a moment.":
-    "এই পণ্যের ছবির আরেকটি পরিবর্তন এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
+  // src/lib/product-photo-text.ts (issues 2480 and 2482)
+  [PRODUCT_CHANGED_MESSAGE]:
+    "আপনি এডিট করার সময় পণ্যটি বদলে গেছে। পেজটি আবার লোড করে দেখুন। দরকার হলে আপনার বদলটি আবার করে সেভ করুন।",
+  [PHOTOS_BUSY_MESSAGE]: "এই পণ্যের ছবির আরেকটি পরিবর্তন এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
   // src/lib/record-version.ts (issue 2429)
   [PROMOTION_BUSY_MESSAGE]: "এই প্রমোশনের আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
   "This promotion changed while you were editing. Load it again, check and save again.":
@@ -411,6 +413,20 @@ export const isMarginRefusal = (err: unknown) =>
   MARGIN_REFUSAL.test(errorMessage(err)) ||
   SPECIAL_PRICE.test(errorMessage(err)) ||
   [NEEDS_COST_VIEW, RULED_PRICE, PRICE_TWICE, PROMOTION_BUSY_MESSAGE].includes(errorMessage(err));
+
+/**
+ * Why a save of photos in Medusa's own screens was refused, null for anything else. Of Medusa's
+ * forms only those send the version of the product (issue 2482, patches/@medusajs__dashboard), so
+ * "this product changed" is about the photos there.
+ */
+export function photosNotSaved(err: unknown): Text | null {
+  if (errorMessage(err) === PHOTOS_BUSY_MESSAGE) return errorText(err);
+  if (errorMessage(err) !== PRODUCT_CHANGED_MESSAGE) return null;
+  return {
+    en: "Nothing was saved: this product's photos changed while this page was open. Load the page again and repeat your change. New photos you chose here are not kept: choose them again.",
+    bn: "কিছুই সেভ হয়নি: এই পেজ খোলা থাকার সময় পণ্যটির ছবি বদলে গেছে। পেজটি আবার লোড করে আপনার বদলটি আবার করুন। এখানে নতুন যে ছবি বেছে নিয়েছেন সেগুলো থাকবে না, আবার বেছে নিন।",
+  };
+}
 
 /** The names as `namesOf` (src/lib/price-margin-guard.ts) lists them, "and 4 more" in বাংলা. */
 const namesBn = (names: string) => names.replace(/ and (\d+) more$/, " এবং আরও $1টি");

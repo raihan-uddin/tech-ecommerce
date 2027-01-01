@@ -1,12 +1,9 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { PHOTOS_BUSY_MESSAGE } from "./product-photo-text";
 import { withLocks } from "./stock-lock";
 import { untilAnswered } from "./stock-lock-middleware";
-
-/** Shown to staff (বাংলা in src/admin/lib/sdk.ts). */
-export const PHOTOS_BUSY_MESSAGE =
-  "Another change of this product's photos is still running. Try again in a moment.";
 
 /** The lock could not be taken in time: nothing was written (409, as StockBusyError). */
 class PhotosBusyError extends Error {

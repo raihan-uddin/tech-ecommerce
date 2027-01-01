@@ -195,3 +195,39 @@ describe("a .before widget stays at the top of its section (issue 2331)", () => 
     }
   });
 });
+
+describe("a save of a product's photos says which ones the person saw (issue 2482)", () => {
+  const code = files.filter((f) => f.endsWith(".mjs")).map((f) => ({ f, code: read(f) }));
+
+  it("the save sends the version, and only with photos", () => {
+    const hooks = code.filter((c) => c.code.includes("var useUpdateProduct = "));
+    expect(hooks).toHaveLength(1);
+    expect(hooks[0]!.code).toMatch(
+      /var useUpdateProduct = [\s\S]{0,150}sdk\.admin\.product\.update\(id, await withPhotoVersion\(payload\), \{/,
+    );
+    expect(hooks[0]!.code).toContain("if (!photosSeen) return payload;");
+  });
+
+  it("every save of a whole photo list does, also one that a new Medusa version adds", () => {
+    const sends =
+      /await mutateAsync\d*\(\s*\{\s*images: (?:(?!await )[\s\S]){0,300}?\}(?:,\s|\);)/g;
+    const found = code.flatMap(({ f, code: c }) =>
+      // The product pages only: a category or a variant sends what it adds and removes.
+      (c.includes("useUpdateProduct(") ? [...c.matchAll(sends)] : []).map((m) => ({
+        page: f.replace(/-[A-Z0-9]+\.mjs$/, ""),
+        says: m[0].includes("photosSeen"),
+      })),
+    );
+    expect(found).toEqual([
+      { page: "product-detail", says: true },
+      { page: "product-media", says: true },
+      { page: "product-media", says: true },
+    ]);
+  });
+
+  it("the form keeps the product it was opened with, and is opened with one just read", () => {
+    const media = code.find((c) => c.f.startsWith("product-media-"))!.code;
+    expect(media).toContain("const [photosSeen] = useState(product);");
+    expect(media).toMatch(/useProduct\(id, \{[\s\S]{0,300}?\}, \{\s*gcTime: 0 /);
+  });
+});

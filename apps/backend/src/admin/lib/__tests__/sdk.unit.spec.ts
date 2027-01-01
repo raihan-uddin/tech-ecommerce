@@ -15,8 +15,9 @@ import {
   PROMOTION_CHANGED_MESSAGE,
   RULED_PRICE,
 } from "../../../lib/price-margin-text";
+import { PHOTOS_BUSY_MESSAGE, PRODUCT_CHANGED_MESSAGE } from "../../../lib/product-photo-text";
 import { specialPriceMessage } from "../../../lib/special-prices";
-import { errorText, isBelowMargin, isMarginRefusal } from "../sdk";
+import { errorText, isBelowMargin, isMarginRefusal, photosNotSaved } from "../sdk";
 
 /** The source of the courier messages: a text we translate must be one it sends. */
 const booking = readFileSync(join(__dirname, "../../../lib/courier-api/booking.ts"), "utf8");
@@ -68,7 +69,16 @@ describe("prices below the minimum margin (issue 2435)", () => {
     }
   });
 
+  it("says in both languages that photos were not saved (issue 2482)", () => {
+    const changed = photosNotSaved(sent(PRODUCT_CHANGED_MESSAGE));
+    expect(changed?.en).toMatch(/Load the page again.*New photos you chose here are not kept/);
+    expect(changed?.bn).toMatch(/^[\u0980-\u09ff]/);
+    expect(photosNotSaved(sent(PHOTOS_BUSY_MESSAGE))).toEqual(errorText(sent(PHOTOS_BUSY_MESSAGE)));
+    expect(errorText(sent(PRODUCT_CHANGED_MESSAGE)).bn).toMatch(/^[\u0980-\u09ff]/);
+  });
+
   it("leaves other refusals alone", () => {
+    expect(photosNotSaved(sent("Nothing was saved."))).toBeNull();
     expect(isMarginRefusal(sent("Nothing was saved."))).toBe(false);
   });
 });

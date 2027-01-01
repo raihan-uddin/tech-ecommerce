@@ -10,7 +10,7 @@ import type ShopSettingsModuleService from "../../src/modules/shop-settings/serv
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { priceLockKey } from "../../src/lib/variant-price-lock";
-import { PHOTOS_BUSY_MESSAGE } from "../../src/lib/product-photo-lock";
+import { PHOTOS_BUSY_MESSAGE } from "../../src/lib/product-photo-text";
 import { afterPhotoRead } from "../helpers/after-photo-read";
 import { staffUser } from "../helpers/staff";
 
