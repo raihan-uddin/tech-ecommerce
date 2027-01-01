@@ -356,7 +356,9 @@ test("values changed meanwhile (the product itself not): 409, nothing written ov
   await fakePost("/fake/attribute", { id: "attr_housing", value: { value_text: "Steel" } });
   await card.getByRole("textbox", { name: "IR range" }).fill("50");
   await card.getByRole("button", { name: "Save" }).click();
-  await expect(card.getByRole("status").filter({ hasText: "changed this meanwhile" })).toBeVisible();
+  await expect(
+    card.getByRole("status").filter({ hasText: "changed this meanwhile" }),
+  ).toBeVisible();
   expect(await posted(attributes)).toMatchObject({ expected_version: expect.any(String) });
   const stored = (await (
     await fetch(`${fake}${attributes}`, { headers: { authorization: "Bearer x" } })
