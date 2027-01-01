@@ -42,12 +42,15 @@ async function graphOne(c: MedusaContainer, entity: string, fields: string[], id
   return data[0] ?? null;
 }
 
-/** Prices of these variants, keyed by variant id. */
-async function variantPrices(c: MedusaContainer, ids: string[]) {
+/** Whether a variant's stock is counted, and by which stock items (issue 2317). */
+const COUNTING = ["manage_inventory", "inventory_items.inventory_item_id"];
+
+/** Prices of these variants (and the fields in `more`), keyed by variant id. */
+async function variantPrices(c: MedusaContainer, ids: string[], more: string[] = []) {
   if (!ids.length) return {};
   const { data } = await query(c).graph({
     entity: "product_variant",
-    fields: ["id", "sku", "prices.amount", "prices.currency_code"],
+    fields: ["id", "sku", "prices.amount", "prices.currency_code", ...more],
     filters: { id: ids },
   });
   return Object.fromEntries((data as { id: string }[]).map((v) => [v.id, v]));
@@ -172,7 +175,7 @@ export const SNAPSHOTS: Snapshot[] = [
         ? b.delete.filter((x): x is string => typeof x === "string")
         : [];
       const updated = arr(b.update).flatMap((v) => (str(v.id) ? [v.id as string] : []));
-      return variantPrices(c, [...updated, ...deleted]);
+      return variantPrices(c, [...updated, ...deleted], COUNTING);
     },
     withRequest: true,
   },
@@ -183,7 +186,7 @@ export const SNAPSHOTS: Snapshot[] = [
       body && typeof body === "object" && "prices" in body ? "price.update" : "variant.update",
     entityId: ({ params }) => params.variant_id!,
     read: async (c, { params }) =>
-      (await variantPrices(c, [params.variant_id!]))[params.variant_id!] ?? null,
+      (await variantPrices(c, [params.variant_id!], COUNTING))[params.variant_id!] ?? null,
   },
   priceListSnapshot("/admin/price-lists/:id/prices/batch"),
   priceListSnapshot("/admin/price-lists/:id/products"),
