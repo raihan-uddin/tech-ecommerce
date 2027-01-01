@@ -687,7 +687,7 @@ test("the payment needs the shop's check: told so, and not asked to pay again (i
     data: { state: "failed", needs_check: true },
   });
   await page.getByText("Pay", { exact: true }).click();
-  const told = page.getByRole("alert").filter({ hasText: "Your payment is safe" });
+  const told = page.getByRole("status").filter({ hasText: "Your payment is safe" });
   await expect(told).toContainText("Our team will check it and contact you.");
   await expect(told).toContainText("Please do not pay again.");
   await expect(told).toContainText("You can also call us on");
@@ -697,7 +697,7 @@ test("the payment needs the shop's check: told so, and not asked to pay again (i
   // Checkout does not offer another payment either.
   await page.goto("/bn/checkout");
   await expect(page).toHaveURL(/\/bn\/checkout\/payment\/return$/);
-  await expect(page.getByRole("alert").filter({ hasText: "আপনার টাকা নিরাপদ আছে" })).toContainText(
+  await expect(page.getByRole("status").filter({ hasText: "আপনার টাকা নিরাপদ আছে" })).toContainText(
     "আবার পেমেন্ট করবেন না।",
   );
   expect(await orders()).toBe(0);
