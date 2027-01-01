@@ -254,15 +254,35 @@ export const specLine = (name: string, value: string) => `${untab(name)}${SPEC_S
 /** One form line as name and value; a line without a value keeps it empty (an error). */
 export function splitSpecLine(line: string): { name: string; value: string } {
   const at = line.indexOf(SPEC_SEP);
+  // Only a value: the tab is its first character.
   return at < 0
     ? { name: line.trim(), value: "" }
     : { name: line.slice(0, at).trim(), value: line.slice(at + 1).trim() };
 }
 
+/** The form's spec lines; not trimmed, so a row with only a value keeps its tab. */
+export const specLinesOf = (text: string) => text.split("\n").filter((l) => l.trim());
+
+/**
+ * What the shop's schema cannot see once the rows are an object: a row with a value and no name,
+ * and two rows with the same name (the second would silently replace the first).
+ */
+export function specRowsError(text: string): DetailsError | null {
+  const seen = new Set<string>();
+  for (const line of specLinesOf(text)) {
+    const { name, value } = splitSpecLine(line);
+    if (!name) return { kind: "spec_no_name", value };
+    const key = name.toLowerCase();
+    if (seen.has(key)) return { kind: "spec_duplicate", name };
+    seen.add(key);
+  }
+  return null;
+}
+
 /** The form's spec lines as the object the product stores. */
 export function specsOf(text: string): Record<string, string> {
   return Object.fromEntries(
-    linesOf(text).map((l) => {
+    specLinesOf(text).map((l) => {
       const { name, value } = splitSpecLine(l);
       return [name, value];
     }),
@@ -304,6 +324,8 @@ export type DetailsError =
   | { kind: "line_too_long"; line: string; max: number }
   | { kind: "spec_name"; name: string }
   | { kind: "spec_value"; name: string }
+  | { kind: "spec_no_name"; value: string }
+  | { kind: "spec_duplicate"; name: string }
   | { kind: "check" };
 
 /** Errors per form field, checked with the schema the server uses on save. */

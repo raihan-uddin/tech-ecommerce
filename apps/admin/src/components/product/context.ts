@@ -22,6 +22,8 @@ export type ProductScreenContext = {
    * card. The other cards keep what was typed in them (review of #2409).
    */
   reload: (scope?: string) => Promise<void>;
+  /** A part of the card named `scope` has unsaved changes (on), or no longer (off). */
+  markDirty: (scope: string, on: boolean) => void;
 };
 
 export const ProductContext = createContext<ProductScreenContext | null>(null);

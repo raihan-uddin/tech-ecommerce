@@ -27,11 +27,12 @@ import {
   fieldsOf,
   isDoorKey,
   isUnfilled,
-  linesOf,
   mayEditDoorFields,
   refusedAttribute,
   safetyWords,
   specLine,
+  specLinesOf,
+  specRowsError,
   splitSpecLine,
   storedWithoutList,
   unlisted,
@@ -473,7 +474,10 @@ export function DetailsCard() {
     key_specs: useRef<HTMLDivElement>(null),
   };
   const patch = detailsPatch(saved, form);
-  const errors = detailsErrors(patch);
+  const rowsError = specRowsError(form.key_specs);
+  const errors = rowsError
+    ? { ...detailsErrors(patch), key_specs: rowsError }
+    : detailsErrors(patch);
   const mutation = useMutation({
     mutationFn: async () => {
       await send(detailsPath(product.id), patch!);
@@ -594,6 +598,10 @@ function detailsErrorText(e: DetailsError): string {
       return T.spec_name(e.name, DETAILS_LIMITS.specName);
     case "spec_value":
       return T.spec_value(e.name);
+    case "spec_no_name":
+      return T.spec_no_name(e.value);
+    case "spec_duplicate":
+      return T.spec_duplicate(e.name);
     case "check":
       return T.check;
   }
@@ -616,7 +624,7 @@ function Note({ helper, error }: { helper: string; error: string | undefined }) 
 type Row = { name: string; value: string };
 
 /** The form's spec lines as rows. */
-const rowsOf = (text: string): Row[] => linesOf(text).map(splitSpecLine);
+const rowsOf = (text: string): Row[] => specLinesOf(text).map(splitSpecLine);
 
 /** Rows back to the form's lines; a row left empty is dropped. */
 const textOf = (rows: readonly Row[]) =>

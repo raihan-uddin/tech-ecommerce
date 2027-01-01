@@ -16,6 +16,7 @@ import {
   refusedAttribute,
   safetyWords,
   specLine,
+  specRowsError,
   specsOf,
   storedWithoutList,
   type AttributeDef,
@@ -253,5 +254,16 @@ describe("spec rows with a colon in the name (review of PR 2409)", () => {
   });
   it("a pasted tab is a space, not a separator", () => {
     expect(specsOf(specLine("A\tB", "C"))).toEqual({ "A B": "C" });
+  });
+});
+
+describe("spec rows the object cannot show (review of PR 2409)", () => {
+  it("a row with only a value is named by its value, not taken as the name", () => {
+    expect(specRowsError(specLine("", "4MP"))).toEqual({ kind: "spec_no_name", value: "4MP" });
+  });
+  it("two rows with the same name are refused, not merged", () => {
+    const text = [specLine("Lens", "2.8"), specLine("lens", "4")].join("\n");
+    expect(specRowsError(text)).toEqual({ kind: "spec_duplicate", name: "lens" });
+    expect(specRowsError([specLine("Lens", "2.8"), specLine("IR", "30")].join("\n"))).toBeNull();
   });
 });
