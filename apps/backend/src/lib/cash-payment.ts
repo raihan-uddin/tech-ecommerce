@@ -226,6 +226,8 @@ const settledAt = (cash: Cash) =>
 export function cashOutBefore(cash: Cash): number | null {
   const parcels = cash.order.fulfillments ?? [];
   if (!cashMayBeOut(cash.order)) return 0;
+  // All that the delivered parcels brought is recorded, and no other one is out (issue 2100).
+  if (isToCome(cash) && !cashOnItsWay(cash.order)) return 0;
   const saved = cash.open.map((p) => cashOut(cash.order, p));
   if (saved.some((out) => out !== null)) {
     return saved.reduce<number>((sum, out) => sum + (out ?? 0), 0);
@@ -551,8 +553,9 @@ export async function openCash(container: MedusaContainer, orderId: string) {
   const cash = await readCash(container, orderId);
   if (!cash?.open.length) return null;
   const payment = cash.open[0]!;
+  // More is open than owed while a parcel comes back: the next one collects only what is owed.
   const next = isToCome(cash)
-    ? { kind: "ahead" as const, amount: openAmount(payment) }
+    ? { kind: "ahead" as const, amount: Math.min(openAmount(payment), cash.owed) }
     : nextToRecord(cash.order, payment);
   return {
     open: Math.round(cash.openTotal),
@@ -700,13 +703,14 @@ export async function recordCollected(
   if (!same(open, before.openTotal)) return changed;
   const old = before.open[0]!;
   const down = wentDown(before);
-  // As `refuseBeforeDelivery`: this money comes with a parcel that is not delivered yet.
-  if (!down && isToCome(before)) return notDelivered(before);
+  const waiting = down && notAllIn(before);
+  // As `refuseBeforeDelivery`: this money comes with a parcel that is not delivered yet. Is one on its
+  // way, then the Owner may choose all the same (`parcel_lost`).
+  if (isToCome(before) && !waiting) return notDelivered(before);
   const next = nextToRecord(before.order, old);
   if (!down && !same(amount, next.amount)) return changed;
   const unsure = down && unsureText(before);
   if (unsure) return { code: "online_unsure", message: unsure };
-  const waiting = down && notAllIn(before);
   if (waiting && !parcel_lost) return changed;
   const full = !down || same(amount, before.openTotal);
   if (!full && !same(amount, before.owed)) return changed;

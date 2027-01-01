@@ -96,7 +96,8 @@ The log has `payment.late_cash_received`. The order can be overpaid afterwards; 
 
 While another parcel with cash is still on its way, staff cannot choose yet. When it came back or is lost,
 staff say so on the order page first (issue 1965, `lib/parcel-not-arrived.ts`): the parcel is closed and
-holds no cash any more, and the money can be recorded. The Owner (`refunds.create`) can also choose in
+holds no cash any more, and the money of the delivered parcels can be recorded. Is that recorded already,
+then only what is owed stays open, and nothing when nothing is owed (#2100). The Owner (`refunds.create`) can also choose in
 spite of it (`parcel_lost`), after a warning and with `parcel_not_delivered` in the log.
 
 **The delivery charge is given up** (#1942). All goods came back, the customer paid nothing, and only
@@ -137,7 +138,15 @@ cash was recorded before the change). An order paid at the showroom counter keep
 the cash of the first parcel is not recorded, a dearer exchange is accepted, and then the total goes down. The
 lower of the two amounts that staff can choose then also has the difference in it (#2291, with cash in more
 than one parcel). A parcel that is coming back, or whose booking was cancelled in the shop, brought nothing
-either (`stillToDeliver`); the cash list says "Check" for it.
+either (`stillToDeliver`); the cash list says "Check" for it, also when its amount is the same as that of the
+delivered parcel.
+
+**The total goes down while that parcel is out** (2,000 open, 1,500 owed), and it then brings nothing. Neither
+amount can be recorded: "Cash received" refuses both (409 `not_delivered`). While the parcel is on its way only
+the Owner can choose (`parcel_lost`, as above). The open payment becomes what is owed, or is closed when that is
+0, when staff close the parcel as came back or lost, and when its booking is cancelled with the button here
+(`openWhatNextParcelCollects`). It does not while the courier says "returning": the courier may still deliver
+it with the amount of before. The order page then already shows what the next parcel collects.
 
 **What the server knows.** "Cash out" is the open amount just before the change, if a parcel left, was
 handed over, or may be at a courier (a booking without an answer counts). Not if it was sent out with
@@ -151,7 +160,8 @@ amount counts only while exactly these are out (`lib/cash-out.ts`):
   open. "Cash received" records the first parcel's amount; the rest only when the other one is
   delivered (see "Money for a parcel that is still to come").
 - Its parcel was cancelled, is coming back, or was booked or sent again: the saved amount does not
-  count any more, and "Cash received" records everything that is open.
+  count any more, and after a delivery "Cash received" records everything that is open, unless that is for a
+  parcel still to come.
 
 A booking that was cancelled at the courier before the parcel left by hand says nothing about its cash
 (`carriedBy`): when that parcel is marked as shipped, the amount that is right then is saved in its place.

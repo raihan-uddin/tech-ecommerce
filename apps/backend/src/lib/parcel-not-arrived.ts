@@ -7,12 +7,11 @@ import {
 } from "@medusajs/framework/utils";
 import { stockChanged } from "../workflows/stock/stock-changed";
 import { actorEmail, recordAuditInTransaction, type AuditActor } from "./audit/record";
-import { openWhatIsOwed, readCash } from "./cash-payment";
+import { cashOutBefore, openWhatIsOwed, readCash } from "./cash-payment";
 import {
   activeProvider,
   bookingOf,
   bookingUnderWay,
-  cashMayBeOut,
   type FulfilmentRow,
 } from "./courier-api/booking";
 import {
@@ -164,14 +163,18 @@ export async function closeNotArrived(container: MedusaContainer, input: Input) 
 }
 
 /**
- * The order's total may have gone down while the parcel was out with more to collect. That amount
- * stayed open; now the next parcel collects what is owed. Not while another parcel is out with cash
- * or brought it: then staff say what came in. Never throws: the parcel is closed by now.
+ * After a parcel was closed, or its booking cancelled at the courier: the order's total may have gone
+ * down while it was out with more to collect. That amount stayed open; now the next parcel collects what
+ * is owed. Not while another parcel is out with cash, or brought cash that is not recorded yet: then staff
+ * say what came in. The caller holds the order's lock. Never throws: the change before it is saved by now.
  */
-async function openWhatNextParcelCollects(container: MedusaContainer, { order_id, actor }: Input) {
+export async function openWhatNextParcelCollects(
+  container: MedusaContainer,
+  { order_id, actor }: Pick<Input, "order_id" | "actor">,
+) {
   try {
     const cash = await readCash(container, order_id);
-    if (cash && !cashMayBeOut(cash.order)) await openWhatIsOwed(container, order_id, actor);
+    if (cash && cashOutBefore(cash) === 0) await openWhatIsOwed(container, order_id, actor);
   } catch (err) {
     container
       .resolve(ContainerRegistrationKeys.LOGGER)

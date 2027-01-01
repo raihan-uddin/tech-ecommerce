@@ -1102,7 +1102,9 @@ function CashSection({
     },
   });
   if (!due.length) return null;
-  if (cash?.record.kind === "ahead" && change?.kind !== "down") {
+  if (cash?.record.kind === "ahead" && !cash.waiting) {
+    // Nothing is owed any more: nothing to collect either.
+    if (!cash.record.amount) return null;
     return (
       <div lang={lang} className="flex flex-col gap-y-2 px-6 py-4" data-testid="cash-ahead">
         <Text weight="plus">{t(text.title)}</Text>
