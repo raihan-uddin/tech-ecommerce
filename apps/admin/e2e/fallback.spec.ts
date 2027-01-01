@@ -54,16 +54,13 @@ test("the rail opens places without a screen in the old admin, in a new tab, and
 }) => {
   await as(page, OWNER);
   await page.goto("/");
-  const settings = rail(page).getByRole("link", {
-    name: "Settings (opens the old admin in a new tab)",
+  const seo = rail(page).getByRole("link", {
+    name: "SEO & growth (opens the old admin in a new tab)",
   });
-  await expect(settings).toHaveAttribute("href", old("/settings"));
-  await expect(settings).toHaveAttribute("target", "_blank");
-  await expect(settings).toHaveAttribute("title", "Opens the old admin in a new tab");
-  for (const [name, path] of [
-    ["SEO & growth", "/seo"],
-    ["Apps", "/settings/business"],
-  ] as const) {
+  await expect(seo).toHaveAttribute("href", old("/seo"));
+  await expect(seo).toHaveAttribute("target", "_blank");
+  await expect(seo).toHaveAttribute("title", "Opens the old admin in a new tab");
+  for (const [name, path] of [["Apps", "/settings/business"]] as const) {
     await expect(rail(page).getByRole("link", { name: new RegExp(`^${name}`) })).toHaveAttribute(
       "href",
       old(path),
@@ -73,6 +70,11 @@ test("the rail opens places without a screen in the old admin, in a new tab, and
   await expect(rail(page).getByRole("link", { name: "Catalogue" })).toHaveAttribute(
     "href",
     "/catalogue",
+  );
+  // Settings has its screen here now (issue 469).
+  await expect(rail(page).getByRole("link", { name: "Settings" })).toHaveAttribute(
+    "href",
+    "/settings",
   );
   // Promotions has its screen here now (issue 2391): never the old admin's.
   await expect(
@@ -84,8 +86,8 @@ test("the rail opens places without a screen in the old admin, in a new tab, and
   );
   await shot(page, "fallback-rail-1440");
 
-  const [tab] = await Promise.all([page.waitForEvent("popup"), settings.click()]);
-  await expect(tab).toHaveURL(old("/settings"));
+  const [tab] = await Promise.all([page.waitForEvent("popup"), seo.click()]);
+  await expect(tab).toHaveURL(old("/seo"));
   await expect(page).toHaveURL(`${app}/`);
 });
 
@@ -104,16 +106,16 @@ test("opened by its address, a place says where the job is done and links there"
   page,
 }) => {
   await as(page, OWNER);
-  await page.goto("/settings");
+  await page.goto("/seo");
   const main = page.getByRole("main");
-  await expect(main.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "SEO & growth", level: 1 })).toBeVisible();
   await expect(main.getByRole("heading", { name: "In the old admin for now" })).toBeVisible();
-  await expect(main).toContainText("Settings is not in the new admin yet.");
+  await expect(main).toContainText("SEO & growth is not in the new admin yet.");
   await expect(main).not.toContainText("not in this app yet");
   const open = main.getByRole("link", {
-    name: "Open Settings in the old admin (opens in a new tab)",
+    name: "Open SEO & growth in the old admin (opens in a new tab)",
   });
-  await expect(open).toHaveAttribute("href", old("/settings"));
+  await expect(open).toHaveAttribute("href", old("/seo"));
   await expect(open).toHaveAttribute("target", "_blank");
   await shot(page, "fallback-page-1440");
 
@@ -133,12 +135,12 @@ test("⌘K marks them as the old admin and opens them in a new tab", async ({ pa
   ).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Jump to a page or product" });
-  await page.getByRole("combobox", { name: "Search pages and products" }).fill("settings");
+  await page.getByRole("combobox", { name: "Search pages and products" }).fill("seo");
   const first = palette.getByRole("option").first();
-  await expect(first).toContainText("Settings");
+  await expect(first).toContainText("SEO & growth");
   await expect(first).toContainText("Old admin");
   const [tab] = await Promise.all([page.waitForEvent("popup"), page.keyboard.press("Enter")]);
-  await expect(tab).toHaveURL(old("/settings"));
+  await expect(tab).toHaveURL(old("/seo"));
 });
 
 test("on a phone: the More menu marks them, and the page fits 390", async ({ page }) => {
@@ -148,12 +150,12 @@ test("on a phone: the More menu marks them, and the page fits 390", async ({ pag
   await rail(page).getByRole("button", { name: "More" }).click();
   const menu = page.getByRole("dialog", { name: "Menu" });
   await expect(
-    menu.getByRole("link", { name: "Settings (opens the old admin in a new tab)" }),
-  ).toHaveAttribute("href", old("/settings"));
+    menu.getByRole("link", { name: "SEO & growth (opens the old admin in a new tab)" }),
+  ).toHaveAttribute("href", old("/seo"));
   await shot(page, "fallback-menu-390");
-  await page.goto("/settings");
+  await page.goto("/seo");
   await expect(
-    page.getByRole("link", { name: "Open Settings in the old admin (opens in a new tab)" }),
+    page.getByRole("link", { name: "Open SEO & growth in the old admin (opens in a new tab)" }),
   ).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await shot(page, "fallback-page-390");

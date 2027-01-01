@@ -2128,3 +2128,120 @@ export const EMAIL_RECOVERY = {
     unavailable: "The link was not sent. Try again later. If it happens again, tell the developer.",
   },
 } as const;
+
+/** Settings (issues 469, 472, 478). */
+export const SETTINGS = {
+  title: "Settings",
+  intro: "How the shop works: its details, prices of services and the rules behind them.",
+  listLabel: "Settings sections",
+  noSections: "Your role has no settings to see. Ask the Owner if you need one.",
+  sections: {
+    store: {
+      label: "Store details",
+      description: "Names, contact and legal numbers on the website, emails and invoices",
+    },
+    installation: {
+      label: "Installation prices",
+      description: "What the Package Builder charges to install a package",
+    },
+    address: { label: "Address & hours", description: "Showroom address, map pin, opening hours" },
+    shop: {
+      label: "Payments, delivery & more",
+      description: "Payments, delivery, couriers, VAT, stock, pricing and quotations",
+    },
+    notifications: { label: "Notifications", description: "SMS and email messages to customers" },
+    theme: { label: "Theme & layout", description: "Colours, logo and what the home page shows" },
+    builder: {
+      label: "Package Builder rules",
+      description: "Recording, power, cable and the Security builder",
+    },
+    staff: { label: "Staff & roles", description: "Who can sign in and what each role may do" },
+    activity: { label: "Activity log", description: "Who changed what, and when" },
+    system: { label: "System status", description: "Whether the shop's services are running" },
+  },
+  store: {
+    names: {
+      title: "Business",
+      help: "Names shown in the header, footer, emails and invoices.",
+    },
+    contact: {
+      title: "Contact",
+      help: "The phone numbers and emails customers see. More phone numbers are in the old admin.",
+    },
+    legal: { title: "Legal numbers", help: "Printed on invoices and in the website footer." },
+    savedNote: "A saved change shows on the website within a minute.",
+    fixFirst: "Fix the marked boxes first.",
+    readOnly: "You can see these details; only the Owner or a Manager can change them.",
+    fields: {
+      tradingEn: { label: "Shop name", fix: "Type the shop name, up to 120 letters." },
+      tradingBn: { label: "Shop name in Bangla", fix: "Up to 120 letters." },
+      legalName: {
+        label: "Legal name (as on the trade licence)",
+        fix: "Type the legal name, up to 200 letters.",
+      },
+      shortName: { label: "Short name", fix: "Type a short name, up to 60 letters." },
+      taglineEn: { label: "Tagline", fix: "Up to 160 letters." },
+      taglineBn: { label: "Tagline in Bangla", fix: "Up to 160 letters." },
+      hotline: {
+        label: "Hotline (mobile)",
+        fix: "Type a Bangladesh mobile number, like 01712345678.",
+      },
+      whatsapp: {
+        label: "WhatsApp (optional)",
+        fix: "Type a Bangladesh mobile number, like 01712345678, or leave it empty.",
+      },
+      emailInfo: {
+        label: "Email: general (optional)",
+        fix: "Type an email address, or leave it empty.",
+      },
+      emailSales: {
+        label: "Email: sales (optional)",
+        fix: "Type an email address, or leave it empty.",
+      },
+      emailSupport: {
+        label: "Email: support (optional)",
+        fix: "Type an email address, or leave it empty.",
+      },
+      tradeLicence: { label: "Trade licence no. (optional)", fix: "Up to 60 characters." },
+      tin: { label: "TIN (optional)", fix: "A TIN has 12 digits, or leave it empty." },
+      bin: {
+        label: "BIN, VAT registration (optional)",
+        fix: "A BIN has 9 or 13 digits, or leave it empty.",
+      },
+      dbid: { label: "DBID (optional)", fix: "Up to 60 characters." },
+    },
+  },
+  installation: {
+    title: "Installation prices",
+    help: "The installation price depends on the value of the parts. Customers see it at once; above the last band they get a quote after a site survey.",
+    method: "Pricing method",
+    bands: "By package value (bands)",
+    bandsHelp: "The builder shows the installation price from the bands below.",
+    phone: "Confirmed by phone",
+    phoneHelp:
+      "The builder shows no installation price; you confirm it on the call. The bands are kept, not used.",
+    tableLabel: "Installation price bands",
+    value: "Package value (parts)",
+    upToLabel: (n: number) => `Band ${n}: parts up to (৳)`,
+    priceLabel: (n: number) => `Band ${n}: installation price (৳)`,
+    price: "Installation (৳)",
+    upToColumn: "Parts up to (৳)",
+    remove: (n: number) => `Remove band ${n}`,
+    add: "Add a band",
+    upTo: (amount: string) => `Up to ${amount}`,
+    above: (amount: string) => `Above ${amount}: site survey quote`,
+    extra: "Extra charges (added on top)",
+    above15: "Camera mounted above 15 ft, per camera (৳)",
+    above15Help: "Added for each camera the customer says is mounted above 15 ft. 0 = no extra.",
+    more: "Recording, cable and the other builder rules are in the old admin.",
+    readOnly:
+      "You can see these prices; only staff who may change the Builder rules can save them.",
+    savedNote: "A save applies to new builds at once; quotations already sent keep their prices.",
+    errors: {
+      upTo: "Type a whole amount in taka, from 1.",
+      price: "Type a whole amount in taka, 0 or more.",
+      order: "Each band must end above the one before it.",
+      other: "These bands cannot be saved. Check the amounts.",
+    },
+  },
+} as const;

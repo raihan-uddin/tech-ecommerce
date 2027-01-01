@@ -71,8 +71,8 @@ export const RAIL: readonly RailItem[] = [
     id: "settings",
     label: "Settings",
     href: "/settings",
+    // Its screen links each section not built here yet to the old admin (issue 469).
     menu: "/settings/store",
-    old: "/settings",
   },
 ];
 

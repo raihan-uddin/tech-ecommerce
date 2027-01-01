@@ -69,6 +69,11 @@ const isPlain = (v: unknown): v is Record<string, unknown> =>
 
 export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/me/permissions" },
+  // Settings (issues 472, 478): store details and the Builder rules' installation prices. Only
+  // these two keys; the server decides who may read and save each (settingsRead, settingsWrite).
+  { methods: ["GET", "POST"], path: "/admin/settings/business" },
+  { methods: ["GET", "POST"], path: "/admin/settings/builder" },
+  { methods: ["GET"], path: "/admin/builder/status" },
   // The activity card (#2364), and the history of an order and a customer: `audit.view`, filtered by the query.
   { methods: ["GET"], path: "/admin/audit" },
   // Products list and its filters (R1-6, R1-7).

@@ -6,6 +6,7 @@ import {
   resetPromotions,
   setPromotionsFake,
 } from "./fake-promotions.mjs";
+import { resetSettings, setSettingsFake, settingsRoute, settingsState } from "./fake-settings.mjs";
 
 const port = Number(process.env.PORT ?? 4011);
 const log = [];
@@ -1091,6 +1092,7 @@ const server = createServer(async (req, res) => {
     BRANDS.length = SEEDED.brands;
     CATEGORIES.length = SEEDED.categories;
     resetPromotions(); // Promotions (issue 2391)
+    resetSettings(); // Settings (issues 472, 478)
     fillerBrands = 0; // Brand filter (issue 2339)
     orderWrites.clear(); // COD calls and staff notes (issue 2405)
     return send(res, 204);
@@ -1107,6 +1109,9 @@ const server = createServer(async (req, res) => {
     return res.end(PNG);
   }
   if (req.method === "GET" && url.pathname === "/fake/state") return send(res, 200, product);
+  if (req.method === "GET" && url.pathname === "/fake/settings") {
+    return send(res, 200, settingsState());
+  }
   if (req.method === "GET" && url.pathname === "/fake/promotions") {
     return send(res, 200, promotionsState());
   }
@@ -1134,6 +1139,10 @@ const server = createServer(async (req, res) => {
   // Until the next reset: who is signed in, and what the overview says is missing.
   if (req.method === "POST" && url.pathname === "/fake/me") {
     me = JSON.parse(raw);
+    return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/settings") {
+    setSettingsFake(JSON.parse(raw || "{}"));
     return send(res, 204);
   }
   if (req.method === "POST" && url.pathname === "/fake/promotions") {
@@ -1322,6 +1331,8 @@ const server = createServer(async (req, res) => {
     }
     return send(res, 200, { created: [], updated, deleted: { ids: [] } });
   }
+  const settled = settingsRoute(req, url, body, me); // Settings (issues 472, 478)
+  if (settled) return send(res, settled[0], settled[1]);
   const promoted = promotionsRoute(req, url, body, { me, catalogue: products });
   if (promoted) return send(res, promoted[0], promoted[1]);
   const stocked = pricesOn && priceStockRoute(req, url, body); // Prices & stock (issue 2319)
