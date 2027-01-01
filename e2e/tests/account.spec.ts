@@ -274,6 +274,19 @@ test("my orders: status tabs with counts, search by order number, 10 per page", 
   await expect(main.getByRole("heading", { name: "No orders match" })).toBeVisible();
   await main.getByRole("link", { name: "Show all orders" }).click();
   await expect(cards).toHaveCount(10);
+  // Issue 2112: older orders placed without signing in may be missing from the list.
+  await expect(main).toContainText("Ordered without signing in?");
+  await expect(main.getByRole("link", { name: "Track it here" })).toHaveAttribute(
+    "href",
+    "/track-order",
+  );
+  await page.goto("/bn/account/orders");
+  await expect(cards).toHaveCount(10);
+  await expect(main).toContainText("লগইন না করে অর্ডার করেছেন?");
+  await expect(main.getByRole("link", { name: "অর্ডারটি এখানে ট্র্যাক করুন" })).toHaveAttribute(
+    "href",
+    "/bn/track-order",
+  );
 });
 
 test("my orders: Buy again puts a delivered order's lines in the cart and reports refused ones", async ({

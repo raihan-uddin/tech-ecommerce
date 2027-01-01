@@ -13,6 +13,13 @@ import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(300 * 1000);
 
+// The rules alone, one run at a time: what starts a run is in order-join-live.spec.ts.
+jest.mock("../../src/lib/order-join", () => ({
+  ...jest.requireActual("../../src/lib/order-join"),
+  joinInBackground: () => undefined,
+  accountOfGuestOrder: async () => null,
+}));
+
 // Orders placed without signing in join the account of the same customer (issue 2112): only
 // with the email its holder confirmed AND the same mobile number, once in an order's life, never
 // while a change is open on it, and never an order staff moved or a customer that was erased.

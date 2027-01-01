@@ -1820,6 +1820,11 @@ export default defineMiddlewares({
       middlewares: [...nextOrderStep(orderInPath), refuseOpenChange],
     },
     {
+      matcher: "/admin/orders/:id/joined-account",
+      methods: ["DELETE"],
+      middlewares: [...nextOrderStep(orderInPath), refuseOpenChange],
+    },
+    {
       matcher: "/admin/payment-collections/:id/mark-as-paid",
       methods: ["POST"],
       middlewares: [

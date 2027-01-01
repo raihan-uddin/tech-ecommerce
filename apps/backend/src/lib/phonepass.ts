@@ -18,6 +18,7 @@ import { auditActor } from "./audit/actor";
 import { recordAuditWithRetry } from "./audit/record";
 import { normalizeBdMobile } from "./bd-mobile";
 import { loginPhoneOfCustomer } from "./customer-credentials";
+import { joinInBackground } from "./order-join";
 
 /**
  * Customer phone + password login (#213): body schemas, the identifier lookup and the
@@ -101,15 +102,17 @@ export async function findAccount(
 /**
  * Login: the provider only knows phone numbers, so an email is swapped for the account's
  * number here. Unknown identifiers become "" and fail in the provider like a wrong password.
+ * After the sign-in, orders the customer placed without one join the account (issue 2112).
  */
 export async function resolveLoginIdentifier(
   req: MedusaRequest,
-  _res: MedusaResponse,
+  res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
   const body = req.validatedBody as z.infer<typeof LoginBody>;
   const account = await findAccount(req.scope, body.identifier);
   req.body = { identifier: account?.phone ?? "", password: body.password };
+  if (account?.customerId) joinInBackground(res, req.scope, account.customerId, "sign_in");
   next();
 }
 
@@ -255,6 +258,10 @@ export async function customerPhoneGuard(
     }
   }
   const validated = req.validatedBody as { phone?: string | null } | undefined;
+  // A Google customer's first number: with it, orders placed without signing in can join.
+  if (!creating && !login && given) {
+    joinInBackground(res, req.scope, req.auth_context.actor_id, "number_added");
+  }
   if (phone) {
     body.phone = phone;
     if (validated) validated.phone = phone;

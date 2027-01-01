@@ -395,8 +395,8 @@ export type EmailConfirmState =
   | { status: "idle" }
   /** An email-change link: the account has its new email. */
   | { status: "changed" }
-  /** A confirm-your-email link (issue 1588). */
-  | { status: "confirmed" }
+  /** A confirm-your-email link (issue 1588). `holder`: opened while signed in to its account. */
+  | { status: "confirmed"; holder: boolean }
   /** Either kind of link, for another account than the one signed in here. */
   | { status: "other" }
   /** The link is refused, and the signed-in customer's own email is confirmed already. */
@@ -467,19 +467,20 @@ export async function confirmEmail(
   try {
     // With the customer's own sign-in when there is one: after an email change the backend then
     // sends a fresh token for this browser, and signs every other session of the customer out.
-    const res = await post<{ ok: true; kind: "changed" | "confirmed"; token?: string }>(
-      "/store/customers/email-confirm",
-      { token },
-      await backendClientHeaders(),
-    );
+    const res = await post<{
+      ok: true;
+      kind: "changed" | "confirmed";
+      token?: string;
+      holder?: boolean;
+    }>("/store/customers/email-confirm", { token }, await backendClientHeaders());
     if (res.token) await setSessionCookie(res.token);
     if (res.kind !== "confirmed") {
       // The fresh session comes only when the link is the signed-in customer's own.
       return { status: before && !res.token ? "other" : "changed" };
     }
-    // The account signed in here was confirmed already, or still is not: another one's link.
-    const after = before && (await emailConfirmation());
-    return { status: before?.confirmed || after?.confirmed === false ? "other" : "confirmed" };
+    // Signed in here, but not to the link's account: another one's link.
+    if (before && !res.holder) return { status: "other" };
+    return { status: "confirmed", holder: res.holder === true };
   } catch (err) {
     if (err instanceof BackendError) {
       if (err.status === 400) {

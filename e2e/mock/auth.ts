@@ -27,6 +27,8 @@ type Customer = {
   tokenVersion: number;
   /** The address that was confirmed; the flag is true only while it is still `email`. */
   confirmedEmail?: string | null;
+  /** The address confirmed from inside the account (issue 2112); counts while it is `email`. */
+  holderEmail?: string | null;
   metadata: Json | null;
 };
 
@@ -120,6 +122,7 @@ export function customerFor(req: IncomingMessage): Customer | undefined {
 const linkToken = () => randomBytes(32).toString("base64url");
 
 export const emailConfirmed = (c: Customer) => !!c.email && c.confirmedEmail === c.email;
+const holderConfirmed = (c: Customer) => emailConfirmed(c) && c.holderEmail === c.email;
 
 /** "Emails" the confirm link; false when the address has had its links for the day. */
 function sendConfirmLink(c: Customer, locale: string): boolean {
@@ -146,6 +149,7 @@ function publicCustomer(c: Customer) {
   const copy: Partial<Customer> = { ...c };
   delete copy.password;
   delete copy.confirmedEmail;
+  delete copy.holderEmail;
   return copy;
 }
 
@@ -192,7 +196,11 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
   }
   if (path === "/__mock/confirm-email" && method === "POST") {
     const c = byEmail(url.searchParams.get("email"));
-    if (c) c.confirmedEmail = c.email;
+    // `?holder=0`: confirmed, but not from inside the account (issue 2112).
+    if (c) {
+      c.confirmedEmail = c.email;
+      c.holderEmail = url.searchParams.get("holder") === "0" ? null : c.email;
+    }
     return (json(res, c ? 200 : 404, { ok: !!c }), true);
   }
 
@@ -222,6 +230,7 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         google: true,
         tokenVersion: 0,
         confirmedEmail: email,
+        holderEmail: email,
         metadata: { signed_up_with: "google" },
       };
       customers.set(c.id, c);
@@ -436,7 +445,14 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
     const c = customerFor(req);
     if (!c) return (json(res, 401, { type: "unauthorized", message: "Unauthorized" }), true);
     if (method === "GET") {
-      return (json(res, 200, { email: c.email, confirmed: emailConfirmed(c) }), true);
+      return (
+        json(res, 200, {
+          email: c.email,
+          confirmed: emailConfirmed(c),
+          holder: holderConfirmed(c),
+        }),
+        true
+      );
     }
     return run((b) => {
       const n = (confirmRequests.get(c.id) ?? 0) + 1;
@@ -449,7 +465,7 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         return json(res, 400, { type: "invalid_data", message: "Unrecognized fields" });
       }
       if (!c.email) return json(res, 409, { type: "not_allowed", code: "no_email" });
-      if (emailConfirmed(c)) return json(res, 200, { status: "confirmed" });
+      if (holderConfirmed(c)) return json(res, 200, { status: "confirmed" });
       if (!sendConfirmLink(c, b.locale === "bn" ? "bn" : "en")) {
         return json(res, 429, { ...tooMany, code: "recipient_limit" }, { "retry-after": "86400" });
       }
@@ -497,9 +513,12 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
       const link = [...emailConfirms].find(([, l]) => l.token === tok);
       const owner = link && [...customers.values()].find((x) => x.id === link[0]);
       if (owner && owner.email === link[1].email) {
+        // Opened while signed in to the link's own account: the holder's confirmation.
+        const holder = customerFor(req)?.id === owner.id;
         owner.confirmedEmail = owner.email;
+        if (holder) owner.holderEmail = owner.email;
         emailConfirms.delete(owner.id);
-        return json(res, 200, { ok: true, kind: "confirmed" });
+        return json(res, 200, { ok: true, kind: "confirmed", holder });
       }
       if (!pending) {
         return json(res, 400, { type: "not_allowed", code: "invalid_token", message: "Invalid" });
@@ -519,6 +538,7 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
       const sameCustomer = customerFor(req)?.id === c.id;
       c.email = pending.newEmail;
       c.confirmedEmail = pending.newEmail;
+      if (sameCustomer) c.holderEmail = pending.newEmail;
       c.tokenVersion += 1;
       if (pending.oldEmail) emailNotices.push({ to: pending.oldEmail, stage: "completed" });
       const done = { ok: true, kind: "changed" };
