@@ -255,8 +255,9 @@ export function stockStates(
 
 /**
  * A product's units by location (issue 2312), its variants summed: stocked minus reserved, and a
- * kit or bundle counts as many as its scarcest part allows there. `total` is over the locations
- * the shop sells from (`totalQty` per variant). Only locations where a variant has a level are
+ * kit or bundle counts as many as its scarcest part allows there. `total` is the sum of the
+ * locations the shop sells from, so it never exceeds what the listed locations add up to (a kit's
+ * parts at two locations make no kit; issue 2329). Only locations where a variant has a level are
  * listed. null when a variant's stock is not counted (managed inventory off).
  */
 export function productStockByLocation(
@@ -264,10 +265,8 @@ export function productStockByLocation(
   locations: SellableLocations,
 ): { total: number; by_location: Record<string, number> } | null {
   if (variants.some((v) => v.manage_inventory === false)) return null;
-  let total = 0;
   const byLocation: Record<string, number> = {};
   for (const v of variants) {
-    total += totalQty(v, locations);
     const items = v.inventory_items ?? [];
     const at = new Set(
       items.flatMap((it) => (it.inventory?.location_levels ?? []).map((l) => l.location_id ?? "")),
@@ -277,5 +276,8 @@ export function productStockByLocation(
       byLocation[id] = (byLocation[id] ?? 0) + units;
     }
   }
+  const total = Object.entries(byLocation)
+    .filter(([id]) => !locations || locations.has(id))
+    .reduce((sum, [, units]) => sum + units, 0);
   return { total, by_location: byLocation };
 }

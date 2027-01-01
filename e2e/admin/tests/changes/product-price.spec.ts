@@ -116,3 +116,52 @@ test("Accounts: sees the price, cannot change it; a published product without a 
   await expect(page.getByLabel("New price (whole taka)")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Save price" })).toHaveCount(0);
 });
+
+test("Owner: a new price that leaves the card price outside 1–1.5 × cannot be saved (issue 2350)", async ({
+  browser,
+}) => {
+  const owner = await staffApi("owner");
+  const product = await createProduct(owner, {
+    sku: `E2E-CARD-${Date.now()}`,
+    manageInventory: false,
+  });
+  const variantId = product.variants[0]!.id;
+  await ok(
+    await owner.post(`/admin/products/${product.id}/variants/${variantId}`, {
+      data: { prices: [{ currency_code: "bdt", amount: 5000 }] },
+    }),
+  );
+  await ok(
+    await owner.post(`/admin/variants/${variantId}/pricing`, {
+      data: { card_amount: 6000, call_for_price: false },
+    }),
+  );
+
+  const page = await (await browser.newContext({ storageState: staffState("owner") })).newPage();
+  await page.goto(`/app/products/${product.id}`, { waitUntil: "domcontentloaded" });
+  const input = page.getByLabel("New price (whole taka)");
+  const save = page.getByRole("button", { name: "Save price" });
+  // 6000 is above 1.5 × 3000: Save is off, and the box says to change the card price first.
+  await input.fill("3000");
+  await expect(
+    page.getByText(/The card price ৳6,000 must be between ৳3,000 and 1.5 × it/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Change or remove the card price first" }),
+  ).toHaveAttribute("href", new RegExp(`/products/${product.id}/variants/${variantId}$`));
+  await expect(save).toBeDisabled();
+  // The server refuses it too.
+  const refused = await owner.post(`/admin/variants/${variantId}/shop-price`, {
+    data: { amount: 3000 },
+  });
+  expect(refused.status()).toBe(400);
+
+  // 4500 keeps 6000 within 1–1.5 ×: saved, the card price stays.
+  await input.fill("4500");
+  await expect(page.getByText(/must be between/)).toHaveCount(0);
+  await save.click();
+  await expect(page.getByText("Price saved")).toBeVisible();
+  await expect
+    .poll(async () => (await variantPrices(product.id, variantId)).map((p) => p.amount))
+    .toEqual([4500]);
+});

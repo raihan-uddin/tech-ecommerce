@@ -10,7 +10,7 @@ import { parseTaka } from "../lib/catalogue";
 import { useLang } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
 import { usePermissions } from "../lib/permissions";
-import { cardOutOfRange, regionConflict } from "../lib/product-price";
+import { cardBlocksSave, paidAfterSave, regionConflict } from "../lib/product-price";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 
 const LINK = "text-ui-fg-interactive-hover hover:underline";
@@ -63,6 +63,14 @@ function VariantLine({
   const region = info?.region_amount ?? null;
   const paid = info?.amount ?? null;
   const amount = parseTaka(text);
+  const removeRegionSent = region !== null && removeRegion;
+  const card = info?.card_amount ?? null;
+  // What customers will pay after the save: the value the server checks the card price against.
+  const willPay =
+    typeof amount === "number" && amount > 0
+      ? paidAfterSave(region, removeRegionSent, amount)
+      : null;
+  const cardBlocked = willPay !== null && cardBlocksSave(card, paid, willPay);
   const variantPage = `/products/${product.id}/variants/${variant.id}`;
 
   const save = useMutation({
@@ -71,7 +79,7 @@ function VariantLine({
     mutationFn: (value: number) =>
       apiPost<{ pricing: Pricing }>(`/admin/variants/${variant.id}/shop-price`, {
         amount: value,
-        remove_region: region !== null && removeRegion,
+        remove_region: removeRegionSent,
       }),
     onSuccess: (res) => {
       toast.success(t({ en: "Price saved", bn: "দাম সেভ হয়েছে" }));
@@ -86,6 +94,7 @@ function VariantLine({
   const tooLow = guardOn && belowMinMargin(amount, info.cost_amount, info.min_margin_pct);
   const confirmSave = async () => {
     if (save.isPending || infoQ.isLoading || typeof amount !== "number" || amount <= 0) return;
+    if (cardBlocked) return;
     if (tooLow) {
       const lowest = formatTaka(
         lowestAllowedPrice(info!.cost_amount as number, info!.min_margin_pct),
@@ -105,7 +114,6 @@ function VariantLine({
   };
 
   const noPrice = product.status === "published" && paid === null && info?.call_for_price === false;
-  const card = info?.card_amount ?? null;
 
   return (
     <div className="flex flex-col gap-y-3 px-6 py-4">
@@ -185,7 +193,7 @@ function VariantLine({
             <Button
               size="small"
               className="shrink-0"
-              disabled={typeof amount !== "number" || amount <= 0 || infoQ.isLoading}
+              disabled={typeof amount !== "number" || amount <= 0 || infoQ.isLoading || cardBlocked}
               isLoading={save.isPending}
               onClick={() => void confirmSave()}
             >
@@ -197,12 +205,19 @@ function VariantLine({
               {t({ en: "Whole taka above 0 only", bn: "শুধু 0-এর বেশি পূর্ণ টাকা লিখুন" })}
             </Text>
           )}
-          {typeof amount === "number" && amount > 0 && cardOutOfRange(card, amount) && (
-            <Text size="xsmall" className="text-ui-fg-subtle">
+          {cardBlocked && (
+            <Text size="xsmall" className="text-ui-fg-error">
               {t({
-                en: `The card price ${formatTaka(card)} should be between the new price and 1.5 × it: change it on the variant after saving.`,
-                bn: `কার্ডে দাম ${formatTaka(card)} নতুন দাম ও তার 1.5 গুণের মধ্যে থাকা উচিত: সেভের পর ভ্যারিয়েন্টে গিয়ে বদলান।`,
+                en: `The card price ${formatTaka(card)} must be between ${formatTaka(willPay)} and 1.5 × it. `,
+                bn: `কার্ডে দাম ${formatTaka(card)} অবশ্যই ${formatTaka(willPay)} ও তার 1.5 গুণের মধ্যে থাকতে হবে। `,
               })}
+              <Link to={variantPage} className={LINK}>
+                {t({
+                  en: "Change or remove the card price first",
+                  bn: "আগে কার্ডে দাম বদলান বা মুছুন",
+                })}
+              </Link>
+              {t({ en: ", then save this price.", bn: ", তারপর এই দাম সেভ করুন।" })}
             </Text>
           )}
         </div>
