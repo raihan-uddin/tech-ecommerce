@@ -14,6 +14,7 @@ import {
 } from "./price-margin-text";
 import { can } from "./rbac/guard";
 import { OWNER_ROLE } from "./rbac/matrix";
+import { pricingContext } from "./search/documents";
 import { CURRENCY } from "./seed-store";
 
 /**
@@ -62,16 +63,14 @@ function charged(prices: ReturnType<typeof open>, quantity: number) {
   return amounts.length ? Math.min(...amounts) : null;
 }
 
-const regionOf = (p: SellingPrice) => p.rules?.region_id;
-
 /**
  * The prices some customer would pay, at some quantity, that are new or lower than before. Taking
  * a price away counts too, when it uncovers a lower one ("Price Bangladesh" over "Price BDT").
- * Saving the shop price over a removed region price moves what the region paid to everyone, so the
- * lower of the two is what it is compared with: 1500 with a region price of 950, saved as 960, is
- * a raise (the shop sells in one region).
+ * Saving the shop price over the removed price of the shop's own region moves what its customers
+ * paid to everyone, so the lower of the two is what it is compared with: 1500 with a region price
+ * of 950, saved as 960, is a raise. Not so for another region: its price is not what they paid.
  */
-export function newOrLower({ before, after }: PriceChange): number[] {
+export function newOrLower({ before, after }: PriceChange, shopRegion?: string): number[] {
   const own = (p: SellingPrice) => p.currency_code.toLowerCase() === CURRENCY;
   const [was, now] = [before.filter(own), after.filter(own)];
   const both = [...was, ...now];
@@ -85,14 +84,14 @@ export function newOrLower({ before, after }: PriceChange): number[] {
     1,
     ...both.flatMap((p) => [p.min_quantity ?? 1, (p.max_quantity ?? 0) + 1]),
   ]);
-  const removed = new Set(
-    was.map(regionOf).filter((r) => r != null && !now.some((p) => regionOf(p) === r)),
-  );
+  const has = (prices: SellingPrice[]) => prices.some((p) => p.rules?.region_id === shopRegion);
+  const removed = shopRegion !== undefined && has(was) && !has(now);
   const found = new Set<number>();
   for (const who of customers.values()) {
-    const places = who.has("region_id")
-      ? []
-      : [...removed].map((r) => new Map(who).set("region_id", JSON.stringify(r)));
+    const places =
+      removed && !who.has("region_id")
+        ? [new Map(who).set("region_id", JSON.stringify(shopRegion))]
+        : [];
     const [nowOpen, wasOpen] = [open(now, who), [who, ...places].map((w) => open(was, w))];
     for (const quantity of quantities) {
       const amount = charged(nowOpen, quantity);
@@ -149,12 +148,14 @@ export async function checkMargin(
       { take: null },
     );
   const costOf = new Map(costs.map((c) => [c.variant_id, Number(c.cost_amount)]));
+  // The region the storefront sells in; without one, no region price counts as the shop's.
+  const shopRegion = (await pricingContext(container))?.region_id;
   const known = changes
     .filter((c) => (costOf.get(c.variant_id) ?? 0) > 0)
     .map((c) => ({
       id: c.variant_id,
       // More than can be compared (made by a script or in a draft): all prices count as new.
-      amounts: newOrLower(c.before.length > MAX_PRICES ? { ...c, before: [] } : c),
+      amounts: newOrLower(c.before.length > MAX_PRICES ? { ...c, before: [] } : c, shopRegion),
     }))
     .filter((c) => c.amounts.length);
   if (!known.length) return fine;

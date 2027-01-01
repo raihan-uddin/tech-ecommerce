@@ -298,6 +298,16 @@ medusaIntegrationTestRunner({
           expect(answer(await save(1400, pricer))).toEqual(HIDDEN);
           expect(await amounts()).toHaveLength(2);
         }
+        // Another region's price is not what customers here pay.
+        const elsewhere = await getContainer()
+          .resolve(Modules.REGION)
+          .createRegions({ name: "Elsewhere", currency_code: "bdt" });
+        const there = { ...bdt(500), rules: { region_id: elsewhere.id } };
+        const two = { prices: [bdt(1500), there], below_margin_reason: REASON };
+        expect(answer(await post(path, two, owner))).toEqual(SAVED);
+        expect(answer(await post(path, { prices: [bdt(500)] }, manager))).toEqual(BELOW);
+        expect(answer(await post(box, remove(500), manager))).toEqual(BELOW);
+        expect((await amounts()).sort()).toEqual([1500, 500]);
         // It stays: everyone else would pay less than now.
         await set(1500, 950);
         expect(answer(await post(box, { amount: 960 }, manager))).toEqual(BELOW);

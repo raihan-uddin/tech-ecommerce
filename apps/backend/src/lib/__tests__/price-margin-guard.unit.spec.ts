@@ -6,8 +6,8 @@ const p = (amount: number, more: Partial<SellingPrice> = {}): SellingPrice => ({
   ...more,
 });
 const region = { rules: { region_id: "reg_1" } };
-const change = (before: SellingPrice[], after: SellingPrice[]) =>
-  newOrLower({ variant_id: "v", before, after }).sort((a, b) => a - b);
+const change = (before: SellingPrice[], after: SellingPrice[], shopRegion?: string) =>
+  newOrLower({ variant_id: "v", before, after }, shopRegion ?? "reg_1").sort((a, b) => a - b);
 
 describe("newOrLower (issue 2435)", () => {
   it("a first price and a lower one count; the same and a higher one do not", () => {
@@ -43,6 +43,9 @@ describe("newOrLower (issue 2435)", () => {
     // The region's price stays: the others would pay less than before.
     expect(change(both, [p(96), p(95, region)])).toEqual([96]);
     expect(change([p(90), p(150, region)], [p(90)])).toEqual([90]);
+    // The price of a region the shop does not sell in: nobody here paid it.
+    expect(change(both, [p(96)], "reg_2")).toEqual([96]);
+    expect(change([...both, p(40, { rules: { region_id: "reg_2" } })], [p(40)])).toEqual([40]);
     // A customer group without a price of its own in the region.
     const group = p(140, { rules: { "customer.groups.id": "g" } });
     expect(change([...both, group], [p(96), group])).toEqual([]);

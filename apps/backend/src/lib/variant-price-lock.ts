@@ -26,6 +26,8 @@ export const PRICES_BUSY_MESSAGE =
  * - Redis away: no lock, so no price is saved (409 after 3 seconds).
  * - The lock is renewed while `fn` runs. If Redis goes away for a minute in the middle it is lost;
  *   the save itself is finished then, so its answer counts and the log says so.
+ * - Giving the lock back needs Redis too: if Redis stops during a save, the price can be saved
+ *   while the answer waits until Redis is back.
  */
 export async function withVariantPriceLock<T>(
   container: MedusaContainer,
