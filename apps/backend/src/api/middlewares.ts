@@ -112,6 +112,7 @@ import { refuseBeforeDelivery, refuseOtherAmount } from "../lib/cash-advance";
 import { keepCashOpenAfter, refuseMoreThanCollected } from "../lib/cash-payment";
 import { isOwnDelivery } from "../lib/couriers";
 import { limitAddressTexts } from "../lib/address-limits";
+import { unlinkedText } from "../lib/email/typed-text";
 import { parcelTextProblem, type ParcelLabel } from "../lib/parcel-links";
 import { storeNameGuard } from "../lib/shop-text-guard";
 import { refuseMoneyOnDraft } from "../lib/draft-payment";
@@ -495,6 +496,8 @@ export async function checkLabels(
   }
   // Core has checked and copied the body by now: the copy is what its route saves.
   const checked = req.validatedBody as typeof body;
+  const data = checked?.additional_data;
+  if (typeof data?.courier === "string") data.courier = unlinkedText(data.courier);
   for (const l of checked?.labels ?? []) {
     l.tracking_number = (l.tracking_number as string).trim();
     if (typeof l.tracking_url === "string") l.tracking_url = l.tracking_url.trim();

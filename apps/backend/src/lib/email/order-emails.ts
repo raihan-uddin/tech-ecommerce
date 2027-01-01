@@ -7,7 +7,8 @@ import {
 } from "@medusajs/framework/utils";
 import { missingLocks } from "../missing-locks";
 import { orderInstallations } from "../order-installation";
-import { personName, withoutAddress } from "./typed-text";
+import { linkLocale } from "../bangla-site";
+import { nameOf, phoneOf, unlinkedText } from "./typed-text";
 import { hasExchange, lineTitle, orderEdit } from "./order-edit";
 import { interrupted, OUTDATED_ID, type NotificationRows, type SendMarks } from "./interrupted";
 import { dispatchSides, emailChannelOff, eventForQueuedTemplate } from "../notifications/gate";
@@ -269,14 +270,16 @@ export async function buildOrderEmailData(
   );
   const a = order.shipping_address ?? {};
   const fulfilment = await fulfilmentType(container, order);
-  const name = personName([a.first_name, a.last_name].filter(Boolean).join(" "));
+  const name = nameOf([a.first_name, a.last_name].filter(Boolean).join(" "));
   // The storefront stores the shopper's language on the cart (`metadata.locale`); it is copied
   // to the order when the cart completes.
   const locale: Locale = localeOverride ?? (order.metadata?.locale === "bn" ? "bn" : "en");
   const amounts = orderAmounts(order);
+  const store = await storeInfo(container, locale);
   return {
     locale,
-    store: await storeInfo(container, locale),
+    store,
+    track_url: `${store.url}${(await linkLocale(container, locale)) === "bn" ? "/bn" : ""}/track-order`,
     order: {
       id: order.id,
       display_id: order.display_id,
@@ -288,7 +291,7 @@ export async function buildOrderEmailData(
       }),
       email: order.email || null,
       customer_name: name,
-      phone: a.phone ?? null,
+      phone: phoneOf(a.phone),
       fulfilment,
       pickup_ready: !!order.metadata?.pickup_ready,
       moved_on:
@@ -322,7 +325,8 @@ export async function buildOrderEmailData(
       address:
         fulfilment === "delivery"
           ? [a.address_1, a.address_2, a.city, a.province]
-              .filter((part) => withoutAddress(part))
+              .filter((part): part is string => !!part)
+              .map(unlinkedText)
               .join(", ") || null
           : null,
       customer_cancel: customerCancelOf(order.metadata),

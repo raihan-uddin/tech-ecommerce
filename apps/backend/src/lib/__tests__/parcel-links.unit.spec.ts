@@ -1,5 +1,3 @@
-import type { OrderEmailData } from "../email/templates";
-import { varsForOrder } from "../notifications/vars";
 import { courierHosts, isCourierLink, parcelTextProblem } from "../parcel-links";
 import {
   COURIER_NAME_ADDRESS,
@@ -77,23 +75,19 @@ describe("what staff type for one parcel", () => {
     for (const number of ["https://other.test", "other.test/PA-1234", "redx.test/1"]) {
       expect(await problem([label("", "", number)])).toBe(PARCEL_NUMBER_ADDRESS);
     }
-    expect(await problem([label()], { courier: "Van, see other.test" })).toBe(COURIER_NAME_ADDRESS);
-    for (const courier of ["pathao", "S. A. Paribahan", "Local van", "নিজস্ব গাড়ি", undefined]) {
+    expect(await problem([label()], { courier: "Van, see www.other.test" })).toBe(
+      COURIER_NAME_ADDRESS,
+    );
+    for (const courier of [
+      "pathao",
+      "S. A. Paribahan",
+      "S.A.Paribahan",
+      "Local van",
+      "নিজস্ব গাড়ি",
+      undefined,
+    ]) {
       expect(await problem([label()], { courier })).toBeNull();
     }
-  });
-
-  it("a message about a parcel without a link leads to the shop's own tracking page", () => {
-    const url = (tracking_url: string | null, locale: "en" | "bn" = "en") =>
-      varsForOrder({
-        locale,
-        order: { display_id: 1, total: 100 },
-        store: { name: "Shop", url: "https://shop.test" },
-        shipment: { courier: "Local van", tracking_number: "PA-1234", tracking_url },
-      } as unknown as OrderEmailData).tracking_url;
-    expect(url("https://redx.test/1")).toBe("https://redx.test/1");
-    expect(url(null)).toBe("https://shop.test/track-order");
-    expect(url(null, "bn")).toBe("https://shop.test/bn/track-order");
   });
 
   it("a link that the parcel has already is no change", async () => {

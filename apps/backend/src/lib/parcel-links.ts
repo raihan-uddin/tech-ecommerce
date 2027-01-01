@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
 import { trackingTemplates } from "./couriers";
+import { nameOf } from "./email/typed-text";
 import { otherAddresses } from "./notifications/gate";
 import {
   COURIER_NAME_ADDRESS,
@@ -47,7 +48,8 @@ export async function parcelTextProblem(
   { courier, fulfillmentId }: { courier?: unknown; fulfillmentId?: string },
 ): Promise<string | null> {
   const isAddress = (v: unknown) => typeof v === "string" && otherAddresses(v, []).length > 0;
-  if (isAddress(courier)) return COURIER_NAME_ADDRESS;
+  // "S.A.Paribahan" is a name: `checkLabels` saves it as "S.A. Paribahan".
+  if (isAddress(courier) && !nameOf(courier as string)) return COURIER_NAME_ADDRESS;
   if (labels.some((l) => isAddress(l.tracking_number))) return PARCEL_NUMBER_ADDRESS;
   const links = labels.flatMap(typedLinks);
   if (!links.length) return null;

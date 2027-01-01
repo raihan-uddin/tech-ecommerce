@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   otherAddresses,
   otherAddressesIn,
+  unlinked,
   type NotificationsSettings,
 } from "../src/notifications.ts";
 
@@ -107,6 +108,24 @@ describe("web addresses typed in a message", () => {
       "\u200d/pay",
       "{courier}",
     ].map((c) => `other.com${c}`),
+    ...[
+      ".\u{1F4A9}.la",
+      ".中国",
+      "দোকান",
+      "-рф",
+      ",.рф",
+      "&.рф",
+      "+.рф",
+      "-এ",
+      "*.other.com",
+      "$x.other.com",
+      ":80.рф",
+      ":@other.com",
+    ].map((c) => `https://shop.example${c}/pay`),
+    "shop.example.\u{1F4A9}.la",
+    "shop.example.рф",
+    "other.com²",
+    "other\u2065.com",
     "www.{store_name}",
     "10.0.0.1এ",
     // Other scripts, and what only looks like an email address.
@@ -131,6 +150,8 @@ describe("web addresses typed in a message", () => {
     "01.02.2027",
     "shop.example-এ",
     "shop.exampleএ যান।",
+    "https://shop.example। ধন্যবাদ, (https://shop.example), https://shop.example:443/a",
+    "shop.example.ধন্যবাদ",
     "info@shop.example-এ লিখুন, or info@shop.example? Yes: info@shop.example: now",
     "https://shop.example/track?u=https://other.com",
     "https://shop.example/{order_no}",
@@ -141,19 +162,23 @@ describe("web addresses typed in a message", () => {
   ])("takes %j", (text) => expect(found(text)).toEqual([]));
 
   it("takes a long text without a stop", () => {
-    const start = Date.now();
-    const parts = [
-      "a",
-      "a.",
-      "a-",
-      "a@",
-      "a.b@",
-      "https://",
+    const parts = ["a", "a.", "a-", "a@", "a.b@", "bb.", "1.", "é.", "...", "https://", "https:"];
+    parts.push(
       "{order_no}.",
       "https://shop.example/,",
-    ];
-    for (const part of parts) found(part.repeat(4000));
-    expect(Date.now() - start).toBeLessThan(2000);
+      "shop.example,",
+      "a@b.co,",
+      "\u200b",
+      "ক্\u200d",
+    );
+    for (const part of parts) {
+      const text = part.repeat(100_000 / part.length);
+      for (const check of [found, unlinked]) {
+        const start = performance.now();
+        check(text);
+        expect([part, performance.now() - start < 1500]).toEqual([part, true]);
+      }
+    }
   });
 
   it("an address that is saved already stays usable, only there", () => {
@@ -171,5 +196,91 @@ describe("web addresses typed in a message", () => {
     expect(check(sms("See https://other.com/a", "order_edited"))).toHaveLength(1);
     expect(otherAddressesIn(saved, HOSTS)).toHaveLength(1);
     expect(otherAddressesIn(null, HOSTS)).toEqual([]);
+  });
+});
+
+describe("names and addresses in an email", () => {
+  /** Nothing is lost: the same letters, digits and signs, only spaces more. */
+  const same = (text: string) => text.replace(/\s/g, "");
+
+  it.each([
+    ["S.M.Karim", "S.M. Karim"],
+    ["A.K.M.Rahim", "A.K.M. Rahim"],
+    ["Engr.Md.Rahim", "Engr. Md. Rahim"],
+    ["Md.Abdul.Karim", "Md. Abdul. Karim"],
+    ["Most.Fatema", "Most. Fatema"],
+    ["Mohd.Ali", "Mohd. Ali"],
+    ["Sk.Jamal", "Sk. Jamal"],
+    ["Rahim.Uddin", "Rahim. Uddin"],
+    ["মো.Rahim", "মো. Rahim"],
+    ["12/A R.K.Mission Road", "12/A R.K. Mission Road"],
+    ["House-12,Road-5.Dhanmondi", "House-12,Road-5. Dhanmondi"],
+    ["B.B.Road", "B.B. Road"],
+    ["P.O.Savar", "P.O. Savar"],
+    ["Vill.Rampur", "Vill. Rampur"],
+    ["Near St.Joseph School", "Near St. Joseph School"],
+    ["Rd.No.5", "Rd. No.5"],
+    ["S.A.Paribahan", "S.A. Paribahan"],
+    ["M.2.NVMe ½ ™ ²", "M.2. NVMe ½ ™ ²"],
+    ["other.com/pay", "other. com/pay"],
+    ["https://other.com/pay", "https: //other. com/pay"],
+    ["https://other．com/pay", "https: //other. com/pay"],
+    ["oth\u200ber\u2065.com", "other. com"],
+    ["10.0.0.1/pay", "10.0.0. 1/pay"],
+    ["x@other.com/pay", "x other. com/pay"],
+    ["র\u200d্যাব.com", "র\u200d্যাব. com"],
+  ])("%j is written %j", (text, written) => expect(unlinked(text)).toBe(written));
+
+  it.each([
+    "মো.রহিম",
+    "ডা. করিম, বাড়ি নং ১২/ক, রোড ৫, ধানমন্ডি",
+    "ক্\u200dষ ½ ™ ² ২.৮ মিমি, 2.8mm, Cat 6, CCTV @ home",
+    "A. K. M. Fazlul Haque",
+    "House 12, Road 5, Block C",
+  ])("%j stays", (text) => expect(unlinked(text)).toBe(text));
+
+  it("loses nothing of many usual names and addresses", () => {
+    const titles =
+      "Md. Mst. Most. Mohd. Engr. Dr. Adv. Prof. Alhaj. Sk. S.M. A.K.M. A.B.M. মো. মোছা. ডা. এ.কে.এম. শেখ.";
+    const names =
+      "Rahim Karim Uddin Islam Hossain Begum Akter Chowdhury Sarkar রহিম করিম হোসেন বেগম";
+    const before =
+      "Vill. P.O. P.S. Dist. Rd. R.K. B.B. Flat-4B. H.No.12, House-7,Road-3. Near.St. গ্রাম. পোঃ.";
+    const places = "Dhanmondi Mirpur Savar Rampur Sadar Cumilla Road Sarani সাভার মিরপুর রোড";
+    const texts = (first: string, last: string) =>
+      first
+        .split(" ")
+        .flatMap((a) => last.split(" ").flatMap((b) => [`${a}${b}`, `${a} ${b}`, `${a}${b}.${b}`]));
+    for (const text of [...texts(titles, names), ...texts(before, places)]) {
+      const written = unlinked(text);
+      expect(same(written)).toBe(same(text));
+      expect(otherAddresses(written, [])).toEqual([]);
+    }
+  });
+
+  it("leaves no address, however it is written", () => {
+    const dots = [
+      "．",
+      "。",
+      "｡",
+      "\u2024",
+      "﹒",
+      "\u200b.",
+      ".\u2065",
+      ".\u00ad",
+      ".\u034f",
+      ".\ufe0f",
+    ];
+    for (const dot of dots) {
+      for (const text of [
+        `other${dot}com/pay`,
+        `https://other${dot}com`,
+        `https：／／other${dot}com`,
+      ]) {
+        const written = unlinked(text);
+        expect(written.normalize("NFKC")).toMatch(/other\. com/);
+        expect(otherAddresses(written, [])).toEqual([]);
+      }
+    }
   });
 });
