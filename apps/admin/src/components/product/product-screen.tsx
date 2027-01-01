@@ -23,6 +23,7 @@ import { NextSteps } from "./next-steps.tsx";
 import { ProductContext, type Rights } from "./context.ts";
 import { PhotosCard } from "./photos-card.tsx";
 import { SeoCard } from "./seo-card.tsx";
+import { AdvancedSeoCard } from "./seo-advanced-card.tsx";
 import { DetailsCard, SpecsCard } from "./specs-card.tsx";
 import { StatusCard } from "./status-card.tsx";
 
@@ -174,6 +175,7 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
             <SpecsCard oldAdmin={old} />
             <DetailsCard />
             <SeoCard storeHost={storeHost} />
+            <AdvancedSeoCard />
           </div>
           <div className="flex flex-col gap-4">
             <StatusCard />

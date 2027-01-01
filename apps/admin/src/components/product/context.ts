@@ -5,7 +5,13 @@ import type { PriceRights } from "../../lib/price.ts";
 import type { Product } from "../../lib/product.ts";
 
 /** What the screen draws as editable. The API decides what is saved. */
-export type Rights = { text: boolean; edit: boolean; price: PriceRights };
+export type Rights = {
+  text: boolean;
+  edit: boolean;
+  price: PriceRights;
+  /** Hide from Google (`seo_noindex`): catalogue.edit, or catalogue.edit_content with content.publish. */
+  noindex: boolean;
+};
 
 export type ProductScreenContext = {
   product: Product;

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  advancedChanges,
+  advancedErrors,
+  advancedOf,
+  canonicalCheckPath,
+  canonicalSearch,
+  canonicalToCheck,
   descriptionSuggestion,
   previewsOf,
   seoChanges,
@@ -155,5 +161,62 @@ describe("suggestions", () => {
     expect([...text].length).toBeLessThanOrEqual(155);
     expect(text.endsWith(".")).toBe(true);
     expect(descriptionSuggestion({ ...product, metadata: {} }, "")).toBeNull();
+  });
+});
+
+describe("advanced (issue 2363)", () => {
+  const saved = advancedOf({ canonical_url: "/other", gtin: "4006381333931", seo_noindex: true });
+
+  it("reads the keys; the feed is on unless switched off", () => {
+    expect(advancedOf(null)).toEqual({
+      canonical_url: "",
+      merchant_feed: true,
+      gtin: "",
+      noindex: false,
+    });
+    expect(advancedOf({ merchant_feed: false }).merchant_feed).toBe(false);
+    expect(saved).toMatchObject({ canonical_url: "/other", noindex: true });
+  });
+
+  it("sends only what changed; Hide from Google goes on its own", () => {
+    expect(advancedChanges(saved, saved)).toEqual({ seo: {}, noindex: null });
+    expect(
+      advancedChanges(saved, { ...saved, canonical_url: " /new ", merchant_feed: false }),
+    ).toEqual({ seo: { canonical_url: "/new", merchant_feed: false }, noindex: null });
+    expect(advancedChanges(saved, { ...saved, noindex: false })).toEqual({
+      seo: {},
+      noindex: false,
+    });
+  });
+
+  it("refuses what the server's schema refuses; a full link is left to the server", () => {
+    expect(advancedErrors({})).toEqual({});
+    expect(advancedErrors({ canonical_url: "/ok-page" })).toEqual({});
+    expect(advancedErrors({ canonical_url: "" })).toEqual({});
+    expect(advancedErrors({ canonical_url: "no-slash" })).toEqual({ canonical_url: "canonical" });
+    expect(advancedErrors({ canonical_url: "/a?b=1" })).toEqual({ canonical_url: "canonical" });
+    expect(advancedErrors({ canonical_url: "https://shop.example/page" })).toEqual({});
+    expect(advancedErrors({ gtin: "4006381333931" })).toEqual({});
+    expect(advancedErrors({ gtin: "4006-3813 33931" })).toEqual({});
+    expect(advancedErrors({ gtin: "4006381333932" })).toEqual({ gtin: "gtin" });
+    expect(advancedErrors({ gtin: "" })).toEqual({});
+  });
+
+  it("checks only a path of this shop that is not the product's own", () => {
+    expect(canonicalToCheck(" /other ", "dome")).toBe("/other");
+    expect(canonicalToCheck("/dome", "dome")).toBeNull();
+    expect(canonicalToCheck("", "dome")).toBeNull();
+    expect(canonicalToCheck("https://x.example/a", "dome")).toBeNull();
+    expect(canonicalCheckPath("/a b", "dome")).toBe(
+      "/admin/seo/canonical-check?path=%2Fa%20b&handle=dome",
+    );
+  });
+
+  it("searches products by the words typed, not by a link", () => {
+    expect(canonicalSearch("/acme-dome")).toBe("acme-dome");
+    expect(canonicalSearch("Acme")).toBe("Acme");
+    expect(canonicalSearch("a")).toBe("");
+    expect(canonicalSearch("https://x.example/a")).toBe("");
+    expect(canonicalSearch("x".repeat(150))).toHaveLength(100);
   });
 });

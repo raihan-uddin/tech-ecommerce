@@ -125,6 +125,16 @@ describe("allowedRoute", () => {
     expect(allowedRoute("POST", `/admin/products/${p}/SEO`)).toBeNull();
   });
 
+  it("forwards the canonical check (issue 2363), GET only, nothing below it", () => {
+    expect(allowedRoute("GET", "/admin/seo/canonical-check")).not.toBeNull();
+    expect(allowedRoute("POST", "/admin/seo/canonical-check")).toBeNull();
+    expect(allowedRoute("GET", "/admin/seo/canonical-check/x")).toBeNull();
+    for (const path of ["/admin/seo", "/admin/seo/indexnow", "/admin/seo/overrides"]) {
+      expect(allowedRoute("GET", path), path).toBeNull();
+      expect(allowedRoute("POST", path), path).toBeNull();
+    }
+  });
+
   it("refuses Medusa's own routes that share a prefix with an allowed one", () => {
     for (const [method, path] of [
       ["POST", "/admin/products/batch"],

@@ -190,3 +190,83 @@ export function descriptionSuggestion(product: Facts, current: string): string |
   }
   return differs(out, current);
 }
+
+// --- Advanced (issue 2363): canonical page, Google and Meta feeds, GTIN, Hide from Google ---
+
+/** `canonical_url`, `merchant_feed` and `gtin` go to the SEO route; `noindex` to the product. */
+export type Advanced = {
+  canonical_url: string;
+  merchant_feed: boolean;
+  gtin: string;
+  noindex: boolean;
+};
+
+export function advancedOf(metadata: Record<string, unknown> | null | undefined): Advanced {
+  const m = metadata ?? {};
+  return {
+    canonical_url: str(m.canonical_url),
+    // Listed unless staff switched it off.
+    merchant_feed: m.merchant_feed !== false,
+    gtin: str(m.gtin),
+    noindex: m.seo_noindex === true,
+  };
+}
+
+export type AdvancedPatch = Partial<Pick<Advanced, "canonical_url" | "merchant_feed" | "gtin">>;
+
+/** What changed: the SEO route's keys, and whether Hide from Google changed. */
+export function advancedChanges(
+  saved: Advanced,
+  form: Advanced,
+): { seo: AdvancedPatch; noindex: boolean | null } {
+  const seo: AdvancedPatch = {};
+  if (form.canonical_url.trim() !== saved.canonical_url) {
+    seo.canonical_url = form.canonical_url.trim();
+  }
+  if (form.merchant_feed !== saved.merchant_feed) seo.merchant_feed = form.merchant_feed;
+  if (form.gtin.trim() !== saved.gtin) seo.gtin = form.gtin.trim();
+  return { seo, noindex: form.noindex !== saved.noindex ? form.noindex : null };
+}
+
+export type AdvancedProblem = "canonical" | "gtin" | "too_long";
+
+/** A full address is checked by the server (is it this shop?) and saved as its path. */
+export const isFullUrl = (s: string) => /^https?:\/\//i.test(s.trim());
+
+export function advancedErrors(
+  patch: AdvancedPatch,
+): Partial<Record<"canonical_url" | "gtin", AdvancedProblem>> {
+  const checked = { ...patch };
+  if (checked.canonical_url !== undefined && isFullUrl(checked.canonical_url)) {
+    delete checked.canonical_url;
+  }
+  if (!Object.keys(checked).length) return {};
+  const result = productSeoSchema.safeParse(checked);
+  if (result.success) return {};
+  const out: Partial<Record<"canonical_url" | "gtin", AdvancedProblem>> = {};
+  for (const issue of result.error.issues) {
+    const key = issue.path[0];
+    if (key !== "canonical_url" && key !== "gtin") continue;
+    out[key] ??= issue.code === "too_big" ? "too_long" : key === "gtin" ? "gtin" : "canonical";
+  }
+  return out;
+}
+
+/** What `GET /admin/seo/canonical-check` found for a path of this shop (issue 1324). */
+export type CanonicalProblem = "noindex" | "redirected" | "missing";
+
+/** The path the check may be asked about: a path of this shop, not the product's own. */
+export function canonicalToCheck(value: string, handle: string): string | null {
+  const path = value.trim();
+  if (!path.startsWith("/") || path === `/${handle}`) return null;
+  return path;
+}
+
+export const canonicalCheckPath = (path: string, handle: string) =>
+  `/admin/seo/canonical-check?path=${encodeURIComponent(path)}&handle=${encodeURIComponent(handle)}` as const;
+
+/** Words typed in the canonical field, for the product search (not a path, not a link). */
+export function canonicalSearch(value: string): string {
+  const s = value.trim().replace(/^\//, "");
+  return isFullUrl(s) || s.length < 2 ? "" : s.slice(0, 100);
+}

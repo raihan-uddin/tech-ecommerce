@@ -667,6 +667,8 @@ const server = createServer(async (req, res) => {
       for (const key of ["title", "description", "handle", "status"]) {
         if (key in body) product[key] = body[key];
       }
+      // Hide from Google (issue 2363): Medusa merges metadata keys.
+      if (body.metadata) product.metadata = { ...product.metadata, ...body.metadata };
       if (Array.isArray(body.categories)) {
         product.categories = body.categories.map(({ id }) => {
           const c = CATEGORIES.find((x) => x.id === id);
@@ -897,6 +899,31 @@ function seoRoute(req, url, body, res) {
     send(res, 204);
     return true;
   }
+  // Advanced SEO (issue 2363): the canonical check and the rule for Hide from Google.
+  if (req.method === "GET" && url.pathname === "/admin/seo/canonical-check") {
+    const path = url.searchParams.get("path") ?? "";
+    const known = new Set(products.map((p) => `/${p.handle}`));
+    const problem =
+      path === "/hidden-page"
+        ? "noindex"
+        : path === "/old-page"
+          ? "redirected"
+          : known.has(path)
+            ? null
+            : "missing";
+    send(res, 200, { problem });
+    return true;
+  }
+  if (
+    req.method === "POST" &&
+    url.pathname === `/admin/products/${PRODUCT_ID}` &&
+    body.metadata &&
+    "seo_noindex" in body.metadata &&
+    !(can("catalogue.edit") || (can("catalogue.edit_content") && can("content.publish")))
+  ) {
+    refused(res, ["catalogue.edit"]);
+    return true;
+  }
   if (req.method !== "POST" || url.pathname !== `/admin/products/${PRODUCT_ID}/seo`) return false;
   if (!can("catalogue.edit") && !can("catalogue.edit_content")) {
     refused(res, ["catalogue.edit_content"]);
@@ -906,6 +933,15 @@ function seoRoute(req, url, body, res) {
   if (typeof og === "string" && og && !/^(https:\/\/|\/(?![/\\]))\S+$/.test(og)) {
     send(res, 400, { type: "invalid_data", message: "og_image" });
     return true;
+  }
+  if (typeof body.canonical_url === "string" && /^https?:/.test(body.canonical_url)) {
+    // As sameSiteCanonical: a link to another site is refused, one of this shop saved as its path.
+    const u = new URL(body.canonical_url);
+    if (u.hostname !== "shop.example") {
+      send(res, 400, { type: "invalid_data", message: "canonical_url" });
+      return true;
+    }
+    body.canonical_url = u.pathname;
   }
   product.metadata = { ...product.metadata, ...body };
   touch();
