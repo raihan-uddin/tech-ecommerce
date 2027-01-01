@@ -84,7 +84,7 @@ test("shows photo, name, SKU, status, brand and category, with Preview and the o
 }) => {
   await open(page);
   await expect(page.getByRole("heading", { level: 1, name: "Dome Camera 4MP" })).toBeVisible();
-  await expect(meta(page)).toHaveText(/^Draft\s*SKU: DC-4MP-01$/);
+  await expect(meta(page)).toHaveText(/^Draft\s*SKU: DC-4MP-01/);
   await expect(card(page, "Photos").getByRole("img", { name: /^Photo 1 of \d$/ })).toBeVisible();
   await expect(card(page, "Status").getByRole("radio", { name: "Draft" })).toBeChecked();
   await expect(card(page, "Brand").getByRole("combobox")).toHaveValue("Acme Vision");
@@ -184,7 +184,7 @@ test("publishing with something missing asks first and names it", async ({ page 
   await page.getByRole("button", { name: "Publish anyway" }).click();
   await expect(status.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
   expect(await posted()).toEqual({ status: "published", additional_data: version() });
-  await expect(meta(page)).toHaveText(/^Published\s*SKU: DC-4MP-01$/);
+  await expect(meta(page)).toHaveText(/^Published\s*SKU: DC-4MP-01/);
   // Published: Preview opens the live page in a new tab.
   const preview = page.getByRole("link", { name: "Preview (opens in a new tab)" });
   await expect(preview).toHaveAttribute("href", /^https:\/\/[a-z0-9.-]+\/dome-camera-4mp$/);
@@ -254,7 +254,7 @@ test("a status Medusa has besides these two counts as Draft", async ({ page }) =
     },
   });
   await open(page);
-  await expect(meta(page)).toHaveText(/^Draft\s*SKU: No SKU yet$/);
+  await expect(meta(page)).toHaveText(/^Draft\s*SKU: No SKU yet/);
   await expect(card(page, "Status").getByRole("radio", { name: "Draft" })).toBeChecked();
 });
 

@@ -241,7 +241,7 @@ export function PhotoStrip() {
     <section
       id={SECTION.photos}
       aria-labelledby={headingId}
-      className="flex flex-col gap-2.5 md:scroll-mt-24"
+      className="flex flex-col gap-2.5 md:scroll-mt-(--product-head)"
     >
       <div className="flex min-h-8 flex-wrap items-center gap-2">
         <h3 id={headingId} className="text-body-sm font-semibold text-fg-secondary">

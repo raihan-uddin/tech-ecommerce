@@ -25,6 +25,7 @@ import {
   type Twin,
 } from "../../lib/checks.ts";
 import { CHECKS as T, PRODUCT, SCREEN_STATES } from "../../lib/messages.ts";
+import { SECTION } from "../../lib/product.ts";
 import { CardScope, useProduct } from "./context.ts";
 import { useLeaveWarning } from "./use-leave-warning.ts";
 
@@ -77,7 +78,7 @@ export function DataCheck() {
   const check = openCheck(query.data);
   const twins = query.data.twins;
   return (
-    <div className="flex flex-col gap-3">
+    <div id={SECTION.checks} className="flex flex-col gap-3 md:scroll-mt-(--product-head)">
       <p role="status" className="sr-only">
         {done ?? ""}
       </p>

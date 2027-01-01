@@ -29,7 +29,7 @@ import {
   type Pricing,
   type PricingAnswer,
 } from "../../lib/price.ts";
-import { statusOf } from "../../lib/product.ts";
+import { SECTION, statusOf } from "../../lib/product.ts";
 import { StatTile } from "../ui/index.ts";
 import { useProduct } from "./context.ts";
 import { MarginRefusal } from "./margin-refusal.tsx";
@@ -51,7 +51,12 @@ export function PriceTiles() {
   const variants = product.variants ?? [];
   const published = statusOf(product.status) === "published";
   return (
-    <div role="group" aria-label={T.label} className="flex flex-col gap-4">
+    <div
+      id={SECTION.prices}
+      role="group"
+      aria-label={T.label}
+      className="flex flex-col gap-4 md:scroll-mt-(--product-head)"
+    >
       {variants.length === 0 ? (
         <p className="text-body text-fg-secondary">{T.noVariants}</p>
       ) : (
