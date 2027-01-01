@@ -193,9 +193,16 @@ const setSaleStep = createStep(
     }
 
     const before = await snapshot(container, open, base.price_set_id);
-    await pricing.updatePriceLists([{ id: open.id, ...fields, metadata }]);
-    if (before.prices.length) await pricing.removePrices(before.prices.map((p) => p.id));
-    await pricing.addPriceListPrices([{ price_list_id: open.id, prices: [price] }]);
+    // Three writes: if a later one fails, the step's own undo does not run (it never returned),
+    // so the list is put back here before the error goes on.
+    try {
+      await pricing.updatePriceLists([{ id: open.id, ...fields, metadata }]);
+      if (before.prices.length) await pricing.removePrices(before.prices.map((p) => p.id));
+      await pricing.addPriceListPrices([{ price_list_id: open.id, prices: [price] }]);
+    } catch (err) {
+      await restore(container, before, base.price_set_id);
+      throw err;
+    }
     const after: Snapshot = {
       ...before,
       ...fields,
