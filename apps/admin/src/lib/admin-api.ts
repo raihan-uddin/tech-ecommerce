@@ -114,6 +114,10 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/order-queue" },
   { methods: ["GET"], path: "/admin/orders" },
   { methods: ["GET"], path: "/admin/orders/:order" },
+  // The drawer's only writes (issue 2405): a COD call result and a staff note, both appended by
+  // the API with the staff member and time, `orders.edit`, audited (order.cod_call, order.note).
+  { methods: ["POST"], path: "/admin/orders/:order/cod-call" },
+  { methods: ["POST"], path: "/admin/orders/:order/notes" },
   // Customers (issue 422): the list, one customer with its figures, orders, quotations and the
   // audit entries about it. Read only: changes are made in the old admin for now.
   { methods: ["GET"], path: "/admin/customers" },
