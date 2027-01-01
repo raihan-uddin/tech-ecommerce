@@ -625,6 +625,89 @@ function priceTableRoute(req, url, body) {
   }
   return null;
 }
+// --- Prices & stock: the stock columns (issue 2319) ---------------------------------------------
+// Each variant of the Prices catalogue has a stock item with a level per location, except the
+// Recorder (a kit: read-only) and the Cable (not counted). Where staff may change stock is the
+// Stock card's `stock.own`. `/fake/prices/stock {variant, location, stocked}` is someone else's
+// count meanwhile; `/fake/prices/stock-lock {on}` holds the stock lock (409, number unchanged).
+const itemOf = (variantId) => variantId.replace("variant_", "iitem_");
+function freshPriceStock() {
+  const levels = new Map();
+  for (const v of freshPriceCatalogue().flatMap((p) => p.variants)) {
+    if (v.sku === "PR-CBL-1") continue;
+    levels.set(v.id, {
+      [LOCATIONS[0].id]: {
+        stocked: v.sku === "PR-DOME-4" ? 12 : 4,
+        reserved: v.sku === "PR-DOME-4" ? 2 : 0,
+      },
+      [LOCATIONS[1].id]: { stocked: 3, reserved: 0 },
+    });
+  }
+  return { levels, lock: false };
+}
+let priceStock = freshPriceStock();
+function priceStockRoute(req, url, body) {
+  const has = (k) => me.permissions.includes(k);
+  if (req.method === "GET" && url.pathname === "/admin/stock-by-location") {
+    const ids = url.searchParams.get("product_ids");
+    if (!ids) return null;
+    if (!has("stock.view")) return [403, { message: "forbidden" }];
+    const wanted = new Set(ids.split(","));
+    const rows = priceCatalogue
+      .filter((p) => wanted.has(p.id))
+      .flatMap((p) =>
+        p.variants
+          .filter((v) => priceStock.levels.has(v.id))
+          .map((v) => ({
+            variant_id: v.id,
+            product_id: p.id,
+            product_title: p.title,
+            variant_title: p.variants.length > 1 ? v.title : null,
+            sku: v.sku,
+            inventory_item_id: v.sku === "PR-NVR-16" ? null : itemOf(v.id),
+            levels: priceStock.levels.get(v.id),
+            available: 0,
+            status: "in",
+          })),
+      );
+    const limit = Number(url.searchParams.get("limit") ?? 50);
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    return [
+      200,
+      {
+        locations: LOCATIONS.map((l) => ({
+          ...l,
+          skus_in_stock: 0,
+          editable: has("stock.edit") && stock.own.includes(l.id),
+        })),
+        rows: rows.slice(offset, offset + limit),
+        count: rows.length,
+        offset,
+        limit,
+      },
+    ];
+  }
+  const m = url.pathname.match(
+    /^\/admin\/inventory-items\/(iitem_\w+)\/location-levels\/(sloc_\w+)$/,
+  );
+  const variantId = m && m[1].replace("iitem_", "variant_");
+  if (req.method !== "POST" || !m || !priceStock.levels.has(variantId)) return null;
+  if (!has("stock.edit") || !stock.own.includes(m[2])) return [403, { message: "forbidden" }];
+  const now = priceStock.levels.get(variantId)[m[2]];
+  if (!now) return [404, { message: "no level" }];
+  const q = body.stocked_quantity;
+  if (!Number.isInteger(q) || q < 0 || q > 1_000_000) return [400, { message: "quantity" }];
+  if (priceStock.lock) return [409, { message: "Someone else is changing this stock." }];
+  if (body.expected_quantity !== now.stocked) {
+    return [
+      409,
+      { message: `This stock changed while you were editing: it is now ${now.stocked}.` },
+    ];
+  }
+  now.stocked = q;
+  log.push(`audit stock.adjust ${m[2]} ${q}`);
+  return [200, { inventory_item: { id: m[1] } }];
+}
 // --- end Catalogue → Prices ------------------------------------------------------------------
 
 // The products list (issue 382): a small catalogue the overview filters as the real one does.
@@ -972,6 +1055,7 @@ const server = createServer(async (req, res) => {
     quantity = freshQuantity();
     pricesOn = false;
     priceCatalogue = freshPriceCatalogue();
+    priceStock = freshPriceStock(); // Prices & stock (issue 2319)
     customers = freshCustomers();
     for (const p of products) p.status = STATUSES.get(p.id);
     BRANDS.length = SEEDED.brands;
@@ -1029,6 +1113,20 @@ const server = createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === "/fake/prices") {
     pricesOn = true;
     return send(res, 204);
+  }
+  // Prices & stock (issue 2319): someone else's count, and the stock lock.
+  if (req.method === "POST" && url.pathname === "/fake/prices/stock") {
+    const { variant: vid, location, stocked } = JSON.parse(raw);
+    const level = priceStock.levels.get(vid)?.[location];
+    if (level) level.stocked = stocked;
+    return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/prices/stock-lock") {
+    priceStock.lock = !!JSON.parse(raw).on;
+    return send(res, 204);
+  }
+  if (req.method === "GET" && url.pathname === "/fake/prices/stock") {
+    return send(res, 200, priceStock.levels.get(url.searchParams.get("variant")) ?? null);
   }
   // Someone else changes a variant's shop price meanwhile: `{id, shop}`.
   if (req.method === "POST" && url.pathname === "/fake/prices/touch") {
@@ -1187,6 +1285,8 @@ const server = createServer(async (req, res) => {
   }
   const promoted = promotionsRoute(req, url, body, { me, catalogue: products });
   if (promoted) return send(res, promoted[0], promoted[1]);
+  const stocked = pricesOn && priceStockRoute(req, url, body); // Prices & stock (issue 2319)
+  if (stocked) return send(res, stocked[0], stocked[1]);
   const priced = priceTableRoute(req, url, body);
   if (priced) return send(res, priced[0], priced[1]);
   // The order's invoice (issue 2406): a tiny PDF, orders.view, as invoice.pdf/route.ts sends it.

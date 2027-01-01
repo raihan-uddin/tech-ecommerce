@@ -255,7 +255,7 @@ test("call for price per row: on warns and deletes the price; off needs a price 
   await open(page);
   await cfp(page, "Patch cord 02").check();
   await expect(row(page, "Patch cord 02")).toContainText(
-    "Switching it on deletes the cash price when you save.",
+    "Switching it on deletes the cash price and any special prices when you save.",
   );
   await cfp(page, "Clearview Recorder 16").uncheck();
   await expect(price(page, "Clearview Recorder 16")).toBeEnabled();

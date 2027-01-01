@@ -297,6 +297,14 @@ describe("stock by location: search, low-stock filter and pages", () => {
     expect(queryStock(mixed, { ...all, product_id: "prod_none" }).count).toBe(0);
   });
 
+  it("several products' rows only, by their ids (issue 2319)", () => {
+    expect(ids(queryStock(rows, { ...all, product_ids: ["prod_3", "prod_1"] }))).toEqual([
+      "variant_1",
+      "variant_3",
+    ]);
+    expect(queryStock(rows, { ...all, product_ids: ["prod_none"] }).count).toBe(0);
+  });
+
   it("one page at a time; the count is of everything that matches", () => {
     expect(queryStock(rows, { ...all, limit: 3 })).toMatchObject({ count: 4 });
     expect(ids(queryStock(rows, { ...all, limit: 3 }))).toHaveLength(3);
