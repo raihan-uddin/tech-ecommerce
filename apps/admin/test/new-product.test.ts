@@ -6,6 +6,9 @@ import {
   CREATE_PATH,
   createdPath,
   EMPTY,
+  MATCH_LIMIT,
+  matchPath,
+  matchQuery,
   newProductBody,
   newProductErrors,
   SKU_PAGES,
@@ -181,5 +184,24 @@ describe("canCreateProducts", () => {
     expect(canCreateProducts(["catalogue.edit"])).toBe(false);
     expect(canCreateProducts(["prices.edit"])).toBe(false);
     expect(canCreateProducts(["catalogue.edit", "prices.edit"])).toBe(true);
+  });
+});
+
+describe("already in the shop (issue 2368)", () => {
+  it("searches from 3 characters, trimmed, at most 100", () => {
+    expect(matchQuery("")).toBeNull();
+    expect(matchQuery("  ab  ")).toBeNull();
+    expect(matchQuery(" abc ")).toBe("abc");
+    expect(matchQuery(`abc${" ".repeat(97)}yz`)).toBe("abc");
+    expect(matchQuery("a".repeat(120))).toBe("a".repeat(100));
+  });
+
+  it("asks the overview for a few products through an allowed path", () => {
+    const path = matchPath("Dome 4MP & co");
+    expect(path).toBe(
+      `/admin/products-overview?tab=all&q=Dome%204MP%20%26%20co&limit=${MATCH_LIMIT}`,
+    );
+    expect(MATCH_LIMIT).toBe(5);
+    expect(allowedRoute("GET", path.split("?")[0]!)).not.toBeNull();
   });
 });

@@ -28,6 +28,7 @@ import {
   MAX_PRICE,
   SAVE_MAX,
   buildRows,
+  cardFixOf,
   changeOf,
   inPool,
   isFiltered,
@@ -36,7 +37,6 @@ import {
   parseParams,
   saveRow,
   toSearch,
-  variantsPath,
   type Change,
   type Draft,
   type Failure,
@@ -58,21 +58,21 @@ const TD = "px-3 py-3 align-middle text-body text-fg-primary";
 
 type Page = { rows: Row[]; count: number; all: number | undefined };
 type Brand = { id: string; name: string };
-type RowState = { kind: "saved" } | { kind: "failed"; reason: Failure; reverted: boolean };
+type RowState = { kind: "saved" } | { kind: "failed"; reason: Failure };
 type Pending = { row: Row; change: Change }[];
+/** What a Save leaves out: rows that need a fix, and valid rows past the limit. */
+type Left = { skipped: number; later: number };
 
 /** The page's rows: the overview (filters, paging), the products' variants, each one's pricing. */
 async function loadPage(path: `/admin/${string}`): Promise<Page> {
   const overview = await adminFetch<{
-    products: OverviewProduct[];
+    products: (OverviewProduct & ProductVariants)[];
     count: number;
     counts?: Partial<Record<string, number>>;
   }>(path);
   const all = overview.counts?.all;
   if (overview.products.length === 0) return { rows: [], count: overview.count, all };
-  const { products } = await adminFetch<{ products: ProductVariants[] }>(
-    variantsPath(overview.products.map((p) => p.id)),
-  );
+  const products = overview.products;
   const ids = products.flatMap((p) => (p.variants ?? []).map((v) => v.id));
   const answers = await inPool(ids, PARALLEL, (id) => adminFetch<PricingAnswer>(pricingPath(id)));
   const pricing = new Map(answers.map((a, i) => [ids[i]!, a.pricing]));
@@ -125,7 +125,9 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState("");
-  const [confirm, setConfirm] = useState<{ batch: Pending; flagged: Pending } | null>(null);
+  const [confirm, setConfirm] = useState<{ batch: Pending; flagged: Pending; left: Left } | null>(
+    null,
+  );
   const [seenPath, setSeenPath] = useState(path);
   if (seenPath !== path) {
     setSeenPath(path);
@@ -198,6 +200,11 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
   function setDraft(row: Row, next: Draft) {
     setDrafts((all) => {
       const merged: Draft = { ...all[row.variantId], ...next };
+      // A new price brings a new suggestion: a card price chosen for the old one goes.
+      if (next.price !== undefined) {
+        delete merged.card;
+        delete merged.removeCard;
+      }
       if (merged.price === initialText(row)) delete merged.price;
       if (merged.callForPrice === row.pricing.call_for_price) delete merged.callForPrice;
       const out = { ...all };
@@ -222,13 +229,20 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
     // A row that needs a fix stays as it is; it never holds back the others.
     if (invalid.length) setShowErrors(true);
     if (!valid.length) {
-      if (invalid.length) document.getElementById(`price-${invalid[0]!.row.variantId}`)?.focus();
+      if (invalid.length) {
+        // Cleared first, so the same sentence is announced again on every Save.
+        const text = PRICE_TABLE.bar.result(0, 0, invalid.length, 0);
+        setResult("");
+        setTimeout(() => setResult(text), 100);
+        document.getElementById(`price-${invalid[0]!.row.variantId}`)?.focus();
+      }
       return;
     }
     const batch = valid.slice(0, SAVE_MAX);
+    const left = { skipped: invalid.length, later: valid.length - batch.length };
     const flagged = batch.filter((c) => marginFloor(c.row.pricing, c.change.amount) !== null);
-    if (flagged.length) setConfirm({ batch, flagged });
-    else void run(batch);
+    if (flagged.length) setConfirm({ batch, flagged, left });
+    else void run(batch, left);
   }
 
   function setPricing(variantId: string, pricing: Pricing) {
@@ -243,7 +257,7 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
   }
 
   // Each row on its own: one that fails never undoes the others, and keeps what was typed.
-  async function run(batch: Pending) {
+  async function run(batch: Pending, left: Left) {
     setSaving(true);
     setResult("");
     const outcome = await inPool(batch, PARALLEL, async ({ row, change }) => {
@@ -254,17 +268,13 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
         setDrafts((all) => without(all, row.variantId));
         setStates((s) => ({ ...s, [row.variantId]: { kind: "saved" } }));
       } else {
-        const failed: RowState = {
-          kind: "failed",
-          reason: result.reason,
-          reverted: result.reverted,
-        };
+        const failed: RowState = { kind: "failed", reason: result.reason };
         setStates((s) => ({ ...s, [row.variantId]: failed }));
       }
       return result.ok;
     });
     const saved = outcome.filter(Boolean).length;
-    setResult(PRICE_TABLE.bar.result(saved, outcome.length - saved));
+    setResult(PRICE_TABLE.bar.result(saved, outcome.length - saved, left.skipped, left.later));
     setSaving(false);
   }
 
@@ -379,9 +389,9 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
             </Button>
             <Button
               onClick={() => {
-                const batch = confirm!.batch;
+                const { batch, left } = confirm!;
                 setConfirm(null);
-                void run(batch);
+                void run(batch, left);
               }}
             >
               {PRICE_TABLE.confirm.save}
@@ -559,6 +569,8 @@ function PriceRow({
   const priceChanged = draft?.price !== undefined;
   const cfpChanged = draft?.callForPrice !== undefined;
   const floor = marginFloor(row.pricing, ok?.amount);
+  // The new price no longer fits the card price: a new one (or none) is saved with it.
+  const fix = canEdit ? cardFixOf(row, draft) : null;
   const hasRegion = typeof row.pricing.region_amount === "number";
   const noteId = `note-${id}`;
 
@@ -568,25 +580,35 @@ function PriceRow({
     /** A link to the product page, where the card price is changed. */
     product?: boolean;
   }[] = [];
-  const card = row.pricing.card_amount === null ? "" : formatPrice(row.pricing.card_amount);
   if (state?.kind === "failed") {
     notes.push({
       text: PRICE_TABLE.failed[state.reason],
       tone: "danger",
       product: state.reason === "card",
     });
-    if (state.reverted) notes.push({ text: PRICE_TABLE.cfpBackOn, tone: "warning" });
   }
+  if (fix) {
+    notes.push({
+      text: PRICE_TABLE.cardFix.note(
+        formatPrice(fix.card),
+        formatPrice(fix.min),
+        formatPrice(fix.max),
+      ),
+      tone: "warning",
+    });
+  }
+  // The card field is always checked: a wrong one shows at once, like the price's own errors.
   if (error && (showErrors || error !== "required")) {
     notes.push({
       text:
         error === "too_high"
           ? PRICE_TABLE.rowErrors.too_high(formatPrice(MAX_PRICE))
-          : error === "card"
-            ? PRICE_TABLE.rowErrors.card(card)
-            : PRICE_TABLE.rowErrors[error],
+          : error === "card" && fix
+            ? PRICE_TABLE.rowErrors.card(formatPrice(fix.min), formatPrice(fix.max))
+            : error === "card"
+              ? PRICE_TABLE.failed.card
+              : PRICE_TABLE.rowErrors[error],
       tone: "danger",
-      product: error === "card",
     });
   }
   if (floor !== null) notes.push({ text: PRICE_TABLE.margin(formatPrice(floor)), tone: "warning" });
@@ -631,7 +653,9 @@ function PriceRow({
             value={cfp ? "" : (draft?.price ?? initialText(row))}
             placeholder={cfp ? PRICE_TABLE.callForPriceOn : PRICE_TABLE.noPrice}
             disabled={cfp || saving}
-            aria-invalid={error && (showErrors || error !== "required") ? true : undefined}
+            aria-invalid={
+              error && error !== "card" && (showErrors || error !== "required") ? true : undefined
+            }
             aria-describedby={noteId}
             onChange={(e) => onDraft(row, { price: e.target.value })}
           />
@@ -644,6 +668,33 @@ function PriceRow({
                 : formatPrice(row.pricing.amount)}
           </span>
         )}
+        {fix ? (
+          <div className="mt-2 flex flex-col gap-2">
+            <Input
+              id={`card-${id}`}
+              label={PRICE_TABLE.cardFix.label}
+              aria-label={PRICE_TABLE.cardFix.labelFor(name)}
+              compact
+              prefix={TAKA}
+              inputMode="numeric"
+              autoComplete="off"
+              className="min-w-36"
+              value={draft?.removeCard ? "" : (draft?.card ?? String(fix.suggested))}
+              placeholder={draft?.removeCard ? PRICE_TABLE.cardFix.removed : undefined}
+              disabled={draft?.removeCard || saving}
+              aria-invalid={error === "card" ? true : undefined}
+              aria-describedby={noteId}
+              onChange={(e) => onDraft(row, { card: e.target.value })}
+            />
+            <Checkbox
+              label={PRICE_TABLE.cardFix.remove}
+              aria-label={PRICE_TABLE.cardFix.removeFor(name)}
+              checked={draft?.removeCard ?? false}
+              disabled={saving}
+              onChange={(e) => onDraft(row, { removeCard: e.target.checked })}
+            />
+          </div>
+        ) : null}
       </td>
       <td className={cx(TD, cfpChanged && marked)}>
         <Toggle
