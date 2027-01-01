@@ -571,6 +571,40 @@ export function draftOfCoupon(p: Promotion): CouponDraft {
   };
 }
 
+/** What the form edits, as the server answers it once saved ("010" comes back as "10"). */
+const asSaved = (d: CouponDraft): CouponDraft => ({
+  ...d,
+  code: d.code.trim(),
+  value: String(Number(d.value)),
+  minimum: d.minimum.trim() ? String(Number(d.minimum)) : "",
+});
+
+/**
+ * Whether someone else changed the coupon since this page read it (issue 2449): something this
+ * screen edits, its campaign, or conditions it does not show, is neither as it was nor as a save
+ * of this page (`sent`, the forms it sent so far) left it. Not `updated_at`: this page's own save,
+ * stopped part way, moves that too.
+ */
+export function couponChangedElsewhere(
+  before: Promotion,
+  after: Promotion,
+  sent: readonly CouponDraft[],
+): boolean {
+  if (isSimpleCoupon(before) !== isSimpleCoupon(after)) return true;
+  const campaign = after.campaign?.id ?? null;
+  if (campaign !== (before.campaign?.id ?? null)) {
+    // A save of this page makes a campaign for the dates of a coupon without one.
+    const own = before.campaign ? false : sent.some((d) => d.starts || d.ends);
+    if (!own) return true;
+  }
+  const was = draftOfCoupon(before);
+  const now = draftOfCoupon(after);
+  const mine = sent.map(asSaved);
+  return (Object.keys(now) as (keyof CouponDraft)[]).some(
+    (k) => now[k] !== was[k] && !mine.some((d) => d[k] === now[k]),
+  );
+}
+
 /** A campaign identifier for the coupon's dates: the code, lower case ("eid10"). */
 export const campaignIdentifier = (code: string) => code.trim().toLowerCase();
 
