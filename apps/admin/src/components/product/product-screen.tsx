@@ -3,7 +3,7 @@
 import { ButtonLink, cx } from "@technova/ui";
 import { IconEye } from "@technova/ui/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { PRODUCT } from "../../lib/messages.ts";
@@ -23,7 +23,7 @@ import { BasicsCard } from "./basics-card.tsx";
 import { BrandCard } from "./brand-card.tsx";
 import { CategoriesCard } from "./categories-card.tsx";
 import { NextSteps } from "./next-steps.tsx";
-import { ProductContext, type Rights } from "./context.ts";
+import { CardScope, ProductContext, type Rights } from "./context.ts";
 import { SaleCards } from "./sale-card.tsx";
 import { DetailsCard, SpecsCard } from "./specs-card.tsx";
 import { StatusCard } from "./status-card.tsx";
@@ -78,11 +78,22 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
   });
   // "Load again" fills the cards anew; a save of one card leaves the others' unsaved input alone.
   const [round, setRound] = useState(0);
+  // A card's own "Load again" fills only that card anew (review of #2409).
+  const [rounds, setRounds] = useState<Record<string, number>>({});
 
-  const reload = useCallback(async () => {
-    await query.refetch();
-    setRound((r) => r + 1);
-  }, [query]);
+  const reload = useCallback(
+    async (scope?: string) => {
+      await query.refetch();
+      if (scope) setRounds((r) => ({ ...r, [scope]: (r[scope] ?? 0) + 1 }));
+      else setRound((r) => r + 1);
+    },
+    [query],
+  );
+  const scoped = (name: string, card: ReactNode) => (
+    <CardScope.Provider key={`${name}-${rounds[name] ?? 0}`} value={name}>
+      {card}
+    </CardScope.Provider>
+  );
 
   // One save at a time: each one's check reads the version after the previous save's answer, so
   // two cards saved back to back are not "changed meanwhile".
@@ -206,16 +217,16 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
           {/* First in the page, so a phone shows the short cards before the long ones; from lg
               it is the right column (issue 2400). */}
           <div className="flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-start-1">
-            <StatusCard />
-            <BrandCard />
-            <CategoriesCard />
+            {scoped("status", <StatusCard />)}
+            {scoped("brand", <BrandCard />)}
+            {scoped("categories", <CategoriesCard />)}
           </div>
           <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
-            <BasicsCard />
-            <SaleCards />
-            <SpecsCard oldAdmin={old} />
-            <DetailsCard />
-            <BanglaCard />
+            {scoped("basics", <BasicsCard />)}
+            {scoped("sale", <SaleCards />)}
+            {scoped("specs", <SpecsCard oldAdmin={old} />)}
+            {scoped("details", <DetailsCard />)}
+            {scoped("bangla", <BanglaCard />)}
           </div>
         </div>
       </main>

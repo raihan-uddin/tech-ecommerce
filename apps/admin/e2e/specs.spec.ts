@@ -407,3 +407,39 @@ test("what is typed while a save runs is kept", async ({ page }) => {
   await expect(card.getByRole("textbox", { name: "IR range" })).toHaveValue("45");
   await expect(card.getByRole("textbox", { name: "Housing" })).toHaveValue("Metal");
 });
+
+test("a spec row name with a colon is refused as typed, not split", async ({ page }) => {
+  // Review of PR 2409: "Ratio 16:9" = "Yes" was stored as "Ratio 16" = "9: Yes". The shop's
+  // schema allows no colon in a name, so it is named next to the rows and nothing is written.
+  await open(page);
+  const card = facts(page);
+  await card.getByRole("button", { name: "Add row" }).click();
+  await card.getByRole("textbox", { name: "Spec row 1 name" }).fill("Ratio 16:9");
+  await card.getByRole("textbox", { name: "Spec row 1 value" }).fill("Yes");
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(
+    card.getByText(/^“Ratio 16:9”: write a name of up to 60 characters, without a colon/),
+  ).toBeVisible();
+  expect(await writes()).toEqual([]);
+  await card.getByRole("textbox", { name: "Spec row 1 name" }).fill("Ratio 16-9");
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(card.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  expect(await posted(details)).toMatchObject({ key_specs: { "Ratio 16-9": "Yes" } });
+});
+
+test("saving the categories keeps what was typed in the specifications", async ({ page }) => {
+  await open(page);
+  const card = specs(page);
+  await card.getByRole("textbox", { name: "IR range" }).fill("45");
+  const cats = page.getByRole("region", { name: "Categories" });
+  await cats.getByRole("combobox").fill("Networking");
+  await page
+    .getByRole("listbox", { name: "Search categories" })
+    .getByRole("option", { name: "Networking" })
+    .click();
+  await cats.getByRole("combobox").press("Escape");
+  await cats.getByRole("button", { name: "Save" }).click();
+  await expect(cats.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await expect(card.getByRole("textbox", { name: "IR range" })).toHaveValue("45");
+  await expect(card.getByRole("button", { name: "Save" })).toBeVisible();
+});

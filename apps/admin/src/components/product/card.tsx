@@ -1,11 +1,11 @@
 "use client";
 
 import { Alert, Button } from "@technova/ui";
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { ApiError } from "../../lib/api-state.ts";
 import { PRODUCT, SCREEN_STATES } from "../../lib/messages.ts";
 import { Card as UiCard } from "../ui/index.ts";
-import { useProduct } from "./context.ts";
+import { CardScope, useProduct } from "./context.ts";
 import { useLeaveWarning } from "./use-leave-warning.ts";
 
 /** What a card's Save row shows. `saved` is false while nothing was saved yet. */
@@ -79,6 +79,7 @@ export function Card({
 /** "Changed meanwhile" with Load again, or why the save failed. */
 export function SaveProblem({ error }: { error: Error | null }) {
   const { reload } = useProduct();
+  const scope = useContext(CardScope);
   const state = error instanceof ApiError ? error.state : error ? "error" : null;
   if (state === "conflict") {
     return (
@@ -87,7 +88,7 @@ export function SaveProblem({ error }: { error: Error | null }) {
         live
         title={SCREEN_STATES.conflict.title}
         action={
-          <Button variant="secondary" onClick={() => void reload()}>
+          <Button variant="secondary" onClick={() => void reload(scope)}>
             {SCREEN_STATES.conflict.action}
           </Button>
         }
