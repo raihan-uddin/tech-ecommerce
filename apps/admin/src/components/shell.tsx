@@ -1,6 +1,12 @@
 import type { ReactNode } from "react";
 import { SHELL } from "../lib/messages.ts";
-import { paletteEntries, siteEditorHref, visibleRail, type RailItem } from "../lib/nav.ts";
+import {
+  paletteEntries,
+  siteEditorHref,
+  visibleRail,
+  withFallbacks,
+  type RailItem,
+} from "../lib/nav.ts";
 import { PhoneNav, Rail } from "./rail.tsx";
 import { TopBar } from "./top-bar.tsx";
 
@@ -20,8 +26,11 @@ export function Shell({
   children: ReactNode;
 }) {
   const editor = siteEditorHref(storeHost);
-  const items: RailItem[] = visibleRail(hidden, permissions).map((item) =>
-    item.id === "site-editor" && editor ? { ...item, href: editor, external: true } : item,
+  const items: RailItem[] = withFallbacks(
+    visibleRail(hidden, permissions).map((item) =>
+      item.id === "site-editor" && editor ? { ...item, href: editor, external: true } : item,
+    ),
+    storeHost,
   );
   // Products are searched only where they can be opened: the role may view the catalogue and
   // the shop has not hidden its menu item (hidden_menu).

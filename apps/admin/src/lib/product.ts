@@ -1,5 +1,6 @@
 import { CONTENT_LIMITS } from "@technova/clients/content";
 import { lengthCheck } from "@technova/clients/content-rules";
+import { oldAdminPage } from "./nav.ts";
 
 /**
  * The product screen's basics (issue 2313): what it reads, and the plain checks it makes before
@@ -156,8 +157,7 @@ export function livePageHref(storeHost: string, handle: string): string | null {
 
 /** The product in the Medusa admin, which stays at admin.<domain> during the switch-over. */
 export function oldAdminHref(storeHost: string, id: string): string | null {
-  if (!HOST.test(storeHost) || storeHost.includes("..")) return null;
-  return `https://admin.${storeHost}/app/products/${encodeURIComponent(id)}`;
+  return oldAdminPage(storeHost, `/products/${encodeURIComponent(id)}`);
 }
 
 /**

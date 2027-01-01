@@ -99,11 +99,14 @@ test("staff can sign in, see their permissions, and sign out", async ({ page }) 
   // Nothing is offered before it works: search (⌘K) and the account menu; no Copilot yet.
   await expect(page.getByRole("button")).toHaveText([/^Ask or jump anywhere/, "Account"]);
   await expect(page.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-  await page.getByRole("link", { name: "Orders" }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-  await expect(page).toHaveTitle("Orders · Admin");
-  await expect(page.getByRole("link", { name: "Orders" })).toHaveAttribute("aria-current", "page");
-  await page.getByRole("link", { name: "Home" }).click();
+  await page.getByRole("link", { name: "Automations" }).click();
+  await expect(page.getByRole("heading", { name: "Automations", level: 1 })).toBeVisible();
+  await expect(page).toHaveTitle("Automations · Admin");
+  await expect(page.getByRole("link", { name: "Automations" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await page.getByRole("link", { name: "Home", exact: true }).click();
   await page.getByRole("button", { name: "Account" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
