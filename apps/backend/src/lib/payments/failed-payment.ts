@@ -66,6 +66,9 @@ const CART_WAIT_S = 5;
  * Money came for this payment, but another amount: staff decide, and until they settled it the cart
  * takes no other payment (`refundOpen`, issue 2267). Under the cart's lock, like the payment check,
  * and looked at again there. Throws when it could not be written: then nothing else may start.
+ *
+ * The session says it too, as if it had been the first answer (`publicSessionData`): the storefront
+ * must not take it for a payment that failed.
  */
 async function holdForStaff(scope: MedusaContainer, cartId: string, session: Row) {
   const { slug: gateway } = GATEWAYS.find((g) => g.provider_id === session.provider_id)!;
@@ -73,6 +76,14 @@ async function holdForStaff(scope: MedusaContainer, cartId: string, session: Row
     cartId,
     async () => {
       if (!(await failedPayments(scope, cartId)).some((s) => s.id === session.id)) return;
+      await pgOf(scope).raw(
+        `update payment_session
+            set updated_at = now(),
+                data = coalesce(data, '{}'::jsonb)
+                       || jsonb_build_object('mismatch', true, 'failed_reason', null)
+          where id = ? and status = 'error' and deleted_at is null`,
+        [session.id],
+      );
       const told = await tellRefundNeeded({
         gateway,
         ref: sessionRef(session.id),

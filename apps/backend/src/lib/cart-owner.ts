@@ -72,7 +72,8 @@ import { untilAnswered } from "./until-answered";
  *
  * When an order cannot be saved after the money was taken, Medusa puts a new, unpaid session in the
  * place of the paid one, but keeps the payment. `moneyHeld` reads that payment: until all of it is
- * refunded, the cart takes no other payment, no change and no order.
+ * refunded, the cart takes no other payment, no change and no order. The same while staff decide
+ * about money of another amount (`refundOpen`, issue 2267).
  *
  * Starting a payment, changing the cart, cancelling and placing the order take turns (issue 1999,
  * `inTurn`), so two requests at once cannot open two payments, one for a total the cart no longer
@@ -194,6 +195,13 @@ export function moneyHeld(cart: Pick<CartRow, "payment_collection">): boolean {
       sum(p.captures) > sum(p.refunds?.filter((r) => r?.status !== "pending")),
   );
 }
+
+/**
+ * `refundOpen` for a cart that was read: most carts never had a payment, and then no entry can hold
+ * them, so adding to a cart does not search the activity log.
+ */
+const staffDecide = async ({ id, payment_collection: paid }: CartRow) =>
+  !!(paid?.payment_sessions?.length || paid?.payments?.length) && refundOpen(id);
 
 /** `moneyHeld` for a cart by its id. */
 export const holdsMoney = async (scope: MedusaContainer, id: string) => {
@@ -413,7 +421,11 @@ const guard = (cartIdOf: (req: MedusaRequest) => unknown, pays = false) =>
         }
         // Orders and payments have their own check, after they looked at what the gateway says
         // (hooks/payment-matches-shipping.ts, `refundOpenGuard` in api/middlewares.ts).
-        if (!completes && !pays && moneyHeld(cart)) return refuseCart(res, cart.id, "paying");
+        // A change would take the payment off the cart, and with it what holds the cart for staff
+        // (`refundOpen`, issue 2267).
+        if (!completes && !pays && (moneyHeld(cart) || (await staffDecide(cart)))) {
+          return refuseCart(res, cart.id, "paying");
+        }
         if (myTurn) return next();
         return await takeTurn(cart.id);
       }
@@ -926,9 +938,10 @@ export async function cancelOpenPayment(
       if (status !== "pending") over.push(session.id);
     }
     // The shop still holds money for this cart. Not counted: the entry of a payment that is over
-    // now, which is told below (another amount).
+    // now, which is told below (another amount). Also when nothing is open: closing takes the fee
+    // off, and with it a payment that staff have yet to decide about (issue 2267).
     const ids = open.map((s) => s.id);
-    if (ids.length && (await refundOpen(id, over))) return "paid";
+    if (await refundOpen(id, over)) return "paid";
     stopIfRedisLost();
     // Written first: afterwards the shop has nothing left of these payments.
     for (const session of open) {
@@ -962,7 +975,9 @@ async function closePayments(scope: MedusaContainer, cartId: string, sessions: S
 /**
  * Takes one payment off its cart, so that it can never become an order. Throws when it could not: do
  * it again then, which also removes the fee that a first try left behind. On a cart that has its
- * order only the payment goes. The caller holds the cart's lock.
+ * order only the payment goes. A failed one goes too: it may be one that staff decided about, and
+ * the shop must not go on saying that it checks it (`needs_check`, issue 2267). The caller holds the
+ * cart's lock.
  */
 export async function takeOffCart(scope: MedusaContainer, cartId: string, sessionId: string) {
   const cart = await readCart(scope, cartId);
@@ -971,7 +986,12 @@ export async function takeOffCart(scope: MedusaContainer, cartId: string, sessio
   const done = held.filter((s) => s.id === sessionId);
   if (await hasOrder(scope, cartId)) {
     if (done.length) await scope.resolve(Modules.PAYMENT).deletePaymentSession(sessionId);
-  } else if (done.length || !held.length) await closePayments(scope, cartId, done);
+  } else if (done.length || !held.length) {
+    const failed = (cart.payment_collection?.payment_sessions ?? []).filter(
+      (s): s is Session => s?.id === sessionId && s.status === "error",
+    );
+    await closePayments(scope, cartId, [...done, ...failed]);
+  }
 }
 
 /**

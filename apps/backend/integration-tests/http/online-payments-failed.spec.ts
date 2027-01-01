@@ -236,6 +236,33 @@ medusaIntegrationTestRunner({
 
           it.each(
             both.flatMap((gateway) =>
+              (["complete", "ask"] as const).map((by) => [gateway, by] as const),
+            ),
+          )("%s, failed first: %s saves it as one to check", async (gateway, by) => {
+            const cart = await failed(gateway);
+            const { id, data } = await cart.session();
+            expect(data.mismatch).not.toBe(true);
+            if (gateway === "bkash") {
+              Object.assign(gw.bkash.get(data.payment_id!)!, { approved: true, amount: "10.00" });
+            } else gw.sslRows.set(data.ref!, [{ status: "VALID", amount: "10.00" }]);
+            if (by === "complete") expect((await cart.complete()).type).toBe("refused");
+            else expect(await cart.ask()).toBe("held");
+            // The return page and checkout read this: they must not send the shopper to each other.
+            const read = await api.get(`/store/carts/${cart.cartId}`, { headers: cart.headers });
+            expect(read.data.cart.payment_collection.payment_sessions[0].data).toEqual({
+              needs_check: true,
+            });
+            expect(await cart.session()).toMatchObject({
+              id,
+              status: "error",
+              data: { mismatch: true, failed_reason: null },
+            });
+            expect(await cart.ask()).toBe("held");
+            expect(await entries("refund_needed")).toHaveLength(1);
+          });
+
+          it.each(
+            both.flatMap((gateway) =>
               [PROVIDERS[gateway], COD_PROVIDER].map((next) => [gateway, next] as const),
             ),
           )("%s: %s does not start until staff settled it", async (gateway, next) => {
@@ -267,6 +294,111 @@ medusaIntegrationTestRunner({
             });
             expect(await cart.ask()).toBe("settled");
             expect((await cart.startPayment(next)).status).toBe(200);
+          });
+
+          describe("the cart stays as it is until staff settled it", () => {
+            const feeOn = async () => {
+              const method = (code: string, fee_percent: number) => ({
+                code,
+                name: { en: code, bn: "" },
+                min_order: null,
+                max_order: null,
+                districts: [],
+                fee_percent,
+              });
+              const value = {
+                methods: [
+                  method("cod", 0),
+                  method("showroom", 0),
+                  method("sslcommerz", 2),
+                  method("bkash", 2),
+                ],
+              };
+              const res = await api.post(
+                "/admin/settings/payments",
+                { value },
+                { headers: shop.now().owner },
+              );
+              expect(res.status).toBe(200);
+            };
+            type Cart = Awaited<ReturnType<typeof otherAmount>>;
+            const post = (cart: Cart, path: string, body: object) =>
+              api.post(`/store/carts/${cart.cartId}${path}`, body, {
+                headers: cart.headers,
+                validateStatus: () => true,
+              });
+            const read = async (cart: Cart) =>
+              (await api.get(`/store/carts/${cart.cartId}`, { headers: cart.headers })).data.cart;
+            const changes: [string, boolean, (cart: Cart) => Promise<unknown>][] = [
+              [
+                "another quantity",
+                false,
+                async (cart) => {
+                  const [line] = (await read(cart)).items;
+                  return post(cart, `/line-items/${line.id}`, { quantity: 2 });
+                },
+              ],
+              [
+                "another delivery method",
+                false,
+                async (cart) => {
+                  const options = await container
+                    .resolve(Modules.FULFILLMENT)
+                    .listShippingOptions({}, { relations: ["type"] });
+                  const other = options.find((o) => o.type.code !== DELIVERY_DHAKA)!;
+                  return post(cart, "/shipping-methods", { option_id: other.id });
+                },
+              ],
+              [
+                "metadata, with a payment fee",
+                true,
+                (cart) => post(cart, "", { metadata: { locale: "bn" } }),
+              ],
+              ["cancelling", false, (cart) => post(cart, "/cancel-payment", {})],
+              ["cancelling, with a payment fee", true, (cart) => post(cart, "/cancel-payment", {})],
+            ];
+            it.each(
+              both.flatMap((gateway) =>
+                changes.map(([name, fee, change]) => [gateway, name, fee, change] as const),
+              ),
+            )("%s: %s", async (gateway, name, fee, change) => {
+              if (fee) {
+                await seedStore(container, clients[0]!);
+                await feeOn();
+              }
+              const cart = await otherAmount(gateway);
+              expect(await cart.ask()).toBe("held");
+              const before = await read(cart);
+              const res = (await change(cart)) as { status: number; data: object };
+              if (name.startsWith("cancelling")) {
+                expect([res.status, res.data]).toEqual([200, { status: "paid" }]);
+              } else expect(res).toMatchObject({ status: 409, data: { code: "cart_paying" } });
+              const after = await read(cart);
+              expect([after.total, after.items.length]).toEqual([
+                before.total,
+                before.items.length,
+              ]);
+              expect((await cart.session()).id).toBe(cart.paymentId);
+              expect(await cart.ask()).toBe("held");
+              expect((await cart.startPayment(COD_PROVIDER)).data.code).toBe("cart_paying");
+
+              // Staff settle it on the order queue page: the cart is the shopper's again, also when
+              // the gateway does not answer, and the shop no longer says that it checks a payment.
+              const list = "/admin/unsettled-payments";
+              const { headers } = { headers: shop.now().owner };
+              const { notes } = (await api.get(list, { headers })).data;
+              expect(notes).toHaveLength(1);
+              gw.down = fee;
+              await api.post(`${list}/notes/${notes[0].id}/settle`, { note: "Sent" }, { headers });
+              const free = await read(cart);
+              expect(free.payment_collection?.payment_sessions ?? []).toEqual([]);
+              expect(free.items).toHaveLength(1);
+              expect(await cart.ask()).toBe("settled");
+              expect((await post(cart, "", { metadata: { locale: "en" } })).status).toBe(200);
+              expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+              expect((await cart.complete()).type).toBe("order");
+              expect(await entries("refund_needed")).toHaveLength(1);
+            });
           });
 
           it("staff could not be told: nothing starts either", async () => {
