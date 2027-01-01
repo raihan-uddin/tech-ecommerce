@@ -445,7 +445,12 @@ export const PRODUCTS = {
     subcats: "Include sub-categories",
     stock: "Stock",
     stockAll: "Any stock",
-    stockOptions: { low: "Low stock", out: "Out of stock", not_counted: "Not counted" },
+    stockOptions: {
+      in: "In stock",
+      low: "Low stock",
+      out: "Out of stock",
+      not_counted: "Not counted",
+    },
     noPrice: "No price only",
     clear: "Clear filters",
   },
@@ -604,6 +609,23 @@ export const PRICE_TABLE = {
   },
   close: "Close",
   noPhoto: "No photo",
+} as const;
+
+// --- Product screen: Bangla version card (issue 2371) ---
+export const BANGLA = {
+  // Figma B06 "বাংলা version"; the Bangla word carries lang="bn".
+  titleBn: "বাংলা",
+  titleEn: "version",
+  help: "What customers see on the Bangla page. Brand and model names stay in English.",
+  name: "Name in Bangla",
+  description: "Description in Bangla",
+  summary: "Short summary in Bangla",
+  nameEmpty: "Empty: the Bangla page shows the English name.",
+  descriptionEmpty: "Empty: the Bangla page shows the English description.",
+  summaryHelp: "A few lines near the top of the Bangla page. Empty: no summary is shown.",
+  copyEnglish: "Copy English to start",
+  copyEnglishHelp: "Fills the empty name and description with the English text, to translate.",
+  unsaved: "Unsaved changes",
 } as const;
 
 // --- Product screen: data check banner (issue 2365) ---
