@@ -13,15 +13,20 @@ export const SetShopPriceBody = z
     remove_region: z.boolean().optional(),
     // Switches call for price off in the same save (issue 2350); only `false` is accepted.
     call_for_price: z.literal(false).optional(),
+    // The card price in the same save (owner, 1 Jan 2027); null removes it.
+    card_amount: z.number().int().positive().nullable().optional(),
   })
   .strict();
 
 /**
- * POST /admin/variants/:id/shop-price {amount, remove_region?, call_for_price?} (issue 2311,
+ * POST /admin/variants/:id/shop-price {amount, remove_region?, call_for_price?, card_amount?}
+ * (issue 2311,
  * `catalogue.edit` + `prices.edit`): sets the variant's shop price ("Price BDT") and keeps every
  * other price; `remove_region: true` also removes "Price Bangladesh". Refused while call for price
  * is on, unless `call_for_price: false` switches it off in the same save (issue 2350). Refused
- * when the new price customers pay leaves the card price outside 1–1.5 × it. Audited
+ * when the new price customers pay leaves the card price outside 1–1.5 × it, unless
+ * `card_amount` sets a card price that fits (checked against the new price) or removes it (null)
+ * in the same save. Audited
  * `price.update`. Answers like GET /admin/variants/:id/pricing.
  */
 export async function POST(
@@ -34,6 +39,9 @@ export async function POST(
       amount: req.validatedBody.amount,
       remove_region: req.validatedBody.remove_region ?? false,
       call_for_price_off: req.validatedBody.call_for_price === false,
+      ...(req.validatedBody.card_amount === undefined
+        ? {}
+        : { card_amount: req.validatedBody.card_amount }),
       actor: auditActor(req),
     },
   });

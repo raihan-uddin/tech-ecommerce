@@ -22,6 +22,7 @@ import {
 import { MAX_PRICE } from "../../lib/price.ts";
 import { categoryOptions, DESCRIPTION_MAX, NAME_MAX, type Category } from "../../lib/product.ts";
 import { ErrorState, LoadingState } from "../screen-state.tsx";
+import { AlreadyInShop } from "./already-in-shop.tsx";
 import { TextArea } from "./basics-card.tsx";
 
 const T = NEW_PRODUCT;
@@ -65,6 +66,8 @@ export function NewProductForm() {
   const [form, setForm] = useState<NewProduct>(EMPTY);
   const [errors, setErrors] = useState<NewProductErrors>({});
   const [unfinished, setUnfinished] = useState<Unfinished | null>(null);
+  // "Already in the shop?" searches for the name or SKU typed last (issue 2368).
+  const [lastTyped, setLastTyped] = useState<"title" | "sku">("title");
   // packages/ui's Select takes no ref: it is found by its id.
   const categoryId = useId();
   const fields = {
@@ -148,6 +151,7 @@ export function NewProductForm() {
 
   function change<K extends keyof NewProduct>(field: K, value: NewProduct[K]) {
     setForm((f) => ({ ...f, [field]: value }));
+    if (field === "title" || field === "sku") setLastTyped(field);
     if (field in errors) setErrors((e) => ({ ...e, [field]: undefined }));
     if (create.isError) create.reset();
   }
@@ -274,6 +278,7 @@ export function NewProductForm() {
               options={brandList}
             />
           </div>
+          <AlreadyInShop typed={form[lastTyped]} />
           <Select
             label={T.category}
             id={categoryId}
