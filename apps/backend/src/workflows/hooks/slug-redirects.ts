@@ -67,6 +67,8 @@ type StepHandler = {
 type StepArgs = {
   container: MedusaContainer;
   payload?: unknown;
+  /** What the steps before this one returned, by step id. */
+  invoke?: Record<string, unknown>;
   context?: { transactionId?: string };
   transaction?: { getFlow?: () => { runId?: string } };
 };
