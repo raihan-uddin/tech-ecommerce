@@ -86,7 +86,7 @@ export function BanglaCard() {
               setForm((f) => copyEnglish(f, product));
               fields.title_bn.current?.focus();
             }}
-            className="rounded-pill border border-line-default bg-surface-page px-3 py-1 text-body-sm font-semibold text-brand-primary-text hover:border-brand-primary focus-visible:shadow-focus focus-visible:outline-none"
+            className="rounded-full border border-line-default bg-surface-page px-3 py-1 text-body-sm font-semibold text-brand-primary-text hover:border-brand-primary focus-visible:shadow-focus focus-visible:outline-none"
           >
             {T.copyEnglish}
           </button>
