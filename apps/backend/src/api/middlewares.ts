@@ -242,6 +242,7 @@ import { staffSessions } from "../lib/staff/sessions";
 import { authenticatorName } from "../lib/staff/authenticator-name";
 import { staffRegisterLimit } from "../lib/staff/invite-limit";
 import { hideInviteToken } from "../lib/staff/invite-link";
+import { inviteWriteGuard } from "../lib/staff/invite-write-guard";
 import { staffTwoFactorLog } from "../lib/staff/sign-in-log";
 import { noNewRecoveryCodes, oldRecoveryCodesOut } from "../lib/staff/two-factor";
 import {
@@ -1735,7 +1736,13 @@ export default defineMiddlewares({
     },
     { matcher: "/admin/invites", methods: ["GET"], middlewares: [hideInviteToken] },
     { matcher: "/admin/invites/:id", methods: ["GET"], middlewares: [hideInviteToken] },
-    { matcher: "/admin/invites/:id/resend", methods: ["POST"], middlewares: [hideInviteToken] },
+    {
+      matcher: "/admin/invites/:id/resend",
+      methods: ["POST"],
+      middlewares: [inviteWriteGuard, hideInviteToken],
+    },
+    // Without staff.manage: only the invites the role may send (lib/staff/invite-write-guard.ts).
+    { matcher: "/admin/invites/:id", methods: ["DELETE"], middlewares: [inviteWriteGuard] },
     // The new staff account always gets the invited email (the role is recorded per invite).
     { matcher: "/admin/invites/accept", methods: ["POST"], middlewares: [inviteEmailOnly] },
     {
