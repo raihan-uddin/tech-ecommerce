@@ -162,4 +162,12 @@ test("fits a phone: 390 wide, no sideways scroll", async ({ page }) => {
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(width).toBeLessThanOrEqual(390);
   await shot(page, "activity-390");
+  // Below every other card on a phone; from lg right under the short cards, in their column.
+  const box = async (name: string) =>
+    (await page.getByRole("region", { name, exact: true }).boundingBox())!;
+  expect((await box("Activity")).y).toBeGreaterThan((await box("Advanced SEO")).y);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const [side, log] = [await box("Categories"), await box("Activity")];
+  expect(log.x).toBe(side.x);
+  expect(log.y - (side.y + side.height)).toBe(16);
 });

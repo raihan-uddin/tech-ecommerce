@@ -262,7 +262,7 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
         {/* B06 149:2612: the cards, and a narrow column on the right from lg. */}
         <div
           key={round}
-          className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_--spacing(80)] xl:grid-cols-[minmax(0,1fr)_--spacing(95)]"
+          className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_--spacing(80)] xl:grid-cols-[minmax(0,1fr)_--spacing(95)] lg:grid-rows-[auto_1fr]"
         >
           {/* First in the page, so a phone shows the short cards before the long ones; from lg
               it is the right column (issue 2400). */}
@@ -271,9 +271,8 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
             {scoped("stock", <StockCard />)}
             {scoped("brand", <BrandCard />)}
             {scoped("categories", <CategoriesCard />)}
-            {scoped("activity", <ActivityCard storeHost={storeHost} />)}
           </div>
-          <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
+          <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-span-2 lg:row-start-1">
             {scoped("basics", <BasicsCard />)}
             {scoped("sale", <SaleCards />)}
             {scoped("quantity-prices", <QuantityPricesCard />)}
@@ -282,6 +281,10 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
             {scoped("bangla", <BanglaCard />)}
             {scoped("seo", <SeoCard storeHost={storeHost} />)}
             {scoped("seo-advanced", <AdvancedSeoCard />)}
+          </div>
+          {/* Last on a phone; from lg under the short cards. */}
+          <div className="min-w-0 lg:col-start-2 lg:row-start-2">
+            {scoped("activity", <ActivityCard storeHost={storeHost} />)}
           </div>
         </div>
       </main>

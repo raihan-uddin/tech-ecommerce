@@ -49,7 +49,7 @@ describe("greeting and dayLine use Dhaka time", () => {
 describe("todayTiles", () => {
   const q = (counts: QueueCounts): Queue => ({ counts });
 
-  it("shows orders to confirm, pack and send, and cash to settle, each linking to its old screen", () => {
+  it("shows orders to confirm, pack and send, and cash to settle, each linking to its screen", () => {
     const tiles = todayTiles(
       q({ new: 4, paid: 2, packed: 7 }),
       { orders: [{ amount: 1500 }, { amount: 250000 }, { amount: null }] },
@@ -61,7 +61,11 @@ describe("todayTiles", () => {
       ["packed", 7],
       ["cash", 3],
     ]);
-    expect(tiles[0]!.link?.href).toBe("https://admin.shop.example/app/order-queue");
+    expect(tiles.slice(0, 3).map((t) => t.link)).toEqual([
+      { href: "/orders?tab=new" },
+      { href: "/orders?tab=paid" },
+      { href: "/orders?tab=packed" },
+    ]);
     // Only amounts the records know are added: the total is a floor, and one is to check.
     expect(tiles[3]!.value).toBe("At least ৳2,51,500");
     expect(tiles[3]!.hint).toBe("3 delivered orders · 1 to check");
@@ -228,12 +232,12 @@ describe("activity", () => {
 describe("without an old admin to open (no valid shop host)", () => {
   const none = () => null;
 
-  it("still shows the day's numbers, without links", () => {
+  it("still shows the day's numbers; only the orders have a screen here", () => {
     const tiles = todayTiles({ counts: { new: 1 } }, { orders: [{ amount: 100 }] }, none);
     expect(tiles.map((t) => [t.id, t.count, t.link])).toEqual([
-      ["new", 1, null],
-      ["paid", 0, null],
-      ["packed", 0, null],
+      ["new", 1, { href: "/orders?tab=new" }],
+      ["paid", 0, { href: "/orders?tab=paid" }],
+      ["packed", 0, { href: "/orders?tab=packed" }],
       ["cash", 1, null],
     ]);
     expect(tiles[3]!.hint).toBe("1 delivered order");

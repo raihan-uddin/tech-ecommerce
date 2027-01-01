@@ -72,12 +72,12 @@ for (const width of [1440, 390]) {
     await expect(greeting(page)).toBeVisible();
     await expect(page.getByRole("main").getByText(/Signed in as owner/)).toBeVisible();
 
-    // Today: the order queue's counts and the cash to settle, each opening the old admin.
+    // Today: the order queue's counts and the cash to settle; the orders open on their tab of Orders.
     const today = region(page, "Orders waiting");
     const newOrders = today.getByRole("link", { name: /New orders/ });
     await expect(newOrders).toContainText("6");
-    await expect(newOrders).toHaveAttribute("href", OLD("/order-queue"));
-    await expect(newOrders).toHaveAttribute("target", "_blank");
+    await expect(newOrders).toHaveAttribute("href", "/orders?tab=new");
+    await expect(newOrders).not.toHaveAttribute("target", "_blank");
     await expect(today.getByRole("link", { name: /Packed/ })).toContainText("3");
     await expect(today).toContainText("New, paid and packed: orders placed 2 Dec – 1 Jan");
     await expect(today.getByRole("link", { name: /Cash to settle/ })).toContainText(
