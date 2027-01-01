@@ -1093,6 +1093,7 @@ const server = createServer(async (req, res) => {
     resetPromotions(); // Promotions (issue 2391)
     fillerBrands = 0; // Brand filter (issue 2339)
     orderWrites.clear(); // COD calls and staff notes (issue 2405)
+    resetReturns(); // Returns board (issues 437, 440)
     return send(res, 204);
   }
   if (req.method === "GET" && url.pathname === "/fake/headers") {
@@ -1341,6 +1342,8 @@ const server = createServer(async (req, res) => {
     });
     return res.end(`%PDF-1.4\n% ${url.searchParams.get("locale")} ${order.display_id}\n%%EOF\n`);
   }
+  const returned = returnsRoute(req, url, body); // Returns board (issues 437, 440)
+  if (returned) return send(res, ...returned);
   const orderAnswer = orderWriteRoute(req, url, body) ?? ordersRoute(req, url); // Orders (2360, 2405)
   if (orderAnswer) return send(res, ...orderAnswer);
   const madeAnswer = newProductRoute(req, url, body); // Add a new product (issue 2318)
@@ -2899,4 +2902,195 @@ function customersRoute(req, url, res) {
     return true;
   }
   return false;
+}
+
+// --- Returns board (issues 437, 440): Medusa's GET /admin/returns, our GET
+// /admin/orders/:id/return-notices (lib/order-return.ts returnState), GET /admin/orders by id, and
+// the writes the old admin's return card makes. Reading: orders.view; writing: refunds.create.
+const returnId = (n) => `return_01JG3Z8Q4W5E6R7T8Y9W0VR${String(n).padStart(3, "0")}`;
+const RETURN_REASONS = { faulty: "Faulty on arrival", wrong: "Wrong item sent" };
+function freshReturns() {
+  const ago = (hours) => new Date(QUEUE_NOW - hours * 3_600_000).toISOString();
+  const row = (n, i, extra) => ({
+    id: returnId(n),
+    display_id: 400 + n,
+    order_id: orderId(i),
+    created_at: ago(extra.hours),
+    received_at: null,
+    exchange_id: null,
+    claim_id: null,
+    by_customer: true,
+    deleted: false,
+    canceled: false,
+    message: null,
+    finished: false,
+    reason: "faulty",
+    note: null,
+    ...extra,
+  });
+  return [
+    // Order 1095 (index 5): the customer asked 2 hours ago.
+    row(12, 5, { status: "open", hours: 2, note: "It does not power on." }),
+    // Order 1094: accepted, the product is on its way back.
+    row(11, 6, { status: "requested", hours: 26, reason: "wrong" }),
+    // Order 1086: received, not finished.
+    row(9, 14, { status: "received", hours: 30, received_at: ago(5) }),
+    // Order 1085: received and finished.
+    row(8, 15, { status: "received", hours: 80, received_at: ago(50), finished: true }),
+    // Order 1077: an exchange; the old product has not arrived.
+    row(7, 23, { status: "requested", hours: 96, exchange_id: "exchange_1", by_customer: false }),
+    // Order 1076: staff are still putting a return together: not on the board.
+    row(6, 24, { status: "open", hours: 3, by_customer: false }),
+  ];
+}
+let returnsFake = freshReturns();
+const resetReturns = () => (returnsFake = freshReturns());
+
+function returnStateOf(r) {
+  if (r.exchange_id || r.claim_id) return null;
+  if (r.deleted) return r.by_customer ? "declined" : null;
+  if (r.canceled) return r.by_customer ? "closed" : null;
+  if (r.status === "requested") return "accepted";
+  if (r.status === "received" || r.status === "partially_received") {
+    return r.finished ? "finished" : "received";
+  }
+  return r.status === "open" && r.by_customer ? "asked" : null;
+}
+
+function returnsRoute(req, url, body) {
+  const q = url.searchParams;
+  const notAllowed = [403, { type: "not_allowed", message: "Not allowed" }];
+  if (req.method === "GET" && url.pathname === "/admin/returns") {
+    if (!can("orders.view")) return notAllowed;
+    const statuses = q.getAll("status");
+    const rows = returnsFake.filter(
+      (r) => !r.deleted && !r.canceled && (!statuses.length || statuses.includes(r.status)),
+    );
+    const limit = Number(q.get("limit") ?? 20);
+    return [
+      200,
+      {
+        returns: rows
+          .sort((a, b) => b.created_at.localeCompare(a.created_at))
+          .slice(0, limit)
+          .map((r) => {
+            const order = ORDERS_LIST.find((o) => o.id === r.order_id);
+            const line = order._items[0];
+            return {
+              id: r.id,
+              display_id: r.display_id,
+              order_id: r.order_id,
+              status: r.status,
+              created_at: r.created_at,
+              received_at: r.received_at,
+              exchange_id: r.exchange_id,
+              claim_id: r.claim_id,
+              items: [
+                {
+                  item_id: line.id,
+                  quantity: 1,
+                  received_quantity: r.status === "received" ? 1 : 0,
+                  note: r.note,
+                  reason: { label: RETURN_REASONS[r.reason] },
+                },
+              ],
+            };
+          }),
+        count: rows.length,
+        offset: 0,
+        limit,
+      },
+    ];
+  }
+  const notices = url.pathname.match(/^\/admin\/orders\/(order_\w+)\/return-notices$/);
+  if (req.method === "GET" && notices) {
+    if (!can("orders.view")) return notAllowed;
+    const mine = returnsFake.filter((r) => r.order_id === notices[1]);
+    return [
+      200,
+      {
+        returns: mine.flatMap((r) => {
+          const state = returnStateOf(r);
+          return state
+            ? [
+                {
+                  id: r.id,
+                  state,
+                  begun_at: r.created_at,
+                  message: r.message,
+                  by_customer: r.by_customer,
+                  partly_received: false,
+                  shown: true,
+                },
+              ]
+            : [];
+        }),
+        replacements: mine
+          .filter((r) => r.exchange_id || r.claim_id)
+          .map((r) => ({
+            id: r.id,
+            kind: r.exchange_id ? "exchange" : "claim",
+            state: "waiting",
+            owed: 0,
+            sent_back: false,
+            reason: null,
+            not_charged: 0,
+          })),
+      },
+    ];
+  }
+  if (req.method === "GET" && url.pathname === "/admin/orders" && q.has("id")) {
+    if (!can("orders.view")) return notAllowed;
+    const ids = q.getAll("id");
+    return [
+      200,
+      {
+        orders: ORDERS_LIST.filter((o) => ids.includes(o.id)).map((o) => {
+          const d = detailOf(o);
+          return {
+            id: d.id,
+            display_id: d.display_id,
+            shipping_address: {
+              first_name: d.shipping_address.first_name,
+              last_name: d.shipping_address.last_name,
+              phone: d.shipping_address.phone,
+            },
+            items: d.items.map((i) => ({ id: i.id, title: i.title, product_title: i.title })),
+          };
+        }),
+        count: ids.length,
+        offset: 0,
+        limit: ids.length,
+      },
+    ];
+  }
+  const write = url.pathname.match(/^\/admin\/returns\/(return_\w+)\/(request|cancel|notice)$/);
+  if (!write || (req.method !== "POST" && req.method !== "DELETE")) return null;
+  if (!can("refunds.create")) return notAllowed;
+  const r = returnsFake.find((x) => x.id === write[1]);
+  if (!r) return [404, { type: "not_found", message: "Return not found" }];
+  const state = returnStateOf(r);
+  const refusedStep = [400, { type: "not_allowed", message: "Not allowed" }];
+  if (write[2] === "request" && req.method === "DELETE") {
+    if (state !== "asked") return refusedStep;
+    r.deleted = true;
+    return [200, { id: r.id, object: "return", deleted: true }];
+  }
+  if (write[2] === "cancel" && req.method === "POST") {
+    if (state !== "accepted") return refusedStep;
+    r.canceled = true;
+    return [200, { return: { id: r.id } }];
+  }
+  if (write[2] === "notice" && req.method === "POST") {
+    if ("message" in body) {
+      if (state !== "declined" && state !== "closed") return refusedStep;
+      r.message = body.message;
+    }
+    if ("finished" in body) {
+      if (state !== "received" && state !== "finished") return refusedStep;
+      r.finished = body.finished;
+    }
+    return [200, { return_notice: { return_id: r.id, message: r.message, finished: r.finished } }];
+  }
+  return null;
 }
