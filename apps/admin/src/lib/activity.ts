@@ -1,17 +1,22 @@
 import { formatPrice } from "@technova/ui";
-import { oldAdminHref } from "./product.ts";
+import { PRICES } from "./messages.ts";
+import { oldAdminHref, type Product } from "./product.ts";
 
 /**
- * The product screen's activity card (issue 2364): the last changes recorded for the product,
- * read from `GET /admin/audit` (`audit.view`) with the old admin's History filters (#732). The
- * server decides what an entry shows (support-access reasons only for `staff.manage`); this file
- * only builds the request and turns an entry's before → after into readable rows.
+ * The product screen's activity card (issue 2364): the last changes recorded for the product, its
+ * variants and its stock (issue 2437), read from `GET /admin/audit` (`audit.view`). The server
+ * decides which entries there are and what they show (cost only with `cost.view`, support-access
+ * reasons only for `staff.manage`); this file only builds the request and turns an
+ * entry's before → after into readable rows.
  */
 export const HISTORY_LIMIT = 20;
 
-export const auditPath = (entityId: string) =>
+/** The card's query. Every save on the screen that the log records marks it as old. */
+export const activityKey = (productId: string) => ["product-activity", productId];
+
+export const auditPath = (productId: string) =>
   `/admin/audit?${new URLSearchParams({
-    entity_id: entityId,
+    product_id: productId,
     limit: String(HISTORY_LIMIT),
     offset: "0",
   })}` as const;
@@ -36,11 +41,11 @@ export type Kind = "details" | "text" | "prices" | "stock" | "photos" | "checks"
 
 export function kindOf(action: string): Kind {
   if (/^(price|cost|price_list)\./.test(action)) return "prices";
-  if (/^(stock|inventory)/.test(action)) return "stock";
+  if (/^(stock|inventory|expected_restock|reorder_point)/.test(action)) return "stock";
   if (/^product\.check\./.test(action)) return "checks";
   if (/^product\.(content|seo)/.test(action)) return "text";
   if (/^(media|uploads|product\.documents)/.test(action)) return "photos";
-  if (/^products?\./.test(action)) return "details";
+  if (/^(products?|variant)\./.test(action)) return "details";
   return "other";
 }
 
@@ -49,6 +54,14 @@ export function kindsOf(entries: readonly AuditEntry[]): Kind[] {
   const order: Kind[] = ["details", "text", "prices", "stock", "photos", "checks", "other"];
   const seen = new Set(entries.map((e) => kindOf(e.action)));
   return order.filter((k) => seen.has(k));
+}
+
+/** The variant an entry is about, for a product with several; else null. */
+export function variantIn(entry: AuditEntry, variants: Product["variants"]): string | null {
+  if (!variants || variants.length < 2) return null;
+  const id = entry.entity_id?.split(":")[0];
+  const v = variants.find((x) => x.id === id);
+  return v ? PRICES.variant(v.title || PRICES.untitled, v.sku) : null;
 }
 
 function flatten(v: unknown, prefix = "", out: Record<string, unknown> = {}) {
@@ -64,11 +77,30 @@ function flatten(v: unknown, prefix = "", out: Record<string, unknown> = {}) {
 const MONEY = /amount|price|cost|^(total|expected|in_hand|difference)$/;
 const LONG = 120;
 
-/** Shown value: money as ৳, lists and objects as JSON, empty as "—", long text cut. */
+/** A variant's `prices`, or its quantity prices (`tiers`): "৳5,000", "5+: ৳4,700". */
+const pricesText = (list: unknown[]): string | null => {
+  const rows = list as { amount?: unknown; min_quantity?: unknown }[];
+  if (!rows.every((r) => typeof r?.amount === "number")) return null;
+  return rows
+    .map((r) => `${r.min_quantity ? `${r.min_quantity}+: ` : ""}${formatPrice(r.amount as number)}`)
+    .join(", ");
+};
+
+/**
+ * Shown value: money as ৳, times in Dhaka time, lists and objects as JSON, empty as "—", long
+ * text cut.
+ */
 export function show(key: string, v: unknown): string {
   if (v === null || v === undefined || v === "") return "—";
   const leaf = key.split(".").pop() ?? key;
   if (typeof v === "number" && MONEY.test(leaf)) return formatPrice(v);
+  if (Array.isArray(v) && /^(prices|tiers)$/.test(leaf)) {
+    const prices = pricesText(v);
+    if (prices !== null) return prices || "—";
+  }
+  if (typeof v === "string" && leaf.endsWith("_at") && !Number.isNaN(Date.parse(v))) {
+    return whenOf(v);
+  }
   const text = typeof v === "object" ? JSON.stringify(v) : String(v);
   return text.length > LONG ? `${text.slice(0, LONG - 1)}…` : text;
 }

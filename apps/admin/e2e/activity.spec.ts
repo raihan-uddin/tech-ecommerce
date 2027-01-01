@@ -9,6 +9,12 @@ const manager = {
   permissions: ["catalogue.view", "catalogue.edit", "audit.view"],
   hidden_menu: [],
 };
+// As the default Owner, Manager and Accounts: cost prices too.
+const owner = {
+  role: "owner",
+  permissions: [...manager.permissions, "prices.view", "prices.edit", "cost.view"],
+  hidden_menu: [],
+};
 const accounts = {
   role: "accounts",
   permissions: ["catalogue.view", "audit.view"],
@@ -68,12 +74,12 @@ test("lists who changed what and when, with before → after", async ({ page }) 
   await open(page);
   const c = card(page);
   const items = c.getByRole("listitem");
-  await expect(items).toHaveCount(4);
+  await expect(items).toHaveCount(7);
   await expect(items.nth(0)).toContainText("Flagged for a data check");
   await expect(items.nth(0)).toContainText("writer@example.com · writer");
   await expect(items.nth(0).locator("time")).toHaveText("31 Dec 2026, 10:30");
-  await expect(items.nth(3)).toContainText("Added the product");
-  await expect(items.nth(3)).toContainText("System");
+  await expect(items.nth(6)).toContainText("Added the product");
+  await expect(items.nth(6)).toContainText("System");
 
   const update = items.nth(2);
   await update.getByText("Show 2 changes").click();
@@ -87,7 +93,7 @@ test("lists who changed what and when, with before → after", async ({ page }) 
   await expect(items).toHaveCount(1);
   await expect(items.first()).toContainText("Changed product texts");
   await c.getByRole("button", { name: "All" }).click();
-  await expect(items).toHaveCount(4);
+  await expect(items).toHaveCount(7);
 
   const full = c.getByRole("link", { name: /Full activity log/ });
   await expect(full).toHaveAttribute(
@@ -96,9 +102,54 @@ test("lists who changed what and when, with before → after", async ({ page }) 
   );
 });
 
+test("price, sale and stock changes, each under its filter (issue 2437)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await open(page, owner);
+  const c = card(page);
+  const items = c.getByRole("listitem");
+  await expect(items).toHaveCount(8);
+  await c.getByRole("button", { name: "Prices" }).click();
+  await expect(items).toHaveCount(3);
+  await expect(items.nth(0)).toContainText("Changed the sale");
+  await expect(items.nth(1)).toContainText("Changed the price");
+  await expect(items.nth(2)).toContainText("Changed the cost");
+  await items.nth(0).getByText("Show 3 changes").click();
+  await expect(items.nth(0).getByText("20 Jan 2027, 18:00")).toBeVisible();
+  await expect(items.nth(0).getByText("Clearing old stock")).toBeVisible();
+  await items.nth(1).getByText("Show 1 change").click();
+  await expect(items.nth(1).getByText("৳19,000")).toBeVisible();
+  await expect(items.nth(1).getByText("৳18,500")).toBeVisible();
+  await shot(page, "activity-prices-1440");
+  await c.getByRole("button", { name: "Stock" }).click();
+  await expect(items).toHaveCount(1);
+  await expect(items.first()).toContainText("Changed the stock");
+  await expect(items.first()).toContainText("warehouse@example.com");
+});
+
+test("without cost.view: no cost change and no reason (issue 2437)", async ({ page }) => {
+  await open(page, manager);
+  const c = card(page);
+  await c.getByRole("button", { name: "Prices" }).click();
+  await expect(c.getByRole("listitem")).toHaveCount(2);
+  await c.getByText("Show 2 changes").click();
+  await expect(c).not.toContainText(/cost|margin|Clearing/i);
+});
+
+test("reads again after a price save (issue 2437)", async ({ page }) => {
+  await open(page, owner);
+  await expect(card(page).getByRole("listitem")).toHaveCount(8);
+  const prices = page.getByRole("group", { name: "Prices" });
+  const before = await auditReads();
+  await prices.getByRole("button", { name: "Change cash price" }).first().click();
+  await page.getByLabel("New cash price (whole taka)").fill("18600");
+  await prices.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(prices.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await expect.poll(auditReads).toBe(before + 1);
+});
+
 test("reads again after a save on the screen", async ({ page }) => {
   await open(page);
-  await expect(card(page).getByRole("listitem")).toHaveCount(4);
+  await expect(card(page).getByRole("listitem")).toHaveCount(7);
   expect(await auditReads()).toBe(1);
   const basics = page.getByRole("region", { name: "Basics" });
   await basics.getByLabel("Name").fill("Dome Camera 4MP Pro");
@@ -109,7 +160,7 @@ test("reads again after a save on the screen", async ({ page }) => {
 
 test("a role with audit.view but no catalogue rights (Accounts) sees it", async ({ page }) => {
   await open(page, accounts);
-  await expect(card(page).getByRole("listitem")).toHaveCount(4);
+  await expect(card(page).getByRole("listitem")).toHaveCount(7);
 });
 
 test("a role without audit.view sees no card and asks nothing", async ({ page }) => {
@@ -132,7 +183,7 @@ test("skeleton, then Retry after a failed read", async ({ page }) => {
   await expect(c.getByRole("status").filter({ hasText: "Loading" })).toBeAttached();
   await expect(c.getByText("The shop's server does not answer")).toBeVisible();
   await c.getByRole("button", { name: "Retry" }).click();
-  await expect(c.getByRole("listitem")).toHaveCount(4);
+  await expect(c.getByRole("listitem")).toHaveCount(7);
 });
 
 test("a 403 says the role cannot see the log", async ({ page }) => {

@@ -4,6 +4,7 @@ import { Alert, Button, cx, formatPrice, Modal, Skeleton, Toggle } from "@techno
 import { belowMinMargin } from "@technova/clients/pricing-guard";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useReducer, useRef, useState } from "react";
+import { activityKey } from "../../lib/activity.ts";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { PRICES, SALE, SCREEN_STATES } from "../../lib/messages.ts";
@@ -176,6 +177,8 @@ function SaleEditor({
   owner: boolean;
 }) {
   const qc = useQueryClient();
+  const { product } = useProduct();
+  const activityFollows = () => void qc.invalidateQueries({ queryKey: activityKey(product.id) });
   const paid = s.paid_amount;
   const [editor, dispatch] = useReducer(
     (e: Editor, ev: EditorEvent) => editorStep(e, ev, paid),
@@ -244,6 +247,7 @@ function SaleEditor({
       setWarned(Boolean(answer.warning));
       setNeedReason(false);
       qc.setQueryData(saleKey(variant.id), answer);
+      activityFollows();
       return true;
     },
   });
@@ -265,6 +269,7 @@ function SaleEditor({
         await qc.cancelQueries({ queryKey: saleKey(variant.id) });
         dispatch({ type: "filled", sale: answer.sale });
         qc.setQueryData(saleKey(variant.id), answer);
+        activityFollows();
         setAsk(false);
       } catch (err) {
         setAsk(false);

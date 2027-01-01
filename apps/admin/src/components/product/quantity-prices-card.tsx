@@ -5,6 +5,7 @@ import { IconPlus, IconX } from "@technova/ui/icons";
 import { lowestAllowedPrice } from "@technova/clients/pricing-guard";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { activityKey } from "../../lib/activity.ts";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { QUANTITY_PRICES as T, SCREEN_STATES } from "../../lib/messages.ts";
@@ -61,7 +62,7 @@ export function QuantityPricesCard() {
 }
 
 function VariantQuantityPrices({ variant, title }: { variant: Variant; title: string }) {
-  const { rights } = useProduct();
+  const { product, rights } = useProduct();
   const qc = useQueryClient();
   const key = ["variant-quantity-prices", variant.id];
   const query = useQuery({
@@ -128,7 +129,10 @@ function VariantQuantityPrices({ variant, title }: { variant: Variant; title: st
       variantId={variant.id}
       data={data}
       guard={guard}
-      onSaved={(answer) => qc.setQueryData(key, answer)}
+      onSaved={(answer) => {
+        qc.setQueryData(key, answer);
+        void qc.invalidateQueries({ queryKey: activityKey(product.id) });
+      }}
       reload={async () => {
         // A failed read answers with the old data: only a fresh answer fills the rows.
         const r = await query.refetch();

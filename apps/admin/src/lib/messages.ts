@@ -1687,7 +1687,7 @@ export const PROMOTIONS = {
 // --- Product screen: activity card (issue 2364) ---
 export const ACTIVITY = {
   title: "Activity",
-  help: "The last 20 changes recorded for this product.",
+  help: "The last 20 changes recorded for this product, its prices and its stock.",
   empty: "No changes recorded yet.",
   forbidden: "Your role cannot see the activity log.",
   system: "System",
@@ -1720,6 +1720,24 @@ export const ACTIVITY = {
     "product.stock_threshold.update": "Changed the low-stock level",
     "product.check.flag": "Flagged for a data check",
     "product.check.resolve": "Marked as checked",
+    "variant.update": "Changed the variant",
+    "variant.sale_unit.update": "Changed how it is sold",
+    "price.update": "Changed the price",
+    "price.batch": "Changed variants or prices",
+    "price.bulk.update": "Changed the quantity prices",
+    "price.sale.update": "Changed the sale",
+    "price.sale.end": "Ended the sale",
+    "cost.update": "Changed the cost",
+    "stock.adjust": "Changed the stock",
+    "stock.batch": "Changed the stock",
+    "stock.count": "Stock count",
+    "stock.transfer": "Moved stock between locations",
+    "stock.hold_released": "Released held stock",
+    "expected_restock.receive": "Delivery received",
+    "reorder_point.set": "Changed the reorder level",
+    "reorder_point.clear": "Removed the reorder level",
+    "inventory-items.update": "Changed the stock item",
+    "inventory-items.location-levels": "Started the stock at a location",
   } as Record<string, string>,
 } as const;
 

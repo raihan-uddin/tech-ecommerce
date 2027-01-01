@@ -13,6 +13,7 @@ import {
 } from "@technova/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContext, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { activityKey } from "../../lib/activity.ts";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { PRODUCT, SCREEN_STATES, STOCK as T } from "../../lib/messages.ts";
@@ -96,6 +97,8 @@ function Card() {
     while (qc.getQueryState(key)?.fetchStatus === "fetching") {
       await qc.refetchQueries({ queryKey: key }, { cancelRefetch: false });
     }
+    // After the stock: the log gets its entry as the save's answer goes out.
+    void qc.invalidateQueries({ queryKey: activityKey(product.id) });
     const now = qc.getQueryState<ProductStock>(key);
     return now?.status === "success" ? now.data : undefined;
   }

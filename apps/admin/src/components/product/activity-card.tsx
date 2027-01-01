@@ -4,11 +4,13 @@ import { Alert, Button, ButtonLink, Skeleton } from "@technova/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
+  activityKey,
   activityLogHref,
   auditPath,
   diffRows,
   kindOf,
   kindsOf,
+  variantIn,
   whenOf,
   type AuditAnswer,
   type AuditEntry,
@@ -17,25 +19,28 @@ import {
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { ACTIVITY as T, PRODUCT, SCREEN_STATES } from "../../lib/messages.ts";
+import type { Product } from "../../lib/product.ts";
 import { Card } from "./card.tsx";
 import { useProduct } from "./context.ts";
 
 const NO_SAVE = { isPending: false, error: null, saved: false };
 
 /**
- * The product's last 20 recorded changes (issue 2364): who, when, what, and before → after.
- * Drawn only for a role with `audit.view`; without it nothing is asked (the API would refuse).
- * It reads again after every save on this screen, so a change shows up at once.
+ * The last 20 recorded changes of the product, its prices and its stock (issues 2364, 2437): who,
+ * when, what, and before → after. Drawn only for a role with `audit.view`; without it nothing is
+ * asked (the API would refuse). It reads again after every save on this screen, so a change shows
+ * up at once.
  */
 export function ActivityCard({ storeHost }: { storeHost: string }) {
   const { product, rights } = useProduct();
   if (!rights.audit) return null;
-  return <Loaded id={product.id} version={product.updated_at} storeHost={storeHost} />;
+  return <Loaded product={product} storeHost={storeHost} />;
 }
 
-function Loaded({ id, version, storeHost }: { id: string; version: string; storeHost: string }) {
+function Loaded({ product, storeHost }: { product: Product; storeHost: string }) {
+  const { id, updated_at: version } = product;
   const query = useQuery({
-    queryKey: ["product-activity", id, version],
+    queryKey: [...activityKey(id), version],
     queryFn: () => adminFetch<AuditAnswer>(auditPath(id)),
     // The list stays while the next read runs, instead of a skeleton after each save.
     placeholderData: (previous) => previous,
@@ -77,7 +82,7 @@ function Loaded({ id, version, storeHost }: { id: string; version: string; store
           ) : null}
           <ol className="flex flex-col divide-y divide-line-default">
             {shown.map((e) => (
-              <Entry key={e.id} entry={e} />
+              <Entry key={e.id} entry={e} variant={variantIn(e, product.variants)} />
             ))}
           </ol>
         </>
@@ -134,7 +139,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
   );
 }
 
-function Entry({ entry }: { entry: AuditEntry }) {
+function Entry({ entry, variant }: { entry: AuditEntry; variant: string | null }) {
   const rows = diffRows(entry.before, entry.after);
   const who = entry.actor_email ?? entry.actor_user_id ?? T.system;
   return (
@@ -152,6 +157,7 @@ function Entry({ entry }: { entry: AuditEntry }) {
           {whenOf(entry.created_at)}
         </time>
       </div>
+      {variant ? <p className="text-body-sm break-words text-fg-primary">{variant}</p> : null}
       <p className="text-body-sm break-words text-fg-secondary">
         {who}
         {entry.actor_role ? ` · ${entry.actor_role}` : ""}

@@ -4,6 +4,7 @@ import { Alert, Button, formatDate } from "@technova/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useContext, useId, useState } from "react";
+import { activityKey } from "../../lib/activity.ts";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import {
@@ -49,7 +50,7 @@ export function DataCheck() {
     setDone(said);
     void qc.invalidateQueries({ queryKey: key });
     // The activity card (#2364) lists the flag and the resolve.
-    void qc.invalidateQueries({ queryKey: ["product-activity", product.id] });
+    void qc.invalidateQueries({ queryKey: activityKey(product.id) });
   };
 
   // The banner is a hint: while it loads, or when it could not be read, the screen goes on

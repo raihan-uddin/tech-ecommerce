@@ -4,6 +4,7 @@ import { Alert, Button, Checkbox, Input, Modal, Skeleton, Toggle, formatPrice } 
 import { belowMinMargin, lowestAllowedPrice } from "@technova/clients/pricing-guard";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { activityKey } from "../../lib/activity.ts";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { PRICES, SCREEN_STATES } from "../../lib/messages.ts";
@@ -78,7 +79,7 @@ function VariantPrices({
   title: string | null;
   published: boolean;
 }) {
-  const { rights } = useProduct();
+  const { product, rights } = useProduct();
   const r = rights.price;
   const qc = useQueryClient();
   const key = ["variant-pricing", variant.id];
@@ -159,6 +160,7 @@ function VariantPrices({
     if (pricingChanged(p, now.pricing)) throw new ApiError(409);
     await write().then(async (answer) => {
       saleFollows();
+      void qc.invalidateQueries({ queryKey: activityKey(product.id) });
       qc.setQueryData(key, answer ?? (await adminFetch<PricingAnswer>(pricingPath(variant.id))));
       // The quantity prices card checks its rows against the price of one piece (#2366).
       void qc.invalidateQueries({ queryKey: ["variant-quantity-prices", variant.id] });
