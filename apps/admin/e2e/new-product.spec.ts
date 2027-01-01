@@ -433,10 +433,26 @@ test("a missing brand and category are added from their pickers and used", async
   await page.getByLabel("SKU").fill("NV-T2");
   await page.getByRole("combobox", { name: "Brand" }).fill("Nova Optics");
   await page.getByRole("option", { name: "Create “Nova Optics”" }).click();
+  // A brand is live at once: it is asked first, and going back adds nothing.
+  const ask = page.getByRole("dialog", { name: "Add the brand “Nova Optics”?" });
+  await ask.getByRole("button", { name: "Go back" }).click();
+  expect(await sent("/admin/brands")).toBeNull();
+  await page.getByRole("combobox", { name: "Brand" }).fill("Nova Optics");
+  await page.getByRole("option", { name: "Create “Nova Optics”" }).click();
+  await shot(page, "new-product-confirm-brand-1440");
+  await ask.getByRole("button", { name: "Add brand" }).click();
   await expect(page.getByText("Brand “Nova Optics” added.")).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Brand" })).toHaveValue("Nova Optics");
   expect(await sent("/admin/brands")).toEqual({ name: "Nova Optics" });
 
+  // "Dome" exists (as Security › Cameras › Dome): no second one is offered.
+  await page.getByRole("combobox", { name: "Category" }).fill("dome");
+  await expect(page.getByRole("option", { name: /Security › Cameras › Dome/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Create/ })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Category" })).toHaveAttribute(
+    "aria-required",
+    "true",
+  );
   await page.getByRole("combobox", { name: "Category" }).fill("Thermal");
   await page.getByRole("option", { name: "Create “Thermal”" }).click();
   await expect(page.getByText(/Category “Thermal” added\. It stays hidden/)).toBeVisible();
@@ -473,6 +489,35 @@ test("Make from name fills the page address; both go with the create, commas and
     handle: "dome-4mp",
     variants: [{ prices: [{ currency_code: "bdt", amount: 118500 }] }],
   });
+});
+
+test("the page address: a bad one and a taken one are named at the field", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/catalogue/products/new");
+  const address = page.getByLabel("Page address (optional)");
+  await fill(page);
+  await address.fill("Dome 4MP");
+  await create(page);
+  await expect(page.getByText("Use lower-case letters, numbers and single hyphens")).toBeVisible();
+  await expect(address).toBeFocused();
+  expect(await made()).toEqual([]);
+
+  // Made from the name by the shop, and another product has it already.
+  await address.fill("");
+  await page.getByLabel("Name").fill("Dome Camera 4MP");
+  await expect(address).toHaveAttribute("placeholder", "dome-camera-4mp");
+  await create(page);
+  await expect(
+    page.getByText(
+      "Another product already has the address made from this name (/dome-camera-4mp)",
+    ),
+  ).toBeVisible();
+  await expect(address).toBeFocused();
+  await expect(page.getByText("The shop did not accept this product")).toHaveCount(0);
+
+  await address.fill("dome-camera-4mp-2");
+  await create(page);
+  await expect(page).toHaveURL(`/catalogue/products/${MADE}?new=1`);
 });
 
 test("B06 layout for both sizes: no sideways scroll at 1440, 768 and 390", async ({ page }) => {

@@ -17,7 +17,13 @@ import { boxClass } from "./field.tsx";
 import { Highlighted } from "./highlighted.tsx";
 import { useRecent } from "./use-recent.ts";
 
-export type ComboOption = { value: string; label: string; meta?: string };
+export type ComboOption = {
+  value: string;
+  label: string;
+  meta?: string;
+  /** The option's own name when `label` is a path ("Cameras › Dome"): typing it is "exact" too. */
+  name?: string;
+};
 
 type Base = {
   label: string;
@@ -27,6 +33,8 @@ type Base = {
   helper?: ReactNode;
   error?: string | null;
   disabled?: boolean;
+  /** Announced as required (aria-required); the form still checks it. */
+  required?: boolean;
   /** Remember picks in this browser under this key; shown as "Recent" while nothing is typed. */
   recentKey?: string;
   /** Values offered as "Suggested" while nothing is typed (e.g. the brand named in the title). */
@@ -62,6 +70,7 @@ export function Combobox(props: ComboboxProps) {
     helper,
     error,
     disabled,
+    required,
     recentKey,
     suggested,
     onCreate,
@@ -105,7 +114,10 @@ export function Combobox(props: ComboboxProps) {
       capped = ranked.length > limit;
       for (const r of ranked.slice(0, limit))
         out.push({ kind: "option", option: r.item, match: r.match, group: "" });
-      const exact = options.some((o) => o.label.trim().toLowerCase() === q.trim().toLowerCase());
+      const typed = q.trim().toLowerCase();
+      const exact = options.some(
+        (o) => o.label.trim().toLowerCase() === typed || o.name?.trim().toLowerCase() === typed,
+      );
       if (onCreate && !exact) out.push({ kind: "create", query: q.trim(), group: "" });
     }
     return { rows: out, capped };
@@ -254,6 +266,7 @@ export function Combobox(props: ComboboxProps) {
           aria-activedescendant={open && active >= 0 ? `${id}-opt-${active}` : undefined}
           aria-describedby={describedBy}
           aria-invalid={error ? true : undefined}
+          aria-required={required || undefined}
           autoComplete="off"
           disabled={disabled}
           placeholder={placeholder}

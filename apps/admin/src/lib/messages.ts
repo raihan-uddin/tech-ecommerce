@@ -159,6 +159,17 @@ export const NEW_PRODUCT = {
   categoryCreated: (name: string) =>
     `Category “${name}” added. It stays hidden in the shop until it is switched on under Categories.`,
   addFailed: "It could not be added. Try again, or choose one from the list.",
+  addForbidden: "Your role cannot add brands or categories. Choose one from the list.",
+  addRefused: "The shop did not accept this name; it may already exist. Choose it from the list.",
+  confirmBrand: (name: string) => `Add the brand “${name}”?`,
+  confirmBrandBody:
+    "A new brand shows in the shop at once, on its brand page and in filters. Check the spelling first.",
+  confirmBrandYes: "Add brand",
+  confirmBrandNo: "Go back",
+  handleBad: "Use lower-case letters, numbers and single hyphens, for example dome-camera-4mp.",
+  handleTaken: "Another product already has this address. Use a different one.",
+  handleTakenMade: (made: string) =>
+    `Another product already has the address made from this name (/${made}). Enter a different address.`,
   handle: "Page address (optional)",
   handleHelp:
     "The end of the product page's web address. Left empty, the shop makes it from the name.",
@@ -181,14 +192,14 @@ export const NEW_PRODUCT = {
   create: "Create as draft",
   creating: "Creating…",
   cancel: "Cancel",
-  noCategories: "There are no categories yet. Make them in the current admin first.",
+  noCategories: "There are no categories yet. Type a name to add the first one.",
   noChannel: {
     title: "The shop has no sales channel",
     body: "The product was not created. Tell our support.",
   },
   refused: {
     title: "The shop did not accept this product",
-    body: "Nothing was created. The page address made from the name, or the brand, may not be accepted: check them and try again.",
+    body: "Nothing was created. Check the name, SKU and brand, then create it again.",
   },
   unfinished: {
     title: "Finish this product",

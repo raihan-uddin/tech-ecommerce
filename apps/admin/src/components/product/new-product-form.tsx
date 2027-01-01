@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, formatNumber, Radio, cx } from "@technova/ui";
+import { Alert, formatNumber, Modal, Radio, cx } from "@technova/ui";
 import { charCount } from "@technova/clients/content-rules";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
@@ -42,6 +42,8 @@ const CATEGORIES = "/admin/product-categories?fields=id,name,parent_category_id&
 const BACK = "/catalogue";
 const BRANDS_KEY = ["brands", "all"];
 const CATEGORIES_KEY = ["categories"];
+/** The products list's keys for the same lists (its filters): refreshed after an add. */
+const LIST_KEYS = [["brands"], ["product-categories"]];
 
 type Brand = { id: string; name: string };
 type Created = { product: { id: string; variants?: { id: string }[] | null } };
@@ -49,11 +51,11 @@ type Created = { product: { id: string; variants?: { id: string }[] | null } };
 type Failure = "no_channel" | "refused" | ApiError["state"];
 /** The draft exists, but call for price is not on yet; without its variant only opening it helps. */
 type Unfinished = { productId: string; variantId: string | null };
-type Field = "title" | "sku" | "categoryId" | "price" | "description";
+type Field = "title" | "sku" | "categoryId" | "price" | "description" | "handle";
 
 class NotCreated extends Error {
-  readonly reason: Failure | "sku";
-  constructor(reason: Failure | "sku") {
+  readonly reason: Failure | "sku" | "handle";
+  constructor(reason: Failure | "sku" | "handle") {
     super(reason);
     this.reason = reason;
   }
@@ -94,15 +96,19 @@ export function NewProductForm() {
   const [unfinished, setUnfinished] = useState<Unfinished | null>(null);
   // "Already in the shop?" searches for the name or SKU typed last (issue 2368).
   const [lastTyped, setLastTyped] = useState<"title" | "sku">("title");
-  const categoryList = useMemo(
-    () =>
-      categoryOptions(categories.data?.product_categories ?? []).map((c) => ({
-        id: c.id,
-        value: c.id,
-        label: c.label,
-      })),
-    [categories.data],
-  );
+  const categoryList = useMemo(() => {
+    const all = categories.data?.product_categories ?? [];
+    const names = new Map(all.map((c) => [c.id, c.name]));
+    // `name`: "Dome" is a category even when it is listed as "Cameras › Dome" (no second one).
+    return categoryOptions(all).map((c) => ({
+      id: c.id,
+      value: c.id,
+      label: c.label,
+      name: names.get(c.id),
+    }));
+  }, [categories.data]);
+  // A brand is live at once: it is added only after "Add the brand …?" (a typo + Enter is not).
+  const [newBrand, setNewBrand] = useState<string | null>(null);
   const brandList = useMemo(
     () =>
       [...(brands.data?.brands ?? [])]
@@ -127,9 +133,11 @@ export function NewProductForm() {
         });
       } catch (err) {
         // The API's own words are never shown: a refusal is the SKU when the search now finds
-        // it (another person was quicker), else most likely the page address.
-        if (err instanceof ApiError && err.status === 400) {
-          throw new NotCreated((await taken().catch(() => false)) ? "sku" : "refused");
+        // it (another person was quicker). A duplicate (422) that is not the SKU is the page
+        // address, the product's other unique field.
+        if (err instanceof ApiError && (err.status === 400 || err.status === 422)) {
+          if (await taken().catch(() => false)) throw new NotCreated("sku");
+          throw new NotCreated(err.status === 422 ? "handle" : "refused");
         }
         throw err;
       }
@@ -142,9 +150,10 @@ export function NewProductForm() {
       router.push(createdPath(productId));
     },
     onError: (err) => {
-      if (err instanceof NotCreated && err.reason === "sku") {
-        setErrors((e) => ({ ...e, sku: "taken" }));
-        focusField("sku");
+      if (err instanceof NotCreated && (err.reason === "sku" || err.reason === "handle")) {
+        const field = err.reason;
+        setErrors((e) => ({ ...e, [field]: "taken" }));
+        focusField(field);
       }
     },
   });
@@ -159,10 +168,11 @@ export function NewProductForm() {
       queryClient.setQueryData<{ brands: Brand[] }>(BRANDS_KEY, (old) => ({
         brands: [...(old?.brands ?? []), brand],
       }));
+      void queryClient.invalidateQueries({ queryKey: LIST_KEYS[0] });
       change("brandId", brand.id);
       toast({ variant: "success", tone: "dark", message: T.brandCreated(brand.name) });
     },
-    onError: () => toast({ variant: "error", message: T.addFailed }),
+    onError: (err) => toast({ variant: "error", message: addFailure(err) }),
   });
   const addCategory = useMutation({
     mutationFn: (name: string) =>
@@ -177,11 +187,14 @@ export function NewProductForm() {
           { id: made.id, name: made.name, parent_category_id: made.parent_category_id ?? null },
         ],
       }));
+      void queryClient.invalidateQueries({ queryKey: LIST_KEYS[1] });
       change("categoryId", made.id);
       toast({ variant: "success", tone: "dark", message: T.categoryCreated(made.name) });
     },
-    onError: () => toast({ variant: "error", message: T.addFailed }),
+    onError: (err) => toast({ variant: "error", message: addFailure(err) }),
   });
+  // Creating waits for a brand or category still being added: it would be saved without it.
+  const adding = addBrand.isPending || addCategory.isPending;
 
   async function switchOnCallForPrice(left: Unfinished) {
     if (!left.variantId) {
@@ -209,10 +222,10 @@ export function NewProductForm() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (create.isPending || create.isSuccess) return;
+    if (create.isPending || create.isSuccess || adding) return;
     const found = newProductErrors(form);
     setErrors(found);
-    const first = (["title", "sku", "categoryId", "price", "description"] as const).find(
+    const first = (["title", "sku", "categoryId", "handle", "price", "description"] as const).find(
       (f) => found[f],
     );
     if (first) {
@@ -277,6 +290,7 @@ export function NewProductForm() {
   }
 
   const failure = failureOf(create.error);
+  const madeHandle = handleFrom(form.title);
   const errorText = (field: keyof NewProductErrors) => {
     const e = errors[field];
     if (!e) return undefined;
@@ -286,14 +300,17 @@ export function NewProductForm() {
     if (field === "title") return T.nameRequired;
     if (field === "sku") return e === "taken" ? T.skuTaken : T.skuRequired;
     if (field === "categoryId") return T.categoryRequired;
+    if (field === "handle") {
+      if (e === "bad") return T.handleBad;
+      return form.handle.trim() ? T.handleTaken : T.handleTakenMade(madeHandle);
+    }
     if (field === "price") {
       if (e === "too_high") return T.priceTooHigh(formatNumber(MAX_PRICE));
       return e === "not_whole" ? T.priceNotWhole : T.priceRequired;
     }
     return undefined;
   };
-  const busy = create.isPending || create.isSuccess;
-  const madeHandle = handleFrom(form.title);
+  const busy = create.isPending || create.isSuccess || adding;
 
   return (
     <Page
@@ -355,7 +372,9 @@ export function NewProductForm() {
                 onChange={(id) => change("brandId", id ?? "")}
                 suggested={brandsNamedIn(form.title, brands.data.brands)}
                 recentKey="new-product-brand"
-                onCreate={addBrand.isPending ? undefined : (name) => addBrand.mutate(name)}
+                // Locked while adding: a late answer must not replace a newer choice.
+                disabled={addBrand.isPending}
+                onCreate={(name) => setNewBrand(name)}
               />
             </div>
             <div data-field="categoryId">
@@ -367,12 +386,14 @@ export function NewProductForm() {
                 onChange={(id) => change("categoryId", id ?? "")}
                 suggested={categoriesNamedIn(form.title, categoryList)}
                 recentKey="new-product-category"
-                onCreate={addCategory.isPending ? undefined : (name) => addCategory.mutate(name)}
+                disabled={addCategory.isPending}
+                required
+                onCreate={(name) => addCategory.mutate(name)}
                 error={errorText("categoryId")}
                 helper={categoryList.length ? T.categoryHelp : T.noCategories}
               />
             </div>
-            <div className="flex flex-col gap-2">
+            <div data-field="handle" className="flex flex-col gap-2">
               <TextField
                 label={T.handle}
                 value={form.handle}
@@ -380,6 +401,7 @@ export function NewProductForm() {
                 spellCheck={false}
                 placeholder={madeHandle || undefined}
                 onValueChange={(v) => change("handle", v)}
+                error={errorText("handle")}
                 helper={T.handleHelp}
               />
               <button
@@ -428,6 +450,36 @@ export function NewProductForm() {
         </form>
 
         {/* Beside the form from lg (B06's side column), under it on phones. */}
+        <Modal
+          open={newBrand !== null}
+          onClose={() => setNewBrand(null)}
+          title={T.confirmBrand(newBrand ?? "")}
+          closeLabel={PRODUCT.close}
+          footer={
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                className={pillClass("secondary")}
+                onClick={() => setNewBrand(null)}
+              >
+                {T.confirmBrandNo}
+              </button>
+              <button
+                type="button"
+                className={pillClass("primary")}
+                onClick={() => {
+                  if (newBrand) addBrand.mutate(newBrand);
+                  setNewBrand(null);
+                }}
+              >
+                {T.confirmBrandYes}
+              </button>
+            </div>
+          }
+        >
+          <p className="text-body text-fg-primary">{T.confirmBrandBody}</p>
+        </Modal>
+
         <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-[calc(var(--admin-bar)+--spacing(4))]">
           <AlreadyInShop typed={form[lastTyped]} />
         </aside>
@@ -436,11 +488,20 @@ export function NewProductForm() {
   );
 }
 
+/** Why adding a brand or category failed; "Try again" only where trying again can help. */
+function addFailure(err: Error): string {
+  if (err instanceof ApiError && err.state === "forbidden") return T.addForbidden;
+  if (err instanceof ApiError && (err.status === 400 || err.status === 409 || err.status === 422)) {
+    return T.addRefused;
+  }
+  return T.addFailed;
+}
+
 /** The sentence for a create that failed; null for none, or one the SKU field shows. */
 function failureOf(error: Error | null): { title: string; body: string } | null {
   if (!error) return null;
   if (error instanceof NotCreated) {
-    if (error.reason === "sku") return null;
+    if (error.reason === "sku" || error.reason === "handle") return null;
     if (error.reason === "no_channel") return T.noChannel;
     if (error.reason === "refused") return T.refused;
   }

@@ -37,8 +37,8 @@ export const SKU_MAX = OVERVIEW_Q_MAX;
 
 export type NewProductErrors = Partial<
   Record<
-    "title" | "sku" | "categoryId" | "price" | "description",
-    "required" | "too_long" | "not_whole" | "too_high" | "taken"
+    "title" | "sku" | "categoryId" | "price" | "description" | "handle",
+    "required" | "too_long" | "not_whole" | "too_high" | "taken" | "bad"
   >
 >;
 
@@ -71,6 +71,7 @@ export function newProductErrors(form: NewProduct): NewProductErrors {
   if (lengthCheck(form.description, { max: DESCRIPTION_MAX }).tone === "error") {
     errors.description = "too_long";
   }
+  if (form.handle.trim() && !handleOk(form.handle.trim())) errors.handle = "bad";
   return errors;
 }
 
@@ -175,13 +176,27 @@ export type Match = { id: string; title: string; status: string; skus?: string[]
 
 // --- Suggestions from the name (issue 2360, slice 4) ---
 
-/** "Make from name": "Dome Camera 4MP IR" → "dome-camera-4mp-ir". Empty for a name without a-z/0-9. */
+/**
+ * "Make from name", and the address the shop makes when none is given: Medusa's own `toHandle`
+ * (@medusajs/utils), so both are the same. "Dome Camera 4MP IR" → "dome-camera-4mp-ir". Empty
+ * when nothing is left (the shop then makes a random one).
+ */
 export function handleFrom(title: string): string {
   return title
     .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/ß/g, "ss")
+    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
+    .replace(/[\s_]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+/** The shop's rule for a typed address (Medusa's `isValidHandle`): lower case, single hyphens. */
+export function handleOk(handle: string): boolean {
+  return (
+    !/[A-Z]/.test(handle) &&
+    /^[\p{Ll}\p{Lo}\p{Lm}\p{N}]+(?:-[\p{Ll}\p{Lo}\p{Lm}\p{N}]+)*$/u.test(handle)
+  );
 }
 
 /** A text's words, lower case, a plural "s" dropped: "Dome Cameras" → ["dome", "camera"]. */

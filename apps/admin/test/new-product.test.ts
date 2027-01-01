@@ -9,6 +9,7 @@ import {
   createdPath,
   EMPTY,
   handleFrom,
+  handleOk,
   MATCH_LIMIT,
   matchPath,
   matchQuery,
@@ -220,8 +221,20 @@ describe("New product suggestions", () => {
   it("makes a page address from the name", () => {
     expect(handleFrom(" Dome Camera 4MP IR ")).toBe("dome-camera-4mp-ir");
     expect(handleFrom("TP-Link Archer AX55 (AX3000)")).toBe("tp-link-archer-ax55-ax3000");
-    expect(handleFrom("Café 2K")).toBe("cafe-2k");
-    expect(handleFrom("ডোম ক্যামেরা")).toBe("");
+    // Medusa's toHandle, letter for letter: what the shop makes when no address is typed.
+    expect(handleFrom("Café 2K")).toBe("café-2k");
+    expect(handleFrom("ডোম ক্যামেরা")).toBe("ডম-কযমর");
+    expect(handleFrom("Straße_Cam")).toBe("strasse-cam");
+    expect(handleFrom("!!!")).toBe("");
+  });
+
+  it("checks a typed address by the shop's rule, and only when one is typed", () => {
+    for (const ok of ["dome-4mp", "café-2k", "ডম-কযমর", "4mp"]) expect(handleOk(ok), ok).toBe(true);
+    for (const bad of ["Dome-4mp", "dome 4mp", "-dome", "dome-", "dome--4mp", "dome/4mp"]) {
+      expect(handleOk(bad), bad).toBe(false);
+    }
+    expect(newProductErrors({ ...valid, handle: "Dome 4MP" })).toEqual({ handle: "bad" });
+    expect(newProductErrors({ ...valid, handle: "" })).toEqual({});
   });
 
   it("sends the address only when one is typed", () => {

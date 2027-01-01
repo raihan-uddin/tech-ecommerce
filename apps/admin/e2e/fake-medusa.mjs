@@ -258,11 +258,19 @@ function newProductRoute(req, url, body) {
         { type: "invalid_data", message: `Product variant with sku: ${sku}, already exists.` },
       ];
     }
+    // Medusa: a taken address is a duplicate (422), like its unique index.
+    const handle = body.handle ?? body.title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    if ([product.handle, ...[...made.values()].map((p) => p.handle)].includes(handle)) {
+      return [
+        422,
+        { type: "duplicate_error", message: `Product with handle: ${handle}, already exists.` },
+      ];
+    }
     const n = made.size + 1;
     const created = {
       id: madeId("prod", n),
       title: body.title,
-      handle: body.handle ?? body.title.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      handle,
       status: body.status,
       description: body.description ?? null,
       thumbnail: null,
