@@ -1057,10 +1057,9 @@ function homeRoute(req, url) {
 // --- Apps & integrations (issue 576): the three reads of the screen, shaped as the real routes
 // answer. The email connector carries a masked key and field values on purpose: the e2e checks
 // none of them reaches the page. Each read refuses a role without its right, as route-table.ts.
+// IndexNow and the feeds are answered by the SEO Center's fake (fake-seo-center.mjs, issue 587).
 const APPS_RIGHTS = {
   "/admin/integrations": "integrations.keys.view_status",
-  "/admin/seo/indexnow": "content.view",
-  "/admin/seo/feeds": "content.view",
 };
 function appsRoute(req, url) {
   const right = APPS_RIGHTS[url.pathname];
@@ -1138,12 +1137,6 @@ function appsRoute(req, url) {
         ),
       ],
     },
-    "/admin/seo/indexnow": {
-      enabled: true,
-      key_url: "https://shop.example/fakeindexnowkey.txt",
-      log: null,
-    },
-    "/admin/seo/feeds": { available: true, site_url: "https://shop.example", included: 120 },
   };
   return [200, answers[url.pathname]];
 }
