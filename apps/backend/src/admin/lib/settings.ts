@@ -106,6 +106,10 @@ const SCHEMA_MESSAGES: Record<string, Text> = {
     en: "Enter a valid phone number (digits, spaces and dashes only)",
     bn: "সঠিক ফোন নম্বর দিন (শুধু সংখ্যা, স্পেস ও ড্যাশ)",
   },
+  "link without a name before an @": {
+    en: "Remove the part before the @: the link must start with the website",
+    bn: "@-এর আগের অংশটি মুছুন: লিংকের শুরুতে ওয়েবসাইটের নাম থাকতে হবে",
+  },
   "domain like example.com": {
     en: "Enter the domain only, like example.com",
     bn: "শুধু ডোমেইন লিখুন, যেমন example.com",
@@ -551,10 +555,18 @@ export function couriersValue(edits: Record<string, string>): Couriers {
   return { tracking_url_templates } as Couriers;
 }
 
-/** Courier code → true when its link breaks the server's rule (https, has {tracking_number}). */
-export function courierErrors(value: Couriers): Record<string, true> {
+const COURIER_LINK: Text = {
+  en: "Use an https link that contains {tracking_number}.",
+  bn: "https লিংক দিন, যার মধ্যে {tracking_number} আছে।",
+};
+
+/** Courier code → what is wrong with its link by the server's rule. */
+export function courierErrors(value: Couriers): Record<string, Text> {
   const r = couriersSettingsSchema.safeParse(value);
-  const out: Record<string, true> = {};
-  if (!r.success) for (const i of r.error.issues) out[String(i.path[1] ?? i.path[0])] = true;
+  const out: Record<string, Text> = {};
+  for (const i of r.success ? [] : r.error.issues) {
+    const own = SCHEMA_MESSAGES[i.message] ?? (i.code === "too_big" ? issueText(i) : undefined);
+    out[String(i.path[1] ?? i.path[0])] ??= own ?? COURIER_LINK;
+  }
   return out;
 }

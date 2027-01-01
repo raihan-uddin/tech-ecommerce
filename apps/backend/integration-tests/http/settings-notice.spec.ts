@@ -48,7 +48,7 @@ medusaIntegrationTestRunner({
           await trx.raw(`update audit_entry set created_at = created_at ${ago}`);
           await trx.raw(
             `update notification set created_at = created_at ${ago},
-               idempotency_key = idempotency_key || '-', -- it has the time in it
+               idempotency_key = id || random(), -- it has the time in it
                data = case when jsonb_exists(data, 'until') then jsonb_set(data, '{until}',
                  to_jsonb(to_char(((data->>'until')::timestamptz ${ago}) at time zone 'UTC',
                                   'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))) else data end`,
@@ -68,7 +68,7 @@ medusaIntegrationTestRunner({
         await seedStore(container, client!);
         await seedSettings(container, client!);
         settings = container.resolve(SHOP_SETTINGS_MODULE);
-        await configureEmail(container);
+        await configureEmail(container, "live");
         const owners = [await staffUser(container, "owner"), await staffUser(container, "owner")];
         OWNERS = owners.map((o) => o.user.email).sort();
         headers = owners.find((o) => o.user.email === OWNERS[0])!.headers;
@@ -102,7 +102,7 @@ medusaIntegrationTestRunner({
           `Changed by: ${OWNERS[0]}`,
           `Hotline: ${old.hotline} → 01722222222`,
           `হটলাইন: ${old.hotline} → 01722222222`,
-          "Tracking link of Pathao: empty → https://pathao.example.test/{tracking_number}",
+          "Tracking link of Pathao: empty → pathao. example. test (https: //pathao. example. test/{tracking_number})",
           "Messages to customers and staff: Order placed",
           "গ্রাহক ও স্টাফদের মেসেজ: অর্ডার গ্রহণ",
           "https://admin.shop.example.test/app/settings/activity-log",
@@ -153,6 +153,106 @@ medusaIntegrationTestRunner({
         expect(brevo.sent.at(-1)!.text).toContain(
           "Order alert addresses: changed, but no address was added or removed",
         );
+      });
+
+      it("messages that are saved again as they were are not named", async () => {
+        const sms = { enabled: true, body: { en: "Order {order_no}", bn: "অর্ডার {order_no}" } };
+        const templates = { order_placed: { sms }, order_shipped: { sms } };
+        await save("notifications", { templates });
+        expect(await run(6)).toBe(2);
+        await pass(31);
+        brevo.sent.length = 0;
+        await save("notifications", { templates });
+        await save("notifications", { templates, review_request_days: 5 });
+        await save("business", (await settings.getSetting("business")) as object);
+        expect(await run(6)).toBe(0);
+        await save("notifications", {
+          templates: { ...templates, order_shipped: { sms: { ...sms, enabled: false } } },
+          review_request_days: 5,
+        });
+        expect(await run(6)).toBe(2);
+        expect(brevo.sent[0]!.text).toMatch(/^Messages to customers and staff: Order shipped$/m);
+      });
+
+      it("an address that was taken off is told however often the list is saved after it", async () => {
+        await save("order_alerts", { emails: ["kept@example.test"] });
+        for (let i = 0; i < 101; i++) {
+          await save("order_alerts", {
+            emails: ["kept@example.test", ...(i % 2 ? [] : ["other@example.test"])],
+          });
+        }
+        await save("order_alerts", { emails: ["kept@example.test"] });
+        expect(await run(6)).toBe(3);
+        expect(to()).toEqual(["alerts@example.test", ...OWNERS]);
+        expect(brevo.sent.find((m) => m.to === OWNERS[0])!.text).toContain("0 added, 1 removed");
+        const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        const { rows } = await pg.raw(
+          "select distinct resource_type from notification where template = 'staff-order-alerts-stopped'",
+        );
+        expect(rows).toEqual([{ resource_type: "audit_entry" }]);
+      });
+
+      it("names the values that were there before one was set back", async () => {
+        const { hotline } = (await settings.getSetting("business")) as { hotline: string };
+        await business({ hotline: "01711111111" });
+        await business({ hotline: "01722222222" });
+        await business({ hotline });
+        await run(6);
+        expect(brevo.sent[0]!.text).toContain(
+          `Hotline: ${hotline}: changed and set back (saved 3 times). In between: 01722222222; 01711111111`,
+        );
+      });
+
+      it("one long link does not hide the other changes", async () => {
+        const { address } = (await settings.getSetting("business")) as { address: object };
+        const maps_url = `https://maps.example.com/${"a".repeat(400)}?q=secret-part`;
+        await business({ hotline: "01711111111", address: { ...address, maps_url } });
+        await run(6);
+        const { text, html } = brevo.sent[0]!;
+        expect(html).toMatch(/<td style="overflow-wrap:anywhere;[^"]*">[^<]*maps\. example/);
+        expect(html).toMatch(/<td>[^<]*→ 01711111111/);
+        expect(text).toContain("→ 01711111111");
+        expect(text).toMatch(/Google Maps link: .* → maps\. example\. com \(https: /);
+        expect(text).toContain("the part after the “?” is not shown");
+        expect(text).not.toContain("secret-part");
+      });
+
+      it("what happened while email was off, or in test mode, is told when it is on again", async () => {
+        const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        const connector = (deleted: string) =>
+          pg.raw(`update integration_connector set deleted_at = ${deleted} where slug = 'email'`);
+        await connector("now()");
+        await business({ hotline: "01711111111" });
+        expect(await run(6)).toBe(0);
+        await pass(25 * 60);
+        await connector("null");
+        await configureEmail(getContainer(), "sandbox");
+        await business({ whatsapp: "01733333333" });
+        await save("order_alerts", { emails: ["kept@example.test"] });
+        expect(await run(6)).toBe(0);
+        await pass(25 * 60);
+        await configureEmail(getContainer(), "live");
+        expect(await run(6)).toBe(3);
+        expect(to()).toEqual(["alerts@example.test", ...OWNERS]);
+        const { text } = brevo.sent.find((m) => m.to === OWNERS[0])!;
+        expect(text).toContain("→ 01711111111");
+        expect(text).toContain("→ 01733333333");
+        expect(await run(31)).toBe(0);
+        expect(await run(25 * 60)).toBe(0);
+      });
+
+      it("an email that was sent in test mode does not count as told", async () => {
+        await business({ hotline: "01711111111" });
+        brevo.down = true;
+        expect(await run(6)).toBe(2);
+        brevo.down = false;
+        await configureEmail(getContainer(), "sandbox");
+        await retryFailedEmails(getContainer(), later(11));
+        expect(to()).toEqual(OWNERS); // the email service takes them, and delivers nothing
+        brevo.sent.length = 0;
+        await configureEmail(getContainer(), "live");
+        expect(await run(31)).toBe(2);
+        expect(brevo.sent[0]!.text).toContain("→ 01711111111");
       });
 
       it("with the email service down the save is done; the email goes out later, if still true", async () => {

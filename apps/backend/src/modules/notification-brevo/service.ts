@@ -18,7 +18,7 @@ import {
   type PriceAlertRef,
   type StockAlertRef,
 } from "../../lib/email/order-emails";
-import { OUTDATED_ID, sendKey, type SendMarks } from "../../lib/email/interrupted";
+import { OUTDATED_ID, sendKey, SKIPPED_ID, type SendMarks } from "../../lib/email/interrupted";
 import { alertEmailState, moveAlert } from "../../lib/alert-emails";
 import { EmailStopped, stoppedEmails } from "../../lib/email-opt-out";
 import { orderEmailOutdated } from "../../lib/email/outdated";
@@ -147,17 +147,17 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
         err instanceof NothingToReview ||
         err instanceof NothingToTell
       ) {
-        return { id: "skipped" };
+        return { id: SKIPPED_ID };
       }
       // The account's email changed, or the address stopped them, since it was queued (issue
       // 1718): never sent and never retried. A moved alert waits again as a new one (issue 1852).
       if (err instanceof AddressMoved) {
         if (alert && alertId) await moveAlert(appContainer, alert.kind, alertId);
-        return { id: "skipped" };
+        return { id: SKIPPED_ID };
       }
       if (err instanceof EmailStopped) {
         if (alert && alertId) await alert.settle(appContainer, alertId, "cancelled");
-        return { id: "skipped" };
+        return { id: SKIPPED_ID };
       }
       if (alert && alertId && Number(data._attempts ?? 1) >= MAX_EMAIL_ATTEMPTS) {
         await alert.settle(appContainer, alertId, "failed");
@@ -223,6 +223,8 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
       tags: [n.template],
       idempotency_key: sendKey(n),
     });
+    // The Owners hear again once the test mode is over (jobs/settings-notice.ts).
+    if (staff && config.values.mode === "sandbox") n.data = { ...n.data, _test: true };
     return { id: messageId };
   }
 }

@@ -1,9 +1,11 @@
+import { isDeepStrictEqual } from "node:util";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { AUDIT_LOG_MODULE } from "../modules/audit-log";
 import type AuditLogModuleService from "../modules/audit-log/service";
+import { LEFT_OUT } from "./audit/record";
 import { courierName } from "./couriers";
-import { eventLabels } from "./notifications/gate";
+import { eventLabels, unlinked } from "./notifications/gate";
 
 // The settings that decide where customers, and the shop's order emails, are led: the Owners get an
 // email when one of them changes (jobs/settings-notice.ts). The save writes the names of what
@@ -40,29 +42,49 @@ const at = (v: unknown, path: string) => path.split(".").reduce((o, k) => object
 function partsOf(key: Watched, value: unknown): Value {
   if (key === "notifications") return object(object(value).templates);
   if (key === "couriers") return object(object(value).tracking_url_templates);
-  if (key === "order_alerts") return { emails: object(value).emails };
+  // Nobody is told anything else when only the order of the addresses changes.
+  if (key === "order_alerts") return { emails: [...addresses(object(value).emails)].sort() };
   return Object.fromEntries(Object.keys(CONTACTS).map((path) => [path, at(value, path)]));
 }
+
+/** Without what is empty: "", null, [] and {} are the same as nothing saved. */
+function filled(value: unknown): unknown {
+  if (Array.isArray(value)) return value.length ? value.map(filled) : null;
+  if (!value || typeof value !== "object") return value === "" ? null : (value ?? null);
+  const kept = Object.entries(value)
+    .map(([k, v]) => [k, filled(v)] as const)
+    .filter(([, v]) => v !== null);
+  return kept.length ? Object.fromEntries(kept) : null;
+}
+/** Also when the keys come in another order, as the database returns them. */
+const same = (a: unknown, b: unknown) => isDeepStrictEqual(filled(a), filled(b));
 
 /** Names of the watched parts that a save changed. */
 export function changedParts(key: string, before: unknown, after: unknown): string[] {
   if (!isWatched(key)) return [];
   const [old, now] = [partsOf(key, before), partsOf(key, after)];
-  const text = (v: unknown) => JSON.stringify(v || null);
   return [...new Set([...Object.keys(old), ...Object.keys(now)])].filter(
-    (name) => text(old[name]) !== text(now[name]),
+    (name) => !same(old[name], now[name]),
   );
 }
 
-type Row = { action: string; part: string; first: Date; last: Date; who: string[] };
+type Row = {
+  action: string;
+  part: string;
+  first: Date;
+  last: Date;
+  saves: number;
+  who: string[];
+};
+type Pg = { raw<T>(sql: string, bindings: unknown[]): Promise<{ rows: T[] }> };
+const pgOf = (container: MedusaContainer) =>
+  container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
 
 /** The watched parts changed in [since, until), however many saves it were. */
 export async function changedBetween(container: MedusaContainer, since: Date, until: Date) {
-  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
-    raw(sql: string, bindings: unknown[]): Promise<{ rows: Row[] }>;
-  };
-  const { rows } = await pg.raw(
+  const { rows } = await pgOf(container).raw<Row>(
     `select a.action, c.part, min(a.created_at) as first, max(a.created_at) as last,
+            count(*)::int as saves,
             array_agg(distinct coalesce(a.actor_email, '')) as who
        from audit_entry a
       cross join lateral jsonb_array_elements_text(a.after->'_changed') as c(part)
@@ -90,7 +112,42 @@ async function startAndEnd(container: MedusaContainer, key: Watched, since: Date
   const [first, last] = [await entry("ASC"), await entry("DESC")];
   // The log keeps only the start of a very long value (lib/audit/record.ts).
   const cut = [first?.before, last?.after].some((v) => object(v)._truncated === true);
-  return [partsOf(key, first?.before), partsOf(key, last?.after), cut] as const;
+  return {
+    old: partsOf(key, first?.before),
+    now: partsOf(key, last?.after),
+    cut,
+    entry_id: last?.id,
+  };
+}
+
+/** Where the log has the parts that are shown with their value. */
+const PATHS = {
+  couriers: (part: string) => ["tracking_url_templates", part],
+  business: (part: string) => part.split("."),
+};
+/** The other values a part had in the window than at its end; "…" = too long for the log. */
+async function otherValues(
+  container: MedusaContainer,
+  key: keyof typeof PATHS,
+  part: string,
+  end: unknown,
+  since: Date,
+  until: Date,
+): Promise<Omit<Meanwhile, "saves">> {
+  const { rows } = await pgOf(container).raw<{ value: unknown; total: number }>(
+    `select value, count(*) over ()::int as total
+       from (select case when jsonb_exists(after, '_truncated') then '"…"'::jsonb
+                         else coalesce(after #> ?::text[], 'null'::jsonb) end as value,
+                    max(created_at) as at
+               from audit_entry
+              where action = ? and created_at >= ? and created_at < ?
+                and jsonb_exists(after->'_changed', ?)
+              group by 1) v
+      where value <> ?::jsonb
+      order by at desc limit 3`,
+    [PATHS[key](part), actionOf(key), since, until, part, JSON.stringify(end ?? null)],
+  );
+  return { values: rows.map((r) => r.value), more: (rows[0]?.total ?? 0) - rows.length };
 }
 
 const addresses = (v: unknown) =>
@@ -110,40 +167,69 @@ const PHONE_LABELS: Record<string, Pair | undefined> = {
   other: { en: "Other", bn: "অন্যান্য" },
 };
 
-const MAX_TEXT = 300;
+/** As long as a link can be (packages/clients/src/settings.ts). */
+const MAX_TEXT = 500;
+const short = (text: string) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text);
+const LINK = /^https?:/i;
+const NOT_SHOWN: Pair = {
+  en: "the part after the “?” is not shown",
+  bn: "“?”-এর পরের অংশ দেখানো হয়নি",
+};
+const EMPTY: Pair = { en: "empty", bn: "ফাঁকা" };
+
+/** A link with its website first: that is where it leads, whatever the rest looks like. */
+function link(text: string, locale: keyof Pair): string {
+  const cut = text.endsWith(LEFT_OUT);
+  const url = cut ? text.slice(0, -LEFT_OUT.length) : text;
+  let website: string;
+  try {
+    website = new URL(url).hostname;
+  } catch {
+    return short(text);
+  }
+  return `${website} (${short(url)}${cut ? `; ${NOT_SHOWN[locale]}` : ""})`;
+}
+
+/** No app makes a link of it: it may be somebody else's. */
 function shown(value: unknown, locale: keyof Pair): string {
   const label = (v: unknown) => PHONE_LABELS[String(v)]?.[locale] ?? String(v);
-  return Array.isArray(value)
+  const text = Array.isArray(value)
     ? value.map((p) => `${label(object(p).label)}: ${object(p).number}`).join(", ")
     : String(value ?? "");
+  return unlinked(LINK.test(text) ? link(text, locale) : short(text)) || EMPTY[locale];
 }
-const short = (text: string) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text);
 const TOO_LONG: Pair = {
   en: "changed (too long for this email: look in the settings)",
   bn: "বদলানো হয়েছে (লেখাটি এই ইমেইলের জন্য বেশি বড়: সেটিংসে দেখুন)",
 };
-export const fromTo = (old: unknown, now: unknown): Pair => {
-  const [from, to] = [shown(old, "en"), shown(now, "en")];
-  const [a, b] = [short(from), short(to)];
-  if (a === b && from !== to) return TOO_LONG;
-  const [oldBn, nowBn] = [short(shown(old, "bn")), short(shown(now, "bn"))];
-  // The same at both ends: changed and set back, or changed after the "?" of a link.
-  if (a === b) {
-    return /^https?:/i.test(a)
-      ? {
-          en: `${a} (the part after the “?” was changed, or the link was changed and set back)`,
-          bn: `${a} (“?”-এর পরের অংশ বদলানো হয়েছে, অথবা লিংকটি বদলে আবার আগের মতো করা হয়েছে)`,
-        }
-      : {
-          en: `${a || "empty"} (changed and set back)`,
-          bn: `${oldBn || "ফাঁকা"} (বদলে আবার আগের মতো করা হয়েছে)`,
-        };
+
+/** How often a part was saved, and the last other values it had, the newest first. */
+type Meanwhile = { saves: number; values: unknown[]; more: number };
+
+export function fromTo(old: unknown, now: unknown, { saves, values, more }: Meanwhile): Pair {
+  const pair = (text: (locale: keyof Pair) => string): Pair => ({ en: text("en"), bn: text("bn") });
+  if (!same(old, now)) {
+    const [from, to] = [shown(old, "en"), shown(now, "en")];
+    return from === to ? TOO_LONG : pair((l) => `${shown(old, l)} → ${shown(now, l)}`);
   }
-  return {
-    en: `${a || "empty"} → ${b || "empty"}`,
-    bn: `${oldBn || "ফাঁকা"} → ${nowBn || "ফাঁকা"}`,
-  };
-};
+  if (values.length) {
+    const between = pair((l) => values.map((v) => shown(v, l)).join("; "));
+    return {
+      en: `${shown(now, "en")}: changed and set back (saved ${saves} times). In between: ${between.en}${more ? `; and ${more} more` : ""}`,
+      bn: `${shown(now, "bn")}: বদলে আবার আগের মতো করা হয়েছে (${saves} বার সেভ হয়েছে)। মাঝখানে ছিল: ${between.bn}${more ? `; এবং আরও ${more}টি` : ""}`,
+    };
+  }
+  // The log has the same each time, so the change is in what it leaves out.
+  return LINK.test(String(now))
+    ? {
+        en: `${shown(now, "en")}: only the part after the “?” was changed`,
+        bn: `${shown(now, "bn")}: শুধু “?”-এর পরের অংশ বদলানো হয়েছে`,
+      }
+    : {
+        en: `${shown(now, "en")}: changed and set back`,
+        bn: `${shown(now, "bn")}: বদলে আবার আগের মতো করা হয়েছে`,
+      };
+}
 
 export type SettingsChange = {
   who: string[];
@@ -160,10 +246,10 @@ export async function settingsChange(
 ): Promise<SettingsChange | null> {
   const rows = await changedBetween(container, since, until);
   if (!rows.length) return null;
-  const names = (key: Watched) => rows.filter((r) => r.action === actionOf(key)).map((r) => r.part);
+  const of = (key: Watched) => rows.filter((r) => r.action === actionOf(key));
   const parts: SettingsChange["parts"] = [];
 
-  const events = names("notifications").map((e) => eventLabels[e] ?? { en: e, bn: e });
+  const events = of("notifications").map(({ part: e }) => eventLabels[e] ?? { en: e, bn: e });
   if (events.length) {
     parts.push({
       label: { en: "Messages to customers and staff", bn: "গ্রাহক ও স্টাফদের মেসেজ" },
@@ -174,23 +260,29 @@ export async function settingsChange(
     });
   }
   for (const key of ["couriers", "business"] as const) {
-    const changed = names(key);
+    const changed = of(key);
     if (!changed.length) continue;
-    const [old, now, cut] = await startAndEnd(container, key, since, until);
-    for (const name of changed) {
+    const { old, now, cut } = await startAndEnd(container, key, since, until);
+    for (const { part: name, saves } of changed) {
       const courier = courierName(name) ?? name;
       parts.push({
         label:
           key === "couriers"
             ? { en: `Tracking link of ${courier}`, bn: `${courier}-এর ট্র্যাকিং লিংক` }
             : (CONTACTS[name] ?? { en: name, bn: name }),
-        value: cut ? TOO_LONG : fromTo(old[name], now[name]),
+        value: cut
+          ? TOO_LONG
+          : fromTo(old[name], now[name], {
+              saves,
+              ...(await otherValues(container, key, name, now[name], since, until)),
+            }),
       });
     }
   }
   // Only how many: an Owner can look at the addresses in Settings.
-  if (names("order_alerts").length) {
-    const [old, now] = await startAndEnd(container, "order_alerts", since, until);
+  const [alerts] = of("order_alerts");
+  if (alerts) {
+    const { old, now } = await startAndEnd(container, "order_alerts", since, until);
     const added = without(now.emails, old.emails).length;
     const removed = without(old.emails, now.emails).length;
     parts.push({
@@ -201,10 +293,15 @@ export async function settingsChange(
               en: `${added} added, ${removed} removed`,
               bn: `${added}টি যোগ হয়েছে, ${removed}টি বাদ গেছে`,
             }
-          : {
-              en: "changed, but no address was added or removed",
-              bn: "বদলানো হয়েছে, তবে কোনো ঠিকানা যোগ বা বাদ হয়নি",
-            },
+          : alerts.saves > 1
+            ? {
+                en: `saved ${alerts.saves} times; now the same addresses as before`,
+                bn: `${alerts.saves} বার সেভ হয়েছে; এখন আগের ঠিকানাগুলোই আছে`,
+              }
+            : {
+                en: "changed, but no address was added or removed",
+                bn: "বদলানো হয়েছে, তবে কোনো ঠিকানা যোগ বা বাদ হয়নি",
+              },
     });
   }
   const times = rows.flatMap((r) => [+new Date(r.first), +new Date(r.last)]);
@@ -216,17 +313,11 @@ export async function settingsChange(
   };
 }
 
-/** Addresses taken off the order alert list in [since, until), with the entry of the last time. */
+/**
+ * Addresses that were on the order alert list at the start of [since, until) and are not at its
+ * end, with the last entry in it. One that was there only in between never counts.
+ */
 export async function removedAddresses(container: MedusaContainer, since: Date, until: Date) {
-  const entries = await auditLog(container).listAuditEntries(
-    { action: actionOf("order_alerts"), created_at: { $gte: since, $lt: until } },
-    { select: ["id", "before", "after"], take: 100, order: { created_at: "DESC" } },
-  );
-  const removed = new Map<string, { to: string; entry_id: string }>();
-  for (const e of entries) {
-    for (const to of without(object(e.before).emails, object(e.after).emails)) {
-      if (!removed.has(to.toLowerCase())) removed.set(to.toLowerCase(), { to, entry_id: e.id });
-    }
-  }
-  return [...removed.values()];
+  const { old, now, entry_id } = await startAndEnd(container, "order_alerts", since, until);
+  return without(old.emails, now.emails).map((to) => ({ to, entry_id: entry_id! }));
 }

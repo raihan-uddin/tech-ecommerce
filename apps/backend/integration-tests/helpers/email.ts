@@ -8,10 +8,13 @@ import { prepareValues } from "../../src/modules/integrations/service";
 import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
 
 /** Saves the `email` connector the way the admin route does: validate + encrypt, then the workflow. */
-export async function configureEmail(container: MedusaContainer) {
+export async function configureEmail(
+  container: MedusaContainer,
+  mode: "sandbox" | "live" = "sandbox",
+) {
   const { settings, secrets } = prepareValues("email", CONNECTORS.email!, {
     provider: "brevo",
-    mode: "sandbox",
+    mode,
     api_key: ["test", "api", "key", "0".repeat(16), "ABCD"].join("-"),
     from_email: "orders@example.test",
     from_name: "Test Shop",

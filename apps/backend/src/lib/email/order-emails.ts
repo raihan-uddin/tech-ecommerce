@@ -423,6 +423,16 @@ export function queuedAgain(
   return again ? { _attempts: attempts + 1, _sending: null } : null;
 }
 
+/** What the `entry_id` of a staff email is the id of. */
+const ENTRY_TYPE: Record<
+  typeof STAFF_BUILDER_LEAD | typeof STAFF_CONTACT_MESSAGE | typeof STAFF_ALERTS_STOPPED,
+  string
+> = {
+  "staff-builder-lead": "builder_lead",
+  "staff-contact-message": "contact_ticket",
+  "staff-order-alerts-stopped": "audit_entry",
+};
+
 /** Queues one email. Never throws: a failure is stored on the notification and retried later. */
 export async function queueEmail(container: MedusaContainer, email: QueuedEmail) {
   const event = eventForQueuedTemplate(email.template);
@@ -473,8 +483,7 @@ export async function queueEmail(container: MedusaContainer, email: QueuedEmail)
                 : "entry_id" in email.ref
                   ? {
                       resource_id: email.ref.entry_id,
-                      resource_type:
-                        email.template === "staff-builder-lead" ? "builder_lead" : "contact_ticket",
+                      resource_type: ENTRY_TYPE[email.template as keyof typeof ENTRY_TYPE],
                     }
                   : {}),
         });

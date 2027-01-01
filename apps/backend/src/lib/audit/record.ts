@@ -93,9 +93,12 @@ const NUL = String.fromCharCode(0);
 /** Text that Postgres json can store: without NUL and without half of a surrogate pair. */
 const storableText = (text: string) => text.replaceAll(NUL, "").toWellFormed();
 
-/** `https://x/cb?token=…#frag` → `https://x/cb`: query strings often carry tokens (A1). */
+/** What stands for the rest of a link that `stripUrlQuery` left out. */
+export const LEFT_OUT = "?…";
+
+/** `https://x/cb?token=…#frag` → `https://x/cb?…`: query strings often carry tokens (A1). */
 function stripUrlQuery(value: string): string {
-  return /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value.replace(/[?#].*$/s, "") : value;
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value.replace(/[?#].+$/s, LEFT_OUT) : value;
 }
 
 /**

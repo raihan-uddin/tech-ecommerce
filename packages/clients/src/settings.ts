@@ -28,13 +28,29 @@ const nullable = <T extends z.ZodType>(t: T) => t.nullable().default(null);
 /** BD mobile: 01XXXXXXXXX (spaces/dashes allowed, optional +880 instead of the leading 0). */
 export const bdMobile = z
   .string()
+  .max(30)
   .refine((v) => /^(?:\+?880|0)1[3-9]\d{8}$/.test(v.replace(/[\s-]/g, "")), {
     message: "BD mobile number like 01XXXXXXXXX",
   });
 /** Any phone number (landline hotlines included). */
 const phone = z.string().regex(/^\+?[\d][\d\s-]{5,19}$/, "phone number");
-const email = nullable(z.email());
-const url = nullable(z.url());
+const email = nullable(z.email().max(254));
+/** "https://shop.com@other.com" leads to other.com. */
+const NAME_IN_LINK = "link without a name before an @";
+const noNameInLink = (v: string) => {
+  try {
+    const { username, password } = new URL(v);
+    return !username && !password;
+  } catch {
+    return true; // not a link at all: the check before this one says so
+  }
+};
+const url = nullable(
+  z
+    .url({ protocol: /^https?$/ })
+    .max(500)
+    .refine(noNameInLink, NAME_IN_LINK),
+);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "HH:MM");
 
 const addressText = z.strictObject({
@@ -66,7 +82,10 @@ export const businessSettingsSchema = z.strictObject({
     .max(10),
   whatsapp: nullable(bdMobile),
   emails: z.strictObject({ info: email, sales: email, support: email }),
-  domain: z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/, "domain like example.com"),
+  domain: z
+    .string()
+    .max(253)
+    .regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/, "domain like example.com"),
   // Address: text per language; country and map pin once (lead decision, 3 Dec 2026).
   address: z.strictObject({
     en: addressText,
@@ -372,7 +391,8 @@ const trackingUrlTemplate = z
   .max(500)
   .refine((v) => v.includes("{tracking_number}"), {
     message: "must be an https link containing {tracking_number}",
-  });
+  })
+  .refine(noNameInLink, NAME_IN_LINK);
 
 /** Tracking link per courier; empty until staff set them (we do not guess courier URLs). */
 export const couriersSettingsSchema = z.strictObject({

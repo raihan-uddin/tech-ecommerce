@@ -1626,10 +1626,7 @@ function CouriersSection({ canEdit }: { canEdit: boolean }) {
                 )}
                 {errors[c.code] && (
                   <Text size="xsmall" className="text-ui-fg-error">
-                    {t({
-                      en: "Use an https link that contains {tracking_number}.",
-                      bn: "https লিংক দিন, যার মধ্যে {tracking_number} আছে।",
-                    })}
+                    {t(errors[c.code]!)}
                   </Text>
                 )}
               </div>

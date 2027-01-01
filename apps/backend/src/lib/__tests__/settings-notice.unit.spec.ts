@@ -29,21 +29,75 @@ describe("which parts of a setting an Owner hears about", () => {
     const message = (en: string) => ({ templates: { order_placed: { sms: { body: { en } } } } });
     expect(changedParts("notifications", message("a"), message("b"))).toEqual(["order_placed"]);
     expect(changedParts("notifications", message("a"), message("a"))).toEqual([]);
+    // The same value in another order of keys, as the database returns it.
+    const sms = (body: object, enabled = true) => ({
+      templates: { order_placed: { sms: { enabled, body } } },
+    });
+    const same = {
+      templates: { order_placed: { sms: { body: { bn: "b", en: "a" }, enabled: true } } },
+    };
+    expect(changedParts("notifications", same, sms({ en: "a", bn: "b" }))).toEqual([]);
+    expect(changedParts("notifications", same, sms({ en: "a", bn: "b" }, false))).toEqual([
+      "order_placed",
+    ]);
+    expect(changedParts("notifications", message("a"), sms({ en: "a", bn: "" }))).toEqual([
+      "order_placed", // switched on by hand, where nothing was saved before
+    ]);
+    const empty = { templates: { order_placed: { sms: { body: { en: "", bn: null } } } } };
+    expect(changedParts("notifications", empty, null)).toEqual([]);
+    const phones = (...numbers: string[]) => ({
+      phones: numbers.map((number) => ({ label: "sales", number })),
+    });
+    const keys = { phones: [{ number: "017", label: "sales" }] };
+    expect(changedParts("business", keys, phones("017"))).toEqual([]);
+    // The first number is the one customers see first; the order of the alert list means nothing.
+    expect(changedParts("business", phones("017", "018"), phones("018", "017"))).toEqual([
+      "phones",
+    ]);
+    const list = (...emails: string[]) => ({ emails });
+    expect(
+      changedParts("order_alerts", list("a@x.test", "b@x.test"), list("b@x.test", "a@x.test")),
+    ).toEqual([]);
     expect(changedParts("stock", { a: 1 }, { a: 2 })).toEqual([]);
   });
 
+  const once = { saves: 1, values: [], more: 0 };
+
   it("says that a value is too long to show, never that nothing changed", () => {
-    const link = `https://maps.test/${"a".repeat(400)}`;
-    expect(fromTo(link, `${link}b`).en).toMatch(/^changed \(too long/);
-    expect(fromTo("017", link).en).toBe(`017 → ${link.slice(0, 300)}…`);
-    expect(fromTo("017", "017").en).toBe("017 (changed and set back)");
+    const long = "a".repeat(600);
+    expect(fromTo(`${long}1`, `${long}2`, once).en).toMatch(/^changed \(too long/);
+    expect(fromTo("017", "018", once)).toEqual({ en: "017 → 018", bn: "017 → 018" });
     const sales = (number: string) => [{ label: "sales", number }];
-    expect(fromTo(sales("017"), sales("018"))).toEqual({
+    expect(fromTo(sales("017"), sales("018"), once)).toEqual({
       en: "Sales: 017 → Sales: 018",
       bn: "সেলস: 017 → সেলস: 018",
     });
-    expect(fromTo(sales("017"), sales("017")).bn).toMatch(/^সেলস: 017 \(/);
-    expect(fromTo(null, "017").bn).toBe("ফাঁকা → 017");
+    expect(fromTo(null, "017", once).bn).toBe("ফাঁকা → 017");
+  });
+
+  it("names what was there in between when a value was set back", () => {
+    expect(fromTo("017", "017", { saves: 5, values: ["019", "018", null], more: 2 })).toEqual({
+      en: "017: changed and set back (saved 5 times). In between: 019; 018; empty; and 2 more",
+      bn: "017: বদলে আবার আগের মতো করা হয়েছে (5 বার সেভ হয়েছে)। মাঝখানে ছিল: 019; 018; ফাঁকা; এবং আরও 2টি",
+    });
+  });
+
+  it("shows where a link leads first, and never as a link", () => {
+    const { en, bn } = fromTo(
+      "https://www.example.com@other.example.com/a",
+      "https://maps.example.com/url?…",
+      once,
+    );
+    expect(en).toMatch(/^other\. ?example\. com \(https: /);
+    expect(en).toContain("→ maps. example. com (");
+    expect(en).toContain("; the part after the “?” is not shown)");
+    expect(bn).toContain("; “?”-এর পরের অংশ দেখানো হয়নি)");
+    expect(en).not.toMatch(/https:\/\/|example\.com/);
+    expect(fromTo("a@shop.test", "b@example.com", once).en).not.toContain("@");
+    const same = "https://maps.example.com/url?…";
+    expect(fromTo(same, same, once).en).toMatch(/only the part after the “\?” was changed$/);
+    const longest = `https://example.com/${"a".repeat(480)}`;
+    expect(fromTo(null, longest, once).en).toContain("a".repeat(480));
   });
 
   it("compares addresses without their case", () => {

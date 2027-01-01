@@ -425,7 +425,19 @@ describe("courier tracking links", () => {
       redx: "http://redx.com.bd/track/{tracking_number}",
       steadfast: "https://steadfast.com.bd/t/",
     });
-    expect(courierErrors(v)).toEqual({ redx: true, steadfast: true });
+    const link = expect.objectContaining({
+      en: "Use an https link that contains {tracking_number}.",
+    });
+    expect(courierErrors(v)).toEqual({ redx: link, steadfast: link });
+  });
+  it("says what is wrong with a name in a link, and with one that is too long", () => {
+    const v = couriersValue({
+      pathao: "https://pathao.com@example.com/{tracking_number}",
+      redx: `${PATHAO}${"a".repeat(500)}`,
+    });
+    const { pathao, redx } = courierErrors(v);
+    expect(pathao!.en).toMatch(/^Remove the part before the @/);
+    expect(redx!.en).toBe("Too long: use up to 500 characters");
   });
   it("offers only couriers that can have a tracking link", () => {
     const list = [{ code: "pathao" }, { code: "redx" }, { code: "other" }];

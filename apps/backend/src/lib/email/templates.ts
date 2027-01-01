@@ -497,6 +497,10 @@ export const WRITTEN_BY_VISITOR = [
   "এটি ওয়েবসাইটের একজন ভিজিটরের লেখা। কোনো লিংক খুলবেন না, পাসওয়ার্ডও দেবেন না।",
 ];
 
+/** A long link must wrap on a phone. Only then: a price beside a long name must not. */
+const LONG_WORD = /\S{25}/;
+const WRAP = ' style="overflow-wrap:anywhere;word-break:break-word"';
+
 function render(locale: Locale, subject: string, blocks: Block[], store: OrderEmailData["store"]) {
   const footer: Block = { p: `${store.name} · ${store.url}` };
   const all = [...blocks, footer];
@@ -510,7 +514,7 @@ function render(locale: Locale, subject: string, blocks: Block[], store: OrderEm
       const rows = b.rows
         .map(
           ([k, v]) =>
-            `<tr><td style="padding:4px 12px 4px 0">${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`,
+            `<tr><td style="padding:4px 12px 4px 0">${escapeHtml(k)}</td><td${LONG_WORD.test(v) ? WRAP : ""}>${escapeHtml(v)}</td></tr>`,
         )
         .join("");
       return `<table role="presentation" cellpadding="0" cellspacing="0">${rows}</table>`;
