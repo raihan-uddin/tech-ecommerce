@@ -188,8 +188,9 @@ const attrVersion = () =>
   createHash("sha256").update(JSON.stringify(attrValues)).digest("hex").slice(0, 16);
 // --- end specifications ---
 let gaps = { no_price: false, no_category: false, stock_not_counted: false };
-/** `/fake/slow {ms}`: each product write answers this much later. */
+/** `/fake/slow {ms}`: each product write answers this much later; `{listMs}` the list. */
 let slowMs = 0;
+let slowListMs = 0;
 
 // --- Add a new product (issue 2318) ---
 const SHOP_CHANNEL = "sc_01JG3Z8Q4W5E6R7T8Y9W0V1S01";
@@ -568,6 +569,8 @@ const products = [
     brand_id: ACME.id,
     category_paths: [`${SECURITY}.${CAMERAS}`],
     content_status: "distributor_copy",
+    needs_check: true,
+    possible_duplicates: true,
     missing_seo: true,
     no_price: false,
     stock_not_counted: false,
@@ -602,6 +605,8 @@ const products = [
     id: "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2E",
     title: "Zenit Cable",
     handle: "zenit-cable",
+    noindex: true,
+    possible_duplicates: true,
     status: "published",
     thumbnail: null,
     skus: ["TN-CBL-0001"],
@@ -643,6 +648,8 @@ const products = [
     };
   }),
 ];
+// The bulk bar (issue 2360) changes statuses; /log/reset puts them back.
+const STATUSES = new Map(products.map((p) => [p.id, p.status]));
 const TABS = [
   "all",
   "published",
@@ -654,8 +661,14 @@ const TABS = [
   "no_price",
   "missing_seo",
   "unique_content",
+  // "Needs work" chips (issue 2367).
+  "no_category",
   "needs_photo",
+  "missing_content",
   "needs_check",
+  "possible_duplicates",
+  "noindex",
+  "distributor_copy",
 ];
 // Only for roles with stock.view, as in the real route. "In stock" also lists products whose
 // stock is not counted, as the shop does (issue 2353, lead decision).
@@ -667,8 +680,13 @@ const inTab = (p, tab) =>
   (tab === "low_stock" && p.stock_state === "low") ||
   (tab === "out_of_stock" && p.stock_state === "out") ||
   (tab === "unique_content" && p.content_status === "unique") ||
+  (["stock_not_counted", "no_price", "missing_seo"].includes(tab) && p[tab] === true) ||
+  // As lib/products-overview.ts: derived from the row, or flagged on it.
+  (tab === "no_category" && p.category_paths.length === 0) ||
   (tab === "needs_photo" && !p.thumbnail) ||
-  (["stock_not_counted", "no_price", "missing_seo"].includes(tab) && p[tab] === true);
+  (tab === "missing_content" && p.content_status === "missing") ||
+  (tab === "distributor_copy" && p.content_status === "distributor_copy") ||
+  (["needs_check", "possible_duplicates", "noindex"].includes(tab) && p[tab] === true);
 
 function overview(params) {
   const stock = me.permissions.includes("stock.view");
@@ -846,12 +864,14 @@ const server = createServer(async (req, res) => {
     uploads = 0;
     gaps = { no_price: false, no_category: false, stock_not_counted: false };
     slowMs = 0;
+    slowListMs = 0;
     made = new Map(); // Add a new product (issue 2318)
     resetPrices();
     quantity = freshQuantity();
     pricesOn = false;
     priceCatalogue = freshPriceCatalogue();
     customers = freshCustomers();
+    for (const p of products) p.status = STATUSES.get(p.id);
     return send(res, 204);
   }
   if (req.method === "GET" && url.pathname === "/fake/headers") {
@@ -923,7 +943,9 @@ const server = createServer(async (req, res) => {
     return send(res, 204);
   }
   if (req.method === "POST" && url.pathname === "/fake/slow") {
-    slowMs = JSON.parse(raw).ms;
+    const slow = JSON.parse(raw);
+    slowMs = slow.ms ?? 0;
+    slowListMs = slow.listMs ?? 0;
     return send(res, 204);
   }
   if (req.method === "POST" && url.pathname === "/fake/gaps") {
@@ -1005,6 +1027,20 @@ const server = createServer(async (req, res) => {
   const homeAnswer = homeRoute(req, url); // Home, B01 (issue 2360)
   if (homeAnswer) return send(res, ...homeAnswer);
   if (req.method === "POST") bodies.set(url.pathname, body);
+  // The list's bulk bar (issue 2360): as the route table, catalogue.edit changes a status.
+  if (req.method === "POST" && url.pathname === "/admin/products/batch") {
+    if (!me.permissions.includes("catalogue.edit")) {
+      return send(res, 403, { message: "Your role does not allow this." });
+    }
+    if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
+    const updated = [];
+    for (const change of body?.update ?? []) {
+      const p = products.find((x) => x.id === change.id);
+      if (p && change.status) p.status = change.status;
+      if (p) updated.push({ id: p.id, status: p.status });
+    }
+    return send(res, 200, { created: [], updated, deleted: { ids: [] } });
+  }
   const priced = priceTableRoute(req, url, body);
   if (priced) return send(res, priced[0], priced[1]);
   const orderAnswer = ordersRoute(req, url); // Orders (issue 2360)
@@ -1070,6 +1106,7 @@ const server = createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/admin/products-overview") {
     // The products list (issue 382) always names a tab; the product screen's check does not.
     if (url.searchParams.has("tab")) {
+      if (slowListMs) await new Promise((r) => setTimeout(r, slowListMs));
       const [status, answer] = overview(url.searchParams);
       return send(res, status, answer);
     }

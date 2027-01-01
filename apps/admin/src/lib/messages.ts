@@ -482,7 +482,6 @@ export const PRODUCTS = {
       out: "Out of stock",
       not_counted: "Not counted",
     },
-    noPrice: "No price only",
     clear: "Clear filters",
   },
   columns: {
@@ -500,18 +499,66 @@ export const PRODUCTS = {
     none: "No price",
   },
   stock: {
+    low: "Low stock",
+    out: "Out of stock",
     notCounted: "Not counted",
     notSold: (name: string, units: string) => `${name} ${units} (not for sale)`,
   },
+  needs: {
+    label: "Needs work",
+    countsHelp: "Counts cover the search and filters, not the tab.",
+    chips: {
+      no_price: "No price",
+      no_category: "No category",
+      needs_photo: "Needs photo",
+      missing_content: "Missing content",
+      needs_check: "Needs check",
+      possible_duplicates: "Possible duplicates",
+      noindex: "Hidden from Google",
+      distributor_copy: "Distributor text",
+    },
+    help: {
+      no_price: "Customers cannot buy it: no price and not call for price.",
+      no_category: "In no category: shoppers find it only by search.",
+      needs_photo: "No photo yet, or marked as needing a better one.",
+      missing_content: "It has no description yet.",
+      needs_check: "Someone asked for its data to be checked.",
+      possible_duplicates: "Another product has the same model code or name.",
+      noindex: "Marked so that Google does not show it.",
+      distributor_copy: "Its text is the distributor's, not the shop's own.",
+    },
+  },
   content: { unique: "Unique", distributor_copy: "Distributor copy", missing: "No text" },
+  // Publishing only; the stock state is its own pill in the Stock column (issue 2400).
   status: {
     active: "Active",
     draft: "Draft",
-    low: "Low stock",
-    out: "Out of stock",
     other: "Hidden",
   },
   noPhoto: "No photo",
+  // Row select and the bulk bar (issue 2360, slice 3; B05 149:2125's dark bar).
+  select: {
+    row: (name: string) => `Select ${name}`,
+    page: "Select all on this page",
+  },
+  bulk: {
+    label: "Change the selected products",
+    selected: (n: string) => `${n} selected`,
+    publish: "Publish",
+    draft: "Make draft",
+    clear: "Clear",
+    working: "Saving…",
+    published: (n: number) => (n === 1 ? "1 product published" : `${n} products published`),
+    drafted: (n: number) => (n === 1 ? "1 product is a draft now" : `${n} products are drafts now`),
+    failed: "The change was not saved. Try again.",
+    unknown: "No answer. Check the list, then try again.",
+    confirmBody: "Customers will see them, but some have gaps:",
+    gapCount: (gap: string, n: number) => (n === 1 ? `${gap}: 1 product` : `${gap}: ${n} products`),
+    forbidden: "Your role does not allow this.",
+  },
+  /** The keyboard help under the list. */
+  keys: "Press / to search, j and k to move, Enter to open.",
+  categoryIn: (parents: string) => `in ${parents}`,
   empty: {
     title: "No products yet",
     description: "Products appear here once they are added or imported.",
@@ -527,6 +574,7 @@ export const PRODUCTS = {
     next: "Next page",
     page: "Page",
     showing: (from: string, to: string, total: string) => `${from}–${to} of ${total}`,
+    of: (page: string, total: string) => `Page ${page} of ${total}`,
   },
 } as const;
 

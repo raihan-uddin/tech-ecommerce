@@ -5,6 +5,7 @@ import {
   forward,
   JSON_LIMIT,
   refuse,
+  checkBody,
   UPLOAD_LIMIT,
   type PassRequest,
 } from "../src/lib/admin-api.ts";
@@ -161,9 +162,86 @@ describe("allowedRoute", () => {
     ).toBeNull();
   });
 
+  it("lets through the bulk bar's batch as a POST only, not as a product id (issue 2360)", () => {
+    expect(allowedRoute("POST", "/admin/products/batch")).not.toBeNull();
+    expect(allowedRoute("POST", "/admin/products/batch")?.multipart).toBeUndefined();
+    expect(allowedRoute("GET", "/admin/products/batch")).toBeNull();
+    expect(allowedRoute("POST", "/admin/products/Batch")).toBeNull();
+    expect(allowedRoute("POST", "/admin/products/batch/")).toBeNull();
+    expect(
+      refuse({
+        ...base,
+        method: "POST",
+        path: "/admin/products/batch",
+        contentType: "application/json",
+        contentLength: 80,
+      }),
+    ).toBeNull();
+    expect(
+      refuse({
+        ...base,
+        method: "POST",
+        path: "/admin/products/batch",
+        contentType: "multipart/form-data; boundary=x",
+        contentLength: 80,
+      }),
+    ).toEqual({ status: 415, error: "type" });
+  });
+
+  it("forwards only a status batch body to /admin/products/batch (no create, no delete)", () => {
+    const id = "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B";
+    const req = { ...base, method: "POST", path: "/admin/products/batch" };
+    const bytes = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
+    const check = (json: unknown) => checkBody(req, bytes(JSON.stringify(json)));
+    const text = (out: ReturnType<typeof checkBody>) =>
+      "body" in out ? new TextDecoder().decode(out.body) : out;
+    expect(text(check({ update: [{ id, status: "published" }] }))).toBe(
+      JSON.stringify({ update: [{ id, status: "published" }] }),
+    );
+    expect(text(check({ update: [{ id, status: "draft" }] }))).toBe(
+      JSON.stringify({ update: [{ id, status: "draft" }] }),
+    );
+    for (const bad of [
+      { create: [{ title: "x" }] },
+      { delete: [id] },
+      { update: [{ id, status: "draft" }], delete: [id] },
+      { update: [] },
+      { update: [{ id, status: "published", title: "x" }] },
+      { update: [{ id, status: "archived" }] },
+      { update: [{ id: "user_01", status: "draft" }] },
+      { update: Array.from({ length: 101 }, () => ({ id, status: "draft" })) },
+      [{ id, status: "draft" }],
+      null,
+    ]) {
+      expect(check(bad), JSON.stringify(bad)).toEqual({ status: 403, error: "refused" });
+    }
+    expect(checkBody(req, bytes("{not json"))).toEqual({ status: 403, error: "refused" });
+  });
+
+  it("forwards the checked value, not the bytes as sent", () => {
+    const id = "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B";
+    const req = {
+      ...base,
+      method: "POST",
+      path: "/admin/products/batch",
+      contentType: "application/json; charset=x-odd",
+    };
+    // A repeated key: JSON.parse keeps the last one, another parser might keep the first.
+    const sent = `{"update":[{"id":"${id}","status":"draft"}],"update":[{"id":"${id}","status":"published"}]}`;
+    const out = checkBody(req, new TextEncoder().encode(sent).buffer as ArrayBuffer);
+    expect("body" in out && new TextDecoder().decode(out.body)).toBe(
+      JSON.stringify({ update: [{ id, status: "published" }] }),
+    );
+    expect("body" in out && out.contentType).toBe("application/json");
+    // Routes without a body rule are not read: forwarded as they came.
+    const other = new TextEncoder().encode("{").buffer as ArrayBuffer;
+    const passed = checkBody({ ...req, path: "/admin/products" }, other);
+    expect(passed).toEqual({ body: other, contentType: "application/json; charset=x-odd" });
+  });
+
   it("refuses Medusa's own routes that share a prefix with an allowed one", () => {
     for (const [method, path] of [
-      ["POST", "/admin/products/batch"],
+      ["GET", "/admin/products/batch"],
       ["POST", "/admin/products/export"],
       ["POST", "/admin/products/import"],
       ["POST", "/admin/products/imports"],

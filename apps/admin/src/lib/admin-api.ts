@@ -7,7 +7,7 @@ import type { FetchLike } from "./medusa-auth.ts";
  *
  * Only the paths R1 screens use are forwarded. A screen that needs one more adds it here, in one
  * place to review. A `:name` segment is one id of that kind (ID below); every other segment must
- * match exactly, case included. So `/admin/products/batch` is not `/admin/products/:product`.
+ * match exactly, case included. So `/admin/products/export` is not `/admin/products/:product`.
  */
 type Method = "GET" | "POST";
 
@@ -29,7 +29,35 @@ export const isOrderId = (value: string): boolean => ID.order!.test(value);
 /** Whether `value` is a customer id (the customer screen's address). */
 export const isCustomerId = (value: string): boolean => ID.customer!.test(value);
 
-type Route = { methods: Method[]; path: string; multipart?: true };
+type Route = {
+  methods: Method[];
+  path: string;
+  multipart?: true;
+  /** A JSON body this route may send; anything else is refused before the API is asked. */
+  body?: (json: unknown) => boolean;
+};
+
+/** The bulk bar's body: `{ update: [{ id, status }] }` with nothing else (no create, no delete). */
+export function isStatusBatch(json: unknown): boolean {
+  if (!isPlain(json) || Object.keys(json).join() !== "update") return false;
+  const update = json.update;
+  return (
+    Array.isArray(update) &&
+    update.length > 0 &&
+    update.length <= 100 &&
+    update.every(
+      (item) =>
+        isPlain(item) &&
+        Object.keys(item).sort().join() === "id,status" &&
+        typeof item.id === "string" &&
+        isProductId(item.id) &&
+        (item.status === "published" || item.status === "draft"),
+    )
+  );
+}
+
+const isPlain = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 
 export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/me/permissions" },
@@ -37,6 +65,9 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/products-overview" },
   { methods: ["GET"], path: "/admin/brands" },
   { methods: ["GET"], path: "/admin/product-categories" },
+  // The list's bulk bar (issue 2360): publish or make draft. The route table checks each product
+  // with productBatch, so prices and stock settings in the body still need their own rights.
+  { methods: ["POST"], path: "/admin/products/batch", body: isStatusBatch },
   // A new product (R1-14): the sales channel the shop sells through.
   { methods: ["GET"], path: "/admin/shop-channel" },
   // Product screen: basics, a new product, specifications (R1-8, R1-11).
@@ -134,6 +165,30 @@ export function refuse(req: PassRequest): Refusal | null {
     return { status: 413, error: "size" };
   }
   return null;
+}
+
+export type Checked = { body: ArrayBuffer; contentType: string | null };
+
+/**
+ * A route with a `body` rule: the JSON body is checked against it (413/415 came before), and
+ * what is forwarded is the checked value written out again as JSON, never the bytes as sent.
+ * Other routes forward the body as it came.
+ */
+export function checkBody(req: PassRequest, body: ArrayBuffer): Checked | Refusal {
+  const check = allowedRoute(req.method, req.path)?.body;
+  if (!check) return { body, contentType: req.contentType };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(body));
+  } catch {
+    return { status: 403, error: "refused" };
+  }
+  if (!check(parsed)) return { status: 403, error: "refused" };
+  const out = new TextEncoder().encode(JSON.stringify(parsed));
+  return {
+    body: out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer,
+    contentType: "application/json",
+  };
 }
 
 export type Forwarded = { status: number; body: unknown };

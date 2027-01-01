@@ -2,15 +2,22 @@ import { describe, expect, it } from "vitest";
 import { allowedRoute, refuse } from "../src/lib/admin-api.ts";
 import {
   DEFAULTS,
+  batchBody,
   categoryTree,
   isFiltered,
+  needChips,
   overviewPath,
   parseParams,
   priceCell,
   statusOf,
+  stepRow,
+  stockPillOf,
+  tabShown,
   stockCell,
   toSearch,
+  toggleNeed,
   type OverviewRow,
+  publishGaps,
 } from "../src/lib/products-list.ts";
 
 const row: OverviewRow = {
@@ -56,7 +63,7 @@ describe("the list's paths through the pass-through (issue 382)", () => {
 describe("parseParams / toSearch", () => {
   it("reads every filter, tab, search and page, and writes them back", () => {
     const qs =
-      "tab=draft&q=dahua&brand=brand_1&category=pcat_1&subcats=no&stock=low&noprice=1&page=3";
+      "tab=draft&q=dahua&brand=brand_1&category=pcat_1&subcats=no&stock=low&needs=no_price%2Cnoindex&page=3";
     const p = parse(qs);
     expect(p).toEqual({
       tab: "draft",
@@ -65,7 +72,7 @@ describe("parseParams / toSearch", () => {
       category: "pcat_1",
       subcats: false,
       stock: "low",
-      noPrice: true,
+      needs: ["no_price", "noindex"],
       page: 3,
     });
     expect(toSearch(p)).toBe(qs);
@@ -73,9 +80,9 @@ describe("parseParams / toSearch", () => {
   });
 
   it("drops what it does not know", () => {
-    expect(parse("tab=nope&brand=a.b&category=../x&stock=lots&page=-2&noprice=yes")).toEqual(
-      DEFAULTS,
-    );
+    expect(
+      parse("tab=nope&brand=a.b&category=../x&stock=lots&page=-2&noprice=yes&needs=draft,x"),
+    ).toEqual(DEFAULTS);
     expect(parse("page=1.5").page).toBe(1);
     expect(parse(`q=${"a".repeat(150)}`).q).toHaveLength(100);
   });
@@ -92,7 +99,31 @@ describe("parseParams / toSearch", () => {
 
   it("counts the search and the filters as filtered, not the tab", () => {
     expect(isFiltered({ ...DEFAULTS, tab: "draft", page: 2 })).toBe(false);
-    expect(isFiltered({ ...DEFAULTS, noPrice: true })).toBe(true);
+    expect(isFiltered({ ...DEFAULTS, needs: ["needs_photo"] })).toBe(true);
+  });
+});
+
+describe("Needs work chips (issue 2367)", () => {
+  it("keeps them in a fixed order in the URL, and reads the older noprice=1", () => {
+    const p = parse("needs=distributor_copy,no_price,no_price");
+    expect(p.needs).toEqual(["no_price", "distributor_copy"]);
+    expect(toSearch(p)).toBe("needs=no_price%2Cdistributor_copy");
+    expect(parse("noprice=1").needs).toEqual(["no_price"]);
+    expect(parse("noprice=1&needs=noindex").needs).toEqual(["no_price", "noindex"]);
+  });
+
+  it("switches one on or off", () => {
+    expect(toggleNeed([], "noindex")).toEqual(["noindex"]);
+    expect(toggleNeed(["noindex"], "no_price")).toEqual(["no_price", "noindex"]);
+    expect(toggleNeed(["no_price", "noindex"], "no_price")).toEqual(["noindex"]);
+  });
+
+  it("draws only the chips the overview counts, with their counts", () => {
+    expect(needChips({ all: 9, no_price: 2, needs_photo: 0, draft: 1 })).toEqual([
+      { need: "no_price", count: 2 },
+      { need: "needs_photo", count: 0 },
+    ]);
+    expect(needChips({})).toEqual([]);
   });
 });
 
@@ -115,7 +146,7 @@ describe("overviewPath", () => {
       category: "pcat_1",
       subcats: false,
       stock: "not_counted",
-      noPrice: true,
+      needs: ["no_price", "needs_photo"],
       page: 3,
     });
     const [base, qs] = path.split("?");
@@ -128,7 +159,7 @@ describe("overviewPath", () => {
       brand: "brand_1",
       category: "pcat_1",
       subcats: "no",
-      also: "stock_not_counted,no_price",
+      also: "stock_not_counted,no_price,needs_photo",
     });
     expect(overviewPath(DEFAULTS)).toBe("/admin/products-overview?tab=all&limit=50&offset=0");
   });
@@ -185,14 +216,28 @@ describe("stockCell", () => {
   });
 });
 
-describe("statusOf", () => {
-  it("is Draft, then the stock state, else Active", () => {
+describe("statusOf and stockPillOf (issue 2400: publishing and stock apart)", () => {
+  it("Status is publishing only", () => {
     expect(statusOf({ ...row, status: "draft", stock_state: "out" })).toBe("draft");
-    expect(statusOf({ ...row, stock_state: "out" })).toBe("out");
-    expect(statusOf({ ...row, stock_state: "low" })).toBe("low");
-    expect(statusOf({ ...row, stock_state: "in" })).toBe("active");
+    expect(statusOf({ ...row, stock_state: "out" })).toBe("active");
     expect(statusOf(row)).toBe("active");
     expect(statusOf({ ...row, status: "proposed" })).toBe("other");
+  });
+  it("the stock pill is low or out, else none", () => {
+    expect(stockPillOf({ ...row, status: "draft", stock_state: "out" })).toBe("out");
+    expect(stockPillOf({ ...row, stock_state: "low" })).toBe("low");
+    expect(stockPillOf({ ...row, stock_state: "in" })).toBeNull();
+    expect(stockPillOf(row)).toBeNull();
+  });
+});
+
+describe("tabShown (issue 2400)", () => {
+  it("hides Missing SEO when it holds every product, unless it is open", () => {
+    expect(tabShown("missing_seo", { all: 1177, missing_seo: 1177 }, "all")).toBe(false);
+    expect(tabShown("missing_seo", { all: 1177, missing_seo: 1177 }, "missing_seo")).toBe(true);
+    expect(tabShown("missing_seo", { all: 60, missing_seo: 2 }, "all")).toBe(true);
+    expect(tabShown("missing_seo", { all: 0, missing_seo: 0 }, "all")).toBe(true);
+    expect(tabShown("draft", { all: 5, draft: 5 }, "all")).toBe(true);
   });
 });
 
@@ -212,5 +257,48 @@ describe("categoryTree", () => {
       "1:IP cameras",
       "0:Orphan",
     ]);
+  });
+});
+
+describe("B · Modern list (issue 2360, slice 3)", () => {
+  it("j and k move one row and stop at the ends; the first press lands on the first row", () => {
+    expect(stepRow(-1, "j", 3)).toBe(0);
+    expect(stepRow(-1, "k", 3)).toBe(0);
+    expect(stepRow(0, "j", 3)).toBe(1);
+    expect(stepRow(2, "j", 3)).toBe(2);
+    expect(stepRow(1, "k", 3)).toBe(0);
+    expect(stepRow(0, "k", 3)).toBe(0);
+    expect(stepRow(-1, "j", 0)).toBe(-1);
+  });
+
+  it("the bulk bar sends only each product's id and status", () => {
+    expect(batchBody(["prod_a", "prod_b"], "draft")).toEqual({
+      update: [
+        { id: "prod_a", status: "draft" },
+        { id: "prod_b", status: "draft" },
+      ],
+    });
+  });
+});
+
+describe("publishGaps (bulk Publish asks first)", () => {
+  it("counts each gap over the drafts about to go live", () => {
+    const draft = { ...row, status: "draft" };
+    expect(
+      publishGaps([
+        { ...draft, id: "a", no_price: true, no_category: true },
+        { ...draft, id: "b", no_price: true },
+        { ...draft, id: "c", no_price: false },
+        // Already live: publishing changes nothing for it.
+        { ...row, id: "d", status: "published", no_price: true },
+      ]),
+    ).toEqual([
+      { gap: "no_price", count: 2 },
+      { gap: "no_category", count: 1 },
+    ]);
+  });
+
+  it("is empty when nothing is missing", () => {
+    expect(publishGaps([{ ...row, status: "draft", no_price: false }])).toEqual([]);
   });
 });
