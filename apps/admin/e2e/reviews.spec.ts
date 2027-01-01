@@ -450,7 +450,7 @@ test("delete asks first; a blocked customer is listed and unblocked", async ({ p
   await as(page, ALL);
   await page.goto("/reviews");
   const spam = review(page, "cheap-phones");
-  await expect(ask).not.toContainText("To block this customer");
+  const ask = page.getByRole("dialog", { name: "Delete this for good?" });
   await spam.getByRole("button", { name: /^Delete/ }).click();
   await expect(ask).toContainText("To block this customer as well, do that first.");
   await ask.getByRole("button", { name: "Cancel" }).click();
@@ -459,7 +459,8 @@ test("delete asks first; a blocked customer is listed and unblocked", async ({ p
   await expect(spam).toContainText("Blocked");
   await expect(spam.getByRole("button", { name: /^Block customer/ })).toHaveCount(0);
   await spam.getByRole("button", { name: /^Delete/ }).click();
-  const ask = page.getByRole("dialog", { name: "Delete this for good?" });
+  await expect(ask).toContainText("cannot be brought back");
+  await expect(ask).not.toContainText("To block this customer");
   await ask.getByRole("button", { name: "Cancel" }).click();
   await expect(spam).toBeVisible();
   await spam.getByRole("button", { name: /^Delete/ }).click();

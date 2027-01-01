@@ -204,7 +204,7 @@ export function RemoveAndBlock({
           ]
             .filter(Boolean)
             .join(" "),
-        } ${T.dropAsk.also}` : T.removeAsk.body }
+        }
       : asking === "block"
         ? { ...T.blockAsk, title: T.blockAsk.title(isolated(nameOf(row))) }
         : null;
