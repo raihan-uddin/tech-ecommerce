@@ -547,8 +547,12 @@ function DropTile({
       >
         <IconCamera size={18} aria-hidden />
         <span>
-          {T.drop}
-          <span className="sr-only">{T.dropHint}</span>
+          {/* Nothing is dropped on a phone: it says what it does there. */}
+          <span className="md:hidden">{T.dropPhone}</span>
+          <span className="max-md:hidden">
+            {T.drop}
+            <span className="sr-only">{T.dropHint}</span>
+          </span>
         </span>
       </button>
       <input

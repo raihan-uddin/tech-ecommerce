@@ -18,11 +18,12 @@ import {
   fieldError,
   fieldsOf,
   isDoorKey,
-  isEmptyField,
+  isUnfilled,
   linesOf,
   mayEditDoorFields,
   refusedAttribute,
   safetyWords,
+  storedWithoutList,
   unlisted,
   type AttributeDef,
   type Attributes,
@@ -176,7 +177,7 @@ function SpecsForm({
     mutation.mutate(fields);
   }
 
-  const empty = shown.filter((d) => isEmptyField(fields[d.id] ?? null)).length;
+  const empty = shown.filter((d) => isUnfilled(d, fields[d.id] ?? null)).length;
   const stored = fieldsOf(data);
   const dirty = shown.some(
     (d) => JSON.stringify(fields[d.id] ?? null) !== JSON.stringify(stored[d.id] ?? null),
@@ -296,7 +297,7 @@ function AttributeField({
   onChange: (value: FieldValue) => void;
 }) {
   const id = fieldId(def);
-  const label = <LabelText def={def} empty={isEmptyField(value)} />;
+  const label = <LabelText def={def} empty={isUnfilled(def, value)} />;
   const helper = readOnly ? `${typeText(def)}. ${SPECS.readOnlyField}` : typeText(def);
   const message = error ? errorText(error) : undefined;
 
@@ -322,7 +323,10 @@ function AttributeField({
           ]
         : [
             ...(def.options ?? []).map((o) => ({ value: o.value, label: o.label.en })),
-            ...unlisted(def, value).map((v) => ({ value: v, label: SPECS.notInList(v) })),
+            ...[...unlisted(def, value), ...storedWithoutList(def, value)].map((v) => ({
+              value: v,
+              label: SPECS.notInList(v),
+            })),
           ];
     return (
       <Select
@@ -377,7 +381,10 @@ function MultiField({
   const id = fieldId(def);
   const choices = [
     ...(def.options ?? []).map((o) => ({ value: o.value, label: o.label.en })),
-    ...unlisted(def, value).map((v) => ({ value: v, label: SPECS.notInList(v) })),
+    ...[...unlisted(def, value), ...storedWithoutList(def, value)].map((v) => ({
+      value: v,
+      label: SPECS.notInList(v),
+    })),
   ];
   return (
     <fieldset

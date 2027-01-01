@@ -302,7 +302,7 @@ test("library: changed meanwhile, nothing is attached", async ({ page }) => {
   await dialog.getByRole("checkbox", { name: "dome-box.png" }).check();
   await fakePost("/fake/product/touch");
   await dialog.getByRole("button", { name: "Add to this product" }).click();
-  await expect(dialog.getByText("Changed meanwhile, check and save again")).toBeVisible();
+  await expect(dialog.getByText("Someone else changed this meanwhile")).toBeVisible();
   expect(await requests()).not.toContain("POST /admin/media/attach");
 });
 

@@ -228,7 +228,7 @@ test("two cards saved back to back are not changed meanwhile", async ({ page }) 
   await brand.getByRole("button", { name: "Save" }).click();
   await expect(basics.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
   await expect(brand.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-  await expect(page.getByText("Changed meanwhile, check and save again")).toHaveCount(0);
+  await expect(page.getByText("Someone else changed this meanwhile")).toHaveCount(0);
   const state = (await (await fetch(`${fake}/fake/state`)).json()) as {
     title: string;
     brand: { name: string };
@@ -309,6 +309,8 @@ test("categories: a searchable tree, several allowed", async ({ page }) => {
   await list.getByRole("option", { name: "Networking" }).click();
   await expect(cats.getByRole("button", { name: /^Remove / })).toHaveCount(2);
   await expect(cats.getByRole("button", { name: "Remove Networking" })).toBeVisible();
+  // The list stays open for more picks; Esc closes it.
+  await cats.getByRole("combobox").press("Escape");
   await shot(page, "product-categories-picked");
   await cats.getByRole("button", { name: "Save" }).click();
   await expect(cats.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
@@ -355,7 +357,7 @@ test("changed meanwhile: nothing is written, Load again shows the other change",
   await basics.getByLabel("Description").fill("Mine.");
   await fakePost("/fake/product/touch", {});
   await basics.getByRole("button", { name: "Save" }).click();
-  await expect(basics.getByText("Changed meanwhile, check and save again")).toBeVisible();
+  await expect(basics.getByText("Someone else changed this meanwhile")).toBeVisible();
   expect(await writes()).toEqual([]);
   await shot(page, "product-changed-meanwhile");
   await basics.getByRole("button", { name: "Load again" }).click();
@@ -377,7 +379,7 @@ test("the API refuses a save made from an older version: nothing is written", as
   const basics = card(page, "Basics");
   await basics.getByLabel("Name").fill("Mine");
   await basics.getByRole("button", { name: "Save" }).click();
-  await expect(basics.getByText("Changed meanwhile, check and save again")).toBeVisible();
+  await expect(basics.getByText("Someone else changed this meanwhile")).toBeVisible();
   const res = await fetch(`${fake}/fake/state`);
   expect(((await res.json()) as { title: string }).title).toBe("Dome Camera 4MP (changed)");
 });
@@ -388,7 +390,7 @@ test("a 409 from the API is the same state", async ({ page }) => {
   const brand = card(page, "Brand");
   await choose(page, "Brand", "clear", "Clearview");
   await brand.getByRole("button", { name: "Save" }).click();
-  await expect(brand.getByText("Changed meanwhile, check and save again")).toBeVisible();
+  await expect(brand.getByText("Someone else changed this meanwhile")).toBeVisible();
 });
 
 test("an API error keeps the input and says so", async ({ page }) => {
@@ -488,4 +490,32 @@ test("B06 layout at 1440, 768 and 390: sticky header, no sideways scroll", async
   await page.screenshot({
     path: `${process.env.SHOTS_DIR ?? "test-results"}/product-b06-1440-scrolled.png`,
   });
+});
+
+test("leaving with unsaved changes asks first, in the app too", async ({ page }) => {
+  await open(page);
+  await card(page, "Basics").getByLabel("Name").fill("Not saved yet");
+  let asked = "";
+  page.once("dialog", (d) => {
+    asked = d.message();
+    void d.dismiss();
+  });
+  await page.getByRole("link", { name: "Catalogue" }).click();
+  expect(asked).toBe("You have changes that are not saved. Leave this page and lose them?");
+  await expect(page).toHaveURL(new RegExp(`/catalogue/products/${id}$`));
+  await expect(card(page, "Basics").getByLabel("Name")).toHaveValue("Not saved yet");
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("link", { name: "Catalogue" }).click();
+  await expect(page).toHaveURL(/\/catalogue$/);
+});
+
+test("a refused address is named next to the field, not as a failed read", async ({ page }) => {
+  await open(page);
+  await fakePost("/fake/answer", { method: "POST", path, status: 400, body: { message: "x" } });
+  const basics = card(page, "Basics");
+  await basics.getByLabel("Page address").fill("Bad Address!");
+  await basics.getByRole("button", { name: "Save" }).click();
+  await expect(basics.getByText(/^This address cannot be used/)).toBeVisible();
+  await expect(basics.getByLabel("Page address")).toBeFocused();
+  await expect(basics.getByText("could not be loaded", { exact: false })).toHaveCount(0);
 });

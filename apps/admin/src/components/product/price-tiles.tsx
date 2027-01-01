@@ -215,6 +215,7 @@ function VariantPrices({
             label={T.costMargin}
             value={costText}
             unset={cost === null}
+            hint={T.costMarginHelp}
             // "৳1,04,200 · margin 12.1%" needs the whole row on a phone.
             className="col-span-2 md:col-span-1"
             change={r.costEdit ? () => start("cost") : undefined}
@@ -370,17 +371,25 @@ function Tile({
   changeLabel,
   buttonRef,
   className,
+  hint,
 }: {
   label: string;
   value: string;
   unset: boolean;
   className?: string;
+  hint?: string;
   change: (() => void) | undefined;
   changeLabel: string;
   buttonRef: (button: HTMLButtonElement | null) => void;
 }) {
   return (
-    <StatTile label={label} value={value} tone={unset ? "muted" : "normal"} className={className}>
+    <StatTile
+      label={label}
+      value={value}
+      hint={hint}
+      tone={unset ? "muted" : "normal"}
+      className={className}
+    >
       {change ? (
         <button
           ref={buttonRef}

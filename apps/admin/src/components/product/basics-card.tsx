@@ -2,6 +2,7 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { useId, useRef, useState, type Ref } from "react";
+import { ApiError } from "../../lib/api-state.ts";
 import { PRODUCT } from "../../lib/messages.ts";
 import {
   basicsChanges,
@@ -29,6 +30,8 @@ export function BasicsCard() {
   const [saved, setSaved] = useState<Basics>(() => basicsOf(product));
   const [form, setForm] = useState<Basics>(saved);
   const [errors, setErrors] = useState<BasicsErrors>({});
+  // The API refused a save that changed the address: most likely the address (issue 2400).
+  const [handleRefused, setHandleRefused] = useState(false);
   const fields = {
     title: useRef<HTMLInputElement>(null),
     description: useRef<HTMLTextAreaElement>(null),
@@ -39,12 +42,19 @@ export function BasicsCard() {
       await save(basicsChanges(saved, form));
       setSaved({ ...form, title: form.title.trim(), handle: form.handle.trim() });
     },
+    onError: (e) => {
+      if (e instanceof ApiError && e.status === 400 && "handle" in basicsChanges(saved, form)) {
+        setHandleRefused(true);
+        fields.handle.current?.focus();
+      }
+    },
   });
   const dirty = Object.keys(basicsChanges(saved, form)).length > 0;
 
   function change(field: keyof Basics, value: string) {
     setForm((f) => ({ ...f, [field]: value }));
     if (errors[field]) setErrors((e) => ({ ...e, [field]: undefined }));
+    if (field === "handle") setHandleRefused(false);
     if (mutation.isSuccess || mutation.isError) mutation.reset();
   }
 
@@ -106,7 +116,7 @@ export function BasicsCard() {
         // The address is not content: the route table asks catalogue.edit for it.
         disabled={!rights.edit}
         onValueChange={(v) => change("handle", v)}
-        error={errors.handle ? T.handleRequired : undefined}
+        error={errors.handle ? T.handleRequired : handleRefused ? T.handleRefused : undefined}
         helper={handleChanged ? T.handleChanged(saved.handle) : T.handleHelp}
       />
     </Card>

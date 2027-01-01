@@ -11,10 +11,12 @@ import {
   fieldError,
   fieldsOf,
   isEmptyField,
+  isUnfilled,
   mayEditDoorFields,
   refusedAttribute,
   safetyWords,
   specsOf,
+  storedWithoutList,
   type AttributeDef,
   type Attributes,
 } from "../src/lib/specs.ts";
@@ -214,5 +216,22 @@ describe("safety words", () => {
     expect(safetyWords("Fail-safe lock")).not.toEqual([]);
     expect(safetyWords("Fire-resistant cable")).toEqual([]);
     expect(safetyWords("Spec sheet: https://example.com/fire-door.pdf")).toEqual([]);
+  });
+});
+
+describe("a list attribute without options (issue 2400)", () => {
+  const ip = def("ip_rating", "enum", { options: [] });
+  it("shows the stored value, keeps it on save and does not count it as filled", () => {
+    expect(storedWithoutList(ip, "IP67")).toEqual(["IP67"]);
+    expect(isUnfilled(ip, "IP67")).toBe(true);
+    expect(fieldError(ip, "IP67")).toBeNull();
+    expect(attributesBody([ip], { [ip.id]: "IP67" }).values).toEqual([
+      { attribute_id: ip.id, value: "IP67" },
+    ]);
+  });
+  it("leaves a list with options alone", () => {
+    const res = def("resolution", "enum", { options: [{ value: "4mp", label: { en: "4MP" } }] });
+    expect(storedWithoutList(res, "4mp")).toEqual([]);
+    expect(isUnfilled(res, "4mp")).toBe(false);
   });
 });

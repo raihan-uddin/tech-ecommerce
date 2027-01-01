@@ -100,7 +100,7 @@ test("403: the role does not allow this, naming no internals", async ({ page }) 
 test("409: changed meanwhile, then load again", async ({ page }) => {
   await answer({ status: 409, body: { message: "conflict" } });
   await openHome(page);
-  await expect(page.getByText("Changed meanwhile, check and save again")).toBeVisible();
+  await expect(page.getByText("Someone else changed this meanwhile")).toBeVisible();
   await page.getByRole("button", { name: "Load again" }).click();
   // The fake's own answer again.
   await expect(page.getByRole("region", { name: "Your access" })).toContainText(/Permissions\s*1/);

@@ -157,7 +157,7 @@ test("changed meanwhile: 409 keeps the input and Load again reads the product", 
   await fakePost("/fake/product/touch");
   await card.getByRole("textbox", { name: "Housing" }).fill("Plastic");
   await card.getByRole("button", { name: "Save" }).click();
-  await expect(card.getByText("Changed meanwhile, check and save again")).toBeVisible();
+  await expect(card.getByText("Someone else changed this meanwhile")).toBeVisible();
   await expect(card.getByRole("textbox", { name: "Housing" })).toHaveValue("Plastic");
   expect(await writes()).toEqual([]);
   await shot(page, "specs-409");

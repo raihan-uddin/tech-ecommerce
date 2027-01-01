@@ -132,6 +132,21 @@ export function unlisted(def: AttributeDef, field: FieldValue): string[] {
   return values.filter((v) => !options.some((o) => o.value === v));
 }
 
+/**
+ * Values stored for a "from a list" attribute whose list is empty (issue 2400: IP rating on IP
+ * cameras, stored `IP67`). Shown as "IP67 (not in the list)", sent back unchanged on save, and not
+ * counted as filled in: the list needs its options first.
+ */
+export function storedWithoutList(def: AttributeDef, field: FieldValue): string[] {
+  if (def.type !== "enum" && def.type !== "enum_multi") return [];
+  if ((def.options ?? []).length) return [];
+  return Array.isArray(field) ? field : typeof field === "string" && field ? [field] : [];
+}
+
+/** Empty, or only holding values its list does not have yet. */
+export const isUnfilled = (def: AttributeDef, field: FieldValue) =>
+  isEmptyField(field) || storedWithoutList(def, field).length > 0;
+
 export type FieldError =
   | { kind: "number" }
   | { kind: "rule"; hint: string }

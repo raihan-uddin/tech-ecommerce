@@ -3,7 +3,7 @@
 import { Alert, Button } from "@technova/ui";
 import type { ReactNode } from "react";
 import { ApiError } from "../../lib/api-state.ts";
-import { SCREEN_STATES } from "../../lib/messages.ts";
+import { PRODUCT, SCREEN_STATES } from "../../lib/messages.ts";
 import { Card as UiCard } from "../ui/index.ts";
 import { useProduct } from "./context.ts";
 import { useLeaveWarning } from "./use-leave-warning.ts";
@@ -98,9 +98,11 @@ export function SaveProblem({ error }: { error: Error | null }) {
   }
   // The page is already leaving for the sign-in page.
   if (!state || state === "session") return null;
+  // A refused or failed save is not a failed read: "could not be loaded" would mislead.
+  const text = state === "error" ? PRODUCT.saveError : SCREEN_STATES[state];
   return (
-    <Alert variant="error" live title={SCREEN_STATES[state].title}>
-      {SCREEN_STATES[state].body}
+    <Alert variant="error" live title={text.title}>
+      {text.body}
     </Alert>
   );
 }

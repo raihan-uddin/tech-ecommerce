@@ -21,8 +21,8 @@ export const SCREEN_STATES = {
     body: "Ask the Owner if you need it for your work.",
   },
   conflict: {
-    title: "Changed meanwhile, check and save again",
-    body: "Someone changed this after you opened it. Load it again, check, then save.",
+    title: "Someone else changed this meanwhile",
+    body: "Nothing was saved. Load again shows their change, but what you typed here is then lost: copy it first if you need it.",
     action: "Load again",
   },
   unavailable: {
@@ -82,6 +82,11 @@ export const PRODUCT = {
   photoAlt: (name: string) => `Photo of ${name}`,
   tooLong: (max: number) => `Too long: at most ${max} characters.`,
   count: (count: number, max: number) => `${count} / ${max}`,
+  leave: "You have changes that are not saved. Leave this page and lose them?",
+  saveError: {
+    title: "Not saved",
+    body: "The shop did not take this. What you typed is kept: check it and save again; if it keeps happening, tell our support.",
+  },
   basics: {
     title: "Basics",
     name: "Name",
@@ -89,8 +94,10 @@ export const PRODUCT = {
     description: "Description",
     descriptionHelp: "Plain text, shown on the product page.",
     handle: "Page address",
-    handleHelp: "The last part of the product page's web address.",
+    handleHelp: "The last part of the product page's web address, for example dome-camera-4mp.",
     handleRequired: "Enter an address.",
+    handleRefused:
+      "This address cannot be used. Use small letters, numbers and dashes (for example dome-camera-4mp), one that no other product has.",
     handleChanged: (old: string) => `The old address /${old} will lead to the new one.`,
   },
   status: {
@@ -302,6 +309,7 @@ export const PRICES = {
   card: "Card price",
   cost: "Cost",
   costMargin: "Cost · margin",
+  costMarginHelp: "What the shop pays for one, and the share of the cash price that is left.",
   margin: (pct: number) => `margin ${pct}%`,
   none: "Not set",
   callForPrice: "Call for price",
@@ -382,6 +390,7 @@ export const PHOTOS = {
   moveRight: (n: number) => `Move photo ${n} right`,
   remove: (n: number) => `Remove photo ${n}`,
   drop: "+ Drop",
+  dropPhone: "Add photos",
   dropHint: " or choose photos",
   dropHelp:
     "JPEG, PNG, WebP, AVIF or GIF, up to 5 MB each. Drag a photo to move it, or use its arrows.",

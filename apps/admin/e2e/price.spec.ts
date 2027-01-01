@@ -83,7 +83,7 @@ async function open(page: Page, as: Record<string, unknown>) {
 
 const prices = (page: Page) => page.getByRole("group", { name: "Prices" });
 const tile = (page: Page, label: string) =>
-  prices(page).locator("div.rounded-lg", { has: page.getByText(label, { exact: true }) });
+  prices(page).locator("div.rounded-xl", { has: page.getByText(label, { exact: true }) });
 
 async function shot(page: Page, name: string) {
   const dir = process.env.SHOTS_DIR;

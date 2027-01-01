@@ -202,16 +202,18 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
           key={round}
           className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_--spacing(80)] xl:grid-cols-[minmax(0,1fr)_--spacing(95)]"
         >
-          <div className="flex min-w-0 flex-col gap-4">
+          {/* First in the page, so a phone shows the short cards before the long ones; from lg
+              it is the right column (issue 2400). */}
+          <div className="flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-start-1">
+            <StatusCard />
+            <BrandCard />
+            <CategoriesCard />
+          </div>
+          <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
             <BasicsCard />
             <SpecsCard oldAdmin={old} />
             <DetailsCard />
             <BanglaCard />
-          </div>
-          <div className="flex min-w-0 flex-col gap-4">
-            <StatusCard />
-            <BrandCard />
-            <CategoriesCard />
           </div>
         </div>
       </main>

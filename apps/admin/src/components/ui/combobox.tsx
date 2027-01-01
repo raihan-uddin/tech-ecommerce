@@ -209,6 +209,8 @@ export function Combobox(props: ComboboxProps) {
         {label}
         {props.multiple && props.value.length > 0 ? (
           <span className="ml-2 font-normal text-fg-muted">
+            {/* Read as "Tags, 2 chosen", not "Tags2 chosen". */}
+            <span className="sr-only">, </span>
             {UI.combobox.selected(props.value.length)}
           </span>
         ) : null}
