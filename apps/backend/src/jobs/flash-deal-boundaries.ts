@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { isFlashWindow, listFlashLists, listProductIds, type FlashList } from "../lib/flash-deal";
 import { refreshProducts } from "../lib/flash-deal-refresh";
 import { syncFlashDealSoldOutWorkflow } from "../workflows/pricing/sync-flash-deal-sold-out";
+import { failureOf } from "../lib/db-failure";
 
 /**
  * Flash deals start and end by the clock, with no staff action and so no event (issue 1073).
@@ -57,12 +58,12 @@ async function atBoundary(container: MedusaContainer, list: FlashList, at: numbe
       });
     }
   } catch (err) {
-    logger.warn(`[flash-deal] cap check of ${list.id} failed: ${(err as Error).message}`);
+    logger.warn(`[flash-deal] cap check of ${list.id} failed: ${failureOf(err)}`);
   }
   try {
     await refreshProducts(container, await listProductIds(container, list));
   } catch (err) {
-    logger.warn(`[flash-deal] refresh of ${list.id} failed: ${(err as Error).message}`);
+    logger.warn(`[flash-deal] refresh of ${list.id} failed: ${failureOf(err)}`);
   }
 }
 

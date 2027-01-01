@@ -18,6 +18,7 @@ import {
 } from "./email/templates";
 import type { DoneRequest } from "./personal-data";
 import { adminAppUrl } from "./staff/invite-email";
+import { failureOf } from "./db-failure";
 
 // "Delete my account" is a request (issue 223): the customer asks, the Owner erases with the
 // personal-data tool (lib/personal-data.ts). Nothing is deleted automatically. The table holds
@@ -167,7 +168,7 @@ export async function sendDeletionReceived(
     try {
       await send();
     } catch (err) {
-      logger.warn(`deletion request: ${what} email failed: ${(err as Error).message}`);
+      logger.warn(`deletion request: ${what} email failed: ${failureOf(err)}`);
     }
   };
   await attempt("customer and staff", async () => {
@@ -233,7 +234,7 @@ export async function sendDeletionDone(
       }
     }
   } catch (err) {
-    logger.warn(`deletion request: "done" email failed: ${(err as Error).message}`);
+    logger.warn(`deletion request: "done" email failed: ${failureOf(err)}`);
     return "failed";
   }
 }

@@ -1,5 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { failureOf } from "../lib/db-failure";
 
 type Pg = { raw: (sql: string, bindings?: unknown[]) => Promise<{ rowCount?: number }> };
 
@@ -48,7 +49,7 @@ export default async function pruneEmailChangeTokensJob(container: MedusaContain
       );
     }
   } catch (err) {
-    logger.error(`[email change] prune failed: ${(err as Error).message}`);
+    logger.error(`[email change] prune failed: ${failureOf(err)}`);
   }
 }
 

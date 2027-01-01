@@ -5,6 +5,7 @@ import { currentAuditActor } from "../audit/actor";
 import { recordAudit } from "../audit/record";
 import { sessionIdOf } from "./gateway-provider";
 import type { GatewaySlug } from "./gateways";
+import { failureOf } from "../db-failure";
 
 type Knex = {
   raw: (sql: string, bindings: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
@@ -133,9 +134,7 @@ export async function tellRefundNeeded(needed: RefundNeeded): Promise<boolean> {
     });
   } catch (err) {
     if (!logged) log();
-    logger.error(
-      `[payments] ${gateway}: audit of payment.refund_needed failed: ${(err as Error).message}`,
-    );
+    logger.error(`[payments] ${gateway}: audit of payment.refund_needed failed: ${failureOf(err)}`);
     return false;
   }
 }

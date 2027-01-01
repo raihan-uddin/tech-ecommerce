@@ -12,6 +12,7 @@ import {
   updateCartPromotionsWorkflow,
 } from "@medusajs/medusa/core-flows";
 import { recordAuditInTransaction } from "../audit/record";
+import { failureOf } from "../db-failure";
 
 /**
  * A discount is fixed for an online payment that was started with it (issue 1814). Medusa checks
@@ -237,7 +238,7 @@ export async function settleDiscounts(container: MedusaContainer, orderId: strin
       logger.warn(`[payments] order ${orderId}: ${KEPT_NOTE} (${ended.join(", ")})`);
   } catch (err) {
     logger.error(
-      `[payments] order ${orderId}: the use of a coupon is not counted yet: ${(err as Error).message}`,
+      `[payments] order ${orderId}: the use of a coupon is not counted yet: ${failureOf(err)}`,
     );
   }
 }
