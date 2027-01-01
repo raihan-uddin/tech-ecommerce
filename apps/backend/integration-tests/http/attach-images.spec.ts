@@ -3,6 +3,7 @@ import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { attachManifestImages, type MediaManifest } from "../../src/lib/attach-images";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { afterPhotoRead } from "../helpers/after-photo-read";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(120 * 1000);
@@ -86,6 +87,19 @@ medusaIntegrationTestRunner({
         getContainer()
           .resolve(Modules.PRODUCT)
           .retrieveProduct(id, { relations: ["images"], select: ["id", "thumbnail", "metadata"] });
+
+      it("keeps a photo that staff add while it runs", async () => {
+        const mine = "https://media.example.test/staff-photo-02J.jpg";
+        const products = getContainer().resolve(Modules.PRODUCT);
+        await products.updateProducts(ids["erp-2"]!, { images: [], thumbnail: null });
+        const [{ counts }] = await afterPhotoRead(
+          getContainer(),
+          () => attachManifestImages(getContainer(), manifest(), BASE),
+          () => products.updateProducts(ids["erp-2"]!, { images: [{ url: mine }] }),
+        );
+        expect(counts).toEqual({ attached: 1, unchanged: 0, kept: 1, missing: 1 });
+        expect((await read(ids["erp-2"]!)).images.map((i) => i.url)).toEqual([mine]);
+      });
 
       it("attaches images + thumbnail, keeps staff photos, reports missing; re-run is a no-op", async () => {
         const dry = await attachManifestImages(getContainer(), manifest(), BASE, { dryRun: true });

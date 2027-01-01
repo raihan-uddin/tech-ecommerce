@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
 import { updateProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { photosChange, withPhotoLock } from "./product-photo-lock";
 
 /**
  * Product photos from the media pipeline (#64, #65): `media-manifest.json` (packages/
@@ -53,31 +54,19 @@ export async function attachManifestImages(
   const ours = mediaUrl(mediaBase, "products/");
   const products = container.resolve(Modules.PRODUCT);
   const entries = manifest.products.filter((p) => p.images.length);
-  const found = (await products.listProducts(
-    { external_id: entries.map((p) => p.external_id) },
-    { select: ["id", "external_id", "thumbnail", "metadata"], relations: ["images"] },
-  )) as unknown as Existing[];
+  const list = async (filter: { external_id: string[] } | { id: string }) =>
+    (await products.listProducts(filter, {
+      select: ["id", "external_id", "thumbnail", "metadata"],
+      relations: ["images"],
+    })) as unknown as Existing[];
+  const found = await list({ external_id: entries.map((p) => p.external_id) });
   const byExternal = new Map(found.map((p) => [p.external_id, p]));
 
-  const rows: AttachRow[] = [];
-  const updates: {
-    id: string;
-    images: { url: string; metadata: { alt: string } }[];
-    thumbnail: string;
-    metadata: Record<string, unknown>;
-  }[] = [];
-  for (const entry of entries) {
-    const p = byExternal.get(entry.external_id);
-    if (!p) {
-      rows.push({ external_id: entry.external_id, product_id: null, action: "missing" });
-      continue;
-    }
+  /** What is to be done with `p`, and the update for "attached". */
+  const plan = (entry: (typeof entries)[number], p: Existing) => {
     const staffImage = p.images.some((i) => !i.url.startsWith(ours));
     const staffThumb = !!p.thumbnail && !p.thumbnail.startsWith(ours);
-    if (staffImage || staffThumb) {
-      rows.push({ external_id: entry.external_id, product_id: p.id, action: "kept" });
-      continue;
-    }
+    if (staffImage || staffThumb) return { action: "kept" as const };
     const sorted = [...entry.images].sort((a, b) => a.rank - b.rank);
     const images = sorted.map((i) => ({
       url: mediaUrl(mediaBase, i.url_key),
@@ -92,18 +81,38 @@ export async function attachManifestImages(
       current.length === images.length &&
       current.every((u, n) => u === images[n]!.url) &&
       p.metadata?.needs_photo !== true;
-    if (same) {
-      rows.push({ external_id: entry.external_id, product_id: p.id, action: "unchanged" });
+    if (same) return { action: "unchanged" as const };
+    return {
+      action: "attached" as const,
+      update: { images, thumbnail, metadata: { needs_photo: false, ...noindex } },
+    };
+  };
+
+  const rows: AttachRow[] = [];
+  for (const entry of entries) {
+    const p = byExternal.get(entry.external_id);
+    if (!p) {
+      rows.push({ external_id: entry.external_id, product_id: null, action: "missing" });
       continue;
     }
-    rows.push({ external_id: entry.external_id, product_id: p.id, action: "attached" });
-    updates.push({ id: p.id, images, thumbnail, metadata: { needs_photo: false, ...noindex } });
-  }
-  if (!dryRun) {
-    for (const u of updates) {
-      const { id, ...update } = u;
-      await updateProductsWorkflow(container).run({ input: { selector: { id }, update } });
+    let { action }: { action: AttachAction } = plan(entry, p);
+    if (action === "attached" && !dryRun) {
+      // The list was read before the products above were written: staff may have added a photo
+      // since. So it is read again, and written, under the product's photo lock.
+      action = await withPhotoLock(container, [p.id], async () => {
+        const [now] = await list({ id: p.id });
+        if (!now) return "missing";
+        const { action, update } = plan(entry, now);
+        if (update) {
+          await photosChange(container, [p.id]);
+          await updateProductsWorkflow(container).run({
+            input: { selector: { id: p.id }, update },
+          });
+        }
+        return action;
+      });
     }
+    rows.push({ external_id: entry.external_id, product_id: p.id, action });
   }
   const counts = { attached: 0, unchanged: 0, kept: 0, missing: 0 };
   for (const r of rows) counts[r.action]++;
