@@ -28,6 +28,7 @@ import {
 import { statusOf } from "../../lib/product.ts";
 import { StatTile } from "../ui/index.ts";
 import { useProduct } from "./context.ts";
+import { saleLine, useSale } from "./sale-card.tsx";
 
 const T = PRICES;
 const LINK =
@@ -84,6 +85,9 @@ function VariantPrices({
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+  // The sale line under the cash price, from the Sale card's query (issue 2390).
+  const sale = useSale(variant.id, r.view);
+  const onSale = sale.data ? saleLine(sale.data.sale) : null;
   const [editing, setEditing] = useState<Editing>(null);
   const [saved, setSaved] = useState(false);
   const [ask, setAsk] = useState<"on" | "off" | null>(null);
@@ -193,6 +197,7 @@ function VariantPrices({
         <Tile
           label={T.cash}
           value={cash}
+          hint={onSale ?? undefined}
           unset={!p.call_for_price && p.amount === null}
           change={r.shop && !p.call_for_price ? () => start("cash") : undefined}
           changeLabel={T.changeLabel(T.cash, name)}

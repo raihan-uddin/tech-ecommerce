@@ -379,6 +379,68 @@ export const PRICES = {
   },
 } as const;
 
+/** The product screen's Sale card and the sale line on the cash tile (issue 2390). */
+export const SALE = {
+  title: "Sale",
+  titleOf: (variant: string) => `Sale · ${variant}`,
+  help: "A lower price for a time. The shop shows the normal price struck through. If a campaign is cheaper, customers get the lower price; sales never add up.",
+  none: "Not on sale.",
+  now: (amount: string, was: string, until: string) => `${amount} now, was ${was} until ${until}`,
+  upcoming: (amount: string, from: string, until: string) =>
+    `${amount} from ${from} until ${until}`,
+  ended: (amount: string, at: string) => `Last sale: ${amount}, ended ${at}`,
+  cancelled: (amount: string) => `Last sale: ${amount}, cancelled before it started`,
+  other: (title: string, amount: string, until: string | null) =>
+    until ? `Also in “${title}”: ${amount} until ${until}` : `Also in “${title}”: ${amount}`,
+  flashBadge: "Flash deal",
+  soldOut: "The deal quantity is sold: customers pay the normal price.",
+  by: "Give the sale as",
+  byAmount: "Price (৳)",
+  byPercent: "% off",
+  amountField: "Sale price (whole taka)",
+  percentField: "Percent off (1–90)",
+  isPercent: (pct: number) => `${pct}% off the price customers pay now`,
+  isAmount: (amount: string) => `Sale price ${amount}`,
+  paid: (amount: string) => `Customers pay ${amount} now.`,
+  starts: "Starts (Bangladesh time)",
+  ends: "Ends (Bangladesh time)",
+  flash: "Show as a flash deal",
+  flashHelp: "A countdown to the end, and a bar of how many are claimed out of the deal quantity.",
+  quantity: "Deal quantity",
+  quantityHelp: "When this many are ordered, customers pay the normal price again.",
+  errors: {
+    price: "Enter the sale price in whole taka.",
+    above: "The sale price must be lower than the price customers pay now.",
+    percent: "Enter a whole percent from 1 to 90.",
+    dates: "Enter a start and an end date and time.",
+    order: "The sale must end after it starts.",
+    past: "The end is in the past.",
+    quantity: "Enter the deal quantity as a whole number from 1.",
+  } as Record<string, string>,
+  belowMargin: (pct: number, lowest: string) =>
+    `Below cost plus the minimum margin (${pct}%). The lowest price that keeps it is ${lowest}.`,
+  belowMarginOwner: "Only you can save it, with a reason.",
+  belowMarginOthers: "Only the Owner can save a sale this low.",
+  reason: "Reason (the activity log keeps it)",
+  refused:
+    "Not saved: this sale price is below cost plus the minimum margin. Only the Owner can set it, with a reason.",
+  callForPrice: "This product is call for price. Give it a price before putting it on sale.",
+  noPrice: "Give the product a cash price first: without one it cannot go on sale.",
+  loading: "Loading the sale…",
+  loadError: "The sale could not be loaded.",
+  save: "Save sale",
+  end: "End sale",
+  cancelUpcoming: "Cancel sale",
+  endTitle: "End the sale now?",
+  endBody: "Customers pay the normal price from now on.",
+  cancelTitle: "Cancel the sale?",
+  cancelBody: "It will not start.",
+  endConfirm: "End sale",
+  cancelConfirm: "Cancel sale",
+  back: "Keep it",
+  readOnly: "Your role can see sales but not change them.",
+} as const;
+
 /** The product's photos card (issue 2315). */
 export const PHOTOS = {
   title: "Photos",

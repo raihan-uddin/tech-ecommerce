@@ -5,7 +5,13 @@ import type { PriceRights } from "../../lib/price.ts";
 import type { Product } from "../../lib/product.ts";
 
 /** What the screen draws as editable. The API decides what is saved. */
-export type Rights = { text: boolean; edit: boolean; price: PriceRights };
+export type Rights = {
+  text: boolean;
+  edit: boolean;
+  price: PriceRights;
+  /** The Owner: may save a sale below the minimum margin, with a reason (issue 2390). */
+  owner?: boolean;
+};
 
 export type ProductScreenContext = {
   product: Product;
