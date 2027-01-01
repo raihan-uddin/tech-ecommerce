@@ -1091,6 +1091,8 @@ test("/bn profile without an email: password & email change forms in Bangla; sig
   const main = page.locator("main");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("প্রোফাইল ও নিরাপত্তা");
   await expect(main.getByTestId("password-change-form")).toBeVisible();
+  // Only an account with Google is told what a change does to it.
+  await expect(main.getByTestId("password-change-form")).not.toContainText("Google");
   await expect(main.getByTestId("email-change-form")).toBeVisible();
   await expect(main.getByPlaceholder("এই অ্যাকাউন্টে কোনো ইমেইল নেই")).toBeVisible();
 
@@ -1109,7 +1111,7 @@ for (const [prefix, labels] of [
       confirm: "Confirm new password",
       save: "Change password",
       help: "Google sign-in is removed if its email is not on this account.",
-      text: "Google sign-in was removed because its email is not on this account. Sign in with your mobile number and password.",
+      text: "Google sign-in was removed because its email is not on this account. From now on, sign in with your mobile number and password.",
     },
   ],
   [
@@ -1119,8 +1121,8 @@ for (const [prefix, labels] of [
       password: "নতুন পাসওয়ার্ড",
       confirm: "নতুন পাসওয়ার্ড আবার দিন",
       save: "পাসওয়ার্ড বদলান",
-      help: "Google লগইনের ইমেইল এই অ্যাকাউন্টে না থাকলে সেটি সরানো হবে।",
-      text: "Google লগইনের ইমেইল এই অ্যাকাউন্টে না থাকায় সেটি সরানো হয়েছে। মোবাইল নম্বর ও পাসওয়ার্ড দিয়ে লগইন করুন।",
+      help: "Google লগইনের ইমেইল এই অ্যাকাউন্টে না থাকলে Google লগইন সরানো হবে।",
+      text: "Google লগইন সরানো হয়েছে, কারণ এর ইমেইল এই অ্যাকাউন্টে নেই। এখন থেকে মোবাইল নম্বর ও পাসওয়ার্ড দিয়ে লগইন করুন।",
     },
   ],
 ] as const) {
