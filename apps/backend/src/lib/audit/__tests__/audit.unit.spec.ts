@@ -87,6 +87,12 @@ describe("audit secrets mask (#294, security review M3)", () => {
     });
   });
 
+  it("replaces half of a surrogate pair, in values and keys; a whole emoji stays", () => {
+    expect(maskSecrets({ "a\ud800": ["x\udc00y", "\ud83d\ude00"] })).toEqual({
+      "a\ufffd": ["x\ufffdy", "\ud83d\ude00"],
+    });
+  });
+
   it("strips query strings and fragments from URL values (A1)", () => {
     expect(
       maskSecrets({

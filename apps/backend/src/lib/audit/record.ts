@@ -1,3 +1,4 @@
+/// <reference lib="es2024.string" /> // `toWellFormed`: newer than the ES2022 types
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, generateEntityId, Modules } from "@medusajs/framework/utils";
 import { createStep, StepResponse } from "@medusajs/framework/workflows-sdk";
@@ -89,6 +90,8 @@ export function isSecretKey(key: string): boolean {
 }
 
 const NUL = String.fromCharCode(0);
+/** Text that Postgres json can store: without NUL and without half of a surrogate pair. */
+const storableText = (text: string) => text.replaceAll(NUL, "").toWellFormed();
 
 /** `https://x/cb?token=…#frag` → `https://x/cb`: query strings often carry tokens (A1). */
 function stripUrlQuery(value: string): string {
@@ -96,16 +99,16 @@ function stripUrlQuery(value: string): string {
 }
 
 /**
- * Masks secret values, strips query strings from URL values and NUL characters (Postgres json
- * cannot store them, H2).
+ * Masks secret values, strips query strings from URL values and what Postgres json cannot store
+ * (`storableText`, H2).
  */
 export function maskSecrets(value: unknown): unknown {
-  if (typeof value === "string") return stripUrlQuery(value.replaceAll(NUL, ""));
+  if (typeof value === "string") return stripUrlQuery(storableText(value));
   if (Array.isArray(value)) return value.map(maskSecrets);
   if (value && typeof value === "object" && !(value instanceof Date)) {
     return Object.fromEntries(
       Object.entries(value).map(([k, v]) => [
-        k.replaceAll(NUL, ""),
+        storableText(k),
         isSecretKey(k) && v !== null && v !== undefined && v !== "" ? MASK : maskSecrets(v),
       ]),
     );
@@ -121,7 +124,11 @@ function storable(v: unknown): Record<string, unknown> | null {
   const masked = maskSecrets(v);
   const json = JSON.stringify(masked);
   if (json.length > MAX_STORED_JSON) {
-    return { _truncated: true, _size: json.length, head: json.slice(0, MAX_STORED_JSON) };
+    return {
+      _truncated: true,
+      _size: json.length,
+      head: json.slice(0, MAX_STORED_JSON).toWellFormed(),
+    };
   }
   return (typeof masked === "object" ? masked : { value: masked }) as Record<string, unknown>;
 }
@@ -147,7 +154,7 @@ function entryOf(input: AuditInput, actorEmail: string | null) {
     user_agent: input.actor.user_agent?.slice(0, 512) ?? null,
     action: input.action,
     entity_type: input.entity_type,
-    entity_id: input.entity_id ?? null,
+    entity_id: (input.entity_id && storableText(input.entity_id)) ?? null,
     before: storable(input.before),
     after: storable(input.after),
     source: input.source ?? "medusa",
