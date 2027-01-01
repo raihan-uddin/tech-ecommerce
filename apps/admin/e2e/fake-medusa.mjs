@@ -848,6 +848,7 @@ const server = createServer(async (req, res) => {
     slowMs = 0;
     made = new Map(); // Add a new product (issue 2318)
     resetPrices();
+    quantity = freshQuantity();
     pricesOn = false;
     priceCatalogue = freshPriceCatalogue();
     customers = freshCustomers();
@@ -1207,6 +1208,7 @@ function pricesRoute(req, url, body, res) {
     send(res, 204);
     return true;
   }
+  if (quantityPricesRoute(req, url, body, res)) return true;
   const m = url.pathname.match(/^\/admin\/variants\/([\w-]+)\/(pricing|shop-price|cost)$/);
   if (!m) return false;
   const [, id, what] = m;
@@ -1252,6 +1254,81 @@ function pricesRoute(req, url, body, res) {
     if (!can("cost.edit")) return (refused(res, ["cost.edit"]), true);
     v.cost = body.cost_amount;
     send(res, 200, { variant_id: id, cost_amount: v.cost });
+    return true;
+  }
+  return false;
+}
+
+// --- Quantity prices of the product screen (issue 2366) ---
+// GET/POST /admin/variants/:id/quantity-prices as the real route (issue 905): `enabled` is the
+// shop's flag, tiers are checked as assertSaneTiers against the variant's own shop price.
+// `/fake/quantity-prices {enabled?, variant?, tiers?}` sets them (someone else changes them).
+let quantity = freshQuantity();
+function freshQuantity() {
+  return {
+    enabled: true,
+    delayMs: 0,
+    tiers: new Map([[VARIANT_ID, [{ min_quantity: 5, amount: 18000 }]]]),
+  };
+}
+function quantityView(id) {
+  const v = prices.get(id);
+  return {
+    quantity_prices: {
+      enabled: quantity.enabled,
+      amount: v.shop,
+      tiers: quantity.tiers.get(id) ?? [],
+    },
+  };
+}
+function saneTiers(tiers, base) {
+  if (!Array.isArray(tiers) || tiers.length > 4) return "tiers";
+  let q = 1;
+  let a = base;
+  for (const t of tiers) {
+    const keys = Object.keys(t ?? {})
+      .sort()
+      .join();
+    if (keys !== "amount,min_quantity") return "shape";
+    if (!Number.isInteger(t.min_quantity) || t.min_quantity < 2 || t.min_quantity > 100_000)
+      return "quantity";
+    if (!Number.isInteger(t.amount) || t.amount < 1) return "amount";
+    if (a === null) return "Bulk prices need a normal price. Set the price first.";
+    if (t.min_quantity <= q) return "Each bulk price must start at a higher quantity.";
+    if (t.amount >= a) return "Each bulk price must be lower than the one before it.";
+    q = t.min_quantity;
+    a = t.amount;
+  }
+  return null;
+}
+function quantityPricesRoute(req, url, body, res) {
+  if (req.method === "POST" && url.pathname === "/fake/quantity-prices") {
+    if (typeof body.enabled === "boolean") quantity.enabled = body.enabled;
+    if (typeof body.delayMs === "number") quantity.delayMs = body.delayMs;
+    if (body.tiers) quantity.tiers.set(body.variant ?? VARIANT_ID, body.tiers);
+    send(res, 204);
+    return true;
+  }
+  const m = url.pathname.match(/^\/admin\/variants\/([\w-]+)\/quantity-prices$/);
+  if (!m) return false;
+  const id = m[1];
+  if (!prices.has(id)) return (send(res, 404, { message: "Variant not found" }), true);
+  if (req.method === "GET") {
+    if (!can("prices.view")) refused(res, ["prices.view"]);
+    else send(res, 200, quantityView(id));
+    return true;
+  }
+  if (req.method === "POST") {
+    if (!can("prices.edit")) return (refused(res, ["prices.edit"]), true);
+    if (!quantity.enabled) {
+      return (send(res, 400, { type: "not_allowed", message: "Bulk prices are off." }), true);
+    }
+    const sorted = [...(body.tiers ?? [])].sort((x, y) => x.min_quantity - y.min_quantity);
+    const bad = saneTiers(sorted, prices.get(id).shop);
+    if (bad) return (send(res, 400, { type: "invalid_data", message: bad }), true);
+    quantity.tiers.set(id, sorted);
+    const answer = quantityView(id);
+    setTimeout(() => send(res, 200, answer), quantity.delayMs);
     return true;
   }
   return false;
