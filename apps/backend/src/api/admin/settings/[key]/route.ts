@@ -6,8 +6,11 @@ import { builderSettingsProblem, savedBuilderSettings } from "../../../../lib/bu
 import { campaignPagesProblem } from "../../../../lib/campaign-pages";
 import { bannerImageProblem, bannerProductProblem } from "../../../../lib/home-banners";
 import {
+  addressRefused,
   loadNotifications,
   nextReviewRequestSince,
+  otherAddressesIn,
+  shopHosts,
   type NotificationsSettings,
 } from "../../../../lib/notifications/gate";
 import { nextHoldSince } from "../../../../lib/pickup-hold";
@@ -58,7 +61,14 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const value = await req.scope
     .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
     .getSetting(key);
-  res.json({ key, value });
+  res.json({
+    key,
+    value,
+    // Saved before these were refused, and still sent: the screen names them.
+    ...(key === "notifications" && {
+      other_addresses: otherAddressesIn(value as NotificationsSettings | null, await shopHosts()),
+    }),
+  });
 }
 
 /**
@@ -73,6 +83,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
  * `builder` (issues 566, 606): the Builder rules; every chosen product must exist and glass doors
  * take a U-bracket. A value without `security` leaves the saved one as it is. With `base` (the
  * value the form was opened with, or null) the save is refused with 409 when it has changed since.
+ * `notifications`: a web address typed in a message must be on the shop's own website, unless that
+ * text has it already.
  * `campaign_pages` (issue 244): photos as home banners; categories and products must exist.
  */
 export async function POST(
@@ -118,6 +130,15 @@ export async function POST(
   // Review request (issue 559): the server stamps when the email was switched on.
   if (key === "notifications") {
     const previous = await loadNotifications(req.scope);
+    const [other] = otherAddressesIn(
+      check.value as NotificationsSettings,
+      await shopHosts(),
+      previous,
+    );
+    if (other) {
+      res.status(400).json({ type: "invalid_data", message: addressRefused(other.address) });
+      return;
+    }
     const since = nextReviewRequestSince(previous, check.value as NotificationsSettings);
     if (since) check.value.review_request_since = since;
     else delete check.value.review_request_since;

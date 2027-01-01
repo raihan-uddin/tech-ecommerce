@@ -4,6 +4,7 @@ import {
   Badge,
   Button,
   Container,
+  InlineTip,
   Input,
   Label,
   Select,
@@ -29,6 +30,7 @@ import {
   type NotificationChannel,
   type NotificationEvent,
   type NotificationsSettings,
+  type OtherAddress,
 } from "@technova/clients/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -240,7 +242,10 @@ const NotificationsPage = () => {
   const [draft, setDraft] = useState<NotificationDraft | null>(null);
   const stored = useQuery({
     queryKey: ["settings", "notifications"],
-    queryFn: () => apiGet<{ value: NotificationsSettings | null }>("/admin/settings/notifications"),
+    queryFn: () =>
+      apiGet<{ value: NotificationsSettings | null; other_addresses?: OtherAddress[] }>(
+        "/admin/settings/notifications",
+      ),
     enabled: canView,
   });
   // Days between delivery and the review request (issue 559); null = as saved.
@@ -273,8 +278,8 @@ const NotificationsPage = () => {
       <PageHeader
         title={title}
         help={{
-          en: "The words of each email, SMS and push. An empty email keeps today's message. SMS and push have no gateway yet: switching one on keeps the template and sends nothing.",
-          bn: "প্রতিটি ইমেইল, এসএমএস ও পুশের কথা। খালি ইমেইল আজকের বার্তাই রাখে। এসএমএস ও পুশের গেটওয়ে এখনো নেই: চালু করলে টেমপ্লেট থাকে, কিছু যায় না।",
+          en: "The words of each email, SMS and push. An empty email keeps today's message. SMS and push have no gateway yet: switching one on keeps the template and sends nothing. A web address in a message must be on the shop's own website.",
+          bn: "প্রতিটি ইমেইল, এসএমএস ও পুশের কথা। খালি ইমেইল আজকের বার্তাই রাখে। এসএমএস ও পুশের গেটওয়ে এখনো নেই: চালু করলে টেমপ্লেট থাকে, কিছু যায় না। মেসেজে ওয়েব ঠিকানা দিলে তা শপের নিজের ওয়েবসাইটের হতে হবে।",
         }}
       />
       {stored.isError && (
@@ -282,6 +287,23 @@ const NotificationsPage = () => {
           <Text size="small" className="text-ui-fg-error" role="alert">
             {t(errorText(stored.error))}
           </Text>
+        </div>
+      )}
+      {!!stored.data?.other_addresses?.length && (
+        <div className="px-6 py-4">
+          <InlineTip variant="warning" label={t({ en: "Other websites", bn: "অন্য ওয়েবসাইট" })}>
+            {t({
+              en: "These saved messages have an address that is not on the shop's own website. They are still sent. Check each one, and take it out if you don't know it:",
+              bn: "সেভ করা এই মেসেজগুলোতে এমন ঠিকানা আছে যা শপের নিজের ওয়েবসাইটের নয়। এগুলো এখনো পাঠানো হয়। প্রতিটি দেখে নিন, আর ঠিকানাটি না চিনলে মুছে দিন:",
+            })}
+            <ul className="list-disc ps-4">
+              {stored.data.other_addresses.map((a, i) => (
+                <li key={i} className="break-words">
+                  {t(EVENT_LABELS[a.event])} ({t(CHANNEL_LABELS[a.channel])}): {a.address}
+                </li>
+              ))}
+            </ul>
+          </InlineTip>
         </div>
       )}
       <div className="flex flex-col gap-y-4 px-6 py-4">

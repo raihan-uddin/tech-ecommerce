@@ -217,6 +217,92 @@ export const notificationsSettingsSchema = z.strictObject({
   review_request_since: z.string().max(40).optional(),
 });
 
+// A web address typed in a message: only the shop's own website. A mail or SMS app makes a link of
+// a bare "name.com" too, so that counts. Links in `{..._url}` are made by the server.
+
+const LABEL = "[\\p{L}\\p{M}\\p{N}_\\uE000\\uE001-]";
+/** `scheme://`, or words joined by dots that end like a domain, or four numbers (an IP address). */
+const ADDRESS = new RegExp(
+  `[a-z][a-z\\d+-]*://|(?<!${LABEL})(?:(?:${LABEL}+\\.)+(?:[a-z]{2,}|xn--[a-z\\d-]+|বাংলা)|(?:\\d{1,3}\\.){3}\\d{1,3})(?!${LABEL})`,
+  "giu",
+);
+const END = /[\p{P}\p{S}]+$/u;
+
+/**
+ * The web addresses in a template that are not on `hosts` (domain names; their subdomains count
+ * too), as typed. Email addresses are none.
+ */
+export function otherAddresses(template: string, hosts: readonly string[]): string[] {
+  const own = (host: string) => {
+    const name = host.toLowerCase().replace(/:\d+$/, "");
+    return hosts.some((h) => name === h || name.endsWith(`.${h}`));
+  };
+  const text = template
+    .normalize("NFKC")
+    .replace(/[\uE000\uE001\p{Cf}]/gu, "")
+    .replace(/[。｡]/g, ".")
+    // A variable stands for some text: "{store_name}.com" is an address.
+    .replace(PLACEHOLDER, "\uE000$1\uE001");
+  const found: string[] = [];
+  for (const word of text.split(/\s+/)) {
+    for (const match of word.matchAll(ADDRESS)) {
+      const scheme = match[0].endsWith("://");
+      const after = word.slice(match.index + match[0].length);
+      if (!scheme && (word[match.index - 1] === "@" || after[0] === "@")) continue;
+      const host = scheme ? after.match(/^[^/?#]*/)![0].replace(END, "") : match[0];
+      const web = !scheme || /^https?:/i.test(match[0]);
+      if (web && own(host)) {
+        // The rest of the word is that address's path.
+        if (scheme || /^[:/?#]/.test(after)) break;
+        continue;
+      }
+      found.push(
+        word
+          .slice(match.index)
+          .replace(END, "")
+          .replace(/\uE000(.*?)\uE001/g, "{$1}"),
+      );
+      break;
+    }
+  }
+  return found;
+}
+
+export type OtherAddress = {
+  event: NotificationEvent;
+  channel: NotificationChannel;
+  address: string;
+};
+
+/**
+ * The addresses in `next` that are not the shop's own. With `saved`, only those its same text does
+ * not have: one that is saved already stays usable, and the words around it can be changed.
+ */
+export function otherAddressesIn(
+  next: NotificationsSettings | null | undefined,
+  hosts: readonly string[],
+  saved?: NotificationsSettings | null,
+): OtherAddress[] {
+  const out: OtherAddress[] = [];
+  for (const event of NOTIFICATION_EVENTS) {
+    for (const channel of NOTIFICATION_CHANNELS) {
+      const texts = (from: NotificationsSettings | null | undefined) => {
+        const row = from?.templates?.[event]?.[channel] as Partial<EmailChannel> | undefined;
+        return [row?.subject?.en, row?.subject?.bn, row?.body?.en, row?.body?.bn];
+      };
+      const before = texts(saved);
+      texts(next).forEach((text, i) => {
+        if (!text || text === before[i]) return;
+        const known = otherAddresses(before[i] ?? "", hosts);
+        for (const address of otherAddresses(text, hosts)) {
+          if (!known.includes(address)) out.push({ event, channel, address });
+        }
+      });
+    }
+  }
+  return out;
+}
+
 export function emptyNotifications(): NotificationsSettings {
   return { templates: {} };
 }

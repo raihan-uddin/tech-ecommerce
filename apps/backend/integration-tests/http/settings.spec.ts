@@ -1,6 +1,8 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { loadClient } from "../../src/lib/client";
+import { loadNotifications } from "../../src/lib/notifications/gate";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedSettings } from "../../src/lib/settings/seed-settings";
 import { seedStore } from "../../src/lib/seed-store";
@@ -1107,6 +1109,56 @@ medusaIntegrationTestRunner({
         expect(entry).toMatchObject({ actor_user_id: developer.user.id, after: value });
         const front = await api.get("/store/settings/storefront", { headers: store });
         expect(front.data.storefront.notifications).toBeUndefined();
+      });
+
+      it("notifications: a typed web address is the shop's own, unless it is saved already", async () => {
+        const { headers } = await staffUser(getContainer(), "owner");
+        const value = (body: string, subject = "") => ({
+          templates: {
+            order_shipped: {
+              email: {
+                enabled: true,
+                subject: { en: "", bn: subject },
+                body: { en: body, bn: "" },
+              },
+              sms: { enabled: false, body: { en: "", bn: body } },
+            },
+          },
+        });
+        const save = (v: object) => postSetting("notifications", v, headers);
+        const { domains } = (await loadClient()) as unknown as { domains: string[] };
+        for (const host of domains) {
+          const own = `Your parcel: {tracking_url}. Help: https://${host}/contact or help@mail.test`;
+          expect((await save(value(own))).status).toBe(200);
+        }
+        const kept = await settings.getSetting("notifications");
+        for (const v of [value("Pay at https://other.test/pay"), value("Hi", "other.test")]) {
+          const res = await save(v);
+          expect(res.status).toBe(400);
+          expect(res.data.message).toMatch(
+            /^Nothing was saved: “(https:\/\/)?other\.test(\/pay)?” is not/,
+          );
+        }
+        expect(await settings.getSetting("notifications")).toEqual(kept);
+
+        // Saved before the rule: it is named, still sent, and the words around it can change.
+        const old = value("Pay at https://other.test/pay");
+        const [row] = await settings.listShopSettings({ key: "notifications" });
+        await settings.updateShopSettings({ id: row!.id, value: old });
+        const address = "https://other.test/pay";
+        expect((await getSetting("notifications", headers)).data).toEqual({
+          key: "notifications",
+          value: old,
+          other_addresses: [
+            { event: "order_shipped", channel: "email", address },
+            { event: "order_shipped", channel: "sms", address },
+          ],
+        });
+        expect(await loadNotifications(getContainer())).toEqual(old);
+        expect((await save(value("Please pay at https://other.test/pay"))).status).toBe(200);
+        expect((await save(value("Please pay at https://other.test/else"))).status).toBe(400);
+        expect((await save(value("Thank you"))).status).toBe(200);
+        expect((await getSetting("notifications", headers)).data.other_addresses).toEqual([]);
       });
 
       it("notifications (issue 368 review): reset and invite templates are Owner only and must keep the link", async () => {

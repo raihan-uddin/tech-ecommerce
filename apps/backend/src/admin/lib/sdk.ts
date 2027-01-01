@@ -457,6 +457,12 @@ const taka = (amount: string) =>
 
 /** Known server messages with a number or name in them (written as the server sends it). */
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
+  // addressRefused in lib/notifications/gate.ts
+  [
+    /^Nothing was saved: “(.+)” is not on the shop's own website\. In a message to customers,/,
+    (address) =>
+      `কিছু সেভ হয়নি: “${address}” শপের নিজের ওয়েবসাইটের ঠিকানা নয়। গ্রাহকের মেসেজে শুধু শপের নিজের ওয়েব ঠিকানা দিন, অথবা তালিকা থেকে দ্বিতীয় বন্ধনীর কোনো লিংক। এটি ওয়েব ঠিকানা না হলে ডটের পরে একটি স্পেস দিন।`,
+  ],
   // lib/erase-refusals.ts
   [
     /^Nothing was erased\. The shop still holds online money of order #(\d+) that is not settled\. Go to Orders → Order queue and settle it in the list at the top\. After that you can erase\.( A new payment can take 15 minutes to appear\.)?$/,
