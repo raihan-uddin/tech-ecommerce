@@ -2532,7 +2532,8 @@ function customersRoute(req, url, res) {
     send(res, 200, { quotations: mine, count: mine.length, limit: 10, offset: 0 });
     return true;
   }
-  if (url.pathname === "/admin/audit") {
+  // A customer's history; an order's and a product's are answered with their screens.
+  if (url.pathname === "/admin/audit" && q.get("entity_id")?.startsWith("cus_")) {
     if (!can("audit.view")) return (refused(res, ["audit.view"]), true);
     const mine =
       q.get("entity_id") === RAHIM

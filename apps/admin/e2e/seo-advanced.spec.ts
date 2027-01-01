@@ -234,7 +234,7 @@ test("a link to another site is refused by the server and the input stays", asyn
   const canonical = c.getByRole("combobox", { name: "Canonical page" });
   await canonical.fill("https://elsewhere.example/page");
   await save(page).click();
-  await expect(c.getByText("Something went wrong")).toBeVisible();
+  await expect(c.getByText("Not saved")).toBeVisible();
   await expect(canonical).toHaveValue("https://elsewhere.example/page");
 });
 
@@ -245,7 +245,7 @@ test("changed meanwhile: the save is refused and what was typed stays", async ({
   await gtin.fill("4006381333931");
   await fakePost("/fake/product/touch");
   await save(page).click();
-  await expect(card(page).getByText("Changed meanwhile, check and save again")).toBeVisible();
+  await expect(card(page).getByText("Someone else changed this meanwhile")).toBeVisible();
   await expect(gtin).toHaveValue("4006381333931");
   expect(await writes()).toEqual([]);
 });

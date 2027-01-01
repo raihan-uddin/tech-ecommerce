@@ -214,7 +214,7 @@ test("changed meanwhile: the save is refused and what was typed stays", async ({
   await title.fill("Typed before the clash");
   await fakePost("/fake/product/touch");
   await save(page).click();
-  await expect(c.getByText("Changed meanwhile, check and save again")).toBeVisible();
+  await expect(c.getByText("Someone else changed this meanwhile")).toBeVisible();
   await expect(title).toHaveValue("Typed before the clash");
   expect(await writes()).toEqual([]);
 });
