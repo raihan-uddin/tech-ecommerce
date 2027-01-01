@@ -213,7 +213,11 @@ describe("parcel label data (issue 495)", () => {
         order([cancelled(one), given(two, 0), three]),
         [0, DUE],
       ],
-      ["the first given with the cash", order([given(one, DUE), two]), [check, 0]],
+      [
+        "the first given with the cash",
+        order([given(one, DUE), two], [{ ...cod, payment_session: null }]),
+        [check, 0],
+      ],
       ["the first given, nothing saved", order([given(one), two]), [check, check]],
       [
         "the first cancelled at the courier",
@@ -315,6 +319,18 @@ describe("parcel label data (issue 495)", () => {
       ["the delivered one left with 0", order([handed(one), sent(two, 0)]), [0, 0]],
       ["cash recorded, one without delivery", order([handed(one), two], [paid]), [0, 0]],
       ["the order changed, one without", order([handed(one), two], [cod], DUE - 1), [check, check]],
+
+      // The first parcel's cash is not recorded. What staff said about it was read, and then was not.
+      [
+        "the first delivered with the cash, one packed",
+        order([delivered(sent(one, DUE)), two], [{ ...cod, payment_session: null }]),
+        [check, 0],
+      ],
+      [
+        "the same, not known what staff said",
+        order([delivered(sent(one, DUE)), two]),
+        [check, check],
+      ],
 
       // Money: what is still open, never the full total.
       ["cash recorded", order([sent(one, DUE), sent(two, 0)], [paid]), [0, 0]],

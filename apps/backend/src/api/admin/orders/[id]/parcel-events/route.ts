@@ -1,5 +1,6 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { Modules } from "@medusajs/framework/utils";
+import { inShop } from "../../../../../lib/courier-api/booking";
 import { orderParcels, refuseEvent } from "../../../../../lib/parcel-events";
 import { currentEventsOf, parcelStatus } from "../../../../../lib/parcel-status";
 import { SHIPPING_MODULE } from "../../../../../modules/shipping";
@@ -45,7 +46,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       id: f.id,
       canceled: !!f.canceled_at,
       sent: !!(f.shipped_at || f.delivered_at),
-      current: parcelStatus(order, f, current),
+      current: parcelStatus(order, inShop(f), current),
       no_status: refuseEvent(order, f, { status: "at_hub", note_public: false }),
       no_note: refuseEvent(order, f, { status: null, note_public: false }),
       events: rows

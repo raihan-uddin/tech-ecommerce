@@ -5,6 +5,7 @@ import { SHIPPING_MODULE } from "../modules/shipping";
 import type { StaffEventStatus } from "../modules/shipping/models/shipment-event";
 import type ShippingModuleService from "../modules/shipping/service";
 import { recordAudit, type AuditActor } from "./audit/record";
+import { inShop } from "./courier-api/booking";
 import { parcelBooking } from "./couriers";
 import { queueParcelStatusEmail } from "./email/delivery-status-emails";
 import { fulfilmentType } from "./email/order-emails";
@@ -92,11 +93,11 @@ async function readParcel(container: MedusaContainer, orderId: string, fulfillme
 /** Why this parcel takes no such event now, or null. */
 export function refuseEvent(
   order: Pick<Order, "status">,
-  f: Omit<Parcel, "created_at">,
+  f: Parcel,
   e: { status: StaffEventStatus | null; note_public: boolean },
 ): string | null {
   if (order.status === "canceled" || f.canceled_at) return "This parcel is cancelled.";
-  const booking = parcelBooking(f);
+  const booking = parcelBooking(inShop(f));
   if (booking?.sandbox && (e.status || e.note_public)) {
     return "This is a test booking: only a note for staff can be added.";
   }

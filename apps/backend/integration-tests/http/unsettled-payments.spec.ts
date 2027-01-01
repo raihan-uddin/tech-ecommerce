@@ -776,6 +776,44 @@ medusaIntegrationTestRunner({
           expect(ssl.requests).toHaveLength(asked);
         });
 
+        it("counted, then exchanged for a dearer product: the replacement collects its own amount", async () => {
+          const { id, total, orderId } = await paidTwice();
+          const first = await pack(orderId);
+          await ship(orderId, first);
+          await deliver(orderId, first);
+          expect((await countDelivered(id)).data).toEqual({ ok: true });
+
+          const ok = async (path: string, body: object = {}) => {
+            const res = await post(path, body);
+            expect([path, res.status, res.data.message]).toEqual([path, 200, undefined]);
+            return res.data;
+          };
+          const items = async () =>
+            (await api.get(`/admin/orders/${orderId}?fields=*items`, { headers: owner })).data.order
+              .items as { id: string; variant_id: string; unit_price: number }[];
+          const [old] = await items();
+          const { exchange } = await ok("/admin/exchanges", { order_id: orderId });
+          const path = `/admin/exchanges/${exchange.id}`;
+          await ok(`${path}/inbound/items`, { items: [{ id: old!.id, quantity: 1 }] });
+          // So much dearer that the same amount is due again.
+          const unit_price = old!.unit_price + total;
+          await ok(`${path}/outbound/items`, {
+            items: [{ variant_id: old!.variant_id, quantity: 1, unit_price }],
+          });
+          await ok(`${path}/request`);
+          expect(await allOpenCash(orderId)).toEqual([total]);
+
+          const added = (await items()).find((i) => i.id !== old!.id)!;
+          await ok(`/admin/orders/${orderId}/fulfillments`, {
+            items: [{ id: added.id, quantity: 1 }],
+          });
+          const { parcels } = (
+            await api.get(`/admin/orders/${orderId}/parcel-cash`, { headers: owner })
+          ).data;
+          expect(parcels.find((p: any) => p.id !== first).cod_amount).toBe(total);
+          expect(await label(orderId)).toContain(total.toLocaleString("en-IN"));
+        });
+
         /** In every collection of the order: `openCash` reads only the first. */
         const allOpenCash = async (orderId: string) =>
           (

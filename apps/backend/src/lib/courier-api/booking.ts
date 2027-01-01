@@ -167,6 +167,8 @@ export type ReturnRow = {
       }[]
     | null;
 };
+type CashAnswers = { paid_less?: PaidLess; cash_settled_at?: string; late_for?: string } | null;
+
 export type OrderRow = {
   id: string;
   display_id: number;
@@ -182,15 +184,11 @@ export type OrderRow = {
       canceled_at?: unknown;
       payment_session_id?: string;
       /**
-       * What cash-payment.ts and late-cash.ts keep there about the cash. Read by those and the cash list
-       * only (`PARCEL_COD_FIELDS`); without it more counts as not recorded, so an exchange's money says "Check".
+       * What cash-payment.ts and late-cash.ts keep there about the cash. Those and the cash list read it
+       * themselves, all others with `withCashAnswers`. undefined = not read, null = there is none.
        */
       payment_session?: {
-        metadata?: {
-          paid_less?: PaidLess;
-          cash_settled_at?: string;
-          late_for?: string;
-        } | null;
+        metadata?: CashAnswers;
       } | null;
       captures?: { amount: unknown; created_at?: unknown }[] | null;
       refunds?: { amount: unknown }[] | null;
@@ -214,6 +212,7 @@ export type OrderRow = {
 /**
  * What `parcelCod` reads, for query.graph on "order". Never a payment's `payment_session` here: with it
  * Medusa leaves out every payment whose session was deleted, as of an online payment the customer gave up.
+ * `withCashAnswers` adds it: without it a parcel beside a delivered one says "Check".
  */
 export const PARCEL_COD_FIELDS = [
   "id",
@@ -255,6 +254,29 @@ export const PARCEL_COD_FIELDS = [
   "payment_collections.payment_sessions.status",
   "payment_collections.payment_sessions.data",
 ];
+
+/**
+ * Adds to orders read with `PARCEL_COD_FIELDS` what staff said about their cash (`payment_session`), which
+ * only matters once a parcel is delivered. Read apart, and also from a deleted session.
+ */
+export async function withCashAnswers<
+  T extends Pick<OrderRow, "fulfillments" | "payment_collections">,
+>(container: MedusaContainer, orders: T[]): Promise<T[]> {
+  const cash = orders
+    .filter((o) => o.fulfillments?.some((f) => f.delivered_at))
+    .flatMap((o) => o.payment_collections ?? [])
+    .flatMap((c) => c.payments ?? [])
+    .filter((p) => p.provider_id === COD_PROVIDER);
+  const id = [...new Set(cash.flatMap((p) => p.payment_session_id ?? []))];
+  const sessions = id.length
+    ? await container
+        .resolve(Modules.PAYMENT)
+        .listPaymentSessions({ id }, { select: ["id", "metadata"], take: null, withDeleted: true })
+    : [];
+  const byId = new Map(sessions.map((s) => [s.id, { metadata: s.metadata as CashAnswers }]));
+  for (const p of cash) p.payment_session = byId.get(p.payment_session_id ?? "") ?? null;
+  return orders;
+}
 
 const ORDER_FIELDS = [
   ...PARCEL_COD_FIELDS,
@@ -760,13 +782,19 @@ function brought(
 export const deliveredCash = (order: CodOrder, more?: boolean): number | null =>
   brought(order, more)?.unrecorded ?? null;
 
+/** Whether what staff said about the cash was read with the order (`withCashAnswers`). */
+const answersRead = (order: CodOrder) =>
+  (order.payment_collections ?? [])
+    .flatMap((c) => c.payments ?? [])
+    .every((p) => p.provider_id !== COD_PROVIDER || p.payment_session !== undefined);
+
 /** What the delivered parcels of such an order brought in; null as in `brought`. */
 export const broughtCash = (order: CodOrder): number | null => brought(order)?.amount ?? null;
 
 /**
- * The one rule for "the cash this parcel's courier must collect" (read `PARCEL_COD_FIELDS`): the
- * labels, the order page, the courier booking and the emails all ask here. 0 = nothing. null = our
- * records do not say: never show or send a number, nor "no cash"; staff check.
+ * The one rule for "the cash this parcel's courier must collect" (read `PARCEL_COD_FIELDS`, then
+ * `withCashAnswers`): the labels, the order page, the courier booking and the emails all ask here.
+ * 0 = nothing. null = our records do not say: never show or send a number, nor "no cash"; staff check.
  *
  * - One parcel of the order collects all of it and the others nothing: the first one packed that
  *   is still in the order. That is known before anything is printed and does not depend on which
@@ -775,6 +803,8 @@ export const broughtCash = (order: CodOrder): number | null => brought(order)?.a
  * - A part packed without delivery never collects it when the order has something to deliver
  *   (`canHoldCash`).
  * - One that came back or is lost collects nothing any more.
+ * - Parcels that are delivered and whose cash is all recorded (`deliveredCash`) are settled: what is due
+ *   now is for another one, also when it is the same amount. Not known without `withCashAnswers`.
  * - What a parcel was sent out with stays with it (`sentCod`). Asked later it says the same, 0
  *   once the money is recorded, or null if the money changed on the way.
  *
@@ -805,9 +835,14 @@ export function parcelCod(order: CodOrder, f: { id: string }, sandbox?: boolean)
   const doubtful = (x: FulfilmentRow) =>
     !!x.canceled_at || !!pendingOf(x) || comingBack(x) || cancelUnclear(x) || otherMode(x);
   if (others.some(doubtful)) return null;
-  const gone = others.filter((x) => handedOver(order, x));
+  if (others.some((x) => x.delivered_at && canHoldCash(order, x)) && !answersRead(order))
+    return null;
+  const settled = deliveredCash(order) === 0;
+  const unsettled = others.filter((x) => !(settled && x.delivered_at));
+  const gone = unsettled.filter((x) => handedOver(order, x));
   if (gone.length) return gone.length === 1 && sentCod(gone[0]!) === due ? 0 : null;
-  return [own, ...others.filter((x) => canHoldCash(order, x))].sort(oldestFirst)[0]!.id === own.id
+  return [own, ...unsettled.filter((x) => canHoldCash(order, x))].sort(oldestFirst)[0]!.id ===
+    own.id
     ? due
     : 0;
 }
@@ -870,7 +905,8 @@ export function deliveredCod(
   );
   const certain =
     // 0: this parcel's cash is recorded, and what is open is for one that did not bring it.
-    deliveredCash(order) !== 0 &&
+    // Also when nothing more is to come: another one left with 0 by mistake.
+    deliveredCash(order, true) !== 0 &&
     !comingBack(parcel) &&
     !cancelUnclear(parcel) &&
     (sent === null
@@ -908,9 +944,9 @@ export async function codToSave(
     fields: PARCEL_COD_FIELDS,
     filters: { id: orderId },
   });
-  const order = data[0] as unknown as OrderRow;
-  const own = order.fulfillments?.find((x) => x.id === fulfillmentId);
-  if (!own) return {};
+  const [order] = await withCashAnswers(container, data as unknown as OrderRow[]);
+  const own = order?.fulfillments?.find((x) => x.id === fulfillmentId);
+  if (!order || !own) return {};
   const before = withoutCancelled({ ...own, shipped_at: null });
   if (sentCod(before) !== null) return {};
   const cod_amount = parcelCod(
@@ -938,7 +974,7 @@ export async function codAtDelivery(
     fields: PARCEL_COD_FIELDS,
     filters: { id: orderId },
   });
-  const order = data[0] as unknown as OrderRow | undefined;
+  const [order] = await withCashAnswers(container, data as unknown as OrderRow[]);
   const own = order?.fulfillments?.find((x) => x.id === fulfillmentId);
   if (!order || !own || own.delivered_at || own.canceled_at) return {};
   const before = withoutCancelled(own);
@@ -1034,7 +1070,7 @@ export async function bookFulfilment(
       fields: ORDER_FIELDS,
       filters: { id: input.orderId },
     });
-    const found = data[0] as unknown as OrderRow | undefined;
+    const [found] = await withCashAnswers(container, data as unknown as OrderRow[]);
     const saved = found?.fulfillments?.find((x) => x.id === input.fulfillmentId);
     if (!found || !saved) {
       throw new MedusaError(MedusaError.Types.NOT_FOUND, "Fulfilment not found");

@@ -1,6 +1,7 @@
 import { formatPrice } from "@technova/ui";
 import { HOME } from "./messages.ts";
 import { oldAdminPage } from "./nav.ts";
+import type { Tab } from "./orders.ts";
 
 /**
  * Home, B01 Command Center (issue 2360, slice 5): what each tile shows, made from the answers of
@@ -75,7 +76,7 @@ export function todayTiles(
   old: (path: `/${string}`) => Link | null,
 ): HomeItem[] {
   const T = HOME.today;
-  const orders = old("/order-queue");
+  const orders = (tab: Tab): Link => ({ href: `/orders?tab=${tab}` });
   const tiles: HomeItem[] = [];
   if (queue) {
     const c = queue.counts;
@@ -86,7 +87,7 @@ export function todayTiles(
         hint: T.newHint,
         count: c.new ?? 0,
         tone: "warning",
-        link: orders,
+        link: orders("new"),
       },
       {
         id: "paid",
@@ -94,7 +95,7 @@ export function todayTiles(
         hint: T.paidHint,
         count: c.paid ?? 0,
         tone: "info",
-        link: orders,
+        link: orders("paid"),
       },
       {
         id: "packed",
@@ -102,7 +103,7 @@ export function todayTiles(
         hint: T.packedHint,
         count: c.packed ?? 0,
         tone: "success",
-        link: orders,
+        link: orders("packed"),
       },
     );
   }

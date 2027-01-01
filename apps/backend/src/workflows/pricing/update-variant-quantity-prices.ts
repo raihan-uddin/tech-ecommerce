@@ -32,13 +32,22 @@ async function replaceTiers(container: MedusaContainer, variantId: string, tiers
   const current = await readVariantTiers(container, variantId);
   assertSaneTiers(tiers, current.amount);
   if (!tiers.length && !current.price_ids.length) return current;
+  // A row that stays (same "from" quantity) is changed in place, never deleted and created in one
+  // call: Medusa takes a created price with the quantities of a saved one for that price, and the
+  // delete then removes it (issue 2436).
+  const ids = new Map(current.tiers.map((t, i) => [t.min_quantity, current.price_ids[i]!]));
+  const rows = tierPrices(tiers).map((p) => ({ variant_id: variantId, ...p }));
+  const kept = new Set(tiers.map((t) => ids.get(t.min_quantity)));
   await batchPriceListPricesWorkflow(container).run({
     input: {
       data: {
         id: await ensureBulkList(container, current.lists),
-        delete: current.price_ids,
-        update: [],
-        create: tierPrices(tiers).map((p) => ({ variant_id: variantId, ...p })),
+        create: rows.filter((r) => !ids.has(r.min_quantity)),
+        update: rows.flatMap((r) => {
+          const id = ids.get(r.min_quantity);
+          return id ? [{ id, ...r }] : [];
+        }),
+        delete: current.price_ids.filter((id) => !kept.has(id)),
       },
     },
   });
