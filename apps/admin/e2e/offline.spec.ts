@@ -188,6 +188,8 @@ test("new product: create, and a brand added from its picker", async ({ page }) 
     () => page.getByRole("dialog").getByRole("button", { name: "Add brand" }).click(),
     page.getByText("It could not be added. Try again, or choose one from the list."),
   );
+  await page.getByRole("combobox", { name: "Brand" }).fill("Acme");
+  await page.getByRole("option", { name: "Acme Vision" }).click();
   await failsOffline(
     page,
     () => page.getByRole("button", { name: "Create as draft" }).click(),
@@ -417,4 +419,65 @@ test("new product: a brand or category that could not be added stays in its box"
   await expect(page.getByText(failed)).toHaveCount(0);
   await page.getByRole("option", { name: "Acme Vision" }).click();
   await expect(brand).toHaveValue("Acme Vision");
+});
+
+test("new product: a brand or category that could not be added is never replaced by the one before", async ({
+  page,
+}) => {
+  const failed = page.getByText("It could not be added. Try again, or choose one from the list.");
+  const created = async () =>
+    ((await (await fetch(`${fake}/log`)).json()) as string[]).filter(
+      (l) => l === "POST /admin/products",
+    ).length;
+  for (const [label, chosen, typed] of [
+    ["Brand", "Acme Vision", "Nova Optics"],
+    ["Category", "Networking", "Thermal things"],
+  ] as const) {
+    await open(page, "/catalogue/products/new");
+    const box = page.getByRole("combobox", { name: label });
+    const sku = page.getByLabel("SKU");
+    await page.getByLabel("Name").fill("Dome camera 4 MP");
+    await sku.fill(`DOME-${label}`);
+    await page.getByRole("radio", { name: "Call for price" }).check();
+    for (const [name, pick] of [
+      ["Brand", "Acme Vision"],
+      ["Category", "Networking"],
+    ] as const) {
+      await page.getByRole("combobox", { name }).fill(pick);
+      await page.getByRole("option", { name: pick }).click();
+    }
+    await box.fill(typed);
+    await failsOffline(
+      page,
+      async () => {
+        await page.getByRole("option", { name: `Create “${typed}”` }).click();
+        if (label === "Brand") {
+          await page.getByRole("dialog").getByRole("button", { name: "Add brand" }).click();
+        }
+      },
+      failed,
+    );
+
+    // By the button and by Enter in another field: the box gets the focus, nothing is created.
+    const before = await created();
+    for (const send of [
+      () => page.getByRole("button", { name: "Create as draft" }).click(),
+      () => sku.press("Enter"),
+      () => box.press("Enter"),
+    ]) {
+      await send();
+      await expect(box).toBeFocused();
+      await expect(failed).toBeVisible();
+      await expect(box).toHaveValue(typed);
+    }
+    await page.waitForTimeout(300);
+    expect(await created()).toBe(before);
+
+    // Chosen from the list again: it creates.
+    await box.fill(chosen);
+    await page.getByRole("option", { name: chosen }).click();
+    await expect(box).toHaveValue(chosen);
+    await page.getByRole("button", { name: "Create as draft" }).click();
+    await expect.poll(created).toBe(before + 1);
+  }
 });
