@@ -18,10 +18,13 @@ const ID: Record<string, RegExp> = {
   variant: new RegExp(`^variant_${ULID}$`),
   item: new RegExp(`^iitem_${ULID}$`),
   location: new RegExp(`^sloc_${ULID}$`),
+  order: new RegExp(`^order_${ULID}$`),
 };
 
 /** Whether `value` is a product id, the same check the pass-through makes (a screen's address). */
 export const isProductId = (value: string): boolean => ID.product!.test(value);
+/** Whether `value` is an order id (the order drawer's address). */
+export const isOrderId = (value: string): boolean => ID.order!.test(value);
 
 type Route = { methods: Method[]; path: string; multipart?: true };
 
@@ -53,6 +56,11 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/stock-by-location" },
   { methods: ["POST"], path: "/admin/inventory-items/:item/location-levels" },
   { methods: ["POST"], path: "/admin/inventory-items/:item/location-levels/:location" },
+  // Orders (issue 2360, B05): the queue, Medusa's search, one order and its history. Read only.
+  { methods: ["GET"], path: "/admin/order-queue" },
+  { methods: ["GET"], path: "/admin/orders" },
+  { methods: ["GET"], path: "/admin/orders/:order" },
+  { methods: ["GET"], path: "/admin/audit" },
 ];
 
 /** Plain segments only: no dots, no percent-encoding, no empty segment, no trailing slash. */
