@@ -219,6 +219,68 @@ medusaIntegrationTestRunner({
         expect(invited.status).toBe(201);
       });
 
+      it("a customer leaves a group", async () => {
+        const group = (await post("customer-groups", { name: "Dealers" })).data.customer_group;
+        const customers: string[] = [];
+        for (const email of ["a@example.test", "b@example.test"])
+          customers.push((await post("customers", { email })).data.customer.id);
+        const members = (body: object) => post(`customer-groups/${group.id}/customers`, body);
+        expect((await members({ add: customers })).status).toBe(200);
+        const left = await onOneConnection(() => members({ remove: [customers[0]] }));
+        expect(left.status).toBe(200);
+        const rest = await container
+          .resolve(Modules.CUSTOMER)
+          .listCustomerGroupCustomers({ customer_group_id: group.id });
+        expect(rest.map((r) => r.customer_id)).toEqual([customers[1]]);
+      });
+
+      it("an image is taken from a variant", async () => {
+        const made = await post("products", {
+          title: "Three",
+          options: [{ title: "Default", values: ["Default"] }],
+          images: [1, 2].map((i) => ({ url: `https://shop.test/${i}.png` })),
+          variants: [{ title: "Default", options: { Default: "Default" }, prices: [] }],
+        });
+        expect(made.status).toBe(200);
+        const { id, images, variants: own } = made.data.product;
+        const change = (body: object) =>
+          post(`products/${id}/variants/${own[0].id}/images/batch`, body);
+        const ids = images.map((image: { id: string }) => image.id);
+        expect((await change({ add: ids })).status).toBe(200);
+        const taken = await onOneConnection(() => change({ remove: [ids[0]] }));
+        expect(taken.status).toBe(200);
+        const { rows } = await container
+          .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+          .raw(
+            `select image_id from product_variant_product_image where variant_id = ? and deleted_at is null`,
+            [own[0].id],
+          );
+        expect(rows).toEqual([{ image_id: ids[1] }]);
+      });
+
+      it("a sales channel is renamed", async () => {
+        const made = await post("sales-channels", { name: "Shop" });
+        const { id } = made.data.sales_channel;
+        const renamed = await onOneConnection(() => post(`sales-channels/${id}`, { name: "Web" }));
+        expect(renamed.status).toBe(200);
+        expect((await container.resolve(Modules.SALES_CHANNEL).retrieveSalesChannel(id)).name).toBe(
+          "Web",
+        );
+      });
+
+      it("an API key is revoked, and a secret one only once", async () => {
+        const { id } = (await post("api-keys", { title: "Key", type: "publishable" })).data.api_key;
+        expect((await onOneConnection(() => post(`api-keys/${id}/revoke`, {}))).status).toBe(200);
+        const keys = container.resolve(Modules.API_KEY);
+        expect((await keys.retrieveApiKey(id)).revoked_at).toBeTruthy();
+
+        const secret = await keys.createApiKeys({ title: "S", type: "secret", created_by: "test" });
+        const revoke = () =>
+          onOneConnection(() => keys.revoke(secret.id, { revoked_by: "test" } as never));
+        await revoke();
+        await expect(revoke()).rejects.toThrow("already revoked");
+      });
+
       it("a price list save that fails in the middle changes nothing", async () => {
         const id = await newList([price(0, 900), price(1, 700)]);
         const rows = await pricing().listPrices(

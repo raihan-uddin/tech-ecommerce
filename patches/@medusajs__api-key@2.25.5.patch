@@ -1,0 +1,13 @@
+diff --git a/dist/services/api-key-module-service.js b/dist/services/api-key-module-service.js
+index 187461f0d359e61ee9207400569f06145a81684a..bfcdeb1bf75d2c28df09978b12734fbb7f086265 100644
+--- a/dist/services/api-key-module-service.js
++++ b/dist/services/api-key-module-service.js
+@@ -170,7 +170,7 @@ class ApiKeyModuleService extends (0, utils_1.MedusaService)({ ApiKey: _models_1
+         return (0, utils_1.isString)(idOrSelector) ? serializedResponse[0] : serializedResponse;
+     }
+     async revoke_(normalizedInput, sharedContext = {}) {
+-        await this.validateRevokeApiKeys_(normalizedInput);
++        await this.validateRevokeApiKeys_(normalizedInput, sharedContext);
+         const updateRequest = normalizedInput.map((k) => {
+             const revokedAt = new Date();
+             if (k.revoke_in && k.revoke_in > 0) {
