@@ -187,7 +187,7 @@ describe("invoice data", () => {
 
   it("without a coupon: no coupon line, and the lines add up to the total", () => {
     const inv = invoiceOf(order, "delivery", business, "en");
-    expect([inv.discount, inv.coupon]).toEqual([0, null]);
+    expect([inv.discount, inv.discounts]).toEqual([0, []]);
     expect(invoiceTotals(inv, "en")).toEqual([
       ["Subtotal", 25000, false],
       ["Delivery charge", 60, false],
@@ -206,7 +206,12 @@ describe("invoice data", () => {
       promotions: [{ code: "SAVE10", is_automatic: false }],
       items: [
         // Medusa's line `total` is after the coupon; `original_total` is before it.
-        { ...line, original_total: 25000, total: 22500 },
+        {
+          ...line,
+          original_total: 25000,
+          total: 22500,
+          adjustments: [{ code: "SAVE10", amount: 2500 }],
+        },
         {
           id: "ordli_2",
           title: "Payment fee",
@@ -233,6 +238,33 @@ describe("invoice data", () => {
       expect((await renderInvoices([inv], locale)).subarray(0, 5).toString()).toBe("%PDF-");
     }
 
+    // The coupon gave 2,000 and an automatic promotion 500: two lines (issue 2045).
+    const both = invoiceOf(
+      {
+        ...couponed,
+        promotions: [{ code: "AUTO", is_automatic: true }, ...couponed.promotions!],
+        items: [
+          {
+            ...couponed.items![0]!,
+            adjustments: [
+              { code: "AUTO", amount: 500 },
+              { code: "SAVE10", amount: 2000 },
+            ],
+          },
+          couponed.items![1]!,
+        ],
+      },
+      "delivery",
+      business,
+      "en",
+    );
+    expect(invoiceTotals(both, "en").slice(1, 3)).toEqual([
+      ["Discount", -500, false],
+      ["Coupon (SAVE10)", -2000, false],
+    ]);
+    expect(invoiceTotals(both, "bn")[1]).toEqual(["ছাড়", -500, false]);
+    expect(addsUp(invoiceTotals(both, "en"))).toBe(true);
+
     // A promotion without a typed code (automatic) is a plain Discount line.
     const automatic = invoiceOf(
       { ...couponed, promotions: [{ code: "AUTO", is_automatic: true }] },
@@ -240,7 +272,6 @@ describe("invoice data", () => {
       business,
       "bn",
     );
-    expect(automatic.coupon).toBeNull();
     expect(invoiceTotals(automatic, "en")[1]).toEqual(["Discount", -2500, false]);
     expect(invoiceTotals(automatic, "bn")[1]).toEqual(["ছাড়", -2500, false]);
   });
@@ -262,7 +293,7 @@ describe("invoice after a return (issue 2047)", () => {
           ...line!,
           original_total: 12500 * left,
           total: 12250 * left,
-          adjustments: [{ amount: 500 }],
+          adjustments: [{ code: "FLAT500", amount: 500 }],
           detail: { return_received_quantity: received, return_dismissed_quantity: dismissed },
         },
       ],

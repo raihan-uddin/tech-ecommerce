@@ -21,7 +21,7 @@ export function formatNumber(value: number): string {
  */
 export function formatPrice(amount: number): string {
   const sign = amount < 0 ? "-" : "";
-  return `${sign}${TAKA}${formatNumber(Math.abs(Math.round(amount)))}`;
+  return `${sign}${TAKA}${formatNumber(Math.round(Math.abs(amount)))}`;
 }
 
 /**
