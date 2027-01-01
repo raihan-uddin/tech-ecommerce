@@ -518,6 +518,8 @@ test("a refused address is named next to the field, not as a failed read", async
   await expect(basics.getByText(/^This address cannot be used/)).toBeVisible();
   await expect(basics.getByLabel("Page address")).toBeFocused();
   await expect(basics.getByText("could not be loaded", { exact: false })).toHaveCount(0);
+});
+
 test("long brand and category lists keep one readable row per option", async ({ page }) => {
   // A real catalogue has dozens of each (owner's preview, review of #2374): the rows must not
   // shrink to fit the scrolling list.
