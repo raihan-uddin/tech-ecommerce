@@ -17,7 +17,9 @@ import { BULK_KEY } from "../../src/lib/quantity-prices";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { seedStore } from "../../src/lib/seed-store";
+import { PRICES_BUSY_MESSAGE } from "../../src/lib/variant-price-lock";
 import { loadAllClients } from "../helpers/clients";
+import { holdPriceLock } from "../helpers/price-lock";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(240 * 1000);
@@ -490,6 +492,141 @@ medusaIntegrationTestRunner({
         );
         expect(after).toEqual(before);
         expect(await entries()).toHaveLength(1);
+      });
+
+      it("saving and ending wait for the sale's price list, and read it again then", async () => {
+        const container = getContainer();
+        const pricing = container.resolve(Modules.PRICING);
+        const owner = await staffUser(container, "owner");
+        const body = { sale_amount: 4500, starts_at: at(-HOUR), ends_at: at(HOUR) };
+        const listId = (await post(body, owner.headers)).data.sale.sales[0].price_list_id;
+        const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+        let lock = await holdPriceLock(container, listId);
+        const saving = post({ ...body, sale_amount: 4000, flash: { quantity: 5 } }, owner.headers);
+        await wait(500);
+        expect(await cartPrice()).toBe(4500);
+        await lock.release();
+        expect((await saving).status).toBe(200);
+        expect(await cartPrice()).toBe(4000);
+
+        // The list becomes a campaign's while the end waits: it is not written any more.
+        lock = await holdPriceLock(container, listId);
+        const ending = end(owner.headers);
+        await wait(300);
+        await pricing.updatePriceLists([
+          { id: listId, metadata: { [CAMPAIGN_KEY]: { type: "percentage", value: 10 } } },
+        ]);
+        await lock.release();
+        expect((await ending).data.code).toBe("sale_list_changed");
+
+        // Ended while a save waits: the save does not touch it, and asks to load it again.
+        await pricing.updatePriceLists([{ id: listId, metadata: { [CAMPAIGN_KEY]: null } }]);
+        lock = await holdPriceLock(container, listId);
+        const late = post(
+          {
+            ...body,
+            expected: {
+              price_list_id: listId,
+              updated_at: (await get(owner.headers)).data.sale.sales[0].updated_at,
+            },
+          },
+          owner.headers,
+        );
+        await wait(300);
+        await pricing.updatePriceLists([{ id: listId, ends_at: at(-1000) }]);
+        await lock.release();
+        expect((await late).data.code).toBe("sale_changed");
+
+        // Held for too long: refused, nothing changed.
+        await pricing.updatePriceLists([{ id: listId, ends_at: at(HOUR) }]);
+        lock = await holdPriceLock(container, listId);
+        const busy = await post(body, owner.headers);
+        expect([busy.status, busy.data.message]).toEqual([409, PRICES_BUSY_MESSAGE]);
+        await lock.release();
+        expect(await cartPrice()).toBe(4000);
+      });
+
+      it("a sale with a price for one region or group only is not saved (409), but can be ended", async () => {
+        const container = getContainer();
+        const pricing = container.resolve(Modules.PRICING);
+        const owner = await staffUser(getContainer(), "owner");
+        const body = { sale_amount: 4500, starts_at: at(-HOUR), ends_at: at(HOUR) };
+        const listId = (await post(body, owner.headers)).data.sale.sales[0].price_list_id;
+        const [price] = (await pricing.listPrices(
+          { price_list_id: [listId] },
+          { select: ["id", "price_set_id"] },
+        )) as unknown as { id: string; price_set_id: string }[];
+        await pricing.updatePriceListPrices([
+          {
+            price_list_id: listId,
+            prices: [{ ...price!, rules: { region_id: "reg_other" } }],
+          } as never,
+        ]);
+        const saved = await post({ ...body, sale_amount: 4000 }, owner.headers);
+        expect([saved.status, saved.data.code]).toEqual([409, "sale_list_changed"]);
+        expect(await cartPrice()).toBe(5000);
+
+        // Ending it writes no price: also when it is put back, the price keeps its row and its rule.
+        const kept = async () => {
+          const list = await pricing.retrievePriceList(listId, {
+            relations: ["prices", "prices.price_rules"],
+          });
+          const ended = Boolean(list.ends_at && new Date(list.ends_at) <= new Date());
+          const prices = list.prices as unknown as {
+            id: string;
+            amount: number;
+            price_rules: { attribute: string; value: string }[];
+          }[];
+          return [
+            ended,
+            ...prices.map((p) => [
+              p.id,
+              Number(p.amount),
+              ...p.price_rules.map((r) => `${r.attribute} ${r.value}`),
+            ]),
+          ];
+        };
+        const row = [price!.id, 4500, "region_id reg_other"];
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const spy = jest
+          .spyOn(audit, "createAuditEntries")
+          .mockRejectedValueOnce(new Error("db down"));
+        try {
+          expect((await end(owner.headers)).status).toBeGreaterThanOrEqual(500);
+        } finally {
+          spy.mockRestore();
+        }
+        expect(await kept()).toEqual([false, row]);
+        expect((await end(owner.headers)).status).toBe(200);
+        expect(await kept()).toEqual([true, row]);
+        expect((await entries()).map((e) => e.action)).toEqual([
+          "price.sale.update",
+          "price.sale.end",
+        ]);
+        await pricing.updatePriceLists([{ id: listId, ends_at: at(HOUR) }]);
+
+        // Sold out: the price is kept aside with its rule.
+        await pricing.softDeletePrices([price!.id]);
+        await pricing.updatePriceLists([
+          {
+            id: listId,
+            metadata: {
+              flash_sold_out: {
+                prod_x: [
+                  {
+                    variant_id: variantId,
+                    amount: 4500,
+                    currency_code: "bdt",
+                    rules: { region_id: "reg_other" },
+                  },
+                ],
+              },
+            },
+          },
+        ]);
+        const again = await post({ ...body, sale_amount: 4000 }, owner.headers);
+        expect([again.status, again.data.code]).toEqual([409, "sale_list_changed"]);
       });
 
       it("a campaign's list is never written, also when it says single sale (409)", async () => {

@@ -127,6 +127,9 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/customers" },
   { methods: ["GET"], path: "/admin/customers/:customer" },
   { methods: ["GET"], path: "/admin/customers/:customer/summary" },
+  // The one change (issue 2000): the Owner sends a link that adds an email to an account without
+  // one. Owner only, rate-limited and audited on the server.
+  { methods: ["POST"], path: "/admin/customers/:customer/email-recovery" },
   { methods: ["GET"], path: "/admin/quotations" },
   // Promotions (#2391): sale campaigns and flash deals are price lists (prices.view / .edit) ...
   { methods: ["GET", "POST"], path: "/admin/price-lists" },

@@ -16,6 +16,7 @@ import {
   createdPath,
   EMPTY,
   handleFrom,
+  isStarted,
   newProductBody,
   newProductErrors,
   skuInUse,
@@ -35,6 +36,7 @@ import {
   useToast,
 } from "../ui/index.ts";
 import { AlreadyInShop } from "./already-in-shop.tsx";
+import { useLeaveWarning } from "./use-leave-warning.ts";
 
 const T = NEW_PRODUCT;
 const BRANDS = "/admin/brands?limit=200";
@@ -198,6 +200,9 @@ export function NewProductForm() {
   });
   // Creating waits for a brand or category still being added: it would be saved without it.
   const adding = addBrand.isPending || addCategory.isPending;
+  // Typed but not created yet: leaving asks first (issue 2400). Once the draft exists (opening it,
+  // or "Finish this product") nothing typed is lost.
+  useLeaveWarning(isStarted(form) && !create.isPending && !create.isSuccess && unfinished === null);
 
   async function switchOnCallForPrice(left: Unfinished) {
     if (!left.variantId) {

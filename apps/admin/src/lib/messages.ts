@@ -510,12 +510,22 @@ export const SALE = {
   nowOpenEnded: (amount: string, was: string) => `${amount} now, was ${was}`,
   upcoming: (amount: string, from: string, until: string | null) =>
     until ? `${amount} from ${from} until ${until}` : `${amount} from ${from}`,
-  soldOutNow: (amount: string, paid: string, until: string | null) =>
+  campaignLower: (line: string, own: string) =>
+    `${line}. A campaign is cheaper than this sale (${own}).`,
+  soldOutNow: (amount: string, pay: string, until: string | null) =>
     until
-      ? `Flash deal at ${amount} is sold out: customers pay ${paid}. It runs until ${until}.`
-      : `Flash deal at ${amount} is sold out: customers pay ${paid}.`,
-  notBelow: (amount: string, paid: string, advice: "change" | "end" | null) =>
-    `The sale price ${amount} is not below the price now (${paid}), so customers pay ${paid}.${
+      ? `Flash deal at ${amount} is sold out: customers pay ${pay}. It runs until ${until}.`
+      : `Flash deal at ${amount} is sold out: customers pay ${pay}.`,
+  /** `campaign`: what a cheaper campaign gives, else null. */
+  notBelow: (
+    amount: string,
+    paid: string,
+    campaign: string | null,
+    advice: "change" | "end" | null,
+  ) =>
+    `The sale price ${amount} is not below the price now (${paid})${
+      campaign ? `. A campaign gives ${campaign}.` : `, so customers pay ${paid}.`
+    }${
       advice === "change"
         ? " Change the sale or end it."
         : advice === "end"
@@ -563,7 +573,7 @@ export const SALE = {
   refused400:
     "The shop did not take this sale. The card now shows the normal price: check the sale price and the dates, then save again.",
   listChanged:
-    "This sale was changed in the old admin (other products or customer groups were added). Change it there.",
+    "This sale was changed in the old admin: it now has other products, or a price for one customer group or one region only. It cannot be changed here. End or cancel it here, then start a new sale. If that does not work: open the sale’s price list in the old admin, press “Edit”, set “Status” to “Draft” and press “Save”. This stops the sale for every product in that list.",
   busy: "Another price save of this product is still running. Try again in a moment.",
   changed:
     "The sale changed while you were editing. Load it again: what you typed here is replaced.",
@@ -1687,11 +1697,12 @@ export const PROMOTIONS = {
 // --- Product screen: activity card (issue 2364) ---
 export const ACTIVITY = {
   title: "Activity",
-  help: "The last 20 changes recorded for this product.",
+  help: "The last 20 changes recorded for this product, its prices and its stock.",
   empty: "No changes recorded yet.",
   forbidden: "Your role cannot see the activity log.",
   system: "System",
   supportAccess: "Support access",
+  allLocations: "All locations",
   all: "All",
   filter: "Show changes of one kind",
   showChanges: (n: number) => (n === 1 ? "Show 1 change" : `Show ${n} changes`),
@@ -1720,6 +1731,27 @@ export const ACTIVITY = {
     "product.stock_threshold.update": "Changed the low-stock level",
     "product.check.flag": "Flagged for a data check",
     "product.check.resolve": "Marked as checked",
+    "variant.update": "Changed the variant",
+    "variant.sale_unit.update": "Changed how it is sold",
+    "price.update": "Changed the price",
+    "price.batch": "Changed variants or prices",
+    "price.bulk.update": "Changed the quantity prices",
+    "price.sale.update": "Changed the sale",
+    "price.sale.end": "Ended the sale",
+    "cost.update": "Changed the cost",
+    "stock.adjust": "Changed the stock",
+    "stock.batch": "Changed the stock",
+    "stock.count": "Stock count",
+    "stock.transfer": "Moved stock between locations",
+    "stock.hold_released": "Released held stock",
+    "expected_restock.create": "Added an expected delivery",
+    "expected_restock.update": "Changed the expected delivery",
+    "expected_restock.cancel": "Cancelled the expected delivery",
+    "expected_restock.receive": "Delivery received",
+    "reorder_point.set": "Changed the reorder level",
+    "reorder_point.clear": "Removed the reorder level",
+    "inventory-items.update": "Changed the stock item",
+    "inventory-items.location-levels": "Started the stock at a location",
   } as Record<string, string>,
 } as const;
 
@@ -1970,4 +2002,44 @@ export const QUANTITY_PRICES = {
   staleBody: "The price of one piece and the rows may be old. What you typed stays. Try again.",
   retry: "Retry",
   readOnly: "Your role can see quantity prices but not change them.",
+  restricted:
+    "At least one of these prices is for one customer group or one region only, so they cannot be changed here. To keep that price, or if you are not sure which one it is, remove nothing and ask the Owner or our support. To remove it, in the old admin: open “Bulk pricing” under Price Lists and press “Edit prices” in the Products box. Press the small icon in the price cell of the variant, remove the row with its X and press “Save”, then save the page too. After that you can change the prices here again. Prices in this card are for every customer: do not type the price of one group here.",
+} as const;
+
+/**
+ * A customer with an account but no email who forgot the password (issue 2000): the Owner has the
+ * shop send a link that adds the address. Texts as in the old admin's card.
+ */
+export const EMAIL_RECOVERY = {
+  title: "Forgot the password, no email",
+  intro:
+    "This account has no email, so the customer cannot get a new password. After the two checks below, the shop sends a link to the customer's email address. The address is added only when the customer opens that link and enters the mobile number they sign in with. After that, they press “Forgot password?” on the login page of the shop.",
+  called: "I called the number of this account myself and spoke to the customer",
+  proof: "Second check",
+  proofs: {
+    recent_order: "They described a recent order",
+    id_with_name: "They showed an ID with the name on this account in the showroom",
+  },
+  checkHelp:
+    "Someone who calls you is not enough: call the number yourself. Let the customer describe the order, and do not give any details yourself. Do not send a link if the account has no orders and no name, or if the customer no longer has the number. They can order without an account, or make a new account with another mobile number. This number cannot be used to register again.",
+  address: "The customer's email address",
+  addressHelp: "Read the address back to the customer, letter by letter.",
+  invalidAddress: "Enter a full email address, like name@example.com.",
+  language: "Language of the email",
+  languages: { en: "English", bn: "বাংলা" },
+  send: "Send the link",
+  sending: "Sending…",
+  sent: "The link is sent. Tell the customer: open it within 30 minutes and enter the mobile number you sign in with. If it is not in the inbox, look in the spam folder. When the email shows on this page, call the customer's number once more and tell them. Did they not add it themselves? Tell our support at once.",
+  errors: {
+    has_email:
+      "This account has an email now. The customer can press “Forgot password?” on the login page of the shop.",
+    no_password: "This account signs in with Google only, so it has no password to reset.",
+    email_in_use: "Another account uses this email address.",
+    not_found: "This customer has no account any more. Reload the page.",
+    too_many:
+      "The link was not sent: a limit for this hour or today is reached (links you sent, links to this address or wrong numbers entered). Try again later.",
+    forbidden: "Only the Owner can send this link.",
+    invalid: "Check the email address and both checks.",
+    unavailable: "The link was not sent. Try again later. If it happens again, tell the developer.",
+  },
 } as const;

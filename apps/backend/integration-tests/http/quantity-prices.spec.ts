@@ -1,5 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import {
   batchPriceListPricesWorkflow,
   createPriceListsWorkflow,
@@ -9,7 +9,15 @@ import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { seedStore } from "../../src/lib/seed-store";
+import { RESTRICTED_PRICES } from "../../src/lib/price-margin-text";
+import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
+import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
+import { PRICES_BUSY_MESSAGE } from "../../src/lib/variant-price-lock";
 import { loadAllClients } from "../helpers/clients";
+import { newCustomer } from "../helpers/customer";
+import { holdPriceLock } from "../helpers/price-lock";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(240 * 1000);
@@ -72,16 +80,16 @@ medusaIntegrationTestRunner({
         { min_quantity: 10, amount: 2750 },
       ];
 
-      async function cartWith(quantity: number) {
+      async function cartWith(quantity: number, region = seed.regionId, customer: object = {}) {
         const cart = await api.post(
           "/store/carts",
-          { region_id: seed.regionId, sales_channel_id: seed.salesChannelId },
-          { headers: seed.storeHeaders },
+          { region_id: region, sales_channel_id: seed.salesChannelId },
+          { headers: { ...seed.storeHeaders, ...customer } },
         );
         const res = await api.post(
           `/store/carts/${cart.data.cart.id}/line-items`,
           { variant_id: variantId, quantity },
-          { headers: seed.storeHeaders, ...ok },
+          { headers: { ...seed.storeHeaders, ...customer }, ...ok },
         );
         expect(res.status).toBe(200);
         return res.data.cart;
@@ -197,40 +205,6 @@ medusaIntegrationTestRunner({
           expect(await stored()).toEqual(START);
         });
 
-        it("a region rule from Medusa's own page goes with the next save: for every customer", async () => {
-          const { headers } = await staffUser(getContainer(), "manager");
-          await post({ tiers: TIERS }, headers);
-          const pricing = getContainer().resolve(Modules.PRICING);
-          const bulk = async () =>
-            (await pricing.listPrices({}, { relations: ["price_rules"], take: null })).filter(
-              (p) => (p as { price_list_id?: string | null }).price_list_id,
-            ) as unknown as {
-              id: string;
-              price_list_id: string;
-              price_set_id: string;
-              amount: number;
-              price_rules: unknown[];
-            }[];
-          const [first] = await bulk();
-          await pricing.updatePriceListPrices([
-            {
-              price_list_id: first!.price_list_id,
-              prices: [
-                {
-                  id: first!.id,
-                  price_set_id: first!.price_set_id,
-                  rules: { region_id: "reg_other" },
-                },
-              ],
-            } as never,
-          ]);
-          const rules = async () => (await bulk()).map((p) => p.price_rules.length).sort();
-          expect(await rules()).toEqual([0, 1]);
-          expect((await post({ tiers: TIERS }, headers)).status).toBe(200);
-          expect(await rules()).toEqual([0, 0]);
-          expect(await stored()).toEqual(START);
-        });
-
         it.each(["addPriceListPrices", "updatePriceListPrices", "softDeletePrices"] as const)(
           "a failed price write (%s) keeps the old rows",
           async (method) => {
@@ -249,12 +223,402 @@ medusaIntegrationTestRunner({
         );
       });
 
+      describe("one bulk price list (issue 2440)", () => {
+        type Row = {
+          id: string;
+          amount: number;
+          min_quantity: number | null;
+          max_quantity: number | null;
+          price_list_id: string | null;
+          price_rules: { attribute: string; operator: string; value: string }[];
+        };
+        const pricing = () => getContainer().resolve(Modules.PRICING);
+        /** Every price in the lists, with its list and rules, in a fixed order. */
+        const rows = async () =>
+          (
+            (await pricing().listPrices(
+              {},
+              { relations: ["price_rules"], take: null },
+            )) as unknown as Row[]
+          )
+            .filter((p) => p.price_list_id)
+            .map((p) => ({
+              id: p.id,
+              list: p.price_list_id,
+              from: Number(p.min_quantity),
+              to: p.max_quantity === null ? null : Number(p.max_quantity),
+              amount: Number(p.amount),
+              rules: p.price_rules.map((r) => `${r.attribute} ${r.operator} ${r.value}`),
+            }))
+            .sort((a, b) => a.id.localeCompare(b.id));
+        const lists = async () =>
+          (await pricing().listPriceLists({}, { take: null })).map((l) => l.id).sort();
+        const logged = (action: string) =>
+          getContainer()
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({ action });
+
+        const tier = (variant_id: string, min: number, max: number | null, amount: number) => ({
+          variant_id,
+          currency_code: "bdt",
+          min_quantity: min,
+          max_quantity: max,
+          amount,
+        });
+        /** A bulk list as an earlier save (or a race of two) left it. Ids rise in the order made. */
+        async function bulkList(prices: object[], over: object = {}) {
+          const { result } = await createPriceListsWorkflow(getContainer()).run({
+            input: {
+              price_lists_data: [
+                {
+                  title: "Bulk pricing",
+                  description: "",
+                  type: "sale",
+                  status: "active",
+                  metadata: { bulk_pricing: true },
+                  prices,
+                  ...over,
+                } as never,
+              ],
+            },
+          });
+          return result[0]!.id;
+        }
+
+        async function otherVariant() {
+          const { result } = await createProductsWorkflow(getContainer()).run({
+            input: {
+              products: [
+                {
+                  title: "Dome camera 5MP",
+                  status: ProductStatus.PUBLISHED,
+                  sales_channels: [{ id: seed.salesChannelId }],
+                  options: [{ title: "Default", values: ["Default"] }],
+                  variants: [
+                    {
+                      title: "Default",
+                      options: { Default: "Default" },
+                      manage_inventory: false,
+                      prices: [{ currency_code: "bdt", amount: 2850 }],
+                    },
+                  ],
+                },
+              ],
+            },
+          });
+          return { id: result[0]!.variants[0]!.id, product_id: result[0]!.id };
+        }
+        const levels = async (product: string) =>
+          (
+            await api.get(`/store/products/${product}/quantity-prices`, {
+              headers: seed.storeHeaders,
+            })
+          ).data.quantity_prices[0]?.tiers;
+
+        it("two first saves at once leave one list, with both prices in it", async () => {
+          const other = await otherVariant();
+          const { headers } = await staffUser(getContainer(), "manager");
+          const service = pricing();
+          const create = service.createPriceLists.bind(service);
+          // Both saves have read "no list yet" before the first one is there.
+          const spy = jest.spyOn(service, "createPriceLists").mockImplementation((async (
+            ...args: Parameters<typeof create>
+          ) => {
+            await new Promise((r) => setTimeout(r, 300));
+            return create(...args);
+          }) as never);
+          try {
+            const saves = await Promise.all([
+              post({ tiers: TIERS }, headers),
+              api.post(
+                `/admin/variants/${other.id}/quantity-prices`,
+                { tiers: TIERS },
+                { headers, ...ok },
+              ),
+            ]);
+            expect(saves.map((r) => r.status)).toEqual([200, 200]);
+          } finally {
+            spy.mockRestore();
+          }
+          expect(await lists()).toHaveLength(1);
+          expect(await rows()).toHaveLength(4);
+        });
+
+        it("the list that sells to everyone is used, not an older one that is off or for some", async () => {
+          const off = await bulkList([tier(variantId, 3, null, 2400)], { status: "draft" });
+          const dated = await bulkList([tier(variantId, 7, null, 2700)], {
+            ends_at: new Date(Date.now() + 86_400_000).toISOString(),
+          });
+          const on = await bulkList([tier(variantId, 5, null, 2800)]);
+          const before = (await rows()).filter((r) => r.list !== on);
+          const { headers } = await staffUser(getContainer(), "manager");
+          const res = await post({ tiers: TIERS }, headers);
+          expect(res.status).toBe(200);
+          expect(res.data.quantity_prices.tiers).toEqual(TIERS);
+          // The other lists sell differently: they stay as they are.
+          expect((await rows()).filter((r) => r.list !== on)).toEqual(before);
+          expect(await lists()).toEqual([off, dated, on].sort());
+          expect(await logged("price_list.bulk.merged")).toEqual([]);
+          expect((await rows()).filter((r) => r.list === on).map((r) => r.from)).toEqual(
+            expect.arrayContaining([5, 10]),
+          );
+        });
+
+        it("an extra list that sells the same is merged: no price lost or changed; in the log", async () => {
+          const other = await otherVariant();
+          const keep = await bulkList([tier(other.id, 5, null, 2800)]);
+          // The same product in both: customers pay the lower one at each quantity, before and after.
+          const extra = await bulkList([
+            tier(other.id, 5, 9, 2790),
+            tier(other.id, 10, null, 2810),
+            { ...tier(other.id, 20, null, 2500), rules: { region_id: "reg_other" } },
+            tier(variantId, 6, null, 2600),
+          ]);
+          const before = { levels: await levels(other.product_id), rows: await rows() };
+          expect(before.levels).toHaveLength(3);
+          const manager = await staffUser(getContainer(), "manager");
+          const save = () => post({ tiers: TIERS }, manager.headers);
+
+          // No entry in the activity log: nothing is merged.
+          const knex = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          await knex.raw(
+            "alter table audit_entry add constraint no_merge check (action <> 'price_list.bulk.merged')",
+          );
+          expect((await save()).status).toBeGreaterThanOrEqual(500);
+          expect(await rows()).toEqual(before.rows);
+          expect(await lists()).toEqual([keep, extra].sort());
+          await knex.raw("alter table audit_entry drop constraint no_merge");
+
+          expect((await save()).status).toBe(200);
+          expect(await lists()).toEqual([keep]);
+          const of = (all: typeof before.rows, skip: string[]) =>
+            all.filter((r) => !skip.includes(r.id)).map((r) => ({ ...r, list: keep }));
+          const mine = before.rows.filter((r) => r.from === 6).map((r) => r.id);
+          const now = await rows();
+          const saved = now.filter((r) => !before.rows.some((b) => b.id === r.id));
+          expect(
+            of(
+              now,
+              saved.map((r) => r.id),
+            ),
+          ).toEqual(of(before.rows, mine));
+          expect(saved.map((r) => r.from).sort()).toEqual([10, 5]);
+          expect(await levels(other.product_id)).toEqual(before.levels);
+          expect(await logged("price_list.bulk.merged")).toEqual([
+            expect.objectContaining({
+              actor_user_id: manager.user.id,
+              entity_id: keep,
+              before: { price_lists: [{ id: extra, title: "Bulk pricing", prices: 4 }] },
+            }),
+          ]);
+        });
+
+        it.each([
+          ["older", true],
+          ["newer", false],
+        ])("an extra list whose start has passed is merged too (%s)", async (_, startedFirst) => {
+          const other = await otherVariant();
+          const day = 86_400_000;
+          const from = (ms: number) => ({ starts_at: new Date(Date.now() + ms).toISOString() });
+          const started = () =>
+            bulkList([tier(variantId, 5, null, 2500), tier(other.id, 5, null, 2500)], from(-day));
+          const plain = () => bulkList([tier(variantId, 5, null, 2800)]);
+          const first = await (startedFirst ? started() : plain());
+          await (startedFirst ? plain() : started());
+          const later = await bulkList([tier(variantId, 5, null, 2400)], from(day));
+          const otherLevels = await levels(other.product_id);
+          expect((await cartWith(5)).items[0].unit_price).toBe(2500);
+
+          const { headers } = await staffUser(getContainer(), "manager");
+          const shown = await api.get(admin(), { headers });
+          expect(shown.data.quantity_prices.tiers[0]).toEqual({ min_quantity: 5, amount: 2500 });
+          expect((await post({ tiers: TIERS }, headers)).status).toBe(200);
+          // The card and the cart agree, and the other product costs what it did.
+          expect((await cartWith(5)).items[0].unit_price).toBe(2800);
+          expect(await levels(other.product_id)).toEqual(otherLevels);
+          // One that starts later sells differently: left alone.
+          expect(await lists()).toEqual([first, later].sort());
+        });
+
+        it.each(["customer group", "other region", "shop's region"])(
+          "a bulk price for one %s only: no save changes it",
+          async (who) => {
+            const container = getContainer();
+            const customer = await newCustomer(api, seed.storeHeaders, "dealer@example.test");
+            const customers = container.resolve(Modules.CUSTOMER);
+            const [group] = await customers.createCustomerGroups([{ name: "Dealers" }]);
+            const [row] = await customers.listCustomers({ email: "dealer@example.test" });
+            await customers.addCustomerToGroup({
+              customer_id: row!.id,
+              customer_group_id: group!.id,
+            });
+            const abroad = await container
+              .resolve(Modules.REGION)
+              .createRegions({ name: "Abroad", currency_code: "bdt", countries: ["us"] });
+            await container
+              .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
+              .createVariantCosts([{ variant_id: variantId, cost_amount: 800, source: "manual" }]);
+            await container
+              .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
+              .createShopSettings({ key: "pricing", value: { min_margin_pct: 20 } });
+            const rules = {
+              "customer group": { "customer.groups.id": group!.id },
+              "other region": { region_id: abroad.id },
+              "shop's region": { region_id: seed.regionId },
+            }[who]!;
+            await bulkList([{ ...tier(variantId, 5, null, 500), rules }]);
+            const everyone = async () =>
+              (
+                await Promise.all([
+                  cartWith(5),
+                  cartWith(5, abroad.id),
+                  cartWith(5, seed.regionId, customer.headers),
+                ])
+              ).map((c) => c.items[0].unit_price);
+            const paid = await everyone();
+            expect(paid).toEqual(
+              {
+                "customer group": [2850, 2850, 500],
+                "other region": [2850, 500, 2850],
+                "shop's region": [500, 2850, 500],
+              }[who],
+            );
+            const before = await rows();
+
+            for (const role of ["manager", "owner"]) {
+              const { headers } = await staffUser(container, role);
+              const shown = await api.get(admin(), { headers });
+              expect(shown.data.quantity_prices).toMatchObject({
+                restricted: true,
+                tiers: [{ min_quantity: 5, amount: 500 }],
+              });
+              for (const tiers of [
+                shown.data.quantity_prices.tiers, // unchanged
+                [{ min_quantity: 5, amount: 2500 }],
+                [{ min_quantity: 10, amount: 2500 }],
+                [], // the card cleared
+              ]) {
+                const reason = role === "owner" ? { below_margin_reason: "agreed price" } : {};
+                const res = await post({ tiers, ...reason }, headers);
+                expect([res.status, res.data]).toEqual([
+                  409,
+                  { type: "not_allowed", code: "restricted_prices", message: RESTRICTED_PRICES },
+                ]);
+              }
+            }
+            expect(await rows()).toEqual(before);
+            expect(await everyone()).toEqual(paid);
+            expect(await logged("price.bulk.update")).toEqual([]);
+          },
+        );
+
+        it("a save waits for another save of the list, and reads the rows again then", async () => {
+          const list = await bulkList([tier(variantId, 5, null, 2800)]);
+          const { headers } = await staffUser(getContainer(), "manager");
+          let lock = await holdPriceLock(getContainer(), list);
+          const saving = post({ tiers: TIERS }, headers);
+          await new Promise((r) => setTimeout(r, 500));
+          expect(await rows()).toHaveLength(1);
+          await batchPriceListPricesWorkflow(getContainer()).run({
+            input: {
+              data: {
+                id: list,
+                create: [tier(variantId, 20, null, 2000)],
+                update: [],
+                delete: [],
+              },
+            },
+          });
+          await lock.release();
+          expect((await saving).status).toBe(200);
+          expect((await rows()).map((r) => r.from).sort()).toEqual([10, 5]);
+          const [entry] = await logged("price.bulk.update");
+          expect(entry!.before).toEqual({
+            tiers: [
+              { min_quantity: 5, amount: 2800 },
+              { min_quantity: 20, amount: 2000 },
+            ],
+          });
+
+          const before = await rows();
+          lock = await holdPriceLock(getContainer(), list);
+          const busy = await post({ tiers: [] }, headers);
+          expect([busy.status, busy.data.message]).toEqual([409, PRICES_BUSY_MESSAGE]);
+          await lock.release();
+          expect(await rows()).toEqual(before);
+        });
+
+        it("a failed save puts old rows back exactly: the same quantity twice, limits", async () => {
+          await bulkList([
+            tier(variantId, 5, 9, 2800),
+            tier(variantId, 5, 9, 2790),
+            tier(variantId, 5, null, 2780),
+            tier(variantId, 10, 12, 2750),
+            tier(variantId, 20, null, 2700),
+          ]);
+          const before = await rows();
+          const { headers } = await staffUser(getContainer(), "manager");
+          const body = {
+            tiers: [
+              { min_quantity: 5, amount: 2600 },
+              { min_quantity: 20, amount: 2500 },
+              { min_quantity: 30, amount: 2400 },
+            ],
+          };
+          const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+          for (const [target, method] of [
+            [audit, "createAuditEntries"],
+            [pricing(), "addPriceListPrices"],
+            [pricing(), "updatePriceListPrices"],
+          ] as const) {
+            const spy = jest
+              .spyOn(target as never, method as never)
+              .mockRejectedValueOnce(new Error("db down") as never);
+            try {
+              expect((await post(body, headers)).status).toBeGreaterThanOrEqual(500);
+              expect(spy).toHaveBeenCalled();
+            } finally {
+              spy.mockRestore();
+            }
+            expect([method, await rows()]).toEqual([method, before]);
+          }
+          // And a save that works leaves only its own rows, each once.
+          expect((await post(body, headers)).status).toBe(200);
+          const now = (await rows()).sort((a, b) => a.from - b.from);
+          expect(now.map((r) => [r.from, r.to, r.amount, r.rules])).toEqual([
+            [5, 19, 2600, []],
+            [20, 29, 2500, []],
+            [30, null, 2400, []],
+          ]);
+        });
+      });
+
+      it("the shop's region is the one the storefront sells in (issue 2440)", async () => {
+        const container = getContainer();
+        const { headers } = await staffUser(container, "manager");
+        await post({ tiers: TIERS }, headers);
+        const expected = (await store()).data.quantity_prices;
+        expect(expected).toHaveLength(1);
+        const abroad = await container
+          .resolve(Modules.REGION)
+          .createRegions({ name: "Abroad", currency_code: "usd", countries: ["us"] });
+        const stores = container.resolve(Modules.STORE);
+        const [shop] = await stores.listStores({});
+        await stores.updateStores(shop!.id, { default_region_id: abroad.id });
+        expect((await store()).data.quantity_prices).toEqual(expected);
+      });
+
       it("staff set tiers; the store lists them; the cart charges them; audited", async () => {
         const container = getContainer();
         const manager = await staffUser(container, "manager");
         const res = await post({ tiers: [...TIERS].reverse() }, manager.headers);
         expect(res.status).toBe(200);
-        expect(res.data.quantity_prices).toEqual({ enabled: true, amount: 2850, tiers: TIERS });
+        expect(res.data.quantity_prices).toEqual({
+          enabled: true,
+          amount: 2850,
+          tiers: TIERS,
+          restricted: false,
+        });
 
         // The variant's own price is untouched, and the pricing card still reads it.
         const pricing = await api.get(`/admin/variants/${variantId}/pricing`, {

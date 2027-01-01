@@ -499,6 +499,28 @@ test("never counted: switch on after confirming, then start counting", async ({ 
   await expect(row(page, "Agargaon showroom").box).toHaveValue("6");
 });
 
+test("offline switching on fails at once, and is not sent by itself later (issue 2437)", async ({
+  page,
+}) => {
+  await fakePost("/fake/stock", { manage_inventory: false, items: "never" });
+  await open(page, manager);
+  const count = async () => {
+    await card(page).getByRole("button", { name: "Count stock" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Count stock" }).click();
+  };
+  await page.context().setOffline(true);
+  await count();
+  // The stock is read again after a failure: that fails too, and says so.
+  const alert = card(page).getByRole("alert");
+  await expect(alert).toContainText("The shop's server does not answer");
+  await page.context().setOffline(false);
+  await page.waitForTimeout(300);
+  expect((await log()).filter((l) => l.includes("/variants/"))).toEqual([]);
+  await alert.getByRole("button", { name: "Retry" }).click();
+  await count();
+  await expect(tile(page)).toContainText("Not counted at any location yet.");
+});
+
 test("counted before: switching on brings its numbers back; backorder is said", async ({
   page,
 }) => {

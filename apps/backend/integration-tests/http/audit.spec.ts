@@ -12,6 +12,10 @@ import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
 import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
+import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
+import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { waitForAuditEntries } from "../helpers/audit";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
@@ -680,6 +684,318 @@ medusaIntegrationTestRunner({
           "inventory-items.update",
           "stock.adjust",
         ]);
+      });
+
+      describe("product_id: a product's own entries and those of its variants and stock (#2437)", () => {
+        let itemId: string;
+        let locationId: string;
+        const entriesFor = async (headers: object, more = "") => {
+          const res = await api.get(`/admin/audit?product_id=${productId}${more}`, { headers });
+          expect(res.status).toBe(200);
+          return res.data as { entries: Entry[]; count: number };
+        };
+        const actionsOf = (d: { entries: Entry[] }) => d.entries.map((e) => e.action);
+        /** An entry as a workflow would write it. */
+        const entry = (input: Omit<Parameters<typeof recordAudit>[1], "actor">) =>
+          recordAudit(getContainer(), { actor: { user_id: null, role: null }, ...input });
+        /** Staff of a role that may see the log but not cost prices (the Owner can make one). */
+        const withoutCost = async () => {
+          const rbac = getContainer().resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+          const key = "custom_auditor";
+          const role = await rbac.createRoles({
+            key,
+            name: { en: key, bn: key },
+            description: { en: "", bn: "" },
+            base_role_key: "support_readonly",
+          });
+          for (const permission_key of ["catalogue.view", "prices.view", "audit.view"]) {
+            await rbac.createRolePermissions({ role_id: role.id, permission_key });
+          }
+          return (await staffUser(getContainer(), key)).headers;
+        };
+
+        beforeEach(async () => {
+          const container = getContainer();
+          const inventory = container.resolve(Modules.INVENTORY);
+          const [location] = await container.resolve(Modules.STOCK_LOCATION).listStockLocations({});
+          locationId = location!.id;
+          itemId = (await inventory.createInventoryItems({ sku: "ACT-1" })).id;
+          await inventory.createInventoryLevels({
+            inventory_item_id: itemId,
+            location_id: locationId,
+            stocked_quantity: 3,
+          });
+          await container.resolve(ContainerRegistrationKeys.LINK).create({
+            [Modules.PRODUCT]: { variant_id: variantId },
+            [Modules.INVENTORY]: { inventory_item_id: itemId },
+          });
+        });
+
+        it("price, sale and stock changes show, newest first; other products' do not", async () => {
+          const container = getContainer();
+          const owner = await staffUser(container, "owner");
+          const ok = async (path: string, body: object, action: string) => {
+            expect((await post(path, body, owner.headers)).status).toBe(200);
+            await waitForEntry(container, { action });
+          };
+          await ok(`/admin/products/${productId}`, { title: "Audit camera 2" }, "products.update");
+          await ok(`/admin/variants/${variantId}/shop-price`, { amount: 5200 }, "price.update");
+          const starts_at = new Date(Date.now() - 3_600_000).toISOString();
+          const ends_at = new Date(Date.now() + 86_400_000).toISOString();
+          const sale = { sale_amount: 5000, starts_at, ends_at };
+          await ok(`/admin/variants/${variantId}/sale`, sale, "price.sale.update");
+          await ok(
+            `/admin/inventory-items/${itemId}/location-levels/${locationId}`,
+            { stocked_quantity: 7 },
+            "stock.adjust",
+          );
+          // A count upload and a delivery are recorded under their own id, with the stock item inside.
+          const counted = { inventory_item_id: itemId, stocked_quantity: 9 };
+          await entry({
+            action: "stock.count",
+            entity_type: "stock_count",
+            entity_id: "batch_1",
+            before: { stocked_quantity: 7 },
+            after: counted,
+          });
+          // Nothing of this product: another item's count, and ids that only begin the same.
+          await entry({
+            action: "stock.count",
+            entity_type: "stock_count",
+            entity_id: "batch_1",
+            after: { ...counted, inventory_item_id: "iitem_other" },
+          });
+          await entry({
+            action: "price.update",
+            entity_type: "product_variant",
+            entity_id: `${variantId}X`,
+          });
+          await entry({
+            action: "stock.adjust",
+            entity_type: "inventory_level",
+            entity_id: `iitem_other:${locationId}`,
+          });
+
+          const all = await entriesFor(owner.headers);
+          expect(actionsOf(all)).toEqual([
+            "stock.count",
+            "stock.adjust",
+            "price.sale.update",
+            "price.update",
+            "products.update",
+          ]);
+          expect(all.count).toBe(5);
+          expect(all.entries[1]).toMatchObject({
+            entity_id: `${itemId}:${locationId}`,
+            before: { stocked_quantity: 3 },
+            after: { stocked_quantity: 7 },
+          });
+          // With the other filters, and a page at a time.
+          expect(actionsOf(await entriesFor(owner.headers, "&action=price."))).toEqual([
+            "price.sale.update",
+            "price.update",
+          ]);
+          const page = await entriesFor(owner.headers, "&limit=2&offset=2");
+          expect(actionsOf(page)).toEqual(["price.sale.update", "price.update"]);
+          expect(page.count).toBe(5);
+        });
+
+        it("a role without cost.view learns nothing about cost, margin or the Owner's reason", async () => {
+          const container = getContainer();
+          const owner = await staffUser(container, "owner");
+          const reader = await withoutCost();
+          await container
+            .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
+            .createShopSettings({ key: "pricing", value: { min_margin_pct: 10 } });
+          expect(
+            (await post(`/admin/variants/${variantId}/cost`, { cost_amount: 4871 }, owner.headers))
+              .status,
+          ).toBe(200);
+          const low = { amount: 4000, below_margin_reason: "Cost us 4871, clearing" };
+          expect(
+            (await post(`/admin/variants/${variantId}/shop-price`, low, owner.headers)).status,
+          ).toBe(200);
+
+          const seen = await entriesFor(owner.headers);
+          expect(actionsOf(seen)).toEqual(["price.update", "cost.update"]);
+          expect(seen.entries[0]!.after).toHaveProperty("below_margin_reason");
+
+          const hidden = await entriesFor(reader);
+          expect(actionsOf(hidden)).toEqual(["price.update"]);
+          expect(hidden.count).toBe(1);
+          expect(JSON.stringify(hidden)).not.toMatch(/cost|margin|4871|clearing/i);
+          // Asking for the cost entries by name does not show that there are any.
+          expect((await entriesFor(reader, "&action=cost.")).count).toBe(0);
+          expect((await entriesFor(owner.headers, "&action=cost.")).count).toBe(1);
+        });
+
+        it("the whole log and the export follow cost.view too, also for old entries", async () => {
+          const container = getContainer();
+          const owner = await staffUser(container, "owner");
+          const accounts = await staffUser(container, "accounts"); // cost.view
+          const reader = await withoutCost();
+          await entry({
+            action: "cost.update",
+            entity_type: "product_variant",
+            entity_id: variantId,
+            after: { cost_amount: 4871 },
+          });
+          await entry({
+            action: "price_list.campaign.update",
+            entity_type: "price_list",
+            entity_id: "plist_1",
+            after: { reason: "Clearing old stock", products: 3 },
+          });
+          await entry({
+            action: "promotions.activate",
+            entity_type: "promotion",
+            entity_id: "promo_1",
+            after: { code: "EID", reason: "Launch under cost" },
+          });
+          await entry({
+            action: "user.mfa_reset",
+            entity_type: "user",
+            entity_id: "user_1",
+            after: { reason: "lost phone" },
+          });
+          const read = async (path: string, headers: object) =>
+            api.get(path, { headers, responseType: "text", transformResponse: (d: unknown) => d });
+          const hidden = /4871|cost\.update|Clearing old stock|Launch under cost/;
+          const log = "/admin/audit?limit=200";
+          const file = "/admin/audit/export";
+          const all = async (path: string, headers: object) => {
+            const seen = String((await read(path, headers)).data);
+            for (const text of ["4871", "Clearing old stock", "Launch under cost"]) {
+              expect(seen).toContain(text);
+            }
+          };
+          const some = async (path: string, headers: object) => {
+            const seen = String((await read(path, headers)).data);
+            expect(seen).not.toMatch(hidden);
+            for (const left of ["price_list.campaign.update", "EID", "lost phone"]) {
+              expect(seen).toContain(left);
+            }
+          };
+          for (const staff of [owner, accounts]) {
+            await all(log, staff.headers);
+            await all(file, staff.headers);
+          }
+          await some(log, reader);
+          // A made role never exports; a default one can lose the cost price.
+          const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+          const [role] = await rbac.listRoles({ key: "accounts" });
+          const [cost_view] = await rbac.listRolePermissions({
+            role_id: role!.id,
+            permission_key: "cost.view",
+          });
+          await rbac.deleteRolePermissions(cost_view!.id);
+          await some(log, accounts.headers);
+          await some(file, accounts.headers);
+          // By the record's id and by the action's name as well.
+          const cost = async (query: string, headers: object) =>
+            (await api.get(`/admin/audit?${query}`, { headers })).data.count;
+          for (const query of [`entity_id=${variantId}`, "action=cost.update"]) {
+            expect(await cost(query, reader)).toBe(0);
+            expect(await cost(query, owner.headers)).toBe(1);
+          }
+        });
+
+        it("an empty product_id is refused, never the whole log", async () => {
+          const owner = await staffUser(getContainer(), "owner");
+          for (const value of ["", "x".repeat(101)]) {
+            const res = await api.get(`/admin/audit?product_id=${value}`, {
+              headers: owner.headers,
+              validateStatus: () => true,
+            });
+            expect(res.status).toBe(400);
+          }
+        });
+
+        it("the export refuses product_id, which it cannot filter by", async () => {
+          const owner = await staffUser(getContainer(), "owner");
+          const res = await api.get(`/admin/audit/export?product_id=${productId}`, {
+            headers: owner.headers,
+            validateStatus: () => true,
+          });
+          expect(res.status).toBe(400);
+        });
+
+        it("reorder levels and expected deliveries of its variants show (review)", async () => {
+          const owner = await staffUser(getContainer(), "owner");
+          const ok = async (path: string, body: object, status = 200) =>
+            expect((await post(path, body, owner.headers)).status).toBe(status);
+          await getContainer()
+            .resolve(Modules.PRODUCT)
+            .updateProductVariants(variantId, { manage_inventory: true });
+          const level = { variant_id: variantId, quantity: 4 };
+          await ok("/admin/reorder-points", { ...level, location_id: locationId });
+          await ok("/admin/reorder-points", { ...level, location_id: null });
+          const created = await post(
+            "/admin/expected-restocks",
+            { variant_id: variantId, quantity: 5, expected_date: "2099-01-20" },
+            owner.headers,
+          );
+          expect(created.status).toBeLessThan(300);
+          const path = `/admin/expected-restocks/${created.data.expected_restock.id}`;
+          await ok(path, { quantity: 6 });
+          await ok(`${path}/receive`, { location_id: locationId });
+          await entry({
+            action: "expected_restock.cancel",
+            entity_type: "expected_restock",
+            entity_id: "other",
+            after: { variant_id: "variant_other" },
+          });
+          expect(actionsOf(await entriesFor(owner.headers))).toEqual([
+            "expected_restock.receive",
+            "expected_restock.update",
+            "expected_restock.create",
+            "reorder_point.set",
+            "reorder_point.set",
+          ]);
+        });
+
+        it("the history of a deleted variant and its stock stays; an item given away goes (review)", async () => {
+          const container = getContainer();
+          const owner = await staffUser(container, "owner");
+          await entry({
+            action: "price.update",
+            entity_type: "product_variant",
+            entity_id: variantId,
+          });
+          await entry({
+            action: "stock.adjust",
+            entity_type: "inventory_level",
+            entity_id: `${itemId}:${locationId}`,
+          });
+          const gone = await api.delete(`/admin/products/${productId}/variants/${variantId}`, {
+            headers: owner.headers,
+          });
+          expect(gone.status).toBe(200);
+          const kept = actionsOf(await entriesFor(owner.headers));
+          expect(kept).toEqual(expect.arrayContaining(["price.update", "stock.adjust"]));
+          // Another product's variant sells from the item now: its stock is that product's.
+          await container.resolve(ContainerRegistrationKeys.LINK).create({
+            [Modules.PRODUCT]: { variant_id: "variant_other" },
+            [Modules.INVENTORY]: { inventory_item_id: itemId },
+          });
+          const now = actionsOf(await entriesFor(owner.headers));
+          expect(now).toContain("price.update");
+          expect(now).not.toContain("stock.adjust");
+        });
+
+        it("needs audit.view, and an unknown product has no entries", async () => {
+          const sales = await staffUser(getContainer(), "sales_showroom");
+          const res = await api.get(`/admin/audit?product_id=${productId}`, {
+            headers: sales.headers,
+            validateStatus: () => true,
+          });
+          expect(res.status).toBe(403);
+          const owner = await staffUser(getContainer(), "owner");
+          const none = await api.get("/admin/audit?product_id=prod_none", {
+            headers: owner.headers,
+          });
+          expect(none.data).toMatchObject({ entries: [], count: 0 });
+        });
       });
     });
   },

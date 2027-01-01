@@ -216,8 +216,17 @@ test("below cost plus the minimum margin: the other rows are saved, these only b
   await expect(dialog).toContainText("Write a reason of 3 letters or more.");
   await dialog.getByLabel(/^Reason/).fill("Clearing old stock");
   await shot(page, "prices-margin-reason");
+  // One row's save fails: the reason is still there for the next try (issue 2437).
+  const path = `/admin/variants/${DOME}/shop-price`;
+  await fakePost("/fake/answer", { method: "POST", path, status: 503, body: {} });
   await dialog.getByLabel(/^Reason/).press("Enter");
-  await expect(page.getByRole("status").filter({ hasText: "2 saved." })).toBeAttached();
+  await expect(
+    page.getByRole("status").filter({ hasText: "1 saved, 1 not saved." }),
+  ).toBeAttached();
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByLabel(/^Reason/)).toHaveValue("Clearing old stock");
+  await dialog.getByLabel(/^Reason/).press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "1 saved." })).toBeAttached();
   expect(await variant(DOME)).toMatchObject({ shop: 4100, region: null });
   expect(await posted(`/admin/variants/${DOME}/shop-price`)).toMatchObject({
     amount: 4100,
@@ -477,4 +486,20 @@ test("states: API down with Retry, and no match with Clear filters", async ({ pa
   await expect(page.getByText("No products match these filters")).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).first().click();
   await expect(price(page, "Acme Dome 4MP")).toBeVisible();
+});
+
+test("offline a save fails at once, and is not sent by itself later (issue 2437)", async ({
+  page,
+}) => {
+  await open(page);
+  await price(page, "Patch cord 03").fill("170");
+  await page.context().setOffline(true);
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(bar(page)).toContainText("0 saved, 1 not saved.");
+  await page.context().setOffline(false);
+  await page.waitForTimeout(300);
+  const log = (await (await fetch(`${fake}/log`)).json()) as string[];
+  expect(log.filter((l) => /^POST .*\/variants\//.test(l))).toEqual([]);
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "1 saved." })).toBeAttached();
 });

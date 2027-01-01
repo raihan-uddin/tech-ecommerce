@@ -24,6 +24,8 @@ export const AuditFilterSchema = z
   .strict();
 
 export const AuditQuerySchema = AuditFilterSchema.extend({
+  /** A product's own entries and those of its variants and stock items (issue 2437). */
+  product_id: z.string().min(1).max(100).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 }).strict();
@@ -68,14 +70,36 @@ export function atSnapshot(filters: Record<string, unknown>, at: Date): Record<s
 }
 
 /**
- * An entry as this reader may see it: the reason for a support access is for staff with
- * `staff.manage` only, so the support person and other readers do not get it (issue 291).
+ * The entries this reader may see: cost changes are left out whole without `cost.view`. The
+ * response filter would only empty them, and that a cost changed, and when, would still show.
  */
+export function visibleEntries(
+  access: StaffAccess,
+  filters: Record<string, unknown>,
+): Record<string, unknown> {
+  if (can(access, "cost.view")) return filters;
+  const more = (filters.$and ?? []) as unknown[];
+  return { ...filters, $and: [...more, { $not: { action: { $like: "cost.%" } } }] };
+}
+
+/** The right needed to read `after.reason` of an entry, or null when everyone may. */
+function reasonRight(action: string): string | null {
+  // A support access (issue 291): not for the support person and other readers.
+  if (action.startsWith(SUPPORT_ACCESS_ACTIONS)) return "staff.manage";
+  // The Owner's reason to sell below the minimum margin: it can name the cost.
+  if (action.startsWith("price_list.campaign.") || action === "promotions.activate") {
+    return "cost.view";
+  }
+  return null;
+}
+
+/** An entry as this reader may see it: without a reason that needs a right they do not have. */
 export function auditEntryFor<T extends { action: string; after?: unknown }>(
   access: StaffAccess,
   entry: T,
 ): T {
-  if (!entry.action.startsWith(SUPPORT_ACCESS_ACTIONS) || can(access, "staff.manage")) return entry;
+  const right = reasonRight(entry.action);
+  if (!right || can(access, right)) return entry;
   const after = { ...(entry.after as Record<string, unknown> | null) };
   delete after.reason;
   return { ...entry, after };

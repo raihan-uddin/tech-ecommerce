@@ -158,7 +158,8 @@ const unique = <T>(list: (T | null | undefined)[]) =>
 const priceKey = (currency: string, region?: unknown) =>
   `${currency.toLowerCase()}|${region ? String(region) : ""}`;
 
-type ShopPrice = LostPrice & { key: string };
+/** `special`: a price the file has no column for (issue 2444). */
+type ShopPrice = LostPrice & { key: string; special: boolean };
 
 /** The normal prices (in no price list) of these variants, by variant. */
 async function shopPrices(container: MedusaContainer, variantIds: string[]) {
@@ -190,9 +191,12 @@ async function shopPrices(container: MedusaContainer, variantIds: string[]) {
     price_set_id: string;
     currency_code: string;
     amount: number;
+    min_quantity?: unknown;
+    max_quantity?: unknown;
     price_rules?: { attribute: string; value: string }[];
   }[]) {
-    const region = p.price_rules?.find((r) => r.attribute === "region_id")?.value;
+    const rules = p.price_rules ?? [];
+    const region = rules.find((r) => r.attribute === "region_id")?.value;
     const iso = p.currency_code.toUpperCase();
     const variantId = variantOf.get(p.price_set_id)!;
     byVariant.set(variantId, [
@@ -203,6 +207,8 @@ async function shopPrices(container: MedusaContainer, variantIds: string[]) {
         column: `Variant Price ${region ? `${regionName.get(region) ?? region} [${iso}]` : iso}`,
         currency: p.currency_code,
         amount: Number(p.amount),
+        special:
+          p.min_quantity != null || p.max_quantity != null || rules.length > (region ? 1 : 0),
       },
     ]);
   }
@@ -325,7 +331,10 @@ function doubleColumns(read: FileRows, inShop: Map<string, ShopPrice[]>): Import
     return `${currency}|${region}`;
   };
   const regions = new Map(
-    [...inShop].map(([id, prices]) => [id, new Set(prices.map((p) => keyOf(p.column)))]),
+    [...inShop].map(([id, prices]) => [
+      id,
+      new Set(prices.filter((p) => !p.special).map((p) => keyOf(p.column))),
+    ]),
   );
   const known = new Set([...regions.values()].flatMap((keys) => [...keys]));
   const currencies = unique(read.priceColumns.map((name) => priceColumn(name).currency));
@@ -379,6 +388,7 @@ async function lost(
   const rowOf = new Map(read?.rows.map((r) => [r.variantId, r.row]));
   const gone: VariantName[] = [];
   const unpriced: ImportProblem[] = [];
+  const special: ImportProblem[] = [];
   const columns = new Map<string, Map<string, PricedProduct>>();
   for (const p of update) {
     const now = shop.get(p.id!);
@@ -394,12 +404,21 @@ async function lost(
         continue;
       }
       const given = new Set(kept.prices?.map((x) => priceKey(x.currency_code, x.rules?.region_id)));
-      const missing = (priced.get(v.id) ?? [])
-        .filter((x) => !given.has(x.key))
+      const row = rowOf.get(v.id);
+      const own = priced.get(v.id) ?? [];
+      // Without price columns Medusa leaves all prices of a variant as they are.
+      const noColumn = (kept.prices ? own : [])
+        .filter((x) => x.special)
+        .map(({ currency, amount }) => ({ currency, amount }))
+        .sort((x, y) => x.amount - y.amount);
+      if (noColumn.length)
+        special.push({ kind: "special_price", ...(row && { row }), ...name, prices: noColumn });
+      const missing = own
+        .filter((x) => !x.special && !given.has(x.key))
         .sort((x, y) => x.column.localeCompare(y.column));
       const empty: LostPrice[] = [];
       for (const { column, currency, amount } of missing) {
-        if (read?.noNumbers.some((x) => x.row === rowOf.get(v.id) && x.column === column)) continue;
+        if (read?.noNumbers.some((x) => x.row === row && x.column === column)) continue;
         if (!read || read.columns.includes(column.toLowerCase())) {
           empty.push({ column, currency, amount });
           continue;
@@ -409,7 +428,6 @@ async function lost(
         columns.set(column, products);
         if (!products.has(now.id)) products.set(now.id, { product: now.title, currency, amount });
       }
-      const row = rowOf.get(v.id);
       if (empty.length)
         unpriced.push({ kind: "price", ...(row && { row }), ...name, prices: empty });
     }
@@ -425,6 +443,7 @@ async function lost(
       count: products.size,
     })),
     ...unpriced,
+    ...special,
   ];
 }
 
