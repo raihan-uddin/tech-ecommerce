@@ -17,6 +17,36 @@ const seeded = async (api: Awaited<ReturnType<typeof staffApi>>) => {
   return reviews.filter((r) => r.text.startsWith("E2E review "));
 };
 
+/** A new product, and a question about it from a customer who signs up (questions need an account). */
+async function askQuestion(owner: Awaited<ReturnType<typeof staffApi>>) {
+  const store = await storeApi(owner);
+  const stamp = Date.now();
+  const product = await createProduct(owner, { sku: `E2E-FAQ-${stamp}`, manageInventory: false });
+  const phone = `017${String(stamp).slice(-8)}`;
+  const password = throwawaySecret();
+  const { token } = await ok<{ token: string }>(
+    await store.post("/auth/customer/phonepass/register", { data: { phone, password } }),
+  );
+  const customer = { authorization: `Bearer ${token}` };
+  await ok(
+    await store.post("/store/customers", {
+      headers: customer,
+      data: { email: `${phone}@e2e.invalid`, first_name: "Salma", last_name: "Khatun" },
+    }),
+  );
+  const { token: session } = await ok<{ token: string }>(
+    await store.post("/auth/customer/phonepass", { data: { identifier: phone, password } }),
+  );
+  const question = `E2E question ${stamp}: does it work with an NVR?`;
+  await ok(
+    await store.post(`/store/products/${product.id}/questions`, {
+      headers: { authorization: `Bearer ${session}` },
+      data: { question },
+    }),
+  );
+  return { store, product, question, stamp };
+}
+
 test("ticks ten reviews and approves them together", async ({ page }) => {
   const owner = await staffApi("owner");
   // The same start on a first run and on a retry: all ten rejected, none approved.
@@ -50,32 +80,7 @@ test("answers a question, the unanswered count drops, and the FAQ switch puts it
   page,
 }) => {
   const owner = await staffApi("owner");
-  const store = await storeApi(owner);
-  const stamp = Date.now();
-  const product = await createProduct(owner, { sku: `E2E-FAQ-${stamp}`, manageInventory: false });
-  // A customer signs up and asks (questions need an account).
-  const phone = `017${String(stamp).slice(-8)}`;
-  const password = throwawaySecret();
-  const { token } = await ok<{ token: string }>(
-    await store.post("/auth/customer/phonepass/register", { data: { phone, password } }),
-  );
-  const customer = { authorization: `Bearer ${token}` };
-  await ok(
-    await store.post("/store/customers", {
-      headers: customer,
-      data: { email: `${phone}@e2e.invalid`, first_name: "Salma", last_name: "Khatun" },
-    }),
-  );
-  const { token: session } = await ok<{ token: string }>(
-    await store.post("/auth/customer/phonepass", { data: { identifier: phone, password } }),
-  );
-  const question = `E2E question ${stamp}: does it work with an NVR?`;
-  await ok(
-    await store.post(`/store/products/${product.id}/questions`, {
-      headers: { authorization: `Bearer ${session}` },
-      data: { question },
-    }),
-  );
+  const { store, product, question, stamp } = await askQuestion(owner);
   const faq = async () =>
     ok<{ questions: { question: string; answer: string; answered_by: string | null }[] }>(
       await store.get(`/store/products/${product.id}/questions?faq=1`),
@@ -132,4 +137,116 @@ test("answers a question, the unanswered count drops, and the FAQ switch puts it
     .toEqual([
       expect.objectContaining({ question, answer: "Yes, over ONVIF.", answered_by: null }),
     ]);
+});
+
+type Saved = Review & { reply: string | null };
+
+test("a review changed meanwhile is not saved over, and the typed reply is kept", async ({
+  page,
+}) => {
+  const owner = await staffApi("owner");
+  const [one, two, three] = await seeded(owner);
+  const set = async (r: Review, data: Record<string, unknown>) =>
+    ok(await owner.post(`/admin/reviews/${r.id}`, { data }));
+  const now = async (r: Review) => ((await seeded(owner)) as Saved[]).find((x) => x.id === r.id)!;
+  for (const r of await seeded(owner)) await set(r, { status: "rejected", reply: null });
+  const changed =
+    "Nothing was saved: this review was changed meanwhile. Read it again, then decide.";
+
+  await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
+  await openScreen(page, "/reviews");
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "All statuses" }).click();
+  await page.getByPlaceholder("Search text or product").fill("E2E review");
+  const row = (r: Review) => page.getByTestId("moderation-row").filter({ hasText: r.text });
+  await expect(page.getByTestId("moderation-row")).toHaveCount(10);
+
+  // A colleague approved it with a reply while this one was typed. Their reply is shown next to the typed one.
+  const first = row(one!);
+  const box = first.getByLabel("Public reply from the shop (optional)");
+  await box.fill("Thank you from all of us.");
+  await set(one!, { status: "approved", reply: "Glad to hear it." });
+  await first.getByRole("button", { name: "Approve" }).click();
+  await expect(page.getByText(changed).first()).toBeVisible();
+  await expect(first.getByText("Approved", { exact: true })).toBeVisible();
+  await expect(first.getByTestId("saved-now")).toHaveText("Saved now: Glad to hear it.");
+  await expect(box).toHaveValue("Thank you from all of us.");
+  expect((await now(one!)).reply).toBe("Glad to hear it.");
+  // Read again and decided: now it is saved.
+  await first.getByRole("button", { name: "Save text" }).click();
+  await expect.poll(async () => (await now(one!)).reply).toBe("Thank you from all of us.");
+  await expect(first.getByTestId("saved-now")).toHaveCount(0);
+
+  await set(one!, { status: "hidden" });
+  await first.getByRole("button", { name: "Reject" }).click();
+  await expect(first.getByText("Hidden", { exact: true })).toBeVisible();
+  expect((await now(one!)).status).toBe("hidden");
+
+  // Two ticked, one changed: the other is approved, and the changed one is not ticked any more.
+  await row(two!).getByLabel("Select this review").click();
+  await row(three!).getByLabel("Select this review").click();
+  await set(three!, { status: "hidden" });
+  await page.getByRole("button", { name: "Approve selected (2)" }).click();
+  await expect(page.getByText("1 not approved: changed meanwhile.").first()).toBeVisible();
+  await expect(row(two!).getByText("Approved", { exact: true })).toBeVisible();
+  await expect(row(three!).getByLabel("Select this review")).not.toBeChecked();
+  expect((await now(three!)).status).toBe("hidden");
+
+  // In a list it left meanwhile, the text stays to be copied, in বাংলা as well.
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Hidden" }).click();
+  await expect(page.getByTestId("moderation-row")).toHaveCount(2);
+  await page.getByRole("button", { name: "বাংলা", exact: true }).first().click();
+  const last = row(three!);
+  await last.getByRole("textbox").fill("ধন্যবাদ।");
+  await set(three!, { status: "approved" });
+  await last.getByRole("button", { name: "আবার দেখান" }).click();
+  await expect(
+    page
+      .getByText("কিছু সেভ হয়নি: এর মধ্যে এই রিভিউটি বদলানো হয়েছে। আবার পড়ে দেখুন, তারপর সিদ্ধান্ত নিন।")
+      .first(),
+  ).toBeVisible();
+  await expect(last.getByRole("alert")).toContainText("তালিকা থেকে চলে গেছে");
+  await expect(last.getByRole("textbox")).toHaveValue("ধন্যবাদ।");
+  await last.getByRole("button", { name: "আমার লেখা বাদ দিন" }).click();
+  await expect(last).toHaveCount(0);
+});
+
+test("a question answered meanwhile keeps that answer, and the typed one", async ({ page }) => {
+  const owner = await staffApi("owner");
+  const { question, stamp } = await askQuestion(owner);
+  const saved = async () =>
+    (
+      await ok<{ questions: { id: string; answer: string | null }[] }>(
+        await owner.get(`/admin/questions?q=E2E%20question%20${stamp}`),
+      )
+    ).questions[0]!;
+
+  await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
+  await openScreen(page, "/reviews");
+  await page.getByRole("tab", { name: /^Questions/ }).click();
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "All statuses" }).click();
+  await page.getByPlaceholder("Search text or product").fill(`E2E question ${stamp}`);
+  const row = page.getByTestId("moderation-row");
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText(question);
+  const box = row.getByLabel("Answer shown on the product page");
+  await box.fill("No.");
+  await ok(
+    await owner.post(`/admin/questions/${(await saved()).id}`, {
+      data: { status: "published", answer: "Yes, over ONVIF." },
+    }),
+  );
+  await row.getByRole("button", { name: "Answer and publish" }).click();
+  await expect(
+    page
+      .getByText(
+        "Nothing was saved: this question was changed meanwhile. Read it again, then decide.",
+      )
+      .first(),
+  ).toBeVisible();
+  await expect(row.getByTestId("saved-now")).toHaveText("Saved now: Yes, over ONVIF.");
+  await expect(box).toHaveValue("No.");
+  expect((await saved()).answer).toBe("Yes, over ONVIF.");
 });

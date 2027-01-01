@@ -1,5 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { apiGet } from "./sdk";
+import { useState } from "react";
+import { REVIEW_CHANGED_MESSAGE } from "../../modules/reviews/version";
+import type { Text } from "./i18n";
+import { apiGet, errorMessage, isConflict } from "./sdk";
 
 // Questions waiting for an answer (issue 327): the number on the Reviews & questions menu link
 // and on the page's Questions tab.
@@ -16,6 +19,67 @@ export function useUnansweredQuestions(enabled: boolean): number {
     refetchInterval: 60_000,
   });
   return data?.count ?? 0;
+}
+
+/** Refused: the row is not as it was read any more (issue 427). Nothing was saved. */
+export const isReviewChanged = (err: unknown) =>
+  isConflict(err) && errorMessage(err) === REVIEW_CHANGED_MESSAGE;
+
+export const CHANGED_TEXT: Record<"reviews" | "questions", Text> = {
+  reviews: {
+    en: "Nothing was saved: this review was changed meanwhile. Read it again, then decide.",
+    bn: "কিছু সেভ হয়নি: এর মধ্যে এই রিভিউটি বদলানো হয়েছে। আবার পড়ে দেখুন, তারপর সিদ্ধান্ত নিন।",
+  },
+  questions: {
+    en: "Nothing was saved: this question was changed meanwhile. Read it again, then decide.",
+    bn: "কিছু সেভ হয়নি: এর মধ্যে এই প্রশ্নটি বদলানো হয়েছে। আবার পড়ে দেখুন, তারপর সিদ্ধান্ত নিন।",
+  },
+};
+
+/** The ticked rows (id and version when ticked) that are still as they were then. */
+export const stillTicked = (
+  ticked: Readonly<Record<string, string>>,
+  rows: readonly { id: string; updated_at: string }[],
+): Record<string, string> =>
+  Object.fromEntries(
+    rows.filter((r) => ticked[r.id] === r.updated_at).map((r) => [r.id, r.updated_at]),
+  );
+
+type Held<Row> = { row: Row; before: readonly string[] };
+
+/**
+ * The rows to draw: the list's, and in their old place those with unsaved text that left it
+ * meanwhile (`gone`), so that what was typed is not lost. `before`: the rows above it then.
+ */
+export function withHeld<Row extends { id: string }>(
+  rows: readonly Row[],
+  held: readonly Held<Row>[],
+) {
+  const shown = rows.map((row) => ({ row, gone: false }));
+  for (const { row, before } of held) {
+    if (shown.some((s) => s.row.id === row.id)) continue;
+    const above = shown.filter((s) => before.includes(s.row.id)).at(-1);
+    shown.splice(above ? shown.indexOf(above) + 1 : 0, 0, { row, gone: true });
+  }
+  return shown;
+}
+
+export function useHeld<Row extends { id: string }>(rows: readonly Row[]) {
+  const [held, setHeld] = useState<readonly Held<Row>[]>([]);
+  const shown = withHeld(rows, held);
+  return {
+    shown,
+    /** A row has unsaved text, or (null) no longer. */
+    hold: (id: string, row: Row | null) => {
+      const ids = shown.map((s) => s.row.id);
+      setHeld((now) => [
+        ...now.filter((h) => h.row.id !== id),
+        ...(row ? [{ row, before: ids.slice(0, ids.indexOf(id)) }] : []),
+      ]);
+    },
+    /** For another list, chosen by the person: what was typed in this one is dropped. */
+    release: () => setHeld([]),
+  };
 }
 
 /**
