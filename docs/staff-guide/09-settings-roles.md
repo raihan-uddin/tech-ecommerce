@@ -134,6 +134,7 @@ No codes either? The Owner does the same for you.
 - Each part says **Works**, **Doesn't work**, **Not set up** or **Not known**. "Doesn't work"? Wait a few minutes. If it stays, tell the developer.
 - **Emails waiting:** the shop sends these again by itself, for up to 12 hours.
 - **Emails not sent:** these are not tried again. Look at the orders of those days and call the customers who need to know something.
+- **Two-factor sign-in** (only the Owner sees it) says **Key is set** or **Key is missing**. While it is missing, nobody can set up two-factor authentication: tell the developer.
 - **Test mode** beside the email service means that no customer gets an email. The Owner sets it to live under **Business & legal → Integrations**.
 
 ## Taking the shop offline for a short time

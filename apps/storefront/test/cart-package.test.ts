@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   bandInstallation,
   groupCartLines,
+  orderInstallations,
   packageMeta,
   picksOf,
 } from "../src/lib/builder/cart-package.ts";
@@ -166,5 +167,37 @@ describe("bandInstallation (issue 592)", () => {
 
   it("is nothing when the engine's parts are not the cart's: the sum would not be the PDF total", () => {
     expect(bandInstallation(group, priced("band", 2600, 6500))).toBeNull();
+  });
+});
+
+describe("orderInstallations (issue 2106)", () => {
+  const label = meta("camera").package.label;
+  const line = (install: string, amount?: unknown, id = PKG) => ({
+    metadata: { package: { id, label, install, install_amount: amount } },
+  });
+
+  it("once per package: the amount only for one paid at the installation", () => {
+    const other = "pkg_fedcba9876543210";
+    expect(
+      orderInstallations([
+        line("band", 2600),
+        line("band", 2600),
+        line("phone", 2600, other),
+        { metadata: null },
+        {},
+      ]),
+    ).toEqual([
+      { id: PKG, label, price: "paid_there", amount: 2600 },
+      { id: other, label, price: "phone" },
+    ]);
+    expect(orderInstallations([line("per_door", null)])).toEqual([
+      { id: PKG, label, price: "paid_there" },
+    ]);
+    expect(orderInstallations([line("survey")])).toEqual([{ id: PKG, label, price: "survey" }]);
+  });
+
+  it("nothing when the shop does not install", () => {
+    for (const install of ["self", "off", ""])
+      expect(orderInstallations([line(install)])).toEqual([]);
   });
 });

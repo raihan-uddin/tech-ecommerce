@@ -2,7 +2,8 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
-import { adminAppUrl, adminInviteUrl } from "../staff/invite-email";
+import { adminAppUrl } from "../staff/admin-url";
+import { adminInviteUrl } from "../staff/invite-email";
 import { sendStaffPasswordReset } from "../staff/password-reset-email";
 import { config as subscriberConfig } from "../../subscribers/staff-password-reset-email";
 

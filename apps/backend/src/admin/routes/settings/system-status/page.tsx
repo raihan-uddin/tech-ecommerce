@@ -13,6 +13,8 @@ import {
   partBadge,
   partLines,
   PARTS,
+  TWO_FACTOR_KEY,
+  twoFactorKeyState,
   type SystemStatus,
 } from "../../../lib/system-status";
 
@@ -22,9 +24,14 @@ const AGAIN_MS = 60_000;
 
 const TITLE: Pair = { en: "System status", bn: "সিস্টেম স্ট্যাটাস" };
 
-function PartRow({ part, label, help, status }: (typeof PARTS)[number] & { status: SystemStatus }) {
+function StateRow(props: {
+  label: Pair;
+  help: Pair;
+  lines: Pair[];
+  badge: ReturnType<typeof partBadge>;
+}) {
   const { t } = useLang();
-  const badge = partBadge(part, status);
+  const { label, help, lines, badge } = props;
   return (
     <li className="flex items-start justify-between gap-x-4 px-6 py-4">
       <div className="flex flex-col gap-y-1">
@@ -32,7 +39,7 @@ function PartRow({ part, label, help, status }: (typeof PARTS)[number] & { statu
           {t(label)}
         </Text>
         <Help {...help} />
-        {partLines(part, status).map((line) => (
+        {lines.map((line) => (
           <Help key={line.en} {...line} />
         ))}
       </div>
@@ -116,8 +123,17 @@ export default function SystemStatusPage() {
           </div>
           <ul className="divide-y">
             {PARTS.map((p) => (
-              <PartRow key={p.part} {...p} status={data} />
+              <StateRow
+                key={p.part}
+                label={p.label}
+                help={p.help}
+                badge={partBadge(p.part, data)}
+                lines={partLines(p.part, data)}
+              />
             ))}
+            {data.two_factor_key !== undefined && (
+              <StateRow {...TWO_FACTOR_KEY} {...twoFactorKeyState(data.two_factor_key)} />
+            )}
           </ul>
           <div className="px-6 py-4">
             <Heading level="h2">{t({ en: "Emails", bn: "ইমেইল" })}</Heading>

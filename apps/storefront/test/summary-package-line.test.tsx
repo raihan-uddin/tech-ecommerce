@@ -157,6 +157,10 @@ describe("SummaryPackageRow: installation priced by bands (issue 592)", () => {
     expect(text.endsWith("৳6,200")).toBe(true);
   });
 
+  it("priced per door (Security builder) it says the amount too (issue 2106)", () => {
+    expect(row("per_door").replace(/<[^>]+>/g, "")).toContain("Installation ৳2,000");
+  });
+
   it.each(["phone", "self", "survey", "off", ""])("install=%s: no amount", (install) => {
     const html = row(install);
     expect(html).not.toContain("৳2,000");
@@ -167,8 +171,10 @@ describe("SummaryPackageRow: installation priced by bands (issue 592)", () => {
 describe("CheckoutForm: a band installation is information, not money (issue 592)", () => {
   it.each(["en", "bn"] as const)("%s: every payable figure is the same with it", (locale) => {
     const items = [...pkgLines("band"), ordinaryLine];
-    const without = renderCheckout(items, locale);
-    const withIt = renderCheckout(items, locale, undefined, { pkg_0123456789abcdef: 2000 });
+    // What the page says it showed names the amount (issue 2106); that field is no figure on it.
+    const shown = (html: string) => html.replace(/<input[^>]*name="seen"[^>]*>/, "");
+    const without = shown(renderCheckout(items, locale));
+    const withIt = shown(renderCheckout(items, locale, undefined, { pkg_0123456789abcdef: 2000 }));
     expect(withIt).toContain('data-testid="summary-package-installation"');
     expect(withIt).toContain("৳8,200");
     // Take the installation text away and the page is the one without it: the subtotal, the
@@ -178,6 +184,21 @@ describe("CheckoutForm: a band installation is information, not money (issue 592
     expect(withIt.slice(0, start) + withIt.slice(end)).toBe(without);
     expect(without).toContain("৳6,700");
     expect(without).not.toContain("৳8,200");
+  });
+});
+
+describe("CheckoutForm: what it says it showed (issue 2106)", () => {
+  const sent = (html: string) =>
+    JSON.parse(
+      /<input[^>]*name="seen"[^>]*value="([^"]*)"/.exec(html)![1]!.replaceAll("&quot;", '"'),
+    ) as { installations?: unknown };
+
+  it("the installation amount per package, or none when the page had none", () => {
+    const amounts = { pkg_0123456789abcdef: 2000 };
+    expect(sent(renderCheckout(pkgLines("band"), "en", undefined, amounts)).installations).toEqual(
+      amounts,
+    );
+    expect(sent(renderCheckout(pkgLines("band"))).installations).toEqual({});
   });
 });
 

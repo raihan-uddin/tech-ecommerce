@@ -15,6 +15,11 @@ export interface SeenPrices {
   delivery: number | null;
   payment: string | null;
   total: number;
+  /**
+   * The installation amount shown per builder package (issue 2106); no entry: none was. In no
+   * total, and never asked about: the order keeps the amount only when this is the shop's own.
+   */
+  installations?: Record<string, number>;
 }
 
 export interface PriceChange {
@@ -36,6 +41,8 @@ export interface PriceChanges {
 }
 
 const isAmount = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
+const isAmounts = (v: unknown): v is Record<string, number> =>
+  !!v && typeof v === "object" && !Array.isArray(v) && Object.values(v).every(isAmount);
 
 /** The hidden field, or null when it is missing or broken (a page opened before a release). */
 export function parseSeen(raw: unknown): SeenPrices | null {
@@ -43,8 +50,7 @@ export function parseSeen(raw: unknown): SeenPrices | null {
   try {
     const v = JSON.parse(raw) as Partial<SeenPrices> | null;
     if (!v || !isAmount(v.items_total) || !isAmount(v.total)) return null;
-    if (!v.lines || typeof v.lines !== "object" || Array.isArray(v.lines)) return null;
-    if (!Object.values(v.lines).every(isAmount)) return null;
+    if (!isAmounts(v.lines)) return null;
     return {
       items_total: v.items_total,
       lines: v.lines,
@@ -52,6 +58,7 @@ export function parseSeen(raw: unknown): SeenPrices | null {
       option: typeof v.option === "string" ? v.option : null,
       delivery: isAmount(v.delivery) ? v.delivery : null,
       payment: typeof v.payment === "string" ? v.payment : null,
+      ...(isAmounts(v.installations) && { installations: v.installations }),
     };
   } catch {
     return null;

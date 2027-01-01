@@ -10,6 +10,7 @@ import { buildInvoices, type InvoiceData } from "../../src/lib/invoice/data";
 import { invoiceTotals } from "../../src/lib/invoice/pdf";
 import { exchangeMoneyOf, exchangeViews, orderExchanges } from "../../src/lib/order-exchange";
 import { orderReturnStates } from "../../src/lib/order-return";
+import type { QueueRow } from "../../src/lib/order-queue";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -218,7 +219,11 @@ medusaIntegrationTestRunner({
 
         const before = await papers();
         expect(before.invoice).toMatchObject({ subtotal: 15000, discount: 900, returned: 0 });
-        expect(before.email).toMatchObject({ subtotal: 15000, discount: 900, returned: 0 });
+        expect(before.email).toMatchObject({
+          subtotal: 15000,
+          discounts: [{ code: null, amount: 900 }],
+          returned: 0,
+        });
 
         // One unit goes back in stock, one is received broken and does not.
         const returned = await post("/admin/returns", {
@@ -240,7 +245,11 @@ medusaIntegrationTestRunner({
 
         const { invoice, email } = await papers();
         for (const paper of [invoice, email]) {
-          expect(paper).toMatchObject({ subtotal: 15000, discount: 900, returned: 9400 });
+          expect(paper).toMatchObject({
+            subtotal: 15000,
+            discounts: [{ code: null, amount: 900 }],
+            returned: 9400,
+          });
           expect(paper.items).toHaveLength(1);
           expect(paper.items[0]).toMatchObject({
             quantity: 3,
@@ -265,6 +274,46 @@ medusaIntegrationTestRunner({
           expect(paper.total).toBe(4700);
         }
         expect(sumOfLines(after.invoice)).toBe(4700);
+      });
+
+      it("a percentage discount and a part return with paisa: the lines as shown add up (issue 2046)", async () => {
+        const { post } = as(owner);
+        const promotion = await post("/admin/promotions", {
+          code: "PERCENT-TEST",
+          type: "standard",
+          status: "active",
+          is_automatic: true,
+          application_method: {
+            type: "percentage",
+            target_type: "items",
+            allocation: "across",
+            value: 0.33,
+            currency_code: "bdt",
+          },
+        });
+        expect(promotion.status).toBe(200);
+        // 0.33% of ৳15,000 is ৳49.50: ৳50 off three units, ৳16.67 each.
+        const order = await deliveredOrder(3);
+        const returned = await post("/admin/returns", {
+          order_id: order.id,
+          location_id: returnsTo,
+        });
+        const base = `/admin/returns/${returned.data.return.id as string}`;
+        const one = { items: [{ id: order.itemId, quantity: 1 }] };
+        for (const [path, body] of [
+          ["request-items", one],
+          ["request", {}],
+          ["receive", {}],
+          ["receive-items", one],
+          ["receive/confirm", {}],
+        ] as const) {
+          expect([path, (await post(`${base}/${path}`, body)).status]).toEqual([path, 200]);
+        }
+        const [invoice] = await buildInvoices(container, [order.id], "en");
+        expect(invoice!.returned).toBeCloseTo(5000 - 50 / 3, 6);
+        const shown = invoiceTotals(invoice!, "en").map(([, amount]) => Math.round(amount));
+        const total = shown.pop();
+        expect(shown.reduce((sum, amount) => sum + amount, 0)).toBe(total);
       });
 
       it("money given back without a return, or added to the total, has its own line (issue 2047)", async () => {
@@ -426,6 +475,13 @@ medusaIntegrationTestRunner({
           items: [{ variant_id: variantId, quantity: 1 }],
         });
         expect(outbound.status).toBe(200);
+        // The order queue marks the order once a parcel has to leave (issue 2090): not yet,
+        // the exchange is still being drafted.
+        const queueRow = async () =>
+          ((await get("/admin/order-queue")).data.orders as QueueRow[]).find(
+            (o) => o.id === order.id,
+          )!;
+        expect(await queueRow()).toMatchObject({ to_send: false, to_pack: [] });
         // The replacement is reserved only when the exchange has an outbound delivery method.
         const delivery = await post(`/admin/exchanges/${exchangeId}/outbound/shipping-method`, {
           shipping_option_id: deliveryOptionId,
@@ -482,6 +538,14 @@ medusaIntegrationTestRunner({
         };
         expect(await money()).toEqual({ to_return: PRICE, due: 0 });
 
+        // Confirmed: the old product is on its way back and the new one waits for its parcel.
+        expect(await queueRow()).toMatchObject({
+          status: "returns",
+          to_send: true,
+          to_pack: [{ quantity: 1 }],
+        });
+        expect((await queueRow()).to_pack[0]!.id).not.toBe(order.itemId);
+
         // Same product, same price: nothing to pay or refund. The replacement is reserved.
         const exchange = (
           await get(`/admin/exchanges/${exchangeId}?fields=id,return_id,difference_due`)
@@ -511,11 +575,24 @@ medusaIntegrationTestRunner({
           await get(`/admin/orders/${order.id}?fields=id,*items,*items.detail,*summary`)
         ).data.order;
         const replacement = after.items.find((i: { id: string }) => i.id !== order.itemId);
+        // The old product is back: out of Returns, the new one is still to send.
+        expect(await queueRow()).toMatchObject({
+          status: "delivered",
+          to_send: true,
+          to_pack: [{ id: replacement.id, quantity: 1 }],
+        });
         const sent = await post(`/admin/orders/${order.id}/fulfillments`, {
           items: [{ id: replacement.id, quantity: 1 }],
           location_id: shippedFrom,
         });
         expect(sent.status).toBe(200);
+        // Packed on a delivered order: it still has to be sent, and its label can be printed.
+        expect(await queueRow()).toMatchObject({
+          status: "delivered",
+          to_send: true,
+          to_pack: [],
+          parcel_waiting: true,
+        });
         expect(await stock()).toEqual({
           shippedFrom: { stocked: 3, reserved: 0 },
           returnsTo: { stocked: 1, reserved: 0 },
@@ -534,6 +611,11 @@ medusaIntegrationTestRunner({
         const parcel = fulfillments.find((f: { items: { line_item_id: string }[] }) =>
           f.items.some((i) => i.line_item_id === replacement.id),
         );
+        // Its label only: the customer has the first parcel already (issue 2090).
+        expect((await get(`/admin/parcel-labels?order_ids=${order.id}`)).status).toBe(200);
+        expect((await auditEntry("parcel_label.print")).after).toMatchObject({
+          fulfillment_ids: [parcel.id],
+        });
         const shipped = await post(
           `/admin/orders/${order.id}/fulfillments/${parcel.id}/shipments`,
           {
@@ -542,6 +624,8 @@ medusaIntegrationTestRunner({
           },
         );
         expect(shipped.status).toBe(200);
+        // It left the shop: no work any more.
+        expect(await queueRow()).toMatchObject({ to_send: false, parcel_waiting: true });
         const now = await order.lookup();
         expect(now.delivered_at).toBe(looked.delivered_at);
         expect(now.shipments).toHaveLength(1);

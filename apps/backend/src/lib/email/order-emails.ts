@@ -6,6 +6,7 @@ import {
   NotificationStatus,
 } from "@medusajs/framework/utils";
 import { missingLocks } from "../missing-locks";
+import { orderInstallations } from "../order-installation";
 import { hasExchange, lineTitle, orderEdit } from "./order-edit";
 import { interrupted, OUTDATED_ID, type NotificationRows, type SendMarks } from "./interrupted";
 import { dispatchSides, emailChannelOff, eventForQueuedTemplate } from "../notifications/gate";
@@ -27,7 +28,9 @@ import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { stockShortOf } from "../stock-short";
 import { orderAmounts } from "../settings/schemas";
 import { customerCancelOf } from "../order-cancel";
+import { placedAt, realOrderNumber } from "../order-number";
 import { milestonesOf } from "../order-tracking";
+import { adminAppUrl } from "../staff/admin-url";
 import { readShipment } from "../shipments";
 import type {
   BACK_IN_STOCK,
@@ -71,6 +74,7 @@ export function retryDue(createdAt: string | Date, attempts: number, now: Date):
 const ORDER_FIELDS = [
   "id",
   "display_id",
+  "created_at",
   "email",
   "metadata",
   "item_total",
@@ -78,6 +82,7 @@ const ORDER_FIELDS = [
   "item_discount_total",
   "credit_line_total",
   "total",
+  "promotions.id",
   "promotions.code",
   "promotions.is_automatic",
   "items.product_title",
@@ -87,6 +92,9 @@ const ORDER_FIELDS = [
   "items.unit_price",
   "items.original_total",
   "items.total",
+  "items.adjustments.code",
+  "items.adjustments.promotion_id",
+  "items.adjustments.is_tax_inclusive",
   "items.adjustments.amount",
   "items.detail.return_received_quantity",
   "items.detail.return_dismissed_quantity",
@@ -112,6 +120,7 @@ const ORDER_FIELDS = [
 type OrderRow = {
   id: string;
   display_id: number;
+  created_at: string | Date;
   email: string | null;
   metadata: Record<string, unknown> | null;
   item_total: number;
@@ -128,7 +137,7 @@ type OrderRow = {
     unit_price: number;
     original_total?: number | null;
     total: number;
-    adjustments?: { amount?: number | null }[] | null;
+    adjustments?: { code?: string | null; amount?: number | null }[] | null;
     detail?: {
       return_received_quantity?: number | null;
       return_dismissed_quantity?: number | null;
@@ -146,14 +155,6 @@ type OrderRow = {
 };
 
 type OrderPromotion = { code?: string | null; is_automatic?: boolean | null };
-
-/**
- * The code the shopper typed for an order's discount (issues 912, 1162), if any: a discount
- * without one came by itself.
- */
-export function orderCoupon(o: { promotions?: OrderPromotion[] | null }): string | null {
-  return o.promotions?.find((p) => p.code && !p.is_automatic)?.code ?? null;
-}
 
 /** Store name (Medusa store, editable in admin) and storefront URL (server env). */
 type AddressText = Partial<
@@ -248,6 +249,8 @@ export async function buildOrderEmailData(
   container: MedusaContainer,
   orderId: string,
   localeOverride?: Locale,
+  /** Also for an order without a number (issue 2271): only for an email to staff. */
+  forStaff = false,
 ): Promise<OrderEmailData | null> {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "order",
@@ -256,6 +259,8 @@ export async function buildOrderEmailData(
   });
   const order = data[0] as unknown as OrderRow | undefined;
   if (!order) return null;
+  const unnumbered = realOrderNumber(order.display_id) === null;
+  if (unnumbered && !forStaff) return null;
 
   const providers = (order.payment_collections ?? []).flatMap((c) =>
     (c.payment_sessions ?? []).map((s) => s.provider_id),
@@ -273,6 +278,12 @@ export async function buildOrderEmailData(
     order: {
       id: order.id,
       display_id: order.display_id,
+      ...(unnumbered && {
+        unnumbered: {
+          placed: placedAt(order.created_at),
+          url: adminAppUrl(process.env, `/orders/${order.id}`),
+        },
+      }),
       email: order.email || null,
       customer_name: name,
       phone: a.phone ?? null,
@@ -301,8 +312,7 @@ export async function buildOrderEmailData(
       shipping_total: amounts.delivery,
       delivery_method: (order.shipping_methods ?? []).length > 0,
       payment_fee: amounts.fee,
-      discount: amounts.discount,
-      coupon: orderCoupon(order),
+      discounts: amounts.discounts,
       returned: amounts.returned,
       adjustment: amounts.adjustment,
       total: amounts.total,
@@ -313,6 +323,7 @@ export async function buildOrderEmailData(
           : null,
       customer_cancel: customerCancelOf(order.metadata),
       missing_locks: missingLocks(order.items),
+      installations: orderInstallations(order.items),
       stock_short: stockShortOf(order.metadata),
     },
   };
@@ -541,7 +552,11 @@ async function stockAlertPhone(container: MedusaContainer, id: string): Promise<
   return row?.phone ?? null;
 }
 
-/** The template data for a stored ref, built from the order now (provider, retry job). */
+/**
+ * The template data for a stored ref, built from the order now (provider, retry job). Throws for a
+ * customer's email about an order without a number: it is tried again, and goes out if the number
+ * has come by then.
+ */
 export async function emailDataFor(
   container: MedusaContainer,
   ref: Partial<EmailRef> | null | undefined,
@@ -549,8 +564,13 @@ export async function emailDataFor(
 ): Promise<OrderEmailData> {
   if (!ref?.order_id) throw new Error("Email has no order_id");
   const locale = ref.locale === "bn" || ref.locale === "en" ? ref.locale : undefined;
-  const data = await buildOrderEmailData(container, ref.order_id, locale);
-  if (!data) throw new Error(`Order ${ref.order_id} not found`);
+  const data = await buildOrderEmailData(
+    container,
+    ref.order_id,
+    locale,
+    template.startsWith("staff-"),
+  );
+  if (!data) throw new Error(`Order ${ref.order_id} not found, or it has no number yet`);
   // Also a customer email that still waited when their data was erased: it never goes out.
   if (!data.order.email && !template.startsWith("staff-")) {
     throw new Error(`Order ${ref.order_id} has no email address`);
