@@ -767,6 +767,59 @@ medusaIntegrationTestRunner({
         await refused(some, [{ ...problem, free: 2, columnsCanGo: false }]);
       });
 
+      it("counting switched on again in the file: a variant gets its own stock item back (issue 2427)", async () => {
+        const items = async () => {
+          const { data } = await getContainer()
+            .resolve(ContainerRegistrationKeys.QUERY)
+            .graph({
+              entity: "variant",
+              fields: ["sku", "manage_inventory", "inventory_items.inventory_item_id"],
+              filters: { id: dome.variants.map((v) => v.id) },
+            });
+          return Object.fromEntries(
+            (
+              data as {
+                sku: string;
+                manage_inventory: boolean;
+                inventory_items?: { inventory_item_id: string }[];
+              }[]
+            ).map((v) => [
+              v.sku,
+              [v.manage_inventory, (v.inventory_items ?? []).map((i) => i.inventory_item_id)],
+            ]),
+          );
+        };
+        const [a] = dome.variants;
+        const count = (manage_inventory: boolean) =>
+          admin(`/admin/products/${dome.id}/variants/${a!.id}`, { manage_inventory });
+        expect((await count(true)).status).toBe(200);
+        const own = ((await items())["CAM-A"] as [boolean, string[]])[1];
+        expect(own).toHaveLength(1);
+        for (const route of ROUTES) {
+          expect((await count(false)).status).toBe(200);
+          expect(await items()).toEqual({ "CAM-A": [false, []], "CAM-B": [false, []] });
+          // A counted before, B never: A gets its item back, B a new one.
+          const { status, data } = await upload(
+            domeRows({ "Variant Manage Inventory": "TRUE" }),
+            route,
+          );
+          expect([route, status, data.message]).toEqual([route, 202, undefined]);
+          expect((await confirm(data.transaction_id, route)).status).toBe(202);
+          await ended(data.transaction_id);
+          const after = await items();
+          expect([route, after["CAM-A"]]).toEqual([route, [true, own]]);
+          expect(after["CAM-B"]).toEqual([true, [expect.any(String)]]);
+          // B back off, for the next route.
+          expect(
+            (
+              await admin(`/admin/products/${dome.id}/variants/${dome.variants[1]!.id}`, {
+                manage_inventory: false,
+              })
+            ).status,
+          ).toBe(200);
+        }
+      });
+
       it("a new product without a price is saved; the shop has no price for it", async () => {
         const seeded = await seedStore(getContainer(), client!);
         const { data } = await upload([newRow("ask", { "Variant Price BDT": "" })]);

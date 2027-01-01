@@ -212,7 +212,7 @@ export function seoCenterRoute(req, url, body, { me }) {
         200,
         {
           enabled: state.indexNowOn,
-          key_url: state.indexNowOn ? `${SITE}/0123456789abcdef.txt` : null,
+          key_url: state.indexNowOn ? `${SITE}/fakeindexnowkey.txt` : null,
           log: state.log,
         },
       ];
