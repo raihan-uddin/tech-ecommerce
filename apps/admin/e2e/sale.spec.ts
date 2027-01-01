@@ -293,3 +293,32 @@ for (const width of [1440, 390]) {
     expect(overflow).toBe(false);
   });
 }
+
+test("offline a save and an end fail at once, and are not sent by themselves later (issue 2437)", async ({
+  page,
+}) => {
+  const sent = async () =>
+    ((await (await fetch(`${fake}/log`)).json()) as string[]).filter((l) =>
+      /^(POST|DELETE) .*\/sale$/.test(l),
+    );
+  await open(page, manager);
+  await card(page).getByLabel("Sale price (whole taka)").fill("18000");
+  await fillDates(page);
+  await page.context().setOffline(true);
+  await card(page).getByRole("button", { name: "Save sale" }).click();
+  await expect(card(page).getByRole("alert")).toContainText("Not saved");
+  await page.context().setOffline(false);
+  await page.waitForTimeout(300);
+  expect(await sent()).toEqual([]);
+  await card(page).getByRole("button", { name: "Save sale" }).click();
+  await expect(card(page).getByText(/^৳18,000 now/)).toBeVisible();
+
+  await page.context().setOffline(true);
+  await card(page).getByRole("button", { name: "End sale" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "End sale" }).click();
+  await expect(card(page).getByRole("alert")).toContainText("Not saved");
+  await page.context().setOffline(false);
+  await page.waitForTimeout(300);
+  expect(await sent()).toHaveLength(1);
+  await expect(card(page).getByText(/^৳18,000 now/)).toBeVisible();
+});

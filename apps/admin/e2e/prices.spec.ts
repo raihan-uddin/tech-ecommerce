@@ -487,3 +487,19 @@ test("states: API down with Retry, and no match with Clear filters", async ({ pa
   await page.getByRole("button", { name: "Clear filters" }).first().click();
   await expect(price(page, "Acme Dome 4MP")).toBeVisible();
 });
+
+test("offline a save fails at once, and is not sent by itself later (issue 2437)", async ({
+  page,
+}) => {
+  await open(page);
+  await price(page, "Patch cord 03").fill("170");
+  await page.context().setOffline(true);
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(bar(page)).toContainText("0 saved, 1 not saved.");
+  await page.context().setOffline(false);
+  await page.waitForTimeout(300);
+  const log = (await (await fetch(`${fake}/log`)).json()) as string[];
+  expect(log.filter((l) => /^POST .*\/variants\//.test(l))).toEqual([]);
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "1 saved." })).toBeAttached();
+});

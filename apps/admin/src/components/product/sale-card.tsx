@@ -212,6 +212,8 @@ function SaleEditor({
   const askReason = owner && (below || needReason);
 
   const mutation = useMutation({
+    // Offline it fails at once, instead of waiting and then saving by itself.
+    networkMode: "always",
     mutationFn: async () => {
       const built = paid === null ? null : saleBody(form, paid, new Date(), askReason);
       if (!built || "error" in built) {
@@ -252,6 +254,7 @@ function SaleEditor({
     },
   });
   const end = useMutation({
+    networkMode: "always",
     mutationFn: async () => {
       try {
         // Read again first: an upcoming sale may have started meanwhile, and "Cancel sale" must
