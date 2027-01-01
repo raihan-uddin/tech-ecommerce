@@ -1,15 +1,8 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 // Issue 2322: scripts run only with the response's nonce, and every page still hydrates.
 
 const fake = "http://127.0.0.1:4011";
-const repo = join(import.meta.dirname, "../../..");
-const client = JSON.parse(
-  readFileSync(join(repo, "clients", process.env.CLIENT ?? "", "client.json"), "utf8"),
-) as { domains: string[] };
-
 const PAGES = [
   "/",
   "/catalogue",
@@ -93,7 +86,7 @@ test("the policy has a fresh nonce per answer and no inline scripts without it",
   expect(policy).not.toMatch(/script-src[^;]*unsafe/);
   expect(policy).toContain("style-src 'self' 'unsafe-inline'");
   expect(policy).toContain("frame-ancestors 'none'");
-  for (const domain of client.domains) expect(policy).toContain(` https://*.${domain}`);
+  // The client's photo hosts: smoke.spec.ts, for whichever client was built.
   expect(nonceOf(policy)).not.toBe(nonceOf(second.headers()["content-security-policy"]!));
   expectScriptsNonced(await first.text(), nonceOf(policy));
   // No cache may keep a page, or its nonce would be handed out again.
