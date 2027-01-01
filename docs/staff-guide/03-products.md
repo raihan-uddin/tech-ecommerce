@@ -27,6 +27,13 @@ The box **Price** is at the top of every product page.
 
 You never need the menu of the box **Variants** or its **Edit prices** table for this.
 
+**Does a save say that the product has a special price?** That is a price for some customers only, for example for a customer group or from a certain quantity. Change the normal price in the box **Price**: the special price stays. Do you want to remove the special price? **This removes all prices of the variant**: the normal price, a "Price Bangladesh" and every special price. Does the variant have another special price that must stay? Do not do this, ask our support. Otherwise:
+
+1. Write down the normal price and the card price.
+2. Open the variant. In the card **Price info**, empty **Card price**, switch on **Call for price** and press **Save price info**. Customers cannot buy the variant now.
+3. Switch **Call for price** off and press **Save price info** again.
+4. Go back to the product and type the normal price in the box **Price**. Press **Save price**. Then enter the card price again in the card **Price info**, if there was one.
+
 **Does the box say the product also has a "Price Bangladesh"?** Then customers pay that number, not the shop price. Leave **Remove "Price Bangladesh" when I save** ticked (it is ticked already) and save the price: then customers pay the price you typed.
 
 **Does the box say "This product has no price: customers cannot buy it"?** Type the price and press **Save price**.
@@ -44,7 +51,7 @@ Roles that may see prices but not change them see the box without the field and 
 The box **Price** shows the card price and whether call for price is on. To change them, press **Change card price or call for price** in the box: it opens the variant. Its card **Price info** has:
 
 - **Card price**: only if paying by card costs more. Empty = no separate card price. It must lie between the price and 1.5 × the price; when a new price no longer fits it, the box **Price** asks for the new card price and saves both together.
-- **Call for price**: hides the price and the cart button, and customers call you. **Switching it on deletes the price.** To sell normally again, switch it off, save, and type the price again in the box **Price** on the product page.
+- **Call for price**: hides the price and the cart button, and customers call you. **Switching it on deletes all prices of the variant, also special prices, for example for a customer group.** To sell normally again, switch it off, save, and type the price again in the box **Price** on the product page.
 - **Cost price** and the margin: only roles that may see the cost price see this part.
 
 ## Change the name, description and photos
@@ -224,7 +231,8 @@ The shop refuses a file that:
 - still has the example row of the template
 - has a price with a comma, letters or a currency sign, a price of 0 or less, or one with more than two digits after the point
 - has a SKU, barcode or **Handle** that Excel shortened, such as `8.80E+12`, or a title or description with damaged letters, such as `???` or `à¦•`
-- has the same column twice, or a second column with prices in taka that no product in the file needs. You added it, or it comes from **Products → Export** because only a customer group has a price in that region: then delete the column
+- has the same column twice
+- has a second column with prices in taka that no product in the file needs: delete that column. Perhaps you added it, or **Products → Export** made it because a customer group has its own price in that region
 - has something other than TRUE or FALSE under a column such as **Variant Manage Inventory**
 - has a **Variant Id** twice, or one that the product does not have
 - would remove a price, a variant or an option of a product

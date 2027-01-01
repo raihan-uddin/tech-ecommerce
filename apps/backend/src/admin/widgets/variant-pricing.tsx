@@ -158,8 +158,8 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
                     {t({ en: "Call for price", bn: "দাম জানতে কল করুন" })}
                   </Label>
                   <Help
-                    en="Hides the price and Add to cart; shoppers call you. Switching it on removes the cash price; set it again in the price editor."
-                    bn='দাম ও "কার্টে যোগ করুন" বাটন লুকানো থাকবে; গ্রাহক আপনাকে কল করবেন। চালু করলে ক্যাশে দাম মুছে যাবে; পরে প্রাইস এডিটরে আবার দিন।'
+                    en="Hides the price and Add to cart; shoppers call you. Switching it on removes all prices of this variant, also special prices. Type the normal price again later in the box “Price” on the product's page."
+                    bn='দাম ও "কার্টে যোগ করুন" বাটন লুকানো থাকবে; গ্রাহক আপনাকে কল করবেন। চালু করলে এই ভ্যারিয়েন্টের সব দাম মুছে যাবে, বিশেষ দামও। পরে পণ্যের পেজের “দাম” বক্সে সাধারণ দাম আবার লিখুন।'
                   />
                 </div>
                 <Switch

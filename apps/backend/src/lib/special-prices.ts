@@ -4,7 +4,7 @@
 // text in both languages (admin/lib/sdk.ts), so no server code here.
 
 export const SPECIAL_PRICE_STAYS =
-  'Not saved. This product has a special price, for example for a customer group or from a certain quantity, and this save would remove it. Change the normal price in the box "Price" on the product\'s page: the special price stays. Do you want to remove the special price? Open the variant, switch on "Call for price" in its card "Price info" and save: that removes all prices of the variant. Then switch it off, save, and type the normal price again in the box "Price".';
+  'Not saved. This product has a special price, for example for a customer group or from a certain quantity, and this save would remove it. Change the normal price in the box "Price" on the product\'s page: the special price stays. To remove a special price, see "Change a price" in the staff guide or ask our support.';
 
 /** As in price-margin-guard.ts, which the admin cannot import. */
 type Price = {

@@ -8,6 +8,8 @@ export const NEEDS_COST_VIEW =
 /** More than any real variant has in one place: each is compared with the others. */
 export const MAX_PRICES = 50;
 export const TOO_MANY_PRICES = `Nothing was saved. One variant can have at most ${MAX_PRICES} prices of its own, and at most ${MAX_PRICES} in one price list.`;
+export const PRICE_TWICE =
+  "Nothing was saved. One of these prices is in this save twice. Load the page again.";
 export const PRICE_NOT_HERE =
   "Nothing was saved. One of these prices is not there any more, or belongs to something else. Load the page again.";
 

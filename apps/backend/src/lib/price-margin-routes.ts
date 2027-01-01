@@ -9,7 +9,7 @@ import {
   type PriceChange,
   type SellingPrice,
 } from "./price-margin-guard";
-import { PRICE_NOT_HERE, RULED_PRICE } from "./price-margin-text";
+import { PRICE_NOT_HERE, PRICE_TWICE, RULED_PRICE } from "./price-margin-text";
 import type { ImportRefusal } from "./product-import-problems";
 import { deny, requestPath, staffAccess } from "./rbac/guard";
 import { OWNER_ROLE } from "./rbac/matrix";
@@ -158,9 +158,14 @@ async function variantChanges(
   // A row belongs to one variant: named under another one in the same save, Medusa moves it there,
   // and the prices below it here are the ones charged.
   const ownerOf = new Map([...stored].flatMap(([id, own]) => own.map((p) => [p.id, id])));
+  const named = new Set<string>();
   for (const { id, prices } of sent) {
     for (const { id: row } of prices as { id?: string }[]) {
-      if (row && ownerOf.has(row) && ownerOf.get(row) !== id) throw notHere();
+      if (!row) continue;
+      if (ownerOf.has(row) && ownerOf.get(row) !== id) throw notHere();
+      // Medusa saves only the last line of a row; the checks would count them all.
+      if (named.has(row)) throw new MedusaError(MedusaError.Types.INVALID_DATA, PRICE_TWICE);
+      named.add(row);
     }
   }
   return sent.map(({ id, prices }) => {
@@ -379,10 +384,7 @@ export async function priceListPricesMarginGuard(
     const named = [...(body.delete ?? []), ...(body.update ?? []).map((p) => String(p.id))];
     // Each price is named once, as Medusa's page sends it.
     if (new Set(named).size !== named.length) {
-      throw new MedusaError(
-        MedusaError.Types.INVALID_DATA,
-        "Nothing was saved. One price is named twice.",
-      );
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, PRICE_TWICE);
     }
     if (named.length) {
       const here = (await req.scope
