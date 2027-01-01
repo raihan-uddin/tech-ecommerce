@@ -2230,6 +2230,8 @@ export const RETURNS = {
         "Not received: you can receive only at your own stock locations, and this return's location is not one of them.",
       halfDone:
         "Not received. A receive was begun and could not be dropped: finish or cancel it on the order in the old admin.",
+      unsure:
+        "The last step did not answer, so this receive may or may not be saved. The return has been read again: check the counts above before you try again.",
     },
     notComing: {
       title: "The old product will not come back",

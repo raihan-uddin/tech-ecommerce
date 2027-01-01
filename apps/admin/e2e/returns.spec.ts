@@ -49,6 +49,7 @@ const apiLog = async (): Promise<string[]> =>
   (await (await fetch(`${fake}/log`)).json()) as string[];
 const sentBody = async (path: string) =>
   (await fetch(`${fake}/fake/body?path=${encodeURIComponent(path)}`)).json();
+const listReads = async () => (await apiLog()).filter((l) => l === "GET /admin/returns").length;
 const writes = async () =>
   (await apiLog()).filter((l) => /^(POST|DELETE) \/admin\/returns/.test(l));
 
@@ -403,11 +404,57 @@ test("a figure the server no longer has is refused, and the board reads it again
   const d = drawer(page);
   await d.getByRole("combobox", { name: "Why does it not come back?" }).selectOption("other");
   await d.getByRole("button", { name: "Close the return" }).click();
+  const before = await listReads();
   await d.getByRole("button", { name: "Yes, go ahead" }).click();
   await expect(d.getByRole("alert")).toHaveText(
     "This return changed meanwhile. It has been read again; check it and try again.",
   );
-  expect((await apiLog()).filter((l) => l === "GET /admin/returns").length).toBeGreaterThan(1);
+  await expect.poll(listReads).toBeGreaterThan(before);
+});
+
+test("a confirm that fails drops nothing: the return is read again for staff to check", async ({
+  page,
+}) => {
+  await as(page, MANAGER);
+  await fetch(`${fake}/fake/answer`, {
+    method: "POST",
+    body: JSON.stringify({
+      method: "POST",
+      path: `/admin/returns/${ACCEPTED}/receive/confirm`,
+      status: 500,
+      body: { message: "Timed out" },
+    }),
+  });
+  await page.goto(`/orders/returns?return=${ACCEPTED}`);
+  const d = drawer(page);
+  await d.getByRole("textbox", { name: /good pieces$/ }).fill("1");
+  const before = await listReads();
+  await d.getByRole("button", { name: "Receive", exact: true }).click();
+  await expect(d.getByRole("alert")).toHaveText(
+    "The last step did not answer, so this receive may or may not be saved. The return has been read again: check the counts above before you try again.",
+  );
+  // The confirm may have gone through upstream: no DELETE of the receive.
+  expect(await writes()).toEqual([
+    `POST /admin/returns/${ACCEPTED}/receive`,
+    `POST /admin/returns/${ACCEPTED}/receive-items`,
+    `POST /admin/returns/${ACCEPTED}/receive/confirm`,
+  ]);
+  await expect.poll(listReads).toBeGreaterThan(before);
+});
+
+test("cancelled returns are read apart: only a replacement's is kept", async ({ page }) => {
+  await as(page, MANAGER);
+  const statuses: string[][] = [];
+  page.on("request", (r) => {
+    const u = new URL(r.url());
+    if (u.pathname.endsWith("/admin/returns")) statuses.push(u.searchParams.getAll("status"));
+  });
+  await page.goto("/orders/returns");
+  await expect(column(page, /^Requested/)).toBeVisible();
+  // The open returns have their own page; cancelled ones never take an open one's place.
+  expect(statuses).toEqual(
+    expect.arrayContaining([["open", "requested", "partially_received", "received"], ["canceled"]]),
+  );
 });
 
 test("no refund is made here: the old admin does it", async ({ page }) => {

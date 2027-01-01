@@ -393,7 +393,7 @@ function ReceiveForm({ card }: { card: Card }) {
   const reread = useAfterWrite(card);
   const toast = useToast();
   const save = useMutation({
-    mutationFn: async (): Promise<"done" | "half"> => {
+    mutationFn: async (): Promise<"done" | "half" | "unsure"> => {
       if (!bodies) return "done";
       await adminFetch(receivePath(card.id), { method: "POST", body: {} });
       try {
@@ -403,9 +403,8 @@ function ReceiveForm({ card }: { card: Card }) {
         if (bodies.dismiss) {
           await adminFetch(dismissItemsPath(card.id), { method: "POST", body: bodies.dismiss });
         }
-        await adminFetch(receiveConfirmPath(card.id), { method: "POST", body: {} });
-        return "done";
       } catch (e) {
+        // A step before confirm failed: nothing is received yet, so drop the begun receive.
         try {
           await adminFetch(receivePath(card.id), { method: "DELETE" });
         } catch {
@@ -413,6 +412,14 @@ function ReceiveForm({ card }: { card: Card }) {
         }
         throw e;
       }
+      try {
+        await adminFetch(receiveConfirmPath(card.id), { method: "POST", body: {} });
+      } catch {
+        // The confirm may have gone through upstream, and someone else may have begun a new
+        // receive since: drop nothing. The return is read again (onSettled) for staff to check.
+        return "unsure";
+      }
+      return "done";
     },
     onSuccess: (outcome) => {
       if (outcome === "done") {
@@ -426,11 +433,13 @@ function ReceiveForm({ card }: { card: Card }) {
   const failed =
     save.data === "half"
       ? R.halfDone
-      : error instanceof ApiError && error.status === 403
-        ? R.forbidden
-        : error
-          ? failure(error)
-          : null;
+      : save.data === "unsure"
+        ? R.unsure
+        : error instanceof ApiError && error.status === 403
+          ? R.forbidden
+          : error
+            ? failure(error)
+            : null;
   const set = (id: string, key: "good" | "damaged", v: string) => {
     setTyped((t) => ({ ...t, [id]: { good: "", damaged: "", ...t[id], [key]: v } }));
     save.reset();
