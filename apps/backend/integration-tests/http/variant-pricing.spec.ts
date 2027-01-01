@@ -1,5 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, ProductStatus } from "@medusajs/framework/utils";
 import { createPriceListsWorkflow, createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { catalogueVersion } from "../../src/lib/builder/catalogue-version";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -655,6 +655,83 @@ medusaIntegrationTestRunner({
           (await save({ amount: 3000, card_amount: 3300 }, orders.headers, plainId)).status,
         ).toBe(403);
         expect(await pricing(plainId)).toMatchObject({ amount: 3000, card_amount: null });
+      });
+
+      it("issue 2377: call for price switched on during a save with a card price: refused, nothing changed", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager");
+        const extras = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const [info] = await extras.createVariantPriceInfos([
+          { variant_id: plainId, card_amount: null, call_for_price: false },
+        ]);
+        const entries = async () =>
+          (await audit.listAuditEntries({ entity_id: plainId, action: "price.update" })).length;
+        const before = await entries();
+        // Somebody switches call for price on right after the save's plan has read it. The steps
+        // are told apart by the context Medusa passes (its idempotency key names the step).
+        const list = extras.listVariantPriceInfos.bind(extras);
+        const steps: string[] = [];
+        jest.spyOn(extras, "listVariantPriceInfos").mockImplementation(async (...args) => {
+          const rows = await list(...args);
+          const step = /:(plan-variant-shop-price|set-variant-price-info-with-price):/.exec(
+            JSON.stringify(args),
+          )?.[1];
+          if (step) steps.push(step);
+          if (step === "plan-variant-shop-price") {
+            await extras.updateVariantPriceInfos({ id: info!.id, call_for_price: true });
+          }
+          return rows;
+        });
+        const res = await save({ amount: 5000, card_amount: 5500 }, manager.headers, plainId);
+        jest.restoreAllMocks();
+        expect(steps).toEqual(["plan-variant-shop-price", "set-variant-price-info-with-price"]);
+        expect(res.status).toBe(400);
+        expect(res.data.message).toMatch(/^Call for price is on for this variant/);
+        expect(await extras.listVariantPriceInfos({ variant_id: plainId })).toMatchObject([
+          { call_for_price: true, card_amount: null },
+        ]);
+        expect(await entries()).toBe(before);
+      });
+
+      it("issue 2377: /shop-price and /pricing wait for the variant's price lock", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager");
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+          transaction(
+            fn: (trx: { raw(sql: string, b: unknown[]): Promise<unknown> }) => Promise<void>,
+          ): Promise<void>;
+        };
+        let release!: () => void;
+        const released = new Promise<void>((r) => (release = r));
+        let holding!: Promise<void>;
+        await new Promise<void>((locked) => {
+          holding = pg.transaction(async (trx) => {
+            await trx.raw(
+              `select pg_advisory_xact_lock(hashtext('technova.variant_price'), hashtext(?))`,
+              [plainId],
+            );
+            locked();
+            await released;
+          });
+        });
+        const shop = save({ amount: 5200 }, manager.headers, plainId);
+        const card = api.post(
+          `/admin/variants/${plainId}/pricing`,
+          { card_amount: null, call_for_price: false },
+          { headers: manager.headers, ...ok },
+        );
+        // Another variant does not wait.
+        expect((await save({ amount: 5100, remove_region: false }, manager.headers)).status).toBe(
+          200,
+        );
+        await new Promise((r) => setTimeout(r, 500));
+        expect((await read(plainId, manager.headers)).data.pricing).toMatchObject({ amount: 4500 });
+        release();
+        await holding;
+        expect((await shop).status).toBe(200);
+        expect((await card).status).toBe(200);
+        expect((await read(plainId, manager.headers)).data.pricing).toMatchObject({ amount: 5200 });
       });
 
       it("without the rights: 403 with the keys; reading needs prices.view; no cost without cost.view", async () => {
