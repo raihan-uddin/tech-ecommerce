@@ -838,6 +838,10 @@ export const ORDERS = {
     items: "Items",
     itemLine: (qty: string, price: string) => `${qty} × ${price}`,
     returnedUnits: (qty: string) => `${qty} came back`,
+    stateLoading: "Loading the stage and payment…",
+    stateFailed:
+      "The stage and payment of this order could not be loaded, so it is not shown whether it is paid. Try again, or check it in the old admin.",
+    retry: "Retry",
     sku: (sku: string) => `SKU ${sku}`,
     amounts: "Amounts",
     subtotal: "Products",

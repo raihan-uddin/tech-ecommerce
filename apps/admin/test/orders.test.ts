@@ -148,6 +148,53 @@ describe("the drawer's amounts (orderAmounts, as the invoice)", () => {
     expect(a.items.map((i) => i.ordered)).toEqual([1000]);
   });
 
+  it("keeps the invoice's rates, and its unit price with VAT on top after a part return", () => {
+    // 2 × ৳1,000 with 7.5% VAT on top, one came back; a 1.5% online-payment fee; ৳120 delivery.
+    const partReturn = {
+      id: ORDER,
+      display_id: 1043,
+      created_at: "2027-01-01T04:00:00Z",
+      total: 1230,
+      item_total: 1110,
+      item_discount_total: 0,
+      shipping_total: 120,
+      items: [
+        {
+          id: "ordli_1",
+          title: "NVR",
+          quantity: 2,
+          unit_price: 1000,
+          // Medusa works these out on the unit that remains.
+          original_total: 1075,
+          total: 1075,
+          tax_lines: [{ rate: 7.5, total: 75 }],
+          detail: { return_received_quantity: 1, return_dismissed_quantity: 0 },
+        },
+        {
+          id: "ordli_fee",
+          title: "Online payment fee",
+          quantity: 1,
+          unit_price: 35,
+          total: 35,
+          metadata: { payment_fee: { code: "bkash", percent: 1.5 } },
+        },
+      ],
+    };
+    const a = amountRows(partReturn);
+    expect(a.rows).toEqual([
+      { label: "Products", amount: 2150 },
+      { label: "Returned items", amount: -1075 },
+      { label: "Delivery", amount: 120 },
+      { label: "Online payment fee (1.5%)", amount: 35 },
+    ]);
+    expect(a.rows.reduce((t, r) => t + r.amount, 0)).toBe(a.total);
+    expect(a.vat).toEqual([{ label: "Includes VAT 7.5%", amount: 75 }]);
+    // The fee is no product line; the product reads as ordered, ৳1,075 a unit with its VAT.
+    expect(a.items.map((i) => [i.line.id, i.ordered, i.returned, i.unitPrice])).toEqual([
+      ["ordli_1", 2150, 1, 1075],
+    ]);
+  });
+
   it("asks the queue for the day the order was placed, in Dhaka", () => {
     const url = new URL(dayQueuePath("2026-12-31T19:00:00Z"), "http://x");
     expect(url.searchParams.get("from")).toBe("2027-01-01");

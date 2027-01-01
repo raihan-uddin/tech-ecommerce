@@ -70,8 +70,8 @@ test("1440: stages with counts, rows, filters and the order drawer", async ({ pa
   await page.goto("/orders");
   await expect(page.getByRole("heading", { name: "Orders", level: 1 })).toBeVisible();
   for (const [name, count] of [
-    ["All", 64],
-    ["New", 15],
+    ["All", 65],
+    ["New", 16],
     ["Paid", 7],
     ["Packed", 7],
     ["Shipped", 7],
@@ -92,20 +92,20 @@ test("1440: stages with counts, rows, filters and the order drawer", async ({ pa
   await expect(first).toContainText("No courier yet");
   await expect(first).toContainText("12m");
   await expect(table.locator("tbody tr").filter({ hasText: "Stock short" }).first()).toBeVisible();
-  await expect(page.getByText("1–50 of 64")).toBeVisible();
+  await expect(page.getByText("1–50 of 65")).toBeVisible();
   await shot(page, "orders-1440");
 
   // A stage: the tab is in the URL and the queue is asked for it.
-  await tab(page, /^New 15$/).click();
+  await tab(page, /^New 16$/).click();
   await expect(page).toHaveURL(/\/orders\?tab=new$/);
-  await expect(table.locator("tbody tr")).toHaveCount(15);
+  await expect(table.locator("tbody tr")).toHaveCount(16);
   expect(await apiLog()).toContain("GET /admin/order-queue");
 
   // A filter: the counts follow it, the list shows only that payment.
   await page.getByRole("combobox", { name: "Payment" }).click();
   await page.getByRole("option", { name: "Pay at showroom" }).click();
   await expect(page).toHaveURL(/payment=showroom/);
-  await expect(tab(page, /^All \d+$/)).not.toHaveText("All 64");
+  await expect(tab(page, /^All \d+$/)).not.toHaveText("All 65");
   for (const row of await table.locator("tbody tr").all()) {
     await expect(row).toContainText("Showroom");
   }
@@ -207,6 +207,34 @@ test("opened from a link: stage and payment from the queue, no COD step on a non
   await expect(d).toContainText("৳4,920");
 });
 
+for (const [name, body] of [
+  ["cannot be read", { status: 503, body: { message: "Service unavailable" } }],
+  // More than 200 orders that day: the order is not among the rows the drawer reads.
+  ["misses the order", { status: 200, body: { orders: [], count: 0, offset: 0, limit: 200 } }],
+] as const) {
+  test(`opened from a link, when the queue ${name}: it says so, and Retry reads it`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await as(page, MANAGER);
+    // The list asks the queue first; the drawer's look at the order's day is the second ask.
+    await fetch(`${fake}/fake/answer`, {
+      method: "POST",
+      body: JSON.stringify({ method: "GET", path: "/admin/order-queue", skip: 1, ...body }),
+    });
+    await page.goto(`/orders?tab=new&order=${COUPON}`);
+    const d = drawer(page);
+    await expect(d.getByRole("heading", { name: `Order ${no(1097)}` })).toBeVisible();
+    await expect(d.getByRole("alert")).toContainText("could not be loaded");
+    await expect(d.getByText("Packed", { exact: true })).toHaveCount(0);
+    await expect(d.getByText("Paid", { exact: true })).toHaveCount(0);
+    await d.getByRole("button", { name: "Retry" }).click();
+    await expect(d.getByText("Packed", { exact: true })).toBeVisible();
+    await expect(d.getByText("Paid", { exact: true })).toBeVisible();
+    await expect(d.getByRole("alert")).toHaveCount(0);
+  });
+}
+
 test("own delivery is named, and closing the drawer keeps the page", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await as(page, MANAGER);
@@ -266,11 +294,11 @@ for (const width of [768, 390]) {
       await expect(page.getByRole("combobox", { name: "Payment" })).toBeVisible();
       await page.getByRole("button", { name: "Filters" }).click();
       const cards = page.getByRole("list", { name: "Orders" }).locator("> li");
-      await expect(cards).toHaveCount(15);
+      await expect(cards).toHaveCount(16);
       await expect(cards.first()).toContainText(no(1100));
       await expect(cards.first()).toContainText("12m");
     } else {
-      await expect(page.locator("table tbody tr")).toHaveCount(15);
+      await expect(page.locator("table tbody tr")).toHaveCount(16);
     }
     await shot(page, `orders-${width}`);
     await page

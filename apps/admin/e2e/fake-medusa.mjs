@@ -1272,7 +1272,31 @@ function freshOrders() {
     };
   });
 }
-const ORDERS_LIST = freshOrders();
+// #20140 is the Customers screen's (issue 2397) Rahim Ahmed's newest order: the screen links
+// to it, so it is in the queue too. Older than the 64 above, so it comes last.
+const RAHIM_ORDER = {
+  id: "order_01JG3Z8Q4W5E6R7T8Y9W0V0001",
+  display_id: 20140,
+  created_at: new Date(QUEUE_NOW - 9 * 86_400_000).toISOString(),
+  customer: "Rahim Ahmed",
+  phone: "01711000001",
+  district: "Dhaka",
+  address: "House 12, Road 4, Dhanmondi, Dhaka",
+  items: [{ title: "8-camera package", quantity: 1 }],
+  total: 68500,
+  payment: "cod",
+  paid: false,
+  cod_call: null,
+  delivery: "inside_dhaka",
+  courier: null,
+  tracking_number: null,
+  status: "new",
+  stock_short: false,
+  to_pack: [{ id: "ordli_rahim_0", quantity: 1 }],
+  _items: [{ id: "ordli_rahim_0", title: "8-camera package", quantity: 1, unit_price: 68380 }],
+  _coupon: 0,
+};
+const ORDERS_LIST = [...freshOrders(), RAHIM_ORDER];
 const QUEUE_TABS = ["all", "new", "paid", "packed", "shipped", "delivered", "cancelled", "returns"];
 const publicRow = (row) =>
   Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith("_")));
@@ -1438,6 +1462,8 @@ function ordersRoute(req, url) {
     ];
   }
   if (url.pathname === "/admin/orders") {
+    // A customer's orders are the Customers screen's (issue 2397).
+    if (q.has("customer_id")) return null;
     if (!can("orders.view")) return [403, { type: "not_allowed", message: "Not allowed" }];
     const text = (q.get("q") ?? "").trim().toLowerCase();
     const limit = Number(q.get("limit") ?? 20);
@@ -1480,6 +1506,8 @@ function ordersRoute(req, url) {
       : [404, { type: "not_found", message: "Order not found" }];
   }
   if (url.pathname === "/admin/audit") {
+    // Only an order's history; other screens answer for theirs.
+    if (!(q.get("entity_id") ?? "").startsWith("order_")) return null;
     if (!can("audit.view")) return [403, { type: "not_allowed", message: "Not allowed" }];
     const r = ORDERS_LIST.find((o) => o.id === q.get("entity_id"));
     const entries = r

@@ -277,13 +277,14 @@ export function amountRows(order: OrderDetail) {
     })),
     ...(a.returned > 0 ? [{ label: D.returned, amount: -a.returned }] : []),
     { label: D.shipping, amount: a.delivery },
-    ...(a.fee ? [{ label: D.fee(formatNumber(a.fee.percent)), amount: a.fee.amount }] : []),
+    ...(a.fee ? [{ label: D.fee(String(a.fee.percent)), amount: a.fee.amount }] : []),
     ...(a.adjustment ? [{ label: D.adjustment, amount: a.adjustment }] : []),
   ];
   return {
-    items: a.items,
+    // The unit price as the invoice shows it: the line as ordered, VAT inside, per unit.
+    items: a.items.map((i) => ({ ...i, unitPrice: i.ordered / Number(i.line.quantity || 1) })),
     rows,
-    vat: a.vat.map((v) => ({ label: D.vat(formatNumber(v.rate_pct)), amount: v.amount })),
+    vat: a.vat.map((v) => ({ label: D.vat(String(v.rate_pct)), amount: v.amount })),
     total: a.total,
   };
 }

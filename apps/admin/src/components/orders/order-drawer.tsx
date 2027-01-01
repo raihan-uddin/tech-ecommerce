@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Drawer, formatNumber, formatPrice } from "@technova/ui";
+import { Button, Drawer, Skeleton, formatNumber, formatPrice } from "@technova/ui";
 import type { ReactNode } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
@@ -97,7 +97,12 @@ export function OrderDrawer({
         <LoadingState />
       ) : (
         <div className="flex flex-col gap-5">
-          <Head order={o} row={state} />
+          <Head
+            order={o}
+            row={state}
+            lookup={row ? "ok" : day.isPending ? "loading" : state ? "ok" : "failed"}
+            onRetry={() => void day.refetch()}
+          />
           <Actions id={o.id} row={state} permissions={permissions} storeHost={storeHost} />
           <Amounts order={o} />
           <div className="grid gap-5 sm:grid-cols-2">
@@ -141,10 +146,39 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Head({ order, row }: { order: OrderDetail; row: QueueRow | null }) {
+function Head({
+  order,
+  row,
+  lookup,
+  onRetry,
+}: {
+  order: OrderDetail;
+  row: QueueRow | null;
+  /** The queue's row: given, being read, or not read (an error, or not in the day's first 200). */
+  lookup: "ok" | "loading" | "failed";
+  onRetry: () => void;
+}) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <p className="text-body text-fg-secondary">{D.placed(dateTime(order.created_at))}</p>
+      {lookup === "loading" ? (
+        <span role="status" className="flex gap-2">
+          <span className="sr-only">{D.stateLoading}</span>
+          <Skeleton className="h-6 w-16 rounded-full" />
+          <Skeleton className="h-6 w-12 rounded-full" />
+        </span>
+      ) : null}
+      {lookup === "failed" ? (
+        <div
+          role="alert"
+          className="flex w-full flex-wrap items-center gap-2 rounded-xl bg-status-warning-soft p-3"
+        >
+          <p className="min-w-0 flex-1 text-body-sm text-status-warning-text">{D.stateFailed}</p>
+          <Button variant="secondary" onClick={onRetry}>
+            {D.retry}
+          </Button>
+        </div>
+      ) : null}
       {row ? <Pill tone={STATUS_TONE[row.status]}>{ORDERS.status[row.status]}</Pill> : null}
       {row ? (
         <Pill title={ORDERS.payment[row.payment]}>{ORDERS.paymentShort[row.payment]}</Pill>
@@ -225,7 +259,7 @@ function Amounts({ order }: { order: OrderDetail }) {
     <>
       <Section title={D.items}>
         <ul className="flex flex-col divide-y divide-line-default">
-          {items.map(({ line: i, returned, ordered }) => (
+          {items.map(({ line: i, returned, ordered, unitPrice }) => (
             <li key={i.id} className="flex items-start gap-3 py-2.5">
               <Thumb src={i.thumbnail ?? null} />
               <div className="flex min-w-0 flex-1 flex-col">
@@ -243,7 +277,7 @@ function Amounts({ order }: { order: OrderDetail }) {
                     .join(" · ")}
                 </span>
                 <span className="text-body-sm text-fg-secondary">
-                  {D.itemLine(formatNumber(Number(i.quantity)), formatPrice(Number(i.unit_price)))}
+                  {D.itemLine(formatNumber(Number(i.quantity)), formatPrice(unitPrice))}
                   {returned > 0 ? ` · ${D.returnedUnits(formatNumber(returned))}` : ""}
                 </span>
               </div>
