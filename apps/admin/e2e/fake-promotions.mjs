@@ -313,6 +313,12 @@ function flashAnswer(list, catalogue) {
   };
 }
 
+/** Medusa takes each identifier once, also of a campaign that no coupon uses. */
+const identifierTaken = ({ campaign_identifier: name }) =>
+  campaigns.some((x) => x.campaign_identifier === name)
+    ? invalid(`Promotion campaign with campaign_identifier: ${name}, already exists.`)
+    : null;
+
 /** A coupon's version, as apps/backend/src/lib/record-version.ts: of what it holds now. */
 const couponVersion = (promo) =>
   createHash("sha256").update(JSON.stringify(promo)).digest("hex").slice(0, 32);
@@ -458,6 +464,7 @@ function route(req, url, body, { me, catalogue }) {
     }
     if (req.method !== "POST") return notFound;
     if (!c[1]) {
+      if (identifierTaken(body)) return identifierTaken(body);
       const made = { id: ulid("procamp", 100 + campaigns.length), ...body };
       campaigns.push(made);
       return [200, { campaign: made }];
@@ -471,8 +478,9 @@ function route(req, url, body, { me, catalogue }) {
   if (!id) {
     if (req.method === "GET") return [200, { promotions, count: promotions.length }];
     if (promotions.some((x) => x.code === body.code)) {
-      return invalid(`Promotion with code ${body.code} already exists.`);
+      return invalid(`Promotion with code: ${body.code}, already exists.`);
     }
+    if (body.campaign && identifierTaken(body.campaign)) return identifierTaken(body.campaign);
     if ("limit" in body || body.campaign?.budget) return invalid("no limits for now");
     const campaign = body.campaign
       ? { id: ulid("procamp", 100 + campaigns.length), ...body.campaign }

@@ -571,6 +571,16 @@ export function draftOfCoupon(p: Promotion): CouponDraft {
   };
 }
 
+/** The minimum-order rules as this screen does not show them: how they compare, and with how much. */
+const minimumShape = (p: Promotion) =>
+  (p.rules ?? [])
+    .filter((r) => r.attribute === MIN_SPEND_ATTRIBUTE)
+    .map((r) => `${r.operator}:${(r.values ?? []).length}`)
+    .sort()
+    .join();
+/** As a save of this screen leaves them (`minimumBatch`). */
+const savedShape = (d: CouponDraft) => (d.minimum.trim() ? "gte:1" : "");
+
 /** What the form edits, as the server answers it once saved ("010" comes back as "10"). */
 const asSaved = (d: CouponDraft): CouponDraft => ({
   ...d,
@@ -597,6 +607,8 @@ export function couponChangedElsewhere(
     const own = before.campaign ? false : sent.some((d) => d.starts || d.ends);
     if (!own) return true;
   }
+  const shape = minimumShape(after);
+  if (shape !== minimumShape(before) && !sent.some((d) => savedShape(d) === shape)) return true;
   const was = draftOfCoupon(before);
   const now = draftOfCoupon(after);
   const mine = sent.map(asSaved);
@@ -605,8 +617,17 @@ export function couponChangedElsewhere(
   );
 }
 
-/** A campaign identifier for the coupon's dates: the code, lower case ("eid10"). */
-export const campaignIdentifier = (code: string) => code.trim().toLowerCase();
+/**
+ * An identifier for the campaign of a coupon's dates: the code and a few random letters
+ * ("eid10-k3x9q2"). Medusa takes each one once, also after the coupon is deleted or when a save
+ * stopped before the campaign was linked. Staff see the campaign's name, which is the code.
+ */
+export const campaignIdentifier = (code: string) =>
+  `${code.trim().toLowerCase()}-${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}`;
+
+/** Whether a 400 of Medusa says that the coupon's code is taken, not anything else. */
+export const isCodeTaken = (detail: string | null) =>
+  /^Promotion with code\b.*already exists/i.test(detail ?? "");
 
 /**
  * POST /admin/promotions for a new coupon. No usage limit (chapter 6, "not yet"): the body never

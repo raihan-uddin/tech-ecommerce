@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PROMOTIONS } from "../src/lib/messages.ts";
 import {
+  campaignIdentifier,
   campaignOf,
   checkCampaign,
   checkCoupon,
@@ -12,6 +13,7 @@ import {
   emptyCoupon,
   formatDhaka,
   fromDhakaInput,
+  isCodeTaken,
   isSimpleCoupon,
   listBody,
   minimumBatch,
@@ -202,7 +204,7 @@ describe("coupons", () => {
       },
       campaign: {
         name: "EID300",
-        campaign_identifier: "eid300",
+        campaign_identifier: expect.stringMatching(/^eid300-[a-z0-9]{6}$/),
         starts_at: null,
         ends_at: "2027-01-15T17:59:00.000Z",
       },
@@ -210,6 +212,24 @@ describe("coupons", () => {
     });
     expect(JSON.stringify(body)).not.toMatch(/limit/);
     expect(newCouponBody({ ...coupon(), ends: "" }, "bdt")).not.toHaveProperty("campaign");
+  });
+
+  it("names the campaign of the dates anew each time, so the code can be used again", () => {
+    const made = new Set(Array.from({ length: 50 }, () => campaignIdentifier(" EID10 ")));
+    expect(made.size).toBe(50);
+    for (const name of made) expect(name).toMatch(/^eid10-[a-z0-9]{6}$/);
+  });
+
+  it("says that the code is taken only when Medusa says it of the code", () => {
+    expect(isCodeTaken("Promotion with code: EID10, already exists.")).toBe(true);
+    for (const other of [
+      "Promotion campaign with campaign_identifier: eid10, already exists.",
+      "Invalid request: Value for field 'code' must be unique",
+      "",
+      null,
+    ]) {
+      expect(isCodeTaken(other)).toBe(false);
+    }
   });
 
   it("writes the minimum order as the cart amount rule, only when it changed", () => {
@@ -490,6 +510,31 @@ describe("couponChangedElsewhere (issue 2449)", () => {
     }
     // What no form edits (another feature's note) is not a change of the coupon.
     expect(couponChangedElsewhere(was, { ...was, metadata: { note: "x" } }, [])).toBe(false);
+  });
+
+  it("names another comparison or a second amount of the minimum order, also with the same first amount", () => {
+    const rule = (operator: string, ...values: string[]) => ({
+      id: "r",
+      attribute: "original_item_total",
+      operator,
+      values: values.map((value) => ({ value })),
+    });
+    const before = { ...was, rules: [rule("gte", "500")] };
+    const minimum = draftOfCoupon(before);
+    expect(couponChangedElsewhere(before, { ...before }, [])).toBe(false);
+    for (const rules of [
+      [rule("gt", "500")],
+      [rule("gte", "500", "900")],
+      [rule("gte", "500"), rule("gte", "900")],
+    ]) {
+      expect(couponChangedElsewhere(before, { ...before, rules }, [])).toBe(true);
+      expect(couponChangedElsewhere(before, { ...before, rules }, [minimum])).toBe(true);
+      // Saved here over such a rule: it is as this screen leaves it.
+      expect(couponChangedElsewhere({ ...before, rules }, before, [minimum])).toBe(false);
+    }
+    // The minimum that a save of this page added or took out.
+    expect(couponChangedElsewhere(was, before, [minimum])).toBe(false);
+    expect(couponChangedElsewhere(before, was, [{ ...minimum, minimum: "" }])).toBe(false);
   });
 
   it("does not take a save of this page that stopped part way for someone else's", () => {

@@ -72,6 +72,7 @@ type State = {
     rules: { attribute: string; values: { value: string }[] }[];
     campaign: { ends_at: string | null } | null;
   }[];
+  campaigns: unknown[];
 };
 const state = async (): Promise<State> => (await fetch(`${fake}/fake/promotions`)).json();
 
@@ -696,8 +697,47 @@ test("a coupon save that stopped part way is finished by the next one, not taken
   await expect(page.getByText("The coupon is saved, but not all of the change.")).toBeVisible();
   await changeCoupon(WELCOME, { code: "WELCOME20" });
   await save.click();
-  await expect(page.getByText("Someone changed this coupon")).toBeVisible();
+  // The minimum of this page landed before theirs: "nothing was saved" would not be true.
+  await expect(page.getByText(/Only part of your change was saved/)).toBeVisible();
   expect((await now()).code).toBe("WELCOME20");
+  await page.getByRole("button", { name: "Load it again" }).click();
+  await expect(page.getByRole("textbox", { name: "Code" })).toHaveValue("WELCOME20");
+  await page.getByRole("textbox", { name: "Percent off (1–90)" }).fill("16");
+  await changeCoupon(WELCOME, { code: "WELCOME30" });
+  await save.click();
+  await expect(page.getByText(/Nothing was saved/)).toBeVisible();
+});
+
+test("a coupon's first dates: a save that stops before they are linked is finished by the next", async ({
+  page,
+}) => {
+  const EID300 = "promo_01JG3Z8Q4W5E6R7T8Y9W0V0002";
+  const campaigns = async () => (await state()).campaigns.length;
+  const before = await campaigns();
+  await open(page, owner, `/promotions/coupons/${EID300}`);
+  await page.getByLabel("Ends (Dhaka time)").fill("2099-01-05T10:00");
+  // The campaign is made; the write that links it gets no answer.
+  await page.route(`**/api/admin/promotions/${EID300}`, (route) =>
+    route.request().postData()?.includes("campaign_id")
+      ? route.fulfill({ status: 503, body: "{}" })
+      : route.fallback(),
+  );
+  const save = page.getByRole("button", { name: "Save coupon" });
+  await save.click();
+  await expect(page.getByText("The coupon is saved, but not all of the change.")).toBeVisible();
+  await page.unroute(`**/api/admin/promotions/${EID300}`);
+  await save.click();
+  const now = async () => (await state()).promotions.find((p) => p.id === EID300)!;
+  await expect.poll(async () => (await now()).campaign?.ends_at).toMatch(/^2099-01-05T04:00/);
+  await expect(page.getByText(/This code is taken/)).toHaveCount(0);
+  expect(await campaigns()).toBe(before + 1);
+
+  // A code that is taken is still said.
+  await open(page, owner, "/promotions/coupons/new");
+  await page.getByRole("textbox", { name: "Code" }).fill("WELCOME10");
+  await page.getByRole("textbox", { name: "Percent off (1–90)" }).fill("5");
+  await save.click();
+  await expect(page.getByText(/This code is taken/)).toBeVisible();
 });
 
 test("a coupon someone else changes while it is being saved: the rest is not written over it", async ({

@@ -15,6 +15,7 @@ import {
   draftOfCoupon,
   emptyCoupon,
   fromDhakaInput,
+  isCodeTaken,
   isSimpleCoupon,
   minimumBatch,
   minimumOf,
@@ -124,6 +125,10 @@ function Editor({ saved }: { saved: Promotion | null }) {
   // The forms this page sent since it read the coupon: a save that stopped part way left some of
   // their values on the server, and those are not someone else's.
   const sent = useRef<CouponDraft[]>([]);
+  // A save since then stopped after it wrote something: "nothing was saved" is not true any more.
+  const wroteSome = useRef(saved !== null && failedBefore !== null);
+  // The campaign for the dates that such a save made and did not link: the next one takes it.
+  const unlinked = useRef<DatesCampaign | null>(null);
   const simple = !saved || isSimpleCoupon(saved);
   // The dates live in a Medusa campaign: changed here only when this coupon is its only one.
   const campaignId = saved?.campaign?.id ?? null;
@@ -155,6 +160,7 @@ function Editor({ saved }: { saved: Promotion | null }) {
   };
 
   const done = async (id: string) => {
+    wroteSome.current = false;
     toast({ variant: "success", message: T.saved });
     await qc.invalidateQueries({ queryKey: ["coupons"] });
     // A new coupon's page, or this one without `?failed=` (what it said is no longer true):
@@ -173,14 +179,15 @@ function Editor({ saved }: { saved: Promotion | null }) {
     return { promotion, write: couponWriter(version) };
   }
 
-  function hold(text: string = T.stale) {
-    setHeld(text);
+  function hold() {
+    setHeld(wroteSome.current ? T.stalePartly : T.stale);
     setFailure(null);
   }
 
   async function loadAgain() {
     if (failedBefore) router.replace(`/promotions/coupons/${saved!.id}`);
     await qc.invalidateQueries({ queryKey: ["coupon", saved!.id] });
+    wroteSome.current = false;
     // Changed back meanwhile: the same coupon, so this form stays and may save again.
     setHeld(null);
   }
@@ -239,7 +246,7 @@ function Editor({ saved }: { saved: Promotion | null }) {
           });
           wrote = true;
           if (!stricter) await writeMinimum();
-          if (!datesLocked) await saveDates(promotion, draft, write);
+          if (!datesLocked) await saveDates(promotion, draft, write, unlinked);
         }
         if (statusChanges && !offFirst) await setStatus();
         return promotion.id;
@@ -253,11 +260,9 @@ function Editor({ saved }: { saved: Promotion | null }) {
     },
     onSuccess: done,
     onError: (err: Error & { savedId?: string; stage?: Stage; wrote?: boolean }) => {
-      if (err instanceof Stale) return hold(err.wrote ? T.stalePartly : T.stale);
-      const status = err instanceof ApiError ? err.status : 0;
-      const taken =
-        status === 422 ||
-        (status === 400 && err instanceof ApiError && /exist|unique/i.test(err.detail ?? ""));
+      if (err.wrote) wroteSome.current = true;
+      if (err instanceof Stale) return hold();
+      const taken = err instanceof ApiError && isCodeTaken(err.detail);
       const refused = err instanceof ApiError && err.code === "below_margin";
       const { stage, wrote } = err as { stage?: Stage; wrote?: boolean };
       const below = refused && stage === "status";
@@ -459,11 +464,14 @@ function Editor({ saved }: { saved: Promotion | null }) {
   );
 }
 
+type DatesCampaign = { id: string; starts_at: string | null; ends_at: string | null };
+
 /** The coupon's dates live in its Medusa campaign: changed there, or a campaign made for them. */
 async function saveDates(
   promotion: Promotion,
   draft: CouponDraft,
   write: ReturnType<typeof couponWriter>,
+  unlinked: { current: DatesCampaign | null },
 ) {
   const starts_at = draft.starts ? fromDhakaInput(draft.starts) : null;
   const ends_at = draft.ends ? fromDhakaInput(draft.ends) : null;
@@ -475,14 +483,19 @@ async function saveDates(
     return;
   }
   if (!starts_at && !ends_at) return;
-  const made = await adminFetch<{ campaign: { id: string } }>("/admin/campaigns", {
-    method: "POST",
-    body: {
-      name: draft.code.trim(),
-      campaign_identifier: campaignIdentifier(draft.code),
-      starts_at,
-      ends_at,
-    },
-  });
-  await write(`/admin/promotions/${promotion.id}`, { campaign_id: made.campaign.id });
+  const left = unlinked.current;
+  if (left?.starts_at !== starts_at || left.ends_at !== ends_at) {
+    const made = await adminFetch<{ campaign: { id: string } }>("/admin/campaigns", {
+      method: "POST",
+      body: {
+        name: draft.code.trim(),
+        campaign_identifier: campaignIdentifier(draft.code),
+        starts_at,
+        ends_at,
+      },
+    });
+    unlinked.current = { id: made.campaign.id, starts_at, ends_at };
+  }
+  await write(`/admin/promotions/${promotion.id}`, { campaign_id: unlinked.current!.id });
+  unlinked.current = null;
 }
