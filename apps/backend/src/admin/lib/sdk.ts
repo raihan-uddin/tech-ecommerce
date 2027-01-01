@@ -333,7 +333,7 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/variant-price-lock.ts
   "Another save of these prices is still running. Try again in a moment.":
     "এই দামগুলোর আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
-  // src/lib/product-photo-lock.ts
+  // src/lib/product-photo-lock.ts (issue 2480)
   "Another change of this product's photos is still running. Try again in a moment.":
     "এই পণ্যের ছবির আরেকটি পরিবর্তন এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
   // src/lib/stock-lock.ts (issue 1622)

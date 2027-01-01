@@ -16,7 +16,7 @@ class PhotosBusyError extends Error {
 }
 
 /**
- * Runs `job` while holding these products' photo lock. Medusa stores a product's photos as one
+ * Runs `job` while holding these products' photo lock (issue 2480). Medusa stores a product's photos as one
  * list, so a job that adds to them reads the list and writes it back whole: do both in here. Every
  * save of a photo list goes through it (`holdPhotoLock`), so none is written in between.
  *

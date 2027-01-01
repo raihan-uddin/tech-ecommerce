@@ -88,7 +88,7 @@ medusaIntegrationTestRunner({
           .resolve(Modules.PRODUCT)
           .retrieveProduct(id, { relations: ["images"], select: ["id", "thumbnail", "metadata"] });
 
-      it("keeps a photo that staff add while it runs", async () => {
+      it("keeps a photo that staff add while it runs (issue 2480)", async () => {
         const mine = "https://media.example.test/staff-photo-02J.jpg";
         const products = getContainer().resolve(Modules.PRODUCT);
         await products.updateProducts(ids["erp-2"]!, { images: [], thumbnail: null });

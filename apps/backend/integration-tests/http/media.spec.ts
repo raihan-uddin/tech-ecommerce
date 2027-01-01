@@ -508,7 +508,7 @@ medusaIntegrationTestRunner({
         expect((await attach({ product_id: product.id })).status).toBe(400);
       });
 
-      describe("photos added at the same moment are all kept", () => {
+      describe("photos added at the same moment are all kept (issue 2480)", () => {
         const A = "https://cdn.example.test/a.png";
         const C = "https://cdn.example.test/c.png";
         let id: string;
@@ -600,7 +600,7 @@ medusaIntegrationTestRunner({
           expect((await productImages(id)).urls).toEqual([A, d.url]);
         });
 
-        describe("a product save that sends photos and prices takes both locks", () => {
+        describe("a save of photos and prices takes both locks (issue 2480)", () => {
           let variant: string;
           let owner: Record<string, string>;
           const locking = () => getContainer().resolve(Modules.LOCKING);

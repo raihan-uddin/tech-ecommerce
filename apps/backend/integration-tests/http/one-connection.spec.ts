@@ -219,7 +219,7 @@ medusaIntegrationTestRunner({
         expect(invited.status).toBe(201);
       });
 
-      it("a photo is added from the library, and the photos are saved", async () => {
+      it("a photo is added from the library, and the photos are saved (issue 2480)", async () => {
         const png = Buffer.concat([
           Buffer.from("\x89PNG\r\n\x1a\n", "latin1"),
           Buffer.alloc(64, 7),
