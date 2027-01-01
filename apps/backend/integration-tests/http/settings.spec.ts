@@ -1059,6 +1059,29 @@ medusaIntegrationTestRunner({
         });
       });
 
+      it("a saved link that the rules refuse today keeps nothing else from being saved", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const seo = await staffUser(container, "content_seo");
+        const old = (await settings.getSetting("business")) as Record<string, object>;
+        const saved = {
+          ...old,
+          social: { ...old.social, facebook: "https://a.test@example.test/" },
+        };
+        const [row] = await settings.listShopSettings({ key: "business" });
+        await settings.updateShopSettings({ id: row!.id, value: saved });
+        const highlights = [{ en: "Official warranty", bn: "" }];
+        expect((await postSetting("business", { ...saved, highlights }, seo.headers)).status).toBe(
+          200,
+        );
+        expect(await settings.getSetting("business")).toMatchObject({ social: saved.social });
+        const other = {
+          ...saved,
+          social: { ...old.social, facebook: "https://b.test@example.test/" },
+        };
+        expect((await postSetting("business", other, owner.headers)).status).toBe(400);
+      });
+
       it("notifications (issue 368): settings.view reads, settings.edit writes, unknown variables are 400", async () => {
         const container = getContainer();
         expect(await settings.getSetting("notifications")).toEqual({ templates: {} });

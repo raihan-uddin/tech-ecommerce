@@ -831,11 +831,64 @@ export function validateDelivery(value: unknown) {
     : { ok: false as const, error: z.prettifyError(result.error) };
 }
 
-/** Readable validation errors for an admin form. */
-export function validateSetting(key: string, value: unknown) {
-  const schema = SETTINGS_SCHEMAS[key as SettingKey];
-  if (!schema) return { ok: false as const, error: `Unknown setting: ${key}` };
+/** A value that passes, in the place of a saved one that the rules of today would refuse. */
+const STANDS_IN: Record<string, string | null> = {
+  "business.address.maps_url": null,
+  "business.social.facebook": null,
+  "business.social.youtube": null,
+  "business.social.instagram": null,
+  "business.social.tiktok": null,
+  "business.social.linkedin": null,
+  ...Object.fromEntries(
+    COURIER_SLUGS.map((slug) => [
+      `couriers.tracking_url_templates.${slug}`,
+      "https://example.com/{tracking_number}",
+    ]),
+  ),
+};
+type Fields = Record<PropertyKey, unknown>;
+const at = (value: unknown, path: readonly PropertyKey[]): unknown =>
+  path.reduce<unknown>(
+    (o, k) => (o && typeof o === "object" ? (o as Fields)[k] : undefined),
+    value,
+  );
+const put = (value: unknown, path: readonly PropertyKey[], to: unknown) => {
+  (at(value, path.slice(0, -1)) as Fields)[path.at(-1)!] = to;
+};
+
+/**
+ * The setting by its schema. A link that is saved already and comes back as it was is accepted,
+ * also when the rules for links are stricter today: it must not keep the rest from being saved.
+ */
+export function parseSetting<K extends SettingKey>(
+  key: K,
+  value: unknown,
+  saved?: unknown,
+): z.ZodSafeParseResult<ShopSettings[K]> {
+  const schema = SETTINGS_SCHEMAS[key] as unknown as z.ZodType<ShopSettings[K]>;
   const result = schema.safeParse(value);
+  if (result.success) return result;
+  const kept = result.error.issues
+    .map((i) => i.path)
+    .filter((path) => {
+      const now = at(value, path);
+      return (
+        [key, ...path].join(".") in STANDS_IN && typeof now === "string" && now === at(saved, path)
+      );
+    });
+  if (!kept.length) return result;
+  const copy = structuredClone(value);
+  for (const path of kept) put(copy, path, STANDS_IN[[key, ...path].join(".")]);
+  const rest = schema.safeParse(copy);
+  if (rest.success) for (const path of kept) put(rest.data, path, at(value, path));
+  return rest;
+}
+
+/** Readable validation errors for an admin form. */
+export function validateSetting(key: string, value: unknown, saved?: unknown) {
+  if (!Object.hasOwn(SETTINGS_SCHEMAS, key))
+    return { ok: false as const, error: `Unknown setting: ${key}` };
+  const result = parseSetting(key as SettingKey, value, saved);
   return result.success
     ? { ok: true as const, value: result.data }
     : { ok: false as const, error: z.prettifyError(result.error) };

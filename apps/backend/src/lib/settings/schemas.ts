@@ -30,7 +30,8 @@ export type SettingKey = (typeof SETTING_KEYS)[number];
 type Validation = { ok: true; value: Record<string, unknown> } | { ok: false; error: string };
 
 type SettingsPackage = {
-  validateSetting(key: string, value: unknown): Validation;
+  /** With `saved`, a link that did not change is accepted as it is. */
+  validateSetting(key: string, value: unknown, saved?: unknown): Validation;
   validateDelivery(
     value: unknown,
   ): { ok: true; value: { free_over: number | null } } | { ok: false; error: string };
