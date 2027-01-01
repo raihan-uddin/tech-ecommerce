@@ -537,6 +537,13 @@ medusaIntegrationTestRunner({
             expect((await cartWith(5)).items[0].unit_price).toBe(2850);
           });
 
+          it("switched off and ended: both are said", async () => {
+            const ends_at = on(-1);
+            await bulkList([], { status: "draft", starts_at: on(-3), ends_at });
+            const { list } = await shown();
+            expect(list).toMatchObject({ state: "off_ended", ends_at });
+          });
+
           it("switched off: said also when it has no price for this variant", async () => {
             await bulkList([], { status: "draft", title: "Bulk pricing" });
             expect(await shown()).toEqual({

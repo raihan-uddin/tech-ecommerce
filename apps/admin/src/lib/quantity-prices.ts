@@ -24,7 +24,7 @@ export type QuantityPrices = {
 };
 export type BulkListInfo = {
   title: string;
-  state: "on" | "off" | "ended";
+  state: "on" | "off" | "ended" | "off_ended";
   /** Only a start that is still to come. */
   starts_at: string | null;
   ends_at: string | null;
@@ -40,8 +40,12 @@ const T = QUANTITY_PRICES.lists;
 const termsOf = (l: BulkListInfo) =>
   [
     l.limited ? T.some : l.groups.length ? T.groups(l.groups) : T.everyone,
-    l.starts_at ? T.from(whenOf(l.starts_at)) : null,
-    l.ends_at ? T.until(whenOf(l.ends_at)) : T.noEnd,
+    l.starts_at && l.ends_at
+      ? T.fromUntil(whenOf(l.starts_at), whenOf(l.ends_at))
+      : l.starts_at
+        ? T.from(whenOf(l.starts_at))
+        : null,
+    l.ends_at ? (l.starts_at ? null : T.until(whenOf(l.ends_at))) : T.noEnd,
   ]
     .filter(Boolean)
     .join(", ");
@@ -50,8 +54,9 @@ const termsOf = (l: BulkListInfo) =>
 export function ownListNote({ list }: QuantityPrices): { paid: boolean; text: string } | null {
   if (!list) return null;
   if (list.state === "off") return { paid: false, text: T.off(list.title) };
-  if (list.state === "ended") {
-    return { paid: false, text: T.ended(list.title, whenOf(list.ends_at!)) };
+  if (list.state === "ended" || list.state === "off_ended") {
+    const text = list.state === "ended" ? T.ended : T.offEnded;
+    return { paid: false, text: text(list.title, whenOf(list.ends_at!)) };
   }
   return list.starts_at || list.ends_at || list.limited || list.groups.length
     ? { paid: true, text: T.own(list.title, termsOf(list)) }

@@ -200,7 +200,7 @@ async function bulkLists(
 /** A bulk price list as the card tells about it (issue 2442): whether, when and to whom it sells. */
 export type BulkListInfo = {
   title: string;
-  state: "on" | "off" | "ended";
+  state: "on" | "off" | "ended" | "off_ended";
   /** Only a start that is still to come. */
   starts_at: string | null;
   ends_at: string | null;
@@ -235,15 +235,12 @@ async function listInfo(
           .resolve(Modules.CUSTOMER)
           .listCustomerGroups({ id: ids }, { select: ["name"], take: null })
       : [];
+  const active = list.status === "active";
+  const ended = !!list.ends_at && new Date(list.ends_at).getTime() <= Date.now();
   const iso = (d?: Date | string | null) => (d ? new Date(d).toISOString() : null);
   return {
     title: list.title ?? list.id,
-    state:
-      list.ends_at && new Date(list.ends_at).getTime() <= Date.now()
-        ? "ended"
-        : list.status === "active"
-          ? "on"
-          : "off",
+    state: ended ? (active ? "ended" : "off_ended") : active ? "on" : "off",
     starts_at: iso(list.starts_at),
     ends_at: iso(list.ends_at),
     groups: groups.map((g) => g.name).sort(),

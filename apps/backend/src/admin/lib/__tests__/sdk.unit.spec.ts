@@ -49,7 +49,7 @@ describe("prices below the minimum margin (issue 2435)", () => {
     expect(isBelowMargin(err)).toBe(false);
     expect(isMarginRefusal(err)).toBe(true);
     expect(errorText(err).en).toContain("of: Dome camera (CAM-A), No. 5. Cable and 2 more.");
-    expect(errorText(err).bn).toContain(": Dome camera (CAM-A), No. 5. Cable এবং আরও 2টি।");
+    expect(errorText(err).bn).toContain("মুছে যেত: Dome camera (CAM-A), No. 5. Cable এবং আরও 2টি।");
   });
 
   it("leaves other refusals alone", () => {

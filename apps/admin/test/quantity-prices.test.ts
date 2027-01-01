@@ -107,7 +107,7 @@ describe("quantityPricesChanged: the 'changed meanwhile' check before a save", (
 describe("the card's price lists (issue 2442)", () => {
   const list = {
     title: "Bulk pricing",
-    state: "on" as "on" | "off" | "ended",
+    state: "on" as "on" | "off" | "ended" | "off_ended",
     starts_at: null as string | null,
     ends_at: null as string | null,
     groups: [] as string[],
@@ -132,6 +132,10 @@ describe("the card's price lists (issue 2442)", () => {
       paid: false,
       text: expect.stringContaining("ended on 31 Jan 2027, 23:59"),
     });
+    expect(own({ state: "off_ended", ends_at })).toMatchObject({
+      paid: false,
+      text: expect.stringContaining("is switched off, and it ended on 31 Jan 2027, 23:59."),
+    });
     expect(own({ groups: ["Dealers"], ends_at })).toEqual({
       paid: true,
       text: "The prices in this card are in the price list “Bulk pricing”: only for the customer group Dealers, until 31 Jan 2027, 23:59.",
@@ -148,7 +152,7 @@ describe("the card's price lists (issue 2442)", () => {
       ],
     });
     expect(notes.map((n) => n.match(/“.*?\)/)![0])).toEqual([
-      "“Spring” (for every customer, from 5 Jan 2027, 10:00, until 31 Jan 2027, 23:59)",
+      "“Spring” (for every customer, from 5 Jan 2027, 10:00 until 31 Jan 2027, 23:59)",
       "“Trade” (only for the customer groups Dealers, Fitters, no end date)",
       "“Region” (only for some customers or one region, no end date)",
     ]);

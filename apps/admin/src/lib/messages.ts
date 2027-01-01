@@ -1976,6 +1976,8 @@ export const QUANTITY_PRICES = {
       `The price list of this card, “${title}”, is switched off. To switch it on, open it in the old admin under Price Lists and set its status to Active. Not sure? Ask the Owner or our support.`,
     ended: (title: string, when: string) =>
       `The price list of this card, “${title}”, ended on ${when}. To use the prices again, open it in the old admin under Price Lists and change its end date. Not sure? Ask the Owner or our support.`,
+    offEnded: (title: string, when: string) =>
+      `The price list of this card, “${title}”, is switched off, and it ended on ${when}. To use the prices again, open it in the old admin under Price Lists, set its status to Active and change its end date. Not sure? Ask the Owner or our support.`,
     own: (title: string, terms: string) =>
       `The prices in this card are in the price list “${title}”: ${terms}.`,
     other: (title: string, terms: string) =>
@@ -1986,6 +1988,7 @@ export const QUANTITY_PRICES = {
       `only for the customer group${names.length > 1 ? "s" : ""} ${names.join(", ")}`,
     from: (when: string) => `from ${when}`,
     until: (when: string) => `until ${when}`,
+    fromUntil: (from: string, until: string) => `from ${from} until ${until}`,
     noEnd: "no end date",
   },
   restricted:

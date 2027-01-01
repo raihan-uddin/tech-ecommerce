@@ -30,7 +30,19 @@ describe("bulkListNotes (issue 2442)", () => {
       "ended",
       list({ state: "ended", ends_at: END }),
       /do not pay.*ended on 31 Jan 2027, 23:59/,
-      /31 জানুয়ারি 2027, 23:59 তারিখে শেষ হয়েছে/,
+      /31 জানুয়ারি 2027, 23:59-এ শেষ হয়েছে/,
+    ],
+    [
+      "switched off and ended",
+      list({ state: "off_ended", ends_at: END }),
+      /do not pay.*is switched off, and it ended on 31 Jan 2027, 23:59\./,
+      /বন্ধ আছে, আর 31 জানুয়ারি 2027, 23:59-এ শেষ হয়েছে/,
+    ],
+    [
+      "with a later start",
+      list({ starts_at: START }),
+      /: for every customer, from 5 Jan 2027, 10:00, no end date\./,
+      /সব গ্রাহকের জন্য, 5 জানুয়ারি 2027, 10:00 থেকে, শেষ তারিখ নেই।/,
     ],
     [
       "with an end",
@@ -42,7 +54,7 @@ describe("bulkListNotes (issue 2442)", () => {
       "for a group",
       list({ groups: ["Dealers"] }),
       /: only for the customer group Dealers, no end date\./,
-      /শুধু এই কাস্টমার গ্রুপের জন্য: Dealers, শেষ তারিখ নেই।/,
+      /শুধু “Dealers” কাস্টমার গ্রুপের জন্য, শেষ তারিখ নেই।/,
     ],
   ])("its own list %s", (_, own, en, bn) => {
     const notes = bulkListNotes({ list: own, other_lists: [] });
@@ -61,13 +73,13 @@ describe("bulkListNotes (issue 2442)", () => {
       ],
     });
     expect(notes.map((n) => n.en.match(/“.*?\)/)![0])).toEqual([
-      "“Spring” (for every customer, from 5 Jan 2027, 10:00, until 31 Jan 2027, 23:59)",
+      "“Spring” (for every customer, from 5 Jan 2027, 10:00 until 31 Jan 2027, 23:59)",
       "“Trade” (only for the customer groups Dealers, Fitters, no end date)",
       "“Region” (only for some customers or one region, no end date)",
     ]);
     expect(notes.map((n) => n.bn.match(/“.*?\)/)![0])).toEqual([
-      "“Spring” (সব গ্রাহকের জন্য, 5 জানুয়ারি 2027, 10:00 থেকে, 31 জানুয়ারি 2027, 23:59 পর্যন্ত)",
-      "“Trade” (শুধু এই কাস্টমার গ্রুপের জন্য: Dealers, Fitters, শেষ তারিখ নেই)",
+      "“Spring” (সব গ্রাহকের জন্য, 5 জানুয়ারি 2027, 10:00 থেকে 31 জানুয়ারি 2027, 23:59 পর্যন্ত)",
+      "“Trade” (শুধু “Dealers”, “Fitters” কাস্টমার গ্রুপের জন্য, শেষ তারিখ নেই)",
       "“Region” (শুধু কিছু গ্রাহক বা একটি রিজিয়নের জন্য, শেষ তারিখ নেই)",
     ]);
   });

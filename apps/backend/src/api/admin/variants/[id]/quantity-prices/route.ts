@@ -26,8 +26,8 @@ import { updateVariantQuantityPricesWorkflow } from "../../../../../workflows/pr
  * is the client's `features.quantityPrices`. `restricted`: one of them is for a customer group or a
  * region only (made in Medusa's own page), so they cannot be saved here. `list`: the price list they
  * are in (null before the first save), and `other_lists`: other bulk lists that sell this variant
- * too, each `{title, state: on | off | ended, starts_at, ends_at, groups, limited}` (issue 2442);
- * the names of customer groups need `customers.view`.
+ * too, each `{title, state: on | off | ended | off_ended, starts_at, ends_at, groups, limited}`
+ * (issue 2442); the names of customer groups need `customers.view`.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const id = req.params.id!;
