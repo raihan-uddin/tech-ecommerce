@@ -109,7 +109,18 @@ export const statusOf = (status: string): "published" | "draft" =>
   status === "published" ? "published" : "draft";
 
 /** The product screen's sections that "Next steps" after "Add product" link to (#2315, #2316). */
-export const SECTION = { photos: "photos", specs: "specs", status: "status" } as const;
+export const SECTION = {
+  photos: "photos",
+  specs: "specs",
+  status: "status",
+  // And those the "Needs work" items in the meta line link to (#2370).
+  basics: "basics",
+  prices: "prices",
+  categories: "categories",
+  stock: "stock",
+  checks: "checks",
+  seoAdvanced: "seo-advanced",
+} as const;
 
 // --- Categories ---
 

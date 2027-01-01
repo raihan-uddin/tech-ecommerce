@@ -9,12 +9,12 @@ import {
   auditEntryFor,
   AuditFilterSchema,
   auditCsvHeaderLine,
-  buildAuditFilters,
   formatAuditCsvRow,
   summarizeExportFilters,
   visibleEntries,
   type ExportableAuditEntry,
 } from "../../../../lib/audit/export";
+import { auditFilters } from "../../../../lib/audit/product-entries";
 import { recordAudit } from "../../../../lib/audit/record";
 import { can, staffAccess } from "../../../../lib/rbac/guard";
 import { AUDIT_LOG_MODULE } from "../../../../modules/audit-log";
@@ -35,7 +35,10 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   // The log keeps growing while we page through it: only rows that exist now are exported.
   const snapshot = new Date();
   const access = staffAccess(req);
-  const baseFilters = visibleEntries(access, atSnapshot(buildAuditFilters(q), snapshot));
+  const baseFilters = visibleEntries(
+    access,
+    atSnapshot(await auditFilters(req.scope, q), snapshot),
+  );
   const audit = req.scope.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
 
   const [, totalMatching] = await audit.listAndCountAuditEntries(baseFilters, { take: 1 });

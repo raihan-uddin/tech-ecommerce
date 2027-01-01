@@ -20,7 +20,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
-import { MARGIN_RULE, PRICE_TABLE, SCREEN_STATES } from "../../lib/messages.ts";
+import { MARGIN_RULE, PRICE_STOCK, PRICE_TABLE, SCREEN_STATES } from "../../lib/messages.ts";
 import {
   DEFAULTS,
   PAGE_SIZE,
@@ -50,6 +50,8 @@ import {
 import { pricingPath, type PricingAnswer } from "../../lib/price.ts";
 import { categoryTree, type Category } from "../../lib/products-list.ts";
 import { EmptyState, ErrorState } from "../screen-state.tsx";
+import type { StockChange } from "../../lib/prices-stock.ts";
+import { StockCells, StockHead, useStockColumns, type StockColumns } from "./stock-cells.tsx";
 
 const BASE = "/catalogue/prices";
 const CARD = "rounded-tile border border-line-default bg-surface-card shadow-card";
@@ -62,6 +64,7 @@ type RowState = { kind: "saved" } | { kind: "failed"; reason: Failure };
 type Pending = { row: Row; change: Change }[];
 /** What a Save leaves out: rows that need a fix, and valid rows past the limit. */
 type Left = { skipped: number; later: number };
+const NO_STOCK: StockChange[] = [];
 
 /** The page's rows: the overview (filters, paging), the products' variants, each one's pricing. */
 async function loadPage(path: `/admin/${string}`): Promise<Page> {
@@ -90,9 +93,18 @@ const rowApi = {
 /**
  * Catalogue → Prices (issue 2319, in the A04/A10 table style): one row per variant, its price
  * (what customers pay) and call for price. Changed rows are marked; Save sends each row on its
- * own, and a row that fails keeps what was typed. Stock columns come later.
+ * own, and a row that fails keeps what was typed. With `stock.view`, a column per location
+ * (stock-cells.tsx): its numbers go in the same Save, each cell on its own.
  */
-export function PricesScreen({ canEdit, owner }: { canEdit: boolean; owner: boolean }) {
+export function PricesScreen({
+  canEdit,
+  owner,
+  stockView = false,
+}: {
+  canEdit: boolean;
+  owner: boolean;
+  stockView?: boolean;
+}) {
   const router = useRouter();
   const search = useSearchParams();
   const qc = useQueryClient();
@@ -125,22 +137,31 @@ export function PricesScreen({ canEdit, owner }: { canEdit: boolean; owner: bool
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState("");
-  const [confirm, setConfirm] = useState<{ batch: Pending; flagged: Pending; left: Left } | null>(
-    null,
-  );
+  const [confirm, setConfirm] = useState<{
+    batch: Pending;
+    flagged: Pending;
+    left: Left;
+    stock: StockChange[];
+  } | null>(null);
   // Rows the server refused for the minimum margin: the Owner saves them with a reason (#2435).
   const [below, setBelow] = useState<Pending>([]);
   const [reason, setReason] = useState("");
+  const rows = page.data?.rows ?? [];
+  const stockCols = useStockColumns(
+    stockView,
+    [...new Set(rows.map((r) => r.productId))],
+    rows.map((r) => r.variantId),
+  );
   const [seenPath, setSeenPath] = useState(path);
   if (seenPath !== path) {
     setSeenPath(path);
+    stockCols.reset();
     setDrafts({});
     setStates({});
     setShowErrors(false);
     setResult("");
   }
 
-  const rows = page.data?.rows ?? [];
   const changes = rows.flatMap((row) => {
     const change = changeOf(row, drafts[row.variantId]);
     return change === null ? [] : [{ row, change }];
@@ -151,7 +172,8 @@ export function PricesScreen({ canEdit, owner }: { canEdit: boolean; owner: bool
   const valid = changes.filter(
     (c): c is { row: Row; change: Change } => typeof c.change !== "string",
   );
-  const dirty = changes.length > 0;
+  const stockCount = stockCols.valid.length + stockCols.invalid.length;
+  const dirty = changes.length + stockCount > 0;
 
   // Leaving with unsaved changes asks first: closing or reloading the tab, and every link.
   const leaving = useRef(false);
@@ -165,7 +187,7 @@ export function PricesScreen({ canEdit, owner }: { canEdit: boolean; owner: bool
       const a = (e.target as HTMLElement | null)?.closest?.("a[href]");
       if (!a || e.defaultPrevented || e.button !== 0) return;
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.getAttribute("target")) return;
-      if (window.confirm(PRICE_TABLE.leave)) {
+      if (window.confirm(PRICE_STOCK.leave)) {
         leaving.current = true;
         return;
       }
@@ -183,7 +205,7 @@ export function PricesScreen({ canEdit, owner }: { canEdit: boolean; owner: bool
 
   // From the URL as it is now, so a search that lands after another filter keeps it.
   const go = (next: Partial<Params>, how: "push" | "replace" = "push") => {
-    if (dirty && !window.confirm(PRICE_TABLE.leave)) return false;
+    if (dirty && !window.confirm(PRICE_STOCK.leave)) return false;
     const now = parseParams(new URLSearchParams(window.location.search));
     const qs = toSearch({ ...now, page: 1, ...next });
     router[how](qs ? `${BASE}?${qs}` : BASE, { scroll: false });
@@ -221,6 +243,7 @@ export function PricesScreen({ canEdit, owner }: { canEdit: boolean; owner: bool
   }
 
   function discard() {
+    stockCols.reset();
     setDrafts({});
     setStates({});
     setShowErrors(false);
@@ -230,26 +253,38 @@ export function PricesScreen({ canEdit, owner }: { canEdit: boolean; owner: bool
   function startSave() {
     if (saving) return;
     // A row that needs a fix stays as it is; it never holds back the others.
-    if (invalid.length) setShowErrors(true);
-    if (!valid.length) {
-      if (invalid.length) {
+    const skipped = invalid.length + stockCols.invalid.length;
+    if (skipped) setShowErrors(true);
+    if (!valid.length && !stockCols.valid.length) {
+      if (skipped) {
         // Cleared first, so the same sentence is announced again on every Save.
-        const text = PRICE_TABLE.bar.result(0, 0, invalid.length, 0);
+        const text = PRICE_TABLE.bar.result(0, 0, skipped, 0);
         setResult("");
         setTimeout(() => setResult(text), 100);
-        document.getElementById(`price-${invalid[0]!.row.variantId}`)?.focus();
+        document
+          .getElementById(
+            invalid.length
+              ? `price-${invalid[0]!.row.variantId}`
+              : `stock-${stockCols.invalid[0]!}`,
+          )
+          ?.focus();
       }
       return;
     }
+    // At most SAVE_MAX in one Save: prices first, then stock cells.
     const batch = valid.slice(0, SAVE_MAX);
-    const left = { skipped: invalid.length, later: valid.length - batch.length };
+    const stock = stockCols.valid.slice(0, SAVE_MAX - batch.length);
+    const left = {
+      skipped,
+      later: valid.length - batch.length + stockCols.valid.length - stock.length,
+    };
     // With a minimum margin the server decides; without one a price below cost only asks.
     const flagged = batch.filter(
       (c) =>
         c.row.pricing.min_margin_pct === 0 && marginFloor(c.row.pricing, c.change.amount) !== null,
     );
-    if (flagged.length) setConfirm({ batch, flagged, left });
-    else void run(batch, left);
+    if (flagged.length) setConfirm({ batch, flagged, left, stock });
+    else void run(batch, left, undefined, stock);
   }
 
   function setPricing(variantId: string, pricing: Pricing) {
@@ -264,10 +299,11 @@ export function PricesScreen({ canEdit, owner }: { canEdit: boolean; owner: bool
   }
 
   // Each row on its own: one that fails never undoes the others, and keeps what was typed.
-  async function run(batch: Pending, left: Left, why?: string) {
+  async function run(batch: Pending, left: Left, why?: string, stock = NO_STOCK) {
     setSaving(true);
     setResult("");
     const refused: Pending = [];
+    const stockSaved = stockCols.save(stock);
     const outcome = await inPool(batch, PARALLEL, async ({ row, change }) => {
       const result = await saveRow(row, change, rowApi, why);
       // The row shows the prices as they are now; a failed one keeps what was typed.
@@ -284,8 +320,9 @@ export function PricesScreen({ canEdit, owner }: { canEdit: boolean; owner: bool
       }
       return result.ok;
     });
-    const saved = outcome.filter(Boolean).length;
-    setResult(PRICE_TABLE.bar.result(saved, outcome.length - saved, left.skipped, left.later));
+    const saved = outcome.filter(Boolean).length + (await stockSaved);
+    const sent = outcome.length + stock.length;
+    setResult(PRICE_TABLE.bar.result(saved, sent - saved, left.skipped, left.later));
     setSaving(false);
     setBelow(refused);
     // Kept after a failed save, for the next try.
@@ -326,6 +363,7 @@ export function PricesScreen({ canEdit, owner }: { canEdit: boolean; owner: bool
       );
     }
     const totalPages = Math.ceil(data.count / PAGE_SIZE);
+    const stockShown = stockCols.stock;
     const first = (params.page - 1) * PAGE_SIZE + 1;
     const last = Math.min(params.page * PAGE_SIZE, data.count);
     return (
@@ -339,6 +377,7 @@ export function PricesScreen({ canEdit, owner }: { canEdit: boolean; owner: bool
           owner={owner}
           saving={saving}
           onDraft={setDraft}
+          stock={stockShown ? stockCols : null}
         />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-body-sm text-fg-secondary">
@@ -366,9 +405,11 @@ export function PricesScreen({ canEdit, owner }: { canEdit: boolean; owner: bool
   return (
     <Main>
       <header className="flex flex-col gap-1">
-        <h1 className="text-h2 text-fg-primary">{PRICE_TABLE.title}</h1>
+        <h1 className="text-h2 text-fg-primary">
+          {stockView ? PRICE_STOCK.title : PRICE_TABLE.title}
+        </h1>
         <p className="text-body-sm text-fg-secondary">
-          {canEdit ? PRICE_TABLE.intro : PRICE_TABLE.readOnly}
+          {!canEdit ? PRICE_TABLE.readOnly : stockView ? PRICE_STOCK.intro : PRICE_TABLE.intro}
         </p>
       </header>
       <Filters
@@ -377,15 +418,30 @@ export function PricesScreen({ canEdit, owner }: { canEdit: boolean; owner: bool
         categories={categories.data?.product_categories ?? []}
         go={go}
       />
+      {stockView && stockCols.query.isError && page.isSuccess ? (
+        <p
+          role="alert"
+          className="flex flex-wrap items-center gap-3 text-body-sm text-status-danger-text"
+        >
+          {stockCols.stock ? PRICE_STOCK.reloadFailed : PRICE_STOCK.loadFailed}
+          <Button
+            variant="secondary"
+            loading={stockCols.query.isFetching}
+            onClick={() => void stockCols.query.refetch()}
+          >
+            {PRICE_STOCK.retry}
+          </Button>
+        </p>
+      ) : null}
       {body()}
       <p role="status" className="sr-only">
         {result}
       </p>
       {dirty || result ? (
         <SaveBar
-          count={changes.length}
-          fix={showErrors ? invalid.length : 0}
-          overLimit={valid.length > SAVE_MAX}
+          count={changes.length + stockCount}
+          fix={showErrors ? invalid.length + stockCols.invalid.length : 0}
+          overLimit={valid.length + stockCols.valid.length > SAVE_MAX}
           saving={saving}
           result={result}
           onSave={startSave}
@@ -404,9 +460,9 @@ export function PricesScreen({ canEdit, owner }: { canEdit: boolean; owner: bool
             </Button>
             <Button
               onClick={() => {
-                const { batch, left } = confirm!;
+                const { batch, left, stock } = confirm!;
                 setConfirm(null);
-                void run(batch, left);
+                void run(batch, left, undefined, stock);
               }}
             >
               {PRICE_TABLE.confirm.save}
@@ -568,7 +624,7 @@ function SaveBar({
   );
 }
 
-function Head() {
+function Head({ stock }: { stock?: StockColumns | null }) {
   const C = PRICE_TABLE.columns;
   return (
     <thead className="bg-surface-page">
@@ -585,6 +641,7 @@ function Head() {
         <th scope="col" className={TH}>
           {C.callForPrice}
         </th>
+        {stock?.stock ? <StockHead locations={stock.stock.locations} className={TH} /> : null}
         <th scope="col" className={cx(TH, "rounded-r-md")}>
           {C.result}
         </th>
@@ -602,6 +659,7 @@ function PriceTable({
   owner,
   saving,
   onDraft,
+  stock,
 }: {
   rows: Row[];
   drafts: Record<string, Draft>;
@@ -611,11 +669,12 @@ function PriceTable({
   owner: boolean;
   saving: boolean;
   onDraft: (row: Row, next: Draft) => void;
+  stock: StockColumns | null;
 }) {
   return (
     <div className={cx(CARD, "relative overflow-x-auto p-4")}>
       <table className="w-full min-w-3xl border-separate border-spacing-0">
-        <Head />
+        <Head stock={stock} />
         <tbody>
           {rows.map((row) => (
             <PriceRow
@@ -628,6 +687,7 @@ function PriceTable({
               owner={owner}
               saving={saving}
               onDraft={onDraft}
+              stock={stock}
             />
           ))}
         </tbody>
@@ -645,6 +705,7 @@ function PriceRow({
   owner,
   saving,
   onDraft,
+  stock,
 }: {
   row: Row;
   draft: Draft | undefined;
@@ -654,6 +715,7 @@ function PriceRow({
   owner: boolean;
   saving: boolean;
   onDraft: (row: Row, next: Draft) => void;
+  stock: StockColumns | null;
 }) {
   const id = row.variantId;
   const name = nameOf(row);
@@ -803,6 +865,17 @@ function PriceRow({
           onChange={(e) => onDraft(row, { callForPrice: e.target.checked })}
         />
       </td>
+      {stock?.stock ? (
+        <StockCells
+          columns={stock}
+          stock={stock.stock}
+          variantId={id}
+          name={name}
+          showErrors={showErrors}
+          saving={saving}
+          className={TD}
+        />
+      ) : null}
       <td className={cx(TD, "min-w-56")}>
         <div id={noteId} className="flex flex-col gap-1">
           {notes.map((n) => (

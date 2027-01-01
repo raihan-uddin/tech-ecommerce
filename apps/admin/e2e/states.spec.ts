@@ -37,8 +37,17 @@ async function answer(script: Record<string, unknown>) {
   });
 }
 
-async function log(): Promise<string[]> {
-  return ((await (await fetch(`${fake}/log`)).json()) as string[]).filter((l) => l !== "GET /log");
+/**
+ * What reached the API on the paths these tests send to (issue 2418). Only those count: another
+ * admin run's health check or a late read of Home's tiles is not something these tests sent.
+ */
+const SENT = /^[A-Z]+ \/admin\/(products\/|orders\/|order-queue\/|users|draft-orders|uploads)/;
+// Any write counts too, wherever it went; the test helpers' own (/log, /fake) do not.
+const WRITE = /^(POST|PUT|PATCH|DELETE) (?!\/log\b|\/fake\/)/;
+async function sent(): Promise<string[]> {
+  return ((await (await fetch(`${fake}/log`)).json()) as string[]).filter(
+    (l) => SENT.test(l) || WRITE.test(l),
+  );
 }
 
 async function seen(path: string): Promise<Record<string, string> | null> {
@@ -61,7 +70,14 @@ test("loading, then the data", async ({ page }) => {
   await answer({ status: 200, body: me, delayMs: 1500 });
   await openHome(page);
   await expect(page.getByRole("status").filter({ hasText: "Loading…" })).toBeAttached();
-  await expect(page.getByRole("region", { name: "Your access" })).toContainText(/Permissions\s*2/);
+  await expect(page.getByRole("region", { name: "Your access" })).toContainText(/Role\s*Sales/);
+  // Issue 2400: no count of permissions; the role's rights in plain words, on request.
+  const access = page.getByRole("region", { name: "Your access" });
+  await expect(access).not.toContainText("Permissions");
+  const rights = access.getByRole("listitem");
+  await expect(rights.first()).toBeHidden();
+  await access.getByText("What you can do").click();
+  await expect(rights).toHaveText(["View products and categories", "View orders"]);
 });
 
 test("empty", async ({ page }) => {
@@ -103,7 +119,7 @@ test("409: changed meanwhile, then load again", async ({ page }) => {
   await expect(page.getByText("Someone else changed this meanwhile")).toBeVisible();
   await page.getByRole("button", { name: "Load again" }).click();
   // The fake's own answer again.
-  await expect(page.getByRole("region", { name: "Your access" })).toContainText(/Permissions\s*1/);
+  await expect(page.getByRole("region", { name: "Your access" })).toContainText(/Role\s*Sales/);
 });
 
 test("503: the shop's server does not answer, with Retry", async ({ page }) => {
@@ -112,7 +128,7 @@ test("503: the shop's server does not answer, with Retry", async ({ page }) => {
   await expect(page.getByText("The shop's server does not answer")).toBeVisible();
   await page.getByRole("button", { name: "Retry" }).click();
   // The fake's own answer again.
-  await expect(page.getByRole("region", { name: "Your access" })).toContainText(/Permissions\s*1/);
+  await expect(page.getByRole("region", { name: "Your access" })).toContainText(/Role\s*Sales/);
 });
 
 test("no answer at all is the same state", async ({ page }) => {
@@ -149,7 +165,9 @@ test("outside the allow-list, or from another site: 403 and nothing sent", async
   const own = { "sec-fetch-site": "same-origin" };
   const refused: [string, Record<string, string>][] = [
     ["/api/admin/order-queue/export", own],
-    ["/api/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000/invoice.pdf", own],
+    // The invoice (issue 2406) is the only file route; another file of the order is not.
+    ["/api/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000/label.pdf", own],
+    ["/api/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000/invoice.pdf", {}],
     ["/api/admin/draft-orders", own],
     ["/api/admin/users/me", own],
     ["/api/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/../../users", own],
@@ -167,7 +185,7 @@ test("outside the allow-list, or from another site: 403 and nothing sent", async
     data: { title: "x" },
   });
   expect(write.status()).toBe(403);
-  expect(await log()).toEqual([]);
+  expect(await sent()).toEqual([]);
 });
 
 test("writes are JSON; only the upload takes a file", async ({ page }) => {
@@ -210,7 +228,7 @@ test("writes are JSON; only the upload takes a file", async ({ page }) => {
     },
   );
   expect(fileElsewhere.status()).toBe(415);
-  expect(await log()).toEqual([]);
+  expect(await sent()).toEqual([]);
 });
 
 test("without a session nothing is sent", async ({ request }) => {
@@ -218,5 +236,5 @@ test("without a session nothing is sent", async ({ request }) => {
     headers: { "sec-fetch-site": "same-origin" },
   });
   expect(res.status()).toBe(401);
-  expect(await log()).toEqual([]);
+  expect(await sent()).toEqual([]);
 });

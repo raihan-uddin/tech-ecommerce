@@ -28,17 +28,18 @@ A flash deal is a short sale with a start and an end. It shows on the home page 
 
 ## From the product screen (one product)
 
-In the new admin, open the product. The card **Sale** puts this one product on sale. Owner and Manager can use it. A role that may change prices but not see the cost can only end or cancel a sale; other roles only see it.
+In the new admin ([chapter 13](13-new-admin.md)), open the product. The card **Sale** puts this one product on sale. A product with several variants has one **Sale** card for each variant. Owner and Manager can use it. A role that may change prices but not see the cost can only end or cancel a sale; other roles that may see prices can only look.
 
-1. Choose **Price (৳)** or **% off** and type the sale price or the percentage. The card shows the other number as you type. The sale price is saved as shown.
+1. Choose **Price (৳)** or **% off** and type the sale price or the percentage (a whole number, 1 to 90). The card shows the other number as you type. The sale price is saved as shown.
 2. Fill in **Starts** and **Ends** (Bangladesh time).
-3. For a flash deal, switch on **Show as a flash deal** and type the **Deal quantity**.
-4. Press **Save sale**. The card and the **Cash price** tile show "৳X now, was ৳Y until …".
+3. For a flash deal, switch on **Show as a flash deal** and type the **Deal quantity**. It cannot stay empty here.
+4. Press **Save sale**. While the sale runs, the card and the **Cash price** tile show "৳X now, was ৳Y until …". Before it starts, only the card shows it: "৳X from … until …".
 
-- The sale price must be lower than the price customers pay now.
-- Below cost plus the minimum margin, the card warns you. Only the Owner can save such a sale, with a reason. The activity log keeps the reason.
+- The sale price must be lower than the normal price, which the card shows under the field.
+- Below cost plus the minimum margin, the card warns you. Only the Owner can save such a sale, with a reason. The activity log keeps the reason, so do not write cost prices there.
 - **End sale** stops a running sale now. **Cancel sale** stops one that has not started.
-- If the product is also in a campaign, the card says so. Customers get the lower price, and sales never add up.
+- If the product is also in a campaign, the card says so. Customers get the lower price, and sales never add up. If the campaign is cheaper, the **Cash price** tile shows the campaign's price.
+- The sale is also under **Price Lists**, as "Sale: …". Do not change it there: the card may then no longer be able to save it.
 
 ## Check it
 
@@ -70,4 +71,4 @@ Only one flash deal is shown at a time.
 
 Open the price list. Press **Edit** in the menu of the first box, set **Status** to **Draft** and press **Save**. The normal prices are back.
 
-**Do not touch the price list "Bulk pricing".** It holds the bulk prices of the shop. Remove a price there only when the card **Bulk prices** tells you to.
+**Do not touch the price list "Bulk pricing".** It holds the bulk prices of the shop. Change or remove something there only when the card **Bulk prices** tells you to.

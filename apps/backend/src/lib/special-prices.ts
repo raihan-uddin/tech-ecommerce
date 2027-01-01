@@ -3,8 +3,8 @@
 // and Medusa deletes what a save leaves out (issue 2444). The admin imports this file to say the
 // text in both languages (admin/lib/sdk.ts), so no server code here.
 
-export const SPECIAL_PRICE_STAYS =
-  'Not saved. This product has a special price, for example for a customer group or from a certain quantity, and this save would remove it. Change the normal price in the box "Price" on the product\'s page: the special price stays. To remove a special price, see "Change a price" in the staff guide or ask our support.';
+export const specialPriceMessage = (names: string) =>
+  `Not saved. This save would remove a special price, for example for a customer group or from a certain quantity, of: ${names}. Change the normal price in the box "Price" on the product's page: the special price stays. To remove a special price, see "Change a price" in the staff guide or ask our support.`;
 
 /** As in price-margin-guard.ts, which the admin cannot import. */
 type Price = {
@@ -45,9 +45,8 @@ const placeOf = (p: Price) =>
     rulesOf(p),
   ]);
 
-/** Whether a save takes a stored special price away, or makes it a price for others. */
-export const losesSpecialPrice = (changes: { before: Price[]; after: Price[] }[]) =>
-  changes.some(({ before, after }) => {
-    const kept = new Set(after.map(placeOf));
-    return before.some((p) => isSpecial(p) && !kept.has(placeOf(p)));
-  });
+/** Whether a variant's save takes a stored special price away, or makes it a price for others. */
+export function losesSpecialPrice({ before, after }: { before: Price[]; after: Price[] }) {
+  const kept = new Set(after.map(placeOf));
+  return before.some((p) => isSpecial(p) && !kept.has(placeOf(p)));
+}

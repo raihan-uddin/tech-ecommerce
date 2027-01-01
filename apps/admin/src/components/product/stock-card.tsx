@@ -10,6 +10,7 @@ import {
   Select,
   Skeleton,
   StockBadge,
+  cx,
 } from "@technova/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContext, useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -17,6 +18,7 @@ import { activityKey } from "../../lib/activity.ts";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { PRODUCT, SCREEN_STATES, STOCK as T } from "../../lib/messages.ts";
+import { SECTION } from "../../lib/product.ts";
 import {
   BADGE,
   isUnsaved,
@@ -199,7 +201,11 @@ function Card() {
   );
 
   return (
-    <section aria-labelledby={titleId} className={CARD}>
+    <section
+      id={SECTION.stock}
+      aria-labelledby={titleId}
+      className={cx(CARD, "md:scroll-mt-(--product-head)")}
+    >
       <div>
         <h2 id={titleId} className="text-h3 text-fg-primary">
           {T.title}
@@ -363,8 +369,6 @@ function NotCounted({
   const name = several ? nameOf(view) : null;
   const [asking, setAsking] = useState(false);
   const mutation = useMutation({
-    // Offline it fails at once, instead of waiting and then saving by itself.
-    networkMode: "always",
     mutationFn: async () => {
       // In the screen's save queue: it changes the product, like every card's save.
       let failure: unknown;

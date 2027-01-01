@@ -310,6 +310,23 @@ medusaIntegrationTestRunner({
         }
       });
 
+      it("several products by their ids, for one page of Catalogue → Prices (issue 2319)", async () => {
+        const { data } = await getContainer()
+          .resolve(ContainerRegistrationKeys.QUERY)
+          .graph({ entity: "product", fields: ["id", "title"] });
+        const idOf = (title: string) => data.find((p) => p.title === title)!.id;
+        const both = await get(
+          `?product_ids=${idOf("Charlie recorder")},${idOf("Bravo camera")},${idOf("Delta cable")}`,
+        );
+        expect([skus(both), both.data.count]).toEqual([["SBL-B", "SBL-C"], 2]);
+        expect(both.data).not.toHaveProperty("product_status");
+        expect((await get(`?product_ids=${idOf("Bravo camera")}`, writer)).status).toBe(403);
+        const many = Array.from({ length: 51 }, () => idOf("Bravo camera")).join(",");
+        for (const bad of ["?product_ids=", "?product_ids=Bravo", `?product_ids=${many}`]) {
+          expect([bad, (await get(bad)).status]).toEqual([bad, 400]);
+        }
+      });
+
       describe("counting switched off and on again (issue 2317)", () => {
         const variant = async (sku: string) => {
           const { data } = await getContainer()

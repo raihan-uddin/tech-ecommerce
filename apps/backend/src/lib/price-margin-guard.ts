@@ -136,7 +136,7 @@ export async function variantNames(
 }
 
 /** The names staff know: three products, then how many more. */
-async function namesOf(container: MedusaContainer, ids: string[]): Promise<string> {
+export async function namesOf(container: MedusaContainer, ids: string[]): Promise<string> {
   const names = (await variantNames(container, ids.slice(0, 3))).map((v) =>
     [v.product, v.sku && `(${v.sku})`].filter(Boolean).join(" "),
   );
@@ -145,8 +145,8 @@ async function namesOf(container: MedusaContainer, ids: string[]): Promise<strin
 
 /**
  * Checks the changes. `refusal`: answer 409 with it, save nothing. `approved`: the reason was
- * needed, so it belongs in the audit log. `below`: the variants of a `below_margin` refusal; empty
- * for `needs_cost_view`, which must not tell them. Call it under the lock the save holds.
+ * needed, so it belongs in the audit log. `below`: the variants it was needed for, or of a
+ * `below_margin` refusal; empty for `needs_cost_view`, which must not tell them. Call it under the lock the save holds.
  */
 export async function checkMargin(
   container: MedusaContainer,
@@ -196,7 +196,7 @@ export async function checkMargin(
     ),
   ];
   if (!below.length) return fine;
-  if (access.role === OWNER_ROLE && reason) return { ...fine, approved: true };
+  if (access.role === OWNER_ROLE && reason) return { ...fine, approved: true, below };
   return {
     refusal: {
       type: "not_allowed",

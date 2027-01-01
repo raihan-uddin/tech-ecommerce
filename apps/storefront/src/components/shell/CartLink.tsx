@@ -23,6 +23,7 @@ export function CartLink({
   className,
   badgeClassName,
   showTotal,
+  itemsClassName = "text-fg-muted",
   icon,
   children,
   currentPath,
@@ -35,6 +36,8 @@ export function CartLink({
   badgeClassName: string;
   /** Desktop: with items, the subtotal over "n items" takes the label's place (45:16821). */
   showTotal?: boolean;
+  /** The "n items" line under the subtotal: `text-fg-inverse-muted` on the dark header bar. */
+  itemsClassName?: string;
   /** The cart icon, rendered on the server. */
   icon: ReactNode;
   /** The visible label, if any (rendered on the server). */
@@ -71,7 +74,10 @@ export function CartLink({
           <span data-testid="cart-total" className="text-body font-semibold tabular-nums">
             {formatPrice(total)}
           </span>
-          <span data-testid="cart-items" className="text-caption text-fg-muted tabular-nums">
+          <span
+            data-testid="cart-items"
+            className={cx("text-caption tabular-nums", itemsClassName)}
+          >
             {t(`cartItems${form}`, { n })}
           </span>
         </span>

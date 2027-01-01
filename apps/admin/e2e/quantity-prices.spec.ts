@@ -222,6 +222,30 @@ test("a price for one group or region only: shown, not changed here, also when i
   await expect(card(page).getByRole("button")).toHaveCount(0);
 });
 
+test("says when its price list is off and which other lists sell it (issue 2442)", async ({
+  page,
+}) => {
+  const list = { starts_at: null, ends_at: null, groups: [], limited: false };
+  await open(page, owner);
+  await expect(card(page).getByText(/price list/)).toHaveCount(0);
+  await fakePost("/fake/quantity-prices", {
+    list: { ...list, title: "Bulk pricing", state: "off" },
+    other_lists: [{ ...list, title: "Trade", state: "on", groups: ["Dealers"] }],
+  });
+  await page.reload();
+  await expect(card(page).getByText("Customers do not pay these prices")).toBeVisible();
+  await expect(card(page).getByText(/“Bulk pricing”, is switched off/)).toBeVisible();
+  const other = card(page).getByText(
+    /“Trade” \(only for the customer group Dealers, no end date\)/,
+  );
+  await expect(other).toBeVisible();
+  // Also when the prices cannot be changed here.
+  await fakePost("/fake/quantity-prices", { restricted: true });
+  await page.reload();
+  await expect(other).toBeVisible();
+  await expect(card(page).getByText("Customers do not pay these prices")).toBeVisible();
+});
+
 test("removing a row moves focus to the row above, or to Add", async ({ page }) => {
   await open(page, owner);
   await card(page).getByRole("button", { name: "Add a quantity price" }).click();

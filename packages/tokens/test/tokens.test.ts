@@ -94,50 +94,35 @@ test("Figma-sourced tokens equal the Figma values unless a theme overrides them"
   assert.equal(tm.colors.dark["brand-primary-text"], tm.overrides!.dark!["brand-primary-text"]);
 });
 
-test("text and status colours are Figma's exact values, light and dark (#933)", () => {
-  const r = createResolver(figma);
-  for (const th of themes) {
-    for (const app of ["light", "dark"] as const) {
-      const c = th.colors[app];
-      const fig = (name: string) => r.figmaColor(name, th.figmaMode, app);
-      assert.equal(c["text-muted"], fig("text/muted"));
-      assert.equal(c["status-success"], fig("status/success"));
-      assert.equal(c["status-success-text"], fig("status/success"));
-      assert.equal(c["status-danger-text"], fig("status/danger"));
-    }
-  }
-});
-
-test("Figma values below AA are advisory; any other failing value blocks (#933)", () => {
-  const r = createResolver(figma);
-  const figmaName: Record<string, string> = {
-    "text-muted": "text/muted",
-    "status-success": "status/success",
-    "status-success-text": "status/success",
-    "status-danger-text": "status/danger",
+test("muted text and status colours: the owner's AA values, light and dark (issue 2400)", () => {
+  const want: Record<string, Record<"light" | "dark", string>> = {
+    "text-muted": { light: "#59697F", dark: "#AEB1C6" },
+    "status-success": { light: "#16873C", dark: "#16873C" },
+    "status-success-text": { light: "#167B36", dark: "#16A74C" },
+    "status-danger-text": { light: "#D12323", dark: "#DC6666" },
   };
-  assert.deepEqual(Object.keys(FIGMA_WINS), Object.keys(figmaName));
   for (const th of themes)
     for (const app of ["light", "dark"] as const)
-      for (const [token, name] of Object.entries(figmaName))
-        assert.equal(FIGMA_WINS[token]![app], r.figmaColor(name, th.figmaMode, app));
+      for (const [token, value] of Object.entries(want))
+        assert.equal(th.colors[app][token], value[app], `${th.id} ${app} ${token}`);
+});
 
-  const light = checkContrast(client.colors.light, "light");
-  assert.ok(light.advisory.some((f) => f.fg === "status-success-text"));
-  assert.ok(!light.gate.some((f) => f.fg === "status-success-text"));
-
-  // Dark: Figma's value is advisory, a failing value that is not Figma's stays in the gate.
-  const dark = checkContrast(client.colors.dark, "dark");
-  assert.ok(dark.advisory.some((f) => f.fg === "status-danger-text"));
-  assert.ok(!dark.gate.some((f) => f.fg === "status-danger-text"));
-  const notFigma = checkContrast(
-    { ...client.colors.dark, "status-danger-text": "#B91C1C" },
-    "dark",
-  );
-  assert.ok(notFigma.gate.some((f) => f.fg === "status-danger-text"));
-  // The light Figma value in the wrong appearance is not exempt either.
-  const wrongMode = checkContrast({ ...client.colors.dark, "text-muted": "#64748B" }, "dark");
-  assert.ok(wrongMode.gate.some((f) => f.fg === "text-muted"));
+test("no Figma exemption is left: those tokens pass every text pair (issue 2400)", () => {
+  assert.deepEqual(FIGMA_WINS, {});
+  const tokens = ["text-muted", "status-success", "status-success-text", "status-danger-text"];
+  for (const th of themes)
+    for (const app of ["light", "dark"] as const) {
+      const { gate, advisory } = checkContrast(th.colors[app], app);
+      const text = [...gate, ...advisory].filter((f) => f.kind === "text");
+      assert.deepEqual(
+        text.filter((f) => tokens.includes(f.fg) || tokens.includes(f.bg)).map((f) => f.use),
+        [],
+        `${th.id} ${app}`,
+      );
+    }
+  // A failing value is in the gate.
+  const dark = checkContrast({ ...client.colors.dark, "status-danger-text": "#B91C1C" }, "dark");
+  assert.ok(dark.gate.some((f) => f.fg === "status-danger-text"));
 });
 
 test("promo banners: only Figma's exact oranges are exempt below AA (198:242, #882)", () => {

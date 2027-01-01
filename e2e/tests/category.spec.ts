@@ -525,7 +525,8 @@ test("mobile filter sheet: handle, 24 px title, red Clear all, Reset and Show re
   const sheet = page.getByRole("dialog", { name: "Filters" });
   await expect(sheet.getByRole("heading", { name: "Filters" })).toHaveCSS("font-size", "24px");
   const clear = sheet.getByRole("link", { name: "Clear all" });
-  await expect(clear).toHaveCSS("color", "rgb(220, 38, 38)");
+  // status-danger-text, light (issue 2400: #D12323, AA on its background).
+  await expect(clear).toHaveCSS("color", "rgb(209, 35, 35)");
   const dialog = (await sheet.boundingBox())!;
   const handle = (await sheet.locator("span[aria-hidden]").first().boundingBox())!;
   const title = (await sheet.getByRole("heading", { name: "Filters" }).boundingBox())!;

@@ -3,15 +3,14 @@
 import { Button, cx, Modal } from "@technova/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { adminFetch } from "../../lib/admin-fetch.ts";
 import { PRODUCT } from "../../lib/messages.ts";
-import { gapsOf, OVERVIEW_Q_MAX, SECTION, statusOf, type Gap } from "../../lib/product.ts";
+import { readOverviewRow } from "../../lib/overview-row.ts";
+import { gapsOf, SECTION, statusOf, type Gap } from "../../lib/product.ts";
 import { Card } from "./card.tsx";
 import { useProduct } from "./context.ts";
 
 const T = PRODUCT.status;
 type Status = "published" | "draft";
-type OverviewRow = { id: string } & Partial<Record<Gap, boolean>>;
 /** What the dialog names: the gaps found, or null when they could not be checked. */
 type Ask = { gaps: Gap[] | null } | null;
 
@@ -27,7 +26,7 @@ export function StatusCard() {
   const mutation = useMutation({
     mutationFn: async (confirmed: boolean = false) => {
       if (value === "published" && saved !== "published" && !confirmed) {
-        const gaps = await gapsFor(product.id, product.handle);
+        const gaps = gapsOf(await readOverviewRow(product.id));
         // Not found is not "nothing missing": ask too.
         if (gaps === null || gaps.length) {
           setAsk({ gaps });
@@ -150,13 +149,4 @@ export function StatusCard() {
       </Modal>
     </Card>
   );
-}
-
-/** The product's row of the products overview, found by its address. */
-async function gapsFor(id: string, handle: string): Promise<Gap[] | null> {
-  const q = encodeURIComponent(handle.slice(0, OVERVIEW_Q_MAX));
-  const answer = await adminFetch<{ products: OverviewRow[] }>(
-    `/admin/products-overview?q=${q}&limit=100`,
-  );
-  return gapsOf(answer.products.find((p) => p.id === id));
 }
