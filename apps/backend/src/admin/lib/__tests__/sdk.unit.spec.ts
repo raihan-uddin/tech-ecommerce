@@ -79,6 +79,7 @@ describe("prices below the minimum margin (issue 2435)", () => {
 
   it("says in both languages that the product's photos are being changed (issue 2480)", () => {
     expect(isMarginRefusal(sent(PHOTOS_BUSY_MESSAGE))).toBe(true);
+    expect(photosNotSaved(sent(PHOTOS_BUSY_MESSAGE))).toEqual(errorText(sent(PHOTOS_BUSY_MESSAGE)));
     expect(errorText(sent(PHOTOS_BUSY_MESSAGE)).bn).toMatch(/^কিছু সেভ হয়নি: .*আবার লোড করুন/);
   });
 
