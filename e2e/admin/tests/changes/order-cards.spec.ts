@@ -8,7 +8,7 @@ import {
   staffApi,
   storeApi,
 } from "../../api.ts";
-import { loaded, staffState } from "../../staff.ts";
+import { createFulfillment, loaded, staffState } from "../../staff.ts";
 
 // Our cards on the order page follow Medusa's own buttons without a reload, and without asking the
 // server on a timer; the queue shows a replacement that still has to leave (issue 2090).
@@ -54,7 +54,7 @@ async function choose(page: Page, heading: string, item: string) {
 async function fulfil(page: Page) {
   await choose(page, "Unfulfilled Items", "Fulfill items");
   await loaded(page, "the packing form");
-  await page.getByRole("button", { name: "Create Fulfillment", exact: true }).click();
+  await createFulfillment(page);
 }
 
 test("the courier form comes with the parcel and goes with it; no request while nothing happens", async ({
