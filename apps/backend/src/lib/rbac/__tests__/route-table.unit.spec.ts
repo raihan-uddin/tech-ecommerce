@@ -823,6 +823,10 @@ describe("Put on sale (issue 2390)", () => {
       expect(await may("manager", m, { sale_amount: 1 })).toBe(true);
       expect(await may("sales_showroom", m, { sale_amount: 1 })).toBe(false);
     }
+    // A save is checked against the margin: a role that may not see costs may not save one.
+    const pricer = { role: "custom", permissions: ["prices.view", "prices.edit"], disabled: false };
+    expect(satisfies(pricer, await need("POST", SALE, { sale_amount: 1 }))).toBe(false);
+    expect(satisfies(pricer, await need("DELETE", SALE))).toBe(true);
     const reason = { sale_amount: 1, below_margin_reason: "Clearance" };
     expect(await may("manager", "POST", reason)).toBe(false);
     expect(await may("developer", "POST", reason)).toBe(false);
