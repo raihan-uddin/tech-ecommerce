@@ -6,6 +6,7 @@ import { useState } from "react";
 import { PageHeader, SearchInput } from "../components/notices";
 import { useLang } from "../lib/i18n";
 import { SOURCE_LABEL, type MediaItem } from "../lib/media";
+import { useReachablePage } from "../lib/paging";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 
@@ -39,6 +40,8 @@ const ProductMediaPicker = ({ data: product }: DetailWidgetProps<AdminProduct>) 
       }),
     enabled: open && allowed,
   });
+  // Its last row gone (deleted, moved): back to the last page that has rows (issue 2085).
+  useReachablePage(offset, list.data?.count, PAGE, setOffset);
   const attach = useMutation({
     mutationFn: () =>
       apiPost<{ added: string[] }>("/admin/media/attach", {
@@ -117,7 +120,7 @@ const ProductMediaPicker = ({ data: product }: DetailWidgetProps<AdminProduct>) 
             />
             {list.isError ? (
               <Text className="text-ui-fg-error">{t(errorText(list.error))}</Text>
-            ) : !items.length ? (
+            ) : !count ? (
               <Text size="small" className="text-ui-fg-subtle">
                 {list.isLoading
                   ? t({ en: "Loading…", bn: "লোড হচ্ছে…" })

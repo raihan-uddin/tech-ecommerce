@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { PageHeader } from "./notices";
 import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
+import { useReachablePage } from "../lib/paging";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 import { FilterTabs } from "./filter-tabs";
@@ -128,6 +129,8 @@ export function SeoIssuesSection() {
       }),
     placeholderData: keepPreviousData,
   });
+  // Its last row gone (deleted, moved): back to the last page that has rows (issue 2085).
+  useReachablePage(offset, report.data?.count, PAGE, setOffset);
   const run = useMutation({
     mutationFn: () => apiPost<RunResult>("/admin/seo/issues/run", {}),
     onSuccess: (result) => {
@@ -289,7 +292,7 @@ export function SeoIssuesSection() {
             </Table.Body>
           </ScrollTable>
         )}
-        {data && data.last_outcome !== "never" && rows.length === 0 && data.generated_at && (
+        {data && data.last_outcome !== "never" && count === 0 && data.generated_at && (
           <div className="px-6 py-4">
             <Text size="small" className="text-ui-fg-subtle">
               {t({ en: "No issues here.", bn: "এখানে কোনো সমস্যা নেই।" })}

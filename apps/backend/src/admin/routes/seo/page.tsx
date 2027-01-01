@@ -33,6 +33,7 @@ import { SeoFeedStatus } from "../../components/seo-feed-status";
 import { SeoTemplatesSection } from "../../components/seo-templates-section";
 import { shortDate } from "../../lib/dates";
 import { useLang, type Text as Pair } from "../../lib/i18n";
+import { useReachablePage } from "../../lib/paging";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
 import { tokenFromPaste } from "../../lib/seo";
@@ -265,6 +266,8 @@ function IndexingSection() {
       }),
     placeholderData: keepPreviousData,
   });
+  // Its last row gone (deleted, moved): back to the last page that has rows (issue 2085).
+  useReachablePage(offset, q.data?.count, PAGE, setOffset);
   const rows = q.data?.products ?? [];
   const count = q.data?.count ?? 0;
   const site = q.data?.site_url;
@@ -373,7 +376,7 @@ function IndexingSection() {
             </Table.Body>
           </ScrollTable>
         )}
-        {q.data && rows.length === 0 && (
+        {q.data && count === 0 && (
           <div className="px-6 py-4">
             <Text size="small" className="text-ui-fg-subtle">
               {t({ en: "No products here.", bn: "এখানে কোনো পণ্য নেই।" })}

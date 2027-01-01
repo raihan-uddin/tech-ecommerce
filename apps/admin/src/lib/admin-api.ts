@@ -117,11 +117,18 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/order-queue" },
   { methods: ["GET"], path: "/admin/orders" },
   { methods: ["GET"], path: "/admin/orders/:order" },
+  // The drawer's only writes (issue 2405): a COD call result and a staff note, both appended by
+  // the API with the staff member and time, `orders.edit`, audited (order.cod_call, order.note).
+  { methods: ["POST"], path: "/admin/orders/:order/cod-call" },
+  { methods: ["POST"], path: "/admin/orders/:order/notes" },
   // Customers (issue 422): the list, one customer with its figures, orders, quotations and the
   // audit entries about it. Read only: changes are made in the old admin for now.
   { methods: ["GET"], path: "/admin/customers" },
   { methods: ["GET"], path: "/admin/customers/:customer" },
   { methods: ["GET"], path: "/admin/customers/:customer/summary" },
+  // The one change (issue 2000): the Owner sends a link that adds an email to an account without
+  // one. Owner only, rate-limited and audited on the server.
+  { methods: ["POST"], path: "/admin/customers/:customer/email-recovery" },
   { methods: ["GET"], path: "/admin/quotations" },
   // Promotions (#2391): sale campaigns and flash deals are price lists (prices.view / .edit) ...
   { methods: ["GET", "POST"], path: "/admin/price-lists" },

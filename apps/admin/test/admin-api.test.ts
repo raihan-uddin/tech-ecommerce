@@ -80,14 +80,29 @@ describe("allowedRoute", () => {
     for (const path of [
       "/admin/orders/prod_01JG3Z8Q4W5E6R7T8Y9W0V1000",
       "/admin/orders/order_1",
-      "/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000/notes",
-      "/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000/cod-call",
       "/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000/invoice.pdf",
+      "/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000/cancel",
+      "/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000/fulfillments",
       "/admin/audit/export",
     ]) {
       expect(allowedRoute("GET", path), path).toBeNull();
       expect(allowedRoute("POST", path), path).toBeNull();
     }
+  });
+
+  it("lets the order drawer write a COD call and a staff note, nothing else (issue 2405)", () => {
+    const order = "/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000";
+    for (const path of [`${order}/cod-call`, `${order}/notes`]) {
+      expect(allowedRoute("POST", path), path).not.toBeNull();
+      expect(allowedRoute("GET", path), path).toBeNull();
+      expect(allowedRoute("DELETE", path), path).toBeNull();
+    }
+    // The order itself stays read only: its metadata is written only through those two.
+    expect(allowedRoute("POST", order)).toBeNull();
+    expect(allowedRoute("POST", "/admin/orders/order_1/notes")).toBeNull();
+    expect(
+      allowedRoute("POST", "/admin/orders/cus_01JG3Z8Q4W5E6R7T8Y9W0V1000/cod-call"),
+    ).toBeNull();
   });
 
   it("matches a path only in its plain spelling", () => {
