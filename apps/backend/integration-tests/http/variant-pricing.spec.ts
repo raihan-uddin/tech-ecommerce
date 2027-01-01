@@ -460,6 +460,7 @@ medusaIntegrationTestRunner({
           amount: 1500,
           shop_amount: 1500,
           region_amount: null,
+          special_prices: 2, // the group's and the order total's (issue 2450)
         });
 
         for (const body of [{ amount: 1550 }, { amount: 1560, remove_region: true }]) {
@@ -527,13 +528,17 @@ medusaIntegrationTestRunner({
           { headers: owner.headers, ...ok },
         );
         expect(only.status).toBe(200);
-        expect((await read(plainId, owner.headers)).data.pricing.amount).toBeNull();
+        expect((await read(plainId, owner.headers)).data.pricing).toMatchObject({
+          amount: null,
+          special_prices: 1,
+        });
         const cfp = await api.post(
           `/admin/variants/${plainId}/pricing`,
           { card_amount: null, call_for_price: true },
           { headers: owner.headers, ...ok },
         );
         expect(cfp.status).toBe(200);
+        expect(cfp.data.pricing.special_prices).toBe(0);
         const { data } = await getContainer()
           .resolve("query")
           .graph({ entity: "product_variant", fields: ["prices.id"], filters: { id: plainId } });

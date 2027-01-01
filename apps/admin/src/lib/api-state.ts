@@ -23,11 +23,19 @@ export class ApiError extends Error {
    * conflict it was (issue 2390). Null when it sent none (another save still running).
    */
   readonly code: string | null;
-  constructor(status: number, detail: string | null = null, code: string | null = null) {
+  /** The size a 413 `file_too_large` allows (issue 2337); null when it did not say. */
+  readonly maxBytes: number | null;
+  constructor(
+    status: number,
+    detail: string | null = null,
+    code: string | null = null,
+    maxBytes: number | null = null,
+  ) {
     super(`admin api ${status}`);
     this.state = stateOf(status);
     this.status = status;
     this.detail = detail;
     this.code = code;
+    this.maxBytes = maxBytes;
   }
 }

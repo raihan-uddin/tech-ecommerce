@@ -12,6 +12,7 @@ import { staffAccess } from "../../../../../lib/rbac/guard";
 import { storedRules } from "../../../../../lib/rbac/product-write";
 import {
   asPriceInput,
+  MAX_SHOP_PRICE,
   pricesToSave,
   readShopPrice,
   type PriceInput,
@@ -21,10 +22,7 @@ import {
 import { withVariantPriceLock } from "../../../../../lib/variant-price-lock";
 import { PRICING_EXTRAS_MODULE } from "../../../../../modules/pricing-extras";
 import type PricingExtrasModuleService from "../../../../../modules/pricing-extras/service";
-import {
-  MAX_SHOP_PRICE,
-  setVariantShopPriceWorkflow,
-} from "../../../../../workflows/pricing/set-variant-shop-price";
+import { setVariantShopPriceWorkflow } from "../../../../../workflows/pricing/set-variant-shop-price";
 import { GET } from "../pricing/route";
 
 export const SetShopPriceBody = z

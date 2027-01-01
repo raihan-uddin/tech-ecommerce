@@ -304,7 +304,12 @@ Not sure about the amount? Ask the Owner before the parcel leaves.
 
 1. Open **Settings → Activity log** and choose **Payments and refunds** under **What changed**, or ask the Owner if you cannot open that page.
 2. Look for a line with exactly `payment.refund` at that time, and press **Details** to compare the amount. Is it there? Then the refund is recorded: do not press again. Lines such as `payment.refund_failed` do not count. (Lines from before version 0.36.0 show the amount of the payment, not of the refund.)
-3. Is it not there? Reload the order and press **Refund** with the same amount. If one of these messages comes, no new refund was made:
+3. Is it not there? Reload the order. Then:
+   - **The customer paid in cash:** press **Refund** with the same amount. That only records the refund. Do not give the cash back a second time.
+   - **The customer paid online, and you have not given the money back another way:** press **Refund** with the same amount.
+   - **The customer paid online, and you already gave the money back another way** (from the merchant panel, or in cash): **do not press Refund yet, it can send the money a second time.** First make sure that “Send approved refunds through …” is Off for this gateway (Settings → Business & legal → Integrations) and saved. Then press **Refund** with the same amount: that only records it.
+
+   If one of these messages comes, no new refund was made:
    - **No new refund was made. An earlier refund … has been added now.** Your first try is on the order now. Make sure the customer really got this money, and only once.
    - **Another refund of this payment was just made.** Reload the order and check it.
    - **Nothing was refunded now. An earlier refund has not finished.** Wait 10 minutes and begin again with step 1.

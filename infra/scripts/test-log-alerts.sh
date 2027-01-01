@@ -154,12 +154,13 @@ hour_later
 PATH="$T/bin:$T/noflock" run 9 "a server without flock: the script still works"
 [ "$(ids "$T/sent/mail.8")" = "$(rows 1 9 | ids)" ] || fail "the email does not list rows 1 to 9 once"
 
-# Jobs that log their own error: every such line in the jobs' source is taken from there, with
+# Jobs that log their own error, and the watch on database connections: every such line in their
+# source is taken from there, with
 # personal data where the code puts a value.
 own_lines() {
   perl -0777 -ne 'while (/\.(?:warn|error)\(\s*([`"])(.*?)\1/gs) {
     my $l = $2; $l =~ s/\$\{(?:[^{}]|\{[^{}]*\})*\}/someone\@example.test/g; print "$l\n" }' \
-    "$HERE"/../../apps/backend/src/jobs/*.ts
+    "$HERE"/../../apps/backend/src/jobs/*.ts "$HERE"/../../apps/backend/src/lib/connection-wait.ts
 }
 # Expected in normal life, no email: the next run does the work, or staff get their own email.
 EXPECTED='\[pickup hold\] order .* skipped: staff have a change open|\[demand\] .* claimed but never queued|\[unfinished orders\] .* not finished: staff are told'

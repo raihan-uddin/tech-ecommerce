@@ -44,7 +44,7 @@ export type SignInError = keyof typeof SIGN_IN_ERRORS;
 /** The sign-in page (issue 2369). */
 export const LOGIN = {
   title: "Sign in",
-  help: "Use the email your staff invite was sent to. Forgot your password? Ask the shop owner.",
+  help: "Use the email your staff invite was sent to. Forgot your password? Press Reset on the sign-in page of the old admin. The new password works here too.",
 } as const;
 
 const KNOWN = new Set<string>(Object.values(SIGN_IN_ERRORS));
@@ -498,20 +498,24 @@ export const PRICES = {
   costField: "Cost (whole taka)",
   costHelp: "What the shop paid for one. Only roles that may see costs see it.",
   costInvalid: "Enter a whole number of taka, 0 or more.",
-  tooLow: {
-    title: "Price is too low",
-    body: (pct: number, lowest: string) =>
-      `It is below cost plus the minimum margin (${pct}%). The lowest price that keeps it is ${lowest}.`,
-    confirm: "Save anyway",
-    back: "Go back",
-  },
   cfp: {
+    back: "Go back",
     help: "The shop shows “Call for price” instead of a price.",
     onTitle: "Switch on call for price?",
-    onBody: (cash: string | null) =>
-      cash
-        ? `The cash price ${cash} is deleted, and so is the card price. Customers see “Call for price” and cannot buy online.`
-        : "Customers see “Call for price” and cannot buy online. The card price is deleted.",
+    onBody: (cash: string | null, special = 0) =>
+      [
+        cash
+          ? `The cash price ${cash} is deleted, and so is the card price.`
+          : "The card price is deleted.",
+        special === 1
+          ? "Its special price, for example for a customer group or from a certain quantity, is deleted too."
+          : special > 1
+            ? `Its ${special} special prices, for example for a customer group or from a certain quantity, are deleted too.`
+            : "",
+        "Customers see “Call for price” and cannot buy online.",
+      ]
+        .filter(Boolean)
+        .join(" "),
     onConfirm: "Switch on",
     offTitle: "Switch off call for price",
     offBody: "Enter the new cash price to switch it off.",
@@ -601,7 +605,9 @@ export const SALE = {
     reason: "Write a reason of 3 to 500 characters.",
   } as Record<string, string>,
   belowMargin: (pct: number, lowest: string) =>
-    `Below cost plus the minimum margin (${pct}%). The lowest price that keeps it is ${lowest}.`,
+    pct === 0
+      ? `Below the cost price. The lowest price without a loss is ${lowest}.`
+      : `Below cost plus the minimum margin (${pct}%). The lowest price that keeps it is ${lowest}.`,
   belowMarginOwner: "Only you can save it, with a reason.",
   belowMarginOthers: "Only the Owner can save a sale this low.",
   reason: "Reason (the activity log keeps it)",
@@ -672,9 +678,12 @@ export const PHOTOS = {
     progress: (name: string) => `Upload of ${name}`,
     failed: {
       type: "Not a photo we take: use JPEG, PNG, WebP, AVIF or GIF.",
-      size: "Too big: at most 5 MB.",
+      // Rounded down: a file of the size named is never refused again.
+      size: (maxBytes: number) =>
+        `Too big: at most ${Math.floor((maxBytes / (1024 * 1024)) * 10) / 10} MB.`,
       forbidden: "Your role does not allow adding photos.",
-      conflict: "This product was changed meanwhile. Load it again, then add the photo.",
+      conflict:
+        "This product was changed meanwhile. Press Retry: it loads the product again and adds the photo.",
       unavailable: "The shop's server does not answer. Try again in a moment.",
       error: "It could not be added. Try again; if it keeps happening, tell our support.",
       session: "Your session has ended.",
@@ -691,6 +700,9 @@ export const PHOTOS = {
     next: "Next",
     cancel: "Cancel",
     add: "Add to this product",
+    conflict:
+      "Nothing was added. Load again reads the product as it is now; the photos you chose stay chosen.",
+    reloaded: "Loaded again. The photos you chose are still chosen.",
     added: (n: number) =>
       n === 0
         ? "These photos were already on the product."
@@ -1250,18 +1262,12 @@ export const PRICE_TABLE = {
         .filter(Boolean)
         .join(" "),
   },
-  confirm: {
-    title: "Save below the minimum margin?",
-    body: "These prices are below cost plus your shop's minimum margin:",
-    line: (name: string, price: string, lowest: string) =>
-      `${name}: ${price} (lowest that keeps it: ${lowest})`,
-    save: "Save anyway",
-    back: "Go back",
-  },
   // After a save: the rows only the Owner can save (issue 2435).
   owner: {
     title: "Save below the minimum margin with a reason?",
     body: "These prices were not saved: they are below cost plus your shop's minimum margin. Only you can save them.",
+    line: (name: string, price: string, lowest: string) =>
+      `${name}: ${price} (lowest that keeps it: ${lowest})`,
     /** On the row once the question is closed. */
     again: "Not saved: below cost plus the minimum margin. Save again to give a reason.",
   },
@@ -2059,13 +2065,6 @@ export const QUANTITY_PRICES = {
     amountNotFalling: "Must be lower than the price above it.",
   },
   fixFirst: "Fix the marked rows, then save.",
-  tooLow: {
-    title: "A quantity price is below the minimum margin",
-    row: (pieces: string, lowest: string) =>
-      `From ${pieces} pieces: below cost plus the minimum margin. Lowest that keeps it: ${lowest}.`,
-    confirm: "Save anyway",
-    back: "Go back",
-  },
   rowLow: (lowest: string) =>
     `Below cost plus the minimum margin. Lowest that keeps it: ${lowest}.`,
   refusedTitle: "The shop refused these prices",
