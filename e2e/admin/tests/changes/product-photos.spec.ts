@@ -172,3 +172,136 @@ test("one person: several changes after each other are all saved, without a relo
   await expect(refused(page)).toHaveCount(0);
   expect(await photos()).toEqual(["a", "d", "four", "one", "three", "two"]);
 });
+
+/** Every save and every read of this product takes a second: time for a second click. */
+async function slow(page: Page, id: string) {
+  const saves: number[] = [];
+  await page.route(
+    (url) => url.pathname === `/admin/products/${id}`,
+    async (route) => {
+      await new Promise((r) => setTimeout(r, 1_000));
+      await route.continue();
+    },
+  );
+  page.on("response", (r) => {
+    if (r.request().method() === "POST" && new URL(r.url()).pathname === `/admin/products/${id}`) {
+      saves.push(r.status());
+    }
+  });
+  return saves;
+}
+
+test("one fast person: a second delete waits until the product is read again", async ({
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  const { id, photos } = await product();
+  const page = await open(browser, "owner", `${id}/media`);
+  await expect(shown(page)).toHaveCount(5);
+  const saves = await slow(page, id);
+
+  const remove = form(page).getByRole("button", { name: "Delete current image" });
+  await remove.click();
+  await confirmDelete(page);
+  await expect(remove).toBeDisabled();
+  await remove.click(); // as soon as it can be pressed
+  await confirmDelete(page);
+  await expect(remove).toBeDisabled();
+
+  // To the form at once: it opens with what the running delete leaves.
+  await form(page).getByRole("link", { name: "Edit" }).click();
+  await expect(shown(page)).toHaveCount(2);
+  await choose(page, "new");
+  // Ctrl+Enter twice is one save.
+  await form(page)
+    .getByRole("button", { name: /Upload images/ })
+    .focus();
+  await page.keyboard.press("Control+Enter");
+  await page.keyboard.press("Control+Enter");
+  await expect(form(page)).toHaveCount(0, { timeout: 15_000 });
+  expect(saves).toEqual([200, 200, 200]);
+
+  // On the product page, the shortcut pressed again and again: one question, one save at a time.
+  await tick(page, "c");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("d");
+  await expect(page.getByRole("alertdialog")).toHaveCount(1);
+  await confirmDelete(page);
+  await page.keyboard.press("d");
+  await expect(page.locator(`img[src="${photo("c")}"]`)).toHaveCount(0);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+
+  await expect(refused(page)).toHaveCount(0);
+  expect(saves).toEqual([200, 200, 200, 200]);
+  expect(await photos()).toEqual(["d", "new"]);
+});
+
+test("a save that cannot be made says so, and can be tried again", async ({ browser }) => {
+  const { id, photos } = await product();
+  const page = await open(browser, "owner", `${id}/media`);
+  await expect(shown(page)).toHaveCount(5);
+  const down = (times: number) =>
+    page.route(
+      (url) => url.pathname === `/admin/products/${id}`,
+      (route) => route.fulfill({ status: 403, json: { message: "Not now" } }),
+      { times },
+    );
+
+  await down(1);
+  const remove = form(page).getByRole("button", { name: "Delete current image" });
+  await remove.click();
+  await confirmDelete(page);
+  await expect(page.getByText("Not now")).toBeVisible();
+  await expect(remove).toBeEnabled();
+
+  await form(page).getByRole("link", { name: "Edit" }).click();
+  await expect(shown(page)).toHaveCount(4);
+  await choose(page, "new");
+  await page.route("**/admin/uploads*", (r) => r.fulfill({ status: 503, json: {} }), { times: 1 });
+  await save(page);
+  await expect(form(page).getByRole("button", { name: "Save" })).toBeEnabled();
+  await down(1);
+  await save(page);
+  await expect(page.getByText("Not now")).toBeVisible();
+  await save(page);
+  await expect(form(page)).toHaveCount(0);
+  expect(await photos()).toEqual(["a", "b", "c", "d", "new"]);
+});
+
+test("a notice about photos leaves one about a price, and Medusa's own text goes", async ({
+  browser,
+}) => {
+  const { id } = await product();
+  const page = await open(browser, "owner", id);
+  await page.route("**/admin/variants/*/shop-price", (r) =>
+    r.fulfill({
+      status: 409,
+      json: {
+        message:
+          "Nothing was saved. One of these prices is in this save twice. Load the page again.",
+      },
+    }),
+  );
+  await page.route(
+    (url) => url.pathname === `/admin/products/${id}`,
+    (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({
+            status: 409,
+            json: {
+              message:
+                "This product changed while you were editing. Load it again, check and save again.",
+            },
+          })
+        : route.continue(),
+  );
+  await page.getByLabel("New price (whole taka)").fill("6000");
+  await page.getByRole("button", { name: "Save price" }).click();
+  const price = page.getByText("One of these prices is in this save twice").last();
+  await expect(price).toBeVisible();
+  await tick(page, "b");
+  await page.getByRole("button", { name: /^Delete/ }).click();
+  await confirmDelete(page);
+  await expect(refused(page)).toBeVisible();
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(2);
+  await expect(page.getByText("This product changed while you were editing")).toHaveCount(0);
+});

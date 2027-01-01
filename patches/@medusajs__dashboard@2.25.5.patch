@@ -356,10 +356,18 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..32e1f99ab9e287ba16d5468b6a15efd5
            });
          }
 diff --git a/dist/chunk-7EKD7Z5W.mjs b/dist/chunk-7EKD7Z5W.mjs
-index 5d2b74e63da2349c79e7f7cb3a68b61ca899e678..efa672844bd749395107a70bc366320d8bee137c 100644
+index 5d2b74e63da2349c79e7f7cb3a68b61ca899e678..0970790a70cec0e398391dba4a6d5d83e62f7e52 100644
 --- a/dist/chunk-7EKD7Z5W.mjs
 +++ b/dist/chunk-7EKD7Z5W.mjs
-@@ -452,9 +452,26 @@ var useCreateProduct = (options) => {
+@@ -8,6 +8,7 @@ import {
+ 
+ // src/hooks/api/products.tsx
+ import {
++  useIsMutating,
+   useMutation as useMutation3,
+   useQuery as useQuery3
+ } from "@tanstack/react-query";
+@@ -452,9 +453,29 @@ var useCreateProduct = (options) => {
      ...options
    });
  };
@@ -380,13 +388,24 @@ index 5d2b74e63da2349c79e7f7cb3a68b61ca899e678..efa672844bd749395107a70bc366320d
 +  const expected_updated_at = same ? now.updated_at : (/* @__PURE__ */ new Date(0)).toISOString();
 +  return { ...payload, additional_data: { expected_updated_at } };
 +};
++// True from a save of this product, on any screen, until the product has been read again.
++var useProductSaving = (id) => useIsMutating({ mutationKey: ["save-product", id] }) > 0;
  var useUpdateProduct = (id, options) => {
    return useMutation3({
 -    mutationFn: (payload) => sdk.admin.product.update(id, payload, {
++    mutationKey: ["save-product", id], // technova patch (issue 2482): for useProductSaving
 +    mutationFn: async (payload) => sdk.admin.product.update(id, await withPhotoVersion(payload), {
        fields: "-type,-collection,-options,-tags,-images,-variants,-sales_channels"
      }),
      onSuccess: async (data, variables, onMutateResult, context) => {
+@@ -598,6 +619,7 @@ export {
+   useProduct,
+   useProducts,
+   useCreateProduct,
++  useProductSaving,
+   useUpdateProduct,
+   useDeleteProduct,
+   useLinkProductOptions,
 diff --git a/dist/chunk-JCUTJ2WQ.mjs b/dist/chunk-JCUTJ2WQ.mjs
 index 5a83a0f87d65d2645bfcd84f0cbdb9fefbb97ccc..1041af0e4ef63659a19ef568285d93d27fde65ab 100644
 --- a/dist/chunk-JCUTJ2WQ.mjs
@@ -960,10 +979,46 @@ index 1b39b5ea0c2b7fa194f574f3d232de0f41f1b9dc..74d70e60258113511d0b8d6b33c2f42e
        }
        if (preview.order_change) {
 diff --git a/dist/product-detail-ILLGTU5L.mjs b/dist/product-detail-ILLGTU5L.mjs
-index cb45f9a249daf5bc618f834d5e6b213cb5e0ba0d..9a3bac3cdae29da5dbeb81aa6d99bfb98691bddd 100644
+index cb45f9a249daf5bc618f834d5e6b213cb5e0ba0d..39fa1d67912fd3a51e660983e0d1794ff0e20e1d 100644
 --- a/dist/product-detail-ILLGTU5L.mjs
 +++ b/dist/product-detail-ILLGTU5L.mjs
-@@ -394,7 +394,8 @@ var ProductMediaSection = ({ product }) => {
+@@ -97,6 +97,7 @@ import {
+   useDeleteVariantLazy,
+   useProduct,
+   useProductVariants,
++  useProductSaving,
+   useUpdateProduct
+ } from "./chunk-7EKD7Z5W.mjs";
+ import "./chunk-HGRIOEAR.mjs";
+@@ -350,7 +351,7 @@ import {
+   clx,
+   usePrompt as usePrompt2
+ } from "@medusajs/ui";
+-import { useState } from "react";
++import { useRef, useState } from "react";
+ import { useTranslation as useTranslation3 } from "react-i18next";
+ import { Link, useNavigate as useNavigate2 } from "react-router-dom";
+ import { jsx as jsx4, jsxs as jsxs3 } from "react/jsx-runtime";
+@@ -372,7 +373,17 @@ var ProductMediaSection = ({ product }) => {
+     });
+   };
+   const { mutateAsync } = useUpdateProduct(product.id);
+-  const handleDelete = async () => {
++  // technova patch (issue 2482): one delete at a time, from the question until the product is read again.
++  const isPending = useProductSaving(product.id);
++  const deleting = useRef(false);
++  const handleDelete = () => {
++    if (isPending || deleting.current) return;
++    deleting.current = true;
++    return deleteSelected().finally(() => {
++      deleting.current = false;
++    });
++  };
++  const deleteSelected = async () => {
+     const ids = Object.keys(selection);
+     const includingThumbnail = ids.some(
+       (id) => media.find((m) => m.id === id)?.isThumbnail
+@@ -394,11 +405,15 @@ var ProductMediaSection = ({ product }) => {
      await mutateAsync(
        {
          images: mediaToKeep,
@@ -973,11 +1028,43 @@ index cb45f9a249daf5bc618f834d5e6b213cb5e0ba0d..9a3bac3cdae29da5dbeb81aa6d99bfb9
        },
        {
          onSuccess: () => {
+           setSelection({});
++        },
++        onError: (error) => {
++          toast.error(error.message, { id: "photos-refusal" }); // technova patch (issue 2482): our notice takes its place
+         }
+       }
+     );
+@@ -486,6 +501,7 @@ var ProductMediaSection = ({ product }) => {
+         CommandBar.Command,
+         {
+           action: handleDelete,
++          disabled: isPending, // technova patch (issue 2482)
+           label: t("actions.delete"),
+           shortcut: "d"
+         }
 diff --git a/dist/product-media-ORB4UZEQ.mjs b/dist/product-media-ORB4UZEQ.mjs
-index 73838c4e3346d0f37eeb4a667b1e31625529a6b2..3ab3ee64c8ab20cab95f737dc5f79cb815ef1019 100644
+index 73838c4e3346d0f37eeb4a667b1e31625529a6b2..a98324a387329d1103d76a0936c17e3ceedf3208 100644
 --- a/dist/product-media-ORB4UZEQ.mjs
 +++ b/dist/product-media-ORB4UZEQ.mjs
-@@ -73,6 +73,7 @@ var EditProductMediaForm = ({ product }) => {
+@@ -24,6 +24,7 @@ import "./chunk-6GU6IDUA.mjs";
+ import "./chunk-5SZFF255.mjs";
+ import {
+   useProduct,
++  useProductSaving,
+   useUpdateProduct
+ } from "./chunk-7EKD7Z5W.mjs";
+ import "./chunk-HGRIOEAR.mjs";
+@@ -64,7 +65,7 @@ import { CSS } from "@dnd-kit/utilities";
+ import { zodResolver } from "@hookform/resolvers/zod";
+ import { ThumbnailBadge } from "@medusajs/icons";
+ import { Button, Checkbox, clx, CommandBar, toast, Tooltip } from "@medusajs/ui";
+-import { Fragment, useCallback, useState } from "react";
++import { Fragment, useCallback, useRef, useState } from "react";
+ import { useFieldArray, useForm } from "react-hook-form";
+ import { useTranslation } from "react-i18next";
+ import { Link } from "react-router-dom";
+@@ -73,6 +74,7 @@ var EditProductMediaForm = ({ product }) => {
    const [selection, setSelection] = useState({});
    const { t } = useTranslation();
    const { handleSuccess } = useRouteModal();
@@ -985,7 +1072,26 @@ index 73838c4e3346d0f37eeb4a667b1e31625529a6b2..3ab3ee64c8ab20cab95f737dc5f79cb8
    const form = useForm({
      defaultValues: {
        media: getDefaultValues(product.images, product.thumbnail)
-@@ -138,7 +139,8 @@ var EditProductMediaForm = ({ product }) => {
+@@ -110,7 +112,10 @@ var EditProductMediaForm = ({ product }) => {
+     setActiveId(null);
+   };
+   const { mutateAsync, isPending } = useUpdateProduct(product.id);
++  const saving = useRef(false); // technova patch (issue 2482): Ctrl+Enter twice is one save
+   const handleSubmit = form.handleSubmit(async ({ media }) => {
++    if (saving.current) return;
++    saving.current = true;
+     const filesToUpload = media.map((m, i) => ({ file: m.file, index: i })).filter((m) => !!m.file);
+     let uploaded = [];
+     if (filesToUpload.length) {
+@@ -120,6 +125,7 @@ var EditProductMediaForm = ({ product }) => {
+         });
+         uploaded = uploads;
+       } catch (error) {
++        saving.current = false;
+         form.setError("media", {
+           type: "invalid_file",
+           message: error instanceof Error && error.message || t("products.media.failedToUpload")
+@@ -138,7 +144,8 @@ var EditProductMediaForm = ({ product }) => {
      await mutateAsync(
        {
          images: withUpdatedUrls.map((file) => ({ url: file.url, id: file.id })),
@@ -995,17 +1101,73 @@ index 73838c4e3346d0f37eeb4a667b1e31625529a6b2..3ab3ee64c8ab20cab95f737dc5f79cb8
        },
        {
          onSuccess: () => {
-@@ -479,7 +481,8 @@ var ProductMediaGallery = ({ product }) => {
+@@ -146,7 +153,8 @@ var EditProductMediaForm = ({ product }) => {
+           handleSuccess();
+         },
+         onError: (error) => {
+-          toast.error(error.message);
++          saving.current = false;
++          toast.error(error.message, { id: "photos-refusal" }); // technova patch (issue 2482): our notice takes its place
+         }
+       }
+     );
+@@ -426,7 +434,8 @@ var ProductMediaGallery = ({ product }) => {
+   const [curr, setCurr] = useState2(state?.curr || 0);
+   const { t } = useTranslation2();
+   const prompt = usePrompt();
+-  const { mutateAsync, isPending } = useUpdateProduct(product.id);
++  const { mutateAsync } = useUpdateProduct(product.id);
++  const isPending = useProductSaving(product.id); // technova patch (issue 2482)
+   const media = getMedia(product.images, product.thumbnail);
+   const next = useCallback2(() => {
+     if (isPending) {
+@@ -479,7 +488,12 @@ var ProductMediaGallery = ({ product }) => {
      }
      await mutateAsync({
        images: mediaToKeep,
 -      thumbnail: current.isThumbnail ? "" : void 0
 +      thumbnail: current.isThumbnail ? "" : void 0,
 +      photosSeen: product // technova patch (issue 2482)
++    }, {
++      onError: (error) => {
++        toast.error(error.message, { id: "photos-refusal" }); // technova patch (issue 2482): our notice takes its place
++      }
      });
    };
    useEffect(() => {
-@@ -710,6 +713,8 @@ var ProductMedia = () => {
+@@ -504,7 +518,7 @@ var ProductMediaGallery = ({ product }) => {
+           size: "small",
+           type: "button",
+           onClick: handleDeleteCurrent,
+-          disabled: noMedia,
++          disabled: noMedia || isPending,
+           children: [
+             /* @__PURE__ */ jsx2(Trash, {}),
+             /* @__PURE__ */ jsx2("span", { className: "sr-only", children: t("products.media.deleteImageLabel") })
+@@ -674,6 +688,13 @@ var getView = (searchParams) => {
+   }
+   return "gallery" /* GALLERY */;
+ };
++// technova patch (issue 2482): the form keeps what it starts with, so it waits for a save that still runs.
++var EditWhenSaved = ({ product }) => {
++  const isPending = useProductSaving(product.id);
++  const [started, setStarted] = useState(!isPending);
++  if (!started && !isPending) setStarted(true);
++  return started ? /* @__PURE__ */ jsx3(EditProductMediaForm, { product }) : null;
++};
+ var ProductMediaView = ({ product }) => {
+   const [searchParams, setSearchParams] = useSearchParams();
+   const view = getView(searchParams);
+@@ -698,7 +719,7 @@ var renderView = (view, product) => {
+     case "gallery" /* GALLERY */:
+       return /* @__PURE__ */ jsx3(ProductMediaGallery, { product });
+     case "edit" /* EDIT */:
+-      return /* @__PURE__ */ jsx3(EditProductMediaForm, { product });
++      return /* @__PURE__ */ jsx3(EditWhenSaved, { product });
+   }
+ };
+ 
+@@ -710,6 +731,8 @@ var ProductMedia = () => {
    const { product, isLoading, isError, error } = useProduct(id, {
      // TODO: Remove exclusion once we avoid including unnecessary relations by default in the query config
      fields: "-type,-collection,-options,-tags,-variants,-sales_channels"

@@ -419,11 +419,12 @@ export const isMarginRefusal = (err: unknown) =>
   );
 
 /**
- * Photos that changed since Medusa's own screen read them, null for anything else. Of Medusa's
+ * Why a save of photos in Medusa's own screens was refused, null for anything else. Of Medusa's
  * forms only those send the version of the product (issue 2482, patches/@medusajs__dashboard), so
  * "this product changed" is about the photos there.
  */
 export function photosNotSaved(err: unknown): Text | null {
+  if (errorMessage(err) === PHOTOS_BUSY_MESSAGE) return errorText(err);
   if (errorMessage(err) !== PRODUCT_CHANGED_MESSAGE) return null;
   return {
     en: "Nothing was saved: this product's photos changed while this page was open. Load the page again and repeat your change. Did you choose new photos here? They disappear when you load the page again: choose them once more.",

@@ -203,7 +203,7 @@ describe("a save of a product's photos says which ones the person saw (issue 248
     const hooks = code.filter((c) => c.code.includes("var useUpdateProduct = "));
     expect(hooks).toHaveLength(1);
     expect(hooks[0]!.code).toMatch(
-      /var useUpdateProduct = [\s\S]{0,150}sdk\.admin\.product\.update\(id, await withPhotoVersion\(payload\), \{/,
+      /var useUpdateProduct = [\s\S]{0,300}sdk\.admin\.product\.update\(id, await withPhotoVersion\(payload\), \{/,
     );
     expect(hooks[0]!.code).toContain("if (!photosSeen) return payload;");
   });
@@ -225,9 +225,31 @@ describe("a save of a product's photos says which ones the person saw (issue 248
     ]);
   });
 
+  it("one save at a time: the next one needs the photos as read after the one before", () => {
+    const of = (page: string) => code.find((c) => c.f.startsWith(`${page}-`))!.code;
+    const hook = code.find((c) => c.code.includes("var useUpdateProduct = "))!.code;
+    expect(hook).toMatch(
+      /var useUpdateProduct = [^\n]+\n[^\n]+\n\s*mutationKey: \["save-product", id\],/,
+    );
+    expect(hook).toContain('useIsMutating({ mutationKey: ["save-product", id] }) > 0;');
+    const media = of("product-media");
+    expect(media).toContain("disabled: noMedia || isPending,");
+    expect(media).toMatch(/if \(saving\.current\) return;\n\s*saving\.current = true;/);
+    expect(media.match(/saving\.current = false;/g)).toHaveLength(2); // the upload and the save failed
+    expect(of("product-detail")).toContain("if (isPending || deleting.current) return;");
+    for (const [page, toasts] of [
+      ["product-media", 2],
+      ["product-detail", 1],
+    ] as const) {
+      expect(of(page).match(/\{ id: "photos-refusal" \}/g)).toHaveLength(toasts);
+    }
+  });
+
   it("the form keeps the product it was opened with, and is opened with one just read", () => {
     const media = code.find((c) => c.f.startsWith("product-media-"))!.code;
     expect(media).toContain("const [photosSeen] = useState(product);");
+    expect(media.match(/jsx\d*\(EditProductMediaForm,/g)).toHaveLength(1);
+    expect(media).toContain("return started ? /* @__PURE__ */ jsx3(EditProductMediaForm,");
     expect(media).toMatch(/useProduct\(id, \{[\s\S]{0,300}?\}, \{\s*gcTime: 0 /);
   });
 });

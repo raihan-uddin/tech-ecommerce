@@ -24,9 +24,10 @@ export function useMarginRefusal() {
       if (!photos && !isMarginRefusal(error)) return;
       const me = client.getQueryData<{ user: { id: string } }>(["users-me"]);
       const lang = me ? readLang(me.user.id) : DEFAULT_LANG;
-      // One id: a second try replaces the notice.
+      // A second try replaces the notice, and never one about something else. The patched photo
+      // screens use the id of photos too, so this takes the place of Medusa's English text.
       toast.warning((photos ?? errorText(error))[lang], {
-        id: "margin-refusal",
+        id: photos ? "photos-refusal" : "margin-refusal",
         duration: 30_000,
       });
     });
