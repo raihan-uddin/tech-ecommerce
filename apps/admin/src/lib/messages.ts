@@ -727,6 +727,9 @@ export const PRODUCTS = {
     searchHelp: "Name, SKU or web address",
     brand: "Brand",
     brandPlaceholder: "All brands",
+    // Issue 2339: the brands are searched on the server, a page at a time.
+    brandMore: "Only the first brands are shown: type to find the others.",
+    brandLoadError: "The brands could not be read. Try again in a moment.",
     category: "Category",
     categoryAll: "All categories",
     subcats: "Include sub-categories",

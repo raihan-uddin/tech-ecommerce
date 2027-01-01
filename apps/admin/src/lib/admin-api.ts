@@ -23,6 +23,7 @@ const ID: Record<string, RegExp> = {
   price_list: new RegExp(`^plist_${ULID}$`),
   promotion: new RegExp(`^promo_${ULID}$`),
   campaign: new RegExp(`^procamp_${ULID}$`),
+  brand: new RegExp(`^brand_${ULID}$`),
 };
 
 /** Whether `value` is a product id, the same check the pass-through makes (a screen's address). */
@@ -72,6 +73,8 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/products-overview" },
   // POST: a brand or category added from a New product picker (issue 2360): `catalogue.edit`.
   { methods: ["GET", "POST"], path: "/admin/brands" },
+  // The name of the brand a list is filtered by (issue 2339): `catalogue.view`.
+  { methods: ["GET"], path: "/admin/brands/:brand" },
   { methods: ["GET", "POST"], path: "/admin/product-categories" },
   // The list's bulk bar (issue 2360): publish or make draft. The route table checks each product
   // with productBatch, so prices and stock settings in the body still need their own rights.
