@@ -1068,9 +1068,19 @@ export async function bookFulfilment(
 /** No courier's status list has "lost": it stays in the courier's own words. */
 export const saysLost = (raw: string | null | undefined) => /lost|damage|missing/i.test(raw ?? "");
 
-/** How often the job asks about a closed parcel that the courier says is lost. */
-const LOST_ASK_MS = 24 * 60 * 60 * 1000;
+/** How often the job asks about a parcel that staff closed (came back or lost). */
+const CLOSED_ASK_MS = 24 * 60 * 60 * 1000;
 const WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+/**
+ * A parcel that staff closed and that the courier was asked about (or last told us about) less
+ * than a day ago: the job leaves it until the next day.
+ */
+export const askedToday = (
+  f: Parameters<typeof didNotArrive>[0],
+  booking: Pick<CourierBooking, "asked_at" | "status_at">,
+  now = Date.now(),
+) => didNotArrive(f) && now - +new Date(booking.asked_at ?? booking.status_at) < CLOSED_ASK_MS;
+
 /** Fulfilments read per query by the status job. Tests make it small. */
 export const statusJob = { pageSize: 200 };
 
@@ -1078,8 +1088,7 @@ export const statusJob = { pageSize: 200 };
  * Asks the couriers for the status of every parcel booked by API that is shipped and not yet
  * delivered (last 30 days), and saves a changed status on the fulfilment. "Delivered" marks the
  * fulfilment delivered, as staff would by hand. A parcel that staff closed (`didNotArrive`) is asked
- * about until the courier has a last word for it, once a day after "lost": "delivered" is still
- * news. A parcel that fails is tried again on the next run. Does nothing while no courier API is
+ * about once a day until the courier has a last word for it: "delivered" is still news. A parcel that fails is tried again on the next run. Does nothing while no courier API is
  * switched on. Returns how many statuses changed.
  */
 export async function syncCourierStatuses(container: MedusaContainer): Promise<number> {
@@ -1113,10 +1122,8 @@ export async function syncCourierStatuses(container: MedusaContainer): Promise<n
     const booking = bookingOf(f);
     const provider = booking && providers.get(booking.courier);
     if (!booking || !provider || FINAL_STATUSES.includes(booking.status)) continue;
-    // A lost parcel is sometimes found and delivered, and not every courier has a callback.
-    if (didNotArrive(f) && saysLost(booking.raw_status)) {
-      if (Date.now() - +new Date(booking.asked_at ?? booking.status_at) < LOST_ASK_MS) continue;
-    }
+    // A closed parcel is sometimes found and delivered, and not every courier has a callback.
+    if (askedToday(f, booking)) continue;
     try {
       if (await refreshStatus(container, f.id, provider)) changed++;
     } catch (err) {
@@ -1138,7 +1145,7 @@ async function recordLateDelivery(
   container: MedusaContainer,
   f: FulfilmentRow,
   order_id: string,
-  { courier, consignment_id, tracking_number, raw_status }: CourierBooking,
+  { courier, consignment_id, tracking_number }: CourierBooking,
 ): Promise<boolean> {
   const entry = {
     action: "order.parcel_delivered_late",
@@ -1159,7 +1166,6 @@ async function recordLateDelivery(
       courier,
       consignment_id,
       tracking_number,
-      raw_status,
     },
     source: "system",
   });
@@ -1195,7 +1201,7 @@ export async function refreshStatus(
     if (!!booking.sandbox !== provider.sandbox) return false;
 
     // Written before the courier is asked, so a courier that does not answer is asked once a day too.
-    if (didNotArrive(f) && saysLost(booking.raw_status)) {
+    if (didNotArrive(f)) {
       booking.asked_at = new Date().toISOString();
       await container.resolve(Modules.FULFILLMENT).updateFulfillment(f.id, {
         metadata: { ...(f.metadata ?? {}), courier_booking: booking },
@@ -1203,17 +1209,16 @@ export async function refreshStatus(
     }
     const { status, raw_status } = await provider.track(booking.consignment_id);
     // Staff said that it came back or is lost: the order went on without it, and its cash and the
-    // customer are left alone. Only the courier's last word is saved, so that the job stops asking
-    // (after "lost": asks once a day).
+    // customer are left alone. Only the courier's last word (or "lost") is saved, so that the job
+    // stops asking.
     // "Delivered" is news: the customer may have the products and the courier the cash.
     if (didNotArrive(f)) {
       if (!(status && FINAL_STATUSES.includes(status)) && !saysLost(raw_status)) return false;
       const next = status ?? booking.status;
       if (next === booking.status && raw_status === booking.raw_status) return false;
       if (next === "delivered" && f.order?.id) {
-        const news = { ...booking, raw_status };
         // Not stored: the status is not saved either, so the next run asks and writes it again.
-        if (!(await recordLateDelivery(container, f, f.order.id, news))) return false;
+        if (!(await recordLateDelivery(container, f, f.order.id, booking))) return false;
       }
       await container.resolve(Modules.FULFILLMENT).updateFulfillment(f.id, {
         metadata: {
@@ -1253,7 +1258,8 @@ export async function refreshStatus(
         action: "courier.delivered",
         entity_type: "fulfillment",
         entity_id: f.id,
-        after: { order_id: f.order.id, courier: booking.courier, raw_status },
+        // The normalised status only: the courier's own text may hold a phone number.
+        after: { order_id: f.order.id, courier: booking.courier, status: next },
         source: "system",
       });
     }

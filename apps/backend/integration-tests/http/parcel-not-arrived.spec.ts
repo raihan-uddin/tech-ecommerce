@@ -657,12 +657,14 @@ medusaIntegrationTestRunner({
           courier.state.status = "in_transit";
           expect(await refreshStatus(c, lost.f, provider)).toBe(false);
           expect(await late()).toEqual([]);
-          // The courier said "lost": the job asks once a day, also when it gets no answer.
-          const saidLost = (hours: number) => {
-            const { courier_booking, ...rest } = booking("in_transit", "Parcel lost");
+          // A closed parcel: the job asks once a day, whatever the courier last said, also when it
+          // gets no answer.
+          const said = (parcel: string, hours: number, status: string, raw?: string) => {
+            const { courier_booking, ...rest } = booking(status, raw);
             const status_at = new Date(Date.now() - hours * 3_600_000).toISOString();
-            return save(lost.f, { ...rest, courier_booking: { ...courier_booking, status_at } });
+            return save(parcel, { ...rest, courier_booking: { ...courier_booking, status_at } });
           };
+          const saidLost = (hours: number) => said(lost.f, hours, "in_transit", "Parcel lost");
           const calls = asked();
           await saidLost(23);
           expect(await syncCourierStatuses(c)).toBe(0);
@@ -677,7 +679,7 @@ medusaIntegrationTestRunner({
           expect(await syncCourierStatuses(c)).toBe(1);
           expect(await refreshStatus(c, lost.f, provider)).toBe(false);
           // Asked again, as if saving the status had failed: still one entry.
-          await save(lost.f, booking("in_transit"));
+          await said(lost.f, 25, "in_transit");
           expect(await syncCourierStatuses(c)).toBe(1);
           expect(await late()).toMatchObject([
             {
@@ -697,14 +699,19 @@ medusaIntegrationTestRunner({
           expect((await notArrived(back.id, back.f, BACK)).status).toBe(200);
           const saved = async () => (await order(back.id)).fulfillments[0].metadata.courier_booking;
           courier.state.status = "in_transit";
+          const quiet = asked();
           expect(await syncCourierStatuses(c)).toBe(0);
+          expect(asked()).toBe(quiet);
+          await said(back.f, 25, "returning");
+          expect(await syncCourierStatuses(c)).toBe(0);
+          expect(asked()).toBe(quiet + 1);
           expect((await saved()).status).toBe("returning");
           for (const [status, unknown, kept] of [
             ["in_transit", "Parcel lost", { status: "returning", raw_status: "Parcel lost" }],
             ["returned", null, { status: "returned" }],
             ["cancelled", null, { status: "cancelled" }],
           ] as const) {
-            await save(back.f, booking("returning"));
+            await said(back.f, 25, "returning");
             Object.assign(courier.state, { status, unknown });
             expect(await syncCourierStatuses(c)).toBe(1);
             expect(await saved()).toMatchObject(kept);

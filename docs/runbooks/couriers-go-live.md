@@ -68,8 +68,8 @@ goods again needs "I checked the courier portal", also when the order is paid.
      the payment on the order, as for any parcel booked by hand.
 - **Status** comes from the courier's API: the store asks every 15 minutes about parcels that
   are not yet delivered, returned or cancelled. A parcel that staff closed as came back or lost is asked
-  about too, until the courier's word is delivered, returned or cancelled, at most 30 days after it was
-  sent; once the courier says that it is lost, only once a day. If the courier later says "delivered", the order's **History** gets
+  about once a day, until the courier's word is delivered, returned or cancelled, at most 30 days after
+  it was sent. If the courier later says "delivered", the order's **History** gets
   `order.parcel_delivered_late` and Shipments shows the courier's word on that parcel. The order does
   not change: ask the courier where the parcel and its cash are, and record cash that came in under
   Orders → Cash on delivery.
