@@ -190,3 +190,33 @@ export function descriptionSuggestion(product: Facts, current: string): string |
   }
   return differs(out, current);
 }
+
+/**
+ * After a save: the saved values of the sent keys are what the server stored (it tidies spaces,
+ * GTIN dashes and full links). A field still holding what was sent shows the stored value too; a
+ * field typed in while the save ran keeps the typing.
+ */
+export function afterSave<F extends Record<string, string | boolean>>(
+  form: F,
+  sent: Partial<F>,
+  stored: F,
+): { saved: Partial<F>; form: F } {
+  const same = (a: unknown, b: unknown) =>
+    typeof a === "string" && typeof b === "string" ? a.trim() === b.trim() : a === b;
+  const saved: Partial<F> = {};
+  const next = { ...form };
+  for (const key of Object.keys(sent) as (keyof F)[]) {
+    saved[key] = stored[key];
+    if (same(form[key], sent[key])) next[key] = stored[key];
+  }
+  return { saved, form: next };
+}
+
+/** The sharing image as the browser can load it: a path of the shop on the shop's host. */
+export function sharingImageSrc(value: string, storeHost: string): string | null {
+  const v = value.trim();
+  if (!v) return null;
+  if (/^https:\/\//i.test(v)) return v;
+  if (!v.startsWith("/") || v.startsWith("//")) return null;
+  return HOST.test(storeHost) && !storeHost.includes("..") ? `https://${storeHost}${v}` : null;
+}

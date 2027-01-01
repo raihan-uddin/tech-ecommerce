@@ -167,6 +167,8 @@ test("sharing image from a product photo, the library or a link; a bad link is r
   expect(await writes()).toEqual([]);
 
   await link.fill("/media/share.jpg");
+  // A path of the shop is shown from the shop's host; one that does not load says so.
+  await expect(c.getByRole("note")).toHaveText(/Preview not available/);
   await save(page).click();
   await expect(c.getByRole("status")).toHaveText("Saved");
   expect(await posted(seoPath)).toEqual({ og_image: "/media/share.jpg" });
@@ -189,7 +191,7 @@ test("a Writer saves texts; without the media right there is no library", async 
 });
 
 test("a read-only role sees the texts and previews but cannot change them", async ({ page }) => {
-  await fakePost("/fake/seo", { seo_title: "Saved title", og_image: `${fake}/fake/photo.png` });
+  await fakePost("/fake/seo", { seo_title: "Saved title", og_image: "/media/share.jpg" });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await open(page, viewer);
   const c = card(page);
@@ -200,7 +202,7 @@ test("a read-only role sees the texts and previews but cannot change them", asyn
   await expect(c.getByRole("textbox", { name: "Search description (English)" })).toBeDisabled();
   await expect(c.getByRole("textbox", { name: "Or paste a link" })).toBeDisabled();
   await expect(c.getByRole("button")).toHaveCount(0);
-  await expect(c.getByRole("img", { name: "Current sharing image" })).toBeVisible();
+  await expect(c.getByRole("textbox", { name: "Or paste a link" })).toHaveValue("/media/share.jpg");
   await expect(c.getByTestId("serp-preview-en")).toContainText("Saved title");
 });
 
@@ -256,4 +258,32 @@ test("phone width: the card fits without sideways scrolling", async ({ page }) =
   const box = await c.boundingBox();
   expect(box!.width).toBeLessThanOrEqual(390);
   await shot(page, `seo-390-${process.env.CLIENT ?? "default"}`);
+});
+
+test("typing while a save runs is kept; the saved text is what the server stored", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await open(page);
+  const c = card(page);
+  const title = c.getByRole("textbox", { name: "Search title (English)" });
+  await title.fill("Spaced   out  title ");
+  await save(page).click();
+  await expect(c.getByRole("status")).toHaveText("Saved");
+  // The server tidied the spaces: the field shows that, and nothing is left to save.
+  await expect(title).toHaveValue("Spaced out title");
+  await expect(save(page)).toHaveCount(0);
+
+  await fakePost("/fake/slow", { ms: 1500 });
+  // While saving, the button's text is hidden behind a spinner.
+  const button = c.locator("button[type=submit]");
+  await title.fill("First");
+  await save(page).click();
+  await expect(button).toHaveAttribute("aria-busy", "true");
+  await title.fill("First and more");
+  await expect(button).not.toHaveAttribute("aria-busy", "true");
+  expect(await posted(seoPath)).toEqual({ seo_title: "First" });
+  await expect(title).toHaveValue("First and more");
+  // Still changed against what was saved: Save stays for the rest.
+  await expect(save(page)).toBeVisible();
 });

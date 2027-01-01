@@ -1,13 +1,15 @@
 "use client";
 
 import { Button, cx, Input, Modal } from "@technova/ui";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useDeferredValue, useId, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useId, useRef, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { PRODUCT, SEO } from "../../lib/messages.ts";
 import { photosOf, PHOTO_FIELDS, type PhotoProduct } from "../../lib/photos.ts";
-import { productPath } from "../../lib/product.ts";
+import { productPath, type Product } from "../../lib/product.ts";
+import { useSettled } from "../../lib/use-settled.ts";
 import {
+  afterSave,
   descriptionSuggestion,
   previewsOf,
   SEO_KEYS,
@@ -16,6 +18,7 @@ import {
   seoErrors,
   seoFormOf,
   seoPath,
+  sharingImageSrc,
   titleBnSuggestion,
   titleSuggestion,
   type Preview,
@@ -43,6 +46,7 @@ const TONE = {
  */
 export function SeoCard({ storeHost }: { storeHost: string }) {
   const { product, rights, send } = useProduct();
+  const qc = useQueryClient();
   const [saved, setSaved] = useState<SeoForm>(() => seoFormOf(product.metadata));
   const [form, setForm] = useState<SeoForm>(saved);
   const patch = seoChanges(saved, form);
@@ -54,8 +58,11 @@ export function SeoCard({ storeHost }: { storeHost: string }) {
   const mutation = useMutation({
     mutationFn: async (sent: Partial<SeoForm>) => {
       await send(seoPath(product.id), sent);
-      setSaved((s) => ({ ...s, ...sent }));
-      setForm((f) => ({ ...f, ...sent }));
+      // `send` read the product again: what the server stored.
+      const fresh = qc.getQueryData<{ product: Product }>(["product", product.id])?.product;
+      const stored = seoFormOf(fresh?.metadata);
+      setSaved((s) => ({ ...s, ...afterSave(s, sent, stored).saved }));
+      setForm((f) => afterSave(f, sent, stored).form);
     },
   });
 
@@ -113,6 +120,7 @@ export function SeoCard({ storeHost }: { storeHost: string }) {
       {field("seo_description_bn", SEO.descriptionBn, null, true)}
       <SharingImage
         value={form.og_image}
+        storeHost={storeHost}
         disabled={!canEdit}
         problem={errors.og_image}
         inputRef={(el) => {
@@ -247,12 +255,14 @@ function SeoField({
 
 function SharingImage({
   value,
+  storeHost,
   disabled,
   problem,
   inputRef,
   onChange,
 }: {
   value: string;
+  storeHost: string;
   disabled: boolean;
   problem: keyof typeof SEO.problems | undefined;
   inputRef: (el: HTMLInputElement | null) => void;
@@ -286,11 +296,8 @@ function SharingImage({
       </div>
       <div className="flex flex-wrap items-start gap-3">
         {current && !problem ? (
-          <img
-            src={current}
-            alt={T.current}
-            className="aspect-video w-48 rounded-lg border border-line-default bg-surface-page object-contain"
-          />
+          // A new address is a new attempt: the note of a broken one goes with it.
+          <SharePreview key={current} src={sharingImageSrc(current, storeHost)} />
         ) : (
           <div className="flex aspect-video w-48 items-center justify-center rounded-lg border border-dashed border-line-strong bg-surface-page p-2 text-center text-caption text-fg-muted">
             {T.none}
@@ -373,7 +380,7 @@ function LibraryPicker({
 }) {
   const L = SEO.library;
   const [search, setSearch] = useState("");
-  const q = useDeferredValue(search.trim());
+  const q = useSettled(search.trim(), 500);
   const [offset, setOffset] = useState(0);
   const list = useQuery({
     queryKey: ["media", "picker", q, offset],
@@ -453,6 +460,29 @@ function LibraryPicker({
         </QueryView>
       </div>
     </Modal>
+  );
+}
+
+function SharePreview({ src }: { src: string | null }) {
+  const T = SEO.image;
+  const [broken, setBroken] = useState(false);
+  if (!src || broken) {
+    return (
+      <div
+        role="note"
+        className="flex aspect-video w-48 items-center justify-center rounded-lg border border-line-default bg-surface-page p-2 text-center text-caption text-fg-muted"
+      >
+        {T.noPreview}
+      </div>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={T.current}
+      onError={() => setBroken(true)}
+      className="aspect-video w-48 rounded-lg border border-line-default bg-surface-page object-contain"
+    />
   );
 }
 
