@@ -173,11 +173,8 @@ medusaIntegrationTestRunner({
           ["Cable", 500, 425],
         ]);
 
-        // Without cost.view: the counts, no margin and no names below it.
-        const blind = (await post("price-campaigns/preview", scope(), showroom)).data.campaign;
-        expect(blind.skipped.below_margin).toBe(1);
-        expect(blind).not.toHaveProperty("lowest_margin_pct");
-        expect(blind).not.toHaveProperty("below_margin_products");
+        // Prices without costs: no preview at all.
+        expect((await post("price-campaigns/preview", scope(), showroom)).status).toBe(403);
 
         // The Owner's override, previewed: Owner only, and Dome is in.
         const over = { ...scope(), include_below_margin: true };
@@ -303,6 +300,17 @@ medusaIntegrationTestRunner({
           rules: { "customer.groups.id": ["cusgroup_dealers"] },
         });
         const byHand = await made("Old sale", {});
+        const single = await made("Dome sale", {
+          metadata: { single_sale: { variant_id: variant.Bullet, product_id: product.Bullet } },
+        });
+        // Sold out: its prices are out of the list, and it is still refused.
+        await pricing.removePrices(
+          (await pricing.listPrices({ price_list_id: [single] }, { take: null })).map((p) => p.id),
+        );
+        const sold = await post(`price-lists/${single}/campaign`, { campaign: scope() });
+        expect(sold.status).toBe(400);
+        expect(sold.data.message).toMatch(/one product's own sale/);
+        expect(await listPrices(single)).toEqual([]);
         for (const [id, words] of [
           [bulk, /bulk price list/],
           [group, /some customers only/],

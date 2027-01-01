@@ -823,9 +823,26 @@ describe("Sale campaigns (issue 2391)", () => {
 
   it("previews with prices.view, fills with prices.edit, below the margin only as the Owner", async () => {
     expect(await need("POST", "/admin/price-campaigns/preview", {})).toEqual({
-      all: ["prices.view"],
+      all: ["prices.view", "cost.view"],
     });
-    expect(await need("POST", fill, { campaign: {} })).toEqual({ all: ["prices.edit"] });
+    expect(await need("POST", fill, { campaign: {} })).toEqual({
+      all: ["prices.edit", "cost.view"],
+    });
+    // Prices without costs: neither (order manager, showroom, stock, content, support).
+    for (const r of [
+      "order_manager",
+      "sales_showroom",
+      "warehouse_stock",
+      "content_seo",
+      "support_readonly",
+    ]) {
+      expect(await can(r, "POST", "/admin/price-campaigns/preview", {})).toBe(false);
+    }
+    for (const r of ["owner", "manager", "developer"]) {
+      expect(await can(r, "POST", "/admin/price-campaigns/preview", {})).toBe(true);
+      expect(await can(r, "POST", fill, { campaign: {} })).toBe(true);
+    }
+    expect(await can("accounts", "POST", fill, { campaign: {} })).toBe(false);
     expect(await can("manager", "POST", fill, { campaign: {} })).toBe(true);
     expect(await can("manager", "POST", fill, { below_margin_reason: "clear old stock" })).toBe(
       false,

@@ -101,17 +101,21 @@ export async function POST(
  */
 export function refuseList(list: FlashList, prices: number) {
   const meta = (list.metadata ?? {}) as Record<string, unknown>;
-  const why =
-    list.type !== "sale"
-      ? "Only a Sale price list can be a campaign."
-      : meta[BULK_KEY] === true
-        ? "This is the shop's bulk price list. It cannot be a campaign."
-        : hasRules(list)
-          ? "This price list is for some customers only. It cannot be a campaign."
-          : !meta[CAMPAIGN_KEY] && prices > 0
-            ? "This price list already has prices set by hand. Make a new campaign instead."
-            : null;
-  if (why) throw new MedusaError(MedusaError.Types.INVALID_DATA, why);
+  const refuse = (why: string) => {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, why);
+  };
+  if (list.type !== "sale") refuse("Only a Sale price list can be a campaign.");
+  if (meta[BULK_KEY] === true) {
+    refuse("This is the shop's bulk price list. It cannot be a campaign.");
+  }
+  // One variant's own sale (issue 2390, lib/variant-sale.ts SINGLE_SALE_KEY), even sold out.
+  if (meta.single_sale) refuse("This is one product's own sale. It cannot be a campaign.");
+  if (hasRules(list)) {
+    refuse("This price list is for some customers only. It cannot be a campaign.");
+  }
+  if (!meta[CAMPAIGN_KEY] && prices > 0) {
+    refuse("This price list already has prices set by hand. Make a new campaign instead.");
+  }
 }
 
 type Knex = {
