@@ -39,10 +39,16 @@ const flags = {
   loseAnswer: false,
   /** The create is made, its answer lost (issue 2429). */
   loseCreate: false,
+  /** No answer, and the create lands only when `land()` is called (issue 2429). */
+  lateCreate: false,
   /** Switching on is saved, its answer lost (issue 2429). */
   loseOn: false,
 };
 let v = 0;
+/** Other price lists in the shop: a colleague's, for example. */
+let others: List[] = [];
+/** A create that has not landed yet. */
+let late: Record<string, unknown> | null = null;
 const bump = () => {
   list.updated_at = `v${++v}`;
 };
@@ -69,7 +75,12 @@ async function fakeFetch(path: string, init?: { method?: string; body?: unknown 
   }
   if (clean === "/admin/price-lists" && method === "GET") {
     const q = new URLSearchParams(path.split("?")[1]).get("q") ?? "";
-    return { price_lists: list.title.includes(q) ? [structuredClone(list)] : [] };
+    return { price_lists: structuredClone([...others, list].filter((l) => l.title.includes(q))) };
+  }
+  if (clean === "/admin/price-lists" && method === "POST" && flags.lateCreate) {
+    flags.lateCreate = false;
+    late = body;
+    throw new ApiError(503);
   }
   if (clean === "/admin/price-lists" && method === "POST") {
     list = {
@@ -80,7 +91,7 @@ async function fakeFetch(path: string, init?: { method?: string; body?: unknown 
       status: body.status as string,
       starts_at: (body.starts_at as string | null) ?? null,
       ends_at: (body.ends_at as string | null) ?? null,
-      metadata: {},
+      metadata: (body.metadata as Record<string, unknown>) ?? {},
       created_at: new Date().toISOString(),
     };
     bump();
@@ -139,6 +150,23 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 
+/** The create that had no answer lands now, as the server would have made it. */
+function land() {
+  const body = late!;
+  late = null;
+  list = {
+    ...list,
+    id: "plist_01JG3Z8Q4W5E6R7T8Y9W0V0999",
+    title: body.title as string,
+    description: body.description as string,
+    status: body.status as string,
+    starts_at: null,
+    ends_at: null,
+    metadata: (body.metadata as Record<string, unknown>) ?? {},
+  };
+  bump();
+}
+
 const { CampaignEditor } = await import("../src/components/promotions/campaign-editor.tsx");
 
 const manager = promotionRights({
@@ -192,8 +220,11 @@ beforeEach(() => {
     failOn: false,
     loseAnswer: false,
     loseCreate: false,
+    lateCreate: false,
     loseOn: false,
   });
+  others = [];
+  late = null;
   list = {
     id: "plist_01JG3Z8Q4W5E6R7T8Y9W0V0001",
     title: "Eid sale",
@@ -420,6 +451,39 @@ describe("follow-ups after the re-review (issue 2429)", () => {
     await waitFor(() => expect(list.status).toBe("active"));
     const creates = calls.filter((c) => c.path === "/admin/price-lists");
     expect(creates).toHaveLength(1);
+  });
+
+  it("2: a colleague's switched-off list of the same name is never taken for this page's", async () => {
+    const colleague = {
+      ...list,
+      id: "plist_01JG3Z8Q4W5E6R7T8Y9W0V0777",
+      title: "New sale",
+      status: "draft",
+      metadata: {},
+      created_at: new Date().toISOString(),
+    };
+    others = [colleague];
+    await newCampaign();
+    flags.lateCreate = true; // no answer, and nothing made
+    await go2();
+    late = null; // it never lands
+    await go2();
+    await waitFor(() => expect(list.status).toBe("active"));
+    expect(others[0]).toEqual(colleague);
+    expect(calls.filter((c) => c.path.startsWith(`/admin/price-lists/${colleague.id}`))).toEqual(
+      [],
+    );
+  });
+
+  it("2: a create that lands after the first look is found when the retry starts", async () => {
+    await newCampaign();
+    flags.lateCreate = true;
+    await go2();
+    land();
+    await go2();
+    await waitFor(() => expect(list.status).toBe("active"));
+    expect(calls.filter((c) => c.path === "/admin/price-lists")).toHaveLength(1);
+    expect((list.metadata.price_campaign as { value: number }).value).toBe(10);
   });
 
   it("3: after a part-way first save, the address and the title are the list's", async () => {

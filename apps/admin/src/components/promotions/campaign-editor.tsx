@@ -111,8 +111,9 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
   // What the last failed save sent, and the list it started from: a read after it (now or from
   // "Read it again") tells this page's own changes from someone else's.
   const pending = useRef<{ id: string; before: PriceList; sent: SentFields } | null>(null);
-  // A first save's "create" that got no answer: the list may have been made (issue 2429).
-  const lostCreate = useRef<{ title: string; since: number } | null>(null);
+  // A first save's "create" that got no answer: the list may have been made, now or later. Its
+  // key, in the list's metadata, finds it (issue 2429).
+  const lostCreate = useRef<LostCreate | null>(null);
   const saved = server ? campaignOf(server.list) : null;
   const savedOverride = saved?.include_below_margin === true;
   const quantities = useMemo(
@@ -295,29 +296,16 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
   }
 
   /**
-   * After a "create" without an answer: the switched-off, empty list it may have made, found by its
-   * name and time, becomes this page's list, so a retry does not make a second one (issue 2429).
+   * After a "create" without an answer: the list it made, if it is there now, becomes this page's
+   * list, so a retry does not make a second one (issue 2429). Not found: the create may still land,
+   * so the retry looks again before it creates.
    */
-  async function findMade(lost: { title: string; since: number }) {
+  async function findMade(lost: LostCreate) {
     try {
-      const { price_lists } = await adminFetch<{ price_lists: PriceList[] }>(
-        `/admin/price-lists?q=${encodeURIComponent(lost.title)}&limit=50`,
-      );
-      // The newest; ten minutes either side of this page's clock, as the server's may differ.
-      const time = (l: PriceList) => new Date(l.created_at ?? 0).getTime();
-      const made = [...price_lists]
-        .sort((a, b) => time(b) - time(a))
-        .find(
-          (l) =>
-            l.title === lost.title &&
-            l.type === "sale" &&
-            l.status === "draft" &&
-            !campaignOf(l) &&
-            Math.abs(time(l) - lost.since) < 600_000,
-        );
-      lostCreate.current = null;
+      const made = await lookupMade(lost);
       setUnknown(false);
       if (!made) return;
+      lostCreate.current = null;
       const fresh = await loadCampaign(made.id);
       setCreatedId(made.id);
       setOrigin(fresh.list);
@@ -349,18 +337,30 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
 
   /** The first save's list. Without an answer it may still be made: looked for after the failure. */
   async function createList() {
-    const body = { ...listBody(draft, false), type: "sale" };
-    const since = Date.now();
+    const lost = lostCreate.current;
+    // The earlier create landed after all: that list, with the form as it is now.
+    const made = lost && (await lookupMade(lost));
+    if (made) {
+      lostCreate.current = null;
+      return adminFetch<{ price_list: PriceList }>(`/admin/price-lists/${made.id}`, {
+        method: "POST",
+        body: listBody(draft, false),
+      });
+    }
+    const key = lost?.key ?? crypto.randomUUID();
+    const body = { ...listBody(draft, false), type: "sale", metadata: { [CREATE_KEY]: key } };
     try {
-      return await adminFetch<{ price_list: PriceList }>("/admin/price-lists", {
+      const answer = await adminFetch<{ price_list: PriceList }>("/admin/price-lists", {
         method: "POST",
         body,
       });
+      lostCreate.current = null;
+      return answer;
     } catch (err) {
       // Refused (400–499 but a time-out): nothing was made.
       const refused =
         err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 408;
-      if (!refused) lostCreate.current = { title: body.title, since };
+      if (!refused) lostCreate.current = { title: lost?.title ?? body.title, key };
       throw err;
     }
   }
@@ -831,6 +831,27 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
  * A first save that stopped part way made a list: the address becomes that list's, so a reload
  * or a shared link opens it (issue 2429). The page itself stays, with the form as typed.
  */
+/** The key a first save puts in its list's metadata, to find it when the answer is lost. */
+const CREATE_KEY = "create_key";
+type LostCreate = { title: string; key: string };
+
+/** The list a lost create made: only one with its key, still switched off and without prices. */
+async function lookupMade(lost: LostCreate): Promise<PriceList | null> {
+  const { price_lists } = await adminFetch<{ price_lists: PriceList[] }>(
+    `/admin/price-lists?q=${encodeURIComponent(lost.title)}&limit=50`,
+  );
+  return (
+    price_lists.find(
+      (l) =>
+        l.metadata?.[CREATE_KEY] === lost.key &&
+        l.title === lost.title &&
+        l.type === "sale" &&
+        l.status === "draft" &&
+        !campaignOf(l),
+    ) ?? null
+  );
+}
+
 function useMadeAddress(id: string | null) {
   useEffect(() => {
     if (id) window.history.replaceState(null, "", `/promotions/campaigns/${id}`);
