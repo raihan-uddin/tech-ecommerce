@@ -1292,6 +1292,7 @@ export const PRICE_STOCK = {
     error: "Not saved. Save again; if it keeps happening, tell our support.",
   },
   loadFailed: "The stock could not be loaded, so the stock columns are hidden.",
+  reloadFailed: "The stock could not be read again, so the numbers shown may be old.",
   retry: "Try again",
   leave: "You have unsaved changes. Leave without saving them?",
 } as const;
