@@ -23,7 +23,35 @@ const ID: Record<string, RegExp> = {
 /** Whether `value` is a product id, the same check the pass-through makes (a screen's address). */
 export const isProductId = (value: string): boolean => ID.product!.test(value);
 
-type Route = { methods: Method[]; path: string; multipart?: true };
+type Route = {
+  methods: Method[];
+  path: string;
+  multipart?: true;
+  /** A JSON body this route may send; anything else is refused before the API is asked. */
+  body?: (json: unknown) => boolean;
+};
+
+/** The bulk bar's body: `{ update: [{ id, status }] }` with nothing else (no create, no delete). */
+export function isStatusBatch(json: unknown): boolean {
+  if (!isPlain(json) || Object.keys(json).join() !== "update") return false;
+  const update = json.update;
+  return (
+    Array.isArray(update) &&
+    update.length > 0 &&
+    update.length <= 100 &&
+    update.every(
+      (item) =>
+        isPlain(item) &&
+        Object.keys(item).sort().join() === "id,status" &&
+        typeof item.id === "string" &&
+        isProductId(item.id) &&
+        (item.status === "published" || item.status === "draft"),
+    )
+  );
+}
+
+const isPlain = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 
 export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/me/permissions" },
@@ -33,7 +61,7 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/product-categories" },
   // The list's bulk bar (issue 2360): publish or make draft. The route table checks each product
   // with productBatch, so prices and stock settings in the body still need their own rights.
-  { methods: ["POST"], path: "/admin/products/batch" },
+  { methods: ["POST"], path: "/admin/products/batch", body: isStatusBatch },
   // A new product (R1-14): the sales channel the shop sells through.
   { methods: ["GET"], path: "/admin/shop-channel" },
   // Product screen: basics, a new product, specifications (R1-8, R1-11).
@@ -118,6 +146,19 @@ export function refuse(req: PassRequest): Refusal | null {
     return { status: 413, error: "size" };
   }
   return null;
+}
+
+/** A route with a `body` rule: the JSON body is checked against it (413/415 came before). */
+export function refuseBody(req: PassRequest, body: ArrayBuffer): Refusal | null {
+  const check = allowedRoute(req.method, req.path)?.body;
+  if (!check) return null;
+  try {
+    return check(JSON.parse(new TextDecoder().decode(body)))
+      ? null
+      : { status: 403, error: "refused" };
+  } catch {
+    return { status: 403, error: "refused" };
+  }
 }
 
 export type Forwarded = { status: number; body: unknown };

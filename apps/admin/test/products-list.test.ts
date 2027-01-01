@@ -17,6 +17,7 @@ import {
   toSearch,
   toggleNeed,
   type OverviewRow,
+  publishGaps,
 } from "../src/lib/products-list.ts";
 
 const row: OverviewRow = {
@@ -277,5 +278,27 @@ describe("B · Modern list (issue 2360, slice 3)", () => {
         { id: "prod_b", status: "draft" },
       ],
     });
+  });
+});
+
+describe("publishGaps (bulk Publish asks first)", () => {
+  it("counts each gap over the drafts about to go live", () => {
+    const draft = { ...row, status: "draft" };
+    expect(
+      publishGaps([
+        { ...draft, id: "a", no_price: true, no_category: true },
+        { ...draft, id: "b", no_price: true },
+        { ...draft, id: "c", no_price: false },
+        // Already live: publishing changes nothing for it.
+        { ...row, id: "d", status: "published", no_price: true },
+      ]),
+    ).toEqual([
+      { gap: "no_price", count: 2 },
+      { gap: "no_category", count: 1 },
+    ]);
+  });
+
+  it("is empty when nothing is missing", () => {
+    expect(publishGaps([{ ...row, status: "draft", no_price: false }])).toEqual([]);
   });
 });

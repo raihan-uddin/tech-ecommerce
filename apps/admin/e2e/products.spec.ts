@@ -501,6 +501,31 @@ test("bulk bar: a role without catalogue.edit has no boxes; a refusal is said", 
   await expect(bulkBar(page)).toContainText("1 selected");
 });
 
+// Review of #2398: the same check as the product's Status card, with counts.
+test("bulk Publish asks first when a draft has something missing", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await as(page, EDITOR);
+  await page.goto("/catalogue?q=zenit");
+  await expect(rows(page)).toHaveCount(2);
+  await page.getByRole("checkbox", { name: "Select all on this page" }).check();
+  await bulkBar(page).getByRole("button", { name: "Publish" }).click();
+  const dialog = page.getByRole("dialog", { name: "Publish with something missing?" });
+  await expect(dialog).toContainText("No price: 1 product");
+  await shot(page, "products-bulk-gaps-1440");
+  // Going back sends nothing.
+  await dialog.getByRole("button", { name: "Go back" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(bulkBar(page)).toContainText("2 selected");
+  expect(await (await fetch(`${fake}/fake/body?path=/admin/products/batch`)).text()).not.toContain(
+    "published",
+  );
+
+  await bulkBar(page).getByRole("button", { name: "Publish" }).click();
+  await dialog.getByRole("button", { name: "Publish anyway" }).click();
+  await expect(page.getByText("2 products published")).toBeVisible();
+  await expect(row(page, "Zenit Recorder 16")).toContainText("Active");
+});
+
 test("keyboard: / searches, j and k move, Enter opens", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await as(page, OWNER);
@@ -522,9 +547,32 @@ test("keyboard: / searches, j and k move, Enter opens", async ({ page }) => {
   await expect(rows(page).nth(0)).toHaveClass(/outline-brand-primary/);
   await page.keyboard.press("j");
   await expect(rows(page).nth(1)).toHaveClass(/outline-brand-primary/);
+  // Focus follows, so a screen reader says where it is.
+  await expect(rows(page).nth(1).getByRole("link")).toBeFocused();
   const second = (await rows(page).nth(1).getAttribute("data-key")) ?? "";
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/catalogue/products/${second}$`));
+});
+
+test("keyboard: j still moves after ticking a box; phones can select the whole page", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await as(page, EDITOR);
+  await page.goto("/catalogue?q=zenit");
+  await expect(rows(page)).toHaveCount(2);
+  await page.getByRole("checkbox", { name: "Select Zenit Cable" }).check();
+  await page.keyboard.press("j");
+  await expect(rows(page).nth(0)).toHaveClass(/outline-brand-primary/);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const all = page.getByRole("checkbox", { name: "Select all on this page" });
+  await expect(all).toBeVisible();
+  const box = await all.boundingBox();
+  expect(box?.width ?? 0).toBeGreaterThanOrEqual(24);
+  await all.check();
+  await expect(bulkBar(page)).toContainText("2 selected");
+  await shot(page, "products-bulk-390");
 });
 
 test("sticky header under the top bar, no sideways scroll, cards on phones", async ({ page }) => {

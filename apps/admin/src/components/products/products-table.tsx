@@ -50,16 +50,21 @@ function Pill({
   );
 }
 
+// 24 px on touch screens (WCAG 2.5.8), the table's 18 px from lg.
 const CHECK =
-  "size-4.5 cursor-pointer accent-brand-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+  "size-6 lg:size-4.5 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 accent-brand-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
 /** The header's box: every selectable row on this page; part of them shows as a dash. */
 function SelectAll({
   state,
   onChange,
+  disabled,
+  id,
 }: {
   state: "none" | "some" | "all";
   onChange: (on: boolean) => void;
+  disabled?: boolean;
+  id?: string;
 }) {
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -69,8 +74,10 @@ function SelectAll({
     <input
       ref={box}
       type="checkbox"
-      aria-label={PRODUCTS.select.page}
+      id={id}
+      aria-label={id ? undefined : PRODUCTS.select.page}
       className={CHECK}
+      disabled={disabled}
       checked={state === "all"}
       onChange={(e) => onChange(e.target.checked)}
     />
@@ -81,6 +88,8 @@ export type Selection = {
   ids: ReadonlySet<string>;
   toggle: (id: string) => void;
   setPage: (on: boolean) => void;
+  /** While the next list loads, or a change is being saved. */
+  disabled?: boolean;
 };
 
 /**
@@ -109,6 +118,7 @@ export function ProductsTable({
   const C = PRODUCTS.columns;
   const selectable = rows.filter((r) => isProductId(r.id));
   const picked = selectable.filter((r) => selection?.ids.has(r.id)).length;
+  const pageState = picked === 0 ? "none" : picked === selectable.length ? "all" : "some";
 
   const columns: Column<OverviewRow>[] = [
     ...(selection
@@ -117,8 +127,9 @@ export function ProductsTable({
             key: "select",
             header: (
               <SelectAll
-                state={picked === 0 ? "none" : picked === selectable.length ? "all" : "some"}
+                state={pageState}
                 onChange={selection.setPage}
+                disabled={selection.disabled}
               />
             ),
             phone: "lead" as const,
@@ -129,6 +140,7 @@ export function ProductsTable({
                   aria-label={PRODUCTS.select.row(row.title)}
                   className={cx(CHECK, "max-lg:mt-3")}
                   checked={selection.ids.has(row.id)}
+                  disabled={selection.disabled}
                   onChange={() => selection.toggle(row.id)}
                 />
               ) : null,
@@ -252,21 +264,37 @@ export function ProductsTable({
   };
 
   return (
-    <ResponsiveTable
-      caption={PRODUCTS.title}
-      columns={columns}
-      rows={rows}
-      rowKey={(r) => r.id}
-      // Seven columns need a laptop: tablets get the cards too.
-      from="lg"
-      onRowClick={onRowClick}
-      rowClass={(r) =>
-        cx(
-          selection?.ids.has(r.id) && "bg-brand-primary-soft",
-          r.id === activeId && "outline-2 -outline-offset-2 outline-brand-primary",
-        )
-      }
-    />
+    <>
+      {selection && selectable.length ? (
+        // The cards have no header row: the page's box sits above them.
+        <div className="flex items-center gap-3 lg:hidden">
+          <SelectAll
+            id="select-page-cards"
+            state={pageState}
+            onChange={selection.setPage}
+            disabled={selection.disabled}
+          />
+          <label htmlFor="select-page-cards" className="text-body text-fg-primary">
+            {PRODUCTS.select.page}
+          </label>
+        </div>
+      ) : null}
+      <ResponsiveTable
+        caption={PRODUCTS.title}
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.id}
+        // Seven columns need a laptop: tablets get the cards too.
+        from="lg"
+        onRowClick={onRowClick}
+        rowClass={(r) =>
+          cx(
+            selection?.ids.has(r.id) && "bg-brand-primary-soft",
+            r.id === activeId && "outline-2 -outline-offset-2 outline-brand-primary",
+          )
+        }
+      />
+    </>
   );
 }
 

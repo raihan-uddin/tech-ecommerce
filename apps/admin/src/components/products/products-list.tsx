@@ -1,14 +1,14 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Checkbox, Pagination, Select, Tabs, cx, formatNumber } from "@technova/ui";
+import { Checkbox, Modal, Pagination, Select, Tabs, cx, formatNumber } from "@technova/ui";
 import { IconChevronLeft, IconChevronRight, IconX } from "@technova/ui/icons";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { isProductId } from "../../lib/admin-api.ts";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
-import { NEW_PRODUCT, PRODUCTS } from "../../lib/messages.ts";
+import { NEW_PRODUCT, PRODUCT, PRODUCTS } from "../../lib/messages.ts";
 import { canCreateProducts } from "../../lib/new-product.ts";
 import { categoryOptions } from "../../lib/product.ts";
 import {
@@ -21,11 +21,13 @@ import {
   isFiltered,
   overviewPath,
   parseParams,
+  publishGaps,
   stepRow,
   tabShown,
   toSearch,
   toggleNeed,
   type Category,
+  type GapCount,
   type ListParams,
   type Overview,
   type StockFilter,
@@ -39,8 +41,9 @@ const BASE = "/catalogue";
 
 type Brand = { id: string; name: string };
 
-/** Keys typed into a field, a picker or a dialog are theirs, not the list's. */
-const OWN_KEYS = "input, textarea, select, [contenteditable='true'], [role='dialog']";
+/** Keys typed into a field, a picker or a dialog are theirs, not the list's (a ticked box is not). */
+const OWN_KEYS =
+  "input:not([type='checkbox']), textarea, select, [contenteditable='true'], [role='dialog']";
 
 /**
  * Catalogue → Products (issue 382, A04; B · Modern restyle, issue 2360 slice 3). Every filter, the
@@ -104,8 +107,15 @@ export function ProductsList({
   }
 
   const data = overview.data;
+  // While the next list loads, the rows shown are the last list's: nothing can be ticked then.
+  const stale = overview.isPlaceholderData;
   const openable = (data?.products ?? []).filter((r) => isProductId(r.id));
+  // What the bar counts and sends: ticked rows that are on screen now, never a hidden one.
+  const picked = stale ? [] : openable.filter((r) => selected.has(r.id));
   const open = (id: string) => isProductId(id) && router.push(`${BASE}/products/${id}`);
+  const results = useRef<HTMLDivElement>(null);
+  // "Publish with something missing?" for the ticked rows, as the product's Status card asks.
+  const [ask, setAsk] = useState<{ ids: string[]; gaps: GapCount[] } | null>(null);
 
   const bulk = useMutation({
     mutationFn: ({ ids, status }: { ids: string[]; status: "published" | "draft" }) =>
@@ -117,8 +127,10 @@ export function ProductsList({
         tone: "dark",
         message: status === "published" ? T.published(ids.length) : T.drafted(ids.length),
       });
-      setSelected(new Set());
-      void queryClient.invalidateQueries({ queryKey: ["products-overview"] });
+      // Only what was sent: rows ticked since then stay ticked.
+      setSelected((now) => new Set([...now].filter((id) => !ids.includes(id))));
+      // The bar goes away: focus stays in the list, not on the page's start.
+      results.current?.focus();
     },
     onError: (e) =>
       toast({
@@ -126,9 +138,28 @@ export function ProductsList({
         message:
           e instanceof ApiError && e.state === "forbidden"
             ? PRODUCTS.bulk.forbidden
-            : PRODUCTS.bulk.failed,
+            : e instanceof ApiError && (e.state === "unavailable" || e.status >= 500)
+              ? PRODUCTS.bulk.unknown
+              : PRODUCTS.bulk.failed,
       }),
+    // Saved or not (a timeout may still have saved), the list shows what the shop has now.
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ["products-overview"] }),
   });
+
+  const onStatus = (status: "published" | "draft") => {
+    const ids = picked.map((r) => r.id);
+    if (!ids.length) return;
+    const gaps = status === "published" ? publishGaps(picked) : [];
+    if (gaps.length) setAsk({ ids, gaps });
+    else bulk.mutate({ ids, status });
+  };
+
+  // A page emptied by the last change (e.g. every draft published): show the last page there is.
+  const lastPage = data ? Math.max(1, Math.ceil(data.count / PAGE_SIZE)) : 1;
+  const emptied = !!data && !stale && data.products.length === 0 && params.page > lastPage;
+  useEffect(() => {
+    if (emptied) go({ page: lastPage }, "replace");
+  }, [emptied, lastPage]);
 
   // "/" goes to the search; j and k move through the rows; Enter opens the row they are on.
   useEffect(() => {
@@ -146,10 +177,12 @@ export function ProductsList({
         const next = openable[stepRow(at, e.key, openable.length)];
         if (!next) return;
         setActiveId(next.id);
-        // The table row or the phone card, whichever is drawn.
+        // The table row or the phone card, whichever is drawn: focus its link, so a screen
+        // reader says where it is and Enter opens it.
         const shown = [...document.querySelectorAll<HTMLElement>(`[data-key="${next.id}"]`)].find(
           (el) => el.offsetParent !== null,
         );
+        shown?.querySelector<HTMLElement>("a[href]")?.focus();
         shown?.scrollIntoView?.({ block: "nearest" });
       } else if (e.key === "Enter" && activeId) {
         // A focused link, button or tab does its own Enter.
@@ -205,6 +238,14 @@ export function ProductsList({
       const state = overview.error instanceof ApiError ? overview.error.state : "error";
       return <ErrorState state={state} onRetry={() => void overview.refetch()} />;
     }
+    // Going back to the last page there is (the effect above): no "No products match" meanwhile.
+    if (emptied) {
+      return (
+        <div className={cardClass}>
+          <SkeletonTable showPrice={canSeePrices} showStock={canSeeStock} />
+        </div>
+      );
+    }
     if (!isFiltered(params) && (counts.all ?? data.count) === 0) {
       return <EmptyState title={PRODUCTS.empty.title} description={PRODUCTS.empty.description} />;
     }
@@ -238,10 +279,17 @@ export function ProductsList({
               return next;
             }),
           setPage: (on: boolean) => setSelected(new Set(on ? openable.map((r) => r.id) : [])),
+          disabled: stale || bulk.isPending,
         }
       : undefined;
     return (
-      <div className={cx(cardClass, "gap-4")} aria-busy={overview.isFetching} onClick={onLinkClick}>
+      <div
+        ref={results}
+        tabIndex={-1}
+        className={cx(cardClass, "gap-4 outline-none")}
+        aria-busy={overview.isFetching}
+        onClick={onLinkClick}
+      >
         <ProductsTable
           rows={data.products}
           brandNames={brandNames}
@@ -351,14 +399,48 @@ export function ProductsList({
         }))}
       />
 
-      {selected.size > 0 ? (
+      {picked.length > 0 ? (
         <BulkBar
-          count={selected.size}
+          count={picked.length}
           pending={bulk.isPending}
-          onStatus={(status) => bulk.mutate({ ids: [...selected], status })}
-          onClear={() => setSelected(new Set())}
+          onStatus={onStatus}
+          onClear={() => {
+            setSelected(new Set());
+            results.current?.focus();
+          }}
         />
       ) : null}
+
+      <Modal
+        open={ask !== null}
+        onClose={() => setAsk(null)}
+        title={PRODUCT.status.confirmTitle}
+        closeLabel={PRODUCT.close}
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" className={pillClass("secondary")} onClick={() => setAsk(null)}>
+              {PRODUCT.status.cancel}
+            </button>
+            <button
+              type="button"
+              className={pillClass("primary")}
+              onClick={() => {
+                if (ask) bulk.mutate({ ids: ask.ids, status: "published" });
+                setAsk(null);
+              }}
+            >
+              {PRODUCT.status.confirm}
+            </button>
+          </div>
+        }
+      >
+        <p className="text-body text-fg-primary">{PRODUCTS.bulk.confirmBody}</p>
+        <ul className="mt-2 list-disc pl-5 text-body text-fg-primary">
+          {ask?.gaps.map(({ gap, count }) => (
+            <li key={gap}>{PRODUCTS.bulk.gapCount(PRODUCT.status.gaps[gap], count)}</li>
+          ))}
+        </ul>
+      </Modal>
     </Main>
   );
 }
@@ -422,7 +504,7 @@ function BulkBar({
     <div
       role="region"
       aria-label={T.label}
-      className="fixed inset-x-3 bottom-4 z-30 max-md:bottom-24 mx-auto flex w-fit flex-wrap items-center gap-1 rounded-full bg-surface-dark py-1.5 pr-1.5 pl-4 shadow-float"
+      className="focus-inverse fixed inset-x-3 bottom-4 z-30 max-md:bottom-24 mx-auto flex w-fit flex-wrap items-center gap-1 rounded-full bg-surface-dark py-1.5 pr-1.5 pl-4 shadow-float"
     >
       <p aria-live="polite" className="mr-1 text-body-sm font-bold text-fg-inverse">
         {pending ? T.working : T.selected(formatNumber(count))}

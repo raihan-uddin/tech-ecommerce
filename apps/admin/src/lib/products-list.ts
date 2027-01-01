@@ -1,5 +1,6 @@
 import { formatNumber, formatPrice } from "@technova/ui";
 import { PRODUCTS } from "./messages.ts";
+import { gapsOf, type Gap } from "./product.ts";
 
 /**
  * The products list (issue 382, A04): what is in the URL, what the overview is asked, and how a
@@ -170,6 +171,10 @@ export type OverviewRow = {
   brand_id: string | null;
   content_status: "unique" | "distributor_copy" | "missing";
   no_price: boolean;
+  // The server's flags the product screen's publish check reads (gapsOf).
+  no_category?: boolean;
+  stock_not_counted?: boolean;
+  needs_photo?: boolean;
   // Only with `prices: true`.
   price?: number | null;
   price_varies?: boolean;
@@ -282,4 +287,19 @@ export function stepRow(index: number, key: "j" | "k", count: number): number {
 /** The bulk bar's request: `POST /admin/products/batch`, the status of each selected product. */
 export function batchBody(ids: readonly string[], status: "published" | "draft") {
   return { update: ids.map((id) => ({ id, status })) };
+}
+
+export type GapCount = { gap: Gap; count: number };
+
+/**
+ * What publishing these rows would put live while missing, and for how many of them: the same
+ * gaps the product's Status card asks about (gapsOf, the overview's own flags).
+ */
+export function publishGaps(rows: readonly OverviewRow[]): GapCount[] {
+  const counts = new Map<Gap, number>();
+  for (const row of rows) {
+    if (row.status === "published") continue;
+    for (const gap of gapsOf(row) ?? []) counts.set(gap, (counts.get(gap) ?? 0) + 1);
+  }
+  return [...counts].map(([gap, count]) => ({ gap, count }));
 }

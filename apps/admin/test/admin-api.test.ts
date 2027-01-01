@@ -5,6 +5,7 @@ import {
   forward,
   JSON_LIMIT,
   refuse,
+  refuseBody,
   UPLOAD_LIMIT,
   type PassRequest,
 } from "../src/lib/admin-api.ts";
@@ -152,6 +153,37 @@ describe("allowedRoute", () => {
         contentLength: 80,
       }),
     ).toEqual({ status: 415, error: "type" });
+  });
+
+  it("forwards only a status batch body to /admin/products/batch (no create, no delete)", () => {
+    const id = "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B";
+    const req = { ...base, method: "POST", path: "/admin/products/batch" };
+    const check = (json: unknown) =>
+      refuseBody(req, new TextEncoder().encode(JSON.stringify(json)).buffer);
+    expect(check({ update: [{ id, status: "published" }] })).toBeNull();
+    expect(check({ update: [{ id, status: "draft" }] })).toBeNull();
+    for (const bad of [
+      { create: [{ title: "x" }] },
+      { delete: [id] },
+      { update: [{ id, status: "draft" }], delete: [id] },
+      { update: [] },
+      { update: [{ id, status: "published", title: "x" }] },
+      { update: [{ id, status: "archived" }] },
+      { update: [{ id: "user_01", status: "draft" }] },
+      { update: Array.from({ length: 101 }, () => ({ id, status: "draft" })) },
+      [{ id, status: "draft" }],
+      null,
+    ]) {
+      expect(check(bad), JSON.stringify(bad)).toEqual({ status: 403, error: "refused" });
+    }
+    expect(refuseBody(req, new TextEncoder().encode("{not json").buffer)).toEqual({
+      status: 403,
+      error: "refused",
+    });
+    // Routes without a body rule are not read.
+    expect(
+      refuseBody({ ...req, path: "/admin/products" }, new TextEncoder().encode("{").buffer),
+    ).toBeNull();
   });
 
   it("refuses Medusa's own routes that share a prefix with an allowed one", () => {
