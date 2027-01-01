@@ -654,6 +654,8 @@ const TABS = [
   "no_price",
   "missing_seo",
   "unique_content",
+  "needs_photo",
+  "needs_check",
 ];
 // Only for roles with stock.view, as in the real route. "In stock" also lists products whose
 // stock is not counted, as the shop does (issue 2353, lead decision).
@@ -665,6 +667,7 @@ const inTab = (p, tab) =>
   (tab === "low_stock" && p.stock_state === "low") ||
   (tab === "out_of_stock" && p.stock_state === "out") ||
   (tab === "unique_content" && p.content_status === "unique") ||
+  (tab === "needs_photo" && !p.thumbnail) ||
   (["stock_not_counted", "no_price", "missing_seo"].includes(tab) && p[tab] === true);
 
 function overview(params) {
@@ -712,6 +715,98 @@ function overview(params) {
       prices,
     },
   ];
+}
+
+// --- Home, B01 Command Center (issue 2360): the reads of its tiles, answered as the real routes
+// shape them, with fixed numbers. Each refuses a role without its right, as route-table.ts does.
+const HOME_RIGHTS = {
+  "/admin/order-queue": "orders.view",
+  "/admin/unsettled-payments": "orders.view",
+  "/admin/cod-cash": "payments.mark_paid",
+  "/admin/system-status": "settings.view",
+  "/admin/reviews": "reviews.moderate",
+  "/admin/questions": "reviews.moderate",
+  "/admin/demand/summary": "demand.view",
+  "/admin/reorder-points/report": "stock.view",
+  "/admin/audit": "audit.view",
+};
+function homeRoute(req, url) {
+  const right = HOME_RIGHTS[url.pathname];
+  if (req.method !== "GET" || !right) return undefined;
+  if (!me.permissions.includes(right)) return [403, { message: "Your role does not allow this." }];
+  const answers = {
+    "/admin/order-queue": {
+      orders: [],
+      from: "2026-12-02",
+      to: "2027-01-01",
+      capped: false,
+      count: 21,
+      counts: {
+        all: 21,
+        new: 6,
+        paid: 2,
+        packed: 3,
+        shipped: 4,
+        delivered: 5,
+        cancelled: 1,
+        returns: 0,
+      },
+    },
+    "/admin/unsettled-payments": { payments: [{}], unclear_refunds: [], notes: [{}] },
+    "/admin/cod-cash": {
+      orders: [{ amount: 12500 }, { amount: 3400 }, { amount: null }],
+      paid_less: [],
+    },
+    "/admin/system-status": {
+      checked_at: "2027-01-01T06:00:00.000Z",
+      parts: {
+        database: "ok",
+        redis: "ok",
+        search: "ok",
+        email: "ok",
+        storage: "ok",
+        purge: "not_configured",
+      },
+      purge: { last_at: null, last_failed_at: null },
+      email_test_mode: false,
+      email_key_unreadable: false,
+      order_alerts: true,
+      emails: { waiting: 0, failed: 0, failed_days: 0 },
+      deleted_locations_linked: [],
+      private_files: 0,
+    },
+    "/admin/reviews": { reviews: [], count: 3, limit: 1, offset: 0 },
+    "/admin/questions": { questions: [], count: 1, limit: 1, offset: 0 },
+    "/admin/demand/summary": {
+      alerts_active: 4,
+      requests_open: 2,
+      requests_called: 1,
+      created_last_7d: 5,
+    },
+    "/admin/reorder-points/report": { generated_at: null, count: 0, items: [] },
+    "/admin/audit": {
+      entries: [
+        {
+          id: "audit_1",
+          action: "price.update",
+          entity_type: "variant",
+          actor_email: "owner@example.com",
+          created_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+        },
+        {
+          id: "audit_2",
+          action: "order.cancel",
+          entity_type: "order",
+          actor_email: null,
+          created_at: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+        },
+      ],
+      count: 2,
+      limit: 6,
+      offset: 0,
+    },
+  };
+  return [200, answers[url.pathname]];
 }
 
 function token(claims) {
@@ -900,6 +995,8 @@ const server = createServer(async (req, res) => {
     uploads += 1;
     return send(res, 200, { files: [{ id: `file_${uploads}`, url: photo(`upload-${uploads}`) }] });
   }
+  const homeAnswer = homeRoute(req, url); // Home, B01 (issue 2360)
+  if (homeAnswer) return send(res, ...homeAnswer);
   if (req.method === "POST") bodies.set(url.pathname, body);
   const priced = priceTableRoute(req, url, body);
   if (priced) return send(res, priced[0], priced[1]);

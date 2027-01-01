@@ -17,7 +17,9 @@ async function log(): Promise<string[]> {
   return (await res.json()) as string[];
 }
 
-const home = (page: Page) => page.getByRole("heading", { level: 1, name: "Home" });
+// Home's title greets by the time of day (issue 2360, B01).
+const home = (page: Page) =>
+  page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)$/ });
 const access = (page: Page) => page.getByRole("region", { name: "Your access" });
 
 async function signIn(page: Page, email: string, password: string) {
@@ -97,7 +99,12 @@ test("staff can sign in, see their permissions, and sign out", async ({ page }) 
   await expect(page.getByRole("navigation", { name: "Admin" })).toBeVisible();
   await expect(page).toHaveTitle("Home · Admin");
   // Nothing is offered before it works: search (⌘K) and the account menu; no Copilot yet.
-  await expect(page.getByRole("button")).toHaveText([/^Ask or jump anywhere/, "Account"]);
+  // Home's Refresh reads its numbers again (issue 2360, B01).
+  await expect(page.getByRole("button")).toHaveText([
+    /^Ask or jump anywhere/,
+    "Account",
+    "Refresh",
+  ]);
   await expect(page.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: "Automations" }).click();
   await expect(page.getByRole("heading", { name: "Automations", level: 1 })).toBeVisible();

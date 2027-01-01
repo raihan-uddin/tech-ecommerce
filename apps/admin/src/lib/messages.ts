@@ -552,22 +552,102 @@ export const SHELL = {
 
 export const HOME = {
   title: "Home",
-  meta: (role: string) => `Signed in as ${role}`,
+  meta: (day: string, role: string) => `${day} · Signed in as ${role}`,
+  greeting: {
+    morning: "Good morning",
+    afternoon: "Good afternoon",
+    evening: "Good evening",
+  },
+  actions: {
+    find: "Find a product",
+    prices: "Change prices",
+    add: "Add product",
+    refresh: "Refresh",
+  },
+  opensOld: "(opens the old admin in a new tab)",
+  today: {
+    title: "Orders waiting",
+    range: (from: string, to: string) => `New, paid and packed: orders placed ${from} – ${to}`,
+    allDates: "New, paid and packed: all orders",
+    capped: "newest 1,000 orders only",
+    new: "New orders",
+    newHint: "To confirm and pack",
+    paid: "Paid",
+    paidHint: "To pack or cancel",
+    packed: "Packed",
+    packedHint: "To hand over or collect",
+    cash: "Cash to settle",
+    atLeast: (amount: string) => `At least ${amount}`,
+    amountUnknown: "Amount unknown",
+    cashHint: (n: number, unknown: number) =>
+      n === 0
+        ? "No delivered order waits"
+        : `${n} delivered ${n === 1 ? "order" : "orders"}${unknown ? ` · ${unknown} to check` : ""}`,
+  },
+  attention: {
+    title: "Needs attention",
+    open: "Open",
+    clear: "All clear",
+    clearHint: "Nothing waits for you right now.",
+    unsettled: (n: number) => `${n} online payment ${n === 1 ? "issue" : "issues"} to sort out`,
+    unsettledHint: "Payments without an order, unclear refunds, notes on paid orders",
+    system: (n: number) => `${n} shop ${n === 1 ? "system needs" : "systems need"} a look`,
+    systemHint: "A service is down, an email failed or no one gets order alerts",
+    reviews: (r: number | null, q: number | null) =>
+      `${[
+        r === null ? null : `${r} ${r === 1 ? "review" : "reviews"}`,
+        q === null ? null : `${q} ${q === 1 ? "question" : "questions"}`,
+      ]
+        .filter(Boolean)
+        .join(" · ")} waiting`,
+    reviewsHint: "Approve or answer before they show on the shop",
+    demand: (n: number) => `${n} customer ${n === 1 ? "request" : "requests"} open`,
+    demandHint: (alerts: number) =>
+      `Price and stock requests to call back · ${alerts} restock ${alerts === 1 ? "alert" : "alerts"} active`,
+    checks: (n: number) => `${n} ${n === 1 ? "product" : "products"} to check`,
+    checksHint: "Possible duplicates and data checks",
+    reorder: (n: number) => `${n} ${n === 1 ? "item" : "items"} to reorder`,
+    reorderHint: "At or below the reorder point, from last night's report",
+  },
   catalogue: {
-    title: "Catalogue",
-    description: "Products, prices, stock and photos.",
-    action: "Open products",
+    title: "Catalogue health",
+    meta: (n: number) => `${n} ${n === 1 ? "product" : "products"}`,
+    all: "All products",
+    gaps: {
+      no_price: "No price",
+      needs_photo: "No photo",
+      missing_seo: "Missing SEO",
+      out_of_stock: "Out of stock",
+      low_stock: "Low stock",
+      draft: "Drafts",
+    },
   },
-  newProduct: {
-    title: "Add a product",
-    description: "A short form; the rest follows on the product's page.",
-    action: "Add product",
+  health: {
+    title: "Store health",
+    open: "Details",
+    parts: {
+      database: "Database",
+      redis: "Cache and jobs",
+      search: "Search",
+      email: "Email",
+      storage: "Photo storage",
+      purge: "Page refresh (CDN)",
+    },
+    states: { ok: "Working", down: "Down", not_configured: "Not set up", unknown: "Unknown" },
+    emailsFailed: (n: number) => `${n} ${n === 1 ? "email" : "emails"} failed`,
   },
+  activity: {
+    title: "Recent activity",
+    open: "Open all",
+    empty: "Nothing recorded yet.",
+    system: "System",
+    justNow: "just now",
+    minutes: (n: number) => `${n} min ago`,
+    hours: (n: number) => `${n} h ago`,
+    days: (n: number) => `${n} ${n === 1 ? "day" : "days"} ago`,
+  },
+  unavailable: "Could not load these numbers. Refresh to try again.",
   access: { title: "Your access", role: "Role", permissions: "Permissions" },
-  later: {
-    title: "More comes here",
-    description: "Orders, customers and the day's numbers move here as their screens are built.",
-  },
 } as const;
 
 /** Texts of the shared components in components/ui (issue 2360). */
