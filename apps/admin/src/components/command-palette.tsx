@@ -17,7 +17,15 @@ import { adminFetch } from "../lib/admin-fetch.ts";
 import { SHELL } from "../lib/messages.ts";
 import type { PaletteEntry } from "../lib/nav.ts";
 import type { Overview } from "../lib/products-list.ts";
-import { fuzzyMatch, isPaletteShortcut, moveActive, rankBy, type Match } from "../lib/ui.ts";
+import {
+  fuzzyMatch,
+  isPaletteShortcut,
+  moveActive,
+  OPEN_PALETTE_EVENT,
+  rankBy,
+  type Match,
+} from "../lib/ui.ts";
+import { confirmLeave } from "./product/use-leave-warning.ts";
 import { ICONS } from "./rail.tsx";
 import { Highlighted } from "./ui/highlighted.tsx";
 import { useRecent } from "./ui/use-recent.ts";
@@ -90,8 +98,14 @@ export function CommandPalette({
         setOpen((v) => !v);
       }
     }
+    // Home's "Find a product" opens it too (OPEN_PALETTE_EVENT).
+    const onOpen = () => setOpen(true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener(OPEN_PALETTE_EVENT, onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(OPEN_PALETTE_EVENT, onOpen);
+    };
   }, []);
 
   return (
@@ -214,6 +228,9 @@ function Palette({
   }, [active, id]);
 
   function go(row: Row) {
+    const leaves = row.kind === "product" || !row.entry.external;
+    // A page with unsaved changes asks first (the product screen's cards); stay = nothing happens.
+    if (leaves && !confirmLeave()) return;
     onClose();
     if (row.kind === "product") {
       remember(JSON.stringify({ product: row.product }));

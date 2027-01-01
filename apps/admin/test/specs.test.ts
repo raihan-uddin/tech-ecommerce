@@ -11,10 +11,14 @@ import {
   fieldError,
   fieldsOf,
   isEmptyField,
+  isUnfilled,
   mayEditDoorFields,
   refusedAttribute,
   safetyWords,
+  specLine,
+  specRowsError,
   specsOf,
+  storedWithoutList,
   type AttributeDef,
   type Attributes,
 } from "../src/lib/specs.ts";
@@ -161,7 +165,7 @@ describe("model, warranty and key specs", () => {
       mpn: "",
       warranty: "12",
       features: "Night vision",
-      key_specs: "Resolution: 4MP\nLens: 2.8",
+      key_specs: "Resolution\t4MP\nLens\t2.8",
       needs_photo: false,
       featured: true,
     });
@@ -174,16 +178,16 @@ describe("model, warranty and key specs", () => {
     });
     expect(detailsPatch(saved, { ...saved, warranty: "24" })).toEqual({ warranty: 24 });
     expect(detailsPatch(saved, { ...saved, warranty: "" })).toEqual({ warranty: "" });
-    expect(detailsPatch(saved, { ...saved, key_specs: "Resolution: 4MP\nLens: 2.8\n\n" })).toBe(
+    expect(detailsPatch(saved, { ...saved, key_specs: "Resolution\t4MP\nLens\t2.8\n\n" })).toBe(
       null,
     );
   });
 
-  it("reads Name: value rows", () => {
-    expect(specsOf("Resolution: 4MP\n IR range : 30 m\nNo colon")).toEqual({
+  it("reads the form's name and value rows", () => {
+    expect(specsOf("Resolution\t4MP\n IR range \t 30 m\nNo value")).toEqual({
       Resolution: "4MP",
       "IR range": "30 m",
-      "No colon": "",
+      "No value": "",
     });
   });
 
@@ -199,7 +203,7 @@ describe("model, warranty and key specs", () => {
       kind: "spec_value",
       name: "No colon",
     });
-    expect(errors({ key_specs: `${"x".repeat(61)}: 1` }).key_specs?.kind).toBe("spec_name");
+    expect(errors({ key_specs: `${"x".repeat(61)}\t1` }).key_specs?.kind).toBe("spec_name");
     expect(errors({ model_number: "x".repeat(121) }).model_number).toEqual({
       kind: "too_long",
       max: 120,
@@ -220,5 +224,52 @@ describe("safety words", () => {
     expect(safetyWords("Fail-safe lock")).not.toEqual([]);
     expect(safetyWords("Fire-resistant cable")).toEqual([]);
     expect(safetyWords("Spec sheet: https://example.com/fire-door.pdf")).toEqual([]);
+  });
+});
+
+describe("a list attribute without options (issue 2400)", () => {
+  const ip = def("ip_rating", "enum", { options: [] });
+  it("shows the stored value, keeps it on save and does not count it as filled", () => {
+    expect(storedWithoutList(ip, "IP67")).toEqual(["IP67"]);
+    expect(isUnfilled(ip, "IP67")).toBe(true);
+    expect(fieldError(ip, "IP67")).toBeNull();
+    expect(attributesBody([ip], { [ip.id]: "IP67" }).values).toEqual([
+      { attribute_id: ip.id, value: "IP67" },
+    ]);
+  });
+  it("leaves a list with options alone", () => {
+    const res = def("resolution", "enum", { options: [{ value: "4mp", label: { en: "4MP" } }] });
+    expect(storedWithoutList(res, "4mp")).toEqual([]);
+    expect(isUnfilled(res, "4mp")).toBe(false);
+  });
+});
+
+describe("spec rows with a colon in the name (review of PR 2409)", () => {
+  it("keeps the name and value apart", () => {
+    const form = detailsFormFrom({ key_specs: { "Ratio 16:9": "Yes", Time: "10:30" } });
+    expect(specsOf(form.key_specs)).toEqual({ "Ratio 16:9": "Yes", Time: "10:30" });
+    expect(specsOf(specLine("Ratio 16:9", "Yes"))).toEqual({ "Ratio 16:9": "Yes" });
+  });
+  it("the shop's schema then refuses the name as typed, instead of storing a split", () => {
+    const saved = detailsFormFrom({});
+    const form = { ...saved, key_specs: specLine("Ratio 16:9", "Yes") };
+    expect(detailsErrors(detailsPatch(saved, form)).key_specs).toEqual({
+      kind: "spec_name",
+      name: "Ratio 16:9",
+    });
+  });
+  it("a pasted tab is a space, not a separator", () => {
+    expect(specsOf(specLine("A\tB", "C"))).toEqual({ "A B": "C" });
+  });
+});
+
+describe("spec rows the object cannot show (review of PR 2409)", () => {
+  it("a row with only a value is named by its value, not taken as the name", () => {
+    expect(specRowsError(specLine("", "4MP"))).toEqual({ kind: "spec_no_name", value: "4MP" });
+  });
+  it("two rows with the same name are refused, not merged", () => {
+    const text = [specLine("Lens", "2.8"), specLine("lens", "4")].join("\n");
+    expect(specRowsError(text)).toEqual({ kind: "spec_duplicate", name: "lens" });
+    expect(specRowsError([specLine("Lens", "2.8"), specLine("IR", "30")].join("\n"))).toBeNull();
   });
 });

@@ -1,8 +1,9 @@
 "use client";
 
-import { ButtonLink } from "@technova/ui";
+import { ButtonLink, cx } from "@technova/ui";
+import { IconEye } from "@technova/ui/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { PRODUCT } from "../../lib/messages.ts";
@@ -16,6 +17,7 @@ import {
   type Product,
 } from "../../lib/product.ts";
 import { EmptyState, ErrorState, LoadingState } from "../screen-state.tsx";
+import { PageHeader, pillClass } from "../ui/index.ts";
 import { ActivityCard } from "./activity-card.tsx";
 import { BanglaCard } from "./bangla-card.tsx";
 import { BasicsCard } from "./basics-card.tsx";
@@ -23,8 +25,8 @@ import { BrandCard } from "./brand-card.tsx";
 import { CategoriesCard } from "./categories-card.tsx";
 import { NextSteps } from "./next-steps.tsx";
 import { DataCheck } from "./data-check.tsx";
-import { ProductContext, type Rights } from "./context.ts";
-import { PhotosCard } from "./photos-card.tsx";
+import { CardScope, ProductContext, type Rights } from "./context.ts";
+import { QuantityPricesCard } from "./quantity-prices-card.tsx";
 import { SeoCard } from "./seo-card.tsx";
 import { AdvancedSeoCard } from "./seo-advanced-card.tsx";
 import { DetailsCard, SpecsCard } from "./specs-card.tsx";
@@ -81,18 +83,53 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
   });
   // "Load again" fills the cards anew; a save of one card leaves the others' unsaved input alone.
   const [round, setRound] = useState(0);
+  /*
+   * A card's own "Load again" (review of #2409) reads the product and fills that card anew, and
+   * every other card without unsaved changes. A card with unsaved changes keeps what was typed
+   * and the version it was filled from: it is "stale", and its own save stops with "changed
+   * meanwhile" instead of writing over the change it has not seen.
+   */
+  const [rounds, setRounds] = useState<Record<string, number>>({});
+  const scopes = useRef(new Set<string>());
+  const dirtyParts = useRef(new Map<string, number>());
+  const stale = useRef(new Set<string>());
+  const markDirty = useCallback((scope: string, on: boolean) => {
+    const n = (dirtyParts.current.get(scope) ?? 0) + (on ? 1 : -1);
+    if (n > 0) dirtyParts.current.set(scope, n);
+    else dirtyParts.current.delete(scope);
+  }, []);
 
-  const reload = useCallback(async () => {
-    await query.refetch();
-    setRound((r) => r + 1);
-  }, [query]);
+  const reload = useCallback(
+    async (scope?: string) => {
+      await query.refetch();
+      if (!scope) {
+        stale.current.clear();
+        setRound((r) => r + 1);
+        return;
+      }
+      const refill = [scope];
+      stale.current.delete(scope);
+      for (const name of scopes.current) {
+        if (name === scope) continue;
+        if (dirtyParts.current.has(name)) stale.current.add(name);
+        else refill.push(name);
+      }
+      setRounds((r) => {
+        const next = { ...r };
+        for (const name of refill) next[name] = (next[name] ?? 0) + 1;
+        return next;
+      });
+    },
+    [query],
+  );
 
   // One save at a time: each one's check reads the version after the previous save's answer, so
   // two cards saved back to back are not "changed meanwhile".
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const queued = useCallback(
-    <T,>(write: (now: string) => Promise<T>) => {
+    <T,>(write: (now: string) => Promise<T>, scope?: string) => {
       const run = queue.current.then(async () => {
+        if (scope && stale.current.has(scope)) throw new ApiError(409);
         const now = await adminFetch<Answer>(productPath(id, "id,updated_at"));
         if (now.product.updated_at !== base.current) throw new ApiError(409);
         return write(now.product.updated_at);
@@ -104,7 +141,7 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
     [id],
   );
   const save = useCallback(
-    (body: Record<string, unknown>) =>
+    (body: Record<string, unknown>, scope?: string) =>
       queued(async (now) => {
         // The route table counts `additional_data` as more than text, so a text-only role (no
         // catalogue.edit) sends the bare body until it allows the version there too.
@@ -112,19 +149,19 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
         const answer = await adminFetch<Answer>(productPath(id), { method: "POST", body: sent });
         base.current = answer.product.updated_at;
         qc.setQueryData(key, answer);
-      }),
+      }, scope),
     [id, key, qc, queued, rights.edit],
   );
   // The product's own routes answer without the product: read it again for the new version.
   const send = useCallback(
-    <T,>(path: `/admin/products/${string}`, body: Record<string, unknown>) =>
+    <T,>(path: `/admin/products/${string}`, body: Record<string, unknown>, scope?: string) =>
       queued(async () => {
         const answer = await adminFetch<T>(path, { method: "POST", body });
         const fresh = await adminFetch<Answer>(productPath(id));
         base.current = fresh.product.updated_at;
         qc.setQueryData(key, fresh);
         return answer;
-      }),
+      }, scope),
     [id, key, qc, queued],
   );
 
@@ -141,54 +178,108 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
   const skus = skusOf(product);
   const published = statusOf(product.status) === "published";
 
+  const screen = { product, rights, save, send, reload, markDirty };
+  // Each card's saves carry its name, for the "stale" check above.
+  const scoped = (name: string, card: ReactNode) => {
+    scopes.current.add(name);
+    return (
+      <CardScope.Provider key={`${name}-${rounds[name] ?? 0}`} value={name}>
+        <ProductContext.Provider
+          value={{
+            ...screen,
+            save: (body) => save(body, name),
+            send: (path, body) => send(path, body, name),
+          }}
+        >
+          {card}
+        </ProductContext.Provider>
+      </CardScope.Provider>
+    );
+  };
+
   return (
-    <ProductContext.Provider value={{ product, rights, save, send, reload }}>
+    <ProductContext.Provider value={screen}>
       <main className="flex flex-col gap-4">
-        <header className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="text-h2 break-words text-fg-primary">{product.title}</h1>
-            <p className="text-body-sm text-fg-secondary">
-              {published ? PRODUCT.status.published : PRODUCT.status.draft}
-              {" · "}
-              {PRODUCT.skus}: {skus.length ? skus.join(", ") : PRODUCT.noSku}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {old ? (
-              <ButtonLink href={old} variant="ghost" target="_blank" rel="noreferrer">
-                {PRODUCT.oldAdmin}
-                <span className="sr-only">{PRODUCT.newTab}</span>
-              </ButtonLink>
-            ) : null}
-            {preview ? (
-              <ButtonLink href={preview} variant="secondary" target="_blank" rel="noreferrer">
-                {PRODUCT.preview}
-                <span className="sr-only">{PRODUCT.newTab}</span>
-              </ButtonLink>
-            ) : null}
-          </div>
-        </header>
+        {/* B06 149:2604, kept in view while the cards scroll (from md: on a phone it would
+            take half the screen). */}
+        <div className="z-30 -mx-1 bg-surface-page px-1 pb-1 md:sticky md:top-(--admin-bar)">
+          <PageHeader
+            title={product.title}
+            meta={
+              <span className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span
+                  className={cx(
+                    "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-body-sm font-semibold",
+                    published
+                      ? "bg-status-success-soft text-status-success-text"
+                      : "bg-surface-tile text-fg-secondary",
+                  )}
+                >
+                  <span
+                    aria-hidden
+                    className={cx(
+                      "size-1.5 rounded-full",
+                      published ? "bg-status-success" : "bg-fg-muted",
+                    )}
+                  />
+                  {published ? PRODUCT.status.published : PRODUCT.status.draft}
+                </span>
+                <span>
+                  {PRODUCT.skus}: {skus.length ? skus.join(", ") : PRODUCT.noSku}
+                </span>
+              </span>
+            }
+            actions={
+              <>
+                {old ? (
+                  <a href={old} target="_blank" rel="noreferrer" className={pillClass("ghost")}>
+                    {PRODUCT.oldAdmin}
+                    <span className="sr-only">{PRODUCT.newTab}</span>
+                  </a>
+                ) : null}
+                {preview ? (
+                  <a
+                    href={preview}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={pillClass("secondary")}
+                  >
+                    <IconEye size={16} aria-hidden />
+                    {PRODUCT.preview}
+                    <span className="sr-only">{PRODUCT.newTab}</span>
+                  </a>
+                ) : null}
+              </>
+            }
+          />
+        </div>
         {rights.text || rights.edit ? null : (
           <p className="text-body text-fg-secondary">{PRODUCT.readOnly}</p>
         )}
         <NextSteps />
-        <DataCheck />
-        <div key={round} className="grid items-start gap-4 lg:grid-cols-3">
-          <div className="flex flex-col gap-4 lg:col-span-2">
-            <BasicsCard />
-            <PhotosCard />
-            <SpecsCard oldAdmin={old} />
-            <DetailsCard />
-            <BanglaCard />
-            <SeoCard storeHost={storeHost} />
-            <AdvancedSeoCard />
+        {scoped("data-check", <DataCheck />)}
+        {/* B06 149:2612: the cards, and a narrow column on the right from lg. */}
+        <div
+          key={round}
+          className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_--spacing(80)] xl:grid-cols-[minmax(0,1fr)_--spacing(95)]"
+        >
+          {/* First in the page, so a phone shows the short cards before the long ones; from lg
+              it is the right column (issue 2400). */}
+          <div className="flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-start-1">
+            {scoped("status", <StatusCard />)}
+            {scoped("stock", <StockCard />)}
+            {scoped("brand", <BrandCard />)}
+            {scoped("categories", <CategoriesCard />)}
+            {scoped("activity", <ActivityCard storeHost={storeHost} />)}
           </div>
-          <div className="flex flex-col gap-4">
-            <StatusCard />
-            <StockCard />
-            <BrandCard />
-            <CategoriesCard />
-            <ActivityCard storeHost={storeHost} />
+          <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
+            {scoped("basics", <BasicsCard />)}
+            {scoped("quantity-prices", <QuantityPricesCard />)}
+            {scoped("specs", <SpecsCard oldAdmin={old} />)}
+            {scoped("details", <DetailsCard />)}
+            {scoped("bangla", <BanglaCard />)}
+            {scoped("seo", <SeoCard storeHost={storeHost} />)}
+            {scoped("seo-advanced", <AdvancedSeoCard />)}
           </div>
         </div>
       </main>

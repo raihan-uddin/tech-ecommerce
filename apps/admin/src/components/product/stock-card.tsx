@@ -12,7 +12,7 @@ import {
   StockBadge,
 } from "@technova/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useContext, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { PRODUCT, SCREEN_STATES, STOCK as T } from "../../lib/messages.ts";
@@ -30,7 +30,7 @@ import {
   type StockLocation,
   type VariantStock,
 } from "../../lib/stock.ts";
-import { useProduct } from "./context.ts";
+import { CardScope, useProduct } from "./context.ts";
 import { useLeaveWarning } from "./use-leave-warning.ts";
 
 const CARD =
@@ -362,6 +362,7 @@ function NotCounted({
   onCounted: () => void;
 }) {
   const { product, send, reload } = useProduct();
+  const scope = useContext(CardScope);
   const name = several ? nameOf(view) : null;
   const [asking, setAsking] = useState(false);
   const mutation = useMutation({
@@ -398,7 +399,7 @@ function NotCounted({
           live
           title={SCREEN_STATES.conflict.title}
           action={
-            <Button variant="secondary" onClick={() => void reload()}>
+            <Button variant="secondary" onClick={() => void reload(scope)}>
               {SCREEN_STATES.conflict.action}
             </Button>
           }

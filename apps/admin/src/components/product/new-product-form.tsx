@@ -1,18 +1,21 @@
 "use client";
 
-import { Alert, Button, ButtonLink, formatNumber, Input, Radio, Select } from "@technova/ui";
+import { Alert, formatNumber, Modal, Radio, cx } from "@technova/ui";
 import { charCount } from "@technova/clients/content-rules";
-import { useMutation, useQueries } from "@tanstack/react-query";
+import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { NEW_PRODUCT, PRODUCT, SCREEN_STATES } from "../../lib/messages.ts";
 import {
+  brandsNamedIn,
   CALL_FOR_PRICE,
+  categoriesNamedIn,
   CREATE_PATH,
   createdPath,
   EMPTY,
+  handleFrom,
   newProductBody,
   newProductErrors,
   skuInUse,
@@ -22,15 +25,26 @@ import {
 import { MAX_PRICE } from "../../lib/price.ts";
 import { categoryOptions, DESCRIPTION_MAX, NAME_MAX, type Category } from "../../lib/product.ts";
 import { ErrorState, LoadingState } from "../screen-state.tsx";
+import {
+  Card,
+  Combobox,
+  PageHeader,
+  Textarea,
+  TextField,
+  pillClass,
+  useToast,
+} from "../ui/index.ts";
 import { AlreadyInShop } from "./already-in-shop.tsx";
-import { TextArea } from "./basics-card.tsx";
 
 const T = NEW_PRODUCT;
-const CARD =
-  "flex flex-col gap-4 rounded-tile border border-line-default bg-surface-card p-6 shadow-card";
 const BRANDS = "/admin/brands?limit=200";
 const CATEGORIES = "/admin/product-categories?fields=id,name,parent_category_id&limit=1000";
 const BACK = "/catalogue";
+const BRANDS_KEY = ["brands", "all"];
+const CATEGORIES_KEY = ["categories"];
+/** The products list's keys for the same lists (its filters): refreshed after an add. */
+const LIST_KEYS = [["brands"], ["product-categories"]];
+const HANDLE_TAKEN = /\bhandle: .*already exists/i;
 
 type Brand = { id: string; name: string };
 type Created = { product: { id: string; variants?: { id: string }[] | null } };
@@ -38,27 +52,42 @@ type Created = { product: { id: string; variants?: { id: string }[] | null } };
 type Failure = "no_channel" | "refused" | ApiError["state"];
 /** The draft exists, but call for price is not on yet; without its variant only opening it helps. */
 type Unfinished = { productId: string; variantId: string | null };
+type Field = "title" | "sku" | "categoryId" | "price" | "description" | "handle";
 
 class NotCreated extends Error {
-  readonly reason: Failure | "sku";
-  constructor(reason: Failure | "sku") {
+  readonly reason: Failure | "sku" | "handle";
+  constructor(reason: Failure | "sku" | "handle") {
     super(reason);
     this.reason = reason;
   }
 }
 
+/** Focus a field after a failed check; each field's box carries `data-field`. */
+function focusField(field: Field) {
+  document
+    .querySelector<HTMLElement>(`[data-field="${field}"]`)
+    ?.querySelector<HTMLElement>("input, textarea")
+    ?.focus();
+}
+
 /**
- * Add a new product (issue 2318), in the card style of the product screen (B06): no frame draws
- * it. One request creates it; with call for price a second one switches that on. What was typed
- * stays until the product exists.
+ * Add a new product (issue 2318), in B06's card style (issue 2360, slice 4): the name, SKU,
+ * brand and category with pickers that suggest from the name and can add a missing brand or
+ * category, the page address made from the name, and the price. One request creates it; with call
+ * for price a second one switches that on. What was typed stays until the product exists. The
+ * server checks every right: adding a brand or a category needs `catalogue.edit`, which this page
+ * needs anyway.
  */
 export function NewProductForm() {
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const formId = useId();
   const [brands, categories] = useQueries({
     queries: [
-      { queryKey: ["brands", "all"], queryFn: () => adminFetch<{ brands: Brand[] }>(BRANDS) },
+      { queryKey: BRANDS_KEY, queryFn: () => adminFetch<{ brands: Brand[] }>(BRANDS) },
       {
-        queryKey: ["categories"],
+        queryKey: CATEGORIES_KEY,
         queryFn: () => adminFetch<{ product_categories: Category[] }>(CATEGORIES),
       },
     ],
@@ -68,22 +97,19 @@ export function NewProductForm() {
   const [unfinished, setUnfinished] = useState<Unfinished | null>(null);
   // "Already in the shop?" searches for the name or SKU typed last (issue 2368).
   const [lastTyped, setLastTyped] = useState<"title" | "sku">("title");
-  // packages/ui's Select takes no ref: it is found by its id.
-  const categoryId = useId();
-  const fields = {
-    title: useRef<HTMLInputElement>(null),
-    sku: useRef<HTMLInputElement>(null),
-    price: useRef<HTMLInputElement>(null),
-    description: useRef<HTMLTextAreaElement>(null),
-  };
-  const categoryList = useMemo(
-    () =>
-      categoryOptions(categories.data?.product_categories ?? []).map((c) => ({
-        value: c.id,
-        label: c.label,
-      })),
-    [categories.data],
-  );
+  const categoryList = useMemo(() => {
+    const all = categories.data?.product_categories ?? [];
+    const names = new Map(all.map((c) => [c.id, c.name]));
+    // `name`: "Dome" is a category even when it is listed as "Cameras › Dome" (no second one).
+    return categoryOptions(all).map((c) => ({
+      id: c.id,
+      value: c.id,
+      label: c.label,
+      name: names.get(c.id),
+    }));
+  }, [categories.data]);
+  // A brand is live at once: it is added only after "Add the brand …?" (a typo + Enter is not).
+  const [newBrand, setNewBrand] = useState<string | null>(null);
   const brandList = useMemo(
     () =>
       [...(brands.data?.brands ?? [])]
@@ -107,10 +133,14 @@ export function NewProductForm() {
           body: newProductBody(sent, sales_channel_id),
         });
       } catch (err) {
-        // The API's own words are never shown: a refusal is the SKU when the search now finds
-        // it (another person was quicker), else most likely the name's address.
-        if (err instanceof ApiError && err.status === 400) {
-          throw new NotCreated((await taken().catch(() => false)) ? "sku" : "refused");
+        // The API's own words are never shown, only read: Medusa answers a taken page address
+        // with 400 invalid_data "Product with handle: x, already exists." (backend
+        // integration-tests/http/new-product.spec.ts). Else a refusal is the SKU when the search
+        // now finds it (another person was quicker).
+        if (err instanceof ApiError && (err.status === 400 || err.status === 422)) {
+          if (err.detail && HANDLE_TAKEN.test(err.detail)) throw new NotCreated("handle");
+          if (await taken().catch(() => false)) throw new NotCreated("sku");
+          throw new NotCreated("refused");
         }
         throw err;
       }
@@ -123,14 +153,51 @@ export function NewProductForm() {
       router.push(createdPath(productId));
     },
     onError: (err) => {
-      if (err instanceof NotCreated && err.reason === "sku") {
-        setErrors((e) => ({ ...e, sku: "taken" }));
-        fields.sku.current?.focus();
+      if (err instanceof NotCreated && (err.reason === "sku" || err.reason === "handle")) {
+        const field = err.reason;
+        setErrors((e) => ({ ...e, [field]: "taken" }));
+        focusField(field);
       }
     },
   });
 
   const finish = useMutation({ mutationFn: (left: Unfinished) => switchOnCallForPrice(left) });
+
+  // A brand or category that is not in the list yet, added from its picker.
+  const addBrand = useMutation({
+    mutationFn: (name: string) =>
+      adminFetch<{ brand: Brand }>("/admin/brands", { method: "POST", body: { name } }),
+    onSuccess: ({ brand }) => {
+      queryClient.setQueryData<{ brands: Brand[] }>(BRANDS_KEY, (old) => ({
+        brands: [...(old?.brands ?? []), brand],
+      }));
+      void queryClient.invalidateQueries({ queryKey: LIST_KEYS[0], exact: true });
+      change("brandId", brand.id);
+      toast({ variant: "success", tone: "dark", message: T.brandCreated(brand.name) });
+    },
+    onError: (err) => toast({ variant: "error", message: addFailure(err) }),
+  });
+  const addCategory = useMutation({
+    mutationFn: (name: string) =>
+      adminFetch<{ product_category: Category }>("/admin/product-categories", {
+        method: "POST",
+        body: { name },
+      }),
+    onSuccess: ({ product_category: made }) => {
+      queryClient.setQueryData<{ product_categories: Category[] }>(CATEGORIES_KEY, (old) => ({
+        product_categories: [
+          ...(old?.product_categories ?? []),
+          { id: made.id, name: made.name, parent_category_id: made.parent_category_id ?? null },
+        ],
+      }));
+      void queryClient.invalidateQueries({ queryKey: LIST_KEYS[1], exact: true });
+      change("categoryId", made.id);
+      toast({ variant: "success", tone: "dark", message: T.categoryCreated(made.name) });
+    },
+    onError: (err) => toast({ variant: "error", message: addFailure(err) }),
+  });
+  // Creating waits for a brand or category still being added: it would be saved without it.
+  const adding = addBrand.isPending || addCategory.isPending;
 
   async function switchOnCallForPrice(left: Unfinished) {
     if (!left.variantId) {
@@ -153,20 +220,21 @@ export function NewProductForm() {
     setForm((f) => ({ ...f, [field]: value }));
     if (field === "title" || field === "sku") setLastTyped(field);
     if (field in errors) setErrors((e) => ({ ...e, [field]: undefined }));
+    // A new name makes a new address: "taken" was about the old one.
+    if (field === "title" && errors.handle) setErrors((e) => ({ ...e, handle: undefined }));
     if (create.isError) create.reset();
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (create.isPending || create.isSuccess) return;
+    if (create.isPending || create.isSuccess || adding) return;
     const found = newProductErrors(form);
     setErrors(found);
-    const first = (["title", "sku", "categoryId", "price", "description"] as const).find(
+    const first = (["title", "sku", "categoryId", "handle", "price", "description"] as const).find(
       (f) => found[f],
     );
     if (first) {
-      if (first === "categoryId") document.getElementById(categoryId)?.focus();
-      else fields[first].current?.focus();
+      focusField(first);
       return;
     }
     create.mutate(form);
@@ -204,17 +272,18 @@ export function NewProductForm() {
           action={
             <div className="flex flex-wrap gap-2">
               {unfinished.variantId ? (
-                <Button
-                  variant="secondary"
-                  loading={finish.isPending}
+                <button
+                  type="button"
+                  className={pillClass("secondary")}
+                  disabled={finish.isPending}
                   onClick={() => finish.mutate(unfinished)}
                 >
                   {T.unfinished.retry}
-                </Button>
+                </button>
               ) : null}
-              <ButtonLink href={createdPath(unfinished.productId)} variant="ghost">
+              <a href={createdPath(unfinished.productId)} className={pillClass("ghost")}>
                 {T.unfinished.open}
-              </ButtonLink>
+              </a>
             </div>
           }
         >
@@ -226,6 +295,7 @@ export function NewProductForm() {
   }
 
   const failure = failureOf(create.error);
+  const madeHandle = handleFrom(form.title);
   const errorText = (field: keyof NewProductErrors) => {
     const e = errors[field];
     if (!e) return undefined;
@@ -235,111 +305,209 @@ export function NewProductForm() {
     if (field === "title") return T.nameRequired;
     if (field === "sku") return e === "taken" ? T.skuTaken : T.skuRequired;
     if (field === "categoryId") return T.categoryRequired;
+    if (field === "handle") {
+      if (e === "bad") return T.handleBad;
+      return form.handle.trim() ? T.handleTaken : T.handleTakenMade(madeHandle);
+    }
     if (field === "price") {
       if (e === "too_high") return T.priceTooHigh(formatNumber(MAX_PRICE));
       return e === "not_whole" ? T.priceNotWhole : T.priceRequired;
     }
     return undefined;
   };
-  const busy = create.isPending || create.isSuccess;
+  const creating = create.isPending || create.isSuccess;
+  const busy = creating || adding;
 
   return (
-    <Page>
-      <p className="text-body text-fg-secondary">{T.intro}</p>
-      <form noValidate onSubmit={submit} className="flex flex-col gap-4">
-        <Section title={T.details}>
-          <Input
-            label={T.name}
-            ref={fields.title}
-            value={form.title}
-            required
-            autoComplete="off"
-            onChange={(e) => change("title", e.target.value)}
-            error={errorText("title")}
-            helper={`${T.nameHelp} ${PRODUCT.count(charCount(form.title), NAME_MAX)}`}
-          />
-          <div className="grid gap-4 md:grid-cols-2">
-            <Input
-              label={T.sku}
-              ref={fields.sku}
-              value={form.sku}
-              required
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(e) => change("sku", e.target.value)}
-              error={errorText("sku")}
-              helper={T.skuHelp}
-            />
-            <Select
-              label={T.brand}
-              value={form.brandId}
-              onChange={(e) => change("brandId", e.target.value)}
-              placeholder={T.noBrand}
-              options={brandList}
-            />
-          </div>
-          <AlreadyInShop typed={form[lastTyped]} />
-          <Select
-            label={T.category}
-            id={categoryId}
-            value={form.categoryId}
-            required
-            onChange={(e) => change("categoryId", e.target.value)}
-            placeholder={T.choose}
-            options={categoryList}
-            error={errorText("categoryId")}
-            helper={categoryList.length ? T.categoryHelp : T.noCategories}
-          />
-          <TextArea
-            label={T.description}
-            ref={fields.description}
-            value={form.description}
-            disabled={false}
-            onChange={(v) => change("description", v)}
-            helper={`${PRODUCT.basics.descriptionHelp} ${PRODUCT.count(charCount(form.description), DESCRIPTION_MAX)}`}
-            error={errorText("description")}
-          />
-        </Section>
-        <Section title={T.priceTitle}>
-          <PriceKind value={form.callForPrice} onChange={(v) => change("callForPrice", v)} />
-          {form.callForPrice ? null : (
-            <Input
-              label={T.price}
-              ref={fields.price}
-              value={form.price}
-              required
-              inputMode="numeric"
-              autoComplete="off"
-              onChange={(e) => change("price", e.target.value)}
-              error={errorText("price")}
-              helper={T.priceHelp}
-              className="md:max-w-xs"
-            />
-          )}
-        </Section>
-        {failure ? (
-          <Alert variant="error" live title={failure.title}>
-            {failure.body}
-          </Alert>
-        ) : null}
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" loading={busy}>
-            {busy ? T.creating : T.create}
-          </Button>
-          <ButtonLink href={BACK} variant="ghost">
+    <Page
+      actions={
+        <>
+          <a href={BACK} className={pillClass("secondary")}>
             {T.cancel}
-          </ButtonLink>
-        </div>
-      </form>
+          </a>
+          <button
+            type="submit"
+            form={formId}
+            className={pillClass("primary")}
+            disabled={busy}
+            aria-busy={busy || undefined}
+          >
+            {creating ? T.creating : T.create}
+          </button>
+        </>
+      }
+    >
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_--spacing(90)]">
+        <form
+          id={formId}
+          noValidate
+          onSubmit={submit}
+          className="flex min-w-0 flex-col gap-4 md:gap-4.5"
+        >
+          <Card title={T.details}>
+            <div data-field="title">
+              <TextField
+                label={T.name}
+                value={form.title}
+                required
+                autoComplete="off"
+                onValueChange={(v) => change("title", v)}
+                error={errorText("title")}
+                helper={`${T.nameHelp} ${PRODUCT.count(charCount(form.title), NAME_MAX)}`}
+              />
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div data-field="sku">
+                <TextField
+                  label={T.sku}
+                  value={form.sku}
+                  required
+                  autoComplete="off"
+                  spellCheck={false}
+                  onValueChange={(v) => change("sku", v)}
+                  error={errorText("sku")}
+                  helper={T.skuHelp}
+                />
+              </div>
+              <Combobox
+                label={T.brand}
+                placeholder={T.brandPlaceholder}
+                helper={T.brandHelp}
+                options={brandList}
+                value={form.brandId || null}
+                onChange={(id) => change("brandId", id ?? "")}
+                suggested={brandsNamedIn(form.title, brands.data.brands)}
+                recentKey="new-product-brand"
+                // Locked while adding: a late answer must not replace a newer choice.
+                disabled={addBrand.isPending}
+                onCreate={(name) => setNewBrand(name)}
+              />
+            </div>
+            <div data-field="categoryId">
+              <Combobox
+                label={T.category}
+                placeholder={T.categoryPlaceholder}
+                options={categoryList}
+                value={form.categoryId || null}
+                onChange={(id) => change("categoryId", id ?? "")}
+                suggested={categoriesNamedIn(form.title, categoryList)}
+                recentKey="new-product-category"
+                disabled={addCategory.isPending}
+                required
+                onCreate={(name) => addCategory.mutate(name)}
+                error={errorText("categoryId")}
+                helper={categoryList.length ? T.categoryHelp : T.noCategories}
+              />
+            </div>
+            <div data-field="handle" className="flex flex-col gap-2">
+              <TextField
+                label={T.handle}
+                value={form.handle}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={madeHandle || undefined}
+                onValueChange={(v) => change("handle", v)}
+                error={errorText("handle")}
+                helper={T.handleHelp}
+              />
+              <button
+                type="button"
+                className={pillClass("ghost", "self-start")}
+                disabled={!madeHandle || madeHandle === form.handle}
+                onClick={() => change("handle", madeHandle)}
+              >
+                {T.makeFromName}
+              </button>
+            </div>
+            <div data-field="description">
+              <Textarea
+                label={T.description}
+                value={form.description}
+                onValueChange={(v) => change("description", v)}
+                helper={`${PRODUCT.basics.descriptionHelp} ${PRODUCT.count(charCount(form.description), DESCRIPTION_MAX)}`}
+                error={errorText("description")}
+              />
+            </div>
+          </Card>
+
+          <Card title={T.priceTitle}>
+            <PriceKind value={form.callForPrice} onChange={(v) => change("callForPrice", v)} />
+            {form.callForPrice ? null : (
+              <div data-field="price" className="md:max-w-xs">
+                <TextField
+                  label={T.price}
+                  value={form.price}
+                  required
+                  inputMode="numeric"
+                  autoComplete="off"
+                  onValueChange={(v) => change("price", v)}
+                  error={errorText("price")}
+                  helper={T.priceHelp}
+                />
+              </div>
+            )}
+          </Card>
+
+          {failure ? (
+            <Alert variant="error" live title={failure.title}>
+              {failure.body}
+            </Alert>
+          ) : null}
+        </form>
+
+        {/* Beside the form from lg (B06's side column), under it on phones. */}
+        <Modal
+          open={newBrand !== null}
+          onClose={() => setNewBrand(null)}
+          title={T.confirmBrand(newBrand ?? "")}
+          closeLabel={PRODUCT.close}
+          footer={
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                className={pillClass("secondary")}
+                onClick={() => setNewBrand(null)}
+              >
+                {T.confirmBrandNo}
+              </button>
+              <button
+                type="button"
+                className={pillClass("primary")}
+                onClick={() => {
+                  if (newBrand) addBrand.mutate(newBrand);
+                  setNewBrand(null);
+                }}
+              >
+                {T.confirmBrandYes}
+              </button>
+            </div>
+          }
+        >
+          <p className="text-body text-fg-primary">{T.confirmBrandBody}</p>
+        </Modal>
+
+        <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-[calc(var(--admin-bar)+--spacing(4))]">
+          <AlreadyInShop typed={form[lastTyped]} />
+        </aside>
+      </div>
     </Page>
   );
+}
+
+/** Why adding a brand or category failed; "Try again" only where trying again can help. */
+function addFailure(err: Error): string {
+  if (err instanceof ApiError && err.state === "forbidden") return T.addForbidden;
+  if (err instanceof ApiError && (err.status === 400 || err.status === 409 || err.status === 422)) {
+    return T.addRefused;
+  }
+  return T.addFailed;
 }
 
 /** The sentence for a create that failed; null for none, or one the SKU field shows. */
 function failureOf(error: Error | null): { title: string; body: string } | null {
   if (!error) return null;
   if (error instanceof NotCreated) {
-    if (error.reason === "sku") return null;
+    if (error.reason === "sku" || error.reason === "handle") return null;
     if (error.reason === "no_channel") return T.noChannel;
     if (error.reason === "refused") return T.refused;
   }
@@ -348,50 +516,47 @@ function failureOf(error: Error | null): { title: string; body: string } | null 
   return SCREEN_STATES[state];
 }
 
+/** The two ways to show a price, as B06's tiles: the chosen one is outlined. */
 function PriceKind({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
   const id = useId();
   return (
-    <fieldset className="flex flex-col gap-3">
-      <legend className="mb-2 text-body font-medium text-fg-primary">{T.priceKind}</legend>
-      {([false, true] as const).map((call) => (
-        <div key={String(call)} className="flex flex-col gap-0.5">
-          <Radio
-            name={`${id}-kind`}
-            checked={value === call}
-            onChange={() => onChange(call)}
-            label={call ? T.callForPrice : T.withPrice}
-            aria-describedby={`${id}-${call}`}
-          />
-          <p id={`${id}-${call}`} className="pl-7 text-caption text-fg-muted">
-            {call ? T.callForPriceHelp : T.withPriceHelp}
-          </p>
-        </div>
-      ))}
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-body-sm font-semibold text-fg-secondary">{T.priceKind}</legend>
+      <div className="grid gap-2 md:grid-cols-2">
+        {([false, true] as const).map((call) => (
+          <div
+            key={String(call)}
+            className={cx(
+              "flex flex-col gap-0.5 rounded-2xl border bg-surface-tile p-3.5",
+              value === call ? "border-brand-primary" : "border-transparent",
+            )}
+          >
+            <Radio
+              name={`${id}-kind`}
+              checked={value === call}
+              onChange={() => onChange(call)}
+              label={call ? T.callForPrice : T.withPrice}
+              aria-describedby={`${id}-${call}`}
+            />
+            <p id={`${id}-${call}`} className="pl-7 text-caption text-fg-muted">
+              {call ? T.callForPriceHelp : T.withPriceHelp}
+            </p>
+          </div>
+        ))}
+      </div>
     </fieldset>
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  const id = useId();
+function Page({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
   return (
-    <section aria-labelledby={id} className={CARD}>
-      <h2 id={id} className="text-h3 text-fg-primary">
-        {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
-function Page({ children }: { children: ReactNode }) {
-  return (
-    <main className="flex max-w-3xl flex-col gap-4">
-      <header className="flex flex-col gap-2">
-        <ButtonLink href={BACK} variant="ghost" className="self-start">
-          {T.back}
-        </ButtonLink>
-        <h1 className="text-h2 text-fg-primary">{T.pageTitle}</h1>
-      </header>
+    <main className="flex flex-col gap-4 md:gap-4.5">
+      <PageHeader
+        back={{ href: BACK, label: T.back }}
+        title={T.pageTitle}
+        meta={T.intro}
+        actions={actions}
+      />
       {children}
     </main>
   );

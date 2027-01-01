@@ -28,33 +28,37 @@ export function NeedsWorkChips({
       role="group"
       aria-label={T.label}
       aria-describedby={helpId}
-      className="flex flex-wrap items-center gap-2"
+      className="flex min-w-0 flex-col gap-2"
     >
-      <span aria-hidden className="text-body-sm font-medium text-fg-secondary">
-        {T.label}
-      </span>
-      {chips.map(({ need, count }) => {
-        const on = active.includes(need);
-        return (
-          <button
-            key={need}
-            type="button"
-            aria-pressed={on}
-            title={T.help[need]}
-            onClick={() => onToggle(need)}
-            className={cx(
-              "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-body-sm font-medium max-lg:min-h-11",
-              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
-              on
-                ? "border-brand-primary bg-brand-primary text-brand-on-primary"
-                : "border-line-default bg-surface-card text-fg-secondary hover:text-fg-primary",
-            )}
-          >
-            {T.chips[need]} <span className={on ? "" : "text-fg-muted"}>{formatNumber(count)}</span>
-          </button>
-        );
-      })}
-      <p id={helpId} className="w-full text-caption text-fg-muted">
+      {/* One row that scrolls sideways on phones; wraps from md up. */}
+      <div className="flex min-w-0 items-center gap-2 overflow-x-auto [scrollbar-width:none] md:flex-wrap md:overflow-visible">
+        <span aria-hidden className="shrink-0 text-body-sm font-medium text-fg-secondary">
+          {T.label}
+        </span>
+        {chips.map(({ need, count }) => {
+          const on = active.includes(need);
+          return (
+            <button
+              key={need}
+              type="button"
+              aria-pressed={on}
+              title={T.help[need]}
+              onClick={() => onToggle(need)}
+              className={cx(
+                "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-body-sm font-medium max-lg:min-h-11",
+                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+                on
+                  ? "border-brand-primary bg-brand-primary text-brand-on-primary"
+                  : "border-line-default bg-surface-card text-fg-secondary hover:text-fg-primary",
+              )}
+            >
+              {T.chips[need]}{" "}
+              <span className={on ? "" : "text-fg-muted"}>{formatNumber(count)}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p id={helpId} className="text-caption text-fg-muted">
         {T.countsHelp}
       </p>
     </div>

@@ -17,7 +17,13 @@ import { boxClass } from "./field.tsx";
 import { Highlighted } from "./highlighted.tsx";
 import { useRecent } from "./use-recent.ts";
 
-export type ComboOption = { value: string; label: string; meta?: string };
+export type ComboOption = {
+  value: string;
+  label: string;
+  meta?: string;
+  /** The option's own name when `label` is a path ("Cameras › Dome"): typing it is "exact" too. */
+  name?: string;
+};
 
 type Base = {
   label: string;
@@ -27,6 +33,8 @@ type Base = {
   helper?: ReactNode;
   error?: string | null;
   disabled?: boolean;
+  /** Announced as required (aria-required); the form still checks it. */
+  required?: boolean;
   /** Remember picks in this browser under this key; shown as "Recent" while nothing is typed. */
   recentKey?: string;
   /** Values offered as "Suggested" while nothing is typed (e.g. the brand named in the title). */
@@ -37,6 +45,8 @@ type Base = {
   noMatch?: string;
   /** Most options drawn at once. Default 50. */
   limit?: number;
+  /** Told what is typed, for a list searched on the server (brands): `options` then follow. */
+  onQuery?: (query: string) => void;
 };
 
 export type ComboboxProps = Base &
@@ -62,10 +72,12 @@ export function Combobox(props: ComboboxProps) {
     helper,
     error,
     disabled,
+    required,
     recentKey,
     suggested,
     onCreate,
     limit = 50,
+    onQuery,
   } = props;
   const id = useId();
   const listId = `${id}-list`;
@@ -77,6 +89,9 @@ export function Combobox(props: ComboboxProps) {
   const chosen = props.multiple ? props.value : props.value ? [props.value] : [];
   const byValue = useMemo(() => new Map(options.map((o) => [o.value, o])), [options]);
   const q = query ?? "";
+  useEffect(() => {
+    onQuery?.(q);
+  }, [q, onQuery]);
 
   const { rows, capped } = useMemo(() => {
     const out: Row[] = [];
@@ -105,7 +120,10 @@ export function Combobox(props: ComboboxProps) {
       capped = ranked.length > limit;
       for (const r of ranked.slice(0, limit))
         out.push({ kind: "option", option: r.item, match: r.match, group: "" });
-      const exact = options.some((o) => o.label.trim().toLowerCase() === q.trim().toLowerCase());
+      const typed = q.trim().toLowerCase();
+      const exact = options.some(
+        (o) => o.label.trim().toLowerCase() === typed || o.name?.trim().toLowerCase() === typed,
+      );
       if (onCreate && !exact) out.push({ kind: "create", query: q.trim(), group: "" });
     }
     return { rows: out, capped };
@@ -203,6 +221,8 @@ export function Combobox(props: ComboboxProps) {
         {label}
         {props.multiple && props.value.length > 0 ? (
           <span className="ml-2 font-normal text-fg-muted">
+            {/* Read as "Tags, 2 chosen", not "Tags2 chosen". */}
+            <span className="sr-only">, </span>
             {UI.combobox.selected(props.value.length)}
           </span>
         ) : null}
@@ -254,6 +274,7 @@ export function Combobox(props: ComboboxProps) {
           aria-activedescendant={open && active >= 0 ? `${id}-opt-${active}` : undefined}
           aria-describedby={describedBy}
           aria-invalid={error ? true : undefined}
+          aria-required={required || undefined}
           autoComplete="off"
           disabled={disabled}
           placeholder={placeholder}

@@ -1,5 +1,6 @@
 import { formatNumber, formatPrice } from "@technova/ui";
 import { PRODUCTS } from "./messages.ts";
+import { gapsOf, type Gap } from "./product.ts";
 
 /**
  * The products list (issue 382, A04): what is in the URL, what the overview is asked, and how a
@@ -170,6 +171,10 @@ export type OverviewRow = {
   brand_id: string | null;
   content_status: "unique" | "distributor_copy" | "missing";
   no_price: boolean;
+  // The server's flags the product screen's publish check reads (gapsOf).
+  no_category?: boolean;
+  stock_not_counted?: boolean;
+  needs_photo?: boolean;
   // Only with `prices: true`.
   price?: number | null;
   price_varies?: boolean;
@@ -220,13 +225,25 @@ export function stockCell(row: OverviewRow): string {
 
 export type Status = keyof typeof PRODUCTS.status;
 
-/** A04's Status column: draft, then the stock state when the role sees it, else active. */
+/** The Status column: publishing only (issue 2400). */
 export function statusOf(row: OverviewRow): Status {
   if (row.status === "draft") return "draft";
-  if (row.status !== "published") return "other";
-  if (row.stock_state === "out") return "out";
-  if (row.stock_state === "low") return "low";
-  return "active";
+  return row.status === "published" ? "active" : "other";
+}
+
+/** The Stock column's pill: low or out, when the role sees stock; none when in stock. */
+export function stockPillOf(row: OverviewRow): "low" | "out" | null {
+  return row.stock_state === "low" || row.stock_state === "out" ? row.stock_state : null;
+}
+
+/**
+ * A tab worth showing: "Missing SEO" that holds every product says nothing (issue 2400), unless
+ * it is the tab open now. The Needs work chips name the gaps instead.
+ */
+export function tabShown(tab: Tab, counts: Partial<Record<string, number>>, open: Tab): boolean {
+  if (tab !== "missing_seo" || tab === open) return true;
+  const all = counts.all ?? 0;
+  return !(all > 0 && counts.missing_seo === all);
 }
 
 export type Category = { id: string; name: string; parent_category_id: string | null };
@@ -258,4 +275,31 @@ export function categoryTree(
   };
   walk(null, 0);
   return out;
+}
+
+/** j and k on the list: one row down or up, stopping at the ends; the first press lands on row 1. */
+export function stepRow(index: number, key: "j" | "k", count: number): number {
+  if (count === 0) return -1;
+  if (index < 0) return 0;
+  return key === "j" ? Math.min(index + 1, count - 1) : Math.max(index - 1, 0);
+}
+
+/** The bulk bar's request: `POST /admin/products/batch`, the status of each selected product. */
+export function batchBody(ids: readonly string[], status: "published" | "draft") {
+  return { update: ids.map((id) => ({ id, status })) };
+}
+
+export type GapCount = { gap: Gap; count: number };
+
+/**
+ * What publishing these rows would put live while missing, and for how many of them: the same
+ * gaps the product's Status card asks about (gapsOf, the overview's own flags).
+ */
+export function publishGaps(rows: readonly OverviewRow[]): GapCount[] {
+  const counts = new Map<Gap, number>();
+  for (const row of rows) {
+    if (row.status === "published") continue;
+    for (const gap of gapsOf(row) ?? []) counts.set(gap, (counts.get(gap) ?? 0) + 1);
+  }
+  return [...counts].map(([gap, count]) => ({ gap, count }));
 }

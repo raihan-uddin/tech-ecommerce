@@ -96,7 +96,7 @@ describe("fallback links to the old admin (issue 384)", () => {
     const links = Object.fromEntries(items.map((i) => [i.id, i.oldAdmin ? i.href : null]));
     expect(links).toEqual({
       home: null,
-      orders: "https://admin.shop.example/app/order-queue",
+      orders: null,
       catalogue: null,
       prices: null,
       promotions: "https://admin.shop.example/app/promotions",
@@ -104,7 +104,7 @@ describe("fallback links to the old admin (issue 384)", () => {
       automations: null,
       "site-editor": null,
       seo: "https://admin.shop.example/app/seo",
-      customers: "https://admin.shop.example/app/customers",
+      customers: null,
       insights: null,
       apps: "https://admin.shop.example/app/settings/business",
       settings: "https://admin.shop.example/app/settings",
@@ -115,13 +115,13 @@ describe("fallback links to the old admin (issue 384)", () => {
   it("keeps the places' own pages without a valid host", () => {
     const items = withFallbacks(visibleRail([]), "");
     expect(items.some((i) => i.oldAdmin || i.external)).toBe(false);
-    expect(items.find((i) => i.id === "orders")?.href).toBe("/orders");
+    expect(items.find((i) => i.id === "promotions")?.href).toBe("/promotions");
   });
 
   it("marks them in ⌘K as the old admin", () => {
     const entries = paletteEntries(withFallbacks(visibleRail([]), "shop.example"), []);
-    expect(entries.find((e) => e.id === "orders")).toMatchObject({
-      href: "https://admin.shop.example/app/order-queue",
+    expect(entries.find((e) => e.id === "promotions")).toMatchObject({
+      href: "https://admin.shop.example/app/promotions",
       external: true,
       section: "Old admin",
     });
