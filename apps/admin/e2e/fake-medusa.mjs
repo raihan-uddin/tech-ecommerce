@@ -1635,7 +1635,8 @@ function stockRoutes(method, url, body) {
 // --- Prices of the product screen (issue 2314) ---
 // GET/POST /admin/variants/:id/pricing, POST …/shop-price and …/cost, with the server's rights:
 // cost, margin and the minimum margin only for `cost.view` (route + response filter).
-// `/fake/pricing {variant?, ...}` sets a variant's prices (someone else changes them meanwhile);
+// `/fake/pricing {variant?, ...}` sets a variant's prices (someone else changes them meanwhile), with
+// `pct` the minimum margin;
 // `/fake/variants {two: true}` gives the product a second variant.
 const VARIANT_2 = "variant_01JG3Z8Q4W5E6R7T8Y9W0V1V02";
 const MAX_SHOP_PRICE = 100_000_000;
@@ -1690,7 +1691,7 @@ function pricingView(id) {
     out.cost_amount = v.cost;
     out.margin_pct =
       v.cost !== null && paid ? Math.round(((paid - v.cost) / paid) * 1000) / 10 : null;
-    out.min_margin_pct = 10;
+    out.min_margin_pct = v.pct ?? 10;
   }
   return { pricing: out };
 }
@@ -1753,7 +1754,7 @@ function pricesRoute(req, url, body, res) {
     if (!can("prices.edit") || !can("catalogue.edit")) {
       return (refused(res, ["catalogue.edit", "prices.edit"]), true);
     }
-    const refusal = setShopPrice(v, body, 10);
+    const refusal = setShopPrice(v, body, v.pct ?? 10);
     if (refusal) send(res, ...refusal);
     else {
       v.updated = new Date().toISOString();
@@ -1929,7 +1930,8 @@ function quantityPricesRoute(req, url, body, res) {
     if ("below_margin_reason" in body && me.role !== "owner") return (refused(res, []), true);
     const had = (quantity.tiers.get(id) ?? []).map((t) => t.amount);
     const lower = sorted.map((t) => t.amount).filter((a) => !had.some((h) => h <= a));
-    const margin = marginRefusal(prices.get(id), lower, 10, body.below_margin_reason);
+    const { pct = 10 } = prices.get(id);
+    const margin = marginRefusal(prices.get(id), lower, pct, body.below_margin_reason);
     if (margin) return (send(res, ...margin), true);
     quantity.tiers.set(id, sorted);
     const answer = quantityView(id);

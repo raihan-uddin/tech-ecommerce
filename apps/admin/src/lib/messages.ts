@@ -498,14 +498,8 @@ export const PRICES = {
   costField: "Cost (whole taka)",
   costHelp: "What the shop paid for one. Only roles that may see costs see it.",
   costInvalid: "Enter a whole number of taka, 0 or more.",
-  tooLow: {
-    title: "Price is too low",
-    body: (pct: number, lowest: string) =>
-      `It is below cost plus the minimum margin (${pct}%). The lowest price that keeps it is ${lowest}.`,
-    confirm: "Save anyway",
-    back: "Go back",
-  },
   cfp: {
+    back: "Go back",
     help: "The shop shows “Call for price” instead of a price.",
     onTitle: "Switch on call for price?",
     onBody: (cash: string | null, special = 0) =>
@@ -611,7 +605,9 @@ export const SALE = {
     reason: "Write a reason of 3 to 500 characters.",
   } as Record<string, string>,
   belowMargin: (pct: number, lowest: string) =>
-    `Below cost plus the minimum margin (${pct}%). The lowest price that keeps it is ${lowest}.`,
+    pct === 0
+      ? `Below the cost price. The lowest price without a loss is ${lowest}.`
+      : `Below cost plus the minimum margin (${pct}%). The lowest price that keeps it is ${lowest}.`,
   belowMarginOwner: "Only you can save it, with a reason.",
   belowMarginOthers: "Only the Owner can save a sale this low.",
   reason: "Reason (the activity log keeps it)",
@@ -1265,18 +1261,12 @@ export const PRICE_TABLE = {
         .filter(Boolean)
         .join(" "),
   },
-  confirm: {
-    title: "Save below the minimum margin?",
-    body: "These prices are below cost plus your shop's minimum margin:",
-    line: (name: string, price: string, lowest: string) =>
-      `${name}: ${price} (lowest that keeps it: ${lowest})`,
-    save: "Save anyway",
-    back: "Go back",
-  },
   // After a save: the rows only the Owner can save (issue 2435).
   owner: {
     title: "Save below the minimum margin with a reason?",
     body: "These prices were not saved: they are below cost plus your shop's minimum margin. Only you can save them.",
+    line: (name: string, price: string, lowest: string) =>
+      `${name}: ${price} (lowest that keeps it: ${lowest})`,
     /** On the row once the question is closed. */
     again: "Not saved: below cost plus the minimum margin. Save again to give a reason.",
   },
@@ -2074,13 +2064,6 @@ export const QUANTITY_PRICES = {
     amountNotFalling: "Must be lower than the price above it.",
   },
   fixFirst: "Fix the marked rows, then save.",
-  tooLow: {
-    title: "A quantity price is below the minimum margin",
-    row: (pieces: string, lowest: string) =>
-      `From ${pieces} pieces: below cost plus the minimum margin. Lowest that keeps it: ${lowest}.`,
-    confirm: "Save anyway",
-    back: "Go back",
-  },
   rowLow: (lowest: string) =>
     `Below cost plus the minimum margin. Lowest that keeps it: ${lowest}.`,
   refusedTitle: "The shop refused these prices",

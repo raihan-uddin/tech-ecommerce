@@ -1083,8 +1083,8 @@ function PricingSection({ canEdit }: { canEdit: boolean }) {
             </Text>
           ) : (
             <Help
-              en="Margin = (price − cost) / price. With 0, only a price below cost counts as too low. A normal price then only gives a warning; a sale, campaign or promotion still needs the Owner."
-              bn="মার্জিন = (দাম − কেনা দাম) / দাম। 0 লিখলে শুধু কেনা দামের চেয়ে কম দামকেই খুব কম ধরা হয়। তখন সাধারণ দামে শুধু সতর্কবার্তা আসে, কিন্তু সেল, ক্যাম্পেইন বা প্রমোশনে মালিকের কারণ লাগে।"
+              en="Margin = (price − cost) / price. With 0, the lowest price is the cost price itself: only the Owner can go below it, with a reason."
+              bn="মার্জিন = (দাম − কেনা দাম) / দাম। 0 লিখলে সর্বনিম্ন দাম হলো কেনা দাম নিজেই: এর নিচে শুধু মালিক যেতে পারেন, কারণ লিখে।"
             />
           )}
         </div>
