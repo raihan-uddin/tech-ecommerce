@@ -27,6 +27,22 @@ export const STOCK_FILTERS = {
 } as const;
 export type StockFilter = keyof typeof STOCK_FILTERS;
 
+/**
+ * "Needs work" chips (issue 2367), as the overview names its filters. Several combine: every one
+ * must hold (`also=`). In this order in the URL and on screen.
+ */
+export const NEEDS = [
+  "no_price",
+  "no_category",
+  "needs_photo",
+  "missing_content",
+  "needs_check",
+  "possible_duplicates",
+  "noindex",
+  "distributor_copy",
+] as const;
+export type Need = (typeof NEEDS)[number];
+
 export const PAGE_SIZE = 50;
 
 export type ListParams = {
@@ -37,7 +53,7 @@ export type ListParams = {
   /** Sub-categories are included unless switched off. */
   subcats: boolean;
   stock: StockFilter | "";
-  noPrice: boolean;
+  needs: Need[];
   page: number;
 };
 
@@ -48,7 +64,7 @@ export const DEFAULTS: ListParams = {
   category: "",
   subcats: true,
   stock: "",
-  noPrice: false,
+  needs: [],
   page: 1,
 };
 
@@ -62,6 +78,11 @@ const ID = /^[A-Za-z0-9_]{1,64}$/;
 export function parseParams(search: URLSearchParams, canSeeStock: boolean): ListParams {
   const tab = TABS.find((t) => t === search.get("tab")) ?? "all";
   const stock = search.get("stock") ?? "";
+  // `noprice=1` is how links before the chips asked for no price.
+  const asked = new Set([
+    ...(search.get("needs") ?? "").split(","),
+    ...(search.get("noprice") === "1" ? ["no_price"] : []),
+  ]);
   const page = Number(search.get("page"));
   const id = (key: string) => {
     const v = search.get(key) ?? "";
@@ -74,7 +95,7 @@ export function parseParams(search: URLSearchParams, canSeeStock: boolean): List
     category: id("category"),
     subcats: search.get("subcats") !== "no",
     stock: canSeeStock && stock in STOCK_FILTERS ? (stock as StockFilter) : "",
-    noPrice: search.get("noprice") === "1",
+    needs: NEEDS.filter((n) => asked.has(n)),
     page: Number.isInteger(page) && page > 1 && page <= 10_000 ? page : 1,
   };
 }
@@ -88,7 +109,7 @@ export function toSearch(p: ListParams): string {
   if (p.category) out.set("category", p.category);
   if (p.category && !p.subcats) out.set("subcats", "no");
   if (p.stock) out.set("stock", p.stock);
-  if (p.noPrice) out.set("noprice", "1");
+  if (p.needs.length) out.set("needs", p.needs.join(","));
   if (p.page > 1) out.set("page", String(p.page));
   return out.toString();
 }
@@ -106,19 +127,38 @@ export function overviewPath(p: ListParams): `/admin/${string}` {
     out.set("category", p.category);
     if (!p.subcats) out.set("subcats", "no");
   }
-  const also = [p.stock ? STOCK_FILTERS[p.stock] : null, p.noPrice ? "no_price" : null].filter(
-    Boolean,
-  );
+  const also = [...(p.stock ? [STOCK_FILTERS[p.stock]] : []), ...p.needs];
   if (also.length) out.set("also", also.join(","));
   return `/admin/products-overview?${out.toString()}`;
 }
 
 /** Any filter or search narrows the list (the tab is not a filter: its count shows). */
 export function isFiltered(p: ListParams): boolean {
-  return !!(p.q || p.brand || p.category || p.stock || p.noPrice);
+  return !!(p.q || p.brand || p.category || p.stock || p.needs.length);
 }
 
 /** The overview's answer, as far as this list reads it. */
+/** The chips after one is switched on or off, in NEEDS order. */
+export function toggleNeed(needs: readonly Need[], need: Need): Need[] {
+  const on = new Set(needs);
+  if (on.has(need)) on.delete(need);
+  else on.add(need);
+  return NEEDS.filter((n) => on.has(n));
+}
+
+/**
+ * The chips to draw: those the overview counts for this role and search, with their count. A
+ * chip it does not count (a filter the role may not use) is left out.
+ */
+export function needChips(
+  counts: Partial<Record<string, number>>,
+): { need: Need; count: number }[] {
+  return NEEDS.flatMap((need) => {
+    const count = counts[need];
+    return typeof count === "number" ? [{ need, count }] : [];
+  });
+}
+
 export type OverviewRow = {
   id: string;
   title: string;

@@ -511,6 +511,8 @@ const products = [
     brand_id: ACME.id,
     category_paths: [`${SECURITY}.${CAMERAS}`],
     content_status: "distributor_copy",
+    needs_check: true,
+    possible_duplicates: true,
     missing_seo: true,
     no_price: false,
     stock_not_counted: false,
@@ -545,6 +547,8 @@ const products = [
     id: "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2E",
     title: "Zenit Cable",
     handle: "zenit-cable",
+    noindex: true,
+    possible_duplicates: true,
     status: "published",
     thumbnail: null,
     skus: ["TN-CBL-0001"],
@@ -596,6 +600,14 @@ const TABS = [
   "no_price",
   "missing_seo",
   "unique_content",
+  // "Needs work" chips (issue 2367).
+  "no_category",
+  "needs_photo",
+  "missing_content",
+  "needs_check",
+  "possible_duplicates",
+  "noindex",
+  "distributor_copy",
 ];
 const inTab = (p, tab) =>
   tab === "all" ||
@@ -603,7 +615,13 @@ const inTab = (p, tab) =>
   (tab === "low_stock" && p.stock_state === "low") ||
   (tab === "out_of_stock" && p.stock_state === "out") ||
   (tab === "unique_content" && p.content_status === "unique") ||
-  (["stock_not_counted", "no_price", "missing_seo"].includes(tab) && p[tab] === true);
+  (["stock_not_counted", "no_price", "missing_seo"].includes(tab) && p[tab] === true) ||
+  // As lib/products-overview.ts: derived from the row, or flagged on it.
+  (tab === "no_category" && p.category_paths.length === 0) ||
+  (tab === "needs_photo" && !p.thumbnail) ||
+  (tab === "missing_content" && p.content_status === "missing") ||
+  (tab === "distributor_copy" && p.content_status === "distributor_copy") ||
+  (["needs_check", "possible_duplicates", "noindex"].includes(tab) && p[tab] === true);
 
 function overview(params) {
   const stock = me.permissions.includes("stock.view");

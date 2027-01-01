@@ -429,7 +429,6 @@ export const PRODUCTS = {
     stock: "Stock",
     stockAll: "Any stock",
     stockOptions: { low: "Low stock", out: "Out of stock", not_counted: "Not counted" },
-    noPrice: "No price only",
     clear: "Clear filters",
   },
   columns: {
@@ -449,6 +448,29 @@ export const PRODUCTS = {
   stock: {
     notCounted: "Not counted",
     notSold: (name: string, units: string) => `${name} ${units} (not for sale)`,
+  },
+  needs: {
+    label: "Needs work",
+    chips: {
+      no_price: "No price",
+      no_category: "No category",
+      needs_photo: "Needs photo",
+      missing_content: "Missing content",
+      needs_check: "Needs check",
+      possible_duplicates: "Possible duplicates",
+      noindex: "Hidden from Google",
+      distributor_copy: "Distributor text",
+    },
+    help: {
+      no_price: "Customers cannot buy it: no price and not call for price.",
+      no_category: "In no category: shoppers find it only by search.",
+      needs_photo: "No photo yet, or marked as needing a better one.",
+      missing_content: "It has no description yet.",
+      needs_check: "Someone asked for its data to be checked.",
+      possible_duplicates: "Another product has the same model code or name.",
+      noindex: "Marked so that Google does not show it.",
+      distributor_copy: "Its text is the distributor's, not the shop's own.",
+    },
   },
   content: { unique: "Unique", distributor_copy: "Distributor copy", missing: "No text" },
   status: {

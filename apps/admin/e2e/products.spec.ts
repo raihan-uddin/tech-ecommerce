@@ -171,7 +171,10 @@ test("search and every filter work together in the URL", async ({ page }) => {
   await expect(rows(page)).toHaveCount(1);
   await expect(row(page, "Zenit Recorder 16")).toBeVisible();
   await expect(page.getByLabel("Brand")).toHaveValue("Bolt Networks");
-  await expect(page.getByLabel("No price only")).toBeChecked();
+  // Links from before the Needs work chips (issue 2367) keep working.
+  await expect(
+    page.getByRole("group", { name: "Needs work" }).getByRole("button", { name: /^No price/ }),
+  ).toHaveAttribute("aria-pressed", "true");
 
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page).toHaveURL(/\/catalogue\?tab=draft$/);
@@ -317,4 +320,93 @@ test("a row whose id is not a product id is plain text, not a link", async ({ pa
   await row(page, "Odd row").getByText("X-1").click();
   await page.waitForTimeout(300);
   await expect(page).toHaveURL(/\/catalogue$/);
+});
+
+// Issue 2367: "Needs work" chips, combined, counted, kept in the URL.
+const needs = (page: Page) => page.getByRole("group", { name: "Needs work" });
+const chip = (page: Page, name: string) =>
+  needs(page).getByRole("button", { name: new RegExp(`^${name} \\d`) });
+
+test("Needs work chips combine, show counts and stay in the URL", async ({ page }) => {
+  await as(page, OWNER);
+  await page.goto("/catalogue");
+  await expect(needs(page).getByRole("button")).toHaveText([
+    "No price 2",
+    "No category 57",
+    "Needs photo 60",
+    "Missing content 1",
+    "Needs check 1",
+    "Possible duplicates 2",
+    "Hidden from Google 1",
+    "Distributor text 1",
+  ]);
+  await expect(chip(page, "No price")).toHaveAttribute("aria-pressed", "false");
+
+  await chip(page, "No price").click();
+  await expect(page).toHaveURL(/\?needs=no_price$/);
+  await expect(chip(page, "No price")).toHaveAttribute("aria-pressed", "true");
+  await expect(rows(page)).toHaveCount(2);
+  // The counts follow: of the two without a price, one is a possible duplicate.
+  await expect(chip(page, "Possible duplicates")).toHaveText("Possible duplicates 1");
+
+  await chip(page, "Possible duplicates").click();
+  await expect(page).toHaveURL(/\?needs=no_price%2Cpossible_duplicates$/);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(row(page, "Zenit Cable")).toBeVisible();
+  await page.reload();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(chip(page, "Possible duplicates")).toHaveAttribute("aria-pressed", "true");
+
+  // Off again with the keyboard; Clear filters clears them all.
+  await chip(page, "No price").focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\?needs=possible_duplicates$/);
+  await expect(rows(page)).toHaveCount(2);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).toHaveURL(/\/catalogue$/);
+  await expect(rows(page)).toHaveCount(50);
+});
+
+test("only the chips the overview counts for the role are drawn", async ({ page }) => {
+  await as(page, ["catalogue.view"]);
+  const one = {
+    id: "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B",
+    title: "Acme Dome 4MP",
+    status: "published",
+    thumbnail: null,
+    skus: ["TN-CAM-0001"],
+    brand_id: null,
+    content_status: "unique",
+    no_price: false,
+  };
+  await answer({
+    status: 200,
+    body: {
+      products: [one],
+      count: 1,
+      counts: { all: 1, no_price: 0, noindex: 1 },
+      stock: false,
+      prices: false,
+    },
+  });
+  await page.goto("/catalogue");
+  await expect(needs(page).getByRole("button")).toHaveText(["No price 0", "Hidden from Google 1"]);
+});
+
+test("Needs work chips fit at 1440 and 390", async ({ page }) => {
+  await as(page, OWNER);
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/catalogue?needs=no_price");
+    await expect(rows(page)).toHaveCount(2);
+    await expect(chip(page, "Distributor text")).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(overflow, String(width)).toBe(false);
+    await shot(page, `products-needs-work-${width}`);
+  }
 });
