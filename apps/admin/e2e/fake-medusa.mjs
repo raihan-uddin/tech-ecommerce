@@ -977,6 +977,7 @@ const server = createServer(async (req, res) => {
     BRANDS.length = SEEDED.brands;
     CATEGORIES.length = SEEDED.categories;
     resetPromotions(); // Promotions (issue 2391)
+    orderWrites.clear(); // COD calls and staff notes (issue 2405)
     return send(res, 204);
   }
   if (req.method === "GET" && url.pathname === "/fake/headers") {
@@ -1188,7 +1189,7 @@ const server = createServer(async (req, res) => {
   if (promoted) return send(res, promoted[0], promoted[1]);
   const priced = priceTableRoute(req, url, body);
   if (priced) return send(res, priced[0], priced[1]);
-  const orderAnswer = ordersRoute(req, url); // Orders (issue 2360)
+  const orderAnswer = orderWriteRoute(req, url, body) ?? ordersRoute(req, url); // Orders (2360, 2405)
   if (orderAnswer) return send(res, ...orderAnswer);
   const madeAnswer = newProductRoute(req, url, body); // Add a new product (issue 2318)
   if (madeAnswer) return send(res, ...madeAnswer);
@@ -2183,6 +2184,7 @@ function queueMatches(r, q) {
 }
 
 function detailOf(r) {
+  const written = orderWrites.get(r.id) ?? { staff_notes: [], cod_call: [] };
   const [first_name, ...rest] = (r.customer ?? "").split(" ");
   const sent = !!r.courier || ["shipped", "delivered"].includes(r.status);
   const packed = sent || r.status === "packed";
@@ -2200,7 +2202,7 @@ function detailOf(r) {
     credit_line_total: 0,
     promotions: r._coupon ? [{ id: "promo_1", code: "SAVE100", is_automatic: false }] : [],
     shipping_methods: [{ tax_lines: [] }],
-    metadata: {
+    metadata: withWrites(written, {
       staff_notes:
         r.display_id % 2 === 0
           ? [
@@ -2225,7 +2227,7 @@ function detailOf(r) {
             ],
           }
         : {}),
-    },
+    }),
     items: r._items.map((it, k) => ({
       ...it,
       product_title: it.title,
@@ -2280,6 +2282,60 @@ function detailOf(r) {
   };
 }
 
+// --- COD call and staff note (issue 2405): POST /admin/orders/:id/cod-call and /notes append to
+// the order's metadata lists, as workflows/orders/append-*.ts do (orders.edit; 400 on a bad body).
+const orderWrites = new Map();
+const COD_OUTCOMES = ["confirmed", "no_answer", "call_again", "cancel_requested"];
+function withWrites(written, metadata) {
+  return {
+    ...metadata,
+    staff_notes: [...(metadata.staff_notes ?? []), ...written.staff_notes],
+    ...(metadata.cod_call || written.cod_call.length
+      ? { cod_call: [...(metadata.cod_call ?? []), ...written.cod_call] }
+      : {}),
+  };
+}
+function orderWriteRoute(req, url, body) {
+  const m = url.pathname.match(/^\/admin\/orders\/(order_\w+)\/(cod-call|notes)$/);
+  if (req.method !== "POST" || !m) return null;
+  if (!can("orders.edit")) return [403, { type: "not_allowed", message: "Not allowed" }];
+  if (!ORDERS_LIST.some((o) => o.id === m[1])) {
+    return [404, { type: "not_found", message: "Order not found" }];
+  }
+  const keys = Object.keys(body ?? {})
+    .sort()
+    .join();
+  const written = orderWrites.get(m[1]) ?? { staff_notes: [], cod_call: [] };
+  const at = new Date().toISOString();
+  if (m[2] === "cod-call") {
+    const note = typeof body?.note === "string" ? body.note.trim() : "";
+    if (
+      !["note,outcome", "outcome"].includes(keys) ||
+      !COD_OUTCOMES.includes(body.outcome) ||
+      note.length > 500
+    ) {
+      return [400, { type: "invalid_data", message: "Invalid request" }];
+    }
+    written.cod_call.push({
+      outcome: body.outcome,
+      note,
+      staff_id: "user_1",
+      staff_email: "me@example.com",
+      at,
+    });
+  } else {
+    const text = typeof body?.text === "string" ? body.text.trim() : "";
+    if (keys !== "text" || !text || text.length > 1000) {
+      return [400, { type: "invalid_data", message: "Invalid request" }];
+    }
+    written.staff_notes.push({ text, staff_id: "user_1", staff_name: "Me", at });
+  }
+  orderWrites.set(m[1], written);
+  return m[2] === "cod-call"
+    ? [200, { order_id: m[1], cod_call: written.cod_call }]
+    : [200, { order_id: m[1], staff_notes: written.staff_notes }];
+}
+
 function ordersRoute(req, url) {
   if (req.method !== "GET") return null;
   const q = url.searchParams;
@@ -2314,7 +2370,10 @@ function ordersRoute(req, url) {
     return [
       200,
       {
-        orders: rows.slice(offset, offset + limit).map(publicRow),
+        orders: rows.slice(offset, offset + limit).map((r) => {
+          const calls = orderWrites.get(r.id)?.cod_call ?? [];
+          return { ...publicRow(r), cod_call: calls.at(-1)?.outcome ?? r.cod_call };
+        }),
         count: rows.length,
         offset,
         limit,
@@ -2516,7 +2575,25 @@ function customerFields(c, fields) {
   return out;
 }
 
+// POST /admin/customers/:id/email-recovery (issue 2000), as the real route: Owner only, an account
+// without an email, an address no other customer has. "limit@example.com" answers as a used-up limit.
+function emailRecoveryRoute(req, url, res) {
+  const m = url.pathname.match(/^\/admin\/customers\/(cus_\w+)\/email-recovery$/);
+  if (req.method !== "POST" || !m) return false;
+  if (me.role !== "owner") return (refused(res, ["owner"]), true);
+  const c = customers.find((x) => x.id === m[1] && x.has_account);
+  const email = String(bodies.get(url.pathname)?.new_email ?? "").toLowerCase();
+  const no = (code) => send(res, 409, { type: "not_allowed", code, message: "internal words" });
+  if (!c) send(res, 404, { type: "not_found", message: "internal words" });
+  else if (c.email) no("has_email");
+  else if (customers.some((x) => x.email === email)) no("email_in_use");
+  else if (email === "limit@example.com") send(res, 429, { type: "too_many_requests" });
+  else send(res, 200, { ok: true });
+  return true;
+}
+
 function customersRoute(req, url, res) {
+  if (emailRecoveryRoute(req, url, res)) return true;
   if (req.method !== "GET") return false;
   const q = url.searchParams;
   if (url.pathname === "/admin/customers") {

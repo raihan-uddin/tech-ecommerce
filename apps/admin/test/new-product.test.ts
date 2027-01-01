@@ -10,6 +10,7 @@ import {
   EMPTY,
   handleFrom,
   handleOk,
+  isStarted,
   MATCH_LIMIT,
   matchPath,
   matchQuery,
@@ -35,6 +36,15 @@ const valid: NewProduct = {
   categoryId: "pcat_1",
   price: "4500",
 };
+
+describe("isStarted", () => {
+  it("is false for the empty form and true once anything is typed or picked", () => {
+    expect(isStarted(EMPTY)).toBe(false);
+    expect(isStarted({ ...EMPTY, title: "D" })).toBe(true);
+    expect(isStarted({ ...EMPTY, categoryId: "pcat_1" })).toBe(true);
+    expect(isStarted({ ...EMPTY, callForPrice: true })).toBe(true);
+  });
+});
 
 describe("takaOf", () => {
   it("takes whole taka above 0 only", () => {
