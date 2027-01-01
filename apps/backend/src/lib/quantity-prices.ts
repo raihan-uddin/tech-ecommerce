@@ -153,9 +153,11 @@ const sellsAs = (l: BulkList) =>
 
 /**
  * The price list with staff's bulk prices, and the extra ones that sell exactly the same (issue
- * 2440: two first saves at once could each make one). Of several lists, the one that sells to every
- * customer without an end comes first, then an active one, then the oldest. A list that sells
- * differently (switched off, an end or a later start, for a customer group) is left alone.
+ * 2440: two first saves at once could each make one). Of several lists, one for every customer
+ * comes before one for some, also when it is switched off or ended: the card then says so, and a
+ * save does not go into a customer group's list when there is one for everyone. Then one that is
+ * on, without dates first, then the oldest. A list that sells differently (switched off, an end or
+ * a later start, for a customer group) is left alone.
  */
 async function bulkLists(
   container: MedusaContainer,
@@ -185,7 +187,7 @@ async function bulkLists(
       l.starts_at && new Date(l.starts_at).getTime() <= now ? { ...l, starts_at: null } : l,
     );
   const rank = (l: BulkList) =>
-    l.status !== "active" ? 2 : l.starts_at || l.ends_at || l.rules_count ? 1 : 0;
+    (l.rules_count ? 3 : 0) + (l.status !== "active" ? 2 : l.starts_at || l.ends_at ? 1 : 0);
   const [list, ...others] = all.sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? -1 : 1));
   const extra = list?.rules_count
     ? []

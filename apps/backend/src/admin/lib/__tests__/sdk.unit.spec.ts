@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { FetchError } from "@medusajs/js-sdk";
 import { moneyOfOrder, refundOpen } from "../../../lib/erase-refusals";
 import * as notArrived from "../../../lib/not-arrived";
-import { TOO_MANY_LEVELS, UNREADABLE_TEXT } from "../../../lib/plain-path";
+import { TOO_MANY_LEVELS, TOO_MANY_PARTS, UNREADABLE_TEXT } from "../../../lib/plain-path";
+import { assertSaneTiers } from "../../../lib/quantity-prices";
 import { assertCardFitsNewPrice } from "../../../workflows/pricing/set-variant-shop-price";
 import {
   belowMarginMessage,
@@ -95,8 +96,30 @@ describe("errorText (server errors in the chosen language)", () => {
     expect(errorText(new FetchError(UNREADABLE_TEXT, "Bad Request", 400)).bn).toMatch(/^লেখায়/);
   });
 
-  it("translates the answer to data with too many levels", () => {
-    expect(errorText(new FetchError(TOO_MANY_LEVELS, "Bad Request", 400)).bn).toMatch(/^তথ্যে/);
+  it.each([
+    [TOO_MANY_LEVELS, /^তথ্যে/],
+    [TOO_MANY_PARTS, /^একবারে অনেক বেশি তথ্য/],
+  ])("translates the answer to too much data: %s", (en, bn) => {
+    expect(errorText(new FetchError(en, "Bad Request", 400)).bn).toMatch(bn);
+  });
+
+  it("translates why bulk prices are refused, as the server words it (issue 2415)", () => {
+    const bn = (base: number | null, ...tiers: [number, number][]) => {
+      try {
+        assertSaneTiers(
+          tiers.map(([min_quantity, amount]) => ({ min_quantity, amount })),
+          base,
+        );
+      } catch (err) {
+        return errorText(new FetchError((err as Error).message, "Bad Request", 400)).bn;
+      }
+      return undefined;
+    };
+    expect(bn(null, [5, 2800])).toMatch(/^পাইকারি দাম দিতে সাধারণ দাম লাগে/);
+    expect(bn(3000, [5, 2800], [5, 2700])).toMatch(/^দুটি পাইকারি দাম একই পরিমাণ থেকে/);
+    expect(bn(2400.5, [5, 2800])).toMatch(
+      /আপনি ৳2,800 দিয়েছেন, কিন্তু এটি ৳2,400\.50?-এর চেয়ে কম হতে হবে।$/,
+    );
   });
 
   it("translates the sentence for a conflict (issue 2031)", () => {

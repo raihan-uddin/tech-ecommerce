@@ -124,6 +124,11 @@ const KNOWN_BN: Record<string, string> = {
     "আপনি শুধু সেলস / শোরুম বা ওয়্যারহাউস / স্টক রোলের আমন্ত্রণের লিংক কপি করতে পারেন।",
   "The link could not be copied. Try again, or use another browser.":
     "লিংক কপি করা যায়নি। আবার চেষ্টা করুন, অথবা অন্য ব্রাউজার ব্যবহার করুন।",
+  // src/lib/quantity-prices.ts, assertSaneTiers (issue 2415)
+  "Bulk prices need a normal price. Set the price first.":
+    "পাইকারি দাম দিতে সাধারণ দাম লাগে। আগে সাধারণ দাম দিন।",
+  "Each bulk price must start at a higher quantity.":
+    "দুটি পাইকারি দাম একই পরিমাণ থেকে শুরু হতে পারে না। প্রতিটি সারিতে আলাদা পরিমাণ দিন।",
   // src/lib/spec-import.ts (issue 2142)
   "Could not be saved. Try this line again later.": "সেভ করা যায়নি। পরে এই লাইনটি আবার চেষ্টা করুন।",
   // src/lib/plain-path.ts (issue 2142)
@@ -131,6 +136,8 @@ const KNOWN_BN: Record<string, string> = {
     "লেখায় এমন একটি অক্ষর আছে, যা সেভ করা যায় না। পেস্ট না করে লেখাটি আবার টাইপ করুন।",
   "The data has too many levels inside each other. Use at most 50 levels.":
     "তথ্যে একটির ভেতরে আরেকটি করে অনেক বেশি স্তর আছে। সর্বোচ্চ 50টি স্তর ব্যবহার করুন।",
+  "The data has too many parts. Send fewer at a time.":
+    "একবারে অনেক বেশি তথ্য পাঠানো হয়েছে। অল্প অল্প করে কয়েকবারে পাঠান।",
   // src/lib/product-import-template.ts (issue 1994)
   "The template cannot be made yet: your shop has no default currency or sales channel. Set them in Settings → Store.":
     "টেমপ্লেটটি এখনো তৈরি করা যাচ্ছে না: আপনার দোকানে ডিফল্ট মুদ্রা বা Sales channel ঠিক করা নেই। Settings → Store পেজে ঠিক করুন।",
@@ -406,6 +413,13 @@ export const isMarginRefusal = (err: unknown) =>
 const namesBn = (names: string) => names.replace(/ and (\d+) more$/, " এবং আরও $1টি");
 
 /** Known server messages with a number or name in them (written as the server sends it). */
+/** "2400.5" → "৳2,400.50". Not ./money: the server's typecheck reads this file and cannot take that one. */
+const taka = (amount: string) =>
+  `৳${Number(amount).toLocaleString("en-IN", {
+    minimumFractionDigits: Number.isInteger(Number(amount)) ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
+
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   // lib/erase-refusals.ts
   [
@@ -492,6 +506,12 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
     /^Line (\d+): more than one location is called "(.+)"\. Nothing was read\./,
     (line, name) =>
       `লাইন ${line}: "${name}" নামে একাধিক লোকেশন আছে। ফাইলের কিছুই নেওয়া হয়নি। শিটের location কলামে লোকেশনের ID লিখুন (Settings → Locations & Shipping-এ লোকেশনটি খুললে পেজের ঠিকানার শেষ অংশ), অথবা লোকেশনগুলোর আলাদা নাম দিন।`,
+  ],
+  // src/lib/quantity-prices.ts, assertSaneTiers (issue 2415)
+  [
+    /^Each bulk price must be lower than the one before it \(([\d.]+)\); got ([\d.]+)\.$/,
+    (before, got) =>
+      `পরিমাণ যত বেশি, প্রতিটির দাম তত কম হতে হবে। প্রথম পাইকারি দামটি সাধারণ দামের চেয়ে কম হতে হবে। আপনি ${taka(got)} দিয়েছেন, কিন্তু এটি ${taka(before)}-এর চেয়ে কম হতে হবে।`,
   ],
   // assertCardFitsNewPrice in src/workflows/pricing/set-variant-shop-price.ts (issue 2350)
   [

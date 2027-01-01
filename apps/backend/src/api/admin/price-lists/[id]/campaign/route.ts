@@ -2,7 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
-import { recordAudit, recordAudits, type AuditActor } from "../../../../../lib/audit/record";
+import { auditRowsWithRetry, recordAudit } from "../../../../../lib/audit/record";
 import {
   hasRules,
   isFlash,
@@ -210,10 +210,11 @@ const priceKey = (rows: PriceRow[]) =>
  * `price_list.campaign.failed`, checked, not assumed: the list's prices, campaign settings and
  * kept sold-out prices are read again and compared with those from before the fill. `differs` names
  * what is not as it was; `readable: false`: not all of it could be read, counted as changed. When
- * changed, the prices before and now per variant follow, as a fill logs them
- * (`price_list.campaign.prices`, `state: "after_failed_fill"`), in a write of their own, so the
- * first entry never depends on them. A failure here is logged only: the fill's own error is the
- * answer.
+ * changed, the prices before and now per variant follow (the kept ones only when they differ), as a
+ * fill logs them (`price_list.campaign.prices`, `state: "after_failed_fill"`), in a write of their
+ * own, so the first entry never depends on them. Written with the usual retries. Like other changes
+ * (lib/audit/core-writes.ts), only the first try is waited for: the retries run without the list's
+ * lock. The fill's own error is the answer.
  */
 async function logFailedFill(
   req: MedusaRequest,
@@ -222,7 +223,7 @@ async function logFailedFill(
   keptBefore: Record<string, StoredPrice[]>,
   error: Error,
 ) {
-  const actor: AuditActor = auditActor(req);
+  const actor = auditActor(req);
   let now: PriceRow[] | null = null;
   let fresh: FlashList | undefined;
   try {
@@ -259,17 +260,18 @@ async function logFailedFill(
       ? auditPrices(
           list.id,
           { was, now },
-          keptNow ? { was: keptBefore, now: keptNow } : { was: null, now: null },
+          differs.includes("kept") ? { was: keptBefore, now: keptNow } : { was: null, now: null },
           { state: "after_failed_fill" },
         )
       : [];
-  for (const entries of [[failed], prices]) {
-    try {
-      await recordAudits(req.scope, actor, entries);
-    } catch (auditErr) {
-      req.scope
-        .resolve(ContainerRegistrationKeys.LOGGER)
-        .error(`[price-campaign] failed-fill entry not written: ${(auditErr as Error).name}`);
-    }
-  }
+  await new Promise<void>((done) => {
+    const write = async () => {
+      for (const entries of [[failed], prices]) {
+        if (!entries.length) continue;
+        const rows = entries.map((e) => ({ ...e, actor }));
+        await auditRowsWithRetry(req.scope, rows, undefined, done);
+      }
+    };
+    void write().finally(done);
+  });
 }
