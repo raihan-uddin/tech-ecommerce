@@ -22,6 +22,7 @@ import {
 import { keepPriceListVersion, priceListChanged } from "../../../../../lib/record-version";
 import { BULK_KEY } from "../../../../../lib/quantity-prices";
 import { SINGLE_SALE_KEY } from "../../../../../lib/variant-sale";
+import { MarginReason } from "../../../../../lib/price-margin-guard";
 import { can, staffAccess } from "../../../../../lib/rbac/guard";
 import { CURRENCY } from "../../../../../lib/seed-store";
 import { withVariantPriceLock } from "../../../../../lib/variant-price-lock";
@@ -41,7 +42,7 @@ export const FillCampaignBody = z
   .object({
     campaign: CampaignScope,
     /** Owner only: include products below cost plus the minimum margin, with this reason. */
-    below_margin_reason: z.string().trim().min(3).max(500).optional(),
+    below_margin_reason: MarginReason.optional(),
   })
   .strict();
 

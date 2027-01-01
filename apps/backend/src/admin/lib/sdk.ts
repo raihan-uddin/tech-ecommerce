@@ -1,5 +1,11 @@
 import {
+  BELOW_ZERO,
+  FEWER_PIECES,
+  MORE_PIECES,
   NEEDS_COST_VIEW,
+  NOT_CONVERTED,
+  ORDER_NEEDS_COST_VIEW,
+  OTHER_CURRENCY,
   PRICE_NOT_HERE,
   PRICE_TWICE,
   FILE_BUSY_MESSAGE,
@@ -75,12 +81,23 @@ export function isTwoFactorRefusal(err: unknown): boolean {
   return err instanceof Error && err.message.startsWith(TWO_FACTOR);
 }
 
+/** The guard's answer to someone who misses a permission (src/lib/rbac/guard.ts). */
+export const isRoleRefusal = (err: unknown) =>
+  /^Your role \(\w+\) does not allow this\.$/.test(errorMessage(err));
+
 const FALLBACK = "Something went wrong. Try again.";
 
 /** The server's readable reason (our guard returns `{message}` on 400/403). */
 export function errorMessage(err: unknown): string {
   return err instanceof Error && err.message ? err.message : FALLBACK;
 }
+
+const ORDER_NEEDS_COST_VIEW_BN =
+  "সেভ হয়নি। আপনার রোলে কেনা দাম দেখা যায় না, তাই কেনা দাম দেওয়া আছে এমন পণ্য দোকানের দামের চেয়ে কমে বিক্রি করা যায় না। মালিক বা ম্যানেজারকে বলুন।";
+const MORE_PIECES_BN =
+  "দোকানের এখনকার দামে আরও পিস দিতে চাইলে পণ্যটি নতুন আইটেম হিসেবে আবার যোগ করুন।";
+const FEWER_PIECES_BN =
+  "পাইকারি দামটি আরও বেশি পিসের জন্য ছিল। কম পিস দিতে চাইলে আইটেমটি বাদ দিন, তারপর পণ্যটি নতুন আইটেম হিসেবে আবার যোগ করুন: তখন ওই সংখ্যার জন্য দোকানের এখনকার দাম ধরা হবে।";
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
@@ -356,6 +373,15 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/price-margin-text.ts (issue 2435)
   [NEEDS_COST_VIEW]:
     "সেভ হয়নি। আপনার রোলে কেনা দাম দেখা যায় না, তাই কেনা দাম দেওয়া আছে এমন পণ্যে নতুন বা আগের চেয়ে কম দাম দেওয়া যায় না। মালিক বা ম্যানেজারকে বলুন।",
+  [ORDER_NEEDS_COST_VIEW]: ORDER_NEEDS_COST_VIEW_BN,
+  [`${ORDER_NEEDS_COST_VIEW} ${MORE_PIECES}`]: `${ORDER_NEEDS_COST_VIEW_BN} ${MORE_PIECES_BN}`,
+  [`${ORDER_NEEDS_COST_VIEW} ${FEWER_PIECES}`]: `${ORDER_NEEDS_COST_VIEW_BN} ${FEWER_PIECES_BN}`,
+  [`${ORDER_NEEDS_COST_VIEW} ${MORE_PIECES} ${FEWER_PIECES}`]: `${ORDER_NEEDS_COST_VIEW_BN} ${MORE_PIECES_BN} ${FEWER_PIECES_BN}`,
+  [BELOW_ZERO]:
+    "সেভ হয়নি: টাকার অঙ্ক 0-এর নিচে হতে পারে না। ছাড় দিতে শুধু এই অর্ডারে পণ্যটির দাম কমিয়ে লিখুন, অথবা কুপন ব্যবহার করুন।",
+  [NOT_CONVERTED]:
+    "ড্রাফটটি অর্ডারে বদলানো হয়নি: একটি টাকার অঙ্ক 0-এর নিচে। ড্রাফট থেকে সেই আইটেম বা ডেলিভারি সরিয়ে দিন, তারপর আবার “Convert to order” চাপুন।",
+  [OTHER_CURRENCY]: "সেভ হয়নি: অর্ডার শুধু টাকায় (BDT) করা যায়।",
   [TOO_MANY_PRICES]:
     "কিছু সেভ হয়নি। একটি ভ্যারিয়েন্টের নিজের সর্বোচ্চ 50টি দাম থাকতে পারে, আর একটি প্রাইস লিস্টে তার সর্বোচ্চ 50টি দাম।",
   [PRICE_TWICE]: "কিছু সেভ হয়নি। এই দামগুলোর একটি একই সেভে দুইবার আছে। পেজটি আবার লোড করুন।",
@@ -435,6 +461,9 @@ const BELOW_MARGIN =
   /^Not saved\. Below cost plus your minimum margin: (.+)\. Only the Owner can set such a price, with a reason: in the Price box on the product's page, or for a bulk price in the Bulk prices card\. Price list: save it as Draft, then switch it on in the Margin card on its page\.$/;
 /** A price the Owner may still save, with a reason. */
 export const isBelowMargin = (err: unknown) => BELOW_MARGIN.test(errorMessage(err));
+/** `orderBelowMarginMessage` in src/lib/price-margin-text.ts. */
+const ORDER_BELOW_MARGIN =
+  /^Not saved\. Too low for: (.+)\. Only the Owner can sell below cost plus your minimum margin, with a reason\. Give a higher price, or ask the Owner\.( For more pieces at the shop's current price, add the product again as a new item\.)?( The bulk price was for more pieces\. For fewer pieces, remove the item and add the product again as a new item: it then gets the shop's current price for that number\.)?$/;
 /** `specialPriceMessage` in src/lib/special-prices.ts (issue 2444). */
 const SPECIAL_PRICE =
   /^Not saved\. This save would remove a special price, for example for a customer group or from a certain quantity, of: (.+)\. Change the normal price in the box "Price" on the product's page: the special price stays\. To remove a special price, see "Change a price" in the staff guide or ask our support\.$/;
@@ -446,7 +475,12 @@ export const isMarginRefusal = (err: unknown) =>
   isBelowMargin(err) ||
   MARGIN_REFUSAL.test(errorMessage(err)) ||
   SPECIAL_PRICE.test(errorMessage(err)) ||
+  ORDER_BELOW_MARGIN.test(errorMessage(err)) ||
+  errorMessage(err).startsWith(ORDER_NEEDS_COST_VIEW) ||
   [
+    BELOW_ZERO,
+    NOT_CONVERTED,
+    OTHER_CURRENCY,
     NEEDS_COST_VIEW,
     RULED_PRICE,
     PRICE_TWICE,
@@ -572,6 +606,11 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
     BELOW_MARGIN,
     (names) =>
       `সেভ হয়নি। কেনা দাম ও ন্যূনতম মার্জিনের নিচে: ${namesBn(names)}। এমন দাম শুধু মালিক দিতে পারেন, কারণ লিখে: পণ্যের পেজে “দাম” বক্সে, আর পাইকারি দাম হলে “পাইকারি দাম” কার্ডে। প্রাইস লিস্ট হলে আগে Draft করে সেভ করুন, তারপর তার পেজে “মার্জিন” কার্ড থেকে চালু করুন।`,
+  ],
+  [
+    ORDER_BELOW_MARGIN,
+    (names, more, fewer) =>
+      `সেভ হয়নি। দাম খুব কম: ${namesBn(names)}। কেনা দাম ও ন্যূনতম মার্জিনের নিচে শুধু মালিক বিক্রি করতে পারেন, কারণ লিখে। বেশি দাম দিন, অথবা মালিককে বলুন।${more ? ` ${MORE_PIECES_BN}` : ""}${fewer ? ` ${FEWER_PIECES_BN}` : ""}`,
   ],
   [
     SPECIAL_PRICE,

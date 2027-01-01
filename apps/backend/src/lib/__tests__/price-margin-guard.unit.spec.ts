@@ -1,4 +1,4 @@
-import { newOrLower, type SellingPrice } from "../price-margin-guard";
+import { MarginReason, newOrLower, type SellingPrice } from "../price-margin-guard";
 
 const p = (amount: number, more: Partial<SellingPrice> = {}): SellingPrice => ({
   amount,
@@ -72,4 +72,9 @@ describe("newOrLower (issue 2435)", () => {
     for (let i = 0; i < 20; i++) change(many(1000), many(900));
     expect(Date.now() - start).toBeLessThan(2000);
   });
+});
+
+it("a reason keeps no control characters, and is not made of them", () => {
+  expect(MarginReason.parse("\tOld\u0001stock\n")).toBe("Old stock");
+  expect(MarginReason.safeParse("\u0001".repeat(10)).success).toBe(false);
 });
