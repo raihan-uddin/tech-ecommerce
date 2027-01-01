@@ -1,7 +1,7 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import type { TypedPrice } from "../order-price-guard";
+import type { TypedPrices } from "../order-price-guard";
 import { LIST_DEPTH_CAP, requestPath } from "../rbac/guard";
 import { matches, paramsOf } from "../rbac/route-table";
 import { auditActor } from "./actor";
@@ -629,12 +629,10 @@ export async function auditCoreWrites(
       belowMarginReason?: string;
       belowMarginVariants?: string[];
       importedProducts?: Map<string, string[]>;
-      typedPrices?: TypedPrice[];
+      typedPrices?: TypedPrices;
     };
-    // The prices typed on a staff order or an order edit, in full: no personal data.
-    if (typedPrices?.length) {
-      input.after = { typed_prices: typedPrices, ...(input.after as object | null) };
-    }
+    // The prices typed on a staff order or an order edit: no personal data.
+    if (typedPrices) input.after = { ...typedPrices, ...(input.after as object | null) };
     const withReason = (after: unknown) =>
       reason ? { below_margin_reason: reason, ...(after as object | null) } : after;
     // In a save of several products: only on those it was needed for.

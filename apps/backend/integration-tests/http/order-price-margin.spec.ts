@@ -940,6 +940,42 @@ medusaIntegrationTestRunner({
         expect(after).toContain('"named_as_product":true');
       });
 
+      it("the log keeps the items named as a product, however long the names or the list", async () => {
+        const plain = (n: number) => ({ title: `Part ${n}`, quantity: 1, unit_price: 50 });
+        const named = { title: "Dome camera", quantity: 1, unit_price: 50 };
+        const long = (letter: string, n: number) => ({ ...plain(0), title: letter.repeat(n) });
+        for (const [items, kept, left] of [
+          [[long("x", 17_000), named], 2, undefined],
+          [[...Array.from({ length: 120 }, (_, n) => plain(n)), named], 50, 71],
+          // Long in the stored text: quotes and control characters.
+          [
+            [...Array.from({ length: 60 }, (_, n) => long(n % 2 ? '"' : "\u0001", 250)), named],
+            0,
+            0,
+          ],
+        ] as const) {
+          const { id, edit } = await draft();
+          expect((await post(`${edit}/items`, { items }, manager)).status).toBe(200);
+          expect((await post(`${edit}/confirm`, {}, manager)).status).toBe(200);
+          const after = (await entry(id)) as {
+            _truncated?: boolean;
+            typed_prices: { title: string }[];
+            typed_prices_left_out?: number;
+          };
+          expect(after._truncated).toBeUndefined();
+          expect(after.typed_prices[0]).toMatchObject({
+            title: "Dome camera",
+            named_as_product: true,
+          });
+          const shown = after.typed_prices.length;
+          if (kept) expect([shown, after.typed_prices_left_out]).toEqual([kept, left]);
+          else expect(shown + after.typed_prices_left_out!).toBe(items.length);
+          expect(Math.max(...after.typed_prices.map((t) => t.title.length))).toBeLessThanOrEqual(
+            200,
+          );
+        }
+      });
+
       it("claims and exchanges: an item for nothing stays possible", async () => {
         for (const [path, out] of [
           ["/admin/claims", "outbound/items"],

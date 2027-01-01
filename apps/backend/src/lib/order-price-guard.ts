@@ -61,6 +61,8 @@ export type TypedPrice = {
   now: number;
   paid_each: number;
 };
+/** As the activity log keeps them. */
+export type TypedPrices = { typed_prices: TypedPrice[]; typed_prices_left_out?: number };
 export type OrderPriceRefusal = {
   type: "not_allowed";
   code: "below_margin" | "needs_cost_view";
@@ -409,7 +411,29 @@ export async function checkOrderPrices(
 }
 
 /** For the audit entry (lib/audit/core-writes.ts). */
-type Locals = { belowMarginReason?: string; typedPrices?: TypedPrice[] };
+type Locals = { belowMarginReason?: string; typedPrices?: TypedPrices };
+
+const LOG_ITEMS = 50;
+const LOG_TITLE = 200;
+/** Below what one log entry holds (`MAX_STORED_JSON`), with room for the rest of it. */
+const LOG_SIZE = 12_000;
+
+/** What fits in the log: first the items named as a product, then the products, then the rest. */
+export function forLog(typed: TypedPrice[]): TypedPrices | undefined {
+  if (!typed.length) return undefined;
+  const rank = (t: TypedPrice) => (t.named_as_product ? 0 : t.variant_id ? 1 : 2);
+  const typed_prices: TypedPrice[] = [];
+  let size = 0;
+  for (const t of [...typed].sort((a, b) => rank(a) - rank(b)).slice(0, LOG_ITEMS)) {
+    const title = t.title?.replace(/\p{Cc}/gu, " ").slice(0, LOG_TITLE);
+    const kept = title === undefined ? t : { ...t, title };
+    size += JSON.stringify(kept).length + 1;
+    if (size > LOG_SIZE) break;
+    typed_prices.push(kept);
+  }
+  const left = typed.length - typed_prices.length;
+  return { typed_prices, ...(left ? { typed_prices_left_out: left } : {}) };
+}
 
 const preview = (req: MedusaRequest) =>
   req.scope.resolve(Modules.ORDER).previewOrderChange(req.params.id!) as unknown as Promise<
@@ -441,7 +465,7 @@ export async function orderPricesConfirm(
     const paid_each = Math.round((l.paid / l.quantity) * 100) / 100;
     return [{ ...l, was: was?.unit_price, paid_each }];
   });
-  locals.typedPrices = [...typed, ...(await typedByHand(req.scope, byHand))];
+  locals.typedPrices = forLog([...typed, ...(await typedByHand(req.scope, byHand))]);
   if (!refusal) {
     delete locals.belowMarginReason; // not needed, so not logged
     return next();
@@ -579,14 +603,14 @@ export async function newOrderPrices(
         unit_price: amountOf(i.unit_price ?? 0),
       })),
   );
-  locals.typedPrices = [
+  locals.typedPrices = forLog([
     ...typed.map((i) => {
       const now = amountOf(i.unit_price);
       const { variant_id, quantity } = i as { variant_id: string; quantity: number };
       return { variant_id, quantity, was: null, now, paid_each: now };
     }),
     ...byHand,
-  ];
+  ]);
   if (!typed.length) {
     delete locals.belowMarginReason;
     return next();
