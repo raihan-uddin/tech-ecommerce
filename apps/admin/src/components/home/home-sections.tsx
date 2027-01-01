@@ -41,15 +41,20 @@ export async function TodaySection({ has, host }: { has: Has; host: string }) {
     has("payments.mark_paid") ? readAdmin<CodCash>("/admin/cod-cash") : Promise.resolve(null),
   ]);
   const tiles = todayTiles(queue?.counts ?? null, cod, old(host));
-  if (!tiles.length) return null;
+  // A read the role may make that failed is said next to the tiles it has (never nothing).
+  const failed =
+    (has("orders.view") && queue === null) || (has("payments.mark_paid") && cod === null);
+  if (!tiles.length && !failed) return null;
   return (
-    <section
-      aria-label={HOME.today.title}
-      className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4"
-    >
-      {tiles.map((t) => (
-        <StatLink key={t.id} item={t} />
-      ))}
+    <section aria-label={HOME.today.title} className="flex flex-col gap-2">
+      {tiles.length ? (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+          {tiles.map((t) => (
+            <StatLink key={t.id} item={t} />
+          ))}
+        </div>
+      ) : null}
+      {failed ? <Unavailable /> : null}
     </section>
   );
 }
@@ -154,7 +159,7 @@ export async function CatalogueSection({
               label={r.label}
               value={formatNumber(r.count)}
               tone={r.tone}
-              link={r}
+              link={r.link}
             />
           ))}
         </ul>

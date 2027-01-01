@@ -35,7 +35,8 @@ export function RefreshButton() {
   useEffect(() => {
     let last = Date.now();
     const refresh = () => {
-      if (document.visibilityState !== "visible" || Date.now() - last < EVERY_MS) return;
+      // 5 s of slack: an interval tick a little early is not skipped.
+      if (document.visibilityState !== "visible" || Date.now() - last < EVERY_MS - 5_000) return;
       last = Date.now();
       router.refresh();
     };

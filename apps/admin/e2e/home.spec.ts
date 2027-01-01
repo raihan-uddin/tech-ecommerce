@@ -80,10 +80,11 @@ for (const width of [1440, 390]) {
     await expect(newOrders).toHaveAttribute("target", "_blank");
     await expect(today.getByRole("link", { name: /Packed/ })).toContainText("3");
     await expect(today.getByRole("link", { name: /Cash to settle/ })).toContainText("৳15,900");
+    await expect(today.getByRole("link", { name: /Cash to settle/ })).toContainText("1 to check");
 
     // Needs attention: only kinds with something waiting.
     const attention = region(page, "Needs attention");
-    await expect(attention.getByText("2 online payments to settle")).toBeVisible();
+    await expect(attention.getByText("2 online payment issues to sort out")).toBeVisible();
     await expect(attention.getByText("3 reviews · 1 question waiting")).toBeVisible();
     await expect(attention.getByText("2 customer requests open")).toBeVisible();
     await expect(attention.getByText(/to reorder/)).toHaveCount(0);
@@ -155,10 +156,7 @@ test("a Writer sees only the catalogue, and nothing else is asked of the API", a
 });
 
 test("a read that fails says so in its card, not a zero", async ({ page }) => {
-  await fetch(`${fake}/fake/answer`, {
-    method: "POST",
-    body: JSON.stringify({ method: "GET", path: "/admin/system-status", status: 503, body: {} }),
-  });
+  // Read once per page (cache in lib/home-data.ts), for Store health and Needs attention.
   await fetch(`${fake}/fake/answer`, {
     method: "POST",
     body: JSON.stringify({ method: "GET", path: "/admin/system-status", status: 503, body: {} }),
@@ -169,7 +167,7 @@ test("a read that fails says so in its card, not a zero", async ({ page }) => {
   await expect(region(page, "Store health")).toContainText("Could not load these numbers");
   // The queue still lists what it could read, and says one read failed.
   const attention = region(page, "Needs attention");
-  await expect(attention.getByText("2 online payments to settle")).toBeVisible();
+  await expect(attention.getByText("2 online payment issues to sort out")).toBeVisible();
   await expect(attention).toContainText("Could not load these numbers");
   await expect(attention.getByText("All clear")).toHaveCount(0);
 });
@@ -184,4 +182,29 @@ test("Find a product opens the ⌘K search", async ({ page }) => {
   await page.getByRole("button", { name: "Find a product" }).click();
   await expect(page.getByRole("dialog", { name: "Jump to a page or product" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Search pages and products" })).toBeFocused();
+});
+
+test("a failed order read says so next to the tiles that loaded", async ({ page }) => {
+  await fetch(`${fake}/fake/answer`, {
+    method: "POST",
+    body: JSON.stringify({ method: "GET", path: "/admin/order-queue", status: 503, body: {} }),
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await as(page, "owner", OWNER);
+  await page.goto("/");
+  const today = region(page, "Today");
+  await expect(today).toContainText("Could not load these numbers");
+  await expect(today.getByRole("link", { name: /New orders/ })).toHaveCount(0);
+  await expect(today.getByRole("link", { name: /Cash to settle/ })).toContainText("৳15,900");
+});
+
+test("a failed order read is said even when it was the only tile", async ({ page }) => {
+  await fetch(`${fake}/fake/answer`, {
+    method: "POST",
+    body: JSON.stringify({ method: "GET", path: "/admin/order-queue", status: 503, body: {} }),
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await as(page, "support", ["orders.view"]);
+  await page.goto("/");
+  await expect(region(page, "Today")).toContainText("Could not load these numbers");
 });

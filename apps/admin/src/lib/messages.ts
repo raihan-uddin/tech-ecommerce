@@ -551,16 +551,18 @@ export const HOME = {
     packed: "Packed",
     packedHint: "To hand to the courier",
     cash: "Cash to settle",
-    cashHint: (n: number) =>
-      n === 0 ? "No delivered order waits" : `${n} delivered ${n === 1 ? "order" : "orders"}`,
+    cashHint: (n: number, unknown: number) =>
+      n === 0
+        ? "No delivered order waits"
+        : `${n} delivered ${n === 1 ? "order" : "orders"}${unknown ? ` · ${unknown} to check` : ""}`,
   },
   attention: {
     title: "Needs attention",
     open: "Open",
     clear: "All clear",
     clearHint: "Nothing waits for you right now.",
-    unsettled: (n: number) => `${n} online ${n === 1 ? "payment" : "payments"} to settle`,
-    unsettledHint: "Money without an order, unclear refunds, paid orders short of stock",
+    unsettled: (n: number) => `${n} online payment ${n === 1 ? "issue" : "issues"} to sort out`,
+    unsettledHint: "Payments without an order, unclear refunds, notes on paid orders",
     system: (n: number) => `${n} shop ${n === 1 ? "system needs" : "systems need"} a look`,
     systemHint: "A service is down, an email failed or no one gets order alerts",
     reviews: (r: number, q: number) =>

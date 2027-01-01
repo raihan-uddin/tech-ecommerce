@@ -56,10 +56,11 @@ describe("todayTiles", () => {
       ["packed", 7],
       ["cash", 3],
     ]);
-    expect(tiles[0]!.href).toBe("https://admin.shop.example/app/order-queue");
-    // Only amounts the records know are added.
+    expect(tiles[0]!.link?.href).toBe("https://admin.shop.example/app/order-queue");
+    // Only amounts the records know are added; the unknown one is to check.
     expect(tiles[3]!.value).toBe("৳2,51,500");
-    expect(tiles[3]!.href).toBe("https://admin.shop.example/app/cash-on-delivery");
+    expect(tiles[3]!.hint).toBe("3 delivered orders · 1 to check");
+    expect(tiles[3]!.link?.href).toBe("https://admin.shop.example/app/cash-on-delivery");
   });
 
   it("leaves out what the role did not read", () => {
@@ -99,7 +100,9 @@ describe("attentionRows", () => {
       ["reorder", 6],
     ]);
     expect(rows[1]!.label).toBe("3 reviews · 1 question waiting");
-    expect(rows[2]!.href).toBe("https://admin.shop.example/app/products-overview?tab=needs_check");
+    expect(rows[2]!.link?.href).toBe(
+      "https://admin.shop.example/app/products-overview?tab=needs_check",
+    );
   });
 
   it("is empty when nothing waits or nothing was read", () => {
@@ -137,7 +140,7 @@ describe("catalogueRows", () => {
       },
       old,
     );
-    expect(rows.map((r) => [r.id, r.count, r.href])).toEqual([
+    expect(rows.map((r) => [r.id, r.count, r.link?.href])).toEqual([
       ["no_price", 3, "/catalogue?noprice=1"],
       ["needs_photo", 5, "https://admin.shop.example/app/products-overview?tab=needs_photo"],
       ["missing_seo", 0, "/catalogue?tab=missing_seo"],
@@ -186,5 +189,36 @@ describe("activity", () => {
     expect(timeAgo("2027-01-01T11:55:00Z", now)).toBe("5 min ago");
     expect(timeAgo("2027-01-01T09:00:00Z", now)).toBe("3 h ago");
     expect(timeAgo("2026-12-30T12:00:00Z", now)).toBe("2 days ago");
+  });
+});
+
+describe("without an old admin to open (no valid shop host)", () => {
+  const none = () => null;
+
+  it("still shows the day's numbers, without links", () => {
+    const tiles = todayTiles({ new: 1 }, { orders: [{ amount: 100 }] }, none);
+    expect(tiles.map((t) => [t.id, t.count, t.link])).toEqual([
+      ["new", 1, null],
+      ["paid", 0, null],
+      ["packed", 0, null],
+      ["cash", 1, null],
+    ]);
+    expect(tiles[3]!.hint).toBe("1 delivered order");
+  });
+
+  it("still lists what waits, without an Open link", () => {
+    const rows = attentionRows({ reviews: { count: 2 }, checks: 1 }, none);
+    expect(rows.map((r) => [r.id, r.count, r.link])).toEqual([
+      ["reviews", 2, null],
+      ["checks", 1, null],
+    ]);
+  });
+
+  it("keeps the No photo count; the new list's rows keep their links", () => {
+    const rows = catalogueRows({ no_price: 1, needs_photo: 4 }, none);
+    expect(rows.map((r) => [r.id, r.count, r.link])).toEqual([
+      ["no_price", 1, { href: "/catalogue?noprice=1" }],
+      ["needs_photo", 4, null],
+    ]);
   });
 });

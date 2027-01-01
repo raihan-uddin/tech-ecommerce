@@ -12,9 +12,13 @@ export type Link = { href: string; external?: boolean };
 
 export type Tone = "danger" | "warning" | "info" | "success" | "muted";
 
-/** A number with a label, for Home's tiles, queue rows and health rows. */
-export type HomeItem = Link & {
+/**
+ * A number with a label, for Home's tiles, queue rows and health rows. `link` is null when there is
+ * nowhere to go (no valid shop host for the old admin): the number still shows.
+ */
+export type HomeItem = {
   id: string;
+  link: Link | null;
   label: string;
   count: number;
   /** A second line (queue rows, tiles). */
@@ -72,7 +76,7 @@ export function todayTiles(
   const T = HOME.today;
   const orders = old("/order-queue");
   const tiles: HomeItem[] = [];
-  if (queue && orders) {
+  if (queue) {
     tiles.push(
       {
         id: "new",
@@ -80,7 +84,7 @@ export function todayTiles(
         hint: T.newHint,
         count: queue.new ?? 0,
         tone: "warning",
-        ...orders,
+        link: orders,
       },
       {
         id: "paid",
@@ -88,7 +92,7 @@ export function todayTiles(
         hint: T.paidHint,
         count: queue.paid ?? 0,
         tone: "info",
-        ...orders,
+        link: orders,
       },
       {
         id: "packed",
@@ -96,22 +100,22 @@ export function todayTiles(
         hint: T.packedHint,
         count: queue.packed ?? 0,
         tone: "success",
-        ...orders,
+        link: orders,
       },
     );
   }
-  const cash = old("/cash-on-delivery");
-  if (cod && cash) {
+  if (cod) {
     const known = cod.orders.filter((o) => typeof o.amount === "number");
     const total = known.reduce((sum, o) => sum + (o.amount ?? 0), 0);
     tiles.push({
       id: "cash",
       label: T.cash,
-      hint: T.cashHint(cod.orders.length),
+      // Orders whose amount our records do not say are counted, not added: staff check them.
+      hint: T.cashHint(cod.orders.length, cod.orders.length - known.length),
       count: cod.orders.length,
       value: formatPrice(total),
       tone: cod.orders.length ? "danger" : "muted",
-      ...cash,
+      link: old("/cash-on-delivery"),
     });
   }
   return tiles;
@@ -145,10 +149,9 @@ export function attentionRows(
   old: (path: `/${string}`) => Link | null,
 ): HomeItem[] {
   const A = HOME.attention;
-  const rows: (HomeItem | null)[] = [];
-  const add = (item: Omit<HomeItem, keyof Link>, path: `/${string}`) => {
-    const link = old(path);
-    if (link && item.count > 0) rows.push({ ...item, ...link });
+  const rows: HomeItem[] = [];
+  const add = (item: Omit<HomeItem, "link">, path: `/${string}`) => {
+    if (item.count > 0) rows.push({ ...item, link: old(path) });
   };
   const u = input.unsettled;
   if (u) {
@@ -218,7 +221,7 @@ export function attentionRows(
       "/stock-by-location",
     );
   }
-  return rows.filter((row): row is HomeItem => row !== null);
+  return rows;
 }
 
 /** Parts that are down, emails that failed, and no one getting order alerts. */
@@ -260,10 +263,9 @@ export function catalogueRows(
     const count = counts[gap.tab];
     if (typeof count !== "number") continue;
     const link = gap.old ? old(gap.href as `/${string}`) : { href: gap.href };
-    if (!link) continue;
     const tone: Tone =
       count === 0 ? "success" : gap.id === "draft" || gap.id === "low_stock" ? "warning" : "danger";
-    rows.push({ id: gap.id, label: C.gaps[gap.id as keyof typeof C.gaps], count, tone, ...link });
+    rows.push({ id: gap.id, label: C.gaps[gap.id as keyof typeof C.gaps], count, tone, link });
   }
   return rows;
 }

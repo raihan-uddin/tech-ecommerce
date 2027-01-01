@@ -54,14 +54,13 @@ export function HomeLink({
 
 /** B01's top tiles (148:857): label, a big number, a dot and a hint. The whole tile is a link. */
 export function StatLink({ item }: { item: HomeItem }) {
-  return (
-    <HomeLink
-      link={item}
-      className={cx(
-        "group flex min-w-0 flex-col gap-2 rounded-3xl bg-surface-card p-4 shadow-float transition-shadow hover:shadow-dropdown hover:ring-1 hover:ring-line-default md:p-5",
-        focus,
-      )}
-    >
+  const tile = cx(
+    "group flex min-w-0 flex-col gap-2 rounded-3xl bg-surface-card p-4 shadow-float md:p-5",
+    item.link && "transition-shadow hover:shadow-dropdown hover:ring-1 hover:ring-line-default",
+    item.link && focus,
+  );
+  const body = (
+    <>
       <span className="text-caption font-medium text-fg-muted">{item.label}</span>
       <span className="text-h2 font-extrabold text-fg-primary tabular-nums md:text-title">
         {item.value ?? formatNumber(item.count)}
@@ -72,6 +71,13 @@ export function StatLink({ item }: { item: HomeItem }) {
           <span className="truncate">{item.hint}</span>
         </span>
       ) : null}
+    </>
+  );
+  // No old admin to open (no valid shop host): the number still shows, without a link.
+  if (!item.link) return <div className={tile}>{body}</div>;
+  return (
+    <HomeLink link={item.link} className={tile}>
+      {body}
     </HomeLink>
   );
 }
@@ -85,13 +91,15 @@ export function QueueRow({ item }: { item: HomeItem }) {
         <p className="text-body font-semibold text-fg-primary">{item.label}</p>
         {item.hint ? <p className="text-caption text-fg-muted">{item.hint}</p> : null}
       </div>
-      <HomeLink
-        link={item}
-        label={`${HOME.attention.open}: ${item.label}`}
-        className={pillClass("secondary")}
-      >
-        {HOME.attention.open}
-      </HomeLink>
+      {item.link ? (
+        <HomeLink
+          link={item.link}
+          label={`${HOME.attention.open}: ${item.label}`}
+          className={pillClass("secondary")}
+        >
+          {HOME.attention.open}
+        </HomeLink>
+      ) : null}
     </li>
   );
 }
@@ -106,7 +114,7 @@ export function CountRow({
   label: string;
   value: ReactNode;
   tone: Tone;
-  link?: Link;
+  link?: Link | null;
 }) {
   const body = (
     <>

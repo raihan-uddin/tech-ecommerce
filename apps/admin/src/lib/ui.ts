@@ -86,10 +86,10 @@ export function moveActive(index: number, key: string, count: number): number {
   }
 }
 
-/** ⌘K on a Mac, Ctrl+K elsewhere. */
 /** A window event that opens ⌘K from a button elsewhere on the page (Home's "Find a product"). */
 export const OPEN_PALETTE_EVENT = "admin:open-palette";
 
+/** ⌘K on a Mac, Ctrl+K elsewhere. */
 export function isPaletteShortcut(e: {
   key: string;
   metaKey: boolean;
