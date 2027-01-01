@@ -363,8 +363,6 @@ function NotCounted({
   const name = several ? nameOf(view) : null;
   const [asking, setAsking] = useState(false);
   const mutation = useMutation({
-    // Offline it fails at once, instead of waiting and then saving by itself.
-    networkMode: "always",
     mutationFn: async () => {
       // In the screen's save queue: it changes the product, like every card's save.
       let failure: unknown;

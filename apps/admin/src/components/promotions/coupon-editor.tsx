@@ -41,7 +41,9 @@ export function CouponEditor({ id }: { id: string | null }) {
     queryFn: async () =>
       (await adminFetch<{ promotion: Promotion }>(`/admin/promotions/${id}`)).promotion,
     enabled: id !== null,
+    // Read once: a later read that fails or differs would throw away what was typed.
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   if (id === null) return <Editor saved={null} />;
   if (loaded.isPending) return <LoadingState />;

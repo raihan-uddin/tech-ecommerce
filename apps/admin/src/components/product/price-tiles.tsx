@@ -630,8 +630,6 @@ function CallForPriceDialogs({
           body: { card_amount: null, call_for_price: true },
         }),
       ),
-    // Offline it fails at once: a save that waits would hold the whole row.
-    networkMode: "always",
     onMutate: () => onSaving(true),
     onSettled: () => onSaving(false),
     onSuccess: () => onDone(null),
@@ -796,8 +794,6 @@ function AmountForm({
   const mutation = useMutation({
     mutationFn: ({ value, reason }: { value: number | null; reason?: string }) =>
       submit(value, reason),
-    // Offline it fails at once: a save that waits would hold the whole row.
-    networkMode: "always",
     onMutate: () => onSaving(true),
     onSettled: () => {
       sending.current = false;
