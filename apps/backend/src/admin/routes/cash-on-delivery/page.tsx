@@ -371,8 +371,8 @@ const CashOnDeliveryPage = () => {
         {rows.length > open.length && (
           <div className="px-6 py-4">
             <Help
-              en="Check: our records do not say how much cash was collected, for example after the order was edited, so the order cannot be ticked here. Ask the courier or the person who delivered it how much was collected, then record the payment on the order's page."
-              bn="নিশ্চিত নয়: কত ক্যাশ নেওয়া হয়েছে তা আমাদের রেকর্ড থেকে বোঝা যাচ্ছে না, যেমন অর্ডার এডিট করার পরে। তাই এখানে টিক দেওয়া যায় না। কত টাকা নেওয়া হয়েছে তা কুরিয়ার বা যিনি ডেলিভারি দিয়েছেন তাঁর কাছ থেকে জেনে নিন, তারপর অর্ডারের পেজে পেমেন্ট রেকর্ড করুন।"
+              en="Check: our records do not say how much cash was collected, for example after the order was edited, so the order cannot be ticked here. Ask the courier or the person who delivered it how much was collected, then record the payment on the order's page. Does the order's page say that the money comes with a parcel still to come? Then do not record the first parcel's cash again."
+              bn="নিশ্চিত নয়: কত ক্যাশ নেওয়া হয়েছে তা আমাদের রেকর্ড থেকে বোঝা যাচ্ছে না, যেমন অর্ডার এডিট করার পরে। তাই এখানে টিক দেওয়া যায় না। কত টাকা নেওয়া হয়েছে তা কুরিয়ার বা যিনি ডেলিভারি দিয়েছেন তাঁর কাছ থেকে জেনে নিন, তারপর অর্ডারের পেজে পেমেন্ট রেকর্ড করুন। অর্ডারের পেজে লেখা আছে যে টাকাটি পরের একটি পার্সেলের সাথে নেওয়ার কথা? তাহলে আগের পার্সেলের ক্যাশ আবার রেকর্ড করবেন না।"
             />
           </div>
         )}
