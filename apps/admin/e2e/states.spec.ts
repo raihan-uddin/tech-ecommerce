@@ -61,7 +61,7 @@ test("loading, then the data", async ({ page }) => {
   await answer({ status: 200, body: me, delayMs: 1500 });
   await openHome(page);
   await expect(page.getByRole("status").filter({ hasText: "Loading…" })).toBeAttached();
-  await expect(page.getByText("Permissions 2")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Your access" })).toContainText(/Permissions\s*2/);
 });
 
 test("empty", async ({ page }) => {
@@ -103,7 +103,7 @@ test("409: changed meanwhile, then load again", async ({ page }) => {
   await expect(page.getByText("Changed meanwhile, check and save again")).toBeVisible();
   await page.getByRole("button", { name: "Load again" }).click();
   // The fake's own answer again.
-  await expect(page.getByText("Permissions 1")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Your access" })).toContainText(/Permissions\s*1/);
 });
 
 test("503: the shop's server does not answer, with Retry", async ({ page }) => {
@@ -112,7 +112,7 @@ test("503: the shop's server does not answer, with Retry", async ({ page }) => {
   await expect(page.getByText("The shop's server does not answer")).toBeVisible();
   await page.getByRole("button", { name: "Retry" }).click();
   // The fake's own answer again.
-  await expect(page.getByText("Permissions 1")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Your access" })).toContainText(/Permissions\s*1/);
 });
 
 test("no answer at all is the same state", async ({ page }) => {
