@@ -205,6 +205,11 @@ describe("model, warranty and key specs", () => {
       max: 120,
     });
     expect(errors({ mpn: "<b>X</b>" }).mpn).toEqual({ kind: "html" });
+    // Issue 2386: the feeds' MPN rule (at most 70 characters, a letter or digit first).
+    expect(errors({ mpn: "x".repeat(71) }).mpn).toEqual({ kind: "too_long", max: 70 });
+    expect(errors({ mpn: "-DH-IPC" }).mpn).toEqual({ kind: "mpn" });
+    expect(errors({ mpn: "DH-IPC#2" }).mpn).toEqual({ kind: "mpn" });
+    expect(errors({ mpn: "DH-IPC-HFW1230S/0280B" })).toEqual({});
   });
 });
 

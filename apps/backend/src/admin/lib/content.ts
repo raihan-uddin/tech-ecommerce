@@ -473,8 +473,8 @@ const MESSAGES: Record<string, Text> = {
     bn: "সঠিক GTIN নয়: 8, 12, 13 বা 14 অঙ্ক, শেষ অঙ্কটি মিলতে হবে (বারকোড দেখুন)",
   },
   [CONTENT_MESSAGES.mpn]: {
-    en: "Use the maker's part number: letters, digits, spaces and - . / _ only",
-    bn: "নির্মাতার পার্ট নম্বর দিন: শুধু অক্ষর, অঙ্ক, স্পেস এবং - . / _",
+    en: "Use the maker's part number: start with a letter or digit, then only letters, digits, spaces and - . / _ (Google and Facebook refuse anything else)",
+    bn: "নির্মাতার পার্ট নম্বর দিন: শুরুতে অক্ষর বা অঙ্ক, তারপর শুধু অক্ষর, অঙ্ক, স্পেস এবং - . / _ (Google ও Facebook অন্য কিছু নেয় না)",
   },
   [CONTENT_MESSAGES.series_link]: {
     en: "Use a page of this shop, such as /cctv-camera?attr_series=wizsense or /search?q=wizsense, without /bn or #",

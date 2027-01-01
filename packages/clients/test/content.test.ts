@@ -940,6 +940,17 @@ describe("product details patch (issue 297)", () => {
     expect(bad("product_details", { is_featured: true })).toContain("is_featured");
     expect(bad("product_details", {})).toContain("at least one");
   });
+
+  it("MPN follows the feeds' rule, as on the SEO card (issue 2386)", () => {
+    expect(ok("product_details", { mpn: " DH-IPC-HFW1230S/0280B " })).toEqual({
+      mpn: "DH-IPC-HFW1230S/0280B",
+    });
+    expect(ok("product_details", { mpn: "x".repeat(70) })).toEqual({ mpn: "x".repeat(70) });
+    expect(bad("product_details", { mpn: "x".repeat(71) })).toContain("mpn");
+    for (const mpn of ["-DH-IPC", ".5MP", "DH-IPC#2", "IPC (2.8mm)", "ক্যামেরা"]) {
+      expect(bad("product_details", { mpn })).toContain("letter or digit first");
+    }
+  });
 });
 
 // Issue 304: the product SEO widget's canonical, Merchant Center, GTIN and MPN fields.

@@ -52,6 +52,7 @@ export const CONTENT_LIMITS = {
   compare_with: COMPARE_LIMIT,
   bought_with: BOUGHT_WITH_LIMIT,
   model: 120,
+  mpn: MPN_MAX,
   warranty_months: 120,
   key_specs: 30,
   spec_label: 60,
@@ -88,7 +89,7 @@ export const CONTENT_MESSAGES = {
   latin_digits: "use Latin digits (0-9)",
   canonical: "a path on this site such as /dahua-ipc-hfw1230s, without ? or #",
   gtin: "a GTIN of 8, 12, 13 or 14 digits with a correct check digit",
-  mpn: "letters, digits, spaces and - . / _ only",
+  mpn: "a letter or digit first, then letters, digits, spaces and - . / _ only",
   series_link:
     "a page of this shop such as /cctv-camera?attr_series=wizsense or /search?q=wizsense, without /bn or #",
   series_label: "write the English label",
@@ -172,6 +173,12 @@ const seoFields = {
 };
 
 /**
+ * The maker's part number (MPN), as the Merchant and Meta feeds accept it (issue 2386): at most
+ * `MPN_MAX` characters, a letter or digit first. The SEO card and the Details card share it.
+ */
+const mpn = line(L.mpn).refine((s) => s === "" || /^[A-Za-z0-9][A-Za-z0-9 ._/-]*$/.test(s), M.mpn);
+
+/**
  * Product SEO overrides (`seo_title`, `seo_description`, their `_bn` twins, `og_image`) and, for
  * products only (issue 304): `canonical_url` (a path on this site), `merchant_feed` (false keeps
  * the product out of the Google and Meta feeds), `gtin` and `mpn` (JSON-LD and both feeds).
@@ -191,9 +198,7 @@ export const productSeoSchema = z
       .transform((s) => s.replace(/[\s-]/g, ""))
       .refine((s) => s === "" || validGtin(s) !== null, M.gtin)
       .optional(),
-    mpn: line(MPN_MAX)
-      .refine((s) => s === "" || /^[A-Za-z0-9][A-Za-z0-9 ._/-]*$/.test(s), M.mpn)
-      .optional(),
+    mpn: mpn.optional(),
   })
   .refine(someKey, M.some_key);
 export type ProductSeo = z.infer<typeof productSeoSchema>;
@@ -286,7 +291,7 @@ export type ProductContent = z.infer<typeof productContentSchema>;
 export const productDetailsSchema = z
   .strictObject({
     model_number: line(L.model).optional(),
-    mpn: line(L.model).optional(),
+    mpn: mpn.optional(),
     warranty: z.union([z.literal(""), z.number().int().min(1).max(L.warranty_months)]).optional(),
     features: list.optional(),
     key_specs: z
