@@ -62,6 +62,14 @@ const pgOf = (scope: MedusaContainer) =>
 const text = (v: unknown) => (typeof v === "string" ? v : "");
 const emailOf = (v: unknown) => text(v).trim().toLowerCase();
 const mobileOf = (v: unknown) => normalizeBdMobile(text(v)) ?? "";
+/**
+ * What may be logged of a failure: the Postgres code or the error's name. Never the message:
+ * knex puts the SQL with its bound values (emails, phone numbers) into it.
+ */
+export const failureOf = (err: unknown) => {
+  const e = err as { code?: unknown; name?: unknown } | null;
+  return typeof e?.code === "string" ? e.code : typeof e?.name === "string" ? e.name : "unknown";
+};
 
 /** The id of an order's one join entry in the activity log. */
 export const joinAuditId = (orderId: string) =>
@@ -244,11 +252,11 @@ export async function joinGuestOrders(
         if (await joinOne(scope, customerId, order, trigger)) joined.push(order.id);
       } catch (err) {
         // Busy (a lock, an erase) or joined by another run meanwhile: the next run looks again.
-        logger.warn(`order join: ${order.id} skipped: ${(err as Error).message}`);
+        logger.warn(`order join: ${order.id} skipped: ${failureOf(err)}`);
       }
     }
   } catch (err) {
-    logger.error(`order join failed: ${(err as Error).message}`);
+    logger.error(`order join failed: ${failureOf(err)}`);
   }
   return joined;
 }

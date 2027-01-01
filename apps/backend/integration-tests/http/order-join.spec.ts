@@ -504,7 +504,15 @@ medusaIntegrationTestRunner({
           await held;
         });
         await isLocked;
+        // The log names the Postgres code only: knex's message carries the SQL and its values.
+        const logger = getContainer().resolve(ContainerRegistrationKeys.LOGGER);
+        const warn = jest.spyOn(logger, "warn");
         expect(await join(me.id)).toEqual([]);
+        const joinLines = warn.mock.calls
+          .map((c) => String(c[0]))
+          .filter((m) => m.startsWith("order join"));
+        expect(joinLines).toEqual([`order join: ${orderId} skipped: 55P03`]);
+        warn.mockRestore();
         expect(await ownerOf(orderId)).toBe(guest);
         expect(await auditOf(orderId)).toHaveLength(0);
         release();
