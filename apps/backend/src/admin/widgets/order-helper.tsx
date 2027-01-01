@@ -955,8 +955,8 @@ const CLOSE_IT_ONLY: Pair = {
 };
 /** A parcel is coming back and nothing is owed: closing the parcel also closes the open payment. */
 const NOTHING_TO_COLLECT: Pair = {
-  en: "Nothing is to be collected. When the parcel is back, press “The parcel came back or is lost”.",
-  bn: "কোনো টাকা নিতে হবে না। পার্সেলটি ফেরত এলে “পার্সেল ফেরত এসেছে বা হারিয়ে গেছে” চাপুন।",
+  en: "Nothing is to be collected. When the parcel that is coming back is in the shop, press “The parcel came back or is lost” above, under “Courier booking (manual)”.",
+  bn: "কোনো টাকা নিতে হবে না। যে পার্সেলটি ফেরত আসছে, সেটি দোকানে পৌঁছালে ওপরে “কুরিয়ার বুকিং (হাতে)” অংশে “পার্সেল ফেরত এসেছে বা হারিয়ে গেছে” চাপুন।",
 };
 const NO_BUTTON: Pair = {
   en: "Don't have the button? Ask the Manager.",
@@ -1126,6 +1126,7 @@ function CashSection({
             ? NOTHING_TO_COLLECT
             : comesLater(formatTaka(cash.record.amount), cash.on_its_way))}
         />
+        {nothing && !can("orders.fulfil") && <Help {...NO_BUTTON} />}
       </div>
     );
   }
