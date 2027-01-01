@@ -192,7 +192,15 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
   const skus = skusOf(product);
   const published = statusOf(product.status) === "published";
 
-  const screen = { product, rights, save, send, reload, refresh, markDirty };
+  const screen = {
+    product,
+    rights,
+    save: (body: Record<string, unknown>) => save(body),
+    send,
+    reload,
+    refresh,
+    markDirty,
+  };
   // Each card's saves carry its name, for the "stale" check above.
   const scoped = (name: string, card: ReactNode) => {
     scopes.current.add(name);
@@ -201,7 +209,7 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
         <ProductContext.Provider
           value={{
             ...screen,
-            save: (body) => save(body, name),
+            save: (body, fresh) => save(body, fresh ? undefined : name),
             send: (path, body) => send(path, body, name),
           }}
         >

@@ -127,6 +127,13 @@ export function PhotoStrip() {
     },
   });
 
+  /** "Load again" here: the product and its photos, without closing or emptying this card. */
+  async function loadAgain() {
+    const photos = await adminFetch<Answer>(productPath(product.id, PHOTO_FIELDS));
+    await refresh(scope);
+    qc.setQueryData(key, photos);
+  }
+
   /** A write that is not the core product save: the same "changed meanwhile" check first. */
   async function guarded(write: () => Promise<void>) {
     const now = await adminFetch<Answer>(productPath(product.id, "id,updated_at"));
@@ -164,7 +171,7 @@ export function PhotoStrip() {
     let uploading = false;
     try {
       // A retry after "changed meanwhile" starts from the product as it is now.
-      if (fresh) await qc.refetchQueries({ queryKey: ["product", product.id] });
+      if (fresh) await loadAgain();
       if (!url) {
         uploading = true;
         update(item.key, { state: "uploading", progress: 0, failure: undefined });
@@ -173,9 +180,11 @@ export function PhotoStrip() {
         update(item.key, { url });
       }
       update(item.key, { state: "adding", failure: undefined });
-      const current = qc.getQueryData<Answer>(key)?.product;
-      if (!current) throw new ApiError(503);
-      await save(appendBody(current, url));
+      // After the photos there are now, and only if the screen has seen that version.
+      const { product: current } = await adminFetch<Answer>(productPath(product.id, PHOTO_FIELDS));
+      const seen = qc.getQueryData<Answer>(["product", product.id])?.product.updated_at;
+      if (current.updated_at !== seen) throw new ApiError(409);
+      await save(appendBody(current, url), true);
       await qc.refetchQueries({ queryKey: key, exact: true });
       if (photosOf(current).length === 0) setFirstAdded(true);
       setNotice(T.added);
@@ -439,11 +448,7 @@ export function PhotoStrip() {
         <LibraryPicker
           onProduct={new Set(shown.map((p) => p.url))}
           onClose={() => setPicking(false)}
-          onReload={async () => {
-            const photos = await adminFetch<Answer>(productPath(product.id, PHOTO_FIELDS));
-            await refresh(scope);
-            qc.setQueryData(key, photos);
-          }}
+          onReload={loadAgain}
           onAdd={async (ids) => {
             const before = photosOf(query.data.product).length;
             let added: string[] = [];

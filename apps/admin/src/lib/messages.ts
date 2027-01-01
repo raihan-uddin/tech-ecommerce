@@ -645,7 +645,8 @@ export const PHOTOS = {
       type: "Not a photo we take: use JPEG, PNG, WebP, AVIF or GIF.",
       size: "Too big: at most 5 MB.",
       forbidden: "Your role does not allow adding photos.",
-      conflict: "This product was changed meanwhile. Load it again, then add the photo.",
+      conflict:
+        "This product was changed meanwhile. Press Retry: it loads the product again and adds the photo.",
       unavailable: "The shop's server does not answer. Try again in a moment.",
       error: "It could not be added. Try again; if it keeps happening, tell our support.",
       session: "Your session has ended.",

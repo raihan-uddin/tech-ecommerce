@@ -461,13 +461,45 @@ test("changed meanwhile while adding: Retry reads the product again and adds it"
   await (await chooser).setFiles([png("late.png")]);
   const card = photos(page);
   await expect(
-    card.getByText("This product was changed meanwhile. Load it again, then add the photo."),
+    card.getByText(
+      "This product was changed meanwhile. Press Retry: it loads the product again and adds the photo.",
+    ),
   ).toBeVisible();
   await card.getByRole("button", { name: "Retry" }).click();
   await expect(tiles(page)).toHaveCount(3);
   // Stored once: the retry only added it to the product.
   const uploads = (await requests()).filter((l) => l === "POST /admin/uploads");
   expect(uploads).toHaveLength(1);
+});
+
+test("Retry after a conflict never lets typed text write over the other change (issue 2450)", async ({
+  page,
+}) => {
+  await open(page);
+  const card = photos(page);
+  const basics = page.getByRole("region", { name: "Basics" });
+  const choose = async (name: string) => {
+    const chooser = page.waitForEvent("filechooser");
+    await card.getByRole("button", { name: "+ Drop or choose photos" }).click();
+    await (await chooser).setFiles([png(name)]);
+  };
+  await basics.getByLabel("Name").fill("My name");
+  // Someone else changes the name.
+  await fakePost("/fake/product/touch");
+  await choose("late.png");
+  await card.getByRole("button", { name: "Retry" }).click();
+  await expect(tiles(page)).toHaveCount(3);
+  // The next photo is not held up by the text that waits.
+  await choose("next.png");
+  await expect(tiles(page)).toHaveCount(4);
+
+  await expect(basics.getByLabel("Name")).toHaveValue("My name");
+  await basics.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(basics.getByText("Someone else changed this meanwhile")).toBeVisible();
+  const state = (await (await fetch(`${fake}/fake/state`)).json()) as { title: string };
+  expect(state.title).toMatch(/\(changed\)$/);
+  await basics.getByRole("button", { name: "Load again" }).click();
+  await expect(basics.getByLabel("Name")).toHaveValue(/\(changed\)$/);
 });
 
 test("a refused product save after the upload is not called a wrong file", async ({ page }) => {

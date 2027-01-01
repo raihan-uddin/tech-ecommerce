@@ -22,8 +22,12 @@ export type Rights = {
 export type ProductScreenContext = {
   product: Product;
   rights: Rights;
-  /** Core POST /admin/products/:id after the "changed meanwhile" check; throws ApiError. */
-  save: (body: Record<string, unknown>) => Promise<void>;
+  /**
+   * Core POST /admin/products/:id after the "changed meanwhile" check; throws ApiError. `fresh`:
+   * the body was made from the product as it is now, not from what the card was filled with, so
+   * unsaved text in the card that is out of date does not hold it up (a photo upload, issue 2450).
+   */
+  save: (body: Record<string, unknown>, fresh?: boolean) => Promise<void>;
   /**
    * POST to one of the product's own routes (details, attributes) after the same "changed
    * meanwhile" check, then reads the product again; throws ApiError.
