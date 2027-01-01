@@ -135,8 +135,8 @@ describe("fallback links to the old admin (issue 384)", () => {
       seo: "https://admin.shop.example/app/seo",
       customers: null,
       insights: null,
-      apps: "https://admin.shop.example/app/settings/business",
-      // Its own screen now (issue 469), which links the sections not built yet.
+      // Their own screens now (issues 576, 469); Settings links the sections not built yet.
+      apps: null,
       settings: null,
     });
     expect(items.filter((i) => i.oldAdmin).every((i) => i.external)).toBe(true);
