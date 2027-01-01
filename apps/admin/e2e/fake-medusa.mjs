@@ -188,8 +188,9 @@ const attrVersion = () =>
   createHash("sha256").update(JSON.stringify(attrValues)).digest("hex").slice(0, 16);
 // --- end specifications ---
 let gaps = { no_price: false, no_category: false, stock_not_counted: false };
-/** `/fake/slow {ms}`: each product write answers this much later. */
+/** `/fake/slow {ms}`: each product write answers this much later; `{listMs}` the list. */
 let slowMs = 0;
+let slowListMs = 0;
 
 // --- Add a new product (issue 2318) ---
 const SHOP_CHANNEL = "sc_01JG3Z8Q4W5E6R7T8Y9W0V1S01";
@@ -766,6 +767,7 @@ const server = createServer(async (req, res) => {
     uploads = 0;
     gaps = { no_price: false, no_category: false, stock_not_counted: false };
     slowMs = 0;
+    slowListMs = 0;
     made = new Map(); // Add a new product (issue 2318)
     resetPrices();
     pricesOn = false;
@@ -842,7 +844,9 @@ const server = createServer(async (req, res) => {
     return send(res, 204);
   }
   if (req.method === "POST" && url.pathname === "/fake/slow") {
-    slowMs = JSON.parse(raw).ms;
+    const slow = JSON.parse(raw);
+    slowMs = slow.ms ?? 0;
+    slowListMs = slow.listMs ?? 0;
     return send(res, 204);
   }
   if (req.method === "POST" && url.pathname === "/fake/gaps") {
@@ -998,6 +1002,7 @@ const server = createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/admin/products-overview") {
     // The products list (issue 382) always names a tab; the product screen's check does not.
     if (url.searchParams.has("tab")) {
+      if (slowListMs) await new Promise((r) => setTimeout(r, slowListMs));
       const [status, answer] = overview(url.searchParams);
       return send(res, status, answer);
     }

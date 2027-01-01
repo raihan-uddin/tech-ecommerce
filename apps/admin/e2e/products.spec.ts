@@ -560,6 +560,15 @@ test("bulk: the gap question goes when the list changes; boxes lock while saving
   await expect(page.getByRole("checkbox", { name: "Select Zenit Recorder 16" })).toBeDisabled();
   await expect(page.getByText("1 product is a draft now")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Select Zenit Cable" })).toBeEnabled();
+
+  // While the next list loads (a new search), the last list's boxes are locked.
+  await fetch(`${fake}/fake/slow`, { method: "POST", body: JSON.stringify({ listMs: 2000 }) });
+  await page.getByLabel("Search").fill("zenit r");
+  await expect(page).toHaveURL(/q=zenit\+r|q=zenit%20r/);
+  await expect(page.getByRole("checkbox", { name: "Select Zenit Cable" })).toBeDisabled();
+  await expect(page.getByRole("checkbox", { name: "Select all on this page" })).toBeDisabled();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(page.getByRole("checkbox", { name: "Select Zenit Recorder 16" })).toBeEnabled();
 });
 
 test("keyboard: / searches, j and k move, Enter opens", async ({ page }) => {

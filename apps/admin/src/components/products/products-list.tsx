@@ -442,7 +442,9 @@ export function ProductsList({
               type="button"
               className={pillClass("primary")}
               onClick={() => {
-                if (ask) bulk.mutate({ ids: ask.ids, status: "published" });
+                // Only what is still ticked on screen: a row that dropped out of a refetch is not sent.
+                const still = ask ? ask.ids.filter((id) => picked.some((r) => r.id === id)) : [];
+                if (still.length) bulk.mutate({ ids: still, status: "published" });
                 setAsk(null);
               }}
             >
