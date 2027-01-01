@@ -3,10 +3,9 @@
 import { useSearchParams } from "next/navigation";
 import { NEW_PRODUCT } from "../../lib/messages.ts";
 import { SECTION } from "../../lib/product.ts";
+import { cardClass } from "../ui/index.ts";
 
 const T = NEW_PRODUCT.nextSteps;
-const CARD =
-  "flex flex-col gap-3 rounded-tile border border-line-default bg-surface-card p-6 shadow-card";
 
 /**
  * After "Add product" (issue 2318, `?new=1`): what is left before the product can be sold, each a
@@ -21,8 +20,8 @@ export function NextSteps() {
     { href: `#${SECTION.status}`, label: T.publish, help: T.publishHelp },
   ];
   return (
-    <section aria-labelledby="next-steps" className={CARD}>
-      <h2 id="next-steps" className="text-h3 text-fg-primary">
+    <section aria-labelledby="next-steps" className={cardClass}>
+      <h2 id="next-steps" className="text-body-lg font-bold text-fg-primary">
         {T.title}
       </h2>
       <p className="text-body text-fg-secondary">{T.intro}</p>

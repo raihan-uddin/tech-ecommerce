@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useRef,
   type InputHTMLAttributes,
+  type Ref,
   type TextareaHTMLAttributes,
 } from "react";
 import { boxClass, Field, type FieldProps } from "./field.tsx";
@@ -25,7 +26,10 @@ export function TextField({
   onValueChange,
   className,
   ...rest
-}: Own & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "maxLength">) {
+}: Own & { ref?: Ref<HTMLInputElement> } & Omit<
+    InputHTMLAttributes<HTMLInputElement>,
+    "value" | "onChange" | "maxLength"
+  >) {
   return (
     <Field
       {...{
@@ -75,8 +79,9 @@ export function Textarea({
   onValueChange,
   minRows = 3,
   className,
+  ref: outer,
   ...rest
-}: Own & { minRows?: number } & Omit<
+}: Own & { minRows?: number; ref?: Ref<HTMLTextAreaElement> } & Omit<
     TextareaHTMLAttributes<HTMLTextAreaElement>,
     "value" | "onChange" | "maxLength" | "rows"
   >) {
@@ -107,7 +112,11 @@ export function Textarea({
       {({ id, describedBy, invalid }) => (
         <textarea
           {...rest}
-          ref={ref}
+          ref={(el) => {
+            ref.current = el;
+            if (typeof outer === "function") outer(el);
+            else if (outer) outer.current = el;
+          }}
           id={id}
           rows={minRows}
           value={value}

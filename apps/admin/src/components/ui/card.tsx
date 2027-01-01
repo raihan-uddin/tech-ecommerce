@@ -28,6 +28,8 @@ export function Card({
   save,
   id,
   className,
+  before,
+  after,
   children,
 }: {
   title: ReactNode;
@@ -35,22 +37,29 @@ export function Card({
   save?: CardSave;
   id?: string;
   className?: string;
+  /** Above the card's form, outside it: parts with forms or Saves of their own (photos). */
+  before?: ReactNode;
+  /** Below the card's form, outside it (the price tiles, whose editors are forms). */
+  after?: ReactNode;
   children: ReactNode;
 }) {
   const titleId = useId();
   const header = (
     <div className="flex min-h-6 items-center gap-2">
-      <h2 id={titleId} className="min-w-0 flex-1 text-body-lg font-bold text-fg-primary">
-        {title}
+      {/* The dot is beside the heading, not in it: the card's name stays the same while dirty. */}
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <h2 id={titleId} className="min-w-0 text-body-lg font-bold text-fg-primary">
+          {title}
+        </h2>
         {save?.dirty ? (
           <span
             data-testid="unsaved-dot"
-            className="ml-2 inline-block size-2 rounded-full bg-status-warning align-middle"
+            className="inline-block size-2 shrink-0 rounded-full bg-status-warning"
           >
             <span className="sr-only">{UI.unsaved}</span>
           </span>
         ) : null}
-      </h2>
+      </div>
       {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
     </div>
   );
@@ -58,7 +67,9 @@ export function Card({
     return (
       <section id={id} aria-labelledby={titleId} className={cx(cardClass, className)}>
         {header}
+        {before}
         {children}
+        {after}
       </section>
     );
   }
@@ -71,6 +82,7 @@ export function Card({
   return (
     <section id={id} aria-labelledby={titleId} className={cx(cardClass, className)}>
       {header}
+      {before}
       <form noValidate onSubmit={submit} className="flex flex-col gap-3.5">
         {children}
         {/* The status region stays in the page while empty, so screen readers hear "Saved" when it
@@ -99,6 +111,7 @@ export function Card({
           ) : null}
         </div>
       </form>
+      {after}
     </section>
   );
 }

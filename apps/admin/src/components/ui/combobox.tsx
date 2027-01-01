@@ -37,6 +37,8 @@ type Base = {
   noMatch?: string;
   /** Most options drawn at once. Default 50. */
   limit?: number;
+  /** Told what is typed, for a list searched on the server (brands): `options` then follow. */
+  onQuery?: (query: string) => void;
 };
 
 export type ComboboxProps = Base &
@@ -66,6 +68,7 @@ export function Combobox(props: ComboboxProps) {
     suggested,
     onCreate,
     limit = 50,
+    onQuery,
   } = props;
   const id = useId();
   const listId = `${id}-list`;
@@ -77,6 +80,9 @@ export function Combobox(props: ComboboxProps) {
   const chosen = props.multiple ? props.value : props.value ? [props.value] : [];
   const byValue = useMemo(() => new Map(options.map((o) => [o.value, o])), [options]);
   const q = query ?? "";
+  useEffect(() => {
+    onQuery?.(q);
+  }, [q, onQuery]);
 
   const { rows, capped } = useMemo(() => {
     const out: Row[] = [];
@@ -203,6 +209,8 @@ export function Combobox(props: ComboboxProps) {
         {label}
         {props.multiple && props.value.length > 0 ? (
           <span className="ml-2 font-normal text-fg-muted">
+            {/* Read as "Tags, 2 chosen", not "Tags2 chosen". */}
+            <span className="sr-only">, </span>
             {UI.combobox.selected(props.value.length)}
           </span>
         ) : null}

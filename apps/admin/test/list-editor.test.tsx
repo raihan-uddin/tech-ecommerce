@@ -56,3 +56,11 @@ describe("ListEditor keys", () => {
     expect(value()).toEqual(["ক"]);
   });
 });
+
+describe("ListEditor read-only", () => {
+  it("shows the rows disabled, without add or remove", () => {
+    render(<ListEditor label="Features" items={["Night vision"]} onChange={() => {}} disabled />);
+    expect(row(1)).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Add|Remove/ })).toBeNull();
+  });
+});

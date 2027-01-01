@@ -127,3 +127,20 @@ describe("Combobox", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("Combobox searched on the server", () => {
+  it("tells what is typed, so the options can follow", async () => {
+    const onQuery = vi.fn();
+    render(
+      <Combobox
+        label="Brand"
+        options={BRANDS}
+        value={null}
+        onChange={() => {}}
+        onQuery={onQuery}
+      />,
+    );
+    await userEvent.type(input(), "da");
+    expect(onQuery).toHaveBeenLastCalledWith("da");
+  });
+});

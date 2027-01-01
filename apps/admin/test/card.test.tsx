@@ -46,3 +46,10 @@ describe("Card with its own Save", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 });
+
+describe("Card name", () => {
+  it("keeps the card's name while dirty: the dot is beside the heading", () => {
+    render(view({ dirty: true, pending: false, onSave: () => {} }));
+    expect(screen.getByRole("region", { name: "Price" })).toBeInTheDocument();
+  });
+});

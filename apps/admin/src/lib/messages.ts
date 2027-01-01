@@ -21,8 +21,8 @@ export const SCREEN_STATES = {
     body: "Ask the Owner if you need it for your work.",
   },
   conflict: {
-    title: "Changed meanwhile, check and save again",
-    body: "Someone changed this after you opened it. Load it again, check, then save.",
+    title: "Someone else changed this meanwhile",
+    body: "Nothing was saved. Load again shows their change, but what you typed here is then lost: copy it first if you need it.",
     action: "Load again",
   },
   unavailable: {
@@ -82,6 +82,11 @@ export const PRODUCT = {
   photoAlt: (name: string) => `Photo of ${name}`,
   tooLong: (max: number) => `Too long: at most ${max} characters.`,
   count: (count: number, max: number) => `${count} / ${max}`,
+  leave: "You have changes that are not saved. Leave this page and lose them?",
+  saveError: {
+    title: "Not saved",
+    body: "The shop did not take this. What you typed is kept: check it and save again; if it keeps happening, tell our support.",
+  },
   basics: {
     title: "Basics",
     name: "Name",
@@ -89,8 +94,10 @@ export const PRODUCT = {
     description: "Description",
     descriptionHelp: "Plain text, shown on the product page.",
     handle: "Page address",
-    handleHelp: "The last part of the product page's web address.",
+    handleHelp: "The last part of the product page's web address, for example dome-camera-4mp.",
     handleRequired: "Enter an address.",
+    handleRefused:
+      "This address cannot be used. Use small letters, numbers and dashes (for example dome-camera-4mp), one that no other product has.",
     handleChanged: (old: string) => `The old address /${old} will lead to the new one.`,
   },
   status: {
@@ -116,13 +123,17 @@ export const PRODUCT = {
     title: "Brand",
     search: "Search brands",
     none: "No brand",
+    placeholder: "No brand · type to find one",
     noMatch: "No brand matches.",
+    loadError: "The brands could not be read. Try again in a moment.",
     more: "Only the first ones are shown: type to narrow.",
   },
   categories: {
     title: "Categories",
     help: "A product can be in several categories.",
     search: "Search categories",
+    placeholder: "Type to find a category",
+    addMore: "Add another",
     noMatch: "No category matches.",
     none: "In no category yet.",
     chosen: (n: number) => (n === 1 ? "1 chosen" : `${n} chosen`),
@@ -250,10 +261,19 @@ export const DETAILS = {
   warrantyHelp:
     "Whole months, such as 12 or 24. Empty = the page promises no warranty. Only write what the maker or the shop really gives.",
   features: "Key features",
-  featuresHelp: (max: number) => `One feature per line, at most ${max} lines.`,
+  featuresHelp: (max: number) => `One feature per row, at most ${max}. Enter adds the next row.`,
   specs: "Extra spec rows",
   specsHelp:
-    "One row per line, written as “Name: value”, for example “Resolution: 4MP”. These rows come after the ones in the Specifications card; a row with the same name as one there is not shown twice.",
+    "A name and its value, for example Resolution and 4MP. These rows come after the ones in the Specifications card; a row with the same name as one there is not shown twice.",
+  rows: {
+    name: (n: number) => `Spec row ${n} name`,
+    value: (n: number) => `Spec row ${n} value`,
+    remove: (n: number) => `Remove spec row ${n}`,
+    namePlaceholder: "Name",
+    valuePlaceholder: "Value",
+    add: "Add row",
+    none: "No extra rows.",
+  },
   needsPhoto: "No real photo yet",
   needsPhotoHelp:
     "On: the shop shows its “no photo” picture and keeps the product out of Google. After you upload a real photo, switch this off.",
@@ -265,12 +285,14 @@ export const DETAILS = {
     too_long: (max: number) => `Too long: at most ${max} characters.`,
     html: "Plain text only: remove the HTML tags.",
     warranty: (max: number) => `Write whole months from 1 to ${max}, or leave it empty.`,
-    too_many: (max: number) => `At most ${max} lines.`,
+    too_many: (max: number) => `At most ${max} rows.`,
     line_too_long: (line: string, max: number) =>
       `“${line.slice(0, 40)}”: too long, at most ${max} characters.`,
     spec_name: (name: string, max: number) =>
-      `“${name}”: write a name of up to ${max} characters before the colon, without < or >.`,
-    spec_value: (name: string) => `“${name}”: write a value after the colon.`,
+      `“${name}”: write a name of up to ${max} characters, without a colon, < or > (for example Ratio 16-9).`,
+    spec_value: (name: string) => `“${name}”: write its value.`,
+    spec_no_name: (value: string) => `A row has the value “${value}” but no name: write its name.`,
+    spec_duplicate: (name: string) => `Two rows are named “${name}”: give each its own name.`,
     check: "Check this value.",
   },
   safety: (words: string[]) =>
@@ -289,6 +311,7 @@ export const PRICES = {
   card: "Card price",
   cost: "Cost",
   costMargin: "Cost · margin",
+  costMarginHelp: "What the shop pays for one, and the share of the cash price that is left.",
   margin: (pct: number) => `margin ${pct}%`,
   none: "Not set",
   callForPrice: "Call for price",
@@ -369,10 +392,12 @@ export const PHOTOS = {
   moveRight: (n: number) => `Move photo ${n} right`,
   remove: (n: number) => `Remove photo ${n}`,
   drop: "+ Drop",
+  dropPhone: "Add photos",
   dropHint: " or choose photos",
   dropHelp:
     "JPEG, PNG, WebP, AVIF or GIF, up to 5 MB each. Drag a photo to move it, or use its arrows.",
   pick: "Pick from library",
+  saveOrder: "Save photos",
   added: "Photo added.",
   finishOrder: "Save or undo the new order before adding photos.",
   undo: "Undo changes",

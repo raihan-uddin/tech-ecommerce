@@ -132,6 +132,21 @@ export function unlisted(def: AttributeDef, field: FieldValue): string[] {
   return values.filter((v) => !options.some((o) => o.value === v));
 }
 
+/**
+ * Values stored for a "from a list" attribute whose list is empty (issue 2400: IP rating on IP
+ * cameras, stored `IP67`). Shown as "IP67 (not in the list)", sent back unchanged on save, and not
+ * counted as filled in: the list needs its options first.
+ */
+export function storedWithoutList(def: AttributeDef, field: FieldValue): string[] {
+  if (def.type !== "enum" && def.type !== "enum_multi") return [];
+  if ((def.options ?? []).length) return [];
+  return Array.isArray(field) ? field : typeof field === "string" && field ? [field] : [];
+}
+
+/** Empty, or only holding values its list does not have yet. */
+export const isUnfilled = (def: AttributeDef, field: FieldValue) =>
+  isEmptyField(field) || storedWithoutList(def, field).length > 0;
+
 export type FieldError =
   | { kind: "number" }
   | { kind: "rule"; hint: string }
@@ -220,19 +235,56 @@ export function detailsFormFrom(metadata: Record<string, unknown> | null | undef
     // What the product page prints: text and number values only.
     key_specs: Object.entries(specs as Record<string, unknown>)
       .filter(([, v]) => typeof v === "string" || typeof v === "number")
-      .map(([k, v]) => `${k}: ${String(v)}`)
+      .map(([k, v]) => specLine(k, String(v)))
       .join("\n"),
     needs_photo: m.needs_photo === true,
     featured: m.featured === true,
   };
 }
 
-/** "Name: value" lines as an object; a line without a colon keeps an empty value (an error). */
+/**
+ * The form holds the spec rows as "name<TAB>value" lines. A tab, not a colon: a name may have one
+ * ("Ratio 16:9"), and a tab cannot be typed in a one-line field (review of #2409). The product
+ * itself stores an object, `{name: value}`.
+ */
+const SPEC_SEP = "\t";
+const untab = (text: string) => text.replace(/\t/g, " ").trim();
+export const specLine = (name: string, value: string) => `${untab(name)}${SPEC_SEP}${untab(value)}`;
+
+/** One form line as name and value; a line without a value keeps it empty (an error). */
+export function splitSpecLine(line: string): { name: string; value: string } {
+  const at = line.indexOf(SPEC_SEP);
+  // Only a value: the tab is its first character.
+  return at < 0
+    ? { name: line.trim(), value: "" }
+    : { name: line.slice(0, at).trim(), value: line.slice(at + 1).trim() };
+}
+
+/** The form's spec lines; not trimmed, so a row with only a value keeps its tab. */
+export const specLinesOf = (text: string) => text.split("\n").filter((l) => l.trim());
+
+/**
+ * What the shop's schema cannot see once the rows are an object: a row with a value and no name,
+ * and two rows with the same name (the second would silently replace the first).
+ */
+export function specRowsError(text: string): DetailsError | null {
+  const seen = new Set<string>();
+  for (const line of specLinesOf(text)) {
+    const { name, value } = splitSpecLine(line);
+    if (!name) return { kind: "spec_no_name", value };
+    const key = name.toLowerCase();
+    if (seen.has(key)) return { kind: "spec_duplicate", name };
+    seen.add(key);
+  }
+  return null;
+}
+
+/** The form's spec lines as the object the product stores. */
 export function specsOf(text: string): Record<string, string> {
   return Object.fromEntries(
-    linesOf(text).map((l) => {
-      const at = l.indexOf(":");
-      return at < 0 ? [l, ""] : [l.slice(0, at).trim(), l.slice(at + 1).trim()];
+    specLinesOf(text).map((l) => {
+      const { name, value } = splitSpecLine(l);
+      return [name, value];
     }),
   );
 }
@@ -272,6 +324,8 @@ export type DetailsError =
   | { kind: "line_too_long"; line: string; max: number }
   | { kind: "spec_name"; name: string }
   | { kind: "spec_value"; name: string }
+  | { kind: "spec_no_name"; value: string }
+  | { kind: "spec_duplicate"; name: string }
   | { kind: "check" };
 
 /** Errors per form field, checked with the schema the server uses on save. */
