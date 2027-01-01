@@ -140,6 +140,20 @@ describe("allowedRoute", () => {
     ).toBeNull();
   });
 
+  it("forwards the data check routes (issue 2365) with their own methods only", () => {
+    const p = "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B";
+    expect(allowedRoute("GET", "/admin/product-checks")).not.toBeNull();
+    expect(allowedRoute("POST", "/admin/product-checks")).toBeNull();
+    expect(allowedRoute("POST", `/admin/products/${p}/check`)).not.toBeNull();
+    expect(allowedRoute("GET", `/admin/products/${p}/check`)).toBeNull();
+    expect(allowedRoute("POST", `/admin/products/${p}/check/resolve`)).not.toBeNull();
+    expect(allowedRoute("POST", `/admin/products/${p}/check/other`)).toBeNull();
+    expect(allowedRoute("POST", "/admin/products/batch/check")).toBeNull();
+    expect(
+      refuse({ ...base, path: "/admin/product-checks", search: `?product_id=${p}` }),
+    ).toBeNull();
+  });
+
   it("forwards the activity read (issue 2364), GET only, not the export", () => {
     expect(allowedRoute("GET", "/admin/audit")).not.toBeNull();
     expect(allowedRoute("POST", "/admin/audit")).toBeNull();

@@ -911,6 +911,37 @@ export const NOT_FOUND = {
   products: "Open products",
 } as const;
 
+// --- Product screen: data check banner (issue 2365) ---
+export const CHECKS = {
+  needsCheck: "Needs a check",
+  flaggedOn: (date: string) => `Flagged on ${date}. Only staff see this.`,
+  markChecked: "Mark as checked",
+  marking: "Marking…",
+  checked: "Marked as checked",
+  duplicates: "Possible duplicates",
+  duplicatesHelp:
+    "Same model code or same name as this product. Keep one, and remove or fix the other.",
+  flag: "Flag for check",
+  flagIntro: "Something wrong with this product? Flag it so someone checks it.",
+  flagging: "Flagging…",
+  flagged: "Flagged for check",
+  what: "What needs checking?",
+  suggested: "suggested",
+  note: "Note",
+  noteHelp: "Only staff see this. Say what you need to know.",
+  draft: "Also take it off the website (draft)",
+  draftHelp: "Customers cannot see or buy it until it is published again.",
+  cancel: "Cancel",
+  pickReason: "Pick at least one reason.",
+  reasons: {
+    product_unclear: "Product unclear",
+    unit_unclear: "Unit unclear",
+    no_price: "No price",
+    duplicate: "Listed twice",
+    other: "Other",
+  },
+} as const;
+
 // --- Product screen: activity card (issue 2364) ---
 export const ACTIVITY = {
   title: "Activity",
