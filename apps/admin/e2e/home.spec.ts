@@ -134,8 +134,8 @@ test("a Writer sees only the catalogue, and nothing else is asked of the API", a
   await expect(
     region(page, "Catalogue health").getByRole("link", { name: /Low stock/ }),
   ).toHaveCount(0);
-  // Product checks are the only kind a Writer may see, and none wait.
-  await expect(region(page, "Needs attention").getByText("All clear")).toBeVisible();
+  // Product checks are the only kind a Writer may see: one product is marked for a check.
+  await expect(region(page, "Needs attention").getByText("1 product to check")).toBeVisible();
   await expect(region(page, "Orders waiting")).toHaveCount(0);
   await expect(region(page, "Recent activity")).toHaveCount(0);
   await expect(region(page, "Store health")).toHaveCount(0);

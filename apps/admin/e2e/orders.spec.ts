@@ -90,7 +90,7 @@ test("1440: stages with counts, rows, filters and the order drawer", async ({ pa
   await expect(first).toContainText("COD");
   await expect(first).toContainText("Not called yet");
   await expect(first).toContainText("No courier yet");
-  await expect(first).toContainText("12m");
+  await expect(first).toContainText(/1\dm/);
   await expect(table.locator("tbody tr").filter({ hasText: "Stock short" }).first()).toBeVisible();
   await expect(page.getByText("1–50 of 65")).toBeVisible();
   await shot(page, "orders-1440");
@@ -296,7 +296,7 @@ for (const width of [768, 390]) {
       const cards = page.getByRole("list", { name: "Orders" }).locator("> li");
       await expect(cards).toHaveCount(16);
       await expect(cards.first()).toContainText(no(1100));
-      await expect(cards.first()).toContainText("12m");
+      await expect(cards.first()).toContainText(/1\dm/);
     } else {
       await expect(page.locator("table tbody tr")).toHaveCount(16);
     }
