@@ -175,11 +175,11 @@ test("templates: Save shows once something changed, and a wrong variable stops i
 
   await title.fill("{name} price in Bangladesh");
   await expect(
-    templates.getByText("Preview: IP Camera 4MP price in Bangladesh (31)"),
+    templates.getByText("Preview: IP Camera 4MP price in Bangladesh (33)"),
   ).toBeVisible();
   await shot(page, "templates-1440");
   await templates.getByRole("button", { name: "Save" }).click();
-  await expect(templates.getByText("Saved")).toBeVisible();
+  await expect(templates.getByText("Saved", { exact: true })).toBeVisible();
   await expect(templates.getByRole("button", { name: "Save" })).toHaveCount(0);
   expect(await writes()).toEqual(["POST /admin/settings/seo_templates"]);
   const body = await (await fetch(`${fake}/fake/body?path=/admin/settings/seo_templates`)).json();
@@ -261,7 +261,7 @@ test("crawlers: blocking one shows Save, a search crawler warns first", async ({
   await expect(crawlers.getByText(/^Googlebot is blocked/)).toHaveCount(0);
   await shot(page, "crawlers-1440");
   await crawlers.getByRole("button", { name: "Save" }).click();
-  await expect(crawlers.getByText("Saved")).toBeVisible();
+  await expect(crawlers.getByText("Saved", { exact: true })).toBeVisible();
   expect(await writes()).toEqual(["POST /admin/settings/robots"]);
   expect(await (await fetch(`${fake}/fake/body?path=/admin/settings/robots`)).json()).toEqual({
     value: { blocked: ["gptbot"] },
