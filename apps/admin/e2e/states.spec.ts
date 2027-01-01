@@ -37,8 +37,13 @@ async function answer(script: Record<string, unknown>) {
   });
 }
 
-async function log(): Promise<string[]> {
-  return ((await (await fetch(`${fake}/log`)).json()) as string[]).filter((l) => l !== "GET /log");
+/**
+ * What reached the API on the paths these tests send to (issue 2418). Only those count: another
+ * admin run's health check or a late read of Home's tiles is not something these tests sent.
+ */
+const SENT = /^[A-Z]+ \/admin\/(products\/|orders\/|order-queue\/|users|draft-orders|uploads)/;
+async function sent(): Promise<string[]> {
+  return ((await (await fetch(`${fake}/log`)).json()) as string[]).filter((l) => SENT.test(l));
 }
 
 async function seen(path: string): Promise<Record<string, string> | null> {
@@ -167,7 +172,7 @@ test("outside the allow-list, or from another site: 403 and nothing sent", async
     data: { title: "x" },
   });
   expect(write.status()).toBe(403);
-  expect(await log()).toEqual([]);
+  expect(await sent()).toEqual([]);
 });
 
 test("writes are JSON; only the upload takes a file", async ({ page }) => {
@@ -210,7 +215,7 @@ test("writes are JSON; only the upload takes a file", async ({ page }) => {
     },
   );
   expect(fileElsewhere.status()).toBe(415);
-  expect(await log()).toEqual([]);
+  expect(await sent()).toEqual([]);
 });
 
 test("without a session nothing is sent", async ({ request }) => {
@@ -218,5 +223,5 @@ test("without a session nothing is sent", async ({ request }) => {
     headers: { "sec-fetch-site": "same-origin" },
   });
   expect(res.status()).toBe(401);
-  expect(await log()).toEqual([]);
+  expect(await sent()).toEqual([]);
 });
