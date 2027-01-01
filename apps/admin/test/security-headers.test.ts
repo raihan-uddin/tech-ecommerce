@@ -51,3 +51,10 @@ describe("contentSecurityPolicy (issue 2308)", () => {
     expect(securityHeaders(false, ["shop.example"])[0]!.value).toBe(policy);
   });
 });
+
+describe("Permissions-Policy (issue 2400)", () => {
+  it("turns off device features and names no feature the browser does not know", () => {
+    const policy = securityHeaders().find((h) => h.key === "Permissions-Policy")?.value;
+    expect(policy).toBe("camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+  });
+});

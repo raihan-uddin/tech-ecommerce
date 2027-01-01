@@ -32,6 +32,10 @@ export const EMPTY: NewProduct = {
   handle: "",
 };
 
+/** Something was typed or picked: leaving the page would lose it (issue 2400). */
+export const isStarted = (form: NewProduct): boolean =>
+  (Object.keys(EMPTY) as (keyof NewProduct)[]).some((k) => form[k] !== EMPTY[k]);
+
 /** The overview's search finds a SKU by up to this many characters. */
 export const SKU_MAX = OVERVIEW_Q_MAX;
 
