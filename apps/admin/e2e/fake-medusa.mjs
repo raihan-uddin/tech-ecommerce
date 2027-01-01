@@ -1200,6 +1200,13 @@ const server = createServer(async (req, res) => {
     brand = { ...DEFAULT_BRAND, ...JSON.parse(raw) };
     return send(res, 204);
   }
+  // Someone else sets its categories: Medusa leaves `updated_at` as it was then.
+  if (req.method === "POST" && url.pathname === "/fake/product/categories") {
+    product.categories = CATEGORIES.filter((c) => JSON.parse(raw).ids.includes(c.id)).map(
+      ({ id, name }) => ({ id, name }),
+    );
+    return send(res, 204);
+  }
   if (req.method === "POST" && url.pathname === "/fake/brands") {
     fillerBrands = Number(JSON.parse(raw).fillers) || 0;
     return send(res, 204);
@@ -1636,6 +1643,7 @@ function freshPrices() {
   return {
     shop: 18500,
     region: null,
+    special: 0,
     card: 19425,
     cfp: false,
     cost: 16000,
@@ -1665,6 +1673,7 @@ function pricingView(id) {
     amount: paid,
     shop_amount: v.shop,
     region_amount: v.region,
+    special_prices: v.special,
     card_amount: v.card,
     call_for_price: v.cfp,
     price_updated_at: v.updated,
@@ -1721,6 +1730,7 @@ function pricesRoute(req, url, body, res) {
     if (cfp) {
       v.shop = null;
       v.region = null;
+      v.special = 0;
     }
     const cash = cfp ? null : (v.region ?? v.shop);
     if (card !== null && (cash === null || card < cash || card > cash * 1.5)) {

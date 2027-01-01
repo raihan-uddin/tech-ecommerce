@@ -44,7 +44,7 @@ export type SignInError = keyof typeof SIGN_IN_ERRORS;
 /** The sign-in page (issue 2369). */
 export const LOGIN = {
   title: "Sign in",
-  help: "Use the email your staff invite was sent to. Forgot your password? Ask the shop owner.",
+  help: "Use the email your staff invite was sent to. Forgot your password? Press Reset on the sign-in page of the old admin. The new password works here too.",
 } as const;
 
 const KNOWN = new Set<string>(Object.values(SIGN_IN_ERRORS));
@@ -508,10 +508,20 @@ export const PRICES = {
   cfp: {
     help: "The shop shows “Call for price” instead of a price.",
     onTitle: "Switch on call for price?",
-    onBody: (cash: string | null) =>
-      cash
-        ? `The cash price ${cash} is deleted, and so is the card price. Customers see “Call for price” and cannot buy online.`
-        : "Customers see “Call for price” and cannot buy online. The card price is deleted.",
+    onBody: (cash: string | null, special = 0) =>
+      [
+        cash
+          ? `The cash price ${cash} is deleted, and so is the card price.`
+          : "The card price is deleted.",
+        special === 1
+          ? "Its special price, for example for a customer group or from a certain quantity, is deleted too."
+          : special > 1
+            ? `Its ${special} special prices, for example for a customer group or from a certain quantity, are deleted too.`
+            : "",
+        "Customers see “Call for price” and cannot buy online.",
+      ]
+        .filter(Boolean)
+        .join(" "),
     onConfirm: "Switch on",
     offTitle: "Switch off call for price",
     offBody: "Enter the new cash price to switch it off.",
@@ -672,9 +682,12 @@ export const PHOTOS = {
     progress: (name: string) => `Upload of ${name}`,
     failed: {
       type: "Not a photo we take: use JPEG, PNG, WebP, AVIF or GIF.",
-      size: "Too big: at most 5 MB.",
+      // Rounded down: a file of the size named is never refused again.
+      size: (maxBytes: number) =>
+        `Too big: at most ${Math.floor((maxBytes / (1024 * 1024)) * 10) / 10} MB.`,
       forbidden: "Your role does not allow adding photos.",
-      conflict: "This product was changed meanwhile. Load it again, then add the photo.",
+      conflict:
+        "This product was changed meanwhile. Press Retry: it loads the product again and adds the photo.",
       unavailable: "The shop's server does not answer. Try again in a moment.",
       error: "It could not be added. Try again; if it keeps happening, tell our support.",
       session: "Your session has ended.",
@@ -691,6 +704,9 @@ export const PHOTOS = {
     next: "Next",
     cancel: "Cancel",
     add: "Add to this product",
+    conflict:
+      "Nothing was added. Load again reads the product as it is now; the photos you chose stay chosen.",
+    reloaded: "Loaded again. The photos you chose are still chosen.",
     added: (n: number) =>
       n === 0
         ? "These photos were already on the product."

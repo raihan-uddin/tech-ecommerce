@@ -124,6 +124,19 @@ export function readShopPrice(prices: readonly VariantPrice[] | null | undefined
 }
 
 /**
+ * How many special prices the variant has of its own, besides "Price BDT" and "Price Bangladesh":
+ * for a customer group, from a quantity, from an order total. Call for price deletes them too
+ * (issue 2450). A price list's prices stay, and a plain price in another currency is not special.
+ */
+export const countSpecialPrices = (prices: readonly VariantPrice[] | null | undefined): number =>
+  (prices ?? []).filter(
+    (p) =>
+      !p.price_list_id &&
+      !isRegionPrice(p) &&
+      (!!p.rules_count || p.min_quantity != null || p.max_quantity != null),
+  ).length;
+
+/**
  * A price as it is, as Medusa's variant update takes it. Without its rules: Medusa keeps those of a
  * price sent by its id, while rules sent back as plain values lose their operator (issue 2444).
  */
