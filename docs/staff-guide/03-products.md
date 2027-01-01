@@ -136,7 +136,7 @@ Many new products at once? Use the stock count sheet ([chapter 2](02-stock.md)).
 
 ### Start counting a product that was not counted
 
-**Pack its open orders first.** For orders placed while a product was not counted, no units are held, and they cannot be packed once it is counted. Then open the variant, press **Edit**, switch on **Manage inventory** and press **Save**. Was it counted before? Its last numbers come back: count the shelf and correct them.
+**Pack its open orders first.** For orders placed while a product was not counted, no units are held, and they cannot be packed once it is counted. Until they are packed or cancelled, the shop refuses to switch counting on and names those orders. Then open the variant, press **Edit**, switch on **Manage inventory** and press **Save**. Was it counted before? Its last numbers come back: count the shelf and correct them.
 
 Is it counted already, and does packing such an order fail with "No stock reservation found"? Do this (Owner, Manager):
 

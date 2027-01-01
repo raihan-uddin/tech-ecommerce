@@ -28,7 +28,16 @@ export { COST_FIELDS };
  */
 export const LIST_PAGE_CAP = 50;
 export const LIST_DEPTH_CAP = 200;
-const CAPPED_LISTS = ["/admin/customers", "/admin/orders", "/admin/draft-orders"];
+// Returns, claims, exchanges and fulfilments carry the same customer details as orders.
+const CAPPED_LISTS = [
+  "/admin/customers",
+  "/admin/orders",
+  "/admin/draft-orders",
+  "/admin/returns",
+  "/admin/claims",
+  "/admin/exchanges",
+  "/admin/fulfillments",
+];
 
 /** Reading notifications on channels other than `feed` (customer emails) needs both. */
 export const NON_FEED_KEYS = ["customers.view", "orders.view"];

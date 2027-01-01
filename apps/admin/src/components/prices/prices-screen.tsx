@@ -49,6 +49,7 @@ import {
 } from "../../lib/prices-table.ts";
 import { pricingPath, type PricingAnswer } from "../../lib/price.ts";
 import { categoryTree, type Category } from "../../lib/products-list.ts";
+import { BrandFilter } from "../products/brand-filter.tsx";
 import { EmptyState, ErrorState } from "../screen-state.tsx";
 import type { StockChange } from "../../lib/prices-stock.ts";
 import { StockCells, StockHead, useStockColumns, type StockColumns } from "./stock-cells.tsx";
@@ -59,7 +60,6 @@ const TH = "whitespace-nowrap px-3 py-2.5 text-left text-body-sm font-medium tex
 const TD = "px-3 py-3 align-middle text-body text-fg-primary";
 
 type Page = { rows: Row[]; count: number; all: number | undefined };
-type Brand = { id: string; name: string };
 type RowState = { kind: "saved" } | { kind: "failed"; reason: Failure };
 type Pending = { row: Row; change: Change }[];
 /** What a Save leaves out: rows that need a fix, and valid rows past the limit. */
@@ -118,10 +118,6 @@ export function PricesScreen({
     // A read is up to ~50 requests: only a page change, a filter or Retry asks again.
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-  });
-  const brands = useQuery({
-    queryKey: ["brands"],
-    queryFn: () => adminFetch<{ brands: Brand[] }>("/admin/brands?limit=200"),
   });
   const categories = useQuery({
     queryKey: ["product-categories"],
@@ -401,12 +397,7 @@ export function PricesScreen({
           {!canEdit ? PRICE_TABLE.readOnly : stockView ? PRICE_STOCK.intro : PRICE_TABLE.intro}
         </p>
       </header>
-      <Filters
-        params={params}
-        brands={brands.data?.brands ?? []}
-        categories={categories.data?.product_categories ?? []}
-        go={go}
-      />
+      <Filters params={params} categories={categories.data?.product_categories ?? []} go={go} />
       {stockView && stockCols.query.isError && page.isSuccess ? (
         <p
           role="alert"
@@ -896,12 +887,10 @@ function SkeletonTable() {
 
 function Filters({
   params,
-  brands,
   categories,
   go,
 }: {
   params: Params;
-  brands: Brand[];
   categories: Category[];
   go: (next: Partial<Params>, how?: "push" | "replace") => boolean;
 }) {
@@ -925,10 +914,6 @@ function Filters({
     // `go` reads the URL itself; only the text and the URL's search matter here.
   }, [text, params.q]);
 
-  const sortedBrands = [...brands].sort((a, b) =>
-    a.name.localeCompare(b.name, "en", { sensitivity: "base" }),
-  );
-
   return (
     <section aria-label={T.label} className={cx(CARD, "flex flex-wrap items-end gap-4 p-4")}>
       <Input
@@ -940,14 +925,14 @@ function Filters({
         maxLength={100}
         onChange={(e) => setText(e.target.value)}
       />
-      <Select
-        className="w-full md:w-52"
-        label={T.brand}
-        placeholder={T.brandAll}
-        value={params.brand}
-        options={sortedBrands.map((b) => ({ value: b.id, label: b.name }))}
-        onChange={(e) => go({ brand: e.target.value })}
-      />
+      {/* The brands are searched on the server (issue 2339), as on the products list. */}
+      <div className="w-full md:w-52">
+        <BrandFilter
+          value={params.brand}
+          onChange={(brand) => go({ brand })}
+          recentKey="prices-filter-brand"
+        />
+      </div>
       <div className="flex flex-col gap-2">
         <Select
           className="w-full md:w-60"
