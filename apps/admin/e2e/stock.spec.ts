@@ -86,6 +86,7 @@ test("the tile shows what can be sold; the panel one row per location, plain num
   );
   await expect(place(page, "Uttara showroom")).toContainText("On hand: 4");
   await expect(place(page, "Service room")).toContainText("Not sold in the shop");
+  await expect(place(page, "Service room")).toContainText("Stock here does not count for the shop");
   await expect(panel(page).getByRole("textbox")).toHaveCount(0);
   await expect(panel(page).getByRole("button", { name: "Save" })).toHaveCount(0);
 });
@@ -125,48 +126,227 @@ test("stock.edit at one location: a new number is saved, the total updates, othe
   await expect(tile(page)).toContainText("14 in 2 locations");
 });
 
-test("the stock changed meanwhile: the typed number stays, the new one shows, saving again works", async ({
+const row = (page: Page, name: string) => ({
+  box: panel(page).getByLabel(`On hand at ${name}`),
+  save: () => place(page, name).getByRole("button", { name: "Save" }).click(),
+  saved: place(page, name).getByRole("status").filter({ hasText: "Saved" }),
+});
+const levels = (a: number, b: number) => ({
+  levels: { [agargaon]: { stocked: a, reserved: 0 }, [uttara]: { stocked: b, reserved: 0 } },
+});
+const both = { own: [agargaon, uttara] };
+const stockRead = (answer: { status: number; skip?: number }) =>
+  fakePost("/fake/answer", {
+    method: "GET",
+    path: "/admin/stock-by-location",
+    body: {},
+    ...answer,
+  });
+
+test("the stock changed meanwhile: the typed number stays, the new one is named, saving again works", async ({
   page,
 }) => {
   await open(page, warehouse);
   await tile(page).click();
   // Someone packs an order after the panel was opened.
-  await fakePost("/fake/stock", {
-    levels: {
-      [agargaon]: { stocked: 5, reserved: 0 },
-      [uttara]: { stocked: 4, reserved: 0 },
-    },
-  });
-  const box = panel(page).getByLabel("On hand at Agargaon showroom");
-  await box.fill("12");
-  await place(page, "Agargaon showroom").getByRole("button", { name: "Save" }).click();
+  await fakePost("/fake/stock", levels(5, 4));
+  const a = row(page, "Agargaon showroom");
+  await a.box.fill("12");
+  await a.save();
   await expect(place(page, "Agargaon showroom")).toContainText("The stock changed meanwhile");
-  await expect(box).toHaveValue("12");
-  await expect(place(page, "Agargaon showroom")).toContainText("Reserved: 0");
+  await expect(place(page, "Agargaon showroom")).toContainText("It is now 5.");
+  await expect(a.box).toHaveValue("12");
   await shot(page, "stock-changed-meanwhile");
-  await place(page, "Agargaon showroom").getByRole("button", { name: "Save" }).click();
-  await expect(
-    place(page, "Agargaon showroom").getByRole("status").filter({ hasText: "Saved" }),
-  ).toBeVisible();
-  expect(await posted(levelPath)).toEqual({ stocked_quantity: 12, expected_quantity: 5 });
+  // Named until the number is settled.
+  await a.box.fill("13");
+  await expect(place(page, "Agargaon showroom")).toContainText("It is now 5.");
+  await a.save();
+  await expect(a.saved).toBeVisible();
+  await expect(place(page, "Agargaon showroom")).not.toContainText("It is now");
+  expect(await posted(levelPath)).toEqual({ stocked_quantity: 13, expected_quantity: 5 });
 });
 
-test("the stock lock (409 try again) is the same state, and an outage says so", async ({
+test("two typed rows, a delivery in between: saving one never writes over the other's change", async ({
+  page,
+}) => {
+  await fakePost("/fake/stock", both);
+  await open(page, warehouse);
+  await tile(page).click();
+  const [a, b] = [row(page, "Agargaon showroom"), row(page, "Uttara showroom")];
+  await a.box.fill("7"); // it shows 8
+  await b.box.fill("3");
+  await fakePost("/fake/stock", levels(28, 4)); // 20 more arrive at Agargaon
+  await b.save();
+  await expect(b.saved).toBeVisible(); // every row was read again
+  await expect(a.box).toHaveValue("7");
+  await a.save();
+  await expect(place(page, "Agargaon showroom")).toContainText("It is now 28.");
+  expect(await posted(levelPath)).toEqual({ stocked_quantity: 7, expected_quantity: 8 });
+  expect((await log()).filter((l) => l.startsWith("audit"))).toEqual([
+    `audit stock.adjust ${uttara} 3`,
+  ]);
+  await a.box.fill("27");
+  await a.save();
+  await expect(a.saved).toBeVisible();
+  expect(await posted(levelPath)).toEqual({ stocked_quantity: 27, expected_quantity: 28 });
+});
+
+test("the connection comes back while typing: the save still carries the number that was seen", async ({
+  page,
+}) => {
+  await open(page, warehouse);
+  await tile(page).click();
+  const a = row(page, "Agargaon showroom");
+  await a.box.fill("7");
+  await page.context().setOffline(true);
+  await a.save();
+  await expect(place(page, "Agargaon showroom").getByRole("alert")).toContainText(
+    "The shop's server does not answer",
+  );
+  await fakePost("/fake/stock", levels(28, 4));
+  await page.context().setOffline(false);
+  await expect(a.box).toHaveValue("7");
+  await a.save();
+  await expect(place(page, "Agargaon showroom")).toContainText("It is now 28.");
+  expect(await posted(levelPath)).toEqual({ stocked_quantity: 7, expected_quantity: 8 });
+});
+
+test("the stock lock (409, same number) says busy, not changed; an outage says so", async ({
   page,
 }) => {
   await open(page, warehouse);
   await tile(page).click();
   await fakePost("/fake/answer", { method: "POST", path: levelPath, status: 409, body: {} });
-  const box = panel(page).getByLabel("On hand at Agargaon showroom");
-  await box.fill("9");
-  await place(page, "Agargaon showroom").getByRole("button", { name: "Save" }).click();
-  await expect(place(page, "Agargaon showroom")).toContainText("The stock changed meanwhile");
+  const a = row(page, "Agargaon showroom");
+  await a.box.fill("9");
+  await a.save();
+  await expect(place(page, "Agargaon showroom")).toContainText("is changing this stock right now");
+  await expect(place(page, "Agargaon showroom")).not.toContainText("The stock changed meanwhile");
   await fakePost("/fake/answer", { method: "POST", path: levelPath, status: 503, body: {} });
-  await place(page, "Agargaon showroom").getByRole("button", { name: "Save" }).click();
+  await a.save();
   await expect(place(page, "Agargaon showroom").getByRole("alert")).toContainText(
     "The shop's server does not answer",
   );
-  await expect(box).toHaveValue("9");
+  await fakePost("/fake/answer", { method: "POST", path: levelPath, status: 500, body: {} });
+  await a.save();
+  await expect(place(page, "Agargaon showroom").getByRole("alert")).toContainText("Not saved");
+  await expect(a.box).toHaveValue("9");
+  await a.save();
+  await expect(a.saved).toBeVisible();
+});
+
+test("changed meanwhile and the new number can't be read: nothing typed is lost, saving waits", async ({
+  page,
+}) => {
+  await open(page, warehouse);
+  await tile(page).click();
+  const a = row(page, "Agargaon showroom");
+  await a.box.fill("12");
+  await fakePost("/fake/stock", levels(5, 4));
+  await stockRead({ status: 503 });
+  await a.save();
+  await expect(panel(page)).toContainText("The numbers below may be old");
+  await expect(place(page, "Agargaon showroom")).toContainText("The new number could not be read.");
+  await expect(a.box).toHaveValue("12");
+  await expect(
+    place(page, "Agargaon showroom").getByRole("button", { name: "Save" }),
+  ).toBeDisabled();
+  // Retry: the numbers stay marked as old until a read succeeds.
+  await fakePost("/fake/answer", {
+    method: "GET",
+    path: "/admin/stock-by-location",
+    status: 503,
+    body: {},
+    delayMs: 500,
+  });
+  await panel(page).getByRole("button", { name: "Retry" }).click();
+  await expect(panel(page)).toContainText("The numbers below may be old");
+  await page.keyboard.press("Escape");
+  await expect(tile(page)).not.toContainText("10");
+  await expect(card(page)).toContainText("not saved yet");
+  await expect(card(page).getByRole("button", { name: "Retry" })).toBeEnabled();
+  await card(page).getByRole("button", { name: "Retry" }).click();
+  await expect(tile(page)).toContainText("9 in 2 locations");
+  await tile(page).click();
+  await expect(a.box).toHaveValue("12");
+  await a.save();
+  await expect(place(page, "Agargaon showroom")).toContainText("It is now 5.");
+  await a.save();
+  await expect(a.saved).toBeVisible();
+  expect(await posted(levelPath)).toEqual({ stocked_quantity: 12, expected_quantity: 5 });
+});
+
+test("saved, and the read after it fails: the saved number stays, the rest is marked old", async ({
+  page,
+}) => {
+  await fakePost("/fake/stock", both);
+  await open(page, warehouse);
+  await tile(page).click();
+  const [a, b] = [row(page, "Agargaon showroom"), row(page, "Uttara showroom")];
+  await b.box.fill("3");
+  await a.box.fill("12");
+  await stockRead({ status: 503 });
+  await a.save();
+  await expect(panel(page)).toContainText("The numbers below may be old");
+  await expect(a.saved).toBeVisible();
+  await expect(a.box).toHaveValue("12");
+  await expect(b.box).toHaveValue("3");
+  await fakePost("/fake/stock", levels(11, 4));
+  await panel(page).getByRole("button", { name: "Retry" }).click();
+  await expect(panel(page)).not.toContainText("may be old");
+  await expect(a.box).toHaveValue("11");
+  await expect(b.box).toHaveValue("3");
+});
+
+test("typing and closing the panel during a save: the newer number and the error wait", async ({
+  page,
+}) => {
+  await fakePost("/fake/stock", { slowMs: 600 });
+  await open(page, warehouse);
+  await tile(page).click();
+  const a = row(page, "Agargaon showroom");
+  await a.box.fill("12");
+  await a.save();
+  await a.box.fill("15");
+  await page.keyboard.press("Escape");
+  await expect(card(page)).toContainText("not saved yet");
+  await expect(tile(page)).toContainText("14 in 2 locations");
+  await tile(page).click();
+  await expect(a.box).toHaveValue("15");
+  await expect(a.saved).toHaveCount(0);
+  await a.save();
+  await expect(a.saved).toBeVisible();
+  expect(await posted(levelPath)).toEqual({ stocked_quantity: 15, expected_quantity: 12 });
+
+  // A save that fails with the panel closed.
+  await fakePost("/fake/answer", {
+    method: "POST",
+    path: levelPath,
+    status: 503,
+    body: {},
+    delayMs: 500,
+  });
+  await a.box.fill("20");
+  await a.save();
+  await page.keyboard.press("Escape");
+  await expect(card(page)).toContainText("not saved yet");
+  await page.waitForTimeout(700);
+  await tile(page).click();
+  await expect(a.box).toHaveValue("20");
+  await expect(place(page, "Agargaon showroom").getByRole("alert")).toContainText(
+    "The shop's server does not answer",
+  );
+});
+
+test("leaving the page with a typed number asks first", async ({ page }) => {
+  await open(page, warehouse);
+  await tile(page).click();
+  await row(page, "Agargaon showroom").box.fill("12");
+  const asked = page.waitForEvent("dialog");
+  void page.reload().catch(() => undefined);
+  const dialog = await asked;
+  expect(dialog.type()).toBe("beforeunload");
+  await dialog.dismiss();
 });
 
 test("not at any location yet: start counting at an own location, then the number", async ({
@@ -192,6 +372,9 @@ test("not at any location yet: start counting at an own location, then the numbe
     location_id: agargaon,
     stocked_quantity: 6,
   });
+  await expect(panel(page).getByRole("status")).toContainText([
+    "Counting started at Agargaon showroom with 6.",
+  ]);
   await expect(panel(page).getByLabel("On hand at Agargaon showroom")).toHaveValue("6");
 });
 
@@ -203,16 +386,34 @@ test("a viewer of a product at no location cannot start counting", async ({ page
   await expect(panel(page).getByRole("button", { name: "Start counting" })).toHaveCount(0);
 });
 
-test("managed inventory off: a red note; the product-edit role switches counting on after confirming", async ({
+test("someone else counted there first: their number shows, the typed one waits", async ({
   page,
 }) => {
-  await fakePost("/fake/stock", { manage_inventory: false, items: false });
+  await fakePost("/fake/stock", { levels: {} });
+  await open(page, warehouse);
+  await tile(page).click();
+  await fakePost("/fake/stock", { levels: { [agargaon]: { stocked: 9, reserved: 0 } } });
+  await panel(page).getByLabel("Start counting at").selectOption(agargaon);
+  await panel(page).getByLabel("Units on the shelf").fill("6");
+  await panel(page).getByRole("button", { name: "Start counting" }).click();
+  await expect(place(page, "Agargaon showroom")).toContainText("Someone else counted here first");
+  await expect(place(page, "Agargaon showroom")).toContainText("It is now 9.");
+  const a = row(page, "Agargaon showroom");
+  await expect(a.box).toHaveValue("6");
+  await a.save();
+  await expect(a.saved).toBeVisible();
+  expect(await posted(levelPath)).toEqual({ stocked_quantity: 6, expected_quantity: 9 });
+});
+
+test("never counted: switch on after confirming, then start counting", async ({ page }) => {
+  await fakePost("/fake/stock", { manage_inventory: false, items: "never" });
   await open(page, manager);
   await expect(card(page)).toContainText("Stock is not counted: customers can order any number.");
   await expect(tile(page)).toHaveCount(0);
   await card(page).getByRole("button", { name: "Count stock" }).click();
   const dialog = page.getByRole("dialog", { name: "Count the stock of this product?" });
   await expect(dialog).toContainText("From now on the shop counts the units of this product.");
+  await expect(dialog).toContainText("Customers can buy only as many as there are");
   await shot(page, "stock-count-on-confirm");
   await dialog.getByRole("button", { name: "Go back" }).click();
   expect((await log()).filter((l) => l.includes("/variants/"))).toEqual([]);
@@ -222,11 +423,48 @@ test("managed inventory off: a red note; the product-edit role switches counting
   // A new stock item is at no location: the next step is the first count.
   await expect(tile(page)).toContainText("Not counted at any location yet.");
   await expect(card(page)).not.toContainText("Stock is not counted");
+  await expect(card(page).getByRole("status")).toContainText("Stock is counted now.");
+  await expect(tile(page)).toBeFocused();
   expect(await posted(`/admin/products/${id}/variants/${variant}`)).toEqual({
     manage_inventory: true,
   });
-  await tile(page).click();
-  await expect(panel(page).getByLabel("Start counting at")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await panel(page).getByLabel("Start counting at").selectOption(agargaon);
+  await panel(page).getByLabel("Units on the shelf").fill("6");
+  await panel(page).getByRole("button", { name: "Start counting" }).click();
+  await expect(row(page, "Agargaon showroom").box).toHaveValue("6");
+});
+
+test("counted before: switching on brings its numbers back; backorder is said", async ({
+  page,
+}) => {
+  await fakePost("/fake/stock", {
+    manage_inventory: false,
+    items: "unlinked",
+    allow_backorder: true,
+  });
+  await open(page, manager);
+  await card(page).getByRole("button", { name: "Count stock" }).click();
+  const dialog = page.getByRole("dialog", { name: "Count the stock of this product?" });
+  await expect(dialog).toContainText("customers can still order any number");
+  await expect(dialog).toContainText("its last numbers come back");
+  await dialog.getByRole("button", { name: "Count stock" }).click();
+  await expect(tile(page)).toContainText("10 in 2 locations");
+});
+
+test("switching on is refused: it says what to do, the note stays", async ({ page }) => {
+  await fakePost("/fake/stock", { manage_inventory: false, items: "never" });
+  await fakePost("/fake/answer", {
+    method: "POST",
+    path: `/admin/products/${id}/variants/${variant}`,
+    status: 400,
+    body: {},
+  });
+  await open(page, manager);
+  await card(page).getByRole("button", { name: "Count stock" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Count stock" }).click();
+  await expect(card(page)).toContainText("Counting could not be switched on");
+  await expect(card(page)).toContainText("Stock is not counted");
 });
 
 test("managed inventory off + kit: the note and the reason, no Count stock", async ({ page }) => {
@@ -248,7 +486,7 @@ test("managed inventory off with a stock item linked: no Count stock either", as
 test("managed inventory off without the product-edit right: the note, no switch", async ({
   page,
 }) => {
-  await fakePost("/fake/stock", { manage_inventory: false, items: false });
+  await fakePost("/fake/stock", { manage_inventory: false, items: "never" });
   await open(page, warehouse);
   await expect(card(page)).toContainText("Stock is not counted: customers can order any number.");
   await expect(card(page).getByRole("button", { name: "Count stock" })).toHaveCount(0);
@@ -283,7 +521,7 @@ test("a read that fails says so and retries", async ({ page }) => {
   await expect(tile(page)).toContainText("10 in 2 locations");
 });
 
-test("rows the name search does not find: could not load, never not counted or 0", async ({
+test("a counted product without a stock row: could not load, never not counted or 0", async ({
   page,
 }) => {
   await fakePost("/fake/stock", { missed: true });
@@ -296,6 +534,18 @@ test("rows the name search does not find: could not load, never not counted or 0
   await fakePost("/fake/stock", { missed: false });
   await card(page).getByRole("button", { name: "Retry" }).click();
   await expect(tile(page)).toContainText("10 in 2 locations");
+});
+
+test("renamed elsewhere after the page was opened: its stock is still found", async ({ page }) => {
+  await open(page, warehouse);
+  await tile(page).click();
+  await fakePost("/fake/stock", { title: "Turret camera" });
+  const a = row(page, "Agargaon showroom");
+  await a.box.fill("12");
+  await a.save();
+  await expect(a.saved).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tile(page)).toContainText("14 in 2 locations");
 });
 
 test("1280 px and tablet", async ({ page }) => {

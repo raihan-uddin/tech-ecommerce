@@ -49,6 +49,9 @@ const freshStock = () => ({
   // Where this staff member may change stock (the API's `editable`, with `stock.edit`).
   own: [LOCATIONS[0].id],
   kit: false,
+  slowMs: 0,
+  // The stock items counting was switched off with: they come back when it is switched on.
+  unlinked: [],
   levels: {
     [LOCATIONS[0].id]: { stocked: 8, reserved: 2 },
     [LOCATIONS[1].id]: { stocked: 4, reserved: 0 },
@@ -851,15 +854,23 @@ const server = createServer(async (req, res) => {
     slowMs = JSON.parse(raw).ms;
     return send(res, 204);
   }
-  // The product's stock: `manage_inventory`, `kit`, `missed`, `items` (false: no stock item
-  // linked), `own` locations, `levels` (replaced whole).
+  // The product's stock: `manage_inventory` and `allow_backorder`, `kit`, `missed` (no row), `own`
+  // locations, `levels` (replaced whole), `slowMs` per count saved. `items: "unlinked"`: counted
+  // before and switched off; `items: "never"`: no stock item was ever made.
   if (req.method === "POST" && url.pathname === "/fake/stock") {
-    const next = JSON.parse(raw);
-    if ("manage_inventory" in next) product.variants[0].manage_inventory = next.manage_inventory;
-    // A bundle: two units of the one item make one sold.
-    if ("kit" in next) product.variants[0].inventory_items[0].required_quantity = next.kit ? 2 : 1;
-    if (next.items === false) product.variants[0].inventory_items = [];
+    const { items, title, manage_inventory, allow_backorder, ...next } = JSON.parse(raw);
+    const variant = product.variants[0];
+    if (title) product.title = title; // someone else renames the product
+    if (manage_inventory !== undefined) variant.manage_inventory = manage_inventory;
+    if (allow_backorder !== undefined) variant.allow_backorder = allow_backorder;
     stock = { ...stock, ...next };
+    // A bundle: two units of the one item make one sold.
+    if ("kit" in next) variant.inventory_items[0].required_quantity = next.kit ? 2 : 1;
+    if (items) {
+      stock.unlinked = items === "unlinked" ? variant.inventory_items : [];
+      if (items === "never") stock.levels = {};
+      variant.inventory_items = [];
+    }
     return send(res, 204);
   }
   if (req.method === "POST" && url.pathname === "/fake/gaps") {
@@ -1021,6 +1032,9 @@ const server = createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/admin/product-categories") {
     return send(res, 200, { product_categories: CATEGORIES, count: CATEGORIES.length });
   }
+  if (stock.slowMs && req.method === "POST" && url.pathname.startsWith("/admin/inventory-items/")) {
+    await new Promise((r) => setTimeout(r, stock.slowMs));
+  }
   const stockAnswer = stockRoutes(req.method, url, body);
   if (stockAnswer) return send(res, stockAnswer[0], stockAnswer[1]);
   // Specifications (issue 2316).
@@ -1065,14 +1079,13 @@ const server = createServer(async (req, res) => {
   send(res, 404, { message: "not found" });
 });
 
-const may = (key) => me.permissions.includes(key);
-
 /** The stock routes as the API answers them (backend lib/stock-by-location.ts, stock-edit-check.ts). */
 function stockRoutes(method, url, body) {
   const variant = product.variants[0];
   if (method === "GET" && url.pathname === "/admin/stock-by-location") {
-    if (!may("stock.view")) return [403, { message: "forbidden" }];
-    const q = (url.searchParams.get("q") ?? "").toLowerCase();
+    if (!can("stock.view")) return [403, { message: "forbidden" }];
+    const asked = url.searchParams.get("product_id");
+    if (!asked) return [400, { message: "the card asks for one product" }];
     const levels = stock.kit
       ? Object.fromEntries(
           Object.entries(stock.levels).map(([id, l]) => [
@@ -1085,9 +1098,9 @@ function stockRoutes(method, url, body) {
       (l) => levels[l.id].stocked - levels[l.id].reserved,
     );
     const best = Math.max(0, ...free);
+    const status = best >= 4 ? "in" : best > 0 ? "low" : "out";
     const rows =
-      // `missed`: the name search does not find the product (another product's rows only).
-      variant.manage_inventory && !stock.missed && product.title.toLowerCase().includes(q)
+      variant.manage_inventory && !stock.missed && asked === product.id
         ? [
             {
               variant_id: variant.id,
@@ -1098,7 +1111,7 @@ function stockRoutes(method, url, body) {
               inventory_item_id: stock.kit ? null : ITEM_ID,
               levels,
               available: free.reduce((a, b) => a + b, 0),
-              status: best >= 4 ? "in" : best > 0 ? "low" : "out",
+              status,
             },
           ]
         : [];
@@ -1108,12 +1121,13 @@ function stockRoutes(method, url, body) {
         locations: LOCATIONS.map((l) => ({
           ...l,
           skus_in_stock: 0,
-          editable: may("stock.edit") && stock.own.includes(l.id),
+          editable: can("stock.edit") && stock.own.includes(l.id),
         })),
         rows,
         count: rows.length,
         offset: 0,
         limit: 100,
+        product_status: variant.manage_inventory ? status : "in",
       },
     ];
   }
@@ -1122,7 +1136,7 @@ function stockRoutes(method, url, body) {
   );
   if (method === "POST" && level) {
     const location = level[2] ?? body.location_id;
-    if (!may("stock.edit") || !stock.own.includes(location)) {
+    if (!can("stock.edit") || !stock.own.includes(location)) {
       return [403, { message: "forbidden" }];
     }
     const q = body.stocked_quantity;
@@ -1140,19 +1154,25 @@ function stockRoutes(method, url, body) {
       log.push(`audit stock.adjust ${location} ${q}`);
       return [200, { inventory_item: { id: ITEM_ID } }];
     }
+    // Medusa refuses a second number for one location.
+    if (stock.levels[location]) return [400, { message: "Inventory level already exists." }];
     stock.levels = { ...stock.levels, [location]: { stocked: q, reserved: 0 } };
-    log.push(`audit stock.adjust ${location} ${q}`);
+    log.push(`audit inventory-items.location-levels ${location} ${q}`);
     return [200, { inventory_item: { id: ITEM_ID } }];
   }
   const variantPath = `/admin/products/${product.id}/variants/${variant.id}`;
   if (method === "POST" && url.pathname === variantPath) {
-    if (!may("catalogue.edit") || !may("stock.edit")) return [403, { message: "forbidden" }];
+    if (!can("catalogue.edit") || !can("stock.edit")) return [403, { message: "forbidden" }];
     if ("manage_inventory" in body) variant.manage_inventory = body.manage_inventory;
-    // As Medusa's update workflow: switching on makes a stock item only when none is linked, and
-    // a new item is at no location yet.
+    // The items it was counted with come back with their numbers (backend lib/count-again.ts);
+    // else Medusa makes a new one, at no location.
     if (body.manage_inventory === true && !variant.inventory_items.length) {
-      variant.inventory_items = [{ inventory_item_id: ITEM_ID, required_quantity: 1 }];
-      stock.levels = {};
+      const before = stock.unlinked;
+      if (!before.length) stock.levels = {};
+      variant.inventory_items = before.length
+        ? before
+        : [{ inventory_item_id: ITEM_ID, required_quantity: 1 }];
+      stock.unlinked = [];
     }
     return [200, { product }];
   }
