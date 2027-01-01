@@ -437,6 +437,9 @@ test("Back after changing tabs asks before typed text is lost", async ({ page })
   await expect(answer).toHaveValue("Yes, it can.");
 });
 
+/** One button pressed again: sooner at the same spot is the rest of a double-click (issue 2499). */
+const notDouble = (page: Page) => page.waitForTimeout(450);
+
 test("an action that closes a card asks before typed text is lost", async ({ page }) => {
   await as(page, ALL);
   await page.goto("/reviews?tab=unanswered");
@@ -466,6 +469,7 @@ test("an action that closes a card asks before typed text is lost", async ({ pag
   await expect(open).toBeFocused();
   await open.click();
   await reply.getByLabel("Public reply").fill("Thank you.");
+  await notDouble(page);
   await reply.getByRole("button", { name: "Cancel" }).click();
   await ask.getByRole("button", { name: "Drop it" }).click();
   await expect(open).toBeFocused();
@@ -524,6 +528,7 @@ test("delete asks first; a blocked customer is listed and unblocked", async ({ p
   await expect(ask).not.toContainText("To block this customer");
   await ask.getByRole("button", { name: "Cancel" }).click();
   await expect(spam).toBeVisible();
+  await notDouble(page);
   await spam.getByRole("button", { name: /^Delete/ }).click();
   await ask.getByRole("button", { name: "Delete" }).click();
   await expect(spam).toHaveCount(0);
