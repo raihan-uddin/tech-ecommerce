@@ -110,6 +110,7 @@ async function checkOpen(
   now: Date,
   expected: ExpectedSale | undefined,
   locked: string | null,
+  ending = false,
 ): Promise<Refusal | null> {
   const open = openSale(await ownSaleLists(req.scope, base.id), now);
   if (open && open.id !== locked) {
@@ -121,7 +122,7 @@ async function checkOpen(
       (open ? iso(open.updated_at) : null) === expected.updated_at;
     if (!same) return { type: "not_allowed", code: "sale_changed", message: SALE_CHANGED_MESSAGE };
   }
-  const problem = open ? await listProblem(req.scope, open, base.price_set_id) : null;
+  const problem = open ? await listProblem(req.scope, open, base.price_set_id, ending) : null;
   return problem ? { type: "not_allowed", code: "sale_list_changed", message: problem } : null;
 }
 
@@ -245,7 +246,7 @@ export async function DELETE(req: MedusaRequest, res: MedusaResponse) {
   const outcome = await withSaleLock(req, variantId, async (locked) => {
     const now = new Date();
     const base = await loadVariantBase(req.scope, variantId);
-    const refusal = await checkOpen(req, base, now, expected, locked);
+    const refusal = await checkOpen(req, base, now, expected, locked, true);
     if (refusal) return refusal;
     const { result } = await endVariantSaleWorkflow(req.scope).run({
       input: { variant_id: variantId, now: now.toISOString(), actor: auditActor(req) },

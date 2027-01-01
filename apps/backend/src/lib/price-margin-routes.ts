@@ -8,7 +8,7 @@ import {
   type PriceChange,
   type SellingPrice,
 } from "./price-margin-guard";
-import { PRICE_NOT_HERE } from "./price-margin-text";
+import { PRICE_NOT_HERE, RULED_PRICE } from "./price-margin-text";
 import { deny, requestPath, staffAccess } from "./rbac/guard";
 import { OWNER_ROLE } from "./rbac/matrix";
 import { waitingImport } from "./rbac/product-import";
@@ -331,7 +331,7 @@ export async function priceListMarginGuard(
 /**
  * POST /admin/price-lists/:id/prices/batch: the prices of a list that is switched on. Medusa
  * changes or deletes any price it is given the id of, so one that is not in this list is refused,
- * also on a draft.
+ * also on a draft. So is a change of a price with a rule (one group or region); deleting it is not.
  */
 export async function priceListPricesMarginGuard(
   req: MedusaRequest,
@@ -348,11 +348,17 @@ export async function priceListPricesMarginGuard(
     if (!saved) return []; // Medusa answers 404
     const named = [...(body.delete ?? []), ...(body.update ?? []).map((p) => String(p.id))];
     if (named.length) {
-      const here = await req.scope
+      const here = (await req.scope
         .resolve(Modules.PRICING)
-        .listPrices({ price_list_id: [saved.id] }, { select: ["id"], take: null });
-      const ids = new Set(here.map((p) => p.id));
-      if (named.some((id) => !ids.has(id))) throw notHere();
+        .listPrices(
+          { price_list_id: [saved.id] },
+          { select: ["id", "rules_count"], take: null },
+        )) as { id: string; rules_count?: number | null }[];
+      const ruled = new Map(here.map((p) => [p.id, Boolean(p.rules_count)]));
+      if (named.some((id) => !ruled.has(id))) throw notHere();
+      if ((body.update ?? []).some((p) => ruled.get(String(p.id)))) {
+        throw new MedusaError(MedusaError.Types.INVALID_DATA, RULED_PRICE);
+      }
     }
     if (!isOn(saved, Date.now())) return [];
     const lines = await savedLines(req);

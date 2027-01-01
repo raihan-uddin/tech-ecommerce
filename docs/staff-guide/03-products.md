@@ -168,7 +168,15 @@ Only in shops where this is switched on. Open the product, then its variant. In 
 1. Press **Add a bulk price**.
 2. Type **From quantity** (2 or more) and **Price each** in whole taka, lower than the normal price.
 3. You can add up to four rows. Each row must be cheaper than the one before.
-4. Press **Save**. To stop bulk prices, remove all rows and save. A bulk price below the minimum margin can only be saved by the Owner, with a reason. Is one of them for one customer group or one region only? Then the card shows them but cannot change them: change them on the page of the price list "Bulk pricing".
+4. Press **Save**. To stop bulk prices, remove all rows and save. A bulk price below the minimum margin can only be saved by the Owner, with a reason.
+
+Is one of the bulk prices for one customer group or one region only? Then the card shows the prices but cannot change them. Remove that price first:
+
+1. Open **Price Lists** in the menu, then "Bulk pricing". In the box **Products**, press **Edit prices** in the menu of the product.
+2. Open the quantity prices in the cell of the variant. Remove the row with the X and press **Save** there. Then press **Save** on the page.
+3. Enter the price again in the card **Bulk prices**. It is then for every customer.
+
+Do you want to keep a price for one group? Ask the Owner or support.
 
 The cart takes the lower price by itself. A flash deal and a bulk price are never added up: the customer pays the lower one.
 

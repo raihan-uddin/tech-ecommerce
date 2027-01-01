@@ -140,8 +140,8 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
           {saved.restricted && (
             <Text size="small">
               {t({
-                en: "At least one of these prices is for one customer group or one region only, so they cannot be changed here. Change them on the page of the price list “Bulk pricing”.",
-                bn: "এই দামগুলোর অন্তত একটি শুধু একটি গ্রাহক গ্রুপ বা একটি অঞ্চলের জন্য, তাই এখানে বদলানো যায় না। “Bulk pricing” প্রাইস লিস্টের পেজে বদলান।",
+                en: "At least one of these prices is for one customer group or one region only, so they cannot be changed here. Remove that price first: open “Bulk pricing” under Price Lists and press “Edit prices” in the Products box. Open the quantity prices of the variant, remove the row with the X and press “Save” there, then save the page. Then enter the price again here: it is then for every customer. To keep a price for one group, ask the Owner or support.",
+                bn: "এই দামগুলোর অন্তত একটি শুধু একটি কাস্টমার গ্রুপ বা একটি রিজিয়নের জন্য, তাই এখানে বদলানো যায় না। আগে ওই দামটি মুছুন: Price Lists থেকে “Bulk pricing” খুলুন, তারপর Products বক্সে “Edit prices” চাপুন। ভ্যারিয়েন্টের পরিমাণ অনুযায়ী দামগুলো খুলুন, X চেপে সারিটি মুছে সেখানে “Save” চাপুন, তারপর পেজটিও সেভ করুন। এরপর এখানে দামটি আবার লিখুন: তখন সেটি সব গ্রাহকের জন্য হবে। একটি গ্রুপের জন্য আলাদা দাম রাখতে চাইলে মালিক বা সাপোর্টকে বলুন।",
               })}
             </Text>
           )}

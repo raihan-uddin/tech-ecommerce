@@ -1,7 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
-import { PRICE_NOT_HERE, TOO_MANY_PRICES } from "../../src/lib/price-margin-text";
+import { PRICE_NOT_HERE, RULED_PRICE, TOO_MANY_PRICES } from "../../src/lib/price-margin-text";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -476,6 +476,80 @@ medusaIntegrationTestRunner({
         }
         expect((await amounts()).sort()).toEqual([1500, 900]);
       });
+
+      it.each([
+        ["sale", "active", {}],
+        ["sale", "draft", {}],
+        ["bulk", "active", { metadata: { bulk_pricing: true } }],
+      ])(
+        "a %s list (%s): a price for one group or region is not changed, an ordinary one is, and each can be deleted",
+        async (_kind, status, over) => {
+          const from5 = { currency_code: "bdt", min_quantity: 5, max_quantity: null };
+          const line = (amount: number, rules?: object) => ({
+            ...{ ...from5, variant_id: camera, amount },
+            ...(rules ? { rules } : {}),
+          });
+          const pricing = getContainer().resolve(Modules.PRICING);
+          const made = await post(
+            "/admin/price-lists",
+            {
+              ...{ title: "List", description: "List", type: "sale", status },
+              prices: [
+                line(1450),
+                line(1100, { "customer.groups.id": "cusgroup_1" }),
+                line(1200, { region_id: regionId }),
+              ],
+              ...over,
+            },
+            manager,
+          );
+          const list = made.data.price_list.id as string;
+          const batch = `/admin/price-lists/${list}/prices/batch`;
+          const rows = async () =>
+            (
+              (await pricing.listPrices(
+                { price_list_id: [list] },
+                { relations: ["price_rules"] },
+              )) as unknown as {
+                id: string;
+                amount: number;
+                price_rules: { attribute: string }[];
+              }[]
+            )
+              .map((p) => ({
+                id: p.id,
+                amount: Number(p.amount),
+                rules: p.price_rules.map((r) => r.attribute),
+              }))
+              .sort((a, b) => b.amount - a.amount);
+          const before = await rows();
+          const [everyone, region, group] = before;
+          expect(before.map((r) => r.rules)).toEqual([[], ["region_id"], ["customer.groups.id"]]);
+
+          // As Medusa's page sends them: only what was changed, a group's price without its rule.
+          for (const update of [
+            [
+              { ...line(1400), id: everyone!.id },
+              { ...line(1300), id: group!.id },
+            ],
+            [{ ...line(1300), id: group!.id }],
+            [{ ...line(1300, { region_id: regionId }), id: region!.id }],
+          ]) {
+            for (const who of [manager, owner]) {
+              const res = await post(batch, { update }, who);
+              expect([res.status, res.data.message]).toEqual([400, RULED_PRICE]);
+            }
+          }
+          expect(await rows()).toEqual(before);
+
+          const change = { update: [{ ...line(1400), id: everyone!.id }] };
+          expect(answer(await post(batch, change, manager))).toEqual(SAVED);
+          expect(await rows()).toEqual([{ ...everyone, amount: 1400 }, region, group]);
+          const gone = { delete: [group!.id, region!.id] };
+          expect(answer(await post(batch, gone, manager))).toEqual(SAVED);
+          expect(await rows()).toEqual([{ ...everyone, amount: 1400 }]);
+        },
+      );
 
       it("more prices than one variant can have: 400 at once", async () => {
         const path = `/admin/products/${productId}/variants/${camera}`;

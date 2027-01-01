@@ -547,8 +547,9 @@ medusaIntegrationTestRunner({
         expect(await cartPrice()).toBe(4000);
       });
 
-      it("a sale with a price for one region or group only is not written (409)", async () => {
-        const pricing = getContainer().resolve(Modules.PRICING);
+      it("a sale with a price for one region or group only is not saved (409), but can be ended", async () => {
+        const container = getContainer();
+        const pricing = container.resolve(Modules.PRICING);
         const owner = await staffUser(getContainer(), "owner");
         const body = { sale_amount: 4500, starts_at: at(-HOUR), ends_at: at(HOUR) };
         const listId = (await post(body, owner.headers)).data.sale.sales[0].price_list_id;
@@ -565,6 +566,45 @@ medusaIntegrationTestRunner({
         const saved = await post({ ...body, sale_amount: 4000 }, owner.headers);
         expect([saved.status, saved.data.code]).toEqual([409, "sale_list_changed"]);
         expect(await cartPrice()).toBe(5000);
+
+        // Ending it writes no price: also when it is put back, the price keeps its row and its rule.
+        const kept = async () => {
+          const list = await pricing.retrievePriceList(listId, {
+            relations: ["prices", "prices.price_rules"],
+          });
+          const ended = Boolean(list.ends_at && new Date(list.ends_at) <= new Date());
+          const prices = list.prices as unknown as {
+            id: string;
+            amount: number;
+            price_rules: { attribute: string; value: string }[];
+          }[];
+          return [
+            ended,
+            ...prices.map((p) => [
+              p.id,
+              Number(p.amount),
+              ...p.price_rules.map((r) => `${r.attribute} ${r.value}`),
+            ]),
+          ];
+        };
+        const row = [price!.id, 4500, "region_id reg_other"];
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const spy = jest
+          .spyOn(audit, "createAuditEntries")
+          .mockRejectedValueOnce(new Error("db down"));
+        try {
+          expect((await end(owner.headers)).status).toBeGreaterThanOrEqual(500);
+        } finally {
+          spy.mockRestore();
+        }
+        expect(await kept()).toEqual([false, row]);
+        expect((await end(owner.headers)).status).toBe(200);
+        expect(await kept()).toEqual([true, row]);
+        expect((await entries()).map((e) => e.action)).toEqual([
+          "price.sale.update",
+          "price.sale.end",
+        ]);
+        await pricing.updatePriceLists([{ id: listId, ends_at: at(HOUR) }]);
 
         // Sold out: the price is kept aside with its rule.
         await pricing.softDeletePrices([price!.id]);

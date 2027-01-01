@@ -1,0 +1,19 @@
+diff --git a/dist/services/pricing-module.js b/dist/services/pricing-module.js
+index 2e1606c070fc33666203bac1337f3eccdcaf23a1..51f2901c6dc08d35da1efefbb98015c999bf803d 100644
+--- a/dist/services/pricing-module.js
++++ b/dist/services/pricing-module.js
+@@ -493,9 +493,11 @@ class PricingModuleService extends BaseClass {
+             const entryHash = hashPrice(entry);
+             // We want to keep the existing rules as they might already have ids, but any other data should come from the updated input
+             const existing = existingPricesMap.get(entryHash);
+-            if (existing) {
+-                entry.id = existing.id ?? entry.id;
+-                entry.price_rules = existing.price_rules ?? entry.price_rules;
++            // A price sent with its id is that price, also where another one has the same quantities.
++            // Its stored rules are left out here, so they stay as they are.
++            if (existing && (!entry.id || entry.id === existing.id)) {
++                entry.id = existing.id;
++                delete entry.price_rules;
+             }
+             pricesToUpsert.set(entry.id ?? entryHash, entry);
+         });

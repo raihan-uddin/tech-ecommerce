@@ -182,11 +182,13 @@ export async function ownSaleLists(container: MedusaContainer, variantId: string
  * Why the variant's open sale list may not be written any more, or null: someone gave it a
  * customer group or rules, made it another type, or added other variants in Medusa's own price
  * list pages. A save or an end would then change more than this variant's public sale.
+ * With `ending`, a price for one group or region is no reason: an end leaves the prices as they are.
  */
 export async function listProblem(
   container: MedusaContainer,
   list: SaleList,
   priceSetId: string | null,
+  ending = false,
 ): Promise<string | null> {
   if (list.metadata?.[CAMPAIGN_KEY]) {
     return "This price list belongs to a campaign. Change it in Promotions.";
@@ -200,9 +202,9 @@ export async function listProblem(
       { price_list_id: [list.id] },
       { select: ["price_set_id", "rules_count"], take: null },
     )) as { price_set_id?: string | null; rules_count?: number | null }[];
-  // Such a price stays as it is.
-  if (prices.some((p) => p.rules_count) || keptForSome(list)) {
-    return "A price of this sale is for one customer group or one region only (changed in the old admin). Change it there.";
+  // A save would write over such a price. Ending the sale writes only the list's end or status.
+  if (!ending && (prices.some((p) => p.rules_count) || keptForSome(list))) {
+    return "A price of this sale is for one customer group or one region only (changed in the old admin). End the sale, then start a new one.";
   }
   if (prices.some((p) => p.price_set_id !== priceSetId)) {
     return "This sale's price list also holds other products now (changed in the old admin). Change it there.";
