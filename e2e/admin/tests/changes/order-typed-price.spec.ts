@@ -115,6 +115,8 @@ for (const [width, height] of [
     await expect(dialog).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`/draft-orders/${id}/items$`));
     expect(await price(id)).toBe(5000);
+    await expect(page.getByText(/Nothing was saved yet\.$/)).toBeVisible();
+    await expect(page.getByText(/ask the Owner/)).toHaveCount(0);
     await type(page, title, "3980");
     await save.click();
     await expect(reason).toHaveValue("No");

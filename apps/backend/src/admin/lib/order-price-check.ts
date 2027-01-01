@@ -25,10 +25,13 @@ async function lowLines(answer: Response): Promise<LowLine[] | null> {
 
 /**
  * Watches Confirm while the page of an order is open. `ask` gets the lines that are too low and
- * returns the reason, or null when there is none: then the page gets the refusal and the edit stays
- * open. With a reason the same call goes out once more with it. Returns the undo.
+ * returns the reason, or null when there is none: then the page gets the refusal with the text of
+ * `wentBack`, since the server's own text is for other staff, and the edit stays open. With a reason the same call goes out once more with it. Returns the undo.
  */
-export function watchOrderPrices(ask: (lines: LowLine[]) => Promise<string | null>): () => void {
+export function watchOrderPrices(
+  ask: (lines: LowLine[]) => Promise<string | null>,
+  wentBack: () => string,
+): () => void {
   const before = window.fetch;
   let active = true;
   const watched: typeof fetch = async (input, init) => {
@@ -37,7 +40,13 @@ export function watchOrderPrices(ask: (lines: LowLine[]) => Promise<string | nul
     // Again when a price or a cost changed while the dialog was open.
     for (let lines = await lowLines(answer); lines; lines = await lowLines(answer)) {
       const reason = await ask(lines);
-      if (!reason) return answer;
+      if (!reason) {
+        return new Response(JSON.stringify({ ...(await answer.json()), message: wentBack() }), {
+          status: answer.status,
+          statusText: answer.statusText,
+          headers: { "content-type": "application/json" },
+        });
+      }
       const headers = new Headers(init?.headers);
       headers.set("content-type", "application/json");
       const body = JSON.stringify({ below_margin_reason: reason });

@@ -14,6 +14,9 @@ const WHAT_TO_DO = {
   bn: "এই পণ্যগুলো কেনা দাম ও ন্যূনতম মার্জিনের নিচে বিক্রি হবে। সেভ করতে কারণ লিখুন, অথবা ফিরে গিয়ে দাম বদলান।",
 };
 
+/** For Medusa's own pop-up, which it always shows. */
+const WENT_BACK = { en: "Nothing was saved yet.", bn: "এখনো কিছু সেভ হয়নি।" };
+
 /**
  * The Owner's reason for a price that is too low on a staff order or an order edit, asked when
  * Medusa's own Save is refused. Draws nothing else. The page of the order stays open under Medusa's
@@ -26,6 +29,8 @@ const OrderTypedPriceWidget = () => {
   const [asked, setAsked] = useState<LowLine[] | null>(null);
   const [reason, setReason] = useState("");
   const answer = useRef<((reason: string | null) => void) | null>(null);
+  const text = useRef(t);
+  text.current = t;
   const isOwner = me?.role === "owner";
 
   const close = (given: string | null) => {
@@ -42,6 +47,7 @@ const OrderTypedPriceWidget = () => {
           answer.current = resolve;
           setAsked(lines);
         }),
+      () => text.current(WENT_BACK),
     );
     return () => {
       undo();
@@ -75,7 +81,7 @@ const OrderTypedPriceWidget = () => {
                 <Text size="small" className="break-words">
                   {t({
                     en: `${line.name}, quantity ${line.quantity}: the customer pays ${formatTakaExact(line.price)} each. Lowest price: ${formatTakaExact(line.lowest_price)}.`,
-                    bn: `${line.name}, ${line.quantity}টি: গ্রাহক প্রতিটির জন্য ${formatTakaExact(line.price)} দেবেন। সর্বনিম্ন দাম: ${formatTakaExact(line.lowest_price)}।`,
+                    bn: `${line.name}, পরিমাণ ${line.quantity}: গ্রাহক প্রতিটির জন্য ${formatTakaExact(line.price)} দেবেন। সর্বনিম্ন দাম: ${formatTakaExact(line.lowest_price)}।`,
                   })}
                 </Text>
               </li>

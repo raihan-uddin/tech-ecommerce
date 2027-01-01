@@ -42,6 +42,13 @@ describe("prices below the minimum margin (issue 2435)", () => {
     expect(errorText(err).bn).toContain("Dome camera (CAM-A), Bullet এবং আরও 4টি।");
   });
 
+  it("knows the sentence for a price typed on an order, in both languages", () => {
+    const err = sent(orderBelowMarginMessage("Dome camera (CAM-A), Bullet and 4 more"));
+    expect(isBelowMargin(err)).toBe(false);
+    expect(isMarginRefusal(err)).toBe(true);
+    expect(errorText(err).bn).toContain("Dome camera (CAM-A), Bullet এবং আরও 4টি।");
+  });
+
   it.each([NEEDS_COST_VIEW, ORDER_NEEDS_COST_VIEW, RULED_PRICE, PRICE_TWICE])(
     "knows a refusal that the Owner's reason does not help: %s",
     (message) => {
