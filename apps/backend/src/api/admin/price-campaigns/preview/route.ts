@@ -7,8 +7,8 @@ export const CampaignPreviewBody = CampaignPreview;
 
 /**
  * POST /admin/price-campaigns/preview {brand_ids, category_ids, product_ids, type, value}
- * [include_below_margin] (`prices.view`; the Owner alone may include products below the margin,
- * as the save does; issue 2391): what a campaign with this scope and discount would sell, before
+ * [include_below_margin] (`prices.view` with `cost.view`; the Owner alone may include products
+ * below the margin, as the save does; issue 2391): what a campaign with this scope and discount would sell, before
  * anything is saved → `{campaign}` (lib/price-campaign.ts). Changes nothing. A POST because a
  * scope of hand-picked products does not fit in an address.
  */

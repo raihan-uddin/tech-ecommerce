@@ -27,7 +27,11 @@ import { loadPaidPrices } from "./shop-price";
  *   reason (the rule of promotions, issue 352).
  * A product counts as included when at least one variant is.
  */
-export const CAMPAIGN_KEY = "campaign";
+/**
+ * The list's metadata key of the campaign (scope, discount, below-margin choice). Returned only to
+ * roles that can use campaigns: it is in rbac/guard.ts COST_FIELDS.
+ */
+export const CAMPAIGN_KEY = "price_campaign";
 export const MAX_SCOPE_IDS = 2_000;
 /** Included lines in the preview. The counts cover all of them. */
 export const PREVIEW_LINES = 50;
@@ -129,9 +133,9 @@ async function scopeVariants(container: MedusaContainer, scope: CampaignScope) {
 
 /** The sale price of `price` with the discount, whole taka. */
 export function salePrice(price: number, scope: Pick<CampaignScope, "type" | "value">): number {
-  return scope.type === "percentage"
-    ? Math.round((price * (100 - scope.value)) / 100)
-    : price - scope.value;
+  return Math.round(
+    scope.type === "percentage" ? (price * (100 - scope.value)) / 100 : price - scope.value,
+  );
 }
 
 const marginPct = (sale: number, cost: number) => Math.round(((sale - cost) / sale) * 1000) / 10;

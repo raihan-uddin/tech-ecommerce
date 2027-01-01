@@ -24,7 +24,15 @@ import { maySelectBy, visibleFields } from "./answer-fields";
  * (at any depth) for a role without `cost.view` (#285). Core Medusa never returns them (cost has
  * no module link); this is the safety net for our own routes and anything added later.
  */
-export const COST_FIELDS = new Set(["cost_amount", "margin_pct", "margin", "variant_cost"]);
+export const COST_FIELDS = new Set([
+  "cost_amount",
+  "margin_pct",
+  "margin",
+  "variant_cost",
+  // A sale campaign's settings (lib/price-campaign.ts CAMPAIGN_KEY): only for roles that can use
+  // campaigns, which need cost.view (rbac/route-table.ts).
+  "price_campaign",
+]);
 
 /**
  * List limits for roles without `customers.export` (#285, product-owner decision M2): at most

@@ -856,4 +856,11 @@ describe("Sale campaigns (issue 2391)", () => {
     expect(await can("manager", "POST", preview, { include_below_margin: false })).toBe(true);
     expect(await can("owner", "POST", preview, { include_below_margin: true })).toBe(true);
   });
+
+  it("keeps a campaign's settings out of answers for roles without cost.view", () => {
+    const list = { id: "plist_1", metadata: { flash_deal: true, price_campaign: { value: 10 } } };
+    expect(stripCost({ price_list: list })).toEqual({
+      price_list: { id: "plist_1", metadata: { flash_deal: true } },
+    });
+  });
 });

@@ -2,9 +2,12 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
+import { recordAudit } from "../../../../../lib/audit/record";
 import {
   hasRules,
+  isFlash,
   LIST_FIELDS,
+  listDealPrices,
   soldOutPrices,
   type FlashList,
   type StoredPrice,
@@ -19,8 +22,14 @@ import { BULK_KEY } from "../../../../../lib/quantity-prices";
 import { can, staffAccess } from "../../../../../lib/rbac/guard";
 import { CURRENCY } from "../../../../../lib/seed-store";
 import { revalidateStorefront } from "../../../../../lib/settings/revalidate";
-import { soldOutLock } from "../../../../../workflows/pricing/sync-flash-deal-sold-out";
-import { fillPriceCampaignWorkflow } from "../../../../../workflows/pricing/fill-price-campaign";
+import {
+  soldOutLock,
+  syncFlashDealSoldOutWorkflow,
+} from "../../../../../workflows/pricing/sync-flash-deal-sold-out";
+import {
+  campaignAudit,
+  fillPriceCampaignWorkflow,
+} from "../../../../../workflows/pricing/fill-price-campaign";
 
 export const FillCampaignBody = z
   .object({
@@ -31,11 +40,14 @@ export const FillCampaignBody = z
   .strict();
 
 /**
- * POST /admin/price-lists/:id/campaign {campaign, below_margin_reason?} (`prices.edit`; issue
- * 2391): replaces the sale price list's prices with the campaign's (lib/price-campaign.ts) and
- * keeps the scope in its metadata. Only the Owner may include products below the margin, with a
- * reason (as "Switch on anyway" for promotions, issue 352). Audited as `price_list.campaign.update`;
- * the storefront's listings are refreshed. → `{campaign}` as the preview answers it.
+ * POST /admin/price-lists/:id/campaign {campaign, below_margin_reason?} (`prices.edit` with
+ * `cost.view`; issue 2391): replaces the sale price list's prices with the campaign's
+ * (lib/price-campaign.ts) and keeps its settings in the metadata. Only the Owner may include
+ * products below the margin, with a reason (as "Switch on anyway" for promotions, issue 352).
+ * Audited: `price_list.campaign.started` before the first change (a crash half way still leaves
+ * a trace), then `price_list.campaign.update` and the prices before and after
+ * (`price_list.campaign.prices`). A flash deal's caps are checked again afterwards. The
+ * storefront's listings are refreshed. → `{campaign}` as the preview answers it.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof FillCampaignBody>>,
@@ -44,7 +56,7 @@ export async function POST(
   const { campaign, below_margin_reason: reason } = req.validatedBody;
   // A reason (products below the margin) is Owner only: rbac/route-table.ts refuses it otherwise.
   const pricing = req.scope.resolve(Modules.PRICING);
-  const answer = await withListLock(req.scope, req.params.id!, async () => {
+  const { answer, flash } = await withListLock(req.scope, req.params.id!, async () => {
     const [list] = (await pricing.listPriceLists(
       { id: [req.params.id!] },
       { select: LIST_FIELDS, take: 1 },
@@ -63,6 +75,7 @@ export async function POST(
       );
     }
     const answer = campaignAnswer(plan, can(staffAccess(req), "cost.view"));
+    const was = await listDealPrices(req.scope, list.id);
     // Sold-out flash products keep a copy of their prices to put back later: it gets the new
     // discount. A copy of a product no longer in the campaign is dropped, so it never comes back.
     const keptBefore = soldOutPrices(list.metadata);
@@ -74,23 +87,46 @@ export async function POST(
         currency_code: CURRENCY,
       });
     }
-    await fillPriceCampaignWorkflow(req.scope).run({
-      input: {
-        price_list_id: list.id,
-        campaign: { ...campaign, include_below_margin: !!reason },
-        reason: reason ?? null,
-        create: plan.lines.map((l) => ({ variant_id: l.variant_id, amount: l.sale })),
-        delete: existing.map((p) => p.id),
-        before: list.metadata?.[CAMPAIGN_KEY] ?? null,
-        sold_out: Object.keys(keptBefore).length ? kept : null,
-        sold_out_before: Object.keys(keptBefore).length ? keptBefore : null,
-        counts: { products: answer.products, variants: answer.variants, skipped: answer.skipped },
-        actor: auditActor(req),
+    const input = {
+      price_list_id: list.id,
+      campaign: { ...campaign, include_below_margin: !!reason },
+      reason: reason ?? null,
+      create: plan.lines.map((l) => ({ variant_id: l.variant_id, amount: l.sale })),
+      delete: existing.map((p) => p.id),
+      before: list.metadata?.[CAMPAIGN_KEY] ?? null,
+      sold_out: Object.keys(keptBefore).length ? kept : null,
+      sold_out_before: Object.keys(keptBefore).length ? keptBefore : null,
+      counts: {
+        products: answer.products,
+        variants: answer.variants,
+        skipped: answer.skipped,
       },
+      was: was.map((p) => ({ variant_id: p.variant_id, amount: p.amount })),
+      actor: auditActor(req),
+    };
+    // Before the first change, fail-closed: no entry, nothing changes.
+    await recordAudit(req.scope, {
+      ...campaignAudit(input)[0]!,
+      action: "price_list.campaign.started",
+      actor: input.actor,
     });
-    return answer;
+    await fillPriceCampaignWorkflow(req.scope).run({ input });
+    return { answer, flash: isFlash(list) };
   });
-  void revalidateStorefront(["listing"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
+  const logger = req.scope.resolve(ContainerRegistrationKeys.LOGGER);
+  // A flash deal: the new prices may have put back a product past its quantity. The caps are
+  // checked again, outside the lock the check takes itself. The fill is committed: a failure
+  // here is logged, the next order or save checks again.
+  if (flash) {
+    try {
+      await syncFlashDealSoldOutWorkflow(req.scope).run({
+        input: { price_list_id: req.params.id!, actor: auditActor(req) },
+      });
+    } catch (err) {
+      logger.error(`[price-campaign] cap check after a fill failed: ${(err as Error).message}`);
+    }
+  }
+  void revalidateStorefront(["listing"], logger);
   res.json({ campaign: answer });
 }
 
@@ -113,7 +149,8 @@ export function refuseList(list: FlashList, prices: number) {
   if (hasRules(list)) {
     refuse("This price list is for some customers only. It cannot be a campaign.");
   }
-  if (!meta[CAMPAIGN_KEY] && prices > 0) {
+  // Prices set by hand, in the list or kept aside for a sold-out flash product.
+  if (!meta[CAMPAIGN_KEY] && (prices > 0 || Object.keys(soldOutPrices(list.metadata)).length)) {
     refuse("This price list already has prices set by hand. Make a new campaign instead.");
   }
 }

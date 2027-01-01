@@ -200,7 +200,7 @@ medusaIntegrationTestRunner({
           .resolve(Modules.PRICING)
           .listPriceLists({ id: [id] }, { select: ["id", "metadata"] });
         expect(list!.metadata).toMatchObject({
-          campaign: { ...scope(), include_below_margin: false },
+          price_campaign: { ...scope(), include_below_margin: false },
         });
 
         const reason = { campaign: scope(), below_margin_reason: "Clear old stock" };
@@ -210,14 +210,44 @@ medusaIntegrationTestRunner({
         // Replaced, not added to: one price per variant.
         expect(await listPrices(id)).toEqual([425, 850, 1700]);
 
-        const entries = await container
-          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
-          .listAuditEntries({ entity_id: id, action: "price_list.campaign.update" });
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const entries = await audit.listAuditEntries({
+          entity_id: id,
+          action: "price_list.campaign.update",
+        });
         expect(entries).toHaveLength(2);
         expect(entries.map((e) => (e.after as { reason?: string }).reason).sort()).toEqual([
           "Clear old stock",
           undefined,
         ]);
+        // The reason and the discount come first, before the long scope.
+        const forcedEntry = entries.find((e) => (e.after as { reason?: string }).reason)!;
+        expect(Object.keys(forcedEntry.after as object).slice(0, 2)).toEqual([
+          "reason",
+          "discount",
+        ]);
+        // A "started" entry before each fill, and the prices before and after.
+        expect(
+          await audit.listAuditEntries({ entity_id: id, action: "price_list.campaign.started" }),
+        ).toHaveLength(2);
+        const prices = await audit.listAuditEntries(
+          { entity_id: id, action: "price_list.campaign.prices" },
+          { order: { created_at: "ASC" } },
+        );
+        const last = prices
+          .map(
+            (e) =>
+              e.after as {
+                prices: { variant_id: string; was: number | null; now: number | null }[];
+              },
+          )
+          .at(-1)!.prices;
+        expect(last).toEqual(
+          expect.arrayContaining([
+            { variant_id: variant.Bullet, was: 1700, now: 1700 },
+            { variant_id: variant.Dome, was: null, now: 850 },
+          ]),
+        );
       });
 
       it("refuses a campaign that gives nothing, and a list that is not a sale", async () => {
@@ -283,6 +313,40 @@ medusaIntegrationTestRunner({
         });
       });
 
+      it("returns the campaign settings only to roles that can use campaigns", async () => {
+        const id = await newList();
+        expect((await post(`price-lists/${id}/campaign`, { campaign: scope() })).status).toBe(200);
+        const roles = [
+          "owner",
+          "manager",
+          "order_manager",
+          "sales_showroom",
+          "warehouse_stock",
+          "accounts",
+          "content_seo",
+          "writer",
+          "support_readonly",
+          "developer",
+        ];
+        for (const role of roles) {
+          const headers = (await staffUser(container, role)).headers;
+          for (const path of [
+            "price-lists",
+            `price-lists/${id}`,
+            "price-lists?fields=id,metadata",
+            `price-lists/${id}?fields=id,metadata`,
+            `price-lists/${id}?fields=%2Bmetadata`,
+          ]) {
+            const res = await api.get(`/admin/${path}`, { headers, ...ok });
+            if (res.status === 403) continue; // no prices.view: nothing at all
+            expect(res.status).toBe(200);
+            const text = JSON.stringify(res.data);
+            const sees = ["owner", "manager", "accounts", "developer"].includes(role);
+            expect([role, path, text.includes("price_campaign")]).toEqual([role, path, sees]);
+          }
+        }
+      });
+
       it("never touches the bulk prices, a customer group's prices or a hand-priced list", async () => {
         const pricing = container.resolve(Modules.PRICING);
         const made = async (title: string, more: object) => {
@@ -300,6 +364,26 @@ medusaIntegrationTestRunner({
           rules: { "customer.groups.id": ["cusgroup_dealers"] },
         });
         const byHand = await made("Old sale", {});
+        // A hand-priced flash deal whose products are all sold out: no prices, kept aside.
+        const [soldOut] = await pricing.createPriceLists([
+          {
+            title: "Old flash",
+            description: "Old flash",
+            type: "sale",
+            status: "active",
+            metadata: {
+              flash_deal: true,
+              flash_sold_out: {
+                [product.Bullet!]: [
+                  { variant_id: variant.Bullet, amount: 1500, currency_code: "bdt" },
+                ],
+              },
+            },
+          } as never,
+        ]);
+        const kept = await post(`price-lists/${soldOut!.id}/campaign`, { campaign: scope() });
+        expect(kept.status).toBe(400);
+        expect(kept.data.message).toMatch(/prices set by hand/);
         const single = await made("Dome sale", {
           metadata: { single_sale: { variant_id: variant.Bullet, product_id: product.Bullet } },
         });
