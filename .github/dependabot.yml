@@ -25,6 +25,13 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "next"
         update-types: ["version-update:semver-major"]
+      # The backend's admin extensions must use the exact versions @medusajs/dashboard pins.
+      # Any other version puts a second copy in the admin bundle: the extensions then miss the
+      # dashboard's Router and QueryClient, and the admin shows "An error occurred" instead of
+      # the login page (PR 2297). Bump these by hand with a Medusa upgrade, to the dashboard's
+      # versions (apps/admin keeps the same react-query).
+      - dependency-name: "react-router-dom"
+      - dependency-name: "@tanstack/react-query"
 
   - package-ecosystem: github-actions
     directory: /
@@ -44,7 +51,8 @@ updates:
     commit-message: { prefix: "chore(deps)" }
 
   # Service images, pinned by digest: local (compose.yaml) and production (infra/compose*.yaml).
-  # Postgres, Redis and Meilisearch majors need a data migration: never merge those unplanned.
+  # Postgres and Redis majors, and every Meilisearch version, need their data moved: never merge
+  # those unplanned (docs/runbooks/deploy.md, "Database versions").
   # Not covered: the rclone image pinned in infra/scripts/backup.sh.
   - package-ecosystem: docker-compose
     directories: ["/", "/infra"]

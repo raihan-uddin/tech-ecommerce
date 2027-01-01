@@ -364,6 +364,58 @@ http://admin.{$DOMAIN}:8080 {
 	}
 }
 
+# The new admin (apps/admin, B · Modern; issue 2308), on its own host so its /_next/* never meets
+# the CMS's on admin. Public, with no Cloudflare Access step (owner decision, 31 Dec 2026): the
+# app's own sign-in is the door. `upstream` replaces CF-Connecting-IP, X-Forwarded-For and
+# X-Forwarded-Proto on every request (a visitor's own values never pass), and the app hands that
+# address to Medusa, so Medusa's per-address sign-in limits and account lockout count each staff
+# member, not the container. Stock Caddy has no rate limiter: the Cloudflare rule in
+# docs/runbooks/new-admin.md limits POST /api/session at the edge.
+# Headers: the app sends its own Content-Security-Policy (apps/admin/src/lib/security-headers.ts);
+# the rest are set here for every answer, Caddy's own (robots.txt, 413, 502) included, which also
+# get a deny-all policy when the app sent none. HSTS comes from `common`.
+# Without the admin profile this answers 502.
+http://panel.{$DOMAIN}:8080 {
+	import common
+	header {
+		?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		X-Robots-Tag "noindex, nofollow"
+		defer
+	}
+	# Request bodies: 9 MiB for photo uploads, 1 MiB for everything else (sign-in, saves). A stated
+	# length over the limit is refused before anything reaches the app; a body without one is cut
+	# at the limit.
+	@upload path /api/admin/uploads
+	@too_large_upload expression `path('/api/admin/uploads') && {header.Content-Length} != "" && int({header.Content-Length}) > 9437184`
+	@too_large expression `!path('/api/admin/uploads') && {header.Content-Length} != "" && int({header.Content-Length}) > 1048576`
+	handle @too_large_upload {
+		respond "Too large." 413
+	}
+	handle @too_large {
+		respond "Too large." 413
+	}
+	request_body @upload {
+		max_size 9MiB
+	}
+	@not_upload not path /api/admin/uploads
+	request_body @not_upload {
+		max_size 1MiB
+	}
+	handle /robots.txt {
+		respond <<TXT
+			User-agent: *
+			Disallow: /
+			TXT 200
+	}
+	handle {
+		import next_internal
+		import upstream admin:3100
+	}
+}
+
 # Inside the Docker network only (issue 586): the CMS container shares no network with the shop, so
 # it tells the shop through this port that published content changed. The shop checks the signature
 # and takes nothing but the CMS's cache tags. Never point a tunnel hostname here; a request that

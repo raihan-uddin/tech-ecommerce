@@ -15,9 +15,10 @@ export class Migration20261231114019 extends Migration {
 
   override async down(): Promise<void> {
     // A row means that the numbers are switched on: switch them off first (§6.2).
-    // Two ifs: in one condition, Postgres looks up the table even when it is not there.
+    // Two ifs: in one condition, Postgres looks up the table even when it is not there. The lock
+    // is held to the drop, so no row can be committed between the check and the drop.
     this.addSql(
-      `do $$ begin if to_regclass('order_number_counter') is not null then if exists (select 1 from "order_number_counter") then raise exception 'order_number_counter has a row: refusing to drop it, switch the order numbers off first'; end if; end if; end $$;`,
+      `do $$ begin if to_regclass('order_number_counter') is not null then lock table "order_number_counter" in access exclusive mode; if exists (select 1 from "order_number_counter") then raise exception 'order_number_counter has a row: refusing to drop it, switch the order numbers off first'; end if; end if; end $$;`,
     );
     this.addSql(`drop table if exists "order_number_counter";`);
   }

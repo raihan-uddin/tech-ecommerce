@@ -1,8 +1,7 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk";
-import { Badge, Container, Table, Text } from "@medusajs/ui";
+import { Badge, Checkbox, Container, Label, Select, Table, Text } from "@medusajs/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Help, NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { reasonLabel } from "../../lib/checks";
 import { useLang, type Text as Pair } from "../../lib/i18n";
@@ -33,6 +32,27 @@ type Tab =
   | "noindex"
   | "needs_check"
   | "possible_duplicates";
+
+const STOCK_TABS: Tab[] = ["low_stock", "out_of_stock"];
+
+/** The Select value for "no brand / category chosen": Select items cannot be empty. */
+const ANY = "__any";
+
+type Category = { id: string; name: string; mpath?: string | null };
+
+/** Each category with its parents' names (`Cameras › Dome`), in that order (issue 2302). */
+function categoryOptions(list: Category[]): { id: string; label: string }[] {
+  const names = new Map(list.map((c) => [c.id, c.name]));
+  return list
+    .map((c) => ({
+      id: c.id,
+      label: (c.mpath || c.id)
+        .split(".")
+        .map((id) => names.get(id) ?? "?")
+        .join(" › "),
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label, "en", { sensitivity: "base" }));
+}
 
 const TABS: { tab: Tab; label: Pair }[] = [
   { tab: "all", label: { en: "All", bn: "সব" } },
@@ -128,30 +148,69 @@ const TODO: {
 const ProductsOverviewPage = () => {
   const { t, lang } = useLang();
   const { can, isLoading } = usePermissions();
-  const [tab, setTab] = useState<Tab>("all");
-  const [search, setSearch] = useState("");
-  const [offset, setOffset] = useState(0);
-  const [also, setAlso] = useState<Tab[]>([]);
+  // Every filter lives in the URL (issue 2302): the back button and a shared link keep them.
+  const [params, setParams] = useSearchParams();
+  // A shared link may name a tab this role cannot see (stock tabs need `stock.view`): ignored,
+  // so the page loads instead of a 403.
+  const visible = (x: string): x is Tab =>
+    TABS.some((d) => d.tab === x) && (can("stock.view") || !STOCK_TABS.includes(x as Tab));
+  const urlTab = params.get("tab") ?? "";
+  const tab: Tab = visible(urlTab) ? urlTab : "all";
+  const search = params.get("q") ?? "";
+  const offset = Math.max(0, Number(params.get("offset")) || 0);
+  const also = (params.get("also") ?? "").split(",").filter(visible);
+  const brand = params.get("brand") ?? "";
+  const category = params.get("category") ?? "";
+  const subcats = params.get("subcats") !== "no";
+  /** Sets or clears filters (empty = removed) and starts again at the first page. */
+  const setFilters = (next: Record<string, string>, opts?: { replace?: boolean }) => {
+    const p = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(next)) {
+      if (v) p.set(k, v);
+      else p.delete(k);
+    }
+    if (!("offset" in next)) p.delete("offset");
+    setParams(p, opts);
+  };
+  const setOffset = (n: number) => setFilters({ offset: n ? String(n) : "" });
   const allowed = can("catalogue.view");
   const q = useQuery({
-    queryKey: ["products-overview", tab, search, also, offset],
+    queryKey: ["products-overview", tab, search, also, brand, category, subcats, offset],
     queryFn: () =>
       apiGet<Response>("/admin/products-overview", {
         tab,
         q: search,
         also: also.join(","),
+        ...(brand ? { brand } : {}),
+        ...(category ? { category, subcats: subcats ? "yes" : "no" } : {}),
         limit: PAGE,
         offset,
       }),
     enabled: allowed,
     placeholderData: keepPreviousData,
   });
+  const brands = useQuery({
+    queryKey: ["brands", "all"],
+    queryFn: () =>
+      apiGet<{ brands: { id: string; name: string }[] }>("/admin/brands", { limit: 200 }),
+    enabled: allowed,
+  });
+  const categories = useQuery({
+    queryKey: ["product-categories", "overview-filter"],
+    queryFn: () =>
+      apiGet<{ product_categories: Category[] }>("/admin/product-categories", {
+        fields: "id,name,mpath",
+        limit: 1000,
+      }),
+    enabled: allowed,
+    select: (d) => categoryOptions(d.product_categories),
+  });
 
   if (!isLoading && !allowed) return <NoAccess />;
   const rows = q.data?.products ?? [];
   const count = q.data?.count ?? 0;
   const showStock = q.data?.stock ?? can("stock.view");
-  const tabs = TABS.filter((x) => showStock || !["low_stock", "out_of_stock"].includes(x.tab));
+  const tabs = TABS.filter((x) => showStock || !STOCK_TABS.includes(x.tab));
 
   return (
     <Container className="divide-y p-0">
@@ -164,11 +223,12 @@ const ProductsOverviewPage = () => {
       />
       <FilterTabs
         value={tab}
-        onValueChange={(next) => {
-          setTab(next);
-          setAlso(also.filter((a) => a !== next));
-          setOffset(0);
-        }}
+        onValueChange={(next) =>
+          setFilters({
+            tab: next === "all" ? "" : next,
+            also: also.filter((a) => a !== next).join(","),
+          })
+        }
         tabs={tabs.map(({ tab: value, label }) => ({
           value,
           label: (
@@ -183,11 +243,69 @@ const ProductsOverviewPage = () => {
           <SearchInput
             placeholder={t({ en: "Search name, handle or SKU", bn: "নাম, হ্যান্ডেল বা SKU খুঁজুন" })}
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setOffset(0);
-            }}
+            // One history entry per search: the first key adds it, the next keys replace it.
+            onChange={(e) => setFilters({ q: e.target.value }, { replace: search !== "" })}
           />
+        </div>
+        <div className="flex flex-wrap items-center gap-3 px-6 pb-3">
+          <div className="w-56">
+            <Select
+              value={brand || ANY}
+              onValueChange={(v) => setFilters({ brand: v === ANY ? "" : v })}
+            >
+              <Select.Trigger aria-label={t({ en: "Brand", bn: "ব্র্যান্ড" })}>
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Content>
+                <Select.Item value={ANY}>{t({ en: "Any brand", bn: "সব ব্র্যান্ড" })}</Select.Item>
+                {brands.data?.brands.map((b) => (
+                  <Select.Item key={b.id} value={b.id}>
+                    {b.name}
+                  </Select.Item>
+                ))}
+              </Select.Content>
+            </Select>
+          </div>
+          <div className="w-72">
+            <Select
+              value={category || ANY}
+              onValueChange={(v) => setFilters({ category: v === ANY ? "" : v })}
+            >
+              <Select.Trigger aria-label={t({ en: "Category", bn: "ক্যাটাগরি" })}>
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Content>
+                <Select.Item value={ANY}>
+                  {t({ en: "Any category", bn: "সব ক্যাটাগরি" })}
+                </Select.Item>
+                {categories.data?.map((c) => (
+                  <Select.Item key={c.id} value={c.id}>
+                    {c.label}
+                  </Select.Item>
+                ))}
+              </Select.Content>
+            </Select>
+          </div>
+          {category && (
+            <div className="flex items-center gap-x-2">
+              <Checkbox
+                id="overview-subcats"
+                checked={subcats}
+                onCheckedChange={(on) => setFilters({ subcats: on === true ? "" : "no" })}
+              />
+              <Label htmlFor="overview-subcats" size="small">
+                {t({ en: "Include sub-categories", bn: "সাব-ক্যাটাগরিসহ" })}
+              </Label>
+            </div>
+          )}
+          {(brands.isError || categories.isError) && (
+            <Text size="small" className="text-ui-fg-error" role="alert">
+              {t({
+                en: "The brand or category list could not be loaded. Reload the page.",
+                bn: "ব্র্যান্ড বা ক্যাটাগরির তালিকা লোড করা যায়নি। পেজটি আবার লোড করুন।",
+              })}
+            </Text>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2 px-6 pb-3">
           <Text size="small" className="text-ui-fg-subtle">
@@ -202,10 +320,11 @@ const ProductsOverviewPage = () => {
                   key={value}
                   type="button"
                   aria-pressed={on}
-                  onClick={() => {
-                    setAlso(on ? also.filter((a) => a !== value) : [...also, value]);
-                    setOffset(0);
-                  }}
+                  onClick={() =>
+                    setFilters({
+                      also: (on ? also.filter((a) => a !== value) : [...also, value]).join(","),
+                    })
+                  }
                 >
                   <Badge size="2xsmall" color={on ? "blue" : "grey"}>
                     {t(label)}

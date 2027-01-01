@@ -127,6 +127,12 @@ describe("check_tunnel (deploy.sh)", () => {
     expect(res.err).toContain("Public hostnames");
   });
 
+  it("stops when panel. (the new admin, issue 2308) goes straight to its container", () => {
+    const res = check(line([CADDY, CADDY, "http://admin:3100"]));
+    expect(res.code).toBe(1);
+    expect(res.err).toContain("http://admin:3100.");
+  });
+
   it("only warns, and names the check by hand, when the log has no list or there is none", () => {
     for (const log of [
       "INF Registered tunnel connection\n",
@@ -161,13 +167,13 @@ describe("check_tunnel (deploy.sh)", () => {
     const order = [
       '\ncheck_tunnel "$VERSION"\n',
       "\n  take_backup\n",
-      "medusa db:migrate\n",
+      "medusa-server medusa db:migrate 2>&1 | tee",
       "\noutside_before=$(outside_status)\n",
       '\ncompose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans',
       '\nsmoke_test "$VERSION" || rollback',
       '\ncheck_outside "$outside_before" || rollback',
       '\nwarm_up "$VERSION"\n',
-      '\necho "$VERSION" > "$ENV_DIR/current-release"',
+      '\n  echo "$VERSION" > "$ENV_DIR/current-release"',
     ].map(at);
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });

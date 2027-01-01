@@ -5,6 +5,7 @@ import {
   menuCss,
   NEVER_OFFERED_MENU,
   settingsLanding,
+  inviteRedirect,
   settingsRedirect,
   startRedirect,
 } from "../permissions";
@@ -72,5 +73,12 @@ describe("permission helpers", () => {
   it("nothing is granted before permissions load", () => {
     expect(hasAll(undefined, "orders.view")).toBe(false);
     expect(hasAny(undefined, "orders.view")).toBe(false);
+  });
+  it("sends Medusa's own invite page to Roles & staff (#2137)", () => {
+    expect(inviteRedirect("/settings/users/invite")).toBe("/settings/staff-roles");
+    expect(inviteRedirect("/settings/users/invite/")).toBe("/settings/staff-roles");
+    expect(inviteRedirect("/settings/users")).toBeNull();
+    expect(inviteRedirect("/settings/users/user_01")).toBeNull();
+    expect(inviteRedirect("/invite")).toBeNull(); // accepting an invite stays where it is
   });
 });

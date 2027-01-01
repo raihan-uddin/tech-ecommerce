@@ -128,6 +128,44 @@ medusaIntegrationTestRunner({
         expect(del.status).toBe(200);
       });
 
+      // The new admin at panel.<domain> (issue 2308) asks the API from its own server, over the
+      // Docker network: a bearer token, JSON, the staff member's address, and no Origin or
+      // Sec-Fetch-Site (no browser). ADMIN_CORS and AUTH_CORS do not list panel.<domain>.
+      it("a write from the new admin's server passes; a browser on panel.<domain> straight to the API is refused", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const writer = await staffUser(container, "writer");
+        const path = `/admin/users/${writer.user.id}/role`;
+        const server = { ...owner.headers, "x-forwarded-for": "203.0.113.7" };
+
+        const fromServer = await api.post(
+          path,
+          { role: "content_seo" },
+          { headers: server, ...ok },
+        );
+        expect(fromServer.status).toBe(200);
+        expect(await roleOf(writer.user.id)).toBe("content_seo");
+
+        const panel = `https://panel.${new URL(adminOrigin).hostname.replace(/^admin\./, "")}`;
+        const { adminCors, authCors } = container.resolve(ContainerRegistrationKeys.CONFIG_MODULE)
+          .projectConfig.http;
+        expect(adminCors).not.toContain("panel.");
+        expect(authCors).not.toContain("panel.");
+        for (const headers of [
+          { origin: panel, "sec-fetch-site": "same-site" },
+          { origin: panel },
+          { "sec-fetch-site": "same-site" },
+        ]) {
+          const res = await api.post(
+            path,
+            { role: "owner" },
+            { headers: { ...owner.headers, ...headers }, ...ok },
+          );
+          expect([headers, res.status]).toEqual([headers, 403]);
+        }
+        expect(await roleOf(writer.user.id)).toBe("content_seo");
+      });
+
       it("the same check for every way to delete a file: Medusa's own route is closed (issue 1970)", async () => {
         const owner = await staffUser(getContainer(), "owner");
         const { files } = (
