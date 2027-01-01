@@ -569,6 +569,8 @@ export const PRICE_TABLE = {
   },
   close: "Close",
   noPhoto: "No photo",
+} as const;
+
 // --- Product screen: activity card (issue 2364) ---
 export const ACTIVITY = {
   title: "Activity",
