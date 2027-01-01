@@ -9,6 +9,12 @@ import {
 } from "./fake-promotions.mjs";
 import { resetShipments, setShipmentsFake, shipmentsRoute } from "./fake-shipments.mjs";
 import { resetReviews, reviewsFake, reviewsRoute } from "./fake-reviews.mjs";
+import {
+  categoriesRoute,
+  categoriesState,
+  resetCategories,
+  setCategoriesFake,
+} from "./fake-categories.mjs";
 
 const port = Number(process.env.PORT ?? 4011);
 const log = [];
@@ -1191,6 +1197,7 @@ const server = createServer(async (req, res) => {
     resetShipments(); // Shipments (issue 581)
     resetReviews(); // Reviews & Q&A (issue 427)
     resetBrands(); // Brands (issue 394)
+    resetCategories(); // Categories & filters (issue 391)
     fillerBrands = 0; // Brand filter (issue 2339)
     orderWrites.clear(); // COD calls and staff notes (issue 2405)
     staffState = freshStaff(); // Settings → Staff
@@ -1209,6 +1216,9 @@ const server = createServer(async (req, res) => {
     return res.end(PNG);
   }
   if (req.method === "GET" && url.pathname === "/fake/state") return send(res, 200, product);
+  if (req.method === "GET" && url.pathname === "/fake/categories") {
+    return send(res, 200, categoriesState());
+  }
   if (req.method === "GET" && url.pathname === "/fake/promotions") {
     return send(res, 200, promotionsState());
   }
@@ -1244,6 +1254,10 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === "POST" && url.pathname === "/fake/brand-touch") {
     touchBrand(JSON.parse(raw));
+    return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/categories") {
+    setCategoriesFake(JSON.parse(raw || "{}"));
     return send(res, 204);
   }
   if (req.method === "POST" && url.pathname === "/fake/promotions") {
@@ -1446,6 +1460,8 @@ const server = createServer(async (req, res) => {
   }
   const branded = brandsRoute(req, url, body ?? {}, me); // Brands (issue 394)
   if (branded) return send(res, ...branded);
+  const categorised = categoriesRoute(req, url, body, me.permissions);
+  if (categorised) return send(res, categorised[0], categorised[1]);
   const promoted = promotionsRoute(req, url, body, { me, catalogue: products });
   if (promoted) return send(res, promoted[0], promoted[1]);
   const stocked = pricesOn && priceStockRoute(req, url, body); // Prices & stock (issue 2319)

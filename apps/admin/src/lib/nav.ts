@@ -232,6 +232,16 @@ const EXTRAS: readonly Extra[] = [
     requires: ["catalogue.edit", "prices.edit"],
   },
   {
+    id: "categories",
+    label: A.categories,
+    href: "/catalogue/categories",
+    section: A.catalogue,
+    kind: "page",
+    icon: "catalogue",
+    parent: "catalogue",
+    requires: ["catalogue.view"],
+  },
+  {
     id: "no-price",
     label: A.noPrice,
     href: "/catalogue?noprice=1",

@@ -39,6 +39,8 @@ The new admin is in English only for now.
 | The Media library itself: upload, tags, delete | Old admin ([chapter 3](03-products.md#the-media-library)) |
 | Reviews and questions | New admin: **Reviews & Q&A** |
 | Customer requests (**Demand**) | Old admin ([chapter 7](07-reviews-demand.md)) |
+| Brands, categories and their filters | New admin: **Catalogue** |
+| Delete a category, add a filter page or edit its text | Old admin ([chapter 4](04-categories-redirects.md)) |
 | Change a customer, settings, staff, SEO Center | Old admin |
 
 Your role is the same in both. A menu, card or button that is missing is not for your role ([chapter 11](11-menu-by-role.md)).
@@ -239,6 +241,25 @@ Open **Catalogue** and press **Brands**. The list shows each brand's logo, web a
 If it says "Someone else changed this brand meanwhile", nothing was saved. Copy what you typed, press **Load again**, and make your change again.
 
 Content & SEO staff can change the texts, not the brand itself.
+
+## Categories and filters
+
+Open **Catalogue** and press **Categories & filters**. The tree is on the left; press a name to open that category. Each text card has its own **Save**. Filters and the order are saved at once.
+
+- **Add category**: type the name and choose what it goes under. It starts hidden. Write its texts first, then switch on **Shown in the shop**.
+- **Change the order**: press **Reorder**, then drag a category or use its arrows. **Move** puts it under another main category, or makes it one. Press **Done** at the end.
+- **Change the page address**: the page first shows the old and the new address. Press **Change address**. Within a minute the old address leads to the new one, so old links keep working.
+- **Shown in the shop** off: the category and everything under it leave the shop. The products stay on sale.
+- **Filter attributes**: which filters customers see beside the products, how they look and in which order.
+- **Filter pages that Google may index**: **Hide from Google** or let Google index one again. To add one or edit its text, use the old admin.
+
+When something is not saved:
+
+- **"This address was not accepted"**: a page of the shop itself, a product or another category has it. Type another one.
+- **"Someone else changed this category meanwhile"**: copy your text, press **Load again** and make your change again.
+- **"Another save of the categories is still running"**: what you typed is still there. Try again in a moment.
+
+Content & SEO staff can change only the texts and the filter pages.
 
 ## Activity: who changed what
 
