@@ -68,6 +68,8 @@ test("Manager puts it on sale in taka: the other value live, Save only when chan
     card(page).getByText("৳18,000 now, was ৳18,500 until 20 Jan 2099, 6:00 pm"),
   ).toBeVisible();
   await expect(card(page).getByRole("button", { name: "Save sale" })).toHaveCount(0);
+  await expect(card(page).getByText("Normal price ৳18,500.")).toBeVisible();
+  await expect(card(page).getByText("Customers pay ৳18,500 now.")).toHaveCount(0);
   // The cash tile says it too.
   await expect(page.getByRole("group", { name: "Prices" })).toContainText(
     "৳18,000 now, was ৳18,500 until 20 Jan 2099, 6:00 pm",

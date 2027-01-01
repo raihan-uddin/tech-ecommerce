@@ -193,7 +193,7 @@ describe("Sale card (review of PR 2412)", () => {
     await userEvent.clear(price);
     await userEvent.type(price, "4300");
     await userEvent.click(screen.getByRole("button", { name: "Save sale" }));
-    await screen.findByText(/Customers pay ৳4,200 now/);
+    await screen.findByText(/Normal price ৳4,200/);
     expect(screen.getByLabelText("Sale price (whole taka)")).toHaveValue("4300");
   });
 });

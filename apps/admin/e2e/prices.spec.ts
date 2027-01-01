@@ -110,6 +110,13 @@ test("Catalogue → Prices: one row per variant with what customers pay, 50 prod
   await shot(page, "prices-tablet");
 });
 
+test("on a phone only the table scrolls sideways, not the page", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await expect(page.getByRole("table").getByRole("textbox").first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
 test("several rows saved at once, each on its own through the shop-price rule", async ({
   page,
 }) => {

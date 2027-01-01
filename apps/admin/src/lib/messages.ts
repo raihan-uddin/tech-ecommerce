@@ -519,6 +519,7 @@ export const SALE = {
   isPercent: (pct: number) => `${pct}% off the price customers pay now`,
   isAmount: (amount: string) => `Sale price ${amount}`,
   paid: (amount: string) => `Customers pay ${amount} now.`,
+  normal: (amount: string) => `Normal price ${amount}.`,
   starts: "Starts (Bangladesh time)",
   ends: "Ends (Bangladesh time)",
   flash: "Show as a flash deal",
