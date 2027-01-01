@@ -193,6 +193,6 @@ test.describe("what a role may not view", () => {
     );
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText(/^কিছুই সেভ হয়নি। ভ্যাটের সেটিংস শুধু মালিক/)).toBeVisible();
+    await expect(page.getByText(/^কিছুই সেভ হয়নি। ভ্যাটের সেটিংস \(/)).toBeVisible();
   });
 });
