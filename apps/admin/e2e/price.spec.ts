@@ -153,11 +153,12 @@ test("a whole-taka price saves through the shop-price route with Enter; the tile
   await page.keyboard.press("Enter");
   await expect(page.getByText("Enter a whole number of taka above 0")).toBeVisible();
   expect(await writes()).toEqual([]);
-  await field.fill("19,500");
+  // ৳19,000 still fits the card price ৳19,425: nothing more is sent.
+  await field.fill("19,000");
   await page.keyboard.press("Enter");
-  await expect(tile(page, "Cash price")).toContainText("৳19,500");
+  await expect(tile(page, "Cash price")).toContainText("৳19,000");
   await expect(prices(page).getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-  expect(await posted(shopPrice)).toEqual({ amount: 19500, remove_region: false });
+  expect(await posted(shopPrice)).toEqual({ amount: 19000, remove_region: false });
   expect(await writes()).toEqual([`POST ${shopPrice}`]);
 });
 
@@ -262,12 +263,16 @@ test("call for price off: asks for the new price in the same step", async ({ pag
   await expect(toggle).not.toBeChecked();
   await expect(tile(page, "Cash price")).toContainText("৳20,000");
   await expect(page.getByText("This product has no price")).toHaveCount(0);
-  expect(await writes()).toEqual([`POST ${pricing}`, `POST ${shopPrice}`]);
-  expect(await posted(pricing)).toEqual({ card_amount: null, call_for_price: false });
-  expect(await posted(shopPrice)).toEqual({ amount: 20000, remove_region: false });
+  // One save: call for price goes off together with the price (issue 2355).
+  expect(await writes()).toEqual([`POST ${shopPrice}`]);
+  expect(await posted(shopPrice)).toEqual({
+    amount: 20000,
+    remove_region: false,
+    call_for_price: false,
+  });
 });
 
-test("call for price off: a failed price keeps the input, and Retry sends only the price", async ({
+test("call for price off: a failed save keeps the input, and Retry sends it again", async ({
   page,
 }) => {
   await fakePost("/fake/pricing", { shop: null, card: null, cfp: true });
@@ -282,10 +287,10 @@ test("call for price off: a failed price keeps the input, and Retry sends only t
   await dialog.getByRole("button", { name: "Retry" }).click();
   await expect(dialog).toBeHidden();
   await expect(tile(page, "Cash price")).toContainText("৳20,000");
-  expect(await writes()).toEqual([`POST ${pricing}`, `POST ${shopPrice}`, `POST ${shopPrice}`]);
+  expect(await writes()).toEqual([`POST ${shopPrice}`, `POST ${shopPrice}`]);
 });
 
-test("call for price off: closing after a failed price switches call for price on again", async ({
+test("call for price off: closing after a failed save leaves call for price on, nothing to undo", async ({
   page,
 }) => {
   await publish();
@@ -304,10 +309,79 @@ test("call for price off: closing after a failed price switches call for price o
   await expect(toggle).toBeChecked();
   await expect(tile(page, "Cash price")).toContainText("Call for price");
   await expect(page.getByText("This product has no price")).toHaveCount(0);
-  expect(await writes()).toEqual([`POST ${pricing}`, `POST ${shopPrice}`, `POST ${pricing}`]);
-  expect(await posted(pricing)).toEqual({ card_amount: null, call_for_price: true });
+  // The one save failed as a whole: no second request to switch it back on.
+  expect(await writes()).toEqual([`POST ${shopPrice}`]);
   const state = (await (await fetch(`${fake}/fake/pricing`)).json()) as { cfp: boolean };
   expect(state.cfp).toBe(true);
+});
+
+test("cash price rise past the card price: the card field is prefilled and saved with it", async ({
+  page,
+}) => {
+  // ৳18,500 with card ৳19,425 (5 % more): ৳19,500 leaves the card price below cash.
+  await open(page, manager);
+  await prices(page).getByRole("button", { name: "Change cash price" }).click();
+  await page.getByLabel("New cash price (whole taka)").fill("19500");
+  await expect(prices(page)).toContainText(
+    "The card price ৳19,425 does not fit the new price: a card price lies between ৳19,500 and ৳29,250.",
+  );
+  const card = page.getByLabel("New card price (whole taka)");
+  // The same 5 % over the new price.
+  await expect(card).toHaveValue("20475");
+  await shot(page, "card-fix");
+  // Outside the limits: Save waits.
+  await card.fill("29251");
+  await expect(prices(page)).toContainText(
+    "Enter whole taka between ৳19,500 and ৳29,250, or remove the card price.",
+  );
+  await expect(prices(page).getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await card.fill("21000");
+  await prices(page).getByRole("button", { name: "Save", exact: true }).click();
+  await expect(tile(page, "Cash price")).toContainText("৳19,500");
+  await expect(tile(page, "Card price")).toContainText("৳21,000");
+  expect(await writes()).toEqual([`POST ${shopPrice}`]);
+  expect(await posted(shopPrice)).toEqual({
+    amount: 19500,
+    remove_region: false,
+    card_amount: 21000,
+  });
+});
+
+test("cash price with the card price removed instead; a price that fits sends no card price", async ({
+  page,
+}) => {
+  await open(page, manager);
+  await prices(page).getByRole("button", { name: "Change cash price" }).click();
+  await page.getByLabel("New cash price (whole taka)").fill("19000");
+  // ৳19,425 still fits ৳19,000: no card field.
+  await expect(page.getByLabel("New card price (whole taka)")).toHaveCount(0);
+  await page.getByLabel("New cash price (whole taka)").fill("30000");
+  await prices(page).getByRole("checkbox", { name: "Remove the card price instead" }).click();
+  await expect(page.getByLabel("New card price (whole taka)")).toBeDisabled();
+  await page.keyboard.press("Enter");
+  await expect(tile(page, "Card price")).toContainText("Not set");
+  expect(await posted(shopPrice)).toEqual({
+    amount: 30000,
+    remove_region: false,
+    card_amount: null,
+  });
+});
+
+test("the server's card-rule refusal shows our own text, never the server's", async ({ page }) => {
+  await open(page, manager);
+  await fakePost("/fake/answer", {
+    method: "POST",
+    path: shopPrice,
+    status: 400,
+    body: { type: "invalid_data", message: "This price leaves the card price (19425) outside" },
+  });
+  await prices(page).getByRole("button", { name: "Change cash price" }).click();
+  await page.getByLabel("New cash price (whole taka)").fill("19000");
+  await page.keyboard.press("Enter");
+  await expect(prices(page).getByRole("alert")).toContainText(
+    "The shop refused the card price with this price. Load the prices again, check both, and save.",
+  );
+  await expect(page.getByText("outside", { exact: false })).toHaveCount(0);
 });
 
 test("after a save or Cancel, focus is back on the tile's Change button", async ({ page }) => {

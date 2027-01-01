@@ -34,6 +34,10 @@ async function variant(id: string): Promise<Record<string, unknown>> {
   return (await fetch(`${fake}/fake/prices/variant?id=${id}`)).json();
 }
 
+async function posted(path: string): Promise<unknown> {
+  return (await fetch(`${fake}/fake/body?path=${path}`)).json();
+}
+
 async function writes(): Promise<string[]> {
   const log = (await (await fetch(`${fake}/log`)).json()) as string[];
   return log.filter((l) => l.startsWith("POST /admin/"));
@@ -206,8 +210,11 @@ test("call for price per row: on warns and deletes the price; off needs a price 
   );
   await cfp(page, "Clearview Recorder 16").uncheck();
   await expect(price(page, "Clearview Recorder 16")).toBeEnabled();
-  // The row that needs a price is held back; the other one is saved.
+  // The row that needs a price is held back; the other one is saved, and the status says so.
   await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "1 saved. 1 skipped: it needs a fix." }),
+  ).toBeAttached();
   await expect(row(page, "Clearview Recorder 16")).toContainText(
     "Type a price, or switch call for price on.",
   );
@@ -224,15 +231,21 @@ test("call for price per row: on warns and deletes the price; off needs a price 
   await price(page, "Clearview Recorder 16").fill("25000");
   await bar(page).getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("status").filter({ hasText: "1 saved." })).toBeAttached();
-  // Switched off first, then the price.
+  // Switched off together with the price, in one save (issue 2355).
   expect((await writes()).filter((l) => l.includes(NVR))).toEqual([
-    `POST /admin/variants/${NVR}/pricing`,
     `POST /admin/variants/${NVR}/shop-price`,
   ]);
+  expect(await posted(`/admin/variants/${NVR}/shop-price`)).toEqual({
+    amount: 25000,
+    remove_region: true,
+    call_for_price: false,
+  });
   expect(await variant(NVR)).toMatchObject({ cfp: false, shop: 25000 });
 });
 
-test("call for price off, then the price fails: call for price goes back on", async ({ page }) => {
+test("call for price off and the price fail together: call for price stays on, nothing changes", async ({
+  page,
+}) => {
   await open(page);
   await fakePost("/fake/answer", {
     method: "POST",
@@ -246,19 +259,13 @@ test("call for price off, then the price fails: call for price goes back on", as
   await expect(row(page, "Clearview Recorder 16")).toContainText(
     "Not saved: the shop's server did not answer",
   );
-  await expect(row(page, "Clearview Recorder 16")).toContainText(
-    "Call for price is on again, as before: the price was not saved.",
-  );
   await expect(price(page, "Clearview Recorder 16")).toHaveValue("25000");
   expect(await variant(NVR)).toMatchObject({ cfp: true, shop: null });
   expect((await writes()).filter((l) => l.includes(NVR))).toEqual([
-    `POST /admin/variants/${NVR}/pricing`,
     `POST /admin/variants/${NVR}/shop-price`,
-    `POST /admin/variants/${NVR}/pricing`,
   ]);
-  await shot(page, "prices-cfp-back-on");
 
-  // Saving again works: off, then the price.
+  // Saving again works, in one request again.
   await bar(page).getByRole("button", { name: "Save" }).click();
   await expect(row(page, "Clearview Recorder 16")).toContainText("Saved");
   expect(await variant(NVR)).toMatchObject({ cfp: false, shop: 25000 });
@@ -288,33 +295,56 @@ test("changed by someone else meanwhile: that row writes nothing and keeps the t
   expect(await variant("variant_01JG3Z8Q4W5E6R7T8Y9W0VPX03")).toMatchObject({ shop: 170 });
 });
 
-test("a price that leaves the card price outside 1×–1.5× is held back with a link", async ({
+test("a price the card price no longer fits: a card field with the suggestion, saved together", async ({
   page,
 }) => {
-  await open(page);
-  // Card price ৳4,000: a price of ৳2,000 allows at most ৳3,000.
+  // A role without the cost: no margin question in between.
+  await open(page, pricer);
+  // Card ৳4,000 over a price of ৳3,000: at ৳2,000 it must lie between ৳2,000 and ৳3,000.
   await price(page, "Bolt Bullet range · 2 MP").fill("2000");
   const r = row(page, "Bolt Bullet range · 2 MP");
   await expect(r).toContainText(
-    "The card price (৳4,000) must be between this price and 1.5× it. Change it on the product page first.",
+    "The card price ৳4,000 does not fit this price: a card price lies between ৳2,000 and ৳3,000.",
   );
-  await expect(r.getByRole("link", { name: "Open the product page" })).toHaveAttribute(
-    "href",
-    "/catalogue/products/prod_01JG3Z8Q4W5E6R7T8Y9W0VP002",
-  );
-  await expect(price(page, "Bolt Bullet range · 2 MP")).toHaveAttribute("aria-invalid", "true");
+  const card = page.getByRole("textbox", { name: "New card price of Bolt Bullet range · 2 MP" });
+  // The same markup over the new price (4000 / 3000 × 2000).
+  await expect(card).toHaveValue("2667");
+  await shot(page, "prices-card");
+
+  // A card price outside the limits holds the row back; the others save.
+  await card.fill("3001");
+  await expect(r).toContainText("Card price: whole taka from ৳2,000 to ৳3,000, or remove it.");
+  await expect(card).toHaveAttribute("aria-invalid", "true");
   await price(page, "Patch cord 05").fill("155");
   await bar(page).getByRole("button", { name: "Save" }).click();
   await expect(row(page, "Patch cord 05")).toContainText("Saved");
   await expect(bar(page)).toContainText("1 change");
   expect((await writes()).some((l) => l.includes("VP201"))).toBe(false);
-  expect(await variant(BUL2)).toMatchObject({ shop: 3000 });
-  await shot(page, "prices-card");
 
-  // Within the limits it saves.
-  await price(page, "Bolt Bullet range · 2 MP").fill("3200");
+  await card.fill("2800");
   await bar(page).getByRole("button", { name: "Save" }).click();
   await expect(r).toContainText("Saved");
+  expect(await posted(`/admin/variants/${BUL2}/shop-price`)).toEqual({
+    amount: 2000,
+    remove_region: true,
+    card_amount: 2800,
+  });
+  expect(await variant(BUL2)).toMatchObject({ shop: 2000, card: 2800 });
+});
+
+test("the card price can be removed instead, in the same save", async ({ page }) => {
+  // A role without the cost: no margin question in between.
+  await open(page, pricer);
+  await price(page, "Bolt Bullet range · 2 MP").fill("2000");
+  await page
+    .getByRole("checkbox", { name: "Remove the card price of Bolt Bullet range · 2 MP instead" })
+    .click();
+  await expect(
+    page.getByRole("textbox", { name: "New card price of Bolt Bullet range · 2 MP" }),
+  ).toBeDisabled();
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(row(page, "Bolt Bullet range · 2 MP")).toContainText("Saved");
+  expect(await variant(BUL2)).toMatchObject({ shop: 2000, card: null });
 });
 
 test("filters live in the URL; changing page with unsaved changes asks first; Discard", async ({
