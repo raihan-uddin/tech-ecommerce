@@ -104,31 +104,33 @@ type ProductSnap = {
 };
 
 /**
- * The workflow step this hook wraps. Throws at boot when Medusa no longer exposes `handlers_`
+ * The workflow step a hook wraps. Throws at boot when Medusa no longer exposes `handlers_`
  * or the step's invoke, and when `StepResponse.toJSON()` loses the fields the wrapper reads.
- * `workflow` is the real registration unless a test passes a stand-in.
+ * `feature` names the hook in the error (issue 2473). `workflow` is the real registration unless
+ * a test passes a stand-in.
  */
 export function requireStepHandler(
   workflowId: string,
   stepId: string,
   workflow: unknown = WorkflowManager.getWorkflow(workflowId),
+  feature = "Automatic slug redirects",
 ): StepHandler {
   const handlers = (workflow as { handlers_?: unknown } | undefined)?.handlers_;
   if (!(handlers instanceof Map)) {
     throw new Error(
-      `${FILE}: workflow "${workflowId}" has no handlers_ map. Medusa's private step map changed, so automatic slug redirects cannot attach.`,
+      `${FILE}: workflow "${workflowId}" has no handlers_ map. Medusa's private step map changed, so ${feature} cannot attach.`,
     );
   }
   const handler = handlers.get(stepId) as { invoke?: unknown; compensate?: unknown } | undefined;
   if (!handler || typeof handler.invoke !== "function") {
     throw new Error(
-      `${FILE}: workflow "${workflowId}" is missing an invoke handler for step "${stepId}". Automatic slug redirects cannot attach.`,
+      `${FILE}: workflow "${workflowId}" is missing an invoke handler for step "${stepId}". ${feature} cannot attach.`,
     );
   }
   const sample = new StepResponse([], { prevProducts: [] }).toJSON() as Record<string, unknown>;
   if (!("output" in sample) || !("compensateInput" in sample)) {
     throw new Error(
-      `${FILE}: StepResponse.toJSON() no longer has "output" and "compensateInput". Automatic slug redirects cannot read the old handle.`,
+      `${FILE}: StepResponse.toJSON() no longer has "output" and "compensateInput". ${feature} cannot read the step's answer.`,
     );
   }
   return handler as StepHandler;

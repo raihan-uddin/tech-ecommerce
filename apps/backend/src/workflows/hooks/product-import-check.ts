@@ -242,9 +242,10 @@ const LOCK_SECONDS = 30 * 60;
 
 type Args = Parameters<ReturnType<typeof requireStepHandler>["invoke"]>[0];
 const WRAPPED = Symbol.for("technova.productImportCheck.wrapped");
+const IMPORT_CHECK = "The product import check (product-import-check.ts)";
 
 for (const { workflowId, readStepId, writeStepId, readsText } of IMPORTS) {
-  const read = requireStepHandler(workflowId, readStepId);
+  const read = requireStepHandler(workflowId, readStepId, undefined, IMPORT_CHECK);
   if ((read as Record<symbol, boolean>)[WRAPPED]) continue;
   (read as Record<symbol, boolean>)[WRAPPED] = true;
   const readFile = read.invoke;
@@ -295,7 +296,7 @@ for (const { workflowId, readStepId, writeStepId, readsText } of IMPORTS) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, importRefusalMessage(refusal));
   };
 
-  const write = requireStepHandler(workflowId, writeStepId);
+  const write = requireStepHandler(workflowId, writeStepId, undefined, IMPORT_CHECK);
   const writeProducts = write.invoke;
   write.invoke = async (args: Args) => {
     try {

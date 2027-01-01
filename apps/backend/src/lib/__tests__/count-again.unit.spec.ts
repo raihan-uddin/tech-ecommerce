@@ -12,7 +12,10 @@ describe("variantsSwitchedOn", () => {
           { id: "prod_4" },
         ],
       }),
-    ).toEqual(["v1", "v3"]);
+    ).toEqual([
+      { variant_id: "v1", product_id: "prod_1" },
+      { variant_id: "v3", product_id: "prod_2" },
+    ]);
   });
 
   it("reads a selector's update, and input nested under data", () => {
@@ -20,8 +23,24 @@ describe("variantsSwitchedOn", () => {
       selector: { id: "prod_1" },
       update: { variants: [{ id: "v1", manage_inventory: "true" }] },
     };
-    expect(variantsSwitchedOn(update)).toEqual(["v1"]);
-    expect(variantsSwitchedOn({ data: update })).toEqual(["v1"]);
+    const v1 = [{ variant_id: "v1", product_id: "prod_1" }];
+    expect(variantsSwitchedOn(update)).toEqual(v1);
+    expect(variantsSwitchedOn({ data: update })).toEqual(v1);
+  });
+
+  it("no product when the write names none or several (issue 2473)", () => {
+    const variants = [{ id: "v1", manage_inventory: true }];
+    const none = [{ variant_id: "v1", product_id: null }];
+    expect(
+      variantsSwitchedOn({ selector: { id: ["prod_1", "prod_2"] }, update: { variants } }),
+    ).toEqual(none);
+    expect(variantsSwitchedOn({ selector: { status: "draft" }, update: { variants } })).toEqual(
+      none,
+    );
+    expect(variantsSwitchedOn({ selector: { id: ["prod_1"] }, update: { variants } })).toEqual([
+      { variant_id: "v1", product_id: "prod_1" },
+    ]);
+    expect(variantsSwitchedOn({ products: [{ variants }] })).toEqual(none);
   });
 
   it("nothing for a write without variants, a new variant, or no input", () => {

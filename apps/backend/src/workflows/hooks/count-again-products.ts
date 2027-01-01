@@ -19,16 +19,24 @@ import { requireStepHandler } from "./slug-redirects";
 type StepArgs = { container: MedusaContainer; payload?: unknown };
 const WRAPPED = Symbol.for("technova.countAgainProducts.wrapped");
 
-const handler = requireStepHandler(updateProductsWorkflowId, updateProductsStepId) as {
+const handler = requireStepHandler(
+  updateProductsWorkflowId,
+  updateProductsStepId,
+  undefined,
+  "Counting switched on again (count-again-products.ts)",
+) as {
   invoke: (args: StepArgs) => Promise<unknown>;
 } & Record<symbol, boolean>;
 if (!handler[WRAPPED]) {
   handler[WRAPPED] = true;
   const invoke = handler.invoke;
   handler.invoke = async (args: StepArgs) => {
-    const ids = variantsSwitchedOn(args.payload);
-    await refuseOrdersNotHeld(args.container, ids);
-    await relinkLastItems(args.container, ids);
+    const written = variantsSwitchedOn(args.payload);
+    await refuseOrdersNotHeld(
+      args.container,
+      written.map((w) => w.variant_id),
+    );
+    await relinkLastItems(args.container, written);
     return invoke(args);
   };
 }

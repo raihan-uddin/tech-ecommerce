@@ -146,10 +146,13 @@ test("saved but not read again: the saved number stays, with a warning", async (
   await expect(warning).toBeVisible();
   expect((await levels(DOME))[AGARGAON]!.stocked).toBe(16);
   await expect(bar(page)).not.toContainText("change");
+  // Counted again by someone else meanwhile: "Try again" shows their number, not the kept one.
+  await fakePost("/fake/prices/stock", { variant: DOME, location: AGARGAON, stocked: 7 });
   await fakePost("/fake/prices/stock-read", { fail: false });
   await warning.getByRole("button", { name: "Try again" }).click();
   await expect(warning).toHaveCount(0);
-  await expect(stockBox(page, "Acme Dome 4MP")).toHaveValue("16");
+  await expect(stockBox(page, "Acme Dome 4MP")).toHaveValue("7");
+  await expect(bar(page)).not.toContainText("change");
 });
 
 test("a number the shop does not take needs a fix and is not sent", async ({ page }) => {

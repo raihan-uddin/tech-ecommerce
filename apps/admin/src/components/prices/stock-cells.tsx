@@ -42,6 +42,18 @@ export function useStockColumns(
   const [drafts, setDrafts] = useState<Record<string, StockDraft>>({});
   const [states, setStates] = useState<Record<string, CellState>>({});
   const stock = enabled ? query.data : undefined;
+  // Read again (issue 2473): a number kept because the read after its save failed, or any other
+  // at the number seen, is no change; the box shows the number read.
+  const [readAt, setReadAt] = useState(query.dataUpdatedAt);
+  if (query.dataUpdatedAt !== readAt) {
+    setReadAt(query.dataUpdatedAt);
+    setDrafts((all) => {
+      const out = Object.fromEntries(
+        Object.entries(all).filter(([, d]) => d.text.trim() !== String(d.seen)),
+      );
+      return Object.keys(out).length === Object.keys(all).length ? all : out;
+    });
+  }
   const { valid, invalid } = stockChanges(variantIds, stock, drafts);
 
   function setText(variantId: string, place: StockLocation, text: string) {
