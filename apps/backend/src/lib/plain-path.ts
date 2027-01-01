@@ -75,6 +75,37 @@ export function hasNul(body: unknown): boolean {
   return false;
 }
 
+/** Real bodies, callbacks and import files have at most about 10 levels. */
+export const MAX_LEVELS = 50;
+
+/** Shown to staff too (বাংলা: admin/lib/sdk.ts). */
+export const TOO_MANY_LEVELS = `The data has too many levels inside each other. Use at most ${MAX_LEVELS} levels.`;
+
+/** Whether objects and lists are inside each other more than `MAX_LEVELS` times. Not recursive. */
+export function isTooDeep(body: unknown): boolean {
+  const isOpen = (value: unknown): value is object => typeof value === "object" && value !== null;
+  let level = [body].filter(isOpen);
+  for (let depth = 1; level.length; depth++) {
+    if (depth > MAX_LEVELS) return true;
+    const inside: object[] = [];
+    for (const value of level) {
+      for (const inner of Object.values(value)) if (isOpen(inner)) inside.push(inner);
+    }
+    level = inside;
+  }
+  return false;
+}
+
+/**
+ * Every route, callbacks (`/hooks`) too: a body with very many levels keeps the server busy for
+ * seconds. Runs before anything else looks into the body. A query string needs no check: it is
+ * read to a few levels only.
+ */
+export function notTooDeep(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
+  if (!isTooDeep(req.body)) return next();
+  res.status(400).json({ type: "invalid_data", message: TOO_MANY_LEVELS });
+}
+
 /** Fields whose own route takes the character out, or answers it like any other unknown value. */
 const OWN_RULE: { path: RegExp; fields: string[] }[] = [
   // lib/reviews.ts, plainText

@@ -3,6 +3,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
 import { createStep, createWorkflow } from "@medusajs/framework/workflows-sdk";
 import { updateProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { TOO_MANY_LEVELS } from "../../src/lib/plain-path";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -336,6 +337,20 @@ medusaIntegrationTestRunner({
           expect([...was.content_status.unique!].sort()).toEqual(
             [ids.changed, ids["changed-no-metadata"], ids["mark-sent-back"]].sort(),
           );
+        },
+      );
+
+      it.each(Object.keys(routes))(
+        "%s: a metadata column with too many levels is refused",
+        async (path) => {
+          const { headers } = await staffUser(getContainer(), "owner");
+          const deep = JSON.parse("[".repeat(1500) + "]".repeat(1500));
+          const file = `${HEADER}\n,deep,Deep,draft,${jsonCell({ a: deep }, "")},One,Size,One`;
+          const refused = await routes[path]!(api as Api, headers, file, getContainer());
+          expect([refused.status, refused.data]).toMatchObject([
+            400,
+            { message: expect.stringContaining(TOO_MANY_LEVELS) },
+          ]);
         },
       );
 
