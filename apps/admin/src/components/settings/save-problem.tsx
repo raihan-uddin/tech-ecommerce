@@ -8,7 +8,13 @@ import { PRODUCT, SCREEN_STATES } from "../../lib/messages.ts";
  * Why a settings card was not saved. "Changed meanwhile" offers Load again, which drops what was
  * typed in the card; any other refusal keeps it for another try.
  */
-export function SaveProblem({ error, reload }: { error: Error | null; reload: () => void }) {
+export function SaveProblem({
+  error,
+  reload,
+}: {
+  error: Error | null;
+  reload: () => Promise<void>;
+}) {
   const state = error instanceof ApiError ? error.state : error ? "error" : null;
   if (state === "conflict") {
     return (
@@ -17,7 +23,7 @@ export function SaveProblem({ error, reload }: { error: Error | null; reload: ()
         live
         title={SCREEN_STATES.conflict.title}
         action={
-          <Button variant="secondary" onClick={reload}>
+          <Button variant="secondary" onClick={() => void reload()}>
             {SCREEN_STATES.conflict.action}
           </Button>
         }

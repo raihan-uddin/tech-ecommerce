@@ -253,10 +253,11 @@ function InstallationCard({
       <p className="text-caption text-fg-muted">{T.more}</p>
       <SaveProblem
         error={save.error}
-        reload={() => {
+        // What was typed goes once their version is here, so the next change starts from it.
+        reload={async () => {
+          await qc.refetchQueries({ queryKey: KEY });
           setDraft(null);
           save.reset();
-          void qc.invalidateQueries({ queryKey: KEY });
         }}
       />
     </Card>
