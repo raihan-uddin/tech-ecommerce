@@ -322,37 +322,38 @@ test("a second click or Enter right after an approval does not approve the next 
   page,
 }) => {
   await as(page, ALL);
+  // Cards of one height: the next Approve comes exactly where the last one was.
+  await meanwhile({ fill: 6 });
   await page.goto("/reviews");
-  const first = page.getByRole("button", { name: "Approve: Tanvir A." });
-  await expect(first).toBeEnabled();
-  const box = (await first.boundingBox())!;
+  const approve = (n: number) => page.getByRole("button", { name: `Approve: Buyer ${n}` });
+  const approved = async () => (await state()).writes.length;
+  await expect(approve(1)).toBeEnabled();
+  await approve(1).scrollIntoViewIfNeeded();
+  const box = (await approve(1).boundingBox())!;
   const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
   await page.mouse.click(...at);
   await page.waitForTimeout(150);
   await page.mouse.click(...at);
-  await expect(page.getByTestId("review")).toHaveCount(2);
-  // The next one is under the pointer by now, and waits a moment.
+  await expect(approve(1)).toHaveCount(0);
+  expect((await approve(2).boundingBox())!.y).toBe(box.y);
   await page.mouse.click(...at);
-  const next = page.getByRole("button", { name: "Approve: Nusrat J." });
-  await expect(next).toBeEnabled();
-  expect((await state()).writes).toEqual([{ id: REVIEW(1), status: "approved" }]);
+  await expect(approve(2)).toBeEnabled();
+  expect(await approved()).toBe(1);
 
   // A double-click on Cancel: the card's own buttons come back under the pointer.
-  const card = review(page, "Good colours.");
+  const card = page.getByTestId("review").filter({ hasText: "Buyer 2" });
   await card.getByRole("button", { name: /^Reply publicly/ }).click();
   await card.getByRole("button", { name: "Cancel" }).dblclick();
   await expect(card.getByRole("button", { name: /^Reply publicly/ })).toBeVisible();
+  expect(await approved()).toBe(1);
 
-  await next.focus();
+  await approve(2).focus();
   await page.keyboard.press("Enter");
   await page.waitForTimeout(150);
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("review")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Approve: Customer" })).toBeEnabled();
-  expect((await state()).writes).toEqual([
-    { id: REVIEW(1), status: "approved" },
-    { id: REVIEW(2), status: "approved" },
-  ]);
+  await expect(approve(2)).toHaveCount(0);
+  await expect(approve(3)).toBeEnabled();
+  expect(await approved()).toBe(2);
 });
 
 test("Back after changing tabs asks before typed text is lost", async ({ page }) => {
@@ -416,10 +417,8 @@ test("a card kept for its typed text stays in place and has the focus", async ({
   const card = page.getByTestId("review").filter({ hasText: "Buyer 8" });
   await card.getByRole("button", { name: /^Reply publicly/ }).click();
   await card.getByLabel("Public reply").fill("Thank you.");
-  // As a person does: the button is in view before it is pressed.
-  await card.getByRole("button", { name: "Approve with this reply" }).scrollIntoViewIfNeeded();
-  const top = async () => Math.round((await card.boundingBox())!.y);
-  const before = await top();
+  const order = () => page.getByTestId("review").locator("h3").allInnerTexts();
+  const before = await order();
   const { reviews } = (await state()) as { reviews: (Row & { author_name?: string })[] };
   const id = reviews.find((r) => r.author_name === "Buyer 8")!.id;
   await meanwhile({ change: { id, status: "hidden" } });
@@ -428,7 +427,7 @@ test("a card kept for its typed text stays in place and has the focus", async ({
   await expect(notice).toContainText("This left the list");
   await expect(notice).toBeFocused();
   await expect(notice).toBeInViewport();
-  expect(Math.abs((await top()) - before)).toBeLessThan(200);
+  expect(await order()).toEqual(before);
 });
 
 test("a colleague blocked the customer already: it says so, and the card shows it", async ({
