@@ -173,3 +173,17 @@ export function marginRefusal(error: unknown): MarginRefusal | null {
   const code = error instanceof ApiError ? error.code : null;
   return code === "below_margin" || code === "needs_cost_view" ? code : null;
 }
+
+/**
+ * Whether the refusal (and the Owner's reason in it) is on the screen: after a refusal, and while a
+ * save with the reason runs or when that save failed for another cause, so the reason never
+ * vanishes under the person's hands.
+ */
+export function marginAsked(save: {
+  error: unknown;
+  isSuccess: boolean;
+  variables?: { reason?: string } | undefined;
+}): MarginRefusal | null {
+  if (save.isSuccess) return null;
+  return marginRefusal(save.error) ?? (save.variables?.reason ? "below_margin" : null);
+}

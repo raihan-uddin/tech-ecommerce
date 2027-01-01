@@ -13,6 +13,7 @@ import {
 } from "@technova/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContext, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { activityKey } from "../../lib/activity.ts";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { PRODUCT, SCREEN_STATES, STOCK as T } from "../../lib/messages.ts";
@@ -22,7 +23,7 @@ import {
   onHandAt,
   openDraft,
   parseQuantity,
-  readStock,
+  stockQuery,
   stockSummary,
   StockUnreadError,
   type Draft,
@@ -64,15 +65,9 @@ export function StockCard() {
 function Card() {
   const { product, rights } = useProduct();
   const qc = useQueryClient();
-  const key = ["stock", product.id];
-  const stock = useQuery({
-    queryKey: key,
-    queryFn: () => readStock(product.id),
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    // Offline, a read fails like any other instead of waiting with the old numbers on the screen.
-    networkMode: "always",
-  });
+  const options = stockQuery(product.id);
+  const key = options.queryKey;
+  const stock = useQuery(options);
   const [open, setOpen] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, Draft | undefined>>({});
   const [notice, setNotice] = useState("");
@@ -96,6 +91,8 @@ function Card() {
     while (qc.getQueryState(key)?.fetchStatus === "fetching") {
       await qc.refetchQueries({ queryKey: key }, { cancelRefetch: false });
     }
+    // After the stock: the log gets its entry as the save's answer goes out.
+    void qc.invalidateQueries({ queryKey: activityKey(product.id) });
     const now = qc.getQueryState<ProductStock>(key);
     return now?.status === "success" ? now.data : undefined;
   }

@@ -253,15 +253,23 @@ test("below the minimum margin: the row warns, a manager is refused, the Owner g
   const reason = card(page).getByLabel(/^Reason/);
   await reason.fill("Clearing old stock");
   // The server does not answer: the reason is still there when the save is tried again.
-  await fakePost("/fake/answer", { method: "POST", path, status: 503, body: { message: "down" } });
+  await fakePost("/fake/answer", {
+    method: "POST",
+    path,
+    status: 503,
+    body: { message: "down" },
+    delayMs: 1500,
+  });
   await reason.press("Enter");
-  await expect(reason).toHaveCount(0);
-  await save(page).click();
+  await reason.press("Enter");
+  // A price typed while it runs goes with the next try, not the one sent before.
+  await amount(page, 1).fill("16900");
+  await expect(card(page).getByRole("alert")).toBeVisible();
   await expect(reason).toHaveValue("Clearing old stock");
   await card(page).getByRole("button", { name: "Save with this reason" }).click();
   await expect(card(page).getByText("Saved", { exact: true })).toBeVisible();
   expect(await posted()).toEqual({
-    tiers: [{ min_quantity: 5, amount: 17000 }],
+    tiers: [{ min_quantity: 5, amount: 16900 }],
     below_margin_reason: "Clearing old stock",
   });
 });

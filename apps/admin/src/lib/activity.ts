@@ -1,17 +1,23 @@
 import { formatPrice } from "@technova/ui";
-import { oldAdminHref } from "./product.ts";
+import { ACTIVITY, PRICES } from "./messages.ts";
+import { oldAdminHref, type Product } from "./product.ts";
+import type { ProductStock } from "./stock.ts";
 
 /**
- * The product screen's activity card (issue 2364): the last changes recorded for the product,
- * read from `GET /admin/audit` (`audit.view`) with the old admin's History filters (#732). The
- * server decides what an entry shows (support-access reasons only for `staff.manage`); this file
- * only builds the request and turns an entry's before → after into readable rows.
+ * The product screen's activity card (issue 2364): the last changes recorded for the product, its
+ * variants and its stock (issue 2437), read from `GET /admin/audit` (`audit.view`). The server
+ * decides which entries there are and what they show (cost only with `cost.view`, support-access
+ * reasons only for `staff.manage`); this file only builds the request and turns an
+ * entry's before → after into readable rows.
  */
 export const HISTORY_LIMIT = 20;
 
-export const auditPath = (entityId: string) =>
+/** The card's query. Every save on the screen that the log records marks it as old. */
+export const activityKey = (productId: string) => ["product-activity", productId];
+
+export const auditPath = (productId: string) =>
   `/admin/audit?${new URLSearchParams({
-    entity_id: entityId,
+    product_id: productId,
     limit: String(HISTORY_LIMIT),
     offset: "0",
   })}` as const;
@@ -36,11 +42,11 @@ export type Kind = "details" | "text" | "prices" | "stock" | "photos" | "checks"
 
 export function kindOf(action: string): Kind {
   if (/^(price|cost|price_list)\./.test(action)) return "prices";
-  if (/^(stock|inventory)/.test(action)) return "stock";
+  if (/^(stock|inventory|expected_restock|reorder_point)/.test(action)) return "stock";
   if (/^product\.check\./.test(action)) return "checks";
   if (/^product\.(content|seo)/.test(action)) return "text";
   if (/^(media|uploads|product\.documents)/.test(action)) return "photos";
-  if (/^products?\./.test(action)) return "details";
+  if (/^(products?|variant)\./.test(action)) return "details";
   return "other";
 }
 
@@ -50,6 +56,46 @@ export function kindsOf(entries: readonly AuditEntry[]): Kind[] {
   const seen = new Set(entries.map((e) => kindOf(e.action)));
   return order.filter((k) => seen.has(k));
 }
+
+/**
+ * What an entry is about: the variant, for a product with several, and for stock the location.
+ * Stock is kept under its stock item, so its variants (two can sell from one item) and the
+ * locations' names come from the Stock card's data: without `stock.view` there is none.
+ */
+export function aboutIn(
+  entry: AuditEntry,
+  variants: Product["variants"],
+  stock?: ProductStock,
+): string | null {
+  const [id, place] = (entry.entity_id ?? "").split(":");
+  const named = { ...fields(entry.before), ...fields(entry.after) };
+  const item = named.inventory_item_id ?? id;
+  const about = (variants ?? []).filter(
+    (v) =>
+      v.id === id ||
+      v.id === named.variant_id ||
+      stock?.views.some((s) => s.id === v.id && s.itemIds.includes(item as string)),
+  );
+  const names =
+    (variants ?? []).length > 1
+      ? about.map((v) => PRICES.variant(v.title || PRICES.untitled, v.sku))
+      : [];
+  const location = (key: unknown) =>
+    key === "all" ? ACTIVITY.allLocations : stock?.locations.find((l) => l.id === key)?.name;
+  const from = location(named.from_location_id);
+  const to = location(named.to_location_id);
+  const where = !stock
+    ? null
+    : from && to
+      ? `${from} → ${to}`
+      : (location(place ?? named.location_id) ??
+        // A count upload keeps the location's name.
+        (entry.action === "stock.count" ? (named.location as string | undefined) : undefined));
+  return [names.join(", "), where].filter(Boolean).join(" · ") || null;
+}
+
+const fields = (v: unknown) =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 
 function flatten(v: unknown, prefix = "", out: Record<string, unknown> = {}) {
   if (v && typeof v === "object" && !Array.isArray(v)) {
@@ -64,11 +110,30 @@ function flatten(v: unknown, prefix = "", out: Record<string, unknown> = {}) {
 const MONEY = /amount|price|cost|^(total|expected|in_hand|difference)$/;
 const LONG = 120;
 
-/** Shown value: money as ৳, lists and objects as JSON, empty as "—", long text cut. */
+/** A variant's `prices`, or its quantity prices (`tiers`): "৳5,000", "5+: ৳4,700". */
+const pricesText = (list: unknown[]): string | null => {
+  const rows = list as { amount?: unknown; min_quantity?: unknown }[];
+  if (!rows.every((r) => typeof r?.amount === "number")) return null;
+  return rows
+    .map((r) => `${r.min_quantity ? `${r.min_quantity}+: ` : ""}${formatPrice(r.amount as number)}`)
+    .join(", ");
+};
+
+/**
+ * Shown value: money as ৳, times in Dhaka time, lists and objects as JSON, empty as "—", long
+ * text cut.
+ */
 export function show(key: string, v: unknown): string {
   if (v === null || v === undefined || v === "") return "—";
   const leaf = key.split(".").pop() ?? key;
   if (typeof v === "number" && MONEY.test(leaf)) return formatPrice(v);
+  if (Array.isArray(v) && /^(prices|tiers)$/.test(leaf)) {
+    const prices = pricesText(v);
+    if (prices !== null) return prices || "—";
+  }
+  if (typeof v === "string" && leaf.endsWith("_at") && !Number.isNaN(Date.parse(v))) {
+    return whenOf(v);
+  }
   const text = typeof v === "object" ? JSON.stringify(v) : String(v);
   return text.length > LONG ? `${text.slice(0, LONG - 1)}…` : text;
 }

@@ -510,12 +510,22 @@ export const SALE = {
   nowOpenEnded: (amount: string, was: string) => `${amount} now, was ${was}`,
   upcoming: (amount: string, from: string, until: string | null) =>
     until ? `${amount} from ${from} until ${until}` : `${amount} from ${from}`,
-  soldOutNow: (amount: string, paid: string, until: string | null) =>
+  campaignLower: (line: string, own: string) =>
+    `${line}. A campaign is cheaper than this sale (${own}).`,
+  soldOutNow: (amount: string, pay: string, until: string | null) =>
     until
-      ? `Flash deal at ${amount} is sold out: customers pay ${paid}. It runs until ${until}.`
-      : `Flash deal at ${amount} is sold out: customers pay ${paid}.`,
-  notBelow: (amount: string, paid: string, advice: "change" | "end" | null) =>
-    `The sale price ${amount} is not below the price now (${paid}), so customers pay ${paid}.${
+      ? `Flash deal at ${amount} is sold out: customers pay ${pay}. It runs until ${until}.`
+      : `Flash deal at ${amount} is sold out: customers pay ${pay}.`,
+  /** `campaign`: what a cheaper campaign gives, else null. */
+  notBelow: (
+    amount: string,
+    paid: string,
+    campaign: string | null,
+    advice: "change" | "end" | null,
+  ) =>
+    `The sale price ${amount} is not below the price now (${paid})${
+      campaign ? `. A campaign gives ${campaign}.` : `, so customers pay ${paid}.`
+    }${
       advice === "change"
         ? " Change the sale or end it."
         : advice === "end"
@@ -1687,11 +1697,12 @@ export const PROMOTIONS = {
 // --- Product screen: activity card (issue 2364) ---
 export const ACTIVITY = {
   title: "Activity",
-  help: "The last 20 changes recorded for this product.",
+  help: "The last 20 changes recorded for this product, its prices and its stock.",
   empty: "No changes recorded yet.",
   forbidden: "Your role cannot see the activity log.",
   system: "System",
   supportAccess: "Support access",
+  allLocations: "All locations",
   all: "All",
   filter: "Show changes of one kind",
   showChanges: (n: number) => (n === 1 ? "Show 1 change" : `Show ${n} changes`),
@@ -1720,6 +1731,27 @@ export const ACTIVITY = {
     "product.stock_threshold.update": "Changed the low-stock level",
     "product.check.flag": "Flagged for a data check",
     "product.check.resolve": "Marked as checked",
+    "variant.update": "Changed the variant",
+    "variant.sale_unit.update": "Changed how it is sold",
+    "price.update": "Changed the price",
+    "price.batch": "Changed variants or prices",
+    "price.bulk.update": "Changed the quantity prices",
+    "price.sale.update": "Changed the sale",
+    "price.sale.end": "Ended the sale",
+    "cost.update": "Changed the cost",
+    "stock.adjust": "Changed the stock",
+    "stock.batch": "Changed the stock",
+    "stock.count": "Stock count",
+    "stock.transfer": "Moved stock between locations",
+    "stock.hold_released": "Released held stock",
+    "expected_restock.create": "Added an expected delivery",
+    "expected_restock.update": "Changed the expected delivery",
+    "expected_restock.cancel": "Cancelled the expected delivery",
+    "expected_restock.receive": "Delivery received",
+    "reorder_point.set": "Changed the reorder level",
+    "reorder_point.clear": "Removed the reorder level",
+    "inventory-items.update": "Changed the stock item",
+    "inventory-items.location-levels": "Started the stock at a location",
   } as Record<string, string>,
 } as const;
 

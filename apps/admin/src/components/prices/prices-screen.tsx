@@ -130,6 +130,7 @@ export function PricesScreen({ canEdit, owner }: { canEdit: boolean; owner: bool
   );
   // Rows the server refused for the minimum margin: the Owner saves them with a reason (#2435).
   const [below, setBelow] = useState<Pending>([]);
+  const [reason, setReason] = useState("");
   const [seenPath, setSeenPath] = useState(path);
   if (seenPath !== path) {
     setSeenPath(path);
@@ -263,12 +264,12 @@ export function PricesScreen({ canEdit, owner }: { canEdit: boolean; owner: bool
   }
 
   // Each row on its own: one that fails never undoes the others, and keeps what was typed.
-  async function run(batch: Pending, left: Left, reason?: string) {
+  async function run(batch: Pending, left: Left, why?: string) {
     setSaving(true);
     setResult("");
     const refused: Pending = [];
     const outcome = await inPool(batch, PARALLEL, async ({ row, change }) => {
-      const result = await saveRow(row, change, rowApi, reason);
+      const result = await saveRow(row, change, rowApi, why);
       // The row shows the prices as they are now; a failed one keeps what was typed.
       if (result.pricing) setPricing(row.variantId, result.pricing);
       if (result.ok) {
@@ -287,6 +288,8 @@ export function PricesScreen({ canEdit, owner }: { canEdit: boolean; owner: bool
     setResult(PRICE_TABLE.bar.result(saved, outcome.length - saved, left.skipped, left.later));
     setSaving(false);
     setBelow(refused);
+    // Kept after a failed save, for the next try.
+    if (why && saved === outcome.length) setReason("");
   }
 
   if (page.error instanceof ApiError && page.error.state === "forbidden") {
@@ -427,10 +430,15 @@ export function PricesScreen({ canEdit, owner }: { canEdit: boolean; owner: bool
       {below.length ? (
         <OwnerReason
           rows={below}
-          onClose={() => setBelow([])}
-          onSave={(reason) => {
+          reason={reason}
+          onReason={setReason}
+          onClose={() => {
             setBelow([]);
-            void run(below, { skipped: 0, later: 0 }, reason);
+            setReason("");
+          }}
+          onSave={(why) => {
+            setBelow([]);
+            void run(below, { skipped: 0, later: 0 }, why);
           }}
         />
       ) : null}
@@ -447,14 +455,17 @@ function without<T>(all: Record<string, T>, id: string): Record<string, T> {
 /** The Owner's one reason for the rows below the minimum margin; the others are saved already. */
 function OwnerReason({
   rows,
+  reason,
+  onReason,
   onClose,
   onSave,
 }: {
   rows: Pending;
+  reason: string;
+  onReason: (reason: string) => void;
   onClose: () => void;
   onSave: (reason: string) => void;
 }) {
-  const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
   const ready = reason.trim().length >= 3;
   const save = () => (ready ? onSave(reason.trim()) : setTried(true));
@@ -491,7 +502,7 @@ function OwnerReason({
         label={MARGIN_RULE.reason}
         value={reason}
         maxLength={500}
-        onChange={(e) => setReason(e.target.value)}
+        onChange={(e) => onReason(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.nativeEvent.isComposing) save();
         }}

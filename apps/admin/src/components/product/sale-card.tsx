@@ -4,6 +4,7 @@ import { Alert, Button, cx, formatPrice, Modal, Skeleton, Toggle } from "@techno
 import { belowMinMargin } from "@technova/clients/pricing-guard";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useReducer, useRef, useState } from "react";
+import { activityKey } from "../../lib/activity.ts";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { PRICES, SALE, SCREEN_STATES } from "../../lib/messages.ts";
@@ -176,6 +177,8 @@ function SaleEditor({
   owner: boolean;
 }) {
   const qc = useQueryClient();
+  const { product } = useProduct();
+  const activityFollows = () => void qc.invalidateQueries({ queryKey: activityKey(product.id) });
   const paid = s.paid_amount;
   const [editor, dispatch] = useReducer(
     (e: Editor, ev: EditorEvent) => editorStep(e, ev, paid),
@@ -244,6 +247,7 @@ function SaleEditor({
       setWarned(Boolean(answer.warning));
       setNeedReason(false);
       qc.setQueryData(saleKey(variant.id), answer);
+      activityFollows();
       return true;
     },
   });
@@ -265,6 +269,7 @@ function SaleEditor({
         await qc.cancelQueries({ queryKey: saleKey(variant.id) });
         dispatch({ type: "filled", sale: answer.sale });
         qc.setQueryData(saleKey(variant.id), answer);
+        activityFollows();
         setAsk(false);
       } catch (err) {
         setAsk(false);
@@ -536,20 +541,25 @@ function Status({ sale: s, advice }: { sale: Sale; advice: "change" | "end" | nu
   const amount = formatPrice(open.amount);
   const paid = formatPrice(s.paid_amount);
   const until = open.ends_at ? formatWhen(open.ends_at) : null;
+  // What customers pay now: this sale, or a campaign that is cheaper (issue 2437).
+  const live = saleNow(s);
+  const pay = live ? formatPrice(live.amount!) : paid;
+  // The line names the campaign's price: the own sale's badge beside it would be wrong.
+  const campaign = open.state === "current" && !!live && live.price_list_id !== open.price_list_id;
   const text =
     open.state === "upcoming"
       ? SALE.upcoming(amount, open.starts_at ? formatWhen(open.starts_at) : "", until)
       : open.flash?.sold_out
-        ? SALE.soldOutNow(amount, paid, until)
+        ? SALE.soldOutNow(amount, pay, until)
         : !applies(open, s.paid_amount)
-          ? SALE.notBelow(amount, paid, advice)
-          : until
-            ? SALE.now(amount, paid, until)
-            : SALE.nowOpenEnded(amount, paid);
+          ? SALE.notBelow(amount, paid, live ? pay : null, advice)
+          : campaign
+            ? SALE.campaignLower(saleLine(s)!, amount)
+            : saleLine(s);
   return (
     <p className="flex flex-wrap items-center gap-2 text-body font-semibold text-fg-primary">
       {text}
-      {open.flash ? (
+      {open.flash && !campaign ? (
         <span className="rounded-full bg-status-warning-soft px-2 py-0.5 text-caption text-status-warning-text">
           {SALE.flashBadge}
           {open.flash.quantity ? ` · ${open.flash.quantity}` : ""}
