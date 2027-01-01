@@ -518,4 +518,51 @@ test("a refused address is named next to the field, not as a failed read", async
   await expect(basics.getByText(/^This address cannot be used/)).toBeVisible();
   await expect(basics.getByLabel("Page address")).toBeFocused();
   await expect(basics.getByText("could not be loaded", { exact: false })).toHaveCount(0);
+test("long brand and category lists keep one readable row per option", async ({ page }) => {
+  // A real catalogue has dozens of each (owner's preview, review of #2374): the rows must not
+  // shrink to fit the scrolling list.
+  const many = Array.from({ length: 40 }, (_, i) => i + 1);
+  const brands = {
+    method: "GET",
+    path: "/admin/brands",
+    status: 200,
+    body: {
+      brands: many.map((n) => ({ id: `brand_many_${n}`, name: `Brand ${n}` })),
+      count: 60,
+    },
+  };
+  // Twice: the Brand card reads the list and, for its suggestion, the brands named in the title.
+  await fakePost("/fake/answer", brands);
+  await fakePost("/fake/answer", brands);
+  await fakePost("/fake/answer", {
+    method: "GET",
+    path: "/admin/product-categories",
+    status: 200,
+    body: {
+      product_categories: many.map((n) => ({
+        id: `pcat_many_${n}`,
+        name: `Category ${n}`,
+        parent_category_id: null,
+      })),
+      count: 40,
+    },
+  });
+  await open(page);
+  // The pickers' lists (B06 Comboboxes) replace the long radio and checkbox lists.
+  for (const [name, list, last] of [
+    ["Brand", "Search brands", "Brand 40"],
+    ["Categories", "Search categories", "Category 40"],
+  ] as const) {
+    await card(page, name).getByRole("combobox").click();
+    const listbox = page.getByRole("listbox", { name: list });
+    await expect(listbox.getByRole("option", { name: last })).toBeAttached();
+    const rows = listbox.getByRole("option");
+    expect(await rows.count()).toBeGreaterThan(30);
+    const [first, second] = [await rows.nth(0).boundingBox(), await rows.nth(1).boundingBox()];
+    expect(first!.height, `${name} row height`).toBeGreaterThanOrEqual(24);
+    expect(second!.height, `${name} row height`).toBeGreaterThanOrEqual(24);
+    expect(second!.y, `${name} rows overlap`).toBeGreaterThanOrEqual(first!.y + first!.height);
+    await card(page, name).getByRole("combobox").press("Escape");
+  }
+  await shot(page, "product-long-lists");
 });
