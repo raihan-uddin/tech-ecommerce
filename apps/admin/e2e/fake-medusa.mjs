@@ -2516,7 +2516,25 @@ function customerFields(c, fields) {
   return out;
 }
 
+// POST /admin/customers/:id/email-recovery (issue 2000), as the real route: Owner only, an account
+// without an email, an address no other customer has. "limit@example.com" answers as a used-up limit.
+function emailRecoveryRoute(req, url, res) {
+  const m = url.pathname.match(/^\/admin\/customers\/(cus_\w+)\/email-recovery$/);
+  if (req.method !== "POST" || !m) return false;
+  if (me.role !== "owner") return (refused(res, ["owner"]), true);
+  const c = customers.find((x) => x.id === m[1] && x.has_account);
+  const email = String(bodies.get(url.pathname)?.new_email ?? "").toLowerCase();
+  const no = (code) => send(res, 409, { type: "not_allowed", code, message: "internal words" });
+  if (!c) send(res, 404, { type: "not_found", message: "internal words" });
+  else if (c.email) no("has_email");
+  else if (customers.some((x) => x.email === email)) no("email_in_use");
+  else if (email === "limit@example.com") send(res, 429, { type: "too_many_requests" });
+  else send(res, 200, { ok: true });
+  return true;
+}
+
 function customersRoute(req, url, res) {
+  if (emailRecoveryRoute(req, url, res)) return true;
   if (req.method !== "GET") return false;
   const q = url.searchParams;
   if (url.pathname === "/admin/customers") {

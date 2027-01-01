@@ -33,6 +33,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         orders: has.has("orders.view"),
         demand: has.has("demand.view"),
         audit: has.has("audit.view"),
+        owner: staff.permissions.role === "owner",
       }}
       storeHost={process.env.TN_ADMIN_STORE_HOST ?? ""}
     />

@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { cx, formatDate, formatNumber, formatPrice } from "@technova/ui";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import {
@@ -17,6 +17,7 @@ import {
   orderHref,
   ordersPath,
   quotationsPath,
+  showsRecovery,
   summaryPath,
   type AuditEntry,
   type Customer,
@@ -26,9 +27,11 @@ import {
 } from "../../lib/customers.ts";
 import { CUSTOMER, CUSTOMERS } from "../../lib/messages.ts";
 import { EmptyState, ErrorState, LoadingState } from "../screen-state.tsx";
+import { EmailRecoveryCard } from "./email-recovery-card.tsx";
 import { Card, PageHeader, ResponsiveTable, pillClass, type Column } from "../ui/index.ts";
 
-export type CustomerRights = { orders: boolean; demand: boolean; audit: boolean };
+/** `owner`: the Owner's card for an account without an email (issue 2000); the API checks it too. */
+export type CustomerRights = { orders: boolean; demand: boolean; audit: boolean; owner: boolean };
 
 /**
  * One customer (issue 422): Customer 360 (150:2521) beside the orders, in B06's two columns. Read
@@ -44,6 +47,7 @@ export function CustomerScreen({
   rights: CustomerRights;
   storeHost: string;
 }) {
+  const [sentFor, setSentFor] = useState<string | null>(null);
   const query = useQuery({
     queryKey: ["customer", id],
     queryFn: () => adminFetch<{ customer: Customer }>(customerPath(id!)),
@@ -90,6 +94,14 @@ export function CustomerScreen({
         <div className="flex min-w-0 flex-col gap-4 lg:order-none order-first">
           <GlanceCard id={c.id} />
           <ContactCard c={c} kind={kind} />
+          {showsRecovery(c, rights.owner, sentFor === c.id) ? (
+            <EmailRecoveryCard
+              key={c.id}
+              customerId={c.id}
+              hasEmail={Boolean(c.email)}
+              onSent={() => setSentFor(c.id)}
+            />
+          ) : null}
           <AddressesCard c={c} />
         </div>
       </div>
