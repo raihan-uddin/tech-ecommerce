@@ -6,6 +6,7 @@ import {
   NotificationStatus,
 } from "@medusajs/framework/utils";
 import { missingLocks } from "../missing-locks";
+import { orderInstallations } from "../order-installation";
 import { hasExchange, lineTitle, orderEdit } from "./order-edit";
 import { interrupted, OUTDATED_ID, type NotificationRows, type SendMarks } from "./interrupted";
 import { dispatchSides, emailChannelOff, eventForQueuedTemplate } from "../notifications/gate";
@@ -322,6 +323,7 @@ export async function buildOrderEmailData(
           : null,
       customer_cancel: customerCancelOf(order.metadata),
       missing_locks: missingLocks(order.items),
+      installations: orderInstallations(order.items),
       stock_short: stockShortOf(order.metadata),
     },
   };

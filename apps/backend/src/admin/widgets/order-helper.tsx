@@ -19,6 +19,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { missingLocks } from "../../lib/missing-locks";
+import { orderInstallations, type OrderInstallation } from "../../lib/order-installation";
 import { Help, PageHeader } from "../components/notices";
 import { ParcelEvents } from "../components/parcel-events";
 import { shortDate } from "../lib/dates";
@@ -28,6 +29,7 @@ import { ParcelNotArrived } from "../components/parcel-not-arrived";
 import { NOT_ARRIVED } from "../lib/not-arrived";
 import { NO_CUSTOMER_DETAILS, takaTyped } from "../lib/cod-cash";
 import { formatTaka, formatTakaExact } from "../lib/money";
+import { installationText } from "../lib/order-installation";
 import {
   bookingDestination,
   callBy,
@@ -1537,6 +1539,30 @@ function MissingLocksSection({ locks }: { locks: ReturnType<typeof missingLocks>
   );
 }
 
+/** The installation of the order's builder packages (issue 2106): what the customer was told. */
+function InstallationSection({ list }: { list: OrderInstallation[] }) {
+  const { lang, t } = useLang();
+  return (
+    <div lang={lang} className="flex flex-col gap-y-1 px-6 py-4" data-testid="order-installation">
+      <Text weight="plus">{t({ en: "Installation", bn: "ইনস্টলেশন" })}</Text>
+      <ul className="flex flex-col gap-y-1">
+        {list.map((p, i) => (
+          <li key={i}>
+            <Text size="small" className="break-words text-ui-fg-subtle">
+              {t(p.label)}
+            </Text>
+            <Text size="small">{t(installationText(p))}</Text>
+          </li>
+        ))}
+      </ul>
+      <Help
+        en="Not in the order total, and not in the cash the courier collects."
+        bn="এটি অর্ডারের মোট টাকায় ধরা নেই, কুরিয়ার যে ক্যাশ নেবে তাতেও নেই।"
+      />
+    </div>
+  );
+}
+
 /**
  * The online-payment fee (issue 494): one order line without a product, already in the total
  * and paid at the gateway. Staff see what it is, so it is not packed or refunded as an item.
@@ -1833,6 +1859,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   const note = d && customerNote(d.order.metadata);
   const cancelled = d && customerCancel(d.order.metadata);
   const locks = order.status !== "canceled" ? missingLocks(order.items) : [];
+  const installations = order.status !== "canceled" ? orderInstallations(order.items) : [];
   const missing = d && order.status !== "canceled" ? stockShort(d.order.metadata) : [];
   const fee = withoutPaymentFee(
     (order.items ?? []).map((i) => ({ metadata: i.metadata, total: Number(i.total) })),
@@ -1861,6 +1888,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
         <RefundByHandSection key={p.reference} payment={p} />
       ))}
       {locks.length > 0 && <MissingLocksSection locks={locks} />}
+      {installations.length > 0 && <InstallationSection list={installations} />}
       {note && <CustomerNoteSection note={note} />}
       {fee.fee > 0 && <PaymentFeeSection fee={fee.fee} percent={fee.percent} />}
       {d && d.cod && <CodCallSection data={d} canEdit={can("orders.edit")} />}

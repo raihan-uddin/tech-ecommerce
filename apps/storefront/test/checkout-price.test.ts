@@ -100,6 +100,15 @@ describe("parseSeen", () => {
   it("reads its own form field", () => {
     expect(parseSeen(JSON.stringify(seen))).toEqual(seen);
   });
+  it("the installation amounts it showed (issue 2106); broken ones only cost themselves", () => {
+    const told = { ...seen, installations: { pkg_1: 2500 } };
+    expect(parseSeen(JSON.stringify(told))).toEqual(told);
+    for (const odd of [null, [], "x", { pkg_1: "2500" }]) {
+      expect(parseSeen(JSON.stringify({ ...seen, installations: odd }))).toEqual(seen);
+    }
+    // In no total, so it is never a price change.
+    expect(priceChanges(told, null, now)).toBeNull();
+  });
   it.each([
     undefined,
     null,
