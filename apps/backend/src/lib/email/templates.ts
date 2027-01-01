@@ -243,7 +243,7 @@ const T = {
     loginRemovedSubject: "A way to sign in was removed from your account",
     loginRemovedHeading: "Google sign-in was removed",
     loginRemovedBody:
-      "Your password was reset. Google sign-in was removed from your account because it used a different email address. You can connect your own Google account again on Profile & Security. If you did not reset your password, contact us right away.",
+      "Your password was changed. Google sign-in was removed from your account because it used a different email address. You can connect your own Google account again on Profile & Security. If you did not change your password, contact us right away.",
     deletionReceivedSubject: "We received your request to delete your account",
     deletionReceivedHeading: "Your request was received",
     deletionReceivedBody:
@@ -426,7 +426,7 @@ const T = {
     loginRemovedSubject: "আপনার অ্যাকাউন্ট থেকে লগইনের একটি উপায় সরানো হয়েছে",
     loginRemovedHeading: "Google লগইন সরানো হয়েছে",
     loginRemovedBody:
-      "আপনার পাসওয়ার্ড রিসেট করা হয়েছে। Google লগইনে অন্য একটি ইমেইল ঠিকানা থাকায় সেটি আপনার অ্যাকাউন্ট থেকে সরানো হয়েছে। প্রোফাইল ও নিরাপত্তা থেকে আপনার নিজের Google অ্যাকাউন্ট আবার সংযুক্ত করতে পারবেন। পাসওয়ার্ড আপনি রিসেট না করে থাকলে এখনই আমাদের সাথে যোগাযোগ করুন।",
+      "আপনার পাসওয়ার্ড বদলানো হয়েছে। Google লগইনে অন্য একটি ইমেইল ঠিকানা থাকায় সেটি আপনার অ্যাকাউন্ট থেকে সরানো হয়েছে। প্রোফাইল ও নিরাপত্তা থেকে আপনার নিজের Google অ্যাকাউন্ট আবার সংযুক্ত করতে পারবেন। আপনি নিজে পাসওয়ার্ড না বদলে থাকলে এখনই আমাদের সাথে যোগাযোগ করুন।",
     deletionReceivedSubject: "অ্যাকাউন্ট মুছে ফেলার অনুরোধ আমরা পেয়েছি",
     deletionReceivedHeading: "আপনার অনুরোধ পেয়েছি",
     deletionReceivedBody:
@@ -1087,7 +1087,7 @@ export function renderLoginAddedNotice(
   );
 }
 
-/** To the account's email when a password reset removed Google sign-in from it. */
+/** To the account's email when a new password removed Google sign-in from it. */
 export function renderLoginRemovedNotice(
   locale: Locale,
   data: { store: OrderEmailData["store"] },

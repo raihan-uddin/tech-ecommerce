@@ -342,6 +342,55 @@ test("forgot password by email, then a new password; the link works once", async
   await expect(page.getByRole("link", { name: "Request a new link" })).toBeVisible();
 });
 
+for (const [prefix, labels] of [
+  [
+    "",
+    {
+      password: "New password",
+      confirm: "Confirm new password",
+      save: "Save new password",
+      text: "We could not finish the password reset. Request a new reset link and try again.",
+      again: "Request a new link",
+    },
+  ],
+  [
+    "/bn",
+    {
+      password: "নতুন পাসওয়ার্ড",
+      confirm: "নতুন পাসওয়ার্ড আবার দিন",
+      save: "নতুন পাসওয়ার্ড সেভ করুন",
+      text: "পাসওয়ার্ড রিসেট সম্পূর্ণ করা যায়নি। নতুন রিসেট লিংক নিয়ে আবার চেষ্টা করুন।",
+      again: "নতুন লিংক নিন",
+    },
+  ],
+] as const) {
+  test(`${prefix || "/"} a reset the shop could not finish: the page asks for a new link`, async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    const email = `${phone}@example.com`;
+    await customer(request, phone, email);
+    await request.post(`${MOCK}/auth/customer/phonepass/reset-password`, {
+      data: { identifier: email },
+    });
+    const { token } = (await (
+      await request.get(`${MOCK}/__mock/reset-token?email=${email}`)
+    ).json()) as { token: string };
+    expect((await request.get(`${MOCK}/__mock/reset-fails?token=${token}`)).status()).toBe(200);
+    await page.goto(`${prefix}/account/reset-password?token=${token}`);
+    await page.getByLabel(labels.password, { exact: true }).fill(NEW_PASSWORD);
+    await page.getByLabel(labels.confirm).fill(NEW_PASSWORD);
+    await page.getByRole("button", { name: labels.save }).click();
+    await expect(page.getByText(labels.text)).toBeVisible();
+    await expect(page.getByRole("link", { name: labels.again })).toHaveAttribute(
+      "href",
+      `${prefix}/account/forgot-password`,
+    );
+    await expect(page.getByRole("button", { name: labels.save })).toHaveCount(0);
+  });
+}
+
 test("/bn forgot password: the link is asked for in Bangla; the reset page is Bangla", async ({
   page,
   request,

@@ -60,7 +60,7 @@ const customers = new Map<string, Customer>();
 const addresses = new Map<string, Json[]>();
 const registrations = new Map<string, { phone: string; email?: string; password: string }>();
 const failures = new Map<string, number>();
-const resets = new Map<string, { customer: string; locale: string }>();
+const resets = new Map<string, { customer: string; locale: string; fails?: boolean }>();
 const emailChanges = new Map<
   string,
   { customer: string; oldEmail: string | null; newEmail: string; locale: string }
@@ -172,6 +172,13 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
     return (json(res, 200, { token: hit?.[0] ?? null, locale: hit?.[1].locale ?? null }), true);
   }
 
+  // Test hook: the backend cannot finish the reset with this link (500 `reset_unfinished`).
+  if (path === "/__mock/reset-fails") {
+    const hit = resets.get(url.searchParams.get("token") ?? "");
+    if (hit) hit.fails = true;
+    return (json(res, hit ? 200 : 404, {}), true);
+  }
+
   // Test hook: latest email-change confirmation token & old-address notices (issue 789).
   if (path === "/__mock/email-change-token") {
     const email = (url.searchParams.get("email") ?? "").trim().toLowerCase();
@@ -212,6 +219,13 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
     const newEmail = url.searchParams.get("email") ?? "";
     emailChanges.set(tok, { customer: c.id, oldEmail: c.email, newEmail, locale: "en" });
     return (json(res, 200, { token: tok }), true);
+  }
+
+  // Test hook: the customer also signs in with Google, under an email that is not the account's.
+  if (path === "/__mock/other-google") {
+    const c = [...customers.values()].find((x) => x.phone === url.searchParams.get("phone"));
+    if (c) c.google = true;
+    return (json(res, c ? 200 : 404, {}), true);
   }
 
   // Test hook: create a Google-only customer with no password (issue 789).
@@ -397,7 +411,9 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
       }
       c.password = String(b.new_password);
       c.tokenVersion += 1;
-      json(res, 200, { ok: true, token: tokenOf(c) });
+      const google_removed = !!c.google;
+      c.google = false;
+      json(res, 200, { ok: true, token: tokenOf(c), google_removed });
     });
   }
 
@@ -656,6 +672,7 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
       if (!c) return json(res, 401, { type: "unauthorized", message: "Invalid or expired token" });
       c.password = String(b.password);
       resets.delete(String(b.token));
+      if (r?.fails) return json(res, 500, { type: "unexpected_state", code: "reset_unfinished" });
       json(res, 200, { success: true });
     });
   }

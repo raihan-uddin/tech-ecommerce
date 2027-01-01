@@ -98,7 +98,7 @@ export async function checkConnectGrant(
 export const notifyLoginAdded = (scope: MedusaContainer, customerId: string) =>
   loginNotice(scope, customerId, renderLoginAddedNotice, "customer-login-added");
 
-/** Tells the account's email that a password reset removed Google sign-in; never fails it. */
+/** Tells the account's email that a new password removed Google sign-in; never fails. */
 export const notifyLoginRemoved = (scope: MedusaContainer, customerId: string) =>
   loginNotice(scope, customerId, renderLoginRemovedNotice, "customer-login-removed");
 

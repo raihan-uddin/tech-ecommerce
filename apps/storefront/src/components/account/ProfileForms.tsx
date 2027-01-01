@@ -151,7 +151,7 @@ export function ChangePasswordForm({
   hasGoogle = false,
 }: {
   locale: "en" | "bn";
-  /** The account also signs in with Google: after a change, suggest checking it (issue 1557). */
+  /** The account also signs in with Google: say when a change removes it, and suggest checking it after (issue 1557). */
   hasGoogle?: boolean;
 }) {
   const t = useTranslations("account");
@@ -172,7 +172,10 @@ export function ChangePasswordForm({
       <input type="hidden" name="locale" value={locale} />
       <div className="flex flex-col gap-1">
         <h3 className="text-body font-semibold text-fg-primary">{t("changePasswordLabel")}</h3>
-        <p className="text-body-sm text-fg-secondary">{t("passwordChangeHelp")}</p>
+        <p className="text-body-sm text-fg-secondary">
+          {t("passwordChangeHelp")}
+          {hasGoogle ? ` ${t("passwordChangeHelpGoogle")}` : null}
+        </p>
       </div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Input
@@ -216,7 +219,11 @@ export function ChangePasswordForm({
       {state.status === "done" ? (
         <Alert variant="success" live>
           {t("passwordChanged")}
-          {hasGoogle ? ` ${t("passwordChangedGoogle")}` : null}
+          {state.googleRemoved
+            ? ` ${t("passwordChangedGoogleRemoved")}`
+            : hasGoogle
+              ? ` ${t("passwordChangedGoogle")}`
+              : null}
         </Alert>
       ) : state.status === "noPassword" ? (
         <Alert variant="info" live>

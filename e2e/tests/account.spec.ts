@@ -1104,6 +1104,8 @@ test("/bn profile without an email: password & email change forms in Bangla; sig
   const main = page.locator("main");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("প্রোফাইল ও নিরাপত্তা");
   await expect(main.getByTestId("password-change-form")).toBeVisible();
+  // Only an account with Google is told what a change does to it.
+  await expect(main.getByTestId("password-change-form")).not.toContainText("Google");
   await expect(main.getByTestId("email-change-form")).toBeVisible();
   await expect(main.getByPlaceholder("এই অ্যাকাউন্টে কোনো ইমেইল নেই")).toBeVisible();
 
@@ -1112,6 +1114,50 @@ test("/bn profile without an email: password & email change forms in Bangla; sig
   await page.waitForURL((u) => u.pathname === "/account/login");
   expect(new URL(page.url()).searchParams.get("next")).toBe("/account/addresses?add=1");
 });
+
+for (const [prefix, labels] of [
+  [
+    "",
+    {
+      current: "Current password",
+      password: "New password",
+      confirm: "Confirm new password",
+      save: "Change password",
+      help: "Google sign-in is removed if its email is not on this account.",
+      text: "Google sign-in was removed because its email is not on this account. From now on, sign in with your mobile number and password.",
+    },
+  ],
+  [
+    "/bn",
+    {
+      current: "বর্তমান পাসওয়ার্ড",
+      password: "নতুন পাসওয়ার্ড",
+      confirm: "নতুন পাসওয়ার্ড আবার দিন",
+      save: "পাসওয়ার্ড বদলান",
+      help: "Google লগইনের ইমেইল এই অ্যাকাউন্টে না থাকলে Google লগইন সরানো হবে।",
+      text: "Google লগইন সরানো হয়েছে, কারণ এর ইমেইল এই অ্যাকাউন্টে নেই। এখন থেকে মোবাইল নম্বর ও পাসওয়ার্ড দিয়ে লগইন করুন।",
+    },
+  ],
+] as const) {
+  test(`${prefix || "/"} a password change says that Google sign-in was removed`, async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    await customer(request, phone);
+    expect((await request.get(`${MOCK}/__mock/other-google?phone=${phone}`)).status()).toBe(200);
+    await signIn(page, phone, "/account/profile");
+    await page.goto(`${prefix}/account/profile`);
+    const pwForm = page.getByTestId("password-change-form");
+    await expect(pwForm.getByText(labels.help)).toBeVisible();
+    const newPassword = ["t", "fresh", "Z9"].join("-");
+    await pwForm.getByLabel(labels.current).fill(PASSWORD);
+    await pwForm.getByLabel(labels.password, { exact: true }).fill(newPassword);
+    await pwForm.getByLabel(labels.confirm).fill(newPassword);
+    await pwForm.getByRole("button", { name: labels.save }).click();
+    await expect(pwForm.getByText(labels.text)).toBeVisible();
+  });
+}
 
 test("Google-only account with no password sees notices instead of password/email forms (issue 789)", async ({
   page,
