@@ -51,6 +51,11 @@ type Base = {
   onQuery?: (query: string) => void;
   /** With `onQuery`: said at the foot of the open list when the server holds more than it sent. */
   more?: string;
+  /**
+   * With `onQuery`: the answer for what is typed is not in yet. "Searching…" is said instead of
+   * "Nothing matches", and "Create …" waits for the answer (it may hold that very name).
+   */
+  loading?: boolean;
 };
 
 export type ComboboxProps = Base &
@@ -130,10 +135,12 @@ export function Combobox(props: ComboboxProps) {
       const exact = options.some(
         (o) => o.label.trim().toLowerCase() === typed || o.name?.trim().toLowerCase() === typed,
       );
-      if (onCreate && !exact) out.push({ kind: "create", query: q.trim(), group: "" });
+      if (onCreate && !exact && !props.loading) {
+        out.push({ kind: "create", query: q.trim(), group: "" });
+      }
     }
     return { rows: out, capped };
-  }, [q, options, byValue, recent, recentKey, suggested, onCreate, limit]);
+  }, [q, options, byValue, recent, recentKey, suggested, onCreate, limit, props.loading]);
 
   useEffect(() => {
     if (active < 0) return;
@@ -197,13 +204,16 @@ export function Combobox(props: ComboboxProps) {
   }
 
   const empty = open && rows.length === 0;
-  const note = empty
-    ? (props.noMatch ?? UI.combobox.noMatch)
-    : open && capped
-      ? UI.combobox.more(limit)
-      : open && props.more
-        ? props.more
-        : "";
+  const note =
+    open && props.loading && q.trim()
+      ? UI.combobox.searching
+      : empty
+        ? (props.noMatch ?? UI.combobox.noMatch)
+        : open && capped
+          ? UI.combobox.more(limit)
+          : open && props.more
+            ? props.more
+            : "";
   const selectedLabel =
     !props.multiple && props.value ? (byValue.get(props.value)?.label ?? "") : "";
   const describedBy =

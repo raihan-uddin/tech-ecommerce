@@ -1048,6 +1048,100 @@ function homeRoute(req, url) {
   return [200, answers[url.pathname]];
 }
 
+// --- Apps & integrations (issue 576): the three reads of the screen, shaped as the real routes
+// answer. The email connector carries a masked key and field values on purpose: the e2e checks
+// none of them reaches the page. Each read refuses a role without its right, as route-table.ts.
+const APPS_RIGHTS = {
+  "/admin/integrations": "integrations.keys.view_status",
+  "/admin/seo/indexnow": "content.view",
+  "/admin/seo/feeds": "content.view",
+};
+function appsRoute(req, url) {
+  const right = APPS_RIGHTS[url.pathname];
+  if (req.method !== "GET" || !right) return undefined;
+  if (!me.permissions.includes(right)) return [403, { message: "Your role does not allow this." }];
+  const field = (key, value, secret = false, options = null) => ({
+    key,
+    label: key,
+    secret,
+    required: false,
+    value,
+    removal: null,
+    options,
+  });
+  const connector = (slug, name, category, configured, fields, test) => ({
+    slug,
+    name,
+    category,
+    edit_requires: null,
+    configured,
+    fields,
+    last_test_at: test === null ? null : "2026-12-30T10:00:00.000Z",
+    last_test_ok: test,
+    last_test_message: test === null ? null : "FAKE-TEST-MESSAGE account fake-account@example.com",
+  });
+  const answers = {
+    "/admin/integrations": {
+      integrations: [
+        connector(
+          "email",
+          "Transactional email (Brevo)",
+          "messaging",
+          true,
+          [
+            field("provider", "brevo", false, ["brevo"]),
+            field("api_key", "••••9F3A", true),
+            field("sender_email", "fake-sender@example.com"),
+          ],
+          true,
+        ),
+        connector(
+          "ga4",
+          "Google Analytics 4",
+          "analytics",
+          true,
+          [field("measurement_id", "G-FAKE123")],
+          null,
+        ),
+        connector(
+          "pathao",
+          "Pathao Courier",
+          "couriers",
+          true,
+          [
+            field("mode", "off", false, ["off", "sandbox", "live"]),
+            field("client_secret", "••••77AB", true),
+          ],
+          null,
+        ),
+        connector(
+          "steadfast",
+          "Steadfast Courier",
+          "couriers",
+          true,
+          [field("mode", "live", false, ["off", "live"]), field("api_key", "••••12CD", true)],
+          false,
+        ),
+        connector(
+          "meta",
+          "Meta Pixel and Conversions API",
+          "analytics",
+          false,
+          [field("pixel_id", null)],
+          null,
+        ),
+      ],
+    },
+    "/admin/seo/indexnow": {
+      enabled: true,
+      key_url: "https://shop.example/fakeindexnowkey.txt",
+      log: null,
+    },
+    "/admin/seo/feeds": { available: true, site_url: "https://shop.example", included: 120 },
+  };
+  return [200, answers[url.pathname]];
+}
+
 function token(claims) {
   const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
   return `${part({ alg: "none", typ: "JWT" })}.${part(claims)}.sig`;
@@ -1322,6 +1416,8 @@ const server = createServer(async (req, res) => {
   }
   const homeAnswer = homeRoute(req, url); // Home, B01 (issue 2360)
   if (homeAnswer) return send(res, ...homeAnswer);
+  const appsAnswer = appsRoute(req, url); // Apps & integrations (issue 576)
+  if (appsAnswer) return send(res, ...appsAnswer);
   if (req.method === "POST") bodies.set(url.pathname, body);
   // The list's bulk bar (issue 2360): as the route table, catalogue.edit changes a status.
   if (req.method === "POST" && url.pathname === "/admin/products/batch") {
@@ -1635,7 +1731,8 @@ function stockRoutes(method, url, body) {
 // --- Prices of the product screen (issue 2314) ---
 // GET/POST /admin/variants/:id/pricing, POST …/shop-price and …/cost, with the server's rights:
 // cost, margin and the minimum margin only for `cost.view` (route + response filter).
-// `/fake/pricing {variant?, ...}` sets a variant's prices (someone else changes them meanwhile);
+// `/fake/pricing {variant?, ...}` sets a variant's prices (someone else changes them meanwhile), with
+// `pct` the minimum margin;
 // `/fake/variants {two: true}` gives the product a second variant.
 const VARIANT_2 = "variant_01JG3Z8Q4W5E6R7T8Y9W0V1V02";
 const MAX_SHOP_PRICE = 100_000_000;
@@ -1690,7 +1787,7 @@ function pricingView(id) {
     out.cost_amount = v.cost;
     out.margin_pct =
       v.cost !== null && paid ? Math.round(((paid - v.cost) / paid) * 1000) / 10 : null;
-    out.min_margin_pct = 10;
+    out.min_margin_pct = v.pct ?? 10;
   }
   return { pricing: out };
 }
@@ -1753,7 +1850,7 @@ function pricesRoute(req, url, body, res) {
     if (!can("prices.edit") || !can("catalogue.edit")) {
       return (refused(res, ["catalogue.edit", "prices.edit"]), true);
     }
-    const refusal = setShopPrice(v, body, 10);
+    const refusal = setShopPrice(v, body, v.pct ?? 10);
     if (refusal) send(res, ...refusal);
     else {
       v.updated = new Date().toISOString();
@@ -1929,7 +2026,8 @@ function quantityPricesRoute(req, url, body, res) {
     if ("below_margin_reason" in body && me.role !== "owner") return (refused(res, []), true);
     const had = (quantity.tiers.get(id) ?? []).map((t) => t.amount);
     const lower = sorted.map((t) => t.amount).filter((a) => !had.some((h) => h <= a));
-    const margin = marginRefusal(prices.get(id), lower, 10, body.below_margin_reason);
+    const { pct = 10 } = prices.get(id);
+    const margin = marginRefusal(prices.get(id), lower, pct, body.below_margin_reason);
     if (margin) return (send(res, ...margin), true);
     quantity.tiers.set(id, sorted);
     const answer = quantityView(id);

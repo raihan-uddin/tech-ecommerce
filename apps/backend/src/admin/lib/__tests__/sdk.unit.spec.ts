@@ -85,6 +85,9 @@ describe("prices below the minimum margin (issue 2435)", () => {
     expect(isMarginRefusal(sent(PHOTO_FILE_BUSY_MESSAGE))).toBe(true);
     expect(errorText(sent(PHOTO_FILE_BUSY_MESSAGE)).bn).toMatch(/ইমপোর্টে.*পেজটি খোলা রাখুন/);
     expect(errorText(sent(PHOTO_DELETED_MESSAGE)).bn).toMatch(/^কিছু সেভ হয়নি: .*মুছে ফেলা হয়েছে/);
+    for (const text of [PHOTOS_BUSY_MESSAGE, PHOTO_FILE_BUSY_MESSAGE, PHOTO_DELETED_MESSAGE]) {
+      expect(photosNotSaved(sent(text))).toEqual(errorText(sent(text)));
+    }
     expect(errorText(sent(PHOTOS_BUSY_MESSAGE)).bn).toMatch(/^কিছু সেভ হয়নি: .*আবার লোড করুন/);
   });
 

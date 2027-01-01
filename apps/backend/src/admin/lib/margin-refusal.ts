@@ -1,10 +1,20 @@
 import { toast } from "@medusajs/ui";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { DEFAULT_LANG, readLang } from "./i18n";
+import { DEFAULT_LANG, readLang, type Text } from "./i18n";
 import { errorText, isBelowMargin, isMarginRefusal, photosNotSaved } from "./sdk";
 
 const watched = new WeakSet<QueryClient>();
+
+/**
+ * The refusal in the chosen language, for longer. An id for each subject: a second try replaces
+ * its notice, and never one about something else.
+ */
+export function noticeOf(client: QueryClient, text: Text, id: string) {
+  const me = client.getQueryData<{ user: { id: string } }>(["users-me"]);
+  const lang = me ? readLang(me.user.id) : DEFAULT_LANG;
+  toast.warning(text[lang], { id, duration: 30_000 });
+}
 
 /**
  * Says why a promotion (issue 352), a price (issue 2435) or photos (issue 2482) were not saved:
@@ -21,14 +31,9 @@ export function useMarginRefusal() {
       if (event.type !== "updated" || event.action.type !== "error") return;
       const { error } = event.action;
       const photos = photosNotSaved(error);
-      if (!photos && !isMarginRefusal(error)) return;
-      const me = client.getQueryData<{ user: { id: string } }>(["users-me"]);
-      const lang = me ? readLang(me.user.id) : DEFAULT_LANG;
-      // One id: a second try replaces the notice.
-      toast.warning((photos ?? errorText(error))[lang], {
-        id: "margin-refusal",
-        duration: 30_000,
-      });
+      // The patched photo screens use the id of photos too: this takes the place of their English text.
+      if (photos) noticeOf(client, photos, "photos-refusal");
+      else if (isMarginRefusal(error)) noticeOf(client, errorText(error), "margin-refusal");
     });
   }, [client]);
 }

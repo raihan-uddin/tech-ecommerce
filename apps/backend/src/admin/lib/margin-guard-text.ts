@@ -21,8 +21,14 @@ export function marginGuardText(minMargin: number | undefined): Text {
   };
 }
 
-/** A price below the limit, and the lowest one that keeps it (#753). */
-export const lowText = (minMargin: number, lowest: number): Text => ({
-  en: `Below cost plus the minimum margin (${minMargin}%). The lowest price that keeps it is ${formatTaka(lowest)}.`,
-  bn: `কেনা দাম ও ন্যূনতম মার্জিনের (${minMargin}%) নিচে। এর মধ্যে থাকা সর্বনিম্ন দাম ${formatTaka(lowest)}।`,
-});
+/** A price below the limit, and the lowest one that keeps it (#753). At 0% the limit is the cost. */
+export const lowText = (minMargin: number, lowest: number): Text =>
+  minMargin === 0
+    ? {
+        en: `Below the cost price. The lowest price without a loss is ${formatTaka(lowest)}.`,
+        bn: `কেনা দামের চেয়ে কম। লোকসান ছাড়া সর্বনিম্ন দাম ${formatTaka(lowest)}।`,
+      }
+    : {
+        en: `Below cost plus the minimum margin (${minMargin}%). The lowest price that keeps it is ${formatTaka(lowest)}.`,
+        bn: `কেনা দাম ও ন্যূনতম মার্জিনের (${minMargin}%) নিচে। এর মধ্যে থাকা সর্বনিম্ন দাম ${formatTaka(lowest)}।`,
+      };

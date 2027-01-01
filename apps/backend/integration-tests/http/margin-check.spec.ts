@@ -12,6 +12,8 @@ import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
 import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 
@@ -257,6 +259,36 @@ medusaIntegrationTestRunner({
           expect(found).toMatchObject({ products_checked: 1, products_not_checked: 0 });
           expect(found.worst.map((l: { title: string }) => l.title)).toEqual(["Camera"]);
         });
+
+        it.each(["0", "not set"])(
+          "a minimum margin of %s: the cost is the limit",
+          async (minimum) => {
+            if (minimum === "0") {
+              const res = await post("settings/pricing", { value: { min_margin_pct: 0 } });
+              expect(res.status).toBe(200);
+            } else {
+              const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+              const [row] = await settings.listShopSettings({ key: "pricing" });
+              await settings.deleteShopSettings(row!.id);
+            }
+            // Camera: 1000, cost 800. Cable has no cost price.
+            const on = (title: string, percent: number, state = "active") =>
+              promotion(percent, state, {
+                target_type: "items",
+                allocation: "across",
+                target_rules: [
+                  { attribute: "items.product.id", operator: "in", values: [product[title]!] },
+                ],
+              });
+            expect((await on("Camera", 21)).data).toMatchObject({ code: "below_margin" });
+            expect((await on("Camera", 20)).status).toBe(200);
+            expect((await on("Cable", 99)).status).toBe(200);
+            const { id } = (await on("Camera", 21, "draft")).data.promotion;
+            expect((await post(`promotions/${id}`, { status: "active" })).status).toBe(409);
+            const switched = await post(`promotions/${id}/activate`, { reason: "Clearance" });
+            expect(switched.status).toBe(200);
+          },
+        );
 
         it("goes on with a reason, and the log has it without costs", async () => {
           const { id } = (await promotion(40)).data.promotion;
