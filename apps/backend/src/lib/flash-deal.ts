@@ -98,14 +98,25 @@ export type StoredPrice = {
   rules?: Record<string, string>;
 };
 
-/** The sold-out products of the list with their saved prices. */
+/** As Medusa makes them. */
+const VARIANT_ID = /^variant_[0-9A-Z]{26}$/;
+
+const isStoredPrice = (row: unknown): row is StoredPrice => {
+  const { variant_id, amount } = (row ?? {}) as Partial<StoredPrice>;
+  return typeof variant_id === "string" && VARIANT_ID.test(variant_id) && Number.isFinite(amount);
+};
+
+/**
+ * The sold-out products of the list with their saved prices. Metadata can be written by hand: rows
+ * without a variant's id and a number as amount are dropped, and products left without any.
+ */
 export function soldOutPrices(metadata: FlashList["metadata"]): Record<string, StoredPrice[]> {
   const raw = metadata?.[SOLD_OUT_KEY];
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   return Object.fromEntries(
-    Object.entries(raw as Record<string, unknown>).filter((e): e is [string, StoredPrice[]] =>
-      Array.isArray(e[1]),
-    ),
+    Object.entries(raw as Record<string, unknown>)
+      .map(([id, rows]) => [id, Array.isArray(rows) ? rows.filter(isStoredPrice) : []] as const)
+      .filter(([, rows]) => rows.length),
   );
 }
 

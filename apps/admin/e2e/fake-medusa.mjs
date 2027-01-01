@@ -162,6 +162,8 @@ function freshValues() {
 let attrValues = freshValues();
 /** `/fake/door-product`: the product has a door value, so its door fields are listed. */
 let doorProduct = false;
+/** `/fake/door-category` (issue 2400): the product is in one of the client's door categories. */
+let doorCategory = false;
 
 function attributesAnswer() {
   const mayEditDoor = me.permissions.includes("builder.edit");
@@ -169,6 +171,7 @@ function attributesAnswer() {
   return {
     attributes,
     door_attributes: doorProduct || !mayEditDoor ? [] : DOOR,
+    door_product: doorProduct || doorCategory,
     read_only: doorProduct && !mayEditDoor ? DOOR.map((d) => d.id) : [],
     values: Object.entries(attrValues).map(([attribute_id, v]) => ({
       attribute_id,
@@ -1075,6 +1078,7 @@ const server = createServer(async (req, res) => {
     stock = freshStock();
     attrValues = freshValues();
     doorProduct = false;
+    doorCategory = false;
     uploads = 0;
     gaps = { no_price: false, no_category: false, stock_not_counted: false };
     slowMs = 0;
@@ -1185,6 +1189,10 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/fake/prices/variant") {
     return send(res, 200, allVariants().find((v) => v.id === url.searchParams.get("id")) ?? null);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/door-category") {
+    doorCategory = true;
+    return send(res, 204);
   }
   if (req.method === "POST" && url.pathname === "/fake/door-product") {
     doorProduct = true;

@@ -3,6 +3,8 @@
 // promotions, Owner only). Rights as the real route table: price lists prices.view / .edit, the
 // below-margin reason and every promotion route Owner only.
 
+import { createHash } from "node:crypto";
+
 const HOUR = 3_600_000;
 const iso = (h) => new Date(Date.now() + h * HOUR).toISOString();
 /** Ids the admin's pass-through takes: a prefix and 26 ULID characters. */
@@ -311,11 +313,48 @@ function flashAnswer(list, catalogue) {
   };
 }
 
+/** Medusa takes each identifier once, also of a campaign that no coupon uses. */
+const identifierTaken = ({ campaign_identifier: name }) =>
+  campaigns.some((x) => x.campaign_identifier === name)
+    ? invalid(`Promotion campaign with campaign_identifier: ${name}, already exists.`)
+    : null;
+
+/** A record's version, as apps/backend/src/lib/record-version.ts: of what it holds now. */
+const versionOf = (record) =>
+  createHash("sha256").update(JSON.stringify(record)).digest("hex").slice(0, 32);
+const changed = (what) => [409, { type: "conflict", code: `${what}_changed`, message: "changed" }];
+
+/**
+ * Answers a promotions request, and for one coupon or price list its version: a write from another
+ * version than the one there is now is refused. A list's version only for roles with cost.view.
+ */
+export function promotionsRoute(req, url, body, who) {
+  const [, id] = url.pathname.match(/^\/admin\/(?:promotions|campaigns)\/(\w+)/) ?? [];
+  const coupon = () => id && promotions.find((x) => x.id === id || x.campaign?.id === id);
+  const [, listId, sub] = url.pathname.match(/^\/admin\/price-lists\/(\w+)(\/.*)?$/) ?? [];
+  const list = lists.find((l) => l.id === listId);
+  const { expected_version: expected, ...rest } = body ?? {};
+  const owner = who.me.role === "owner";
+  const sees = (k) => owner || (who.me.permissions ?? []).includes(k);
+  const version = () => {
+    if (!list) return versionOf(coupon());
+    const { updated_at, claimed, products, by_hand, ...fields } = list;
+    void [updated_at, claimed];
+    return `${versionOf(fields)}.${versionOf([products, by_hand, fields.metadata?.price_campaign])}`;
+  };
+  const mine = list ? sees("prices.view") && sees("cost.view") : coupon() && owner;
+  if (!mine) return route(req, url, rest, who);
+  if (expected && expected !== version()) return changed(list ? "price_list" : "promotion");
+  const answered = route(req, url, rest, who);
+  const versioned = answered[0] < 400 && (expected || (req.method === "GET" && !sub));
+  return versioned ? [answered[0], { ...answered[1], version: version() }] : answered;
+}
+
 /**
  * Answers a promotions request as `[status, body]`, or null when it is not one. `me` is who is
  * signed in; `catalogue` the products list's products.
  */
-export function promotionsRoute(req, url, body, { me, catalogue }) {
+function route(req, url, body, { me, catalogue }) {
   const owner = me.role === "owner";
   const can = (k) => owner || (me.permissions ?? []).includes(k);
   const path = url.pathname;
@@ -352,7 +391,8 @@ export function promotionsRoute(req, url, body, { me, catalogue }) {
     if (!list) return notFound;
     if (!sub) {
       if (req.method === "POST") {
-        for (const k of ["title", "description", "status", "starts_at", "ends_at"]) {
+        // `by_hand`: prices changed in the old admin, for the e2e.
+        for (const k of ["title", "description", "status", "starts_at", "ends_at", "by_hand"]) {
           if (k in body) list[k] = body[k];
         }
         touch(list);
@@ -436,6 +476,7 @@ export function promotionsRoute(req, url, body, { me, catalogue }) {
     }
     if (req.method !== "POST") return notFound;
     if (!c[1]) {
+      if (identifierTaken(body)) return identifierTaken(body);
       const made = { id: ulid("procamp", 100 + campaigns.length), ...body };
       campaigns.push(made);
       return [200, { campaign: made }];
@@ -449,8 +490,9 @@ export function promotionsRoute(req, url, body, { me, catalogue }) {
   if (!id) {
     if (req.method === "GET") return [200, { promotions, count: promotions.length }];
     if (promotions.some((x) => x.code === body.code)) {
-      return invalid(`Promotion with code ${body.code} already exists.`);
+      return invalid(`Promotion with code: ${body.code}, already exists.`);
     }
+    if (body.campaign && identifierTaken(body.campaign)) return identifierTaken(body.campaign);
     if ("limit" in body || body.campaign?.budget) return invalid("no limits for now");
     const campaign = body.campaign
       ? { id: ulid("procamp", 100 + campaigns.length), ...body.campaign }
@@ -493,6 +535,9 @@ export function promotionsRoute(req, url, body, { me, catalogue }) {
     return [200, { margin_check: {} }];
   }
   if (req.method === "POST") {
+    if (promotions.some((x) => x !== promo && x.code === body.code)) {
+      return invalid(`Promotion with code: ${body.code}, already exists.`);
+    }
     const method = { ...promo.application_method, ...(body.application_method ?? {}) };
     // The margin guard: 40% or more switched on sells something below the margin.
     const switching = (body.status ?? promo.status) === "active";
