@@ -14,6 +14,7 @@ describe("auditQuery", () => {
       action: undefined,
       entity_type: undefined,
       entity_id: undefined,
+      product_id: undefined,
       source: undefined,
       breakglass: undefined,
       from: undefined,
@@ -28,6 +29,7 @@ describe("auditQuery", () => {
         action: "price.",
         entity_type: " product_variant ",
         entity_id: "variant_1",
+        product_id: "",
         source: "medusa",
         support: "",
         from: "2026-12-03",
@@ -91,6 +93,7 @@ describe("auditExportUrl & activityLogUrl (#732)", () => {
       action: "price.",
       entity_type: " product_variant ",
       entity_id: "variant_1",
+      product_id: "",
       source: "medusa",
       support: "",
       from: "2026-12-03",
@@ -123,5 +126,14 @@ describe("support access filter (issue 291)", () => {
     expect(auditExportUrl(only)).toBe("/admin/audit/export?breakglass=true");
     expect(filtersFromSearch("?breakglass=true").filters).toEqual(only);
     expect(filtersFromSearch("?breakglass=nope").filters).toEqual(NO_FILTERS);
+  });
+});
+
+describe("a product with its variants and stock (issue 2443)", () => {
+  it("goes to the list, the file and back from the product screen's link", () => {
+    const only = { ...NO_FILTERS, product_id: "prod_1" };
+    expect(auditQuery({ ...only, product_id: " prod_1 " }, 50, 0).product_id).toBe("prod_1");
+    expect(auditExportUrl(only)).toBe("/admin/audit/export?product_id=prod_1");
+    expect(filtersFromSearch("?product_id=prod_1").filters).toEqual(only);
   });
 });
