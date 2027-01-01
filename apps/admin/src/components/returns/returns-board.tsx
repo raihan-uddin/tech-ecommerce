@@ -13,6 +13,9 @@ import {
   BOARD_LIMIT,
   COLUMNS,
   boardCards,
+  boardRows,
+  cancelledPath,
+  idGroups,
   noticesPath,
   orderIdsOf,
   ordersPath,
@@ -52,7 +55,12 @@ export function ReturnsBoard({
     queryKey: ["returns"],
     queryFn: () => adminFetch<{ returns: ReturnRow[]; count: number }>(returnsPath()),
   });
-  const rows = list.data?.returns ?? [];
+  // Cancelled returns are their own read, so they never take an open return's place.
+  const cancelled = useQuery({
+    queryKey: ["returns", "cancelled"],
+    queryFn: () => adminFetch<{ returns: ReturnRow[]; count: number }>(cancelledPath()),
+  });
+  const rows = boardRows(list.data?.returns ?? [], cancelled.data?.returns ?? []);
   const ids = orderIdsOf(rows);
   const notices = useQueries({
     queries: ids.map((id) => ({
@@ -60,10 +68,11 @@ export function ReturnsBoard({
       queryFn: () => adminFetch<Notices>(noticesPath(id)),
     })),
   });
-  const orders = useQuery({
-    queryKey: ["returns-orders", ids.join(",")],
-    queryFn: () => adminFetch<{ orders: OrderBrief[] }>(ordersPath(ids)),
-    enabled: ids.length > 0,
+  const orders = useQueries({
+    queries: idGroups(ids).map((group) => ({
+      queryKey: ["returns-orders", group.join(",")],
+      queryFn: () => adminFetch<{ orders: OrderBrief[] }>(ordersPath(group)),
+    })),
   });
 
   if (list.error instanceof ApiError && list.error.state === "forbidden") {
@@ -79,10 +88,10 @@ export function ReturnsBoard({
     const data = notices[i]?.data;
     if (data) byOrder.set(id, data);
   });
-  const orderMap = new Map((orders.data?.orders ?? []).map((o) => [o.id, o]));
+  const orderMap = new Map(orders.flatMap((o) => o.data?.orders ?? []).map((o) => [o.id, o]));
   const cards = boardCards(rows, byOrder, orderMap);
-  const loading = !list.data || notices.some((n) => n.isPending);
-  const someFailed = notices.some((n) => n.isError);
+  const loading = !list.data || cancelled.isPending || notices.some((n) => n.isPending);
+  const someFailed = cancelled.isError || notices.some((n) => n.isError);
   const openCount = cards.filter((c) => c.column !== "closed").length;
   const close = () => router.replace(BASE, { scroll: false });
 

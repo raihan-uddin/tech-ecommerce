@@ -2,13 +2,17 @@ import { describe, expect, it } from "vitest";
 import {
   BOARD_LIMIT,
   boardCards,
+  boardRows,
+  cancelledPath,
   cardSteps,
   columnOf,
+  idGroups,
   messageBody,
   notChargedBody,
   notComingBody,
   notComingReasons,
   receiveBodies,
+  replacementRows,
   noticesPath,
   orderIdsOf,
   ordersPath,
@@ -48,17 +52,39 @@ const ret = (id: string, state: Notices["returns"][number]["state"], byCustomer 
 describe("paths", () => {
   it("asks for the open returns only, newest first, one page for every role", () => {
     const q = new URL(`http://x${returnsPath()}`).searchParams;
-    expect(q.getAll("status")).toEqual([
-      "open",
-      "requested",
-      "partially_received",
-      "received",
-      "canceled",
-    ]);
+    expect(q.getAll("status")).toEqual(["open", "requested", "partially_received", "received"]);
     expect(q.get("order")).toBe("-created_at");
     expect(q.get("limit")).toBe(String(BOARD_LIMIT));
     expect(BOARD_LIMIT).toBeLessThanOrEqual(50);
     expect(q.get("fields")).toContain("items.reason.label");
+  });
+
+  it("reads cancelled returns apart, one page of their own", () => {
+    const q = new URL(`http://x${cancelledPath()}`).searchParams;
+    expect(q.getAll("status")).toEqual(["canceled"]);
+    expect(q.get("limit")).toBe(String(BOARD_LIMIT));
+    expect(q.get("fields")).toContain("exchange_id");
+  });
+
+  it("keeps only a replacement's cancelled return, and never lets cancelled ones push an open one off", () => {
+    const cancelled = Array.from({ length: 50 }, (_, i) =>
+      row(`c${i}`, B, { status: "canceled", exchange_id: i % 2 ? "exchange_1" : null }),
+    );
+    cancelled.push(row("c_claim", B, { status: "canceled", claim_id: "claim_1" }));
+    const open = [row("r_open", A)];
+    const rows = boardRows(open, cancelled);
+    expect(rows[0]?.id).toBe("r_open");
+    expect(rows).toHaveLength(1 + 25 + 1);
+    expect(rows.every((r) => r.id === "r_open" || r.exchange_id || r.claim_id)).toBe(true);
+    expect(replacementRows([row("x", A, { status: "canceled" })])).toEqual([]);
+    // A return listed in both reads is shown once.
+    expect(boardRows([row("c1", B, { exchange_id: "exchange_1" })], cancelled)).toHaveLength(26);
+  });
+
+  it("reads the orders in groups of at most one page", () => {
+    const ids = Array.from({ length: 2 * BOARD_LIMIT + 1 }, (_, i) => `order_${i}`);
+    expect(idGroups(ids).map((g) => g.length)).toEqual([BOARD_LIMIT, BOARD_LIMIT, 1]);
+    expect(idGroups([])).toEqual([]);
   });
 
   it("reads the board's orders in one call, by id", () => {

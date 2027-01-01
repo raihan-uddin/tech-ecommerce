@@ -21,12 +21,8 @@ export const BOARD_LIMIT = 50;
 /** What staff may write to the customer when declining or cancelling (lib/return-notice.ts). */
 export const RETURN_MESSAGE_MAX = 500;
 
-/**
- * Medusa's return statuses the board reads. `canceled` is for a replacement's return closed as
- * "will not come back", which may still have an amount to waive (replacement_closed); a
- * customer's cancelled return has no column and stays off the board.
- */
-const OPEN_STATUSES = ["open", "requested", "partially_received", "received", "canceled"] as const;
+/** Medusa's return statuses the board reads as its main page (newest BOARD_LIMIT). */
+const OPEN_STATUSES = ["open", "requested", "partially_received", "received"] as const;
 
 const LIST_FIELDS = [
   "id",
@@ -45,14 +41,36 @@ const LIST_FIELDS = [
   "items.reason.label",
 ].join(",");
 
-export function returnsPath(): `/admin/${string}` {
+function listPath(statuses: readonly string[]): `/admin/${string}` {
   const q = new URLSearchParams();
-  for (const s of OPEN_STATUSES) q.append("status", s);
+  for (const s of statuses) q.append("status", s);
   q.set("fields", LIST_FIELDS);
   q.set("order", "-created_at");
   q.set("limit", String(BOARD_LIMIT));
   q.set("offset", "0");
   return `/admin/returns?${q.toString()}`;
+}
+
+/** The open returns: their own page, so cancelled ones never push one off the board. */
+export const returnsPath = (): `/admin/${string}` => listPath(OPEN_STATUSES);
+
+/**
+ * Cancelled returns, read apart from the open ones. Only a replacement's (exchange or claim) may
+ * still have a step (replacement_closed: the amount to waive); a customer's cancelled return has
+ * no column. Medusa's list cannot filter by exchange or claim, so `replacementRows` keeps those.
+ */
+export const cancelledPath = (): `/admin/${string}` => listPath(["canceled"]);
+
+export const replacementRows = (rows: readonly ReturnRow[]): ReturnRow[] =>
+  rows.filter((r) => Boolean(r.exchange_id || r.claim_id));
+
+/** The rows the board shows: every open return, then the cancelled replacements, each once. */
+export function boardRows(
+  open: readonly ReturnRow[],
+  cancelled: readonly ReturnRow[],
+): ReturnRow[] {
+  const seen = new Set(open.map((r) => r.id));
+  return [...open, ...replacementRows(cancelled).filter((r) => !seen.has(r.id))];
 }
 
 export const noticesPath = (orderId: string): `/admin/${string}` =>
@@ -69,7 +87,14 @@ const ORDER_FIELDS = [
   "items.product_title",
 ].join(",");
 
-/** The board's orders in one read (at most BOARD_LIMIT ids, so one page for every role). */
+/** The board's order ids in groups of BOARD_LIMIT: each group is one page for every role. */
+export function idGroups(ids: readonly string[]): string[][] {
+  const out: string[][] = [];
+  for (let i = 0; i < ids.length; i += BOARD_LIMIT) out.push(ids.slice(i, i + BOARD_LIMIT));
+  return out;
+}
+
+/** One group of the board's orders in one read (at most BOARD_LIMIT ids). */
 export function ordersPath(ids: readonly string[]): `/admin/${string}` {
   const q = new URLSearchParams();
   for (const id of ids) q.append("id", id);
