@@ -70,7 +70,7 @@ const storeChanges: Changes = async (container, body, id) => {
     .listStores({ id: [id] }, { relations: ["supported_currencies"], take: 1 });
   if (!stored) return false; // Medusa answers 404.
   const sent = body.supported_currencies as (Body | null)[];
-  const has = stored.supported_currencies;
+  const has = stored.supported_currencies ?? [];
   const defaults = (list: (Body | null)[]) => list.filter((c) => c?.is_default).map(codeOf);
   if (
     !isDeepStrictEqual(codes(sent.map(codeOf)), codes(has.map((c) => c.currency_code))) ||

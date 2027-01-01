@@ -189,7 +189,7 @@ medusaIntegrationTestRunner({
         }
         const { store } = await stored();
         expect(
-          store.supported_currencies.map((c) => [c.currency_code, c.is_default]).sort(),
+          store.supported_currencies!.map((c) => [c.currency_code, c.is_default]).sort(),
         ).toEqual([
           ["bdt", true],
           ["usd", false],
