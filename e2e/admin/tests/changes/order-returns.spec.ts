@@ -161,6 +161,7 @@ test("marks a partly received return as finished and takes it back, in Bangla to
   await expect(button(page, "Mark as not finished yet")).toBeVisible();
   await page.getByRole("button", { name: "বাংলা", exact: true }).first().click();
   await expect(page.getByRole("heading", { name: "রিটার্ন: গ্রাহক যা পড়বেন" })).toBeVisible();
+  await page.waitForTimeout(500); // sooner, at the same spot, it is a double-click (issue 2499)
   await button(page, "কাজ শেষ হয়নি বলে মার্ক করুন").click();
   await expect(button(page, "কাজ শেষ বলে মার্ক করুন")).toBeVisible();
   await page.getByRole("button", { name: "EN", exact: true }).first().click();

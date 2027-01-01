@@ -138,3 +138,40 @@ test.describe("what a role may not view", () => {
     await expect(page).toHaveURL(/\/prices$/);
   });
 });
+
+test.describe("on a phone", () => {
+  test.use({ storageState: staffState("owner"), viewport: { width: 390, height: 844 } });
+
+  test("Medusa's own confirm box still answers to a click and to the keyboard (issue 2499)", async ({
+    page,
+  }) => {
+    const sent: string[] = [];
+    await page.route(/\/admin\/products\/prod_[^/?]+(\?|$)/, (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback();
+      sent.push("DELETE");
+      return route.fulfill({ status: 400, json: { type: "not_allowed", message: "Played" } });
+    });
+    await page.goto(`/app/products/${product.id}`, { waitUntil: "domcontentloaded" });
+    const ask = page.getByRole("alertdialog");
+    const open = async () => {
+      await page.locator("main").getByRole("button", { expanded: false }).first().click();
+      await page.getByRole("menuitem", { name: "Delete" }).click();
+      await expect(ask).toBeVisible();
+    };
+    await open();
+    await page.keyboard.press("Escape");
+    await expect(ask).toHaveCount(0);
+    await open();
+    await ask.getByRole("button", { name: "Cancel" }).click();
+    await expect(ask).toHaveCount(0);
+    expect(sent).toEqual([]);
+    await open();
+    await ask.getByRole("button", { name: "Delete" }).click();
+    await expect(ask).toHaveCount(0);
+    await expect.poll(() => sent.length).toBe(1);
+    await open();
+    await ask.getByRole("button", { name: "Delete" }).press("Enter");
+    await expect(ask).toHaveCount(0);
+    await expect.poll(() => sent.length).toBe(2);
+  });
+});
