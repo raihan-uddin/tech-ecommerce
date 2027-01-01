@@ -1,8 +1,9 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Modal, cx, formatNumber, formatPrice } from "@technova/ui";
-import { useState, type ReactNode } from "react";
+import { Button, Modal, Tabs, cx, formatNumber, formatPrice } from "@technova/ui";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { SEO_CENTER } from "../../lib/messages.ts";
@@ -25,6 +26,11 @@ import {
   type SitemapsAnswer,
 } from "../../lib/seo-center.ts";
 import { QueryView } from "../screen-state.tsx";
+import { CrawlersCard } from "./crawlers-card.tsx";
+import { IndexingCard } from "./indexing-card.tsx";
+import { LINK, Pill } from "./parts.tsx";
+import { RedirectsCard } from "./redirects-card.tsx";
+import { TemplatesCard } from "./templates-card.tsx";
 import {
   Card,
   PageHeader,
@@ -36,8 +42,6 @@ import {
 } from "../ui/index.ts";
 
 const T = SEO_CENTER;
-const LINK =
-  "font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 /** The few products the card lists; "See all" opens the products list on that tab. */
 const MISSING_SHOWN = 8;
 const MISSING_LIST = "/catalogue?tab=missing_seo";
@@ -66,19 +70,6 @@ const IMPACT_TONE: Record<Impact, string> = {
   low: "bg-surface-tile text-fg-secondary",
 };
 
-function Pill({ className, children }: { className: string; children: ReactNode }) {
-  return (
-    <span
-      className={cx(
-        "inline-flex items-center rounded-full px-2.5 py-1 text-caption font-semibold whitespace-nowrap",
-        className,
-      )}
-    >
-      {children}
-    </span>
-  );
-}
-
 /** One of the card's "do it now" buttons; the API refuses it for a role without content.publish. */
 function useAction(path: `/admin/${string}`, done: string, refresh: string) {
   const qc = useQueryClient();
@@ -98,11 +89,28 @@ function useAction(path: `/admin/${string}`, done: string, refresh: string) {
 }
 
 /**
- * SEO & growth (issue 587): the old SEO Center's health summary, issues, IndexNow, sitemaps and
- * feeds on the existing routes, in A09's arrangement (144:1931). What it does not cover links to
- * the old admin. Search Console figures and rank tracking come later.
+ * SEO & growth (issue 587): the old SEO Center on the existing routes. Overview in A09's
+ * arrangement (144:1931); templates, redirects, the indexing list and crawlers each on a tab
+ * (`?tab=`). Search engine accounts and metrics settings hold keys and stay in the old admin.
  */
 export function SeoCenter({ rights, oldAdmin }: { rights: SeoRights; oldAdmin: string | null }) {
+  const router = useRouter();
+  const search = useSearchParams();
+  const items = [
+    { id: "overview", label: T.tabs.overview, panel: <Overview rights={rights} /> },
+    {
+      id: "templates",
+      label: T.tabs.templates,
+      panel: <TemplatesCard canEdit={rights.settings} />,
+    },
+    { id: "redirects", label: T.tabs.redirects, panel: <RedirectsCard canEdit={rights.publish} /> },
+    ...(rights.catalogue
+      ? [{ id: "indexing", label: T.tabs.indexing, panel: <IndexingCard /> }]
+      : []),
+    { id: "crawlers", label: T.tabs.crawlers, panel: <CrawlersCard canEdit={rights.settings} /> },
+  ];
+  const asked = search.get("tab");
+  const tab = items.some((i) => i.id === asked) ? asked! : "overview";
   return (
     <main className="flex flex-col gap-4">
       <PageHeader
@@ -123,6 +131,22 @@ export function SeoCenter({ rights, oldAdmin }: { rights: SeoRights; oldAdmin: s
           ) : null
         }
       />
+      <Tabs
+        variant="pill"
+        label={T.tabs.label}
+        items={items}
+        value={tab}
+        onChange={(id) =>
+          router.replace(id === "overview" ? "/seo" : `/seo?tab=${id}`, { scroll: false })
+        }
+      />
+    </main>
+  );
+}
+
+function Overview({ rights }: { rights: SeoRights }) {
+  return (
+    <div className="flex flex-col gap-4">
       <Health rights={rights} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
@@ -135,7 +159,7 @@ export function SeoCenter({ rights, oldAdmin }: { rights: SeoRights; oldAdmin: s
           <FeedsCard />
         </div>
       </div>
-    </main>
+    </div>
   );
 }
 

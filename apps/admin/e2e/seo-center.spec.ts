@@ -147,3 +147,141 @@ test("the product screen opens at the card a link names", async ({ page }) => {
   await open(page, contentSeo, "/catalogue/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2P#seo");
   await expect(page.locator("section#seo")).toBeInViewport();
 });
+
+// --- Slice 2: templates, redirects, the indexing list and crawlers -------------------------------
+
+const shot = async (page: Page, name: string) => {
+  if (shots) {
+    await page.screenshot({
+      path: `${shots}/${process.env.CLIENT}-seo-${name}.png`,
+      fullPage: true,
+    });
+  }
+};
+
+test("templates: Save shows once something changed, and a wrong variable stops it", async ({
+  page,
+}) => {
+  await open(page, contentSeo, "/seo?tab=templates");
+  const templates = card(page, "Title and description templates");
+  await expect(templates.getByText(/312 with their own SEO text keep it/)).toBeVisible();
+  await expect(templates.getByRole("button", { name: "Save" })).toHaveCount(0);
+
+  const title = templates.getByRole("textbox", { name: "Product page: Title · English" });
+  await title.fill("{brand} camera");
+  await expect(templates.getByText(/Cannot save: unknown variable \{brand\}/)).toBeVisible();
+  await templates.getByRole("button", { name: "Save" }).click();
+  expect(await writes()).toEqual([]);
+
+  await title.fill("{name} price in Bangladesh");
+  await expect(
+    templates.getByText("Preview: IP Camera 4MP price in Bangladesh (31)"),
+  ).toBeVisible();
+  await shot(page, "templates-1440");
+  await templates.getByRole("button", { name: "Save" }).click();
+  await expect(templates.getByText("Saved")).toBeVisible();
+  await expect(templates.getByRole("button", { name: "Save" })).toHaveCount(0);
+  expect(await writes()).toEqual(["POST /admin/settings/seo_templates"]);
+  const body = await (await fetch(`${fake}/fake/body?path=/admin/settings/seo_templates`)).json();
+  expect(body.value.product.title.en).toBe("{name} price in Bangladesh");
+  expect(Object.keys(body)).toEqual(["value"]);
+});
+
+test("redirects: add a move, refuse a bad path before sending, remove one after asking", async ({
+  page,
+}) => {
+  await open(page, contentSeo, "/seo?tab=redirects");
+  const list = card(page, "Redirects");
+  await expect(list.getByText("3 redirects")).toBeVisible();
+  await expect(list.getByText("/asus-tuf-gaming-f15").first()).toBeVisible();
+
+  const add = card(page, "Add redirect");
+  await expect(add.getByRole("button", { name: "Add redirect" })).toHaveCount(0);
+  await add.getByRole("textbox", { name: "Old path" }).fill("https://shop.example/old");
+  await add.getByRole("button", { name: "Add redirect" }).click();
+  await expect(add.getByText("Start with / and leave out the domain, ? and #.")).toBeVisible();
+  await expect(add.getByText("Enter the new path.")).toBeVisible();
+  expect(await writes()).toEqual([]);
+
+  await add.getByRole("textbox", { name: "Old path" }).fill("/dome-4mp-old");
+  await add.getByRole("textbox", { name: "New path" }).fill("/dome-4mp");
+  await add.getByRole("button", { name: "Add redirect" }).click();
+  await expect(page.getByText("Redirect added. It works on the shop at once.")).toBeVisible();
+  await expect(list.getByText("4 redirects")).toBeVisible();
+
+  // A gone page takes no new path; the same old path twice is refused by the API.
+  await add.getByRole("radio", { name: "Gone (410)" }).click();
+  await expect(add.getByRole("textbox", { name: "New path" })).toHaveCount(0);
+  await add.getByRole("textbox", { name: "Old path" }).fill("/dome-4mp-old");
+  await add.getByRole("button", { name: "Add redirect" }).click();
+  await expect(add.getByText(/^Not added\./)).toBeVisible();
+  await shot(page, "redirects-1440");
+
+  await list.getByRole("button", { name: "Remove the redirect from /old-offer" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Remove this redirect?" });
+  await dialog.getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByText("Redirect removed.")).toBeVisible();
+  await expect(list.getByText("3 redirects")).toBeVisible();
+  expect(await writes()).toEqual([
+    "POST /admin/redirects",
+    "POST /admin/redirects",
+    "DELETE /admin/redirects/redir_01JG3Z8Q4W5E6R7T8Y9W0V0003",
+  ]);
+  expect(await (await fetch(`${fake}/fake/body?path=/admin/redirects`)).json()).toEqual({
+    from_path: "/dome-4mp-old",
+    type: "410",
+  });
+});
+
+test("indexing lists hidden products with their reasons, by filter", async ({ page }) => {
+  await open(page, contentSeo, "/seo?tab=indexing");
+  const indexing = card(page, "Indexing");
+  await expect(indexing.getByRole("radio", { name: "Hidden from search (2)" })).toBeChecked();
+  const row = indexing.getByRole("row", { name: /Zenit Recorder 16/ });
+  await expect(row.getByText("Draft")).toBeVisible();
+  await expect(row.getByText("Text not checked")).toBeVisible();
+  await indexing.getByRole("radio", { name: "In search (1)" }).click();
+  await expect(indexing.getByRole("link", { name: "Acme Dome 4MP" })).toHaveAttribute(
+    "href",
+    "/catalogue/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B",
+  );
+  await expect(indexing.getByText("Zenit Recorder 16")).toHaveCount(0);
+  await shot(page, "indexing-1440");
+});
+
+test("crawlers: blocking one shows Save, a search crawler warns first", async ({ page }) => {
+  await open(page, contentSeo, "/seo?tab=crawlers");
+  const crawlers = card(page, "Crawlers (robots.txt)");
+  await expect(crawlers.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await crawlers.getByRole("checkbox", { name: /^GPTBot/ }).uncheck();
+  await crawlers.getByRole("checkbox", { name: /^Googlebot/ }).uncheck();
+  await expect(crawlers.getByText(/^Googlebot is blocked/)).toBeVisible();
+  // Back on: the warning goes.
+  await crawlers.getByRole("checkbox", { name: /^Googlebot/ }).check();
+  await expect(crawlers.getByText(/^Googlebot is blocked/)).toHaveCount(0);
+  await shot(page, "crawlers-1440");
+  await crawlers.getByRole("button", { name: "Save" }).click();
+  await expect(crawlers.getByText("Saved")).toBeVisible();
+  expect(await writes()).toEqual(["POST /admin/settings/robots"]);
+  expect(await (await fetch(`${fake}/fake/body?path=/admin/settings/robots`)).json()).toEqual({
+    value: { blocked: ["gptbot"] },
+  });
+});
+
+test("a Writer reads templates, redirects and crawlers without changing them", async ({ page }) => {
+  await open(page, writer, "/seo?tab=templates");
+  const title = card(page, "Title and description templates").getByRole("textbox", {
+    name: "Product page: Title · English",
+  });
+  await expect(title).toHaveAttribute("readonly", "");
+  await page.getByRole("tab", { name: "Redirects" }).click();
+  await expect(card(page, "Redirects").getByText("3 redirects")).toBeVisible();
+  await expect(card(page, "Add redirect")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Crawlers" }).click();
+  await expect(page.getByRole("checkbox", { name: /^GPTBot/ })).toBeDisabled();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("tab", { name: "Redirects" }).click();
+  await shot(page, "redirects-390");
+  expect(await writes()).toEqual([]);
+});
