@@ -528,6 +528,44 @@ medusaIntegrationTestRunner({
           expect(await parts("SBL-E")).toEqual([]);
         });
 
+        it("refused while an open order placed without counting holds no stock (issue 2423)", async () => {
+          const before = await parts("SBL-A");
+          expect((await count("SBL-A", false)).status).toBe(200);
+          const v = await variant("SBL-A");
+          const orders = getContainer().resolve(Modules.ORDER);
+          const [open, packed] = await orders.createOrders(
+            [1, 2].map(() => ({
+              currency_code: "bdt",
+              email: "buyer@example.test",
+              items: [{ title: "Alpha", quantity: 1, unit_price: 5000, variant_id: v.id }],
+            })),
+          );
+          // One is packed already: it needs no stock any more.
+          const { rows } = await getContainer()
+            .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+            .raw(
+              `update order_item set fulfilled_quantity = 1,
+                      raw_fulfilled_quantity = '{"value":"1","precision":20}'::jsonb
+                where order_id = ? returning id`,
+              [packed!.id],
+            );
+          expect(rows).toHaveLength(1);
+          const refused = `Order #${open!.display_id} was placed while the stock was not counted`;
+          const one = await count("SBL-A", true);
+          expect([one.status, one.data.message]).toEqual([400, expect.stringContaining(refused)]);
+          const batch = await productsBatch("SBL-A");
+          expect([batch.status, batch.data.message]).toEqual([
+            400,
+            expect.stringContaining(refused),
+          ]);
+          expect(await counted("SBL-A")).toBe(false);
+          expect(await parts("SBL-A")).toEqual([]);
+          // Cancelled: counting goes on, with its own item back.
+          await orders.cancel(open!.id);
+          expect((await count("SBL-A", true)).status).toBe(200);
+          expect(await parts("SBL-A")).toEqual(before);
+        });
+
         it("a save that fails later on links nothing either, and the next one still works", async () => {
           const before = await parts("SBL-A");
           expect((await count("SBL-A", false)).status).toBe(200);
