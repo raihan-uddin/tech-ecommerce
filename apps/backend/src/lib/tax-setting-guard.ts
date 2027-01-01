@@ -1,19 +1,19 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { isDeepStrictEqual } from "node:util";
-import { Modules } from "@medusajs/framework/utils";
+import { MedusaError, Modules } from "@medusajs/framework/utils";
 import { deny, staffAccess } from "./rbac/guard";
 import { OWNER_ROLE } from "./rbac/matrix";
 import { withLocks } from "./stock-lock";
 import { untilAnswered } from "./stock-lock-middleware";
-import { TAX_BUSY, TAX_OWNER_ONLY } from "./tax-setting-text";
+import { CURRENCY_LIST_REFUSED, TAX_BUSY, TAX_OWNER_ONLY } from "./tax-setting-text";
 
 // VAT has one way in, Settings → Tax, and only the Owner uses it. Medusa keeps the same values in
 // its regions (`automatic_taxes`) and price preferences (`is_tax_inclusive`, per region or
 // currency). Price preferences, new regions and deleting a region are the Owner's (route-table.ts).
 // Medusa's region and store forms send the values with every save, so there a save that leaves
 // them as they are goes on, and one that changes them is the Owner's. So are a region's countries
-// and currency: they decide which of its values count.
+// and currency, and the shop's currencies: they decide which of the values count.
 
 /** The lock every save of these values holds, Settings → Tax included. */
 export const TAX_LOCK = "tax-settings";
@@ -35,10 +35,6 @@ async function preference(container: MedusaContainer, attribute: string, value: 
     .listPricePreferences({ attribute: [attribute], value: [value] }, { take: 1 });
   return row && Boolean(row.is_tax_inclusive);
 }
-
-/** Of a currency; without a preference Medusa takes prices as without VAT. */
-const ofCurrency = async (container: MedusaContainer, code: unknown) =>
-  (await preference(container, "currency_code", String(code).toLowerCase())) ?? false;
 
 const codes = (list: unknown[]) => [...new Set(list.map((c) => String(c).toLowerCase()))].sort();
 
@@ -65,13 +61,41 @@ const regionChanges: Changes = async (container, body, id) => {
   );
 };
 
-/** POST /admin/stores/:id. A value left out stays as it is. */
-const storeChanges: Changes = async (container, body) => {
-  for (const c of body.supported_currencies as (Body | null)[]) {
-    if (c?.is_tax_inclusive === undefined) continue;
-    if (c.is_tax_inclusive !== (await ofCurrency(container, c.currency_code))) return true;
+const codeOf = (c: Body | null) => String(c?.currency_code).toLowerCase();
+
+/** POST /admin/stores/:id. A VAT value left out stays as it is. */
+const storeChanges: Changes = async (container, body, id) => {
+  const [stored] = await container
+    .resolve(Modules.STORE)
+    .listStores({ id: [id] }, { relations: ["supported_currencies"], take: 1 });
+  if (!stored) return false; // Medusa answers 404.
+  const sent = body.supported_currencies as (Body | null)[];
+  const has = stored.supported_currencies;
+  const defaults = (list: (Body | null)[]) => list.filter((c) => c?.is_default).map(codeOf);
+  if (
+    !isDeepStrictEqual(codes(sent.map(codeOf)), codes(has.map((c) => c.currency_code))) ||
+    !isDeepStrictEqual(defaults(sent), defaults(has as unknown as Body[]))
+  ) {
+    return true;
   }
-  return false;
+  const rows = await container
+    .resolve(Modules.PRICING)
+    .listPricePreferences(
+      { attribute: ["currency_code"], value: sent.map(codeOf) },
+      { take: sent.length },
+    );
+  const withVat = new Map(rows.map((r) => [r.value, Boolean(r.is_tax_inclusive)]));
+  // Without a preference Medusa takes prices as without VAT.
+  return sent.some(
+    (c) =>
+      c?.is_tax_inclusive !== undefined && c.is_tax_inclusive !== (withVat.get(codeOf(c)) ?? false),
+  );
+};
+
+/** Medusa would store a code with the space, as another currency. */
+const badList = (list: (Body | null)[]) => {
+  const sent = list.map(codeOf);
+  return new Set(sent).size < sent.length || sent.some((c) => /\s/.test(c));
 };
 
 /**
@@ -110,8 +134,18 @@ const guard =
 
 /** For the other fields nothing is asked, and no lock is taken. */
 export const regionTaxGuard = guard(regionChanges, (body) => REGION_FIELDS.some((f) => f in body));
-export const storeTaxGuard = guard(storeChanges, (body) =>
-  Array.isArray(body.supported_currencies),
-);
+const storeGuard = guard(storeChanges, (body) => Array.isArray(body.supported_currencies));
+/** A list nobody means to send is refused first, without the lock. */
+export const storeTaxGuard = (
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) => {
+  const list = (req.body as Body | null)?.supported_currencies;
+  if (Array.isArray(list) && badList(list)) {
+    return next(new MedusaError(MedusaError.Types.INVALID_DATA, CURRENCY_LIST_REFUSED));
+  }
+  return storeGuard(req, res, next);
+};
 /** On the Owner's own routes: only the lock. */
 export const holdTaxLock = guard();

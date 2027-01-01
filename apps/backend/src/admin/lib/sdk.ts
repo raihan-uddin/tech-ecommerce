@@ -9,7 +9,7 @@ import {
   RULED_PRICE,
   TOO_MANY_PRICES,
 } from "../../lib/price-margin-text";
-import { TAX_BUSY, TAX_OWNER_ONLY } from "../../lib/tax-setting-text";
+import { CURRENCY_LIST_REFUSED, TAX_BUSY, TAX_OWNER_ONLY } from "../../lib/tax-setting-text";
 import { bnMonth } from "./dates";
 import Medusa, { FetchError } from "@medusajs/js-sdk";
 import type { Text } from "./i18n";
@@ -234,8 +234,10 @@ const KNOWN_BN: Record<string, string> = {
   "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",
   // lib/tax-setting-text.ts
   [TAX_OWNER_ONLY]:
-    "কিছুই সেভ হয়নি। ভ্যাটের সেটিংস (দামের মধ্যে ভ্যাট ধরা আছে কি না, আর ভ্যাট নিজে থেকে যোগ হবে কি না) এবং রিজিয়নের মুদ্রা ও দেশ শুধু মালিক বদলাতে পারেন। এগুলো যেমন আছে তেমনই রাখুন, অথবা মালিককে বলুন।",
+    "কিছুই সেভ হয়নি। ভ্যাটের সেটিংস (দামের মধ্যে ভ্যাট ধরা আছে কি না, আর ভ্যাট নিজে থেকে যোগ হবে কি না), শপের মুদ্রাগুলো এবং রিজিয়নের মুদ্রা ও দেশ শুধু মালিক বদলাতে পারেন। এগুলো যেমন আছে তেমনই রাখুন, অথবা মালিককে বলুন।",
   [TAX_BUSY]: "কিছু সেভ হয়নি: ভ্যাটের সেটিংসের আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
+  [CURRENCY_LIST_REFUSED]:
+    "কিছু সেভ হয়নি: তালিকায় একই মুদ্রা দুইবার আছে, অথবা কোনো মুদ্রার কোডে স্পেস আছে।",
   // lib/api-key-revoke.ts
   "Not revoked: a key is revoked at once, without a time. Leave out “revoke_in”.":
     "বাতিল হয়নি: API কী সাথে সাথেই বাতিল হয়, পরের কোনো সময় দেওয়া যায় না। “revoke_in” বাদ দিন।",
@@ -441,7 +443,7 @@ export function photosNotSaved(err: unknown): Text | null {
 
 /** A save refused for the VAT values in it: Medusa's own forms show it in English only. */
 export const isTaxRefusal = (err: unknown) =>
-  [TAX_OWNER_ONLY, TAX_BUSY].includes(errorMessage(err));
+  [TAX_OWNER_ONLY, TAX_BUSY, CURRENCY_LIST_REFUSED].includes(errorMessage(err));
 
 /** The names as `namesOf` (src/lib/price-margin-guard.ts) lists them, "and 4 more" in বাংলা. */
 const namesBn = (names: string) => names.replace(/ and (\d+) more$/, " এবং আরও $1টি");

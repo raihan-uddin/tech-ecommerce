@@ -5,7 +5,7 @@ import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { withLocks } from "../../src/lib/stock-lock";
 import { TAX_LOCK } from "../../src/lib/tax-setting-guard";
-import { TAX_BUSY, TAX_OWNER_ONLY } from "../../src/lib/tax-setting-text";
+import { CURRENCY_LIST_REFUSED, TAX_BUSY, TAX_OWNER_ONLY } from "../../src/lib/tax-setting-text";
 import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
@@ -158,9 +158,43 @@ medusaIntegrationTestRunner({
         await allowed(path, { supported_currencies: [currency(true)] });
         await allowed(path, { supported_currencies: [currency()] });
         await refused(path, { supported_currencies: [currency(false)] });
-        // A currency the shop did not have: no preference, so without VAT.
+        // A currency more, one fewer, or another default is the Owner's too.
+        const usd = { currency_code: "usd", is_default: false };
+        await refused(path, { name: "No", supported_currencies: [] });
+        await refused(path, { supported_currencies: [{ ...usd, is_default: true }] });
+        await refused(path, { supported_currencies: [currency(), usd] });
+        const both = [currency(), { ...usd, is_tax_inclusive: false }];
+        expect((await post(path, { supported_currencies: both }, owner)).status).toBe(200);
+        await allowed(path, {
+          supported_currencies: [usd, { ...currency(true), currency_code: "BDT" }],
+        });
+        await refused(path, { supported_currencies: [currency()] });
         await refused(path, { supported_currencies: [currency(), currency(true, "usd")] });
-        await allowed(path, { supported_currencies: [currency(), currency(false, "usd")] });
+        await refused(path, {
+          supported_currencies: [
+            { ...usd, is_default: true },
+            { ...currency(), is_default: false },
+          ],
+        });
+        // Not a list anybody means to send, so not even the Owner's.
+        for (const list of [
+          [currency(), currency()],
+          [currency(), { ...usd, currency_code: "BDT" }],
+          [{ ...currency(), currency_code: " bdt" }],
+        ]) {
+          for (const headers of [owner, editors[0]![1]]) {
+            const res = await post(path, { supported_currencies: list }, headers);
+            expect([res.status, res.data.message]).toEqual([400, CURRENCY_LIST_REFUSED]);
+          }
+        }
+        const { store } = await stored();
+        expect(
+          store.supported_currencies.map((c) => [c.currency_code, c.is_default]).sort(),
+        ).toEqual([
+          ["bdt", true],
+          ["usd", false],
+        ]);
+        expect(store.name).not.toBe("No");
         expect(await values()).toEqual(SEEDED);
         expect((await post(path, { name: "Shop" }, editors[0]![1])).status).toBe(200);
 

@@ -176,7 +176,7 @@ test.describe("what a role may not view", () => {
     const page = await (await browser.newContext({ storageState: staffState("owner") })).newPage();
     // TAX_OWNER_ONLY in apps/backend/src/lib/tax-setting-text.ts.
     const refusal =
-      "Nothing was saved. Only the Owner can change the VAT settings (whether prices include VAT, and whether VAT is added automatically) and a region's currency and countries. Leave them as they are, or ask the Owner.";
+      "Nothing was saved. Only the Owner can change the VAT settings (whether prices include VAT, and whether VAT is added automatically), the shop's currencies, and a region's currency and countries. Leave them as they are, or ask the Owner.";
     const region = screens.find(([s]) => s.startsWith("/settings/regions/"))![0];
     await page.route("**/admin/regions/reg_*", (route) =>
       route.request().method() === "POST"
