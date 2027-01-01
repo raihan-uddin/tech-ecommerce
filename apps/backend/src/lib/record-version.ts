@@ -295,9 +295,12 @@ export const priceListVersionOnRead = versionOnRead(priceListVersion, seesVersio
 export async function priceListChanged(req: MedusaRequest, res: MedusaResponse): Promise<boolean> {
   const expected = expectedOf(res);
   if (expected === undefined) return false;
-  const now = await priceListVersion(req.scope, req.params.id!);
-  // No such list: the route answers that.
-  if (now === null || now === expected) return false;
+  // A version is only compared for a role that gets one: any other is never the current one.
+  if (seesVersion(req)) {
+    const now = await priceListVersion(req.scope, req.params.id!);
+    // No such list: the route answers that.
+    if (now === null || now === expected) return false;
+  }
   refuse(res, "price_list_changed", PRICE_LIST_CHANGED_MESSAGE);
   return true;
 }

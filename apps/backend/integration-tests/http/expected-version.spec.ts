@@ -5,6 +5,8 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { syncFlashDealSoldOutWorkflow } from "../../src/workflows/pricing/sync-flash-deal-sold-out";
+import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
+import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 
@@ -338,6 +340,50 @@ medusaIntegrationTestRunner({
           expect((await post(`${list}/prices/batch`, elsewhere)).status).toBe(200);
           const late = await post(`${list}/campaign`, from(version, campaign()));
           expect([late.status, late.data.code]).toEqual([409, "price_list_changed"]);
+        });
+
+        it("a version is only compared for a role that gets one", async () => {
+          const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+          const role = await rbac.createRoles({
+            key: "custom_prices_only",
+            name: { en: "Prices only", bn: "Prices only" },
+            description: { en: "", bn: "" },
+            base_role_key: "support_readonly",
+          });
+          for (const permission_key of ["prices.view", "prices.edit"]) {
+            await rbac.createRolePermissions({ role_id: role.id, permission_key });
+          }
+          const { headers } = await staffUser(container, "custom_prices_only");
+          expect((await post(`${list}/campaign`, campaign())).status).toBe(200);
+          const [row] = await rows();
+          const version = await versionOf(list);
+          expect("version" in (await get(list, headers)).data).toBe(false);
+          const writes = [
+            [list, { title: "C" }],
+            [`${list}/flash-deal`, { flash_deal: true }],
+            [`${list}/prices/batch`, { delete: [row!.id] }],
+            [`${list}/products`, { remove: products }],
+          ] as const;
+          for (const [path, body] of writes) {
+            const answers = [];
+            for (const sent of [version, "0".repeat(32)]) {
+              const answer = await post(path, from(sent, body), headers);
+              expect([path, answer.status, answer.data.code]).toEqual([
+                path,
+                409,
+                "price_list_changed",
+              ]);
+              answers.push(answer.data);
+            }
+            expect(answers[0]).toEqual(answers[1]);
+          }
+          expect(await versionOf(list)).toBe(version);
+          // Without one it works as before.
+          for (const [path, body] of writes) {
+            const answer = await post(path, body, headers);
+            expect([path, answer.status, "version" in answer.data]).toEqual([path, 200, false]);
+          }
+          expect(await rows()).toHaveLength(0);
         });
 
         it("without a version a write works as before; who may not see costs gets none", async () => {
