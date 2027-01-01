@@ -1192,6 +1192,8 @@ const server = createServer(async (req, res) => {
     fillerBrands = 0; // Brand filter (issue 2339)
     orderWrites.clear(); // COD calls and staff notes (issue 2405)
     resetReturns(); // Returns board (issues 437, 440)
+    staffState = freshStaff(); // Settings → Staff
+    staffWrites.length = 0;
     return send(res, 204);
   }
   if (req.method === "GET" && url.pathname === "/fake/headers") {
@@ -1513,6 +1515,7 @@ const server = createServer(async (req, res) => {
     return send(res, 200, { product_id: PRODUCT_ID, added: added.map((m) => m.id) });
   }
   if (customersRoute(req, url, res)) return;
+  if (staffRoute(req, url, body, res)) return; // Settings → Staff
   if (req.method === "GET" && url.pathname === "/admin/products-overview") {
     // The products list (issue 382) always names a tab; the product screen's check does not.
     if (url.searchParams.has("tab")) {
@@ -3197,4 +3200,230 @@ function returnsRoute(req, url, body) {
     return [200, { return_notice: { return_id: r.id, message: r.message, finished: r.finished } }];
   }
   return null;
+}
+
+// --- Settings → Staff (issue 286 moved): the old admin's staff routes, with their rights and
+// rules as the real ones (api/admin/staff, users/:id/role|disable|enable, staff/invites). Made-up
+// people only. Each change is pushed to `staffWrites` (GET /fake/staff), as the audit log would
+// get it; /log/reset puts everything back.
+const SID = (n) => `user_01JG3Z8Q4W5E6R7T8Y9W0V${String(n).padStart(4, "0")}`;
+const IID = (n) => `invite_01JG3Z8Q4W5E6R7T8Y9W0V${String(n).padStart(4, "0")}`;
+const STAFF_ROLES_FAKE = [
+  ["owner", "Owner"],
+  ["manager", "Manager"],
+  ["order_manager", "Order manager"],
+  ["sales_showroom", "Sales / Showroom"],
+  ["warehouse_stock", "Warehouse / Stock"],
+  ["developer", "Developer / our support"],
+].map(([key, en]) => ({
+  key,
+  name: { en, bn: en },
+  description: { en, bn: en },
+  permissions: [],
+  is_default: true,
+  base_role_key: null,
+  mfa_required: false,
+}));
+const LIMITED = ["sales_showroom", "warehouse_stock"];
+const freshStaff = () => ({
+  users: [
+    {
+      id: SID(1),
+      email: "owner@example.com",
+      first_name: "Nadia",
+      last_name: "Karim",
+      role: "owner",
+      location_id: null,
+      disabled: false,
+    },
+    {
+      id: SID(2),
+      email: "manager@example.com",
+      first_name: "Rafi",
+      last_name: null,
+      role: "manager",
+      location_id: null,
+      disabled: false,
+    },
+    {
+      id: SID(3),
+      email: "sales@example.com",
+      first_name: null,
+      last_name: null,
+      role: "sales_showroom",
+      location_id: LOCATIONS[1].id,
+      disabled: false,
+    },
+    {
+      id: SID(4),
+      email: "left@example.com",
+      first_name: "Old",
+      last_name: "Hand",
+      role: "order_manager",
+      location_id: null,
+      disabled: true,
+    },
+    {
+      id: SID(5),
+      email: "dev@example.com",
+      first_name: null,
+      last_name: null,
+      role: "developer",
+      location_id: null,
+      disabled: true,
+    },
+  ],
+  invites: [
+    {
+      id: IID(1),
+      email: "new.sales@example.com",
+      accepted: false,
+      expires_at: new Date(Date.now() + 5 * 864e5).toISOString(),
+      role: "sales_showroom",
+      token: "fake-invite-sales",
+    },
+    {
+      id: IID(2),
+      email: "new.manager@example.com",
+      accepted: false,
+      expires_at: new Date(Date.now() + 6 * 864e5).toISOString(),
+      role: "manager",
+      token: "fake-invite-manager",
+    },
+  ],
+  made: 2,
+});
+let staffState = freshStaff();
+const staffWrites = [];
+
+function staffRoute(req, url, body, res) {
+  const p = url.pathname;
+  const manage = can("staff.manage");
+  const mayList = manage || can("staff.invite_limited");
+  const ok = (data, status = 200) => (send(res, status, data), true);
+  const no = (status, message) =>
+    ok({ type: status === 403 ? "not_allowed" : "invalid_data", message }, status);
+  const write = (entry) => staffWrites.push(entry);
+  if (req.method === "GET" && url.pathname === "/fake/staff") return ok(staffWrites);
+  if (!/^\/admin\/(staff|roles|invites|users\/user_|stock-locations)/.test(p)) return false;
+  if (req.method === "GET" && p === "/admin/stock-locations") {
+    if (!can("stock.view")) return (refused(res, ["stock.view"]), true);
+    return ok({ stock_locations: LOCATIONS.map(({ id, name }) => ({ id, name })) });
+  }
+  if (!mayList) return (refused(res, ["staff.manage"]), true);
+  const { users, invites } = staffState;
+  if (req.method === "GET" && p === "/admin/staff") {
+    return ok({
+      staff: users.map((u) => ({
+        ...u,
+        locked:
+          manage && u.id === SID(3)
+            ? { locked_until: new Date(Date.now() + 9e5).toISOString(), everywhere: true }
+            : null,
+        mfa: manage ? u.role === "owner" : false,
+        created_at: "2026-12-01T00:00:00.000Z",
+      })),
+    });
+  }
+  if (req.method === "GET" && p === "/admin/roles") return ok({ roles: STAFF_ROLES_FAKE });
+  const waiting = invites.filter((i) => !i.accepted);
+  const mayLink = (i) => manage || LIMITED.includes(i.role);
+  if (req.method === "GET" && p === "/admin/invites") {
+    return ok({
+      // As hideInviteToken: no token; the role is kept on our side, not in Medusa's invite.
+      invites: invites.map((i) => ({
+        id: i.id,
+        email: i.email,
+        accepted: i.accepted,
+        expires_at: i.expires_at,
+      })),
+      count: invites.length,
+    });
+  }
+  if (req.method === "GET" && p === "/admin/staff/invites") {
+    return ok({
+      roles: Object.fromEntries(waiting.map((i) => [i.id, i.role])),
+      email_ready: false,
+      link_ids: waiting.filter(mayLink).map((i) => i.id),
+    });
+  }
+  if (req.method === "POST" && p === "/admin/staff/invites") {
+    const keys = Object.keys(body).sort().join();
+    if (!["email,role", "email,location_id,role"].includes(keys)) return no(400, "internal words");
+    if (body.role === "owner") return no(403, "internal words");
+    if (!manage && !LIMITED.includes(body.role)) return no(403, "internal words");
+    if (!STAFF_ROLES_FAKE.some((r) => r.key === body.role)) return no(400, "internal words");
+    const scoped = LIMITED.includes(body.role);
+    if (scoped !== !!body.location_id) return no(400, "internal words");
+    if (body.location_id && !LOCATIONS.some((l) => l.id === body.location_id))
+      return no(400, "internal words");
+    staffState.made += 1;
+    const invite = {
+      id: IID(staffState.made),
+      email: body.email,
+      accepted: false,
+      expires_at: new Date(Date.now() + 7 * 864e5).toISOString(),
+      role: body.role,
+      token: `fake-invite-made-${staffState.made}`,
+    };
+    invites.push(invite);
+    write(
+      `staff.invite ${body.email} ${body.role}${body.location_id ? ` ${body.location_id}` : ""}`,
+    );
+    return ok({ invite: { id: invite.id, email: invite.email } }, 201);
+  }
+  const link = p.match(/^\/admin\/staff\/invites\/(invite_\w+)\/link$/);
+  if (req.method === "POST" && link) {
+    const i = waiting.find((x) => x.id === link[1]);
+    if (!i) return no(404, "internal words");
+    if (!mayLink(i)) return no(403, "internal words");
+    write(`staff.invite_link ${i.id}`);
+    return ok({ token: i.token });
+  }
+  const one = p.match(/^\/admin\/invites\/(invite_\w+)(\/resend)?$/);
+  if (one && ((req.method === "POST" && one[2]) || (req.method === "DELETE" && !one[2]))) {
+    const i = waiting.find((x) => x.id === one[1]);
+    if (!i) return no(404, "internal words");
+    if (one[2]) write(`invite.resend ${i.id}`);
+    else {
+      staffState.invites = invites.filter((x) => x !== i);
+      write(`invite.delete ${i.id}`);
+    }
+    return ok(one[2] ? { invite: { id: i.id } } : { id: i.id, deleted: true });
+  }
+  const user = p.match(/^\/admin\/users\/(user_\w+)\/(role|disable|enable)$/);
+  if (req.method === "POST" && user) {
+    const u = users.find((x) => x.id === user[1]);
+    if (!u) return no(404, "internal words");
+    const owners = users.filter((x) => x.role === "owner" && !x.disabled);
+    const lastOwner = u.role === "owner" && !u.disabled && owners.length === 1;
+    if (user[2] === "role") {
+      if (
+        !manage &&
+        (!LIMITED.includes(body.role) || !(u.role === null || LIMITED.includes(u.role)))
+      )
+        return no(403, "internal words");
+      if (!STAFF_ROLES_FAKE.some((r) => r.key === body.role)) return no(400, "internal words");
+      if (lastOwner && body.role !== "owner") return no(400, "internal words");
+      const scoped = LIMITED.includes(body.role);
+      if (scoped && !body.location_id) return no(400, "internal words");
+      if (!scoped && body.location_id) return no(400, "internal words");
+      u.role = body.role;
+      u.location_id = body.location_id ?? null;
+      write(`staff.role ${u.id} ${u.role}${u.location_id ? ` ${u.location_id}` : ""}`);
+      return ok({ user_role: { user_id: u.id, role: u.role } });
+    }
+    if (!manage) return (refused(res, ["staff.manage"]), true);
+    const off = user[2] === "disable";
+    const actor = JSON.parse(
+      Buffer.from((req.headers.authorization ?? "").split(".")[1] ?? "", "base64url").toString() ||
+        "{}",
+    ).actor_id;
+    if (off && u.id === actor) return no(400, "internal words");
+    if (off && lastOwner) return no(400, "internal words");
+    u.disabled = off;
+    write(`staff.${off ? "disable" : "enable"} ${u.id}`);
+    return ok({ user_id: u.id, disabled: off });
+  }
+  return false;
 }

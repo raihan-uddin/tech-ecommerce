@@ -5,7 +5,7 @@
  */
 export const REFRESH_AFTER_SEC = 4 * 60;
 
-export type TokenClaims = { iat: number; exp?: number };
+export type TokenClaims = { iat: number; exp?: number; actor_id?: string };
 
 export function readClaims(token: string): TokenClaims | null {
   const parts = token.split(".");
@@ -22,7 +22,9 @@ export function readClaims(token: string): TokenClaims | null {
   const rec = json as Record<string, unknown>;
   if (typeof rec.iat !== "number" || !Number.isFinite(rec.iat)) return null;
   const exp = typeof rec.exp === "number" && Number.isFinite(rec.exp) ? rec.exp : undefined;
-  return { iat: rec.iat, exp };
+  // Whose token it is: for what a page draws only (its own row), never for a right.
+  const actor_id = typeof rec.actor_id === "string" ? rec.actor_id : undefined;
+  return { iat: rec.iat, exp, ...(actor_id ? { actor_id } : {}) };
 }
 
 export function isSessionToken(token: string): boolean {

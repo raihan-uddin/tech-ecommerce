@@ -1,6 +1,6 @@
 import { updateProductsStepId, updateProductsWorkflowId } from "@medusajs/medusa/core-flows";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { relinkLastItems, variantsSwitchedOn } from "../../lib/count-again";
+import { refuseOrdersNotHeld, relinkLastItems, variantsSwitchedOn } from "../../lib/count-again";
 import { requireStepHandler } from "./slug-redirects";
 
 // Counting switched on again through `updateProductsWorkflow` (issue 2427): `POST
@@ -13,7 +13,8 @@ import { requireStepHandler } from "./slug-redirects";
 // The items are linked just before the products are written, for the variants the write switches
 // on and that are still off then. Medusa's own step after it leaves a variant that has items alone.
 // If the workflow fails after this, the links stay: a variant that is off ignores its items, and
-// the next switch-on keeps them. Half a kit is refused before anything is written.
+// the next switch-on keeps them. Half a kit, and open orders placed while the variant was not
+// counted (issue 2423), are refused before anything is written.
 
 type StepArgs = { container: MedusaContainer; payload?: unknown };
 const WRAPPED = Symbol.for("technova.countAgainProducts.wrapped");
@@ -25,7 +26,9 @@ if (!handler[WRAPPED]) {
   handler[WRAPPED] = true;
   const invoke = handler.invoke;
   handler.invoke = async (args: StepArgs) => {
-    await relinkLastItems(args.container, variantsSwitchedOn(args.payload));
+    const ids = variantsSwitchedOn(args.payload);
+    await refuseOrdersNotHeld(args.container, ids);
+    await relinkLastItems(args.container, ids);
     return invoke(args);
   };
 }
