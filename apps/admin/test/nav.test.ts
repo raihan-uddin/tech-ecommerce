@@ -26,8 +26,8 @@ describe("visibleRail", () => {
   });
 
   it("keeps every item when nothing is hidden", () => {
-    // Prices and Promotions need rights; the others only their menu.
-    expect(visibleRail([])).toHaveLength(10);
+    // Prices, Promotions and Insights need rights; the others only their menu.
+    expect(visibleRail([])).toHaveLength(9);
   });
 
   it("shows Prices only with prices.view and catalogue.view, under the Catalogue menu (issue 2319)", () => {
@@ -39,6 +39,12 @@ describe("visibleRail", () => {
     expect(labels([], ["catalogue.view"])).not.toContain("Prices");
     expect(labels([], both)).toContain("Prices");
     expect(labels(["/products"], both)).not.toContain("Prices");
+  });
+
+  it("shows Insights only with reports.view (issue 452)", () => {
+    const labels = (rights: string[]) => visibleRail([], rights).map((item) => item.label);
+    expect(labels([])).not.toContain("Insights");
+    expect(labels(["reports.view"])).toContain("Insights");
   });
 });
 
@@ -122,7 +128,10 @@ describe("fallback links to the old admin (issue 384)", () => {
   });
 
   it("points every place without a screen here at its old-admin page, in a new tab", () => {
-    const items = withFallbacks(visibleRail([], ["prices.view", "catalogue.view"]), "shop.example");
+    const items = withFallbacks(
+      visibleRail([], ["prices.view", "catalogue.view", "reports.view"]),
+      "shop.example",
+    );
     const links = Object.fromEntries(items.map((i) => [i.id, i.oldAdmin ? i.href : null]));
     expect(links).toEqual({
       home: null,

@@ -29,6 +29,7 @@
     "prices.edit",
     "prices.view",
     "refunds.create",
+    "reports.view",
     "reviews.moderate",
     "settings.edit",
     "settings.view",
@@ -176,6 +177,10 @@
       "en": "Issue refunds",
       "bn": "রিফান্ড দেওয়া"
     },
+    "reports.view": {
+      "en": "See sales reports: orders, revenue, top products and brands",
+      "bn": "বিক্রির রিপোর্ট দেখা: অর্ডার, আয়, সেরা পণ্য ও ব্র্যান্ড"
+    },
     "reviews.moderate": {
       "en": "Approve reviews and answer customer questions",
       "bn": "রিভিউ অনুমোদন করা ও গ্রাহকের প্রশ্নের উত্তর দেওয়া"
@@ -255,6 +260,7 @@
         "prices.edit",
         "prices.view",
         "refunds.create",
+        "reports.view",
         "reviews.moderate",
         "settings.edit",
         "settings.view",
@@ -298,6 +304,7 @@
         "payments.mark_paid",
         "prices.edit",
         "prices.view",
+        "reports.view",
         "reviews.moderate",
         "settings.view",
         "staff.invite_limited",

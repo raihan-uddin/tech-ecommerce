@@ -58,6 +58,8 @@ describe("default role matrix (#281)", () => {
     expect(holders("cost.edit")).toEqual(["owner"]);
     expect(holders("audit.export")).toEqual(["owner", "accounts"]);
     expect(holders("builder.edit")).toEqual(["owner", "developer"]);
+    // Sales reports (issue 452): Owner and Manager only.
+    expect(holders("reports.view")).toEqual(["owner", "manager"]);
     // Developer gets these only when the Owner adds them to one support access (issue 291).
     expect(holders("settings.edit")).toEqual(["owner"]);
     expect(holders("integrations.keys.edit")).toEqual(["owner"]);
