@@ -961,6 +961,85 @@ medusaIntegrationTestRunner({
           await refused(domeRows({ [column]: 4000 }), [more], route);
         });
 
+        it("refuses a product with a price the file cannot hold, and it stays (issue 2444)", async () => {
+          const container = getContainer();
+          const [region] = await container.resolve(Modules.REGION).listRegions({}, { take: 1 });
+          const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+            entity: "product_variant",
+            fields: ["price_set.id"],
+            filters: { id: dome.variants[0]!.id },
+          });
+          const group = { "customer.groups.id": "cusgroup_dealers" };
+          const pricing = container.resolve(Modules.PRICING);
+          await pricing.addPrices({
+            priceSetId: (data[0] as unknown as { price_set: { id: string } }).price_set.id,
+            prices: [
+              { currency_code: "bdt", amount: 4200, rules: group },
+              { currency_code: "bdt", amount: 4100, rules: { ...group, region_id: region!.id } },
+              { currency_code: "bdt", amount: 4000, min_quantity: 10 },
+            ],
+          });
+          const special = {
+            kind: "special_price",
+            row: 2,
+            product: "Dome / camera",
+            sku: "CAM-A",
+            prices: [4000, 4100, 4200].map((amount) => ({ currency: "bdt", amount })),
+          };
+          await refused(domeRows(), [special], route);
+          // The group's price in the region is no "Price Bangladesh" either.
+          const column = `Variant Price ${region!.name} [BDT]`;
+          const res = await upload(domeRows({ [column]: 4100 }), route);
+          expect([res.status, res.data.problems.map((p: ImportProblem) => p.kind)]).toEqual([
+            400,
+            ["columns", "special_price"],
+          ]);
+          // Without price columns Medusa leaves every price as it is, so this one is not lost.
+          const bare = await upload(without("Variant Price BDT", "Variant Price USD"), route);
+          expect(bare.data.problems.map((p: ImportProblem) => p.kind)).toEqual([
+            "price_column",
+            "price_column",
+          ]);
+        });
+
+        it("refuses a group's price that came after the upload, when the import starts (issue 2444)", async () => {
+          const { data } = await upload(domeRows({ "Product Title": "Dome 2" }), route);
+          const { data: sets } = await getContainer()
+            .resolve(ContainerRegistrationKeys.QUERY)
+            .graph({
+              entity: "product_variant",
+              fields: ["price_set.id"],
+              filters: { id: dome.variants[0]!.id },
+            });
+          await getContainer()
+            .resolve(Modules.PRICING)
+            .addPrices({
+              priceSetId: (sets[0] as unknown as { price_set: { id: string } }).price_set.id,
+              prices: [
+                {
+                  currency_code: "bdt",
+                  amount: 4200,
+                  rules: { "customer.groups.id": "cusgroup_dealers" },
+                },
+              ],
+            });
+          const before = await shop();
+          const res = await confirm(data.transaction_id, route);
+          expect([res.status, res.data.code, res.data.problems]).toEqual([
+            400,
+            "product_import_refused",
+            [
+              {
+                kind: "special_price",
+                product: "Dome / camera",
+                sku: "CAM-A",
+                prices: [{ currency: "bdt", amount: 4200 }],
+              },
+            ],
+          ]);
+          expect(await shop()).toEqual(before);
+        });
+
         it("takes the export of a product sold by the metre, and its details stay", async () => {
           const container = getContainer();
           const metadata = { sold_by: "metre", metre_min: 5, metre_step: 1 };

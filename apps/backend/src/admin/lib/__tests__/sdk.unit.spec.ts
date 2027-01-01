@@ -6,6 +6,7 @@ import * as notArrived from "../../../lib/not-arrived";
 import { UNREADABLE_TEXT } from "../../../lib/plain-path";
 import { assertCardFitsNewPrice } from "../../../workflows/pricing/set-variant-shop-price";
 import { belowMarginMessage, NEEDS_COST_VIEW, RULED_PRICE } from "../../../lib/price-margin-text";
+import { SPECIAL_PRICE_STAYS } from "../../../lib/special-prices";
 import { errorText, isBelowMargin, isMarginRefusal } from "../sdk";
 
 /** The source of the courier messages: a text we translate must be one it sends. */
@@ -28,7 +29,7 @@ describe("prices below the minimum margin (issue 2435)", () => {
     expect(errorText(err).bn).toContain("Dome camera (CAM-A), Bullet এবং আরও 4টি।");
   });
 
-  it.each([NEEDS_COST_VIEW, RULED_PRICE])(
+  it.each([NEEDS_COST_VIEW, RULED_PRICE, SPECIAL_PRICE_STAYS])(
     "knows a refusal that the Owner's reason does not help: %s",
     (message) => {
       const err = sent(message);

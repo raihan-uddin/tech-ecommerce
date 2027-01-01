@@ -224,10 +224,11 @@ The shop refuses a file that:
 - still has the example row of the template
 - has a price with a comma, letters or a currency sign, a price of 0 or less, or one with more than two digits after the point
 - has a SKU, barcode or **Handle** that Excel shortened, such as `8.80E+12`, or a title or description with damaged letters, such as `???` or `à¦•`
-- has the same column twice, or a second column with prices in taka that is not in the file from **Products → Export**
+- has the same column twice, or a second column with prices in taka that no product in the file needs. You added it, or it comes from **Products → Export** because only a customer group has a price in that region: then delete the column
 - has something other than TRUE or FALSE under a column such as **Variant Manage Inventory**
 - has a **Variant Id** twice, or one that the product does not have
 - would remove a price, a variant or an option of a product
+- has a product with a special price, for example for a customer group: a file can't hold such a price. Take the product out of the file and change it on the product's page, its normal price in the box **Price**
 - uses an option value that the product does not have, for example "a" instead of "A"
 - would remove all photos, categories, tags or sales channels of a product
 - would take a product off the website

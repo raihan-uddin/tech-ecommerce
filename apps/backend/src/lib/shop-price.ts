@@ -68,7 +68,7 @@ export async function loadShopPrices(
 /** One of a variant's own prices, as a graph query with `VARIANT_PRICE_FIELDS` answers it. */
 export type VariantPrice = PriceCandidate & {
   id: string;
-  price_rules?: { attribute: string; value: string }[] | null;
+  price_rules?: { attribute: string; value: string; operator?: string }[] | null;
 };
 
 /** What Medusa's variant update takes per price. */
@@ -78,7 +78,6 @@ export type PriceInput = {
   currency_code: string;
   min_quantity?: number;
   max_quantity?: number;
-  rules?: Record<string, string>;
 };
 
 /** The graph fields `readShopPrice` and `pricesToSave` need, under a variant. */
@@ -92,18 +91,20 @@ export const VARIANT_PRICE_FIELDS = [
   "prices.max_quantity",
   "prices.price_rules.attribute",
   "prices.price_rules.value",
+  "prices.price_rules.operator",
 ];
 
-const rulesOf = (p: VariantPrice): Record<string, string> =>
-  Object.fromEntries((p.price_rules ?? []).map((r) => [r.attribute, r.value]));
-
-/** "Price Bangladesh": the region's price, for one unit. */
+/**
+ * "Price Bangladesh": the region's price, for one unit. Its only rule: a customer group's price in
+ * the region is not what everyone pays (issue 2444).
+ */
 const isRegionPrice = (p: VariantPrice) =>
   p.currency_code === CURRENCY &&
   !p.price_list_id &&
   p.min_quantity == null &&
   p.max_quantity == null &&
-  typeof rulesOf(p).region_id === "string";
+  p.price_rules?.length === 1 &&
+  p.price_rules[0]!.attribute === "region_id";
 
 export type ShopPriceRead = {
   /** "Price BDT" (`shopPrice`), or null. */
@@ -122,16 +123,17 @@ export function readShopPrice(prices: readonly VariantPrice[] | null | undefined
   return { shop, region, paid: region ?? shop };
 }
 
-/** A price as it is, as Medusa's variant update takes it. */
+/**
+ * A price as it is, as Medusa's variant update takes it. Without its rules: Medusa keeps those of a
+ * price sent by its id, while rules sent back as plain values lose their operator (issue 2444).
+ */
 export function asPriceInput(p: VariantPrice): PriceInput {
-  const rules = rulesOf(p);
   return {
     id: p.id,
     amount: Number(p.amount),
     currency_code: p.currency_code,
     ...(p.min_quantity == null ? {} : { min_quantity: Number(p.min_quantity) }),
     ...(p.max_quantity == null ? {} : { max_quantity: Number(p.max_quantity) }),
-    ...(Object.keys(rules).length ? { rules } : {}),
   };
 }
 

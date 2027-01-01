@@ -26,6 +26,7 @@ import {
 } from "./rbac/product-write";
 import { matches } from "./rbac/route-table";
 import { CURRENCY } from "./seed-store";
+import { losesSpecialPrice, SPECIAL_PRICE_STAYS } from "./special-prices";
 import { untilAnswered } from "./stock-lock-middleware";
 import { withVariantPriceLock } from "./variant-price-lock";
 
@@ -98,15 +99,23 @@ async function decideLocked(
   next: MedusaNextFunction,
   ids: string[],
   changes: () => Promise<PriceChange[]>,
+  /** What else the changes are refused for, whatever the margin. */
+  refuse?: (changes: PriceChange[]) => object | null,
 ) {
   let entered = false;
   try {
-    await withVariantPriceLock(req.scope, ids, async () =>
-      decide(req, res, await changes(), () => {
+    await withVariantPriceLock(req.scope, ids, async () => {
+      const found = await changes();
+      const refusal = refuse?.(found);
+      if (refusal) {
+        res.status(409).json(refusal);
+        return;
+      }
+      await decide(req, res, found, () => {
         entered = true;
         return untilAnswered(res, next);
-      }),
-    );
+      });
+    });
   } catch (err) {
     if (!entered) next(err);
   }
@@ -164,6 +173,12 @@ async function variantChanges(
   });
 }
 
+/** Special prices stay, whoever saves (lib/special-prices.ts). */
+const keepSpecialPrices = (changes: PriceChange[]) =>
+  losesSpecialPrice(changes)
+    ? { type: "not_allowed", code: "special_price", message: SPECIAL_PRICE_STAYS }
+    : null;
+
 /** Product and variant saves that send prices. */
 const variantMarginGuard =
   (read: (body: unknown, params: Record<string, string>) => Variants) =>
@@ -179,6 +194,7 @@ const variantMarginGuard =
       next,
       sent.map((v) => v.id),
       () => variantChanges(req, sent),
+      keepSpecialPrices,
     );
   };
 export const productMarginGuard = variantMarginGuard((b, p) => productEdit(b, p.id!));

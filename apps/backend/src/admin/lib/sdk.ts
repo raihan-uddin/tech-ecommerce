@@ -5,6 +5,7 @@ import {
   RULED_PRICE,
   TOO_MANY_PRICES,
 } from "../../lib/price-margin-text";
+import { SPECIAL_PRICE_STAYS } from "../../lib/special-prices";
 import { bnMonth } from "./dates";
 import Medusa, { FetchError } from "@medusajs/js-sdk";
 import type { Text } from "./i18n";
@@ -326,6 +327,9 @@ const KNOWN_BN: Record<string, string> = {
     "কিছু সেভ হয়নি। এই ভ্যারিয়েন্টের অন্তত একটি পাইকারি দাম শুধু একটি কাস্টমার গ্রুপ বা একটি রিজিয়নের জন্য। পেজটি আবার লোড করুন: কী করতে হবে, তা তখন কার্ডে লেখা থাকবে।",
   [RULED_PRICE]:
     "কিছু সেভ হয়নি। আপনি এমন একটি দাম বদলেছেন, যা শুধু একটি কাস্টমার গ্রুপ বা একটি রিজিয়নের জন্য। এমন দাম এখানে বদলানো যায় না, শুধু মোছা যায়। সেভ করা দামগুলো দেখতে পেজটি আবার লোড করুন। একটি গ্রুপের জন্য আলাদা দাম রাখতে চাইলে মালিক বা আমাদের সাপোর্টকে বলুন।",
+  // src/lib/special-prices.ts (issue 2444)
+  [SPECIAL_PRICE_STAYS]:
+    "সেভ হয়নি। এই পণ্যের বিশেষ দাম আছে, যেমন কোনো কাস্টমার গ্রুপের জন্য, বা নির্দিষ্ট পরিমাণ বা তার বেশি কিনলে। এভাবে সেভ করলে তা মুছে যেত। সাধারণ দাম বদলান পণ্যের পেজের “দাম” বক্সে: বিশেষ দাম আগের মতোই থাকবে। বিশেষ দাম মুছতে চান? ভ্যারিয়েন্টটি খুলে তার “দামের তথ্য” কার্ডে “দাম জানতে কল করুন” চালু করে সেভ করুন: এতে ভ্যারিয়েন্টটির সব দাম মুছে যায়। তারপর এটি বন্ধ করে সেভ করুন, আর “দাম” বক্সে সাধারণ দাম আবার লিখুন।",
   // src/lib/variant-price-lock.ts
   "Another save of these prices is still running. Try again in a moment.":
     "এই দামগুলোর আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
@@ -379,13 +383,13 @@ const BELOW_MARGIN =
 /** A price the Owner may still save, with a reason. */
 export const isBelowMargin = (err: unknown) => BELOW_MARGIN.test(errorMessage(err));
 /**
- * Any refusal for the minimum margin, or of a price with a rule on a price list's page: shown longer,
- * and in the chosen language (lib/margin-refusal.ts).
+ * Any refusal for the minimum margin, or of a price with a rule (price list page, product save): shown
+ * longer, and in the chosen language (lib/margin-refusal.ts).
  */
 export const isMarginRefusal = (err: unknown) =>
   isBelowMargin(err) ||
   MARGIN_REFUSAL.test(errorMessage(err)) ||
-  [NEEDS_COST_VIEW, RULED_PRICE].includes(errorMessage(err));
+  [NEEDS_COST_VIEW, RULED_PRICE, SPECIAL_PRICE_STAYS].includes(errorMessage(err));
 
 /** Known server messages with a number or name in them (written as the server sends it). */
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [

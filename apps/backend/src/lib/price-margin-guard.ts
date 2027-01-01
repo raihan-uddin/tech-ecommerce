@@ -85,7 +85,9 @@ export function newOrLower({ before, after }: PriceChange, shopRegion?: string):
     1,
     ...both.flatMap((p) => [p.min_quantity ?? 1, (p.max_quantity ?? 0) + 1]),
   ]);
-  const has = (prices: SellingPrice[]) => prices.some((p) => p.rules?.region_id === shopRegion);
+  // The price of the region alone, not a customer group's price in it (issue 2444).
+  const has = (prices: SellingPrice[]) =>
+    prices.some((p) => p.rules?.region_id === shopRegion && rulesOf(p).length === 1);
   const removed = shopRegion !== undefined && has(was) && !has(now);
   const found = new Set<number>();
   for (const who of customers.values()) {
