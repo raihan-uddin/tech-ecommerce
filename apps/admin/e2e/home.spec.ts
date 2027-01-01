@@ -70,7 +70,7 @@ for (const width of [1440, 390]) {
     await as(page, "owner", OWNER);
     await page.goto("/");
     await expect(greeting(page)).toBeVisible();
-    await expect(page.getByText("Signed in as owner").first()).toBeVisible();
+    await expect(page.getByRole("main").getByText(/Signed in as owner/)).toBeVisible();
 
     // Today: the order queue's counts and the cash to settle, each opening the old admin.
     const today = region(page, "Today");

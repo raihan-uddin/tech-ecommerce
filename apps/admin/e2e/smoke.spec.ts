@@ -99,9 +99,14 @@ test("staff can sign in, see their permissions, and sign out", async ({ page }) 
   await expect(page.getByRole("navigation", { name: "Admin" })).toBeVisible();
   await expect(page).toHaveTitle("Home · Admin");
   // Nothing is offered before it works: search (⌘K) and the account menu; no Copilot yet.
-  await expect(page.getByRole("button")).toHaveText([/^Ask or jump anywhere/, "Account"]);
+  // Home's Refresh reads its numbers again (issue 2360, B01).
+  await expect(page.getByRole("button")).toHaveText([
+    /^Ask or jump anywhere/,
+    "Account",
+    "Refresh",
+  ]);
   await expect(page.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-  await page.getByRole("link", { name: "Orders" }).click();
+  await page.getByRole("link", { name: "Orders", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
   await expect(page).toHaveTitle("Orders · Admin");
   await expect(page.getByRole("link", { name: "Orders" })).toHaveAttribute("aria-current", "page");
