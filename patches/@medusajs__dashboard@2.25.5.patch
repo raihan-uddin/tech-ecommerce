@@ -979,7 +979,7 @@ index 1b39b5ea0c2b7fa194f574f3d232de0f41f1b9dc..74d70e60258113511d0b8d6b33c2f42e
        }
        if (preview.order_change) {
 diff --git a/dist/product-detail-ILLGTU5L.mjs b/dist/product-detail-ILLGTU5L.mjs
-index cb45f9a249daf5bc618f834d5e6b213cb5e0ba0d..758ec29bfbb436e9561d12d14f53bd49e82d4c16 100644
+index cb45f9a249daf5bc618f834d5e6b213cb5e0ba0d..9179c4a7d2f21c84d81fd220a21b4e77ec87c5cb 100644
 --- a/dist/product-detail-ILLGTU5L.mjs
 +++ b/dist/product-detail-ILLGTU5L.mjs
 @@ -97,6 +97,7 @@ import {
@@ -999,11 +999,18 @@ index cb45f9a249daf5bc618f834d5e6b213cb5e0ba0d..758ec29bfbb436e9561d12d14f53bd49
  import { useTranslation as useTranslation3 } from "react-i18next";
  import { Link, useNavigate as useNavigate2 } from "react-router-dom";
  import { jsx as jsx4, jsxs as jsxs3 } from "react/jsx-runtime";
-@@ -372,7 +373,17 @@ var ProductMediaSection = ({ product }) => {
+@@ -371,8 +372,23 @@ var ProductMediaSection = ({ product }) => {
+       }
      });
    };
-   const { mutateAsync } = useUpdateProduct(product.id);
+-  const { mutateAsync } = useUpdateProduct(product.id);
 -  const handleDelete = async () => {
++  const { mutateAsync } = useUpdateProduct(product.id, {
++    // technova patch (issue 2482): here, so that it is said on another page too; our notice takes its place
++    onError: (error) => {
++      toast.error(error.message, { id: "photos-refusal" });
++    }
++  });
 +  // technova patch (issue 2482): one delete at a time, from the question until the product is read again.
 +  const isPending = useProductSaving(product.id);
 +  const deleting = useRef(false);
@@ -1018,7 +1025,7 @@ index cb45f9a249daf5bc618f834d5e6b213cb5e0ba0d..758ec29bfbb436e9561d12d14f53bd49
      const ids = Object.keys(selection);
      const includingThumbnail = ids.some(
        (id) => media.find((m) => m.id === id)?.isThumbnail
-@@ -394,14 +405,19 @@ var ProductMediaSection = ({ product }) => {
+@@ -394,11 +410,13 @@ var ProductMediaSection = ({ product }) => {
      await mutateAsync(
        {
          images: mediaToKeep,
@@ -1033,15 +1040,8 @@ index cb45f9a249daf5bc618f834d5e6b213cb5e0ba0d..758ec29bfbb436e9561d12d14f53bd49
 +          setSelection((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => !ids.includes(id))));
          }
        }
--    );
-+    ).catch((error) => {
-+      // technova patch (issue 2482): said on another page too; our notice takes its place
-+      toast.error(error.message, { id: "photos-refusal" });
-+    });
-   };
-   return /* @__PURE__ */ jsxs3(Container3, { className: "divide-y p-0", children: [
-     /* @__PURE__ */ jsxs3("div", { className: "flex items-center justify-between px-6 py-4", children: [
-@@ -486,6 +502,10 @@ var ProductMediaSection = ({ product }) => {
+     );
+@@ -486,6 +504,10 @@ var ProductMediaSection = ({ product }) => {
          CommandBar.Command,
          {
            action: handleDelete,
@@ -1052,7 +1052,7 @@ index cb45f9a249daf5bc618f834d5e6b213cb5e0ba0d..758ec29bfbb436e9561d12d14f53bd49
            label: t("actions.delete"),
            shortcut: "d"
          }
-@@ -1277,7 +1297,7 @@ var ProductDetail = () => {
+@@ -1277,7 +1299,7 @@ var ProductDetail = () => {
        sections: {
          main: /* @__PURE__ */ jsxs8(Fragment, { children: [
            /* @__PURE__ */ jsx10(LayoutComposer.Entry, { id: "ProductGeneralSection", children: /* @__PURE__ */ jsx10(ProductGeneralSection, { product }) }),

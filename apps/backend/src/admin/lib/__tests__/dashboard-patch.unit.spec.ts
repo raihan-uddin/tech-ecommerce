@@ -243,7 +243,9 @@ describe("a save of a product's photos says which ones the person saw (issue 248
     // Each product its own section; a photo ticked while a save runs stays ticked.
     expect(detail).toMatch(/jsx\d*\(ProductMediaSection, \{ product \}, product\.id\)/);
     expect(detail).toContain("filter(([id]) => !ids.includes(id))");
-    expect(detail).toMatch(/\)\.catch\(\(error\) => \{[^}]*id: "photos-refusal"/);
+    expect(detail).toMatch(
+      /useUpdateProduct\(product\.id, \{[^}]*onError: [^}]*id: "photos-refusal"/,
+    );
     expect(detail).toContain('"aria-disabled": isPending || void 0,');
     for (const [page, toasts] of [
       ["product-media", 2],
