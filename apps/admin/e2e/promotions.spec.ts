@@ -444,7 +444,7 @@ test("a flash deal's one quantity caps the products a fill adds", async ({ page 
     )
     .toEqual({ [BULLET]: 50, [DOME]: 50 });
   // The server could not check the caps after the fill: staff are told.
-  await expect(page.getByText(/deal quantity check could not run/)).toBeVisible();
+  await expect(page.getByText(/sold-out check could not run/)).toBeVisible();
   expect((await state()).lists.find((l) => l.id === MIDNIGHT)!.status).toBe("active");
 });
 
@@ -575,11 +575,13 @@ test("switching a coupon off goes first, so its new discount never runs", async 
   await page.getByRole("textbox", { name: "Percent off (1–90)" }).fill("45");
   await page.getByRole("combobox", { name: "Status" }).selectOption("inactive");
   await page.getByRole("button", { name: "Save coupon" }).click();
+  // Both writes landed (the status first, then the discount), then their order.
   await expect
-    .poll(async () => (await state()).promotions.find((p) => p.id === WELCOME)?.status)
-    .toBe("inactive");
-  const coupon = (await state()).promotions.find((p) => p.id === WELCOME)!;
-  expect(coupon.application_method).toMatchObject({ value: 45 });
+    .poll(async () => {
+      const coupon = (await state()).promotions.find((p) => p.id === WELCOME)!;
+      return [coupon.status, coupon.application_method.value];
+    })
+    .toEqual(["inactive", 45]);
   expect((await state()).writes.slice(0, 2)).toEqual([
     `POST /admin/promotions/${WELCOME}`,
     `POST /admin/promotions/${WELCOME}`,

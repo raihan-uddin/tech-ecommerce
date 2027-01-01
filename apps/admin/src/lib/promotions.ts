@@ -334,21 +334,56 @@ export function willSell(draft: CampaignDraft, now: number) {
   return draft.active && (!ends || new Date(ends).getTime() > now);
 }
 
+/** Sorted keys at every depth: two equal values give one text. */
+export function canonical(value: unknown): string {
+  return JSON.stringify(value, (_k, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => x.localeCompare(y)))
+      : v,
+  );
+}
+
 /**
- * What staff edit on a campaign, as one text: compared before a save to find a change made
- * elsewhere. Not `updated_at`: the shop's own sold-out check changes prices and kept prices.
+ * What staff (here or elsewhere) edit on a campaign's list, field by field: compared to find a
+ * change made elsewhere. Not `updated_at`: the shop's own sold-out check changes prices and kept
+ * prices.
  */
-export function editedKey(list: PriceList) {
+export function editedFields(list: PriceList): Record<string, string> {
   const meta = list.metadata ?? {};
-  return JSON.stringify([
-    list.title,
-    list.status ?? null,
-    list.starts_at ?? null,
-    list.ends_at ?? null,
-    meta.price_campaign ?? null,
-    meta.flash_deal ?? null,
-    meta.flash_quantities ?? null,
-  ]);
+  const fields: Record<string, unknown> = {
+    title: list.title,
+    status: list.status ?? null,
+    starts_at: list.starts_at ?? null,
+    ends_at: list.ends_at ?? null,
+    type: list.type ?? null,
+    rules: list.rules ?? null,
+    price_campaign: meta.price_campaign ?? null,
+    flash_deal: meta.flash_deal ?? null,
+    flash_quantities: meta.flash_quantities ?? null,
+    bulk_pricing: meta.bulk_pricing ?? null,
+    single_sale: meta.single_sale ?? null,
+  };
+  return Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, canonical(v)]));
+}
+
+export const editedKey = (list: PriceList) => canonical(editedFields(list));
+
+/** What a save sent, field by field (as `editedFields` names them); `*`: any value is its own. */
+export type SentFields = Record<string, unknown[] | "*">;
+
+/**
+ * Fields of `after` that are neither what the page knew (`before`) nor what its own save sent:
+ * someone else changed them. Empty: every change is this page's own.
+ */
+export function foreignChanges(before: PriceList, after: PriceList, sent: SentFields): string[] {
+  const was = editedFields(before);
+  const now = editedFields(after);
+  return Object.keys(now).filter((k) => {
+    if (now[k] === was[k]) return false;
+    const mine = sent[k];
+    if (mine === "*") return false;
+    return !(mine ?? []).some((v) => canonical(v) === now[k]);
+  });
 }
 
 /**

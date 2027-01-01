@@ -3,6 +3,7 @@ import "./dom-setup.ts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ToastProvider } from "@technova/ui";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../src/lib/api-state.ts";
 import { promotionRights } from "../src/lib/promotions.ts";
@@ -27,6 +28,8 @@ let flash: {
   products: { id: string; title: string; quantity: number | null }[];
 };
 let calls: { method: string; path: string; body: Record<string, unknown> }[];
+/** Runs once at the next failed fill: someone else's change during the save. */
+let meanwhile: (() => void) | null = null;
 const flags = {
   failFill: false,
   fillWarn: false,
@@ -59,13 +62,32 @@ async function fakeFetch(path: string, init?: { method?: string; body?: unknown 
       },
     };
   }
+  if (clean === "/admin/price-lists" && method === "POST") {
+    list = {
+      ...list,
+      id: "plist_01JG3Z8Q4W5E6R7T8Y9W0V0999",
+      title: body.title as string,
+      description: body.description as string,
+      status: body.status as string,
+      starts_at: (body.starts_at as string | null) ?? null,
+      ends_at: (body.ends_at as string | null) ?? null,
+      metadata: {},
+    };
+    bump();
+    return { price_list: structuredClone(list) };
+  }
   if (clean === `/admin/price-lists/${list.id}/campaign`) {
     if (flags.failFill) {
+      meanwhile?.();
+      meanwhile = null;
       bump();
       throw new ApiError(500);
     }
     bump();
-    list.metadata = { ...list.metadata, price_campaign: body.campaign };
+    list.metadata = {
+      ...list.metadata,
+      price_campaign: { ...(body.campaign as object), include_below_margin: false },
+    };
     return flags.fillWarn ? { warning: "x" } : {};
   }
   if (clean === `/admin/price-lists/${list.id}/flash-deal`) {
@@ -106,12 +128,12 @@ const manager = promotionRights({
   permissions: ["prices.view", "prices.edit", "cost.view"],
 });
 
-function open() {
+function open(id: string | null = list.id) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
       <ToastProvider regionLabel="Notifications" closeLabel="Close">
-        <CampaignEditor id={list.id} rights={manager} />
+        <CampaignEditor id={id} rights={manager} />
       </ToastProvider>
     </QueryClientProvider>,
   );
@@ -144,6 +166,7 @@ const alerts = () =>
 beforeEach(() => {
   v = 0;
   calls = [];
+  meanwhile = null;
   Object.assign(flags, {
     failFill: false,
     fillWarn: false,
@@ -248,7 +271,7 @@ describe("campaign saves after one that stopped part way (issue 2391 review)", (
     await loaded();
     percent("10");
     await go2();
-    await screen.findByText(/deal quantity check could not run/);
+    await screen.findByText(/sold-out check could not run/);
   });
 
   it("N10: a warning, then a failed last step: both are shown", async () => {
@@ -257,7 +280,7 @@ describe("campaign saves after one that stopped part way (issue 2391 review)", (
     await loaded();
     percent("10");
     await go2();
-    await screen.findByText(/deal quantity check could not run/);
+    await screen.findByText(/sold-out check could not run/);
     expect(alerts().length).toBeGreaterThan(0);
   });
 
@@ -272,7 +295,7 @@ describe("campaign saves after one that stopped part way (issue 2391 review)", (
     expect(screen.queryByText(/Someone changed/)).toBeNull();
   });
 
-  it("an old tab's rename of a campaign switched off elsewhere sends the name only", async () => {
+  it("an old tab's rename of a campaign switched off elsewhere is refused, nothing sent", async () => {
     await loaded();
     list.status = "draft";
     bump();
@@ -280,5 +303,73 @@ describe("campaign saves after one that stopped part way (issue 2391 review)", (
     await go2();
     await screen.findByText(/Someone changed/);
     expect(calls).toEqual([]);
+  });
+
+  it("M2: a change made by someone else during a failed save is not saved over", async () => {
+    await loaded();
+    percent("10");
+    flags.failFill = true;
+    meanwhile = () => {
+      list.title = "Renamed elsewhere";
+      bump();
+    };
+    await go2();
+    await screen.findByText(/Someone changed this campaign/);
+    expect(saveButton()).toBeDisabled();
+    expect(list.title).toBe("Renamed elsewhere");
+  });
+});
+
+/** A new campaign: name, the Acme brand, 10% off. */
+async function newCampaign() {
+  open(null);
+  await screen.findByRole("textbox", { name: "Name" });
+  type("Name", "New sale");
+  await userEvent.click(screen.getByRole("combobox", { name: "Brands" }));
+  await userEvent.click(await screen.findByRole("option", { name: /Acme/ }));
+  percent("10");
+}
+const date = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+describe("a new campaign whose first save stops part way goes on as that list's page", () => {
+  it("M1a: dates cleared after a failed fill are cleared on the list", async () => {
+    await newCampaign();
+    date("Starts (Dhaka time)", "2030-01-01T00:00");
+    date("Ends (Dhaka time)", "2030-02-01T23:59");
+    flags.failFill = true;
+    await go2();
+    expect(list.starts_at).not.toBeNull();
+    flags.failFill = false;
+    date("Starts (Dhaka time)", "");
+    date("Ends (Dhaka time)", "");
+    await go2();
+    await waitFor(() => expect(list.status).toBe("active"));
+    expect([list.starts_at, list.ends_at]).toEqual([null, null]);
+  });
+
+  it("M1b: a flash deal switched on by a failed first save is switched off when asked", async () => {
+    await newCampaign();
+    date("Starts (Dhaka time)", "2020-01-01T00:00");
+    date("Ends (Dhaka time)", "2099-02-01T23:59");
+    toggle("Show as flash deal");
+    flags.failOn = true;
+    await go2();
+    expect(flash.enabled).toBe(true);
+    flags.failOn = false;
+    toggle("Show as flash deal");
+    await go2();
+    await waitFor(() => expect(list.status).toBe("active"));
+    expect(flash.enabled).toBe(false);
+  });
+
+  it("M1c: switched on though its answer was lost, then switched off: it is off", async () => {
+    await newCampaign();
+    flags.loseAnswer = true;
+    await go2();
+    expect(list.status).toBe("active");
+    toggle("Switched on");
+    await go2();
+    await waitFor(() => expect(list.status).toBe("draft"));
   });
 });

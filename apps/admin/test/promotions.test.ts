@@ -22,6 +22,7 @@ import {
   isSaleForEveryone,
   campaignSteps,
   changedListFields,
+  foreignChanges,
   sells,
   willSell,
   flashQuantity,
@@ -374,6 +375,44 @@ describe("saving a campaign (review of PR 2396)", () => {
     expect(willSell({ ...draft, ends: "2027-02-01T23:59" }, now)).toBe(true);
     expect(willSell({ ...draft, ends: "" }, now)).toBe(true);
     expect(willSell({ ...draft, active: false, ends: "" }, now)).toBe(false);
+  });
+
+  it("tells this page's own changes from someone else's (review M2)", () => {
+    const before = {
+      id: "plist_1",
+      title: "Eid",
+      status: "active",
+      ends_at: "2027-02-01T00:00:00.000Z",
+      metadata: { price_campaign: { type: "percentage", value: 5 } },
+    };
+    const after = {
+      ...before,
+      status: "draft",
+      metadata: { price_campaign: { value: 10, type: "percentage" } },
+    };
+    const sent = { status: ["draft"], price_campaign: [{ type: "percentage", value: 10 }] };
+    expect(foreignChanges(before, after, sent)).toEqual([]);
+    // Someone else: a new end date, and 20% instead of the 10% sent.
+    expect(foreignChanges(before, { ...after, ends_at: "2027-03-01T00:00:00.000Z" }, sent)).toEqual(
+      ["ends_at"],
+    );
+    expect(
+      foreignChanges(
+        before,
+        { ...after, metadata: { price_campaign: { type: "percentage", value: 20 } } },
+        sent,
+      ),
+    ).toEqual(["price_campaign"]);
+    // "draft" is this page's own only when this save sent it.
+    expect(foreignChanges(before, { ...before, status: "draft" }, {})).toEqual(["status"]);
+    // A list kind changed elsewhere counts too.
+    expect(
+      foreignChanges(
+        before,
+        { ...before, metadata: { ...before.metadata, bulk_pricing: true } },
+        {},
+      ),
+    ).toEqual(["bulk_pricing"]);
   });
 
   it("keeps the seconds of a saved time", () => {

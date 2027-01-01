@@ -4,7 +4,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { Checkbox, Modal, Toggle, cx, formatPrice } from "@technova/ui";
 import { IconBolt } from "@technova/ui/icons";
 import { useRouter } from "next/navigation";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { PROMOTIONS } from "../../lib/messages.ts";
@@ -19,6 +19,7 @@ import {
   isSaleForEveryone,
   changedListFields,
   editedKey,
+  foreignChanges,
   listBody,
   needsFill,
   runState,
@@ -29,6 +30,7 @@ import {
   type CampaignDraft,
   type FlashProduct,
   type PriceList,
+  type SentFields,
   type promotionRights,
 } from "../../lib/promotions.ts";
 import { isDirty } from "../../lib/ui.ts";
@@ -99,6 +101,14 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
   const [server, setServer] = useState<Loaded | null>(loaded);
   // That read failed as well: the campaign's state is not known until it is read again.
   const [unknown, setUnknown] = useState(false);
+  // The list as this page started it: the one it opened, or the one its first save made. A
+  // first save that stops part way goes on as the edit page of that list, the form as typed.
+  const [origin, setOrigin] = useState<PriceList | null>(loaded?.list ?? null);
+  // Someone else changed the list: nothing more is saved over it until it is loaded again.
+  const [held, setHeld] = useState(false);
+  // What the last failed save sent, and the list it started from: a read after it (now or from
+  // "Read it again") tells this page's own changes from someone else's.
+  const pending = useRef<{ id: string; before: PriceList; sent: SentFields } | null>(null);
   const saved = server ? campaignOf(server.list) : null;
   const savedOverride = saved?.include_below_margin === true;
   const quantities = useMemo(
@@ -140,9 +150,9 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
   const losesOverride = fill && savedOverride && !rights.owner;
   // A save stopped part way: the list is no longer what the page opened with; Save finishes it.
   const unfinished =
-    loaded !== null && server !== null && editedKey(server.list) !== editedKey(loaded.list);
+    origin !== null && server !== null && editedKey(server.list) !== editedKey(origin);
   // Switched off by this page's save for its new prices, and not on again yet.
-  const pausedHere = loaded?.list.status === "active" && !wasActive && draft.active;
+  const pausedHere = origin?.status === "active" && !wasActive && draft.active;
   const dirty = isDirty(initial, draft) || override !== savedOverride || unfinished;
   useLeaveWarning(dirty);
 
@@ -235,19 +245,44 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
   const capsNew = draft.flash && fill && !mixed && draft.quantity.trim() !== "";
   const mixedNew = draft.flash && fill && mixed && draft.quantity === initial.quantity;
   // After a save that sent a write (answered or not): the list and its flash deal as they are.
+  // A field that is neither what the page knew nor what its save sent was changed by someone
+  // else: the page holds (Load it again) rather than save over it.
   async function readAgain() {
-    if (!loaded) return;
+    const last = pending.current;
+    const id = last?.id ?? server?.list.id;
+    if (!id) return;
     try {
-      setServer(await loadCampaign(loaded.list.id));
+      const fresh = await loadCampaign(id);
+      pending.current = null;
       setUnknown(false);
+      const before = last?.before ?? server?.list;
+      if (before && foreignChanges(before, fresh.list, last?.sent ?? {}).length) {
+        setHeld(true);
+        setFailure(null);
+        return;
+      }
+      setServer(fresh);
     } catch {
       setUnknown(true);
     }
   }
 
+  function loadAgain() {
+    const id = server?.list.id ?? createdId;
+    if (!loaded && id) router.replace(`/promotions/campaigns/${id}`);
+    else if (loaded) void qc.invalidateQueries({ queryKey: ["campaign", loaded.list.id] });
+  }
+
   const save = useMutation({
     mutationFn: async () => {
-      let id = loaded?.list.id ?? createdId;
+      let id = server?.list.id ?? createdId;
+      // The list this save starts from (after "create": the one it made), and what it sends.
+      let before: PriceList | null = server?.list ?? null;
+      const sentFields: SentFields = {};
+      const mine = (field: string, value: unknown) => {
+        const list = sentFields[field];
+        if (list !== "*") sentFields[field] = [...(list ?? []), value];
+      };
       let wrote = false;
       // A write was sent: its answer may be lost, so the list is read again after a failure.
       let sent = false;
@@ -288,13 +323,17 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
               body: { ...listBody(draft, false), type: "sale" },
             });
             id = made.price_list.id;
+            before = made.price_list;
             setCreatedId(id);
+            setOrigin(made.price_list);
             // An empty list switched off: "could not be saved" stays true if the next step fails.
           } else if (step === "fields") {
             // A running campaign is paused for its new prices (or switched off by staff); else
             // the status is left as it is.
             const pause = wasActive && (fill || !draft.active);
             switchedOff = pause && draft.active;
+            for (const [k, v] of Object.entries(changed)) if (k !== "description") mine(k, v);
+            if (pause) mine("status", "draft");
             sent = true;
             await adminFetch(`/admin/price-lists/${id}`, {
               method: "POST",
@@ -302,6 +341,7 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
             });
             wrote_();
           } else if (step === "fill") {
+            mine("price_campaign", { ...scope, include_below_margin: includeBelow });
             sent = true;
             const filled = await adminFetch<{ warning?: string }>(
               `/admin/price-lists/${id}/campaign`,
@@ -324,6 +364,8 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
               const deal = await adminFetch<FlashAnswer>(`/admin/price-lists/${id}/flash-deal`);
               quantities = Object.fromEntries(deal.flash_deal.products.map((p) => [p.id, q]));
             }
+            sentFields.flash_deal = "*";
+            sentFields.flash_quantities = "*";
             sent = true;
             const flashed = await adminFetch<{ warning?: string }>(
               `/admin/price-lists/${id}/flash-deal`,
@@ -335,6 +377,7 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
             warning = flashed.warning ?? warning;
             wrote_();
           } else {
+            mine("status", "active");
             sent = true;
             await adminFetch(`/admin/price-lists/${id}`, {
               method: "POST",
@@ -344,6 +387,7 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
           }
         }
       } catch (err) {
+        if (sent && id && before) pending.current = { id, before, sent: sentFields };
         throw Object.assign(err instanceof Error ? err : new Error(String(err)), {
           wrote,
           sent,
@@ -380,17 +424,12 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
         err.status === 400 &&
         /No product/.test(err.detail ?? "");
       // Switched off by this save: its own alert says so, from the list as read again.
-      setFailure(
-        err.stale
-          ? T.stale
-          : nothing
-            ? T.nothing
-            : err.switchedOff
-              ? null
-              : err.wrote
-                ? T.partly
-                : T.failed,
-      );
+      if (err.stale) {
+        setHeld(true);
+        setFailure(null);
+        return;
+      }
+      setFailure(nothing ? T.nothing : err.switchedOff ? null : err.wrote ? T.partly : T.failed);
       if (err.warning) toast({ variant: "warning", message: T.savedCapCheck });
       if (err.sent) await readAgain();
     },
@@ -431,7 +470,7 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
             <button
               type="button"
               onClick={submit}
-              disabled={!dirty || save.isPending || waitsForPreview || unknown}
+              disabled={!dirty || save.isPending || waitsForPreview || unknown || held}
               aria-busy={save.isPending || undefined}
               className={pillClass("primary")}
             >
@@ -454,7 +493,17 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
           {T.needPreview}
         </p>
       ) : null}
-      {unknown && !save.isPending ? (
+      {held ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-xl bg-status-danger-soft px-3.5 py-2.5 text-body-sm text-status-danger-text"
+        >
+          <p>{T.stale}</p>
+          <button type="button" className={pillClass("secondary")} onClick={loadAgain}>
+            {T.loadAgain}
+          </button>
+        </div>
+      ) : unknown && !save.isPending ? (
         <div
           role="alert"
           className="flex flex-wrap items-center gap-3 rounded-xl bg-status-danger-soft px-3.5 py-2.5 text-body-sm text-status-danger-text"
@@ -464,7 +513,7 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
             {T.readAgain}
           </button>
         </div>
-      ) : pausedHere && !save.isPending ? (
+      ) : pausedHere && !save.isPending && !failure ? (
         <p
           role="alert"
           className="rounded-xl bg-status-danger-soft px-3.5 py-2.5 text-body-sm text-status-danger-text"
@@ -472,22 +521,13 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
           {T.partlyOff}
         </p>
       ) : null}
-      {failure ? (
-        <div
+      {failure && !held ? (
+        <p
           role="alert"
-          className="flex flex-wrap items-center gap-3 rounded-xl bg-status-danger-soft px-3.5 py-2.5 text-body-sm text-status-danger-text"
+          className="rounded-xl bg-status-danger-soft px-3.5 py-2.5 text-body-sm text-status-danger-text"
         >
-          <p>{failure}</p>
-          {failure === T.stale && loaded ? (
-            <button
-              type="button"
-              className={pillClass("secondary")}
-              onClick={() => void qc.invalidateQueries({ queryKey: ["campaign", loaded.list.id] })}
-            >
-              {T.loadAgain}
-            </button>
-          ) : null}
-        </div>
+          {failure}
+        </p>
       ) : null}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
         <fieldset disabled={!canEdit} className="flex min-w-0 flex-1 flex-col gap-4">

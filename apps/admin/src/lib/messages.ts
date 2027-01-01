@@ -929,7 +929,7 @@ export const PROMOTIONS = {
       "Someone changed this campaign after you opened it. Nothing was saved. Load it again, then make your change.",
     loadAgain: "Load it again",
     savedCapCheck:
-      "Saved, but the deal quantity check could not run. A product may sell past its quantity at the deal price: save again in a moment.",
+      "Saved, but the sold-out check could not run, so a sold-out product may be on sale at the deal price. The check runs again with the next order; check the flash deal on the Promotions page.",
     confirmNone: "No product would get the discount. Change the products or the discount first.",
     confirmReplaces:
       "Saving replaces every price in this campaign, also any added to it in the old admin.",
