@@ -252,6 +252,8 @@ function Editor({
   // Set at once: two presses in one moment both come before the screen knows a save runs.
   const sending = useRef(false);
   const mutation = useMutation({
+    // Offline it fails at once, instead of waiting and then saving by itself.
+    networkMode: "always",
     onSettled: () => {
       sending.current = false;
     },

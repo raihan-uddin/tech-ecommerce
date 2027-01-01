@@ -746,6 +746,22 @@ test("a save that fails is always said: Change and Cancel wait, also with the Ow
   await expect(changeOf(page, "cost")).toBeEnabled();
 });
 
+test("offline a save fails at once, and is not sent by itself once the connection is back", async ({
+  page,
+}) => {
+  await open(page, owner);
+  await changeOf(page, "cash price").click();
+  await page.getByLabel("New cash price (whole taka)").fill("21000");
+  await page.context().setOffline(true);
+  await page.keyboard.press("Enter");
+  await expect(prices(page).getByRole("alert")).toContainText("Not saved");
+  await page.context().setOffline(false);
+  await page.waitForTimeout(300);
+  expect(await writes()).toEqual([]);
+  await prices(page).getByRole("button", { name: "Retry" }).click();
+  await expect(tile(page, "Cash price")).toContainText("৳21,000");
+});
+
 test("presses in the same moment send one save", async ({ page }) => {
   await open(page, owner);
   await changeOf(page, "cash price").click();

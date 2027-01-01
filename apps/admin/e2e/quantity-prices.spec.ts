@@ -367,3 +367,19 @@ test("fits a phone: 390 wide, no sideways scroll", async ({ page }) => {
   expect(width).toBeLessThanOrEqual(390);
   await shot(page, "quantity-prices-390");
 });
+
+test("offline a save fails at once, and is not sent by itself once the connection is back", async ({
+  page,
+}) => {
+  await open(page, owner);
+  await amount(page, 1).fill("17900");
+  await page.context().setOffline(true);
+  await save(page).click();
+  await expect(card(page).getByRole("alert")).toBeVisible();
+  await page.context().setOffline(false);
+  await page.waitForTimeout(300);
+  expect(await writes()).toEqual([]);
+  await expect(amount(page, 1)).toHaveValue("17900");
+  await card(page).getByRole("button", { name: "Retry" }).click();
+  await expect(card(page).getByText("Saved", { exact: true })).toBeVisible();
+});
