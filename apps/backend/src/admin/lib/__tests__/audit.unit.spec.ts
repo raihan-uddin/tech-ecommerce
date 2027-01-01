@@ -81,8 +81,19 @@ describe("diffRows", () => {
     expect(show("in_hand", "not counted")).toBe("not counted");
   });
   it("shows times in Dhaka time", () => {
-    expect(show("checked_at", "2026-12-31T18:05:00.000Z")).toBe("1 Jan 2027, 00:05");
-    expect(show("checked_at", "not known")).toBe("not known");
+    expect(show("starts_at", "2026-12-31T18:05:09.000Z")).toBe("1 Jan 2027, 00:05");
+    expect(show("checked_at", "2026-12-31T18:05:09.000Z")).toBe("1 Jan 2027, 00:05:09");
+    expect(show("checked_at", "2026-12-31T18:05:09.000Z", "bn")).toBe("1 জানুয়ারি 2027, 00:05:09");
+    expect(
+      diffRows({ ends_at: "2026-12-30T10:00:00.000Z" }, { ends_at: "2026-12-31T18:05:00Z" }, "bn"),
+    ).toEqual([
+      { key: "ends_at", before: "30 ডিসেম্বর 2026, 16:00", after: "1 জানুয়ারি 2027, 00:05" },
+    ]);
+  });
+  it("leaves a text that is not a whole time as it is", () => {
+    for (const text of ["not known", "5", "2026-12-31", "Shelf 2", "2026-99-99T00:00:00Z"]) {
+      expect(show("kept_at", text)).toBe(text);
+    }
   });
   it("shows lists as JSON and blanks as a dash", () => {
     expect(show("tags", ["a"])).toBe('["a"]');
