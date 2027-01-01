@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { gate, type TokenState } from "./lib/gate.ts";
 import { medusaOrigin, refreshToken } from "./lib/medusa-auth.ts";
 import { clientIp } from "./lib/request.ts";
+import { contentSecurityPolicy, makeNonce } from "./lib/security-headers.ts";
 import {
   replaceCookie,
   requestIsHttps,
@@ -14,8 +15,15 @@ import { isSessionToken, readClaims, shouldRefresh } from "./lib/token.ts";
  * Optimistic cookie check, plus a refresh when the bearer is near the staff idle limit.
  * The refresh has to set the cookie before the page reads it. The page still loads
  * permissions and clears the cookie if the API refuses the token.
+ * Every answer gets a Content-Security-Policy with a fresh script nonce (issue 2322). The same
+ * policy goes on the request, where Next reads the nonce for its own scripts.
  */
 export async function proxy(request: NextRequest) {
+  const policy = contentSecurityPolicy(
+    makeNonce(),
+    process.env.NODE_ENV !== "production",
+    (process.env.TN_ADMIN_MEDIA_DOMAINS ?? "").split(","),
+  );
   const raw = request.cookies.get(SESSION_COOKIE)?.value ?? null;
   const now = Math.floor(Date.now() / 1000);
   const decision = gate({
@@ -48,13 +56,16 @@ export async function proxy(request: NextRequest) {
 
   if (redirectTo) {
     const response = NextResponse.redirect(new URL(redirectTo, request.url));
+    response.headers.set("content-security-policy", policy);
     writeCookie(response, secure, raw, current, clear);
     return response;
   }
 
   const headers = new Headers(request.headers);
   headers.set("cookie", replaceCookie(request.headers.get("cookie"), SESSION_COOKIE, current));
+  headers.set("content-security-policy", policy);
   const response = NextResponse.next({ request: { headers } });
+  response.headers.set("content-security-policy", policy);
   writeCookie(response, secure, raw, current, clear);
   return response;
 }
