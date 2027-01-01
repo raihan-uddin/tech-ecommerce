@@ -759,6 +759,7 @@ function Form(
               <Input
                 label={t("name")}
                 name="name"
+                maxLength={200}
                 autoComplete="name"
                 required
                 tabletDense

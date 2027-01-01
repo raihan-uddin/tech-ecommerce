@@ -111,6 +111,7 @@ import { chargeArrivedAfter } from "../lib/return-arrived";
 import { refuseBeforeDelivery, refuseOtherAmount } from "../lib/cash-advance";
 import { keepCashOpenAfter, refuseMoreThanCollected } from "../lib/cash-payment";
 import { isOwnDelivery } from "../lib/couriers";
+import { limitAddressTexts } from "../lib/address-limits";
 import { parcelTextProblem, type ParcelLabel } from "../lib/parcel-links";
 import { storeNameGuard } from "../lib/shop-text-guard";
 import { refuseMoneyOnDraft } from "../lib/draft-payment";
@@ -493,7 +494,8 @@ export async function checkLabels(
     return;
   }
   // Core has checked and copied the body by now: the copy is what its route saves.
-  for (const l of (req.validatedBody as { labels?: ParcelLabel[] } | undefined)?.labels ?? []) {
+  const checked = req.validatedBody as typeof body;
+  for (const l of checked?.labels ?? []) {
     l.tracking_number = (l.tracking_number as string).trim();
     if (typeof l.tracking_url === "string") l.tracking_url = l.tracking_url.trim();
   }
@@ -3038,13 +3040,23 @@ export default defineMiddlewares({
           ],
         }),
         refuseGoogleSelfCreate,
+        limitAddressTexts,
         customerPhoneGuard,
       ],
     },
     {
+      matcher: "/store/customers/me/addresses*",
+      methods: ["POST"],
+      middlewares: [limitAddressTexts],
+    },
+    {
       matcher: "/store/customers/me",
       methods: ["POST"],
-      middlewares: [authenticate("customer", ["session", "bearer"]), customerPhoneGuard],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        limitAddressTexts,
+        customerPhoneGuard,
+      ],
     },
     {
       matcher: "/admin/orders/:id/cod-call",
@@ -3218,6 +3230,7 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [
         PUBLIC_LIMITS.cartCreate,
+        limitAddressTexts,
         cartMetadataAllowlist,
         dropPromoCodes,
         stripPackageMetadata,
@@ -3250,7 +3263,7 @@ export default defineMiddlewares({
     {
       matcher: "/store/carts/:id",
       methods: ["POST"],
-      middlewares: [cartMetadataAllowlist, dropPromoCodes],
+      middlewares: [limitAddressTexts, cartMetadataAllowlist, dropPromoCodes],
     },
     { matcher: "/store/carts/:id/promotions", middlewares: [coreCartPromotionsClosed] },
     // Builder packages in the cart (#594): added priced by the server, removed as a whole; a
