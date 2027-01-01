@@ -10,7 +10,13 @@ import { parseTaka } from "../lib/catalogue";
 import { useLang } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
 import { usePermissions } from "../lib/permissions";
-import { cardBlocksSave, paidAfterSave, regionConflict } from "../lib/product-price";
+import {
+  cardBlocksSave,
+  cardRange,
+  paidAfterSave,
+  regionConflict,
+  suggestCard,
+} from "../lib/product-price";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 
 const LINK = "text-ui-fg-interactive-hover hover:underline";
@@ -53,6 +59,9 @@ function VariantLine({
   const prompt = usePrompt();
   const [text, setText] = useState("");
   const [removeRegion, setRemoveRegion] = useState(true);
+  // The card price typed with a new price (null: the suggestion), or removed instead.
+  const [cardText, setCardText] = useState<string | null>(null);
+  const [removeCard, setRemoveCard] = useState(false);
   // Same query (and cache) as the variant's Price info card.
   const infoQ = useQuery({
     queryKey: ["variant-pricing", variant.id],
@@ -70,20 +79,32 @@ function VariantLine({
     typeof amount === "number" && amount > 0
       ? paidAfterSave(region, removeRegionSent, amount)
       : null;
-  const cardBlocked = willPay !== null && cardBlocksSave(card, paid, willPay);
+  // The current card price no longer fits: the box asks for a new one, saved with the price.
+  const cardNeeded = willPay !== null && cardBlocksSave(card, paid, willPay);
+  const range = willPay === null ? null : cardRange(willPay);
+  const suggested = cardNeeded ? suggestCard(card!, paid, willPay) : null;
+  const newCard = cardText === null ? suggested : parseTaka(cardText);
+  const cardFits =
+    typeof newCard === "number" && range !== null && newCard >= range.min && newCard <= range.max;
+  const cardBlocked = cardNeeded && !removeCard && !cardFits;
   const variantPage = `/products/${product.id}/variants/${variant.id}`;
 
   const save = useMutation({
     // The server builds the prices from the variant as it is at the save, so a save in between
     // is neither rolled back nor deleted. A region price is removed only when this box showed it.
+    // With a new card price (or null: removed) when the current one no longer fits: one save,
+    // checked together by the server.
     mutationFn: (value: number) =>
       apiPost<{ pricing: Pricing }>(`/admin/variants/${variant.id}/shop-price`, {
         amount: value,
         remove_region: removeRegionSent,
+        ...(cardNeeded ? { card_amount: removeCard ? null : newCard } : {}),
       }),
     onSuccess: (res) => {
       toast.success(t({ en: "Price saved", bn: "দাম সেভ হয়েছে" }));
       setText("");
+      setCardText(null);
+      setRemoveCard(false);
       qc.setQueryData(["variant-pricing", variant.id], res);
       void qc.invalidateQueries({ queryKey: ["products"] });
     },
@@ -205,20 +226,46 @@ function VariantLine({
               {t({ en: "Whole taka above 0 only", bn: "শুধু 0-এর বেশি পূর্ণ টাকা লিখুন" })}
             </Text>
           )}
-          {cardBlocked && (
-            <Text size="xsmall" className="text-ui-fg-error">
-              {t({
-                en: `The card price ${formatTaka(card)} must be between ${formatTaka(willPay)} and 1.5 × it. `,
-                bn: `কার্ডে দাম ${formatTaka(card)} অবশ্যই ${formatTaka(willPay)} ও তার 1.5 গুণের মধ্যে থাকতে হবে। `,
-              })}
-              <Link to={variantPage} className={LINK}>
+          {cardNeeded && range && (
+            <div className="mt-2 flex flex-col gap-y-2 rounded-md border border-ui-border-base p-3">
+              <Text size="small">
                 {t({
-                  en: "Change or remove the card price first",
-                  bn: "আগে কার্ডে দাম বদলান বা মুছুন",
+                  en: `The card price ${formatTaka(card)} does not fit the new price. A card price lies between ${formatTaka(range.min)} and ${formatTaka(range.max)}: change it here, and both are saved together.`,
+                  bn: `কার্ডে দাম ${formatTaka(card)} নতুন দামের সাথে মেলে না। কার্ডে দাম ${formatTaka(range.min)} থেকে ${formatTaka(range.max)}-এর মধ্যে হয়: এখানে বদলান, দুটো একসাথে সেভ হবে।`,
                 })}
-              </Link>
-              {t({ en: ", then save this price.", bn: ", তারপর এই দাম সেভ করুন।" })}
-            </Text>
+              </Text>
+              <Label htmlFor={`new-card-${variant.id}`} size="small">
+                {t({ en: "New card price (whole taka)", bn: "নতুন কার্ডে দাম (পূর্ণ টাকা)" })}
+              </Label>
+              <Input
+                id={`new-card-${variant.id}`}
+                inputMode="numeric"
+                disabled={removeCard}
+                value={cardText ?? String(suggested)}
+                onChange={(e) => setCardText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void confirmSave();
+                }}
+              />
+              {!removeCard && !cardFits && (
+                <Text size="xsmall" className="text-ui-fg-error">
+                  {t({
+                    en: `Whole taka from ${formatTaka(range.min)} to ${formatTaka(range.max)} only`,
+                    bn: `শুধু ${formatTaka(range.min)} থেকে ${formatTaka(range.max)}-এর মধ্যে পূর্ণ টাকা`,
+                  })}
+                </Text>
+              )}
+              <div className="flex items-center gap-x-2">
+                <Checkbox
+                  id={`remove-card-${variant.id}`}
+                  checked={removeCard}
+                  onCheckedChange={(v) => setRemoveCard(v === true)}
+                />
+                <Label htmlFor={`remove-card-${variant.id}`} size="small">
+                  {t({ en: "Remove the card price instead", bn: "বদলে কার্ডে দাম মুছে দিন" })}
+                </Label>
+              </div>
+            </div>
           )}
         </div>
       )}
