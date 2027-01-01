@@ -221,17 +221,18 @@ function DetailsCard({
     },
     onError: () => setAsking(false),
   });
+  const refused =
+    mutation.error instanceof ApiError && mutation.error.status === 400 && patch.handle;
   const change = (next: Partial<Details>) => {
     setForm((f) => ({ ...f, ...next }));
     setErrors({});
-    if (mutation.isSuccess) mutation.reset();
+    // "Not accepted" was said about the address before this one.
+    if (mutation.isSuccess || (refused && next.handle !== undefined)) mutation.reset();
   };
   const hides = saved.shown && !form.shown;
   const from = addressOf(tree, id);
   const to = patch.handle ? addressAfter(tree, id, { handle: patch.handle }) : from;
   const parent = tree.find((c) => c.id === id)?.parent_category_id;
-  const refused =
-    mutation.error instanceof ApiError && mutation.error.status === 400 && patch.handle;
   function onSave() {
     const found = detailsErrors(saved, form);
     setErrors(found);

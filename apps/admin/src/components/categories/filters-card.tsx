@@ -80,6 +80,10 @@ function Filters({
     },
   });
   const busy = change.isPending;
+  // Not `disabled` while saving: the switch or list would lose the keyboard's place.
+  const save = (body: Change) => {
+    if (!busy) change.mutate(body);
+  };
   useEffect(() => {
     if (!focus.current || busy) return;
     document.getElementById(focus.current)?.focus();
@@ -143,19 +147,17 @@ function Filters({
                   <Toggle
                     label={<span className="sr-only">{T.on(name)}</span>}
                     checked={shown}
-                    disabled={busy}
-                    onChange={(e) =>
-                      change.mutate({ attribute_id: row.id, is_facet: e.target.checked })
-                    }
+                    aria-disabled={busy || undefined}
+                    onChange={(e) => save({ attribute_id: row.id, is_facet: e.target.checked })}
                   />
                   <Select
                     variant="inline"
                     hideLabel
                     label={T.display(name)}
                     value={row.category.display}
-                    disabled={busy}
+                    aria-disabled={busy || undefined}
                     onChange={(e) =>
-                      change.mutate({ attribute_id: row.id, display: e.target.value as Display })
+                      save({ attribute_id: row.id, display: e.target.value as Display })
                     }
                     options={DISPLAYS.map((d) => ({ value: d, label: T.displays[d] }))}
                   />
@@ -195,8 +197,8 @@ function Filters({
           label={T.add}
           value=""
           placeholder={T.choose}
-          disabled={busy}
-          onChange={(e) => e.target.value && change.mutate({ add: e.target.value })}
+          aria-disabled={busy || undefined}
+          onChange={(e) => e.target.value && save({ add: e.target.value })}
           options={unused.map((a) => ({ value: a.id, label: filterName(a) }))}
         />
       ) : null}

@@ -123,7 +123,7 @@ export const PRODUCT = {
     handleHelp: "The last part of the product page's web address, for example dome-camera-4mp.",
     handleRequired: "Enter an address.",
     handleRefused:
-      "This address cannot be used. Use small letters, numbers and dashes (for example dome-camera-4mp), one that no other product, no category and no page of the shop itself has.",
+      "This address cannot be used. Use small letters, numbers and dashes (for example dome-camera-4mp), one that no other product, no main category and no page of the shop itself has.",
     handleChanged: (old: string) => `The old address /${old} will lead to the new one.`,
   },
   // What the product still needs, in the meta line (issue 2370), in the words of the list's chips.
@@ -2572,7 +2572,7 @@ export const CATEGORIES = {
     handle: "Page address (optional)",
     handleHelp: "Left empty, it is made from the name.",
     refused:
-      "Not added. A page of the shop itself, a product or another category has this address: type another one.",
+      "Not added. A page of the shop itself, a product or another category has this address, or it has no letters or digits. Type another one.",
     done: (name: string) => `${name} was added. It is hidden for now.`,
     confirm: "Add category",
   },
@@ -2621,6 +2621,7 @@ export const CATEGORIES = {
     noIcon: "No icon (a plain grid is shown)",
     group: "Menu group (English)",
     groupBn: "Menu group (বাংলা)",
+    groupBnHelp: "Empty: the Bangla menu shows the English heading.",
     groupHelp:
       "The column heading in the big menu under which this sub-category is listed. Empty: “Categories”.",
     note: "Note beside the name (English)",

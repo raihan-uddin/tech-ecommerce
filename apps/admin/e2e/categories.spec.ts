@@ -178,6 +178,9 @@ test("another main category: the new address is shown first", async ({ page }) =
     "Access Control",
   ]);
   await expect(tree(page).getByRole("status")).toHaveText("Router is now under CCTV Camera.");
+  await expect(
+    page.getByRole("button", { name: "Move Router to another place in the tree" }),
+  ).toBeFocused();
 });
 
 test("a place where the address belongs to the shop itself is refused, with the reason", async ({
@@ -223,6 +226,8 @@ test("a new page address asks first; a name alone does not", async ({ page }) =>
   await details.getByRole("button", { name: "Save" }).click();
   await page.getByRole("button", { name: "Change address" }).click();
   await expect(details.getByRole("alert")).toContainText("This address was not accepted");
+  await details.getByLabel("Page address").fill("networks");
+  await expect(details.getByRole("alert")).toHaveCount(0);
 });
 
 test("hiding a category asks first", async ({ page }) => {
@@ -245,6 +250,7 @@ test("page content: English and Bangla, one card saves only its own changes", as
   await expect(bn).toHaveAttribute("lang", "bn");
   await bn.fill("বাসা ও দোকানের ক্যামেরা");
   await text.getByRole("button", { name: "Add a question" }).click();
+  await expect(text.getByLabel("Question 2 (English)")).toBeFocused();
   await text.getByLabel("Question 2 (English)").fill("How many cameras?");
   await text.getByRole("button", { name: "Save" }).click();
   // A question without its answer: said at the answer, which gets the focus.
@@ -360,6 +366,7 @@ test("filters: order by keyboard, shown, how they look, add and remove", async (
 
   await filters.getByRole("switch", { name: "Show the filter Audio" }).click();
   await expect(filters.getByRole("switch", { name: "Show the filter Audio" })).toBeChecked();
+  await expect(filters.getByRole("switch", { name: "Show the filter Audio" })).toBeFocused();
   await filters.getByLabel("How the filter Audio looks").selectOption("chip");
   await filters.getByLabel("Add a filter").selectOption({ label: "IR range" });
   await names(["Audio", "Megapixels", "Night colour", "IR range"]);

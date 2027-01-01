@@ -18,6 +18,9 @@ const T = CATEGORIES.tree;
 /** The id of a row's arrow, which gets the focus back after its row moved. */
 export const arrowId = (id: string, way: "up" | "down") => `category-${way}-${id}`;
 
+/** The id of a row's "Move", which gets the focus after its category went to another place. */
+export const moveId = (id: string) => `category-move-${id}`;
+
 type Props = {
   tree: readonly TreeCategory[];
   counts: Counts | undefined;
@@ -164,6 +167,7 @@ function Level({
                   {newParents(p.tree, c.id).length ? (
                     <button
                       type="button"
+                      id={moveId(c.id)}
                       aria-label={T.moveLabel(c.name)}
                       aria-disabled={p.busy || undefined}
                       onClick={() => !p.busy && p.onMoveAway(c.id)}

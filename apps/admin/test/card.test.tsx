@@ -29,7 +29,11 @@ describe("Card with its own Save", () => {
 
     rerender(view({ dirty: true, pending: true, onSave }));
     const saving = screen.getByRole("button", { name: "Saving…" });
-    expect(saving).toBeDisabled();
+    // It keeps the focus while saving, and a second press saves nothing.
+    expect(saving).toHaveAttribute("aria-disabled", "true");
+    expect(saving).toHaveFocus();
+    await userEvent.click(saving);
+    expect(onSave).toHaveBeenCalledTimes(1);
 
     rerender(view({ dirty: false, pending: false, saved: true, onSave }));
     expect(screen.queryByRole("button")).toBeNull();

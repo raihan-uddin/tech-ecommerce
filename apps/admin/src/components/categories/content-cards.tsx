@@ -153,6 +153,12 @@ function PageText({ form, set, problem, canEdit }: Draft) {
       faqs: faqs.map((f, at): Faq => (at === i ? { ...f, [part]: { ...f[part], ...next } } : f)),
     });
   const list = useRef<HTMLDivElement>(null);
+  const added = useRef(false);
+  useEffect(() => {
+    if (!added.current) return;
+    added.current = false;
+    list.current?.querySelector<HTMLElement>("[role=group]:last-of-type input")?.focus();
+  }, [faqs.length]);
   return (
     <>
       <TextField
@@ -289,7 +295,10 @@ function PageText({ form, set, problem, canEdit }: Draft) {
           <button
             type="button"
             className={`${pillClass("secondary")} self-start`}
-            onClick={() => set({ faqs: [...faqs, emptyFaq()] })}
+            onClick={() => {
+              added.current = true;
+              set({ faqs: [...faqs, emptyFaq()] });
+            }}
           >
             <IconPlus size={16} /> {X.addFaq}
           </button>
@@ -376,6 +385,7 @@ function Menus({ form, set, problem, canEdit }: Draft) {
         />
         <TextField
           label={X.groupBn}
+          helper={X.groupBnHelp}
           {...BN}
           counter={charCount}
           maxLength={L.menu_group}

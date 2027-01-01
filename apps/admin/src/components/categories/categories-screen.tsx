@@ -32,7 +32,7 @@ import { EmptyState, QueryView } from "../screen-state.tsx";
 import { Card, PageHeader, pillClass, TextField, useToast } from "../ui/index.ts";
 import { AddressChange } from "./address-change.tsx";
 import { CategoryPanel } from "./category-panel.tsx";
-import { CategoryTree } from "./category-tree.tsx";
+import { arrowId, CategoryTree, moveId } from "./category-tree.tsx";
 import { SaveError } from "./save-error.tsx";
 
 const BASE = "/catalogue/categories";
@@ -158,7 +158,7 @@ function Loaded({
 
   const [moving, setMoving] = useState<string | null>(null);
   const [said, setSaid] = useState("");
-  const focusArrow = useRef<string | null>(null);
+  const focusAfter = useRef<string[]>([]);
   const nameOf = (id: string | null) => tree.find((c) => c.id === id)?.name ?? "";
 
   const move = useMutation({
@@ -186,11 +186,16 @@ function Loaded({
       await readAgain(qc, CATEGORIES_KEY);
     },
   });
-  // The row moved in the page, and its arrow lost the focus with it.
+  // The row moved in the page, and its arrow or "Move" lost the focus with it: the first of these
+  // ids that is there gets it.
   useEffect(() => {
-    if (!focusArrow.current || move.isPending) return;
-    document.getElementById(focusArrow.current)?.focus();
-    focusArrow.current = null;
+    if (!focusAfter.current.length || move.isPending) return;
+    const ids = focusAfter.current;
+    ids
+      .map((id) => document.getElementById(id))
+      .find((el) => el !== null)
+      ?.focus();
+    focusAfter.current = [];
   }, [tree, move.isPending]);
 
   return (
@@ -221,7 +226,7 @@ function Loaded({
           reordering={reordering && rights.edit}
           busy={move.isPending}
           onPlace={(id, position, focus) => {
-            focusArrow.current = focus ?? null;
+            focusAfter.current = focus ? [focus] : [];
             const parent = tree.find((c) => c.id === id)?.parent_category_id ?? null;
             move.mutate({ id, parent, position });
           }}
@@ -251,7 +256,11 @@ function Loaded({
           tree={tree}
           id={moving}
           pending={move.isPending}
-          onMove={(parent) => move.mutate({ id: moving, parent })}
+          onMove={(parent) => {
+            // The new main category's sub-categories can be closed: then its own arrow.
+            focusAfter.current = [moveId(moving), ...(parent ? [arrowId(parent, "up")] : [])];
+            move.mutate({ id: moving, parent });
+          }}
           onClose={() => setMoving(null)}
         />
       ) : null}
