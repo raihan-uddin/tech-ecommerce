@@ -676,7 +676,10 @@ export function BuilderShell({
       </div>
 
       {/* Tablet (P-12): a bar with the count and total that opens the package sheet. */}
-      <div className="fixed inset-x-0 bottom-0 z-30 hidden border-t border-line-default bg-surface-card px-gutter py-3 shadow-sticky md:block lg:hidden">
+      <div
+        data-builder-tablet-bar=""
+        className="fixed inset-x-0 bottom-0 z-30 hidden border-t border-line-default bg-surface-card px-gutter py-3 shadow-sticky md:block lg:hidden"
+      >
         <button
           type="button"
           aria-haspopup="dialog"

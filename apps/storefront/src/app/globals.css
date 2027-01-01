@@ -61,6 +61,9 @@
   html:has([data-sticky-oos]) {
     scroll-padding-bottom: calc(--spacing(15.5) + max(--spacing(6), env(safe-area-inset-bottom)));
   }
+  html:has([data-builder-tablet-bar]) {
+    scroll-padding-bottom: --spacing(17.25);
+  }
 }
 
 /* The checkout address block sits under the Home delivery card and is always in the HTML, so
