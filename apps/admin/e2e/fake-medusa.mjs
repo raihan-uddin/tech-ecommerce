@@ -1216,6 +1216,10 @@ async function seoRoute(req, url, body, res) {
 // --- Product content (issue 2371): POST /admin/products/:id/content ---
 // Only the keys sent change; "" clears one. The warranty terms need `catalogue.edit`.
 const CONTENT_MAX = { title_bn: 200, description_bn: 10000, summary_bn: 600 };
+/** Approximately content-rules.ts `fitsChars`: code units, or graphemes within 4 units each (without its hasanta join). */
+const fitsChars = (text, max) =>
+  text.length <= max ||
+  (text.length <= max * 4 && [...new Intl.Segmenter().segment(text)].length <= max);
 function contentRoute(body) {
   const warranty = "warranty_text" in body || "warranty_text_bn" in body;
   const mayWrite = warranty
@@ -1226,7 +1230,7 @@ function contentRoute(body) {
   for (const [key, value] of Object.entries(body)) {
     if (typeof value !== "string") return [400, { type: "invalid_data", message: key }];
     const text = value.trim();
-    if (key in CONTENT_MAX && [...text].length > CONTENT_MAX[key]) {
+    if (key in CONTENT_MAX && !fitsChars(text, CONTENT_MAX[key])) {
       return [400, { type: "invalid_data", message: `${key}: too long` }];
     }
     if (text) meta[key] = text;

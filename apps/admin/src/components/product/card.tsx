@@ -26,7 +26,7 @@ export function Card({
 }: {
   /** The section's address on the screen (`#status`), for links to it. */
   id?: string;
-  title: string;
+  title: ReactNode;
   children: ReactNode;
   save: SaveState;
   onSave?: () => void;

@@ -795,7 +795,6 @@ export const BANGLA = {
   summaryHelp: "A few lines near the top of the Bangla page. Empty: no summary is shown.",
   copyEnglish: "Copy English to start",
   copyEnglishHelp: "Fills the empty name and description with the English text, to translate.",
-  unsaved: "Unsaved changes",
 } as const;
 
 // --- Product screen: activity card (issue 2364) ---

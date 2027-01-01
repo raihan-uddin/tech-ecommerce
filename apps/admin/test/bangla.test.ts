@@ -80,3 +80,11 @@ describe("contentPath", () => {
     expect(contentPath(product.id)).toBe(`/admin/products/${product.id}/content`);
   });
 });
+
+describe("banglaErrors on trimmed text", () => {
+  it("does not count the spaces the API trims away", () => {
+    expect(banglaErrors({ ...empty, title_bn: ` ${"ক".repeat(BANGLA_MAX.title_bn)}  ` })).toEqual(
+      {},
+    );
+  });
+});
