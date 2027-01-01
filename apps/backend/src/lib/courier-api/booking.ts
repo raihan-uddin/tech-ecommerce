@@ -14,6 +14,7 @@ import { didNotArrive } from "../parcel-state";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { endEmptyChange } from "../order-empty-change";
 import { withOrderMetadataLock } from "../order-metadata";
+import { NoOrderNumberError, realOrderNumber } from "../order-number";
 import { paymentFeeOf } from "../settings/schemas";
 import { ecourierProvider } from "./ecourier";
 import { pathaoProvider, pathaoWebhook } from "./pathao";
@@ -409,16 +410,25 @@ const oldestFirst = (x: FulfilmentRow, y: FulfilmentRow) =>
 
 /**
  * Where a fulfilment stands among the order's parcels: `n` of `count` (cancelled ones left out,
- * oldest first) and the reference the courier gets. What it collects is `parcelCod`.
+ * oldest first). What it collects is `parcelCod`.
  */
-export function parcelOf(order: Pick<OrderRow, "display_id" | "fulfillments">, f: { id: string }) {
+export function parcelOf(order: Pick<OrderRow, "fulfillments">, f: { id: string }) {
   const parcels = (order.fulfillments ?? []).filter((x) => !x.canceled_at).sort(oldestFirst);
   const n = parcels.findIndex((x) => x.id === f.id) + 1;
-  return {
-    n,
-    count: parcels.length,
-    reference: n > 1 ? `${order.display_id}-${n}` : String(order.display_id),
-  };
+  return { n, count: parcels.length };
+}
+
+/**
+ * The reference the courier gets and the label shows: "1042", or "1042-2" for the second parcel.
+ * Refused for an order without a number (issue 2271). Packing refuses it too, before this.
+ */
+export function parcelReference(
+  order: Pick<OrderRow, "display_id" | "fulfillments">,
+  f: { id: string },
+) {
+  if (realOrderNumber(order.display_id) === null) throw new NoOrderNumberError();
+  const { n } = parcelOf(order, f);
+  return n > 1 ? `${order.display_id}-${n}` : String(order.display_id);
 }
 
 export type CodOrder = Pick<
@@ -815,7 +825,7 @@ export function parcelFor(order: OrderRow, f: FulfilmentRow, sandbox = false): P
   if (cod_amount === null) throw invalid(COD_UNSURE);
   const items = f.items ?? [];
   return {
-    reference: parcelOf(order, f).reference,
+    reference: parcelReference(order, f),
     recipient_name: [a.first_name, a.last_name].filter(Boolean).join(" ").trim(),
     recipient_phone: phone,
     recipient_address: [a.address_1, a.address_2, a.city, a.province, a.postal_code]

@@ -156,8 +156,8 @@ These six and no others (the job through the subscriber):
 - the customer sees the order as placed, with "we will send you the order number";
 - the job sends `order.placed` again, and the subscriber's first line gives the number. So the number and the messages cannot come apart: a job that stops half way finds the order again, and after the number the event queue repeats the messages, as for every order. Each message has a key, so nobody gets it twice;
 - that subscriber writes `order.numbered_late` with the number into the order's activity log, for staff;
-- `order-paid-without-stock` never gives the number. If it did after the email had stopped, the job would skip the order and the email would be lost. Without a number it fails, and the event queue tries it again. The other two subscribers (stock lines, flash deals) show no number and always run;
-- an order still without a number after 30 minutes gives one `[jobs] ALERT`.
+- `order-paid-without-stock` never gives the number. If it did after the email had stopped, the job would skip the order and the email would be lost. Without a number it still runs: its activity entry leaves the number out, and its email to staff says "No number yet". The other two subscribers (stock lines, flash deals) show no number and always run;
+- an order still without a number after 30 minutes gives one `[jobs] ALERT`, and an email to the order-alert addresses.
 
 **"Finished"** means: not a draft, not deleted, and with a payment record **that is not cancelled**, or nothing to pay. Medusa's undo leaves a cancelled payment behind, so `NO_PAYMENT` in `unfinished-orders.ts` alone is not enough. The job also leaves out cancelled orders; they do not need it, because cancelling numbers a finished order first.
 
@@ -173,20 +173,21 @@ One helper, `realOrderNumber(n)`, answers the number or nothing. No customer, em
 
 | Place | How it is closed |
 |---|---|
-| Store API: orders, cart completion, tracking, lookup, and an order **inside** another answer (`fields=order.display_id` on a cart, a customer's orders) | One middleware for all `/store` answers, at any depth: `display_id: null` |
+| Store API: orders, cart completion, tracking, lookup, and an order **inside** another answer | One filter for all `/store` answers, at any depth (`customerFacing`): `display_id: null`. Medusa itself also refuses `fields=order.display_id` on a cart or a customer |
 | The customer's personal-data file (`personal-data.ts`) | The order is in it, with an empty number |
 | Storefront: confirmation, account list and detail, return, warranty, cancel | Show the text above, or no number. They must not print "null" |
 | Google Analytics and Meta purchase, browser and server copy | Nothing is sent. Such a purchase is not counted |
 | Guest tracking, account search | A number below 0 is refused or finds nothing, as today |
-| Order emails and texts to customers | Not built without a number. **Also "order cancelled":** a never finished order that staff cancel sends none |
+| Order emails and texts to customers | Not built without a number. **Also "order cancelled":** a never finished order that staff cancel sends none. One that was queued all the same is tried again for a day and goes out when the number is there |
+| Emails to staff about one order (too little stock; the customer cancels or asks for a return) | Sent, with "No number yet", the time and the link. The customer's cancel answer says that the shop was told, and the email about unfinished orders covers only pending orders without a payment record. Only "new order" waits for the number: it goes out with the customer's email (§5.5) |
 | Email to staff about unfinished orders | "No number yet", with the time and the link |
-| Packing (`POST /admin/orders/:id/fulfillments`) | 409 "this order is not finished". So there is no parcel, label, delivery email or cash list for it. Courier booking (`parcelOf`) refuses as well: the second lock |
-| Invoice PDF, one or many | 409. In a batch, the message names the orders by time |
+| Packing (`POST /admin/orders/:id/fulfillments`) | 409 "this order is not finished", inside the order's lock. The same for "packed", "ready for pickup" and beginning an order edit, whose emails would be lost. So there is no parcel, label, delivery email or cash list for it. Courier booking and the label (`parcelReference`) refuse as well: the second lock. `parcelOf` itself does not, so that a list for staff never breaks over one order |
+| Invoice PDF, one or many | 409. The message names the orders by time |
 | Files for staff | Order queue CSV: empty field. Medusa's own export is not changed and shows drafts below 0 |
 | Admin screens, ours and Medusa's | Staff only: `#-12`. Short, clearly not an order number |
 | Gateway and refund reference; server log | The payment session's id; the order's id |
 
-**The activity log can only be added to,** so a temporary number would stay for ever. Entries written before the number exists leave it out: `order.late_payment_found` from the repair and from `noteCounted`, `order.paid_without_stock`, and staff entries about unsettled money. The order's id is in every entry. `order.finished_late` reads the number again after `giveOrderNumber`.
+**The activity log can only be added to,** so a temporary number would stay for ever. Entries written before the number exists leave it out: `order.late_payment_found` from the repair and from `noteCounted`, `order.paid_without_stock`, and staff entries about unsettled money (these never had it). The order's id is in every entry. `order.finished_late` reads the number again after `giveOrderNumber`.
 
 ## 6. Existing orders, switch and way back
 
@@ -286,6 +287,15 @@ The design review ran 20 clients and 10,000 numbers: no gap, no duplicate, about
 | 4 | Storefront part of §5.7; new English and Bangla text (Bangla review) | Each page; no purchase sent |
 | 5 | The callers of §5.5 and the check of §5.6, without the alert "counter row is missing". Too large: the job and the check become 5b | Payments, drafts, repair, cancel, job, alerts; the payment specs we have |
 | 6 | `deploy.sh`: "on" and the guard; the alert "counter row is missing" (earlier it would fire although nothing is wrong); `restore.sh`: the floor, and an empty floor is refused on a restore; local demo; runbooks | Shell tests of both scripts |
+
+**Conditions for PR 5** (reviews of PR 3):
+
+- A paid order must never be silent. The numbering job covers orders whose payment is saved but whose number step failed. Its 30-minute alert also emails the shop's staff (the order-alert addresses), not only the log. With no such address set, nobody in the shop is told: only the log alert reaches us, and the order shows `#-12` in the admin. Say so in the runbook.
+- `announce` (`finish-paid-order.ts`) reads the status first and stops when the order is cancelled. Then it calls `giveOrderNumber`, and logs the number that this returns. (Number first would number a cancelled order.)
+- Without a number, `announce` stops: no `order.placed` and no `order.finished_late`, so that the repair sends them later. Its callers answer `unclear` then. Today its `false` means `not_for_order`, so it needs a third answer.
+- `order-number-readers.spec.ts` expects that the checkout gives no number. PR 5 must block the counter in it.
+
+**Condition for PR 6:** PR 4 is live before the switch, because `/store` answers will carry `null`.
 
 Order: 1, 2, then 3 and 4 side by side, 5, 6. Database review for 1, 2, 5 and 6; security review for 3 and 5. Before PR 6 is released: on, off and a restore on staging.
 

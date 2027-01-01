@@ -4,6 +4,7 @@ import { Modules } from "@medusajs/framework/utils";
 import { getOrderDetailWorkflow, getOrdersListWorkflow } from "@medusajs/medusa/core-flows";
 import { COD_OUTCOMES, type CodOutcome } from "../workflows/orders/append-cod-call";
 import { courierName } from "./couriers";
+import { realOrderNumber } from "./order-number";
 import { overReturns } from "./order-return";
 import {
   getStoreStatus,
@@ -395,7 +396,7 @@ export const CSV_HEADER = [
 export function queueCsv(rows: QueueRow[]): string {
   const lines = rows.map((r) =>
     [
-      r.display_id,
+      realOrderNumber(r.display_id) ?? "",
       dhakaTime.format(new Date(r.created_at)),
       r.status,
       r.customer,
