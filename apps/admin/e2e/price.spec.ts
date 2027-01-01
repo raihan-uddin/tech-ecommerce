@@ -196,6 +196,23 @@ test("a region price is explained in one sentence and removed on save (ticked by
   await expect(page.getByText("“Price Bangladesh”")).toHaveCount(0);
 });
 
+test("a region price below the shop price: raising what customers pay needs no Owner", async ({
+  page,
+}) => {
+  await fakePost("/fake/pricing", { region: 17000 });
+  await open(page, manager);
+  const save = async (amount: string) => {
+    await prices(page).getByRole("button", { name: "Change cash price" }).click();
+    await page.getByLabel("New cash price (whole taka)").fill(amount);
+    await page.keyboard.press("Enter");
+  };
+  await save("17200");
+  await expect(tile(page, "Cash price")).toContainText("৳17,200");
+  await expect(page.getByText("Not saved: below the minimum margin")).toHaveCount(0);
+  await save("17100");
+  await expect(page.getByText("Not saved: below the minimum margin")).toBeVisible();
+});
+
 test("unticked, the region price stays", async ({ page }) => {
   await fakePost("/fake/pricing", { region: 17500 });
   await open(page, owner);
@@ -484,7 +501,7 @@ test("margin: below it a manager is refused, with the lowest price; the Owner gi
   await expect(refused).toContainText("The lowest price that keeps the margin is ৳17,778.");
   await expect(page.getByLabel(/^Reason/)).toHaveCount(0);
   await shot(page, "margin");
-  await refused.getByRole("button", { name: "Go back" }).click();
+  await prices(page).getByRole("button", { name: "Go back" }).click();
   await expect(refused).toHaveCount(0);
   await expect(page.getByLabel("New cash price (whole taka)")).toHaveValue("17000");
   await expect(tile(page, "Cash price")).toContainText("৳18,500");
@@ -495,7 +512,13 @@ test("margin: below it a manager is refused, with the lowest price; the Owner gi
   await expect(page.getByText("Write a reason of 3 letters or more.")).toBeVisible();
   await page.getByLabel(/^Reason/).fill("Clearing old stock");
   await shot(page, "margin-owner");
-  await page.getByRole("button", { name: "Save with this reason" }).click();
+  // The server does not answer: the price and the reason are still there. Enter saves.
+  await fakePost("/fake/answer", { method: "POST", path: shopPrice, status: 503, body: {} });
+  await page.getByLabel(/^Reason/).press("Enter");
+  await expect(page.getByLabel(/^Reason/)).toHaveCount(0);
+  await page.getByLabel("New cash price (whole taka)").press("Enter");
+  await expect(page.getByLabel(/^Reason/)).toHaveValue("Clearing old stock");
+  await page.getByLabel(/^Reason/).press("Enter");
   await expect(tile(page, "Cash price")).toContainText("৳17,000");
   expect(await posted(shopPrice)).toEqual({
     amount: 17000,
@@ -522,7 +545,7 @@ test("margin: a role without cost.view can only raise a price, and never receive
   const refused = page.getByRole("status").filter({ hasText: "cannot see cost prices" });
   await expect(refused).toContainText("Ask the Owner or a manager");
   await expect(refused).not.toContainText("৳");
-  await refused.getByRole("button", { name: "Go back" }).click();
+  await prices(page).getByRole("button", { name: "Go back" }).click();
   await page.getByLabel("New cash price (whole taka)").fill("19000");
   await page.keyboard.press("Enter");
   await expect(tile(page, "Cash price")).toContainText("৳19,000");

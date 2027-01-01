@@ -1227,6 +1227,8 @@ export const PRICE_TABLE = {
   owner: {
     title: "Save below the minimum margin with a reason?",
     body: "These prices were not saved: they are below cost plus your shop's minimum margin. Only you can save them.",
+    /** On the row once the question is closed. */
+    again: "Not saved: below cost plus the minimum margin. Save again to give a reason.",
   },
   leave: "You have unsaved price changes. Leave without saving them?",
   empty: {

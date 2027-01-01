@@ -333,6 +333,7 @@ export function PricesScreen({ canEdit, owner }: { canEdit: boolean; owner: bool
           states={states}
           showErrors={showErrors}
           canEdit={canEdit}
+          owner={owner}
           saving={saving}
           onDraft={setDraft}
         />
@@ -456,6 +457,7 @@ function OwnerReason({
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
   const ready = reason.trim().length >= 3;
+  const save = () => (ready ? onSave(reason.trim()) : setTried(true));
   return (
     <Modal
       open
@@ -467,9 +469,7 @@ function OwnerReason({
           <Button variant="secondary" onClick={onClose}>
             {MARGIN_RULE.back}
           </Button>
-          <Button onClick={() => (ready ? onSave(reason.trim()) : setTried(true))}>
-            {MARGIN_RULE.confirm}
-          </Button>
+          <Button onClick={save}>{MARGIN_RULE.confirm}</Button>
         </div>
       }
     >
@@ -492,6 +492,9 @@ function OwnerReason({
         value={reason}
         maxLength={500}
         onChange={(e) => setReason(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) save();
+        }}
         error={tried && !ready ? MARGIN_RULE.reasonNeeded : undefined}
       />
     </Modal>
@@ -585,6 +588,7 @@ function PriceTable({
   states,
   showErrors,
   canEdit,
+  owner,
   saving,
   onDraft,
 }: {
@@ -593,6 +597,7 @@ function PriceTable({
   states: Record<string, RowState>;
   showErrors: boolean;
   canEdit: boolean;
+  owner: boolean;
   saving: boolean;
   onDraft: (row: Row, next: Draft) => void;
 }) {
@@ -609,6 +614,7 @@ function PriceTable({
               state={states[row.variantId]}
               showErrors={showErrors}
               canEdit={canEdit}
+              owner={owner}
               saving={saving}
               onDraft={onDraft}
             />
@@ -625,6 +631,7 @@ function PriceRow({
   state,
   showErrors,
   canEdit,
+  owner,
   saving,
   onDraft,
 }: {
@@ -633,6 +640,7 @@ function PriceRow({
   state: RowState | undefined;
   showErrors: boolean;
   canEdit: boolean;
+  owner: boolean;
   saving: boolean;
   onDraft: (row: Row, next: Draft) => void;
 }) {
@@ -658,7 +666,10 @@ function PriceRow({
   }[] = [];
   if (state?.kind === "failed") {
     notes.push({
-      text: PRICE_TABLE.failed[state.reason],
+      text:
+        owner && state.reason === "below_margin"
+          ? PRICE_TABLE.owner.again
+          : PRICE_TABLE.failed[state.reason],
       tone: "danger",
       product: state.reason === "card",
     });

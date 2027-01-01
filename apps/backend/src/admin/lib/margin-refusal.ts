@@ -1,8 +1,8 @@
 import { toast } from "@medusajs/ui";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { DEFAULT_LANG, readLang } from "./i18n";
-import { errorText, isMarginRefusal } from "./sdk";
+import { errorText, isBelowMargin, isMarginRefusal } from "./sdk";
 
 const watched = new WeakSet<QueryClient>();
 
@@ -29,4 +29,22 @@ export function useMarginRefusal() {
       });
     });
   }, [client]);
+}
+
+/**
+ * True once a save on this page, also in a form of Medusa's, was refused as below the minimum
+ * margin. `of`: what the page shows; another one starts again.
+ */
+export function useBelowMarginRefused(of: string): boolean {
+  const client = useQueryClient();
+  const [refused, setRefused] = useState<string | null>(null);
+  useEffect(
+    () =>
+      client.getMutationCache().subscribe((event) => {
+        if (event.type !== "updated" || event.action.type !== "error") return;
+        if (isBelowMargin(event.action.error)) setRefused(of);
+      }),
+    [client, of],
+  );
+  return refused === of;
 }

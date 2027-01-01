@@ -55,6 +55,7 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
   });
   const saved = q.data?.quantity_prices;
   const [rows, setRows] = useState<Row[]>([]);
+  const [reason, setReason] = useState("");
   useEffect(() => {
     if (!saved) return;
     setRows(
@@ -74,16 +75,17 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
   const low = () =>
     lowText(g!.min_margin_pct!, lowestAllowedPrice(g!.cost_amount as number, g!.min_margin_pct));
   const save = useMutation({
-    mutationFn: (reason?: string) =>
+    mutationFn: (why?: string) =>
       apiPost<{ quantity_prices: QuantityPrices }>(
         `/admin/variants/${variant.id}/quantity-prices`,
         {
           tiers,
-          ...(reason ? { below_margin_reason: reason } : {}),
+          ...(why ? { below_margin_reason: why } : {}),
         },
       ),
     onSuccess: (res) => {
       qc.setQueryData(key, res);
+      setReason("");
       toast.success(t({ en: "Saved", bn: "সেভ হয়েছে" }));
     },
     // A price below the minimum margin has its own notice (lib/margin-refusal.ts).
@@ -186,8 +188,9 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
           {canEdit && valid && isBelowMargin(save.error) && (
             <MarginReason
               id="bulk-margin-reason"
-              pending={save.isPending}
-              onSave={(reason) => save.mutate(reason)}
+              value={reason}
+              onChange={setReason}
+              onSave={(why) => save.mutate(why)}
             />
           )}
           {canEdit && (

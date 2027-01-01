@@ -1,4 +1,4 @@
-import { NEEDS_COST_VIEW } from "../../lib/price-margin-text";
+import { NEEDS_COST_VIEW, PRICE_NOT_HERE, TOO_MANY_PRICES } from "../../lib/price-margin-text";
 import { bnMonth } from "./dates";
 import Medusa, { FetchError } from "@medusajs/js-sdk";
 import type { Text } from "./i18n";
@@ -312,6 +312,9 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/price-margin-text.ts (issue 2435)
   [NEEDS_COST_VIEW]:
     "সেভ হয়নি। আপনার রোলে কেনা দাম দেখা যায় না, তাই কেনা দাম দেওয়া আছে এমন পণ্যে নতুন বা আগের চেয়ে কম দাম দেওয়া যায় না। মালিক বা ম্যানেজারকে বলুন।",
+  [TOO_MANY_PRICES]: "কিছু সেভ হয়নি। এক জায়গায় একটি ভ্যারিয়েন্টের সর্বোচ্চ 50টি দাম থাকতে পারে।",
+  [PRICE_NOT_HERE]:
+    "কিছু সেভ হয়নি। এই দামগুলোর একটি আর নেই, অথবা সেটি অন্য কিছুর দাম। পেজটি আবার লোড করুন।",
   // src/lib/variant-price-lock.ts
   "Another save of these prices is still running. Try again in a moment.":
     "এই দামগুলোর আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
@@ -361,7 +364,7 @@ export const MARGIN_REFUSAL =
 
 /** `belowMarginMessage` in src/lib/price-margin-text.ts (issue 2435). */
 const BELOW_MARGIN =
-  /^Not saved\. Below cost plus your minimum margin: (.+)\. Only the Owner can set such a price, with a reason: in the Price box on the product's page, or in the Margin card on the price list's page\.$/;
+  /^Not saved\. Below cost plus your minimum margin: (.+)\. Only the Owner can set such a price, with a reason: in the Price box on the product's page, or for a bulk price in the Bulk prices card\. Price list: save it as Draft, then switch it on in the Margin card on its page\.$/;
 /** A price the Owner may still save, with a reason. */
 export const isBelowMargin = (err: unknown) => BELOW_MARGIN.test(errorMessage(err));
 /** Any refusal for the minimum margin: shown longer (lib/margin-refusal.ts). */
@@ -440,7 +443,7 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   [
     BELOW_MARGIN,
     (names) =>
-      `সেভ হয়নি। কেনা দাম ও ন্যূনতম মার্জিনের নিচে: ${names.replace(/ and (\d+) more$/, " এবং আরও $1টি")}। এমন দাম শুধু মালিক দিতে পারেন, কারণ লিখে: পণ্যের পেজে “দাম” বক্সে, অথবা প্রাইস লিস্টের পেজে “মার্জিন” কার্ডে।`,
+      `সেভ হয়নি। কেনা দাম ও ন্যূনতম মার্জিনের নিচে: ${names.replace(/ and (\d+) more$/, " এবং আরও $1টি")}। এমন দাম শুধু মালিক দিতে পারেন, কারণ লিখে: পণ্যের পেজে “দাম” বক্সে, আর পাইকারি দাম হলে “পাইকারি দাম” কার্ডে। প্রাইস লিস্ট হলে আগে Draft করে সেভ করুন, তারপর তার পেজে “মার্জিন” কার্ড থেকে চালু করুন।`,
   ],
   [
     MARGIN_REFUSAL,

@@ -65,6 +65,7 @@ function VariantLine({
   // The card price typed with a new price (null: the suggestion), or removed instead.
   const [cardText, setCardText] = useState<string | null>(null);
   const [removeCard, setRemoveCard] = useState(false);
+  const [reason, setReason] = useState("");
   // A new price customers pay (typed, or the region price kept or removed) gets a new suggestion:
   // the card field follows it again (issue 2377).
   const resetCard = () => {
@@ -103,11 +104,11 @@ function VariantLine({
     // is neither rolled back nor deleted. A region price is removed only when this box showed it.
     // With a new card price (or null: removed) when the current one no longer fits: one save,
     // checked together by the server.
-    mutationFn: ({ value, reason }: { value: number; reason?: string }) =>
+    mutationFn: ({ value, why }: { value: number; why?: string }) =>
       apiPost<{ pricing: Pricing }>(`/admin/variants/${variant.id}/shop-price`, {
         amount: value,
         remove_region: removeRegionSent,
-        ...(reason ? { below_margin_reason: reason } : {}),
+        ...(why ? { below_margin_reason: why } : {}),
         ...(cardNeeded ? { card_amount: removeCard ? null : newCard } : {}),
         // What this box showed: refused with 409 if another save changed it meanwhile (#2377).
         ...(info
@@ -124,6 +125,7 @@ function VariantLine({
     onSuccess: (res) => {
       toast.success(t({ en: "Price saved", bn: "দাম সেভ হয়েছে" }));
       setText("");
+      setReason("");
       resetCard();
       qc.setQueryData(["variant-pricing", variant.id], res);
       void qc.invalidateQueries({ queryKey: ["products"] });
@@ -265,8 +267,9 @@ function VariantLine({
           {isBelowMargin(save.error) && typeof amount === "number" && (
             <MarginReason
               id={`margin-reason-${variant.id}`}
-              pending={save.isPending}
-              onSave={(reason) => save.mutate({ value: amount, reason })}
+              value={reason}
+              onChange={setReason}
+              onSave={(why) => save.mutate({ value: amount, why })}
             />
           )}
           {cardNeeded && range && (

@@ -14,7 +14,8 @@ export function MarginRefusal({
   code,
   owner,
   lowest,
-  pending = false,
+  reason,
+  onReason,
   onBack,
   onSave,
 }: {
@@ -22,36 +23,19 @@ export function MarginRefusal({
   owner: boolean;
   /** The lowest price that keeps the margin, formatted; only for `cost.view`. */
   lowest?: string | null;
-  pending?: boolean;
+  /** Kept by the form around it, so it is still there after a save that failed for another reason. */
+  reason: string;
+  onReason: (reason: string) => void;
   onBack: () => void;
   onSave: (reason: string) => void;
 }) {
   const ask = owner && code === "below_margin";
-  const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
   const ready = reason.trim().length >= 3;
+  const save = () => (ready ? onSave(reason.trim()) : setTried(true));
   return (
     <div className="flex flex-col gap-3">
-      <Alert
-        variant="warning"
-        live
-        title={code === "below_margin" ? T.title : T.hiddenTitle}
-        action={
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={onBack}>
-              {T.back}
-            </Button>
-            {ask ? (
-              <Button
-                loading={pending}
-                onClick={() => (ready ? onSave(reason.trim()) : setTried(true))}
-              >
-                {T.confirm}
-              </Button>
-            ) : null}
-          </div>
-        }
-      >
+      <Alert variant="warning" live title={code === "below_margin" ? T.title : T.hiddenTitle}>
         {code === "needs_cost_view" ? T.hidden : ask ? T.owner : T.others}
         {code === "below_margin" && lowest ? ` ${T.lowest(lowest)}` : null}
       </Alert>
@@ -59,11 +43,23 @@ export function MarginRefusal({
         <TextField
           label={T.reason}
           value={reason}
-          onValueChange={setReason}
+          onValueChange={onReason}
+          onKeyDown={(e) => {
+            // Not the form around it, which would save without the reason.
+            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            save();
+          }}
           maxLength={500}
           error={tried && !ready ? T.reasonNeeded : null}
         />
       ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" onClick={onBack}>
+          {T.back}
+        </Button>
+        {ask ? <Button onClick={save}>{T.confirm}</Button> : null}
+      </div>
     </div>
   );
 }

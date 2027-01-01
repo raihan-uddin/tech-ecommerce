@@ -15,7 +15,7 @@ Mostly for the Owner and the Manager. Where: **Settings**. Only the Owner can ch
 | Business details | Shop name, address (English **and Bangla**), phones, email, opening hours and map link if you have them, legal numbers when you have them |
 | Order alerts | The email addresses that get an email about new orders, cancellations and return requests, contact messages, product requests and builder requests (one per line, up to 10) |
 | Stock | When "Low stock" shows, the Notify me and Request switches, where sold out products show ([chapter 2](02-stock.md)) |
-| Pricing | The minimum margin, as a percentage of the selling price: with 10% and a cost price of ৳900, the lowest price is ৳1,000. Staff who may see the cost price get a warning when a price goes below it. They can still save |
+| Pricing | The minimum margin, as a percentage of the selling price: with 10% and a cost price of ৳900, the lowest price is ৳1,000. Only the Owner can set a lower price, with a reason |
 | Quotations | How many days after a quotation expires its share link still opens. Empty = links do not end by themselves |
 | VAT | The VAT rate, and whether prices already include it. Ask your accountant first. Orders already placed do not change. A saved rate counts for new carts; an order from a cart that was already open can still have the old VAT, or none, on its invoice. So save a rate at a quiet hour, and check the invoice of a test order from a new cart |
 | Delivery | Free delivery above an amount (empty = off) |

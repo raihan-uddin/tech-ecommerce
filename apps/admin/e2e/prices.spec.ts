@@ -201,11 +201,15 @@ test("below cost plus the minimum margin: the other rows are saved, these only b
   const dialog = page.getByRole("dialog", { name: "with a reason?" });
   await expect(dialog).toContainText("Acme Dome 4MP: ৳4,100 (lowest that keeps it: ৳5,000)");
   await expect(dialog).toContainText("Patch cord 01: ৳110 (lowest that keeps it: ৳125)");
-  await dialog.getByRole("button", { name: "Save with this reason" }).click();
+  await dialog.getByRole("button", { name: "Go back" }).click();
+  await expect(row(page, "Acme Dome 4MP")).toContainText("Save again to give a reason.");
+  await expect(row(page, "Acme Dome 4MP")).not.toContainText("Only the Owner");
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await dialog.getByLabel(/^Reason/).press("Enter");
   await expect(dialog).toContainText("Write a reason of 3 letters or more.");
   await dialog.getByLabel(/^Reason/).fill("Clearing old stock");
   await shot(page, "prices-margin-reason");
-  await dialog.getByRole("button", { name: "Save with this reason" }).click();
+  await dialog.getByLabel(/^Reason/).press("Enter");
   await expect(page.getByRole("status").filter({ hasText: "2 saved." })).toBeAttached();
   expect(await variant(DOME)).toMatchObject({ shop: 4100, region: null });
   expect(await posted(`/admin/variants/${DOME}/shop-price`)).toMatchObject({
@@ -218,12 +222,13 @@ test("a role without the cost can only raise the price of a product that has one
   page,
 }) => {
   await open(page, pricer);
-  await price(page, "Acme Dome 4MP").fill("4900");
+  // Customers pay the region price, ৳4,500; the save removes it.
+  await price(page, "Acme Dome 4MP").fill("4400");
   await expect(row(page, "Acme Dome 4MP")).not.toContainText("Below cost");
   await bar(page).getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(row(page, "Acme Dome 4MP")).toContainText("your role cannot see cost prices");
-  await price(page, "Acme Dome 4MP").fill("5100");
+  await price(page, "Acme Dome 4MP").fill("4600");
   await bar(page).getByRole("button", { name: "Save" }).click();
   await expect(row(page, "Acme Dome 4MP")).toContainText("Saved");
 });

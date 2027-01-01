@@ -451,7 +451,10 @@ function setShopPrice(v, body, pct) {
   ) {
     return bad("This price leaves the card price outside 1 to 1.5 × the cash price.");
   }
-  const lower = v.shop === null || amount < v.shop || after < before ? [amount] : [];
+  // A region price taken away by the save: everyone paid the lower of the two.
+  const shop =
+    body.remove_region && v.region !== null ? Math.min(v.region, v.shop ?? Infinity) : v.shop;
+  const lower = shop === null || amount < shop || after < before ? [amount] : [];
   const margin = marginRefusal(v, lower, pct, body.below_margin_reason);
   if (margin) return margin;
   v.cfp = false;

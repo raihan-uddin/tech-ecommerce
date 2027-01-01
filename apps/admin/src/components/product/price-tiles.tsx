@@ -755,6 +755,7 @@ function AmountForm({
   const [error, setError] = useState<string | null>(null);
   const { rights } = useProduct();
   const [ask, setAsk] = useState(false);
+  const [reason, setReason] = useState("");
   const ownField = useRef<HTMLInputElement>(null);
   const field = fieldRef ?? ownField;
   const mutation = useMutation({
@@ -834,11 +835,13 @@ function AmountForm({
           code={refusal}
           owner={rights.owner === true}
           lowest={low ? formatPrice(low.lowest) : null}
+          reason={reason}
+          onReason={setReason}
           onBack={() => {
             mutation.reset();
             field.current?.focus();
           }}
-          onSave={(reason) => mutation.mutate({ value: mutation.variables!.value, reason })}
+          onSave={(why) => mutation.mutate({ value: mutation.variables!.value, reason: why })}
         />
       ) : mutation.error ? (
         <SaveError

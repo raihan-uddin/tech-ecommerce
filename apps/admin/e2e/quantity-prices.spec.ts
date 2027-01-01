@@ -242,7 +242,7 @@ test("below the minimum margin: the row warns, a manager is refused, the Owner g
     .getByRole("status")
     .filter({ hasText: "Not saved: below the minimum margin" });
   await expect(refused).toContainText("Only the Owner can set it, with a reason.");
-  await refused.getByRole("button", { name: "Go back" }).click();
+  await card(page).getByRole("button", { name: "Go back" }).click();
   await expect(refused).toHaveCount(0);
   await expect(amount(page, 1)).toHaveValue("17000");
 
@@ -250,9 +250,14 @@ test("below the minimum margin: the row warns, a manager is refused, the Owner g
   await open(page, owner);
   await amount(page, 1).fill("17000");
   await save(page).click();
-  await card(page)
-    .getByLabel(/^Reason/)
-    .fill("Clearing old stock");
+  const reason = card(page).getByLabel(/^Reason/);
+  await reason.fill("Clearing old stock");
+  // The server does not answer: the reason is still there when the save is tried again.
+  await fakePost("/fake/answer", { method: "POST", path, status: 503, body: { message: "down" } });
+  await reason.press("Enter");
+  await expect(reason).toHaveCount(0);
+  await save(page).click();
+  await expect(reason).toHaveValue("Clearing old stock");
   await card(page).getByRole("button", { name: "Save with this reason" }).click();
   await expect(card(page).getByText("Saved", { exact: true })).toBeVisible();
   expect(await posted()).toEqual({
@@ -268,7 +273,7 @@ test("a role that cannot see costs can only raise them", async ({ page }) => {
   await save(page).click();
   const refused = card(page).getByRole("status").filter({ hasText: "cannot see cost prices" });
   await expect(refused).not.toContainText("৳");
-  await refused.getByRole("button", { name: "Go back" }).click();
+  await card(page).getByRole("button", { name: "Go back" }).click();
   await amount(page, 1).fill("18100");
   await save(page).click();
   await expect(card(page).getByRole("status").filter({ hasText: "Saved" })).toBeVisible();

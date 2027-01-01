@@ -22,6 +22,8 @@ A flash deal is a short sale with a start and an end. It shows on the home page 
 
     ![The card Flash deal, switched on and Live](img/05-flash-card-en.webp)
 
+**Not saved because a deal price is below the minimum margin?** Raise the price. Or set **Status** to **Draft** and save. Then the Owner opens the price list, writes the reason in the card **Margin** and presses **Switch on anyway**.
+
 **With Show as flash deal switched off**, customers still pay the deal price from the start time, and the deal quantity does not limit anything. To stop a deal, set the price list to **Draft** (see below).
 
 ## From the product screen (one product)

@@ -28,17 +28,20 @@ const UNCHECKED: Record<NonNullable<MarginCheck["unchecked"]>, Pair> = {
  * The "Margin" card (issue 352): the products sold below cost plus the minimum margin, and always
  * how many could not be checked. Only for roles with `cost.view`: the answer gives costs away.
  * `version`: the check runs again when it changes. `children`: what staff can do, shown when a
- * product is below.
+ * product is below, or the server just refused the list (`refused`): it also checks products that
+ * are not published and the prices a sold-out flash deal gets back.
  */
 export function MarginCheckCard({
   path,
   version,
   note,
+  refused = false,
   children,
 }: {
   path: string;
   version: unknown;
   note?: Pair;
+  refused?: boolean;
   children?: ReactNode;
 }) {
   const { t, lang } = useLang();
@@ -162,7 +165,7 @@ export function MarginCheckCard({
           })}
         </Text>
       ) : null}
-      {check?.products_below ? children : null}
+      {check?.products_below || refused ? children : null}
     </Container>
   );
 }

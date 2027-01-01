@@ -35,7 +35,7 @@ You never need the menu of the box **Variants** or its **Edit prices** table for
 
 Customers who set a **price alert** at or above the new price get an email.
 
-Is there a warning that the price is too low? Then it is below the cost price plus the minimum margin of your shop. Check the number. **Save anyway** saves it all the same.
+Is the price too low? Then it is below the cost price plus the minimum margin of your shop, and it is not saved. Check the number. Only the Owner can save it all the same: write why under **Why this price?** and press **Save with this reason**. The reason goes to the activity log, so do not write cost prices there. Roles that cannot see cost prices can only raise the price of a product that has a cost price. Is the minimum margin of your shop 0%? Then a price below cost only gives a warning, and **Save anyway** saves it.
 
 Roles that may see prices but not change them see the box without the field and the button.
 
@@ -168,7 +168,7 @@ Only in shops where this is switched on. Open the product, then its variant. In 
 1. Press **Add a bulk price**.
 2. Type **From quantity** (2 or more) and **Price each** in whole taka, lower than the normal price.
 3. You can add up to four rows. Each row must be cheaper than the one before.
-4. Press **Save**. To stop bulk prices, remove all rows and save.
+4. Press **Save**. To stop bulk prices, remove all rows and save. A bulk price below the minimum margin can only be saved by the Owner, with a reason.
 
 The cart takes the lower price by itself. A flash deal and a bulk price are never added up: the customer pays the lower one.
 
@@ -228,6 +228,7 @@ The shop refuses a file that:
 - has a SKU, barcode or **Handle** twice, or one that another product already has
 - names a sales channel, category, collection, type, tag or product that is not in the shop
 - gives a product a shipping profile that our checkout cannot use
+- lowers a price of a product to below the minimum margin: the Owner sets such a price in the box **Price** on the product's page
 
 **If the file leaves out only some photos, tags or categories of a product, the import removes them.** The shop does not stop that.
 

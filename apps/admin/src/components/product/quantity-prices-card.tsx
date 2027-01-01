@@ -218,6 +218,7 @@ function Editor({
   const [saved, setSaved] = useState(false);
   // Problems show once a field has text, and for every row after a save was tried.
   const [tried, setTried] = useState(false);
+  const [reason, setReason] = useState("");
   const [low, setLow] = useState<{ pieces: number; lowest: number }[] | null>(null);
   const dirty = isDirty(rowsOf(from), rows);
   useLeaveWarning(dirty);
@@ -257,6 +258,7 @@ function Editor({
     onSuccess: (answer, { typed }) => {
       const kept = answer.quantity_prices.tiers;
       setFrom(kept);
+      setReason("");
       // Typed on during the save: that stays, and the card stays unsaved.
       if (!isDirty(typed, latest.current.rows)) {
         setRows(rowsOf(kept));
@@ -419,8 +421,10 @@ function Editor({
           code={margin}
           owner={rights.owner === true}
           lowest={guard ? formatPrice(lowestAllowedPrice(guard.cost, guard.pct)) : null}
+          reason={reason}
+          onReason={setReason}
           onBack={() => mutation.reset()}
-          onSave={(reason) => mutation.mutate({ ...mutation.variables!, reason })}
+          onSave={(why) => mutation.mutate({ ...mutation.variables!, reason: why })}
         />
       ) : state === "conflict" || refused ? (
         <Alert
