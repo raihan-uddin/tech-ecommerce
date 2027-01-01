@@ -252,8 +252,8 @@ export function categoryRedirectMoves(
  *    A move's destination is not live on its own. Callers pass only paths that have a public page
  *    (a published product, or a category that is active and visible), so a draft keeps the redirect.
  * 2. One hop only: if `A → B` exists and `B → C` is added, `A` is updated to `A → C` (no chains).
- *    Nor does a page of the shop itself (/cart) ever get one: staff can still add it by hand.
- * 3. No loops / self-redirects: never creates `X → X`, and breaks any cycle that would appear.
+ * 3. A page of the shop itself (/cart) never gets one; staff can still add it by hand.
+ * 4. No loops / self-redirects: never creates `X → X`, and breaks any cycle that would appear.
  */
 export function planRedirectSync(
   existing: readonly RedirectRow[],
