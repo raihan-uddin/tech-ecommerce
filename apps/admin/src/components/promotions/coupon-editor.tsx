@@ -63,8 +63,31 @@ type Stage = "create" | "change" | "status";
 /** What went wrong, in words for the person; `below` offers "Switch on anyway". */
 type Failure = { text: string; below?: boolean };
 
-/** Someone else changed the coupon after this page read it: nothing was sent. */
+/** Someone else changed the coupon after this page read it: nothing (more) was sent. */
 class Stale extends Error {}
+
+/** Medusa's answer, with the coupon's version then (apps/backend/src/lib/record-version.ts). */
+type Versioned = { version?: string };
+
+/**
+ * The writes of one save: each says from which version it starts, and the answer has the next one.
+ * Refused by the server when someone else changed the coupon in between: `Stale`.
+ */
+function couponWriter(version: string | undefined) {
+  return async <T,>(path: `/admin/${string}`, body: Record<string, unknown>): Promise<T> => {
+    try {
+      const answer = await adminFetch<T & Versioned>(path, {
+        method: "POST",
+        body: { ...body, ...(version ? { expected_version: version } : {}) },
+      });
+      version = answer.version;
+      return answer;
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "promotion_changed") throw new Stale();
+      throw err;
+    }
+  };
+}
 
 function Editor({ saved }: { saved: Promotion | null }) {
   const router = useRouter();
@@ -95,8 +118,9 @@ function Editor({ saved }: { saved: Promotion | null }) {
         : null,
   );
   const [reason, setReason] = useState("");
-  // Someone else changed the coupon: nothing is saved over it until it is loaded again.
-  const [held, setHeld] = useState(false);
+  // Someone else changed the coupon: nothing is saved over it until it is loaded again. What the
+  // page says: before this save wrote anything, or after a part of it.
+  const [held, setHeld] = useState<string | null>(null);
   // The forms this page sent since it read the coupon: a save that stopped part way left some of
   // their values on the server, and those are not someone else's.
   const sent = useRef<CouponDraft[]>([]);
@@ -141,14 +165,16 @@ function Editor({ saved }: { saved: Promotion | null }) {
   };
 
   /** The coupon as it is now; throws `Stale` when someone else changed it since this page read it. */
-  async function readUnchanged(was: Promotion): Promise<Promotion> {
-    const { promotion } = await adminFetch<{ promotion: Promotion }>(`/admin/promotions/${was.id}`);
+  async function readUnchanged(was: Promotion) {
+    const { promotion, version } = await adminFetch<{ promotion: Promotion } & Versioned>(
+      `/admin/promotions/${was.id}`,
+    );
     if (couponChangedElsewhere(was, promotion, sent.current)) throw new Stale();
-    return promotion;
+    return { promotion, write: couponWriter(version) };
   }
 
-  function hold() {
-    setHeld(true);
+  function hold(text: string = T.stale) {
+    setHeld(text);
     setFailure(null);
   }
 
@@ -156,22 +182,22 @@ function Editor({ saved }: { saved: Promotion | null }) {
     if (failedBefore) router.replace(`/promotions/coupons/${saved!.id}`);
     await qc.invalidateQueries({ queryKey: ["coupon", saved!.id] });
     // Changed back meanwhile: the same coupon, so this form stays and may save again.
-    setHeld(false);
+    setHeld(null);
   }
 
   const save = useMutation({
     mutationFn: async (): Promise<string> => {
       // From the coupon as it is now: a save before this one may have stopped part way.
-      let promotion = saved && (await readUnchanged(saved));
+      const now = saved && (await readUnchanged(saved));
+      let promotion = now?.promotion ?? null;
+      // A new coupon is nobody else's yet.
+      const write = now?.write ?? couponWriter(undefined);
       if (saved) sent.current.push(draft);
       let stage: Stage = saved ? "change" : "create";
       let wrote = false;
       const setStatus = async () => {
         stage = "status";
-        await adminFetch(`/admin/promotions/${promotion!.id}`, {
-          method: "POST",
-          body: { status: draft.status },
-        });
+        await write(`/admin/promotions/${promotion!.id}`, { status: draft.status });
         wrote = true;
       };
       const statusChanges = draft.status !== (promotion?.status ?? "draft");
@@ -181,12 +207,7 @@ function Editor({ saved }: { saved: Promotion | null }) {
         if (offFirst) await setStatus();
         const batch = minimumBatch(promotion, draft.minimum);
         const writeMinimum = async () => {
-          if (batch) {
-            await adminFetch(`/admin/promotions/${promotion!.id}/rules/batch`, {
-              method: "POST",
-              body: batch,
-            });
-          }
+          if (batch) await write(`/admin/promotions/${promotion!.id}/rules/batch`, batch);
         };
         if (!promotion) {
           // Made as a draft first: switching on is the last step, where the margin check answers.
@@ -207,21 +228,18 @@ function Editor({ saved }: { saved: Promotion | null }) {
             await writeMinimum();
             wrote = true;
           }
-          await adminFetch(`/admin/promotions/${promotion.id}`, {
-            method: "POST",
-            body: {
-              code: draft.code.trim(),
-              application_method: {
-                type: draft.type,
-                value: Number(draft.value),
-                currency_code: CURRENCY,
-              },
-              metadata: { ...(promotion.metadata ?? {}), show_on_offers: draft.offersPage },
+          await write(`/admin/promotions/${promotion.id}`, {
+            code: draft.code.trim(),
+            application_method: {
+              type: draft.type,
+              value: Number(draft.value),
+              currency_code: CURRENCY,
             },
+            metadata: { ...(promotion.metadata ?? {}), show_on_offers: draft.offersPage },
           });
           wrote = true;
           if (!stricter) await writeMinimum();
-          if (!datesLocked) await saveDates(promotion, draft);
+          if (!datesLocked) await saveDates(promotion, draft, write);
         }
         if (statusChanges && !offFirst) await setStatus();
         return promotion.id;
@@ -235,12 +253,14 @@ function Editor({ saved }: { saved: Promotion | null }) {
     },
     onSuccess: done,
     onError: (err: Error & { savedId?: string; stage?: Stage; wrote?: boolean }) => {
-      if (err instanceof Stale) return hold();
+      if (err instanceof Stale) return hold(err.wrote ? T.stalePartly : T.stale);
       const status = err instanceof ApiError ? err.status : 0;
       const taken =
         status === 422 ||
         (status === 400 && err instanceof ApiError && /exist|unique/i.test(err.detail ?? ""));
-      const below = status === 409 && err.stage === "status";
+      const refused = err instanceof ApiError && err.code === "below_margin";
+      const { stage, wrote } = err as { stage?: Stage; wrote?: boolean };
+      const below = refused && stage === "status";
       // A new coupon that exists already: its own page, saying what went wrong.
       if (!saved && err.savedId) {
         keepTyped(err.savedId, draft);
@@ -252,21 +272,18 @@ function Editor({ saved }: { saved: Promotion | null }) {
           ? { text: T.taken }
           : below
             ? { text: T.belowMargin, below: true }
-            : status === 409
-              ? { text: err.wrote ? `${T.partly} ${T.belowMarginEdit}` : T.belowMarginEdit }
-              : { text: err.wrote ? T.partly : T.failed },
+            : refused
+              ? { text: wrote ? `${T.partly} ${T.belowMarginEdit}` : T.belowMarginEdit }
+              : { text: wrote ? T.partly : T.failed },
       );
     },
   });
 
   const anyway = useMutation({
     mutationFn: async () => {
-      await readUnchanged(saved!);
+      const { write } = await readUnchanged(saved!);
       sent.current.push({ ...draft, status: "active" });
-      await adminFetch(`/admin/promotions/${saved!.id}/activate`, {
-        method: "POST",
-        body: { reason: reason.trim() },
-      });
+      await write(`/admin/promotions/${saved!.id}/activate`, { reason: reason.trim() });
     },
     onSuccess: () => done(saved!.id),
     onError: (err) => (err instanceof Stale ? hold() : setFailure({ text: T.failed, below: true })),
@@ -301,7 +318,7 @@ function Editor({ saved }: { saved: Promotion | null }) {
             <button
               type="button"
               onClick={submit}
-              disabled={!dirty || save.isPending || held}
+              disabled={!dirty || save.isPending || held !== null}
               aria-busy={save.isPending || undefined}
               className={pillClass("primary")}
             >
@@ -320,7 +337,7 @@ function Editor({ saved }: { saved: Promotion | null }) {
           role="alert"
           className="flex flex-wrap items-center gap-3 rounded-xl bg-status-danger-soft px-3.5 py-2.5 text-body-sm text-status-danger-text"
         >
-          <p>{T.stale}</p>
+          <p>{held}</p>
           <button type="button" className={pillClass("secondary")} onClick={() => void loadAgain()}>
             {PROMOTIONS.editor.loadAgain}
           </button>
@@ -443,17 +460,18 @@ function Editor({ saved }: { saved: Promotion | null }) {
 }
 
 /** The coupon's dates live in its Medusa campaign: changed there, or a campaign made for them. */
-async function saveDates(promotion: Promotion, draft: CouponDraft) {
+async function saveDates(
+  promotion: Promotion,
+  draft: CouponDraft,
+  write: ReturnType<typeof couponWriter>,
+) {
   const starts_at = draft.starts ? fromDhakaInput(draft.starts) : null;
   const ends_at = draft.ends ? fromDhakaInput(draft.ends) : null;
   const campaign = promotion.campaign;
   if (campaign) {
     if ((campaign.starts_at ?? null) === starts_at && (campaign.ends_at ?? null) === ends_at)
       return;
-    await adminFetch(`/admin/campaigns/${campaign.id}`, {
-      method: "POST",
-      body: { starts_at, ends_at },
-    });
+    await write(`/admin/campaigns/${campaign.id}`, { starts_at, ends_at });
     return;
   }
   if (!starts_at && !ends_at) return;
@@ -466,8 +484,5 @@ async function saveDates(promotion: Promotion, draft: CouponDraft) {
       ends_at,
     },
   });
-  await adminFetch(`/admin/promotions/${promotion.id}`, {
-    method: "POST",
-    body: { campaign_id: made.campaign.id },
-  });
+  await write(`/admin/promotions/${promotion.id}`, { campaign_id: made.campaign.id });
 }

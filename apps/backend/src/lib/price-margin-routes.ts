@@ -11,6 +11,7 @@ import {
   type SellingPrice,
 } from "./price-margin-guard";
 import { PRICE_NOT_HERE, PRICE_TWICE, RULED_PRICE } from "./price-margin-text";
+import { answerPriceListVersion, priceListChanged } from "./record-version";
 import type { ImportRefusal } from "./product-import-problems";
 import { deny, requestPath, staffAccess } from "./rbac/guard";
 import { OWNER_ROLE } from "./rbac/matrix";
@@ -104,10 +105,13 @@ async function decideLocked(
   changes: () => Promise<PriceChange[]>,
   /** What else the changes are refused for, whatever the margin. */
   refuse?: (changes: PriceChange[]) => Promise<object | null>,
+  /** First of all, under the lock: whether the request was answered already. */
+  answered?: () => Promise<boolean>,
 ) {
   let entered = false;
   try {
     await withVariantPriceLock(req.scope, ids, async () => {
+      if (await answered?.()) return;
       const found = await changes();
       const refusal = await refuse?.(found);
       if (refusal) {
@@ -285,6 +289,19 @@ function listChanges(before: ListLine[], after: ListLine[]): PriceChange[] {
   return [...byVariant.values()];
 }
 
+/** `decideLocked` for a price list: refused when it is not the one the caller read (issue 2429). */
+const decideList = (
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+  changes: () => Promise<PriceChange[]>,
+) =>
+  decideLocked(req, res, next, [req.params.id!], changes, undefined, async () => {
+    if (await priceListChanged(req, res)) return true;
+    answerPriceListVersion(req, res);
+    return false;
+  });
+
 async function savedList(req: MedusaRequest): Promise<SavedList | undefined> {
   const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "price_list",
@@ -309,6 +326,13 @@ async function savedLines(req: MedusaRequest): Promise<ListLine[]> {
     price: selling(p, p.rules ?? {}),
   }));
 }
+
+/** POST /admin/price-lists/:id/products: takes products out of the list. */
+export const priceListProductsWrite = (
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) => decideList(req, res, next, async () => []);
 
 /** POST /admin/price-lists: prices of a list that is made switched on. A draft sells nothing. */
 export async function newPriceListMarginGuard(
@@ -355,7 +379,7 @@ export async function priceListMarginGuard(
   next: MedusaNextFunction,
 ) {
   const body = (req.validatedBody ?? req.body ?? {}) as ListBody;
-  await decideLocked(req, res, next, [req.params.id!], async () => {
+  await decideList(req, res, next, async () => {
     const saved = await savedList(req);
     if (!saved) return []; // Medusa answers 404
     const given = Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined));
@@ -391,7 +415,7 @@ export async function priceListPricesMarginGuard(
     update?: Record<string, unknown>[];
     delete?: string[];
   };
-  await decideLocked(req, res, next, [req.params.id!], async () => {
+  await decideList(req, res, next, async () => {
     const saved = await savedList(req);
     if (!saved) return []; // Medusa answers 404
     const named = [...(body.delete ?? []), ...(body.update ?? []).map((p) => String(p.id))];

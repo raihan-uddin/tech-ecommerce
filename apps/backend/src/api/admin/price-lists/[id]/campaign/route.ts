@@ -19,6 +19,7 @@ import {
   CampaignScope,
   planCampaign,
 } from "../../../../../lib/price-campaign";
+import { keepPriceListVersion, priceListChanged } from "../../../../../lib/record-version";
 import { BULK_KEY } from "../../../../../lib/quantity-prices";
 import { SINGLE_SALE_KEY } from "../../../../../lib/variant-sale";
 import { can, staffAccess } from "../../../../../lib/rbac/guard";
@@ -61,7 +62,9 @@ export async function POST(
   const { campaign, below_margin_reason: reason } = req.validatedBody;
   // A reason (products below the margin) is Owner only: rbac/route-table.ts refuses it otherwise.
   const pricing = req.scope.resolve(Modules.PRICING);
-  const { answer, flash } = await withListLock(req.scope, req.params.id!, async () => {
+  const filled = await withListLock(req.scope, req.params.id!, async () => {
+    // Not the list the caller read: answered (issue 2429).
+    if (await priceListChanged(req, res)) return null;
     const [list] = (await pricing.listPriceLists(
       { id: [req.params.id!] },
       { select: LIST_FIELDS, take: 1 },
@@ -122,8 +125,11 @@ export async function POST(
       await logFailedFill(req, list, input.was, keptBefore, err as Error);
       throw err;
     }
+    await keepPriceListVersion(req, res);
     return { answer, flash: isFlash(list) };
   });
+  if (!filled) return;
+  const { answer, flash } = filled;
   const logger = req.scope.resolve(ContainerRegistrationKeys.LOGGER);
   // A flash deal: the new prices may have put back a product past its quantity. The caps are
   // checked again, outside the lock the check takes itself. The fill is committed: a failure

@@ -1697,6 +1697,8 @@ export const PROMOTIONS = {
     taken: "This code is taken. Choose another one.",
     stale:
       "Someone changed this coupon after you opened it. Nothing was saved. Load it again, then make your change.",
+    stalePartly:
+      "Someone changed this coupon after you opened it. Only part of your change was saved. Load it again, check everything, then finish your change.",
     belowMargin:
       "Not switched on: this coupon would sell products below cost plus your minimum margin. It was saved as it was. Make the discount smaller or the minimum order higher, or switch it on anyway with a reason.",
     anyway: "Switch on anyway",

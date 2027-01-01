@@ -331,6 +331,13 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/variant-price-lock.ts
   "Another save of these prices is still running. Try again in a moment.":
     "এই দামগুলোর আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
+  // src/lib/record-version.ts (issue 2429)
+  "Another save of this promotion is still running. Try again in a moment.":
+    "এই প্রমোশনের আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
+  "This promotion changed while you were editing. Load it again, check and save again.":
+    "আপনি এডিট করার সময় প্রমোশনটি বদলে গেছে। আবার লোড করে দেখুন, তারপর আবার সেভ করুন।",
+  "This price list changed while you were editing. Load it again, check and save again.":
+    "আপনি এডিট করার সময় প্রাইস লিস্টটি বদলে গেছে। আবার লোড করে দেখুন, তারপর আবার সেভ করুন।",
   // src/lib/stock-lock.ts (issue 1622)
   "Someone else is changing this stock right now. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",

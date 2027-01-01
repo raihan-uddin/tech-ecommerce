@@ -11,6 +11,7 @@ import {
   pickLive,
   type FlashList,
 } from "../../../../../lib/flash-deal";
+import { keepPriceListVersion, priceListChanged } from "../../../../../lib/record-version";
 import { revalidateStorefront } from "../../../../../lib/settings/revalidate";
 import { withVariantPriceLock } from "../../../../../lib/variant-price-lock";
 import { syncFlashDealSoldOutWorkflow } from "../../../../../workflows/pricing/sync-flash-deal-sold-out";
@@ -74,11 +75,16 @@ export async function POST(
 ) {
   const logger = req.scope.resolve(ContainerRegistrationKeys.LOGGER);
   // One save of a price list at a time. The check below takes the same lock itself.
-  await withVariantPriceLock(req.scope, req.params.id!, () =>
-    updateFlashDealWorkflow(req.scope).run({
+  const saved = await withVariantPriceLock(req.scope, req.params.id!, async () => {
+    // Not the list the caller read: answered (issue 2429).
+    if (await priceListChanged(req, res)) return false;
+    await updateFlashDealWorkflow(req.scope).run({
       input: { price_list_id: req.params.id!, ...req.validatedBody, actor: auditActor(req) },
-    }),
-  );
+    });
+    await keepPriceListVersion(req, res);
+    return true;
+  });
+  if (!saved) return;
   // The quantity is a cap: a product at or over its new quantity loses the deal price, one that
   // is under it again gets it back (same audit trail, this staff member as the actor). The save
   // above is committed: a failure here is reported beside it, not instead of it.

@@ -3,6 +3,8 @@
 // promotions, Owner only). Rights as the real route table: price lists prices.view / .edit, the
 // below-margin reason and every promotion route Owner only.
 
+import { createHash } from "node:crypto";
+
 const HOUR = 3_600_000;
 const iso = (h) => new Date(Date.now() + h * HOUR).toISOString();
 /** Ids the admin's pass-through takes: a prefix and 26 ULID characters. */
@@ -311,11 +313,31 @@ function flashAnswer(list, catalogue) {
   };
 }
 
+/** A coupon's version, as apps/backend/src/lib/record-version.ts: of what it holds now. */
+const couponVersion = (promo) =>
+  createHash("sha256").update(JSON.stringify(promo)).digest("hex").slice(0, 32);
+const changed = [409, { type: "conflict", code: "promotion_changed", message: "changed" }];
+
+/**
+ * Answers a promotions request, and for one coupon its version: a write from another version than
+ * the one there is now is refused.
+ */
+export function promotionsRoute(req, url, body, who) {
+  const [, id] = url.pathname.match(/^\/admin\/(?:promotions|campaigns)\/(\w+)/) ?? [];
+  const coupon = () => id && promotions.find((x) => x.id === id || x.campaign?.id === id);
+  const { expected_version: expected, ...rest } = body ?? {};
+  if (!coupon() || who.me.role !== "owner") return route(req, url, rest, who);
+  if (expected && expected !== couponVersion(coupon())) return changed;
+  const [status, answered] = route(req, url, rest, who);
+  const versioned = status < 400 && (req.method === "GET" || expected);
+  return [status, versioned ? { ...answered, version: couponVersion(coupon()) } : answered];
+}
+
 /**
  * Answers a promotions request as `[status, body]`, or null when it is not one. `me` is who is
  * signed in; `catalogue` the products list's products.
  */
-export function promotionsRoute(req, url, body, { me, catalogue }) {
+function route(req, url, body, { me, catalogue }) {
   const owner = me.role === "owner";
   const can = (k) => owner || (me.permissions ?? []).includes(k);
   const path = url.pathname;

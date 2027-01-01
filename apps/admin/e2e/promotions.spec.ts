@@ -700,6 +700,66 @@ test("a coupon save that stopped part way is finished by the next one, not taken
   expect((await now()).code).toBe("WELCOME20");
 });
 
+test("a coupon someone else changes while it is being saved: the rest is not written over it", async ({
+  page,
+}) => {
+  const WELCOME = "promo_01JG3Z8Q4W5E6R7T8Y9W0V0001";
+  const now = async () => (await state()).promotions.find((p) => p.id === WELCOME)!;
+  const save = page.getByRole("button", { name: "Save coupon" });
+  const percent = page.getByRole("textbox", { name: "Percent off (1–90)" });
+  await open(page, owner, `/promotions/coupons/${WELCOME}`);
+
+  // The page's own writes follow each other: the minimum, the discount, the dates, the status.
+  await percent.fill("12");
+  await page.getByRole("textbox", { name: "Minimum order (৳)" }).fill("9000");
+  await page.getByLabel("Ends (Dhaka time)").fill("2099-01-05T10:00");
+  await page.getByRole("combobox", { name: "Status" }).selectOption("inactive");
+  await save.click();
+  await expect.poll(async () => (await now()).status).toBe("inactive");
+  await expect.poll(async () => (await now()).campaign?.ends_at).toMatch(/^2099-01-05T04:00/);
+  expect((await now()).application_method.value).toBe(12);
+  await expect(page.getByText("Someone changed this coupon")).toHaveCount(0);
+
+  // Theirs lands after the check and before the page's first write: nothing is written.
+  const path = `**/api/admin/promotions/${WELCOME}`;
+  const theirsFirst = async (value: number) => {
+    let landed = false;
+    await page.route(path, async (route) => {
+      if (landed || route.request().method() !== "POST") return route.fallback();
+      landed = true;
+      await changeCoupon(WELCOME, { application_method: { value } });
+      return route.fallback();
+    });
+  };
+  await page.reload();
+  await percent.fill("13");
+  await theirsFirst(30);
+  await save.click();
+  await expect(page.getByText(/after you opened it. Nothing was saved/)).toBeVisible();
+  await expect(save).toBeDisabled();
+  await expect(percent).toHaveValue("13");
+  expect((await now()).application_method.value).toBe(30);
+
+  // After the first of its writes: the page says that a part was saved.
+  await page.getByRole("button", { name: "Load it again" }).click();
+  await expect(percent).toHaveValue("30");
+  await percent.fill("14");
+  await page.getByRole("textbox", { name: "Minimum order (৳)" }).fill("9500");
+  await theirsFirst(31);
+  await save.click();
+  await expect(page.getByText(/Only part of your change was saved/)).toBeVisible();
+  expect((await now()).application_method.value).toBe(31);
+  await shot(page, "coupon-changed-while-saving-1440");
+
+  // Loaded again, the change can be finished.
+  await page.getByRole("button", { name: "Load it again" }).click();
+  await expect(percent).toHaveValue("31");
+  await expect(page.getByRole("textbox", { name: "Minimum order (৳)" })).toHaveValue("9500");
+  await percent.fill("14");
+  await save.click();
+  await expect.poll(async () => (await now()).application_method.value).toBe(14);
+});
+
 test("Switch on anyway: not for a coupon someone else changed since", async ({ page }) => {
   await open(page, owner, "/promotions/coupons/new");
   await page.getByRole("textbox", { name: "Code" }).fill("BIG45");
