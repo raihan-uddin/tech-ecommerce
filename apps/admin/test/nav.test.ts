@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { currentItem, paletteEntries, siteEditorHref, visibleRail } from "../src/lib/nav.ts";
+import {
+  currentItem,
+  oldAdminPage,
+  paletteEntries,
+  siteEditorHref,
+  visibleRail,
+  withFallbacks,
+} from "../src/lib/nav.ts";
 
 describe("visibleRail", () => {
   it("hides a rail item whose menu path is blocked", () => {
@@ -65,5 +72,51 @@ describe("paletteEntries", () => {
     expect(ids([])).not.toContain("products");
     expect(ids(["catalogue.view"], ["/products"])).not.toContain("products");
     expect(ids([], ["/orders"])).not.toContain("orders");
+  });
+});
+
+describe("fallback links to the old admin (issue 384)", () => {
+  it("builds the Medusa admin address on admin.<domain>, or null for a bad host", () => {
+    expect(oldAdminPage("shop.example", "/orders")).toBe("https://admin.shop.example/app/orders");
+    for (const host of ["", "shop.example/x", "Shop.example", "shop..example", "a b"]) {
+      expect(oldAdminPage(host, "/orders"), host).toBeNull();
+    }
+  });
+
+  it("points every place without a screen here at its old-admin page, in a new tab", () => {
+    const items = withFallbacks(visibleRail([], ["prices.view", "catalogue.view"]), "shop.example");
+    const links = Object.fromEntries(items.map((i) => [i.id, i.oldAdmin ? i.href : null]));
+    expect(links).toEqual({
+      home: null,
+      orders: "https://admin.shop.example/app/orders",
+      catalogue: null,
+      prices: null,
+      promotions: "https://admin.shop.example/app/promotions",
+      // No old-admin page: their own page says they come later.
+      automations: null,
+      "site-editor": null,
+      seo: "https://admin.shop.example/app/seo",
+      customers: "https://admin.shop.example/app/customers",
+      insights: null,
+      apps: "https://admin.shop.example/app/settings/business",
+      settings: "https://admin.shop.example/app/settings",
+    });
+    expect(items.filter((i) => i.oldAdmin).every((i) => i.external)).toBe(true);
+  });
+
+  it("keeps the places' own pages without a valid host", () => {
+    const items = withFallbacks(visibleRail([]), "");
+    expect(items.some((i) => i.oldAdmin || i.external)).toBe(false);
+    expect(items.find((i) => i.id === "orders")?.href).toBe("/orders");
+  });
+
+  it("marks them in ⌘K as the old admin", () => {
+    const entries = paletteEntries(withFallbacks(visibleRail([]), "shop.example"), []);
+    expect(entries.find((e) => e.id === "orders")).toMatchObject({
+      href: "https://admin.shop.example/app/orders",
+      external: true,
+      section: "Old admin",
+    });
+    expect(entries.find((e) => e.id === "home")?.section).toBeUndefined();
   });
 });
