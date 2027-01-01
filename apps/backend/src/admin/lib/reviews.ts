@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { REVIEW_CHANGED_MESSAGE } from "../../modules/reviews/version";
 import type { Text } from "./i18n";
 import { apiGet, errorMessage, isConflict } from "./sdk";
@@ -44,6 +44,23 @@ export const stillTicked = (
   Object.fromEntries(
     rows.filter((r) => ticked[r.id] === r.updated_at).map((r) => [r.id, r.updated_at]),
   );
+
+/** How long the buttons wait after other rows came on the screen. */
+const SETTLE_MS = 500;
+
+/**
+ * True while the rows have just changed: the next one is then where the last was, and a second
+ * click or Enter meant for that one must not act on it unread.
+ */
+export function useSettling(rows: readonly { id: string }[]): boolean {
+  const now = rows.map((r) => r.id).join();
+  const [settled, setSettled] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(now), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [now]);
+  return now !== settled;
+}
 
 type Held<Row> = { row: Row; before: readonly string[] };
 

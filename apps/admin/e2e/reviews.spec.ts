@@ -159,7 +159,7 @@ test("a question is answered under the person's own name and goes in the FAQ", a
   await shot(page, "reviews-unanswered-1440");
   await publish.click();
   await expect(page.getByText("Answer published.")).toBeVisible();
-  await expect(page.getByText("No questions wait")).toBeVisible();
+  await expect(page.getByText("No questions are waiting")).toBeVisible();
 
   await tab(page, /^Published/).click();
   await page.getByRole("radio", { name: "Questions" }).click();
@@ -281,7 +281,7 @@ test("text typed while a colleague answers is kept and never replaces their answ
   await expect(card.getByRole("button", { name: /^Publish answer/ })).toHaveCount(0);
   await shot(page, "reviews-stale-1440");
   await card.getByRole("button", { name: "Drop my text" }).click();
-  await expect(page.getByText("No questions wait")).toBeVisible();
+  await expect(page.getByText("No questions are waiting")).toBeVisible();
   expect((await state()).questions.find((r) => r.id === QUESTION(1))?.answer).toBe("Yes, it can.");
 
   // On the same tab, their text is shown first; then the person decides.
@@ -393,7 +393,7 @@ test("an action that closes a card asks before typed text is lost", async ({ pag
   expect((await state()).writes).toEqual([]);
   await card.getByRole("button", { name: /^Hide/ }).click();
   await ask.getByRole("button", { name: "Drop it" }).click();
-  await expect(page.getByText("No questions wait")).toBeVisible();
+  await expect(page.getByText("No questions are waiting")).toBeVisible();
   expect((await state()).writes).toEqual([{ id: QUESTION(1), status: "hidden" }]);
 
   // Cancel in the reply form: asks when something was typed, then back to its button.
@@ -450,6 +450,10 @@ test("delete asks first; a blocked customer is listed and unblocked", async ({ p
   await as(page, ALL);
   await page.goto("/reviews");
   const spam = review(page, "cheap-phones");
+  await expect(ask).not.toContainText("To block this customer");
+  await spam.getByRole("button", { name: /^Delete/ }).click();
+  await expect(ask).toContainText("To block this customer as well, do that first.");
+  await ask.getByRole("button", { name: "Cancel" }).click();
   await spam.getByRole("button", { name: "Block customer: Customer" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Block" }).click();
   await expect(spam).toContainText("Blocked");

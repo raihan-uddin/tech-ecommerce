@@ -169,7 +169,9 @@ test("a review changed meanwhile is not saved over, and the typed reply is kept"
   await first.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByText(changed).first()).toBeVisible();
   await expect(first.getByText("Approved", { exact: true })).toBeVisible();
-  await expect(first.getByTestId("saved-now")).toHaveText("Saved now: Glad to hear it.");
+  await expect(first.getByTestId("saved-now")).toHaveText(
+    "The saved text is now: Glad to hear it.",
+  );
   await expect(box).toHaveValue("Thank you from all of us.");
   expect((await now(one!)).reply).toBe("Glad to hear it.");
   // Read again and decided: now it is saved.
@@ -246,7 +248,59 @@ test("a question answered meanwhile keeps that answer, and the typed one", async
       )
       .first(),
   ).toBeVisible();
-  await expect(row.getByTestId("saved-now")).toHaveText("Saved now: Yes, over ONVIF.");
+  await expect(row.getByTestId("saved-now")).toHaveText("The saved text is now: Yes, over ONVIF.");
   await expect(box).toHaveValue("No.");
   expect((await saved()).answer).toBe("Yes, over ONVIF.");
+});
+
+test("the next review waits a moment after one is approved, and typed text is not dropped unasked", async ({
+  page,
+}) => {
+  const owner = await staffApi("owner");
+  const all = await seeded(owner);
+  for (const r of all) {
+    await ok(
+      await owner.post(`/admin/reviews/${r.id}`, { data: { status: "rejected", reply: null } }),
+    );
+  }
+  const statuses = async (status: string) =>
+    (await seeded(owner)).filter((r) => r.status === status).length;
+
+  await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
+  await openScreen(page, "/reviews");
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Rejected" }).click();
+  await page.getByPlaceholder("Search text or product").fill("E2E review");
+  const rows = page.getByTestId("moderation-row");
+  await expect(rows).toHaveCount(10);
+  const approve = page.getByRole("button", { name: "Approve", exact: true }).first();
+  await expect(approve).toBeEnabled();
+  const box = (await approve.boundingBox())!;
+  const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
+  // Single clicks, not a double-click: the browser does not count them together.
+  await page.mouse.click(...at);
+  await expect(rows).toHaveCount(9);
+  expect((await approve.boundingBox())!.y).toBe(box.y);
+  await page.mouse.click(...at);
+  await expect(approve).toBeEnabled();
+  expect(await statuses("approved")).toBe(1);
+
+  // Hide and Reject ask when something was typed.
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Approved" }).click();
+  await expect(rows).toHaveCount(1);
+  const text = rows.getByRole("textbox");
+  await text.fill("Thank you.");
+  const ask = page.getByRole("alertdialog");
+  for (const name of ["Hide", "Reject"]) {
+    await rows.getByRole("button", { name, exact: true }).click();
+    await expect(ask).toContainText("Drop what you typed?");
+    await ask.getByRole("button", { name: "Cancel" }).click();
+    await expect(text).toHaveValue("Thank you.");
+  }
+  expect(await statuses("approved")).toBe(1);
+  await rows.getByRole("button", { name: "Hide", exact: true }).click();
+  await ask.getByRole("button", { name: "Drop it" }).click();
+  await expect(rows).toHaveCount(0);
+  expect(await statuses("hidden")).toBe(1);
 });

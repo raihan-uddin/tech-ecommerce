@@ -192,9 +192,19 @@ export function RemoveAndBlock({
 }) {
   const [asking, setAsking] = useState<"remove" | "block" | null>(null);
   const { run, busy } = moderation;
+  const mayBlock = rights.block && !row.author_blocked;
   const ask =
     asking === "remove"
-      ? { ...T.removeAsk, body: dirty ? `${T.removeAsk.body} ${T.dropAsk.also}` : T.removeAsk.body }
+      ? {
+          ...T.removeAsk,
+          body: [
+            T.removeAsk.body,
+            mayBlock ? T.removeAsk.blockFirst : "",
+            dirty ? T.dropAsk.also : "",
+          ]
+            .filter(Boolean)
+            .join(" "),
+        } ${T.dropAsk.also}` : T.removeAsk.body }
       : asking === "block"
         ? { ...T.blockAsk, title: T.blockAsk.title(isolated(nameOf(row))) }
         : null;
@@ -211,7 +221,7 @@ export function RemoveAndBlock({
           {T.actions.remove}
         </button>
       ) : null}
-      {rights.block && !row.author_blocked ? (
+      {mayBlock ? (
         <button
           type="button"
           className={pillClass("ghost")}

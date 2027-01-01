@@ -2290,9 +2290,12 @@ export const REVIEWS = {
   searchHelp: "Words in the text, or a product",
   list: { reviews: "Reviews", questions: "Questions", blocks: "Blocked customers" },
   empty: {
-    pending: { title: "No reviews wait", description: "New reviews come here to be approved." },
+    pending: {
+      title: "No reviews are waiting",
+      description: "New reviews come here to be approved.",
+    },
     unanswered: {
-      title: "No questions wait",
+      title: "No questions are waiting",
       description: "New questions from product pages come here to be answered.",
     },
     published: {
@@ -2367,7 +2370,8 @@ export const REVIEWS = {
     cancel: "Cancel",
   },
   stale: {
-    changed: "This changed while you were writing. What you see above is how it is now.",
+    changed:
+      "This changed while you were writing. The card shows how it is now. Your text is still in the box, but it is not saved.",
     gone: "This left the list while you were writing, so your text is not saved. Copy it if you still need it.",
     keep: "Go on with my text",
     drop: "Drop my text",
@@ -2382,6 +2386,8 @@ export const REVIEWS = {
   removeAsk: {
     title: "Delete this for good?",
     body: "It leaves the shop and this list and cannot be brought back. To take it off the page and keep it, use Hide.",
+    /** For a role that can block: once everything they sent is deleted, there is no way to. */
+    blockFirst: "To block this customer as well, do that first.",
     confirm: "Delete",
   },
   blockAsk: {
@@ -2403,7 +2409,7 @@ export const REVIEWS = {
     approved: "Review approved.",
     replied: "Reply saved.",
     replyRemoved: "Reply removed.",
-    hidden: "Hidden from the product page.",
+    hidden: "Hidden. It is not on the product page.",
     answered: "Answer published.",
     answerSaved: "Answer saved.",
     removed: "Deleted.",

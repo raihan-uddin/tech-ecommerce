@@ -29,6 +29,7 @@ import {
   isReviewChanged,
   stillTicked,
   useHeld,
+  useSettling,
   useUnansweredQuestions,
 } from "../../lib/reviews";
 import { apiDelete, apiGet, apiPost, errorText } from "../../lib/sdk";
@@ -226,6 +227,19 @@ function Row(props: {
     };
     props.save({ ...then, body, done: both(then.done), refused: both(then.refused) });
   };
+  /** Takes the row off the page; unsaved text on it would be lost, so that is asked first. */
+  const close = (status: string) => {
+    if (!changed) return save({ status });
+    void confirm(
+      { en: "Drop what you typed?", bn: "যা লিখেছেন তা বাদ দেবেন?" },
+      {
+        en: "Your text is not saved and will be lost.",
+        bn: "আপনার লেখা সেভ করা হয়নি, তা হারিয়ে যাবে।",
+      },
+      { en: "Drop it", bn: "বাদ দিন" },
+      () => save({ status }),
+    );
+  };
   const href = productHref(row.product_id);
   const status = STATUS[row.status]!;
   return (
@@ -287,7 +301,7 @@ function Row(props: {
       {/* After a refusal the box still holds the typed text: this is the text saved by then. */}
       {refused && changed && props.staffText ? (
         <Text size="small" className="whitespace-pre-wrap break-words" data-testid="saved-now">
-          {t({ en: "Saved now:", bn: "এখন সেভ করা আছে:" })} {props.staffText}
+          {t({ en: "The saved text is now:", bn: "সেভ করা লেখাটি এখন এরকম:" })} {props.staffText}
         </Text>
       ) : null}
       {props.gone ? (
@@ -332,7 +346,7 @@ function Row(props: {
                 size="small"
                 variant="secondary"
                 disabled={props.saving}
-                onClick={() => save({ status: "hidden" })}
+                onClick={() => close("hidden")}
               >
                 {t({ en: "Hide", bn: "লুকান" })}
               </Button>
@@ -342,7 +356,7 @@ function Row(props: {
                 size="small"
                 variant="danger"
                 disabled={props.saving}
-                onClick={() => save({ status: "rejected" })}
+                onClick={() => close("rejected")}
               >
                 {t({ en: "Reject", bn: "বাতিল করুন" })}
               </Button>
@@ -457,13 +471,14 @@ function useList<T extends { id: string }>(kind: "reviews" | "questions") {
   });
   const rows = q.data?.[kind] ?? [];
   const { release, ...held } = useHeld<T>(rows);
+  const settling = useSettling(rows);
   return {
     q,
     rows,
     ...held,
     answerNames: q.data?.answer_names,
     update,
-    saving: update.isPending || remove.isPending || block.isPending,
+    saving: update.isPending || remove.isPending || block.isPending || settling,
     // The server decides (route table); these only hide what a role cannot do.
     remove: can("content.publish") ? remove.mutate : undefined,
     block: can("customers.view") ? (id: string) => block.mutate(id) : undefined,
@@ -526,7 +541,7 @@ function ReviewList() {
         toast.error(
           t({
             en: `${changed} not approved: changed meanwhile. Read them again, then decide.`,
-            bn: `${changed}টি অনুমোদন হয়নি: এর মধ্যে বদলানো হয়েছে। আবার পড়ে দেখুন, তারপর সিদ্ধান্ত নিন।`,
+            bn: `${changed}টি অনুমোদন করা হয়নি: এর মধ্যে বদলানো হয়েছে। আবার পড়ে দেখুন, তারপর সিদ্ধান্ত নিন।`,
           }),
         );
       }
