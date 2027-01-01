@@ -447,6 +447,118 @@ medusaIntegrationTestRunner({
         );
       });
 
+      it("issue 2350: call_for_price: false switches it off and sets the price in one save", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager");
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const info = async () =>
+          (
+            await container
+              .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
+              .listVariantPriceInfos({ variant_id: variantId })
+          )[0]?.call_for_price;
+        const points = async () =>
+          (
+            await container
+              .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
+              .listVariantPricePoints({ variant_id: variantId }, { order: { recorded_at: "ASC" } })
+          ).map((p) => p.amount);
+        const entries = () =>
+          audit.listAuditEntries(
+            { entity_id: variantId, action: "price.update" },
+            { order: { created_at: "ASC" } },
+          );
+        await waitFor(points, [4500]);
+        const cfp = await api.post(
+          `/admin/variants/${variantId}/pricing`,
+          { card_amount: null, call_for_price: true },
+          { headers: manager.headers, ...ok },
+        );
+        expect(cfp.status).toBe(200);
+        const audited = (await entries()).length;
+
+        // A failed audit write undoes both: call for price is on again, no price is saved.
+        const spy = jest
+          .spyOn(audit, "createAuditEntries")
+          .mockRejectedValueOnce(new Error("db down"));
+        const failed = await save({ amount: 5200, call_for_price: false }, manager.headers);
+        spy.mockRestore();
+        expect(failed.status).toBeGreaterThanOrEqual(400);
+        expect(await info()).toBe(true);
+        expect((await stored()).filter((p) => !p.list)).toEqual([]);
+
+        // Only `false`; true is a 400.
+        expect((await save({ amount: 5200, call_for_price: true }, manager.headers)).status).toBe(
+          400,
+        );
+
+        const res = await save({ amount: 5200, call_for_price: false }, manager.headers);
+        expect(res.status).toBe(200);
+        expect(res.data.pricing).toMatchObject({
+          call_for_price: false,
+          amount: 5200,
+          shop_amount: 5200,
+          region_amount: null,
+          card_amount: null,
+        });
+        expect(await info()).toBe(false);
+        // One audit entry and one price-history point for the save, as a plain price save.
+        const after = await entries();
+        expect(after).toHaveLength(audited + 1);
+        expect(after[after.length - 1]).toMatchObject({
+          actor_user_id: manager.user.id,
+          before: { id: variantId, call_for_price: true, prices: [] },
+          after: {
+            id: variantId,
+            call_for_price: false,
+            prices: [{ amount: 5200, currency_code: "bdt" }],
+          },
+        });
+        await waitFor(points, [4500, 5200]);
+
+        // Already off: the same body is a plain price save.
+        const again = await save({ amount: 5300, call_for_price: false }, manager.headers);
+        expect(again.status).toBe(200);
+        expect(again.data.pricing).toMatchObject({ call_for_price: false, amount: 5300 });
+        expect((await entries()).at(-1)!.before).not.toHaveProperty("call_for_price");
+
+        // The same rights as before.
+        const orders = await staffUser(container, "order_manager");
+        expect((await save({ amount: 5400, call_for_price: false }, orders.headers)).status).toBe(
+          403,
+        );
+      });
+
+      it("issue 2350: a new price that leaves the card price outside 1–1.5 × is refused", async () => {
+        const owner = await staffUser(getContainer(), "owner");
+        // Customers pay the region price, 4500; card 6000 is within 4500–6750.
+        const card = await api.post(
+          `/admin/variants/${variantId}/pricing`,
+          { card_amount: 6000, call_for_price: false },
+          { headers: owner.headers, ...ok },
+        );
+        expect(card.status).toBe(200);
+        const before = await stored();
+
+        // Customers would pay 3000: card 6000 is above 4500.
+        const low = await save({ amount: 3000, remove_region: true }, owner.headers);
+        expect(low.status).toBe(400);
+        expect(low.data.message).toBe(
+          "This price leaves the card price (6000) outside 3000–4500 (1 to 1.5 × the cash price). " +
+            "Change or remove the card price first, then set this price.",
+        );
+        // Customers would pay 6500: card 6000 is below it.
+        expect((await save({ amount: 6500, remove_region: true }, owner.headers)).status).toBe(400);
+        expect(await stored()).toEqual(before);
+
+        // Price BDT under the region price: what customers pay stays, so the card is not checked.
+        expect((await save({ amount: 9000 }, owner.headers)).status).toBe(200);
+        // Within 1–1.5 ×: saved, card price kept.
+        const fine = await save({ amount: 5000, remove_region: true }, owner.headers);
+        expect(fine.status).toBe(200);
+        expect(fine.data.pricing).toMatchObject({ amount: 5000, card_amount: 6000 });
+      });
+
       it("without the rights: 403 with the keys; reading needs prices.view; no cost without cost.view", async () => {
         const container = getContainer();
         const orders = await staffUser(container, "order_manager"); // prices.view, catalogue.view
