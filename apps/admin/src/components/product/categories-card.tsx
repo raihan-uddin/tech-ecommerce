@@ -1,10 +1,17 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
+import { ApiError } from "../../lib/api-state.ts";
 import { PRODUCT } from "../../lib/messages.ts";
-import { categoryOptions, SECTION, suggestedCategories, type Category } from "../../lib/product.ts";
+import {
+  categoryOptions,
+  SECTION,
+  suggestedCategories,
+  type Category,
+  type Product,
+} from "../../lib/product.ts";
 import { Combobox } from "../ui/index.ts";
 import { QueryView } from "../screen-state.tsx";
 import { Card } from "./card.tsx";
@@ -14,12 +21,16 @@ const T = PRODUCT.categories;
 // The whole tree, to show each category under its parents.
 const LIST = "/admin/product-categories?fields=id,name,parent_category_id&limit=1000";
 
+const sameSet = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((id) => b.includes(id));
+
 /**
  * The categories as a multi picker with chips ("Parent › Child"), several allowed, saved as
  * `categories` on the core product route. Categories named in the product's name are suggested.
  */
 export function CategoriesCard() {
   const { product, rights, save } = useProduct();
+  const qc = useQueryClient();
   const [saved, setSaved] = useState<string[]>(() => (product.categories ?? []).map((c) => c.id));
   const [chosen, setChosen] = useState<string[]>(saved);
   const categories = useQuery({
@@ -45,11 +56,23 @@ export function CategoriesCard() {
   );
   const mutation = useMutation({
     mutationFn: async () => {
-      await save({ categories: chosen.map((id) => ({ id })) });
+      await save(async () => {
+        // The list replaces every category: one that another card's save read meanwhile, and this
+        // card has not shown, would be removed.
+        const now = qc.getQueryData<{ product: Product }>(["product", product.id])?.product;
+        if (
+          !sameSet(
+            (now?.categories ?? []).map((c) => c.id),
+            saved,
+          )
+        )
+          throw new ApiError(409);
+        return { categories: chosen.map((id) => ({ id })) };
+      });
       setSaved(chosen);
     },
   });
-  const changed = chosen.length !== saved.length || chosen.some((id) => !saved.includes(id));
+  const changed = !sameSet(chosen, saved);
 
   function pick(next: string[]) {
     setChosen(next);

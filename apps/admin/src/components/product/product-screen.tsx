@@ -26,7 +26,7 @@ import { CategoriesCard } from "./categories-card.tsx";
 import { NeedsWork } from "./needs-work.tsx";
 import { NextSteps } from "./next-steps.tsx";
 import { DataCheck } from "./data-check.tsx";
-import { CardScope, ProductContext, type Rights } from "./context.ts";
+import { CardScope, ProductContext, type Rights, type SaveBody } from "./context.ts";
 import { QuantityPricesCard } from "./quantity-prices-card.tsx";
 import { SeoCard } from "./seo-card.tsx";
 import { AdvancedSeoCard } from "./seo-advanced-card.tsx";
@@ -160,16 +160,17 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
     [id],
   );
   const save = useCallback(
-    (body: Record<string, unknown>, scope?: string) =>
+    (body: SaveBody, scope?: string) =>
       queued(async (now) => {
-        // The route table counts `additional_data` as more than text, so a text-only role (no
-        // catalogue.edit) sends the bare body until it allows the version there too.
-        const sent = rights.edit ? withExpected(body, now) : body;
-        const answer = await adminFetch<Answer>(productPath(id), { method: "POST", body: sent });
+        const made = typeof body === "function" ? await body(now) : body;
+        const answer = await adminFetch<Answer>(productPath(id), {
+          method: "POST",
+          body: withExpected(made, now),
+        });
         base.current = answer.product.updated_at;
         qc.setQueryData(key, answer);
       }, scope),
-    [id, key, qc, queued, rights.edit],
+    [id, key, qc, queued],
   );
   const refresh = useCallback(
     async (scope: string) => {
@@ -209,7 +210,7 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
   const screen = {
     product,
     rights,
-    save: (body: Record<string, unknown>) => save(body),
+    save: (body: SaveBody) => save(body),
     send,
     reload,
     refresh,

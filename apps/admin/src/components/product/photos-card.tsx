@@ -84,6 +84,8 @@ export function PhotoStrip() {
   const canPick = rights.text && has.has("media.view") && has.has("media.edit");
 
   const [draft, setDraft] = useState<Photo[] | null>(null);
+  // The photos as they were when the draft was begun: the list itself can be read again meanwhile.
+  const madeFrom = useRef<Photo[]>([]);
   const [removing, setRemoving] = useState<number | null>(null);
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [picking, setPicking] = useState(false);
@@ -119,9 +121,20 @@ export function PhotoStrip() {
   const busy = uploads.some((u) => u.state !== "failed");
   useLeaveWarning(dirty);
 
+  /** The photos there are now, inside a save: only the version that save goes out with. */
+  async function photosNow(now: string): Promise<PhotoProduct> {
+    const { product: current } = await adminFetch<Answer>(productPath(product.id, PHOTO_FIELDS));
+    if (current.updated_at !== now) throw new ApiError(409);
+    return current;
+  }
+
   const order = useMutation({
     mutationFn: async () => {
-      await save(orderBody(shown, saved));
+      await save(async (now) => {
+        // The list replaces every photo: one the order was made without would be removed.
+        if (!sameOrder(photosOf(await photosNow(now)), madeFrom.current)) throw new ApiError(409);
+        return orderBody(shown, saved);
+      });
       await qc.refetchQueries({ queryKey: key, exact: true });
       setDraft(null);
     },
@@ -146,6 +159,7 @@ export function PhotoStrip() {
   function change(next: Photo[]) {
     // Back to the saved order (Undo) is no draft: a kept copy would go stale after an upload,
     // and "Save photos" would then send it and remove the new photo.
+    if (!dirty) madeFrom.current = saved;
     setDraft(sameOrder(next, saved) ? null : next);
     setNotice("");
     if (order.isSuccess || order.isError) order.reset();
@@ -180,13 +194,16 @@ export function PhotoStrip() {
         update(item.key, { url });
       }
       update(item.key, { state: "adding", failure: undefined });
-      // After the photos there are now, and only if the screen has seen that version.
-      const { product: current } = await adminFetch<Answer>(productPath(product.id, PHOTO_FIELDS));
-      const seen = qc.getQueryData<Answer>(["product", product.id])?.product.updated_at;
-      if (current.updated_at !== seen) throw new ApiError(409);
-      await save(appendBody(current, url), true);
+      // After the photos there are when the save's turn has come.
+      const stored = url;
+      let first = false;
+      await save(async (now) => {
+        const current = await photosNow(now);
+        first = photosOf(current).length === 0;
+        return appendBody(current, stored);
+      }, true);
       await qc.refetchQueries({ queryKey: key, exact: true });
-      if (photosOf(current).length === 0) setFirstAdded(true);
+      if (first) setFirstAdded(true);
       setNotice(T.added);
       drop(item.key);
     } catch (e) {
@@ -377,6 +394,8 @@ export function PhotoStrip() {
                   <UploadRow
                     key={u.key}
                     item={u}
+                    // A new order not saved yet would remove the photo it adds.
+                    retryLocked={addLocked}
                     onRetry={() => retry(u)}
                     onDismiss={() => drop(u.key)}
                   />
@@ -588,10 +607,12 @@ function DropTile({
 
 function UploadRow({
   item,
+  retryLocked,
   onRetry,
   onDismiss,
 }: {
   item: Upload;
+  retryLocked: boolean;
   onRetry: () => void;
   onDismiss: () => void;
 }) {
@@ -643,7 +664,7 @@ function UploadRow({
       {item.state === "failed" ? (
         <div className="flex gap-2">
           {refusedHere ? null : (
-            <Button variant="secondary" onClick={onRetry}>
+            <Button variant="secondary" disabled={retryLocked} onClick={onRetry}>
               {T.upload.retry}
             </Button>
           )}

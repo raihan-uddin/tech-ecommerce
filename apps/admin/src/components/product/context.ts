@@ -19,6 +19,10 @@ export type Rights = {
   owner?: boolean;
 };
 
+/** What a save sends, or how to make it once the save's turn has come (`now`: the version then). */
+export type SaveBody =
+  Record<string, unknown> | ((now: string) => Promise<Record<string, unknown>>);
+
 export type ProductScreenContext = {
   product: Product;
   rights: Rights;
@@ -26,8 +30,10 @@ export type ProductScreenContext = {
    * Core POST /admin/products/:id after the "changed meanwhile" check; throws ApiError. `fresh`:
    * the body was made from the product as it is now, not from what the card was filled with, so
    * unsaved text in the card that is out of date does not hold it up (a photo upload, issue 2450).
+   * A body that replaces a list read earlier is a function: a save may wait for another one, and
+   * what was read before the wait can be out of date.
    */
-  save: (body: Record<string, unknown>, fresh?: boolean) => Promise<void>;
+  save: (body: SaveBody, fresh?: boolean) => Promise<void>;
   /**
    * POST to one of the product's own routes (details, attributes) after the same "changed
    * meanwhile" check, then reads the product again; throws ApiError.

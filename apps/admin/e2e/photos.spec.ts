@@ -423,13 +423,13 @@ test("a content role edits photos but cannot pick from the library without media
   await card.getByRole("button", { name: "Move photo 2 left" }).click();
   await card.getByRole("button", { name: "Save" }).click();
   await expect(card.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-  // A text-only role sends the bare body (product-screen.tsx).
   expect(await posted()).toEqual({
     images: [
       { id: "img_02", url: photo("photo-back") },
       { id: "img_01", url: photo("photo") },
     ],
     thumbnail: photo("photo-back"),
+    additional_data: { expected_updated_at: "2026-12-30T10:00:00.000Z" },
   });
 });
 
@@ -527,4 +527,132 @@ test("Undo, then an upload: the new photo stays and there is nothing to save", a
   await expect(tiles(page)).toHaveCount(3);
   await expect(photos(page).getByRole("button", { name: "Save photos" })).toHaveCount(0);
   expect(await srcs(page)).toEqual([photo("photo"), photo("photo-back"), photo("upload-1")]);
+});
+
+/** A colleague adds "dome-side.png" from the library, as another staff member's own request. */
+async function colleagueAdds() {
+  const answer = await fetch(`${fake}/admin/media/attach`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token({})}` },
+    body: JSON.stringify({ product_id: id, media_ids: ["med_02"] }),
+  });
+  expect(answer.status).toBe(200);
+}
+
+/** The photos the product has on the server. */
+async function stored(): Promise<string[]> {
+  const state = (await (await fetch(`${fake}/fake/state`)).json()) as { images: { url: string }[] };
+  return state.images.map((i) => i.url);
+}
+
+async function upload(page: Page, name: string) {
+  const chooser = page.waitForEvent("filechooser");
+  await photos(page).getByRole("button", { name: "+ Drop or choose photos" }).click();
+  await (await chooser).setFiles([png(name)]);
+}
+
+const SEO_ROUTE = (url: URL) => url.pathname.endsWith(`${path}/seo`);
+/** Reads and saves of the product itself. */
+const PRODUCT_ROUTE = (url: URL) => url.pathname.endsWith(path);
+
+/** Changes the search title and presses Save there: a write to one of the product's own routes. */
+async function saveSeo(page: Page) {
+  const seo = page.getByRole("region", { name: "Search appearance (SEO)" });
+  await seo.getByLabel("Search title (English)").fill("New title");
+  await seo.getByRole("button", { name: "Save" }).click();
+  return seo;
+}
+
+test("a content role: a photo added at the same moment is not lost (issue 2450)", async ({
+  page,
+}) => {
+  await open(page, writer);
+  // The colleague's photo lands after this screen's check, just before its write.
+  let first = true;
+  await page.route(PRODUCT_ROUTE, async (route) => {
+    if (route.request().method() === "POST" && first) {
+      first = false;
+      await colleagueAdds();
+    }
+    await route.continue();
+  });
+  await upload(page, "mine.png");
+  await expect(photos(page).getByText("This product was changed meanwhile.")).toBeVisible();
+  const before = await stored();
+  expect(before).toHaveLength(3);
+  await photos(page).getByRole("button", { name: "Retry" }).click();
+  await expect(tiles(page)).toHaveCount(4);
+  expect(await stored()).toEqual([...before, photo("upload-1")]);
+});
+
+test("a photo added while an upload waits for another save is not lost (issue 2450)", async ({
+  page,
+}) => {
+  await open(page);
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route(SEO_ROUTE, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const seo = await saveSeo(page);
+  await upload(page, "mine.png");
+  await expect(photos(page).getByText("Adding to the product…")).toBeVisible();
+  // Time for a read of the photos made before the wait, if there is one.
+  await page.waitForTimeout(300);
+  await colleagueAdds();
+  const before = await stored();
+  expect(before).toHaveLength(3);
+  release();
+  await expect(seo.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await expect(tiles(page)).toHaveCount(4);
+  expect(await stored()).toEqual([...before, photo("upload-1")]);
+});
+
+test("a new order never removes a photo this strip has not shown (issue 2450)", async ({
+  page,
+}) => {
+  await open(page);
+  const card = photos(page);
+  await card.getByRole("button", { name: "Move photo 2 left" }).click();
+  // The colleague's photo lands between another card's write and its read of the product.
+  let written = false;
+  await page.route(SEO_ROUTE, (route) => {
+    written = true;
+    return route.continue();
+  });
+  await page.route(PRODUCT_ROUTE, async (route) => {
+    if (written) {
+      written = false;
+      await colleagueAdds();
+    }
+    await route.continue();
+  });
+  const seo = await saveSeo(page);
+  await expect(seo.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  const before = await stored();
+  expect(before).toHaveLength(3);
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(card.getByText("Someone else changed this meanwhile")).toBeVisible();
+  expect(await stored()).toEqual(before);
+  await card.getByRole("button", { name: "Load again" }).click();
+  await expect(tiles(page)).toHaveCount(3);
+});
+
+test("Retry waits until a new order is saved or undone (issue 2450)", async ({ page }) => {
+  await open(page);
+  await fakePost("/fake/answer", { method: "POST", path, status: 503, body: {} });
+  await upload(page, "late.png");
+  const card = photos(page);
+  const retry = card.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeEnabled();
+  await card.getByRole("button", { name: "Move photo 2 left" }).click();
+  await expect(retry).toBeDisabled();
+  await expect(card.getByText("Save or undo the new order before adding photos.")).toBeVisible();
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(card.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await retry.click();
+  await expect(tiles(page)).toHaveCount(3);
+  await expect(card.getByRole("button", { name: "Save" })).toHaveCount(0);
+  expect(await stored()).toEqual([photo("photo-back"), photo("photo"), photo("upload-1")]);
 });

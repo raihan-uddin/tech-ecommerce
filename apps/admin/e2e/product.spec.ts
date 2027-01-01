@@ -323,6 +323,57 @@ test("categories: a searchable tree, several allowed", async ({ page }) => {
   });
 });
 
+test("a category set by a colleague is not removed by a save that has not seen it (issue 2450)", async ({
+  page,
+}) => {
+  await open(page);
+  // It lands between another card's write and its read of the product.
+  let written = false;
+  await page.route(
+    (url) => url.pathname.endsWith(`${path}/seo`),
+    (route) => {
+      written = true;
+      return route.continue();
+    },
+  );
+  await page.route(
+    (url) => url.pathname.endsWith(path),
+    async (route) => {
+      if (written) {
+        written = false;
+        const answer = await fetch(`${fake}${path}`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${token({})}` },
+          body: JSON.stringify({
+            categories: [
+              { id: "pcat_01JG3Z8Q4W5E6R7T8Y9W0V1C03" },
+              { id: "pcat_01JG3Z8Q4W5E6R7T8Y9W0V1C02" },
+            ],
+          }),
+        });
+        expect(answer.status).toBe(200);
+      }
+      await route.continue();
+    },
+  );
+  const seo = card(page, "Search appearance (SEO)");
+  await seo.getByLabel("Search title (English)").fill("New title");
+  await seo.getByRole("button", { name: "Save" }).click();
+  await expect(seo.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+
+  const cats = card(page, "Categories");
+  await cats.getByRole("combobox").fill("netw");
+  const list = page.getByRole("listbox", { name: "Search categories" });
+  await list.getByRole("option", { name: "Networking" }).click();
+  await cats.getByRole("combobox").press("Escape");
+  await cats.getByRole("button", { name: "Save" }).click();
+  await expect(cats.getByText("Someone else changed this meanwhile")).toBeVisible();
+  await cats.getByRole("button", { name: "Load again" }).click();
+  await expect(
+    cats.getByRole("button", { name: "Remove Security › Cameras", exact: true }),
+  ).toBeVisible();
+});
+
 test("without the rights: read-only and no Save buttons", async ({ page }) => {
   await open(page, viewer);
   await expect(page.getByText("Your role can see this product but not change it.")).toBeVisible();
@@ -345,8 +396,8 @@ test("a content role saves texts only: the address, status, brand and categories
   await basics.getByLabel("Name").fill("Dome Camera");
   await basics.getByRole("button", { name: "Save" }).click();
   await expect(basics.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-  // No additional_data: the route table would ask catalogue.edit for it.
-  expect(await posted()).toEqual({ title: "Dome Camera" });
+  // The version is no more than text to the route table (productUpdate).
+  expect(await posted()).toEqual({ title: "Dome Camera", additional_data: version() });
 });
 
 test("changed meanwhile: nothing is written, Load again shows the other change", async ({
