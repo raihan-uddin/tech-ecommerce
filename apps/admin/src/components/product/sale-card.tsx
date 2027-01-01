@@ -541,16 +541,19 @@ function Status({ sale: s, advice }: { sale: Sale; advice: "change" | "end" | nu
   const amount = formatPrice(open.amount);
   const paid = formatPrice(s.paid_amount);
   const until = open.ends_at ? formatWhen(open.ends_at) : null;
+  // What customers pay now: this sale, or a campaign that is cheaper (issue 2437).
+  const live = saleNow(s);
+  const pay = live ? formatPrice(live.amount!) : paid;
   const text =
     open.state === "upcoming"
       ? SALE.upcoming(amount, open.starts_at ? formatWhen(open.starts_at) : "", until)
       : open.flash?.sold_out
-        ? SALE.soldOutNow(amount, paid, until)
+        ? SALE.soldOutNow(amount, pay, until)
         : !applies(open, s.paid_amount)
-          ? SALE.notBelow(amount, paid, advice)
-          : until
-            ? SALE.now(amount, paid, until)
-            : SALE.nowOpenEnded(amount, paid);
+          ? SALE.notBelow(amount, paid, pay, advice)
+          : live?.price_list_id === open.price_list_id
+            ? saleLine(s)
+            : SALE.campaignLower(saleLine(s)!, amount);
   return (
     <p className="flex flex-wrap items-center gap-2 text-body font-semibold text-fg-primary">
       {text}

@@ -510,12 +510,14 @@ export const SALE = {
   nowOpenEnded: (amount: string, was: string) => `${amount} now, was ${was}`,
   upcoming: (amount: string, from: string, until: string | null) =>
     until ? `${amount} from ${from} until ${until}` : `${amount} from ${from}`,
-  soldOutNow: (amount: string, paid: string, until: string | null) =>
+  campaignLower: (line: string, own: string) =>
+    `${line}. A campaign is cheaper than this sale (${own}).`,
+  soldOutNow: (amount: string, pay: string, until: string | null) =>
     until
-      ? `Flash deal at ${amount} is sold out: customers pay ${paid}. It runs until ${until}.`
-      : `Flash deal at ${amount} is sold out: customers pay ${paid}.`,
-  notBelow: (amount: string, paid: string, advice: "change" | "end" | null) =>
-    `The sale price ${amount} is not below the price now (${paid}), so customers pay ${paid}.${
+      ? `Flash deal at ${amount} is sold out: customers pay ${pay}. It runs until ${until}.`
+      : `Flash deal at ${amount} is sold out: customers pay ${pay}.`,
+  notBelow: (amount: string, paid: string, pay: string, advice: "change" | "end" | null) =>
+    `The sale price ${amount} is not below the price now (${paid}), so customers pay ${pay}.${
       advice === "change"
         ? " Change the sale or end it."
         : advice === "end"
