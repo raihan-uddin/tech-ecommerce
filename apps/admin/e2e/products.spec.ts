@@ -341,6 +341,15 @@ test("Needs work chips combine, show counts and stay in the URL", async ({ page 
     "Distributor text 1",
   ]);
   await expect(chip(page, "No price")).toHaveAttribute("aria-pressed", "false");
+  await expect(needs(page)).toHaveAccessibleDescription(
+    "Counts cover the search and filters, not the tab.",
+  );
+
+  // Two quick clicks both count: each reads the URL as it is now.
+  await chip(page, "No category").click();
+  await chip(page, "Needs check").click();
+  await expect(page).toHaveURL(/\?needs=no_category%2Cneeds_check$/);
+  await page.goto("/catalogue");
 
   await chip(page, "No price").click();
   await expect(page).toHaveURL(/\?needs=no_price$/);

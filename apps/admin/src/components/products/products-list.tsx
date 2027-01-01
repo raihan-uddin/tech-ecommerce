@@ -18,6 +18,7 @@ import {
   overviewPath,
   parseParams,
   toSearch,
+  toggleNeed,
   type Category,
   type ListParams,
   type Overview,
@@ -193,7 +194,15 @@ export function ProductsList({
         go={go}
       />
 
-      <NeedsWorkChips counts={counts} active={params.needs} onChange={(needs) => go({ needs })} />
+      <NeedsWorkChips
+        counts={counts}
+        active={params.needs}
+        // From the URL as it is now, so two quick clicks both count (as `go`).
+        onToggle={(need) => {
+          const now = parseParams(new URLSearchParams(window.location.search), canSeeStock);
+          go({ needs: toggleNeed(now.needs, need) });
+        }}
+      />
 
       <Tabs
         variant="chip"

@@ -451,6 +451,7 @@ export const PRODUCTS = {
   },
   needs: {
     label: "Needs work",
+    countsHelp: "Counts cover the search and filters, not the tab.",
     chips: {
       no_price: "No price",
       no_category: "No category",

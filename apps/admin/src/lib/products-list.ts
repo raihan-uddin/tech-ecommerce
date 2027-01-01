@@ -137,7 +137,6 @@ export function isFiltered(p: ListParams): boolean {
   return !!(p.q || p.brand || p.category || p.stock || p.needs.length);
 }
 
-/** The overview's answer, as far as this list reads it. */
 /** The chips after one is switched on or off, in NEEDS order. */
 export function toggleNeed(needs: readonly Need[], need: Need): Need[] {
   const on = new Set(needs);
@@ -159,6 +158,7 @@ export function needChips(
   });
 }
 
+/** The overview's answer, as far as this list reads it. */
 export type OverviewRow = {
   id: string;
   title: string;
