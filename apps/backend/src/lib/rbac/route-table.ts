@@ -991,6 +991,8 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/categories/:id/attributes",
     need: key("catalogue.edit"),
   },
+  // A category's place in the tree (issue 391), as Medusa's own category update.
+  { methods: ["POST"], path: "/admin/categories/:id/move", need: key("catalogue.edit") },
   // Product count per category (issue 1160): catalogue data, read only.
   { methods: ["GET"], path: "/admin/categories/product-counts", need: key("catalogue.view") },
   // Page content in metadata (issues 303, 304, 309), checked with the storefront's read rules.

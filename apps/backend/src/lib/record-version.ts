@@ -36,10 +36,13 @@ const VERSIONED = [
   "/admin/price-lists/:id/products",
   "/admin/price-lists/:id/campaign",
   "/admin/price-lists/:id/flash-deal",
+  // A category's own fields and its page text (issue 391, lib/category-write.ts).
+  "/admin/product-categories/:id",
+  "/admin/categories/:id/content",
 ];
 
 type Locals = { expectedVersion?: string };
-const expectedOf = (res: MedusaResponse) => (res.locals as Locals).expectedVersion;
+export const expectedOf = (res: MedusaResponse) => (res.locals as Locals).expectedVersion;
 
 /** Takes `expected_version` out of the body, before the audit and Medusa look at it. */
 export function takeExpectedVersion(
@@ -73,7 +76,7 @@ function canonical(value: unknown): string {
       : v,
   );
 }
-const hash = (value: unknown) =>
+export const hash = (value: unknown) =>
   createHash("sha256").update(canonical(value)).digest("hex").slice(0, 32);
 const unordered = (values: unknown[]) => values.map(canonical).sort();
 const date = (v: Date | string | null | undefined) => (v ? new Date(v).toISOString() : null);
@@ -253,7 +256,7 @@ export async function priceListVersion(
 }
 
 /** Adds `version` to a good answer. `read` runs just before the answer goes out. */
-function answerVersion(res: MedusaResponse, read: () => Promise<string | null>) {
+export function answerVersion(res: MedusaResponse, read: () => Promise<string | null>) {
   const json = res.json.bind(res);
   res.json = ((body: object) => {
     if (res.statusCode >= 400) return json(body);
@@ -265,14 +268,14 @@ function answerVersion(res: MedusaResponse, read: () => Promise<string | null>) 
   }) as typeof res.json;
 }
 
-const refuse = (res: MedusaResponse, code: string, message: string) =>
+export const refuse = (res: MedusaResponse, code: string, message: string) =>
   void res.status(409).json({ type: "conflict", code, message });
 
 /** A list's version tells its campaign settings apart, which only `cost.view` reads. */
 const seesVersion = (req: MedusaRequest) => can(staffAccess(req), "cost.view");
 
 /** `GET`: read before the record is, so a change in between is refused later, never missed. */
-const versionOnRead =
+export const versionOnRead =
   (
     read: (container: MedusaContainer, id: string) => Promise<string | null>,
     allowed: (req: MedusaRequest) => boolean,
