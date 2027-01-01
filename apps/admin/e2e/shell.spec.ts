@@ -177,9 +177,11 @@ test("on a phone the rail is a bottom bar and search opens full screen", async (
 
   await nav.getByRole("button", { name: "More" }).click();
   const menu = page.getByRole("dialog", { name: "Menu" });
-  // Settings is still in the old admin (issue 384): a new tab, this one stays.
-  await expect(menu.getByRole("link", { name: /^Settings/ })).toBeVisible();
-  await expect(menu.getByRole("link", { name: /^Settings/ })).toHaveAttribute("target", "_blank");
+  // Settings has its screen here (issue 469): this tab. SEO & growth is still in the old admin
+  // (issue 384): a new tab, this one stays.
+  await expect(menu.getByRole("link", { name: /^Settings/ })).toHaveAttribute("href", "/settings");
+  await expect(menu.getByRole("link", { name: /^Settings/ })).not.toHaveAttribute("target", "_blank");
+  await expect(menu.getByRole("link", { name: /^SEO & growth/ })).toHaveAttribute("target", "_blank");
   await menu.getByRole("link", { name: "Automations" }).click();
   await expect(page).toHaveURL(/\/automations$/);
 
