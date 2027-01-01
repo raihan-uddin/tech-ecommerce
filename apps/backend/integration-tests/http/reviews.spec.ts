@@ -121,6 +121,37 @@ medusaIntegrationTestRunner({
         return order;
       }
 
+      /**
+       * Runs `sql` in a transaction that stays open until every request of `send` waits for a row
+       * of it, then commits; answers the requests. So their order is not left to chance.
+       */
+      async function whileHeld(
+        sql: string,
+        bindings: unknown[],
+        send: () => Promise<{ status: number }>[],
+      ) {
+        type Raw = (sql: string, bindings?: unknown[]) => Promise<{ rows: unknown[] }>;
+        const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+          raw: Raw;
+          transaction: <T>(run: (trx: { raw: Raw }) => Promise<T>) => Promise<T>;
+        };
+        let sent: Promise<{ status: number }>[] = [];
+        await pg.transaction(async (trx) => {
+          await trx.raw(sql, bindings);
+          sent = send();
+          for (let i = 0; ; i++) {
+            const { rows } = await pg.raw(
+              `select 1 from pg_stat_activity where datname = current_database()
+                 and wait_event_type = 'Lock' and query like '%product_review%'`,
+            );
+            if (rows.length === sent.length) break;
+            if (i > 100) throw new Error(`${rows.length} of ${sent.length} requests wait`);
+            await new Promise((r) => setTimeout(r, 50));
+          }
+        });
+        return Promise.all(sent);
+      }
+
       const reviewsUrl = () => `/store/products/${productId}/reviews`;
       const questionsUrl = () => `/store/products/${productId}/questions`;
       const good = { rating: 5, title: "Sharp picture", text: "Clear at night, easy to set up." };
@@ -238,36 +269,18 @@ medusaIntegrationTestRunner({
         await buy(rahim);
         await api.post(reviewsUrl(), good, { headers: rahim });
         const [row] = await reviews.listProductReviews({});
-        type Raw = (sql: string, bindings?: unknown[]) => Promise<{ rows: unknown[] }>;
-        const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
-          raw: Raw;
-          transaction: <T>(run: (trx: { raw: Raw }) => Promise<T>) => Promise<T>;
-        };
-
-        // The staff change holds the row until the edit waits for it, then is saved first.
+        // The staff change is saved first: the edit, sent meanwhile, waits for the row.
         for (const [status, text] of [
           ["approved", "Second text."],
           ["hidden", "Third text."],
         ] as const) {
-          const edit = await pg.transaction(async (trx) => {
-            await trx.raw(
-              `update product_review set status = ?, reply = 'Thanks', replied_at = now(),
-                 updated_at = now() where id = ?`,
-              [status, row!.id],
-            );
-            const sent = api.post(reviewsUrl(), { rating: 4, text }, { headers: rahim, ...ok });
-            for (let i = 0; ; i++) {
-              const { rows } = await pg.raw(
-                `select 1 from pg_stat_activity where datname = current_database()
-                   and wait_event_type = 'Lock' and query like '%product_review%'`,
-              );
-              if (rows.length) break;
-              if (i > 100) throw new Error("the edit never waited for the row");
-              await new Promise((r) => setTimeout(r, 50));
-            }
-            return { sent };
-          });
-          expect((await edit.sent).status).toBe(200);
+          const [edit] = await whileHeld(
+            `update product_review set status = ?, reply = 'Thanks', replied_at = now(),
+               updated_at = now() where id = ?`,
+            [status, row!.id],
+            () => [api.post(reviewsUrl(), { rating: 4, text }, { headers: rahim, ...ok })],
+          );
+          expect(edit!.status).toBe(200);
           const [after] = await reviews.listProductReviews({});
           expect(after).toMatchObject({
             id: row!.id,
@@ -1403,10 +1416,14 @@ medusaIntegrationTestRunner({
         expect((await api.post(url, { expected_version: next }, mine)).status).toBe(400);
 
         // Two at the same moment with the same version: one is saved.
-        const both = await Promise.all([
-          api.post(url, { status: "approved", expected_version: next }, mine),
-          api.post(url, { status: "rejected", expected_version: next }, theirs),
-        ]);
+        const both = await whileHeld(
+          "select 1 from product_review where id = ? for update",
+          [row!.id],
+          () => [
+            api.post(url, { status: "approved", expected_version: next }, mine),
+            api.post(url, { status: "rejected", expected_version: next }, theirs),
+          ],
+        );
         expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
 
         // The customer's own edit counts as a change too: nobody approves text they did not read.
