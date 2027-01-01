@@ -384,6 +384,9 @@ const OPTION_NAMES: Record<string, { en: string; bn: string }> = {
   // A payment gateway's checkout switch (field `enabled`): a name for one field's value wins.
   "enabled.off": { en: "Off (hidden at checkout)", bn: "বন্ধ (চেকআউটে দেখাবে না)" },
   "enabled.on": { en: "On (shown at checkout)", bn: "চালু (চেকআউটে দেখাবে)" },
+  // Who sends a refund that staff approved (field `refund_api`).
+  "refund_api.off": { en: "Off (staff send it)", bn: "বন্ধ (স্টাফ নিজে পাঠান)" },
+  "refund_api.on": { en: "On (the shop sends it)", bn: "চালু (শপ পাঠায়)" },
 };
 /** The name of a field's value: this card's kind and field first, then the field, then the value. */
 export function optionName(category: string | undefined, field: string, value: string) {

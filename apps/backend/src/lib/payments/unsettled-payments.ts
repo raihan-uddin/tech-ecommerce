@@ -8,10 +8,10 @@ import {
 } from "@medusajs/framework/utils";
 import { atMost } from "../at-most";
 import { actorEmail, recordAuditInTransaction, type AuditActor } from "../audit/record";
-import { freeCartOf, inTurn } from "../cart-owner";
+import { freeCartOf, turnKey } from "../cart-owner";
 import { formatPriceExact } from "../email/format";
 import { withOrderMetadataLock } from "../order-metadata";
-import { openRefundReason, openRefundsOf } from "./gateway-refunds";
+import { lockTimeout, openRefundReason, openRefundsOf, turnOfPayment } from "./gateway-refunds";
 import { GATEWAYS, money, panelReference } from "./gateways";
 import { refundListed } from "./listed-refunds";
 import { newerOrder } from "./newer-order";
@@ -256,14 +256,21 @@ class SettleBusy extends MedusaError {
   }
 }
 
+/** A lock of the database or of Medusa's locking module was not free in time. */
+const waitedForLock = (err: unknown) => {
+  const { code, message } = (err ?? {}) as { code?: string; message?: string };
+  return code === "55P03" || !!message?.startsWith("Timed-out acquiring lock");
+};
+
 /**
  * Runs `fn` with what is left of the payment, or null when nothing is (any more; with `settled`,
  * only when there is no such captured payment). It holds the
  * cart's lock, which Medusa takes to place an order, so a notification or the shopper's return
  * at the same moment waits and then sees the result; the payment's refund lock, so two clicks or
  * two staff members run one after the other; and the lock of its order, if there is one.
- * Three of these run at once (gateway-refunds.ts).
- * One that waits its turn for 20 seconds throws `SettleBusy`, and `fn` never runs.
+ * Three of these run at once, of three payments (gateway-refunds.ts). One that waits for its turn
+ * and its locks for 20 seconds together (the order's own lock: 10 more) throws `SettleBusy`, and
+ * `fn` never runs.
  */
 export async function withPayment<T>(
   paymentId: string,
@@ -273,27 +280,39 @@ export async function withPayment<T>(
   const [found] = await rows({ paymentId, ...more });
   if (!found) return null;
   const locking = appContainer.resolve(Modules.LOCKING);
+  const until = Date.now() + 20_000;
+  const left = () => ({ timeout: Math.max(Math.ceil((until - Date.now()) / 1000), 1) });
+  let started = false;
+  const start = (row: Row) => {
+    started = true;
+    return fn(row);
+  };
   const locked = () =>
     pg().transaction(async (trx) => {
-      await trx.raw(`set local lock_timeout = '20s'`);
+      await trx.raw(lockTimeout(until));
       await trx.raw(
         `select pg_advisory_xact_lock(hashtext('technova.refund_request'), hashtext(?))`,
         [paymentId],
       );
       const [row] = await rows({ paymentId, ...more }, trx);
       if (!row) return null;
-      if (!row.order_id) return fn(row);
+      if (!row.order_id) return start(row);
       return withOrderMetadataLock(appContainer, row.order_id, async () => {
         const [again] = await rows({ paymentId, ...more }, trx);
-        return again ? fn(again) : null;
+        return again ? start(again) : null;
       });
     });
   const cartId = found.cart_id;
   const alone = () =>
     cartId
-      ? inTurn(appContainer, cartId, () => locking.execute(cartId, locked, { timeout: 30 }))
+      ? locking.execute(turnKey(cartId), () => locking.execute(cartId, locked, left()), left())
       : locked();
-  return places(Date.now() + 20_000, () => new SettleBusy(), alone);
+  const busy = () => new SettleBusy();
+  return turnOfPayment(paymentId, until, busy, () => places(until, busy, alone)).catch(
+    (err: unknown) => {
+      throw !started && waitedForLock(err) ? busy() : err;
+    },
+  );
 }
 
 /** Written in the transaction of the change it records. `email`: the staff member's. */

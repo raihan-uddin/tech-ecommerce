@@ -6,13 +6,13 @@ Free, no sign-up. A GitHub Actions workflow (`.github/workflows/uptime.yml`) pro
 
 `tools/uptime/check.sh <domain>` runs these one after the other (15 s timeout each, slower than 8 s counts as a failure, `UPTIME_MAX_SECONDS` changes that):
 
-| Check       | URL                            | Passes when                                                                |
-| ----------- | ------------------------------ | -------------------------------------------------------------------------- |
-| home        | `https://<domain>/`            | 200                                                                        |
-| shop-status | `https://<domain>/api/status`  | 200 (see below)                                                            |
-| api-health  | `https://api.<domain>/health`  | 200 (the backend's process runs; says nothing about the database or Redis) |
-| sitemap     | `https://<domain>/sitemap.xml` | 200                                                                        |
-| certificate | the shop's TLS certificate     | ends in 14 days or more (`UPTIME_CERT_DAYS` changes that; issue 29)        |
+| Check        | URL                                 | Passes when                                                                                           |
+| ------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| home         | `https://<domain>/`                 | 200                                                                                                   |
+| shop-status  | `https://<domain>/api/status`       | 200 (see below)                                                                                       |
+| api-health   | `https://api.<domain>/health`       | 200 (the backend's process runs; says nothing about the database or Redis)                            |
+| sitemap      | `https://<domain>/sitemap.xml`      | 200                                                                                                   |
+| certificate  | the shop's TLS certificate          | ends in 14 days or more (`UPTIME_CERT_DAYS` changes that; issue 29)                                   |
 
 **`/api/status` (issue 1872) says whether the shop reaches its backend, database and Redis.** It answers 200 `ok` only when the shop reaches the backend and the backend reaches its database and Redis; else 503 `unavailable`, after about 4 seconds at most. It is never cached at Cloudflare or in a browser. The shop keeps one answer for 5 seconds for everybody, so calling it often costs the servers nothing. It does not say which part is down, because anyone can open it: look on the server ([incident.md](incident.md), "Admin and checkout fail, pages still show"). It does not cover the worker (emails and other background work), a full disk, search, payment providers or couriers, and it still answers `ok` while the maintenance page is on (then `home` fails). A short 503 during a deploy is normal.
 
@@ -38,12 +38,12 @@ GitHub runs scheduled workflows when it has capacity: on 13 Dec the 10-minute sc
 1. Sign up at uptimerobot.com with the owner's email; install the UptimeRobot app on the phone and allow notifications.
 2. Add these monitors, interval **5 minutes**, alert contact the owner's email and app:
 
-   | Type    | URL                            | Setting                                                               |
-   | ------- | ------------------------------ | --------------------------------------------------------------------- |
-   | Keyword | `https://<domain>/`            | keyword must **exist**: the shop's name as on the page (e.g. `Arvex`) |
-   | HTTP(s) | `https://api.<domain>/health`  | the backend's process runs                                            |
-   | HTTP(s) | `https://<domain>/api/status`  | see `/api/status` above; open it once first, it must say `ok`         |
-   | HTTP(s) | `https://<domain>/sitemap.xml` |                                                                       |
+   | Type    | URL                                 | Setting                                                               |
+   | ------- | ----------------------------------- | --------------------------------------------------------------------- |
+   | Keyword | `https://<domain>/`                 | keyword must **exist**: the shop's name as on the page (e.g. `Arvex`) |
+   | HTTP(s) | `https://api.<domain>/health`       | the backend's process runs                                            |
+   | HTTP(s) | `https://<domain>/api/status`       | see `/api/status` above; open it once first, it must say `ok`         |
+   | HTTP(s) | `https://<domain>/sitemap.xml`      |                                                                       |
 
    A monitor made earlier for `/api/cart/summary` is replaced by the `/api/status` one: it stays green while the backend is down.
 

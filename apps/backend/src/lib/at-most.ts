@@ -37,3 +37,23 @@ export function atMost(max: number) {
     }
   };
 }
+
+/** One at a time for each key, in a line of its own (`atMost`); a line goes with its last one. */
+export function onePerKey() {
+  const lines = new Map<string, { inLine: ReturnType<typeof atMost>; users: number }>();
+  return async function inLineOf<T>(
+    key: string,
+    until: number,
+    busy: () => Error,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    const line = lines.get(key) ?? { inLine: atMost(1), users: 0 };
+    lines.set(key, line);
+    line.users++;
+    try {
+      return await line.inLine(until, busy, work);
+    } finally {
+      if (!--line.users) lines.delete(key);
+    }
+  };
+}
