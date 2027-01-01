@@ -1,5 +1,10 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/framework/utils";
+import {
+  confirmCustomerEmail,
+  emailConfirmation,
+  sendEmailConfirmation,
+} from "../../src/lib/email-confirmation";
 import { checkConnectGrant } from "../../src/lib/google-connect-grant";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { MATRIX } from "../../src/lib/rbac/matrix";
@@ -193,9 +198,50 @@ medusaIntegrationTestRunner({
         );
         expect((await customer(id)).email).toBe("own@example.test");
         expect((await login("01812345678", PASSWORD)).status).toBe(200);
+        await confirmCustomerEmail(container, id, "own@example.test", "link", true);
         await removeAccountEmail({ container, args: [id, "force"] });
         expect((await customer(id)).email).toBeNull();
+        // The same address added again starts from nothing.
+        await container.resolve(Modules.CUSTOMER).updateCustomers(id, {
+          email: "own@example.test",
+        } as never);
+        expect(await emailConfirmation(container, id)).toMatchObject({
+          confirmed: false,
+          holder: false,
+        });
+        await confirmCustomerEmail(container, id, "own@example.test", "email_change");
+        expect(await emailConfirmation(container, id)).toMatchObject({
+          confirmed: true,
+          holder: false,
+        });
         expect((await login("01812345678", PASSWORD)).status).toBe(401);
+      });
+
+      it("taking an email off also tidies its confirmation row, and the address can be confirmed again", async () => {
+        const email = "pending@example.test";
+        const id = await signUp("01812345679", email);
+        const container = getContainer();
+        const sent = () =>
+          brevo.sent.filter((m) => m.to === email && m.text.includes("/account/confirm-email#"));
+        for (let n = 0; n < 100 && !sent().length; n++) await new Promise((r) => setTimeout(r, 50));
+        const confirm = (token: string) =>
+          api.post("/store/customers/email-confirm", { token }, { headers: store, ...ok });
+
+        await removeAccountEmail({ container, args: [id, "force"] });
+        const { rows } = await container.resolve(ContainerRegistrationKeys.PG_CONNECTION).raw(
+          `select email, confirmed_at, source, holder_email, token_hash, token_email, token_expires_at
+               from customer_email_confirmation where customer_id = ?`,
+          [id],
+        );
+        expect(rows.map((r: object) => Object.values(r))).toEqual([Array(7).fill(null)]);
+
+        await container.resolve(Modules.CUSTOMER).updateCustomers(id, { email } as never);
+        const old = await confirm(tokenIn(sent()[0]!.text));
+        expect([old.status, old.data.code]).toEqual([400, "invalid_token"]);
+        expect(await emailConfirmation(container, id)).toMatchObject({ confirmed: false });
+        expect(await sendEmailConfirmation(container, id, "en")).toEqual({ status: "sent" });
+        expect((await confirm(tokenIn(sent()[1]!.text))).status).toBe(200);
+        expect(await emailConfirmation(container, id)).toMatchObject({ confirmed: true });
       });
 
       it("a wrong number and a dead link get the same answer; the fifth wrong one ends the link", async () => {
