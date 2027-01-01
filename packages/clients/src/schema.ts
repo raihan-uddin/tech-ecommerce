@@ -80,10 +80,15 @@ export const clientSchema = z.strictObject({
    * Package Builder presets: the first value of the admin setting (Builder rules), and the value
    * a saved setting that has none falls back to. `installationPricing`: `bands` (by package value,
    * the default) or `phone` (the shop confirms the installation price over the phone, owner
-   * decision 16 Dec 2026).
+   * decision 16 Dec 2026). `doorCategories`: handles of the categories (with their subcategories)
+   * whose products are door products for the Security builder, so the admin offers their door
+   * fields (issue 2400); a product that already has a door value is one anywhere.
    */
   builder: z
-    .strictObject({ installationPricing: z.enum(["bands", "phone"]).default("bands") })
+    .strictObject({
+      installationPricing: z.enum(["bands", "phone"]).default("bands"),
+      doorCategories: z.array(z.string().min(1)).optional(),
+    })
     .default({ installationPricing: "bands" }),
   // Home page content kept in the client config until the CMS (Payload) holds it (issue 140).
   home: z
