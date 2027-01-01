@@ -219,6 +219,23 @@ medusaIntegrationTestRunner({
         expect(invited.status).toBe(201);
       });
 
+      it("a photo is added from the library, and the photos are saved", async () => {
+        const png = Buffer.concat([
+          Buffer.from("\x89PNG\r\n\x1a\n", "latin1"),
+          Buffer.alloc(64, 7),
+        ]);
+        const files = [{ filename: "a.png", content: png.toString("base64") }];
+        const uploaded = await post("media", { files });
+        const { data } = await api.get("/admin/products?fields=id", { headers });
+        const product_id = data.products[0].id as string;
+        const added = await onOneConnection(() =>
+          post("media/attach", { product_id, media_ids: [uploaded.data.items[0].id] }),
+        );
+        expect(added.status).toBe(200);
+        const saved = await onOneConnection(() => post(`products/${product_id}`, { images: [] }));
+        expect([saved.status, saved.data.product.images]).toEqual([200, []]);
+      });
+
       it("a price list save that fails in the middle changes nothing", async () => {
         const id = await newList([price(0, 900), price(1, 700)]);
         const rows = await pricing().listPrices(

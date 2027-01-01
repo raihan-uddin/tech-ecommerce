@@ -21,6 +21,7 @@ import {
   usageKeySql,
   type UsageRef,
 } from "./media-places";
+import { photosChange, withPhotoLock } from "./product-photo-lock";
 import { sniffImage, type ImageType } from "./upload-types";
 
 export { extractBannerUrls, isPublicMediaUrl, productDocuments } from "./media-places";
@@ -503,9 +504,16 @@ export async function deleteLibraryItem(
 /**
  * Adds library images to a product's photos, after the ones it has, skipping any it already
  * shows. The first image also becomes the thumbnail when the product has none. Returns the
- * images that were added.
+ * images that were added. Reads and writes under the product's photo lock, so a photo added at the
+ * same moment is kept.
  */
-export async function attachMediaToProduct(
+export const attachMediaToProduct = (
+  container: MedusaContainer,
+  productId: string,
+  mediaIds: string[],
+) => withPhotoLock(container, [productId], () => addPhotos(container, productId, mediaIds));
+
+async function addPhotos(
   container: MedusaContainer,
   productId: string,
   mediaIds: string[],
@@ -535,6 +543,7 @@ export async function attachMediaToProduct(
   const added = picked.filter((m) => !haveUrls.has(m.url));
   if (!added.length) return { product, added };
   const { updateProductsWorkflow } = await import("@medusajs/medusa/core-flows");
+  await photosChange(container, [productId]);
   await updateProductsWorkflow(container).run({
     input: {
       selector: { id: productId },
