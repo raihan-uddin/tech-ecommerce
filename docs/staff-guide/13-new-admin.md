@@ -84,7 +84,7 @@ The page has several cards. **Save** appears in a card when you change something
 - **Status**: choose **Published** or **Draft** and press **Save**. Is something missing, such as the photo or the price? Then the page names it and asks first.
 - **Something wrong with this product?** Press **Flag for check**, say what is wrong, and a colleague can look at it. Only staff see it.
 - **"Someone else changed this meanwhile"**: a colleague saved first. Copy what you typed, press **Load again** and do it again.
-- **The same with photos:** did an upload say "This product was changed meanwhile"? Press **Retry** beside that photo. Is **Retry** grey? You also changed the order of the photos: press **Save photos** or **Undo changes** first. In the window **Pick from library**, press **Load again** and then **Add to this product**. The photos you chose stay chosen.
+- **The same with photos:** did an upload say "This product was changed meanwhile"? Press **Retry** beside that photo. Is **Retry** grey? You also moved or removed photos and did not save that. Press **Undo changes**, then **Retry**, and move or remove them again. In the window **Pick from library**, press **Load again** and then **Add to this product**. The photos you chose stay chosen.
 
 ## Add a product
 

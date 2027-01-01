@@ -1,12 +1,13 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { PRODUCT } from "../../lib/messages.ts";
 import {
   categoryOptions,
+  productPath,
   SECTION,
   suggestedCategories,
   type Category,
@@ -30,7 +31,6 @@ const sameSet = (a: string[], b: string[]) =>
  */
 export function CategoriesCard() {
   const { product, rights, save } = useProduct();
-  const qc = useQueryClient();
   const [saved, setSaved] = useState<string[]>(() => (product.categories ?? []).map((c) => c.id));
   const [chosen, setChosen] = useState<string[]>(saved);
   const categories = useQuery({
@@ -56,17 +56,14 @@ export function CategoriesCard() {
   );
   const mutation = useMutation({
     mutationFn: async () => {
-      await save(async () => {
-        // The list replaces every category: one that another card's save read meanwhile, and this
-        // card has not shown, would be removed.
-        const now = qc.getQueryData<{ product: Product }>(["product", product.id])?.product;
-        if (
-          !sameSet(
-            (now?.categories ?? []).map((c) => c.id),
-            saved,
-          )
-        )
-          throw new ApiError(409);
+      await save(async (now) => {
+        // The list replaces every category: one this card has not shown would be removed. Asked of
+        // the API, as Medusa leaves `updated_at` alone when only the categories change.
+        const { product: current } = await adminFetch<{ product: Product }>(
+          productPath(product.id, "id,updated_at,categories.id"),
+        );
+        const there = (current.categories ?? []).map((c) => c.id);
+        if (current.updated_at !== now || !sameSet(there, saved)) throw new ApiError(409);
         return { categories: chosen.map((id) => ({ id })) };
       });
       setSaved(chosen);

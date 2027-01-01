@@ -1170,6 +1170,13 @@ const server = createServer(async (req, res) => {
     brand = { ...DEFAULT_BRAND, ...JSON.parse(raw) };
     return send(res, 204);
   }
+  // Someone else sets its categories: Medusa leaves `updated_at` as it was then.
+  if (req.method === "POST" && url.pathname === "/fake/product/categories") {
+    product.categories = CATEGORIES.filter((c) => JSON.parse(raw).ids.includes(c.id)).map(
+      ({ id, name }) => ({ id, name }),
+    );
+    return send(res, 204);
+  }
   if (req.method === "POST" && url.pathname === "/fake/slow") {
     const slow = JSON.parse(raw);
     slowMs = slow.ms ?? 0;

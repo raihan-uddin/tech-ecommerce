@@ -327,51 +327,33 @@ test("a category set by a colleague is not removed by a save that has not seen i
   page,
 }) => {
   await open(page);
-  // It lands between another card's write and its read of the product.
-  let written = false;
-  await page.route(
-    (url) => url.pathname.endsWith(`${path}/seo`),
-    (route) => {
-      written = true;
-      return route.continue();
-    },
-  );
-  await page.route(
-    (url) => url.pathname.endsWith(path),
-    async (route) => {
-      if (written) {
-        written = false;
-        const answer = await fetch(`${fake}${path}`, {
-          method: "POST",
-          headers: { authorization: `Bearer ${token({})}` },
-          body: JSON.stringify({
-            categories: [
-              { id: "pcat_01JG3Z8Q4W5E6R7T8Y9W0V1C03" },
-              { id: "pcat_01JG3Z8Q4W5E6R7T8Y9W0V1C02" },
-            ],
-          }),
-        });
-        expect(answer.status).toBe(200);
-      }
-      await route.continue();
-    },
-  );
-  const seo = card(page, "Search appearance (SEO)");
-  await seo.getByLabel("Search title (English)").fill("New title");
-  await seo.getByRole("button", { name: "Save" }).click();
-  await expect(seo.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-
   const cats = card(page, "Categories");
+  await expect(cats.getByRole("button", { name: /^Remove / })).toHaveCount(1);
+  // Medusa does not move the product's version on for it.
+  await fakePost("/fake/product/categories", {
+    ids: ["pcat_01JG3Z8Q4W5E6R7T8Y9W0V1C02", "pcat_01JG3Z8Q4W5E6R7T8Y9W0V1C03"],
+  });
   await cats.getByRole("combobox").fill("netw");
   const list = page.getByRole("listbox", { name: "Search categories" });
   await list.getByRole("option", { name: "Networking" }).click();
   await cats.getByRole("combobox").press("Escape");
   await cats.getByRole("button", { name: "Save" }).click();
   await expect(cats.getByText("Someone else changed this meanwhile")).toBeVisible();
+  expect(await writes()).toEqual([]);
   await cats.getByRole("button", { name: "Load again" }).click();
   await expect(
     cats.getByRole("button", { name: "Remove Security › Cameras", exact: true }),
   ).toBeVisible();
+  // Once more, now that the card shows theirs.
+  await cats.getByRole("combobox").fill("netw");
+  await list.getByRole("option", { name: "Networking" }).click();
+  await cats.getByRole("combobox").press("Escape");
+  await cats.getByRole("button", { name: "Save" }).click();
+  await expect(cats.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  const state = (await (await fetch(`${fake}/fake/state`)).json()) as {
+    categories: { name: string }[];
+  };
+  expect(state.categories.map((c) => c.name).sort()).toEqual(["Cameras", "Dome", "Networking"]);
 });
 
 test("without the rights: read-only and no Save buttons", async ({ page }) => {
