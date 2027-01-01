@@ -65,7 +65,7 @@ const OTHERS_FIRST =
 /** The gateway's keys were being changed (`whileNoRefundIsOpen`); this one was never sent. */
 const KEYS_FIRST =
   "The keys of this payment gateway are being changed right now. Nothing was refunded now: nothing was sent from here or recorded. Try again shortly. If you already gave this money back by hand, do not give it again: only record it. / " +
-  "এই পেমেন্ট গেটওয়ের কী এখন বদলানো হচ্ছে। আপনার অনুরোধে এখন কোনো রিফান্ড হয়নি: এখান থেকে কোনো টাকা পাঠানো হয়নি, কিছু রেকর্ডও হয়নি। একটু পরে আবার চেষ্টা করুন। টাকা আগেই হাতে ফেরত দিয়ে থাকলে আবার দেবেন না: শুধু রেকর্ড করুন।";
+  "এই পেমেন্ট গেটওয়ের API কীগুলো এখন বদলানো হচ্ছে। আপনার অনুরোধে এখন কোনো রিফান্ড হয়নি: এখান থেকে কোনো টাকা পাঠানো হয়নি, কিছু রেকর্ডও হয়নি। একটু পরে আবার চেষ্টা করুন। টাকা আগেই হাতে ফেরত দিয়ে থাকলে আবার দেবেন না: শুধু রেকর্ড করুন।";
 
 /** Another refund of the same payment held the lock for too long; nothing was sent. */
 export class RefundBusy extends MedusaError {
