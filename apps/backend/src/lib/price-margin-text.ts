@@ -24,3 +24,8 @@ export const RESTRICTED_PRICES =
 /** Two saves of one promotion at the same moment (lib/record-version.ts). */
 export const PROMOTION_BUSY_MESSAGE =
   "Another save of this promotion is still running. Try again in a moment.";
+/** Somebody else changed the record since it was read (lib/record-version.ts). */
+export const PROMOTION_CHANGED_MESSAGE =
+  "This promotion changed while you were editing. Load it again, check and save again.";
+export const PRICE_LIST_CHANGED_MESSAGE =
+  "This price list changed while you were editing. Load it again, check and save again.";

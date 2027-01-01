@@ -8,11 +8,12 @@ import { assertCardFitsNewPrice } from "../../../workflows/pricing/set-variant-s
 import {
   belowMarginMessage,
   NEEDS_COST_VIEW,
+  PRICE_LIST_CHANGED_MESSAGE,
   PRICE_TWICE,
   PROMOTION_BUSY_MESSAGE,
+  PROMOTION_CHANGED_MESSAGE,
   RULED_PRICE,
 } from "../../../lib/price-margin-text";
-import { PRICE_LIST_CHANGED_MESSAGE, PROMOTION_CHANGED_MESSAGE } from "../../../lib/record-version";
 import { specialPriceMessage } from "../../../lib/special-prices";
 import { errorText, isBelowMargin, isMarginRefusal } from "../sdk";
 

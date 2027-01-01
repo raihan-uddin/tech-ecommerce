@@ -3,7 +3,11 @@ import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusaj
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { listDealPrices, SOLD_OUT_KEY, soldOutPrices, type StoredPrice } from "./flash-deal";
-import { PROMOTION_BUSY_MESSAGE } from "./price-margin-text";
+import {
+  PRICE_LIST_CHANGED_MESSAGE,
+  PROMOTION_BUSY_MESSAGE,
+  PROMOTION_CHANGED_MESSAGE,
+} from "./price-margin-text";
 import { can, requestPath, staffAccess } from "./rbac/guard";
 import { matches } from "./rbac/route-table";
 import { untilAnswered } from "./stock-lock-middleware";
@@ -245,11 +249,6 @@ export async function priceListVersion(
     prices: unordered([...own, ...kept].map(line)),
   });
 }
-
-export const PROMOTION_CHANGED_MESSAGE =
-  "This promotion changed while you were editing. Load it again, check and save again.";
-export const PRICE_LIST_CHANGED_MESSAGE =
-  "This price list changed while you were editing. Load it again, check and save again.";
 
 /** Adds `version` to a good answer. `read` runs just before the answer goes out. */
 function answerVersion(res: MedusaResponse, read: () => Promise<string | null>) {
