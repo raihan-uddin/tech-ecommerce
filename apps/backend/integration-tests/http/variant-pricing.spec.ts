@@ -1,7 +1,8 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { ProductStatus } from "@medusajs/framework/utils";
+import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createPriceListsWorkflow, createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { catalogueVersion } from "../../src/lib/builder/catalogue-version";
+import { recordPricePoints } from "../../src/lib/price-history";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { withVariantPriceLock } from "../../src/lib/variant-price-lock";
@@ -528,6 +529,56 @@ medusaIntegrationTestRunner({
         expect((await save({ amount: 5400, call_for_price: false }, orders.headers)).status).toBe(
           403,
         );
+      });
+
+      it("issue 2445: a history read between the save's steps, or its undo's, notes no other price", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager");
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const extras = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
+        const pricing = container.resolve(Modules.PRICING);
+        const points = async () =>
+          (
+            await extras.listVariantPricePoints(
+              { variant_id: variantId },
+              { order: { recorded_at: "ASC" } },
+            )
+          ).map((p) => p.amount);
+        await waitFor(points, [4500]);
+        const cfp = await api.post(
+          `/admin/variants/${variantId}/pricing`,
+          { card_amount: null, call_for_price: true },
+          { headers: manager.headers, ...ok },
+        );
+        expect(cfp.status).toBe(200);
+
+        // The price history runs right after a step, as it can after an earlier save's event: the
+        // campaign's ৳6,000 is what it would find while call for price is off without a price.
+        const readAfter = (service: object, method: string) => {
+          const target = service as Record<string, (...args: unknown[]) => Promise<unknown>>;
+          const original = target[method]!.bind(target);
+          return jest.spyOn(target, method).mockImplementation(async (...args) => {
+            const answer = await original(...args);
+            await recordPricePoints(container, [productId]);
+            return answer;
+          });
+        };
+        const afterPrices = readAfter(pricing, "upsertPriceSets");
+        const down = jest
+          .spyOn(audit, "createAuditEntries")
+          .mockRejectedValueOnce(new Error("db down"));
+        const failed = await save({ amount: 5200, call_for_price: false }, manager.headers);
+        down.mockRestore();
+        expect(failed.status).toBeGreaterThanOrEqual(400);
+        expect(afterPrices).toHaveBeenCalledTimes(2); // saved, then put back
+        expect(await points()).toEqual([4500]);
+
+        const afterInfo = readAfter(extras, "updateVariantPriceInfos");
+        const saved = await save({ amount: 5200, call_for_price: false }, manager.headers);
+        afterPrices.mockRestore();
+        afterInfo.mockRestore();
+        expect(saved.status).toBe(200);
+        await waitFor(points, [4500, 5200]);
       });
 
       it("issue 2350: a new price that leaves the card price outside 1–1.5 × is refused", async () => {
