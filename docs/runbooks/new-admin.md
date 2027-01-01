@@ -89,7 +89,7 @@ It never closes a page of Medusa's admin, and does nothing while the new admin i
 1. Take `admin` out of `COMPOSE_PROFILES` in the env file.
 2. Deploy the live version again: `admin_stop_off` removes the container (`✔ the new admin is switched off`). Nothing else changes. `panel.<domain>` then answers 502 until its tunnel hostname is removed (optional: Zero Trust → Networks → Tunnels → Public hostname → delete `panel`).
 
-At once, without a deploy: run the line below, **and do step 1 too**. If `admin` stays in `COMPOSE_PROFILES`, the next deploy starts the new admin again.
+At once, without a deploy: **do step 1**, then run the lines below. If `admin` stays in `COMPOSE_PROFILES`, the next deploy starts the new admin again.
 
 ```sh
 dc rm -sf admin        # dc: docs/runbooks/README.md "The shell helper used below"
