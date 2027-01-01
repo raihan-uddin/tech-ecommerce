@@ -521,9 +521,10 @@ medusaIntegrationTestRunner({
         reviewRequestJob.maxPerDay = 1;
         expect(await run()).toBe(1);
         expect(await run()).toBe(0);
-        // The next day there is room again.
+        // A day later there is room again. Three days after NOON: the emails carry the real time,
+        // which is more than a day after NOON when the test runs across noon.
         expect(
-          await queueReviewRequests(getContainer(), new Date(NOON.getTime() + 2 * DAY_MS)),
+          await queueReviewRequests(getContainer(), new Date(NOON.getTime() + 3 * DAY_MS)),
         ).toBe(1);
       });
 
