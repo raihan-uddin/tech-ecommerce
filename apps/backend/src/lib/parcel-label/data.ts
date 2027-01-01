@@ -157,9 +157,19 @@ export function labelsOf(
 }
 
 /**
+ * The ids of the parcels to print: a delivered one is left out while another still has to arrive,
+ * for example the replacement of an exchange (issue 2090).
+ */
+export function parcelsToPrint(order: Pick<LabelOrder, "fulfillments">): Set<string> {
+  const parcels = (order.fulfillments ?? []).filter((f) => !f.canceled_at);
+  const undelivered = parcels.filter((f) => !f.delivered_at);
+  return new Set((undelivered.length ? undelivered : parcels).map((f) => f.id));
+}
+
+/**
  * Labels for `orderIds`, in that order. `found`: the ids of the orders that exist; `unpacked`:
- * the numbers of orders with no parcel yet, `elsewhere` of orders whose parcels are all packed
- * at a location that is not `mine`.
+ * the numbers of orders with no parcel yet, `elsewhere` of orders whose parcels to print are all
+ * packed at a location that is not `mine`.
  */
 export async function buildLabels(
   container: MedusaContainer,
@@ -183,7 +193,10 @@ export async function buildLabels(
   for (const id of orderIds) {
     const order = byId.get(id);
     if (!order) continue;
-    const own = labelsOf(order, business, locale, mine);
+    const toPrint = parcelsToPrint(order);
+    const own = labelsOf(order, business, locale, mine).filter((l) =>
+      toPrint.has(l.fulfillment_id),
+    );
     if (own.length) labels.push(...own.map((l) => ({ ...l, unsettled: unsettled.get(id) })));
     else if ((order.fulfillments ?? []).some((f) => !f.canceled_at)) {
       elsewhere.push(order.display_id);

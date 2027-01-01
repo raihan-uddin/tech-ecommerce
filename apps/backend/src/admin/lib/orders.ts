@@ -263,6 +263,15 @@ export function isCodOrder(providerIds: (string | null | undefined)[]): boolean 
   return providerIds.includes(COD_PROVIDER);
 }
 
+/**
+ * Query key of one of our cards on the order page. It sits under Medusa's own key of the order on
+ * purpose (issue 2090): each of Medusa's order screens (parcels, payments, edits, returns, claims,
+ * exchanges) refreshes every query that starts with `["orders", "detail"]`, so the card follows
+ * them without a reload and without asking the server on a timer.
+ */
+export const orderCardKey = (orderId: string, card: string) =>
+  ["orders", "detail", orderId, card] as const;
+
 export function isShowroomOrder(providerIds: (string | null | undefined)[]): boolean {
   return providerIds.includes(SHOWROOM_PROVIDER);
 }

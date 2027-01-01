@@ -37,7 +37,8 @@ export const DELIVERIES = ["inside_dhaka", "outside_dhaka", "pickup", "other"] a
 export const COD_CALLS = ["none", ...COD_OUTCOMES] as const;
 /** Courier filter value for an order to deliver that has no courier yet. */
 export const NO_COURIER = "none";
-export const TABS = ["all", ...STORE_STATUSES] as const;
+/** `to_send` is no status: the orders of any step whose row has `to_send`. */
+export const TABS = ["all", ...STORE_STATUSES, "to_send"] as const;
 export type Tab = (typeof TABS)[number];
 
 export type QueueRow = {
@@ -65,10 +66,23 @@ export type QueueRow = {
   stock_short: boolean;
   /**
    * Lines still to pack, as the core fulfilment route takes them; empty once packed. A cancelled
-   * parcel's lines are to pack again. Not on a cancelled order, one with an open return, or one
-   * whose money went back before anything was sent (`refundedBeforeSending`).
+   * parcel's lines are to pack again, but not units a claim wrote off. Not on a cancelled order,
+   * or one whose money went back before anything was sent (`refundedBeforeSending`).
    */
   to_pack: { id: string; quantity: number }[];
+  /**
+   * Goods still have to leave although the status does not say so (issue 2090): lines to pack on
+   * an order past New and Paid (the new product of a confirmed exchange or claim, or the rest
+   * after a cancelled or partial parcel), or a packed parcel that was not sent on an order past
+   * Packed. An exchange that is only being drafted has no line on the order yet, and a product
+   * coming back is a packed line, so neither counts.
+   */
+  to_send: boolean;
+  /**
+   * A parcel is packed or on its way (not delivered, not cancelled), so there is a label to
+   * print whatever the status says: the replacement on a delivered order, for one.
+   */
+  parcel_waiting: boolean;
 };
 
 export type QueueFilters = {
@@ -94,6 +108,7 @@ export const QUEUE_ORDER_FIELDS = [
   "items.quantity",
   "items.metadata",
   "items.detail.fulfilled_quantity",
+  "items.detail.written_off_quantity",
   "shipping_address.first_name",
   "shipping_address.last_name",
   "shipping_address.phone",
@@ -105,6 +120,8 @@ export const QUEUE_ORDER_FIELDS = [
   "payment_collections.payment_sessions.provider_id",
   "fulfillments.metadata",
   "fulfillments.canceled_at",
+  "fulfillments.shipped_at",
+  "fulfillments.delivered_at",
   "fulfillments.labels.tracking_number",
   "returns.id",
   "returns.status",
@@ -127,7 +144,7 @@ export type QueueOrder = {
     product_title?: string | null;
     quantity: number;
     metadata?: Record<string, unknown> | null;
-    detail?: { fulfilled_quantity?: number | null } | null;
+    detail?: { fulfilled_quantity?: number | null; written_off_quantity?: number | null } | null;
   }[];
   shipping_address?: Record<string, string | null> | null;
   shipping_methods?: { shipping_option_id?: string | null }[];
@@ -135,12 +152,16 @@ export type QueueOrder = {
   fulfillments?: {
     metadata?: Record<string, unknown> | null;
     canceled_at?: unknown;
+    shipped_at?: unknown;
+    delivered_at?: unknown;
     labels?: { tracking_number?: string | null }[];
   }[];
   returns?: { id?: string; status?: string | null; canceled_at?: unknown }[] | null;
 };
 
 const PAID = new Set(["captured", "partially_refunded", "refunded"]);
+/** The statuses that hide a parcel which is packed and not sent yet. */
+const PAST_PACKED = new Set<StoreStatus>(["shipped", "delivered", "returns"]);
 const DELIVERY_BY_CODE: Record<string, QueueRow["delivery"]> = {
   [DELIVERY_DHAKA]: "inside_dhaka",
   [DELIVERY_OUTSIDE]: "outside_dhaka",
@@ -211,9 +232,28 @@ export function toRow(
   const calls = order.metadata?.cod_call;
   const lastCall = Array.isArray(calls) ? (calls.at(-1) as { outcome?: unknown }) : undefined;
   const shipments = (order.fulfillments ?? []).filter((f) => !f.canceled_at);
+  const undelivered = shipments.filter((f) => !f.delivered_at);
   const status = getStoreStatus(order);
   // The online-payment fee line (issue 494) is no product: never listed, never packed.
   const products = (order.items ?? []).filter((i) => !paymentFeeOf(i));
+  const to_pack =
+    status === "cancelled" || refundedBeforeSending(order)
+      ? []
+      : products
+          .map((i) => ({
+            id: i.id,
+            quantity:
+              Number(i.quantity) -
+              Number(i.detail?.fulfilled_quantity ?? 0) -
+              Number(i.detail?.written_off_quantity ?? 0),
+          }))
+          .filter((i) => i.quantity > 0);
+  const to_send =
+    (to_pack.length > 0 && status !== "new" && status !== "paid") ||
+    (PAST_PACKED.has(status) && undelivered.some((f) => !f.shipped_at));
+  // Courier and number of the parcel that is still work, not of the delivered original: a
+  // replacement still to send has none yet (filter "no courier yet").
+  const current = to_send || undelivered.length > 0 ? undelivered : shipments;
   return {
     id: order.id,
     display_id: order.display_id,
@@ -237,24 +277,18 @@ export function toRow(
         ? (lastCall!.outcome as CodOutcome)
         : null,
     delivery,
-    courier: shipments.map((f) => courierName(f.metadata?.courier)).find(Boolean) ?? null,
+    courier: current.map((f) => courierName(f.metadata?.courier)).find(Boolean) ?? null,
     tracking_number:
-      shipments.flatMap((f) => f.labels ?? []).find((l) => l.tracking_number)?.tracking_number ??
+      current.flatMap((f) => f.labels ?? []).find((l) => l.tracking_number)?.tracking_number ??
       null,
     status,
     stock_short:
       status !== "cancelled" &&
       (openStockShort(order.metadata).length > 0 ||
         (!order.metadata?.[USE_RESERVED] && products.some((i) => withoutStock.has(i.id)))),
-    to_pack:
-      status !== "cancelled" && status !== "returns" && !refundedBeforeSending(order)
-        ? products
-            .map((i) => ({
-              id: i.id,
-              quantity: Number(i.quantity) - Number(i.detail?.fulfilled_quantity ?? 0),
-            }))
-            .filter((i) => i.quantity > 0)
-        : [],
+    to_pack,
+    to_send,
+    parcel_waiting: status !== "cancelled" && undelivered.length > 0,
   };
 }
 
@@ -276,11 +310,14 @@ export function matchesFilters(row: QueueRow, f: QueueFilters): boolean {
   return true;
 }
 
+export const inTab = (row: QueueRow, tab: Tab): boolean =>
+  tab === "all" || (tab === "to_send" ? row.to_send : row.status === tab);
+
 export function tabCounts(rows: QueueRow[]): Record<Tab, number> {
-  const counts = Object.fromEntries(TABS.map((t) => [t, 0])) as Record<Tab, number>;
-  counts.all = rows.length;
-  for (const r of rows) counts[r.status]++;
-  return counts;
+  return Object.fromEntries(TABS.map((t) => [t, rows.filter((r) => inTab(r, t)).length])) as Record<
+    Tab,
+    number
+  >;
 }
 
 /** A day (YYYY-MM-DD) in Dhaka time as an instant; `end` gives the start of the next day. */

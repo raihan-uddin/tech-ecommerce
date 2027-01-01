@@ -1,5 +1,5 @@
 import { Badge, Button, Container, Table, Text } from "@medusajs/ui";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryKey } from "@tanstack/react-query";
 import { activityLogUrl, HISTORY_LIMIT } from "../lib/audit";
 import { shortDate } from "../lib/dates";
 import { useLang } from "../lib/i18n";
@@ -27,17 +27,20 @@ export type AuditHistoryEntry = {
 export function AuditHistoryWidget({
   entityId,
   matchPrefix = false,
+  queryKey = ["audit-history", entityId, matchPrefix],
 }: {
   entityId: string;
   /** True for inventory items whose `stock.adjust` entries use `<item_id>:<location_id>`. */
   matchPrefix?: boolean;
+  /** Another key, for a page whose own actions refresh it (`orderCardKey`). */
+  queryKey?: QueryKey;
 }) {
   const { lang, t } = useLang();
   const { can, isLoading } = usePermissions();
   const allowed = can("audit.view");
 
   const q = useQuery({
-    queryKey: ["audit-history", entityId, matchPrefix],
+    queryKey,
     queryFn: () =>
       apiGet<{ entries: AuditHistoryEntry[]; count: number }>(
         "/admin/audit",

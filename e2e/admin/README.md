@@ -53,6 +53,8 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   (issue 2000).
   `tests/changes/support-access.spec.ts`: the Developer's sign-in is refused without support
   access and works with it (issue 291).
+  `tests/changes/order-cards.spec.ts`: our cards on the order page follow Medusa's own buttons
+  without a reload, and an exchange with a product still to send is in the queue (issue 2090).
   `tests/changes/shipments.spec.ts`: the Shipments screen (issues 492 and 856) with a parcel sent
   by hand, and booking, areas and price with couriers made up in the browser: none is contacted.
 
