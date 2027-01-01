@@ -121,7 +121,7 @@ test("one customer: at a glance, contact, addresses, orders, quotations and acti
   await page.setViewportSize({ width: 1440, height: 1000 });
   await as(page, OWNER);
   await page.goto("/customers");
-  await page.getByRole("link", { name: "Rahim Ahmed" }).click();
+  await rows(page).first().getByRole("link", { name: "Rahim Ahmed" }).click();
   await expect(page).toHaveURL(`/customers/${RAHIM}`);
   await expect(page.getByRole("heading", { level: 1, name: "Rahim Ahmed" })).toBeVisible();
   await expect(page.getByText(/^Account · joined /)).toBeVisible();

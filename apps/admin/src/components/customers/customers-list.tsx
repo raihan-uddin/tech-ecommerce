@@ -184,6 +184,8 @@ const COLUMNS: readonly Column<Customer>[] = [
   {
     key: "email",
     header: C.email,
+    // Phones: the card stays short; the email is on the customer's page.
+    phone: "hide",
     cell: (c) => <span className="break-all">{dash(c.email)}</span>,
   },
   { key: "kind", header: C.kind, cell: (c) => <KindPill account={c.has_account} /> },
