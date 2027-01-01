@@ -4,9 +4,11 @@ import {
   campaignOf,
   checkCampaign,
   checkCoupon,
+  couponChangedElsewhere,
   claimedTotal,
   draftOfList,
   emptyCampaign,
+  draftOfCoupon,
   emptyCoupon,
   formatDhaka,
   fromDhakaInput,
@@ -456,5 +458,52 @@ describe("saving a campaign (review of PR 2396)", () => {
     expect(
       isSimpleCoupon({ ...coupon, campaign: { id: "procamp_1", budget: { limit: 5000 } } }),
     ).toBe(false);
+  });
+});
+
+describe("couponChangedElsewhere (issue 2449)", () => {
+  const was: Promotion = {
+    id: "promo_1",
+    code: "EID10",
+    status: "draft",
+    type: "standard",
+    application_method: { type: "percentage", value: 10, target_type: "order" },
+    rules: [],
+    campaign: null,
+    metadata: {},
+  };
+  const form = { ...draftOfCoupon(was), code: " EID15 ", value: "015", status: "active" as const };
+
+  it("names a change of anything the form edits, the campaign, or what the form cannot show", () => {
+    expect(couponChangedElsewhere(was, { ...was }, [])).toBe(false);
+    for (const change of [
+      { code: "EID11" },
+      { status: "active" },
+      { application_method: { ...was.application_method, value: 11 } },
+      { application_method: { ...was.application_method, type: "fixed" } },
+      { rules: [{ id: "r", attribute: "original_item_total", values: [{ value: "500" }] }] },
+      { rules: [{ id: "r", attribute: "customer.groups.id", values: [{ value: "g" }] }] },
+      { campaign: { id: "procamp_1", ends_at: "2027-02-01T00:00:00.000Z" } },
+      { metadata: { show_on_offers: true } },
+    ]) {
+      expect(couponChangedElsewhere(was, { ...was, ...change }, [])).toBe(true);
+    }
+    // What no form edits (another feature's note) is not a change of the coupon.
+    expect(couponChangedElsewhere(was, { ...was, metadata: { note: "x" } }, [])).toBe(false);
+  });
+
+  it("does not take a save of this page that stopped part way for someone else's", () => {
+    const half = {
+      ...was,
+      code: "EID15",
+      application_method: { ...was.application_method, value: 15 },
+    };
+    expect(couponChangedElsewhere(was, half, [form])).toBe(false);
+    expect(couponChangedElsewhere(was, { ...half, code: "OTHER" }, [form])).toBe(true);
+    // The campaign a save of this page made for the dates, but not one it never asked for.
+    const dated = { ...half, campaign: { id: "procamp_1", ends_at: "2027-02-01T00:00:00.000Z" } };
+    const ends = draftOfCoupon(dated).ends;
+    expect(couponChangedElsewhere(was, dated, [{ ...form, ends }])).toBe(false);
+    expect(couponChangedElsewhere(was, dated, [form])).toBe(true);
   });
 });
