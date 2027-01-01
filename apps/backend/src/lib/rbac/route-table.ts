@@ -76,6 +76,11 @@ const CUSTOMER_DELETE: Need = {
   ownerReads: `Nothing was deleted. Did the customer ask you to delete their data? Then use “Erase customer” in the card “Personal data” on the customer's page: it also removes their details from orders and messages, and cannot be undone. Otherwise leave the customer in the list. / কিছুই মোছা হয়নি। গ্রাহক কি নিজের তথ্য মুছে ফেলতে বলেছেন? তাহলে গ্রাহকের পেজে “ব্যক্তিগত তথ্য” কার্ডের “গ্রাহকের তথ্য মুছুন” ব্যবহার করুন: এতে অর্ডার ও মেসেজ থেকেও গ্রাহকের তথ্য মুছে যায়, আর তা ফেরানো যায় না। না বলে থাকলে গ্রাহককে তালিকায় রেখে দিন।`,
 };
 const TAX_BLOCKED: Need = { blocked: "Tax is managed in Settings → Tax." };
+/** Medusa's workflow engine routes that write (issue 2246): staff work never needs them. */
+const WORKFLOW_WRITE_BLOCKED: Need = {
+  blocked:
+    "Workflows are not run or changed here. Do the task on its own page in the admin. / এখানে ওয়ার্কফ্লো চালানো বা বদলানো যায় না। অ্যাডমিনে কাজটির নিজের পেজে করুন।",
+};
 
 /** True when `body` has any of `keys` at any depth. */
 export function hasKeyDeep(body: unknown, keys: readonly string[]): boolean {
@@ -1551,7 +1556,16 @@ export const ROUTE_TABLE: Rule[] = [
   // Our copy of Medusa's route (issue 2073), as the other promotion routes below.
   { methods: ["POST"], path: "/admin/campaigns/:id/promotions", need: OWNER },
 
-  // Everything else (api-keys, promotions, campaigns, workflows-executions, index, search,
+  // Medusa's workflow engine (issue 2246): reading the executions stays Owner only (no rule);
+  // every writing method below it (and on it), also on a route a later Medusa adds, is refused
+  // for every role.
+  {
+    methods: ["POST", "PUT", "PATCH", "DELETE"],
+    path: "/admin/workflows-executions/*",
+    need: WORKFLOW_WRITE_BLOCKED,
+  },
+
+  // Everything else (api-keys, promotions, campaigns, workflows-executions reads, index, search,
   // layout writes, search reindex, audit-logs of Medusa Enterprise …) falls through: Owner only.
 ];
 
