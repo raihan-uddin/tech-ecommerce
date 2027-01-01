@@ -325,6 +325,39 @@ medusaIntegrationTestRunner({
         expect(await openPayments(id)).toEqual([]);
       });
 
+      it.each(["accounts", "support_readonly"])(
+        "%s, a role that sees orders but may not create them: 403, the draft stays as it was",
+        async (role) => {
+          const other = await staffUser(getContainer(), role);
+          const created = await post(
+            "/admin/draft-orders",
+            { region_id: seeded.regionId, email: "phone.buyer@example.test" },
+            other,
+          );
+          expect(created.status).toBe(403);
+
+          const id = await draft(DELIVERY_DHAKA);
+          expect(
+            (
+              await post(
+                `/admin/draft-orders/${id}/payment-method`,
+                { payment_method: "cod" },
+                other,
+              )
+            ).status,
+          ).toBe(403);
+          expect((await read(id)).metadata?.payment_method).toBeUndefined();
+
+          await good(`/admin/draft-orders/${id}/payment-method`, { payment_method: "cod" });
+          expect((await post(`/admin/draft-orders/${id}/convert-to-order`, {}, other)).status).toBe(
+            403,
+          );
+          expect(await read(id)).toMatchObject({ is_draft_order: true, status: "draft" });
+          expect(await openPayments(id)).toEqual([]);
+          expect(placed).toEqual([]);
+        },
+      );
+
       it("money before the delivery is only an advance (issue 1921), also for a service without a parcel", async () => {
         const camera = await draft(DELIVERY_DHAKA, { payment_method: "cod" });
         const service = await draft(null, { payment_method: "cod" }, [
