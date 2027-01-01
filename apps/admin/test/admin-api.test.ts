@@ -107,6 +107,26 @@ describe("allowedRoute", () => {
     ).toBeNull();
   });
 
+  it("lets Reviews & Q&A moderate, answer and block, by Medusa's ids only (issue 427)", () => {
+    const ulid = "01JG3Z8Q4W5E6R7T8Y9W0V1000";
+    for (const [methods, path] of [
+      [["GET"], "/admin/reviews"],
+      [["POST", "DELETE"], `/admin/reviews/prev_${ulid}`],
+      [["POST"], "/admin/reviews/bulk/approve"],
+      [["GET"], "/admin/questions"],
+      [["POST", "DELETE"], `/admin/questions/pques_${ulid}`],
+      [["GET", "POST"], "/admin/review-blocks"],
+      [["DELETE"], `/admin/review-blocks/rblk_${ulid}`],
+    ] as const) {
+      for (const method of ["GET", "POST", "DELETE"]) {
+        const open = (methods as readonly string[]).includes(method);
+        expect(allowedRoute(method, path) !== null, `${method} ${path}`).toBe(open);
+      }
+    }
+    expect(allowedRoute("POST", `/admin/reviews/pques_${ulid}`)).toBeNull();
+    expect(allowedRoute("POST", "/admin/reviews/prev_1")).toBeNull();
+  });
+
   it("lets the drawer open the order's invoice, GET only, and no other file (issue 2406)", () => {
     const order = "order_01JG3Z8Q4W5E6R7T8Y9W0V1000";
     const route = allowedRoute("GET", `/admin/orders/${order}/invoice.pdf`);
@@ -372,6 +392,9 @@ describe("allowedRoute", () => {
             "brand",
             "user",
             "invite",
+            "review",
+            "question",
+            "review_block",
           ],
           route.path,
         ).toContain(seg.slice(1));

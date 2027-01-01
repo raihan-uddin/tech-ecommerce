@@ -93,7 +93,7 @@ for (const width of [1440, 390]) {
     await expect(attention.getByText(/to reorder/)).toHaveCount(0);
     await expect(attention.getByRole("link", { name: /Open: 3 reviews/ })).toHaveAttribute(
       "href",
-      OLD("/reviews"),
+      "/reviews",
     );
 
     // Catalogue health: each gap links to the filtered list.

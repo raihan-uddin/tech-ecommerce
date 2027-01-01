@@ -59,6 +59,13 @@ export const RAIL: readonly RailItem[] = [
     href: "/customers",
     menu: "/customers",
   },
+  {
+    id: "reviews",
+    label: "Reviews & Q&A",
+    href: "/reviews",
+    menu: "/reviews",
+    permissions: ["reviews.moderate"],
+  },
   { id: "insights", label: "Insights", href: "/insights" },
   {
     id: "apps",
