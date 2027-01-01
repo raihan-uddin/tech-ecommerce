@@ -33,8 +33,10 @@ function priceAgain(container: MedusaContainer, edit: string) {
  * figure the customer did not see, and what the browser sends is compared, never stored. It is
  * information only, so nothing here stops an order: otherwise the package has no amount.
  *
- * A package whose installation is priced by phone is left alone: no amount is ever kept for it.
- * One that the shop now prices another way than when it was added gets that way.
+ * Only packages added with bands or per door are priced again; one that the shop now prices
+ * another way (by phone, say) gets that way, with no amount. A package added while priced by
+ * phone or by survey is left alone, also when the shop has switched to bands since: the
+ * checkout showed it that way and sent no amount for it.
  *
  * With the cart module, not a cart workflow: those can end an open payment.
  */
