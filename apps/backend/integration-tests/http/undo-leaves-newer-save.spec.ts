@@ -148,9 +148,14 @@ medusaIntegrationTestRunner({
         expect(await failAfter(() => setCard(5200, owner))).toEqual([]);
         expect(await card()).toEqual([5100]);
 
+        // Price saves of one variant now wait for each other (the variant's price lock, issue
+        // 2377), so the newer write comes from outside the routes (as an import writes).
         const lines = await failAfter(
           () => setCard(5200, owner),
-          () => saved(setCard(5300, second)),
+          async () => {
+            const [row] = await pricing.listVariantPriceInfos({ variant_id: variant });
+            await pricing.updateVariantPriceInfos({ id: row!.id, card_amount: 5300 });
+          },
         );
         expect(await card()).toEqual([5300]);
         expect(lines).toHaveLength(1);
