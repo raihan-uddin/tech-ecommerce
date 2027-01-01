@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   BOARD_LIMIT,
   boardCards,
-  cardAction,
+  cardSteps,
   columnOf,
   messageBody,
+  notChargedBody,
+  notComingBody,
+  notComingReasons,
+  receiveBodies,
   noticesPath,
   orderIdsOf,
   ordersPath,
@@ -44,7 +48,13 @@ const ret = (id: string, state: Notices["returns"][number]["state"], byCustomer 
 describe("paths", () => {
   it("asks for the open returns only, newest first, one page for every role", () => {
     const q = new URL(`http://x${returnsPath()}`).searchParams;
-    expect(q.getAll("status")).toEqual(["open", "requested", "partially_received", "received"]);
+    expect(q.getAll("status")).toEqual([
+      "open",
+      "requested",
+      "partially_received",
+      "received",
+      "canceled",
+    ]);
     expect(q.get("order")).toBe("-created_at");
     expect(q.get("limit")).toBe(String(BOARD_LIMIT));
     expect(BOARD_LIMIT).toBeLessThanOrEqual(50);
@@ -102,8 +112,16 @@ describe("boardCards", () => {
         customer: "Sadia Islam",
         phone: "01710000000",
         items: [
-          { title: "4MP Dome Camera", quantity: 1, reason: "Faulty on arrival", note: "Dead" },
+          {
+            itemId: "ordli_a",
+            title: "4MP Dome Camera",
+            quantity: 1,
+            remaining: 1,
+            reason: "Faulty on arrival",
+            note: "Dead",
+          },
         ],
+        replacement: null,
       }),
     ]);
   });
@@ -134,6 +152,7 @@ describe("boardCards", () => {
     expect(cards.map((c) => [c.kind, c.stage, c.column, c.customer])).toEqual([
       ["exchange", "replacement_waiting", "on_way", null],
     ]);
+    expect(cards[0]!.replacement).toEqual({ owed: 0, sentBack: false, notCharged: 0 });
   });
 
   it("leaves out a staff draft, a return whose order did not answer, and a declined one", () => {
@@ -146,16 +165,87 @@ describe("boardCards", () => {
   });
 });
 
-describe("cardAction", () => {
-  it("offers what the old admin's return card offers", () => {
-    expect(cardAction({ stage: "asked", byCustomer: true })).toBe("decline");
-    expect(cardAction({ stage: "accepted", byCustomer: true })).toBe("cancel");
-    expect(cardAction({ stage: "accepted", byCustomer: false })).toBeNull();
-    expect(cardAction({ stage: "received", byCustomer: true })).toBe("finish");
-    expect(cardAction({ stage: "refund_noted", byCustomer: true })).toBe("finish");
-    expect(cardAction({ stage: "finished", byCustomer: true })).toBe("reopen");
-    expect(cardAction({ stage: "replacement_waiting", byCustomer: false })).toBeNull();
-    expect(cardAction({ stage: "replacement_part", byCustomer: false })).toBeNull();
+describe("cardSteps", () => {
+  const left = (remaining: number) => [
+    { itemId: "a", title: "", quantity: 2, remaining, reason: null, note: null },
+  ];
+  const steps = (stage: Parameters<typeof cardSteps>[0]["stage"], byCustomer = true, r = 1) =>
+    cardSteps({ stage, byCustomer, items: left(r) });
+
+  it("offers what the old admin offers, in its order", () => {
+    expect(steps("asked")).toEqual(["accept", "decline"]);
+    expect(steps("accepted")).toEqual(["receive", "cancel"]);
+    expect(steps("accepted", false)).toEqual(["receive"]);
+    expect(steps("received")).toEqual(["receive", "finish"]);
+    expect(steps("received", true, 0)).toEqual(["finish"]);
+    expect(steps("refund_noted", true, 0)).toEqual(["finish"]);
+    expect(steps("finished", true, 0)).toEqual(["reopen"]);
+    expect(steps("replacement_waiting", false)).toEqual(["receive", "not_coming"]);
+    expect(steps("replacement_part", false)).toEqual(["receive", "finish_part"]);
+    expect(steps("replacement_part_finished", false, 0)).toEqual(["reopen"]);
+    expect(steps("replacement_closed", false, 0)).toEqual(["not_charged"]);
+    expect(steps("declined")).toEqual([]);
+  });
+});
+
+describe("receiveBodies", () => {
+  const lines = [
+    { itemId: "ordli_a", remaining: 2 },
+    { itemId: "ordli_b", remaining: 1 },
+  ];
+  it("sends good pieces to receive-items and damaged ones to dismiss-items", () => {
+    expect(
+      receiveBodies(lines, {
+        ordli_a: { good: 1, damaged: 1 },
+        ordli_b: { good: 0, damaged: 0 },
+      }),
+    ).toEqual({
+      receive: { items: [{ id: "ordli_a", quantity: 1 }] },
+      dismiss: { items: [{ id: "ordli_a", quantity: 1 }] },
+    });
+    expect(receiveBodies(lines, { ordli_b: { good: 0, damaged: 1 } })).toEqual({
+      receive: null,
+      dismiss: { items: [{ id: "ordli_b", quantity: 1 }] },
+    });
+  });
+  it("refuses nothing counted, more than is still to come, and parts of a piece", () => {
+    expect(receiveBodies(lines, {})).toBeNull();
+    expect(receiveBodies(lines, { ordli_a: { good: 2, damaged: 1 } })).toBeNull();
+    expect(receiveBodies(lines, { ordli_a: { good: 1.5, damaged: 0 } })).toBeNull();
+    expect(receiveBodies(lines, { ordli_a: { good: -1, damaged: 2 } })).toBeNull();
+    expect(receiveBodies(lines, { ordli_a: { good: Number.NaN, damaged: 0 } })).toBeNull();
+  });
+});
+
+describe("a replacement's steps", () => {
+  it("not coming: the server's figure unchanged, a note only when given or needed", () => {
+    expect(notComingBody("customer_keeps", 3690, "", false)).toEqual({
+      reason: "customer_keeps",
+      owed: 3690,
+    });
+    expect(notComingBody("other", 0, "  Called twice. ", false)).toEqual({
+      reason: "other",
+      owed: 0,
+      note: "Called twice.",
+    });
+    expect(notComingBody("", 10, "", false)).toBeNull();
+    expect(notComingBody("other", 10, "x".repeat(1001), false)).toBeNull();
+  });
+  it("sent back: only lost, and only with a note", () => {
+    expect(notComingReasons(true)).toEqual(["lost"]);
+    expect(notComingReasons(false)).toHaveLength(4);
+    expect(notComingBody("lost", 10, "", true)).toBeNull();
+    expect(notComingBody("customer_keeps", 10, "note", true)).toBeNull();
+    expect(notComingBody("lost", 10, "Courier lost it.", true)).toEqual({
+      reason: "lost",
+      owed: 10,
+      note: "Courier lost it.",
+    });
+  });
+  it("not charged: a reason and the server's figure", () => {
+    expect(notChargedBody("faulty", 3690)).toEqual({ reason: "faulty", amount: 3690 });
+    expect(notChargedBody("", 3690)).toBeNull();
+    expect(notChargedBody("agreed", 0)).toBeNull();
   });
 });
 

@@ -9,6 +9,10 @@
  *
  * Brand-warranty repairs ("At service centre", "Ready for pickup") have no data yet: issue 347's
  * claim tracker is a new table, left to a second slice.
+ *
+ * Second slice (issue 437): accepting, receiving (good and damaged pieces) and a replacement's
+ * steps, with the bodies the old admin sends. Refunds stay in the old admin: no route works out
+ * what a return should refund, and the refund route takes an amount staff type.
  */
 
 /** The newest returns the board reads: one page of orders for every role (rbac/guard.ts caps 50). */
@@ -17,8 +21,12 @@ export const BOARD_LIMIT = 50;
 /** What staff may write to the customer when declining or cancelling (lib/return-notice.ts). */
 export const RETURN_MESSAGE_MAX = 500;
 
-/** Medusa's return statuses of a return still on the board; cancelled and declined ones are not. */
-const OPEN_STATUSES = ["open", "requested", "partially_received", "received"] as const;
+/**
+ * Medusa's return statuses the board reads. `canceled` is for a replacement's return closed as
+ * "will not come back", which may still have an amount to waive (replacement_closed); a
+ * customer's cancelled return has no column and stays off the board.
+ */
+const OPEN_STATUSES = ["open", "requested", "partially_received", "received", "canceled"] as const;
 
 const LIST_FIELDS = [
   "id",
@@ -32,6 +40,7 @@ const LIST_FIELDS = [
   "items.item_id",
   "items.quantity",
   "items.received_quantity",
+  "items.damaged_quantity",
   "items.note",
   "items.reason.label",
 ].join(",");
@@ -70,7 +79,20 @@ export function ordersPath(ids: readonly string[]): `/admin/${string}` {
   return `/admin/orders?${q.toString()}`;
 }
 
+/** DELETE declines a customer's request; POST (with `{}`) accepts it (Medusa's confirm). */
 export const declinePath = (id: string): `/admin/${string}` => `/admin/returns/${id}/request`;
+export const acceptPath = declinePath;
+/** POST begins receiving, DELETE drops a receive that was begun and not confirmed. */
+export const receivePath = (id: string): `/admin/${string}` => `/admin/returns/${id}/receive`;
+export const receiveItemsPath = (id: string): `/admin/${string}` =>
+  `/admin/returns/${id}/receive-items`;
+export const dismissItemsPath = (id: string): `/admin/${string}` =>
+  `/admin/returns/${id}/dismiss-items`;
+export const receiveConfirmPath = (id: string): `/admin/${string}` =>
+  `/admin/returns/${id}/receive/confirm`;
+export const notComingPath = (id: string): `/admin/${string}` => `/admin/returns/${id}/not-coming`;
+export const notChargedPath = (id: string): `/admin/${string}` =>
+  `/admin/returns/${id}/not-charged`;
 export const cancelPath = (id: string): `/admin/${string}` => `/admin/returns/${id}/cancel`;
 export const noticePath = (id: string): `/admin/${string}` => `/admin/returns/${id}/notice`;
 
@@ -88,6 +110,7 @@ export type ReturnRow = {
     item_id: string;
     quantity: number;
     received_quantity?: number | null;
+    damaged_quantity?: number | null;
     note?: string | null;
     reason?: { label?: string | null } | null;
   }[];
@@ -167,7 +190,17 @@ export type Card = {
   customer: string | null;
   phone: string | null;
   begunAt: string;
-  items: { title: string; quantity: number; reason: string | null; note: string | null }[];
+  items: {
+    itemId: string;
+    title: string;
+    quantity: number;
+    /** Pieces still to come back: asked for, less those received or received damaged. */
+    remaining: number;
+    reason: string | null;
+    note: string | null;
+  }[];
+  /** A replacement's figures, as the server works them out (lib/replacement-return.ts). */
+  replacement: { owed: number; sentBack: boolean; notCharged: number } | null;
 };
 
 export const fullName = (o: OrderBrief | undefined): string | null =>
@@ -213,11 +246,19 @@ export function boardCards(
         phone: order?.shipping_address?.phone ?? null,
         begunAt: r.created_at,
         items: (r.items ?? []).map((i) => ({
+          itemId: i.item_id,
           title: titles.get(i.item_id) || "",
           quantity: i.quantity,
+          remaining: Math.max(
+            0,
+            i.quantity - (i.received_quantity ?? 0) - (i.damaged_quantity ?? 0),
+          ),
           reason: i.reason?.label ?? null,
           note: i.note ?? null,
         })),
+        replacement: repl
+          ? { owed: repl.owed, sentBack: repl.sent_back, notCharged: repl.not_charged }
+          : null,
       },
     ];
   });
@@ -228,27 +269,117 @@ export const orderIdsOf = (rows: readonly ReturnRow[]): string[] => [
   ...new Set(rows.map((r) => r.order_id)),
 ];
 
+export type Step =
+  | "accept"
+  | "decline"
+  | "cancel"
+  | "receive"
+  | "finish"
+  | "reopen"
+  | "not_coming"
+  | "finish_part"
+  | "not_charged";
+
 /**
- * What staff can do with a card here; the old widget's rules (admin/lib/order-returns.ts
- * returnAction). `decline` and `cancel` call Medusa's own route, then save the message. Accepting,
- * receiving, refunding and a replacement's steps stay in the old admin for this slice.
+ * What staff can do with a card here, in the order shown: the old admin's return card
+ * (admin/lib/order-returns.ts returnAction), its replacement card (components/replacement-return.tsx)
+ * and Medusa's own accept and receive. `receive` only while pieces are still to come.
  */
-export function cardAction(
-  card: Pick<Card, "stage" | "byCustomer">,
-): "decline" | "cancel" | "finish" | "reopen" | null {
+export function cardSteps(card: Pick<Card, "stage" | "byCustomer" | "items">): Step[] {
+  const more = card.items.some((i) => i.remaining > 0);
+  const receive: Step[] = more ? ["receive"] : [];
   switch (card.stage) {
     case "asked":
-      return "decline";
+      return ["accept", "decline"];
     case "accepted":
-      return card.byCustomer ? "cancel" : null;
+      return [...receive, ...(card.byCustomer ? (["cancel"] as const) : [])];
     case "received":
     case "refund_noted":
-      return "finish";
+      return [...receive, "finish"];
     case "finished":
-      return "reopen";
+    case "replacement_part_finished":
+      return ["reopen"];
+    case "replacement_waiting":
+      return [...receive, "not_coming"];
+    case "replacement_part":
+      return [...receive, "finish_part"];
+    case "replacement_closed":
+      return ["not_charged"];
     default:
-      return null;
+      return [];
   }
+}
+
+/** Why the old product of a replacement will not come back (lib/replacement-return.ts). */
+export const NOT_COMING = ["customer_keeps", "lost", "unreachable", "other"] as const;
+export type NotComing = (typeof NOT_COMING)[number];
+/** Why the customer does not pay for it. */
+export const NOT_CHARGED = ["faulty", "lost", "agreed", "other"] as const;
+export type NotCharged = (typeof NOT_CHARGED)[number];
+/** A staff note, as the order's notes take it. */
+export const NOTE_MAX = 1000;
+
+/**
+ * The reasons a replacement's return can be closed with. One marked as sent back to the shop
+ * can only be given up as lost, with a note (the server refuses anything else).
+ */
+export const notComingReasons = (sentBack: boolean): readonly NotComing[] =>
+  sentBack ? ["lost"] : NOT_COMING;
+
+/**
+ * POST not-coming: the reason, the server's own `owed` sent back unchanged (the server refuses
+ * another figure: the page was out of date), and the note when one is needed or given.
+ */
+export function notComingBody(
+  reason: NotComing | "",
+  owed: number,
+  note: string,
+  sentBack: boolean,
+): { reason: NotComing; owed: number; note?: string } | null {
+  const text = note.trim();
+  if (!reason || !notComingReasons(sentBack).includes(reason)) return null;
+  if ([...text].length > NOTE_MAX) return null;
+  if (sentBack && !text) return null;
+  return { reason, owed, ...(text ? { note: text } : {}) };
+}
+
+/** POST not-charged: the reason and the server's own figure, unchanged. */
+export function notChargedBody(
+  reason: NotCharged | "",
+  amount: number,
+): { reason: NotCharged; amount: number } | null {
+  return reason && amount > 0 ? { reason, amount } : null;
+}
+
+/** Pieces of one line as staff count them on arrival. */
+export type Count = { good: number; damaged: number };
+
+/**
+ * The two bodies of a receive: good pieces go back to stock (receive-items), damaged ones do
+ * not (dismiss-items). Null when a count is not a whole number, more than is still to come, or
+ * nothing at all was counted. An empty list is not sent.
+ */
+export function receiveBodies(
+  items: readonly Pick<Card["items"][number], "itemId" | "remaining">[],
+  counts: Readonly<Record<string, Count>>,
+): {
+  receive: { items: { id: string; quantity: number }[] } | null;
+  dismiss: { items: { id: string; quantity: number }[] } | null;
+} | null {
+  const good: { id: string; quantity: number }[] = [];
+  const damaged: { id: string; quantity: number }[] = [];
+  for (const line of items) {
+    const c = counts[line.itemId] ?? { good: 0, damaged: 0 };
+    const whole = (n: number) => Number.isInteger(n) && n >= 0;
+    if (!whole(c.good) || !whole(c.damaged) || c.good + c.damaged > line.remaining) return null;
+    if (c.good) good.push({ id: line.itemId, quantity: c.good });
+    if (c.damaged) damaged.push({ id: line.itemId, quantity: c.damaged });
+  }
+  if (!good.length && !damaged.length) return null;
+  return {
+    receive: good.length ? { items: good } : null,
+    dismiss: damaged.length ? { items: damaged } : null,
+  };
 }
 
 /** The message body, or null when it is too long. Empty text sends nothing. */
