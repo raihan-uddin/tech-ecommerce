@@ -8,7 +8,7 @@ import { loginPath } from "./paths.ts";
  */
 export async function adminFetch<T>(
   path: `/admin/${string}`,
-  init?: { method?: "GET" | "POST"; body?: unknown },
+  init?: { method?: "GET" | "POST" | "DELETE"; body?: unknown },
 ): Promise<T> {
   const method = init?.method ?? "GET";
   let res: Response;
@@ -16,10 +16,10 @@ export async function adminFetch<T>(
     res = await fetch(`/api${path}`, {
       method,
       headers:
-        method === "GET"
-          ? { accept: "application/json" }
-          : { accept: "application/json", "content-type": "application/json" },
-      body: method === "GET" ? undefined : JSON.stringify(init?.body ?? {}),
+        method === "POST"
+          ? { accept: "application/json", "content-type": "application/json" }
+          : { accept: "application/json" },
+      body: method === "POST" ? JSON.stringify(init?.body ?? {}) : undefined,
     });
   } catch {
     throw new ApiError(503);

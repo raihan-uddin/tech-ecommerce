@@ -27,7 +27,8 @@ async function pass(request: Request): Promise<Response> {
   const origin = medusaOrigin(process.env.MEDUSA_BACKEND_URL);
   if (!origin) return answer({ error: "unavailable" }, 503);
 
-  const body = request.method === "GET" ? null : await request.arrayBuffer();
+  const body =
+    request.method === "GET" || request.method === "DELETE" ? null : await request.arrayBuffer();
   // Content-Length is what the limit was checked against; a body that differs is not forwarded.
   if (body && body.byteLength !== req.contentLength) return answer({ error: "size" }, 413);
   const result = await forward(fetch, origin, token, req, body, clientIp(request.headers));
@@ -53,3 +54,4 @@ function ended(request: Request): Response {
 
 export const GET = pass;
 export const POST = pass;
+export const DELETE = pass;

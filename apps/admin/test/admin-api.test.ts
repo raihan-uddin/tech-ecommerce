@@ -187,6 +187,20 @@ describe("refuse", () => {
     expect(refuse({ ...upload, contentType: "application/json" })).toBeNull();
   });
 
+  it("DELETE only on the sale route, same-origin, with no body checks (issue 2390)", () => {
+    const sale = "/admin/variants/variant_01JG3Z8Q4W5E6R7T8Y9W0V1A2C/sale";
+    const del = { ...base, method: "DELETE", path: sale };
+    expect(refuse(del)).toBeNull();
+    expect(refuse({ ...del, site: "cross-site" })?.status).toBe(403);
+    expect(
+      refuse({ ...del, path: "/admin/variants/variant_01JG3Z8Q4W5E6R7T8Y9W0V1A2C/pricing" })
+        ?.status,
+    ).toBe(403);
+    expect(allowedRoute("GET", sale)).not.toBeNull();
+    expect(allowedRoute("POST", sale)).not.toBeNull();
+    expect(allowedRoute("DELETE", "/admin/variants/variant_x/sale")).toBeNull();
+  });
+
   it("refuses a body without a length, or over the limit", () => {
     const write = { ...base, method: "POST", contentType: "application/json" };
     expect(refuse({ ...write, contentLength: null })?.status).toBe(413);
