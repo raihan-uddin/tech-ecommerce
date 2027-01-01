@@ -28,9 +28,14 @@ type Input = {
   actor: AuditActor;
 };
 
-async function replaceTiers(container: MedusaContainer, variantId: string, tiers: Tier[]) {
+async function replaceTiers(
+  container: MedusaContainer,
+  variantId: string,
+  tiers: Tier[],
+  { check = true } = {},
+) {
   const current = await readVariantTiers(container, variantId);
-  assertSaneTiers(tiers, current.amount);
+  if (check) assertSaneTiers(tiers, current.amount);
   if (!tiers.length && !current.price_ids.length) return current;
   // A row that stays (same "from" quantity) is changed in place, never deleted and created in one
   // call: Medusa takes a created price with the quantities of a saved one for that price, and the
@@ -45,7 +50,8 @@ async function replaceTiers(container: MedusaContainer, variantId: string, tiers
         create: rows.filter((r) => !ids.has(r.min_quantity)),
         update: rows.flatMap((r) => {
           const id = ids.get(r.min_quantity);
-          return id ? [{ id, ...r }] : [];
+          // Without rules: one made in Medusa's own page can have a region, and the card cannot show it.
+          return id ? [{ id, ...r, rules: {} }] : [];
         }),
         delete: current.price_ids.filter((id) => !kept.has(id)),
       },
@@ -65,7 +71,8 @@ const setTiersStep = createStep(
     );
   },
   async (undo, { container }) => {
-    if (undo) await replaceTiers(container, undo.variant_id, undo.tiers);
+    // The old rows as they were, also when the normal price has gone below them since.
+    if (undo) await replaceTiers(container, undo.variant_id, undo.tiers, { check: false });
   },
 );
 

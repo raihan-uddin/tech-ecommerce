@@ -253,6 +253,15 @@ medusaIntegrationTestRunner({
         ]);
       });
 
+      it("the same campaign filled twice keeps its prices (issue 2436)", async () => {
+        const id = await newList();
+        for (let i = 0; i < 2; i++) {
+          const res = await post(`price-lists/${id}/campaign`, { campaign: scope() }, manager);
+          expect(res.status).toBe(200);
+          expect(await listPrices(id)).toEqual([425, 1700]);
+        }
+      });
+
       it("refuses a campaign that gives nothing, and a list that is not a sale", async () => {
         const id = await newList();
         const nothing = await post(`price-lists/${id}/campaign`, {

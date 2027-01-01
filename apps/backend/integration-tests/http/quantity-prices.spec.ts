@@ -175,6 +175,62 @@ medusaIntegrationTestRunner({
           expect(await stored()).toEqual(START);
         });
 
+        it("the old rows come back also when the normal price went below them meanwhile", async () => {
+          const { headers } = await staffUser(getContainer(), "manager");
+          await post({ tiers: TIERS }, headers);
+          const pricing = getContainer().resolve(Modules.PRICING);
+          const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+          const spy = jest.spyOn(audit, "createAuditEntries").mockImplementationOnce(async () => {
+            const own = (
+              await pricing.listPrices({}, { select: ["id", "price_list_id"], take: null })
+            ).filter((p) => !(p as { price_list_id?: string | null }).price_list_id);
+            await (
+              pricing as unknown as { updatePrices(p: object[]): Promise<unknown> }
+            ).updatePrices(own.map((p) => ({ id: p.id, amount: 100 })));
+            throw new Error("db down");
+          });
+          try {
+            expect((await post(MIXED, headers)).status).toBeGreaterThanOrEqual(500);
+          } finally {
+            spy.mockRestore();
+          }
+          expect(await stored()).toEqual(START);
+        });
+
+        it("a region rule from Medusa's own page goes with the next save: for every customer", async () => {
+          const { headers } = await staffUser(getContainer(), "manager");
+          await post({ tiers: TIERS }, headers);
+          const pricing = getContainer().resolve(Modules.PRICING);
+          const bulk = async () =>
+            (await pricing.listPrices({}, { relations: ["price_rules"], take: null })).filter(
+              (p) => (p as { price_list_id?: string | null }).price_list_id,
+            ) as unknown as {
+              id: string;
+              price_list_id: string;
+              price_set_id: string;
+              amount: number;
+              price_rules: unknown[];
+            }[];
+          const [first] = await bulk();
+          await pricing.updatePriceListPrices([
+            {
+              price_list_id: first!.price_list_id,
+              prices: [
+                {
+                  id: first!.id,
+                  price_set_id: first!.price_set_id,
+                  rules: { region_id: "reg_other" },
+                },
+              ],
+            } as never,
+          ]);
+          const rules = async () => (await bulk()).map((p) => p.price_rules.length).sort();
+          expect(await rules()).toEqual([0, 1]);
+          expect((await post({ tiers: TIERS }, headers)).status).toBe(200);
+          expect(await rules()).toEqual([0, 0]);
+          expect(await stored()).toEqual(START);
+        });
+
         it.each(["addPriceListPrices", "updatePriceListPrices", "softDeletePrices"] as const)(
           "a failed price write (%s) keeps the old rows",
           async (method) => {
