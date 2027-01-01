@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// loadStock's page loop asks the API through adminFetch.
+const adminFetch = vi.fn();
+vi.mock("../src/lib/admin-fetch.ts", () => ({ adminFetch: (...a: unknown[]) => adminFetch(...a) }));
 import { allowedRoute } from "../src/lib/admin-api.ts";
 import {
   kindOf,
+  loadStock,
   parseQuantity,
   stockSearch,
   stockSummary,
@@ -130,6 +135,76 @@ describe("unread", () => {
       [row({})],
     );
     expect(unread(views).map((v) => v.id)).toEqual(["v2"]);
+  });
+});
+
+describe("switching counting on", () => {
+  it("is offered only for a variant with no stock item linked", () => {
+    const one = { inventory_item_id: ITEM, required_quantity: 1 };
+    const [none, single, kit] = variantStock(
+      [
+        { id: "a", sku: null, manage_inventory: false, inventory_items: [] },
+        { id: "b", sku: null, manage_inventory: false, inventory_items: [one] },
+        { id: "c", sku: null, manage_inventory: false, inventory_items: [one, one] },
+      ],
+      [],
+    );
+    expect(none).toMatchObject({ kind: "untracked", canCountOn: true, kit: false });
+    expect(single).toMatchObject({ kind: "untracked", canCountOn: false, kit: false });
+    expect(kit).toMatchObject({ kind: "untracked", canCountOn: false, kit: true });
+  });
+});
+
+describe("a kit whose parts lie at different locations", () => {
+  it("is never at no location: units can be sold without a whole set at one place", () => {
+    const one = { inventory_item_id: ITEM, required_quantity: 1 };
+    const views = variantStock(
+      [{ id: "v1", sku: null, inventory_items: [one, { ...one, inventory_item_id: "iitem_2" }] }],
+      [row({ inventory_item_id: null, levels: {}, available: 3, status: "low" })],
+    );
+    expect(stockSummary(views, places)).toEqual({
+      units: 3,
+      places: 0,
+      state: "low",
+      atNoLocation: false,
+    });
+  });
+});
+
+describe("loadStock", () => {
+  const answer = (rows: StockRow[], count: number) => ({
+    locations: places,
+    rows,
+    count,
+    offset: 0,
+    limit: 100,
+  });
+  beforeEach(() => adminFetch.mockReset());
+
+  it("reads every page of the name search and keeps this product's rows", async () => {
+    adminFetch
+      .mockResolvedValueOnce(answer([row({ product_id: "other" })], 250))
+      .mockResolvedValueOnce(answer([row({ variant_id: "v1" })], 250))
+      .mockResolvedValueOnce(answer([row({ product_id: "other", variant_id: "x" })], 250));
+    const stock = await loadStock("p1", "Dome Camera");
+    expect(adminFetch.mock.calls.map((c) => c[0])).toEqual([
+      "/admin/stock-by-location?q=Dome%20Camera&limit=100&offset=0",
+      "/admin/stock-by-location?q=Dome%20Camera&limit=100&offset=100",
+      "/admin/stock-by-location?q=Dome%20Camera&limit=100&offset=200",
+    ]);
+    expect(stock.rows.map((r) => r.variant_id)).toEqual(["v1"]);
+    expect(stock.locations).toEqual(places);
+  });
+
+  it("stops after 10 pages; a row it did not reach is unread, not zero", async () => {
+    adminFetch.mockResolvedValue(answer([row({ product_id: "other" })], 5000));
+    const stock = await loadStock("p1", "Camera");
+    expect(adminFetch).toHaveBeenCalledTimes(10);
+    const views = variantStock(
+      [{ id: "v1", sku: null, inventory_items: [{ inventory_item_id: ITEM }] }],
+      stock.rows,
+    );
+    expect(unread(views).map((v) => v.id)).toEqual(["v1"]);
   });
 });
 

@@ -206,12 +206,12 @@ test("a viewer of a product at no location cannot start counting", async ({ page
 test("managed inventory off: a red note; the product-edit role switches counting on after confirming", async ({
   page,
 }) => {
-  await fakePost("/fake/stock", { manage_inventory: false });
+  await fakePost("/fake/stock", { manage_inventory: false, items: false });
   await open(page, manager);
   await expect(card(page)).toContainText("Stock is not counted: customers can order any number.");
   await expect(tile(page)).toHaveCount(0);
   await card(page).getByRole("button", { name: "Count stock" }).click();
-  const dialog = page.getByRole("dialog", { name: "Count this product's stock?" });
+  const dialog = page.getByRole("dialog", { name: "Count the stock of this product?" });
   await expect(dialog).toContainText("From now on the shop counts the units of this product.");
   await shot(page, "stock-count-on-confirm");
   await dialog.getByRole("button", { name: "Go back" }).click();
@@ -219,17 +219,36 @@ test("managed inventory off: a red note; the product-edit role switches counting
 
   await card(page).getByRole("button", { name: "Count stock" }).click();
   await dialog.getByRole("button", { name: "Count stock" }).click();
-  await expect(tile(page)).toContainText("10 in 2 locations");
+  // A new stock item is at no location: the next step is the first count.
+  await expect(tile(page)).toContainText("Not counted at any location yet.");
   await expect(card(page)).not.toContainText("Stock is not counted");
   expect(await posted(`/admin/products/${id}/variants/${variant}`)).toEqual({
     manage_inventory: true,
   });
+  await tile(page).click();
+  await expect(panel(page).getByLabel("Start counting at")).toBeVisible();
+});
+
+test("managed inventory off + kit: the note and the reason, no Count stock", async ({ page }) => {
+  // Its parts are linked already: switching on would count their stock at once.
+  await fakePost("/fake/stock", { manage_inventory: false, kit: true });
+  await open(page, manager);
+  await expect(card(page)).toContainText("Stock is not counted: customers can order any number.");
+  await expect(card(page)).toContainText("A kit or bundle: its stock comes from its parts.");
+  await expect(card(page).getByRole("button", { name: "Count stock" })).toHaveCount(0);
+});
+
+test("managed inventory off with a stock item linked: no Count stock either", async ({ page }) => {
+  await fakePost("/fake/stock", { manage_inventory: false });
+  await open(page, manager);
+  await expect(card(page)).toContainText("Stock is not counted: customers can order any number.");
+  await expect(card(page).getByRole("button", { name: "Count stock" })).toHaveCount(0);
 });
 
 test("managed inventory off without the product-edit right: the note, no switch", async ({
   page,
 }) => {
-  await fakePost("/fake/stock", { manage_inventory: false });
+  await fakePost("/fake/stock", { manage_inventory: false, items: false });
   await open(page, warehouse);
   await expect(card(page)).toContainText("Stock is not counted: customers can order any number.");
   await expect(card(page).getByRole("button", { name: "Count stock" })).toHaveCount(0);

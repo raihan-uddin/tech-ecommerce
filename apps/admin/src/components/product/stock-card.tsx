@@ -19,15 +19,13 @@ import { PRODUCT, SCREEN_STATES, STOCK as T } from "../../lib/messages.ts";
 import { productPath } from "../../lib/product.ts";
 import {
   BADGE,
+  loadStock,
   parseQuantity,
   STOCK_PRODUCT_FIELDS,
-  stockSearch,
   stockSummary,
   unread,
   variantStock,
-  type StockAnswer,
   type StockLocation,
-  type StockRow,
   type StockVariant,
   type VariantStock,
 } from "../../lib/stock.ts";
@@ -35,42 +33,14 @@ import { useProduct } from "./context.ts";
 
 const CARD =
   "flex flex-col gap-4 rounded-tile border border-line-default bg-surface-card p-6 shadow-card";
-const PAGE = 100;
-/** Pages of Stock by location read at most: a name that many other products contain. */
-const MAX_PAGES = 10;
-
-type Me = { permissions: string[] };
-type Stock = { locations: StockLocation[]; rows: StockRow[] };
-
-/** This product's rows of Stock by location, found by its name (the route searches name or SKU). */
-async function loadStock(productId: string, title: string): Promise<Stock> {
-  const q = encodeURIComponent(stockSearch(title));
-  const rows: StockRow[] = [];
-  let locations: StockLocation[] = [];
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const answer = await adminFetch<StockAnswer>(
-      `/admin/stock-by-location?q=${q}&limit=${PAGE}&offset=${page * PAGE}`,
-    );
-    locations = answer.locations;
-    rows.push(...answer.rows.filter((r) => r.product_id === productId));
-    if ((page + 1) * PAGE >= answer.count) break;
-  }
-  return { locations, rows };
-}
-
 /**
  * Stock (issue 2317, B06 "Stock" tile and A10 Stock by location): units that can be sold, and per
- * location on hand and reserved. Without `stock.view` it is not drawn. Where a number can be
+ * location on hand and reserved. Without `stock.view` (read on the server) it is not drawn. Where a number can be
  * changed comes from the API (`editable`); switching counting on also needs the product-edit right.
  */
 export function StockCard() {
   const { product, rights } = useProduct();
-  const me = useQuery({
-    queryKey: ["me"],
-    queryFn: () => adminFetch<Me>("/admin/me/permissions"),
-  });
-  const has = new Set(me.data?.permissions ?? []);
-  const canView = has.has("stock.view");
+  const canView = rights.stockView;
   const variants = useQuery({
     queryKey: ["stock-variants", product.id],
     queryFn: () =>
@@ -88,7 +58,8 @@ export function StockCard() {
   });
   const titleId = useId();
   if (!canView) return null;
-  const canSwitch = rights.edit && has.has("stock.edit");
+  // The variant route's rights for `manage_inventory`: catalogue.edit and stock.edit.
+  const canSwitch = rights.edit && rights.stockEdit;
   const failed = variants.error ?? stock.error;
 
   return (
@@ -246,6 +217,7 @@ function NotCounted({
 }) {
   const { product } = useProduct();
   const qc = useQueryClient();
+  const name = several ? T.variant(view.sku) : null;
   const [asking, setAsking] = useState(false);
   const mutation = useMutation({
     mutationFn: async () => {
@@ -262,7 +234,8 @@ function NotCounted({
   return (
     <div className="flex flex-col gap-3">
       <Alert variant="error">{several ? T.notCountedFor(T.variant(view.sku)) : T.notCounted}</Alert>
-      {canSwitch ? (
+      {view.kit ? <Alert variant="info">{T.kit}</Alert> : null}
+      {canSwitch && view.canCountOn ? (
         <div>
           <Button variant="secondary" loading={mutation.isPending} onClick={() => setAsking(true)}>
             {T.countOn}
@@ -273,7 +246,7 @@ function NotCounted({
       <Modal
         open={asking}
         onClose={() => setAsking(false)}
-        title={T.countOnTitle}
+        title={T.countOnTitle(name)}
         closeLabel={PRODUCT.close}
         footer={
           <div className="flex flex-wrap justify-end gap-2">
@@ -292,7 +265,7 @@ function NotCounted({
         }
       >
         <div className="flex flex-col gap-2 text-body text-fg-primary">
-          {T.countOnBody.map((line) => (
+          {T.countOnBody(name).map((line) => (
             <p key={line}>{line}</p>
           ))}
         </div>
@@ -335,7 +308,7 @@ function VariantPanel({
       ) : view.kind === "no_item" ? (
         <Alert variant="info">{T.noItem}</Alert>
       ) : null}
-      {!stocked ? (
+      {!stocked && view.kind !== "kit" ? (
         <>
           <p className="text-body text-fg-primary">{T.noLocation}</p>
           {view.kind === "item" ? <StartCounting view={view} locations={locations} /> : null}
