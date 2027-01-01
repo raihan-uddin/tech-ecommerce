@@ -647,6 +647,23 @@ medusaIntegrationTestRunner({
           },
         );
 
+        it("a batch gives two products the same photo at once (issue 2489)", async () => {
+          const other = (await makeProduct("Second Camera", "second-camera", [A])).id;
+          const images = [{ url: A }, { url: b.url }];
+          const from = Date.now();
+          const res = await api.post(
+            "/admin/products/batch",
+            { update: [id, other].map((product) => ({ id: product, images })) },
+            { headers: (await staffUser(getContainer(), "owner")).headers, ...ok },
+          );
+          expect(res.status).toBe(200);
+          for (const product of [id, other]) {
+            expect((await productImages(product)).urls).toEqual([A, b.url]);
+          }
+          // A lock that is waited for costs 3 seconds.
+          expect(Date.now() - from).toBeLessThan(3000);
+        });
+
         it("one person saves again and again with the version of the last answer", async () => {
           let expected_updated_at = await versionOf(id);
           for (const url of [b.url, C, d.url]) {

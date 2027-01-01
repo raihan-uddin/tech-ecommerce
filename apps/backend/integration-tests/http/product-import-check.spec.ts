@@ -5,6 +5,8 @@ import type { ImportProblem } from "../../src/lib/product-import-problems";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
+import { MEDIA_MODULE } from "../../src/modules/media";
+import type MediaModuleService from "../../src/modules/media/service";
 import { beforePhotoWrite } from "../helpers/before-photo-write";
 import { loadAllClients } from "../helpers/clients";
 import { endWaitingImports } from "../helpers/imports";
@@ -371,7 +373,7 @@ medusaIntegrationTestRunner({
                 .listNotifications({ channel: "feed" } as never)
             )
               .map((n) => String((n.data as { description?: string }).description))
-              .filter((text) => text.startsWith("Somebody else changed"));
+              .filter((text) => /^The photos of \d+ product/.test(text));
           /** Uploads the file, runs `meanwhile`, and imports it. */
           const importAfter = async (rows: Cells[], meanwhile: () => Promise<unknown>) => {
             const { data } = await upload(rows, route);
@@ -401,8 +403,80 @@ medusaIntegrationTestRunner({
             await importAfter(fileWith(A, B), () => setPhotos(A, C));
             expect(await photos()).toEqual(["Dome 2", A, C]);
             expect(await notices()).toEqual([
-              expect.stringContaining("Check their photos: Dome 2\n"),
+              expect.stringMatching(
+                /^The photos of 1 product.* if needed: Dome 2\n1টি পণ্যের .*: Dome 2$/,
+              ),
             ]);
+          });
+
+          it("three products get the same new library photo (issue 2489)", async () => {
+            const shared =
+              "https://cdn.example.test/media-11111111-2222-4333-8444-555555555555.png";
+            await getContainer()
+              .resolve<MediaModuleService>(MEDIA_MODULE)
+              .createMediaItems({ url: shared, filename: "sizes.png", mime_type: "image/png" });
+            const made = [];
+            for (const n of [1, 2, 3]) {
+              made.push(
+                await make({
+                  title: `Box ${n}`,
+                  handle: `box-${n}`,
+                  status: "published",
+                  sales_channels: [{ id: website.id }],
+                  options: [{ title: "Size", values: ["A"] }],
+                  variants: [
+                    {
+                      title: "A",
+                      sku: `BOX-${n}`,
+                      manage_inventory: false,
+                      options: { Size: "A" },
+                      prices: [{ currency_code: "bdt", amount: 5000 }],
+                    },
+                  ],
+                }),
+              );
+            }
+            const { data } = await upload(
+              made.map((p, i) => ({
+                "Product Id": p.id,
+                "Product Handle": `box-${i + 1}`,
+                "Product Title": `Box ${i + 1}`,
+                "Variant Id": p.variants[0]!.id,
+                "Variant Title": "A",
+                "Variant Sku": `BOX-${i + 1}`,
+                "Variant Price BDT": 5000,
+                "Product Image 1 Url": shared,
+              })),
+              route,
+            );
+            const from = Date.now();
+            expect((await confirm(data.transaction_id, route)).status).toBe(202);
+            await ended(data.transaction_id);
+            const took = Date.now() - from;
+            const found = await products().listProducts(
+              { id: made.map((p) => p.id) },
+              { relations: ["images"] },
+            );
+            expect(found.map((p) => p.images.map((i) => i.url))).toEqual([
+              [shared],
+              [shared],
+              [shared],
+            ]);
+            expect(await notices()).toEqual([]);
+            // A lock that is waited for costs 3 seconds.
+            expect(took).toBeLessThan(3000);
+          });
+
+          it("a file is busy: only the products with it keep their photos", async () => {
+            const { data } = await upload(fileWith(A, B), route);
+            await getContainer()
+              .resolve(Modules.LOCKING)
+              .execute(`media-file:${B}`, async () => {
+                expect((await confirm(data.transaction_id, route)).status).toBe(202);
+                await ended(data.transaction_id);
+              });
+            expect(await photos()).toEqual(["Dome 2", A]);
+            expect(await notices()).toHaveLength(1);
           });
 
           it("one product is busy: only its photos are left out", async () => {
