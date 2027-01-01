@@ -1,4 +1,5 @@
 import type { CourierStatus } from "../courier-api/provider";
+import type { CurrentEvents } from "../parcel-status";
 import {
   codToCollect,
   groupCounts,
@@ -12,7 +13,11 @@ const LATER = "2026-12-21T05:00:00.000Z";
 type Parcel = NonNullable<ShipmentOrder["fulfillments"]>[number];
 
 /** An unpaid COD order of 5,000 taka with one parcel. */
-function parcel(f: Partial<Parcel> = {}, order: Partial<ShipmentOrder> = {}) {
+function parcel(
+  f: Partial<Parcel> = {},
+  order: Partial<ShipmentOrder> = {},
+  events: CurrentEvents = new Map(),
+) {
   const one = { id: "ful_1", created_at: AT, ...f };
   const all: ShipmentOrder = {
     id: "order_1",
@@ -23,7 +28,7 @@ function parcel(f: Partial<Parcel> = {}, order: Partial<ShipmentOrder> = {}) {
     payment_collections: [{ payments: [{ amount: 5000, provider_id: "pp_system_default" }] }],
     ...order,
   };
-  return toShipment(all, one, {});
+  return toShipment(all, one, {}, events);
 }
 const booked = (status: CourierStatus, raw: string | null = null, more = {}) =>
   parcel({
@@ -164,6 +169,67 @@ describe("shipment rows (#492)", () => {
       updated_at: AT,
     });
     expect(codToCollect([row])).toMatchObject({ total: 0, own: { total: 5000, unsure: 0 } });
+  });
+
+  it.each([
+    ["a real booking", {}],
+    ["a test booking", { sandbox: true }],
+  ])(
+    "sent by hand after %s that was cancelled: the courier it left with (issue 1925)",
+    (_n, more) => {
+      const courier_booking = {
+        courier: "pathao",
+        consignment_id: "DX1",
+        tracking_number: "DX1",
+        status: "cancelled",
+        raw_status: "Cancelled",
+        booked_at: AT,
+        status_at: AT,
+        ...more,
+      };
+      const metadata = { courier: "Sundarban Courier", cod_amount: 5000, courier_booking };
+      const row = byHand({ shipped_at: LATER, metadata });
+      expect(row).toMatchObject({
+        group: "on_the_way",
+        status: "handed_to_courier",
+        raw_status: null,
+        courier: "Sundarban Courier",
+        tracking_number: "SB-1",
+        by_hand: true,
+        sandbox: false,
+        cod_amount: 5000,
+      });
+      // Cancelled only after it left: it still counts.
+      const after = { ...metadata, courier_booking: { ...courier_booking, status_at: LATER } };
+      expect(byHand({ shipped_at: AT, metadata: after })).toMatchObject({
+        group: "returning",
+        courier: "Pathao",
+      });
+    },
+  );
+
+  it.each([
+    ["at_hub", "on_the_way"],
+    ["out_for_delivery", "on_the_way"],
+    ["failed_attempt", "failed"],
+  ] as const)("the status staff entered for a parcel sent by hand: %s → %s", (status, group) => {
+    const events: CurrentEvents = new Map([["ful_1", { status, happened_at: LATER }]]);
+    const metadata = { courier: "Sundarban Courier", cod_amount: 5000 };
+    expect(parcel({ shipped_at: AT, metadata }, {}, events)).toMatchObject({
+      group,
+      status,
+      updated_at: LATER,
+    });
+  });
+
+  it("a delivered parcel shows the cash that is not recorded yet", () => {
+    expect(byHand({ delivered_at: LATER }).cod_amount).toBe(5000);
+    const paid = [{ amount: 5000, provider_id: "pp_system_default", captured_at: LATER }];
+    const recorded = {
+      summary: { pending_difference: 0 },
+      payment_collections: [{ payments: paid }],
+    };
+    expect(byHand({ delivered_at: LATER }, recorded).cod_amount).toBe(0);
   });
 
   it("a booking with no clear answer still waits and says so", () => {

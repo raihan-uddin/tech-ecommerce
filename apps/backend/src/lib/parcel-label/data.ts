@@ -2,7 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { normalizeBdMobile } from "../bd-mobile";
 import {
-  bookingOf,
+  labelBooking,
   PARCEL_COD_FIELDS,
   parcelCod,
   parcelOf,
@@ -121,7 +121,7 @@ export function labelsOf(
       const { n, count } = parcelOf(order, f);
       const reference = parcelReference(order, f);
       const own = isOwnDelivery(f.metadata?.courier);
-      const booking = bookingOf(f);
+      const booking = labelBooking(f);
       // A test booking has no real parcel: its number is never printed.
       const tracking =
         (!booking?.sandbox && booking?.tracking_number) ||

@@ -1,7 +1,8 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import {
-  bookingOf,
+  carriedBy,
+  deliveredCod,
   PARCEL_COD_FIELDS,
   parcelCod,
   parcelOf,
@@ -10,10 +11,11 @@ import {
   type OrderRow,
 } from "./courier-api/booking";
 import type { CourierStatus } from "./courier-api/provider";
-import { courierName, isOwnDelivery, trackingTemplates } from "./couriers";
+import { courierName, trackingTemplates } from "./couriers";
 import { isFailedAttempt } from "./email/delivery-status-emails";
 import { dhakaDay, NO_COURIER } from "./order-queue";
 import { notArrivedOf, type NotArrivedMark } from "./not-arrived";
+import { currentEventsOf, parcelStatus, type CurrentEvents } from "./parcel-status";
 import { STORE_PICKUP } from "./seed-store";
 import { FULFILLMENT_FIELDS, shipmentView } from "./shipments";
 
@@ -75,7 +77,10 @@ export type ShipmentRow = {
   not_arrived: NotArrivedMark["result"] | null;
   /** Not with a courier yet, so it can be booked. */
   bookable: boolean;
-  /** Whole taka the courier collects (`parcelCod`); null = not certain, or a test booking. */
+  /**
+   * Whole taka to collect (`parcelCod`), or for a delivered parcel the cash not recorded yet
+   * (`deliveredCod`). null = not certain, or a test booking.
+   */
   cod_amount: number | null;
 };
 
@@ -111,24 +116,16 @@ const GROUP: Record<CourierStatus, ShipmentGroup> = {
   at_hub: "on_the_way",
   out_for_delivery: "on_the_way",
   delivered: "delivered",
-  failed_attempt: "on_hold", // `failed` when the courier says so, below
+  failed_attempt: "on_hold", // `failed` when the courier or our staff say so, below
   returning: "returning",
   returned: "returning",
   cancelled: "returning",
 };
 
-/** The courier's booking; one left on an own delivery was cancelled and is not this parcel's. */
-const currentBooking = (f: ParcelRow) => (isOwnDelivery(f.metadata?.courier) ? null : bookingOf(f));
-
-/** The parcel's status: the courier's, else what staff did by hand; null while it waits. */
-function statusOf(order: ShipmentOrder, f: ParcelRow): CourierStatus | null {
-  if (f.delivered_at) return "delivered";
-  const booking = currentBooking(f);
-  if (booking) return booking.status;
-  if (!f.shipped_at) return null;
-  // Staff tick "out for delivery" once for the order: it is about the parcels that left by hand.
-  const tracking = order.metadata?.tracking as { out_for_delivery_at?: unknown } | undefined;
-  return tracking?.out_for_delivery_at ? "out_for_delivery" : "handed_to_courier";
+/** The order's cash is with one parcel; the others say what they were sent out with. */
+function cashOf(order: ShipmentOrder, f: ParcelRow): number | null {
+  const got = f.delivered_at ? deliveredCod(order) : null;
+  return got?.parcel.id === f.id ? got.amount : parcelCod(order, f);
 }
 
 /** One row of the screen for a parcel of an order. */
@@ -136,23 +133,25 @@ export function toShipment(
   order: ShipmentOrder,
   f: ParcelRow,
   templates: Record<string, string>,
+  events: CurrentEvents,
 ): ShipmentRow {
   const a = order.shipping_address ?? {};
-  const booking = currentBooking(f);
+  const booking = carriedBy(f);
   const view = shipmentView(f, templates);
   const { n, count } = parcelOf(order, f);
   const carrier = view.own_delivery && f.metadata?.carried_by;
-  const status = statusOf(order, f);
+  const now = parcelStatus(order, f, events);
+  const status = now?.status ?? null;
   const raw = booking?.raw_status ?? null;
   const not_arrived = notArrivedOf(f)?.result ?? null;
   const group = not_arrived
     ? "returning"
     : !status
       ? "waiting"
-      : status === "failed_attempt" && isFailedAttempt(raw)
+      : status === "failed_attempt" && (!booking || isFailedAttempt(raw))
         ? "failed"
         : GROUP[status];
-  const times = [f.created_at, f.shipped_at, f.delivered_at, f.canceled_at, booking?.status_at]
+  const times = [f.created_at, f.shipped_at, f.delivered_at, f.canceled_at, now?.at]
     .map((t) => (t ? +new Date(t) : NaN))
     .filter((t) => !Number.isNaN(t));
   return {
@@ -178,7 +177,7 @@ export function toShipment(
     sandbox: !!booking?.sandbox,
     booking_unclear: !booking && !f.shipped_at && !!pendingOf(f),
     bookable: !f.shipped_at && !f.delivered_at && (!booking || group === "booked"),
-    cod_amount: booking?.sandbox ? null : parcelCod(order, f),
+    cod_amount: booking?.sandbox ? null : cashOf(order, f),
   };
 }
 
@@ -248,12 +247,16 @@ export async function loadShipments(
   const orderIds = [...new Set(parcels.flatMap((p) => p.order?.id ?? []))];
   if (!orderIds.length) return { rows: [], capped };
 
-  const [{ data: orders }, options, templates] = await Promise.all([
+  const [{ data: orders }, options, templates, events] = await Promise.all([
     query.graph({ entity: "order", fields: ORDER_FIELDS, filters: { id: orderIds } }),
     container
       .resolve(Modules.FULFILLMENT)
       .listShippingOptions({}, { relations: ["type"], take: null }),
     trackingTemplates(container),
+    currentEventsOf(
+      container,
+      parcels.map((p) => p.id),
+    ),
   ]);
   const pickup = new Set(options.filter((o) => o.type?.code === STORE_PICKUP).map((o) => o.id));
   const byId = new Map((orders as unknown as ShipmentOrder[]).map((o) => [o.id, o]));
@@ -262,7 +265,7 @@ export async function loadShipments(
     const f = order?.fulfillments?.find((x) => x.id === p.id);
     if (!order || !f) return [];
     if (order.shipping_methods?.some((m) => pickup.has(m.shipping_option_id ?? ""))) return [];
-    return [toShipment(order, f, templates)];
+    return [toShipment(order, f, templates, events)];
   });
   return { rows, capped };
 }
