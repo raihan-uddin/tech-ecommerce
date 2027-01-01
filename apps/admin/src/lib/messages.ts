@@ -736,6 +736,8 @@ export const QUANTITY_PRICES = {
   none: "No quantity prices: every customer pays the normal price.",
   from: "From",
   pieces: "pieces",
+  columnPieces: "From (pieces)",
+  columnPrice: "Price each (৳)",
   quantityLabel: (n: number) => `Row ${n}: from how many pieces`,
   amountLabel: (n: number) => `Row ${n}: price each (whole taka)`,
   each: "each",

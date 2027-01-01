@@ -286,6 +286,16 @@ function Editor({
         </div>
       )}
       {rows.length === 0 ? <p className="text-body text-fg-secondary">{T.none}</p> : null}
+      {rows.length ? (
+        // Column names for sighted staff; each field has its own full label.
+        <div
+          aria-hidden
+          className="-mb-1.5 grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_--spacing(11)] gap-2 px-3 text-caption font-semibold text-fg-secondary"
+        >
+          <span>{T.columnPieces}</span>
+          <span>{T.columnPrice}</span>
+        </div>
+      ) : null}
       <ol ref={list} className="flex flex-col gap-3">
         {rows.map((row, i) => (
           <EditRow
@@ -428,7 +438,7 @@ function EditRow({
   const guardLowest = guard ? marginFloor(guard, 1) : null;
   return (
     <li className="flex flex-col gap-1.5 rounded-lg border border-line-default p-3">
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] items-start gap-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_--spacing(11)] items-start gap-2">
         <TextField
           label={T.quantityLabel(n)}
           hideLabel

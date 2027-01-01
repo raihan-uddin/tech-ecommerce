@@ -137,7 +137,7 @@ test("below the minimum margin: the row warns, Save asks, Go back keeps the rows
     card(page).getByText("Below cost plus the minimum margin. Lowest that keeps it: ৳17,778."),
   ).toBeVisible();
   await save(page).click();
-  const ask = card(page).getByRole("alert").filter({ hasText: "below the minimum margin" });
+  const ask = card(page).getByRole("status").filter({ hasText: "below the minimum margin" });
   await expect(ask).toContainText("From 5 pieces");
   await ask.getByRole("button", { name: "Go back" }).click();
   await expect(amount(page, 1)).toHaveValue("17000");
