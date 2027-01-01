@@ -197,7 +197,7 @@ const notAllIn = (cash: Cash) =>
   cashParcels(cash.order).some((f) => !f.delivered_at && !f.canceled_at);
 
 /** More is open than the order owes: its total went down after a parcel left to collect more. */
-const wentDown = (cash: Cash) => Math.round(cash.openTotal) > Math.round(cash.owed);
+export const wentDown = (cash: Cash) => Math.round(cash.openTotal) > Math.round(cash.owed);
 
 /** On a closed cash payment's session: the time when an online payment was counted instead of its cash. */
 export const CASH_SETTLED = "cash_settled_at";
@@ -382,6 +382,24 @@ async function keepOnly(container: MedusaContainer, orderId: string, paymentId: 
 
 const TRIES = 3;
 
+/** The open amount changed: who, and what was owed and open before and after. */
+export const recordDueChanged = (
+  container: MedusaContainer,
+  orderId: string,
+  before: Cash,
+  after: Cash,
+  actor: AuditActor,
+  more: Record<string, unknown> = {},
+) =>
+  recordAuditWithRetry(container, {
+    actor,
+    action: "payment.cash_due_changed",
+    entity_type: "order",
+    entity_id: orderId,
+    before: { owed: before.owed, open: before.openTotal },
+    after: { owed: after.owed, open: after.openTotal, ...more },
+  });
+
 /**
  * After a change of the order: its open payment is what is still owed, or the cash a parcel already
  * left to collect when that is more (issue 1845). `before` = `readCash` before the change. Never
@@ -408,18 +426,9 @@ export async function keepCashOpen(
       );
       const closed = waitingOf(before.order).filter((c) => canceled.has(c.id));
       if (same(after.openTotal, before.openTotal) && !closed.length) return;
-      await recordAuditWithRetry(container, {
-        actor,
-        action: "payment.cash_due_changed",
-        entity_type: "order",
-        entity_id: orderId,
-        before: { owed: before.owed, open: before.openTotal },
-        after: {
-          owed: after.owed,
-          open: after.openTotal,
-          ...(out > 0 && { cash_out: out }),
-          ...(closed.length && { closed: closed.map((c) => Number(c.amount)) }),
-        },
+      await recordDueChanged(container, orderId, before, after, actor, {
+        ...(out > 0 && { cash_out: out }),
+        ...(closed.length && { closed: closed.map((c) => Number(c.amount)) }),
       });
       return;
     } catch (err) {
@@ -428,6 +437,11 @@ export async function keepCashOpen(
       // log-alerts.sh emails the first line: the record id only.
       logger.error(`${JOB_ALERT} cash payment not opened after an order change: ids=${orderId}`);
       logger.error(`[cash payment] ${orderId}: ${(err as Error).message}`);
+      // Both payments may be open now: the next entry would start from their sum, not from this amount.
+      const left = await readCash(container, orderId).catch(() => null);
+      if (left && !same(left.openTotal, before.openTotal)) {
+        await recordDueChanged(container, orderId, before, left, actor, { failed: true });
+      }
       return;
     }
   }
@@ -576,6 +590,8 @@ async function deliveryToGiveUp(container: MedusaContainer, cash: Cash): Promise
   const { order, provider, open } = cash;
   const owed = Math.round(cash.owed);
   if (provider !== COD_PROVIDER || open.length !== 1 || owed <= 0 || !wentDown(cash)) return null;
+  // `recordCollected` refuses then, after the credit line is written.
+  if (isToCome(cash)) return null;
   if (!order.fulfillments?.some((f) => f.delivered_at && !f.canceled_at)) return null;
   const payments = (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
   if (notAllIn(cash) || payments.some((p) => p.captures?.length)) return null;

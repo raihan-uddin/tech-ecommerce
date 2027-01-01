@@ -12,6 +12,7 @@ import {
   openExactly,
   openWhatIsOwed,
   readCash,
+  recordDueChanged,
   refuse,
 } from "./cash-payment";
 import { cashOut } from "./cash-out";
@@ -242,7 +243,12 @@ export async function recordAdvance(
   if (no) return no;
   const owed = Math.round(cash.owed);
   if (open !== owed || amount > owed) return changed;
-  const payment = (await openExactly(container, orderId, 0))?.open[0];
+  const opened = await openExactly(container, orderId, 0);
+  // The amount that a parcel left with must stay known: it may be delivered after all.
+  if (opened && Math.round(opened.openTotal) !== Math.round(cash.openTotal)) {
+    await recordDueChanged(container, orderId, cash, opened, actor);
+  }
+  const payment = opened?.open[0];
   if (!payment) return changed;
   const money = {
     payment_id: payment.id,

@@ -147,7 +147,8 @@ the Owner can choose (`parcel_lost`, as above). The open payment becomes what is
 0, when staff close the parcel as came back or lost, and when its booking is cancelled with the button here
 (`openWhatNextParcelCollects`). While the courier says "returning" it is not lowered by itself: the courier may
 still deliver the parcel with the amount of before. Another change of the order does lower it then. The order
-page already shows what the next parcel collects. When lowering fails, the change before it stands and the log
+page already shows what the next parcel collects. When it stays too high
+(an error, or an online payment without a result), the change before it stands and the log
 gets `[jobs] ALERT cash payment not lowered after a parcel was closed or cancelled: ids=<order>`.
 
 **A lost parcel that is delivered after all.** Its old amount is not open any more: with nothing owed its cash
@@ -192,8 +193,9 @@ Medusa's handler, and puts it right after it, before the answer is sent:
    never leaves the order without both. When staff's choice of the lower amount fails three times, the
    new one is closed again, the log gets `[jobs] ALERT cash payment not replaced: ids=<order>`, and staff
    can choose again.
-4. When the open amount changed: `payment.cash_due_changed` in the activity log, with owed and open
-   before and after, and who.
+4. When the open amount changed, also by an advance: `payment.cash_due_changed` in the activity log, with
+   owed and open before and after, and who. `failed`: the change was not finished, and two payments may be
+   open.
 
 **Recorded once.** Medusa saves the money on the payment first and then in the order's own balance.
 `lib/capture-cash.ts` keeps the two equal, under the order's lock: before cash is recorded and again after

@@ -40,7 +40,7 @@ export async function POST(
     ).catch((err: Error) => {
       const logger = req.scope.resolve(ContainerRegistrationKeys.LOGGER);
       logger.error(notLowered(ids.orderId));
-      logger.error(`[courier] cash of ${ids.orderId} not looked at after a cancel: ${err.message}`);
+      logger.error(`[courier] cash of ${ids.orderId} not looked at after a cancel: ${err.name}`);
     });
     res.json({ booking });
   } catch (err) {

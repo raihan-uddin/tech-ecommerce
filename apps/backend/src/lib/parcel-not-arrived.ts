@@ -7,7 +7,7 @@ import {
 } from "@medusajs/framework/utils";
 import { stockChanged } from "../workflows/stock/stock-changed";
 import { actorEmail, recordAuditInTransaction, type AuditActor } from "./audit/record";
-import { cashOutBefore, openWhatIsOwed, readCash } from "./cash-payment";
+import { cashOutBefore, openWhatIsOwed, readCash, wentDown } from "./cash-payment";
 import {
   activeProvider,
   bookingOf,
@@ -171,19 +171,26 @@ export const notLowered = (orderId: string) =>
  * After a parcel was closed, or its booking cancelled at the courier: the order's total may have gone
  * down while it was out with more to collect. That amount stayed open; now the next parcel collects what
  * is owed. Not while another parcel is out with cash, or brought cash that is not recorded yet: then staff
- * say what came in. The caller holds the order's lock. Never throws: the change before it is saved by now.
+ * say what came in. Is the amount still too high after it (our records or an online payment are not clear,
+ * or an error), then the owner gets an email. The caller holds the order's lock. Never throws: the change before it is saved by now.
  */
 export async function openWhatNextParcelCollects(
   container: MedusaContainer,
   { order_id, actor }: Pick<Input, "order_id" | "actor">,
 ) {
+  const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
   try {
     const cash = await readCash(container, order_id);
-    if (cash && cashOutBefore(cash) === 0) await openWhatIsOwed(container, order_id, actor);
+    if (!cash) return;
+    const out = cashOutBefore(cash);
+    if (out) return;
+    if (out === 0) await openWhatIsOwed(container, order_id, actor);
+    const after = await readCash(container, order_id);
+    if (after && wentDown(after)) logger.error(notLowered(order_id));
   } catch (err) {
-    const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
     logger.error(notLowered(order_id));
-    logger.error(`[not-arrived] cash of ${order_id} not looked at: ${(err as Error).message}`);
+    // The name only: a database error can hold the values of the query.
+    logger.error(`[not-arrived] cash of ${order_id} not looked at: ${(err as Error).name}`);
   }
 }
 

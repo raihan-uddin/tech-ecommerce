@@ -1768,16 +1768,116 @@ medusaIntegrationTestRunner({
             getContainer().resolve(ContainerRegistrationKeys.LOGGER),
             "error",
           );
-          await post(`/admin/orders/${id}/fulfillments/${parcel}/courier-booking/cancel`, {
-            reason: "Customer changed mind",
-          });
-          const alerts = error.mock.calls
-            .map(([line]) => String(line))
-            .filter((line) => line.includes("[jobs] ALERT"));
-          expect(alerts).toEqual([
+          await cancelAtCourier(id, parcel);
+          expect(jobAlerts(error)).toEqual([
             `[jobs] ALERT cash payment not lowered after a parcel was closed or cancelled: ids=${id}`,
           ]);
           expect(await money(id)).toMatchObject({ open: [2000], recorded: 5080 });
+        });
+
+        const dueEntries = async (id: string) =>
+          (await audits(id))
+            .sort((x, y) => +new Date(x.created_at) - +new Date(y.created_at))
+            .map((e) => [e.before, e.after, e.actor_user_id]);
+        const jobAlerts = (error: jest.SpyInstance) =>
+          error.mock.calls
+            .map(([line]) => String(line))
+            .filter((line) => line.includes("[jobs] ALERT"));
+        const cancelAtCourier = (id: string, parcel: string) =>
+          post(`/admin/orders/${id}/fulfillments/${parcel}/courier-booking/cancel`, {
+            reason: "Customer changed mind",
+          });
+
+        it("coming back, and an advance lowers the open cash: the old amount is in the activity log", async () => {
+          const { id, save } = await start(500, true);
+          await save("returning");
+          const known = (await audits(id)).length;
+          const accounts = await staffUser(getContainer(), "accounts");
+          expect((await advance(id, 1, accounts)).status).toBe(200);
+          expect(await money(id)).toMatchObject({ open: [1499], recorded: 5081 });
+          const entries = await dueEntries(id);
+          expect(entries).toHaveLength(known + 1);
+          // owed: on Medusa's balance less the old product, which is still coming back.
+          expect(entries.at(-1)).toEqual([
+            { owed: 1500, open: 2000 },
+            { owed: 1500, open: 1500 },
+            accounts.user.id,
+          ]);
+          // Nothing else changed the amount: no second entry.
+          expect((await advance(id, 1, accounts)).status).toBe(200);
+          expect(await audits(id)).toHaveLength(known + 1);
+        });
+
+        it("the same with the only parcel, before any delivery", async () => {
+          const id = await newOrder(2);
+          const parcel = await pack(id, 2);
+          await parcel.ship();
+          await credit(id, 500);
+          await booking(parcel.id, "returning");
+          expect(await money(id)).toMatchObject({ owed: 9580, open: [10080] });
+          expect((await advance(id, 1)).status).toBe(200);
+          expect(await money(id)).toMatchObject({ owed: 9579, open: [9579], recorded: 1 });
+          expect(await dueEntries(id)).toEqual([
+            [{ owed: 9580, open: 10080 }, { owed: 9580, open: 9580 }, owner.user.id],
+          ]);
+        });
+
+        it("all goods came back while the parcel with the cash is coming back: no delivery charge to give up", async () => {
+          const id = await newOrder(2);
+          const first = await pack(id, 1);
+          const second = await pack(id, 1);
+          await second.ship(); // collects nothing
+          await second.deliver();
+          await first.ship();
+          await bringBack(id, 2);
+          await booking(first.id, "returning");
+          const was = await money(id);
+          expect(await next(id)).toMatchObject({ open: 10080, owed: 80, give_up: null });
+          const body = { amount: 80, note: "Customer refused it" };
+          expect(refusedAs(await send(`/admin/orders/${id}/give-up-delivery`, body))[0]).toBe(409);
+          expect(await money(id)).toEqual(was);
+          const { credit_lines } = await graph<{ credit_lines: object[] }>(["credit_lines.id"], id);
+          expect(credit_lines).toEqual([]);
+          const given = await getContainer()
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({ action: "payment.delivery_given_up", entity_id: id });
+          expect(given).toEqual([]);
+        });
+
+        it("the old payment cannot be closed: alert, and the log keeps the amount of before", async () => {
+          const { id, parcel } = await start(500, false);
+          const error = jest.spyOn(
+            getContainer().resolve(ContainerRegistrationKeys.LOGGER),
+            "error",
+          );
+          const close = jest
+            .spyOn(getContainer().resolve(Modules.PAYMENT), "updatePaymentSession")
+            .mockRejectedValue(new Error("test failure"));
+          await cancelAtCourier(id, parcel);
+          close.mockRestore();
+          expect((await money(id)).open.sort()).toEqual([1500, 2000]);
+          expect(jobAlerts(error)).toContain(
+            `[jobs] ALERT cash payment not lowered after a parcel was closed or cancelled: ids=${id}`,
+          );
+          expect((await dueEntries(id)).at(-1)).toMatchObject([
+            { owed: 1500, open: 2000 },
+            { owed: 1500, open: 3500, failed: true },
+            owner.user.id,
+          ]);
+        });
+
+        it("an online payment has no result yet, so nothing is lowered: the owner gets the alert", async () => {
+          const { id, parcel } = await start(500, false);
+          await besideBkash(id, "open");
+          const error = jest.spyOn(
+            getContainer().resolve(ContainerRegistrationKeys.LOGGER),
+            "error",
+          );
+          await cancelAtCourier(id, parcel);
+          expect(jobAlerts(error)).toEqual([
+            `[jobs] ALERT cash payment not lowered after a parcel was closed or cancelled: ids=${id}`,
+          ]);
+          expect(await money(id)).toMatchObject({ recorded: 5080 });
         });
 
         it.each([500, 2000])("lost, credit %s: the same", async (off) => {
