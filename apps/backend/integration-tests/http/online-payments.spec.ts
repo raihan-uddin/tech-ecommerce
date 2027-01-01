@@ -8,6 +8,7 @@ import orderPaidWithoutStock from "../../src/subscribers/order-paid-without-stoc
 import { COD_PROVIDER, DELIVERY_DHAKA, STORE_PICKUP, seedStore } from "../../src/lib/seed-store";
 import { INTEGRATIONS_MODULE } from "../../src/modules/integrations";
 import type IntegrationsModuleService from "../../src/modules/integrations/service";
+import { withConnectionsLeft } from "../helpers/connections";
 import { staffUser } from "../helpers/staff";
 import {
   SSL_PROVIDER,
@@ -528,10 +529,11 @@ medusaIntegrationTestRunner({
             const ref = (await cart.session()).data.ref!;
             gw.sslRows.set(ref, [{ status: "VALID", amount: cart.total }]);
 
-            expect((await ipn({ status: "VALID", tran_id: ref, amount: cart.total })).status).toBe(
-              200,
-            );
-            const orderId = await paidOrder(cart.cartId);
+            const fields = { status: "VALID", tran_id: ref, amount: cart.total };
+            const orderId = await withConnectionsLeft(container, 1, async () => {
+              expect((await ipn(fields)).status).toBe(200);
+              return paidOrder(cart.cartId);
+            });
             expect(orderId).toBeTruthy();
             expect(await orderPayment(orderId!)).toHaveLength(1);
 

@@ -273,7 +273,9 @@ medusaIntegrationTestRunner({
         expect(await finishPaidOrder(container, cart)).toBe("staff");
         await untouched();
         cart.pay();
-        expect(await finishPaidOrder(container, cart)).toBe("repaired");
+        expect(
+          await withConnectionsLeft(container, 1, () => finishPaidOrder(container, cart)),
+        ).toBe("repaired");
         await finished(cart);
       });
 
@@ -295,7 +297,9 @@ medusaIntegrationTestRunner({
         const cart = await open("sslcommerz");
         cart.pay();
         await stopAt(cart, container.resolve(Modules.ORDER), "addOrderTransactions");
-        expect(await finishPaidOrder(container, cart)).toBe("repaired");
+        expect(
+          await withConnectionsLeft(container, 1, () => finishPaidOrder(container, cart)),
+        ).toBe("repaired");
         await finished(cart);
       });
 
@@ -312,7 +316,9 @@ medusaIntegrationTestRunner({
             id!,
           );
           cart.pay();
-          expect(await finishPaidOrder(container, cart)).toBe("repaired");
+          expect(
+            await withConnectionsLeft(container, 1, () => finishPaidOrder(container, cart)),
+          ).toBe("repaired");
           await wait(20);
           while (listening.size) await Promise.all(listening);
           expect((await actions()).sort()).toEqual([
@@ -502,7 +508,9 @@ medusaIntegrationTestRunner({
           .updateProductVariants(cart.variantId, { manage_inventory: true });
         await stopAt(cart, inventory, "createReservationItems");
         cart.pay();
-        expect(await finishPaidOrder(container, cart)).toBe("repaired");
+        expect(
+          await withConnectionsLeft(container, 1, () => finishPaidOrder(container, cart)),
+        ).toBe("repaired");
         await finished(cart);
         const [entry] = await audit().listAuditEntries({ action: "order.finished_late" });
         expect(entry!.after).toMatchObject({
@@ -537,7 +545,9 @@ medusaIntegrationTestRunner({
         await rows(`update payment_session set status = 'pending'`);
         expect(await finishPaidOrder(container, cart)).toBe("staff");
         cart.pay();
-        expect(await finishPaidOrder(container, cart)).toBe("repaired");
+        expect(
+          await withConnectionsLeft(container, 1, () => finishPaidOrder(container, cart)),
+        ).toBe("repaired");
         await finished(cart);
       });
 

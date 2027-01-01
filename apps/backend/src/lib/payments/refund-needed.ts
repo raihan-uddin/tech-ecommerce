@@ -2,7 +2,7 @@ import { container as appContainer } from "@medusajs/framework";
 import type { Logger } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { currentAuditActor } from "../audit/actor";
-import { recordAudit } from "../audit/record";
+import { actorEmail, recordAuditInTransaction } from "../audit/record";
 import { sessionIdOf } from "./gateway-provider";
 import type { GatewaySlug } from "./gateways";
 import { failureOf } from "../db-failure";
@@ -91,6 +91,8 @@ export async function tellRefundNeeded(needed: RefundNeeded): Promise<boolean> {
     );
   let logged = false;
   try {
+    const actor = currentAuditActor();
+    const email = await actorEmail(appContainer, actor.user_id);
     return await pg.transaction(async (trx) => {
       await trx.raw(
         `select pg_advisory_xact_lock(hashtext('technova.refund_needed'), hashtext(?))`,
@@ -121,15 +123,18 @@ export async function tellRefundNeeded(needed: RefundNeeded): Promise<boolean> {
         [entity_id],
       );
       const cart_id = needed.cart_id ?? rows[0]?.cart_id;
-      const actor = currentAuditActor();
-      await recordAudit(appContainer, {
-        actor,
-        action: handled.rows.length ? "payment.unclear_paid" : "payment.refund_needed",
-        entity_type: "payment",
-        entity_id,
-        after: { gateway, reference, amount, ...(cart_id ? { cart_id } : {}) },
-        source: actor.user_id ? "medusa" : "system",
-      });
+      await recordAuditInTransaction(
+        trx,
+        {
+          actor,
+          action: handled.rows.length ? "payment.unclear_paid" : "payment.refund_needed",
+          entity_type: "payment",
+          entity_id,
+          after: { gateway, reference, amount, ...(cart_id ? { cart_id } : {}) },
+          source: actor.user_id ? "medusa" : "system",
+        },
+        email,
+      );
       return true;
     });
   } catch (err) {

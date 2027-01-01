@@ -8,6 +8,7 @@ import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-stor
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { newCustomer } from "../helpers/customer";
+import { whileAuditRefused } from "../helpers/refused-audit";
 import {
   SSL_PROVIDER,
   BKASH_PROVIDER,
@@ -403,14 +404,12 @@ medusaIntegrationTestRunner({
 
           it("staff could not be told: nothing starts either", async () => {
             const cart = await otherAmount("sslcommerz");
-            jest
-              .spyOn(
-                container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE),
-                "createAuditEntries",
-              )
-              .mockRejectedValue(new Error("down"));
             const before = starts();
-            expect((await cart.startPayment(SSL_PROVIDER)).status).toBeGreaterThanOrEqual(400);
+            const started: { status: number } = await whileAuditRefused(container, () =>
+              cart.startPayment(SSL_PROVIDER),
+            );
+            expect(started.status).toBeGreaterThanOrEqual(400);
+            expect(await entries("refund_needed")).toEqual([]);
             expect(starts()).toBe(before);
             expect((await cart.session()).id).toBe(cart.paymentId);
           });
