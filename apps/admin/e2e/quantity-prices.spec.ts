@@ -267,6 +267,19 @@ test("a row that breaks the rules is marked and nothing is sent", async ({ page 
   expect(await writes()).toEqual([]);
 });
 
+test("no minimum margin: below cost a manager is refused at once, without a question", async ({
+  page,
+}) => {
+  await fakePost("/fake/pricing", { pct: 0 });
+  await open(page, { ...owner, role: "manager" });
+  await amount(page, 1).fill("15999");
+  await save(page).click();
+  await expect(
+    card(page).getByRole("status").filter({ hasText: "Not saved: below the minimum margin" }),
+  ).toContainText("Only the Owner can set it, with a reason.");
+  await expect(card(page).getByRole("button", { name: "Save anyway" })).toHaveCount(0);
+});
+
 test("below the minimum margin: the row warns, a manager is refused, the Owner gives a reason", async ({
   page,
 }) => {

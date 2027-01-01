@@ -91,15 +91,38 @@ medusaIntegrationTestRunner({
         return res.data.cart.items[0].unit_price as number;
       }
 
-      async function costAndMargin(cost: number, minMarginPct: number) {
+      async function costAndMargin(cost: number, minMarginPct?: number) {
         const container = getContainer();
         await container
           .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
           .createVariantCosts([{ variant_id: variantId, cost_amount: cost, source: "manual" }]);
+        if (minMarginPct === undefined) return;
         await container
           .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
           .createShopSettings({ key: "pricing", value: { min_margin_pct: minMarginPct } });
       }
+
+      it.each([0, undefined])("a minimum margin of %s: the cost is the limit", async (minimum) => {
+        const manager = (await staffUser(getContainer(), "manager")).headers;
+        const owner = (await staffUser(getContainer(), "owner")).headers;
+        const sale = (sale_amount: number) => ({
+          sale_amount,
+          starts_at: at(-HOUR),
+          ends_at: at(HOUR),
+        });
+        // No cost price yet: free.
+        expect((await post(sale(1), manager)).status).toBe(200);
+        expect((await end(manager)).status).toBe(200);
+
+        await costAndMargin(3600, minimum);
+        const below = await post(sale(3599), manager);
+        expect(below.status).toBe(409);
+        expect(below.data).toMatchObject({ code: "below_margin", lowest_allowed_amount: 3600 });
+        expect((await post(sale(3599), owner)).status).toBe(409);
+        expect((await post(sale(3600), manager)).status).toBe(200);
+        const reason = { ...sale(3599), below_margin_reason: "Clearance of old stock" };
+        expect((await post(reason, owner)).status).toBe(200);
+      });
 
       it("a sale now: the cart charges it; a second save changes the same sale; ending it; audited", async () => {
         const manager = await staffUser(getContainer(), "manager");

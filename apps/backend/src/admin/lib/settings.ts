@@ -35,7 +35,7 @@ export type { DeliverySettings };
 
 /** What the server uses until the shop saves its own: in stock from 4, both forms on. */
 export const STOCK_DEFAULT: StockSettings = { in_stock_min: 4, out_of_stock_listing: "last" };
-/** What the server uses until the shop saves its own: warn only below cost (#753). */
+/** What the server uses until the shop saves its own: the cost price is the limit (#753). */
 export const PRICING_DEFAULT: PricingSettings = { min_margin_pct: 0 };
 export const DEMAND_DEFAULT: DemandSettings = {
   notify_me: true,

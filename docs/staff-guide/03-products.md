@@ -44,7 +44,7 @@ You never need the menu of the box **Variants** or its **Edit prices** table for
 
 Customers who set a **price alert** at or above the new price get an email.
 
-Is the price too low? Then it is below the cost price plus the minimum margin of your shop, and it is not saved. Check the number. Only the Owner can save it all the same: write why under **Why this price?** and press **Save with this reason**. The reason goes to the activity log, so do not write cost prices there. Roles that cannot see cost prices can only raise the price of a product that has a cost price. Is the minimum margin of your shop 0%? Then a price below cost only gives a warning, and **Save anyway** saves it.
+Is the price too low? Then it is below the cost price plus the minimum margin of your shop, and it is not saved. Check the number. Only the Owner can save it all the same: write why under **Why this price?** and press **Save with this reason**. The reason goes to the activity log, so do not write cost prices there. Roles that cannot see cost prices can only raise the price of a product that has a cost price. Is the minimum margin of your shop 0%? Then the lowest price is the cost price itself.
 
 Roles that may see prices but not change them see the box without the field and the button.
 

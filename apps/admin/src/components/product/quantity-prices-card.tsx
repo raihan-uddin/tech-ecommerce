@@ -252,7 +252,6 @@ function Editor({
   // Problems show once a field has text, and for every row after a save was tried.
   const [tried, setTried] = useState(false);
   const [reason, setReason] = useState("");
-  const [low, setLow] = useState<{ pieces: number; lowest: number }[] | null>(null);
   const dirty = isDirty(rowsOf(from), rows);
   useLeaveWarning(dirty);
   // A later read with other tiers fills the rows only while nothing is typed: typing is kept.
@@ -312,7 +311,6 @@ function Editor({
     setFrom(fresh.tiers);
     setRows(rowsOf(fresh.tiers));
     setTried(false);
-    setLow(null);
     mutation.reset();
   }
 
@@ -324,7 +322,6 @@ function Editor({
   function change(next: Row[]) {
     setRows(next);
     setSaved(false);
-    setLow(null);
     if (mutation.isError) mutation.reset();
   }
   const set = (i: number, patch: Partial<Row>) =>
@@ -336,21 +333,11 @@ function Editor({
     change([...rows, { quantity: next ? String(next) : "", amount: "" }]);
   }
 
-  function go(confirmed: boolean) {
+  // The server decides about a price that is too low; the Owner goes on with a reason (issue 2435).
+  function go() {
     if (sending.current) return;
     setTried(true);
     if (!tiers) return;
-    // With a minimum margin the server decides, and the Owner goes on with a reason (issue 2435).
-    if (!confirmed && guard?.pct === 0) {
-      const under = tiers
-        .map((t) => ({ pieces: t.min_quantity, lowest: marginFloor(guard, t.amount) }))
-        .filter((x): x is { pieces: number; lowest: number } => x.lowest !== null);
-      if (under.length) {
-        setLow(under);
-        return;
-      }
-    }
-    setLow(null);
     sending.current = true;
     mutation.mutate({ send: tiers, typed: rows });
   }
@@ -363,7 +350,7 @@ function Editor({
   return (
     <Card
       title={title}
-      save={{ dirty, pending: mutation.isPending, onSave: () => go(false), saved, label: T.save }}
+      save={{ dirty, pending: mutation.isPending, onSave: go, saved, label: T.save }}
     >
       <p className="text-body-sm text-fg-secondary">{T.help}</p>
       <ListNotes data={data} />
@@ -435,27 +422,6 @@ function Editor({
           {T.fixFirst}
         </p>
       ) : null}
-      {low ? (
-        <Alert
-          variant="warning"
-          live
-          title={T.tooLow.title}
-          action={
-            <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" onClick={() => setLow(null)}>
-                {T.tooLow.back}
-              </Button>
-              <Button onClick={() => go(true)}>{T.tooLow.confirm}</Button>
-            </div>
-          }
-        >
-          <ul className="flex flex-col gap-1">
-            {low.map((x) => (
-              <li key={x.pieces}>{T.tooLow.row(formatNumber(x.pieces), formatPrice(x.lowest))}</li>
-            ))}
-          </ul>
-        </Alert>
-      ) : null}
       {marginRefusal(mutation.error) ? null : state === "conflict" || refused ? (
         <Alert
           variant="warning"
@@ -477,7 +443,7 @@ function Editor({
           action={
             // With the reason on the screen, its own button saves again.
             state === "forbidden" || asked ? null : (
-              <Button variant="secondary" onClick={() => go(true)}>
+              <Button variant="secondary" onClick={go}>
                 {T.retry}
               </Button>
             )
