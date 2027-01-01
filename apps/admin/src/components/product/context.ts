@@ -15,6 +15,8 @@ export type Rights = {
   audit: boolean;
   /** Hide from Google (`seo_noindex`): catalogue.edit, or catalogue.edit_content with content.publish. */
   noindex: boolean;
+  /** The Owner: may save a sale below the minimum margin, with a reason (issue 2390). */
+  owner?: boolean;
 };
 
 export type ProductScreenContext = {

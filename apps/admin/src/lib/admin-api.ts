@@ -9,7 +9,7 @@ import type { FetchLike } from "./medusa-auth.ts";
  * place to review. A `:name` segment is one id of that kind (ID below); every other segment must
  * match exactly, case included. So `/admin/products/export` is not `/admin/products/:product`.
  */
-type Method = "GET" | "POST";
+type Method = "GET" | "POST" | "DELETE";
 
 /** Medusa's ids: a prefix and a ULID (generateEntityId). Nothing else stands in for an id. */
 const ULID = "[0-9A-HJKMNP-TV-Z]{26}";
@@ -95,6 +95,8 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["POST"], path: "/admin/variants/:variant/cost" },
   // Quantity prices on the product screen (#2366).
   { methods: ["GET", "POST"], path: "/admin/variants/:variant/quantity-prices" },
+  // Put on sale (issue 2390): DELETE ends the open sale and takes no body.
+  { methods: ["GET", "POST", "DELETE"], path: "/admin/variants/:variant/sale" },
   // Photos (R1-10). Only the upload takes a file.
   { methods: ["POST"], path: "/admin/uploads", multipart: true },
   { methods: ["GET"], path: "/admin/media" },
@@ -164,7 +166,8 @@ export function refuse(req: PassRequest): Refusal | null {
   if (req.site !== "same-origin") return { status: 403, error: "refused" };
   const route = allowedRoute(req.method, req.path);
   if (!route || req.search.length > QUERY_LIMIT) return { status: 403, error: "refused" };
-  if (req.method === "GET") return null;
+  // No body is forwarded for these (app/api/admin/[...path]/route.ts).
+  if (req.method === "GET" || req.method === "DELETE") return null;
   const mime = req.contentType?.split(";")[0]?.trim().toLowerCase() ?? "";
   const multipart = mime === "multipart/form-data";
   if (!(mime === "application/json" || (multipart && route.multipart))) {

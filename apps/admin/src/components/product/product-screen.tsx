@@ -29,6 +29,7 @@ import { CardScope, ProductContext, type Rights } from "./context.ts";
 import { QuantityPricesCard } from "./quantity-prices-card.tsx";
 import { SeoCard } from "./seo-card.tsx";
 import { AdvancedSeoCard } from "./seo-advanced-card.tsx";
+import { SaleCards } from "./sale-card.tsx";
 import { DetailsCard, SpecsCard } from "./specs-card.tsx";
 import { StatusCard } from "./status-card.tsx";
 import { StockCard } from "./stock-card.tsx";
@@ -274,6 +275,7 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
           </div>
           <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
             {scoped("basics", <BasicsCard />)}
+            {scoped("sale", <SaleCards />)}
             {scoped("quantity-prices", <QuantityPricesCard />)}
             {scoped("specs", <SpecsCard oldAdmin={old} />)}
             {scoped("details", <DetailsCard />)}

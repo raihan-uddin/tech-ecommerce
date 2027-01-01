@@ -997,6 +997,18 @@ const server = createServer(async (req, res) => {
     if (v) v.shop = shop;
     return send(res, 204);
   }
+  // Put on sale (issue 2390). Someone else changes a variant's open sale meanwhile: `{id, amount?,
+  // sold_out?}`; `/fake/sale/warn` makes the next save answer with a warning.
+  if (req.method === "POST" && url.pathname === "/fake/sale/touch") {
+    const { id: vid, ...change } = JSON.parse(raw);
+    const x = (sales.get(vid) ?? []).at(-1);
+    if (x) Object.assign(x, change, { updated_at: saleStamp() });
+    return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/sale/warn") {
+    saleWarn = true;
+    return send(res, 204);
+  }
   if (req.method === "GET" && url.pathname === "/fake/prices/variant") {
     return send(res, 200, allVariants().find((v) => v.id === url.searchParams.get("id")) ?? null);
   }
@@ -1141,6 +1153,8 @@ const server = createServer(async (req, res) => {
   if (madeAnswer) return send(res, ...madeAnswer);
   if (pricesRoute(req, url, body, res)) return;
   if (await seoRoute(req, url, body, res)) return;
+  const saleAnswer = await saleRoute(req, url, body);
+  if (saleAnswer) return send(res, ...saleAnswer);
   if (url.pathname === `/admin/products/${PRODUCT_ID}`) {
     if (req.method === "POST") {
       if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
@@ -1384,6 +1398,12 @@ function stockRoutes(method, url, body) {
 const VARIANT_2 = "variant_01JG3Z8Q4W5E6R7T8Y9W0V1V02";
 const MAX_SHOP_PRICE = 100_000_000;
 let prices = new Map();
+// Put on sale (issue 2390): the variant's own sales, oldest first, as variant-sale.ts keeps them.
+let sales = new Map();
+/** `/fake/sale/warn`: the next save answers with the sold-out check's warning. */
+let saleWarn = false;
+let saleVersion = 0;
+const saleStamp = () => new Date(Date.UTC(2027, 0, 1, 0, 0, ++saleVersion)).toISOString();
 
 function freshPrices() {
   return {
@@ -1397,6 +1417,8 @@ function freshPrices() {
 }
 
 function resetPrices() {
+  sales = new Map();
+  saleWarn = false;
   prices = new Map([
     [VARIANT_ID, freshPrices()],
     [VARIANT_2, { ...freshPrices(), shop: 24000, card: null, cost: null }],
@@ -1653,6 +1675,126 @@ function quantityPricesRoute(req, url, body, res) {
     return true;
   }
   return false;
+}
+
+// --- Put on sale (issue 2390): GET/POST/DELETE /admin/variants/:id/sale, as the server answers.
+// Dates without an offset are Dhaka times; below cost plus the 10% minimum margin only the Owner,
+// with a reason (409 below_margin otherwise).
+const dhaka = (s) => new Date(/[Zz]|[+-]\d{2}:\d{2}$/.test(s) ? s : `${s}:00+06:00`);
+function saleState(x, now) {
+  if (x.status !== "active") return "cancelled";
+  if (new Date(x.ends_at) <= now) return "ended";
+  if (new Date(x.starts_at) > now) return "upcoming";
+  return "current";
+}
+function saleView(id) {
+  const v = prices.get(id);
+  const paid = v.cfp ? null : (v.region ?? v.shop);
+  const now = new Date();
+  const out = {
+    variant_id: id,
+    paid_amount: paid,
+    call_for_price: v.cfp,
+    sales: [...(sales.get(id) ?? [])].reverse().map((x) => ({
+      price_list_id: x.id,
+      updated_at: x.updated_at,
+      state: saleState(x, now),
+      starts_at: x.starts_at,
+      ends_at: x.ends_at,
+      amount: x.amount,
+      percent: paid ? Math.round(((paid - x.amount) / paid) * 1000) / 10 : null,
+      flash: x.flash ? { quantity: x.flash.quantity, sold_out: x.sold_out === true } : null,
+    })),
+    other_sales: [],
+  };
+  if (can("cost.view")) {
+    out.margin = {
+      cost_amount: v.cost,
+      min_margin_pct: 10,
+      lowest_allowed_amount: v.cost === null ? null : Math.ceil((v.cost * 100) / 90),
+    };
+  }
+  return { sale: out };
+}
+async function saleRoute(req, url, body) {
+  const m = url.pathname.match(/^\/admin\/variants\/([\w-]+)\/sale$/);
+  if (!m) return null;
+  const id = m[1];
+  const v = prices.get(id);
+  if (!v) return [404, { message: "Variant not found" }];
+  if (req.method === "GET") {
+    return can("prices.view") ? [200, saleView(id)] : [403, { message: "Not allowed" }];
+  }
+  if (!can("prices.edit")) return [403, { type: "not_allowed", message: "Not allowed" }];
+  // A save is checked against the margin: it needs cost.view as well (as the real route table).
+  if (req.method === "POST" && !can("cost.view")) {
+    return [403, { type: "not_allowed", message: "Not allowed" }];
+  }
+  if (req.method === "POST" && "below_margin_reason" in body && me.role !== "owner") {
+    return [403, { type: "not_allowed", message: "Not allowed" }];
+  }
+  if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
+  const list = sales.get(id) ?? [];
+  const now = new Date();
+  const open = list.find((x) => ["current", "upcoming"].includes(saleState(x, now)));
+  // The editor's `expected` (POST body, DELETE query) must still name the open sale.
+  const expected =
+    req.method === "DELETE"
+      ? url.searchParams.has("price_list_id")
+        ? {
+            price_list_id: url.searchParams.get("price_list_id") || null,
+            updated_at: url.searchParams.get("updated_at") || null,
+          }
+        : undefined
+      : body.expected;
+  if (req.method === "DELETE") bodies.set(`${url.pathname}#delete`, expected ?? null);
+  if (
+    expected &&
+    (expected.price_list_id !== (open?.id ?? null) ||
+      expected.updated_at !== (open?.updated_at ?? null))
+  ) {
+    return [409, { type: "not_allowed", code: "sale_changed", message: "changed" }];
+  }
+  if (req.method === "DELETE") {
+    if (open) {
+      if (saleState(open, now) === "current") open.ends_at = now.toISOString();
+      else open.status = "draft";
+      open.updated_at = saleStamp();
+    }
+    return [200, saleView(id)];
+  }
+  if (req.method !== "POST") return null;
+  const paid = v.cfp ? null : (v.region ?? v.shop);
+  const bad = (message) => [400, { type: "invalid_data", message }];
+  if ((body.sale_amount === undefined) === (body.percent === undefined)) return bad("one of");
+  if (v.cfp) return bad("This variant is call for price.");
+  const amount = body.sale_amount ?? Math.round((paid * (100 - body.percent)) / 100);
+  if (amount < 1 || amount >= paid) return bad("The sale price must be lower.");
+  const starts = dhaka(body.starts_at);
+  const ends = dhaka(body.ends_at);
+  if (Number.isNaN(starts.getTime()) || Number.isNaN(ends.getTime()) || ends <= starts) {
+    return bad("dates");
+  }
+  if (ends <= now) return bad("The end must be in the future.");
+  if (v.cost !== null && amount * 90 < v.cost * 100 && !body.below_margin_reason) {
+    return [409, { type: "not_allowed", code: "below_margin", message: "below margin" }];
+  }
+  const fields = {
+    status: "active",
+    starts_at: starts.toISOString(),
+    ends_at: ends.toISOString(),
+    amount,
+    flash: body.flash ?? null,
+    sold_out: false,
+    updated_at: saleStamp(),
+  };
+  if (open) Object.assign(open, fields);
+  else sales.set(id, [...list, { id: `plist_${list.length + 1}`, ...fields }]);
+  if (saleWarn) {
+    saleWarn = false;
+    return [200, { ...saleView(id), warning: "Saved. The sold-out check did not run." }];
+  }
+  return [200, saleView(id)];
 }
 
 // --- Product content (issue 2371): POST /admin/products/:id/content ---

@@ -484,6 +484,94 @@ export const PRICES = {
   },
 } as const;
 
+/** The product screen's Sale card and the sale line on the cash tile (issue 2390). */
+export const SALE = {
+  title: "Sale",
+  titleOf: (variant: string) => `Sale · ${variant}`,
+  help: "A lower price for a time. The shop shows the normal price struck through. If a campaign is cheaper, customers get the lower price; sales never add up.",
+  none: "Not on sale.",
+  now: (amount: string, was: string, until: string) => `${amount} now, was ${was} until ${until}`,
+  nowOpenEnded: (amount: string, was: string) => `${amount} now, was ${was}`,
+  upcoming: (amount: string, from: string, until: string | null) =>
+    until ? `${amount} from ${from} until ${until}` : `${amount} from ${from}`,
+  soldOutNow: (amount: string, paid: string, until: string | null) =>
+    until
+      ? `Flash deal at ${amount} is sold out: customers pay ${paid}. It runs until ${until}.`
+      : `Flash deal at ${amount} is sold out: customers pay ${paid}.`,
+  notBelow: (amount: string, paid: string, advice: "change" | "end" | null) =>
+    `The sale price ${amount} is not below the price now (${paid}), so customers pay ${paid}.${
+      advice === "change"
+        ? " Change the sale or end it."
+        : advice === "end"
+          ? " You can end it."
+          : ""
+    }`,
+  ended: (amount: string, at: string) => `Last sale: ${amount}, ended ${at}`,
+  cancelled: (amount: string) => `Last sale: ${amount}, cancelled before it started`,
+  other: (title: string, amount: string, until: string | null) =>
+    until ? `Also in “${title}”: ${amount} until ${until}` : `Also in “${title}”: ${amount}`,
+  flashBadge: "Flash deal",
+  by: "Give the sale as",
+  byAmount: "Price (৳)",
+  byPercent: "% off",
+  amountField: "Sale price (whole taka)",
+  percentField: "Percent off (1–90)",
+  isPercent: (pct: number) => `${pct}% off the price customers pay now`,
+  isAmount: (amount: string) => `Sale price ${amount}`,
+  paid: (amount: string) => `Customers pay ${amount} now.`,
+  starts: "Starts (Bangladesh time)",
+  ends: "Ends (Bangladesh time)",
+  flash: "Show as a flash deal",
+  flashHelp: "A countdown to the end, and a bar of how many are claimed out of the deal quantity.",
+  quantity: "Deal quantity",
+  quantityHelp: "When this many are ordered, customers pay the normal price again.",
+  errors: {
+    price: "Enter the sale price in whole taka.",
+    above: "The sale price must be lower than the price customers pay now.",
+    percent: "Enter a whole percent from 1 to 90.",
+    dates: "Enter a start and an end date and time.",
+    order: "The sale must end after it starts.",
+    past: "The end is in the past.",
+    quantity: "Enter the deal quantity as a whole number from 1.",
+    reason: "Write a reason of 3 to 500 characters.",
+  } as Record<string, string>,
+  belowMargin: (pct: number, lowest: string) =>
+    `Below cost plus the minimum margin (${pct}%). The lowest price that keeps it is ${lowest}.`,
+  belowMarginOwner: "Only you can save it, with a reason.",
+  belowMarginOthers: "Only the Owner can save a sale this low.",
+  reason: "Reason (the activity log keeps it)",
+  refused:
+    "Not saved: this sale price is below cost plus the minimum margin. Only the Owner can set it, with a reason.",
+  needReason:
+    "Not saved: this sale price is below cost plus the minimum margin. Write a reason below and save again.",
+  refused400:
+    "The shop did not take this sale. The card now shows the price customers pay: check the sale price and the dates, then save again.",
+  listChanged:
+    "This sale was changed in the old admin (other products or customer groups were added). Change it there.",
+  busy: "Another price save of this product is still running. Try again in a moment.",
+  changed:
+    "The sale changed while you were editing. Load it again: what you typed here is replaced.",
+  callForPrice: "This product is call for price. Give it a price before putting it on sale.",
+  noPrice: "Give the product a cash price first: without one it cannot go on sale.",
+  loading: "Loading the sale…",
+  loadError: "The sale could not be loaded.",
+  save: "Save sale",
+  end: "End sale",
+  cancelUpcoming: "Cancel sale",
+  endTitle: "End the sale now?",
+  endBody: "Customers pay the normal price from now on.",
+  cancelTitle: "Cancel the sale?",
+  cancelBody: "It will not start.",
+  endDropsInput: "What you changed on the card and did not save is dropped.",
+  endConfirm: "End sale",
+  cancelConfirm: "Cancel sale",
+  back: "Keep it",
+  readOnly: "Your role can see sales but not change them.",
+  endOnly: "Your role can end a sale but not set one.",
+  soldOutCheckLater:
+    "Saved. Whether the deal quantity is already sold could not be checked now; it is checked again with the next order.",
+} as const;
+
 /** The product's photos card (issue 2315). */
 export const PHOTOS = {
   title: "Photos",

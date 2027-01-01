@@ -29,6 +29,7 @@ import {
 import { statusOf } from "../../lib/product.ts";
 import { StatTile } from "../ui/index.ts";
 import { useProduct } from "./context.ts";
+import { saleKey, saleLine, useSale } from "./sale-card.tsx";
 
 const T = PRICES;
 const LINK =
@@ -85,6 +86,9 @@ function VariantPrices({
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+  // The sale line under the cash price, from the Sale card's query (issue 2390).
+  const sale = useSale(variant.id, r.view);
+  const onSale = sale.data ? saleLine(sale.data.sale) : null;
   const [editing, setEditing] = useState<Editing>(null);
   const [saved, setSaved] = useState(false);
   const [ask, setAsk] = useState<"on" | "off" | null>(null);
@@ -137,7 +141,11 @@ function VariantPrices({
   }
 
   const p = query.data.pricing;
+  // The Sale card reads the price customers pay and the margin: it follows every price read and
+  // write here (review of #2412).
+  const saleFollows = () => void qc.invalidateQueries({ queryKey: saleKey(variant.id) });
   const reload = async () => {
+    saleFollows();
     await query.refetch();
   };
   /**
@@ -148,6 +156,7 @@ function VariantPrices({
     const now = await adminFetch<PricingAnswer>(pricingPath(variant.id));
     if (pricingChanged(p, now.pricing)) throw new ApiError(409);
     await write().then(async (answer) => {
+      saleFollows();
       qc.setQueryData(key, answer ?? (await adminFetch<PricingAnswer>(pricingPath(variant.id))));
       // The quantity prices card checks its rows against the price of one piece (#2366).
       void qc.invalidateQueries({ queryKey: ["variant-quantity-prices", variant.id] });
@@ -196,6 +205,7 @@ function VariantPrices({
         <Tile
           label={T.cash}
           value={cash}
+          hint={onSale ?? undefined}
           unset={!p.call_for_price && p.amount === null}
           change={r.shop && !p.call_for_price ? () => start("cash") : undefined}
           changeLabel={T.changeLabel(T.cash, name)}
