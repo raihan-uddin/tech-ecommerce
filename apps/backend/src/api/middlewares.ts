@@ -111,6 +111,7 @@ import { chargeArrivedAfter } from "../lib/return-arrived";
 import { refuseBeforeDelivery, refuseOtherAmount } from "../lib/cash-advance";
 import { keepCashOpenAfter, refuseMoreThanCollected } from "../lib/cash-payment";
 import { isOwnDelivery } from "../lib/couriers";
+import { parcelTextProblem, type ParcelLabel } from "../lib/parcel-links";
 import { refuseMoneyOnDraft } from "../lib/draft-payment";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { refuseQueuePackOfRefunded } from "../lib/order-queue";
@@ -447,7 +448,7 @@ export function requireTrackingNumber(
     return;
   }
   if (!body?.labels?.length) return refuseTrackingNumber(res);
-  checkLabels(req, res, next);
+  return checkLabels(req, res, next);
 }
 
 const refuseTrackingNumber = (res: MedusaResponse) =>
@@ -457,9 +458,14 @@ const refuseTrackingNumber = (res: MedusaResponse) =>
   });
 
 /** The same rules for the labels of a new fulfilment, which may have none yet. */
-export function checkLabels(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
-  type Label = { tracking_number?: unknown; tracking_url?: unknown };
-  const labels = (req.body as { labels?: Label[] } | undefined)?.labels ?? [];
+export async function checkLabels(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const body = req.body as
+    { labels?: ParcelLabel[]; additional_data?: { courier?: unknown } } | undefined;
+  const labels = body?.labels ?? [];
   const ok =
     Array.isArray(labels) &&
     labels.every(
@@ -476,23 +482,19 @@ export function checkLabels(req: MedusaRequest, res: MedusaResponse, next: Medus
     });
     return;
   }
-  // Only http(s) tracking links are stored (they end up in emails and the account page).
-  const unsafe = labels.some(
-    (l) =>
-      typeof l.tracking_url === "string" &&
-      l.tracking_url.trim() !== "" &&
-      !/^https?:\/\//i.test(l.tracking_url.trim()),
-  );
-  if (unsafe) {
-    res.status(400).json({
-      type: "invalid_data",
-      message: "The tracking URL must start with http:// or https://.",
-    });
+  // They end up in emails and on the account page.
+  const problem = await parcelTextProblem(req.scope, labels, {
+    courier: body?.additional_data?.courier,
+    fulfillmentId: req.params.fulfillment_id,
+  });
+  if (problem) {
+    res.status(400).json({ type: "invalid_data", message: problem });
     return;
   }
   // Core has checked and copied the body by now: the copy is what its route saves.
-  for (const l of (req.validatedBody as { labels?: Label[] } | undefined)?.labels ?? []) {
+  for (const l of (req.validatedBody as { labels?: ParcelLabel[] } | undefined)?.labels ?? []) {
     l.tracking_number = (l.tracking_number as string).trim();
+    if (typeof l.tracking_url === "string") l.tracking_url = l.tracking_url.trim();
   }
   next();
 }

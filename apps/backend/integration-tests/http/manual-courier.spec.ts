@@ -4,6 +4,11 @@ import { asValue } from "@medusajs/framework/awilix";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { cashToRecord, type Fulfillment, type Payment } from "../../src/admin/lib/orders";
 import { BREVO_API } from "../../src/lib/email/brevo";
+import {
+  COURIER_NAME_ADDRESS,
+  PARCEL_LINK_REFUSED,
+  PARCEL_NUMBER_ADDRESS,
+} from "../../src/lib/parcel-link-text";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import {
   COD_PROVIDER,
@@ -25,6 +30,7 @@ jest.setTimeout(180 * 1000);
 const realFetch = global.fetch;
 let sent: { to: string; subject: string; text: string }[] = [];
 const TEMPLATE = "https://track.example.test/pathao?id={tracking_number}";
+const TYPED = "https://track.example.test/my-parcel/PA1234";
 
 async function configureEmail(container: MedusaContainer) {
   const { settings, secrets } = prepareValues("email", CONNECTORS.email!, {
@@ -173,11 +179,30 @@ medusaIntegrationTestRunner({
           expect(odd.status).toBe(400);
           expect(odd.data.message).toMatch(/no spaces/);
         }
-        const evil = await ship([
-          { tracking_number: "PA1234", tracking_url: "javascript:alert(1)", label_url: "" },
-        ]);
-        expect(evil.status).toBe(400);
-        expect(evil.data.message).toMatch(/http/);
+        // Only the website of a courier whose link is saved, for the Owner too; and no address in
+        // the number or the courier's name.
+        const owner = await staffUser(container, "owner");
+        const label = { tracking_number: "PA1234", tracking_url: "", label_url: "" };
+        for (const headers of [manager.headers, owner.headers]) {
+          for (const [change, courier, message] of [
+            [{ tracking_url: "https://other.example.test/1" }, "pathao", PARCEL_LINK_REFUSED],
+            [{ tracking_url: "http://track.example.test/1" }, "pathao", PARCEL_LINK_REFUSED],
+            [{ label_url: "https://other.example.test/1" }, "Other van", PARCEL_LINK_REFUSED],
+            [{ tracking_number: "other.test/PA1234" }, "pathao", PARCEL_NUMBER_ADDRESS],
+            [{}, "other.test", COURIER_NAME_ADDRESS],
+          ] as const) {
+            const res = await api.post(
+              `/admin/orders/${order.id}/fulfillments/${fulfillmentId}/shipments`,
+              {
+                items: lines,
+                labels: [{ ...label, ...change }],
+                additional_data: { courier },
+              },
+              opts(headers),
+            );
+            expect([res.status, res.data.message]).toEqual([400, message]);
+          }
+        }
         // Core's own fulfillment routes refuse such links themselves since Medusa 2.23 (`safeHttpUrl`);
         // kept as a guard for upgrades (security review L1).
         const coreShipment = await api.post(
@@ -245,6 +270,21 @@ medusaIntegrationTestRunner({
           expect(odd.status).toBe(400);
           expect(odd.data.message).toMatch(text);
         }
+        const elsewhere = await api.post(
+          "/admin/fulfillments",
+          {
+            location_id,
+            provider_id,
+            order_id: order.id,
+            delivery_address: {},
+            items: [{ title: "Camera", sku: "X", quantity: 1, barcode: "" }],
+            labels: [{ ...label, tracking_url: "https://other.example.test/1" }],
+            data: null,
+            metadata: null,
+          },
+          opts(manager.headers),
+        );
+        expect([elsewhere.status, elsewhere.data.message]).toEqual([400, PARCEL_LINK_REFUSED]);
         const labelled = await coreLabel(" CORE1234 ");
         expect(labelled.status).toBe(200);
         const [{ labels }] = (await container
@@ -260,7 +300,8 @@ medusaIntegrationTestRunner({
           {
             items: lines,
             // Saved without the spaces at the ends (issue 1710): the answers below are exact.
-            labels: [{ tracking_number: " PA1234 ", tracking_url: "", label_url: "" }],
+            // A typed link of that courier is used instead of its saved one.
+            labels: [{ ...label, tracking_number: " PA1234 ", tracking_url: ` ${TYPED} ` }],
             // The admin sends the courier here; backend's shipment hook stores it on the fulfilment.
             additional_data: { courier: "pathao" },
           },
@@ -272,7 +313,7 @@ medusaIntegrationTestRunner({
         expect(email!.to).toBe("shopper@example.test"); // the checkout email
         expect(email!.text).toContain("Courier: Pathao");
         expect(email!.text).toContain("Tracking number: PA1234");
-        expect(email!.text).toContain("https://track.example.test/pathao?id=PA1234");
+        expect(email!.text).toContain(TYPED);
         // The notification row keeps ids only; courier and tracking are read at send time.
         const [row] = await container
           .resolve(Modules.NOTIFICATION)
@@ -289,7 +330,7 @@ medusaIntegrationTestRunner({
             {
               courier: "Pathao",
               tracking_number: "PA1234",
-              tracking_url: "https://track.example.test/pathao?id=PA1234",
+              tracking_url: TYPED,
             },
           ],
         });

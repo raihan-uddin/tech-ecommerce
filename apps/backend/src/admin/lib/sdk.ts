@@ -9,6 +9,11 @@ import {
   RULED_PRICE,
   TOO_MANY_PRICES,
 } from "../../lib/price-margin-text";
+import {
+  COURIER_NAME_ADDRESS,
+  PARCEL_LINK_REFUSED,
+  PARCEL_NUMBER_ADDRESS,
+} from "../../lib/parcel-link-text";
 import { CURRENCY_LIST_REFUSED, TAX_BUSY, TAX_OWNER_ONLY } from "../../lib/tax-setting-text";
 import { bnMonth } from "./dates";
 import Medusa, { FetchError } from "@medusajs/js-sdk";
@@ -232,6 +237,13 @@ const KNOWN_BN: Record<string, string> = {
   [FALLBACK]: "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
   "Your role does not allow this.": "আপনার রোলে এটি করা যায় না।",
   "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",
+  // lib/parcel-link-text.ts
+  [PARCEL_LINK_REFUSED]:
+    "কিছু সেভ হয়নি: এই ট্র্যাকিং লিংকটি এমন কোনো কুরিয়ারের ওয়েবসাইটের নয়, যার লিংক Settings → Business & legal → কুরিয়ার ট্যাবে সেভ করা আছে। লিংকের ঘরটি ফাঁকা রাখুন, অথবা মালিককে সেখানে কুরিয়ারের লিংক যোগ করতে বলুন।",
+  [PARCEL_NUMBER_ADDRESS]:
+    "কিছু সেভ হয়নি: ট্র্যাকিং নম্বরের ঘরে ওয়েব ঠিকানা দেওয়া যাবে না। শুধু নম্বরটি লিখুন।",
+  [COURIER_NAME_ADDRESS]:
+    "কিছু সেভ হয়নি: কুরিয়ারের নামে ওয়েব ঠিকানা দেওয়া যাবে না। আপনি ওয়েব ঠিকানা লিখতে না চাইলে ডটের পরে একটি স্পেস দিন।",
   // lib/tax-setting-text.ts
   [TAX_OWNER_ONLY]:
     "কিছুই সেভ হয়নি। ভ্যাটের সেটিংস (দামের মধ্যে ভ্যাট ধরা আছে কি না, আর ভ্যাট নিজে থেকে যোগ হবে কি না), শপের মুদ্রাগুলো এবং রিজিয়নের মুদ্রা ও দেশ শুধু মালিক বদলাতে পারেন। এগুলো যেমন আছে তেমনই রাখুন, অথবা মালিককে বলুন।",
