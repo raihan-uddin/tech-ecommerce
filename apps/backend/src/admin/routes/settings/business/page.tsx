@@ -1634,6 +1634,14 @@ function CouriersSection({ canEdit }: { canEdit: boolean }) {
                 )}
               </div>
             ))}
+            {!canEdit && (
+              <Text size="small" className="text-ui-fg-subtle">
+                {t({
+                  en: "Only the Owner can change this.",
+                  bn: "শুধু মালিক এটি বদলাতে পারেন।",
+                })}
+              </Text>
+            )}
             {canEdit && (
               <div className="flex justify-end">
                 <Button
@@ -2051,7 +2059,7 @@ const BusinessSettingsPage = () => {
     {
       key: "couriers",
       label: { en: "Couriers", bn: "কুরিয়ার" },
-      content: settingsView && <CouriersSection canEdit={access.edit} />,
+      content: settingsView && <CouriersSection canEdit={access.couriers} />,
     },
     {
       key: "integrations",

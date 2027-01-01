@@ -20,7 +20,7 @@ Mostly for the Owner and the Manager. Where: **Settings**. Only the Owner can ch
 | VAT | The VAT rate, and whether prices already include it. Ask your accountant first. Orders already placed do not change. A saved rate counts for new carts; an order from a cart that was already open can still have the old VAT, or none, on its invoice. So save a rate at a quiet hour, and check the invoice of a test order from a new cart |
 | Delivery | Free delivery above an amount (empty = off) |
 | Payments | The order and the names of the payment methods, from and up to which amount each one shows, for which districts, and the customer fee for online payment (percent). You can also let unpaid pickup orders be cancelled after some hours (empty = never) |
-| Couriers | The tracking link of each courier |
+| Couriers | The tracking link of each courier. Only the Owner can change the links |
 | Integrations | Email sending (Brevo key, sender and **live** mode), Google Analytics, payment companies, couriers and Cloudflare Access |
 
 **Delivery charges** (inside and outside Dhaka) are not here. They are under **Settings → Locations & Shipping**: open your showroom, find the delivery option and press **Edit prices** in its menu. There are two columns, **Price BDT** and **Price Bangladesh**. Type the same number in both and press **Save**. If they differ, the website and checkout both use **Price Bangladesh**, and **Settings → Business & legal**, tab **Delivery**, tells you so. **Never leave a box empty**: without a price customers cannot choose that delivery. Do not add a price that depends on the order amount here: the website cannot show it. For free delivery use the tab **Delivery** only.

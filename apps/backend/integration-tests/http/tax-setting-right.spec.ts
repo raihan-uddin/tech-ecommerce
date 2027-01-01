@@ -259,6 +259,25 @@ medusaIntegrationTestRunner({
         expect(now.data.value).toEqual(body.value);
       });
 
+      it("the couriers' tracking links: only the Owner changes them, others read them", async () => {
+        const body = {
+          value: {
+            tracking_url_templates: { pathao: "https://track.example.test/{tracking_number}" },
+          },
+        };
+        const before = (await api.get("/admin/settings/couriers", { headers: owner })).data.value;
+        for (const headers of [manager, ...editors.map(([, h]) => h)]) {
+          for (const key of ["couriers", "Couriers"]) {
+            expect((await post(`/admin/settings/${key}`, body, headers)).status).toBe(403);
+          }
+          const read = await api.get("/admin/settings/couriers", { headers });
+          expect(read.data.value).toEqual(before);
+        }
+        expect((await post("/admin/settings/couriers", body, owner)).status).toBe(200);
+        const now = await api.get("/admin/settings/couriers", { headers: editors[0]![1] });
+        expect(now.data.value).toEqual(body.value);
+      });
+
       it("the stored value is read under the lock that Settings → Tax holds too", async () => {
         let release!: () => void;
         const released = new Promise<void>((r) => (release = r));
