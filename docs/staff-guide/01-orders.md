@@ -12,14 +12,14 @@ A cash on delivery (COD) order goes from **New** to **Packed**, **Shipped** and 
 
 Your role decides which buttons work. If a button is missing or refused, ask a colleague with the right role.
 
-| Job                                                     | Who can do it                                    |
-| ------------------------------------------------------- | ------------------------------------------------ |
-| Call the customer, write notes, cancel an unpaid order  | Owner, Manager, Order manager, Sales / Showroom  |
+| Job | Who can do it |
+|---|---|
+| Call the customer, write notes, cancel an unpaid order | Owner, Manager, Order manager, Sales / Showroom |
 | Pack, enter the courier, mark as delivered or picked up | Owner, Manager, Order manager, Warehouse / Stock |
-| Switch on **Ready for pickup at the showroom**          | Owner, Manager, Order manager, Sales / Showroom  |
-| Print invoices and parcel labels                        | Everyone who sees orders                         |
-| Record money (**Cash received**, **Payment received**)  | Owner, Manager, Accounts                         |
-| Refund                                                  | Owner                                            |
+| Switch on **Ready for pickup at the showroom** | Owner, Manager, Order manager, Sales / Showroom |
+| Print invoices and parcel labels | Everyone who sees orders |
+| Record money (**Cash received**, **Payment received**) | Owner, Manager, Accounts |
+| Refund | Owner |
 
 ## Never press "Capture payment" or "Mark as paid" too early
 
@@ -191,7 +191,7 @@ If your role cannot record payments, the box says so. Tell the Manager or Accoun
 
 ## Phone and showroom orders you make yourself
 
-Where: **Orders → Draft Orders**. Your role needs _Create phone and showroom orders_.
+Where: **Orders → Draft Orders**. Your role needs *Create phone and showroom orders*.
 
 1. Create the draft: the customer, the products and the address. Add a **shipping option**: home delivery, or **Store pickup**. Only an order without products to deliver, such as an installation, can do without.
 2. In the box **How does the customer pay?** choose **Cash on delivery** (home delivery) or **Pay at showroom** (store pickup). It is saved at once, and you can change it until you convert the draft.
