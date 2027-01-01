@@ -2313,6 +2313,87 @@ export const RETURNS = {
   },
 } as const;
 
+/** Settings → Staff (moved from the old admin's Roles & staff, issue 286). */
+export const STAFF_ROLES = {
+  title: "Staff & roles",
+  meta: "Each person has one role. The role decides what they can see and change.",
+  back: "Settings",
+  invite: "Invite staff",
+  staff: "Staff",
+  name: "Name",
+  role: "Role",
+  place: "Showroom",
+  allPlaces: "All",
+  twoFactor: "2FA",
+  account: "Account",
+  activity: "Activity log",
+  on: "On",
+  off: "Off",
+  noRole: "No role yet",
+  locked: "Sign-in locked",
+  lockedSome: "Locked on some networks",
+  you: "You",
+  actions: "Actions",
+  changeRole: "Change role",
+  switchOff: "Switch off",
+  switchOn: "Switch on",
+  notes: {
+    lastOwner: "The only active Owner. Give someone else the Owner role first.",
+    developer: "Support access for this account is given in the old admin.",
+  },
+  more: "Unlock a sign-in, two-factor setups, support access and the roles' rights: old admin",
+  waiting: "Waiting invites",
+  waitingHelp:
+    "People who have not accepted yet. They get the chosen role when they accept; check it above afterwards.",
+  expires: "Expires",
+  expired: "Expired",
+  copyLink: "Copy link",
+  resend: "Resend",
+  cancelInvite: "Cancel invite",
+  form: {
+    email: "Email",
+    role: "Role",
+    chooseRole: "Choose a role",
+    location: "Showroom or warehouse",
+    chooseLocation: "Choose one",
+    allLocations: "All locations",
+    noLocations: "Add a showroom or warehouse under Settings → Locations before giving this role.",
+    invalidEmail: "Enter a full email address, like name@example.com.",
+    send: "Send invite",
+    sending: "Sending…",
+    save: "Change role",
+    saving: "Saving…",
+    cancel: "Cancel",
+    close: "Close",
+    roleFor: (name: string) => `Change the role of ${name}`,
+  },
+  switchOffAsk: {
+    title: (name: string) => `Switch off ${name}?`,
+    body: "They are signed out everywhere at once and cannot use the admin until switched on again. Invites they sent that are still pending are cancelled, and their two-factor setup is removed (they set it up again if switched back on).",
+    confirm: "Switch off",
+  },
+  done: {
+    invited: (email: string) => `Invite sent to ${email}.`,
+    noEmail:
+      "No email was sent: email isn't set up or is switched off. Copy the link under “Waiting invites” and send it yourself.",
+    noEmailAsk:
+      "No email was sent: email isn't set up or is switched off. Only the Owner can copy the link of this invite.",
+    resent: "Invite sent again.",
+    cancelled: "Invite cancelled.",
+    copied: "Link copied. Send it only to this person: it works once.",
+    roleChanged: "Role changed.",
+    switchedOff: "Account switched off.",
+    switchedOn: "Account switched on.",
+  },
+  errors: {
+    forbidden: "Your role does not allow this.",
+    invalid: "This was not accepted. Check the email, the role and the location, then try again.",
+    gone: "This invite is no longer waiting. Reload the page.",
+    copy: "The link could not be copied. Try again, or use another browser.",
+    unavailable: "Nothing was changed: the shop's server did not answer. Try again.",
+  },
+} as const;
+
 /** Apps & integrations (issue 576, B07 149:2674): read only; set up in the old admin. */
 export const APPS = {
   title: "Apps & integrations",
