@@ -1,6 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { contactLines, fulfilmentType, orderCoupon } from "../email/order-emails";
+import { contactLines, fulfilmentType } from "../email/order-emails";
 import type { Locale } from "../email/templates";
 import {
   exchangeMoneyOf,
@@ -49,11 +49,14 @@ export type InvoiceData = {
     /** Units the customer still has to return for one. */
     to_return: number;
   }[];
-  /** The items as ordered, before the coupon; `discount` is what the coupon took off them. */
+  /** The items as ordered, before any discount; `discount` is all that promotions took off. */
   subtotal: number;
   discount: number;
-  /** The code the shopper typed (issue 1162): "Coupon (CODE)"; null prints "Discount". */
-  coupon: string | null;
+  /**
+   * `discount` as printed (issue 2045): what the code the shopper typed gave, "Coupon (CODE)"
+   * (issue 1162), and what came by itself, "Discount" (no code).
+   */
+  discounts: { code: string | null; amount: number }[];
   /** What the returned items took off the order (issue 2047); 0 without a return. */
   returned: number;
   /**
@@ -106,7 +109,7 @@ export type InvoiceOrder = {
     /** Before the coupon (issue 1162); `total` is after it. */
     original_total?: number | null;
     total: number;
-    adjustments?: { amount?: number | null }[] | null;
+    adjustments?: { code?: string | null; amount?: number | null }[] | null;
     detail?: {
       return_received_quantity?: number | null;
       return_dismissed_quantity?: number | null;
@@ -133,6 +136,7 @@ export const INVOICE_ORDER_FIELDS = [
   "shipping_total",
   "credit_line_total",
   "total",
+  "promotions.id",
   "promotions.code",
   "promotions.is_automatic",
   "items.id",
@@ -144,6 +148,9 @@ export const INVOICE_ORDER_FIELDS = [
   "items.unit_price",
   "items.original_total",
   "items.total",
+  "items.adjustments.code",
+  "items.adjustments.promotion_id",
+  "items.adjustments.is_tax_inclusive",
   "items.adjustments.amount",
   "items.detail.return_received_quantity",
   "items.detail.return_dismissed_quantity",
@@ -248,7 +255,7 @@ export function invoiceOf(
       })),
     subtotal: amounts.subtotal,
     discount: amounts.discount,
-    coupon: orderCoupon(order),
+    discounts: amounts.discounts,
     returned: amounts.returned,
     adjustment: amounts.adjustment,
     shipping: amounts.delivery,

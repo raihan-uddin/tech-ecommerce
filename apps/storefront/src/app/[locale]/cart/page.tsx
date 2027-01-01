@@ -484,7 +484,7 @@ export default async function CartPage({ params, searchParams }: Props) {
                   remove: t("couponRemove"),
                   applied: t("couponApplied", {
                     code: cart.coupon ?? "",
-                    amount: formatPrice(cart.discount),
+                    amount: formatPrice(cart.discounts.find((d) => d.code)?.amount ?? 0),
                   }),
                   invalid: t("couponInvalid"),
                   expired: t("couponExpired"),
@@ -506,14 +506,10 @@ export default async function CartPage({ params, searchParams }: Props) {
               // Before the discount: `cart.subtotal` is what is left after it.
               amount: cart.subtotal + cart.discount,
             },
-            ...(cart.discount > 0
-              ? [
-                  {
-                    label: cart.coupon ? t("couponLine", { code: cart.coupon }) : t("discount"),
-                    amount: -cart.discount,
-                  },
-                ]
-              : []),
+            ...cart.discounts.map(({ code, amount }) => ({
+              label: code ? t("couponLine", { code }) : t("discount"),
+              amount: -amount,
+            })),
             {
               label: t("delivery"),
               // FREE only when the shop has a threshold (storefront.delivery.free_over) and the
