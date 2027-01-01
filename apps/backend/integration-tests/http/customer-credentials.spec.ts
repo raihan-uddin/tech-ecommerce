@@ -908,12 +908,22 @@ medusaIntegrationTestRunner({
           await configureEmail(getContainer());
           const customer = await signUp(PHONE, EMAIL);
           const google = await googleLogin("sub-fail", "other@example.test", customer.id);
+          const logger = getContainer().resolve(ContainerRegistrationKeys.LOGGER);
+          const logs = [jest.spyOn(logger, "error"), jest.spyOn(logger, "warn")];
           const tries = await failing(2, async () => {
             const res = await (await resetLink())();
             expect([res.status, res.data.code]).toEqual([500, "reset_unfinished"]);
             expect(JSON.stringify(res.data)).not.toContain("refused by the test");
           });
           expect(tries).toBe(2);
+          // The alert line names the customer by id only, like the other alerts.
+          const lines = logs.flatMap((spy) => spy.mock.calls.map(([line]) => String(line)));
+          expect(lines.filter((line) => line.includes("phonepass reset"))).toEqual([
+            `[jobs] ALERT phonepass reset not finished: ids=${customer.id}`,
+            "phonepass reset not finished, reason: P0001",
+          ]);
+          expect(lines.join()).not.toContain(EMAIL);
+          expect(lines.join()).not.toContain("refused by the test");
           expect(await auth().listAuthIdentities({ id: [google.id] })).toHaveLength(1);
           expect(notices()).toEqual([]);
 

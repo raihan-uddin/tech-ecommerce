@@ -418,12 +418,18 @@ async function finishPasswordReset(
 
 /**
  * The 500 of a reset whose work failed. Its `code` tells the shop to offer a new link. While the
- * cause lasts the customer cannot sign in with the password, so the log line is an alert.
+ * cause lasts the customer cannot sign in with the password, so the log line is an alert. It holds
+ * the id only; the reason is on a line of its own, as the error's code or name.
  */
-function resetUnfinished(scope: MedusaContainer, res: MedusaResponse, err: Error) {
-  scope
-    .resolve(ContainerRegistrationKeys.LOGGER)
-    .error(`${JOB_ALERT} phonepass reset: sign-out and clean-up failed: ${err.message}`);
+function resetUnfinished(
+  scope: MedusaContainer,
+  res: MedusaResponse,
+  err: Error & { code?: string },
+  customerId?: string,
+) {
+  const logger = scope.resolve(ContainerRegistrationKeys.LOGGER);
+  logger.error(`${JOB_ALERT} phonepass reset not finished: ids=${customerId ?? "none"}`);
+  logger.warn(`phonepass reset not finished, reason: ${err.code ?? err.name}`);
   res.status(500);
   return {
     type: "unexpected_state",
@@ -451,7 +457,7 @@ export function finishAfterReset(
     if (res.statusCode !== 200 || !customerId) return json(body);
     void finishPasswordReset(req.scope, customerId).then(
       () => json(body),
-      (err: Error) => json(resetUnfinished(req.scope, res, err)),
+      (err: Error) => json(resetUnfinished(req.scope, res, err, customerId)),
     );
     return res;
   };
@@ -471,6 +477,7 @@ export function finishResetAtSignIn(
 ) {
   const json = res.json.bind(res);
   const { identifier, password } = req.body as { identifier: string; password: string };
+  let customerId: string | undefined;
   const finish = async (body: unknown) => {
     const { rows } = await pgOf(req.scope).raw(
       `select a.id, a.app_metadata->>'customer_id' as customer_id
@@ -481,7 +488,8 @@ export function finishResetAtSignIn(
     );
     const login = rows[0] as { id: string; customer_id: string | null } | undefined;
     if (!login?.customer_id) return body;
-    await untilStamp(await finishPasswordReset(req.scope, login.customer_id, true));
+    customerId = login.customer_id;
+    await untilStamp(await finishPasswordReset(req.scope, customerId, true));
     await verifyCurrentPassword(req.scope, identifier, password);
     return { token: await freshToken(req.scope, login.id, PHONEPASS) };
   };
@@ -489,7 +497,7 @@ export function finishResetAtSignIn(
     if (res.statusCode !== 200) return json(body);
     void finish(body).then(json, (err: Error) => {
       if (!(err instanceof CustomerCredentialsError)) {
-        return json(resetUnfinished(req.scope, res, err));
+        return json(resetUnfinished(req.scope, res, err, customerId));
       }
       res.status(401);
       return json({ type: "unauthorized", message: WRONG_CREDENTIALS });
