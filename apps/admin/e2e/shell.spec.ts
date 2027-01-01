@@ -121,6 +121,24 @@ test("⌘K offers only what the role may use", async ({ page }) => {
   ).toEqual([]);
 });
 
+test("⌘K finds no products when the shop hides the products menu", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // The role may view the catalogue, but the shop hid its menu item (hidden_menu).
+  await as(page, OWNER, ["/products"]);
+  await page.goto("/");
+  await ready(page);
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(palette(page).getByRole("option", { name: /Orders/ })).toBeVisible();
+  await search(page).fill("TN-NVR");
+  await expect(palette(page).getByRole("status")).toHaveText("Nothing matches.");
+  await expect(palette(page).getByRole("option", { name: /Zenit Recorder 16/ })).toHaveCount(0);
+  expect(
+    ((await (await fetch(`${fake}/log`)).json()) as string[]).filter((l) =>
+      l.startsWith("GET /admin/products-overview"),
+    ),
+  ).toEqual([]);
+});
+
 test("the account menu shows the role and signs out", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await as(page, OWNER);
@@ -133,9 +151,14 @@ test("the account menu shows the role and signs out", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Sign out" })).toBeHidden();
   await expect(account).toBeFocused();
+  await page.evaluate(() =>
+    localStorage.setItem("tn-admin-recent:palette", '["{\\"page\\":\\"orders\\"}"]'),
+  );
   await account.click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
+  // The next person on this computer does not see what was opened (review of #2374).
+  expect(await page.evaluate(() => localStorage.getItem("tn-admin-recent:palette"))).toBeNull();
 });
 
 test("on a phone the rail is a bottom bar and search opens full screen", async ({ page }) => {
@@ -183,6 +206,21 @@ test("the rail and the top bar stay in view while a long list scrolls", async ({
     await expect(rail).toBeInViewport({ ratio: 0.95 });
     await expect(page.getByRole("button", { name: /Ask or jump anywhere/ })).toBeInViewport();
     await expect(page.getByRole("button", { name: "Account" })).toBeInViewport();
+    // The bar is --admin-bar tall, and anchors and focus land below it.
+    const bar = await page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>("[data-top-bar]")!;
+      const probe = document.body.appendChild(document.createElement("div"));
+      probe.style.height = "var(--admin-bar)";
+      const token = probe.getBoundingClientRect().height;
+      probe.remove();
+      return {
+        height: el.getBoundingClientRect().height,
+        token,
+        padding: parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop),
+      };
+    });
+    expect(bar.height).toBeCloseTo(bar.token, 0);
+    expect(bar.padding).toBeGreaterThan(bar.height);
     // On a short screen the rail scrolls inside itself to its last item.
     await rail.getByRole("link", { name: "Settings" }).scrollIntoViewIfNeeded();
     await expect(rail.getByRole("link", { name: "Settings" })).toBeInViewport();

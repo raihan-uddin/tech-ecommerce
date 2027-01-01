@@ -23,3 +23,17 @@ export const paidAfterSave = (region: number | null, removeRegion: boolean, amou
  */
 export const cardBlocksSave = (card: number | null, paidNow: number | null, paidAfter: number) =>
   paidAfter !== paidNow && cardOutOfRange(card, paidAfter);
+
+/** The card prices that fit a cash price: from it to 1.5 × it, in whole taka. */
+export const cardRange = (cash: number) => ({ min: cash, max: Math.floor(cash * 1.5) });
+
+/**
+ * A card price to go with a new price customers pay (owner, 1 Jan 2027): the same markup over
+ * the price customers pay now, within the range, in whole taka. Without a price now: the card
+ * price itself, within the range.
+ */
+export function suggestCard(card: number, paidNow: number | null, willPay: number): number {
+  const { min, max } = cardRange(willPay);
+  const kept = paidNow ? Math.round((card / paidNow) * willPay) : card;
+  return Math.min(max, Math.max(min, kept));
+}

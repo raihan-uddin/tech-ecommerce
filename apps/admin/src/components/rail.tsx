@@ -70,6 +70,7 @@ export function Rail({ items, mark }: { items: RailItem[]; mark: string }) {
   return (
     <div className="hidden shrink-0 self-stretch md:block">
       <nav
+        data-admin-rail=""
         aria-label={SHELL.railLabel}
         className="sticky top-4 flex h-[calc(100dvh-(--spacing(8)))] w-22 flex-col items-center gap-1.5 overflow-y-auto rounded-rail bg-surface-dark px-3 py-4 focus-inverse"
       >
@@ -98,6 +99,7 @@ export function PhoneNav({ items }: { items: RailItem[] }) {
   return (
     <>
       <nav
+        data-admin-phone-bar=""
         aria-label={SHELL.railLabel}
         className="fixed inset-x-2 bottom-2 z-40 grid grid-cols-5 gap-1 rounded-rail bg-surface-dark p-1.5 pb-[max(--spacing(1.5),env(safe-area-inset-bottom))] shadow-overlay focus-inverse md:hidden"
       >

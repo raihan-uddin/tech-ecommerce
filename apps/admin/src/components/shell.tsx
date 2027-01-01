@@ -23,6 +23,8 @@ export function Shell({
   const items: RailItem[] = visibleRail(hidden, permissions).map((item) =>
     item.id === "site-editor" && editor ? { ...item, href: editor, external: true } : item,
   );
+  // Products are searched only where they can be opened: the role may view the catalogue and
+  // the shop has not hidden its menu item (hidden_menu).
   return (
     <div className="flex min-h-dvh items-start gap-5 bg-surface-page p-3 max-md:pb-28 md:p-4">
       <a
@@ -39,7 +41,9 @@ export function Shell({
           role={role}
           mark={mark}
           entries={paletteEntries(items, permissions)}
-          canSearchProducts={permissions.includes("catalogue.view")}
+          canSearchProducts={
+            permissions.includes("catalogue.view") && items.some((i) => i.id === "catalogue")
+          }
         />
         <div id="content" tabIndex={-1} className="min-w-0 outline-none">
           {children}

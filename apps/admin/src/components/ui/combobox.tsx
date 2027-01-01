@@ -117,6 +117,7 @@ export function Combobox(props: ComboboxProps) {
   }, [active, id]);
 
   function pick(row: Row) {
+    if (disabled) return;
     if (row.kind === "create") {
       onCreate?.(row.query);
       setQuery(props.multiple ? "" : null);
@@ -139,6 +140,9 @@ export function Combobox(props: ComboboxProps) {
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    // Enter that confirms an IME composition (e.g. Bangla input) must not pick an option. Safari
+    // reports that Enter with isComposing false but keyCode 229.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       if (!open) setOpen(true);
@@ -153,7 +157,11 @@ export function Combobox(props: ComboboxProps) {
       }
     } else if (e.key === "Escape") {
       if (open) {
+        // Closing our own list: a Modal or Drawer around us must not close too. Its Esc listener
+        // is on document, where React's root listener also sits, hence stopImmediatePropagation.
         e.preventDefault();
+        e.stopPropagation();
+        e.nativeEvent.stopImmediatePropagation();
         setOpen(false);
         setActive(-1);
       } else if (query !== null) {
@@ -164,6 +172,12 @@ export function Combobox(props: ComboboxProps) {
     }
   }
 
+  const empty = open && rows.length === 0;
+  const note = empty
+    ? (props.noMatch ?? UI.combobox.noMatch)
+    : open && capped
+      ? UI.combobox.more(limit)
+      : "";
   const selectedLabel =
     !props.multiple && props.value ? (byValue.get(props.value)?.label ?? "") : "";
   const describedBy =
@@ -187,7 +201,7 @@ export function Combobox(props: ComboboxProps) {
         className={cx("text-body-sm font-semibold text-fg-secondary", hideLabel && "sr-only")}
       >
         {label}
-        {props.multiple && props.value.length ? (
+        {props.multiple && props.value.length > 0 ? (
           <span className="ml-2 font-normal text-fg-muted">
             {UI.combobox.selected(props.value.length)}
           </span>
@@ -200,6 +214,7 @@ export function Combobox(props: ComboboxProps) {
           disabled && "bg-surface-page",
         )}
         onMouseDown={(e) => {
+          if (disabled) return;
           if (e.target !== input.current) {
             e.preventDefault();
             input.current?.focus();
@@ -233,7 +248,7 @@ export function Combobox(props: ComboboxProps) {
           ref={input}
           id={id}
           role="combobox"
-          aria-expanded={open}
+          aria-expanded={open && !disabled}
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={open && active >= 0 ? `${id}-opt-${active}` : undefined}
@@ -248,7 +263,9 @@ export function Combobox(props: ComboboxProps) {
             setOpen(true);
             setActive(e.target.value.trim() ? 0 : -1);
           }}
-          onFocus={() => setOpen(true)}
+          onFocus={() => {
+            if (!disabled) setOpen(true);
+          }}
           onKeyDown={onKeyDown}
           className="min-w-24 flex-1 bg-transparent py-1 text-body text-fg-primary outline-none placeholder:text-fg-muted"
         />
@@ -279,7 +296,7 @@ export function Combobox(props: ComboboxProps) {
         </p>
       ) : null}
       <div
-        hidden={!open}
+        hidden={!open || disabled}
         className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border border-line-default bg-surface-card p-1 shadow-dropdown"
       >
         <ul
@@ -345,16 +362,20 @@ export function Combobox(props: ComboboxProps) {
             );
           })}
         </ul>
-        <div role="status" className="empty:hidden">
-          {open && rows.length === 0 ? (
-            <p className="px-3 py-2 text-body-sm text-fg-muted">
-              {props.noMatch ?? UI.combobox.noMatch}
-            </p>
-          ) : open && capped ? (
-            <p className="px-3 py-2 text-caption text-fg-muted">{UI.combobox.more(limit)}</p>
-          ) : null}
-        </div>
+        {note ? (
+          <p
+            aria-hidden
+            className={cx("px-3 py-2 text-fg-muted", empty ? "text-body-sm" : "text-caption")}
+          >
+            {note}
+          </p>
+        ) : null}
       </div>
+      {/* Always in the page (outside the popup, which is hidden while closed), so the note is
+          announced when it appears (review of #2374). */}
+      <p role="status" className="sr-only">
+        {note}
+      </p>
     </div>
   );
 }

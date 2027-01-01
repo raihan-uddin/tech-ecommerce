@@ -24,9 +24,28 @@ function read(key: string): string[] {
 const NONE: string[] = [];
 
 /**
- * Recently used values under `key` ("pages", "products", "brands"…), newest first, kept in this
- * browser only (issue 2360). Ids or hrefs only: never prices, names of customers or anything else
- * personal.
+ * Forgets every recent list in this browser. Sign-out calls it, so the next person to sign in on
+ * a shared computer does not see what the last one opened (review of #2374).
+ */
+export function clearRecent(): void {
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k?.startsWith(PREFIX)) keys.push(k);
+    }
+    for (const k of keys) window.localStorage.removeItem(k);
+  } catch {
+    return;
+  }
+  cache.clear();
+  for (const notify of listeners) notify();
+}
+
+/**
+ * Recently used values under `key` ("palette", "brands"…), newest first, kept in this browser
+ * only until sign-out (issue 2360). A value holds what its row shows again: an option's value, a
+ * page id, or a product's id, title and SKU. Never prices, customers or anything else personal.
  */
 export function useRecent(key: string, limit = 5): [string[], (value: string) => void] {
   const list = useSyncExternalStore(

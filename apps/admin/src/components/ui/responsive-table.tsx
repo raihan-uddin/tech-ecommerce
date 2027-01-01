@@ -14,8 +14,8 @@ export type Column<T> = {
 };
 
 /**
- * A table from md up (sticky header, hover rows) and a list of cards on phones (B11 Customers
- * 150:2292 style). Both are drawn; CSS shows one, so no layout waits for script.
+ * A table from md up (header sticky under the top bar, hover rows) and a list of cards on phones
+ * (B11 Customers 150:2292 style). Both are drawn; CSS shows one, so no layout waits for script.
  */
 export function ResponsiveTable<T>({
   caption,
@@ -45,7 +45,7 @@ export function ResponsiveTable<T>({
                 key={c.key}
                 scope="col"
                 className={cx(
-                  "sticky top-0 z-10 border-b border-line-default bg-surface-card px-3 py-2.5 text-micro text-fg-muted uppercase",
+                  "sticky top-(--admin-bar) z-10 border-b border-line-default bg-surface-card px-3 py-2.5 text-micro text-fg-muted uppercase",
                   c.align === "end" ? "text-right" : "text-left",
                 )}
               >

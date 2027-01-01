@@ -1,3 +1,5 @@
+import { lineDiscounts, type DiscountedLine } from "./discount-lines.ts";
+
 /**
  * What came back on an order (issue 2047). After a return Medusa keeps a line's `quantity` as
  * ordered, but works `subtotal`, `total` and `discount_total` out on the units that remain. The
@@ -5,13 +7,12 @@
  * came back as one amount before the total, so every line adds up.
  */
 
-export type ReturnedLine = {
+export type ReturnedLine = DiscountedLine & {
+  /** As ordered, like `adjustments`: what promotions took off the whole line. */
   quantity: unknown;
   unit_price?: unknown;
   /** Before the discount, on the units that remain. */
   subtotal?: unknown;
-  /** What promotions took off the whole line, as ordered. */
-  adjustments?: ({ amount?: unknown } | null)[] | null;
   detail?: { return_received_quantity?: unknown; return_dismissed_quantity?: unknown } | null;
 };
 
@@ -41,7 +42,7 @@ export function returnedItems<T extends ReturnedLine>(
     const now = n(line.subtotal ?? n(line.unit_price) * remaining);
     if (returned <= 0) return { line, returned: 0, remaining: quantity, ordered: now };
     const ordered = remaining > 0 ? (now / remaining) * quantity : n(line.unit_price) * quantity;
-    const off = (line.adjustments ?? []).reduce((sum, a) => sum + n(a?.amount), 0);
+    const off = lineDiscounts(line).reduce((sum, a) => sum + a.amount, 0);
     subtotal += ordered - now;
     discount += (off * returned) / quantity;
     return { line, returned, remaining, ordered };
