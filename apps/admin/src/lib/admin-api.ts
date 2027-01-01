@@ -24,6 +24,8 @@ const ID: Record<string, RegExp> = {
   promotion: new RegExp(`^promo_${ULID}$`),
   campaign: new RegExp(`^procamp_${ULID}$`),
   brand: new RegExp(`^brand_${ULID}$`),
+  category: new RegExp(`^pcat_${ULID}$`),
+  filter_page: new RegExp(`^fpage_${ULID}$`),
   user: new RegExp(`^user_${ULID}$`),
   invite: new RegExp(`^invite_${ULID}$`),
 };
@@ -85,6 +87,17 @@ export const ALLOWED: readonly Route[] = [
   // The brand page's own texts: `catalogue.edit`, or `catalogue.edit_content` + `content.publish`.
   { methods: ["POST"], path: "/admin/brands/:brand/content" },
   { methods: ["GET", "POST"], path: "/admin/product-categories" },
+  // Categories & filters (issue 391): the tree with its counts, one category (name, address, shown),
+  // its page text, and its place. Changes `catalogue.edit`; the text and the filter pages also
+  // `catalogue.edit_content` with `content.publish`.
+  { methods: ["GET"], path: "/admin/categories/product-counts" },
+  { methods: ["GET", "POST"], path: "/admin/product-categories/:category" },
+  { methods: ["POST"], path: "/admin/categories/:category/content" },
+  { methods: ["POST"], path: "/admin/categories/:category/move" },
+  { methods: ["GET"], path: "/admin/attributes" },
+  { methods: ["POST"], path: "/admin/categories/:category/attributes" },
+  { methods: ["GET"], path: "/admin/filter-pages" },
+  { methods: ["POST"], path: "/admin/filter-pages/:filter_page" },
   // The list's bulk bar (issue 2360): publish or make draft. The route table checks each product
   // with productBatch, so prices and stock settings in the body still need their own rights.
   { methods: ["POST"], path: "/admin/products/batch", body: isStatusBatch },
