@@ -308,6 +308,7 @@ export const SELF_AUDITED = [
   "/admin/comparisons", // comparison.create / update / delete in their workflows (#194)
   "/admin/comparisons/:id",
   "/admin/variants/:id/pricing",
+  "/admin/variants/:id/shop-price", // price.update in set-variant-shop-price (issue 2311)
   "/admin/variants/:id/sale-unit", // variant.sale_unit.update in its workflow (issue 840)
   "/admin/variants/:id/quantity-prices", // price.bulk.update in its workflow
   "/admin/promotions/:id/activate", // promotions.activate in its workflow (issue 352)

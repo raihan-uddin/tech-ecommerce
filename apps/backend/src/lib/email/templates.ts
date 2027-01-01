@@ -51,10 +51,11 @@ export type OrderEmailData = {
     delivery_method?: boolean;
     /** The online-payment fee (issue 494); null when the order has none. */
     payment_fee?: { amount: number; percent: number } | null;
-    /** What a coupon took off the items (issue 912); 0 or absent when the order has none. */
-    discount?: number;
-    /** The code the shopper typed (issue 1162): the line reads "Coupon (CODE)", else "Discount". */
-    coupon?: string | null;
+    /**
+     * What promotions took off the items (issue 912), as `InvoiceData.discounts`: with the code
+     * the shopper typed the line reads "Coupon (CODE)", without one "Discount".
+     */
+    discounts?: { code: string | null; amount: number }[];
     /** What the returned items took off the order (issue 2047); 0 or absent without a return. */
     returned?: number;
     /** Taken off (below 0) or added to the total beyond that; as `InvoiceData.adjustment`. */
@@ -219,7 +220,7 @@ const T = {
     emailNoticeDoneSubject: "Your account email address was changed",
     emailNoticeDoneHeading: "Your email address was changed",
     emailNoticeDoneBody:
-      "The email address on your account has been updated. If you did not make this change, contact us right away.",
+      "The email address on your account has been updated. If you did not make this change, contact us right away. If Google sign-in is connected to your account, it stays connected. You can disconnect it on Profile & Security.",
     emailInUseSubject: "Someone tried to use this email address",
     emailInUseHeading: "This address is already on an account",
     emailInUseBody:
@@ -228,6 +229,10 @@ const T = {
     loginAddedHeading: "Google sign-in was added",
     loginAddedBody:
       "Google sign-in was connected to your account. If you did not do this, change your password and disconnect Google on Profile & Security, or contact us right away.",
+    loginRemovedSubject: "A way to sign in was removed from your account",
+    loginRemovedHeading: "Google sign-in was removed",
+    loginRemovedBody:
+      "Your password was reset. Google sign-in was removed from your account because it used a different email address. You can connect your own Google account again on Profile & Security. If you did not reset your password, contact us right away.",
     deletionReceivedSubject: "We received your request to delete your account",
     deletionReceivedHeading: "Your request was received",
     deletionReceivedBody:
@@ -391,7 +396,7 @@ const T = {
     emailNoticeDoneSubject: "আপনার অ্যাকাউন্টের ইমেইল ঠিকানা বদলানো হয়েছে",
     emailNoticeDoneHeading: "আপনার ইমেইল ঠিকানা বদলানো হয়েছে",
     emailNoticeDoneBody:
-      "আপনার অ্যাকাউন্টের ইমেইল ঠিকানা বদলানো হয়েছে। এটি আপনি না করে থাকলে এখনই আমাদের সাথে যোগাযোগ করুন।",
+      "আপনার অ্যাকাউন্টের ইমেইল ঠিকানা বদলানো হয়েছে। এটি আপনি না করে থাকলে এখনই আমাদের সাথে যোগাযোগ করুন। আপনার অ্যাকাউন্টে Google লগইন সংযুক্ত থাকলে তা সংযুক্তই থাকবে। প্রোফাইল ও নিরাপত্তা থেকে সেটি বিচ্ছিন্ন করতে পারবেন।",
     emailInUseSubject: "কেউ এই ইমেইল ঠিকানাটি ব্যবহার করার চেষ্টা করেছে",
     emailInUseHeading: "এই ঠিকানাটি একটি অ্যাকাউন্টে আছে",
     emailInUseBody:
@@ -399,7 +404,11 @@ const T = {
     loginAddedSubject: "আপনার অ্যাকাউন্টে লগইনের নতুন উপায় যোগ হয়েছে",
     loginAddedHeading: "Google লগইন যোগ হয়েছে",
     loginAddedBody:
-      "আপনার অ্যাকাউন্টে Google লগইন যুক্ত করা হয়েছে। এটি আপনি না করে থাকলে পাসওয়ার্ড বদলান এবং প্রোফাইল ও নিরাপত্তা থেকে Google বিচ্ছিন্ন করুন, অথবা এখনই আমাদের সাথে যোগাযোগ করুন।",
+      "আপনার অ্যাকাউন্টে Google লগইন সংযুক্ত করা হয়েছে। এটি আপনি না করে থাকলে পাসওয়ার্ড বদলান এবং প্রোফাইল ও নিরাপত্তা থেকে Google বিচ্ছিন্ন করুন, অথবা এখনই আমাদের সাথে যোগাযোগ করুন।",
+    loginRemovedSubject: "আপনার অ্যাকাউন্ট থেকে লগইনের একটি উপায় সরানো হয়েছে",
+    loginRemovedHeading: "Google লগইন সরানো হয়েছে",
+    loginRemovedBody:
+      "আপনার পাসওয়ার্ড রিসেট করা হয়েছে। Google লগইনে অন্য একটি ইমেইল ঠিকানা থাকায় সেটি আপনার অ্যাকাউন্ট থেকে সরানো হয়েছে। প্রোফাইল ও নিরাপত্তা থেকে আপনার নিজের Google অ্যাকাউন্ট আবার সংযুক্ত করতে পারবেন। পাসওয়ার্ড আপনি রিসেট না করে থাকলে এখনই আমাদের সাথে যোগাযোগ করুন।",
     deletionReceivedSubject: "অ্যাকাউন্ট মুছে ফেলার অনুরোধ আমরা পেয়েছি",
     deletionReceivedHeading: "আপনার অনুরোধ পেয়েছি",
     deletionReceivedBody:
@@ -509,12 +518,10 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
   ]);
   const totals: [string, string][] = [
     [t.subtotal, formatPrice(o.subtotal)],
-    ...(o.discount
-      ? ([[o.coupon ? t.coupon(o.coupon) : t.discount, `− ${formatPrice(o.discount)}`]] as [
-          string,
-          string,
-        ][])
-      : []),
+    ...(o.discounts ?? []).map((d): [string, string] => [
+      d.code ? t.coupon(d.code) : t.discount,
+      `− ${formatPrice(d.amount)}`,
+    ]),
     ...(o.returned
       ? ([[t.returnedItems, `− ${formatPrice(o.returned)}`]] as [string, string][])
       : []),
@@ -1017,6 +1024,21 @@ export function renderLoginAddedNotice(
     l,
     t.loginAddedSubject,
     [{ h: t.loginAddedHeading }, { p: t.loginAddedBody }, ...contact(t, data.store, false)],
+    data.store,
+  );
+}
+
+/** To the account's email when a password reset removed Google sign-in from it. */
+export function renderLoginRemovedNotice(
+  locale: Locale,
+  data: { store: OrderEmailData["store"] },
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const l: Locale = locale === "bn" ? "bn" : "en";
+  const t = T[l];
+  return render(
+    l,
+    t.loginRemovedSubject,
+    [{ h: t.loginRemovedHeading }, { p: t.loginRemovedBody }, ...contact(t, data.store, false)],
     data.store,
   );
 }

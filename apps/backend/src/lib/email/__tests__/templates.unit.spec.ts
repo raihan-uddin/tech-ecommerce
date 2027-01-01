@@ -94,12 +94,30 @@ describe("order email templates (#487)", () => {
   it("shows the coupon discount line only when the order has one (issue 912)", () => {
     const withCoupon: OrderEmailData = {
       ...base,
-      order: { ...base.order, discount: 500, total: base.order.total - 500 },
+      order: {
+        ...base.order,
+        discounts: [{ code: null, amount: 500 }],
+        total: base.order.total - 500,
+      },
     };
     expect(renderEmail("order-placed", withCoupon).text).toContain("Discount: − ৳500");
     expect(renderEmail("order-placed", bn(withCoupon)).text).toContain("ছাড়: − ৳500");
     expect(renderEmail("order-placed", base).text).not.toContain("Discount");
     expect(renderEmail("order-placed", base).text).not.toContain("Coupon");
+  });
+
+  it("an automatic discount and a coupon each have their own line (issue 2045)", () => {
+    const discounts = [
+      { code: null, amount: 450 },
+      { code: "SAVE500", amount: 500 },
+    ];
+    const order = { ...base.order, discounts };
+    expect(renderEmail("order-placed", { ...base, order }).text).toMatch(
+      /\nDiscount: − ৳450\nCoupon \(SAVE500\): − ৳500\n/,
+    );
+    expect(renderEmail("order-placed", bn({ ...base, order })).text).toMatch(
+      /\nছাড়: − ৳450\nকুপন \(SAVE500\): − ৳500\n/,
+    );
   });
 
   it("shows the lines as ordered, and what came back before delivery (issue 2047)", () => {
@@ -143,7 +161,11 @@ describe("order email templates (#487)", () => {
   it("names the coupon code, between the items and delivery (issue 1162)", () => {
     const withCode: OrderEmailData = {
       ...base,
-      order: { ...base.order, discount: 500, coupon: "FLAT500", total: base.order.total - 500 },
+      order: {
+        ...base.order,
+        discounts: [{ code: "FLAT500", amount: 500 }],
+        total: base.order.total - 500,
+      },
     };
     for (const [d, lines] of [
       [

@@ -79,6 +79,7 @@ const ORDER_FIELDS = [
   "item_discount_total",
   "credit_line_total",
   "total",
+  "promotions.id",
   "promotions.code",
   "promotions.is_automatic",
   "items.product_title",
@@ -88,6 +89,9 @@ const ORDER_FIELDS = [
   "items.unit_price",
   "items.original_total",
   "items.total",
+  "items.adjustments.code",
+  "items.adjustments.promotion_id",
+  "items.adjustments.is_tax_inclusive",
   "items.adjustments.amount",
   "items.detail.return_received_quantity",
   "items.detail.return_dismissed_quantity",
@@ -129,7 +133,7 @@ type OrderRow = {
     unit_price: number;
     original_total?: number | null;
     total: number;
-    adjustments?: { amount?: number | null }[] | null;
+    adjustments?: { code?: string | null; amount?: number | null }[] | null;
     detail?: {
       return_received_quantity?: number | null;
       return_dismissed_quantity?: number | null;
@@ -147,14 +151,6 @@ type OrderRow = {
 };
 
 type OrderPromotion = { code?: string | null; is_automatic?: boolean | null };
-
-/**
- * The code the shopper typed for an order's discount (issues 912, 1162), if any: a discount
- * without one came by itself.
- */
-export function orderCoupon(o: { promotions?: OrderPromotion[] | null }): string | null {
-  return o.promotions?.find((p) => p.code && !p.is_automatic)?.code ?? null;
-}
 
 /** Store name (Medusa store, editable in admin) and storefront URL (server env). */
 type AddressText = Partial<
@@ -302,8 +298,7 @@ export async function buildOrderEmailData(
       shipping_total: amounts.delivery,
       delivery_method: (order.shipping_methods ?? []).length > 0,
       payment_fee: amounts.fee,
-      discount: amounts.discount,
-      coupon: orderCoupon(order),
+      discounts: amounts.discounts,
       returned: amounts.returned,
       adjustment: amounts.adjustment,
       total: amounts.total,

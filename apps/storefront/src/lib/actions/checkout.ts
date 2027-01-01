@@ -36,6 +36,7 @@ import {
   answerLost,
   deliveryCodeFor,
   gatewayPayment,
+  gatewaySession,
   isGatewayPage,
   onlinePaymentCode,
   parseCheckout,
@@ -197,8 +198,8 @@ type Completion =
   /** The gateway has not confirmed the payment: Medusa's "was not authorized with the provider". */
   | { pending: true }
   /** Another request (the gateway's notification, a second tab) is completing this cart now, or the
-   *  backend cannot take orders for a moment. */
-  | { busy: true }
+   *  backend cannot take orders for a moment. `limited`: this cart was asked about too often. */
+  | { busy: true; limited?: true }
   /** There is no such cart any more. */
   | { gone: true }
   /** The order was placed more than 24 hours ago: its confirmation does not open again. */
@@ -259,7 +260,8 @@ async function completeGatewayCart(cartId: string): Promise<Completion> {
     // Another customer's cart without an open payment: the gateway said no.
     if (cartRefusal(err)) return { pending: true };
     // Not a problem with the order: it can be completed in a moment.
-    if (BUSY.test(err.message) || isTryAgain(err) || err.status === 429) return { busy: true };
+    if (err.status === 429) return { busy: true, limited: true };
+    if (BUSY.test(err.message) || isTryAgain(err)) return { busy: true };
     if (SOLD_OUT.test(err.message)) return { soldOut: true };
     return NOT_AUTHORIZED.test(err.message) ? { pending: true } : { problem: err.message };
   }
@@ -631,9 +633,14 @@ async function tryOrder(
 
 export type ConfirmPaymentState =
   /** The gateway has not confirmed the payment (yet): the shopper may check again. */
-  | { status: "pending" }
-  /** The gateway did not answer: nobody knows yet whether the shopper paid. */
-  | { status: "unsure" }
+  | { status: "pending"; payment?: string }
+  /**
+   * The gateway did not answer: nobody knows yet whether the shopper paid. `limited`: it was not
+   * asked, because this cart was asked about too often; the page stops asking by itself.
+   */
+  | { status: "unsure"; payment?: string; limited?: true }
+  /** The cart has another payment than the one this page asks about: that one is left alone. */
+  | { status: "replaced" }
   /** Nothing is waiting for a payment here. */
   | { status: "none" }
   /**
@@ -656,12 +663,18 @@ export type ConfirmPaymentState =
  * the gateway about that cart's own payment. So opening this page by hand, twice, or with
  * somebody else's link can only ever confirm a payment this shopper really made. Completing an
  * already completed cart returns its order, which makes refresh and back safe.
+ *
+ * `paying`: the payment the page asked about first (`payment` of an earlier answer). It only stops
+ * the page when the cart has another one by now (issue 2270); it never chooses what is confirmed.
  */
-export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymentState> {
-  return withReadLimit(null, () => confirm(locale));
+export async function confirmPayment(
+  locale: "en" | "bn",
+  paying?: string,
+): Promise<ConfirmPaymentState> {
+  return withReadLimit(null, () => confirm(locale, paying));
 }
 
-async function confirm(locale: "en" | "bn"): Promise<ConfirmPaymentState> {
+async function confirm(locale: "en" | "bn", paying?: string): Promise<ConfirmPaymentState> {
   const jar = await cookies();
   const cartId = await cartInBrowser();
   if (!cartId) {
@@ -671,10 +684,18 @@ async function confirm(locale: "en" | "bn"): Promise<ConfirmPaymentState> {
   const sdk = medusa();
   const headers = await backendClientHeaders();
   let foreign = false;
+  let payment = paying;
+  let replaced = false;
+  let noAnswer = false;
   /** The state of this cart's gateway payment, or null when it has none. */
   const waiting = async () => {
     try {
       const { cart } = await sdk.store.cart.retrieve(cartId, {}, headers);
+      const session = gatewaySession(cart);
+      // Once the cart is ordered, its order is shown, whichever payment paid it.
+      replaced = !cart.completed_at && !!payment && !!session && session.id !== payment;
+      payment ??= session?.id;
+      noAnswer = !!session?.noAnswer;
       return gatewayPayment(cart);
     } catch (err) {
       if (err instanceof FetchError && err.status === 404) return null;
@@ -694,6 +715,7 @@ async function confirm(locale: "en" | "bn"): Promise<ConfirmPaymentState> {
   // Only a cart that went to a gateway is completed here.
   const before = await waiting();
   if (!before) return { status: "none" };
+  if (replaced) return { status: "replaced" };
   if (before === "paid") return { status: "received" };
   // "other" may be a payment started long ago that was paid after all, and "failed" one that was
   // paid on a second try: completing asks before giving up.
@@ -713,15 +735,19 @@ async function confirm(locale: "en" | "bn"): Promise<ConfirmPaymentState> {
     return { status: "problem", ...(foreign ? { canLeave: true as const } : {}) };
   }
   // Busy = somebody else is completing it: "pending" makes the page ask again in a moment.
-  if ("busy" in completion) return { status: "pending" };
+  if ("busy" in completion) {
+    return completion.limited
+      ? { status: "unsure", limited: true, payment }
+      : { status: "pending", payment };
+  }
   if ("pending" in completion) {
     const after = await waiting();
     // Cancelled in another tab at this moment: there is no payment any more.
     if (!after) return { status: "none" };
+    if (replaced) return { status: "replaced" };
     if (after !== "pending") redirect(failed);
-    // Another customer's cart does not answer this question.
-    const unsure = !foreign && (await askOpenPayment(cartId)) === "unknown";
-    return { status: unsure ? "unsure" : "pending" };
+    // Kept by the backend as it asked just now. Another customer's cart does not say it.
+    return { status: noAnswer ? "unsure" : "pending", payment };
   }
   return finish(completion, jar.get(PAY_COOKIE)?.value === "pickup", locale === "bn" ? "bn" : "en");
 }
