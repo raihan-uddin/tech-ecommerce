@@ -220,34 +220,35 @@ medusaIntegrationTestRunner({
           "Clear old stock",
           undefined,
         ]);
-        // The reason and the discount come first, before the long scope.
+        // The reason and the discount (first in the entry, for the size cut: unit spec).
         const forcedEntry = entries.find((e) => (e.after as { reason?: string }).reason)!;
-        expect(Object.keys(forcedEntry.after as object).slice(0, 2)).toEqual([
-          "reason",
-          "discount",
-        ]);
+        expect(forcedEntry.after).toMatchObject({
+          reason: "Clear old stock",
+          discount: { type: scope().type, value: scope().value },
+          products: 3,
+        });
         // A "started" entry before each fill, and the prices before and after.
         expect(
           await audit.listAuditEntries({ entity_id: id, action: "price_list.campaign.started" }),
         ).toHaveLength(2);
-        const prices = await audit.listAuditEntries(
-          { entity_id: id, action: "price_list.campaign.prices" },
-          { order: { created_at: "ASC" } },
-        );
-        const last = prices
-          .map(
-            (e) =>
-              e.after as {
-                prices: { variant_id: string; was: number | null; now: number | null }[];
-              },
-          )
-          .at(-1)!.prices;
-        expect(last).toEqual(
-          expect.arrayContaining([
-            { variant_id: variant.Bullet, was: 1700, now: 1700 },
-            { variant_id: variant.Dome, was: null, now: 850 },
-          ]),
-        );
+        // Two fills of one part each: the first adds 2 prices, the second replaces them and adds
+        // the one below the margin.
+        const rows = (
+          await audit.listAuditEntries({ entity_id: id, action: "price_list.campaign.prices" })
+        ).map((e) => (e.after as { prices: { was: number | null; now: number | null }[] }).prices);
+        const shape = (r: { was: number | null; now: number | null }[]) =>
+          r.map((p) => [p.was, p.now]).sort((a, b) => Number(a[1]) - Number(b[1]));
+        expect(rows.map(shape).sort((a, b) => a.length - b.length)).toEqual([
+          [
+            [null, 425],
+            [null, 1700],
+          ],
+          [
+            [425, 425],
+            [null, 850],
+            [1700, 1700],
+          ],
+        ]);
       });
 
       it("refuses a campaign that gives nothing, and a list that is not a sale", async () => {
