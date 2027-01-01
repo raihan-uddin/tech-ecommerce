@@ -1,0 +1,69 @@
+"use client";
+
+import { Alert, Button } from "@technova/ui";
+import { useState } from "react";
+import type { MarginRefusal as Code } from "../../lib/price.ts";
+import { MARGIN_RULE as T } from "../../lib/messages.ts";
+import { TextField } from "../ui/index.ts";
+
+/**
+ * The server refused a price below cost plus the minimum margin (issue 2435): why, and for the
+ * Owner a reason to save it anyway.
+ */
+export function MarginRefusal({
+  code,
+  owner,
+  lowest,
+  pending = false,
+  onBack,
+  onSave,
+}: {
+  code: Code;
+  owner: boolean;
+  /** The lowest price that keeps the margin, formatted; only for `cost.view`. */
+  lowest?: string | null;
+  pending?: boolean;
+  onBack: () => void;
+  onSave: (reason: string) => void;
+}) {
+  const ask = owner && code === "below_margin";
+  const [reason, setReason] = useState("");
+  const [tried, setTried] = useState(false);
+  const ready = reason.trim().length >= 3;
+  return (
+    <div className="flex flex-col gap-3">
+      <Alert
+        variant="warning"
+        live
+        title={code === "below_margin" ? T.title : T.hiddenTitle}
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={onBack}>
+              {T.back}
+            </Button>
+            {ask ? (
+              <Button
+                loading={pending}
+                onClick={() => (ready ? onSave(reason.trim()) : setTried(true))}
+              >
+                {T.confirm}
+              </Button>
+            ) : null}
+          </div>
+        }
+      >
+        {code === "needs_cost_view" ? T.hidden : ask ? T.owner : T.others}
+        {code === "below_margin" && lowest ? ` ${T.lowest(lowest)}` : null}
+      </Alert>
+      {ask ? (
+        <TextField
+          label={T.reason}
+          value={reason}
+          onValueChange={setReason}
+          maxLength={500}
+          error={tried && !ready ? T.reasonNeeded : null}
+        />
+      ) : null}
+    </div>
+  );
+}

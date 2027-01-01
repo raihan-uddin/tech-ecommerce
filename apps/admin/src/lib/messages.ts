@@ -484,6 +484,22 @@ export const PRICES = {
   },
 } as const;
 
+/** A price the server refused for the minimum margin: only the Owner saves it (issue 2435). */
+export const MARGIN_RULE = {
+  title: "Not saved: below the minimum margin",
+  owner: "The price is below cost plus the minimum margin. Only you can save it, with a reason.",
+  others:
+    "The price is below cost plus the minimum margin. Only the Owner can set it, with a reason. Give a higher price, or ask the Owner.",
+  lowest: (lowest: string) => `The lowest price that keeps the margin is ${lowest}.`,
+  hiddenTitle: "Not saved: your role cannot lower this price",
+  hidden:
+    "Your role cannot see cost prices, so it can only raise the price of this product. Ask the Owner or a manager to set a new or lower price.",
+  reason: "Reason (the activity log keeps it; don't write cost prices)",
+  reasonNeeded: "Write a reason of 3 letters or more.",
+  confirm: "Save with this reason",
+  back: "Go back",
+} as const;
+
 /** The product screen's Sale card and the sale line on the cash tile (issue 2390). */
 export const SALE = {
   title: "Sale",
@@ -1174,6 +1190,10 @@ export const PRICE_TABLE = {
     error: "Not saved. Save again; if it keeps happening, tell our support.",
     conflict: "Changed by someone else meanwhile: check the new price and save again.",
     card: "Not saved: the shop refused the card price with this price. Check both on the product page.",
+    below_margin:
+      "Not saved: below cost plus the minimum margin. Only the Owner can set this price, with a reason.",
+    needs_cost_view:
+      "Not saved: your role cannot see cost prices, so it can only raise this price. Ask the Owner or a manager.",
   },
   bar: {
     label: "Unsaved changes",
@@ -1202,6 +1222,11 @@ export const PRICE_TABLE = {
       `${name}: ${price} (lowest that keeps it: ${lowest})`,
     save: "Save anyway",
     back: "Go back",
+  },
+  // After a save: the rows only the Owner can save (issue 2435).
+  owner: {
+    title: "Save below the minimum margin with a reason?",
+    body: "These prices were not saved: they are below cost plus your shop's minimum margin. Only you can save them.",
   },
   leave: "You have unsaved price changes. Leave without saving them?",
   empty: {
@@ -1564,6 +1589,8 @@ export const PROMOTIONS = {
     fixFirst: "Check the fields marked in red.",
     nothing: "No product in this campaign can get the discount, so nothing was saved.",
     failed: "The campaign could not be saved. Nothing in it was lost; try again.",
+    belowMargin:
+      "Not saved: it would sell products below cost plus the minimum margin. Only the Owner can do that, with a reason: under “Include the products below the margin”.",
     partly:
       "Only part of the change was saved. Nothing was switched on that you did not confirm. Save again to finish.",
     needPreview: "Wait for the preview: saving needs the prices worked out for what you chose.",

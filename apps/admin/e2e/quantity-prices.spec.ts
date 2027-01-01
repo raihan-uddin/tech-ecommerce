@@ -135,22 +135,22 @@ test("typing on during a save is kept, and the card stays unsaved", async ({ pag
 test("a cash price saved in Basics moves the price of one piece here, without 'changed meanwhile'", async ({
   page,
 }) => {
-  // A role without cost.view: no margin question on either save.
-  await open(page, pricer);
+  // Above the minimum margin (৳17,778): no question on either save.
+  await open(page, owner);
   await page
     .getByRole("group", { name: "Prices" })
     .getByRole("button", { name: "Change cash price" })
     .click();
-  await page.getByLabel("New cash price (whole taka)").fill("17,000");
+  await page.getByLabel("New cash price (whole taka)").fill("17,950");
   await page.keyboard.press("Enter");
-  await expect(card(page).getByText("৳17,000")).toBeVisible();
+  await expect(card(page).getByText("৳17,950")).toBeVisible();
   // ৳18,000 from 5 pieces is now above one piece: marked, and fixed by a lower price.
   await expect(card(page).getByText("Must be lower than the price above it.")).toBeVisible();
-  await amount(page, 1).fill("16,900");
+  await amount(page, 1).fill("17,900");
   await save(page).click();
   await expect(card(page).getByText(/changed this meanwhile/)).toHaveCount(0);
   await expect(card(page).getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-  expect(await posted()).toEqual({ tiers: [{ min_quantity: 5, amount: 16900 }] });
+  expect(await posted()).toEqual({ tiers: [{ min_quantity: 5, amount: 17900 }] });
 });
 
 test("a read that fails after a price save keeps the rows and what was typed", async ({ page }) => {
@@ -229,30 +229,47 @@ test("a row that breaks the rules is marked and nothing is sent", async ({ page 
   expect(await writes()).toEqual([]);
 });
 
-test("below the minimum margin: the row warns, Save asks, Go back keeps the rows, Save anyway sends", async ({
+test("below the minimum margin: the row warns, a manager is refused, the Owner gives a reason", async ({
   page,
 }) => {
-  await open(page, owner);
+  await open(page, { ...owner, role: "manager" });
   await amount(page, 1).fill("17000");
   await expect(
     card(page).getByText("Below cost plus the minimum margin. Lowest that keeps it: ৳17,778."),
   ).toBeVisible();
   await save(page).click();
-  const ask = card(page).getByRole("status").filter({ hasText: "below the minimum margin" });
-  await expect(ask).toContainText("From 5 pieces");
-  await ask.getByRole("button", { name: "Go back" }).click();
+  const refused = card(page)
+    .getByRole("status")
+    .filter({ hasText: "Not saved: below the minimum margin" });
+  await expect(refused).toContainText("Only the Owner can set it, with a reason.");
+  await refused.getByRole("button", { name: "Go back" }).click();
+  await expect(refused).toHaveCount(0);
   await expect(amount(page, 1)).toHaveValue("17000");
-  expect(await writes()).toEqual([]);
+
+  page.on("dialog", (d) => void d.accept());
+  await open(page, owner);
+  await amount(page, 1).fill("17000");
   await save(page).click();
-  await card(page).getByRole("button", { name: "Save anyway" }).click();
-  await expect(card(page).getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-  expect(await posted()).toEqual({ tiers: [{ min_quantity: 5, amount: 17000 }] });
+  await card(page)
+    .getByLabel(/^Reason/)
+    .fill("Clearing old stock");
+  await card(page).getByRole("button", { name: "Save with this reason" }).click();
+  await expect(card(page).getByText("Saved", { exact: true })).toBeVisible();
+  expect(await posted()).toEqual({
+    tiers: [{ min_quantity: 5, amount: 17000 }],
+    below_margin_reason: "Clearing old stock",
+  });
 });
 
-test("a role that cannot see costs gets no margin warning", async ({ page }) => {
+test("a role that cannot see costs can only raise them", async ({ page }) => {
   await open(page, pricer);
   await amount(page, 1).fill("17000");
   await expect(card(page).getByText(/minimum margin/)).toHaveCount(0);
+  await save(page).click();
+  const refused = card(page).getByRole("status").filter({ hasText: "cannot see cost prices" });
+  await expect(refused).not.toContainText("৳");
+  await refused.getByRole("button", { name: "Go back" }).click();
+  await amount(page, 1).fill("18100");
   await save(page).click();
   await expect(card(page).getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
 });

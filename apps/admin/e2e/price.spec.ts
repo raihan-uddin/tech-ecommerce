@@ -467,30 +467,45 @@ test("card price: empty is none, the server's limits are shown next to the field
   expect(await posted(pricing)).toEqual({ card_amount: null, call_for_price: false });
 });
 
-test("margin: a cost.view role gets “Price is too low” with the lowest price", async ({ page }) => {
+test("margin: below it a manager is refused, with the lowest price; the Owner gives a reason", async ({
+  page,
+}) => {
   await open(page, manager);
-  await prices(page).getByRole("button", { name: "Change cash price" }).click();
-  await page.getByLabel("New cash price (whole taka)").fill("17000");
-  await page.keyboard.press("Enter");
-  const warning = page.getByRole("status").filter({ hasText: "Price is too low" });
-  await expect(warning).toContainText(
-    "It is below cost plus the minimum margin (10%). The lowest price that keeps it is ৳17,778.",
-  );
+  const lower = async () => {
+    await prices(page).getByRole("button", { name: "Change cash price" }).click();
+    await page.getByLabel("New cash price (whole taka)").fill("17000");
+    await page.keyboard.press("Enter");
+  };
+  await lower();
+  const refused = page
+    .getByRole("status")
+    .filter({ hasText: "Not saved: below the minimum margin" });
+  await expect(refused).toContainText("Only the Owner can set it, with a reason.");
+  await expect(refused).toContainText("The lowest price that keeps the margin is ৳17,778.");
+  await expect(page.getByLabel(/^Reason/)).toHaveCount(0);
   await shot(page, "margin");
-  await warning.getByRole("button", { name: "Go back" }).click();
-  await expect(warning).toHaveCount(0);
-  expect(await writes()).toEqual([]);
-  await page.getByLabel("New cash price (whole taka)").press("Enter");
-  await page.getByRole("button", { name: "Save anyway" }).click();
+  await refused.getByRole("button", { name: "Go back" }).click();
+  await expect(refused).toHaveCount(0);
+  await expect(page.getByLabel("New cash price (whole taka)")).toHaveValue("17000");
+  await expect(tile(page, "Cash price")).toContainText("৳18,500");
+
+  await open(page, owner);
+  await lower();
+  await page.getByRole("button", { name: "Save with this reason" }).click();
+  await expect(page.getByText("Write a reason of 3 letters or more.")).toBeVisible();
+  await page.getByLabel(/^Reason/).fill("Clearing old stock");
+  await shot(page, "margin-owner");
+  await page.getByRole("button", { name: "Save with this reason" }).click();
   await expect(tile(page, "Cash price")).toContainText("৳17,000");
   expect(await posted(shopPrice)).toEqual({
     amount: 17000,
+    below_margin_reason: "Clearing old stock",
     remove_region: false,
     expected: expect.any(Object),
   });
 });
 
-test("margin: a role without cost.view gets no warning and never receives the cost", async ({
+test("margin: a role without cost.view can only raise a price, and never receives the cost", async ({
   page,
 }) => {
   const answers: Record<string, unknown>[] = [];
@@ -504,13 +519,19 @@ test("margin: a role without cost.view gets no warning and never receives the co
   await prices(page).getByRole("button", { name: "Change cash price" }).click();
   await page.getByLabel("New cash price (whole taka)").fill("17000");
   await page.keyboard.press("Enter");
-  await expect(tile(page, "Cash price")).toContainText("৳17,000");
-  await expect(page.getByText("Price is too low")).toHaveCount(0);
+  const refused = page.getByRole("status").filter({ hasText: "cannot see cost prices" });
+  await expect(refused).toContainText("Ask the Owner or a manager");
+  await expect(refused).not.toContainText("৳");
+  await refused.getByRole("button", { name: "Go back" }).click();
+  await page.getByLabel("New cash price (whole taka)").fill("19000");
+  await page.keyboard.press("Enter");
+  await expect(tile(page, "Cash price")).toContainText("৳19,000");
   expect(answers.length).toBeGreaterThan(0);
   for (const a of answers) {
     const text = JSON.stringify(a);
     expect(text).not.toContain("cost_amount");
-    expect(text).not.toContain("margin");
+    expect(text).not.toContain("margin_pct");
+    expect(text).not.toContain("below_margin");
     expect(text).not.toContain("16000");
   }
   expect(await page.content()).not.toContain("16,000");

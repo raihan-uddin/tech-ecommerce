@@ -29,6 +29,6 @@ export default async function PricesPage() {
   return (
     // The shop price needs prices.edit + catalogue.edit (lib/price.ts). Call for price needs only
     // prices.edit, but switching it off needs a price in the same row, so both go together here.
-    <PricesScreen canEdit={priceRights(has).shop} />
+    <PricesScreen canEdit={priceRights(has).shop} owner={staff.permissions.role === "owner"} />
   );
 }

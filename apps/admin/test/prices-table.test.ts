@@ -355,6 +355,20 @@ describe("saveRow", () => {
     });
   });
 
+  it("below the minimum margin: its own reason, and the Owner's reason is sent (issue 2435)", async () => {
+    for (const code of ["below_margin", "needs_cost_view"] as const) {
+      const refused = () => {
+        throw new ApiError(409, null, code);
+      };
+      const fake = api({ post: { "shop-price": refused } });
+      expect(await saveRow(row(), { amount: 3000 }, fake)).toMatchObject({ reason: code });
+      expect(fake.calls.at(-1)).not.toContain("below_margin_reason");
+    }
+    const fake = api({ post: { "shop-price": () => pricing() } });
+    expect(await saveRow(row(), { amount: 3000 }, fake, "Old stock")).toMatchObject({ ok: true });
+    expect(fake.calls.at(-1)).toContain('"below_margin_reason":"Old stock"');
+  });
+
   it("a refused read writes nothing", async () => {
     const fake = {
       calls: [] as string[],

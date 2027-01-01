@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
+import { marginRefusal } from "../../lib/price.ts";
 import { PROMOTIONS } from "../../lib/messages.ts";
 import {
   campaignOf,
@@ -240,6 +241,9 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
     !preview.isPlaceholderData &&
     !preview.isFetching;
   const below = answer?.skipped.below_margin ?? 0;
+  // Switching on, or a longer run, sells those products too (issue 2435).
+  const ownerReason =
+    includeBelow && reason.trim().length >= 3 ? { below_margin_reason: reason.trim() } : {};
   const reasonOk = !(includeBelow && fill) || reason.trim().length >= 3;
   // A valid form saves from a preview of itself; an invalid one may be sent to show its errors.
   const valid = !Object.keys(errors).length;
@@ -341,7 +345,7 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
             sent = true;
             await adminFetch(`/admin/price-lists/${id}`, {
               method: "POST",
-              body: { ...changed, ...(pause ? { status: "draft" } : {}) },
+              body: { ...changed, ...(pause ? { status: "draft" } : ownerReason) },
             });
             wrote_();
           } else if (step === "fill") {
@@ -385,7 +389,7 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
             sent = true;
             await adminFetch(`/admin/price-lists/${id}`, {
               method: "POST",
-              body: { status: "active" },
+              body: { status: "active", ...ownerReason },
             });
             wrote_();
           }
@@ -433,7 +437,17 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
         setFailure(null);
         return;
       }
-      setFailure(nothing ? T.nothing : err.switchedOff ? null : err.wrote ? T.partly : T.failed);
+      setFailure(
+        nothing
+          ? T.nothing
+          : err.switchedOff
+            ? null
+            : marginRefusal(err)
+              ? T.belowMargin
+              : err.wrote
+                ? T.partly
+                : T.failed,
+      );
       if (err.warning) toast({ variant: "warning", message: T.savedCapCheck });
       if (err.sent) await readAgain();
     },

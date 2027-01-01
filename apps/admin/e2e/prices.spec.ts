@@ -8,6 +8,7 @@ const manager = {
   permissions: ["catalogue.view", "catalogue.edit", "prices.view", "prices.edit", "cost.view"],
   hidden_menu: [],
 };
+const owner = { ...manager, role: "owner" };
 const pricer = {
   role: "accounts",
   permissions: ["catalogue.view", "catalogue.edit", "prices.view", "prices.edit"],
@@ -166,41 +167,64 @@ test("a failed row keeps its typed price; the others are saved", async ({ page }
   expect(await variant(BUL2)).toMatchObject({ shop: 3100 });
 });
 
-test("below cost plus the minimum margin: flagged per row, one confirmation listing them", async ({
+test("below cost plus the minimum margin: the other rows are saved, these only by the Owner", async ({
   page,
 }) => {
   await open(page);
-  await price(page, "Acme Dome 4MP").fill("4100");
-  await price(page, "Patch cord 01").fill("110");
-  await price(page, "Bolt Bullet range · 2 MP").fill("3100");
+  const fill = async () => {
+    await price(page, "Acme Dome 4MP").fill("4100");
+    await price(page, "Patch cord 01").fill("110");
+    await price(page, "Bolt Bullet range · 2 MP").fill("3100");
+  };
+  await fill();
   // Cost 4000 and a 20 % minimum margin: ৳5,000 keeps it.
   await expect(row(page, "Acme Dome 4MP")).toContainText(
     "Below cost plus the minimum margin. Lowest that keeps it: ৳5,000.",
   );
   await expect(row(page, "Bolt Bullet range · 2 MP")).not.toContainText("Below cost");
-
   await bar(page).getByRole("button", { name: "Save" }).click();
-  const dialog = page.getByRole("dialog", { name: "Save below the minimum margin?" });
+  await expect(
+    page.getByRole("status").filter({ hasText: "1 saved, 2 not saved." }),
+  ).toBeAttached();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(row(page, "Acme Dome 4MP")).toContainText("Only the Owner can set this price");
+  await expect(price(page, "Acme Dome 4MP")).toHaveValue("4100");
+  expect(await variant(DOME)).toMatchObject({ shop: 5000, region: 4500 });
+  expect(await variant(BUL2)).toMatchObject({ shop: 3100 });
+  await shot(page, "prices-margin-refused");
+
+  page.on("dialog", (d) => void d.accept());
+  await open(page, owner);
+  await price(page, "Acme Dome 4MP").fill("4100");
+  await price(page, "Patch cord 01").fill("110");
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  const dialog = page.getByRole("dialog", { name: "with a reason?" });
   await expect(dialog).toContainText("Acme Dome 4MP: ৳4,100 (lowest that keeps it: ৳5,000)");
   await expect(dialog).toContainText("Patch cord 01: ৳110 (lowest that keeps it: ৳125)");
-  await expect(dialog).not.toContainText("Bolt");
-  await shot(page, "prices-margin-confirm");
-  await dialog.getByRole("button", { name: "Go back" }).click();
-  expect(await writes()).toEqual([]);
-  await expect(price(page, "Acme Dome 4MP")).toHaveValue("4100");
-
-  await bar(page).getByRole("button", { name: "Save" }).click();
-  await dialog.getByRole("button", { name: "Save anyway" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "3 saved." })).toBeAttached();
+  await dialog.getByRole("button", { name: "Save with this reason" }).click();
+  await expect(dialog).toContainText("Write a reason of 3 letters or more.");
+  await dialog.getByLabel(/^Reason/).fill("Clearing old stock");
+  await shot(page, "prices-margin-reason");
+  await dialog.getByRole("button", { name: "Save with this reason" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "2 saved." })).toBeAttached();
   expect(await variant(DOME)).toMatchObject({ shop: 4100, region: null });
+  expect(await posted(`/admin/variants/${DOME}/shop-price`)).toMatchObject({
+    amount: 4100,
+    below_margin_reason: "Clearing old stock",
+  });
 });
 
-test("a role without the cost gets no margin warning", async ({ page }) => {
+test("a role without the cost can only raise the price of a product that has one", async ({
+  page,
+}) => {
   await open(page, pricer);
-  await price(page, "Acme Dome 4MP").fill("100");
+  await price(page, "Acme Dome 4MP").fill("4900");
   await expect(row(page, "Acme Dome 4MP")).not.toContainText("Below cost");
   await bar(page).getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(row(page, "Acme Dome 4MP")).toContainText("your role cannot see cost prices");
+  await price(page, "Acme Dome 4MP").fill("5100");
+  await bar(page).getByRole("button", { name: "Save" }).click();
   await expect(row(page, "Acme Dome 4MP")).toContainText("Saved");
 });
 
@@ -303,22 +327,21 @@ test("changed by someone else meanwhile: that row writes nothing and keeps the t
 test("a price the card price no longer fits: a card field with the suggestion, saved together", async ({
   page,
 }) => {
-  // A role without the cost: no margin question in between.
-  await open(page, pricer);
-  // Card ৳4,000 over a price of ৳3,000: at ৳2,000 it must lie between ৳2,000 and ৳3,000.
-  await price(page, "Bolt Bullet range · 2 MP").fill("2000");
+  await open(page);
+  // Card ৳4,000 over a price of ৳3,000: at ৳2,500 it must lie between ৳2,500 and ৳3,750.
+  await price(page, "Bolt Bullet range · 2 MP").fill("2500");
   const r = row(page, "Bolt Bullet range · 2 MP");
   await expect(r).toContainText(
-    "The card price ৳4,000 does not fit this price: a card price lies between ৳2,000 and ৳3,000.",
+    "The card price ৳4,000 does not fit this price: a card price lies between ৳2,500 and ৳3,750.",
   );
   const card = page.getByRole("textbox", { name: "New card price of Bolt Bullet range · 2 MP" });
-  // The same markup over the new price (4000 / 3000 × 2000).
-  await expect(card).toHaveValue("2667");
+  // The same markup over the new price (4000 / 3000 × 2500).
+  await expect(card).toHaveValue("3333");
   await shot(page, "prices-card");
 
   // A card price outside the limits holds the row back; the others save.
-  await card.fill("3001");
-  await expect(r).toContainText("Card price: whole taka from ৳2,000 to ৳3,000, or remove it.");
+  await card.fill("3751");
+  await expect(r).toContainText("Card price: whole taka from ৳2,500 to ৳3,750, or remove it.");
   await expect(card).toHaveAttribute("aria-invalid", "true");
   await price(page, "Patch cord 05").fill("155");
   await bar(page).getByRole("button", { name: "Save" }).click();
@@ -330,12 +353,12 @@ test("a price the card price no longer fits: a card field with the suggestion, s
   await bar(page).getByRole("button", { name: "Save" }).click();
   await expect(r).toContainText("Saved");
   expect(await posted(`/admin/variants/${BUL2}/shop-price`)).toEqual({
-    amount: 2000,
+    amount: 2500,
     remove_region: true,
     card_amount: 2800,
     expected: expect.objectContaining({ call_for_price: false }),
   });
-  expect(await variant(BUL2)).toMatchObject({ shop: 2000, card: 2800 });
+  expect(await variant(BUL2)).toMatchObject({ shop: 2500, card: 2800 });
 });
 
 test("a card price chosen for one price goes when the price changes", async ({ page }) => {
@@ -349,9 +372,8 @@ test("a card price chosen for one price goes when the price changes", async ({ p
 });
 
 test("the card price can be removed instead, in the same save", async ({ page }) => {
-  // A role without the cost: no margin question in between.
-  await open(page, pricer);
-  await price(page, "Bolt Bullet range · 2 MP").fill("2000");
+  await open(page);
+  await price(page, "Bolt Bullet range · 2 MP").fill("2500");
   await page
     .getByRole("checkbox", { name: "Remove the card price of Bolt Bullet range · 2 MP instead" })
     .click();
@@ -360,7 +382,7 @@ test("the card price can be removed instead, in the same save", async ({ page })
   ).toBeDisabled();
   await bar(page).getByRole("button", { name: "Save" }).click();
   await expect(row(page, "Bolt Bullet range · 2 MP")).toContainText("Saved");
-  expect(await variant(BUL2)).toMatchObject({ shop: 2000, card: null });
+  expect(await variant(BUL2)).toMatchObject({ shop: 2500, card: null });
 });
 
 test("filters live in the URL; changing page with unsaved changes asks first; Discard", async ({
