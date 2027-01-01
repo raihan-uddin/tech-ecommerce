@@ -1,6 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/framework/utils";
 import { confirmCustomerEmail } from "../../src/lib/email-confirmation";
+import { joinGuestOrders } from "../../src/lib/order-join";
 import { GUEST_GONE, NOT_JOINED, RETURN_ASKED } from "../../src/lib/order-join-undo";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -252,13 +253,15 @@ medusaIntegrationTestRunner({
         expect((await connect(own)).status).toBe(200);
         await becomes(two, own.id);
 
-        // Another address: nothing joins.
+        // Another address: nothing joins. The Google login comes before the confirmation, so a
+        // join that the sign-up or the order started and that runs late already sees it.
         const third = "connect-other@example.test";
         const three = await guestOrder(third, "01711211308");
         const other = await signUp("01711211308", third);
-        await confirmed(other.id, third);
         await answers("g-live-third", "somebody-else@example.test");
         expect((await connect(other)).status).toBe(200);
+        await confirmed(other.id, third);
+        expect(await joinGuestOrders(getContainer(), other.id, "google_changed")).toEqual([]);
         await new Promise((r) => setTimeout(r, 1500));
         expect(await ownerOf(three)).not.toBe(other.id);
       });
