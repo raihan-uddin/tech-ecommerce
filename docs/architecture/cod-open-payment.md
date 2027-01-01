@@ -117,7 +117,8 @@ the old one off only when it arrives. The goods still on their way count as give
 exchange's or claim's return that is `requested` or `partially_received`). So an equal price opens no
 payment and closes the collection Medusa left waiting, and a dearer product opens the difference. When the
 goods arrive nothing changes. A plain return keeps the rule above. The next parcel collects the difference
-once the cash of the delivered one is recorded (`deliveredCash` is 0), also when it is the same amount. Before
+once the cash of the delivered one is recorded (`deliveredCash` is 0), also when it is the same amount, when
+staff said that the customer paid less, or when online money was counted instead (`withCashAnswers`). Before
 that it says "Check", or nothing to collect when all that is open is the first parcel's cash.
 
 **Money for a parcel that is still to come** (#2100). While something of the order is still to be
@@ -224,6 +225,7 @@ marked shipped could land in the middle of the confirm.
 **c) When it fails.** It never throws. After three tries the change stands, the order shows "Check", and
 the log gets `[jobs] ALERT cash payment not opened after an order change: ids=<order>`. The script
 `log-alerts.sh` emails that line to the owner as it is today, also from an older release of the script.
+An advance writes the same alert, but after one try, and it answers with an error.
 The next edit puts the order right, and the query below finds it. A server that stops in the middle
 writes no line: only the query finds that one.
 
@@ -317,6 +319,69 @@ can still have more open than it owes. What puts an order right:
   customer paid.
 
 Never record an advance only to repair an order: that is money nobody paid. There is no button for it.
+
+## Orders sent out with 0 by mistake
+
+Before #2420 a replacement that was to collect the same amount as the first parcel got 0 on its label and in its
+courier booking, although the cash of the first one was recorded. Run this **read-only** query once per shop after
+the release, with the same `psql` command.
+
+```sql
+with parcel as (
+select ofl.order_id, f.id, f.shipped_at, f.delivered_at,
+       least(f.shipped_at, f.delivered_at) as left_at,
+       (f.metadata->>'cod_amount')::numeric as sent
+  from order_fulfillment ofl
+  join fulfillment f on f.id = ofl.fulfillment_id and f.deleted_at is null
+ where ofl.deleted_at is null and f.canceled_at is null
+   and jsonb_typeof(f.metadata->'cod_amount') = 'number'
+   and (f.shipped_at is not null or f.delivered_at is not null)
+), cash as (
+select opc.order_id, p.id, p.amount, p.canceled_at, p.captured_at
+  from order_payment_collection opc
+  join payment p on p.payment_collection_id = opc.payment_collection_id and p.deleted_at is null
+ where opc.deleted_at is null and p.provider_id = 'pp_system_default'
+), short as (
+select c.order_id, (ps.metadata->'paid_less'->>'at')::timestamptz as at,
+       (ps.metadata->'paid_less'->>'to_collect')::numeric - (ps.metadata->'paid_less'->>'paid')::numeric as amount
+  from cash c join payment p on p.id = c.id join payment_session ps on ps.id = p.payment_session_id
+ where ps.metadata ? 'paid_less'
+), got as (
+select c.order_id, c.id as payment_id, k.amount, k.created_at
+  from cash c join capture k on k.payment_id = c.id and k.deleted_at is null
+)
+select o.display_id, first.sent as first_parcel_brought, zero.left_at as sent_with_0_at,
+     zero.delivered_at as zero_delivered_at,
+     (select coalesce(round(sum(c.amount - coalesce((select sum(g.amount) from got g where g.payment_id = c.id), 0))), 0)
+        from cash c where c.order_id = o.id and c.canceled_at is null and c.captured_at is null) as still_open,
+     (select coalesce(round(sum(g.amount)), 0) from got g
+       where g.order_id = o.id and g.created_at >= zero.left_at) as recorded_after_it_left
+from "order" o
+join parcel zero on zero.order_id = o.id and zero.sent = 0
+join parcel first on first.order_id = o.id and first.sent > 0
+     and first.delivered_at is not null and first.delivered_at <= zero.left_at
+ where o.status <> 'canceled' and o.is_draft_order = false and o.deleted_at is null
+ and (select coalesce(sum(g.amount), 0) from got g
+       where g.order_id = o.id and g.created_at >= first.left_at and g.created_at < zero.left_at)
+   + (select coalesce(sum(s.amount), 0) from short s
+       where s.order_id = o.id and s.at >= first.left_at and s.at < zero.left_at) >= first.sent
+ and (exists (select 1 from cash c where c.order_id = o.id and c.canceled_at is null and c.captured_at is null)
+      or exists (select 1 from got g where g.order_id = o.id and g.created_at >= zero.left_at))
+ order by zero.left_at;
+```
+
+Each row is a candidate to check, not proof: a parcel can also have left with 0 for a good reason.
+
+- `still_open` above 0: nobody recorded this amount yet, and it can still be recorded wrongly. Ask whether the
+  customer paid it. If not, record nothing and ask the Owner how to collect it.
+- `recorded_after_it_left` above 0: something was recorded after the parcel with 0 had left. Check in the cash
+  book whether that money really came in, or is the first parcel's cash a second time.
+
+Not found by it: a first parcel without a saved amount, online money that was counted instead of the cash, and
+parcels that are still in the shop with an old label that says 0 (the staff guide says to print those again).
+
+Since #2420 such an order is at "Check" in the cash list and the batch does not record it; "Cash received" on
+the order page still does, when staff know that the money came in.
 
 ## Cash orders marked as paid before the delivery
 

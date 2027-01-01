@@ -8,6 +8,7 @@ import {
   parcelCod,
   parcelOf,
   pendingOf,
+  withCashAnswers,
   type FulfilmentRow,
   type OrderRow,
 } from "./courier-api/booking";
@@ -30,7 +31,8 @@ export const SHIPMENTS_CAP = 1000;
 /**
  * Where a parcel stands. `waiting`: packed, with no courier yet. `on_hold`: the courier holds it;
  * `failed`: an attempt at the customer's door failed (the rule of the "delivery failed" email).
- * `returning`: coming back, back in the shop, lost, or cancelled at the courier.
+ * `returning`: coming back, back in the shop, lost, or cancelled at the courier after it left. Cancelled
+ * before that, it is as never booked (`inShop`).
  */
 export const SHIPMENT_GROUPS = [
   "waiting",
@@ -262,7 +264,8 @@ export async function loadShipments(
     ),
   ]);
   const pickup = new Set(options.filter((o) => o.type?.code === STORE_PICKUP).map((o) => o.id));
-  const byId = new Map((orders as unknown as ShipmentOrder[]).map((o) => [o.id, o]));
+  const read = await withCashAnswers(container, orders as unknown as ShipmentOrder[]);
+  const byId = new Map(read.map((o) => [o.id, o]));
   const rows = parcels.flatMap((p) => {
     const order = byId.get(p.order?.id ?? "");
     const f = order?.fulfillments?.find((x) => x.id === p.id);

@@ -16,14 +16,18 @@ import {
   STORE_PICKUP,
 } from "../../src/lib/seed-store";
 import { cancelBlock, CANCEL_FIELDS, type CancelRow } from "../../src/lib/order-cancel";
+import { emailDataFor } from "../../src/lib/email/order-emails";
 import { buildInvoices } from "../../src/lib/invoice/data";
+import { exchangeMoneyOf, orderExchanges } from "../../src/lib/order-exchange";
 import { orderMetadataLockKey, withOrderMetadataLock } from "../../src/lib/order-metadata";
 import {
   FAKE_COURIER,
   FAKE_VALUES,
   installFakeCourier,
 } from "../../src/lib/courier-api/__tests__/fake-connector";
+import { buildLabels } from "../../src/lib/parcel-label/data";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { loadShipments } from "../../src/lib/shipments-list";
 import { CONNECTORS } from "../../src/modules/integrations/catalog";
 import { prepareValues } from "../../src/modules/integrations/service";
 import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
@@ -1859,6 +1863,182 @@ medusaIntegrationTestRunner({
             expect(await money(id)).toMatchObject({ open: [], recorded: 5080 + due });
           },
         );
+
+        /** What the label, the order page and Shipments say about this parcel; the invoice names no sum. */
+        const saidOf = async (id: string, parcel: string) => {
+          const container = getContainer();
+          const { labels } = await buildLabels(container, [id], "en", () => true);
+          const { rows } = await loadShipments(container, {});
+          const exchanges = await orderExchanges(container, [id]);
+          return {
+            label: labels.find((l) => l.fulfillment_id === parcel)!.cod_amount,
+            page: await cashOf(id, parcel),
+            shipments: rows.find((r) => r.id === parcel)!.cod_amount,
+            invoice: (await exchangeMoneyOf(container, exchanges)).get(id),
+          };
+        };
+        /** Booked alone, or with others. */
+        const bookWith = async (how: "single" | "bulk", order_id: string, parcel: string) => {
+          if (how === "single") {
+            await post(`/admin/orders/${order_id}/fulfillments/${parcel}/courier-booking`, {
+              courier: FAKE_COURIER,
+            });
+          } else {
+            const { results } = await post("/admin/courier-bookings", {
+              courier: FAKE_COURIER,
+              parcels: [{ order_id, fulfillment_id: parcel }],
+            });
+            expect(results).toMatchObject([{ fulfillment_id: parcel, ok: true }]);
+          }
+        };
+        /** Delivered with 5,080 to collect; the customer got a credit and paid only `paid`. */
+        const paidOnly = async (paid: number) => {
+          const id = await newOrder(1);
+          const first = await pack(id, 1);
+          await first.ship();
+          await first.deliver();
+          await credit(id, 5080 - paid);
+          expect((await collected(id, paid)).status).toBe(200);
+          expect(await money(id)).toMatchObject({ owed: 0, open: [], recorded: paid });
+          return id;
+        };
+
+        it.each([
+          [4580, "single"],
+          [4580, "bulk"],
+          [0, "single"],
+          [0, "bulk"],
+        ] as const)(
+          "the customer paid only %s of 5,080, and the replacement is to collect 5,080 (%s booking): it gets that amount",
+          async (paid, how) => {
+            const id = await paidOnly(paid);
+            const x = await exchange(id, 1, 10080);
+            expect(await money(id)).toMatchObject({ open: [5080] });
+            const parcel = await packLine(id, x.added, 1);
+            const all = { label: 5080, page: 5080, shipments: 5080, invoice: null };
+            expect(await saidOf(id, parcel)).toEqual(all);
+            await bookWith(how, id, parcel);
+            expect(courier.parcels.map((p) => p.cod_amount)).toEqual([5080]);
+            expect(await saidOf(id, parcel)).toEqual(all);
+          },
+        );
+
+        it("the same, sent or handed over by our own people: the amount is saved with the parcel", async () => {
+          for (const ship of [true, false]) {
+            const id = await paidOnly(4580);
+            const x = await exchange(id, 1, 10080);
+            const parcel = await packLine(id, x.added, 1);
+            if (ship) await shipLine(id, parcel, x.added);
+            await post(`/admin/orders/${id}/fulfillments/${parcel}/mark-as-delivered`);
+            const f = await getContainer().resolve(Modules.FULFILLMENT).retrieveFulfillment(parcel);
+            expect(f.metadata).toMatchObject({ cod_amount: 5080 });
+          }
+        });
+
+        it("the customer paid less, then another unit is added: its parcel collects that, and its email says so", async () => {
+          const id = await paidOnly(4580);
+          await edit(id, 2);
+          const parcel = await pack(id, 1);
+          expect(await saidOf(id, parcel.id)).toMatchObject({ label: 5000, page: 5000 });
+          const ref = { order_id: id, fulfillment_id: parcel.id };
+          const email = await emailDataFor(getContainer(), ref, "order-delivery-failed");
+          expect(email.parcel).toMatchObject({ n: 2, count: 2, cod_amount: 5000 });
+        });
+
+        it("a booking is cancelled before the parcel left: the order page and Shipments say the same", async () => {
+          const { id, parcel } = await start(500, false);
+          const both = async () => {
+            const { parcels } = (await api.get(`/admin/orders/${id}/parcel-events`, opts())).data;
+            const { rows } = await loadShipments(getContainer(), {});
+            return [
+              parcels.find((p: { id: string }) => p.id === parcel).current?.status ?? null,
+              rows.find((r) => r.id === parcel)!.status,
+            ];
+          };
+          expect(await both()).toEqual(["packed", "packed"]);
+          await cancelAtCourier(id, parcel);
+          expect(await both()).toEqual([null, null]);
+        });
+
+        it("a parcel went out with 0 by mistake: the first amount is never offered or recorded again", async () => {
+          const id = await paidOrder("after", 1);
+          const x = await exchange(id, 1, 10080);
+          const parcel = await packLine(id, x.added, 1);
+          await getContainer()
+            .resolve(Modules.FULFILLMENT)
+            .updateFulfillment(parcel, { metadata: { cod_amount: 0 } });
+          await shipLine(id, parcel, x.added);
+          const batch = async () =>
+            (await post("/admin/cod-cash", { orders: [{ order_id: id, amount: 5080 }] })).results;
+          const unsure = async () => {
+            expect(await cashRows()).toEqual([[id, null]]);
+            expect(await batch()).toMatchObject([{ order_id: id, result: "check" }]);
+            expect(await money(id)).toMatchObject({ open: [5080], recorded: 5080 });
+          };
+          await unsure();
+          await post(`/admin/orders/${id}/fulfillments/${parcel}/mark-as-delivered`);
+          await unsure();
+          // Staff who know that this money came in record it on the order's page.
+          expect((await collected(id, 5080)).status).toBe(200);
+          expect(await money(id)).toMatchObject({ open: [], recorded: 10160 });
+          expect(await cashRows()).toEqual([]);
+        });
+
+        it("the design doc's query lists the orders whose replacement went out with 0 by mistake", async () => {
+          const doc = readFileSync(
+            join(__dirname, "../../../../docs/architecture/cod-open-payment.md"),
+            "utf8",
+          );
+          const query = [...doc.matchAll(/```sql\n([\s\S]*?)```/g)]
+            .map((q) => q[1]!)
+            .find((q) => q.includes("sent_with_0_at"))!;
+          const fulfillments = getContainer().resolve(Modules.FULFILLMENT);
+          const replaced = async (id: string, price: number, saved?: number) => {
+            const { added } = await exchange(id, 1, price);
+            const parcel = await packLine(id, added, 1);
+            if (saved === undefined) return;
+            await fulfillments.updateFulfillment(parcel, { metadata: { cod_amount: saved } });
+            await shipLine(id, parcel, added);
+          };
+          const open = await paidOrder("after", 1);
+          await replaced(open, 10080, 0);
+          const less = await paidOnly(4580);
+          await replaced(less, 10080, 0);
+          const twice = await paidOrder("after", 1);
+          await replaced(twice, 10080, 0);
+          expect((await collected(twice, 5080)).status).toBe(200);
+
+          // Not listed: one at the same price, one that left with its amount, one still in the shop, and a
+          // first parcel whose cash is not recorded or without a saved amount.
+          await replaced(await paidOrder("after", 1), 5000, 0);
+          await replaced(await paidOrder("after", 1), 10080, 5080);
+          await replaced(await paidOrder("after", 1), 10080);
+          for (const saved of [true, false]) {
+            const id = await newOrder(1);
+            const first = await pack(id, 1);
+            await first.ship();
+            await first.deliver();
+            if (!saved) {
+              await fulfillments.updateFulfillment(first.id, { metadata: { cod_amount: null } });
+              expect((await capture(id)).status).toBe(200);
+            }
+            await replaced(id, 10080, 0);
+          }
+
+          const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          const { rows } = (await pg.raw(query)) as { rows: Record<string, unknown>[] };
+          expect(
+            rows.map((r) => [
+              Number(r.first_parcel_brought),
+              Number(r.still_open),
+              Number(r.recorded_after_it_left),
+            ]),
+          ).toEqual([
+            [5080, 5080, 0],
+            [5080, 5080, 0],
+            [5080, 0, 5080],
+          ]);
+        });
 
         it("the first parcel's cash is not recorded yet: the replacement never collects it again", async () => {
           const id = await newOrder(1);
