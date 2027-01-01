@@ -73,6 +73,48 @@ const metadataStep = createStep(
 export const AUDIT_PRICES_PER_ENTRY = 100;
 
 type Entry = Omit<AuditInput, "actor">;
+type Amount = { variant_id: string; amount: number };
+type Kept = Record<string, StoredPrice[]> | null;
+
+/**
+ * The prices before and after per variant, a part at a time. `kept: true`: the copy kept aside for
+ * a sold-out flash product (issue 2428), not a price in the list.
+ */
+export function auditPrices(
+  priceListId: string,
+  list: { was: Amount[]; now: Amount[] },
+  kept: { was: Kept; now: Kept },
+  more: Record<string, unknown> = {},
+): Entry[] {
+  const compared = (was: Amount[], now: Amount[], mark: object) => {
+    const [before, after] = [was, now].map((p) => new Map(p.map((x) => [x.variant_id, x.amount])));
+    return [...new Set([...before!.keys(), ...after!.keys()])].sort().map((variant_id) => ({
+      variant_id,
+      was: before!.get(variant_id) ?? null,
+      now: after!.get(variant_id) ?? null,
+      ...mark,
+    }));
+  };
+  const rows = [
+    ...compared(list.was, list.now, {}),
+    ...compared(Object.values(kept.was ?? {}).flat(), Object.values(kept.now ?? {}).flat(), {
+      kept: true,
+    }),
+  ];
+  const parts = Math.ceil(rows.length / AUDIT_PRICES_PER_ENTRY);
+  return Array.from({ length: parts }, (_, i) => ({
+    action: "price_list.campaign.prices",
+    entity_type: "price_list",
+    entity_id: priceListId,
+    before: null,
+    after: {
+      ...more,
+      part: i + 1,
+      of: parts,
+      prices: rows.slice(i * AUDIT_PRICES_PER_ENTRY, (i + 1) * AUDIT_PRICES_PER_ENTRY),
+    },
+  }));
+}
 
 /**
  * The fill's activity log entries. The first holds what a reader needs first (the Owner's reason,
@@ -97,25 +139,11 @@ export function campaignAudit(input: Omit<Input, "actor">): Entry[] {
       [CAMPAIGN_KEY]: input.campaign,
     },
   };
-  const was = new Map(input.was.map((p) => [p.variant_id, p.amount]));
-  const now = new Map(input.create.map((p) => [p.variant_id, p.amount]));
-  const rows = [...new Set([...was.keys(), ...now.keys()])].sort().map((variant_id) => ({
-    variant_id,
-    was: was.get(variant_id) ?? null,
-    now: now.get(variant_id) ?? null,
-  }));
-  const parts = Math.ceil(rows.length / AUDIT_PRICES_PER_ENTRY);
-  const prices: Entry[] = Array.from({ length: parts }, (_, i) => ({
-    action: "price_list.campaign.prices",
-    entity_type: "price_list",
-    entity_id: input.price_list_id,
-    before: null,
-    after: {
-      part: i + 1,
-      of: parts,
-      prices: rows.slice(i * AUDIT_PRICES_PER_ENTRY, (i + 1) * AUDIT_PRICES_PER_ENTRY),
-    },
-  }));
+  const prices = auditPrices(
+    input.price_list_id,
+    { was: input.was, now: input.create },
+    { was: input.sold_out_before, now: input.sold_out },
+  );
   return [main, ...prices];
 }
 
