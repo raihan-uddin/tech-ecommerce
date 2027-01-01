@@ -17,6 +17,7 @@ import {
 } from "../../lib/product.ts";
 import { EmptyState, ErrorState, LoadingState } from "../screen-state.tsx";
 import { ActivityCard } from "./activity-card.tsx";
+import { BanglaCard } from "./bangla-card.tsx";
 import { BasicsCard } from "./basics-card.tsx";
 import { BrandCard } from "./brand-card.tsx";
 import { CategoriesCard } from "./categories-card.tsx";
@@ -173,6 +174,7 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
             <PhotosCard />
             <SpecsCard oldAdmin={old} />
             <DetailsCard />
+            <BanglaCard />
           </div>
           <div className="flex flex-col gap-4">
             <StatusCard />

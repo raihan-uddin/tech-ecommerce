@@ -11,7 +11,12 @@ import {
   suggestCard,
   type Pricing,
 } from "./price.ts";
-import { DEFAULTS, parseParams as parseListParams, type ListParams } from "./products-list.ts";
+import {
+  DEFAULTS,
+  overviewPath as listOverviewPath,
+  parseParams as parseListParams,
+  type ListParams,
+} from "./products-list.ts";
 
 /**
  * Catalogue → Prices (issue 2319): prices of many products on one screen. What is in the URL,
@@ -28,7 +33,6 @@ export {
   DEFAULTS,
   PAGE_SIZE,
   isFiltered,
-  overviewPath,
   toSearch,
   type ListParams as Params,
 } from "./products-list.ts";
@@ -44,14 +48,12 @@ export function parseParams(search: URLSearchParams): ListParams {
   return { ...parseListParams(search, false), tab: DEFAULTS.tab, stock: "" };
 }
 
-/** The variants of the page's products, in one request. */
-export function variantsPath(productIds: readonly string[]): `/admin/${string}` {
-  const out = new URLSearchParams({
-    fields: "id,variants.id,variants.title,variants.sku",
-    limit: String(productIds.length),
-  });
-  for (const id of productIds) out.append("id[]", id);
-  return `/admin/products?${out.toString()}`;
+/**
+ * The page's products with their variants, in one request (`variants=true`, issue 2353; the
+ * overview sends them only to roles with `prices.view`, as this screen needs).
+ */
+export function overviewPath(p: ListParams): `/admin/${string}` {
+  return `${listOverviewPath(p)}&variants=true`;
 }
 
 export type OverviewProduct = { id: string; title: string; thumbnail: string | null };

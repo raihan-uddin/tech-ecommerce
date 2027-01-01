@@ -100,6 +100,9 @@ test("Catalogue → Prices: one row per variant with what customers pay, 50 prod
   await expect(price(page, "Clearview Cable")).toHaveValue("");
   await expect(page.getByText("Products 1–50 of 56")).toBeVisible();
   await expect(bar(page)).toHaveCount(0);
+  // The variants come with the overview (variants=true, issue 2353): no request per product list.
+  const log = (await (await fetch(`${fake}/log`)).json()) as string[];
+  expect(log.filter((l) => l === "GET /admin/products")).toEqual([]);
   await shot(page, "prices-1440");
   await page.setViewportSize({ width: 1280, height: 900 });
   await shot(page, "prices-1280");

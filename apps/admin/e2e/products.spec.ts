@@ -88,7 +88,7 @@ test("A04 table: 50 a page with tab counts, price and stock", async ({ page }) =
   await expect(dome).toContainText("TN-CAM-0001");
   await expect(dome).toContainText("Acme");
   await expect(dome).toContainText("৳1,18,500");
-  await expect(dome).toContainText("42 · Agargaon 8 · WH 31 · Repair 3 (not for sale)");
+  await expect(dome).toContainText("39 · Agargaon 8 · WH 31 · Repair 3 (not for sale)");
   await expect(dome).toContainText("Unique");
   await expect(dome).toContainText("Active");
   const bullet = row(page, "Acme Bullet range");
@@ -187,6 +187,26 @@ test("no match offers Clear filters, back to the whole list", async ({ page }) =
   await expect(page).toHaveURL(/\/catalogue$/);
   await expect(rows(page)).toHaveCount(50);
   await expect(page.getByLabel("Search")).toHaveValue("");
+});
+
+test("In stock lists what the shop sells as in stock, also when not counted (issue 2353)", async ({
+  page,
+}) => {
+  await as(page, OWNER);
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/catalogue?brand=${BOLT}`);
+    await expect(rows(page)).toHaveCount(2);
+    await page.getByLabel("Stock", { exact: true }).selectOption({ label: "In stock" });
+    await expect(page).toHaveURL(new RegExp(`brand=${BOLT}&stock=in$`));
+    // Zenit Recorder is not counted, so the shop sells it as in stock; Zenit Cable is out.
+    await expect(rows(page)).toHaveCount(1);
+    await expect(row(page, "Zenit Recorder 16")).toBeVisible();
+    await shot(page, `products-in-stock-${width}`);
+  }
 });
 
 test("a role without prices.view and stock.view: no price, no stock, a stock link opens All", async ({

@@ -453,6 +453,9 @@ function priceTableRoute(req, url, body) {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
     const brand = url.searchParams.get("brand");
     const noPrice = (url.searchParams.get("also") ?? "").split(",").includes("no_price");
+    const variants = url.searchParams.get("variants") === "true";
+    if (variants && !has("prices.view"))
+      return [403, { message: "Your role does not allow this." }];
     const hit = priceCatalogue.filter(
       (p) =>
         (!q ||
@@ -466,27 +469,28 @@ function priceTableRoute(req, url, body) {
     return [
       200,
       {
-        products: hit
-          .slice(offset, offset + limit)
-          .map((p) => ({ id: p.id, title: p.title, thumbnail: null, brand_id: p.brand_id })),
+        products: hit.slice(offset, offset + limit).map((p) => ({
+          id: p.id,
+          title: p.title,
+          thumbnail: null,
+          brand_id: p.brand_id,
+          // `variants=true` (issue 2329): each variant and what customers pay.
+          ...(variants
+            ? {
+                variants: p.variants.map((v) => ({
+                  id: v.id,
+                  title: v.title,
+                  sku: v.sku,
+                  paid: v.cfp ? null : (v.region ?? v.shop),
+                  call_for_price: v.cfp,
+                })),
+              }
+            : {}),
+        })),
         count: hit.length,
         counts: { all: priceCatalogue.length },
         stock: false,
         prices: has("prices.view"),
-      },
-    ];
-  }
-  if (req.method === "GET" && url.pathname === "/admin/products") {
-    const ids = url.searchParams.getAll("id[]");
-    return [
-      200,
-      {
-        products: priceCatalogue
-          .filter((p) => ids.includes(p.id))
-          .map((p) => ({
-            id: p.id,
-            variants: p.variants.map(({ id, title, sku }) => ({ id, title, sku })),
-          })),
       },
     ];
   }
@@ -538,7 +542,8 @@ const products = [
     price_varies: false,
     call_for_price: false,
     stock_state: "in",
-    stock_total: 42,
+    // Selling locations only (the real overview): Agargaon 8 + WH 31; Repair does not sell.
+    stock_total: 39,
     stock_by_location: [
       at("sloc_a", "Agargaon", 8),
       at("sloc_w", "WH", 31),
@@ -634,6 +639,7 @@ const TABS = [
   "all",
   "published",
   "draft",
+  "in_stock",
   "low_stock",
   "out_of_stock",
   "stock_not_counted",
@@ -641,9 +647,13 @@ const TABS = [
   "missing_seo",
   "unique_content",
 ];
+// Only for roles with stock.view, as in the real route. "In stock" also lists products whose
+// stock is not counted, as the shop does (issue 2353, lead decision).
+const STOCK_TABS = ["in_stock", "low_stock", "out_of_stock"];
 const inTab = (p, tab) =>
   tab === "all" ||
   (tab === "published" || tab === "draft" ? p.status === tab : false) ||
+  (tab === "in_stock" && p.stock_state === "in") ||
   (tab === "low_stock" && p.stock_state === "low") ||
   (tab === "out_of_stock" && p.stock_state === "out") ||
   (tab === "unique_content" && p.content_status === "unique") ||
@@ -654,7 +664,7 @@ function overview(params) {
   const prices = me.permissions.includes("prices.view");
   const tab = params.get("tab") ?? "all";
   const also = (params.get("also") ?? "").split(",").filter(Boolean);
-  if (!stock && [tab, ...also].some((t) => t === "low_stock" || t === "out_of_stock")) {
+  if (!stock && [tab, ...also].some((t) => STOCK_TABS.includes(t))) {
     return [403, { message: "Your role does not allow this." }];
   }
   const q = (params.get("q") ?? "").trim().toLowerCase();
@@ -681,7 +691,7 @@ function overview(params) {
     if (!stock) for (const f of ["stock_state", "stock_total", "stock_by_location"]) delete row[f];
     return row;
   };
-  const tabs = TABS.filter((t) => stock || (t !== "low_stock" && t !== "out_of_stock"));
+  const tabs = TABS.filter((t) => stock || !STOCK_TABS.includes(t));
   return [
     200,
     {
@@ -985,6 +995,10 @@ const server = createServer(async (req, res) => {
     touch();
     return send(res, 200, { details: body });
   }
+  // The Bangla version card (issue 2371): the content route with the route table's rights.
+  if (req.method === "POST" && url.pathname === `/admin/products/${PRODUCT_ID}/content`) {
+    return send(res, ...contentRoute(body));
+  }
   // The activity card (issue 2364): the audit log, filtered to one record.
   if (req.method === "GET" && url.pathname === "/admin/audit") {
     if (!can("audit.view")) return send(res, 403, { type: "not_allowed", message: "Not allowed" });
@@ -1126,6 +1140,30 @@ function pricesRoute(req, url, body, res) {
     return true;
   }
   return false;
+}
+
+// --- Product content (issue 2371): POST /admin/products/:id/content ---
+// Only the keys sent change; "" clears one. The warranty terms need `catalogue.edit`.
+const CONTENT_MAX = { title_bn: 200, description_bn: 10000, summary_bn: 600 };
+function contentRoute(body) {
+  const warranty = "warranty_text" in body || "warranty_text_bn" in body;
+  const mayWrite = warranty
+    ? can("catalogue.edit")
+    : can("catalogue.edit") || can("catalogue.edit_content");
+  if (!mayWrite) return [403, { type: "not_allowed", message: "Not allowed" }];
+  const meta = { ...product.metadata };
+  for (const [key, value] of Object.entries(body)) {
+    if (typeof value !== "string") return [400, { type: "invalid_data", message: key }];
+    const text = value.trim();
+    if (key in CONTENT_MAX && [...text].length > CONTENT_MAX[key]) {
+      return [400, { type: "invalid_data", message: `${key}: too long` }];
+    }
+    if (text) meta[key] = text;
+    else delete meta[key];
+  }
+  product.metadata = meta;
+  touch();
+  return [200, { content: body }];
 }
 
 // --- Activity (issue 2364): the fixed product's audit entries, newest first ---
