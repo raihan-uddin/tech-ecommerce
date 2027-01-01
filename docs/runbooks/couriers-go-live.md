@@ -70,9 +70,11 @@ goods again needs "I checked the courier portal", also when the order is paid.
   are not yet delivered, returned or cancelled. A parcel that staff closed as came back or lost is asked
   about once a day, until the courier's word is delivered, returned or cancelled, at most 30 days after
   it was sent. If the courier later says "delivered", the order's **History** gets
-  `order.parcel_delivered_late` and Shipments shows the courier's word on that parcel. The order does
+  `order.parcel_delivered_late`, with what the parcel was sent to collect (`cod_amount`), and Shipments shows the courier's word on that parcel. The order does
   not change: ask the courier where the parcel and its cash are, and record cash that came in under
   Orders → Cash on delivery.
+  Does the order ask for no cash, or for less than the courier collected? Then record nothing and
+  tell the Owner: the amount is `cod_amount` in that entry.
 - **Switching between `Sandbox` and `Live`:** a parcel is asked about and cancelled only in the
   mode it was booked in. Before switching, finish the open parcels: until you switch back their
   status stands still and they are handled on the courier's website.

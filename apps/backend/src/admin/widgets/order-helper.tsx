@@ -928,6 +928,17 @@ const changeText = (c: CashChange): ChangeText => {
     },
   };
 };
+/** All that the delivered parcels brought is recorded; the rest is for one still to come (issue 2100). */
+const comesLater = (amount: string, onItsWay: boolean): Pair =>
+  onItsWay
+    ? {
+        en: `${amount} is to be collected with a parcel that is booked or on its way. Record it here after that delivery. Did the customer pay it already? Then call the courier or the person who delivers it, so that it is not collected again. Record it here after the delivery all the same.`,
+        bn: `${amount} নেওয়ার কথা এমন একটি পার্সেলের সাথে, যেটি বুক করা হয়েছে বা পথে আছে। ওই ডেলিভারির পরে টাকাটি এখানে রেকর্ড করুন। গ্রাহক টাকাটি আগেই দিয়ে দিয়েছেন? তাহলে কুরিয়ারকে বা যিনি ডেলিভারি দিচ্ছেন তাঁকে কল করুন, যাতে টাকাটি আবার না নেওয়া হয়। এ ক্ষেত্রেও ডেলিভারির পরেই এখানে রেকর্ড করুন।`,
+      }
+    : {
+        en: `${amount} is to be collected with a parcel that has not been sent yet. Record it here after that delivery. Did the customer pay it already? Then record it above with “Record an advance” before the parcel is booked from our admin or sent.`,
+        bn: `${amount} নেওয়ার কথা এমন একটি পার্সেলের সাথে, যেটি এখনো পাঠানো হয়নি। ওই ডেলিভারির পরে টাকাটি এখানে রেকর্ড করুন। গ্রাহক টাকাটি আগেই দিয়ে দিয়েছেন? তাহলে পার্সেলটি আমাদের অ্যাডমিন থেকে বুক করার বা পাঠানোর আগে ওপরে “অগ্রিম রেকর্ড করুন” দিয়ে টাকাটি রেকর্ড করুন।`,
+      };
 /** The total went down and another parcel with cash is on its way: nobody can say yet what was paid. */
 const STILL_ON_ITS_WAY: Pair = {
   en: "Another parcel of this order is still on its way with cash to collect. Record the money after that parcel is delivered too.",
@@ -936,6 +947,11 @@ const STILL_ON_ITS_WAY: Pair = {
 const CLOSE_IT_FIRST: Pair = {
   en: 'If that parcel came back or is lost, first press "The parcel came back or is lost" above, under "Courier booking (manual)", and save what happened. After that you can record the money here.',
   bn: 'ওই পার্সেলটি ফেরত এলে বা হারিয়ে গেলে আগে ওপরে "কুরিয়ার বুকিং (হাতে)" অংশে "পার্সেল ফেরত এসেছে বা হারিয়ে গেছে" চাপুন এবং কী হয়েছে তা সেভ করুন। এরপর এখানে টাকা রেকর্ড করতে পারবেন।',
+};
+/** The same when the delivered parcels' cash is recorded already (`ahead`): nothing is left to record then. */
+const CLOSE_IT_ONLY: Pair = {
+  en: 'If that parcel came back or is lost, press "The parcel came back or is lost" above, under "Courier booking (manual)", and save what happened. Then there is nothing to record here any more. If the customer still has to pay something, it is collected with the next parcel.',
+  bn: 'ওই পার্সেলটি ফেরত এলে বা হারিয়ে গেলে ওপরে "কুরিয়ার বুকিং (হাতে)" অংশে "পার্সেল ফেরত এসেছে বা হারিয়ে গেছে" চাপুন এবং কী হয়েছে তা সেভ করুন। তখন এখানে আর কিছু রেকর্ড করতে হবে না। গ্রাহকের আরও টাকা দেওয়ার কথা থাকলে তা পরের পার্সেলের সাথে নেওয়া হবে।',
 };
 const NO_BUTTON: Pair = {
   en: "Don't have the button? Ask the Manager.",
@@ -1090,6 +1106,16 @@ function CashSection({
     },
   });
   if (!due.length) return null;
+  if (cash?.record.kind === "ahead" && !cash.waiting) {
+    // Nothing is owed any more: nothing to collect either.
+    if (!cash.record.amount) return null;
+    return (
+      <div lang={lang} className="flex flex-col gap-y-2 px-6 py-4" data-testid="cash-ahead">
+        <Text weight="plus">{t(text.title)}</Text>
+        <Help {...comesLater(formatTaka(cash.record.amount), cash.on_its_way)} />
+      </div>
+    );
+  }
   async function confirm(p: CashDue, only?: { title: Pair; help: Pair }) {
     const amount = formatTaka(p.amount);
     const help = t(only?.help ?? changed?.askHelp ?? text.askHelp);
@@ -1112,7 +1138,9 @@ function CashSection({
         </Badge>
       </div>
       <Help {...(cash?.waiting ? STILL_ON_ITS_WAY : (changed?.help ?? text.help))} />
-      {canEdit && cash?.waiting && <Help {...CLOSE_IT_FIRST} />}
+      {canEdit && cash?.waiting && (
+        <Help {...(cash.record.kind === "ahead" ? CLOSE_IT_ONLY : CLOSE_IT_FIRST)} />
+      )}
       {canEdit && cash?.waiting && !can("orders.fulfil") && <Help {...NO_BUTTON} />}
       {changed?.choice && canChoose && (
         <Help

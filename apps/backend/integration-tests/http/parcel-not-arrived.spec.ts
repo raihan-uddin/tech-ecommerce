@@ -685,7 +685,12 @@ medusaIntegrationTestRunner({
             {
               entity_id: lost.id,
               actor_user_id: null,
-              after: { fulfillment_id: lost.f, state: "delivered", tracking_number: "TRACK-001" },
+              after: {
+                fulfillment_id: lost.f,
+                state: "delivered",
+                cod_amount: 5080,
+                tracking_number: "TRACK-001",
+              },
             },
           ]);
           const after = await order(lost.id);
