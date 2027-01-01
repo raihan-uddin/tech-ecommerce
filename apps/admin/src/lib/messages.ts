@@ -271,6 +271,7 @@ export const DETAILS = {
     spec_name: (name: string, max: number) =>
       `“${name}”: write a name of up to ${max} characters before the colon, without < or >.`,
     spec_value: (name: string) => `“${name}”: write a value after the colon.`,
+    mpn: "Start with a letter or digit, then use only letters, digits, spaces and - . / _ ( ) (Google and Facebook refuse other characters).",
     check: "Check this value.",
   },
   safety: (words: string[]) =>
