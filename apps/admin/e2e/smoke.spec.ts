@@ -17,7 +17,9 @@ async function log(): Promise<string[]> {
   return (await res.json()) as string[];
 }
 
-const home = (page: Page) => page.getByRole("heading", { level: 1, name: "Home" });
+// Home's title greets by the time of day (issue 2360, B01).
+const home = (page: Page) =>
+  page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)$/ });
 const access = (page: Page) => page.getByRole("region", { name: "Your access" });
 
 async function signIn(page: Page, email: string, password: string) {

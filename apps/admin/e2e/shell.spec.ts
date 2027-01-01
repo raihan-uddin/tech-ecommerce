@@ -51,7 +51,9 @@ test("⌘K opens the palette; typing ranks pages and Enter jumps", async ({ page
   await page.setViewportSize({ width: 1440, height: 900 });
   await as(page, OWNER);
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)$/ }),
+  ).toBeVisible();
   await shot(page, "home-1440");
   await ready(page);
   await page.keyboard.press("ControlOrMeta+k");
