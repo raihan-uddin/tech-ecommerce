@@ -6,9 +6,15 @@ import {
   ALREADY_WORKING,
   handleError,
   hasNul,
+  MAX_LEVELS,
+  MAX_PARTS,
   hasValidPath,
   noNulCharacter,
+  overLimits,
+  TOO_MANY_LEVELS,
+  TOO_MANY_PARTS,
   UNREADABLE_TEXT,
+  withinLimits,
 } from "../plain-path";
 
 const valid = (originalUrl: string) => hasValidPath({ originalUrl, url: originalUrl } as never);
@@ -77,6 +83,67 @@ describe("texts in a body", () => {
   });
 });
 
+describe("levels and parts in a body", () => {
+  const nest = (levels: number, wrap: (inner: unknown) => unknown, core: unknown = "x") => {
+    let body = core;
+    for (let i = 0; i < levels; i++) body = wrap(body);
+    return body;
+  };
+  const wraps: ((inner: unknown) => unknown)[] = [
+    (inner) => [inner],
+    (inner) => ({ a: 1, metadata: inner, z: null }),
+  ];
+
+  it.each(wraps)("accepts up to the limit and refuses one more (%#)", (wrap) => {
+    expect(overLimits(nest(MAX_LEVELS, wrap))).toBeUndefined();
+    expect(overLimits(nest(MAX_LEVELS + 1, wrap))).toBe(TOO_MANY_LEVELS);
+    expect(overLimits(nest(100_000, wrap))).toBe(TOO_MANY_LEVELS);
+  });
+
+  it("accepts every flat body, and JSON as text", () => {
+    const text = JSON.stringify(nest(1500, wraps[0]!));
+    for (const body of [undefined, null, "", "text", {}, [], { metadata: { text } }]) {
+      expect(overLimits(body)).toBeUndefined();
+    }
+    const prices = Array.from({ length: 50 }, () => ({ currency_code: "bdt", amount: 5000 }));
+    const product = (_: unknown, i: number) => ({ id: `prod_${i}`, variants: [{ prices }] });
+    expect(overLimits({ update: Array.from({ length: 1000 }, product) })).toBeUndefined();
+  });
+
+  it.each([
+    ["items of one list", (n: number) => Array.from({ length: n }, () => 1)],
+    ["lists in a list", (n: number) => Array.from({ length: n }, () => [])],
+    [
+      "fields of one object",
+      (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, 1])),
+    ],
+    // Each list holds its own item: two parts.
+    ["parts on two levels", (n: number) => Array.from({ length: n / 2 }, () => [1])],
+  ])("%s: accepts up to the limit and refuses more", (_, body) => {
+    expect(overLimits(body(MAX_PARTS))).toBeUndefined();
+    expect(overLimits(body(MAX_PARTS + 2))).toBe(TOO_MANY_PARTS);
+  });
+
+  it.each(["/admin/products", "/store/carts", "/auth/user/emailpass", "/hooks/couriers/x"])(
+    "%s: answers 400",
+    (originalUrl) => {
+      const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+      const next = jest.fn();
+      const send = (body: unknown) =>
+        withinLimits({ originalUrl, body } as never, res as never, next);
+      send(nest(MAX_LEVELS + 1, wraps[1]!));
+      expect(next).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith({ type: "invalid_data", message: TOO_MANY_LEVELS });
+      send(Array.from({ length: MAX_PARTS + 1 }, () => 1));
+      expect(next).not.toHaveBeenCalled();
+      expect(res.json).toHaveBeenLastCalledWith({ type: "invalid_data", message: TOO_MANY_PARTS });
+      send({ name: "x" });
+      expect(next).toHaveBeenCalledTimes(1);
+    },
+  );
+});
+
 describe("half of a character pair", () => {
   const passes = (originalUrl: string, body: unknown) => {
     const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
@@ -91,6 +158,15 @@ describe("half of a character pair", () => {
       expect(passes(path, { deep: [{ "a\udc00": 1 }] })).toBe(false);
       expect(passes(path, { name: "\ud83d\ude00 ক্যামেরা" })).toBe(true);
     }
+  });
+
+  it.each([
+    ["/admin/reviews/rev_1", "reply"],
+    ["/admin/questions/q_1", "answer"],
+    ["/admin/returns/return_1/notice", "message"],
+  ])("is refused in a field with its own rule for NUL too: %s", (path, field) => {
+    expect(passes(path, { [field]: "a\ud800b" })).toBe(false);
+    expect(passes(path, { [field]: "a\0b" })).toBe(true);
   });
 
   it("does not stop a customer", () => {

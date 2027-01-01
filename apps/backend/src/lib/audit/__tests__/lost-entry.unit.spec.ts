@@ -37,20 +37,25 @@ describe("a lost entry (every try failed)", () => {
   );
 });
 
-it("a lost save with several entries says how many", async () => {
-  const logger = { error: jest.fn(), warn: jest.fn() };
-  const createAuditEntries = jest.fn().mockRejectedValue(new Error("down"));
-  const container = { resolve: (k: string) => (k === "logger" ? logger : { createAuditEntries }) };
-  const entry = { actor: { user_id: null, role: null }, action: "stock.batch", entity_type: "x" };
-  const entries = ["iitem_01A", "iitem_01B", "iitem_01C"].map((entity_id) => ({
-    ...entry,
-    entity_id,
-  }));
-  expect(await auditRowsWithRetry(container as never, entries, [])).toBe("lost");
-  expect(logger.error.mock.calls).toEqual([
-    ["[audit] ALERT: entry lost after 2 attempts: action=stock.batch id=none entries=3"],
-  ]);
-});
+it.each([
+  [["iitem_01A", "iitem_01B", "iitem_01C"], "none"],
+  [["plist_01A", "plist_01A", "plist_01A"], "plist_01A"],
+])(
+  "a lost save with several entries says how many, and the record when it is one (%#)",
+  async (ids, id) => {
+    const logger = { error: jest.fn(), warn: jest.fn() };
+    const createAuditEntries = jest.fn().mockRejectedValue(new Error("down"));
+    const container = {
+      resolve: (k: string) => (k === "logger" ? logger : { createAuditEntries }),
+    };
+    const entry = { actor: { user_id: null, role: null }, action: "stock.batch", entity_type: "x" };
+    const entries = ids.map((entity_id) => ({ ...entry, entity_id }));
+    expect(await auditRowsWithRetry(container as never, entries, [])).toBe("lost");
+    expect(logger.error.mock.calls).toEqual([
+      [`[audit] ALERT: entry lost after 2 attempts: action=stock.batch id=${id} entries=3`],
+    ]);
+  },
+);
 
 it.each([
   ["p".repeat(101), null],
