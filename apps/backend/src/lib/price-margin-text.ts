@@ -13,8 +13,8 @@ export const PRICE_NOT_HERE =
 
 /** A price with a rule, changed on Medusa's page of a price list: that page leaves the rule out. */
 export const RULED_PRICE =
-  "Nothing was saved. You changed a price that is for one customer group or one region only. Such a price cannot be changed here, only removed. Load the page again to see the saved prices. To keep a price for one group, ask the Owner or support.";
+  "Nothing was saved. You changed a price that is for one customer group or one region only. Such a price cannot be changed here, only removed. Load the page again to see the saved prices. To keep a price for one group, ask the Owner or our support.";
 
 /** A bulk price with a rule: it stays as it is, the card has no place for it. */
 export const RESTRICTED_PRICES =
-  'Nothing was saved. At least one bulk price of this variant is for one customer group or one region only, so the card cannot change these prices. Remove that price first: open "Bulk pricing" under Price Lists and press "Edit prices" in the Products box. Open the quantity prices of the variant, remove the row with the X and press "Save" there, then save the page. Then enter the price again in the card: it is then for every customer. To keep a price for one group, ask the Owner or support.';
+  "Nothing was saved. At least one bulk price of this variant is for one customer group or one region only. Load the page again: the card then tells you what to do.";

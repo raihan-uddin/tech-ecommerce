@@ -170,13 +170,11 @@ Only in shops where this is switched on. Open the product, then its variant. In 
 3. You can add up to four rows. Each row must be cheaper than the one before.
 4. Press **Save**. To stop bulk prices, remove all rows and save. A bulk price below the minimum margin can only be saved by the Owner, with a reason.
 
-Is one of the bulk prices for one customer group or one region only? Then the card shows the prices but cannot change them. Remove that price first:
+Is one of the bulk prices for one customer group or one region only? Then the card shows the prices but cannot change them. Do you want to keep that price, or are you not sure which one it is? Remove nothing and ask the Owner or our support. To remove it:
 
 1. Open **Price Lists** in the menu, then "Bulk pricing". In the box **Products**, press **Edit prices** in the menu of the product.
-2. Open the quantity prices in the cell of the variant. Remove the row with the X and press **Save** there. Then press **Save** on the page.
-3. Enter the price again in the card **Bulk prices**. It is then for every customer.
-
-Do you want to keep a price for one group? Ask the Owner or support.
+2. Press the small icon in the price cell of the variant. The quantity prices open. Remove the row with its X (not the X beside a quantity) and press **Save** there. Then press **Save** on the page.
+3. Now you can change the prices in the card **Bulk prices** again. They are for every customer: do not type the price of one group there.
 
 The cart takes the lower price by itself. A flash deal and a bulk price are never added up: the customer pays the lower one.
 

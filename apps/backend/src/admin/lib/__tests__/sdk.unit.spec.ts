@@ -5,7 +5,7 @@ import { moneyOfOrder, refundOpen } from "../../../lib/erase-refusals";
 import * as notArrived from "../../../lib/not-arrived";
 import { UNREADABLE_TEXT } from "../../../lib/plain-path";
 import { assertCardFitsNewPrice } from "../../../workflows/pricing/set-variant-shop-price";
-import { belowMarginMessage, NEEDS_COST_VIEW } from "../../../lib/price-margin-text";
+import { belowMarginMessage, NEEDS_COST_VIEW, RULED_PRICE } from "../../../lib/price-margin-text";
 import { errorText, isBelowMargin, isMarginRefusal } from "../sdk";
 
 /** The source of the courier messages: a text we translate must be one it sends. */
@@ -28,12 +28,15 @@ describe("prices below the minimum margin (issue 2435)", () => {
     expect(errorText(err).bn).toContain("Dome camera (CAM-A), Bullet এবং আরও 4টি।");
   });
 
-  it("knows the answer for a role without cost prices, which the Owner's reason does not help", () => {
-    const err = sent(NEEDS_COST_VIEW);
-    expect(isBelowMargin(err)).toBe(false);
-    expect(isMarginRefusal(err)).toBe(true);
-    expect(errorText(err).bn).not.toBe(NEEDS_COST_VIEW);
-  });
+  it.each([NEEDS_COST_VIEW, RULED_PRICE])(
+    "knows a refusal that the Owner's reason does not help: %s",
+    (message) => {
+      const err = sent(message);
+      expect(isBelowMargin(err)).toBe(false);
+      expect(isMarginRefusal(err)).toBe(true);
+      expect(errorText(err).bn).toMatch(/^[\u0980-\u09ff]/);
+    },
+  );
 
   it("leaves other refusals alone", () => {
     expect(isMarginRefusal(sent("Nothing was saved."))).toBe(false);

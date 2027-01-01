@@ -8,9 +8,9 @@ const watched = new WeakSet<QueryClient>();
 
 /**
  * Says why a promotion (issue 352) or a price (issue 2435) was not saved: Medusa's own forms show it
- * only for a few seconds. Opening the page of a product, variant, price list or promotion, or the
- * list of the last two, starts it once; it then also covers the forms, where no widget of ours is
- * mounted.
+ * only for a few seconds, and in English. Opening the page of a product, variant, price list or
+ * promotion, or the list of the last two, starts it once; it then also covers the forms, where no
+ * widget of ours is mounted.
  */
 export function useMarginRefusal() {
   const client = useQueryClient();

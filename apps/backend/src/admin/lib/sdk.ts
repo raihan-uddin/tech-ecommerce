@@ -323,9 +323,9 @@ const KNOWN_BN: Record<string, string> = {
   [PRICE_NOT_HERE]:
     "কিছু সেভ হয়নি। এই দামগুলোর একটি আর নেই, অথবা সেটি অন্য কিছুর দাম। পেজটি আবার লোড করুন।",
   [RESTRICTED_PRICES]:
-    "কিছু সেভ হয়নি। এই ভ্যারিয়েন্টের অন্তত একটি পাইকারি দাম শুধু একটি কাস্টমার গ্রুপ বা একটি রিজিয়নের জন্য, তাই কার্ডে এই দামগুলো বদলানো যায় না। আগে ওই দামটি মুছুন: Price Lists থেকে “Bulk pricing” খুলুন, তারপর Products বক্সে “Edit prices” চাপুন। ভ্যারিয়েন্টের পরিমাণ অনুযায়ী দামগুলো খুলুন, X চেপে সারিটি মুছে সেখানে “Save” চাপুন, তারপর পেজটিও সেভ করুন। এরপর কার্ডে দামটি আবার লিখুন: তখন সেটি সব গ্রাহকের জন্য হবে। একটি গ্রুপের জন্য আলাদা দাম রাখতে চাইলে মালিক বা সাপোর্টকে বলুন।",
+    "কিছু সেভ হয়নি। এই ভ্যারিয়েন্টের অন্তত একটি পাইকারি দাম শুধু একটি কাস্টমার গ্রুপ বা একটি রিজিয়নের জন্য। পেজটি আবার লোড করুন: কী করতে হবে, তা তখন কার্ডে লেখা থাকবে।",
   [RULED_PRICE]:
-    "কিছু সেভ হয়নি। আপনি এমন একটি দাম বদলেছেন, যা শুধু একটি কাস্টমার গ্রুপ বা একটি রিজিয়নের জন্য। এমন দাম এখানে বদলানো যায় না, শুধু মোছা যায়। সেভ করা দামগুলো দেখতে পেজটি আবার লোড করুন। একটি গ্রুপের জন্য আলাদা দাম রাখতে চাইলে মালিক বা সাপোর্টকে বলুন।",
+    "কিছু সেভ হয়নি। আপনি এমন একটি দাম বদলেছেন, যা শুধু একটি কাস্টমার গ্রুপ বা একটি রিজিয়নের জন্য। এমন দাম এখানে বদলানো যায় না, শুধু মোছা যায়। সেভ করা দামগুলো দেখতে পেজটি আবার লোড করুন। একটি গ্রুপের জন্য আলাদা দাম রাখতে চাইলে মালিক বা আমাদের সাপোর্টকে বলুন।",
   // src/lib/variant-price-lock.ts
   "Another save of these prices is still running. Try again in a moment.":
     "এই দামগুলোর আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
@@ -378,11 +378,14 @@ const BELOW_MARGIN =
   /^Not saved\. Below cost plus your minimum margin: (.+)\. Only the Owner can set such a price, with a reason: in the Price box on the product's page, or for a bulk price in the Bulk prices card\. Price list: save it as Draft, then switch it on in the Margin card on its page\.$/;
 /** A price the Owner may still save, with a reason. */
 export const isBelowMargin = (err: unknown) => BELOW_MARGIN.test(errorMessage(err));
-/** Any refusal for the minimum margin: shown longer (lib/margin-refusal.ts). */
+/**
+ * Any refusal for the minimum margin, or of a price with a rule on a price list's page: shown longer,
+ * and in the chosen language (lib/margin-refusal.ts).
+ */
 export const isMarginRefusal = (err: unknown) =>
   isBelowMargin(err) ||
   MARGIN_REFUSAL.test(errorMessage(err)) ||
-  errorMessage(err) === NEEDS_COST_VIEW;
+  [NEEDS_COST_VIEW, RULED_PRICE].includes(errorMessage(err));
 
 /** Known server messages with a number or name in them (written as the server sends it). */
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
