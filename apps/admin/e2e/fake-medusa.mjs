@@ -206,7 +206,12 @@ function newProductRoute(req, url, body) {
   if (req.method === "GET" && url.pathname === "/admin/shop-channel") {
     return [200, { sales_channel_id: SHOP_CHANNEL }];
   }
-  if (req.method === "GET" && url.pathname === "/admin/products-overview") {
+  // The SKU check names no tab; "Already in the shop?" (issue 2368) and the list do.
+  if (
+    req.method === "GET" &&
+    url.pathname === "/admin/products-overview" &&
+    !url.searchParams.has("tab")
+  ) {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
     const hit = (texts) => q && texts.some((t) => t.toLowerCase().includes(q));
     const rows = [...made.values()].map(madeRow).filter((r) => hit([r.handle, ...r.skus]));

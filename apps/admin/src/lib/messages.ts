@@ -181,6 +181,11 @@ export const NEW_PRODUCT = {
     retry: "Try again",
     open: "Open the product",
   },
+  already: {
+    title: "Already in the shop?",
+    help: "These products have a similar name or SKU. Open one to check it is not the same product.",
+    newTab: "(opens in a new tab)",
+  },
   nextSteps: {
     title: "Next steps",
     intro: "The draft is saved. To put it on sale:",
