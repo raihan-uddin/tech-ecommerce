@@ -305,7 +305,7 @@ async function settleUnclear(
     if (kind !== kindOf(found)) return kind === "payment_to_do" ? "gone" : "became_order";
     if (kind !== "payment_unclear" && kind !== "payment_for_order") {
       return locked(async (trx) => {
-        const [still] = await rows(found.id);
+        const [still] = await rows(found.id, { on: trx });
         if (!still || kindOf(still) !== kind) return "gone";
         await write(
           trx,
@@ -433,21 +433,26 @@ async function settle(
   actor: AuditActor,
   mayRefund: boolean,
 ): Promise<SettleResult> {
+  const email = await actorEmail(appContainer, actor.user_id);
   return pg().transaction(async (trx) => {
     await trx.raw(`select pg_advisory_xact_lock(hashtext('technova.staff_note'), hashtext(?))`, [
       id,
     ]);
-    const [entry] = await rows(id);
+    const [entry] = await rows(id, { on: trx });
     if (!entry) return "gone";
     if (KINDS[entry.action] === "payment_not_saved" && !mayRefund) return "no_right";
     const { gateway, reference, amount } = entry.after ?? {};
-    await recordAudit(appContainer, {
-      actor,
-      action: settledOf(entry.action),
-      entity_type: entry.entity_type,
-      entity_id: entry.entity_id,
-      after: { gateway, reference, amount, note },
-    });
+    await recordAuditInTransaction(
+      trx,
+      {
+        actor,
+        action: settledOf(entry.action),
+        entity_type: entry.entity_type,
+        entity_id: entry.entity_id,
+        after: { gateway, reference, amount, note },
+      },
+      email,
+    );
     return "settled";
   });
 }

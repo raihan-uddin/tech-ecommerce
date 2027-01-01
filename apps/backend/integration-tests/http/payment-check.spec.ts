@@ -18,6 +18,7 @@ import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
 import { BKASH_KEYS, mockBkash } from "../helpers/bkash-mock";
 import { loadAllClients } from "../helpers/clients";
+import { withConnectionsLeft } from "../helpers/connections";
 import { eraseCustomer } from "../helpers/erase";
 import { gatewayCart } from "../helpers/gateway-cart";
 import { mockNagad, NAGAD_KEYS } from "../helpers/nagad-mock";
@@ -148,10 +149,12 @@ medusaIntegrationTestRunner({
         sql(`delete from payment_session where id = ?`, [`payses_${ref}`]);
       const settle = async (body: object = {}, headers: object = owner) => {
         const [note] = await notes();
-        return post(
-          `/admin/unsettled-payments/notes/${note.id}/settle`,
-          { note: "Looked in the panel", ...body },
-          headers,
+        return withConnectionsLeft<{ status: number; data: any }>(container, 1, () =>
+          post(
+            `/admin/unsettled-payments/notes/${note.id}/settle`,
+            { note: "Looked in the panel", ...body },
+            headers,
+          ),
         );
       };
       /** Runs `fn` while the database refuses every new row (or change) in `table`. */
