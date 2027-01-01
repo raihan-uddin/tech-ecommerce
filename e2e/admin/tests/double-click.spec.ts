@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { doubleClick, openScreen, staffState } from "../staff.ts";
+import { doubleClick, doubleClickAt, openScreen, staffState } from "../staff.ts";
 
 // Issue 2499: a one-click action takes its row out of the list, and the next row moves under the
 // pointer. The second click of a double-click must not act on it. The server's answers are played
@@ -159,4 +159,72 @@ test("staff: Cancel invite asks first, in Bangla too, and cancels only that one"
   await expect(ask).toContainText("এই আমন্ত্রণ বাতিল করবেন?");
   await ask.getByRole("button", { name: "রেখে দিন" }).click();
   await page.getByRole("button", { name: "EN", exact: true }).first().click();
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("a double tap on a row does not answer the question that opens under it", async ({
+    page,
+  }) => {
+    const sent = await play(page, {
+      list: /\/admin\/invites\?/,
+      key: "invites",
+      write: /\/admin\/invites\/e2e_/,
+      rows: Array.from({ length: 20 }, (_, i) => i + 1).map((n) => ({
+        id: `e2e_${n}`,
+        email: `new${n}@example.com`,
+        accepted: false,
+        expires_at: "2099-01-01T00:00:00.000Z",
+        created_at: at,
+      })),
+    });
+    await openScreen(page, "/settings/staff-roles");
+    const cancel = page.getByRole("button", { name: "Cancel invite", exact: true });
+    await expect(cancel).toHaveCount(20);
+    const ask = page.getByRole("alertdialog");
+    const answer = ask.getByRole("button", { name: "Cancel invite" });
+    const keep = ask.getByRole("button", { name: "Keep it" });
+    await cancel.first().click();
+    await expect(answer).toBeVisible();
+    await page.waitForTimeout(400); // the box has stopped moving
+    const over = (await answer.boundingBox())!;
+    await keep.click();
+    await expect(ask).toHaveCount(0);
+
+    // A row's button is brought to where the answer comes.
+    const row = cancel.nth(8);
+    await row.evaluate(
+      (el, y) => {
+        el.scrollIntoView({ block: "center", inline: "end" });
+        let box = el.parentElement!;
+        while (
+          !/auto|scroll/.test(getComputedStyle(box).overflowY) ||
+          box.scrollHeight <= box.clientHeight
+        )
+          box = box.parentElement!;
+        const at = el.getBoundingClientRect();
+        box.scrollTop += at.y + at.height / 2 - y;
+      },
+      over.y + over.height / 2,
+    );
+    const under = (await row.boundingBox())!;
+    const left = Math.max(over.x, under.x);
+    const right = Math.min(over.x + over.width, under.x + under.width);
+    expect(right - left).toBeGreaterThan(10);
+    const spot = { x: (left + right) / 2, y: over.y + over.height / 2 };
+
+    for (const counted of [true, false]) {
+      await page.waitForTimeout(600);
+      await doubleClickAt(page, spot, () => expect(answer).toBeVisible(), counted);
+      await expect(ask).toContainText("new9@example.com");
+      expect(sent).toEqual([]);
+      if (counted) await keep.click();
+      await expect(ask).toHaveCount(counted ? 0 : 1);
+    }
+    // One tap at the same spot answers.
+    await page.mouse.click(spot.x, spot.y);
+    await expect(cancel).toHaveCount(19);
+    expect(sent).toEqual(["DELETE e2e_9"]);
+  });
 });

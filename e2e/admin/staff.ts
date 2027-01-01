@@ -112,10 +112,21 @@ export async function createFulfillment(page: Page) {
 export async function doubleClick(page: Page, button: Locator, moved?: () => Promise<unknown>) {
   await button.scrollIntoViewIfNeeded();
   const box = (await button.boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await doubleClickAt(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 }, moved);
+}
+
+/** The same at a place. `counted: false`: both clicks say they are the first, as some browsers do for a finger. */
+export async function doubleClickAt(
+  page: Page,
+  at: { x: number; y: number },
+  moved?: () => Promise<unknown>,
+  counted = true,
+) {
+  await page.mouse.move(at.x, at.y);
   for (const clickCount of [1, 2]) {
-    await page.mouse.down({ clickCount });
-    await page.mouse.up({ clickCount });
+    const options = { clickCount: counted ? clickCount : 1 };
+    await page.mouse.down(options);
+    await page.mouse.up(options);
     if (clickCount === 1) {
       await page.waitForTimeout(120);
       await moved?.();
