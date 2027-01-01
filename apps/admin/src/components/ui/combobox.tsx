@@ -41,6 +41,8 @@ type Base = {
   suggested?: readonly string[];
   /** Offers "Create ‘query’" when nothing is exactly that; called with the typed text. */
   onCreate?: (query: string) => void;
+  /** A name `onCreate` could not add: it stays in the box, to try again, until something is typed. */
+  notAdded?: string | null;
   /** Shown when nothing matches, e.g. "No brand matches. Check the spelling or create it." */
   noMatch?: string;
   /** Most options drawn at once. Default 50. */
@@ -76,6 +78,7 @@ export function Combobox(props: ComboboxProps) {
     recentKey,
     suggested,
     onCreate,
+    notAdded,
     limit = 50,
     onQuery,
   } = props;
@@ -83,7 +86,8 @@ export function Combobox(props: ComboboxProps) {
   const listId = `${id}-list`;
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState<string | null>(null);
+  const [written, setQuery] = useState<string | null>(null);
+  const query = written ?? notAdded ?? null;
   const [active, setActive] = useState(-1);
   const [recent, remember] = useRecent(recentKey ?? "", 5);
   const chosen = props.multiple ? props.value : props.value ? [props.value] : [];
