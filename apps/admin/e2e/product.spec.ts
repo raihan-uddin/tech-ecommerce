@@ -426,3 +426,46 @@ test("the keyboard reaches every field and Save", async ({ page }) => {
   await page.keyboard.press("Tab");
   await expect(card(page, "Basics").getByRole("button", { name: "Save" })).toBeFocused();
 });
+
+test("long brand and category lists keep one readable row per option", async ({ page }) => {
+  // A real catalogue has dozens of each (owner's preview, review of #2374): the rows must not
+  // shrink to fit the scrolling list.
+  const many = Array.from({ length: 40 }, (_, i) => i + 1);
+  await fakePost("/fake/answer", {
+    method: "GET",
+    path: "/admin/brands",
+    status: 200,
+    body: {
+      brands: many.map((n) => ({ id: `brand_many_${n}`, name: `Brand ${n}` })),
+      count: 60,
+    },
+  });
+  await fakePost("/fake/answer", {
+    method: "GET",
+    path: "/admin/product-categories",
+    status: 200,
+    body: {
+      product_categories: many.map((n) => ({
+        id: `pcat_many_${n}`,
+        name: `Category ${n}`,
+        parent_category_id: null,
+      })),
+      count: 40,
+    },
+  });
+  await open(page);
+  for (const [name, role, last] of [
+    ["Brand", "radio", "Brand 40"],
+    ["Categories", "checkbox", "Category 40"],
+  ] as const) {
+    const region = card(page, name);
+    await expect(region.getByRole(role, { name: last })).toBeAttached();
+    const rows = region.locator("fieldset label");
+    expect(await rows.count()).toBeGreaterThan(30);
+    const [first, second] = [await rows.nth(0).boundingBox(), await rows.nth(1).boundingBox()];
+    expect(first!.height, `${name} row height`).toBeGreaterThanOrEqual(24);
+    expect(second!.height, `${name} row height`).toBeGreaterThanOrEqual(24);
+    expect(second!.y, `${name} rows overlap`).toBeGreaterThanOrEqual(first!.y + first!.height);
+  }
+  await shot(page, "product-long-lists");
+});

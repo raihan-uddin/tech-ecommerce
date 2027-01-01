@@ -23,6 +23,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
     <Shell
       hidden={staff.permissions.hidden_menu}
       permissions={staff.permissions.permissions}
+      role={staff.permissions.role}
       storeHost={process.env.TN_ADMIN_STORE_HOST ?? ""}
       mark={process.env.TN_ADMIN_MARK ?? ""}
     >

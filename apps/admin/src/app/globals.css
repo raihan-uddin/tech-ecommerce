@@ -5,6 +5,18 @@
 @import "@technova/tokens/fonts.css";
 
 @layer base {
+  /* The sticky top bar's height (components/top-bar.tsx), set once: sticky table headers sit
+     under it and anchors and focus land below it (review of #2374). Its row is 44 px of buttons
+     plus 12 px above and 4 px below on phones, 16 px above from md. */
+  :root {
+    --admin-bar: --spacing(15);
+    scroll-padding-top: calc(var(--admin-bar) + --spacing(4));
+  }
+  @variant md {
+    :root {
+      --admin-bar: --spacing(16);
+    }
+  }
   body {
     @apply bg-surface-page text-fg-primary font-sans text-body;
   }
