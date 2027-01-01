@@ -526,6 +526,42 @@ test("bulk Publish asks first when a draft has something missing", async ({ page
   await expect(row(page, "Zenit Recorder 16")).toContainText("Active");
 });
 
+test("bulk: the gap question goes when the list changes; boxes lock while saving", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await as(page, EDITOR);
+  await page.goto("/catalogue?q=zenit");
+  await expect(rows(page)).toHaveCount(2);
+  await page.getByRole("tab", { name: /^Draft/ }).click();
+  await expect(rows(page)).toHaveCount(1);
+  await page.getByRole("checkbox", { name: "Select Zenit Recorder 16" }).check();
+  await bulkBar(page).getByRole("button", { name: "Publish" }).click();
+  const dialog = page.getByRole("dialog", { name: "Publish with something missing?" });
+  await expect(dialog).toBeVisible();
+  // Browser Back underneath: the question (and its ids) goes with the list.
+  await page.evaluate(() => history.back());
+  await expect(rows(page)).toHaveCount(2);
+  await expect(dialog).toHaveCount(0);
+  await expect(bulkBar(page)).toHaveCount(0);
+  expect(await (await fetch(`${fake}/fake/body?path=/admin/products/batch`)).json()).toBeNull();
+
+  // While a change saves, no box can be ticked or unticked.
+  await fetch(`${fake}/fake/slow`, { method: "POST", body: JSON.stringify({ ms: 1500 }) });
+  const cable = page.getByRole("checkbox", { name: "Select Zenit Cable" });
+  await cable.check();
+  // Enter on a ticked box does not open a product.
+  await page.keyboard.press("j");
+  await cable.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/catalogue\?/);
+  await bulkBar(page).getByRole("button", { name: "Make draft" }).click();
+  await expect(cable).toBeDisabled();
+  await expect(page.getByRole("checkbox", { name: "Select Zenit Recorder 16" })).toBeDisabled();
+  await expect(page.getByText("1 product is a draft now")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Select Zenit Cable" })).toBeEnabled();
+});
+
 test("keyboard: / searches, j and k move, Enter opens", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await as(page, OWNER);

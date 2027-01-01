@@ -148,17 +148,28 @@ export function refuse(req: PassRequest): Refusal | null {
   return null;
 }
 
-/** A route with a `body` rule: the JSON body is checked against it (413/415 came before). */
-export function refuseBody(req: PassRequest, body: ArrayBuffer): Refusal | null {
+export type Checked = { body: ArrayBuffer; contentType: string | null };
+
+/**
+ * A route with a `body` rule: the JSON body is checked against it (413/415 came before), and
+ * what is forwarded is the checked value written out again as JSON, never the bytes as sent.
+ * Other routes forward the body as it came.
+ */
+export function checkBody(req: PassRequest, body: ArrayBuffer): Checked | Refusal {
   const check = allowedRoute(req.method, req.path)?.body;
-  if (!check) return null;
+  if (!check) return { body, contentType: req.contentType };
+  let parsed: unknown;
   try {
-    return check(JSON.parse(new TextDecoder().decode(body)))
-      ? null
-      : { status: 403, error: "refused" };
+    parsed = JSON.parse(new TextDecoder().decode(body));
   } catch {
     return { status: 403, error: "refused" };
   }
+  if (!check(parsed)) return { status: 403, error: "refused" };
+  const out = new TextEncoder().encode(JSON.stringify(parsed));
+  return {
+    body: out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer,
+    contentType: "application/json",
+  };
 }
 
 export type Forwarded = { status: number; body: unknown };

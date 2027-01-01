@@ -5,7 +5,7 @@ import {
   forward,
   JSON_LIMIT,
   refuse,
-  refuseBody,
+  checkBody,
   UPLOAD_LIMIT,
   type PassRequest,
 } from "../src/lib/admin-api.ts";
@@ -158,10 +158,16 @@ describe("allowedRoute", () => {
   it("forwards only a status batch body to /admin/products/batch (no create, no delete)", () => {
     const id = "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B";
     const req = { ...base, method: "POST", path: "/admin/products/batch" };
-    const check = (json: unknown) =>
-      refuseBody(req, new TextEncoder().encode(JSON.stringify(json)).buffer);
-    expect(check({ update: [{ id, status: "published" }] })).toBeNull();
-    expect(check({ update: [{ id, status: "draft" }] })).toBeNull();
+    const bytes = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
+    const check = (json: unknown) => checkBody(req, bytes(JSON.stringify(json)));
+    const text = (out: ReturnType<typeof checkBody>) =>
+      "body" in out ? new TextDecoder().decode(out.body) : out;
+    expect(text(check({ update: [{ id, status: "published" }] }))).toBe(
+      JSON.stringify({ update: [{ id, status: "published" }] }),
+    );
+    expect(text(check({ update: [{ id, status: "draft" }] }))).toBe(
+      JSON.stringify({ update: [{ id, status: "draft" }] }),
+    );
     for (const bad of [
       { create: [{ title: "x" }] },
       { delete: [id] },
@@ -176,14 +182,28 @@ describe("allowedRoute", () => {
     ]) {
       expect(check(bad), JSON.stringify(bad)).toEqual({ status: 403, error: "refused" });
     }
-    expect(refuseBody(req, new TextEncoder().encode("{not json").buffer)).toEqual({
-      status: 403,
-      error: "refused",
-    });
-    // Routes without a body rule are not read.
-    expect(
-      refuseBody({ ...req, path: "/admin/products" }, new TextEncoder().encode("{").buffer),
-    ).toBeNull();
+    expect(checkBody(req, bytes("{not json"))).toEqual({ status: 403, error: "refused" });
+  });
+
+  it("forwards the checked value, not the bytes as sent", () => {
+    const id = "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B";
+    const req = {
+      ...base,
+      method: "POST",
+      path: "/admin/products/batch",
+      contentType: "application/json; charset=x-odd",
+    };
+    // A repeated key: JSON.parse keeps the last one, another parser might keep the first.
+    const sent = `{"update":[{"id":"${id}","status":"draft"}],"update":[{"id":"${id}","status":"published"}]}`;
+    const out = checkBody(req, new TextEncoder().encode(sent).buffer as ArrayBuffer);
+    expect("body" in out && new TextDecoder().decode(out.body)).toBe(
+      JSON.stringify({ update: [{ id, status: "published" }] }),
+    );
+    expect("body" in out && out.contentType).toBe("application/json");
+    // Routes without a body rule are not read: forwarded as they came.
+    const other = new TextEncoder().encode("{").buffer as ArrayBuffer;
+    const passed = checkBody({ ...req, path: "/admin/products" }, other);
+    expect(passed).toEqual({ body: other, contentType: "application/json; charset=x-odd" });
   });
 
   it("refuses Medusa's own routes that share a prefix with an allowed one", () => {

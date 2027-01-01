@@ -526,8 +526,7 @@ export const PRODUCTS = {
     published: (n: number) => (n === 1 ? "1 product published" : `${n} products published`),
     drafted: (n: number) => (n === 1 ? "1 product is a draft now" : `${n} products are drafts now`),
     failed: "The change was not saved. Try again.",
-    unknown:
-      "The shop did not answer in time, so the change may or may not be saved. The list is loaded again: check the status before you try again.",
+    unknown: "No answer. Check the list, then try again.",
     confirmBody: "Customers will see them, but some have gaps:",
     gapCount: (gap: string, n: number) => (n === 1 ? `${gap}: 1 product` : `${gap}: ${n} products`),
     forbidden: "Your role does not allow this.",

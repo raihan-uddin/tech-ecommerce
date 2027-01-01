@@ -99,11 +99,15 @@ export function ProductsList({
   // Selection and the keyboard's row belong to one list: another filter, tab or page starts over.
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [activeId, setActiveId] = useState<string | null>(null);
+  // "Publish with something missing?" for the ticked rows, as the product's Status card asks.
+  const [ask, setAsk] = useState<{ ids: string[]; gaps: GapCount[] } | null>(null);
   const [listOf, setListOf] = useState(path);
   if (listOf !== path) {
     setListOf(path);
     setSelected(new Set());
     setActiveId(null);
+    // Its ids were the last list's: "Publish anyway" must not reach a product no longer shown.
+    setAsk(null);
   }
 
   const data = overview.data;
@@ -114,8 +118,14 @@ export function ProductsList({
   const picked = stale ? [] : openable.filter((r) => selected.has(r.id));
   const open = (id: string) => isProductId(id) && router.push(`${BASE}/products/${id}`);
   const results = useRef<HTMLDivElement>(null);
-  // "Publish with something missing?" for the ticked rows, as the product's Status card asks.
-  const [ask, setAsk] = useState<{ ids: string[]; gaps: GapCount[] } | null>(null);
+  // The bar goes away: focus that was on it (or nowhere) stays in the list, not the page's start.
+  // Focus somewhere else (the search box) is left where it is.
+  const keepFocus = () => {
+    const at = document.activeElement;
+    if (!at || at === document.body || at.closest("[data-bulk-bar]")) {
+      results.current?.focus({ preventScroll: true });
+    }
+  };
 
   const bulk = useMutation({
     mutationFn: ({ ids, status }: { ids: string[]; status: "published" | "draft" }) =>
@@ -129,8 +139,7 @@ export function ProductsList({
       });
       // Only what was sent: rows ticked since then stay ticked.
       setSelected((now) => new Set([...now].filter((id) => !ids.includes(id))));
-      // The bar goes away: focus stays in the list, not on the page's start.
-      results.current?.focus();
+      keepFocus();
     },
     onError: (e) =>
       toast({
@@ -185,8 +194,8 @@ export function ProductsList({
         shown?.querySelector<HTMLElement>("a[href]")?.focus();
         shown?.scrollIntoView?.({ block: "nearest" });
       } else if (e.key === "Enter" && activeId) {
-        // A focused link, button or tab does its own Enter.
-        if (target?.closest("a, button, [role='tab']")) return;
+        // A focused link, button, box or tab does its own Enter.
+        if (target?.closest("a, button, input, [role='tab']")) return;
         e.preventDefault();
         open(activeId);
       }
@@ -399,6 +408,14 @@ export function ProductsList({
         }))}
       />
 
+      {/* Always there, so the first "1 selected" is announced too (a new live region is not). */}
+      <p aria-live="polite" className="sr-only">
+        {bulk.isPending
+          ? PRODUCTS.bulk.working
+          : picked.length
+            ? PRODUCTS.bulk.selected(formatNumber(picked.length))
+            : ""}
+      </p>
       {picked.length > 0 ? (
         <BulkBar
           count={picked.length}
@@ -406,7 +423,7 @@ export function ProductsList({
           onStatus={onStatus}
           onClear={() => {
             setSelected(new Set());
-            results.current?.focus();
+            results.current?.focus({ preventScroll: true });
           }}
         />
       ) : null}
@@ -504,9 +521,10 @@ function BulkBar({
     <div
       role="region"
       aria-label={T.label}
+      data-bulk-bar
       className="focus-inverse fixed inset-x-3 bottom-4 z-30 max-md:bottom-24 mx-auto flex w-fit flex-wrap items-center gap-1 rounded-full bg-surface-dark py-1.5 pr-1.5 pl-4 shadow-float"
     >
-      <p aria-live="polite" className="mr-1 text-body-sm font-bold text-fg-inverse">
+      <p className="mr-1 text-body-sm font-bold text-fg-inverse">
         {pending ? T.working : T.selected(formatNumber(count))}
       </p>
       <button

@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { forward, refuse, refuseBody } from "../../../../lib/admin-api.ts";
+import { checkBody, forward, refuse } from "../../../../lib/admin-api.ts";
 import { medusaOrigin } from "../../../../lib/medusa-auth.ts";
 import { clientIp, requestHttps } from "../../../../lib/request.ts";
 import { SESSION_COOKIE, sessionCookie } from "../../../../lib/session-cookie.ts";
@@ -30,9 +30,16 @@ async function pass(request: Request): Promise<Response> {
   const body = request.method === "GET" ? null : await request.arrayBuffer();
   // Content-Length is what the limit was checked against; a body that differs is not forwarded.
   if (body && body.byteLength !== req.contentLength) return answer({ error: "size" }, 413);
-  const badBody = body ? refuseBody(req, body) : null;
-  if (badBody) return answer({ error: badBody.error }, badBody.status);
-  const result = await forward(fetch, origin, token, req, body, clientIp(request.headers));
+  const checked = body ? checkBody(req, body) : null;
+  if (checked && "error" in checked) return answer({ error: checked.error }, checked.status);
+  const result = await forward(
+    fetch,
+    origin,
+    token,
+    checked ? { ...req, contentType: checked.contentType } : req,
+    checked ? checked.body : null,
+    clientIp(request.headers),
+  );
   if (result.status === 401) return ended(request);
   return answer(result.body, result.status);
 }

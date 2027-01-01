@@ -927,6 +927,7 @@ const server = createServer(async (req, res) => {
     if (!me.permissions.includes("catalogue.edit")) {
       return send(res, 403, { message: "Your role does not allow this." });
     }
+    if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
     const updated = [];
     for (const change of body?.update ?? []) {
       const p = products.find((x) => x.id === change.id);
