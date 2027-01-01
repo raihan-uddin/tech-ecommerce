@@ -48,6 +48,8 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/product-checks" },
   { methods: ["POST"], path: "/admin/products/:product/check" },
   { methods: ["POST"], path: "/admin/products/:product/check/resolve" },
+  // Advanced SEO (issue 2363): does the canonical page work as one?
+  { methods: ["GET"], path: "/admin/seo/canonical-check" },
   { methods: ["POST"], path: "/admin/products/:product/variants/:variant" },
   // Prices (R1-5, R1-9).
   { methods: ["GET", "POST"], path: "/admin/variants/:variant/pricing" },

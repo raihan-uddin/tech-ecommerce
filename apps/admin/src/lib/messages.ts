@@ -863,6 +863,52 @@ export const SEO = {
   },
 } as const;
 
+/** The product screen's advanced SEO card (issue 2363, A05 143:414 "Advanced"). */
+export const SEO_ADVANCED = {
+  title: "Advanced SEO",
+  index: "Show in Google",
+  indexHelp:
+    "Off hides this page from search (noindex). Only for pages that must not appear there.",
+  indexNoRight: "Your role cannot change this.",
+  confirm: {
+    title: "Hide this page from Google?",
+    body: "Google drops the page from search results after its next visit. Turn it on again any time; it comes back after Google's next visit.",
+    hide: "Hide from Google",
+    cancel: "Keep it in Google",
+  },
+  canonical: "Canonical page",
+  canonicalHelp:
+    "Empty: this page is its own canonical. Only another page of this shop is allowed. Type a product name to find its page.",
+  canonicalPlaceholder: "Self (default)",
+  checking: "Checking the page…",
+  canonicalOk: "This page can be the canonical.",
+  problems: {
+    canonical: "A path on this shop such as /dahua-ipc-hfw1230s, without ? or #.",
+    gtin: "A GTIN of 8, 12, 13 or 14 digits with a correct check digit.",
+    too_long: "Too long to save: shorten it.",
+  },
+  warnings: {
+    noindex:
+      "This page is hidden from Google, so Google will ignore it as the canonical. Pick a page that is shown in search, or leave the field empty.",
+    redirected:
+      "This page redirects to a newer product, so Google will ignore it as the canonical. Use the newer product's page instead.",
+    missing:
+      "This page does not exist on the shop. Check the address for a typo, or leave the field empty.",
+  },
+  fallback: "Until this is fixed, the shop ignores it and uses this page's own address.",
+  feed: "List in Google Merchant Center and Meta",
+  feedHelp: "Off: the product is left out of both product feeds. The page itself is not affected.",
+  gtin: "GTIN (barcode)",
+  gtinHelp: "The EAN or UPC printed on the box. Empty if there is none.",
+  gtinOk: "Check digit is right.",
+  mpn: "MPN (maker's part number)",
+  mpnHelp: (mpn: string) =>
+    mpn
+      ? `${mpn}: change it in “Model, warranty and key specs”.`
+      : "Not set: add it in “Model, warranty and key specs”.",
+  fixFirst: "Fix the fields marked in red, then save.",
+} as const;
+
 // --- Product screen: Bangla version card (issue 2371) ---
 export const BANGLA = {
   // Figma B06 "বাংলা version"; the Bangla word carries lang="bn".

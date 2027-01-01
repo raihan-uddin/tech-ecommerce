@@ -13,6 +13,8 @@ export type Rights = {
   stockEdit: boolean;
   /** The activity card (issue 2364): `audit.view`. */
   audit: boolean;
+  /** Hide from Google (`seo_noindex`): catalogue.edit, or catalogue.edit_content with content.publish. */
+  noindex: boolean;
 };
 
 export type ProductScreenContext = {

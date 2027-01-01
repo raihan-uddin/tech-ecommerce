@@ -127,6 +127,16 @@ describe("allowedRoute", () => {
     expect(allowedRoute("POST", `/admin/products/${p}/SEO`)).toBeNull();
   });
 
+  it("forwards the canonical check (issue 2363), GET only, nothing below it", () => {
+    expect(allowedRoute("GET", "/admin/seo/canonical-check")).not.toBeNull();
+    expect(allowedRoute("POST", "/admin/seo/canonical-check")).toBeNull();
+    expect(allowedRoute("GET", "/admin/seo/canonical-check/x")).toBeNull();
+    for (const path of ["/admin/seo", "/admin/seo/indexnow", "/admin/seo/overrides"]) {
+      expect(allowedRoute("GET", path), path).toBeNull();
+      expect(allowedRoute("POST", path), path).toBeNull();
+    }
+  });
+
   it("forwards the Bangla version save (issue 2371), POST on a product id only", () => {
     const p = "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B";
     expect(allowedRoute("POST", `/admin/products/${p}/content`)).not.toBeNull();
