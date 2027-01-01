@@ -13,6 +13,7 @@ import {
   shownAs,
   stillTicked,
   toSearch,
+  withHeld,
   type AnswerNames,
   type Question,
 } from "../src/lib/reviews.ts";
@@ -88,6 +89,21 @@ describe("what an action sends", () => {
   });
 });
 
+describe("withHeld", () => {
+  it("keeps a card with unsaved text in its place when it leaves the list", () => {
+    const row = (id: string) => ({ id });
+    const ids = (now: string, before: string[]) =>
+      withHeld([...now].map(row), [{ row: row("b"), before }])
+        .map((s) => s.row.id + (s.gone ? "*" : ""))
+        .join("");
+    expect(ids("acd", ["a"])).toBe("ab*cd");
+    expect(ids("abcd", ["a"])).toBe("abcd");
+    // The card above it left as well; a newer one came.
+    expect(ids("cd", ["a"])).toBe("b*cd");
+    expect(ids("nacd", ["a"])).toBe("nab*cd");
+  });
+});
+
 describe("the answer form", () => {
   it("publishes a new answer as the shop, or under the person's own name", () => {
     const q = question();
@@ -156,6 +172,7 @@ describe("rights and refusals", () => {
   it("tells a change meanwhile from other refusals", () => {
     expect(reviewError(new ApiError(409, null, "review_changed"))).toBe("changed");
     expect(reviewError(new ApiError(404))).toBe("gone");
+    expect(reviewError(new ApiError(401))).toBe("session");
     expect(reviewError(new ApiError(403))).toBe("forbidden");
     expect(reviewError(new ApiError(400))).toBe("invalid");
     for (const err of [new ApiError(503), new ApiError(409), new Error("x")]) {

@@ -2,11 +2,17 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@technova/ui";
-import { useCallback, useState, type RefObject } from "react";
+import { useEffect, useState, type MouseEvent, type RefObject } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { REVIEWS as T } from "../../lib/messages.ts";
 import { readAgain } from "../../lib/read-again.ts";
-import { reviewError, type Write } from "../../lib/reviews.ts";
+import {
+  reviewError,
+  withHeld,
+  type Held,
+  type ReviewError,
+  type Write,
+} from "../../lib/reviews.ts";
 
 /** Every read of the screen is under this key: the lists, the tabs' counts, the blocked list. */
 export const REVIEWS_KEY = ["reviews"] as const;
@@ -19,6 +25,8 @@ export type Action = {
   done: string;
   /** Saved: the card drops what was typed, before the list is read again. */
   onSaved?: () => void;
+  /** The refusal that means a colleague did the same already, and what to say then. */
+  already?: { kind: ReviewError; text: string };
 };
 
 /**
@@ -40,14 +48,16 @@ export function useModeration(list: RefObject<HTMLElement | null>) {
       await readAgain(client, REVIEWS_KEY);
       keepPlace(list);
     },
-    onError: async (err, { id }) => {
+    onError: async (err, { id, already }) => {
       const kind = reviewError(err);
-      if (kind === "changed" || kind === "gone") {
+      if (kind === already?.kind) {
+        toast({ variant: "warning", message: already.text });
+      } else if (kind === "changed" || kind === "gone") {
         toast({ variant: "warning", message: T.errors[kind] });
       } else {
         setProblem({ id, text: T.errors[kind] });
       }
-      if (kind !== "forbidden") await readAgain(client, REVIEWS_KEY);
+      if (kind !== "forbidden" && kind !== "session") await readAgain(client, REVIEWS_KEY);
     },
   });
   return { run: act.mutate, busy: act.isPending, problem };
@@ -61,26 +71,40 @@ export function keepPlace(list: RefObject<HTMLElement | null>) {
   }, 0);
 }
 
+/** How long the buttons wait after other cards came on the screen. */
+const SETTLE_MS = 500;
+
 /**
- * The rows to show: the list's, and before them those with unsaved text that left it meanwhile (a
- * colleague dealt with them), so what was typed is not lost with the card.
+ * True while the cards have just changed: the next one is then where the last was, and a second
+ * click or Enter meant for that one must not act on it unread.
  */
+export function useSettling(rows: readonly { id: string }[]): boolean {
+  const now = rows.map((r) => r.id).join();
+  const [settled, setSettled] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(now), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [now]);
+  return now !== settled;
+}
+
+/** A button that acts at once: the second click of a double-click is not a new one. */
+export const once = (run: () => void) => (e: MouseEvent) => {
+  if (e.detail <= 1) run();
+};
+
+/** The rows to draw (`withHeld`), and how a card tells that it has unsaved text. */
 export function useHeld<Row extends { id: string }>(rows: readonly Row[]) {
-  const [held, setHeld] = useState<ReadonlyMap<string, Row>>(new Map());
-  const hold = useCallback((id: string, row: Row | null) => {
-    setHeld((now) => {
-      const next = new Map(now);
-      if (row) next.set(id, row);
-      else next.delete(id);
-      return next;
-    });
-  }, []);
-  const left = [...held.values()].filter((h) => !rows.some((r) => r.id === h.id));
+  const [held, setHeld] = useState<readonly Held<Row>[]>([]);
+  const shown = withHeld(rows, held);
   return {
-    hold,
-    shown: [
-      ...left.map((row) => ({ row, gone: true })),
-      ...rows.map((row) => ({ row, gone: false })),
-    ],
+    shown,
+    hold: (id: string, row: Row | null) => {
+      const ids = shown.map((s) => s.row.id);
+      setHeld((now) => [
+        ...now.filter((h) => h.row.id !== id),
+        ...(row ? [{ row, before: ids.slice(0, ids.indexOf(id)) }] : []),
+      ]);
+    },
   };
 }

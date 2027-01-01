@@ -7,7 +7,7 @@ import { isCustomerId } from "../../lib/admin-api.ts";
 import { REVIEWS as T } from "../../lib/messages.ts";
 import { unblockWrite, type Block } from "../../lib/reviews.ts";
 import { ResponsiveTable, cardClass, pillClass, type Column } from "../ui/index.ts";
-import { Alert, Confirm } from "./parts.tsx";
+import { Alert, Confirm, isolated } from "./parts.tsx";
 import type { Moderation } from "./use-moderation.ts";
 
 /** Customers who may not write reviews or questions, with Unblock. */
@@ -32,10 +32,10 @@ export function BlockedList({
             href={`/customers/${b.customer_id}`}
             className="rounded-sm font-semibold break-words text-fg-primary hover:text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
           >
-            {nameOf(b)}
+            <bdi>{nameOf(b)}</bdi>
           </Link>
         ) : (
-          nameOf(b)
+          <bdi>{nameOf(b)}</bdi>
         ),
     },
     { key: "since", header: T.columns.since, cell: (b) => formatDate(b.created_at) },
@@ -67,11 +67,18 @@ export function BlockedList({
         rowKey={(b) => b.id}
       />
       <Confirm
-        ask={asking ? { ...T.unblockAsk, title: T.unblockAsk.title(nameOf(asking)) } : null}
+        ask={
+          asking ? { ...T.unblockAsk, title: T.unblockAsk.title(isolated(nameOf(asking))) } : null
+        }
         onClose={() => setAsking(null)}
         onYes={() => {
           if (!asking) return;
-          run({ id: asking.id, write: unblockWrite(asking.id), done: T.done.unblocked });
+          run({
+            id: asking.id,
+            write: unblockWrite(asking.id),
+            done: T.done.unblocked,
+            already: { kind: "gone", text: T.done.alreadyUnblocked },
+          });
         }}
       />
     </div>

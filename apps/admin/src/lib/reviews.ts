@@ -213,6 +213,26 @@ export type BulkAnswer = {
   results: { id: string; ok: boolean; code?: string }[];
 };
 
+/** Unsaved text of a row, and the ids of the rows before it when it was begun. */
+export type Held<Row> = { row: Row; before: readonly string[] };
+
+/**
+ * The rows to draw: the list's, and in their old place those with unsaved text that left it
+ * meanwhile (`gone`): what was typed is not lost with the card, and does not jump away.
+ */
+export function withHeld<Row extends { id: string }>(
+  rows: readonly Row[],
+  held: readonly Held<Row>[],
+): { row: Row; gone: boolean }[] {
+  const shown = rows.map((row) => ({ row, gone: false }));
+  for (const { row, before } of held) {
+    if (shown.some((s) => s.row.id === row.id)) continue;
+    const after = shown.findLastIndex((s) => before.includes(s.row.id));
+    shown.splice(after + 1, 0, { row, gone: true });
+  }
+  return shown;
+}
+
 // --- the answer form ---
 
 export type AnswerAs = "shop" | "staff";
@@ -268,11 +288,12 @@ export function shownAs(q: Question, form: AnswerForm, names: AnswerNames | unde
 
 // --- what a refused action says ---
 
-export type ReviewError = "changed" | "gone" | "forbidden" | "invalid" | "unavailable";
+export type ReviewError = "session" | "changed" | "gone" | "forbidden" | "invalid" | "unavailable";
 
 /** The API's own message is never shown (api-state.ts). */
 export function reviewError(err: unknown): ReviewError {
   if (!(err instanceof ApiError)) return "unavailable";
+  if (err.status === 401) return "session";
   if (err.status === 409 && err.code === "review_changed") return "changed";
   if (err.status === 404) return "gone";
   if (err.status === 403) return "forbidden";

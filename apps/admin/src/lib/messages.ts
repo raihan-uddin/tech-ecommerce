@@ -2330,7 +2330,7 @@ export const REVIEWS = {
   nameHidden: "Customers see “Customer”, not this name",
   status: { rejected: "Rejected", hidden: "Hidden" } as Record<string, string>,
   question: "Question",
-  askedBy: (who: string, when: string) => `asked by ${who}, ${when}`,
+  askedBy: "asked by",
   shopReply: "Reply from the shop",
   answerBy: (who: string) => `Answer from ${who}`,
   theShop: "the shop",
@@ -2372,6 +2372,13 @@ export const REVIEWS = {
     keep: "Go on with my text",
     drop: "Drop my text",
   },
+  dropAsk: {
+    title: "Drop what you typed?",
+    body: "Your text is not saved and will be lost.",
+    confirm: "Drop it",
+    /** Under the question before Delete. */
+    also: "What you typed here is lost as well.",
+  },
   removeAsk: {
     title: "Delete this for good?",
     body: "It leaves the shop and this list and cannot be brought back. To take it off the page and keep it, use Hide.",
@@ -2402,8 +2409,11 @@ export const REVIEWS = {
     removed: "Deleted.",
     blocked: "Customer blocked.",
     unblocked: "Customer unblocked.",
+    alreadyBlocked: "Someone else blocked this customer already.",
+    alreadyUnblocked: "Someone else unblocked this customer already.",
   },
   errors: {
+    session: SIGN_IN_ERRORS.expired,
     // These two are toasts, one line each.
     changed: "Not saved: someone else changed it first.",
     gone: "Not saved: it was deleted meanwhile.",

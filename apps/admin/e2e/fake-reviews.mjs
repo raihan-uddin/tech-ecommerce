@@ -97,15 +97,26 @@ const rowOf = (rowId) => [...state.reviews, ...state.questions].find((r) => r.id
 
 /**
  * `{change: {id, ...fields}}`: someone else changes a row; `{fill}`: so many more pending reviews;
- * `{staffName}`: the signed-in person's public name. Answers the rows and the writes so far.
+ * `{block}`: someone else blocks the author of this row; `{staffName}`: the signed-in person's public name. Answers the rows and the writes so far.
  */
-export function reviewsFake({ change, fill, staffName }) {
+export function reviewsFake({ change, fill, staffName, block }) {
+  if (block) blockAuthor(rowOf(block));
   if (change) Object.assign(rowOf(change.id), change, { updated_at: stamp() });
   for (let n = 0; n < (fill ?? 0); n++) {
     state.reviews.push(review(100 + n, { author_name: `Buyer ${n + 1}` }));
   }
   if (staffName !== undefined) state.staffName = staffName;
   return state;
+}
+
+function blockAuthor(row) {
+  state.blocks.unshift({
+    id: id("rblk", 100 + state.blocks.length),
+    customer: row.customer,
+    customer_id: id("cus", 9100 + state.blocks.length),
+    customer_name: row.author_name,
+    created_at: new Date().toISOString(),
+  });
 }
 
 const refuse = (status, body) => [status, { type: "not_allowed", message: "no", ...body }];
@@ -160,13 +171,7 @@ export function reviewsRoute(method, url, body, permissions) {
       if (!row) return refuse(404);
       if (state.blocks.some((b) => b.customer === row.customer)) return refuse(400);
       write({ block: body });
-      state.blocks.unshift({
-        id: id("rblk", 100 + state.blocks.length),
-        customer: row.customer,
-        customer_id: id("cus", 9100 + state.blocks.length),
-        customer_name: row.author_name,
-        created_at: new Date().toISOString(),
-      });
+      blockAuthor(row);
       return [201, { block: {} }];
     }
     const blockId = path.split("/")[3];

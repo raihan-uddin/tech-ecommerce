@@ -40,7 +40,14 @@ import { BlockedList } from "./blocked-list.tsx";
 import { Alert } from "./parts.tsx";
 import { QuestionCard } from "./question-card.tsx";
 import { ReviewCard } from "./review-card.tsx";
-import { REVIEWS_KEY, keepPlace, useHeld, useModeration } from "./use-moderation.ts";
+import {
+  REVIEWS_KEY,
+  keepPlace,
+  once,
+  useHeld,
+  useModeration,
+  useSettling,
+} from "./use-moderation.ts";
 
 const BASE = "/reviews";
 const hrefFor = (p: ListParams) => {
@@ -78,11 +85,12 @@ export function ReviewsScreen({ rights, storeHost }: { rights: ReviewRights; sto
   const [ticked, setTicked] = useState<Ticked>(NONE);
 
   /** Another list, unless something typed on a card would be lost and the person stays. */
-  const go = (next: Partial<ListParams>, how: "push" | "replace" = "push") => {
+  const go = (next: Partial<ListParams>) => {
     if (!confirmLeave()) return false;
     setTicked(NONE);
     bulk.reset();
-    router[how](hrefFor({ ...params, page: 1, ...next }), { scroll: false });
+    // In place: with one entry for the whole screen, Back leaves it, and then asks.
+    router.replace(hrefFor({ ...params, page: 1, ...next }), { scroll: false });
     return true;
   };
   const clearSearch = () => {
@@ -94,7 +102,7 @@ export function ReviewsScreen({ rights, storeHost }: { rights: ReviewRights; sto
     const wanted = text.trim().slice(0, 100);
     if (wanted === q) return;
     const timer = setTimeout(() => {
-      if (go({}, "replace")) setQ(wanted);
+      if (go({})) setQ(wanted);
       else setText(q);
     }, 300);
     return () => clearTimeout(timer);
@@ -147,10 +155,11 @@ export function ReviewsScreen({ rights, storeHost }: { rights: ReviewRights; sto
     },
     onError: async (err) => {
       const kind = reviewError(err);
-      if (kind !== "forbidden") await readAgain(client, REVIEWS_KEY);
+      if (kind !== "forbidden" && kind !== "session") await readAgain(client, REVIEWS_KEY);
     },
   });
-  const busy = moderation.busy || bulk.isPending;
+  const settling = useSettling(list.data?.reviews ?? list.data?.questions ?? []);
+  const busy = moderation.busy || bulk.isPending || settling;
 
   const settings = rights.settings ? oldAdminPage(storeHost, "/settings/theme") : null;
   const kind = kindOf(params);
@@ -215,7 +224,7 @@ export function ReviewsScreen({ rights, storeHost }: { rights: ReviewRights; sto
                 className={pillClass("primary")}
                 disabled={busy || !chosen.length}
                 title={chosen.length ? undefined : T.bulk.hint}
-                onClick={() => bulk.mutate(chosen)}
+                onClick={once(() => bulk.mutate(chosen))}
               >
                 {chosen.length ? T.bulk.approveN(chosen.length) : T.bulk.approve}
               </button>
@@ -267,7 +276,7 @@ export function ReviewsScreen({ rights, storeHost }: { rights: ReviewRights; sto
                     ref={region}
                     role="region"
                     aria-label={T.list[kind]}
-                    aria-busy={list.isFetching || busy}
+                    aria-busy={list.isFetching || moderation.busy || bulk.isPending}
                     tabIndex={-1}
                     className="flex flex-col gap-4 focus-visible:outline-none"
                     onClick={onLinkClick}

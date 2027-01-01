@@ -1,7 +1,7 @@
 "use client";
 
 import { Checkbox, Select } from "@technova/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { timeAgo } from "../../lib/home.ts";
 import { REVIEWS as T } from "../../lib/messages.ts";
 import {
@@ -28,8 +28,9 @@ import {
   RemoveAndBlock,
   StaleNotice,
   nameOf,
+  useDropAsk,
 } from "./parts.tsx";
-import type { Moderation } from "./use-moderation.ts";
+import { once, type Moderation } from "./use-moderation.ts";
 
 /**
  * One question (A11) and its answer. Off the page, the answer box is open; on it, "Edit answer"
@@ -65,6 +66,12 @@ export function QuestionCard({
   }, [dirty]);
 
   const close = () => setDraft(null);
+  const { closing, dialog } = useDropAsk(dirty);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const cancel = () => {
+    close();
+    setTimeout(() => editButton.current?.focus(), 0);
+  };
   const edit = (change: Partial<AnswerForm>) =>
     setDraft({ form: { ...form, ...change }, base: draft?.base ?? question.updated_at });
   const change = answerChange(question, form, names);
@@ -81,14 +88,16 @@ export function QuestionCard({
           className={pillClass("secondary")}
           aria-label={named(T.actions.hide)}
           disabled={busy}
-          onClick={() =>
-            run({
-              id: question.id,
-              write: questionWrite(question, { status: "hidden" }),
-              done: T.done.hidden,
-              onSaved: close,
-            })
-          }
+          onClick={once(() =>
+            closing(() =>
+              run({
+                id: question.id,
+                write: questionWrite(question, { status: "hidden" }),
+                done: T.done.hidden,
+                onSaved: close,
+              }),
+            ),
+          )}
         >
           {T.actions.hide}
         </button>
@@ -97,6 +106,7 @@ export function QuestionCard({
         kind="questions"
         row={question}
         what={what}
+        dirty={dirty}
         rights={rights}
         moderation={moderation}
         onSaved={close}
@@ -116,9 +126,9 @@ export function QuestionCard({
         </div>
       </div>
       <p className="text-body break-words whitespace-pre-wrap text-fg-primary">
-        “{question.question}”{" "}
+        “<bdi>{question.question}</bdi>”{" "}
         <span className="text-fg-secondary">
-          — {T.askedBy(who, timeAgo(question.created_at, new Date()))}
+          — {T.askedBy} <bdi>{who}</bdi>, {timeAgo(question.created_at, new Date())}
         </span>
       </p>
       {question.answer && (published || stale) ? (
@@ -203,7 +213,11 @@ export function QuestionCard({
                 {published ? T.form.saveAnswer : T.actions.publish}
               </button>
               {published ? (
-                <button type="button" className={pillClass("ghost")} onClick={close}>
+                <button
+                  type="button"
+                  className={pillClass("ghost")}
+                  onClick={once(() => closing(cancel))}
+                >
                   {T.form.cancel}
                 </button>
               ) : (
@@ -217,6 +231,7 @@ export function QuestionCard({
           <button
             type="button"
             className={pillClass("secondary")}
+            ref={editButton}
             aria-label={named(T.actions.editAnswer)}
             disabled={busy}
             onClick={() => edit({})}
@@ -226,6 +241,7 @@ export function QuestionCard({
           {rest}
         </div>
       )}
+      {dialog}
       {problem?.id === question.id ? <Alert>{problem.text}</Alert> : null}
     </li>
   );

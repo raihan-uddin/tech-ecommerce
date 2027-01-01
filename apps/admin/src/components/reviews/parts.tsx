@@ -2,7 +2,7 @@
 
 import { Button, Modal, cx } from "@technova/ui";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { isProductId } from "../../lib/admin-api.ts";
 import { REVIEWS as T } from "../../lib/messages.ts";
 import {
@@ -35,6 +35,9 @@ export function Pill({ tone, children }: { tone: keyof typeof TONE; children: Re
     </span>
   );
 }
+
+/** A customer's name inside a sentence that must be plain text; in markup, `<bdi>` does this. */
+export const isolated = (name: string) => `\u2068${name}\u2069`;
 
 export const nameOf = (row: Author) => row.author_name ?? T.customer;
 
@@ -86,10 +89,18 @@ export function StaleNotice({
   onKeep: () => void;
   onDrop: () => void;
 }) {
+  // The button that was pressed is gone: the keyboard, and the view, go on from here. Someone who
+  // is typing stays where they are.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (document.activeElement === document.body) box.current?.focus();
+  }, []);
   return (
     <div
+      ref={box}
       role="alert"
-      className="flex flex-col items-start gap-2 rounded-xl bg-status-warning-soft px-3.5 py-2.5 text-body-sm text-fg-primary"
+      tabIndex={-1}
+      className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring flex flex-col items-start gap-2 rounded-xl bg-status-warning-soft px-3.5 py-2.5 text-body-sm text-fg-primary"
     >
       <p>{gone ? T.stale.gone : T.stale.changed}</p>
       <div className="flex flex-wrap gap-2">
@@ -142,11 +153,30 @@ export function Confirm({
   );
 }
 
+/**
+ * For an action that closes the card: with unsaved text on it, asks before that is lost. `dialog`
+ * goes into the card.
+ */
+export function useDropAsk(dirty: boolean) {
+  const [waiting, setWaiting] = useState<(() => void) | null>(null);
+  return {
+    closing: (run: () => void) => (dirty ? setWaiting(() => run) : run()),
+    dialog: (
+      <Confirm
+        ask={waiting ? T.dropAsk : null}
+        onClose={() => setWaiting(null)}
+        onYes={() => waiting?.()}
+      />
+    ),
+  };
+}
+
 /** Delete and Block customer, for a role that may: each asks first. */
 export function RemoveAndBlock({
   kind,
   row,
   what,
+  dirty,
   rights,
   moderation,
   onSaved,
@@ -154,6 +184,8 @@ export function RemoveAndBlock({
   kind: Kind;
   row: Author & { id: string; updated_at: string };
   what: string;
+  /** Unsaved text on the card. */
+  dirty: boolean;
   rights: ReviewRights;
   moderation: Moderation;
   onSaved: () => void;
@@ -162,9 +194,9 @@ export function RemoveAndBlock({
   const { run, busy } = moderation;
   const ask =
     asking === "remove"
-      ? T.removeAsk
+      ? { ...T.removeAsk, body: dirty ? `${T.removeAsk.body} ${T.dropAsk.also}` : T.removeAsk.body }
       : asking === "block"
-        ? { ...T.blockAsk, title: T.blockAsk.title(nameOf(row)) }
+        ? { ...T.blockAsk, title: T.blockAsk.title(isolated(nameOf(row))) }
         : null;
   return (
     <>
@@ -196,7 +228,12 @@ export function RemoveAndBlock({
         onYes={() =>
           asking === "remove"
             ? run({ id: row.id, write: removeWrite(kind, row), done: T.done.removed, onSaved })
-            : run({ id: row.id, write: blockWrite(kind, row.id), done: T.done.blocked })
+            : run({
+                id: row.id,
+                write: blockWrite(kind, row.id),
+                done: T.done.blocked,
+                already: { kind: "invalid", text: T.done.alreadyBlocked },
+              })
         }
       />
     </>

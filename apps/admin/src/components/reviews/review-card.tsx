@@ -1,7 +1,7 @@
 "use client";
 
 import { Checkbox, Rating, formatDate } from "@technova/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { REVIEWS as T } from "../../lib/messages.ts";
 import { STAFF_TEXT_MAX, reviewWrite, type Review, type ReviewRights } from "../../lib/reviews.ts";
 import { useLeaveWarning } from "../product/use-leave-warning.ts";
@@ -14,8 +14,9 @@ import {
   RemoveAndBlock,
   StaleNotice,
   nameOf,
+  useDropAsk,
 } from "./parts.tsx";
-import type { Moderation } from "./use-moderation.ts";
+import { once, type Moderation } from "./use-moderation.ts";
 
 /** One review (A11): who, stars, product, the text, the shop's reply and what staff may do. */
 export function ReviewCard({
@@ -50,6 +51,12 @@ export function ReviewCard({
 
   const who = nameOf(review);
   const close = () => setDraft(null);
+  const { closing, dialog } = useDropAsk(dirty);
+  const replyButton = useRef<HTMLButtonElement>(null);
+  const cancel = () => {
+    close();
+    setTimeout(() => replyButton.current?.focus(), 0);
+  };
   const send = (change: Parameters<typeof reviewWrite>[1], done: string) =>
     run({ id: review.id, write: reviewWrite(review, change), done, onSaved: close });
   const named = (action: string) => T.actions.of(action, who);
@@ -65,7 +72,9 @@ export function ReviewCard({
             onChange={(e) => tick.set(e.target.checked)}
           />
         ) : null}
-        <h3 className="min-w-0 text-body-lg font-bold break-words text-fg-primary">{who}</h3>
+        <h3 className="min-w-0 text-body-lg font-bold break-words text-fg-primary">
+          <bdi>{who}</bdi>
+        </h3>
         <Rating value={review.rating} label={T.rated(review.rating)} />
         <p className="min-w-0 text-body-sm break-words text-fg-secondary">
           {T.on} <ProductName row={review} rights={rights} /> · {formatDate(review.created_at)}
@@ -77,8 +86,14 @@ export function ReviewCard({
         </div>
       </div>
       <div className="flex flex-col gap-1 text-body text-fg-primary">
-        {review.title ? <p className="font-semibold break-words">{review.title}</p> : null}
-        <p className="break-words whitespace-pre-wrap">{review.text}</p>
+        {review.title ? (
+          <p className="font-semibold break-words">
+            <bdi>{review.title}</bdi>
+          </p>
+        ) : null}
+        <p className="break-words whitespace-pre-wrap">
+          <bdi>{review.text}</bdi>
+        </p>
       </div>
       {review.reply ? (
         <div className="rounded-xl bg-surface-tile px-3.5 py-2.5 text-body-sm">
@@ -126,12 +141,16 @@ export function ReviewCard({
                   type="button"
                   className={pillClass("secondary")}
                   disabled={busy}
-                  onClick={() => send({ reply: null }, T.done.replyRemoved)}
+                  onClick={once(() => closing(() => send({ reply: null }, T.done.replyRemoved)))}
                 >
                   {T.actions.removeReply}
                 </button>
               ) : null}
-              <button type="button" className={pillClass("ghost")} onClick={close}>
+              <button
+                type="button"
+                className={pillClass("ghost")}
+                onClick={once(() => closing(cancel))}
+              >
                 {T.form.cancel}
               </button>
             </div>
@@ -145,7 +164,7 @@ export function ReviewCard({
               className={pillClass("primary")}
               aria-label={named(T.actions.approve)}
               disabled={busy}
-              onClick={() => send({ status: "approved" }, T.done.approved)}
+              onClick={once(() => send({ status: "approved" }, T.done.approved))}
             >
               {T.actions.approve}
             </button>
@@ -153,6 +172,7 @@ export function ReviewCard({
           <button
             type="button"
             className={pillClass("secondary")}
+            ref={replyButton}
             aria-label={named(review.reply ? T.actions.editReply : T.actions.reply)}
             disabled={busy}
             onClick={() => setDraft({ text: review.reply ?? "", base: review.updated_at })}
@@ -165,7 +185,7 @@ export function ReviewCard({
               className={pillClass("secondary")}
               aria-label={named(T.actions.hide)}
               disabled={busy}
-              onClick={() => send({ status: "hidden" }, T.done.hidden)}
+              onClick={once(() => send({ status: "hidden" }, T.done.hidden))}
             >
               {T.actions.hide}
             </button>
@@ -174,12 +194,14 @@ export function ReviewCard({
             kind="reviews"
             row={review}
             what={who}
+            dirty={dirty}
             rights={rights}
             moderation={moderation}
             onSaved={close}
           />
         </div>
       )}
+      {dialog}
       {problem?.id === review.id ? <Alert>{problem.text}</Alert> : null}
     </li>
   );

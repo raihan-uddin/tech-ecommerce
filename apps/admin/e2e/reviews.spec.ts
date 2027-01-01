@@ -318,6 +318,135 @@ test("leaving a typed answer asks first; the search finds words and products", a
   await expect(page.getByTestId("review")).toHaveCount(3);
 });
 
+test("a second click or Enter right after an approval does not approve the next review", async ({
+  page,
+}) => {
+  await as(page, ALL);
+  await page.goto("/reviews");
+  const first = page.getByRole("button", { name: "Approve: Tanvir A." });
+  await expect(first).toBeEnabled();
+  const box = (await first.boundingBox())!;
+  const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
+  await page.mouse.click(...at);
+  await page.waitForTimeout(150);
+  await page.mouse.click(...at);
+  await expect(page.getByTestId("review")).toHaveCount(2);
+  // The next one is under the pointer by now, and waits a moment.
+  await page.mouse.click(...at);
+  const next = page.getByRole("button", { name: "Approve: Nusrat J." });
+  await expect(next).toBeEnabled();
+  expect((await state()).writes).toEqual([{ id: REVIEW(1), status: "approved" }]);
+
+  // A double-click on Cancel: the card's own buttons come back under the pointer.
+  const card = review(page, "Good colours.");
+  await card.getByRole("button", { name: /^Reply publicly/ }).click();
+  await card.getByRole("button", { name: "Cancel" }).dblclick();
+  await expect(card.getByRole("button", { name: /^Reply publicly/ })).toBeVisible();
+
+  await next.focus();
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(150);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("review")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Approve: Customer" })).toBeEnabled();
+  expect((await state()).writes).toEqual([
+    { id: REVIEW(1), status: "approved" },
+    { id: REVIEW(2), status: "approved" },
+  ]);
+});
+
+test("Back after changing tabs asks before typed text is lost", async ({ page }) => {
+  await as(page, ALL);
+  await page.goto("/");
+  await page.getByRole("link", { name: "Reviews & Q&A" }).first().click();
+  await tab(page, /^Published/).click();
+  await expect(page).toHaveURL(/tab=published$/);
+  await tab(page, /^Unanswered/).click();
+  const answer = page.getByLabel("Answer", { exact: true });
+  await answer.fill("Yes, it can.");
+  const asked: string[] = [];
+  page.once("dialog", (d) => {
+    asked.push(d.message());
+    void d.dismiss();
+  });
+  await page.evaluate(() => history.back());
+  await expect.poll(() => asked.length).toBe(1);
+  await expect(page).toHaveURL(/tab=unanswered$/);
+  await expect(answer).toHaveValue("Yes, it can.");
+});
+
+test("an action that closes a card asks before typed text is lost", async ({ page }) => {
+  await as(page, ALL);
+  await page.goto("/reviews?tab=unanswered");
+  const card = question(page, "Can it record sound?");
+  const answer = card.getByLabel("Answer", { exact: true });
+  await answer.fill("Yes, it can.");
+  const ask = page.getByRole("dialog", { name: "Drop what you typed?" });
+  await card.getByRole("button", { name: /^Hide/ }).click();
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(answer).toHaveValue("Yes, it can.");
+  await card.getByRole("button", { name: /^Delete/ }).click();
+  const remove = page.getByRole("dialog", { name: "Delete this for good?" });
+  await expect(remove).toContainText("What you typed here is lost as well.");
+  await remove.getByRole("button", { name: "Cancel" }).click();
+  expect((await state()).writes).toEqual([]);
+  await card.getByRole("button", { name: /^Hide/ }).click();
+  await ask.getByRole("button", { name: "Drop it" }).click();
+  await expect(page.getByText("No questions wait")).toBeVisible();
+  expect((await state()).writes).toEqual([{ id: QUESTION(1), status: "hidden" }]);
+
+  // Cancel in the reply form: asks when something was typed, then back to its button.
+  await page.goto("/reviews");
+  const reply = review(page, "Good colours.");
+  const open = reply.getByRole("button", { name: /^Reply publicly/ });
+  await open.click();
+  await reply.getByRole("button", { name: "Cancel" }).click();
+  await expect(open).toBeFocused();
+  await open.click();
+  await reply.getByLabel("Public reply").fill("Thank you.");
+  await reply.getByRole("button", { name: "Cancel" }).click();
+  await ask.getByRole("button", { name: "Drop it" }).click();
+  await expect(open).toBeFocused();
+});
+
+test("a card kept for its typed text stays in place and has the focus", async ({ page }) => {
+  await as(page, ALL);
+  await meanwhile({ fill: 12 });
+  await page.goto("/reviews");
+  const card = page.getByTestId("review").filter({ hasText: "Buyer 8" });
+  await card.getByRole("button", { name: /^Reply publicly/ }).click();
+  await card.getByLabel("Public reply").fill("Thank you.");
+  // As a person does: the button is in view before it is pressed.
+  await card.getByRole("button", { name: "Approve with this reply" }).scrollIntoViewIfNeeded();
+  const top = async () => Math.round((await card.boundingBox())!.y);
+  const before = await top();
+  const { reviews } = (await state()) as { reviews: (Row & { author_name?: string })[] };
+  const id = reviews.find((r) => r.author_name === "Buyer 8")!.id;
+  await meanwhile({ change: { id, status: "hidden" } });
+  await card.getByRole("button", { name: "Approve with this reply" }).click();
+  const notice = card.getByRole("alert");
+  await expect(notice).toContainText("This left the list");
+  await expect(notice).toBeFocused();
+  await expect(notice).toBeInViewport();
+  expect(Math.abs((await top()) - before)).toBeLessThan(200);
+});
+
+test("a colleague blocked the customer already: it says so, and the card shows it", async ({
+  page,
+}) => {
+  await as(page, ALL);
+  // A name written from right to left does not turn the rest of the line around.
+  await meanwhile({ change: { id: REVIEW(2), author_name: "\u202eabc" } });
+  await page.goto("/reviews");
+  const card = review(page, "Good colours.");
+  await expect(card.locator("h3 bdi")).toHaveText("\u202eabc");
+  await card.getByRole("button", { name: /^Block customer/ }).click();
+  await meanwhile({ block: REVIEW(2) });
+  await page.getByRole("dialog").getByRole("button", { name: "Block" }).click();
+  await expect(page.getByText("Someone else blocked this customer already.")).toBeVisible();
+  await expect(card.getByText("Blocked", { exact: true })).toBeVisible();
+});
+
 test("delete asks first; a blocked customer is listed and unblocked", async ({ page }) => {
   await as(page, ALL);
   await page.goto("/reviews");
@@ -409,6 +538,7 @@ test("it works by keyboard, and fits 1280, a tablet and a phone", async ({ page 
   await expect(page.getByTestId("question")).toHaveCount(1);
   await page.keyboard.press("ArrowLeft");
   const approve = page.getByRole("button", { name: "Approve: Tanvir A." });
+  await expect(approve).toBeEnabled();
   await approve.focus();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
