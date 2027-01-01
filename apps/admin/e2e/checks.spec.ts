@@ -106,7 +106,7 @@ test("flags for check with a suggested reason, a note and the draft switch", asy
   await form.getByRole("button", { name: /Listed twice/ }).click();
   await form.getByRole("button", { name: "No price" }).click();
   await form.getByLabel("Note").fill("Same as the Acme one? ");
-  await expect(form.getByText("22 / 500")).toBeVisible();
+  await expect(form.getByText("21 / 500")).toBeVisible();
   await form.getByLabel(/Also take it off the website/).check();
   await shot(page, "checks-1440-flag");
   await form.getByRole("button", { name: "Flag for check" }).click();

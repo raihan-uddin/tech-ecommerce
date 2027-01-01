@@ -128,7 +128,7 @@ function OpenCheck({
             {reasons.map((r) => (
               <li
                 key={r}
-                className="rounded-pill bg-surface-card px-2.5 py-0.5 text-body-sm font-semibold text-status-warning-text"
+                className="rounded-full bg-surface-card px-2.5 py-0.5 text-body-sm font-semibold text-status-warning-text"
               >
                 {T.reasons[r as CheckReason] ?? r}
               </li>
@@ -256,7 +256,7 @@ function FlagForCheck({
                 aria-pressed={on}
                 onClick={() => toggle(r)}
                 className={
-                  "rounded-pill border px-3 py-1 text-body-sm font-semibold focus-visible:shadow-focus focus-visible:outline-none " +
+                  "rounded-full border px-3 py-1 text-body-sm font-semibold focus-visible:shadow-focus focus-visible:outline-none " +
                   (on
                     ? "border-brand-primary bg-brand-primary text-brand-on-primary"
                     : "border-line-default bg-surface-page text-fg-secondary hover:border-brand-primary")
@@ -264,8 +264,8 @@ function FlagForCheck({
               >
                 {T.reasons[r]}
                 {suggested.includes(r) && !on ? (
-                  <span className="ml-1 text-caption font-normal text-brand-primary-text">
-                    ({T.suggested})
+                  <span className="text-caption font-normal text-brand-primary-text">
+                    {` (${T.suggested})`}
                   </span>
                 ) : null}
               </button>
