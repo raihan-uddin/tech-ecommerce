@@ -48,6 +48,8 @@ export function DataCheck() {
   const refresh = (said: string) => {
     setDone(said);
     void qc.invalidateQueries({ queryKey: key });
+    // The activity card (#2364) lists the flag and the resolve.
+    void qc.invalidateQueries({ queryKey: ["product-activity", product.id] });
   };
 
   // The banner is a hint: while it loads, or when it could not be read, the screen goes on
