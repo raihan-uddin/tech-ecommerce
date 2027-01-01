@@ -1518,7 +1518,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/products",
       methods: ["POST"],
-      middlewares: [guardSuccessorMetadata, guardProductText],
+      middlewares: [guardSuccessorMetadata, guardProductText, holdPhotoLock],
     },
     {
       matcher: "/admin/products/batch",

@@ -28,6 +28,13 @@ export const RESTRICTED_PRICES =
 export const PHOTOS_BUSY_MESSAGE =
   "Nothing was saved: another change of this product's photos is still running. Load the page again in a moment, then make your change again.";
 
+/** A photo of the save was deleted from the library meanwhile (lib/product-photo-lock.ts). */
+export const PHOTO_DELETED_MESSAGE =
+  "Nothing was saved: one of these photos was deleted from the media library. Load the page again, then choose another photo.";
+/** A file that somebody deletes while a product is saved with it (lib/media.ts). */
+export const FILE_BUSY_MESSAGE =
+  "Nothing was deleted: a product is being saved with this file right now. Try again in a moment.";
+
 /** Two saves of one promotion at the same moment (lib/record-version.ts). */
 export const PROMOTION_BUSY_MESSAGE =
   "Another save of this promotion is still running. Try again in a moment.";

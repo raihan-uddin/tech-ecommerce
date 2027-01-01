@@ -21,7 +21,7 @@ import {
   usageKeySql,
   type UsageRef,
 } from "./media-places";
-import { photosChange, withPhotoLock } from "./product-photo-lock";
+import { photosChange, withFileLock, withPhotoLock } from "./product-photo-lock";
 import { MAX_DOCUMENT_BYTES, MAX_IMAGE_BYTES, MAX_UPLOAD_REQUEST_BYTES } from "./upload-limits";
 import { sniffImage, type ImageType } from "./upload-types";
 
@@ -468,6 +468,15 @@ export async function deleteLibraryItem(
   container: MedusaContainer,
   id: string,
 ): Promise<MediaRecord> {
+  const [file] = await container
+    .resolve<MediaModuleService>(MEDIA_MODULE)
+    .listMediaItems({ id }, { select: ["id", "url"], take: 1 });
+  if (!file) throw new MediaValidationError("This file is not in the library.", 404);
+  // Nobody adds it to a product between the look and the delete (issue 2489).
+  return withFileLock(container, file.url, () => deleteUnused(container, id));
+}
+
+async function deleteUnused(container: MedusaContainer, id: string): Promise<MediaRecord> {
   const item = await getLibraryItem(container, id);
   if (!item) throw new MediaValidationError("This file is not in the library.", 404);
   if (item.used_in.length) {
@@ -508,11 +517,21 @@ export async function deleteLibraryItem(
  * images that were added. Reads and writes under the product's photo lock, so a photo added at the
  * same moment is kept.
  */
-export const attachMediaToProduct = (
+export const attachMediaToProduct = async (
   container: MedusaContainer,
   productId: string,
   mediaIds: string[],
-) => withPhotoLock(container, [productId], () => addPhotos(container, productId, mediaIds));
+) => {
+  const files = await container
+    .resolve<MediaModuleService>(MEDIA_MODULE)
+    .listMediaItems({ id: mediaIds }, { select: ["id", "url"] });
+  return withPhotoLock(
+    container,
+    [productId],
+    () => addPhotos(container, productId, mediaIds),
+    files.map((f) => f.url),
+  );
+};
 
 async function addPhotos(
   container: MedusaContainer,
