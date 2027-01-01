@@ -2,6 +2,7 @@ import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { stockShortages } from "../lib/cart-stock";
 import { orderAlertRecipients, queueEmail } from "../lib/email/order-emails";
+import { orderNumberFact } from "../lib/order-number";
 import { GATEWAYS, panelReference } from "../lib/payments/gateways";
 import { AUDIT_LOG_MODULE } from "../modules/audit-log";
 import type AuditLogModuleService from "../modules/audit-log/service";
@@ -81,7 +82,7 @@ export default async function orderPaidWithoutStock({
         gateway: gatewayOf(payment),
         reference: panelReference(gatewayOf(payment)!, payment.data ?? {}),
         amount: String(payment.data?.amount),
-        order: order.display_id,
+        ...orderNumberFact(order.display_id),
         products,
       },
       source: "system",

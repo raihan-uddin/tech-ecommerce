@@ -38,7 +38,6 @@ export function LateCash({ row }: { row: PaidLessRow }) {
       setTyped("");
       qc.invalidateQueries({ queryKey: ["cod-cash"] });
       qc.invalidateQueries({ queryKey: ["orders"] });
-      qc.invalidateQueries({ queryKey: ["order-helper"] });
     },
   });
   return (
