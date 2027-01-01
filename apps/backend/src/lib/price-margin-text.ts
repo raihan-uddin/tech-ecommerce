@@ -20,3 +20,7 @@ export const RULED_PRICE =
 /** A bulk price with a rule: it stays as it is, the card has no place for it. */
 export const RESTRICTED_PRICES =
   "Nothing was saved. At least one bulk price of this variant is for one customer group or one region only. Load the page again: the card then tells you what to do.";
+
+/** Two saves of one promotion at the same moment (lib/record-version.ts). */
+export const PROMOTION_BUSY_MESSAGE =
+  "Another save of this promotion is still running. Try again in a moment.";

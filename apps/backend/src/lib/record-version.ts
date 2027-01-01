@@ -3,6 +3,7 @@ import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusaj
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { listDealPrices, SOLD_OUT_KEY, soldOutPrices, type StoredPrice } from "./flash-deal";
+import { PROMOTION_BUSY_MESSAGE } from "./price-margin-text";
 import { can, requestPath, staffAccess } from "./rbac/guard";
 import { matches } from "./rbac/route-table";
 import { untilAnswered } from "./stock-lock-middleware";
@@ -91,6 +92,9 @@ const rulesOf = (rules: Rule[] | null | undefined) =>
 type Promotion = {
   campaign?: {
     id: string;
+    name?: string;
+    description?: string | null;
+    campaign_identifier?: string;
     starts_at?: Date | string | null;
     ends_at?: Date | string | null;
     budget?: { type?: string; limit?: unknown; attribute?: string | null } | null;
@@ -119,6 +123,9 @@ export async function promotionVersion(
       "limit",
       "metadata",
       "campaign.id",
+      "campaign.name",
+      "campaign.description",
+      "campaign.campaign_identifier",
       "campaign.starts_at",
       "campaign.ends_at",
       "campaign.budget.type",
@@ -140,6 +147,9 @@ export async function promotionVersion(
     campaign: campaign
       ? [
           campaign.id,
+          campaign.name,
+          campaign.description ?? null,
+          campaign.campaign_identifier,
           date(campaign.starts_at),
           date(campaign.ends_at),
           campaign.budget
@@ -240,9 +250,6 @@ export const PROMOTION_CHANGED_MESSAGE =
   "This promotion changed while you were editing. Load it again, check and save again.";
 export const PRICE_LIST_CHANGED_MESSAGE =
   "This price list changed while you were editing. Load it again, check and save again.";
-/** Shown to staff in Medusa's own pages too (বাংলা: admin/lib/sdk.ts). */
-export const PROMOTION_BUSY_MESSAGE =
-  "Another save of this promotion is still running. Try again in a moment.";
 
 /** Adds `version` to a good answer. `read` runs just before the answer goes out. */
 function answerVersion(res: MedusaResponse, read: () => Promise<string | null>) {

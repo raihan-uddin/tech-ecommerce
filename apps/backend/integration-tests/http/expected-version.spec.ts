@@ -146,6 +146,14 @@ medusaIntegrationTestRunner({
           expect((await post(coupon, from(version, { code: "EID13" }))).status).toBe(200);
         });
 
+        it("another name of its campaign is a change", async () => {
+          const version = await versionOf(coupon);
+          expect((await post(campaign, { name: "Eid offers" })).status).toBe(200);
+          expect(await versionOf(coupon)).not.toBe(version);
+          const answer = await post(coupon, from(version, { code: "EID16" }));
+          expect([answer.status, answer.data.code]).toEqual([409, "promotion_changed"]);
+        });
+
         it("another coupon that got the same dates is a change", async () => {
           const version = await versionOf(coupon);
           const other = await post("promotions", {
