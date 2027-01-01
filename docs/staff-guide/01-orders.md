@@ -270,7 +270,7 @@ There is **no automatic refund**. The policy (owner, 18 Dec 2026) is the one on 
 4. Book the parcel on the courier's own website or app with that amount, not from our admin. Your own people bring it? Tell them the amount.
 5. The button **Cash received** asks for the difference only after the replacement parcel is delivered. Press it when the money is in the shop.
 
-**Did the customer pay the difference already?** Is the replacement parcel not sent yet, and not booked from our admin? Then record the money with **Record an advance**. Is it already booked from our admin, or on its way? Then call the courier or the person who delivers it, so that the money is not collected again. Press **Cash received** after the delivery. Did you already book it on the courier's own website or app? Correct the amount there too, otherwise the courier collects the money again.
+**Did the customer pay the difference already?** Is the replacement parcel not sent yet, and not booked from our admin? Then record the money with **Record an advance**. Did you already book it on the courier's own website or app? Correct the amount there too, otherwise the courier collects the money again. Is it already booked from our admin, or on its way? Then call the courier or the person who delivers it, so that the money is not collected again. Press **Cash received** after the delivery.
 
 Example: the customer paid ৳5,080 for the first parcel: ৳5,000 for the camera and ৳80 for delivery. The new camera costs ৳7,000. First record the ৳5,080. Then collect ৳2,000 with the replacement parcel (৳7,000 less ৳5,000). The ৳80 was for the first delivery and is not taken off.
 
