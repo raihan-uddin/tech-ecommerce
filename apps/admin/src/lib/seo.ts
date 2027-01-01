@@ -116,7 +116,7 @@ export function previewsOf(
   storeHost: string,
 ): [Preview, Preview] {
   const t = (s: string) => s.trim();
-  const title = t(form.seo_title) || product.title;
+  const title = t(form.seo_title) || str(product.title);
   const description = t(form.seo_description) || (product.description ?? "");
   return [
     {
@@ -159,7 +159,7 @@ const differs = (suggestion: string, current: string) =>
 
 /** English search title: name + brand + model. Null when it would change nothing. */
 export const titleSuggestion = (product: Facts, current: string): string | null =>
-  differs(named(product.title, product), current);
+  differs(named(str(product.title), product), current);
 
 /** Bangla search title from the Bangla product name (issue 303), when there is one. */
 export const titleBnSuggestion = (product: Facts, current: string): string | null =>
@@ -181,7 +181,7 @@ export function descriptionSuggestion(product: Facts, current: string): string |
     )
     .filter(Boolean);
   if (!features.length) return null;
-  const lead = named(product.title, product);
+  const lead = named(str(product.title), product);
   let out = lead ? `${lead}: ${features[0]}.` : `${features[0]}.`;
   for (const f of features.slice(1)) {
     const next = `${out} ${f}.`;
