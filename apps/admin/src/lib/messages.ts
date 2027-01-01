@@ -476,3 +476,97 @@ export const PRODUCTS = {
     showing: (from: string, to: string, total: string) => `${from}–${to} of ${total}`,
   },
 } as const;
+
+// --- Catalogue → Prices (issue 2319) ---
+
+/** Catalogue → Prices: the prices of many products on one screen (issue 2319). */
+export const PRICE_TABLE = {
+  title: "Prices",
+  intro:
+    "Change the prices of many products, then save them together. The price is what customers pay.",
+  readOnly: "Your role can see prices but not change them.",
+  filters: {
+    label: "Filter products",
+    search: "Search",
+    searchHelp: "Name, SKU or web address",
+    brand: "Brand",
+    brandAll: "All brands",
+    category: "Category",
+    categoryAll: "All categories",
+    subcats: "Include sub-categories",
+    noPrice: "No price only",
+    clear: "Clear filters",
+  },
+  columns: {
+    product: "Product",
+    sku: "SKU",
+    price: "Price (whole taka)",
+    callForPrice: "Call for price",
+    result: "Check",
+  },
+  priceLabel: (name: string) => `Price of ${name}`,
+  callForPriceLabel: (name: string) => `Call for price for ${name}`,
+  noPrice: "No price",
+  noSku: "—",
+  callForPriceOn: "Customers call for the price",
+  regionNote: "Customers pay “Price Bangladesh”. Saving a price removes it.",
+  cfpBackOn: "Call for price is on again, as before: the price was not saved.",
+  openProduct: "Open the product page",
+  cfpOnWarning: "Switching it on deletes the cash price when you save.",
+  rowErrors: {
+    required: "Type a price, or switch call for price on.",
+    whole: "Whole taka above 0 only.",
+    too_high: (max: string) => `Too high: at most ${max}.`,
+    card: (card: string) =>
+      `The card price (${card}) must be between this price and 1.5× it. Change it on the product page first.`,
+  },
+  margin: (lowest: string) =>
+    `Below cost plus the minimum margin. Lowest that keeps it: ${lowest}.`,
+  changed: "Changed",
+  saved: "Saved",
+  saving: "Saving…",
+  failed: {
+    forbidden: "Not saved: your role does not allow this.",
+    unavailable: "Not saved: the shop's server did not answer. Save again.",
+    invalid: "Not saved: the shop did not accept it. Check the price and call for price.",
+    error: "Not saved. Save again; if it keeps happening, tell our support.",
+    conflict: "Changed by someone else meanwhile: check the new price and save again.",
+    card: "Not saved: the card price no longer fits this price. Change it on the product page first.",
+  },
+  bar: {
+    label: "Unsaved changes",
+    count: (n: number) => (n === 1 ? "1 change" : `${n} changes`),
+    save: "Save",
+    discard: "Discard",
+    fix: (n: number) => (n === 1 ? "1 row needs a fix" : `${n} rows need a fix`),
+    limit: (max: number) => `The first ${max} are saved now; save again for the rest.`,
+    result: (saved: number, failed: number) =>
+      failed ? `${saved} saved, ${failed} not saved.` : `${saved} saved.`,
+  },
+  confirm: {
+    title: "Save below the minimum margin?",
+    body: "These prices are below cost plus your shop's minimum margin:",
+    line: (name: string, price: string, lowest: string) =>
+      `${name}: ${price} (lowest that keeps it: ${lowest})`,
+    save: "Save anyway",
+    back: "Go back",
+  },
+  leave: "You have unsaved price changes. Leave without saving them?",
+  empty: {
+    title: "No products yet",
+    description: "Products appear here once they are added or imported.",
+  },
+  noMatch: {
+    title: "No products match these filters",
+    description: "Change the search or the filters, or clear them.",
+  },
+  paging: {
+    label: "Pages",
+    previous: "Previous page",
+    next: "Next page",
+    page: "Page",
+    showing: (from: string, to: string, total: string) => `Products ${from}–${to} of ${total}`,
+  },
+  close: "Close",
+  noPhoto: "No photo",
+} as const;
