@@ -1,5 +1,11 @@
 import { varsForBackInStock, varsForOrder, varsForReviewRequest } from "../../notifications/vars";
-import { renderBackInStock, renderEmail, type OrderEmailData } from "../templates";
+import {
+  renderBackInStock,
+  renderEmail,
+  WRITTEN_BY_VISITOR,
+  type OrderEmailData,
+} from "../templates";
+import { otherAddresses } from "../../notifications/gate";
 import { nameOf, phoneOf, withoutAddress } from "../typed-text";
 
 const ADDRESS = "https://other.example/pay";
@@ -33,8 +39,39 @@ describe("text typed elsewhere, in an email", () => {
     expect(nameOf("S.M.Karim Uddin")).toBe("S.M. Karim Uddin");
     expect(nameOf("S.A.Paribahan")).toBe("S.A. Paribahan");
     expect(nameOf("other.com Karim")).toBe("other. com Karim");
-    for (const name of ["মো.রহিম", "Asha Karim"]) expect(nameOf(name)).toBe(name);
-    const addresses = [`Pay ${ADDRESS}`, "www.other", "other.com/pay", "a@other.com", "x／y"];
+    const names = [
+      "M/S Rahim Traders",
+      "Rahim C/O Karim",
+      "S/O Abdul Karim",
+      "মেসার্স রহিম/করিম",
+      "Md. Rahim, Sales @ Shop",
+      "M/s. Karim Enterprise",
+      "মো.রহিম",
+      "Asha Karim",
+    ];
+    for (const name of names) {
+      expect(nameOf(name)).toBe(name);
+      // Right after the shop's own address it makes no other website.
+      for (const template of [
+        "https://shop.example/",
+        "https://shop.example/?n=",
+        "shop.example/",
+      ]) {
+        expect(otherAddresses(`${template}${name}`, ["shop.example"])).toEqual([]);
+      }
+    }
+    for (const template of ["https://shop.example{customer_name}", "shop.example{customer_name}"]) {
+      expect(otherAddresses(template, ["shop.example"])).toHaveLength(1);
+    }
+    const addresses = [
+      `Pay ${ADDRESS}`,
+      "www.other",
+      "other.com/pay",
+      "a@other.com",
+      "Rahim/other.com/pay",
+      "other．com／pay",
+      "other.com\\pay",
+    ];
     for (const name of [...addresses, "", null, undefined]) expect(nameOf(name)).toBeNull();
     expect(withoutAddress("PA-1234")).toBe("PA-1234");
   });
@@ -42,6 +79,8 @@ describe("text typed elsewhere, in an email", () => {
   it("a mobile number has only what a number is written with", () => {
     expect(phoneOf("+880 1700-000001")).toBe("+880 1700-000001");
     expect(phoneOf("০১৭০০০০০০০১")).toBe("০১৭০০০০০০০১");
+    expect(phoneOf("01711223344,01811223344")).toBe("01711223344 01811223344");
+    expect(phoneOf("01711223344 / 01811223344")).toBe("01711223344 01811223344");
     expect(phoneOf("01700 https://other.com/pay")).toBe("01700");
     expect(phoneOf("other.com")).toBeNull();
     expect(phoneOf(null)).toBeNull();
@@ -95,5 +134,17 @@ describe("text typed elsewhere, in an email", () => {
       expect(`${subject} ${text}`).not.toMatch(/other\.(example|com)|:\/\/other/);
     }
     expect(sent[1]!.text).not.toMatch(/Courier|Tracking number/);
+  });
+
+  it("a cancelled order's email to staff says who wrote the reason", () => {
+    const cancelled = (reason: string | null) =>
+      renderEmail(
+        "staff-customer-cancel",
+        order({ customer_cancel: { reason, outcome: "cancelled" } }),
+      ).text;
+    for (const line of WRITTEN_BY_VISITOR) {
+      expect(cancelled("Ordered twice")).toContain(line);
+      expect(cancelled(null)).not.toContain(line);
+    }
   });
 });

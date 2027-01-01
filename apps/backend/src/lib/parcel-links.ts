@@ -49,7 +49,10 @@ export async function parcelTextProblem(
 ): Promise<string | null> {
   const isAddress = (v: unknown) => typeof v === "string" && otherAddresses(v, []).length > 0;
   // "S.A.Paribahan" is a name: `checkLabels` saves it as "S.A. Paribahan".
-  if (isAddress(courier) && !nameOf(courier as string)) return COURIER_NAME_ADDRESS;
+  if (isAddress(courier)) {
+    const name = (courier as string).normalize("NFKC");
+    if (!nameOf(name) || /[/@\\]/.test(name)) return COURIER_NAME_ADDRESS;
+  }
   if (labels.some((l) => isAddress(l.tracking_number))) return PARCEL_NUMBER_ADDRESS;
   const links = labels.flatMap(typedLinks);
   if (!links.length) return null;

@@ -222,15 +222,19 @@ export const notificationsSettingsSchema = z.strictObject({
 // bare "name.com" too, so that counts. Links in `{..._url}` are made by the server.
 // Customers type names and addresses of any length: no pattern here may look at a text twice.
 
-const WORD = "\\p{L}\\p{M}\\p{N}";
-const LABEL = `(?:[${WORD}-]|\\uE000[a-z_]+\\uE001)`;
+/**
+ * What a name in an address is written with: letters and digits of every script, and every sign
+ * outside ASCII ("i❤.ws" is a website).
+ */
+const NAME_CHAR = "[^\\0-,./:-@[-`{-\\x7f\\s\\uE000\\uE001]";
+const LABEL = `(?:${NAME_CHAR}|\\uE000[a-z_]+\\uE001)`;
 /** A letter of another script than Bangla: "মো.রহিম" is a name, "shop.рф" an address. */
 const LETTER = "(?:(?!\\p{Script=Bengali})[\\p{L}\\p{M}])";
 /** A variable that can be a word; a number or a link cannot end a domain name. */
 const WORD_VARIABLE = "\\uE000(?!order_no|total|price|alert_price|[a-z_]*_url)[a-z_]+\\uE001";
 const ENDING =
   `(?:xn--[a-z\\d-]+|${LETTER}{2,}(?![a-z\\d])|(?!\\p{Script=Latin})${LETTER}` +
-  `|(?:বাংলা|ভারত)(?![\\p{L}\\p{M}])|${WORD_VARIABLE})`;
+  `|(?:বাংলা|ভারত|ভাৰত)(?![\\p{L}\\p{M}])|${WORD_VARIABLE})`;
 /**
  * What may be an address: with a scheme, an email address, a domain name (from its first word on,
  * never again at its later full stops), or an IP address.
@@ -238,8 +242,8 @@ const ENDING =
 const ADDRESS =
   "(?<scheme>(?<![a-z])(?:[a-z][a-z\\d+-]{0,30}:[/\\\\]{2}|https?:(?=\\S)))" +
   "|(?<email>(?<![\\p{L}\\p{M}\\p{N}._%+-])[a-z\\d._%+-]+@(?:[a-z\\d-]+\\.)+[a-z]{2,}(?![a-z\\d]))" +
-  `|(?<name>(?<![${WORD}\\uE001-])(?<![${WORD}\\uE001-]\\.)(?:${LABEL}+\\.)+${ENDING})` +
-  `|(?<![${WORD}\\uE001-])(?:\\d{1,3}\\.){3}\\d{1,3}(?!\\d)`;
+  `|(?<name>(?<!${NAME_CHAR}|\\uE001)(?<!(?:${NAME_CHAR}|\\uE001)\\.)(?:${LABEL}+\\.)+${ENDING})` +
+  `|(?<![\\p{L}\\p{M}\\p{N}\\uE001-])(?:\\d{1,3}\\.){3}\\d{1,3}(?!\\d)`;
 const FIRST_ADDRESS = new RegExp(ADDRESS, "iu");
 const ALL_ADDRESSES = new RegExp(ADDRESS, "giu");
 const BEFORE_ENDING = new RegExp(`\\.(?=${ENDING})`, "giu");
@@ -290,6 +294,8 @@ function otherAddress(word: string, own: (host: string) => boolean): string | nu
         after = after.slice(site.length);
       } else {
         after = after.replace(/^:\d+/, "");
+        // “shop.example”: a quotation mark or a dash before it.
+        host = host.replace(/^\p{P}+/u, "");
       }
       const url = `https://${host}`;
       if (!/^[a-z\d.-]+$/i.test(host) || !URL.canParse(url) || !own(new URL(url).hostname)) {
