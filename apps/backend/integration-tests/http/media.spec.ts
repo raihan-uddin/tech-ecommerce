@@ -10,7 +10,7 @@ import type ShopSettingsModuleService from "../../src/modules/shop-settings/serv
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { priceLockKey } from "../../src/lib/variant-price-lock";
-import { PHOTOS_BUSY_MESSAGE } from "../../src/lib/product-photo-lock";
+import { PHOTOS_BUSY_MESSAGE } from "../../src/lib/price-margin-text";
 import { afterPhotoRead } from "../helpers/after-photo-read";
 import { staffUser } from "../helpers/staff";
 
@@ -600,6 +600,30 @@ medusaIntegrationTestRunner({
           expect((await productImages(id)).urls).toEqual([A, d.url]);
         });
 
+        it("a save without a version that fails is no change for a colleague", async () => {
+          const { headers } = await staffUser(getContainer(), "owner");
+          const colleague = await makeSave();
+          const failing = { images: [{ url: d.url }], additional_data: { brand_id: "brand_none" } };
+          const one = await api.post(`/admin/products/${id}`, failing, { headers, ...ok });
+          const batch = await api.post(
+            "/admin/products/batch",
+            {
+              update: [
+                { id, images: failing.images },
+                { id: "prod_none", title: "None" },
+              ],
+            },
+            { headers, ...ok },
+          );
+          expect([one.status, batch.status]).toEqual([400, 404]);
+          // Put back before the lock is free.
+          await getContainer()
+            .resolve(Modules.LOCKING)
+            .execute(`product-photos:${id}`, async () => {});
+          expect((await colleague()).status).toBe(200);
+          expect((await productImages(id)).urls).toEqual([A, C]);
+        });
+
         describe("a save of photos and prices takes both locks (issue 2480)", () => {
           let variant: string;
           let owner: Record<string, string>;
@@ -644,11 +668,24 @@ medusaIntegrationTestRunner({
               const busy = await save({ title: "Renamed", images: [{ url: C }] });
               expect([busy.status, busy.data.message]).toEqual([409, PHOTOS_BUSY_MESSAGE]);
               await free(priceLockKey(variant));
+              // A batch: not its other products either.
+              const batch = await api.post(
+                "/admin/products/batch",
+                {
+                  create: [{ title: "New", options: [{ title: "Size", values: ["S"] }] }],
+                  update: [{ id, title: "Renamed", images: [{ url: C }] }],
+                },
+                { headers: owner, ...ok },
+              );
+              expect([batch.status, batch.data.message]).toEqual([409, PHOTOS_BUSY_MESSAGE]);
             });
-            const { data } = await api.get(`/admin/products/${id}?fields=title`, {
+            const { data } = await api.get("/admin/products?fields=title&limit=100", {
               headers: owner,
             });
-            expect(data.product.title).toBe("Busy Camera");
+            const titles = data.products.map((p: { title: string }) => p.title);
+            expect(titles).toContain("Busy Camera");
+            expect(titles).not.toContain("Renamed");
+            expect(titles).not.toContain("New");
           });
 
           it("saves of photos, of prices and of both at once all come to an end", async () => {

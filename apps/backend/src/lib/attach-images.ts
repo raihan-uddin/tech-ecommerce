@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
 import { updateProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { PHOTOS_BUSY_MESSAGE } from "./price-margin-text";
 import { photosChange, withPhotoLock } from "./product-photo-lock";
 
 /**
@@ -17,7 +18,7 @@ export type MediaManifest = {
   products: { external_id: string; handle: string; images: ManifestImage[] }[];
 };
 
-export type AttachAction = "attached" | "unchanged" | "kept" | "missing";
+export type AttachAction = "attached" | "unchanged" | "kept" | "missing" | "busy";
 export type AttachRow = { external_id: string; product_id: string | null; action: AttachAction };
 
 type Existing = {
@@ -110,11 +111,15 @@ export async function attachManifestImages(
           });
         }
         return action;
+      }).catch((err: Error) => {
+        // Only this product waits for the next run.
+        if (err.message === PHOTOS_BUSY_MESSAGE) return "busy";
+        throw err;
       });
     }
     rows.push({ external_id: entry.external_id, product_id: p.id, action });
   }
-  const counts = { attached: 0, unchanged: 0, kept: 0, missing: 0 };
+  const counts = { attached: 0, unchanged: 0, kept: 0, missing: 0, busy: 0 };
   for (const r of rows) counts[r.action]++;
   return { rows, counts };
 }

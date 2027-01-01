@@ -9,6 +9,7 @@ import { assertCardFitsNewPrice } from "../../../workflows/pricing/set-variant-s
 import {
   belowMarginMessage,
   NEEDS_COST_VIEW,
+  PHOTOS_BUSY_MESSAGE,
   PRICE_LIST_CHANGED_MESSAGE,
   PRICE_TWICE,
   PROMOTION_BUSY_MESSAGE,
@@ -66,6 +67,11 @@ describe("prices below the minimum margin (issue 2435)", () => {
     ]) {
       expect(errorText(sent(message)).bn).toMatch(/^[\u0980-\u09ff]/);
     }
+  });
+
+  it("says in both languages that the product's photos are being changed (issue 2480)", () => {
+    expect(isMarginRefusal(sent(PHOTOS_BUSY_MESSAGE))).toBe(true);
+    expect(errorText(sent(PHOTOS_BUSY_MESSAGE)).bn).toMatch(/^কিছু সেভ হয়নি: .*আবার লোড করুন/);
   });
 
   it("leaves other refusals alone", () => {

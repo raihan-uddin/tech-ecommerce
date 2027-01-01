@@ -2,6 +2,7 @@ import {
   NEEDS_COST_VIEW,
   PRICE_NOT_HERE,
   PRICE_TWICE,
+  PHOTOS_BUSY_MESSAGE,
   PROMOTION_BUSY_MESSAGE,
   RESTRICTED_PRICES,
   RULED_PRICE,
@@ -342,8 +343,8 @@ const KNOWN_BN: Record<string, string> = {
   "Another save of these prices is still running. Try again in a moment.":
     "এই দামগুলোর আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
   // src/lib/product-photo-lock.ts (issue 2480)
-  "Another change of this product's photos is still running. Try again in a moment.":
-    "এই পণ্যের ছবির আরেকটি পরিবর্তন এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
+  [PHOTOS_BUSY_MESSAGE]:
+    "কিছু সেভ হয়নি: এই পণ্যের ছবিতে আরেকটি পরিবর্তন এখনো চলছে। একটু পরে পেজটি আবার লোড করুন, তারপর আপনার পরিবর্তনটি আবার করুন।",
   // src/lib/record-version.ts (issue 2429)
   [PROMOTION_BUSY_MESSAGE]: "এই প্রমোশনের আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
   "This promotion changed while you were editing. Load it again, check and save again.":
@@ -404,13 +405,15 @@ const SPECIAL_PRICE =
   /^Not saved\. This save would remove a special price, for example for a customer group or from a certain quantity, of: (.+)\. Change the normal price in the box "Price" on the product's page: the special price stays\. To remove a special price, see "Change a price" in the staff guide or ask our support\.$/;
 /**
  * Any refusal for the minimum margin, of a price with a rule (price list page, product save), of a
- * price named twice, or while another save of the promotion runs: shown longer, and in the chosen language (lib/margin-refusal.ts).
+ * price named twice, or while another save of the promotion or of the product's photos runs: shown longer, and in the chosen language (lib/margin-refusal.ts).
  */
 export const isMarginRefusal = (err: unknown) =>
   isBelowMargin(err) ||
   MARGIN_REFUSAL.test(errorMessage(err)) ||
   SPECIAL_PRICE.test(errorMessage(err)) ||
-  [NEEDS_COST_VIEW, RULED_PRICE, PRICE_TWICE, PROMOTION_BUSY_MESSAGE].includes(errorMessage(err));
+  [NEEDS_COST_VIEW, RULED_PRICE, PRICE_TWICE, PROMOTION_BUSY_MESSAGE, PHOTOS_BUSY_MESSAGE].includes(
+    errorMessage(err),
+  );
 
 /** The names as `namesOf` (src/lib/price-margin-guard.ts) lists them, "and 4 more" in বাংলা. */
 const namesBn = (names: string) => names.replace(/ and (\d+) more$/, " এবং আরও $1টি");

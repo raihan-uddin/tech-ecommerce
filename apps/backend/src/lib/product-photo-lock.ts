@@ -1,12 +1,9 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { PHOTOS_BUSY_MESSAGE } from "./price-margin-text";
 import { withLocks } from "./stock-lock";
 import { untilAnswered } from "./stock-lock-middleware";
-
-/** Shown to staff (বাংলা in src/admin/lib/sdk.ts). */
-export const PHOTOS_BUSY_MESSAGE =
-  "Another change of this product's photos is still running. Try again in a moment.";
 
 /** The lock could not be taken in time: nothing was written (409, as StockBusyError). */
 class PhotosBusyError extends Error {
@@ -39,19 +36,38 @@ export const withPhotoLock = <T>(
     () => new PhotosBusyError(PHOTOS_BUSY_MESSAGE),
   );
 
-type Pg = { raw: (sql: string, bindings: readonly unknown[]) => Promise<unknown> };
+type Moved = { id: string; before: string; moved: Date };
+type Pg = { raw: (sql: string, bindings: readonly unknown[]) => Promise<{ rows: Moved[] }> };
 
 /**
  * Moves these products' `updated_at` on: Medusa leaves it alone when only photos change, and a save
  * made from the photos before would then pass `checkProductStaleWrite` and remove the new one.
- * Call it under the photo lock, before the write.
+ * Call it under the photo lock, before the write. Answers with what puts it back, for a write that
+ * failed: nobody is then told of a change that was not made. A later change stays as it is.
  */
-export const photosChange = (container: MedusaContainer, productIds: string[]): Promise<unknown> =>
-  (container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg).raw(
-    `update product set updated_at = date_trunc('milliseconds', clock_timestamp())
-      where id = any(?) and deleted_at is null`,
+export async function photosChange(
+  container: MedusaContainer,
+  productIds: string[],
+): Promise<() => Promise<void>> {
+  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+  const { rows } = await pg.raw(
+    `with old as (
+       select id, updated_at from product where id = any(?) and deleted_at is null
+        order by id for update)
+     update product p set updated_at = date_trunc('milliseconds', clock_timestamp())
+       from old where p.id = old.id
+     returning p.id, CAST(old.updated_at AS text) as before, p.updated_at as moved`,
     [productIds],
   );
+  return async () => {
+    for (const { id, before, moved } of rows) {
+      await pg.raw(
+        "update product set updated_at = CAST(? AS timestamptz) where id = ? and updated_at = ?",
+        [before, id, moved],
+      );
+    }
+  };
+}
 
 const sendsPhotos = (product: unknown) =>
   !!product && typeof product === "object" && ("images" in product || "thumbnail" in product);
@@ -67,7 +83,7 @@ function savedPhotosOf(req: MedusaRequest): string[] {
 /**
  * Medusa's product saves that send photos hold the lock until they have answered. Goes before
  * `checkProductStaleWrite`: a save that waited here is then checked against the product as it is.
- * A save without a version is not checked, and moves `updated_at` on here.
+ * A save without a version is not checked, and moves `updated_at` on here; back when it fails.
  */
 export async function holdPhotoLock(
   req: MedusaRequest,
@@ -81,9 +97,12 @@ export async function holdPhotoLock(
     additional_data?: { expected_updated_at?: unknown } | null;
   };
   await withPhotoLock(req.scope, ids, async () => {
-    if (!additional_data?.expected_updated_at) await photosChange(req.scope, ids);
+    const putBack = additional_data?.expected_updated_at
+      ? undefined
+      : await photosChange(req.scope, ids);
     entered = true;
-    return untilAnswered(res, next);
+    await untilAnswered(res, next);
+    if (res.statusCode >= 400) await putBack?.();
   }).catch((err: unknown) => {
     if (!entered) next(err);
   });
