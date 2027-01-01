@@ -328,6 +328,7 @@ describe("allowedRoute", () => {
             "price_list",
             "promotion",
             "campaign",
+            "brand",
           ],
           route.path,
         ).toContain(seg.slice(1));

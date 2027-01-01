@@ -187,6 +187,28 @@ test("search and every filter work together in the URL", async ({ page }) => {
   await expect(page).toHaveURL(/\/catalogue\?tab=draft$/);
 });
 
+test("the Brand filter finds brands past the first page; a shared link names its brand (issue 2339)", async ({
+  page,
+}) => {
+  await as(page, OWNER);
+  // 60 brands before the seeded ones: Bolt Networks is not on the first page of brands.
+  await fetch(`${fake}/fake/brands`, { method: "POST", body: JSON.stringify({ fillers: 60 }) });
+  await page.goto(`/catalogue?brand=${BOLT}`);
+  await expect(rows(page)).toHaveCount(2);
+  await expect(page.getByRole("combobox", { name: "Brand" })).toHaveValue("Bolt Networks");
+  // The Brand column reads the row's own brand name.
+  await expect(row(page, "Zenit Recorder 16")).toContainText("Bolt Networks");
+
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).toHaveURL(/\/catalogue$/);
+  await expect(page.getByText("Only the first brands are shown")).toBeVisible();
+  // Typing searches the server: a brand past the first page is found.
+  await pick(page, "Brand", "acme", /^Acme Vision/);
+  await expect(page).toHaveURL(new RegExp(`\\?brand=${ACME}$`));
+  await expect(rows(page)).toHaveCount(2);
+  await expect(page.getByRole("combobox", { name: "Brand" })).toHaveValue("Acme Vision");
+});
+
 test("no match offers Clear filters, back to the whole list", async ({ page }) => {
   await as(page, OWNER);
   await page.goto("/catalogue?q=nothing-like-this");

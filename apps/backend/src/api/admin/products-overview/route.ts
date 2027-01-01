@@ -51,7 +51,8 @@ const OverviewQuery = z.object({
  * category id; its sub-categories too unless `subcats=no`, issue 2302), variants (`true`: see
  * below), limit, offset.
  * → { products, count, offset, limit, counts (per tab, for this search), stock }. Each product
- * carries `content_status` (unique | distributor_copy | missing, issue 303).
+ * carries `content_status` (unique | distributor_copy | missing, issue 303), and `brand_id` and
+ * `brand_name` (null without a brand, issue 2339).
  * Each product also carries its cash price (issue 2312): `price` (the lowest price customers pay
  * of its variants: the region price when set, else the shop price, `readShopPrice().paid` of
  * lib/shop-price, issue 2329), `price_varies` and `call_for_price`, only for roles with
