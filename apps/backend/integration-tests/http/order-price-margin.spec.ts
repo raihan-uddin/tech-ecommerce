@@ -11,6 +11,7 @@ import {
   BELOW_ZERO,
   MORE_PIECES,
   NOT_AN_AMOUNT,
+  NOT_CONVERTED,
   ORDER_NEEDS_COST_VIEW,
   OTHER_CURRENCY,
   orderBelowMarginMessage,
@@ -661,6 +662,63 @@ medusaIntegrationTestRunner({
           expect(removed.status).toBe(200);
           expect(said(await confirm())).toEqual([200, undefined]);
           expect((await saved(id)).filter((l) => l.quantity && l.unit_price < 0)).toEqual([]);
+        });
+
+        it("a draft that already has one is not made an order, for anybody, until it is out", async () => {
+          const REFUSED = [400, NOT_CONVERTED];
+          const begin = async () => {
+            const { id, edit } = await draft();
+            await post(`${edit}/items`, { items: [fee, ...item().items] }, owner);
+            await post(`${edit}/shipping-methods`, { shipping_option_id: option }, owner);
+            await post(`${edit}/confirm`, {}, owner);
+            await post(
+              `/admin/draft-orders/${id}/payment-method`,
+              { payment_method: "cod" },
+              owner,
+            );
+            return { id, edit, line: (await typedItem(id)).id, method: (await delivery(id)).id };
+          };
+          const convert = (id: string, headers = owner) =>
+            post(`/admin/draft-orders/${id}/convert-to-order`, {}, headers);
+          const isDraft = async (id: string) => {
+            const order = await container.resolve(Modules.ORDER).retrieveOrder(id);
+            return (order as unknown as { is_draft_order: boolean }).is_draft_order;
+          };
+
+          const first = await begin();
+          await rewriteItem(first.line, -900);
+          for (const headers of [owner, manager, typist]) {
+            expect(said(await convert(first.id, headers))).toEqual(REFUSED);
+          }
+          // Nothing else turns it into an order either.
+          for (const step of ["complete", "archive"]) {
+            await post(`/admin/orders/${first.id}/${step}`, { order_id: first.id }, owner);
+          }
+          await post(
+            `/admin/orders/${first.id}/fulfillments`,
+            { items: [{ id: first.line, quantity: 1 }] },
+            owner,
+          );
+          expect(await isDraft(first.id)).toBe(true);
+
+          const second = await begin();
+          await sql("update order_item set quantity=-1, raw_quantity=? where item_id=?", [
+            raw(-1),
+            second.line,
+          ]);
+          expect(said(await convert(second.id))).toEqual(REFUSED);
+
+          const third = await begin();
+          await rewriteDelivery(third.method, -50);
+          expect(said(await convert(third.id))).toEqual(REFUSED);
+          await rewriteDelivery(third.method, 0);
+          await rewriteItem(third.line, -900);
+          await post(third.edit, {}, owner);
+          const out = { quantity: 0, unit_price: -900 };
+          await post(`${third.edit}/items/item/${third.line}`, out, manager);
+          expect(said(await post(`${third.edit}/confirm`, {}, manager))).toEqual([200, undefined]);
+          expect(said(await convert(third.id, manager))).toEqual([200, undefined]);
+          expect(await isDraft(third.id)).toBe(false);
         });
 
         it("an open order edit: one typed earlier is refused at Confirm, until it is taken out", async () => {

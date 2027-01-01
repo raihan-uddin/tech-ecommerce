@@ -17,6 +17,9 @@ export const MORE_PIECES =
 /** An item or a delivery for less than 0 on a staff order or an order edit: for nobody. */
 export const BELOW_ZERO =
   "Not saved: an amount can't be below 0. To give a discount, lower the product's price in this order only, or use a coupon.";
+/** A draft saved with one is not turned into an order. */
+export const NOT_CONVERTED =
+  "Not converted: an amount is below 0. Remove that item or delivery from the draft, then press “Convert to order” again.";
 export const OTHER_CURRENCY = "Not saved: an order can only be in taka (BDT).";
 export const NOT_AN_AMOUNT = "Not saved: each price must be a number, such as 1500.";
 

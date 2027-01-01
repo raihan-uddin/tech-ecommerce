@@ -147,6 +147,28 @@ for (const [width, height] of [
   });
 }
 
+test("Medusa's own Convert button: the refusal shows in the chosen language", async ({
+  browser,
+}) => {
+  const id = await draft((await product()).variant);
+  const page = await open(browser, "owner", "bn", `/draft-orders/${id}`);
+  // Only drafts of an earlier version can have an amount below 0: the answer is played here.
+  await page.route("**/convert-to-order", (route) =>
+    route.fulfill({
+      status: 400,
+      json: {
+        type: "invalid_data",
+        message:
+          "Not converted: an amount is below 0. Remove that item or delivery from the draft, then press “Convert to order” again.",
+      },
+    }),
+  );
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  const confirm = page.getByRole("alertdialog").getByRole("button").last();
+  if (await confirm.isVisible()) await confirm.click();
+  await expect(page.getByText(/^ড্রাফটটি অর্ডারে বদলানো হয়নি: /)).toBeVisible();
+});
+
 test("an order edit, confirmed on the order's page", async ({ browser }) => {
   const { variant } = await product();
   const owner = await staffApi("owner");

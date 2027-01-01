@@ -11,7 +11,9 @@ import {
   BELOW_ZERO,
   MORE_PIECES,
   NEEDS_COST_VIEW,
+  NOT_CONVERTED,
   ORDER_NEEDS_COST_VIEW,
+  OTHER_CURRENCY,
   orderBelowMarginMessage,
   PHOTOS_BUSY_MESSAGE,
   PRICE_LIST_CHANGED_MESSAGE,
@@ -62,15 +64,20 @@ describe("prices below the minimum margin (issue 2435)", () => {
     }
   });
 
-  it.each([BELOW_ZERO, NEEDS_COST_VIEW, ORDER_NEEDS_COST_VIEW, RULED_PRICE, PRICE_TWICE])(
-    "knows a refusal that the Owner's reason does not help: %s",
-    (message) => {
-      const err = sent(message);
-      expect(isBelowMargin(err)).toBe(false);
-      expect(isMarginRefusal(err)).toBe(true);
-      expect(errorText(err).bn).toMatch(/^[\u0980-\u09ff]/);
-    },
-  );
+  it.each([
+    BELOW_ZERO,
+    NOT_CONVERTED,
+    OTHER_CURRENCY,
+    NEEDS_COST_VIEW,
+    ORDER_NEEDS_COST_VIEW,
+    RULED_PRICE,
+    PRICE_TWICE,
+  ])("knows a refusal that the Owner's reason does not help: %s", (message) => {
+    const err = sent(message);
+    expect(isBelowMargin(err)).toBe(false);
+    expect(isMarginRefusal(err)).toBe(true);
+    expect(errorText(err).bn).toMatch(/^[\u0980-\u09ff]/);
+  });
 
   it("names the products whose special price would go, in both languages", () => {
     const err = sent(specialPriceMessage("Dome camera (CAM-A), No. 5. Cable and 2 more"));

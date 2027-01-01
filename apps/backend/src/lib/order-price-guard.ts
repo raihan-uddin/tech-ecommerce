@@ -9,6 +9,7 @@ import {
   BELOW_ZERO,
   MORE_PIECES,
   NOT_AN_AMOUNT,
+  NOT_CONVERTED,
   ORDER_NEEDS_COST_VIEW,
   OTHER_CURRENCY,
   orderBelowMarginMessage,
@@ -448,6 +449,17 @@ export async function orderPricesConfirm(
   const mayGoOn = refusal.code === "below_margin" && access.role === OWNER_ROLE;
   if (mayGoOn && locals.belowMarginReason) return next();
   res.status(409).json(refusal);
+}
+
+/** "Convert to order": not with an item, a quantity or a delivery below 0. Under the order's lock. */
+export async function draftAmountsGuard(
+  req: MedusaRequest,
+  _: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const saved = await savedOrder(req.scope, req.params.id!);
+  const below = belowZero({ items: [], delivery: [], draft: true }, saved);
+  next(below ? new MedusaError(MedusaError.Types.INVALID_DATA, NOT_CONVERTED) : undefined);
 }
 
 type TypedItem = {

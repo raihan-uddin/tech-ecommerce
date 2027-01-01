@@ -2,6 +2,7 @@ import {
   BELOW_ZERO,
   MORE_PIECES,
   NEEDS_COST_VIEW,
+  NOT_CONVERTED,
   ORDER_NEEDS_COST_VIEW,
   OTHER_CURRENCY,
   PRICE_NOT_HERE,
@@ -344,6 +345,8 @@ const KNOWN_BN: Record<string, string> = {
   [`${ORDER_NEEDS_COST_VIEW} ${MORE_PIECES}`]: `${ORDER_NEEDS_COST_VIEW_BN} ${MORE_PIECES_BN}`,
   [BELOW_ZERO]:
     "সেভ হয়নি: টাকার অঙ্ক 0-এর নিচে হতে পারে না। ছাড় দিতে শুধু এই অর্ডারে পণ্যটির দাম কমিয়ে লিখুন, অথবা কুপন ব্যবহার করুন।",
+  [NOT_CONVERTED]:
+    "ড্রাফটটি অর্ডারে বদলানো হয়নি: একটি টাকার অঙ্ক 0-এর নিচে। ড্রাফট থেকে সেই আইটেম বা ডেলিভারি সরিয়ে দিন, তারপর আবার “Convert to order” চাপুন।",
   [OTHER_CURRENCY]: "সেভ হয়নি: অর্ডার শুধু টাকায় (BDT) করা যায়।",
   [TOO_MANY_PRICES]:
     "কিছু সেভ হয়নি। একটি ভ্যারিয়েন্টের নিজের সর্বোচ্চ 50টি দাম থাকতে পারে, আর একটি প্রাইস লিস্টে তার সর্বোচ্চ 50টি দাম।",
@@ -435,6 +438,8 @@ export const isMarginRefusal = (err: unknown) =>
   errorMessage(err).startsWith(ORDER_NEEDS_COST_VIEW) ||
   [
     BELOW_ZERO,
+    NOT_CONVERTED,
+    OTHER_CURRENCY,
     NEEDS_COST_VIEW,
     RULED_PRICE,
     PRICE_TWICE,

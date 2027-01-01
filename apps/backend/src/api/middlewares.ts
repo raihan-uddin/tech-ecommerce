@@ -179,6 +179,7 @@ import {
 } from "../lib/price-margin-routes";
 import {
   deliveryPriceTyped,
+  draftAmountsGuard,
   newOrderPrices,
   orderPricesConfirm,
   orderPriceTyped,
@@ -2056,6 +2057,7 @@ export default defineMiddlewares({
         holdOrderLock(() => "draft-order-conversion"),
         ...nextOrderStep(orderInPath),
         refuseOpenChange,
+        draftAmountsGuard,
         draftOrderStockGuard,
       ],
     },
