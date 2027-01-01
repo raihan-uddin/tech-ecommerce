@@ -231,7 +231,7 @@ const KNOWN_BN: Record<string, string> = {
   "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",
   // lib/api-key-revoke.ts
   "Not revoked: a key is revoked at once, without a time. Leave out “revoke_in”.":
-    "বাতিল হয়নি: কী সঙ্গে সঙ্গেই বাতিল হয়, সময় দেওয়া যায় না। “revoke_in” বাদ দিন।",
+    "বাতিল হয়নি: API কী সাথে সাথেই বাতিল হয়, পরের কোনো সময় দেওয়া যায় না। “revoke_in” বাদ দিন।",
   "This staff account is switched off. Ask the Owner.": "এই স্টাফ অ্যাকাউন্টটি বন্ধ আছে। মালিককে বলুন।",
   [`${TWO_FACTOR} Set it up in your profile first.`]:
     "আপনার রোলে টু-ফ্যাক্টর বাধ্যতামূলক। আগে আপনার প্রোফাইলে সেটআপ করুন।",
