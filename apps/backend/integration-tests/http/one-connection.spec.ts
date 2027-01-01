@@ -176,6 +176,49 @@ medusaIntegrationTestRunner({
         expect(await amounts(id)).toEqual([900, 900]);
       });
 
+      it("a promotion is changed, and a staff member is invited", async () => {
+        const code = "ONE10";
+        const made = await post("promotions", {
+          code,
+          type: "standard",
+          status: "active",
+          is_automatic: false,
+          application_method: {
+            type: "percentage",
+            target_type: "items",
+            allocation: "each",
+            max_quantity: 3,
+            value: 10,
+            currency_code: "bdt",
+          },
+        });
+        expect(made.status).toBe(200);
+        const change = (body: object) =>
+          onOneConnection(() => post(`promotions/${made.data.promotion.id}`, body));
+        expect((await change({ application_method: { value: 5 } })).status).toBe(200);
+        const across = await change({
+          limit: 20,
+          application_method: { allocation: "across", target_type: "order" },
+        });
+        expect(across.status).toBe(200);
+        const [promotion] = await container
+          .resolve(Modules.PROMOTION)
+          .listPromotions({ code: [code] }, { relations: ["application_method"] });
+        expect(promotion).toMatchObject({
+          limit: 20,
+          application_method: {
+            value: 5,
+            allocation: "across",
+            target_type: "order",
+            max_quantity: null,
+          },
+        });
+
+        const invite = { email: "new@example.test", role: "order_manager" };
+        const invited = await onOneConnection(() => post("staff/invites", invite));
+        expect(invited.status).toBe(201);
+      });
+
       it("a price list save that fails in the middle changes nothing", async () => {
         const id = await newList([price(0, 900), price(1, 700)]);
         const rows = await pricing().listPrices(
