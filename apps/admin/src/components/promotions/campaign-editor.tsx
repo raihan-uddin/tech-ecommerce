@@ -10,6 +10,7 @@ import { ApiError } from "../../lib/api-state.ts";
 import { PROMOTIONS } from "../../lib/messages.ts";
 import {
   campaignOf,
+  isSaleForEveryone,
   categoryOptions,
   checkCampaign,
   draftOfList,
@@ -99,8 +100,10 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
   const [override, setOverride] = useState(false);
   const [reason, setReason] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
-  const madeElsewhere = loaded !== null && !campaignOf(loaded.list);
-  const canEdit = rights.edit && !madeElsewhere && loaded?.list.type !== "override";
+  // Bulk prices, a customer group's prices and lists made by hand are never campaigns here.
+  const madeElsewhere =
+    loaded !== null && (!campaignOf(loaded.list) || !isSaleForEveryone(loaded.list));
+  const canEdit = rights.edit && !madeElsewhere;
   const dirty = isDirty(initial, draft) || (override && reason.trim().length > 0);
   useLeaveWarning(dirty);
 

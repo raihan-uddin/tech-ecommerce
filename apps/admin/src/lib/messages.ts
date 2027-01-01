@@ -890,7 +890,8 @@ export const PROMOTIONS = {
     nothing: "No product in this campaign can get the discount, so nothing was saved.",
     failed: "The campaign could not be saved. Nothing in it was lost; try again.",
     partly: "The campaign is saved, but its prices could not be set. Save again to finish.",
-    notSale: "This price list is not a sale, so it can't be edited here. Use the old admin.",
+    notSale:
+      "This price list is not a campaign made here (for example the bulk prices or a customer group's prices), so it can't be changed here. Use the old admin.",
     readOnly: "Your role can see campaigns but not change them.",
   },
   coupon: {

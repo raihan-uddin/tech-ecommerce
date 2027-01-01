@@ -88,6 +88,9 @@ export type PriceList = {
   starts_at?: string | null;
   ends_at?: string | null;
   rules_count?: number | null;
+  /** Medusa's answer: `{"customer.groups.id": [...]}` for a customer group's list. */
+  rules?: Record<string, unknown> | null;
+  price_list_rules?: unknown[] | null;
   metadata?: Record<string, unknown> | null;
 };
 
@@ -110,6 +113,17 @@ export function campaignOf(list: PriceList): CampaignMeta | null {
 export const isFlashList = (list: PriceList) => list.metadata?.flash_deal === true;
 /** The shop's bulk prices live in one sale list too (lib/quantity-prices.ts): never a campaign. */
 export const isBulkList = (list: PriceList) => list.metadata?.bulk_pricing === true;
+
+/**
+ * A list this screen shows (and the API lets a campaign fill): a Sale list for every shopper.
+ * Never the shop's bulk prices, never a customer group's prices (rules), never an override.
+ */
+export const isSaleForEveryone = (list: PriceList) =>
+  list.type === "sale" &&
+  !isBulkList(list) &&
+  !Object.keys(list.rules ?? {}).length &&
+  !(list.price_list_rules ?? []).length &&
+  !Number(list.rules_count ?? 0);
 
 export type CampaignDraft = {
   title: string;

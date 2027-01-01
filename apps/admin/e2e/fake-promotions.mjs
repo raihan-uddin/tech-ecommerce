@@ -103,7 +103,8 @@ export function resetPromotions() {
       type: "override",
       status: "active",
       metadata: null,
-      price_list_rules: [{ attribute: "customer.groups.id", value: ["cg_1"] }],
+      // As Medusa answers it: `rules`, not `price_list_rules`.
+      rules: { "customer.groups.id": ["cg_1"] },
       products: [],
     },
   ];

@@ -19,6 +19,7 @@ import {
   timeLeft,
   toDhakaInput,
   type Promotion,
+  isSaleForEveryone,
 } from "../src/lib/promotions.ts";
 
 const CHECKS = PROMOTIONS.editor.checks;
@@ -237,5 +238,20 @@ describe("coupons", () => {
         application_method: { type: "fixed", target_type: "shipping_methods" },
       }),
     ).toBe(false);
+  });
+});
+
+describe("which price lists are campaigns (issue 2391 review)", () => {
+  const sale = { id: "plist_1", title: "Eid", type: "sale" };
+  it("shows a Sale list for every shopper", () => {
+    expect(isSaleForEveryone(sale)).toBe(true);
+    expect(isSaleForEveryone({ ...sale, rules: {} })).toBe(true);
+  });
+  it("never the bulk prices, a customer group's prices or an override", () => {
+    expect(isSaleForEveryone({ ...sale, metadata: { bulk_pricing: true } })).toBe(false);
+    expect(isSaleForEveryone({ ...sale, rules: { "customer.groups.id": ["cg_1"] } })).toBe(false);
+    expect(isSaleForEveryone({ ...sale, price_list_rules: [{}] })).toBe(false);
+    expect(isSaleForEveryone({ ...sale, rules_count: 1 })).toBe(false);
+    expect(isSaleForEveryone({ ...sale, type: "override" })).toBe(false);
   });
 });

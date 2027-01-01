@@ -12,7 +12,7 @@ import {
   claimedTotal,
   couponState,
   formatRun,
-  isBulkList,
+  isSaleForEveryone,
   isFlashList,
   isSimpleCoupon,
   minimumOf,
@@ -43,12 +43,10 @@ type FlashAnswer = { flash_deal: { enabled: boolean; showing: boolean; products:
 
 /** Sale price lists staff can run as campaigns: not the bulk-price list, not for a customer group. */
 async function loadSaleLists(): Promise<PriceList[]> {
-  const { price_lists } = await adminFetch<{
-    price_lists: (PriceList & { price_list_rules?: unknown[] | null })[];
-  }>("/admin/price-lists?limit=200&order=-created_at");
-  return price_lists.filter(
-    (l) => l.type === "sale" && !isBulkList(l) && !(l.price_list_rules ?? []).length,
+  const { price_lists } = await adminFetch<{ price_lists: PriceList[] }>(
+    "/admin/price-lists?limit=200&order=-created_at",
   );
+  return price_lists.filter(isSaleForEveryone);
 }
 
 const TONE: Record<RunState, string> = {

@@ -125,6 +125,13 @@ test("the Owner sees campaigns, flash deals and coupons; bulk and group lists st
   // A free-delivery promotion is not a coupon this screen edits.
   await expect(coupons.getByRole("link", { name: "FREESHIP" })).toHaveCount(0);
   await shot(page, "promotions-coupons-1440");
+
+  // Opened directly, the bulk prices and a customer group's list are read-only (review of #2393).
+  for (const n of ["0005", "0006"]) {
+    await open(page, owner, `/promotions/campaigns/plist_01JG3Z8Q4W5E6R7T8Y9W0V${n}`);
+    await expect(page.getByText(/not a campaign made here/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save campaign" })).toHaveCount(0);
+  }
 });
 
 test("a Manager makes a campaign from a brand: live preview, margin left out, saved", async ({
