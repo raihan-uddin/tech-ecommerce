@@ -459,7 +459,7 @@ describe("PaymentMethodGroup", () => {
 });
 
 describe("PaymentFailedCard", () => {
-  it("is a named region: the title and text are an alert, the actions are not", async () => {
+  it("is a named region: only the title is an alert, not the text, which can change", async () => {
     const { container } = render(
       <main>
         <h1>Checkout</h1>
@@ -478,10 +478,10 @@ describe("PaymentFailedCard", () => {
     );
     const card = screen.getByRole("region", { name: "Payment failed" });
     const alert = within(card).getByRole("alert");
-    expect(alert).toHaveTextContent("Payment failed");
-    expect(alert).toHaveTextContent("Your payment of ৳3,260 (bKash) did not go through.");
-    expect(alert).toHaveTextContent("Your cart is saved.");
-    expect(within(alert).queryByRole("button")).toBeNull();
+    expect(alert).toHaveTextContent(/^Payment failed$/);
+    expect(card).toHaveAccessibleDescription(
+      "Your payment of ৳3,260 (bKash) did not go through. Your cart is saved.",
+    );
     expect(within(card).getByRole("heading", { level: 2, name: "Payment failed" })).toBeVisible();
     expect(within(card).getByRole("button", { name: "Retry Payment" })).toBeVisible();
     expect(within(card).getByRole("link", { name: "Change Payment Method" })).toBeVisible();

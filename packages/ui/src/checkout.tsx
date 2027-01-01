@@ -232,14 +232,16 @@ export interface PaymentFailedCardProps {
 }
 
 /**
- * The card a refused or cancelled gateway payment comes back to (F-19 252:45935). The title and
- * text are announced as an alert; the buttons stay outside it. Server component.
+ * The card a refused or cancelled gateway payment comes back to (F-19 252:45935). Only the title is
+ * an alert: the text can change while the shopper fills the form in (the amount, issue 2267), and
+ * must not make a screen reader read the card again. Server component.
  */
 export function PaymentFailedCard({ title, children, actions }: PaymentFailedCardProps) {
   const id = useId();
   return (
     <section
       aria-labelledby={id}
+      aria-describedby={`${id}-text`}
       className="mx-auto flex w-full max-w-90 flex-col items-center gap-3 rounded-2xl bg-surface-card p-6 shadow-overlay"
     >
       {/* 58 px disc as in Figma; its 30 px cross is drawn at 28, the nearest icon size. */}
@@ -249,12 +251,14 @@ export function PaymentFailedCard({ title, children, actions }: PaymentFailedCar
       >
         <IconX size={28} />
       </span>
-      <div role="alert" className="flex flex-col items-center gap-3 self-stretch text-center">
+      <div role="alert" className="self-stretch text-center">
         <h2 id={id} className="text-h2 text-fg-primary">
           {title}
         </h2>
-        <p className="text-body text-fg-secondary">{children}</p>
       </div>
+      <p id={`${id}-text`} className="self-stretch text-center text-body text-fg-secondary">
+        {children}
+      </p>
       <div className="flex flex-col gap-3 self-stretch">{actions}</div>
     </section>
   );
