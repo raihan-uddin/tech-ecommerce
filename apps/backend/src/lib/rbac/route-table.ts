@@ -700,8 +700,7 @@ export const ROUTE_TABLE: Rule[] = [
     methods: ["POST"],
     path: "/admin/price-lists/:id/campaign",
     need: {
-      check: ({ body }) =>
-        hasKeyDeep(body, ["below_margin_reason"]) ? OWNER : key("prices.edit"),
+      check: ({ body }) => (hasKeyDeep(body, ["below_margin_reason"]) ? OWNER : key("prices.edit")),
     },
   },
   // Their answers let a reader work out cost prices (issue 352). Promotions stay Owner only.
