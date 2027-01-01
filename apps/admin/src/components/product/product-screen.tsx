@@ -100,6 +100,20 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
     else dirtyParts.current.delete(scope);
   }, []);
 
+  /** After reading anew: fills every card without unsaved changes, but `keep`; the rest is stale. */
+  const refill = useCallback((first: string[], keep?: string) => {
+    const names = [...first];
+    for (const name of scopes.current) {
+      if (first.includes(name)) continue;
+      if (dirtyParts.current.has(name)) stale.current.add(name);
+      else if (name !== keep) names.push(name);
+    }
+    setRounds((r) => {
+      const next = { ...r };
+      for (const name of names) next[name] = (next[name] ?? 0) + 1;
+      return next;
+    });
+  }, []);
   const reload = useCallback(
     async (scope?: string) => {
       await query.refetch();
@@ -108,20 +122,10 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
         setRound((r) => r + 1);
         return;
       }
-      const refill = [scope];
       stale.current.delete(scope);
-      for (const name of scopes.current) {
-        if (name === scope) continue;
-        if (dirtyParts.current.has(name)) stale.current.add(name);
-        else refill.push(name);
-      }
-      setRounds((r) => {
-        const next = { ...r };
-        for (const name of refill) next[name] = (next[name] ?? 0) + 1;
-        return next;
-      });
+      refill([scope]);
     },
-    [query],
+    [query, refill],
   );
 
   // One save at a time: each one's check reads the version after the previous save's answer, so
@@ -153,6 +157,15 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
       }, scope),
     [id, key, qc, queued, rights.edit],
   );
+  const refresh = useCallback(
+    async (scope: string) => {
+      const fresh = await adminFetch<Answer>(productPath(id));
+      base.current = fresh.product.updated_at;
+      qc.setQueryData(key, fresh);
+      refill([], scope);
+    },
+    [id, key, qc, refill],
+  );
   // The product's own routes answer without the product: read it again for the new version.
   const send = useCallback(
     <T,>(path: `/admin/products/${string}`, body: Record<string, unknown>, scope?: string) =>
@@ -179,7 +192,7 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
   const skus = skusOf(product);
   const published = statusOf(product.status) === "published";
 
-  const screen = { product, rights, save, send, reload, markDirty };
+  const screen = { product, rights, save, send, reload, refresh, markDirty };
   // Each card's saves carry its name, for the "stale" check above.
   const scoped = (name: string, card: ReactNode) => {
     scopes.current.add(name);

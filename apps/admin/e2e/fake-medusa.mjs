@@ -1461,6 +1461,7 @@ function freshPrices() {
   return {
     shop: 18500,
     region: null,
+    special: 0,
     card: 19425,
     cfp: false,
     cost: 16000,
@@ -1490,6 +1491,7 @@ function pricingView(id) {
     amount: paid,
     shop_amount: v.shop,
     region_amount: v.region,
+    special_prices: v.special,
     card_amount: v.card,
     call_for_price: v.cfp,
     price_updated_at: v.updated,
@@ -1546,6 +1548,7 @@ function pricesRoute(req, url, body, res) {
     if (cfp) {
       v.shop = null;
       v.region = null;
+      v.special = 0;
     }
     const cash = cfp ? null : (v.region ?? v.shop);
     if (card !== null && (cash === null || card < cash || card > cash * 1.5)) {

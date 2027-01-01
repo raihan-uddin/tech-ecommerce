@@ -4,6 +4,7 @@ import { Alert, Button, Checkbox, cx, Input, Modal } from "@technova/ui";
 import { IconCamera, IconChevronLeft, IconChevronRight, IconTrash } from "@technova/ui/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  useContext,
   useDeferredValue,
   useEffect,
   useId,
@@ -35,7 +36,7 @@ import { uploadPhoto } from "../../lib/upload.ts";
 import { QueryView } from "../screen-state.tsx";
 import { pillClass } from "../ui/index.ts";
 import { SaveProblem } from "./card.tsx";
-import { useProduct } from "./context.ts";
+import { CardScope, useProduct } from "./context.ts";
 import { useLeaveWarning } from "./use-leave-warning.ts";
 
 const T = PHOTOS;
@@ -64,7 +65,8 @@ const TILE =
  * and save the new order once. Without a product photo right the row is read-only.
  */
 export function PhotoStrip() {
-  const { product, rights, save } = useProduct();
+  const { product, rights, save, refresh } = useProduct();
+  const scope = useContext(CardScope) ?? "";
   const qc = useQueryClient();
   const key = ["product", product.id, "photos"];
   const query = useQuery({
@@ -437,6 +439,11 @@ export function PhotoStrip() {
         <LibraryPicker
           onProduct={new Set(shown.map((p) => p.url))}
           onClose={() => setPicking(false)}
+          onReload={async () => {
+            const photos = await adminFetch<Answer>(productPath(product.id, PHOTO_FIELDS));
+            await refresh(scope);
+            qc.setQueryData(key, photos);
+          }}
           onAdd={async (ids) => {
             const before = photosOf(query.data.product).length;
             let added: string[] = [];
@@ -651,10 +658,13 @@ type MediaItem = { id: string; url: string; filename: string };
 function LibraryPicker({
   onProduct,
   onClose,
+  onReload,
   onAdd,
 }: {
   onProduct: Set<string>;
   onClose: () => void;
+  /** Reads the product and its photos again; this window and what is ticked stay. */
+  onReload: () => Promise<void>;
   onAdd: (ids: string[]) => Promise<void>;
 }) {
   const [search, setSearch] = useState("");
@@ -669,6 +679,16 @@ function LibraryPicker({
       ),
   });
   const add = useMutation({ mutationFn: () => onAdd(picked) });
+  const conflict = add.error instanceof ApiError && add.error.state === "conflict";
+  const buttons = useRef<HTMLDivElement>(null);
+  const reload = useMutation({
+    mutationFn: onReload,
+    onSuccess: () => {
+      add.reset();
+      // "Load again" goes away with the message: on to the next step.
+      buttons.current?.querySelector<HTMLElement>("button:last-of-type")?.focus();
+    },
+  });
   const countId = useId();
   const L = T.library;
 
@@ -682,13 +702,29 @@ function LibraryPicker({
       footer={
         <div className="flex flex-col gap-3">
           {add.error ? (
-            <Alert variant="error" live title={stateText(add.error)}>
-              {add.error instanceof ApiError && add.error.state === "conflict"
-                ? SCREEN_STATES.conflict.body
-                : SCREEN_STATES.unavailable.body}
+            <Alert
+              variant={conflict && !reload.error ? "warning" : "error"}
+              live
+              title={stateText(reload.error ?? add.error)}
+              action={
+                conflict ? (
+                  <Button
+                    variant="secondary"
+                    loading={reload.isPending}
+                    onClick={() => reload.mutate()}
+                  >
+                    {SCREEN_STATES.conflict.action}
+                  </Button>
+                ) : undefined
+              }
+            >
+              {conflict && !reload.error ? L.conflict : SCREEN_STATES.unavailable.body}
             </Alert>
           ) : null}
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <p role="status" className="text-body-sm text-fg-secondary empty:hidden">
+            {reload.isSuccess && !add.error && !add.isPending ? L.reloaded : null}
+          </p>
+          <div ref={buttons} className="flex flex-wrap items-center justify-end gap-2">
             <p id={countId} className="mr-auto text-body-sm text-fg-secondary">
               {L.chosen(picked.length)}
             </p>

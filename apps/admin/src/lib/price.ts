@@ -15,6 +15,8 @@ export type Pricing = {
   shop_amount: number | null;
   /** "Price Bangladesh", or null. */
   region_amount: number | null;
+  /** How many special prices there are besides (a customer group's, from a quantity). */
+  special_prices?: number;
   card_amount: number | null;
   call_for_price: boolean;
   price_updated_at: string | null;

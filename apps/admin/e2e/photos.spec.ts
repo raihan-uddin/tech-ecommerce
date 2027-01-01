@@ -306,6 +306,77 @@ test("library: changed meanwhile, nothing is attached", async ({ page }) => {
   expect(await requests()).not.toContain("POST /admin/media/attach");
 });
 
+test("library: Load again reads the product, keeps the window and the choice, then adds (issue 2450)", async ({
+  page,
+}) => {
+  await open(page);
+  // Typed in another card before: it stays, and its save does not write over the other change.
+  const seo = page.getByRole("region", { name: "Search appearance (SEO)" });
+  await seo.getByLabel("Search title (English)").fill("Typed before");
+  await photos(page).getByRole("button", { name: "Pick from library" }).click();
+  const dialog = page.getByRole("dialog", { name: "Pick from library" });
+  await dialog.getByRole("checkbox", { name: "dome-box.png" }).check();
+  // Someone else adds a photo and changes the name.
+  await fakePost("/fake/product/touch");
+  const theirs = await fetch(`${fake}/admin/media/attach`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token({})}` },
+    body: JSON.stringify({ product_id: id, media_ids: ["med_02"] }),
+  });
+  expect(theirs.status).toBe(200);
+  const add = dialog.getByRole("button", { name: "Add to this product" });
+  await add.click();
+  const again = dialog.getByRole("button", { name: "Load again" });
+  await expect(again).toBeVisible();
+  await shot(page, "photos-library-conflict");
+
+  // It cannot be read: the window says so and stays.
+  await fakePost("/fake/answer", { method: "GET", path, status: 503, body: {} });
+  await again.click();
+  await expect(dialog.getByText("The shop's server does not answer")).toBeVisible();
+
+  await again.click();
+  await expect(again).toHaveCount(0);
+  await expect(add).toBeFocused();
+  await expect(dialog.getByText("Loaded again.", { exact: false })).toBeVisible();
+  await expect(dialog.getByRole("checkbox", { name: "dome-box.png" })).toBeChecked();
+  // Their photo is on the product now.
+  await expect(dialog.getByRole("checkbox", { name: "dome-side.png" })).toBeDisabled();
+  await add.click();
+  await expect(dialog).toBeHidden();
+  await expect(tiles(page)).toHaveCount(4);
+
+  // The name is theirs, without a reload of the page; the other card kept its text, and is stopped.
+  await expect(page.getByRole("region", { name: "Basics" }).getByLabel("Name")).toHaveValue(
+    /\(changed\)$/,
+  );
+  await expect(seo.getByLabel("Search title (English)")).toHaveValue("Typed before");
+  await seo.getByRole("button", { name: "Save" }).click();
+  await expect(seo.getByText("Someone else changed this meanwhile")).toBeVisible();
+});
+
+test("library: Load again keeps what was typed in Basics, and its save stops (issue 2450)", async ({
+  page,
+}) => {
+  await open(page);
+  const basics = page.getByRole("region", { name: "Basics" });
+  await basics.getByLabel("Name").fill("Typed name");
+  await photos(page).getByRole("button", { name: "Pick from library" }).click();
+  const dialog = page.getByRole("dialog", { name: "Pick from library" });
+  await dialog.getByRole("checkbox", { name: "dome-box.png" }).check();
+  await fakePost("/fake/product/touch");
+  const add = dialog.getByRole("button", { name: "Add to this product" });
+  await add.click();
+  await dialog.getByRole("button", { name: "Load again" }).click();
+  await expect(dialog.getByText("Loaded again.", { exact: false })).toBeVisible();
+  await add.click();
+  await expect(tiles(page)).toHaveCount(3);
+  await expect(basics.getByLabel("Name")).toHaveValue("Typed name");
+  await basics.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(basics.getByText("Someone else changed this meanwhile")).toBeVisible();
+  expect(await requests()).not.toContain(`POST ${path}`);
+});
+
 test("no photo: the placeholder; the first photo reminds about “No real photo yet”", async ({
   page,
 }) => {

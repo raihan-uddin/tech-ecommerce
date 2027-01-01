@@ -260,6 +260,7 @@ test("call for price on: warns that the cash price is deleted and asks first", a
   await expect(dialog).toContainText(
     "The cash price ৳18,500 is deleted, and so is the card price.",
   );
+  await expect(dialog).not.toContainText("special price");
   await shot(page, "cfp-on");
   await dialog.getByRole("button", { name: "Go back" }).click();
   await expect(toggle).not.toBeChecked();
@@ -273,6 +274,28 @@ test("call for price on: warns that the cash price is deleted and asks first", a
   // With call for price on there is no price or card price to change.
   await expect(prices(page).getByRole("button", { name: /^Change cash price/ })).toHaveCount(0);
   await expect(prices(page).getByRole("button", { name: /^Change card price/ })).toHaveCount(0);
+});
+
+test("call for price on: names the special prices it deletes too (issue 2450)", async ({
+  page,
+}) => {
+  await fakePost("/fake/pricing", { special: 1 });
+  await open(page, manager);
+  const toggle = prices(page).getByRole("switch", { name: "Call for price" });
+  await toggle.click();
+  const dialog = page.getByRole("dialog", { name: "Switch on call for price?" });
+  await expect(dialog).toContainText(
+    "Its special price, for example for a customer group or from a certain quantity, is deleted too.",
+  );
+  await dialog.getByRole("button", { name: "Go back" }).click();
+
+  // Only special prices: no cash price to name.
+  await fakePost("/fake/pricing", { shop: null, card: null, special: 3 });
+  await page.reload();
+  await toggle.click();
+  await expect(dialog).toContainText("Its 3 special prices");
+  await expect(dialog).not.toContainText("The cash price");
+  await shot(page, "cfp-on-special");
 });
 
 test("call for price off: asks for the new price in the same step", async ({ page }) => {

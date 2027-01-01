@@ -6,6 +6,7 @@ import { can, staffAccess } from "../../../../../lib/rbac/guard";
 import { withVariantPriceLock } from "../../../../../lib/variant-price-lock";
 import { updateVariantPriceInfoWorkflow } from "../../../../../workflows/pricing/update-variant-price-info";
 import {
+  countSpecialPrices,
   readShopPrice,
   VARIANT_PRICE_FIELDS,
   type VariantPrice,
@@ -18,7 +19,8 @@ import type PricingExtrasModuleService from "../../../../../modules/pricing-extr
  * call for price; cost and margin only with `cost.view` (#285). The response filter strips them
  * again for any role without it. `amount` is what customers pay; `shop_amount` ("Price BDT") and
  * `region_amount` ("Price Bangladesh", null when none) come from the same rule (lib/shop-price.ts,
- * issue 2311): customers pay the region price when there is one.
+ * issue 2311): customers pay the region price when there is one. `special_prices` counts the others
+ * (lib/shop-price.ts), for the question before call for price deletes them (issue 2450).
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const variantId = req.params.id!;
@@ -39,6 +41,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     amount,
     shop_amount: shop,
     region_amount: region,
+    special_prices: countSpecialPrices(variant.prices),
     card_amount: info?.card_amount ?? null,
     call_for_price: info?.call_for_price ?? false,
     price_updated_at: info?.price_updated_at ?? null,

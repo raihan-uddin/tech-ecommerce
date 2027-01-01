@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 // Issue 2369: the sign-in page shows the shop (GET /admin/login-brand) and one help line.
 const fake = "http://127.0.0.1:4011";
 const HELP =
-  "Use the email your staff invite was sent to. Forgot your password? Ask the shop owner.";
+  "Use the email your staff invite was sent to. Forgot your password? Press Reset on the sign-in page of the old admin. The new password works here too.";
 const SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="40"><rect width="160" height="40" fill="black"/></svg>`;
 
 async function fakePost(route: string, body: unknown) {

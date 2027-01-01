@@ -1,5 +1,5 @@
 import { storedRules } from "../rbac/product-write";
-import { pricesToSave, readShopPrice } from "../shop-price";
+import { countSpecialPrices, pricesToSave, readShopPrice } from "../shop-price";
 
 // As a graph query answers a variant's prices (VARIANT_PRICE_FIELDS).
 const shop = { id: "price_shop", amount: 5000, currency_code: "bdt", rules_count: 0 };
@@ -30,6 +30,24 @@ describe("reading and saving the shop price of a variant (issues 2303, 2311, 230
       region: null,
       paid: null,
     });
+  });
+
+  it("counts the special prices: a group's, a quantity's; no list, region or other currency", () => {
+    const group = {
+      ...region,
+      id: "g",
+      price_rules: [{ attribute: "customer.groups.id", value: "g" }],
+    };
+    const both = {
+      ...region,
+      id: "gr",
+      rules_count: 2,
+      price_rules: [...region.price_rules, ...group.price_rules],
+    };
+    const deal = { ...tier, id: "d", price_list_id: "plist_1" };
+    expect(countSpecialPrices([shop, region, usd, deal])).toBe(0);
+    expect(countSpecialPrices([shop, region, usd, deal, tier, group, both])).toBe(3);
+    expect(countSpecialPrices(undefined)).toBe(0);
   });
 
   it("changes Price BDT by its id and sends every other own price back as it is", () => {
