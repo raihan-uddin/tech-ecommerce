@@ -132,6 +132,23 @@ export const COLOR_TOKENS: readonly ColorTokenDef[] = [
     use: "Footer bottom row",
   },
   {
+    name: "surface-dark-active",
+    tailwind: "surface-dark-active",
+    source: { mix: { of: "text-inverse", over: "surface-dark", amount: 0.12 } },
+    use: "Current item on the admin rail (B · Modern 149:2448: white at 12% on the rail)",
+    note: RAW,
+  },
+  {
+    name: "surface-tile",
+    tailwind: "surface-tile",
+    source: {
+      light: { mix: { of: "brand-primary", over: "surface-card", amount: 0.03 } },
+      dark: { mix: { of: "brand-primary", over: "surface-card", amount: 0.08 } },
+    },
+    use: "Admin tiles and rows inside a card (B · Modern 149:2625, 148:886: #F8FAFF, a faint brand tint)",
+    note: RAW,
+  },
+  {
     name: "promo-orange-from",
     tailwind: "promo-orange-from",
     source: { value: "#F97316" },
