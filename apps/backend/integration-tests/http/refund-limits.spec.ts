@@ -179,6 +179,8 @@ medusaIntegrationTestRunner({
         expect(refused.data.type).toBe("not_allowed");
         expect(refused.data.message).toContain("Nothing was refunded now");
         expect(refused.data.message).toContain("এখন কোনো রিফান্ড হয়নি");
+        expect(refused.data.message).toContain("it can send the money a second time");
+        expect(refused.data.message).toContain("টাকা দ্বিতীয়বার চলে যেতে পারে");
         expect(await traces(late)).toEqual(none);
 
         const browser = new AbortController();
