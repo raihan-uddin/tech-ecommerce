@@ -226,8 +226,9 @@ function Palette({
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    // Enter that confirms an IME composition (e.g. Bangla input) must not jump.
-    if (e.nativeEvent.isComposing) return;
+    // Enter that confirms an IME composition (e.g. Bangla input) must not jump (keyCode 229:
+    // Safari).
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (
       ["ArrowDown", "ArrowUp"].includes(e.key) ||
       (["Home", "End"].includes(e.key) && e.ctrlKey)

@@ -140,8 +140,9 @@ export function Combobox(props: ComboboxProps) {
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    // Enter that confirms an IME composition (e.g. Bangla input) must not pick an option.
-    if (e.nativeEvent.isComposing) return;
+    // Enter that confirms an IME composition (e.g. Bangla input) must not pick an option. Safari
+    // reports that Enter with isComposing false but keyCode 229.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       if (!open) setOpen(true);
@@ -247,7 +248,7 @@ export function Combobox(props: ComboboxProps) {
           ref={input}
           id={id}
           role="combobox"
-          aria-expanded={open}
+          aria-expanded={open && !disabled}
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={open && active >= 0 ? `${id}-opt-${active}` : undefined}

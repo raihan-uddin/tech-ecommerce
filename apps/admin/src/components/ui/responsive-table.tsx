@@ -14,8 +14,8 @@ export type Column<T> = {
 };
 
 /**
- * A table from md up (header sticky under the top bar, hover rows) and a list of cards on phones (B11 Customers
- * 150:2292 style). Both are drawn; CSS shows one, so no layout waits for script.
+ * A table from md up (header sticky under the top bar, hover rows) and a list of cards on phones
+ * (B11 Customers 150:2292 style). Both are drawn; CSS shows one, so no layout waits for script.
  */
 export function ResponsiveTable<T>({
   caption,

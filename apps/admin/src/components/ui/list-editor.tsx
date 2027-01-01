@@ -41,8 +41,9 @@ export function ListEditor({
   }
 
   function onKey(event: KeyboardEvent<HTMLInputElement>, i: number) {
-    // Keys that belong to an IME composition (e.g. Bangla input) are the IME's.
-    if (event.nativeEvent.isComposing) return;
+    // Keys that belong to an IME composition (e.g. Bangla input) are the IME's (keyCode 229:
+    // Safari).
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter") {
       event.preventDefault();
       if (!full) apply(insertRow(items, i));

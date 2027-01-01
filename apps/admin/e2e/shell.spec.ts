@@ -119,6 +119,24 @@ test("⌘K offers only what the role may use", async ({ page }) => {
   ).toEqual([]);
 });
 
+test("⌘K finds no products when the shop hides the products menu", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // The role may view the catalogue, but the shop hid its menu item (hidden_menu).
+  await as(page, OWNER, ["/products"]);
+  await page.goto("/");
+  await ready(page);
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(palette(page).getByRole("option", { name: /Orders/ })).toBeVisible();
+  await search(page).fill("TN-NVR");
+  await expect(palette(page).getByRole("status")).toHaveText("Nothing matches.");
+  await expect(palette(page).getByRole("option", { name: /Zenit Recorder 16/ })).toHaveCount(0);
+  expect(
+    ((await (await fetch(`${fake}/log`)).json()) as string[]).filter((l) =>
+      l.startsWith("GET /admin/products-overview"),
+    ),
+  ).toEqual([]);
+});
+
 test("the account menu shows the role and signs out", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await as(page, OWNER);

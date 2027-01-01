@@ -107,6 +107,7 @@ describe("Combobox", () => {
     await userEvent.click(input());
     await userEvent.keyboard("{ArrowDown}");
     fireEvent.keyDown(input(), { key: "Enter", isComposing: true });
+    fireEvent.keyDown(input(), { key: "Enter", keyCode: 229 });
     expect(value()).toBe("null");
   });
 

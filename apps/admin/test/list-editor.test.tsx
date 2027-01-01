@@ -51,5 +51,8 @@ describe("ListEditor keys", () => {
     render(<Harness start={["ক"]} />);
     fireEvent.keyDown(row(1), { key: "Enter", isComposing: true });
     expect(value()).toEqual(["ক"]);
+    // Safari: the same Enter with isComposing false and keyCode 229.
+    fireEvent.keyDown(row(1), { key: "Enter", keyCode: 229 });
+    expect(value()).toEqual(["ক"]);
   });
 });
