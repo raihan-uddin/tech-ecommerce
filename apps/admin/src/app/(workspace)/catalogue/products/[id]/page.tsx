@@ -37,6 +37,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
         price: priceRights(has),
         stockView: has.has("stock.view"),
         stockEdit: has.has("stock.edit"),
+        audit: has.has("audit.view"),
       }}
       storeHost={process.env.TN_ADMIN_STORE_HOST ?? ""}
     />

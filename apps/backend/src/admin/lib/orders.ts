@@ -324,8 +324,9 @@ export function cashToRecord(
 export type OpenCash = {
   open: number;
   owed: number;
-  record: { kind: "first" | "rest" | "all"; amount: number };
+  record: { kind: "first" | "rest" | "ahead" | "all"; amount: number };
   waiting: boolean;
+  on_its_way: boolean;
   /** The delivery charge that the Owner may give up (issue 1942), or null. */
   give_up: number | null;
 };

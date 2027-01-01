@@ -17,8 +17,16 @@ import {
 } from "../../src/lib/seed-store";
 import { cancelBlock, CANCEL_FIELDS, type CancelRow } from "../../src/lib/order-cancel";
 import { buildInvoices } from "../../src/lib/invoice/data";
-import { withOrderMetadataLock } from "../../src/lib/order-metadata";
+import { orderMetadataLockKey, withOrderMetadataLock } from "../../src/lib/order-metadata";
+import {
+  FAKE_COURIER,
+  FAKE_VALUES,
+  installFakeCourier,
+} from "../../src/lib/courier-api/__tests__/fake-connector";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { CONNECTORS } from "../../src/modules/integrations/catalog";
+import { prepareValues } from "../../src/modules/integrations/service";
+import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { resetBkashTokens } from "../../src/lib/payments/bkash";
@@ -259,6 +267,7 @@ medusaIntegrationTestRunner({
               owed: 5080,
               record: { kind: "first", amount: 15080 },
               waiting: false,
+              on_its_way: false,
               give_up: null,
             },
           });
@@ -869,7 +878,7 @@ medusaIntegrationTestRunner({
         expect(await money(id)).toMatchObject({ open: [], recorded: 15080 });
       });
 
-      it("the same cash, by one person as received and by another as later money: recorded once", async () => {
+      it("the same cash, by one person as an advance or received and by another as later money: recorded once", async () => {
         const raised = async () => {
           const id = await lowered(3, 1);
           expect((await collected(id, 5080)).status).toBe(200);
@@ -879,7 +888,9 @@ medusaIntegrationTestRunner({
         };
         const id = await raised();
         const { payment_id, recorded } = await lessRow(id);
-        expect((await collected(id, 5000)).status).toBe(200);
+        // The added product is not delivered yet, so its money can only be an advance (issue 2100).
+        expect(refusedAs(await collected(id, 5000))).toEqual([409, "not_delivered"]);
+        expect((await advance(id, 5000)).status).toBe(200);
         const body = { payment_id, amount: 5000, missing: 10000, recorded };
         const refused = await send(`/admin/orders/${id}/late-cash`, body);
         expect([refused.status, refused.data.code]).toEqual([409, "cash_changed"]);
@@ -976,7 +987,7 @@ medusaIntegrationTestRunner({
           expect([again.status, again.data.code]).toEqual([409, "cash_changed"]);
           // Nor a part of what is open with Medusa's own route.
           const part = await send(`/admin/payments/${payment}/capture`, { amount: 9999 });
-          expect([part.status, part.data.code]).toEqual([409, "collected_less"]);
+          expect([part.status, part.data.code]).toEqual([409, "not_delivered"]);
           expect(await money(id)).toEqual({
             owed: 10000,
             open: [10000],
@@ -991,7 +1002,7 @@ medusaIntegrationTestRunner({
         expect(await next(id)).toMatchObject({ record: { kind: "first", amount: 10080 } });
         expect((await collected(id, 10080)).status).toBe(200);
         await second.ship();
-        expect(await next(id)).toMatchObject({ record: { kind: "all", amount: 5000 } });
+        expect(await next(id)).toMatchObject({ record: { kind: "ahead", amount: 5000 } });
         // Nothing is owed any more, but the second parcel is out with cash: no choice yet.
         await credit(id, 5000);
         const open = { owed: 0, open: [5000], recorded: 10080, waiting: 0 };
@@ -1028,7 +1039,7 @@ medusaIntegrationTestRunner({
         expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 10080, waiting: 0 });
       });
 
-      it("a second parcel that is lost is closed first; then the Manager records the money (#1965)", async () => {
+      it("a second parcel that is lost is closed: what it was to collect is not open any more (#1965, #2100)", async () => {
         const { id, second } = await twoParcels();
         expect((await collected(id, 10080)).status).toBe(200);
         await second.ship();
@@ -1038,9 +1049,8 @@ medusaIntegrationTestRunner({
           result: "lost",
           note: "The courier cannot find it",
         });
-        expect(await next(id)).toMatchObject({ open: 5000, owed: 0, waiting: false });
-        const manager = await staffUser(getContainer(), "manager");
-        expect((await collected(id, 0, manager)).status).toBe(200);
+        // The first parcel's cash is recorded and this one brought nothing: staff have nothing to choose.
+        expect(await next(id)).toBeNull();
         expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 10080, waiting: 0 });
       });
 
@@ -1147,7 +1157,7 @@ medusaIntegrationTestRunner({
         await parcel.deliver();
         expect(await next(id)).toMatchObject({ record: { kind: "first", amount: 10080 } });
         expect((await collected(id, 10080)).status).toBe(200);
-        expect(await next(id)).toMatchObject({ record: { kind: "rest", amount: 5000 } });
+        expect(await next(id)).toMatchObject({ record: { kind: "ahead", amount: 5000 } });
       });
 
       it("a higher total while booked, cancelled there, then sent by hand: it goes out with the new amount", async () => {
@@ -1294,6 +1304,24 @@ medusaIntegrationTestRunner({
         expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 10080, waiting: 0 });
       });
 
+      it("a higher price after the parcel left, and no other parcel to come: first and then the rest", async () => {
+        const id = await newOrder(2);
+        const parcel = await pack(id, 2);
+        await parcel.ship();
+        await post("/admin/order-edits", { order_id: id });
+        await post(`/admin/order-edits/${id}/items/item/${await itemOf(id)}`, {
+          quantity: 2,
+          unit_price: 6000,
+        });
+        await post(`/admin/order-edits/${id}/confirm`);
+        await parcel.deliver();
+        expect(await next(id)).toMatchObject({ record: { kind: "first", amount: 10080 } });
+        expect((await collected(id, 10080)).status).toBe(200);
+        expect(await next(id)).toMatchObject({ record: { kind: "rest", amount: 2000 } });
+        expect((await collected(id, 2000)).status).toBe(200);
+        expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 12080, waiting: 0 });
+      });
+
       it("showroom: edited, then handed over and all of it returned before the payment is recorded", async () => {
         const id = await newOrder(1, SHOWROOM_PROVIDER, STORE_PICKUP);
         await edit(id, 2);
@@ -1343,7 +1371,13 @@ medusaIntegrationTestRunner({
       });
 
       /** Staff accept an exchange of `quantity` units for as many at another price. */
-      const exchange = async (id: string, quantity: number, unit_price: number, delivery = 0) => {
+      const exchange = async (
+        id: string,
+        quantity: number,
+        unit_price: number,
+        delivery = 0,
+        line?: string,
+      ) => {
         // The oldest line first: the ids are made in order.
         const lines = async () =>
           (
@@ -1352,7 +1386,8 @@ medusaIntegrationTestRunner({
               id,
             )
           ).items.sort((a, b) => (a.id < b.id ? -1 : 1));
-        const [old] = await lines();
+        const all = await lines();
+        const old = line ? all.find((l) => l.id === line) : all[0];
         const change = (await post("/admin/exchanges", { order_id: id })).exchange.id as string;
         const items = [{ id: old!.id, quantity }];
         const { return: back } = await post(`/admin/exchanges/${change}/inbound/items`, { items });
@@ -1419,6 +1454,526 @@ medusaIntegrationTestRunner({
           expect(await cashOf(id, parcel)).toBe(cash);
         },
       );
+
+      const shipLine = (id: string, parcel: string, line: string) =>
+        post(`/admin/orders/${id}/fulfillments/${parcel}/shipments`, {
+          items: [{ id: line, quantity: 1 }],
+          labels: [{ tracking_number: "TRACK-002", tracking_url: "", label_url: "" }],
+          additional_data: { courier: "Pathao" },
+        });
+
+      it.each([
+        ["before", false],
+        ["before", true],
+        ["after", false],
+        ["after", true],
+      ] as const)(
+        "a dearer replacement, paid %s the first parcel, packed %s: nothing to record until it is delivered (#2100)",
+        async (when, packed) => {
+          const id = await paidOrder(when, 1);
+          const x = await exchange(id, 1, 7000);
+          if (packed) await packLine(id, x.added, 1);
+          expect(await next(id)).toMatchObject({
+            open: 2000,
+            record: { kind: "ahead", amount: 2000 },
+            on_its_way: false,
+          });
+          for (const refused of [
+            await capture(id),
+            await capture(id, 2000),
+            await capture(id, 500),
+            await collected(id, 2000),
+          ]) {
+            expect(refusedAs(refused)).toEqual([409, "not_delivered"]);
+            expect(refused.data.message).toContain("the parcel this money is for");
+          }
+          const list = await post("/admin/cod-cash", { orders: [{ order_id: id, amount: 2000 }] });
+          expect(list.results[0].result).toBe("nothing_open");
+          expect(await cashRows()).toEqual([]);
+          expect(await money(id)).toMatchObject({ open: [2000], recorded: 5080 });
+        },
+      );
+
+      it("a dearer replacement paid before it leaves: an advance, and the parcel collects nothing (#2100)", async () => {
+        for (const when of ["before", "after"] as const) {
+          const id = await paidOrder(when, 1);
+          const x = await exchange(id, 1, 7000);
+          expect(await advanceOf(id)).toMatchObject({
+            open: 2000,
+            received: when === "before" ? 5080 : 0,
+            can: true,
+            packed: false, // the first parcel is delivered: its label does not matter any more
+          });
+          expect((await advance(id, 2000)).status).toBe(200);
+          expect(await money(id)).toMatchObject({ open: [], recorded: 7080 });
+          expect(await advanceOf(id)).toMatchObject({ open: 0, can: false });
+          const parcel = await packLine(id, x.added, 1);
+          expect(await cashOf(id, parcel)).toBe(0);
+        }
+      });
+
+      it.each([
+        ["before", "sent by hand"],
+        ["after", "sent by hand"],
+        ["before", "booked"],
+        ["after", "booked"],
+      ] as const)(
+        "a dearer replacement, first parcel paid %s, the customer pays when it is %s: staff read what to do (#2100)",
+        async (when, how) => {
+          const id = await paidOrder(when, 1);
+          const x = await exchange(id, 1, 7000);
+          const parcel = await packLine(id, x.added, 1);
+          if (how === "booked") {
+            // As the connector saves it; nothing is marked as sent yet.
+            const booking = {
+              courier: "test",
+              consignment_id: "C2",
+              tracking_number: "TRACK-002", // as in shipLine
+              status: "packed",
+            };
+            await getContainer()
+              .resolve(Modules.FULFILLMENT)
+              .updateFulfillment(parcel, {
+                metadata: { cod_amount: 2000, courier_booking: booking },
+              });
+          } else {
+            await shipLine(id, parcel, x.added);
+          }
+          // The page and the refusal say the same: no advance any more.
+          expect(await advanceOf(id)).toMatchObject({ open: 2000, can: false });
+          expect(await next(id)).toMatchObject({ record: { kind: "ahead" }, on_its_way: true });
+          for (const refused of [
+            await advance(id, 2000),
+            await capture(id, 2000),
+            await collected(id, 2000),
+          ]) {
+            expect(refused.status).toBe(409);
+            expect(refused.data.message).toContain(
+              "call the courier or the person who delivers it",
+            );
+            expect(refused.data.message).not.toContain("5,080");
+          }
+          expect(await money(id)).toMatchObject({ open: [2000], recorded: 5080 });
+          if (how === "booked") await shipLine(id, parcel, x.added);
+          await post(`/admin/orders/${id}/fulfillments/${parcel}/mark-as-delivered`);
+          expect(await next(id)).toMatchObject({ record: { kind: "all", amount: 2000 } });
+          expect((await capture(id, 2000)).status).toBe(200);
+          expect(await money(id)).toMatchObject({ open: [], recorded: 7080 });
+        },
+      );
+
+      it("the first parcel's cash is still to be recorded: only that, and no advance yet (#2100)", async () => {
+        const id = await newOrder(1);
+        const first = await pack(id, 1);
+        await first.ship();
+        await first.deliver();
+        await exchange(id, 1, 7000);
+        expect(await next(id)).toMatchObject({ record: { kind: "first", amount: 5080 } });
+        expect((await capture(id, 7080)).status).toBe(409);
+        expect((await advance(id, 2000)).status).toBe(409);
+        expect((await collected(id, 5080)).status).toBe(200);
+        expect(await next(id)).toMatchObject({ record: { kind: "ahead", amount: 2000 } });
+        expect((await advance(id, 2000)).status).toBe(200);
+      });
+
+      it("a claim with a dearer replacement: the same (#2100)", async () => {
+        const id = await paidOrder("after", 1);
+        const { items: lines } = await graph<{ items: { id: string; variant_id: string }[] }>(
+          ["items.id", "items.variant_id"],
+          id,
+        );
+        const claim = (await post("/admin/claims", { order_id: id, type: "replace" })).claim.id;
+        const items = [{ id: lines[0]!.id, quantity: 1 }];
+        await post(`/admin/claims/${claim}/claim-items`, { items });
+        await post(`/admin/claims/${claim}/inbound/items`, { items });
+        await post(`/admin/claims/${claim}/outbound/items`, {
+          items: [{ variant_id: lines[0]!.variant_id, quantity: 1, unit_price: 7000 }],
+        });
+        await post(`/admin/claims/${claim}/request`);
+        expect(await next(id)).toMatchObject({ record: { kind: "ahead", amount: 2000 } });
+        expect(refusedAs(await collected(id, 2000))).toEqual([409, "not_delivered"]);
+        expect((await money(id)).recorded).toBe(5080);
+      });
+
+      it("an exchange of two, one comes back damaged first: the difference stays the same (#2100)", async () => {
+        const id = await paidOrder("before", 2);
+        const x = await exchange(id, 2, 7000);
+        const parcel = await packLine(id, x.added, 2);
+        const same = { open: [4000], recorded: 10080, waiting: 0 };
+        expect(await money(id)).toEqual({ owed: 14000, ...same });
+        const items = [{ id: x.back.items[0]!.id, quantity: 1 }];
+        const base = `/admin/returns/${x.back.id}`;
+        for (const [step, owed] of [
+          ["dismiss-items", 9000],
+          ["receive-items", 4000],
+        ] as const) {
+          await post(`${base}/receive`);
+          await post(`${base}/${step}`, { items });
+          await post(`${base}/receive/confirm`);
+          expect(await money(id)).toEqual({ owed, ...same });
+          expect(await cashOf(id, parcel)).toBe(4000);
+        }
+      });
+
+      it.each([
+        ["before", "cancelled in the shop"],
+        ["after", "cancelled in the shop"],
+        ["before", "coming back"],
+        ["after", "coming back"],
+      ] as const)(
+        "a dearer replacement, first parcel paid %s, booked and then %s: nothing to record (#2100)",
+        async (when, what) => {
+          const id = await paidOrder(when, 1);
+          const x = await exchange(id, 1, 7000);
+          const parcel = await packLine(id, x.added, 1);
+          const booking = (status: string) =>
+            getContainer()
+              .resolve(Modules.FULFILLMENT)
+              .updateFulfillment(parcel, {
+                metadata: {
+                  cod_amount: 2000,
+                  courier_booking: {
+                    courier: "test",
+                    consignment_id: "C2",
+                    tracking_number: "TRACK-002", // as in shipLine
+                    status,
+                  },
+                },
+              });
+          await booking("packed");
+          if (what === "coming back") await shipLine(id, parcel, x.added);
+          await booking(what === "coming back" ? "returning" : "cancelled");
+          expect(await next(id)).toMatchObject({ record: { kind: "ahead", amount: 2000 } });
+          for (const refused of [await collected(id, 2000), await capture(id, 2000)]) {
+            expect(refusedAs(refused)).toEqual([409, "not_delivered"]);
+          }
+          expect(await money(id)).toMatchObject({ open: [2000], recorded: 5080 });
+        },
+      );
+
+      describe("a credit while a dearer replacement is out with 2,000 that it never brings (#2100)", () => {
+        let courier: ReturnType<typeof installFakeCourier>;
+        beforeEach(async () => {
+          courier = installFakeCourier();
+          const connector = CONNECTORS[FAKE_COURIER]!;
+          const { settings, secrets } = prepareValues(FAKE_COURIER, connector, FAKE_VALUES);
+          await updateConnectorWorkflow(getContainer()).run({
+            input: { slug: FAKE_COURIER, actor: { user_id: null, role: null }, settings, secrets },
+          });
+        });
+        afterEach(() => courier.remove());
+
+        /** The first parcel's cash is recorded; the replacement is booked, and then a credit is added. */
+        const start = async (off: number, shipped: boolean) => {
+          const id = await paidOrder("after", 1);
+          const x = await exchange(id, 1, 7000);
+          const parcel = await packLine(id, x.added, 1);
+          const save = (status: string) =>
+            getContainer()
+              .resolve(Modules.FULFILLMENT)
+              .updateFulfillment(parcel, {
+                metadata: {
+                  cod_amount: 2000,
+                  courier_booking: {
+                    courier: FAKE_COURIER,
+                    consignment_id: "C2",
+                    tracking_number: "TRACK-002", // as in shipLine
+                    status,
+                    booked_at: "2026-12-01T05:00:00.000Z",
+                    status_at: "2026-12-01T05:00:00.000Z",
+                  },
+                },
+              });
+          await save("packed");
+          if (shipped) await shipLine(id, parcel, x.added);
+          await credit(id, off);
+          expect(await next(id)).toMatchObject({ open: 2000, owed: 2000 - off, waiting: true });
+          return { id, parcel, added: x.added, save };
+        };
+        const refusedAll = async (id: string, off: number) => {
+          for (const amount of [2000, 2000 - off]) {
+            expect(refusedAs(await collected(id, amount))).toEqual([409, "not_delivered"]);
+          }
+          expect(await money(id)).toMatchObject({ recorded: 5080 });
+        };
+        /** Only what is owed is open now, and that is what the next parcel collects. */
+        const lowered = async (id: string, off: number, list: object[] = []) => {
+          const left = 2000 - off;
+          expect(await money(id)).toMatchObject({ open: left ? [left] : [], recorded: 5080 });
+          expect(await paidLess(id)).toEqual([]);
+          expect(await cashRows()).toEqual(list);
+          if (left) {
+            expect(await next(id)).toMatchObject({
+              open: left,
+              owed: left,
+              record: { kind: "ahead", amount: left },
+              waiting: false,
+            });
+            await refusedAll(id, off);
+          } else {
+            expect(await next(id)).toBeNull();
+            expect(refusedAs(await collected(id, 2000))).toEqual([409, "cash_changed"]);
+          }
+        };
+        const notArrived = (id: string, parcel: string, body: object) =>
+          post(`/admin/orders/${id}/fulfillments/${parcel}/not-arrived`, body);
+
+        it.each([500, 2000])(
+          "coming back, credit %s: nothing to record; closed, only what is owed is open",
+          async (off) => {
+            const { id, parcel, added, save } = await start(off, true);
+            await save("returning");
+            await refusedAll(id, off);
+            expect(await next(id)).toMatchObject({
+              open: 2000,
+              record: { kind: "ahead", amount: 2000 - off },
+              waiting: false,
+            });
+            await notArrived(id, parcel, { result: "came_back", sellable: true });
+            await lowered(id, off);
+            // The next parcel collects it, and then it can be recorded.
+            const again = await packLine(id, added, 1);
+            await shipLine(id, again, added);
+            await post(`/admin/orders/${id}/fulfillments/${again}/mark-as-delivered`);
+            if (off < 2000) expect((await collected(id, 2000 - off)).status).toBe(200);
+            expect(await money(id)).toMatchObject({ open: [], recorded: 7080 - off });
+          },
+        );
+
+        it.each([
+          [500, false],
+          [2000, false],
+          [500, true],
+        ] as const)(
+          "credit %s, the booking is cancelled at the courier (parcel sent: %s): only what is owed is open",
+          async (off, shipped) => {
+            const { id, parcel } = await start(off, shipped);
+            await post(`/admin/orders/${id}/fulfillments/${parcel}/courier-booking/cancel`, {
+              reason: "Customer changed mind",
+            });
+            // Still in the shop: as never booked. Cancelled after it left: the cash list says "Check".
+            await lowered(id, off, shipped ? [[id, null]] : []);
+          },
+        );
+
+        it("the booking is cancelled, but lowering fails: the answer stands and the owner gets the alert", async () => {
+          const { id, parcel } = await start(500, false);
+          const locking = getContainer().resolve(Modules.LOCKING);
+          const execute = locking.execute.bind(locking);
+          jest.spyOn(locking, "execute").mockImplementation((async (...args) => {
+            if (args[0] === orderMetadataLockKey(id)) throw new Error("test failure");
+            return execute(...args);
+          }) as typeof locking.execute);
+          const error = jest.spyOn(
+            getContainer().resolve(ContainerRegistrationKeys.LOGGER),
+            "error",
+          );
+          await cancelAtCourier(id, parcel);
+          expect(jobAlerts(error)).toEqual([
+            `[jobs] ALERT cash payment not lowered after a parcel was closed or cancelled: ids=${id}`,
+          ]);
+          expect(await money(id)).toMatchObject({ open: [2000], recorded: 5080 });
+        });
+
+        const dueEntries = async (id: string) =>
+          (await audits(id))
+            .sort((x, y) => +new Date(x.created_at) - +new Date(y.created_at))
+            .map((e) => [e.before, e.after, e.actor_user_id]);
+        const jobAlerts = (error: jest.SpyInstance) =>
+          error.mock.calls
+            .map(([line]) => String(line))
+            .filter((line) => line.includes("[jobs] ALERT"));
+        const cancelAtCourier = (id: string, parcel: string) =>
+          post(`/admin/orders/${id}/fulfillments/${parcel}/courier-booking/cancel`, {
+            reason: "Customer changed mind",
+          });
+
+        it("coming back, and an advance lowers the open cash: the old amount is in the activity log", async () => {
+          const { id, save } = await start(500, true);
+          await save("returning");
+          const known = (await audits(id)).length;
+          const accounts = await staffUser(getContainer(), "accounts");
+          expect((await advance(id, 1, accounts)).status).toBe(200);
+          expect(await money(id)).toMatchObject({ open: [1499], recorded: 5081 });
+          const entries = await dueEntries(id);
+          expect(entries).toHaveLength(known + 1);
+          // owed: on Medusa's balance less the old product, which is still coming back.
+          expect(entries.at(-1)).toEqual([
+            { owed: 1500, open: 2000 },
+            { owed: 1500, open: 1500 },
+            accounts.user.id,
+          ]);
+          // Nothing else changed the amount: no second entry.
+          expect((await advance(id, 1, accounts)).status).toBe(200);
+          expect(await audits(id)).toHaveLength(known + 1);
+        });
+
+        it("the same with the only parcel, before any delivery", async () => {
+          const id = await newOrder(2);
+          const parcel = await pack(id, 2);
+          await parcel.ship();
+          await credit(id, 500);
+          await booking(parcel.id, "returning");
+          expect(await money(id)).toMatchObject({ owed: 9580, open: [10080] });
+          expect((await advance(id, 1)).status).toBe(200);
+          expect(await money(id)).toMatchObject({ owed: 9579, open: [9579], recorded: 1 });
+          expect(await dueEntries(id)).toEqual([
+            [{ owed: 9580, open: 10080 }, { owed: 9580, open: 9580 }, owner.user.id],
+          ]);
+        });
+
+        it("all goods came back while the parcel with the cash is coming back: no delivery charge to give up", async () => {
+          const id = await newOrder(2);
+          const first = await pack(id, 1);
+          const second = await pack(id, 1);
+          await second.ship(); // collects nothing
+          await second.deliver();
+          await first.ship();
+          await bringBack(id, 2);
+          await booking(first.id, "returning");
+          const was = await money(id);
+          expect(await next(id)).toMatchObject({ open: 10080, owed: 80, give_up: null });
+          const body = { amount: 80, note: "Customer refused it" };
+          expect(refusedAs(await send(`/admin/orders/${id}/give-up-delivery`, body))[0]).toBe(409);
+          expect(await money(id)).toEqual(was);
+          const { credit_lines } = await graph<{ credit_lines: object[] }>(["credit_lines.id"], id);
+          expect(credit_lines).toEqual([]);
+          const given = await getContainer()
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({ action: "payment.delivery_given_up", entity_id: id });
+          expect(given).toEqual([]);
+        });
+
+        it("the old payment cannot be closed: alert, and the log keeps the amount of before", async () => {
+          const { id, parcel } = await start(500, false);
+          const error = jest.spyOn(
+            getContainer().resolve(ContainerRegistrationKeys.LOGGER),
+            "error",
+          );
+          const close = jest
+            .spyOn(getContainer().resolve(Modules.PAYMENT), "updatePaymentSession")
+            .mockRejectedValue(new Error("test failure"));
+          await cancelAtCourier(id, parcel);
+          close.mockRestore();
+          expect((await money(id)).open.sort()).toEqual([1500, 2000]);
+          expect(jobAlerts(error)).toContain(
+            `[jobs] ALERT cash payment not lowered after a parcel was closed or cancelled: ids=${id}`,
+          );
+          expect((await dueEntries(id)).at(-1)).toMatchObject([
+            { owed: 1500, open: 2000 },
+            { owed: 1500, open: 3500, failed: true },
+            owner.user.id,
+          ]);
+        });
+
+        it("an online payment has no result yet, so nothing is lowered: the owner gets the alert", async () => {
+          const { id, parcel } = await start(500, false);
+          await besideBkash(id, "open");
+          const error = jest.spyOn(
+            getContainer().resolve(ContainerRegistrationKeys.LOGGER),
+            "error",
+          );
+          await cancelAtCourier(id, parcel);
+          expect(jobAlerts(error)).toEqual([
+            `[jobs] ALERT cash payment not lowered after a parcel was closed or cancelled: ids=${id}`,
+          ]);
+          expect(await money(id)).toMatchObject({ recorded: 5080 });
+        });
+
+        it.each([500, 2000])("lost, credit %s: the same", async (off) => {
+          const { id, parcel, save } = await start(off, true);
+          await save("returning");
+          await notArrived(id, parcel, { result: "lost", note: "The courier cannot find it" });
+          await lowered(id, off);
+        });
+      });
+
+      it.each([
+        ["returning", "returning", true, "check"],
+        ["cancelled after it left", "cancelled", true, "check"],
+        ["cancelled in the shop", "cancelled", false, "nothing_open"],
+      ] as const)(
+        "a replacement that costs as much as the first parcel brought, %s: the cash list cannot record it (#2100)",
+        async (_, status, shipped, result) => {
+          // 5,080 recorded, and 5,080 more for the replacement.
+          const id = await paidOrder("after", 1);
+          const x = await exchange(id, 1, 10080);
+          const parcel = await packLine(id, x.added, 1);
+          if (shipped) await shipLine(id, parcel, x.added);
+          await getContainer()
+            .resolve(Modules.FULFILLMENT)
+            .updateFulfillment(parcel, {
+              metadata: {
+                cod_amount: 5080,
+                courier_booking: { courier: "test", consignment_id: "C2", status },
+              },
+            });
+          expect(await cashRows()).toEqual(shipped ? [[id, null]] : []);
+          const list = await post("/admin/cod-cash", { orders: [{ order_id: id, amount: 5080 }] });
+          expect(list.results[0].result).toBe(result);
+          expect(await money(id)).toMatchObject({ open: [5080], recorded: 5080 });
+        },
+      );
+
+      it("a second dearer exchange, after a replacement whose amount was not certain (#2100)", async () => {
+        const id = await paidOrder("after", 1);
+        const x = await exchange(id, 1, 7000);
+        const parcel = await packLine(id, x.added, 1);
+        await shipLine(id, parcel, x.added); // the label says "Check": no amount is saved
+        await post(`/admin/orders/${id}/fulfillments/${parcel}/mark-as-delivered`);
+        expect((await collected(id, 2000)).status).toBe(200);
+        await receive(x.back);
+        await exchange(id, 1, 9000, 0, x.added);
+        expect(await next(id)).toMatchObject({ record: { kind: "ahead", amount: 2000 } });
+        expect(refusedAs(await collected(id, 2000))).toEqual([409, "not_delivered"]);
+        expect((await advance(id, 2000)).status).toBe(200);
+        expect(await money(id)).toMatchObject({ open: [], recorded: 9080 });
+      });
+
+      it("a credit line before the replacement leaves: the open amount goes down, still nothing to record (#2100)", async () => {
+        for (const when of ["before", "after"] as const) {
+          const id = await paidOrder(when, 1);
+          await exchange(id, 1, 7000);
+          await credit(id, 500);
+          expect(await next(id)).toMatchObject({
+            open: 1500,
+            record: { kind: "ahead", amount: 1500 },
+            waiting: false,
+          });
+          for (const amount of [1500, 2000]) {
+            expect(refusedAs(await collected(id, amount))).toEqual([409, "not_delivered"]);
+          }
+        }
+      });
+
+      it("a parcel without cash is delivered first: no button, and the refusal says why (#2100)", async () => {
+        const id = await newOrder(2);
+        const first = await pack(id, 1);
+        const second = await pack(id, 1);
+        await second.ship();
+        await second.deliver();
+        expect(await next(id)).toMatchObject({ record: { kind: "ahead" }, on_its_way: false });
+        const early = await collected(id, 10080);
+        expect(refusedAs(early)).toEqual([409, "not_delivered"]);
+        expect(early.data.message).toContain("use “Record an advance”");
+        await first.ship();
+        expect(await next(id)).toMatchObject({ record: { kind: "ahead" }, on_its_way: true });
+        const onItsWay = await collected(id, 10080);
+        expect(refusedAs(onItsWay)).toEqual([409, "not_delivered"]);
+        expect(onItsWay.data.message).toContain("already sent or booked");
+        expect(onItsWay.data.message).not.toContain("Load this page again");
+        await first.deliver();
+        expect((await collected(id, 10080)).status).toBe(200);
+        expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 10080, waiting: 0 });
+      });
+
+      it("a plain return of the same product line does not lower what the replacement costs (#2100)", async () => {
+        const id = await paidOrder("before", 2);
+        await exchange(id, 1, 7000);
+        const r = await beginReturn(id, 1);
+        await post(`/admin/returns/${r.id}/request`);
+        expect(await money(id)).toMatchObject({ owed: 7000, open: [2000] });
+      });
 
       it("an exchange that is cancelled, and a claim: only what the customer really owes", async () => {
         const id = await paidOrder("before", 1);
@@ -1988,6 +2543,7 @@ medusaIntegrationTestRunner({
             owed: 8080,
             record: { kind: "all", amount: 8080 },
             waiting: false,
+            on_its_way: false,
             give_up: null,
           });
           expect((await capture(id)).status).toBe(200);
@@ -2112,7 +2668,9 @@ medusaIntegrationTestRunner({
           expect(await money(id)).toMatchObject({ owed: 5000, open: [] });
           await answer(true);
           expect(await money(id)).toMatchObject({ owed: 4000, open: [4000], recorded: 11080 });
-          expect((await capture(id)).status).toBe(200);
+          // For the added product, which is not delivered yet (issue 2100).
+          expect(refusedAs(await capture(id))).toEqual([409, "not_delivered"]);
+          expect((await advance(id, 4000)).status).toBe(200);
           expect(await money(id)).toMatchObject({ owed: 0, open: [], recorded: 15080 });
         });
 
@@ -2302,7 +2860,9 @@ medusaIntegrationTestRunner({
         await parcel.deliver();
         await edit(id, 2);
         expect(await money(id)).toEqual({ owed: 5000, open: [5000], recorded: 5080, waiting: 0 });
-        expect((await capture(id)).status).toBe(200);
+        // The added product is not delivered yet.
+        expect(refusedAs(await capture(id))).toEqual([409, "not_delivered"]);
+        expect((await advance(id, 5000)).status).toBe(200);
         expect((await money(id)).recorded).toBe(10080);
       });
 

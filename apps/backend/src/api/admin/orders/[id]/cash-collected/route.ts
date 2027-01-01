@@ -27,7 +27,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 /**
  * POST /admin/orders/:id/cash-collected {amount, open, parcel_lost?} (`payments.mark_paid`), after the
  * delivery and under the order's lock: only the amount to record next, or one of those two. 200, or 409
- * with nothing recorded: `cash_changed`, also when `open` is not what is open now, or `look_first`.
+ * with nothing recorded: `not_delivered` (the money comes with a parcel still to come), `cash_changed`, also
+ * when `open` is not what is open now, or `look_first`.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof CashCollectedBody>>,

@@ -2,6 +2,7 @@ import {
   canHoldCash,
   carriedBy,
   cashParcels,
+  deliveredCash,
   sentCod,
   type FulfilmentRow,
 } from "./courier-api/booking";
@@ -68,7 +69,7 @@ export function cashOut(order: CashOrder, p: PaymentWithCash): number | null {
 }
 
 /**
- * What to record next on an open payment, after a delivery:
+ * What to record next on an open payment, after a delivery (`isToCome` in cash-advance.ts: nothing yet):
  * - `first`: what was to be collected when the parcel left; the total went up later.
  * - `rest`: that is recorded; the rest was added later and no parcel is there to collect it.
  * - `all`: everything that is open. Also when a parcel that left later is delivered: which of them
@@ -79,6 +80,8 @@ export function nextToRecord(
   p: PaymentWithCash,
 ): { kind: "first" | "rest" | "all"; amount: number } {
   const all = openAmount(p);
+  const brought = deliveredCash(order);
+  if (brought && brought < all) return { kind: "first", amount: brought };
   const saved = savedOut(order, p);
   if (!saved || saved.others.some((f) => f.delivered_at)) return { kind: "all", amount: all };
   if (saved.amount > 0) return { kind: "first", amount: Math.min(saved.amount, all) };

@@ -43,9 +43,14 @@ export const SAVE_MAX = 50;
 export const PARALLEL = 4;
 export { MAX_PRICE, type Pricing } from "./price.ts";
 
-/** The list's URL state on this screen: always all products, no stock filter. */
+/**
+ * The list's URL state on this screen: always all products, no stock filter, and of the
+ * "Needs work" chips (issue 2367) only No price.
+ */
 export function parseParams(search: URLSearchParams): ListParams {
-  return { ...parseListParams(search, false), tab: DEFAULTS.tab, stock: "" };
+  const list = parseListParams(search, false);
+  const needs = list.needs.filter((n) => n === "no_price");
+  return { ...list, tab: DEFAULTS.tab, stock: "", needs };
 }
 
 /**

@@ -597,6 +597,8 @@ const products = [
     brand_id: ACME.id,
     category_paths: [`${SECURITY}.${CAMERAS}`],
     content_status: "distributor_copy",
+    needs_check: true,
+    possible_duplicates: true,
     missing_seo: true,
     no_price: false,
     stock_not_counted: false,
@@ -631,6 +633,8 @@ const products = [
     id: "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2E",
     title: "Zenit Cable",
     handle: "zenit-cable",
+    noindex: true,
+    possible_duplicates: true,
     status: "published",
     thumbnail: null,
     skus: ["TN-CBL-0001"],
@@ -683,6 +687,14 @@ const TABS = [
   "no_price",
   "missing_seo",
   "unique_content",
+  // "Needs work" chips (issue 2367).
+  "no_category",
+  "needs_photo",
+  "missing_content",
+  "needs_check",
+  "possible_duplicates",
+  "noindex",
+  "distributor_copy",
 ];
 // Only for roles with stock.view, as in the real route. "In stock" also lists products whose
 // stock is not counted, as the shop does (issue 2353, lead decision).
@@ -694,7 +706,13 @@ const inTab = (p, tab) =>
   (tab === "low_stock" && p.stock_state === "low") ||
   (tab === "out_of_stock" && p.stock_state === "out") ||
   (tab === "unique_content" && p.content_status === "unique") ||
-  (["stock_not_counted", "no_price", "missing_seo"].includes(tab) && p[tab] === true);
+  (["stock_not_counted", "no_price", "missing_seo"].includes(tab) && p[tab] === true) ||
+  // As lib/products-overview.ts: derived from the row, or flagged on it.
+  (tab === "no_category" && p.category_paths.length === 0) ||
+  (tab === "needs_photo" && !p.thumbnail) ||
+  (tab === "missing_content" && p.content_status === "missing") ||
+  (tab === "distributor_copy" && p.content_status === "distributor_copy") ||
+  (["needs_check", "possible_duplicates", "noindex"].includes(tab) && p[tab] === true);
 
 function overview(params) {
   const stock = me.permissions.includes("stock.view");
@@ -1068,6 +1086,12 @@ const server = createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === `/admin/products/${PRODUCT_ID}/content`) {
     return send(res, ...contentRoute(body));
   }
+  // The activity card (issue 2364): the audit log, filtered to one record.
+  if (req.method === "GET" && url.pathname === "/admin/audit") {
+    if (!can("audit.view")) return send(res, 403, { type: "not_allowed", message: "Not allowed" });
+    const entries = url.searchParams.get("entity_id") === PRODUCT_ID ? AUDIT : [];
+    return send(res, 200, { entries, count: entries.length, limit: 20, offset: 0 });
+  }
   const other = url.pathname.match(/^\/admin\/products\/([\w-]+)$/);
   // A product id the fake does not hold, as Medusa: not found.
   if (other && other[1].endsWith("404")) return send(res, 404, { message: "not found" });
@@ -1328,5 +1352,47 @@ function contentRoute(body) {
   touch();
   return [200, { content: body }];
 }
+
+// --- Activity (issue 2364): the fixed product's audit entries, newest first ---
+const audit = (n, action, actor, at, before, after) => ({
+  id: `audit_01JG3Z8Q4W5E6R7T8Y9W0V1E0${n}`,
+  actor_user_id: actor ? `user_${n}` : null,
+  actor_email: actor?.email ?? null,
+  actor_role: actor?.role ?? null,
+  breakglass: false,
+  action,
+  entity_type: action.startsWith("products.") ? "products" : "product",
+  entity_id: PRODUCT_ID,
+  before,
+  after,
+  created_at: at,
+});
+const AUDIT = [
+  audit(
+    4,
+    "product.check.flag",
+    { email: "writer@example.com", role: "writer" },
+    "2026-12-31T04:30:00.000Z",
+    null,
+    { reasons: ["unit_unclear"], note: "Is it one camera or a pair?" },
+  ),
+  audit(
+    3,
+    "product.content.update",
+    { email: "writer@example.com", role: "writer" },
+    "2026-12-30T12:15:00.000Z",
+    { title_bn: null },
+    { title_bn: "ডোম ক্যামেরা 4MP" },
+  ),
+  audit(
+    2,
+    "products.update",
+    { email: "manager@example.com", role: "manager" },
+    "2026-12-30T10:00:00.000Z",
+    { title: "Dome Cam 4MP", metadata: { warranty: 6 } },
+    { title: "Dome Camera 4MP", metadata: { warranty: 12 } },
+  ),
+  audit(1, "products.create", null, "2026-12-29T08:00:00.000Z", null, null),
+];
 
 server.listen(port, "127.0.0.1");

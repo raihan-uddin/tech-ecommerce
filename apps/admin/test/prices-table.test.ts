@@ -51,10 +51,17 @@ describe("URL state", () => {
       brand: "brand_1",
       category: "pcat_1",
       subcats: false,
-      noPrice: true,
+      needs: ["no_price"],
       page: 3,
     });
-    expect(toSearch(p)).toBe("q=dome&brand=brand_1&category=pcat_1&subcats=no&noprice=1&page=3");
+    // Links from before the Needs work chips (issue 2367) still work; written as needs=.
+    expect(toSearch(p)).toBe(
+      "q=dome&brand=brand_1&category=pcat_1&subcats=no&needs=no_price&page=3",
+    );
+    // Only No price of the chips applies here.
+    expect(parseParams(new URLSearchParams("needs=needs_photo,no_price")).needs).toEqual([
+      "no_price",
+    ]);
     expect(toSearch(DEFAULTS)).toBe("");
   });
 
@@ -68,7 +75,7 @@ describe("URL state", () => {
   });
 
   it("asks the overview for one page of products with the filters", () => {
-    const path = overviewPath({ ...DEFAULTS, brand: "brand_1", noPrice: true, page: 2 });
+    const path = overviewPath({ ...DEFAULTS, brand: "brand_1", needs: ["no_price"], page: 2 });
     const q = new URLSearchParams(path.split("?")[1]);
     expect(path.startsWith("/admin/products-overview?")).toBe(true);
     expect(q.get("limit")).toBe(String(PAGE_SIZE));

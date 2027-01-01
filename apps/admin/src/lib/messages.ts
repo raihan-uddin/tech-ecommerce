@@ -538,7 +538,6 @@ export const PRODUCTS = {
       out: "Out of stock",
       not_counted: "Not counted",
     },
-    noPrice: "No price only",
     clear: "Clear filters",
   },
   columns: {
@@ -558,6 +557,30 @@ export const PRODUCTS = {
   stock: {
     notCounted: "Not counted",
     notSold: (name: string, units: string) => `${name} ${units} (not for sale)`,
+  },
+  needs: {
+    label: "Needs work",
+    countsHelp: "Counts cover the search and filters, not the tab.",
+    chips: {
+      no_price: "No price",
+      no_category: "No category",
+      needs_photo: "Needs photo",
+      missing_content: "Missing content",
+      needs_check: "Needs check",
+      possible_duplicates: "Possible duplicates",
+      noindex: "Hidden from Google",
+      distributor_copy: "Distributor text",
+    },
+    help: {
+      no_price: "Customers cannot buy it: no price and not call for price.",
+      no_category: "In no category: shoppers find it only by search.",
+      needs_photo: "No photo yet, or marked as needing a better one.",
+      missing_content: "It has no description yet.",
+      needs_check: "Someone asked for its data to be checked.",
+      possible_duplicates: "Another product has the same model code or name.",
+      noindex: "Marked so that Google does not show it.",
+      distributor_copy: "Its text is the distributor's, not the shop's own.",
+    },
   },
   content: { unique: "Unique", distributor_copy: "Distributor copy", missing: "No text" },
   status: {
@@ -803,4 +826,43 @@ export const BANGLA = {
   copyEnglish: "Copy English to start",
   copyEnglishHelp: "Fills the empty name and description with the English text, to translate.",
   unsaved: "Unsaved changes",
+} as const;
+
+// --- Product screen: activity card (issue 2364) ---
+export const ACTIVITY = {
+  title: "Activity",
+  help: "The last 20 changes recorded for this product.",
+  empty: "No changes recorded yet.",
+  forbidden: "Your role cannot see the activity log.",
+  system: "System",
+  supportAccess: "Support access",
+  all: "All",
+  filter: "Show changes of one kind",
+  showChanges: (n: number) => (n === 1 ? "Show 1 change" : `Show ${n} changes`),
+  before: "Before",
+  after: "After",
+  fullLog: "Full activity log",
+  kinds: {
+    details: "Details",
+    text: "Texts",
+    prices: "Prices",
+    stock: "Stock",
+    photos: "Photos",
+    checks: "Data checks",
+    other: "Other",
+  },
+  actions: {
+    "products.create": "Added the product",
+    "products.update": "Changed the product",
+    "products.delete": "Deleted the product",
+    "product.attributes.update": "Changed specifications",
+    "product.content.update": "Changed product texts",
+    "product.seo.update": "Changed search texts (SEO)",
+    "product.details.update": "Changed details",
+    "product.documents.update": "Changed documents",
+    "product.discontinued.update": "Changed discontinued",
+    "product.stock_threshold.update": "Changed the low-stock level",
+    "product.check.flag": "Flagged for a data check",
+    "product.check.resolve": "Marked as checked",
+  } as Record<string, string>,
 } as const;

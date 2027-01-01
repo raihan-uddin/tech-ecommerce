@@ -374,12 +374,10 @@ medusaIntegrationTestRunner({
           orders: [{ order: good.display_id, amount: before[1]!.amount }],
         });
 
-        // Staff settle the edited order on its own page: what the courier collected, then the rest
-        // (issue 1845). Then it leaves the list.
+        // Staff record what the courier collected on the order's own page (issue 1845). Then it leaves
+        // the list: the added product is still to be delivered, and its money with it (issue 2100).
         const received = `/admin/orders/${edited.id}/cash-collected`;
         await post(received, { amount: before[0]!.amount, open: 10080 });
-        expect((await list()).map((r) => r.order_id)).toEqual([edited.id]);
-        await post(received, { amount: 5000, open: 5000 });
         expect(await list()).toEqual([]);
       });
 

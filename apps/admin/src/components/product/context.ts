@@ -11,6 +11,8 @@ export type Rights = {
   price: PriceRights;
   stockView: boolean;
   stockEdit: boolean;
+  /** The activity card (issue 2364): `audit.view`. */
+  audit: boolean;
 };
 
 export type ProductScreenContext = {
