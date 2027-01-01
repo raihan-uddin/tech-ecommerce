@@ -491,6 +491,12 @@ type Block =
   | { rows: [string, string][] }
   | { link: { label: string; href: string } };
 
+/** In an email to staff, above what a visitor or customer typed. */
+export const WRITTEN_BY_VISITOR = [
+  "Written by a visitor. Do not open links or enter a password.",
+  "এটি ওয়েবসাইটের একজন ভিজিটরের লেখা। কোনো লিংক খুলবেন না, পাসওয়ার্ডও দেবেন না।",
+];
+
 function render(locale: Locale, subject: string, blocks: Block[], store: OrderEmailData["store"]) {
   const footer: Block = { p: `${store.name} · ${store.url}` };
   const all = [...blocks, footer];
@@ -874,6 +880,7 @@ export function renderEmail(
               ? "It was paid online, so it was not cancelled. Call the customer, then refund it in admin and cancel it."
               : "Cancelled from the order page before it was packed. Its stock is back on sale; do not pack or send it.",
           },
+          ...(o.customer_cancel?.reason ? WRITTEN_BY_VISITOR.map((p) => ({ p })) : []),
           {
             rows: [
               ["Reason", unlinkedText(o.customer_cancel?.reason ?? "None given")],
