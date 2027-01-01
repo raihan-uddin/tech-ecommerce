@@ -127,6 +127,12 @@ describe("check_tunnel (deploy.sh)", () => {
     expect(res.err).toContain("Public hostnames");
   });
 
+  it("stops when panel. (the new admin, issue 2308) goes straight to its container", () => {
+    const res = check(line([CADDY, CADDY, "http://admin:3100"]));
+    expect(res.code).toBe(1);
+    expect(res.err).toContain("http://admin:3100.");
+  });
+
   it("only warns, and names the check by hand, when the log has no list or there is none", () => {
     for (const log of [
       "INF Registered tunnel connection\n",

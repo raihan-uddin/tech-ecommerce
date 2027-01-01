@@ -181,6 +181,8 @@ smoke_test() {
   # admin.: 403 without a valid Cloudflare Access token, or its own logins with ADMIN_ACCESS=off
   # (smoke_admin in lib.sh).
   smoke_admin "$v" || ok=1
+  # panel.: the new admin, with the admin profile only; public, its sign-in page (smoke_panel in lib.sh).
+  smoke_panel "$v" || ok=1
   # Local-file exports are never public (security review M4). Caddy's allow-list refuses
   # /static/* on admin. too.
   expect "$v" 404 "api.$DOMAIN" /static/private-smoke-test.csv || ok=1
@@ -536,6 +538,7 @@ if [ "${CLOSED:-no}" = yes ]; then
   compose "$VERSION" rm -sf cloudflared || die "the tunnel could not be stopped"
 fi
 cms_stop_off  # cms-shop.sh: only while the CMS is switched off
+admin_stop_off  # lib.sh: only while the new admin is switched off
 compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans "${not_yet[@]}" || rollback "containers not healthy"
 if [ "$CMS_SHOP" = true ]; then cms_signal_shop "$VERSION"; fi
 log "smoke test"
