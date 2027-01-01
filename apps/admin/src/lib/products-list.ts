@@ -220,13 +220,25 @@ export function stockCell(row: OverviewRow): string {
 
 export type Status = keyof typeof PRODUCTS.status;
 
-/** A04's Status column: draft, then the stock state when the role sees it, else active. */
+/** The Status column: publishing only (issue 2400). */
 export function statusOf(row: OverviewRow): Status {
   if (row.status === "draft") return "draft";
-  if (row.status !== "published") return "other";
-  if (row.stock_state === "out") return "out";
-  if (row.stock_state === "low") return "low";
-  return "active";
+  return row.status === "published" ? "active" : "other";
+}
+
+/** The Stock column's pill: low or out, when the role sees stock; none when in stock. */
+export function stockPillOf(row: OverviewRow): "low" | "out" | null {
+  return row.stock_state === "low" || row.stock_state === "out" ? row.stock_state : null;
+}
+
+/**
+ * A tab worth showing: "Missing SEO" that holds every product says nothing (issue 2400), unless
+ * it is the tab open now. The Needs work chips name the gaps instead.
+ */
+export function tabShown(tab: Tab, counts: Partial<Record<string, number>>, open: Tab): boolean {
+  if (tab !== "missing_seo" || tab === open) return true;
+  const all = counts.all ?? 0;
+  return !(all > 0 && counts.missing_seo === all);
 }
 
 export type Category = { id: string; name: string; parent_category_id: string | null };

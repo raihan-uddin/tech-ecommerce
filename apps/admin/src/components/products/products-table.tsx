@@ -10,6 +10,7 @@ import {
   priceCell,
   statusOf,
   stockCell,
+  stockPillOf,
   type OverviewRow,
   type Status,
 } from "../../lib/products-list.ts";
@@ -27,8 +28,6 @@ const TONE = {
 const STATUS_TONE: Record<Status, keyof typeof TONE> = {
   active: "success",
   draft: "neutral",
-  low: "warning",
-  out: "danger",
   other: "neutral",
 };
 const CONTENT_TONE = { unique: "success", distributor_copy: "warning", missing: "danger" } as const;
@@ -207,9 +206,17 @@ export function ProductsTable({
           {
             key: "stock",
             header: C.stock,
-            cell: (row: OverviewRow) => (
-              <span className="text-fg-secondary tabular-nums">{stockCell(row)}</span>
-            ),
+            cell: (row: OverviewRow) => {
+              const pill = stockPillOf(row);
+              return (
+                <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+                  {pill ? (
+                    <Pill tone={pill === "out" ? "danger" : "warning"}>{PRODUCTS.stock[pill]}</Pill>
+                  ) : null}
+                  <span className="text-fg-secondary tabular-nums">{stockCell(row)}</span>
+                </span>
+              );
+            },
           },
         ]
       : []),

@@ -474,6 +474,8 @@ export const PRODUCTS = {
     none: "No price",
   },
   stock: {
+    low: "Low stock",
+    out: "Out of stock",
     notCounted: "Not counted",
     notSold: (name: string, units: string) => `${name} ${units} (not for sale)`,
   },
@@ -502,11 +504,10 @@ export const PRODUCTS = {
     },
   },
   content: { unique: "Unique", distributor_copy: "Distributor copy", missing: "No text" },
+  // Publishing only; the stock state is its own pill in the Stock column (issue 2400).
   status: {
     active: "Active",
     draft: "Draft",
-    low: "Low stock",
-    out: "Out of stock",
     other: "Hidden",
   },
   noPhoto: "No photo",
@@ -545,6 +546,7 @@ export const PRODUCTS = {
     next: "Next page",
     page: "Page",
     showing: (from: string, to: string, total: string) => `${from}–${to} of ${total}`,
+    of: (page: string, total: string) => `Page ${page} of ${total}`,
   },
 } as const;
 

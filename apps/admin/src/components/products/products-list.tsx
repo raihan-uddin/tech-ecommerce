@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Checkbox, Pagination, Select, Tabs, cx, formatNumber } from "@technova/ui";
-import { IconX } from "@technova/ui/icons";
+import { IconChevronLeft, IconChevronRight, IconX } from "@technova/ui/icons";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { isProductId } from "../../lib/admin-api.ts";
@@ -22,6 +22,7 @@ import {
   overviewPath,
   parseParams,
   stepRow,
+  tabShown,
   toSearch,
   toggleNeed,
   type Category,
@@ -171,7 +172,11 @@ export function ProductsList({
   }
 
   const counts = data?.counts ?? {};
-  const tabs = TABS.filter((t) => canSeeStock || (t !== "low_stock" && t !== "out_of_stock"));
+  const tabs = TABS.filter(
+    (t) =>
+      (canSeeStock || (t !== "low_stock" && t !== "out_of_stock")) &&
+      tabShown(t, counts, params.tab),
+  );
   const brandNames = new Map((brands.data?.brands ?? []).map((b) => [b.id, b.name]));
 
   // Paging links are plain links (packages/ui); inside the app they move without a reload.
@@ -256,7 +261,26 @@ export function ProductsList({
             {/* Phones have no keyboard to speak of. */}
             <span className="text-fg-muted max-md:hidden"> · {PRODUCTS.keys}</span>
           </p>
+          {/* Phones: one line, so the arrows never wrap (issue 2400). */}
+          {totalPages > 1 ? (
+            <nav aria-label={PRODUCTS.paging.label} className="flex items-center gap-2 md:hidden">
+              <PhonePage to={params.page - 1} params={params} label={PRODUCTS.paging.previous}>
+                <IconChevronLeft size={18} aria-hidden />
+              </PhonePage>
+              <span className="text-body-sm font-semibold text-fg-primary tabular-nums">
+                {PRODUCTS.paging.of(formatNumber(params.page), formatNumber(totalPages))}
+              </span>
+              <PhonePage
+                to={params.page < totalPages ? params.page + 1 : 0}
+                params={params}
+                label={PRODUCTS.paging.next}
+              >
+                <IconChevronRight size={18} aria-hidden />
+              </PhonePage>
+            </nav>
+          ) : null}
           <Pagination
+            className="max-md:hidden"
             page={params.page}
             totalPages={totalPages}
             basePath={BASE}
@@ -336,6 +360,41 @@ export function ProductsList({
         />
       ) : null}
     </Main>
+  );
+}
+
+/** A phone pager arrow; `to` 0 (no such page) draws it greyed out. */
+function PhonePage({
+  to,
+  params,
+  label,
+  children,
+}: {
+  to: number;
+  params: ListParams;
+  label: string;
+  children: React.ReactNode;
+}) {
+  const box = "inline-flex size-11 items-center justify-center rounded-full border";
+  if (to < 1) {
+    return (
+      <span aria-hidden className={cx(box, "border-line-default text-fg-muted opacity-50")}>
+        {children}
+      </span>
+    );
+  }
+  const qs = toSearch({ ...params, page: to });
+  return (
+    <a
+      href={qs ? `${BASE}?${qs}` : BASE}
+      aria-label={label}
+      className={cx(
+        box,
+        "border-line-default bg-surface-card text-fg-primary hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+      )}
+    >
+      {children}
+    </a>
   );
 }
 

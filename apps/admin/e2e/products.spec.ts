@@ -565,3 +565,49 @@ test("sticky header under the top bar, no sideways scroll, cards on phones", asy
   await card.getByText("TN-CAM-0001").click();
   await expect(page).toHaveURL(/\/catalogue\/products\/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B$/);
 });
+
+// Issue 2400 (QA on the real catalogue).
+test("phones: the pager is one line; stock and publishing are two pills", async ({ page }) => {
+  await as(page, OWNER);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/catalogue");
+  const pager = page.getByRole("navigation", { name: "Pages" }).filter({ visible: true });
+  await expect(pager).toContainText("Page 1 of 2");
+  const box = await pager.boundingBox();
+  expect(box?.height ?? 99).toBeLessThan(50);
+  await pager.getByRole("link", { name: "Next page" }).click();
+  await expect(page).toHaveURL(/\?page=2$/);
+  await expect(pager).toContainText("Page 2 of 2");
+
+  await page.goto("/catalogue?q=zenit");
+  const cable = row(page, "Zenit Cable");
+  await expect(cable).toContainText("Out of stock");
+  await expect(cable).toContainText("Active");
+});
+
+test("Missing SEO is left out when it holds every product", async ({ page }) => {
+  await as(page, OWNER);
+  const one = {
+    id: "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B",
+    title: "Acme Dome 4MP",
+    status: "published",
+    thumbnail: null,
+    skus: ["TN-CAM-0001"],
+    brand_id: null,
+    content_status: "unique",
+    no_price: false,
+  };
+  await answer({
+    status: 200,
+    body: {
+      products: [one],
+      count: 1,
+      counts: { all: 1, published: 1, missing_seo: 1 },
+      stock: true,
+      prices: true,
+    },
+  });
+  await page.goto("/catalogue");
+  await expect(page.getByRole("tab", { name: /^All/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Missing SEO/ })).toHaveCount(0);
+});

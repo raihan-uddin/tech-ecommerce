@@ -11,6 +11,8 @@ import {
   priceCell,
   statusOf,
   stepRow,
+  stockPillOf,
+  tabShown,
   stockCell,
   toSearch,
   toggleNeed,
@@ -213,14 +215,28 @@ describe("stockCell", () => {
   });
 });
 
-describe("statusOf", () => {
-  it("is Draft, then the stock state, else Active", () => {
+describe("statusOf and stockPillOf (issue 2400: publishing and stock apart)", () => {
+  it("Status is publishing only", () => {
     expect(statusOf({ ...row, status: "draft", stock_state: "out" })).toBe("draft");
-    expect(statusOf({ ...row, stock_state: "out" })).toBe("out");
-    expect(statusOf({ ...row, stock_state: "low" })).toBe("low");
-    expect(statusOf({ ...row, stock_state: "in" })).toBe("active");
+    expect(statusOf({ ...row, stock_state: "out" })).toBe("active");
     expect(statusOf(row)).toBe("active");
     expect(statusOf({ ...row, status: "proposed" })).toBe("other");
+  });
+  it("the stock pill is low or out, else none", () => {
+    expect(stockPillOf({ ...row, status: "draft", stock_state: "out" })).toBe("out");
+    expect(stockPillOf({ ...row, stock_state: "low" })).toBe("low");
+    expect(stockPillOf({ ...row, stock_state: "in" })).toBeNull();
+    expect(stockPillOf(row)).toBeNull();
+  });
+});
+
+describe("tabShown (issue 2400)", () => {
+  it("hides Missing SEO when it holds every product, unless it is open", () => {
+    expect(tabShown("missing_seo", { all: 1177, missing_seo: 1177 }, "all")).toBe(false);
+    expect(tabShown("missing_seo", { all: 1177, missing_seo: 1177 }, "missing_seo")).toBe(true);
+    expect(tabShown("missing_seo", { all: 60, missing_seo: 2 }, "all")).toBe(true);
+    expect(tabShown("missing_seo", { all: 0, missing_seo: 0 }, "all")).toBe(true);
+    expect(tabShown("draft", { all: 5, draft: 5 }, "all")).toBe(true);
   });
 });
 
