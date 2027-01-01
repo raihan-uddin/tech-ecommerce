@@ -85,7 +85,7 @@ test("the period: a named one, chosen dates, and a period that is too long", asy
   await as(page, OWNER);
   await page.goto("/insights");
   // No dates in the address: the server's default, the last 30 days.
-  const period = page.getByLabel("Period");
+  const period = page.getByLabel("Period", { exact: true });
   await expect(period).toHaveValue("30");
   await expect(tiles(page)).toContainText("48");
 
@@ -94,14 +94,14 @@ test("the period: a named one, chosen dates, and a period that is too long", asy
   await expect(period).toHaveValue("7");
 
   await period.selectOption("custom");
-  await page.getByLabel("From").fill("2026-11-01");
-  await page.getByLabel("To").fill("2026-11-30");
+  await page.getByLabel("From", { exact: true }).fill("2026-11-01");
+  await page.getByLabel("To", { exact: true }).fill("2026-11-30");
   await expect(page).toHaveURL(/from=2026-11-01&to=2026-11-30/);
   await expect(page.getByText(/^November 1, 2026 – November 30, 2026, compared/)).toBeVisible();
 
   // More than 366 days is said at the field and never asked for.
   const before = await asked();
-  await page.getByLabel("From").fill("2025-01-01");
+  await page.getByLabel("From", { exact: true }).fill("2025-01-01");
   await expect(page.getByText("Choose at most 366 days.")).toBeVisible();
   await expect(page).toHaveURL(/from=2026-11-01&to=2026-11-30/);
   expect(await asked()).toBe(before);
