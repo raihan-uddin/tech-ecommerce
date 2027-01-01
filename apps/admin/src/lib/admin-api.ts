@@ -74,18 +74,81 @@ const isPlain = (v: unknown): v is Record<string, unknown> =>
 export const isEmptyBody = (json: unknown): boolean =>
   isPlain(json) && Object.keys(json).length === 0;
 
+/** The old product of a replacement will not come back (lib/replacement-return.ts). */
+const NOT_COMING = ["customer_keeps", "lost", "unreachable", "other"];
+const NOT_CHARGED = ["faulty", "lost", "agreed", "other"];
+const keysOf = (json: Record<string, unknown>) => Object.keys(json).sort().join();
+/** Whole taka, as the server's figures are (lib/replacement-return.ts rounds them). */
+const isTaka = (v: unknown, min: number) =>
+  typeof v === "number" && Number.isInteger(v) && v >= min && v <= 100_000_000;
+
 /**
- * What the returns board writes about a return (issue 440): `{ message }` after declining or
- * cancelling it (at most 500 characters, or null to take it back), or `{ finished }`. Never both,
- * and never `reason`: a replacement's steps stay in the old admin.
+ * What the returns board writes about a return (issues 440, 437): `{ message }` after declining
+ * or cancelling it (at most 500 characters, or null to take it back), `{ finished }`, or, for a
+ * replacement of which only part came back, `{ finished: true, reason }` with a not-coming reason.
+ * Never a message with a flag.
  */
 export function isReturnNoticeBody(json: unknown): boolean {
   if (!isPlain(json)) return false;
-  const keys = Object.keys(json).join();
+  const keys = keysOf(json);
   if (keys === "finished") return typeof json.finished === "boolean";
+  if (keys === "finished,reason") {
+    return json.finished === true && NOT_COMING.includes(json.reason as string);
+  }
   if (keys !== "message") return false;
   const m = json.message;
   return m === null || (typeof m === "string" && [...m].length <= 500);
+}
+
+/** An order line: Medusa's `ordli_` id. */
+const ORDER_LINE = new RegExp(`^ordli_${ULID}$`);
+
+/** Receiving (issue 437): `{ items: [{ id, quantity }] }`, order lines and whole pieces only. */
+export function isReturnItemsBody(json: unknown): boolean {
+  if (!isPlain(json) || keysOf(json) !== "items" || !Array.isArray(json.items)) return false;
+  const items = json.items as unknown[];
+  const ids = new Set<unknown>();
+  return (
+    items.length > 0 &&
+    items.length <= 50 &&
+    items.every(
+      (item) =>
+        isPlain(item) &&
+        keysOf(item) === "id,quantity" &&
+        typeof item.id === "string" &&
+        ORDER_LINE.test(item.id) &&
+        !ids.has(item.id) &&
+        ids.add(item.id) !== undefined &&
+        isTaka(item.quantity, 1) &&
+        (item.quantity as number) <= 999,
+    )
+  );
+}
+
+/**
+ * A replacement's old product will not come back (issue 437): `{ reason, owed, note? }`. `owed`
+ * is the server's own figure sent back; the server refuses any other one.
+ */
+export function isNotComingBody(json: unknown): boolean {
+  if (!isPlain(json)) return false;
+  const keys = keysOf(json);
+  if (keys !== "owed,reason" && keys !== "note,owed,reason") return false;
+  if (!NOT_COMING.includes(json.reason as string) || !isTaka(json.owed, 0)) return false;
+  const note = json.note;
+  return (
+    note === undefined ||
+    (typeof note === "string" && note.trim() !== "" && [...note].length <= 1000)
+  );
+}
+
+/** The customer does not pay for it (issue 437): `{ reason, amount }`, the server's own figure. */
+export function isNotChargedBody(json: unknown): boolean {
+  return (
+    isPlain(json) &&
+    keysOf(json) === "amount,reason" &&
+    NOT_CHARGED.includes(json.reason as string) &&
+    isTaka(json.amount, 1)
+  );
 }
 
 export const ALLOWED: readonly Route[] = [
@@ -151,10 +214,22 @@ export const ALLOWED: readonly Route[] = [
   // `refunds.create`, audited on the server (order.return_notice; Medusa's own for the others).
   { methods: ["GET"], path: "/admin/returns" },
   { methods: ["GET"], path: "/admin/orders/:order/return-notices" },
-  // Decline a customer's request (Medusa deletes it); takes no body.
-  { methods: ["DELETE"], path: "/admin/returns/:return/request" },
+  // DELETE declines a customer's request (Medusa deletes it), POST accepts it (Medusa's confirm,
+  // issue 437). A DELETE carries no body; the rule is for the POST.
+  { methods: ["POST", "DELETE"], path: "/admin/returns/:return/request", body: isEmptyBody },
   { methods: ["POST"], path: "/admin/returns/:return/cancel", body: isEmptyBody },
   { methods: ["POST"], path: "/admin/returns/:return/notice", body: isReturnNoticeBody },
+  // The rest of the flow (issue 437), as the old admin sends it: accept a request (Medusa's
+  // confirm); receive, begun, counted as good (back to stock) or damaged (not), then confirmed,
+  // each allowed only at the staff member's own stock locations (route table: stockAt); drop a
+  // receive that was begun; a replacement's steps. All `refunds.create`. Refunds are not here.
+  // POST begins a receive, DELETE drops one begun and not confirmed (no body).
+  { methods: ["POST", "DELETE"], path: "/admin/returns/:return/receive", body: isEmptyBody },
+  { methods: ["POST"], path: "/admin/returns/:return/receive-items", body: isReturnItemsBody },
+  { methods: ["POST"], path: "/admin/returns/:return/dismiss-items", body: isReturnItemsBody },
+  { methods: ["POST"], path: "/admin/returns/:return/receive/confirm", body: isEmptyBody },
+  { methods: ["POST"], path: "/admin/returns/:return/not-coming", body: isNotComingBody },
+  { methods: ["POST"], path: "/admin/returns/:return/not-charged", body: isNotChargedBody },
   // Customers (issue 422): the list, one customer with its figures, orders, quotations and the
   // audit entries about it. Read only: changes are made in the old admin for now.
   { methods: ["GET"], path: "/admin/customers" },
