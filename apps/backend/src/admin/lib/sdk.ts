@@ -469,6 +469,12 @@ const taka = (amount: string) =>
 
 /** Known server messages with a number or name in them (written as the server sends it). */
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
+  // shopTextRefused in lib/notifications/gate.ts
+  [
+    /^Nothing was saved: “(.+)” is not on the shop's own website\. The shop's name and address are in every email to customers, so a web address in them can only be the shop's own\. If you did not mean to write a web address, put a space after the full stop\.$/,
+    (address) =>
+      `কিছু সেভ হয়নি: “${address}” শপের নিজের ওয়েবসাইটের ঠিকানা নয়। শপের নাম ও ঠিকানা গ্রাহকের প্রতিটি ইমেইলে যায়, তাই সেখানে শুধু শপের নিজের ওয়েব ঠিকানা দেওয়া যায়। আপনি ওয়েব ঠিকানা লিখতে না চাইলে ডটের পরে একটি স্পেস দিন।`,
+  ],
   // addressRefused in lib/notifications/gate.ts
   [
     /^Nothing was saved: “(.+)” is not on the shop's own website\. In a message to customers,/,

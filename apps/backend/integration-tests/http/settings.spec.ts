@@ -1161,6 +1161,47 @@ medusaIntegrationTestRunner({
         expect((await getSetting("notifications", headers)).data.other_addresses).toEqual([]);
       });
 
+      it("the shop's name and address: a typed web address is the shop's own, unless it is saved already", async () => {
+        const container = getContainer();
+        const { headers } = await staffUser(container, "owner");
+        const stores = container.resolve(Modules.STORE);
+        const [shop] = await stores.listStores({}, { take: 1 });
+        const { domains } = (await loadClient()) as unknown as { domains: string[] };
+        const rename = (name: string) =>
+          api.post(`/admin/stores/${shop!.id}`, { name }, { headers, validateStatus: () => true });
+        const address = "https://other.test/pay";
+        const refused = `Nothing was saved: “${address}” is not on the shop's own website.`;
+
+        expect((await rename(`Shop ${domains[0]}`)).status).toBe(200);
+        const bad = await rename(`Shop, pay at ${address}`);
+        expect([bad.status, bad.data.message]).toEqual([400, expect.stringContaining(refused)]);
+        expect((await stores.retrieveStore(shop!.id)).name).toBe(`Shop ${domains[0]}`);
+        await stores.updateStores(shop!.id, { name: `Old ${address}` });
+        expect((await rename(`New ${address}`)).status).toBe(200);
+        expect((await rename("Test shop")).status).toBe(200);
+
+        const business = (await settings.getSetting("business")) as {
+          address: Record<"en" | "bn", Record<string, string>>;
+        };
+        const street = (locale: "en" | "bn", text: string) => ({
+          ...business,
+          address: {
+            ...business.address,
+            [locale]: { ...business.address[locale], street: text },
+          },
+        });
+        const save = (value: object) => postSetting("business", value, headers);
+        for (const locale of ["en", "bn"] as const) {
+          const res = await save(street(locale, `Pay at ${address}`));
+          expect([res.status, res.data.message]).toEqual([400, expect.stringContaining(refused)]);
+        }
+        expect(await settings.getSetting("business")).toEqual(business);
+        const [row] = await settings.listShopSettings({ key: "business" });
+        await settings.updateShopSettings({ id: row!.id, value: street("en", `See ${address}`) });
+        expect((await save(street("en", `Look at ${address}`))).status).toBe(200);
+        expect((await save(street("en", "House 1, Road 2"))).status).toBe(200);
+      });
+
       it("notifications (issue 368 review): reset and invite templates are Owner only and must keep the link", async () => {
         const container = getContainer();
         const owner = await staffUser(container, "owner");

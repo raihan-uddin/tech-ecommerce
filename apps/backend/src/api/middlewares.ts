@@ -112,6 +112,7 @@ import { refuseBeforeDelivery, refuseOtherAmount } from "../lib/cash-advance";
 import { keepCashOpenAfter, refuseMoreThanCollected } from "../lib/cash-payment";
 import { isOwnDelivery } from "../lib/couriers";
 import { parcelTextProblem, type ParcelLabel } from "../lib/parcel-links";
+import { storeNameGuard } from "../lib/shop-text-guard";
 import { refuseMoneyOnDraft } from "../lib/draft-payment";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { refuseQueuePackOfRefunded } from "../lib/order-queue";
@@ -1357,7 +1358,11 @@ export default defineMiddlewares({
     },
     // The VAT values Medusa keeps itself: only the Owner changes them, as in Settings → Tax.
     { matcher: "/admin/regions/:id", methods: ["POST"], middlewares: [regionTaxGuard] },
-    { matcher: "/admin/stores/:id", methods: ["POST"], middlewares: [storeTaxGuard] },
+    {
+      matcher: "/admin/stores/:id",
+      methods: ["POST"],
+      middlewares: [storeNameGuard, storeTaxGuard],
+    },
     { matcher: "/admin/settings/tax", methods: ["POST"], middlewares: [holdTaxLock] },
     { matcher: "/admin/price-preferences", methods: ["POST"], middlewares: [holdTaxLock] },
     {

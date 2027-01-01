@@ -13,6 +13,7 @@ import {
   shopHosts,
   type NotificationsSettings,
 } from "../../../../lib/notifications/gate";
+import { businessTextProblem } from "../../../../lib/shop-text-guard";
 import { nextHoldSince } from "../../../../lib/pickup-hold";
 import { needTileCategoryProblem } from "../../../../lib/shop-by-need";
 import { revalidateStorefront } from "../../../../lib/settings/revalidate";
@@ -105,6 +106,16 @@ export async function POST(
   // Theme logos (issue 357): images on this shop's media host only, as for home banners.
   if (key === "theme") {
     const problem = await logoProblem(check.value.logos, process.env.S3_FILE_URL);
+    if (problem) {
+      res.status(400).json({ type: "invalid_data", message: problem });
+      return;
+    }
+  }
+  if (key === "business") {
+    const saved = await req.scope
+      .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
+      .getSetting("business");
+    const problem = await businessTextProblem(check.value, saved);
     if (problem) {
       res.status(400).json({ type: "invalid_data", message: problem });
       return;
