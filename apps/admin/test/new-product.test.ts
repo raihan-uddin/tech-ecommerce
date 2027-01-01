@@ -40,7 +40,10 @@ describe("takaOf", () => {
     expect(takaOf("4500")).toBe(4500);
     expect(takaOf(" 12 ")).toBe(12);
     expect(takaOf(String(MAX_PRICE))).toBe(100_000_000);
-    for (const bad of ["", "0", "-5", "4500.50", "4,500", "1e3", "৪৫০০", "abc", "100000001"]) {
+    // Grouping commas, as on the price tile (issue 2400).
+    expect(takaOf("4,500")).toBe(4500);
+    expect(takaOf("1,18,500")).toBe(118500);
+    for (const bad of ["", "0", "-5", "4500.50", ",450", "1e3", "৪৫০০", "abc", "100000001"]) {
       expect(takaOf(bad), bad).toBeNull();
     }
   });
@@ -66,6 +69,8 @@ describe("newProductErrors", () => {
     expect(newProductErrors({ ...valid, price: "4500.5" })).toEqual({ price: "not_whole" });
     expect(newProductErrors({ ...valid, price: "0" })).toEqual({ price: "not_whole" });
     expect(newProductErrors({ ...valid, price: "100000001" })).toEqual({ price: "too_high" });
+    expect(newProductErrors({ ...valid, price: "10,00,00,001" })).toEqual({ price: "too_high" });
+    expect(newProductErrors({ ...valid, price: "18,500" })).toEqual({});
     expect(newProductErrors({ ...valid, title: "x".repeat(NAME_MAX + 1) })).toEqual({
       title: "too_long",
     });

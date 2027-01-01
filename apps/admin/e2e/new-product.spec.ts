@@ -186,7 +186,7 @@ test("asks for what is missing and a whole-taka price before sending anything", 
   await fill(page, { price: "4500.50" });
   await create(page);
   await expect(
-    page.getByText("Enter a whole number of taka above 0, without commas."),
+    page.getByText("Enter a whole number of taka above 0, for example 18,500."),
   ).toBeVisible();
   await expect(page.getByLabel("Cash price (Tk)")).toBeFocused();
   await page.getByLabel("Cash price (Tk)").fill("100000001");
@@ -452,13 +452,16 @@ test("a missing brand and category are added from their pickers and used", async
   });
 });
 
-test("Make from name fills the page address, which goes with the create", async ({ page }) => {
+test("Make from name fills the page address; both go with the create, commas and all", async ({
+  page,
+}) => {
   await signIn(page);
   await page.goto("/catalogue/products/new");
   const address = page.getByLabel("Page address (optional)");
   const make = page.getByRole("button", { name: "Make from name" });
   await expect(make).toBeDisabled();
-  await fill(page);
+  // Grouping commas are fine, as on the price tile (issue 2400).
+  await fill(page, { price: "1,18,500" });
   await expect(address).toHaveAttribute("placeholder", "dome-camera-4mp-ir");
   await make.click();
   await expect(address).toHaveValue("dome-camera-4mp-ir");
@@ -466,7 +469,10 @@ test("Make from name fills the page address, which goes with the create", async 
   await address.fill("dome-4mp");
   await create(page);
   await expect(page).toHaveURL(`/catalogue/products/${MADE}?new=1`);
-  expect(await sent("/admin/products")).toMatchObject({ handle: "dome-4mp" });
+  expect(await sent("/admin/products")).toMatchObject({
+    handle: "dome-4mp",
+    variants: [{ prices: [{ currency_code: "bdt", amount: 118500 }] }],
+  });
 });
 
 test("B06 layout for both sizes: no sideways scroll at 1440, 768 and 390", async ({ page }) => {

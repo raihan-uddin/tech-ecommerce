@@ -1,5 +1,5 @@
 import { lengthCheck } from "@technova/clients/content-rules";
-import { MAX_PRICE } from "./price.ts";
+import { MAX_PRICE, parseTaka } from "./price.ts";
 import { DESCRIPTION_MAX, NAME_MAX, OVERVIEW_Q_MAX } from "./product.ts";
 
 /**
@@ -42,14 +42,13 @@ export type NewProductErrors = Partial<
   >
 >;
 
-const WHOLE = /^[0-9]+$/;
-
-/** The price in whole taka, or null when it is not a whole number from 1 to MAX_PRICE. */
+/**
+ * The price in whole taka, or null when it is not a whole number from 1 to MAX_PRICE. Grouping
+ * commas are fine ("1,18,500"), the same rule as the price tile (parseTaka, issue 2400).
+ */
 export function takaOf(price: string): number | null {
-  const text = price.trim();
-  if (!WHOLE.test(text)) return null;
-  const amount = Number(text);
-  return amount > 0 && amount <= MAX_PRICE ? amount : null;
+  const amount = parseTaka(price);
+  return typeof amount === "number" && amount > 0 ? amount : null;
 }
 
 /** What the form refuses before anything is sent. Brand and description may stay empty. */
@@ -62,9 +61,12 @@ export function newProductErrors(form: NewProduct): NewProductErrors {
   if (!form.categoryId) errors.categoryId = "required";
   if (!form.callForPrice) {
     if (!form.price.trim()) errors.price = "required";
-    else if (!WHOLE.test(form.price.trim()) || Number(form.price.trim()) <= 0) {
-      errors.price = "not_whole";
-    } else if (takaOf(form.price) === null) errors.price = "too_high";
+    else if (takaOf(form.price) === null) {
+      // Digits (and commas) that make too big a number; anything else is not whole taka.
+      const digits = /^\d[\d,]*$/.test(form.price.trim());
+      const amount = Number(form.price.trim().replace(/,/g, ""));
+      errors.price = digits && amount > MAX_PRICE ? "too_high" : "not_whole";
+    }
   }
   if (lengthCheck(form.description, { max: DESCRIPTION_MAX }).tone === "error") {
     errors.description = "too_long";
