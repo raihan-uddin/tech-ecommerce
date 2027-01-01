@@ -67,9 +67,12 @@ export function stripCost(value: unknown): unknown {
     // them; rebuilding them key by key leaks their internals instead of the number (#793).
     const json = (value as { toJSON?: () => unknown }).toJSON;
     if (typeof json === "function") return stripCost(json.call(value));
+    // A shortened log entry (audit/record.ts storable) keeps its start as text, which no field
+    // rule can see into: without cost.view, only that it was shortened and its size.
+    const shortened = (value as { _truncated?: unknown })._truncated === true;
     return Object.fromEntries(
       Object.entries(value)
-        .filter(([k]) => !COST_FIELDS.has(k))
+        .filter(([k]) => !COST_FIELDS.has(k) && !(shortened && k === "head"))
         .map(([k, v]) => [k, stripCost(v)]),
     );
   }

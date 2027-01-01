@@ -857,6 +857,13 @@ describe("Sale campaigns (issue 2391)", () => {
     expect(await can("owner", "POST", preview, { include_below_margin: true })).toBe(true);
   });
 
+  it("shortened log entries follow the same field rules", () => {
+    const entry = { after: { _truncated: true, _size: 20000, head: '{"margin":{"below":4}' } };
+    expect(stripCost(entry)).toEqual({ after: { _truncated: true, _size: 20000 } });
+    // Text elsewhere is kept.
+    expect(stripCost({ after: { head: "plain" } })).toEqual({ after: { head: "plain" } });
+  });
+
   it("keeps a campaign's settings out of answers for roles without cost.view", () => {
     const list = { id: "plist_1", metadata: { flash_deal: true, price_campaign: { value: 10 } } };
     expect(stripCost({ price_list: list })).toEqual({

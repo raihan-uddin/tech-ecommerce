@@ -22,6 +22,7 @@ import { BULK_KEY } from "../../../../../lib/quantity-prices";
 import { can, staffAccess } from "../../../../../lib/rbac/guard";
 import { CURRENCY } from "../../../../../lib/seed-store";
 import { revalidateStorefront } from "../../../../../lib/settings/revalidate";
+import { CAP_WARNING } from "../flash-deal/route";
 import {
   soldOutLock,
   syncFlashDealSoldOutWorkflow,
@@ -110,13 +111,31 @@ export async function POST(
       action: "price_list.campaign.started",
       actor: input.actor,
     });
-    await fillPriceCampaignWorkflow(req.scope).run({ input });
+    try {
+      await fillPriceCampaignWorkflow(req.scope).run({ input });
+    } catch (err) {
+      // The workflow undid its steps: the log says so beside "started".
+      await recordAudit(req.scope, {
+        action: "price_list.campaign.failed",
+        entity_type: "price_list",
+        entity_id: list.id,
+        before: null,
+        after: { changed: false, error: (err as Error).name },
+        actor: input.actor,
+      }).catch((auditErr: Error) =>
+        req.scope
+          .resolve(ContainerRegistrationKeys.LOGGER)
+          .error(`[price-campaign] failed-fill entry not written: ${auditErr.name}`),
+      );
+      throw err;
+    }
     return { answer, flash: isFlash(list) };
   });
   const logger = req.scope.resolve(ContainerRegistrationKeys.LOGGER);
   // A flash deal: the new prices may have put back a product past its quantity. The caps are
   // checked again, outside the lock the check takes itself. The fill is committed: a failure
-  // here is logged, the next order or save checks again.
+  // here is reported beside it (as the flash-deal route does), and logged.
+  let warning: string | undefined;
   if (flash) {
     try {
       await syncFlashDealSoldOutWorkflow(req.scope).run({
@@ -124,10 +143,11 @@ export async function POST(
       });
     } catch (err) {
       logger.error(`[price-campaign] cap check after a fill failed: ${(err as Error).message}`);
+      warning = CAP_WARNING;
     }
   }
   void revalidateStorefront(["listing"], logger);
-  res.json({ campaign: answer });
+  res.json({ campaign: answer, ...(warning ? { warning } : {}) });
 }
 
 /**

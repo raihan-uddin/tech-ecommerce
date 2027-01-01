@@ -13,6 +13,8 @@ import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
 import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
+import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
+import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 
 jest.setTimeout(240 * 1000);
 
@@ -312,6 +314,40 @@ medusaIntegrationTestRunner({
         expect(list!.metadata?.flash_sold_out).toEqual({
           [product.Bullet!]: copy(variant.Bullet!, 1800),
         });
+      });
+
+      it("shortened log entries follow the same field rules", async () => {
+        const id = await newList();
+        // Over 16 KB of product ids: the entry is stored shortened, its start as text.
+        const many = Array.from(
+          { length: 1500 },
+          (_, i) => `prod_NOPE${String(i).padStart(20, "0")}`,
+        );
+        const big = { ...scope(), product_ids: [product.Cable!, ...many] };
+        expect((await post(`price-lists/${id}/campaign`, { campaign: big })).status).toBe(200);
+
+        const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+        const custom = await rbac.createRoles({
+          key: "custom_audit_2391",
+          name: { en: "Log reader", bn: "লগ পাঠক" },
+          description: { en: "", bn: "" },
+          base_role_key: "support_readonly",
+        });
+        await rbac.createRolePermissions({ role_id: custom.id, permission_key: "audit.view" });
+        const reader = (await staffUser(container, "custom_audit_2391")).headers;
+        const res = await api.get(`/admin/audit?entity_id=${id}`, { headers: reader, ...ok });
+        expect(res.status).toBe(200);
+        const main = res.data.entries.find(
+          (e: { action: string }) => e.action === "price_list.campaign.update",
+        );
+        expect(main.after).toEqual({ _truncated: true, _size: expect.any(Number) });
+        expect(JSON.stringify(res.data)).not.toMatch(/price_campaign|below_margin/);
+        // The Owner reads the start.
+        const full = await api.get(`/admin/audit?entity_id=${id}`, { headers: owner, ...ok });
+        const ownerMain = full.data.entries.find(
+          (e: { action: string }) => e.action === "price_list.campaign.update",
+        );
+        expect(ownerMain.after.head).toContain("price_campaign");
       });
 
       it("returns the campaign settings only to roles that can use campaigns", async () => {

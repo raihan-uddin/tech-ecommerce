@@ -137,8 +137,10 @@ export const fillPriceCampaignWorkflow = createWorkflow("fill-price-campaign", (
       delete: input.delete,
     },
   }));
-  batchPriceListPricesWorkflow.runAsStep({ input: data });
+  // The settings first (undone on failure): a crash between the two leaves a list marked as a
+  // campaign, which the next fill may replace, not one that looks priced by hand.
   metadataStep(input);
+  batchPriceListPricesWorkflow.runAsStep({ input: data });
   recordCampaignAuditStep(input);
   return new WorkflowResponse(input.counts);
 });

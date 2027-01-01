@@ -10,7 +10,7 @@ import { loadPaidPrices } from "./shop-price";
 /**
  * Sale campaigns (issue 2391): one sale price list filled from a scope with one discount, e.g.
  * "10% off every Hikvision camera". No table of its own: the scope and the discount are kept in the
- * list's metadata (`campaign`), the prices are the list's prices.
+ * list's metadata (`price_campaign`), the prices are the list's prices.
  *
  * Which products: published ones in any of `brand_ids` **and** in any of `category_ids` (a
  * category counts with its subcategories at any depth), plus every one of `product_ids`. A scope
