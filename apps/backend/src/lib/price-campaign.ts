@@ -21,7 +21,8 @@ import { loadPaidPrices } from "./shop-price";
  * - `call_for_price`: the cart refuses those variants anyway;
  * - `no_price`: nothing to take a discount from;
  * - `too_big`: the discount leaves nothing to pay;
- * - `sold_out`: its flash-deal quantity was reached, so its prices are out of the list on purpose;
+ * - `sold_out`: its flash-deal quantity was reached, so its prices are out of the list on purpose
+ *   (they go to its kept copy instead, see `held`);
  * - `below_margin`: below cost plus the shop's minimum margin; the Owner can include them with a
  *   reason (the rule of promotions, issue 352).
  * A product counts as included when at least one variant is.
@@ -33,23 +34,34 @@ export const PREVIEW_LINES = 50;
 
 const ids = z.array(z.string().min(1).max(100)).max(MAX_SCOPE_IDS).default([]);
 
-export const CampaignScope = z
-  .object({
-    brand_ids: ids,
-    category_ids: ids,
-    product_ids: ids,
-    type: z.enum(["percentage", "amount"]),
-    value: z.number().int().min(1),
-  })
-  .strict()
-  .refine((s) => s.type !== "percentage" || s.value <= 90, {
-    message: "A percentage discount is at most 90%.",
-    path: ["value"],
-  })
-  .refine((s) => s.brand_ids.length + s.category_ids.length + s.product_ids.length > 0, {
-    message: "Choose at least one brand, category or product.",
-    path: ["product_ids"],
-  });
+const scopeShape = z.object({
+  brand_ids: ids,
+  category_ids: ids,
+  product_ids: ids,
+  type: z.enum(["percentage", "amount"]),
+  value: z.number().int().min(1),
+});
+
+type ScopeLike = Pick<
+  z.infer<typeof scopeShape>,
+  "brand_ids" | "category_ids" | "product_ids" | "type" | "value"
+>;
+const scopeChecks = <T extends z.ZodType<ScopeLike>>(schema: T) =>
+  schema
+    .refine((s) => s.type !== "percentage" || s.value <= 90, {
+      message: "A percentage discount is at most 90%.",
+      path: ["value"],
+    })
+    .refine((s) => s.brand_ids.length + s.category_ids.length + s.product_ids.length > 0, {
+      message: "Choose at least one brand, category or product.",
+      path: ["product_ids"],
+    });
+
+export const CampaignScope = scopeChecks(scopeShape.strict());
+/** The preview's body: a scope, and (Owner only, rbac/route-table.ts) products below the margin. */
+export const CampaignPreview = scopeChecks(
+  scopeShape.extend({ include_below_margin: z.boolean().optional() }).strict(),
+);
 export type CampaignScope = z.infer<typeof CampaignScope>;
 
 export type Skip = "call_for_price" | "no_price" | "too_big" | "sold_out" | "below_margin";
@@ -67,6 +79,12 @@ export type CampaignLine = {
 export type CampaignPlan = {
   /** Variants that get a sale price. */
   lines: CampaignLine[];
+  /**
+   * Variants of sold-out flash-deal products that would get a sale price: not in the list now,
+   * but their kept copy (`flash_sold_out`) gets these prices, so putting them back (a higher
+   * quantity, a cancelled order) brings the new discount, not the old one.
+   */
+  held: CampaignLine[];
   /** Products left out (no variant included), by the reason of their first variant. */
   skipped: { product_id: string; title: string; reason: Skip }[];
   /** Lowest margin in % among included variants with a cost price, or null. */
@@ -154,42 +172,47 @@ export async function planCampaign(
   const minimum = settings?.min_margin_pct ?? 0;
 
   const lines: CampaignLine[] = [];
+  const held: CampaignLine[] = [];
   const firstSkip = new Map<string, { title: string; reason: Skip }>();
   let lowest: number | null = null;
   for (const v of variants) {
     const price = paid.get(v.id) ?? null;
     const cost = costOf.get(v.id) ?? 0;
     const sale = price === null ? 0 : salePrice(price, scope);
-    const reason: Skip | null = soldOut.has(v.product_id)
-      ? "sold_out"
-      : callForPrice.has(v.id)
-        ? "call_for_price"
-        : price === null || price <= 0
-          ? "no_price"
-          : sale <= 0
-            ? "too_big"
-            : cost > 0 && belowMinMargin(sale, cost, minimum) && !includeBelowMargin
-              ? "below_margin"
-              : null;
+    const reason: Skip | null = callForPrice.has(v.id)
+      ? "call_for_price"
+      : price === null || price <= 0
+        ? "no_price"
+        : sale <= 0
+          ? "too_big"
+          : cost > 0 && belowMinMargin(sale, cost, minimum) && !includeBelowMargin
+            ? "below_margin"
+            : null;
     if (reason) {
       if (!firstSkip.has(v.product_id)) firstSkip.set(v.product_id, { title: v.title, reason });
       continue;
     }
-    lines.push({
+    const line = {
       product_id: v.product_id,
       variant_id: v.id,
       title: v.title,
       price: price!,
       sale,
       no_cost: cost <= 0,
-    });
+    };
+    if (soldOut.has(v.product_id)) {
+      held.push(line);
+      continue;
+    }
+    lines.push(line);
     if (cost > 0) lowest = Math.min(lowest ?? Infinity, marginPct(sale, cost));
   }
+  for (const h of held) firstSkip.set(h.product_id, { title: h.title, reason: "sold_out" });
   const included = new Set(lines.map((l) => l.product_id));
   const skipped = [...firstSkip]
     .filter(([id]) => !included.has(id))
     .map(([product_id, s]) => ({ product_id, ...s }));
-  return { lines, skipped, lowest_margin_pct: lowest };
+  return { lines, held, skipped, lowest_margin_pct: lowest };
 }
 
 /**

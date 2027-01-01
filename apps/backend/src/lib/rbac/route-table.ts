@@ -694,7 +694,12 @@ export const ROUTE_TABLE: Rule[] = [
   {
     methods: ["POST"],
     path: "/admin/price-campaigns/preview",
-    need: key("prices.view"),
+    need: {
+      check: ({ body }) =>
+        (body as { include_below_margin?: unknown } | null)?.include_below_margin === true
+          ? OWNER
+          : key("prices.view"),
+    },
   },
   {
     methods: ["POST"],

@@ -1,4 +1,10 @@
-import { campaignAnswer, CampaignScope, salePrice, type CampaignPlan } from "../price-campaign";
+import {
+  campaignAnswer,
+  CampaignPreview,
+  CampaignScope,
+  salePrice,
+  type CampaignPlan,
+} from "../price-campaign";
 
 describe("sale campaigns (issue 2391)", () => {
   it("takes a percentage or an amount off, in whole taka", () => {
@@ -17,6 +23,11 @@ describe("sale campaigns (issue 2391)", () => {
       CampaignScope.safeParse({ type: "amount", value: 5000, product_ids: ["p1"] }).success,
     ).toBe(true);
     expect(CampaignScope.safeParse({ ...base, value: 0, product_ids: ["p1"] }).success).toBe(false);
+    // The preview alone takes the Owner's "include below the margin", with the same checks.
+    const one = { ...base, product_ids: ["p1"], include_below_margin: true };
+    expect(CampaignPreview.safeParse(one).success).toBe(true);
+    expect(CampaignScope.safeParse(one).success).toBe(false);
+    expect(CampaignPreview.safeParse({ ...one, value: 95 }).success).toBe(false);
   });
 
   const plan: CampaignPlan = {
@@ -25,6 +36,7 @@ describe("sale campaigns (issue 2391)", () => {
       { product_id: "p1", variant_id: "v2", title: "A", price: 200, sale: 180, no_cost: true },
       { product_id: "p2", variant_id: "v3", title: "B", price: 300, sale: 270, no_cost: true },
     ],
+    held: [],
     skipped: [
       { product_id: "p3", title: "C", reason: "below_margin" },
       { product_id: "p4", title: "D", reason: "call_for_price" },

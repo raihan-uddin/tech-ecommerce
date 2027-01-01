@@ -8,6 +8,7 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { SOLD_OUT_KEY, type StoredPrice } from "../../lib/flash-deal";
 import { CAMPAIGN_KEY, type CampaignScope } from "../../lib/price-campaign";
 import { CURRENCY } from "../../lib/seed-store";
 
@@ -25,25 +26,43 @@ type Input = {
   delete: string[];
   /** The list's campaign metadata now, for the undo and the audit entry. */
   before: unknown;
+  /** The new kept prices of sold-out flash products (lib/flash-deal.ts), or null: unchanged. */
+  sold_out: Record<string, StoredPrice[]> | null;
+  sold_out_before: Record<string, StoredPrice[]> | null;
   counts: { products: number; variants: number; skipped: Record<string, number> };
   actor: AuditActor;
 };
 
+type MetaInput = Pick<
+  Input,
+  "price_list_id" | "campaign" | "before" | "sold_out" | "sold_out_before"
+>;
+
 const metadataStep = createStep(
   "set-price-list-campaign",
-  async (input: Pick<Input, "price_list_id" | "campaign" | "before">, { container }) => {
-    await container
-      .resolve(Modules.PRICING)
-      .updatePriceLists([
-        { id: input.price_list_id, metadata: { [CAMPAIGN_KEY]: input.campaign } },
-      ]);
-    return new StepResponse(undefined, { id: input.price_list_id, before: input.before ?? null });
+  async (input: MetaInput, { container }) => {
+    await container.resolve(Modules.PRICING).updatePriceLists([
+      {
+        id: input.price_list_id,
+        metadata: {
+          [CAMPAIGN_KEY]: input.campaign,
+          ...(input.sold_out && { [SOLD_OUT_KEY]: input.sold_out }),
+        },
+      },
+    ]);
+    return new StepResponse(undefined, input);
   },
   async (undo, { container }) => {
     if (!undo) return;
-    await container
-      .resolve(Modules.PRICING)
-      .updatePriceLists([{ id: undo.id, metadata: { [CAMPAIGN_KEY]: undo.before } }]);
+    await container.resolve(Modules.PRICING).updatePriceLists([
+      {
+        id: undo.price_list_id,
+        metadata: {
+          [CAMPAIGN_KEY]: undo.before ?? null,
+          ...(undo.sold_out && { [SOLD_OUT_KEY]: undo.sold_out_before }),
+        },
+      },
+    ]);
   },
 );
 

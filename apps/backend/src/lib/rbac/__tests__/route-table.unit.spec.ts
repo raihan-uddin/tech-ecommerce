@@ -833,5 +833,10 @@ describe("Sale campaigns (issue 2391)", () => {
     expect(await can("owner", "POST", fill, { below_margin_reason: "clear old stock" })).toBe(true);
     expect(await can("writer", "POST", "/admin/price-campaigns/preview", {})).toBe(false);
     expect(await can("sales_showroom", "POST", fill, { campaign: {} })).toBe(false);
+    // The preview of the Owner's override is Owner only too (review of #2393).
+    const preview = "/admin/price-campaigns/preview";
+    expect(await can("manager", "POST", preview, { include_below_margin: true })).toBe(false);
+    expect(await can("manager", "POST", preview, { include_below_margin: false })).toBe(true);
+    expect(await can("owner", "POST", preview, { include_below_margin: true })).toBe(true);
   });
 });

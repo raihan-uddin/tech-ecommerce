@@ -2,7 +2,13 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
-import { hasRules, LIST_FIELDS, type FlashList } from "../../../../../lib/flash-deal";
+import {
+  hasRules,
+  LIST_FIELDS,
+  soldOutPrices,
+  type FlashList,
+  type StoredPrice,
+} from "../../../../../lib/flash-deal";
 import {
   CAMPAIGN_KEY,
   campaignAnswer,
@@ -11,7 +17,9 @@ import {
 } from "../../../../../lib/price-campaign";
 import { BULK_KEY } from "../../../../../lib/quantity-prices";
 import { can, staffAccess } from "../../../../../lib/rbac/guard";
+import { CURRENCY } from "../../../../../lib/seed-store";
 import { revalidateStorefront } from "../../../../../lib/settings/revalidate";
+import { soldOutLock } from "../../../../../workflows/pricing/sync-flash-deal-sold-out";
 import { fillPriceCampaignWorkflow } from "../../../../../workflows/pricing/fill-price-campaign";
 
 export const FillCampaignBody = z
@@ -48,13 +56,24 @@ export async function POST(
     );
     refuseList(list, existing.length);
     const plan = await planCampaign(req.scope, campaign, { includeBelowMargin: !!reason, list });
-    if (!plan.lines.length) {
+    if (!plan.lines.length && !plan.held.length) {
       throw new MedusaError(
         MedusaError.Types.INVALID_DATA,
         "No product in this campaign can get the discount. Nothing was saved.",
       );
     }
     const answer = campaignAnswer(plan, can(staffAccess(req), "cost.view"));
+    // Sold-out flash products keep a copy of their prices to put back later: it gets the new
+    // discount. A copy of a product no longer in the campaign is dropped, so it never comes back.
+    const keptBefore = soldOutPrices(list.metadata);
+    const kept: Record<string, StoredPrice[]> = {};
+    for (const h of plan.held) {
+      (kept[h.product_id] ??= []).push({
+        variant_id: h.variant_id,
+        amount: h.sale,
+        currency_code: CURRENCY,
+      });
+    }
     await fillPriceCampaignWorkflow(req.scope).run({
       input: {
         price_list_id: list.id,
@@ -63,6 +82,8 @@ export async function POST(
         create: plan.lines.map((l) => ({ variant_id: l.variant_id, amount: l.sale })),
         delete: existing.map((p) => p.id),
         before: list.metadata?.[CAMPAIGN_KEY] ?? null,
+        sold_out: Object.keys(keptBefore).length ? kept : null,
+        sold_out_before: Object.keys(keptBefore).length ? keptBefore : null,
         counts: { products: answer.products, variants: answer.variants, skipped: answer.skipped },
         actor: auditActor(req),
       },
@@ -122,6 +143,7 @@ async function withListLock<T>(
         "This campaign is being saved by someone else. Load it again and retry.",
       );
     }
-    return fn();
+    // The flash deal's sold-out sync writes the same prices and copy: never at the same time.
+    return container.resolve(Modules.LOCKING).execute(soldOutLock(listId), fn, { timeout: 10 });
   });
 }

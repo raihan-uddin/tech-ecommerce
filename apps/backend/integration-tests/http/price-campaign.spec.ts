@@ -179,6 +179,12 @@ medusaIntegrationTestRunner({
         expect(blind).not.toHaveProperty("lowest_margin_pct");
         expect(blind).not.toHaveProperty("below_margin_products");
 
+        // The Owner's override, previewed: Owner only, and Dome is in.
+        const over = { ...scope(), include_below_margin: true };
+        expect((await post("price-campaigns/preview", over, manager)).status).toBe(403);
+        const all = (await post("price-campaigns/preview", over)).data.campaign;
+        expect(all).toMatchObject({ products: 3, skipped: { below_margin: 0 } });
+
         const none = await post("price-campaigns/preview", { type: "percentage", value: 10 });
         expect(none.status).toBe(400);
       });
@@ -236,6 +242,48 @@ medusaIntegrationTestRunner({
         expect((await post(`price-lists/${override}/campaign`, { campaign: scope() })).status).toBe(
           400,
         );
+      });
+
+      it("gives a sold-out flash product's kept prices the new discount, and drops one left out", async () => {
+        const pricing = container.resolve(Modules.PRICING);
+        const id = await newList();
+        const first = {
+          product_ids: [product.Bullet, product.Cable],
+          type: "percentage",
+          value: 20,
+        };
+        expect((await post(`price-lists/${id}/campaign`, { campaign: first })).status).toBe(200);
+        expect(await listPrices(id)).toEqual([400, 1600]);
+        // Bullet sold out (as sync-flash-deal-sold-out does): its prices move to the kept copy; Hik
+        // has a stale copy though it is not in the campaign.
+        const prices = await pricing.listPrices({ price_list_id: [id] }, { take: null });
+        const bullet = prices.find((p) => Number(p.amount) === 1600)!;
+        await pricing.removePrices([bullet.id]);
+        const copy = (variant_id: string, amount: number) => [
+          { variant_id, amount, currency_code: "bdt" },
+        ];
+        await pricing.updatePriceLists([
+          {
+            id,
+            metadata: {
+              flash_sold_out: {
+                [product.Bullet!]: copy(variant.Bullet!, 1600),
+                [product.Hik!]: copy(variant.Hik!, 100),
+              },
+            },
+          },
+        ]);
+
+        const tenth = { ...first, value: 10 };
+        const res = await post(`price-lists/${id}/campaign`, { campaign: tenth }, manager);
+        expect(res.status).toBe(200);
+        expect(res.data.campaign).toMatchObject({ products: 1, skipped: { sold_out: 1 } });
+        // Bullet stays out of the list; its copy now has 10% off, and Hik's copy is gone.
+        expect(await listPrices(id)).toEqual([450]);
+        const [list] = await pricing.listPriceLists({ id: [id] }, { select: ["id", "metadata"] });
+        expect(list!.metadata?.flash_sold_out).toEqual({
+          [product.Bullet!]: copy(variant.Bullet!, 1800),
+        });
       });
 
       it("never touches the bulk prices, a customer group's prices or a hand-priced list", async () => {
