@@ -193,7 +193,21 @@ describe("Sale card (review of PR 2412)", () => {
     await userEvent.clear(price);
     await userEvent.type(price, "4300");
     await userEvent.click(screen.getByRole("button", { name: "Save sale" }));
-    await screen.findByText(/Customers pay ৳4,200 now/);
+    await screen.findByText(/Normal price ৳4,200/);
     expect(screen.getByLabelText("Sale price (whole taka)")).toHaveValue("4300");
+  });
+
+  it("names the normal price, also while a campaign sells for less", async () => {
+    const answer = sale(0, "t1").sale;
+    const [own] = answer.sales;
+    const eid = { ...own, price_list_id: "plist_2", title: "Eid sale", amount: 4700 };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json(200, { sale: { ...answer, sales: [], other_sales: [eid] } })),
+    );
+    mount();
+    expect(await screen.findByText(/Normal price ৳5,000/)).toBeInTheDocument();
+    expect(screen.getByText(/Eid sale/)).toBeInTheDocument();
+    expect(screen.queryByText(/Customers pay ৳5,000/)).toBeNull();
   });
 });
