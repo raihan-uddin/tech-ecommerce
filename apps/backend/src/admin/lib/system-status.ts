@@ -16,6 +16,8 @@ export type SystemStatus = {
   emails: { waiting: number; failed: number; failed_days: number } | null;
   deleted_locations_linked: string[] | null;
   private_files: number | null;
+  /** The server has the key for two-factor sign-in (issue 2138). Only the Owner gets this. */
+  two_factor_key?: boolean;
 };
 
 type Badge = { label: Text; color: "green" | "orange" | "red" | "grey" };
@@ -143,6 +145,31 @@ export function partBadge(part: Part, status: SystemStatus): Badge {
   return part === "email" && state === "ok" && status.email_test_mode
     ? { label: { en: "Test mode", bn: "টেস্ট মোড" }, color: "orange" }
     : STATES[state];
+}
+
+/** The Owner's row about the server's key for two-factor sign-in (issue 2138). */
+export const TWO_FACTOR_KEY: { label: Text; help: Text } = {
+  label: { en: "Two-factor sign-in", bn: "টু-ফ্যাক্টর লগইন" },
+  help: {
+    en: "Whether the server has the key that two-factor sign-in needs. Only the Owner sees this line.",
+    bn: "টু-ফ্যাক্টর লগইনের জন্য যে সিক্রেট কী লাগে, সেটি সার্ভারে আছে কি না। এই লাইনটি শুধু মালিক দেখেন।",
+  },
+};
+export function twoFactorKeyState(isSet: boolean): { badge: Badge; lines: Text[] } {
+  return isSet
+    ? {
+        badge: { label: { en: "Key is set", bn: "সিক্রেট কী সেট করা আছে" }, color: "green" },
+        lines: [],
+      }
+    : {
+        badge: { label: { en: "Key is missing", bn: "সিক্রেট কী নেই" }, color: "orange" },
+        lines: [
+          {
+            en: "Staff can't set up two-factor authentication until the server has this key. Tell the developer.",
+            bn: "এই সিক্রেট কী সার্ভারে না থাকা পর্যন্ত স্টাফ টু-ফ্যাক্টর সেটআপ করতে পারবেন না। ডেভেলপারকে জানান।",
+          },
+        ],
+      };
 }
 
 /** What stands under a part's help line. */
