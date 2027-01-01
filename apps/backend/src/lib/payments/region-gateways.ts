@@ -12,7 +12,7 @@ const staysText = (names: string) =>
  * is the way to stop offering it: that leaves the region as it is.
  *
  * Our own code sets regions with workflows, not over HTTP, and never comes through here.
- * Not covered: `POST /admin/workflows-executions/:id/run` (Owner only) can run such a workflow too.
+ * The workflow engine's own run route is refused for every role (issue 2246, route-table.ts).
  */
 export async function keepGatewaysInRegion(
   req: MedusaRequest,

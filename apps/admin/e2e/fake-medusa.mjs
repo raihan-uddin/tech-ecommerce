@@ -634,7 +634,8 @@ function priceTableRoute(req, url, body) {
 // Each variant of the Prices catalogue has a stock item with a level per location, except the
 // Recorder (a kit: read-only) and the Cable (not counted). Where staff may change stock is the
 // Stock card's `stock.own`. `/fake/prices/stock {variant, location, stocked}` is someone else's
-// count meanwhile; `/fake/prices/stock-lock {on}` holds the stock lock (409, number unchanged).
+// count meanwhile; `/fake/prices/stock-lock {on}` holds the stock lock (409, number unchanged);
+// `/fake/prices/stock-read {fail}` makes reading the stock fail (500).
 const itemOf = (variantId) => variantId.replace("variant_", "iitem_");
 function freshPriceStock() {
   const levels = new Map();
@@ -648,7 +649,7 @@ function freshPriceStock() {
       [LOCATIONS[1].id]: { stocked: 3, reserved: 0 },
     });
   }
-  return { levels, lock: false };
+  return { levels, lock: false, readFails: false };
 }
 let priceStock = freshPriceStock();
 function priceStockRoute(req, url, body) {
@@ -657,6 +658,7 @@ function priceStockRoute(req, url, body) {
     const ids = url.searchParams.get("product_ids");
     if (!ids) return null;
     if (!has("stock.view")) return [403, { message: "forbidden" }];
+    if (priceStock.readFails) return [500, { message: "down" }];
     const wanted = new Set(ids.split(","));
     const rows = priceCatalogue
       .filter((p) => wanted.has(p.id))
@@ -1149,6 +1151,10 @@ const server = createServer(async (req, res) => {
     const level = priceStock.levels.get(vid)?.[location];
     if (level) level.stocked = stocked;
     return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/prices/stock-read") {
+    priceStock.readFails = !!JSON.parse(raw).fail;
+    return send(res, 200, {});
   }
   if (req.method === "POST" && url.pathname === "/fake/prices/stock-lock") {
     priceStock.lock = !!JSON.parse(raw).on;

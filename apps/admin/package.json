@@ -16,6 +16,7 @@
   "dependencies": {
     "@tanstack/react-query": "5.107.1",
     "@technova/clients": "workspace:*",
+    "@technova/permissions": "workspace:*",
     "@technova/tokens": "workspace:*",
     "@technova/ui": "workspace:*",
     "next": "16.5.3",

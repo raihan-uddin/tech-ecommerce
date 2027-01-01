@@ -78,6 +78,11 @@ describe("stockChanges", () => {
     expect(out.valid).toHaveLength(1);
   });
 
+  it("the number seen typed again is no change, whatever the table shows now", () => {
+    const out = stockChanges(["v1"], s, { [cellKey("v1", A.id)]: { text: "4", seen: 4 } });
+    expect(out).toEqual({ valid: [], invalid: [] });
+  });
+
   it("numbers the API does not take need a fix", () => {
     for (const text of ["", "-1", "2.5", "abc", "1000001"]) {
       expect(stockChanges(["v1"], s, { [cellKey("v1", A.id)]: { text, seen: 5 } }).invalid).toEqual(

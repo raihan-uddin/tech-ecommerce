@@ -573,7 +573,7 @@ test("⌘K to another product asks first while a card has changes", async ({ pag
   await open(page);
   const name = card(page, "Basics").getByLabel("Name");
   await name.fill("Not saved yet");
-  await page.getByRole("button", { name: /Ask or jump anywhere/ }).click();
+  await page.getByRole("button", { name: /Search products or pages/ }).click();
   const palette = page.getByRole("dialog");
   await palette.getByRole("combobox").fill("TN-NVR");
   const other = palette.getByRole("option", { name: /Zenit Recorder 16/ });
