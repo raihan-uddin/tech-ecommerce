@@ -5,6 +5,12 @@ export const belowMarginMessage = (names: string) =>
 export const NEEDS_COST_VIEW =
   "Not saved. Your role cannot see cost prices, so it cannot set a new or lower price for a product that has one. Ask the Owner or a manager.";
 
+/** A price typed on a staff order or an order edit (lib/order-price-guard.ts). */
+export const orderBelowMarginMessage = (names: string) =>
+  `Not saved. Too low for: ${names}. Only the Owner can sell below cost plus your minimum margin, with a reason. Give a higher price, or ask the Owner.`;
+export const ORDER_NEEDS_COST_VIEW =
+  "Not saved. Your role cannot see cost prices, so it cannot sell a product below the shop's price. Ask the Owner or a manager.";
+
 /** More than any real variant has in one place: each is compared with the others. */
 export const MAX_PRICES = 50;
 export const TOO_MANY_PRICES = `Nothing was saved. One variant can have at most ${MAX_PRICES} prices of its own, and at most ${MAX_PRICES} in one price list.`;

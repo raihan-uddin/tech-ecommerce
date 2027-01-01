@@ -100,10 +100,17 @@ export const ORDER_PRICE_FIELDS = [
   "amount", // shipping method amount on a draft order (security re-test G1)
 ];
 
-/** Draft-order and order-edit writes: `base`, plus `prices.edit` when the body sets a price. */
+/**
+ * Draft-order and order-edit writes: `base`, plus `prices.edit` when the body sets a price. With the
+ * reason for a price that is too low (lib/order-price-guard.ts): Owner only.
+ */
 const orderWrite = (base: string): Need => ({
   check: ({ body }) =>
-    hasKeyDeep(body, ORDER_PRICE_FIELDS) ? all(base, "prices.edit") : key(base),
+    hasKeyDeep(body, ["below_margin_reason"])
+      ? OWNER
+      : hasKeyDeep(body, ORDER_PRICE_FIELDS)
+        ? all(base, "prices.edit")
+        : key(base),
 });
 
 /**

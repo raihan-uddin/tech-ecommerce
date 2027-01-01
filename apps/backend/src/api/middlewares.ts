@@ -177,6 +177,7 @@ import {
   variantBatchMarginGuard,
   variantPriceMarginGuard,
 } from "../lib/price-margin-routes";
+import { newOrderPrices, orderPricesConfirm, orderPriceTyped } from "../lib/order-price-guard";
 import {
   campaignPromotionsWrite,
   campaignWrite,
@@ -2059,8 +2060,8 @@ export default defineMiddlewares({
       [
         [
           "/admin/order-edits/:id",
-          ["items", "items/item/:item_id", "shipping-method", "request"],
-          [""],
+          ["items", "items/item/:item_id", "items/:action_id", "shipping-method", "request"],
+          ["", "items/:action_id"],
           orderInPath,
         ],
         [
@@ -2068,6 +2069,7 @@ export default defineMiddlewares({
           [
             "items",
             "items/item/:item_id",
+            "items/:action_id",
             "promotions",
             "shipping-methods",
             "shipping-methods/method/:method_id",
@@ -2075,7 +2077,7 @@ export default defineMiddlewares({
             "confirm",
           ],
           // Taking a coupon or the delivery off a draft adds a line to the change as well.
-          ["", "promotions", "shipping-methods/method/:method_id"],
+          ["", "items/:action_id", "promotions", "shipping-methods/method/:method_id"],
           orderInPath,
         ],
         [
@@ -2106,11 +2108,26 @@ export default defineMiddlewares({
         })),
       ];
     }),
+    // No typed price below cost plus the minimum margin without the Owner's reason: while typing, and
+    // at Confirm, which decides. After the steps above, so under the order's lock.
+    ...["/admin/draft-orders/:id/edit", "/admin/order-edits/:id"].flatMap((edit) => [
+      ...["items", "items/item/:item_id", "items/:action_id"].map((step) => ({
+        matcher: `${edit}/${step}`,
+        methods: ["POST" as const],
+        middlewares: [orderPriceTyped],
+      })),
+    ]),
+    {
+      matcher: "/admin/draft-orders/:id/edit/confirm",
+      methods: ["POST"],
+      middlewares: [orderPricesConfirm],
+    },
+    { matcher: "/admin/draft-orders", methods: ["POST"], middlewares: [newOrderPrices] },
     // These change what the order owes. Medusa leaves a cash order without its open payment, or with
     // a wrong amount: put right before the answer, inside the lock (issue 1845).
     ...(
       [
-        ["/admin/order-edits/:id/confirm", stepOfOpenChange(orderInPath)],
+        ["/admin/order-edits/:id/confirm", [...stepOfOpenChange(orderInPath), orderPricesConfirm]],
         ["/admin/returns/:id/request", stepOfOpenChange(orderOfReturn, "return_id")],
         ["/admin/returns/:id/receive/confirm", stepOfOpenChange(orderOfReturn, "return_id")],
         ["/admin/returns/:id/cancel", [holdOrderLock(orderOfReturn)]],

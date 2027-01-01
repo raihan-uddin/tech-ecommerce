@@ -2,6 +2,7 @@ import { Modules } from "@medusajs/framework/utils";
 import { StepResponse } from "@medusajs/framework/workflows-sdk";
 import { createOrderWorkflow, updateCartPromotionsWorkflow } from "@medusajs/medusa/core-flows";
 import { normalEmail } from "../../lib/normal-email";
+import { assertNewOrderPrices, type PriceCheck } from "../../lib/order-price-guard";
 
 /**
  * A cart keeps its email in small letters (issue 2050). Medusa works out the promotions as part of
@@ -16,8 +17,13 @@ updateCartPromotionsWorkflow.hooks.setPromotionContext(async ({ cart }, { contai
   return new StepResponse({ email: normalEmail(email) });
 });
 
-/** The same for an order staff make: its email is typed, or read from the customer's record. */
-createOrderWorkflow.hooks.orderCreated(async ({ order }, { container }) => {
+/**
+ * The same for an order staff make: its email is typed, or read from the customer's record. Before
+ * it, the prices staff typed (lib/order-price-guard.ts): a workflow takes one handler per hook.
+ */
+createOrderWorkflow.hooks.orderCreated(async ({ order, additional_data }, { container }) => {
+  const check = additional_data?.price_check as PriceCheck | undefined;
+  if (check) await assertNewOrderPrices(container, order.id, check);
   if (!order.email || order.email === normalEmail(order.email)) return;
   await container
     .resolve(Modules.ORDER)

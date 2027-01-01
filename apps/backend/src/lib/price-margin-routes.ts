@@ -45,6 +45,10 @@ const WITH_REASON = [
   "/admin/price-lists",
   "/admin/price-lists/:id",
   "/admin/price-lists/:id/prices/batch",
+  // Staff orders and order edits (lib/order-price-guard.ts).
+  "/admin/draft-orders",
+  "/admin/draft-orders/:id/edit/confirm",
+  "/admin/order-edits/:id/confirm",
 ];
 /** For the audit entry (lib/audit/core-writes.ts): the reason, and the variants it was needed for. */
 type Locals = { belowMarginReason?: string; belowMarginVariants?: string[] };
