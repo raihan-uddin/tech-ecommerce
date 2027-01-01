@@ -259,3 +259,33 @@ export function categoryTree(
   walk(null, 0);
   return out;
 }
+
+/** j and k on the list: one row down or up, stopping at the ends; the first press lands on row 1. */
+export function stepRow(index: number, key: "j" | "k", count: number): number {
+  if (count === 0) return -1;
+  if (index < 0) return 0;
+  return key === "j" ? Math.min(index + 1, count - 1) : Math.max(index - 1, 0);
+}
+
+/** The bulk bar's request: `POST /admin/products/batch`, the status of each selected product. */
+export function batchBody(ids: readonly string[], status: "published" | "draft") {
+  return { update: ids.map((id) => ({ id, status })) };
+}
+
+/** "in Security › Cameras": where a category sits, for the Category picker. */
+export function categoryParents(list: readonly Category[]): Map<string, string> {
+  const byId = new Map(list.map((c) => [c.id, c]));
+  const out = new Map<string, string>();
+  for (const c of list) {
+    const names: string[] = [];
+    const seen = new Set([c.id]);
+    let parent = c.parent_category_id ? byId.get(c.parent_category_id) : undefined;
+    while (parent && !seen.has(parent.id)) {
+      seen.add(parent.id);
+      names.unshift(parent.name);
+      parent = parent.parent_category_id ? byId.get(parent.parent_category_id) : undefined;
+    }
+    if (names.length) out.set(c.id, names.join(" › "));
+  }
+  return out;
+}

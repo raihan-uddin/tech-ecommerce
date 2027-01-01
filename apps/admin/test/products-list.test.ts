@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { allowedRoute, refuse } from "../src/lib/admin-api.ts";
 import {
   DEFAULTS,
+  batchBody,
+  categoryParents,
   categoryTree,
   isFiltered,
   needChips,
@@ -9,6 +11,7 @@ import {
   parseParams,
   priceCell,
   statusOf,
+  stepRow,
   stockCell,
   toSearch,
   toggleNeed,
@@ -238,5 +241,42 @@ describe("categoryTree", () => {
       "1:IP cameras",
       "0:Orphan",
     ]);
+  });
+});
+
+describe("B · Modern list (issue 2360, slice 3)", () => {
+  it("j and k move one row and stop at the ends; the first press lands on the first row", () => {
+    expect(stepRow(-1, "j", 3)).toBe(0);
+    expect(stepRow(-1, "k", 3)).toBe(0);
+    expect(stepRow(0, "j", 3)).toBe(1);
+    expect(stepRow(2, "j", 3)).toBe(2);
+    expect(stepRow(1, "k", 3)).toBe(0);
+    expect(stepRow(0, "k", 3)).toBe(0);
+    expect(stepRow(-1, "j", 0)).toBe(-1);
+  });
+
+  it("the bulk bar sends only each product's id and status", () => {
+    expect(batchBody(["prod_a", "prod_b"], "draft")).toEqual({
+      update: [
+        { id: "prod_a", status: "draft" },
+        { id: "prod_b", status: "draft" },
+      ],
+    });
+  });
+
+  it("names where a category sits, and survives a loop or a missing parent", () => {
+    const parents = categoryParents([
+      { id: "s", name: "Security", parent_category_id: null },
+      { id: "c", name: "Cameras", parent_category_id: "s" },
+      { id: "d", name: "Dome", parent_category_id: "c" },
+      { id: "x", name: "Orphan", parent_category_id: "gone" },
+      { id: "l1", name: "Loop 1", parent_category_id: "l2" },
+      { id: "l2", name: "Loop 2", parent_category_id: "l1" },
+    ]);
+    expect(parents.get("d")).toBe("Security › Cameras");
+    expect(parents.get("c")).toBe("Security");
+    expect(parents.has("s")).toBe(false);
+    expect(parents.has("x")).toBe(false);
+    expect(parents.get("l1")).toBe("Loop 2");
   });
 });

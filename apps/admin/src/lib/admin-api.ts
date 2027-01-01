@@ -7,7 +7,7 @@ import type { FetchLike } from "./medusa-auth.ts";
  *
  * Only the paths R1 screens use are forwarded. A screen that needs one more adds it here, in one
  * place to review. A `:name` segment is one id of that kind (ID below); every other segment must
- * match exactly, case included. So `/admin/products/batch` is not `/admin/products/:product`.
+ * match exactly, case included. So `/admin/products/export` is not `/admin/products/:product`.
  */
 type Method = "GET" | "POST";
 
@@ -31,6 +31,9 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/products-overview" },
   { methods: ["GET"], path: "/admin/brands" },
   { methods: ["GET"], path: "/admin/product-categories" },
+  // The list's bulk bar (issue 2360): publish or make draft. The route table checks each product
+  // with productBatch, so prices and stock settings in the body still need their own rights.
+  { methods: ["POST"], path: "/admin/products/batch" },
   // A new product (R1-14): the sales channel the shop sells through.
   { methods: ["GET"], path: "/admin/shop-channel" },
   // Product screen: basics, a new product, specifications (R1-8, R1-11).

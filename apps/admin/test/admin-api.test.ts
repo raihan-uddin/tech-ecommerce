@@ -128,9 +128,35 @@ describe("allowedRoute", () => {
     ).toBeNull();
   });
 
+  it("lets through the bulk bar's batch as a POST only, not as a product id (issue 2360)", () => {
+    expect(allowedRoute("POST", "/admin/products/batch")).not.toBeNull();
+    expect(allowedRoute("POST", "/admin/products/batch")?.multipart).toBeUndefined();
+    expect(allowedRoute("GET", "/admin/products/batch")).toBeNull();
+    expect(allowedRoute("POST", "/admin/products/Batch")).toBeNull();
+    expect(allowedRoute("POST", "/admin/products/batch/")).toBeNull();
+    expect(
+      refuse({
+        ...base,
+        method: "POST",
+        path: "/admin/products/batch",
+        contentType: "application/json",
+        contentLength: 80,
+      }),
+    ).toBeNull();
+    expect(
+      refuse({
+        ...base,
+        method: "POST",
+        path: "/admin/products/batch",
+        contentType: "multipart/form-data; boundary=x",
+        contentLength: 80,
+      }),
+    ).toEqual({ status: 415, error: "type" });
+  });
+
   it("refuses Medusa's own routes that share a prefix with an allowed one", () => {
     for (const [method, path] of [
-      ["POST", "/admin/products/batch"],
+      ["GET", "/admin/products/batch"],
       ["POST", "/admin/products/export"],
       ["POST", "/admin/products/import"],
       ["POST", "/admin/products/imports"],

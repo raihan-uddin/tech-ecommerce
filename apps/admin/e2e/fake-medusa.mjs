@@ -647,6 +647,8 @@ const products = [
     };
   }),
 ];
+// The bulk bar (issue 2360) changes statuses; /log/reset puts them back.
+const STATUSES = new Map(products.map((p) => [p.id, p.status]));
 const TABS = [
   "all",
   "published",
@@ -768,6 +770,7 @@ const server = createServer(async (req, res) => {
     resetPrices();
     pricesOn = false;
     priceCatalogue = freshPriceCatalogue();
+    for (const p of products) p.status = STATUSES.get(p.id);
     return send(res, 204);
   }
   if (req.method === "GET" && url.pathname === "/fake/headers") {
@@ -919,6 +922,19 @@ const server = createServer(async (req, res) => {
     return send(res, 200, { files: [{ id: `file_${uploads}`, url: photo(`upload-${uploads}`) }] });
   }
   if (req.method === "POST") bodies.set(url.pathname, body);
+  // The list's bulk bar (issue 2360): as the route table, catalogue.edit changes a status.
+  if (req.method === "POST" && url.pathname === "/admin/products/batch") {
+    if (!me.permissions.includes("catalogue.edit")) {
+      return send(res, 403, { message: "Your role does not allow this." });
+    }
+    const updated = [];
+    for (const change of body?.update ?? []) {
+      const p = products.find((x) => x.id === change.id);
+      if (p && change.status) p.status = change.status;
+      if (p) updated.push({ id: p.id, status: p.status });
+    }
+    return send(res, 200, { created: [], updated, deleted: { ids: [] } });
+  }
   const priced = priceTableRoute(req, url, body);
   if (priced) return send(res, priced[0], priced[1]);
   const madeAnswer = newProductRoute(req, url, body); // Add a new product (issue 2318)

@@ -45,8 +45,15 @@ async function overviewCalls(): Promise<number> {
   return log.filter((l) => l === "GET /admin/products-overview").length;
 }
 
-const rows = (page: Page) => page.locator("tbody tr");
+// The table from md up, a card per product on phones (B · Modern, issue 2360): whichever shows.
+const rows = (page: Page) => page.locator("tbody tr:visible, li[data-key]:visible");
 const row = (page: Page, name: string) => rows(page).filter({ hasText: name });
+
+/** Type into a picker (Combobox) and click the suggestion. */
+async function pick(page: Page, label: string, typed: string, option: RegExp) {
+  await page.getByRole("combobox", { name: label }).fill(typed);
+  await page.getByRole("option", { name: option }).click();
+}
 
 async function shot(page: Page, name: string) {
   if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
@@ -137,11 +144,11 @@ test("search and every filter work together in the URL", async ({ page }) => {
 
   await page.getByLabel("Search").fill("");
   await expect(page).toHaveURL(/\/catalogue$/);
-  await page.getByLabel("Brand").fill("Acme Vision");
+  await pick(page, "Brand", "Acme", /^Acme Vision/);
   await expect(page).toHaveURL(new RegExp(`\\?brand=${ACME}$`));
   await expect(rows(page)).toHaveCount(2);
 
-  await page.getByLabel("Category").selectOption(CAMERAS);
+  await pick(page, "Category", "cam", /^Cameras/);
   await expect(page).toHaveURL(new RegExp(`brand=${ACME}&category=${CAMERAS}$`));
   await expect(rows(page)).toHaveCount(2);
   // The box follows the URL, so it changes once the list has moved.
@@ -170,7 +177,7 @@ test("search and every filter work together in the URL", async ({ page }) => {
   await page.goto(shared);
   await expect(rows(page)).toHaveCount(1);
   await expect(row(page, "Zenit Recorder 16")).toBeVisible();
-  await expect(page.getByLabel("Brand")).toHaveValue("Bolt Networks");
+  await expect(page.getByRole("combobox", { name: "Brand" })).toHaveValue("Bolt Networks");
   // Links from before the Needs work chips (issue 2367) keep working.
   await expect(
     page.getByRole("group", { name: "Needs work" }).getByRole("button", { name: /^No price/ }),
@@ -438,4 +445,123 @@ test("Needs work chips fit at 1440 and 390", async ({ page }) => {
     expect(overflow, String(width)).toBe(false);
     await shot(page, `products-needs-work-${width}`);
   }
+});
+
+// Issue 2360, slice 3: B · Modern list.
+const EDITOR = [...OWNER, "catalogue.edit"];
+const bulkBar = (page: Page) => page.getByRole("region", { name: "Change the selected products" });
+
+test("bulk bar: select rows, make them drafts, publish them again", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await as(page, EDITOR);
+  await page.goto("/catalogue?q=acme");
+  await expect(rows(page)).toHaveCount(2);
+  await expect(bulkBar(page)).toHaveCount(0);
+  await page.getByRole("checkbox", { name: "Select Acme Dome 4MP" }).check();
+  await page.getByRole("checkbox", { name: "Select Acme Bullet range" }).check();
+  await expect(bulkBar(page)).toContainText("2 selected");
+  await expect(page.getByRole("checkbox", { name: "Select all on this page" })).toBeChecked();
+  await shot(page, "products-bulk-1440");
+
+  await bulkBar(page).getByRole("button", { name: "Make draft" }).click();
+  await expect(page.getByText("2 products are drafts now")).toBeVisible();
+  await expect(bulkBar(page)).toHaveCount(0);
+  await expect(row(page, "Acme Dome 4MP")).toContainText("Draft");
+  const sent = await (await fetch(`${fake}/fake/body?path=/admin/products/batch`)).json();
+  expect(sent).toEqual({
+    update: [
+      { id: "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B", status: "draft" },
+      { id: expect.stringMatching(/^prod_/), status: "draft" },
+    ],
+  });
+
+  // Select all on the page, then publish.
+  await page.getByRole("checkbox", { name: "Select all on this page" }).check();
+  await bulkBar(page).getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("2 products published")).toBeVisible();
+  await expect(row(page, "Acme Dome 4MP")).toContainText("Active");
+});
+
+test("bulk bar: a role without catalogue.edit has no boxes; a refusal is said", async ({
+  page,
+}) => {
+  await as(page, OWNER);
+  await page.goto("/catalogue");
+  await expect(rows(page)).toHaveCount(50);
+  await expect(page.getByRole("checkbox", { name: /^Select / })).toHaveCount(0);
+
+  // The server decides: the rights changed after the page was drawn.
+  await as(page, EDITOR);
+  await page.goto("/catalogue?q=zenit");
+  await expect(rows(page)).toHaveCount(2);
+  await page.getByRole("checkbox", { name: "Select Zenit Cable" }).check();
+  await as(page, OWNER);
+  await bulkBar(page).getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("Your role does not allow this.")).toBeVisible();
+  await expect(bulkBar(page)).toContainText("1 selected");
+});
+
+test("keyboard: / searches, j and k move, Enter opens", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await as(page, OWNER);
+  await page.goto("/catalogue?q=zenit");
+  await expect(rows(page)).toHaveCount(2);
+  await page.locator("body").click({ position: { x: 5, y: 500 } });
+  await page.keyboard.press("/");
+  await expect(page.getByLabel("Search")).toBeFocused();
+  // The last search is selected; letters typed replace it and stay there.
+  await page.keyboard.type("j");
+  await expect(page.getByLabel("Search")).toHaveValue("j");
+  await page.getByLabel("Search").fill("zenit");
+  await page.locator("body").click({ position: { x: 5, y: 500 } });
+
+  await page.keyboard.press("j");
+  await page.keyboard.press("j");
+  await page.keyboard.press("j");
+  await page.keyboard.press("k");
+  await expect(rows(page).nth(0)).toHaveClass(/outline-brand-primary/);
+  await page.keyboard.press("j");
+  await expect(rows(page).nth(1)).toHaveClass(/outline-brand-primary/);
+  const second = (await rows(page).nth(1).getAttribute("data-key")) ?? "";
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/catalogue/products/${second}$`));
+});
+
+test("sticky header under the top bar, no sideways scroll, cards on phones", async ({ page }) => {
+  await as(page, OWNER);
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.goto("/catalogue");
+  await expect(rows(page)).toHaveCount(50);
+  await page.mouse.wheel(0, 2000);
+  const head = page.getByRole("columnheader", { name: "Product", exact: true });
+  await expect
+    .poll(async () => {
+      const box = await page.locator("[data-top-bar]").boundingBox();
+      const bar = box ? box.y + box.height : 0;
+      const top = (await head.boundingBox())?.y ?? -1;
+      return Math.abs(top - bar) <= 2 || top - bar;
+    })
+    .toBe(true);
+  await shot(page, "products-sticky-1440");
+
+  for (const [width, height] of [
+    [768, 1000],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/catalogue");
+    await expect(rows(page)).toHaveCount(50);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(overflow, String(width)).toBe(false);
+    await shot(page, `products-b-${width}`);
+  }
+  // Phones: a card per product with its price and pills, opened by a tap.
+  await expect(page.locator("table")).toBeHidden();
+  const card = row(page, "Acme Dome 4MP");
+  await expect(card).toContainText("৳1,18,500");
+  await expect(card).toContainText("Unique");
+  await card.getByText("TN-CAM-0001").click();
+  await expect(page).toHaveURL(/\/catalogue\/products\/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B$/);
 });

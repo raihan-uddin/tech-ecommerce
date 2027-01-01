@@ -510,6 +510,26 @@ export const PRODUCTS = {
     other: "Hidden",
   },
   noPhoto: "No photo",
+  // Row select and the bulk bar (issue 2360, slice 3; B05 149:2125's dark bar).
+  select: {
+    row: (name: string) => `Select ${name}`,
+    page: "Select all on this page",
+  },
+  bulk: {
+    label: "Change the selected products",
+    selected: (n: string) => `${n} selected`,
+    publish: "Publish",
+    draft: "Make draft",
+    clear: "Clear",
+    working: "Saving…",
+    published: (n: number) => (n === 1 ? "1 product published" : `${n} products published`),
+    drafted: (n: number) => (n === 1 ? "1 product is a draft now" : `${n} products are drafts now`),
+    failed: "The change was not saved. Try again.",
+    forbidden: "Your role does not allow this.",
+  },
+  /** The keyboard help under the list. */
+  keys: "Press / to search, j and k to move, Enter to open.",
+  categoryIn: (parents: string) => `in ${parents}`,
   empty: {
     title: "No products yet",
     description: "Products appear here once they are added or imported.",
