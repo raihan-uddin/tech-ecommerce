@@ -66,7 +66,7 @@ test("the keyboard passes the rail in one step, and the site editor says where i
 test("a page asks the API for the staff member once", async ({ page }) => {
   await page.goto("/login");
   await signIn(page, "staff@example.com", "right-password");
-  await expect(access(page)).toContainText(/Permissions\s*1/);
+  await expect(access(page)).toContainText(/Role\s*Sales/);
   await reset();
   // The HTML only: the page's own script asks once more, through /api/admin.
   expect((await page.request.get("/")).status()).toBe(200);
@@ -95,13 +95,13 @@ test("staff can sign in, see their permissions, and sign out", async ({ page }) 
   await signIn(page, "staff@example.com", "right-password");
   await expect(home(page)).toBeVisible();
   await expect(page.getByRole("main").getByText("Signed in as sales")).toBeVisible();
-  await expect(access(page)).toContainText(/Permissions\s*1/);
+  await expect(access(page)).toContainText(/Role\s*Sales/);
   await expect(page.getByRole("navigation", { name: "Admin" })).toBeVisible();
   await expect(page).toHaveTitle("Home · Admin");
   // Nothing is offered before it works: search (⌘K) and the account menu; no Copilot yet.
   // Home's Refresh reads its numbers again (issue 2360, B01).
   await expect(page.getByRole("button")).toHaveText([
-    /^Ask or jump anywhere/,
+    /^Search products or pages/,
     "Account",
     "Refresh",
   ]);

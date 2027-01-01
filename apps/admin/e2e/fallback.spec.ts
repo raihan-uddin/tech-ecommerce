@@ -129,7 +129,7 @@ test("⌘K marks them as the old admin and opens them in a new tab", async ({ pa
   await as(page, OWNER);
   await page.goto("/");
   await expect(
-    page.getByRole("button", { name: /Ask or jump anywhere/ }).locator("kbd"),
+    page.getByRole("button", { name: /Search products or pages/ }).locator("kbd"),
   ).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Jump to a page or product" });

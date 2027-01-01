@@ -61,7 +61,14 @@ test("loading, then the data", async ({ page }) => {
   await answer({ status: 200, body: me, delayMs: 1500 });
   await openHome(page);
   await expect(page.getByRole("status").filter({ hasText: "Loading…" })).toBeAttached();
-  await expect(page.getByRole("region", { name: "Your access" })).toContainText(/Permissions\s*2/);
+  await expect(page.getByRole("region", { name: "Your access" })).toContainText(/Role\s*Sales/);
+  // Issue 2400: no count of permissions; the role's rights in plain words, on request.
+  const access = page.getByRole("region", { name: "Your access" });
+  await expect(access).not.toContainText("Permissions");
+  const rights = access.getByRole("listitem");
+  await expect(rights.first()).toBeHidden();
+  await access.getByText("What you can do").click();
+  await expect(rights).toHaveText(["View products and categories", "View orders"]);
 });
 
 test("empty", async ({ page }) => {
@@ -103,7 +110,7 @@ test("409: changed meanwhile, then load again", async ({ page }) => {
   await expect(page.getByText("Someone else changed this meanwhile")).toBeVisible();
   await page.getByRole("button", { name: "Load again" }).click();
   // The fake's own answer again.
-  await expect(page.getByRole("region", { name: "Your access" })).toContainText(/Permissions\s*1/);
+  await expect(page.getByRole("region", { name: "Your access" })).toContainText(/Role\s*Sales/);
 });
 
 test("503: the shop's server does not answer, with Retry", async ({ page }) => {
@@ -112,7 +119,7 @@ test("503: the shop's server does not answer, with Retry", async ({ page }) => {
   await expect(page.getByText("The shop's server does not answer")).toBeVisible();
   await page.getByRole("button", { name: "Retry" }).click();
   // The fake's own answer again.
-  await expect(page.getByRole("region", { name: "Your access" })).toContainText(/Permissions\s*1/);
+  await expect(page.getByRole("region", { name: "Your access" })).toContainText(/Role\s*Sales/);
 });
 
 test("no answer at all is the same state", async ({ page }) => {
