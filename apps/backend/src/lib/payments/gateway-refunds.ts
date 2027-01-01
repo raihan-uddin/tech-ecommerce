@@ -146,15 +146,18 @@ export const refundRequestId = (key: string) =>
 
 /** How long a refund waits for its turn and then for another refund of the same payment, in all. */
 const LOCK_WAIT_MS = 20_000;
-const lockTimeout = (until: number) =>
+export const lockTimeout = (until: number) =>
   `set local lock_timeout = '${Math.max(until - Date.now(), 1)}ms'`;
 
 // What keeps a database connection (the pool has 10) while it uses others has a line of its own, so
 // none waits for another kind: 3 refund requests, 1 change of keys, 3 settlements (`withPayment`),
 // 1 payment saved for an order (finish-paid-order.ts) and 1 theme (its own lock): 9 at most.
 const requests = atMost(3);
-/** Before that, the requests of one payment wait for each other: together they take one place. */
-const requestsOf = onePerKey();
+/**
+ * Before that, the refunds and settlements of one payment wait for each other: together they take
+ * one place.
+ */
+export const turnOfPayment = onePerKey();
 const keyChanges = atMost(1);
 
 /** The transaction of the refund request that is running (`oneRefundAtATime`). */
@@ -537,7 +540,7 @@ export function oneRefundAtATime(
       await done;
     });
   const inTurn = () => requests(until, () => new RefundBusy(OTHERS_FIRST), run);
-  requestsOf(paymentId, until, () => new RefundBusy(), inTurn).catch((err) => {
+  turnOfPayment(paymentId, until, () => new RefundBusy(), inTurn).catch((err) => {
     if (handedOn || res.headersSent) return; // the handler answers, or has
     next(locked || err instanceof RefundBusy ? err : new RefundBusy());
   });

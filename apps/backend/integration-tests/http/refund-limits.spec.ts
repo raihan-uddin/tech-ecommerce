@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { resetBkashTokens } from "../../src/lib/payments/bkash";
 import { whileNoRefundIsOpen } from "../../src/lib/payments/gateway-refunds";
@@ -232,6 +232,58 @@ medusaIntegrationTestRunner({
           expect(sentFor(p)).toBe(1);
           expect(await traces(p)).toEqual(once);
         }
+      });
+
+      it("three settlements of one slow payment take one place, and who waits too long for any lock is told so", async () => {
+        const [slow, other, cart, lock] = (await paid(4)) as [Payment, Payment, Payment, Payment];
+        const options = { now: true, settled: true };
+        const { gate, open: end } = hold();
+        const settle = jest.fn(() => gate.then(() => "settled"));
+        const late = jest.fn(async () => "done");
+        const said = (p: Payment, work: () => Promise<string>) =>
+          withPayment(p.id, work, options).catch((e: Error) => e.message);
+        const first = said(slow, settle);
+        await until(() => settle.mock.calls.length === 1);
+        const from = Date.now();
+        const more = [said(slow, late), said(slow, late)];
+        await new Promise((r) => setTimeout(r, 500));
+        expect(await said(other, async () => "other")).toBe("other");
+        expect(Date.now() - from).toBeLessThan(5000);
+
+        // Somebody else holds the cart's own lock, or the payment's.
+        const [row] = await sql<{ cart_id: string }>(
+          `select cart_id from cart_payment_collection c join payment p
+             on p.payment_collection_id = c.payment_collection_id where p.id = ?`,
+          [cart.id],
+        );
+        const held = container.resolve(Modules.LOCKING).execute(row!.cart_id, () => gate);
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+          transaction: (
+            fn: (trx: { raw: (q: string, b: unknown[]) => Promise<unknown> }) => Promise<void>,
+          ) => Promise<void>;
+        };
+        let locked = false;
+        const holding = pg.transaction(async (trx) => {
+          await trx.raw(
+            `select pg_advisory_xact_lock(hashtext('technova.refund_request'), hashtext(?))`,
+            [lock.id],
+          );
+          locked = true;
+          await gate;
+        });
+        await until(() => locked);
+        const told = await Promise.all([...more, said(cart, late), said(lock, late)]);
+        for (const text of told) expect(text).toContain("Other payments are being saved right now");
+        expect(Date.now() - from).toBeLessThan(25_000);
+        expect(late).not.toHaveBeenCalled();
+
+        end();
+        expect(await first).toBe("settled");
+        await Promise.all([held, holding]);
+        // An error of the work itself is not taken for a lock that was not free.
+        const own = async () => Promise.reject(new Error("Timed-out acquiring lock."));
+        expect(await said(slow, own)).toBe("Timed-out acquiring lock.");
+        for (const p of [slow, cart, lock]) expect(await said(p, late)).toBe("done");
       });
 
       it("all of them at their most: one connection is left, a customer's paid order is placed, and all end", async () => {
