@@ -171,9 +171,9 @@ test("leaving a typed form asks first; an empty one leaves at once (issue 2400)"
   await page.goto("/catalogue/products/new");
   await page.getByLabel("Name").fill("Dome Camera 4MP IR");
   await page.getByRole("link", { name: "Catalogue" }).click();
-  await expect.poll(() => asked).toEqual([
-    "You have changes that are not saved. Leave this page and lose them?",
-  ]);
+  await expect
+    .poll(() => asked)
+    .toEqual(["You have changes that are not saved. Leave this page and lose them?"]);
   await expect(page).toHaveURL(/\/catalogue\/products\/new$/);
   await expect(page.getByLabel("Name")).toHaveValue("Dome Camera 4MP IR");
 
