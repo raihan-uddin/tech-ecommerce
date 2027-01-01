@@ -727,6 +727,9 @@ export const PRODUCTS = {
     searchHelp: "Name, SKU or web address",
     brand: "Brand",
     brandPlaceholder: "All brands",
+    // Issue 2339: the brands are searched on the server, a page at a time.
+    brandMore: "Only the first brands are shown: type to find the others.",
+    brandLoadError: "The brands could not be read. Try again in a moment.",
     category: "Category",
     categoryAll: "All categories",
     subcats: "Include sub-categories",
@@ -1991,13 +1994,24 @@ export const ORDERS = {
       other:
         "Not saved. What you typed is kept: try again, and if it keeps happening, tell our support.",
     },
+    // The order's invoice (issue 2406): a PDF in a new tab, from the shop's business details.
+    invoice: "Print the invoice",
+    invoiceBn: "Invoice in বাংলা",
+    invoiceHelp: "Opens the invoice as a PDF in a new tab. Print it from there.",
     act: {
       pack: "Pack",
       booking: "Book the courier",
-      invoice: "Print the invoice",
       returns: "Returns and refunds",
     },
   },
+} as const;
+
+/** The invoice's tab when there is no PDF to show (issue 2406): one plain sentence. */
+export const FILE_FAILED = {
+  forbidden: "Your role does not allow this.",
+  notFound: "This order was not found, so there is no invoice. Close this tab.",
+  other: "The invoice could not be made just now. Close this tab and try again.",
+  refused: "Open the invoice again from the order.",
 } as const;
 
 // --- Product screen: quantity prices (issue 2366) ---

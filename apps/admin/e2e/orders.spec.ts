@@ -127,7 +127,7 @@ test("1440: stages with counts, rows, filters and the order drawer", async ({ pa
   await expect(d).toContainText("Not packed yet.");
   await expect(d).toContainText("Order note");
   // Each step opens the old admin's order page, and says so.
-  for (const name of ["Pack", "Book the courier", "Print the invoice", "Returns and refunds"]) {
+  for (const name of ["Pack", "Book the courier", "Returns and refunds"]) {
     const link = d.getByRole("link", {
       name: `${name} (opens the old admin) (opens in a new tab)`,
     });
@@ -328,6 +328,29 @@ test("records a COD call and a staff note; the list follows (issue 2405)", async
   ]);
 });
 
+test("a call saved in a drawer opened from the search: the search is read again", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await as(page, MANAGER);
+  await page.goto("/orders");
+  await page.getByRole("searchbox", { name: "Find an order" }).fill(no(1100));
+  // The number also matches phone numbers; the order itself is among the hits.
+  await expect(page.getByRole("heading", { name: /^Orders found: \d+$/ })).toBeVisible();
+  await page
+    .getByRole("region", { name: /^Orders found/ })
+    .getByRole("link", { name: `Open order ${no(1100)}` })
+    .click();
+  const d = drawer(page);
+  const searches = async () => (await apiLog()).filter((l) => l === "GET /admin/orders").length;
+  const asked = await searches();
+  await d.getByRole("combobox", { name: "Call result" }).selectOption({ label: "No answer" });
+  await d.getByRole("button", { name: "Save call" }).click();
+  await expect(d.getByRole("status").filter({ hasText: "Call saved." })).toBeVisible();
+  await expect(d).toContainText("COD call: No answer");
+  await expect.poll(searches).toBeGreaterThan(asked);
+});
+
 test("a refused note keeps the text and says why", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await as(page, MANAGER);
@@ -351,6 +374,68 @@ test("a refused note keeps the text and says why", async ({ page }) => {
   await d.getByRole("button", { name: "Add note" }).click();
   await expect(d.getByRole("status").filter({ hasText: "Note added." })).toBeVisible();
   await expect(d.getByRole("alert")).toHaveCount(0);
+});
+
+test("prints the invoice: a PDF through the pass-through, English or Bangla (issue 2406)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await as(page, WAREHOUSE);
+  await page.goto(`/orders?order=${FIRST}`);
+  const d = drawer(page);
+  const en = d.getByRole("link", { name: "Print the invoice (opens in a new tab)" });
+  const bn = d.getByRole("link", { name: "Invoice in বাংলা (opens in a new tab)" });
+  await expect(en).toHaveAttribute("href", `/api/admin/orders/${FIRST}/invoice.pdf?locale=en`);
+  await expect(bn).toHaveAttribute("href", `/api/admin/orders/${FIRST}/invoice.pdf?locale=bn`);
+  await expect(en).toHaveAttribute("target", "_blank");
+
+  // What the new tab gets, asked from the page as the link asks (same origin).
+  const open = (href: string) =>
+    page.evaluate(async (url) => {
+      const res = await fetch(url);
+      return {
+        status: res.status,
+        type: res.headers.get("content-type"),
+        disposition: res.headers.get("content-disposition"),
+        text: await res.text(),
+      };
+    }, href);
+  const got = await open((await bn.getAttribute("href"))!);
+  expect(got.status).toBe(200);
+  expect(got.type).toBe("application/pdf");
+  expect(got.disposition).toBe('inline; filename="invoice-1100.pdf"');
+  expect(got.text).toMatch(/^%PDF-1\.4\n% bn 1100/);
+  const seen = (await (
+    await fetch(`${fake}/fake/headers?path=/admin/orders/${FIRST}/invoice.pdf`)
+  ).json()) as Record<string, string>;
+  expect(seen.accept).toBe("application/pdf");
+  expect(seen.authorization).toMatch(/^Bearer /);
+
+  // A refusal is one plain sentence, not the API's JSON.
+  await fetch(`${fake}/fake/answer`, {
+    method: "POST",
+    body: JSON.stringify({
+      method: "GET",
+      path: `/admin/orders/${FIRST}/invoice.pdf`,
+      status: 404,
+      body: { message: "Order not found" },
+    }),
+  });
+  const gone = await open((await en.getAttribute("href"))!);
+  expect(gone.status).toBe(404);
+  expect(gone.type).toBe("text/plain; charset=utf-8");
+  expect(gone.text).toBe("This order was not found, so there is no invoice. Close this tab.");
+  // The tab reloaded (no same-origin mark): still refused, as one sentence, and the API not asked.
+  const invoiceAsks = async () =>
+    (await apiLog()).filter((l) => l === `GET /admin/orders/${FIRST}/invoice.pdf`).length;
+  const before = await invoiceAsks();
+  const reload = await page.request.get(`/api/admin/orders/${FIRST}/invoice.pdf?locale=en`);
+  expect(reload.status()).toBe(403);
+  expect(reload.headers()["content-type"]).toBe("text/plain; charset=utf-8");
+  expect(await reload.text()).toBe("Open the invoice again from the order.");
+  expect(await invoiceAsks()).toBe(before);
+  // Another file path, or a dot elsewhere, is not forwarded at all.
+  expect((await open(`/api/admin/orders/${FIRST}/label.pdf`)).status).toBe(403);
 });
 
 test("a role without orders.view is told so", async ({ page }) => {

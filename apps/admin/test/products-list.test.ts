@@ -3,6 +3,8 @@ import { allowedRoute, refuse } from "../src/lib/admin-api.ts";
 import {
   DEFAULTS,
   batchBody,
+  brandListPath,
+  brandOptions,
   categoryTree,
   isFiltered,
   needChips,
@@ -58,7 +60,31 @@ describe("the list's paths through the pass-through (issue 382)", () => {
     expect(
       allowedRoute("GET", "/admin/product-categories/pcat_01JG3Z8Q4W5E6R7T8Y9W0V1A2B"),
     ).toBeNull();
-    expect(allowedRoute("GET", "/admin/brands/brand_01JG3Z8Q4W5E6R7T8Y9W0V1A2B")).toBeNull();
+    // One brand is read by its id, for the Brand filter's name (issue 2339); never changed here.
+    const one = "/admin/brands/brand_01JG3Z8Q4W5E6R7T8Y9W0V1A2B";
+    expect(allowedRoute("GET", one)).not.toBeNull();
+    expect(allowedRoute("POST", one)).toBeNull();
+    expect(allowedRoute("DELETE", one)).toBeNull();
+    expect(allowedRoute("GET", "/admin/brands/brand_1")).toBeNull();
+    expect(allowedRoute("GET", `${one}/content`)).toBeNull();
+  });
+});
+
+describe("the Brand filter (issue 2339)", () => {
+  const a = { id: "brand_a", name: "Acme" };
+  const b = { id: "brand_b", name: "Bolt" };
+  it("searches the brands on the server, a page at a time", () => {
+    expect(brandListPath("")).toBe("/admin/brands?limit=50");
+    expect(brandListPath("  hik vision ")).toBe("/admin/brands?limit=50&q=hik+vision");
+    expect(brandListPath("x".repeat(150))).toBe(`/admin/brands?limit=50&q=${"x".repeat(100)}`);
+  });
+  it("keeps the chosen brand among the options when the page does not hold it", () => {
+    expect(brandOptions([a], b)).toEqual([
+      { value: "brand_b", label: "Bolt" },
+      { value: "brand_a", label: "Acme" },
+    ]);
+    expect(brandOptions([a, b], b).map((o) => o.value)).toEqual(["brand_a", "brand_b"]);
+    expect(brandOptions([a], null)).toEqual([{ value: "brand_a", label: "Acme" }]);
   });
 });
 

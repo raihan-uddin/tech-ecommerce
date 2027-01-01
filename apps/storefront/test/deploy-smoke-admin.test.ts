@@ -80,14 +80,23 @@ describe("smoke_admin (deploy.sh)", () => {
 
 // panel.<domain>, the new admin (issue 2308): checked only with the admin profile. Public, no
 // Access step (owner, 31 Dec 2026), whatever ADMIN_ACCESS says. compose() stands in for the
-// robots.txt read through Caddy: it prints ROBOTS.
-const panel = (env: Record<string, string>, failing = "", robots = "User-agent: *\nDisallow: /") =>
+// reads through Caddy: robots.txt prints ROBOTS, /login prints HEADERS as busybox wget -S does.
+const NO_STORE = "  HTTP/1.1 200 OK\r\n  Cache-Control: no-store\r\n  Content-Type: text/html\r";
+const panel = (
+  env: Record<string, string>,
+  failing = "",
+  robots = "User-agent: *\nDisallow: /",
+  headers = NO_STORE,
+) =>
   bash(
     `expect() { echo "EXPECT $2 $3$4\${5:+ $5 $6}"; [ "$4" != "$FAIL" ]; }
-    compose() { echo "COMPOSE $*" >&2; printf '%b\n' "$ROBOTS"; }
+    compose() {
+      echo "COMPOSE $*" >&2
+      case "$*" in *robots.txt*) printf '%b\n' "$ROBOTS" ;; *) printf '%b\n' "$HEADERS" >&2 ;; esac
+    }
     log() { echo "LOG $*"; }
     smoke_panel v1 2>/dev/null && echo RESULT ok || echo RESULT failed`,
-    { FAIL: failing, ROBOTS: robots, ...env },
+    { FAIL: failing, ROBOTS: robots, HEADERS: headers, ...env },
   );
 
 describe("smoke_panel (deploy.sh)", () => {
@@ -104,7 +113,7 @@ describe("smoke_panel (deploy.sh)", () => {
   });
 
   for (const profiles of ["admin", "storefront,cms,admin", "admin,storefront"]) {
-    it(`expects the sign-in page and a disallow-all robots.txt (${profiles})`, () => {
+    it(`expects the sign-in page with no-store and a disallow-all robots.txt (${profiles})`, () => {
       for (const access of [{}, { ADMIN_ACCESS: "on" }, { ADMIN_ACCESS: "off" }] as Record<
         string,
         string
@@ -112,6 +121,7 @@ describe("smoke_panel (deploy.sh)", () => {
         expect(panel({ COMPOSE_PROFILES: profiles, ...access })).toEqual([
           "EXPECT 200 panel.shop.test/login",
           "LOG   ✔ panel.shop.test/robots.txt disallows everything",
+          "LOG   ✔ panel.shop.test/login is sent with Cache-Control: no-store",
           "RESULT ok",
         ]);
       }
@@ -124,9 +134,30 @@ describe("smoke_panel (deploy.sh)", () => {
       const out = panel({ COMPOSE_PROFILES: "admin" }, "", robots);
       expect([robots, out.slice(1)]).toEqual([
         robots,
-        ["LOG   ✖ panel.shop.test/robots.txt does not disallow everything", "RESULT failed"],
+        [
+          "LOG   ✖ panel.shop.test/robots.txt does not disallow everything",
+          "LOG   ✔ panel.shop.test/login is sent with Cache-Control: no-store",
+          "RESULT failed",
+        ],
       ]);
     }
+  });
+
+  it("fails when the sign-in page may be cached: only Caddy's exact no-store passes (issue 2466)", () => {
+    for (const headers of [
+      "  HTTP/1.1 200 OK\r",
+      "  HTTP/1.1 200 OK\r\n  Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate\r",
+      "  HTTP/1.1 200 OK\r\n  Cache-Control: public, max-age=60\r",
+      "  HTTP/1.1 200 OK\r\n  X-Cache-Control: no-store\r",
+    ]) {
+      const out = panel({ COMPOSE_PROFILES: "admin" }, "", undefined, headers);
+      expect([headers, out.slice(2)]).toEqual([
+        headers,
+        ["LOG   ✖ panel.shop.test/login is not sent with Cache-Control: no-store", "RESULT failed"],
+      ]);
+    }
+    const lower = "  HTTP/1.1 200 OK\n  cache-control: no-store";
+    expect(panel({ COMPOSE_PROFILES: "admin" }, "", undefined, lower).at(-1)).toBe("RESULT ok");
   });
 
   it("deploy.sh runs it in the smoke test", () => {

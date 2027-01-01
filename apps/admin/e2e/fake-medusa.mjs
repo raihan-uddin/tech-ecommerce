@@ -875,6 +875,28 @@ const inTab = (p, tab) =>
   (tab === "distributor_copy" && p.content_status === "distributor_copy") ||
   (["needs_check", "possible_duplicates", "noindex"].includes(tab) && p[tab] === true);
 
+// --- Brand filter (issue 2339): more brands than one page. `POST /fake/brands {fillers: n}` puts
+// n brands before the seeded ones (as a shop sorted by rank would), so those fall off page one.
+let fillerBrands = 0;
+const filler = (i) => ({
+  id: `brand_01JG3Z8Q4W5E6R7T8Y9W0F${String(i).padStart(4, "0")}`,
+  name: `Filler brand ${String(i).padStart(3, "0")}`,
+});
+function brandFilterRoute(req, url) {
+  if (req.method !== "GET" || !url.pathname.startsWith("/admin/brands")) return undefined;
+  const all = [...Array.from({ length: fillerBrands }, (_, i) => filler(i + 1)), ...BRANDS];
+  const one = url.pathname.match(/^\/admin\/brands\/(brand_\w+)$/);
+  if (one) {
+    const found = all.find((b) => b.id === one[1]);
+    return found ? [200, { brand: found }] : [404, { message: "Brand not found" }];
+  }
+  if (url.pathname !== "/admin/brands" || !fillerBrands) return undefined;
+  const q = (url.searchParams.get("q") ?? "").toLowerCase();
+  const found = all.filter((b) => b.name.toLowerCase().includes(q));
+  const limit = Number(url.searchParams.get("limit") ?? 50);
+  return [200, { brands: found.slice(0, limit), count: found.length }];
+}
+
 function overview(params) {
   const stock = me.permissions.includes("stock.view");
   const prices = me.permissions.includes("prices.view");
@@ -902,7 +924,8 @@ function overview(params) {
   const limit = Number(params.get("limit") ?? 50);
   const offset = Number(params.get("offset") ?? 0);
   const strip = (p) => {
-    const row = { ...p };
+    // The row names its brand (issue 2339).
+    const row = { ...p, brand_name: BRANDS.find((b) => b.id === p.brand_id)?.name ?? null };
     if (!prices) for (const f of ["price", "price_varies", "call_for_price"]) delete row[f];
     if (!stock) for (const f of ["stock_state", "stock_total", "stock_by_location"]) delete row[f];
     return row;
@@ -1066,6 +1089,7 @@ const server = createServer(async (req, res) => {
     BRANDS.length = SEEDED.brands;
     CATEGORIES.length = SEEDED.categories;
     resetPromotions(); // Promotions (issue 2391)
+    fillerBrands = 0; // Brand filter (issue 2339)
     orderWrites.clear(); // COD calls and staff notes (issue 2405)
     return send(res, 204);
   }
@@ -1168,6 +1192,10 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === "POST" && url.pathname === "/fake/brand") {
     brand = { ...DEFAULT_BRAND, ...JSON.parse(raw) };
+    return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/brands") {
+    fillerBrands = Number(JSON.parse(raw).fillers) || 0;
     return send(res, 204);
   }
   if (req.method === "POST" && url.pathname === "/fake/slow") {
@@ -1294,6 +1322,19 @@ const server = createServer(async (req, res) => {
   if (stocked) return send(res, stocked[0], stocked[1]);
   const priced = priceTableRoute(req, url, body);
   if (priced) return send(res, priced[0], priced[1]);
+  // The order's invoice (issue 2406): a tiny PDF, orders.view, as invoice.pdf/route.ts sends it.
+  const invoice = url.pathname.match(/^\/admin\/orders\/(order_\w+)\/invoice\.pdf$/);
+  if (req.method === "GET" && invoice) {
+    if (!can("orders.view")) return send(res, 403, { type: "not_allowed", message: "Not allowed" });
+    const order = ORDERS_LIST.find((o) => o.id === invoice[1]);
+    if (!order) return send(res, 404, { type: "not_found", message: "Order not found" });
+    res.writeHead(200, {
+      "content-type": "application/pdf",
+      "content-disposition": `inline; filename="invoice-${order.display_id}.pdf"`,
+      "cache-control": "private, no-store",
+    });
+    return res.end(`%PDF-1.4\n% ${url.searchParams.get("locale")} ${order.display_id}\n%%EOF\n`);
+  }
   const orderAnswer = orderWriteRoute(req, url, body) ?? ordersRoute(req, url); // Orders (2360, 2405)
   if (orderAnswer) return send(res, ...orderAnswer);
   const madeAnswer = newProductRoute(req, url, body); // Add a new product (issue 2318)
@@ -1395,6 +1436,8 @@ const server = createServer(async (req, res) => {
       count: 1,
     });
   }
+  const brandAnswer = brandFilterRoute(req, url);
+  if (brandAnswer) return send(res, brandAnswer[0], brandAnswer[1]);
   if (req.method === "GET" && url.pathname === "/admin/brands") {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
     const found = BRANDS.filter((b) => b.name.toLowerCase().includes(q));

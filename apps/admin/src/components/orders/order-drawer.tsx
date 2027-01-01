@@ -15,6 +15,7 @@ import {
   dayQueuePath,
   detailPath,
   historyPath,
+  invoiceHref,
   notesOf,
   orderNumber,
   personName,
@@ -35,7 +36,6 @@ const D = ORDERS.drawer;
 const ACTIONS = [
   { id: "pack", right: "orders.fulfil" },
   { id: "booking", right: "orders.fulfil" },
-  { id: "invoice", right: "orders.view" },
   { id: "returns", right: "refunds.create" },
 ] as const;
 
@@ -212,6 +212,28 @@ function Actions({
   return (
     <section className="flex flex-col gap-2.5 rounded-xl bg-surface-tile p-3.5">
       <h3 className="text-body font-bold text-fg-primary">{D.actions}</h3>
+      {/* Everyone who sees the order may print it (orders.view); the API checks it again. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <a
+          href={invoiceHref(id, "en")}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={pillClass("primary")}
+        >
+          {D.invoice}
+          <span className="sr-only">{SHELL.newTab}</span>
+        </a>
+        <a
+          href={invoiceHref(id, "bn")}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={pillClass("ghost")}
+        >
+          {D.invoiceBn}
+          <span className="sr-only">{SHELL.newTab}</span>
+        </a>
+      </div>
+      <p className="text-body-sm text-fg-secondary">{D.invoiceHelp}</p>
       <p className="text-body-sm text-fg-secondary">{D.actionsHelp}</p>
       {href ? (
         <div className="flex flex-wrap gap-2">

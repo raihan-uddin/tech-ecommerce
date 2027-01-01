@@ -296,6 +296,10 @@ export function courierLabel(code: string | null, named: string | null): string 
   return named && named.toLowerCase() === code.toLowerCase() ? named : code;
 }
 
+/** The order's invoice through the pass-through (issue 2406): a PDF, opened in a new tab. */
+export const invoiceHref = (id: string, locale: "en" | "bn"): string =>
+  `/api/admin/orders/${id}/invoice.pdf?locale=${locale}`;
+
 export const historyPath = (id: string): `/admin/${string}` =>
   `/admin/audit?${new URLSearchParams({ entity_id: id, limit: "20", offset: "0" }).toString()}`;
 
