@@ -101,10 +101,20 @@ export const without = (old: unknown, now: unknown) => {
   return addresses(old).filter((x) => !kept.has(x.toLowerCase()));
 };
 
+/** As on the settings page (admin/routes/settings/business). */
+const PHONE_LABELS: Record<string, Pair | undefined> = {
+  sales: { en: "Sales", bn: "সেলস" },
+  support: { en: "Support", bn: "সাপোর্ট" },
+  installation: { en: "Installation", bn: "ইনস্টলেশন" },
+  accounts: { en: "Accounts", bn: "হিসাব" },
+  other: { en: "Other", bn: "অন্যান্য" },
+};
+
 const MAX_TEXT = 300;
-function shown(value: unknown): string {
+function shown(value: unknown, locale: keyof Pair): string {
+  const label = (v: unknown) => PHONE_LABELS[String(v)]?.[locale] ?? String(v);
   return Array.isArray(value)
-    ? value.map((p) => `${object(p).label}: ${object(p).number}`).join(", ")
+    ? value.map((p) => `${label(object(p).label)}: ${object(p).number}`).join(", ")
     : String(value ?? "");
 }
 const short = (text: string) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text);
@@ -113,9 +123,10 @@ const TOO_LONG: Pair = {
   bn: "বদলানো হয়েছে (লেখাটি এই ইমেইলের জন্য বেশি বড়: সেটিংসে দেখুন)",
 };
 export const fromTo = (old: unknown, now: unknown): Pair => {
-  const [from, to] = [shown(old), shown(now)];
+  const [from, to] = [shown(old, "en"), shown(now, "en")];
   const [a, b] = [short(from), short(to)];
   if (a === b && from !== to) return TOO_LONG;
+  const [oldBn, nowBn] = [short(shown(old, "bn")), short(shown(now, "bn"))];
   // The same at both ends: changed and set back, or changed after the "?" of a link.
   if (a === b) {
     return /^https?:/i.test(a)
@@ -125,10 +136,13 @@ export const fromTo = (old: unknown, now: unknown): Pair => {
         }
       : {
           en: `${a || "empty"} (changed and set back)`,
-          bn: `${a || "ফাঁকা"} (বদলে আবার আগের মতো করা হয়েছে)`,
+          bn: `${oldBn || "ফাঁকা"} (বদলে আবার আগের মতো করা হয়েছে)`,
         };
   }
-  return { en: `${a || "empty"} → ${b || "empty"}`, bn: `${a || "ফাঁকা"} → ${b || "ফাঁকা"}` };
+  return {
+    en: `${a || "empty"} → ${b || "empty"}`,
+    bn: `${oldBn || "ফাঁকা"} → ${nowBn || "ফাঁকা"}`,
+  };
 };
 
 export type SettingsChange = {
@@ -187,7 +201,10 @@ export async function settingsChange(
               en: `${added} added, ${removed} removed`,
               bn: `${added}টি যোগ হয়েছে, ${removed}টি বাদ গেছে`,
             }
-          : { en: "changed and set back", bn: "বদলে আবার আগের মতো করা হয়েছে" },
+          : {
+              en: "changed, but no address was added or removed",
+              bn: "বদলানো হয়েছে, তবে কোনো ঠিকানা যোগ বা বাদ হয়নি",
+            },
     });
   }
   const times = rows.flatMap((r) => [+new Date(r.first), +new Date(r.last)]);

@@ -147,6 +147,12 @@ medusaIntegrationTestRunner({
         await save("order_alerts", { emails: ["kept@example.test"] });
         expect(await run(31)).toBe(3); // the Owners, and new@example.test
         expect(to().filter((a) => a === "alerts@example.test")).toHaveLength(1);
+        // Only capitals.
+        await save("order_alerts", { emails: ["Kept@example.test"] });
+        expect(await run(31)).toBe(2);
+        expect(brevo.sent.at(-1)!.text).toContain(
+          "Order alert addresses: changed, but no address was added or removed",
+        );
       });
 
       it("with the email service down the save is done; the email goes out later, if still true", async () => {

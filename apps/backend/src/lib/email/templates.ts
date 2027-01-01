@@ -1309,19 +1309,19 @@ export function renderSettingsChanged(data: {
   const words = {
     en: {
       heading: "Shop settings were changed",
-      body: "Did you not expect this? Then put the settings right, and change the password of the account below.",
+      body: "Did nobody in the shop do this? First switch off the account under “Changed by”, in Settings → Roles & staff. Is it your own account? Then press “Reset” on the sign-in page and choose a new password. After that, put the settings right.",
       who: "Changed by",
       when: "Time",
       link: "Open the activity log",
-      nobody: "The system",
+      nobody: "The system (no staff account)",
     },
     bn: {
       heading: "শপের সেটিংস বদলানো হয়েছে",
-      body: "এই পরিবর্তনের কথা আপনার জানা না থাকলে সেটিংসগুলো ঠিক করে দিন, আর নিচের অ্যাকাউন্টটির পাসওয়ার্ড বদলান।",
+      body: "শপের কেউ এটা করেননি? তাহলে আগে Settings → Roles & staff-এ গিয়ে “কে বদলেছেন”-এর পাশে লেখা অ্যাকাউন্টটি বন্ধ করুন। সেটি আপনার নিজের অ্যাকাউন্ট হলে লগইন পেজে “Reset” চেপে নতুন পাসওয়ার্ড দিন। তারপর সেটিংস ঠিক করুন।",
       who: "কে বদলেছেন",
       when: "সময়",
       link: "অ্যাক্টিভিটি লগ খুলুন",
-      nobody: "সিস্টেম",
+      nobody: "সিস্টেম (কোনো স্টাফ অ্যাকাউন্ট নয়)",
     },
   };
   return render(

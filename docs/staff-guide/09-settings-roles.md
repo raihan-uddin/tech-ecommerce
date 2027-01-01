@@ -114,7 +114,7 @@ No codes either? The Owner does the same for you.
 **Settings → Activity log:** who changed what and when (prices, stock, orders, settings, roles). Owner, Manager and Accounts can open it. Check it when something changed and nobody knows why.
 
 - Choose what changed, or a date at **From** and **To**. **Details** shows the value before and after.
-- When the contact details, the couriers' tracking links, the words of a message or the order alert addresses change, every Owner gets an email a few minutes later. It says who changed what. Did nobody in the shop do this? Put the settings right, and change the password of the account in the email.
+- Every Owner gets an email, usually within 20 minutes, when one of these changes: the shop's phone numbers, WhatsApp, email addresses, map link or social links, a courier's tracking link, a message (its words, or whether it is sent), or the order alert addresses. It says who changed what. Did nobody in the shop do this? First switch that account off under **Roles & staff**. Is it your own? Then press **Reset** on the sign-in page and choose a new password. After that, put the settings right.
 - **Export CSV** saves the list that you see as a file. Only the Owner and Accounts can do this.
 - Orders, products and stock pages have a **History** card with their own last 20 changes.
 - Nobody can change or delete an entry. Keys and passwords are never shown in it.

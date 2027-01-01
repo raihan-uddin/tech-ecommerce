@@ -37,6 +37,12 @@ describe("which parts of a setting an Owner hears about", () => {
     expect(fromTo(link, `${link}b`).en).toMatch(/^changed \(too long/);
     expect(fromTo("017", link).en).toBe(`017 → ${link.slice(0, 300)}…`);
     expect(fromTo("017", "017").en).toBe("017 (changed and set back)");
+    const sales = (number: string) => [{ label: "sales", number }];
+    expect(fromTo(sales("017"), sales("018"))).toEqual({
+      en: "Sales: 017 → Sales: 018",
+      bn: "সেলস: 017 → সেলস: 018",
+    });
+    expect(fromTo(sales("017"), sales("017")).bn).toMatch(/^সেলস: 017 \(/);
     expect(fromTo(null, "017").bn).toBe("ফাঁকা → 017");
   });
 
