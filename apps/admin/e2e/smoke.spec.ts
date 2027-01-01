@@ -106,7 +106,7 @@ test("staff can sign in, see their permissions, and sign out", async ({ page }) 
     "aria-current",
     "page",
   );
-  await page.getByRole("link", { name: "Home" }).click();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
   await page.getByRole("button", { name: "Account" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
