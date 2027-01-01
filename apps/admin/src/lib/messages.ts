@@ -2253,6 +2253,7 @@ export const SETTINGS = {
       other: "These bands cannot be saved. Check the amounts.",
     },
   },
+} as const;
 
 /** Apps & integrations (issue 576, B07 149:2674): read only; set up in the old admin. */
 export const APPS = {
