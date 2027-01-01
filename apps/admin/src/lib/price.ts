@@ -31,7 +31,7 @@ export const pricingPath = (variant: string) => `/admin/variants/${variant}/pric
 export const shopPricePath = (variant: string) => `/admin/variants/${variant}/shop-price` as const;
 export const costPath = (variant: string) => `/admin/variants/${variant}/cost` as const;
 
-/** The highest shop price the server takes (MAX_SHOP_PRICE, set-variant-shop-price.ts). */
+/** The highest shop price the server takes (MAX_SHOP_PRICE, lib/shop-price.ts). */
 export const MAX_PRICE = 100_000_000;
 /** The card price lies between the cash price and this many times it (CARD_MAX_FACTOR). */
 export const CARD_MAX_FACTOR = 1.5;
