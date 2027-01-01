@@ -356,6 +356,9 @@ test("a second click or Enter right after an approval does not approve the next 
   expect(await approved()).toBe(2);
 });
 
+/** One button pressed again: sooner at the same spot is the rest of a double-click (issue 2499). */
+const notDouble = (page: Page) => page.waitForTimeout(450);
+
 test("a second click after a refusal does not approve the text that came instead", async ({
   page,
 }) => {
@@ -374,6 +377,7 @@ test("a second click after a refusal does not approve the text that came instead
   await expect(approve).toBeEnabled();
   expect((await state()).writes).toEqual([]);
   // Read, and decided: a new click is one.
+  await notDouble(page);
   await page.mouse.click(...at);
   await expect(approve).toHaveCount(0);
   expect((await state()).writes).toEqual([{ id: REVIEW(2), status: "approved" }]);
@@ -436,9 +440,6 @@ test("Back after changing tabs asks before typed text is lost", async ({ page })
   await expect(page).toHaveURL(/tab=unanswered$/);
   await expect(answer).toHaveValue("Yes, it can.");
 });
-
-/** One button pressed again: sooner at the same spot is the rest of a double-click (issue 2499). */
-const notDouble = (page: Page) => page.waitForTimeout(450);
 
 test("an action that closes a card asks before typed text is lost", async ({ page }) => {
   await as(page, ALL);
