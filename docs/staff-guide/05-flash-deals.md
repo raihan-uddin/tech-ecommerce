@@ -28,7 +28,7 @@ A flash deal is a short sale with a start and an end. It shows on the home page 
 
 Open the product on the shop, on a phone too. You see the deal price and the old price. Put the product in the cart and check the price.
 
-**Is it not the deal price?** Look at the product under **Edit prices** ([chapter 3](03-products.md)). If there is a number under **Price Bangladesh** that is lower than the deal price, customers pay that number. Empty that box and save.
+**Is it not the deal price?** Open the product and look at its box **Price** ([chapter 3](03-products.md)). If it says the product also has a **Price Bangladesh** lower than the deal price, customers pay that number. Type the shop price again with **Remove "Price Bangladesh" when I save** ticked, and save.
 
 ## What the card says
 

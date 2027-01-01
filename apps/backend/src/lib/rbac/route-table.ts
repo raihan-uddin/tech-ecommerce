@@ -372,6 +372,9 @@ const changeStockLocations =
  * the URL, status, categories, variants, prices, sales channels, brand …) needs `catalogue.edit`.
  * The only metadata key they may set here is `seo_noindex`, and only with `content.publish` too;
  * SEO and content text go through our own routes, which check them (issues 304, 303).
+ * `additional_data` is content-safe only when it holds nothing but `expected_updated_at` (the
+ * stale-write check, issue 2325) or is empty or null (no change); any other key, such as
+ * `brand_id`, needs `catalogue.edit`.
  */
 export const PRODUCT_CONTENT_FIELDS = new Set([
   "title",
@@ -389,9 +392,21 @@ export const productUpdate: Need = {
     const meta = b.metadata;
     const metaKeys =
       meta && typeof meta === "object" && !Array.isArray(meta) ? Object.keys(meta) : null;
+    const extra = b.additional_data;
+    const extraSafe =
+      extra === null ||
+      (!!extra &&
+        typeof extra === "object" &&
+        !Array.isArray(extra) &&
+        Object.keys(extra).every((k) => k === "expected_updated_at"));
     const contentOnly =
       fields.length > 0 &&
-      fields.every((f) => PRODUCT_CONTENT_FIELDS.has(f) || f === "metadata") &&
+      fields.every(
+        (f) =>
+          PRODUCT_CONTENT_FIELDS.has(f) ||
+          f === "metadata" ||
+          (f === "additional_data" && extraSafe),
+      ) &&
       (!("metadata" in b) || (metaKeys !== null && metaKeys.every((k) => k === "seo_noindex")));
     if (!contentOnly) return productWrite((c) => productEdit(c.body, c.params.id ?? ""));
     return metaKeys?.includes("seo_noindex")
@@ -654,6 +669,12 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/variants/:id/pricing", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/variants/:id/pricing", need: key("prices.edit") },
   { methods: ["POST"], path: "/admin/variants/:id/cost", need: key("cost.edit") },
+  // The shop price of a variant (issue 2311): the same rights as Medusa's variant price save.
+  {
+    methods: ["POST"],
+    path: "/admin/variants/:id/shop-price",
+    need: all("catalogue.edit", "prices.edit"),
+  },
   // Bulk (quantity) prices of a variant (issue 905).
   { methods: ["GET"], path: "/admin/variants/:id/quantity-prices", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/variants/:id/quantity-prices", need: key("prices.edit") },
@@ -1007,6 +1028,8 @@ export const ROUTE_TABLE: Rule[] = [
   // Products overview (issue 306): the list is catalogue data; stock columns need stock.view too
   // (checked in the route).
   { methods: ["GET"], path: "/admin/products-overview", need: key("catalogue.view") },
+  // The channel a new product is sold in (issue 2318): only for those who may create one.
+  { methods: ["GET"], path: "/admin/shop-channel", need: key("catalogue.edit") },
   // Demand board (#322): lists hold customer contact details.
   { methods: ["GET"], path: "/admin/demand/summary", need: key("demand.view") },
   { methods: ["GET"], path: "/admin/demand/alerts", need: key("demand.view") },

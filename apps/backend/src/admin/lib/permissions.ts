@@ -73,6 +73,15 @@ export function settingsRedirect(pathname: string, hidden: string[] | undefined)
   return settingsLanding(hidden);
 }
 
+/**
+ * Medusa's own "Invite user" page (Settings → Users → Invite) makes an invite without a role and
+ * has no "Copy link". Inviting is done under Roles & staff, which picks the role and copies the
+ * link when no email goes out (#2137). A direct load or the Users page's Invite button goes there.
+ */
+const STAFF_ROLES_PAGE = "/settings/staff-roles";
+export const inviteRedirect = (pathname: string): string | null =>
+  pathname.replace(/\/+$/, "") === "/settings/users/invite" ? STAFF_ROLES_PAGE : null;
+
 /** Until two-factor authentication is done, the profile is the only page that works (issue 289). */
 export function twoFactorRedirect(pathname: string, me: MyPermissions | undefined): string | null {
   return me?.two_factor && !pathname.startsWith(PROFILE_PAGE) ? PROFILE_PAGE : null;

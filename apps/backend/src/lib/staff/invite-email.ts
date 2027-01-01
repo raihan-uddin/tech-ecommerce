@@ -19,7 +19,7 @@ import type StaffInviteModuleService from "../../modules/staff-invite/service";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 
-/** Where an invite is accepted: the path the admin's own "Copy invite link" uses. */
+/** Where an invite is accepted: the path "Copy link" under Roles & staff → Waiting invites uses. */
 export const adminInviteUrl = (env: NodeJS.ProcessEnv, token: string) =>
   adminAppUrl(env, "/invite", token);
 
