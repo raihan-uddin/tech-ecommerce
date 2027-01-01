@@ -11,7 +11,8 @@ import { Combobox } from "../ui/index.ts";
  * The brands a brand picker offers (issue 2339): searched on the server for what is typed
  * (`setTyped`, the Combobox's `onQuery`), so a shop with more brands than one page finds them all;
  * the chosen brand is read by its id when that page does not hold it, so its name always shows.
- * `more`: the server holds more than it sent.
+ * `more`: the server holds more than it sent. `searching`: the answer for the typed text is not in
+ * yet (the Combobox's `loading`).
  */
 export function useBrandSearch(value: string) {
   const [typed, setTyped] = useState("");
@@ -32,7 +33,11 @@ export function useBrandSearch(value: string) {
   });
   const options = useMemo(() => brandOptions(listed, chosen.data?.brand), [listed, chosen.data]);
   const more = list.data !== undefined && list.data.count > list.data.brands.length;
-  return { options, more, isError: list.isError, setTyped };
+  // The answer for exactly what is typed is not in yet (typing, or the last answer is shown).
+  const wanted = typed.trim();
+  const searching =
+    wanted !== "" && !list.isError && !(q === wanted && list.isSuccess && !list.isPlaceholderData);
+  return { options, more, searching, isError: list.isError, setTyped };
 }
 
 /**
@@ -62,6 +67,7 @@ export function BrandFilter({
       recentKey={recentKey}
       noMatch={search.isError ? T.brandLoadError : undefined}
       more={search.more ? T.brandMore : undefined}
+      loading={search.searching}
     />
   );
 }

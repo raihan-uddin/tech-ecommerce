@@ -409,6 +409,8 @@ export function NewProductForm() {
                   // Locked while adding: a late answer must not replace a newer choice.
                   disabled={addBrand.isPending}
                   onCreate={(name) => setNewBrand(name)}
+                  // "Create …" only once the server has answered for exactly this name.
+                  loading={brandSearch.searching}
                   notAdded={addBrand.isError ? addBrand.variables : null}
                   onQuery={(q) => {
                     brandSearch.setTyped(q);

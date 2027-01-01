@@ -1151,6 +1151,7 @@ export const UI = {
     suggested: "Suggested",
     all: "All",
     create: (query: string) => `Create “${query}”`,
+    searching: "Searching…",
     more: (shown: number) => `Showing the first ${shown}. Type to narrow.`,
     selected: (n: number) => (n === 1 ? "1 chosen" : `${n} chosen`),
   },

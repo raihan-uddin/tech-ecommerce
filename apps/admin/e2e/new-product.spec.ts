@@ -477,6 +477,47 @@ test("the brand picker searches every brand on the server and still suggests (is
   await expect(brand).toHaveValue("Bolt Networks");
 });
 
+test("Create a brand is offered only once the search for that exact name has answered (issue 2339)", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/catalogue/products/new");
+  const brand = page.getByRole("combobox", { name: "Brand" });
+  const create = page.getByRole("option", { name: /^Create “/ });
+  // The first list is in before the slow answer is scripted.
+  await brand.focus();
+  await expect(page.getByRole("option", { name: /^Acme Vision/ })).toBeVisible();
+
+  // A slow answer without the brand: "Searching…" and no Create until it arrives, then Create.
+  await fakePost("/fake/answer", {
+    method: "GET",
+    path: "/admin/brands",
+    status: 200,
+    body: { brands: [], count: 0 },
+    delayMs: 1500,
+  });
+  await brand.fill("Nova Optics");
+  await expect(page.getByText("Searching…").first()).toBeVisible();
+  await expect(create).toHaveCount(0);
+  await expect(page.getByRole("option", { name: "Create “Nova Optics”" })).toBeVisible();
+  await expect(page.getByText("Searching…")).toHaveCount(0);
+
+  // A slow answer that holds the brand (any case): never a Create, the brand is offered instead.
+  await fakePost("/fake/answer", {
+    method: "GET",
+    path: "/admin/brands",
+    status: 200,
+    body: { brands: [{ id: "brand_01JG3Z8Q4W5E6R7T8Y9W0V1B09", name: "Orbit Optics" }], count: 1 },
+    delayMs: 1500,
+  });
+  await brand.fill("orbit optics");
+  await expect(page.getByText("Searching…").first()).toBeVisible();
+  await expect(create).toHaveCount(0);
+  await expect(page.getByRole("option", { name: /^Orbit Optics/ })).toBeVisible();
+  await expect(create).toHaveCount(0);
+  expect(await sent("/admin/brands")).toBeNull();
+});
+
 test("a missing brand and category are added from their pickers and used", async ({ page }) => {
   await signIn(page);
   await page.goto("/catalogue/products/new");
