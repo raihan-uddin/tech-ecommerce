@@ -1,4 +1,5 @@
 import type { FetchLike } from "./medusa-auth.ts";
+import { isRedirectBody, isRobotsBody, isTemplatesBody } from "./seo-center.ts";
 
 /**
  * The server-side pass-through to the shop's Admin API (issue 2310). The browser cannot call
@@ -24,6 +25,7 @@ const ID: Record<string, RegExp> = {
   promotion: new RegExp(`^promo_${ULID}$`),
   campaign: new RegExp(`^procamp_${ULID}$`),
   brand: new RegExp(`^brand_${ULID}$`),
+  redirect: new RegExp(`^redir_${ULID}$`),
 };
 
 /** Whether `value` is a product id, the same check the pass-through makes (a screen's address). */
@@ -159,6 +161,14 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET", "POST"], path: "/admin/seo/sitemaps", body: isEmptyBody },
   { methods: ["GET", "POST"], path: "/admin/seo/indexnow", body: isEmptyBody },
   { methods: ["GET"], path: "/admin/seo/feeds" },
+  // SEO slice 2 (issue 587): templates, redirects, the indexing list and crawlers. Each write is
+  // checked for its exact shape here; the API checks it again, with the rights and the audit log.
+  { methods: ["GET"], path: "/admin/seo/overrides" },
+  { methods: ["GET"], path: "/admin/seo/indexability" },
+  { methods: ["GET", "POST"], path: "/admin/settings/seo_templates", body: isTemplatesBody },
+  { methods: ["GET", "POST"], path: "/admin/settings/robots", body: isRobotsBody },
+  { methods: ["GET", "POST"], path: "/admin/redirects", body: isRedirectBody },
+  { methods: ["DELETE"], path: "/admin/redirects/:redirect" },
 ];
 
 /**

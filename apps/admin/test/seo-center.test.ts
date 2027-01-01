@@ -1,5 +1,14 @@
+import { emptySeoTemplates } from "@technova/clients/seo-templates";
 import { describe, expect, it } from "vitest";
 import {
+  blockedOf,
+  isRedirectBody,
+  isRobotsBody,
+  isTemplatesBody,
+  redirectBody,
+  redirectProblem,
+  templatesHaveProblem,
+  templatesOf,
   dhakaDay,
   feedLinks,
   productSeoHref,
@@ -16,12 +25,16 @@ describe("seoRights", () => {
       view: true,
       publish: false,
       catalogue: true,
+      settings: false,
     });
     expect(seoRights(["content.view", "content.publish"])).toEqual({
       view: true,
       publish: true,
       catalogue: false,
+      settings: true,
     });
+    // The settings route also takes settings.edit for templates and crawlers.
+    expect(seoRights(["content.view", "settings.edit"]).settings).toBe(true);
     expect(seoRights(["catalogue.view"]).view).toBe(false);
   });
 });
@@ -70,5 +83,111 @@ describe("productSeoHref and sendRefusal", () => {
     expect(sendRefusal(502, true)).toBe("sitemap");
     expect(sendRefusal(403, true)).toBe("forbidden");
     expect(sendRefusal(500, true)).toBe("error");
+  });
+});
+
+// Slice 2 (issue 587): the pass-through's body checks and the Add redirect form.
+function withoutHome(): Record<string, unknown> {
+  const t: Record<string, unknown> = { ...emptySeoTemplates() };
+  delete t.home;
+  return t;
+}
+
+describe("isTemplatesBody", () => {
+  const full = () => ({ value: emptySeoTemplates() });
+  it("takes every page type with both fields and languages, each a valid template", () => {
+    const body = full();
+    body.value.product.title.en = "{name} price in Bangladesh";
+    expect(isTemplatesBody(body)).toBe(true);
+  });
+  it("refuses other shapes, unknown variables and stray braces", () => {
+    const bad: unknown[] = [
+      null,
+      [],
+      emptySeoTemplates(),
+      { ...full(), base: null },
+      { value: { ...emptySeoTemplates(), blog: { title: { en: "", bn: "" } } } },
+      { value: withoutHome() },
+    ];
+    const unknownVar = full();
+    unknownVar.value.product.title.en = "{brand} camera";
+    const brace = full();
+    brace.value.home.description.bn = "shop }";
+    const number = full() as unknown as { value: { home: { title: { en: unknown } } } };
+    number.value.home.title.en = 5;
+    const extraLang = full() as unknown as { value: { home: { title: Record<string, string> } } };
+    extraLang.value.home.title.fr = "";
+    const long = full();
+    long.value.home.title.en = "x".repeat(121);
+    for (const b of [...bad, unknownVar, brace, number, extraLang, long]) {
+      expect(isTemplatesBody(b), JSON.stringify(b)).toBe(false);
+    }
+  });
+  it("fills a stored value in, and finds a template that cannot be saved", () => {
+    const t = templatesOf({ product: { title: { en: "{name}" } }, junk: 1 });
+    expect(t.product.title.en).toBe("{name}");
+    expect(t.home.description.bn).toBe("");
+    expect(templatesHaveProblem(t)).toBe(false);
+    t.brand.title.en = "{name}";
+    expect(templatesHaveProblem(t)).toBe(true);
+  });
+});
+
+describe("isRobotsBody", () => {
+  it("takes known crawler ids, each once", () => {
+    expect(isRobotsBody({ value: { blocked: [] } })).toBe(true);
+    expect(isRobotsBody({ value: { blocked: ["gptbot", "ccbot"] } })).toBe(true);
+    for (const b of [
+      { value: { blocked: ["gptbot", "gptbot"] } },
+      { value: { blocked: ["somebot"] } },
+      { value: { blocked: "gptbot" } },
+      { value: { blocked: [], allow: [] } },
+      { value: { blocked: [] }, extra: 1 },
+      { blocked: [] },
+    ]) {
+      expect(isRobotsBody(b), JSON.stringify(b)).toBe(false);
+    }
+    expect(blockedOf({ blocked: ["ccbot", "nope", "gptbot"] })).toEqual(["gptbot", "ccbot"]);
+  });
+});
+
+describe("redirects", () => {
+  it("sends a move or a gone page, nothing else", () => {
+    expect(redirectBody({ from: " /old ", to: "/new", type: "301" })).toEqual({
+      from_path: "/old",
+      to_path: "/new",
+      type: "301",
+    });
+    expect(redirectBody({ from: "/old", to: "/left-over", type: "410" })).toEqual({
+      from_path: "/old",
+      type: "410",
+    });
+  });
+  it("names the wrong field before sending", () => {
+    expect(redirectProblem({ from: "/a", to: "/b", type: "301" })).toEqual({});
+    expect(redirectProblem({ from: "https://x.example/a", to: "", type: "301" })).toEqual({
+      from: "path",
+      to: "need",
+    });
+    expect(redirectProblem({ from: "/a", to: "/a", type: "301" })).toEqual({ to: "same" });
+    expect(redirectProblem({ from: "/a", to: "//evil", type: "301" })).toEqual({ to: "path" });
+    expect(redirectProblem({ from: "/a?x=1", to: "", type: "410" })).toEqual({ from: "path" });
+  });
+  it("lets through the Add form's shape only", () => {
+    expect(isRedirectBody({ from_path: "/a", to_path: "/b" })).toBe(true);
+    expect(isRedirectBody({ from_path: "/a", to_path: "/b", type: "301" })).toBe(true);
+    expect(isRedirectBody({ from_path: "/a", type: "410" })).toBe(true);
+    for (const b of [
+      { from_path: "/a" },
+      { from_path: "/a", to_path: "/b", type: "410" },
+      { from_path: "/a", to_path: "/b", type: "302" },
+      { from_path: "a", to_path: "/b" },
+      { from_path: "/a", to_path: "https://x.example/" },
+      { from_path: "/a", to_path: "/b", id: "redir_1" },
+      { from_path: `/${"x".repeat(500)}`, to_path: "/b" },
+      [],
+    ]) {
+      expect(isRedirectBody(b), JSON.stringify(b)).toBe(false);
+    }
   });
 });

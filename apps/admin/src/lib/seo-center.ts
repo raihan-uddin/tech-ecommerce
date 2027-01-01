@@ -1,3 +1,10 @@
+import { CRAWLER_IDS, type CrawlerId } from "@technova/clients/robots";
+import {
+  emptySeoTemplates,
+  SEO_PAGE_TYPE_KEYS,
+  templateProblem,
+  type SeoTemplates,
+} from "@technova/clients/seo-templates";
 import { SEO_CENTER } from "./messages.ts";
 
 /**
@@ -77,8 +84,10 @@ export function seoRights(permissions: readonly string[]) {
     view: permissions.includes("content.view"),
     /** The buttons: run the report, count the sitemaps, send all pages. */
     publish: permissions.includes("content.publish"),
-    /** The products without SEO text (the products overview). */
+    /** The products without SEO text and the indexing list (the catalogue). */
     catalogue: permissions.includes("catalogue.view"),
+    /** Templates and crawlers: the settings route takes content.publish or settings.edit. */
+    settings: canEditSettings(permissions),
   };
 }
 export type SeoRights = ReturnType<typeof seoRights>;
@@ -102,8 +111,8 @@ export function sentToday(log: IndexNowLog | null, now: Date): number {
   return log && log.day === dhakaDay(now) ? log.count : 0;
 }
 
-/** The feed files of the shop, or null without a plain http(s) address. */
-export function feedLinks(site: string | null): { google: string; meta: string } | null {
+/** The shop's public origin, or null without a plain http(s) address. */
+export function siteOrigin(site: string | null): string | null {
   if (!site) return null;
   let url: URL;
   try {
@@ -114,7 +123,13 @@ export function feedLinks(site: string | null): { google: string; meta: string }
   if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password) {
     return null;
   }
-  return { google: `${url.origin}/feeds/google.xml`, meta: `${url.origin}/feeds/meta.csv` };
+  return url.origin;
+}
+
+/** The feed files of the shop, or null without a plain http(s) address. */
+export function feedLinks(site: string | null): { google: string; meta: string } | null {
+  const origin = siteOrigin(site);
+  return origin ? { google: `${origin}/feeds/google.xml`, meta: `${origin}/feeds/meta.csv` } : null;
 }
 
 /** The product's SEO card on its screen (`id="seo"`). */
@@ -129,4 +144,178 @@ export function sendRefusal(status: number, enabled: boolean): SendRefusal {
   if (status === 502) return "sitemap";
   if (status === 403) return "forbidden";
   return "error";
+}
+
+// --- Slice 2 (issue 587): templates, redirects, indexing and crawlers ------------------------
+
+/** Who may change templates and crawlers: the settings route takes either (route-table.ts). */
+export const canEditSettings = (permissions: readonly string[]) =>
+  permissions.includes("content.publish") || permissions.includes("settings.edit");
+
+const isPlain = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const hasKeys = (v: Record<string, unknown>, keys: readonly string[]) =>
+  Object.keys(v).sort().join() === [...keys].sort().join();
+
+export const TEMPLATE_FIELDS = ["title", "description"] as const;
+export const TEMPLATE_LANGS = ["en", "bn"] as const;
+
+/** `{value: SeoTemplates}`: every page type, both fields, both languages, each a valid template. */
+export function isTemplatesBody(json: unknown): boolean {
+  if (!isPlain(json) || !hasKeys(json, ["value"])) return false;
+  const value = json.value;
+  if (!isPlain(value) || !hasKeys(value, SEO_PAGE_TYPE_KEYS)) return false;
+  return SEO_PAGE_TYPE_KEYS.every((type) => {
+    const pair = value[type];
+    return (
+      isPlain(pair) &&
+      hasKeys(pair, TEMPLATE_FIELDS) &&
+      TEMPLATE_FIELDS.every((field) => {
+        const text = pair[field];
+        return (
+          isPlain(text) &&
+          hasKeys(text, TEMPLATE_LANGS) &&
+          TEMPLATE_LANGS.every(
+            (lang) =>
+              typeof text[lang] === "string" &&
+              templateProblem(type, field, text[lang] as string) === null,
+          )
+        );
+      })
+    );
+  });
+}
+
+/** Any template of the form that cannot be saved. */
+export const templatesHaveProblem = (value: SeoTemplates): boolean =>
+  SEO_PAGE_TYPE_KEYS.some((type) =>
+    TEMPLATE_FIELDS.some((field) =>
+      TEMPLATE_LANGS.some((lang) => templateProblem(type, field, value[type][field][lang])),
+    ),
+  );
+
+/** A stored value with every page type filled in ("" where nothing is saved). */
+export function templatesOf(stored: unknown): SeoTemplates {
+  const out = emptySeoTemplates();
+  if (!isPlain(stored)) return out;
+  for (const type of SEO_PAGE_TYPE_KEYS) {
+    for (const field of TEMPLATE_FIELDS) {
+      for (const lang of TEMPLATE_LANGS) {
+        const text = (stored[type] as Record<string, Record<string, unknown>> | undefined)?.[
+          field
+        ]?.[lang];
+        if (typeof text === "string") out[type][field][lang] = text;
+      }
+    }
+  }
+  return out;
+}
+
+/** `{value: {blocked: [...]}}`: known crawler ids, each once. */
+export function isRobotsBody(json: unknown): boolean {
+  if (!isPlain(json) || !hasKeys(json, ["value"])) return false;
+  const value = json.value;
+  if (!isPlain(value) || !hasKeys(value, ["blocked"]) || !Array.isArray(value.blocked)) {
+    return false;
+  }
+  const ids: readonly string[] = CRAWLER_IDS;
+  const blocked = value.blocked as unknown[];
+  return (
+    blocked.every((id) => typeof id === "string" && ids.includes(id)) &&
+    new Set(blocked).size === blocked.length
+  );
+}
+
+/** The blocked crawlers as saved, known ids only, in registry order. */
+export function blockedOf(stored: unknown): CrawlerId[] {
+  const raw = isPlain(stored) && Array.isArray(stored.blocked) ? stored.blocked : [];
+  return CRAWLER_IDS.filter((id) => raw.includes(id));
+}
+
+/** Longest path the API takes (lib/redirects.ts MAX_REDIRECT_PATH). */
+export const REDIRECT_PATH_MAX = 500;
+const SITE_PATH = /^\/(?![/\\])[^\s\\?#]*$/;
+
+/** A path of this shop as a redirect takes it: starts with /, no domain, ? or #. */
+export const isSitePath = (path: string): boolean =>
+  path.length <= REDIRECT_PATH_MAX && SITE_PATH.test(path);
+
+export type RedirectForm = { from: string; to: string; type: "301" | "410" };
+export type Redirect = {
+  id: string;
+  from_path: string;
+  to_path: string | null;
+  type: "301" | "410";
+  created_at?: string;
+};
+
+/**
+ * What the Add form sends: `{from_path, to_path}` for a move, `{from_path, type: "410"}` for a
+ * gone page. The API normalises and checks the rest (loops, reserved paths, language prefixes).
+ */
+export function redirectBody(form: RedirectForm): Record<string, string> {
+  const from_path = form.from.trim();
+  return form.type === "410"
+    ? { from_path, type: "410" }
+    : { from_path, to_path: form.to.trim(), type: "301" };
+}
+
+/** Which field of the Add form is wrong, before anything is sent. */
+export function redirectProblem(form: RedirectForm): {
+  from?: "path";
+  to?: "path" | "need" | "same";
+} {
+  const body = redirectBody(form);
+  const out: { from?: "path"; to?: "path" | "need" | "same" } = {};
+  if (!isSitePath(body.from_path!)) out.from = "path";
+  if (form.type === "301") {
+    if (!body.to_path) out.to = "need";
+    else if (!isSitePath(body.to_path)) out.to = "path";
+    else if (body.to_path === body.from_path) out.to = "same";
+  }
+  return out;
+}
+
+/** The pass-through's check of a new redirect: the Add form's shape and nothing else. */
+export function isRedirectBody(json: unknown): boolean {
+  if (!isPlain(json)) return false;
+  const keys = Object.keys(json);
+  if (!keys.every((k) => ["from_path", "to_path", "type"].includes(k))) return false;
+  const { from_path, to_path, type = "301" } = json;
+  if (typeof from_path !== "string" || !isSitePath(from_path)) return false;
+  if (type === "410") return to_path === undefined;
+  return type === "301" && typeof to_path === "string" && isSitePath(to_path);
+}
+
+export const INDEX_FILTERS = [
+  "noindex",
+  "indexable",
+  "draft",
+  "no_photo",
+  "unapproved_copy",
+  "unchecked_copy",
+  "staff",
+  "all",
+] as const;
+export type IndexFilter = (typeof INDEX_FILTERS)[number];
+export type IndexReason = Exclude<IndexFilter, "noindex" | "indexable" | "all">;
+export type IndexabilityAnswer = {
+  products: {
+    id: string;
+    title: string;
+    handle: string;
+    indexable: boolean;
+    reasons: IndexReason[];
+  }[];
+  count: number;
+  counts: Partial<Record<IndexFilter, number>>;
+  site_url: string | null;
+};
+
+/** The page size of the Indexing and Redirects lists. */
+export const LIST_PAGE = 50;
+
+/** "1–50 of 120" for a page that starts at `offset`. */
+export function pageRange(offset: number, shown: number, count: number) {
+  return { from: count === 0 ? 0 : offset + 1, to: offset + shown, count };
 }

@@ -196,7 +196,7 @@ describe("allowedRoute", () => {
     expect(allowedRoute("POST", "/admin/seo/canonical-check")).toBeNull();
     expect(allowedRoute("GET", "/admin/seo/canonical-check/x")).toBeNull();
     // The SEO Center's own routes (issue 587) are listed there; these stay out.
-    for (const path of ["/admin/seo", "/admin/seo/metrics", "/admin/seo/overrides"]) {
+    for (const path of ["/admin/seo", "/admin/seo/metrics", "/admin/seo/metrics/settings"]) {
       expect(allowedRoute("GET", path), path).toBeNull();
       expect(allowedRoute("POST", path), path).toBeNull();
     }
@@ -389,6 +389,7 @@ describe("allowedRoute", () => {
             "promotion",
             "campaign",
             "brand",
+            "redirect",
           ],
           route.path,
         ).toContain(seg.slice(1));
