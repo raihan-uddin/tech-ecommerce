@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { getUpcomingScheduledPublishHandler } from "@payloadcms/ui/utilities/schedulePublishHandler";
 import { type Payload, restoreVersionOperation } from "payload";
 import sharp from "sharp";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { DEFAULT_ROLES, type RoleKey } from "@technova/permissions";
 import { INFO_PAGES } from "../src/lib/cms/info-pages";
 import { CMS_ROLES } from "../src/payload/access";
@@ -375,15 +375,13 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
       // Its time comes while two CMS processes check the queue at the same moment.
       const second = await getPayload({ config, key: `second-${run}` });
       expect(second).not.toBe(payload);
+      // Closed only at the end: the one that publishes still reads the database for its signal.
+      onTestFinished(() => second.destroy());
       await makeDue();
       const before = Date.now();
-      try {
-        await Promise.all(
-          [payload, second, payload, second].map((p) => p.jobs.run({ silent: true })),
-        );
-      } finally {
-        await second.destroy();
-      }
+      await Promise.all(
+        [payload, second, payload, second].map((p) => p.jobs.run({ silent: true })),
+      );
       const live = await payload.findByID({ collection: "posts", id, ...visitor });
       expect(live._status).toBe("published");
       // The job saves in English only: the "Bangla: translated" flag still follows the stored text.
