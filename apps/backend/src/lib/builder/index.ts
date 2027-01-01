@@ -66,6 +66,8 @@ type Flags = {
   installs: boolean;
   /** client.json `builder.installationPricing`: what a saved setting without one falls back to. */
   installationPricing: "bands" | "phone";
+  /** client.json `builder.doorCategories`: category handles whose products are door products. */
+  doorCategories: string[];
 };
 const flags = new Map<string, Promise<Flags>>();
 export function builderFlags(id = process.env.CLIENT ?? "") {
@@ -75,16 +77,23 @@ export function builderFlags(id = process.env.CLIENT ?? "") {
       (c) => {
         const client = c as unknown as {
           features?: Record<string, unknown>;
-          builder?: { installationPricing?: string };
+          builder?: { installationPricing?: string; doorCategories?: string[] };
         };
         const f = client.features ?? {};
         return {
           builder: f.packageBuilder === true,
           installs: f.installation === true,
           installationPricing: client.builder?.installationPricing === "phone" ? "phone" : "bands",
+          doorCategories: client.builder?.doorCategories ?? [],
         } satisfies Flags;
       },
-      () => ({ builder: false, installs: false, installationPricing: "bands" }) satisfies Flags,
+      () =>
+        ({
+          builder: false,
+          installs: false,
+          installationPricing: "bands",
+          doorCategories: [],
+        }) satisfies Flags,
     );
     flags.set(id, pending);
   }

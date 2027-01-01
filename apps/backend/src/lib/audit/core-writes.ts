@@ -478,10 +478,16 @@ const NAMES_ONLY = [
 const PII_KEY =
   /email|phone|mobile|whatsapp|contact|address|national_id|(^|[^a-z])nid([^a-z]|$)|.name$/i;
 
+/** Not recursive: bodies nest. */
 function hasPiiKey(body: unknown): boolean {
-  if (Array.isArray(body)) return body.some(hasPiiKey);
-  if (body && typeof body === "object") {
-    return Object.entries(body).some(([k, v]) => PII_KEY.test(k) || hasPiiKey(v));
+  const open = [body];
+  while (open.length) {
+    const value = open.pop();
+    if (!value || typeof value !== "object") continue;
+    for (const [key, inner] of Object.entries(value)) {
+      if (PII_KEY.test(key)) return true;
+      open.push(inner);
+    }
   }
   return false;
 }
@@ -578,8 +584,18 @@ export async function auditCoreWrites(
   const each = found?.snap.each;
   const known = each && (await each.known(container, ctxOf().body).catch(() => null));
 
-  const record = async (onRetry: () => void) => {
-    const ctx = ctxOf();
+  /** What was changed, without its values. */
+  const identity = (ctx: Ctx) => ({
+    actor,
+    ...(found
+      ? {
+          action: found.snap.action(ctx),
+          entity_type: found.snap.entity_type,
+          entity_id: found.snap.entityId(ctx),
+        }
+      : genericAction(req.method, path)),
+  });
+  const entriesOf = async (ctx: Ctx): Promise<AuditInput[]> => {
     let input: AuditInput;
     let parts: Part[] = [];
     if (found) {
@@ -589,10 +605,7 @@ export async function auditCoreWrites(
         parts = each.parts(ctx, before as State, after as State, new Set(known));
       }
       input = {
-        actor,
-        action: found.snap.action(ctx),
-        entity_type: found.snap.entity_type,
-        entity_id: found.snap.entityId(ctx),
+        ...identity(ctx),
         before,
         after: found.snap.withRequest
           ? { state: after, request: auditBody(path, ctx.body) }
@@ -600,8 +613,7 @@ export async function auditCoreWrites(
       };
     } else {
       input = {
-        actor,
-        ...genericAction(req.method, path),
+        ...identity(ctx),
         after: auditBody(path, ctx.body),
       };
     }
@@ -637,6 +649,17 @@ export async function auditCoreWrites(
       // `{}`, not null: without `cost.view` all of them must read the same.
       entries.push({ ...input, entity_id, after: ifLow(importedProducts!.get(entity_id)!, {}) });
     }
+    return entries;
+  };
+  const record = async (onRetry: () => void) => {
+    const ctx = ctxOf();
+    // The change has happened: if its entry cannot be made, one without the values says so.
+    const entries = await entriesOf(ctx).catch((err: Error) => {
+      container
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .warn(`[audit] entry without its values: error=${err.name}`);
+      return [{ ...identity(ctx), after: { _unstorable: true } }];
+    });
     await auditRowsWithRetry(container, entries, undefined, onRetry);
   };
 

@@ -6,6 +6,7 @@ import { CSVNormalizer, MedusaError } from "@medusajs/framework/utils";
 import { auditActor, currentAuditActor } from "../../lib/audit/actor";
 import { recordAuditWithRetry, type AuditActor } from "../../lib/audit/record";
 import { stripSuccessorKeys, SUCCESSOR_METADATA_KEYS } from "../../lib/discontinued";
+import { overLimits } from "../../lib/plain-path";
 import { checkProductText } from "../../lib/product-text-guard";
 import { PRODUCT_IN_STOCK_MIN } from "../../lib/stock-state";
 
@@ -49,6 +50,9 @@ CSVNormalizer.prototype.proccess = function (this: CSVNormalizer, ...args) {
   const handles: string[] = [];
   for (const group of [products.toCreate, products.toUpdate]) {
     for (const [key, product] of Object.entries(group)) {
+      // The metadata columns hold JSON as text, so the check of the request's body has not seen it.
+      const limit = overLimits(product);
+      if (limit) throw new MedusaError(MedusaError.Types.INVALID_DATA, limit);
       // New products are keyed by handle, existing ones by id.
       if (stripSuccessorKeys(product)) handles.push(product.handle ?? key);
       // The product text keys of issue 303 keep the content route's rules here too.

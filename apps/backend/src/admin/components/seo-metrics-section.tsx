@@ -5,6 +5,7 @@ import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText, isApiMissing } from "../lib/sdk";
+import { cutText } from "../lib/seo";
 import { PageHeader } from "./notices";
 import { ScrollTable } from "./scroll-table";
 
@@ -125,12 +126,12 @@ export function SeoMetricsSection() {
       apiPost("/admin/seo/metrics/settings", {
         keywords: keywordText
           .split("\n")
-          .map((line) => line.trim().slice(0, 80))
+          .map((line) => cutText(line.trim(), 80))
           .filter(Boolean),
         locations: (data?.showrooms ?? [])
           .map((showroom) => ({
             id: showroom.id,
-            location: locationOf(showroom.id).trim().slice(0, 80),
+            location: cutText(locationOf(showroom.id).trim(), 80),
           }))
           .filter((row) => row.location),
       }),

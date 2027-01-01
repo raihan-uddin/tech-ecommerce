@@ -1,4 +1,11 @@
-import { dealQuantities, isLive, isTiered, pickLive, type FlashList } from "../flash-deal";
+import {
+  dealQuantities,
+  isLive,
+  isTiered,
+  pickLive,
+  soldOutPrices,
+  type FlashList,
+} from "../flash-deal";
 import { boundariesBetween, LOOKAHEAD_MS, runWindow } from "../../jobs/flash-deal-boundaries";
 
 const NOW = new Date("2026-12-10T06:00:00Z");
@@ -113,4 +120,26 @@ describe("flash deal rules (issue 1073)", () => {
     // The first run after a restart looks one window back.
     expect(runWindow(t0, undefined)).toEqual({ from: t0 - LOOKAHEAD_MS, to: t0 + LOOKAHEAD_MS });
   });
+});
+
+it("kept prices of sold-out products: rows that are not a variant's price are dropped", () => {
+  const good = { variant_id: `variant_${"0".repeat(26)}`, amount: 1600.5, currency_code: "bdt" };
+  const bad = [
+    null,
+    "text",
+    7,
+    [],
+    {},
+    { amount: 5 },
+    { ...good, variant_id: `variant_${"0".repeat(5000)}` },
+    { ...good, variant_id: 5 },
+    { ...good, amount: "1600" },
+    { ...good, amount: null },
+    { ...good, amount: NaN },
+  ];
+  const kept = (flash_sold_out: unknown) => soldOutPrices({ flash_sold_out });
+  expect(kept({ prod_a: [null, good, ...bad], prod_b: bad, prod_c: [], prod_d: null })).toEqual({
+    prod_a: [good],
+  });
+  for (const none of [undefined, null, "text", [good]]) expect(kept(none)).toEqual({});
 });
