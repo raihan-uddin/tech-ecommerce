@@ -559,6 +559,104 @@ medusaIntegrationTestRunner({
         expect(fine.data.pricing).toMatchObject({ amount: 5000, card_amount: 6000 });
       });
 
+      it("card_amount: the card price changes with the cash price in one save (owner, 1 Jan 2027)", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager");
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const entries = (id: string) =>
+          audit.listAuditEntries(
+            { entity_id: id, action: "price.update" },
+            { order: { created_at: "ASC" } },
+          );
+        const pricing = async (id: string) => (await read(id, manager.headers)).data.pricing;
+
+        // A variant without a price info row: the save creates it; a failed save deletes it again.
+        const spy = jest
+          .spyOn(audit, "createAuditEntries")
+          .mockRejectedValueOnce(new Error("db down"));
+        const failedNew = await save(
+          { amount: 5000, remove_region: true, card_amount: 5500 },
+          manager.headers,
+        );
+        spy.mockRestore();
+        expect(failedNew.status).toBeGreaterThanOrEqual(400);
+        expect(
+          await container
+            .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
+            .listVariantPriceInfos({ variant_id: variantId }),
+        ).toEqual([]);
+        expect(await pricing(variantId)).toMatchObject({ amount: 4500, card_amount: null });
+        const created = await save(
+          { amount: 5000, remove_region: true, card_amount: 5500 },
+          manager.headers,
+        );
+        expect(created.status).toBe(200);
+        expect(created.data.pricing).toMatchObject({ amount: 5000, card_amount: 5500 });
+
+        // Cash 4500 with card 5000; raising cash to 7000 alone is refused, with 7300 it is saved.
+        expect(
+          (
+            await api.post(
+              `/admin/variants/${plainId}/pricing`,
+              { card_amount: 5000, call_for_price: false },
+              { headers: manager.headers, ...ok },
+            )
+          ).status,
+        ).toBe(200);
+        const before = (await entries(plainId)).length;
+        expect((await save({ amount: 7000 }, manager.headers, plainId)).status).toBe(400);
+        const outOfRange = await save(
+          { amount: 7000, card_amount: 10501 },
+          manager.headers,
+          plainId,
+        );
+        expect(outOfRange.status).toBe(400);
+        expect(outOfRange.data.message).toBe(
+          "The card price must be between the cash price (7000) and 1.5 × it (10500); got 10501.",
+        );
+        expect(await pricing(plainId)).toMatchObject({ amount: 4500, card_amount: 5000 });
+
+        // A failed audit write undoes both.
+        const spy2 = jest
+          .spyOn(audit, "createAuditEntries")
+          .mockRejectedValueOnce(new Error("db down"));
+        const failed = await save({ amount: 7000, card_amount: 7300 }, manager.headers, plainId);
+        spy2.mockRestore();
+        expect(failed.status).toBeGreaterThanOrEqual(400);
+        expect(await pricing(plainId)).toMatchObject({ amount: 4500, card_amount: 5000 });
+
+        const raised = await save({ amount: 7000, card_amount: 7300 }, manager.headers, plainId);
+        expect(raised.status).toBe(200);
+        expect(raised.data.pricing).toMatchObject({ amount: 7000, card_amount: 7300 });
+        const after = await entries(plainId);
+        expect(after).toHaveLength(before + 1); // one entry for both
+        expect(after.at(-1)).toMatchObject({
+          actor_user_id: manager.user.id,
+          before: { card_amount: 5000, prices: [{ amount: 4500, currency_code: "bdt" }] },
+          after: { card_amount: 7300, prices: [{ amount: 7000, currency_code: "bdt" }] },
+        });
+        expect(after.at(-1)!.before).not.toHaveProperty("call_for_price");
+
+        // null removes the card price with a big cut.
+        const cut = await save({ amount: 3000, card_amount: null }, manager.headers, plainId);
+        expect(cut.status).toBe(200);
+        expect(cut.data.pricing).toMatchObject({ amount: 3000, card_amount: null });
+        expect((await entries(plainId)).at(-1)).toMatchObject({
+          before: { card_amount: 7300 },
+          after: { card_amount: null },
+        });
+
+        // Validation and rights.
+        expect(
+          (await save({ amount: 3000, card_amount: 0 }, manager.headers, plainId)).status,
+        ).toBe(400);
+        const orders = await staffUser(container, "order_manager");
+        expect(
+          (await save({ amount: 3000, card_amount: 3300 }, orders.headers, plainId)).status,
+        ).toBe(403);
+        expect(await pricing(plainId)).toMatchObject({ amount: 3000, card_amount: null });
+      });
+
       it("without the rights: 403 with the keys; reading needs prices.view; no cost without cost.view", async () => {
         const container = getContainer();
         const orders = await staffUser(container, "order_manager"); // prices.view, catalogue.view
