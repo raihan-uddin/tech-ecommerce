@@ -1,6 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
-import { MAX_SHOP_PRICE } from "./shop-price";
 
 /**
  * Flash deals (issue 1073, owner decision 7 Dec 2026). A flash deal is a Medusa **sale price
@@ -105,7 +104,10 @@ const VARIANT_ID = /^variant_[0-9A-Z]{26}$/;
 /** A quantity limit: a number, or none. */
 const isLimit = (v: unknown) => v == null || Number.isFinite(v);
 
-/** Our own writers (the sold-out check, a campaign's fill) store plain numbers, never texts. */
+/**
+ * Our own writers (the sold-out check, a campaign's fill) store plain numbers, never texts. No upper
+ * limit: Medusa's price list form has none, and a price we took out must come back.
+ */
 const isStoredPrice = (row: unknown): row is StoredPrice => {
   const p = (row ?? {}) as Partial<StoredPrice>;
   return (
@@ -115,7 +117,6 @@ const isStoredPrice = (row: unknown): row is StoredPrice => {
     p.currency_code.trim() !== "" &&
     Number.isFinite(p.amount) &&
     p.amount! >= 0 &&
-    p.amount! <= MAX_SHOP_PRICE &&
     isLimit(p.min_quantity) &&
     isLimit(p.max_quantity)
   );
