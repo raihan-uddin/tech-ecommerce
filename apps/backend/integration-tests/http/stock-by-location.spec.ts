@@ -334,7 +334,7 @@ medusaIntegrationTestRunner({
           ((await variant(sku)).inventory_items ?? [])
             .map((i) => [i.inventory_item_id, i.required_quantity])
             .sort();
-        const count = async (sku: string, manage_inventory: boolean, headers = owner) => {
+        const count = async (sku: string, manage_inventory: boolean | string, headers = owner) => {
           const v = await variant(sku);
           return api.post(
             `/admin/products/${v.product_id}/variants/${v.id}`,
@@ -395,6 +395,117 @@ medusaIntegrationTestRunner({
           );
           expect(bad.status).toBe(400);
           expect(await parts("SBL-A")).toEqual([]);
+        });
+
+        /** The catalogue form of a role that may edit products, but not stock. */
+        const editor = async () => {
+          const rbac = getContainer().resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+          const role = await rbac.createRoles({
+            key: "catalogue_editor",
+            name: { en: "Catalogue editor", bn: "Catalogue editor" },
+            description: { en: "", bn: "" },
+          });
+          for (const permission_key of ["catalogue.view", "catalogue.edit"]) {
+            await rbac.createRolePermissions({ role_id: role.id, permission_key });
+          }
+          const staff = await staffUser(getContainer(), "writer");
+          await rbac.setUserRole(staff.user.id, role.key);
+          return staff.headers;
+        };
+        const dismiss = async (sku: string) =>
+          getContainer()
+            .resolve(ContainerRegistrationKeys.LINK)
+            .dismiss({
+              [Modules.PRODUCT]: { variant_id: (await variant(sku)).id },
+              [Modules.INVENTORY]: { inventory_item_id: items[sku]! },
+            });
+
+        it("relinks only when counting was off: a counted variant keeps the items it has", async () => {
+          const without = await editor();
+          expect((await count("SBL-A", false, without)).status).toBe(403);
+          // Counted, its item taken out by hand: that stays so, whoever sends the flag.
+          await dismiss("SBL-A");
+          for (const headers of [without, owner]) {
+            await count("SBL-A", true, headers);
+            expect((await parts("SBL-A")).map(([id]) => id)).not.toContain(items["SBL-A"]);
+          }
+          // Counted with its item: nothing changes, and the form of the other role still saves.
+          const before = await parts("SBL-B");
+          for (const headers of [without, owner]) {
+            expect((await count("SBL-B", true, headers)).status).toBe(200);
+            expect(await parts("SBL-B")).toEqual(before);
+          }
+          // Off: switching it on needs the stock permission.
+          expect((await count("SBL-C", false)).status).toBe(200);
+          expect((await count("SBL-C", true, without)).status).toBe(403);
+          expect(await parts("SBL-C")).toEqual([]);
+        });
+
+        it("the flag as text, and several variants in one batch", async () => {
+          const before = [await parts("SBL-A"), await parts("SBL-B")];
+          expect((await count("SBL-A", "false")).status).toBe(200);
+          expect(await parts("SBL-A")).toEqual([]);
+          expect((await count("SBL-A", "true")).status).toBe(200);
+          expect(await parts("SBL-A")).toEqual(before[0]);
+
+          const batch = async (sku: string, manage_inventory: boolean | string) => {
+            const v = await variant(sku);
+            return api.post(
+              `/admin/products/${v.product_id}/variants/batch`,
+              { update: [{ id: v.id, manage_inventory }] },
+              { headers: owner, ...ok },
+            );
+          };
+          for (const flag of [true, "true"]) {
+            expect((await batch("SBL-B", false)).status).toBe(200);
+            expect(await parts("SBL-B")).toEqual([]);
+            expect((await batch("SBL-B", flag)).status).toBe(200);
+            expect(await parts("SBL-B")).toEqual(before[1]);
+          }
+        });
+
+        it("a save that fails later on links nothing either, and the next one still works", async () => {
+          const before = await parts("SBL-A");
+          expect((await count("SBL-A", false)).status).toBe(200);
+          const v = await variant("SBL-A");
+          for (const [path, body] of [
+            [v.id, { manage_inventory: true, sku: "SBL-B" }],
+            ["batch", { update: [{ id: v.id, manage_inventory: true, sku: "SBL-B" }] }],
+          ] as const) {
+            const taken = await api.post(`/admin/products/${v.product_id}/variants/${path}`, body, {
+              headers: owner,
+              ...ok,
+            });
+            expect([path, taken.status]).toEqual([path, 400]);
+            expect(await parts("SBL-A")).toEqual([]);
+          }
+          expect((await count("SBL-A", true)).status).toBe(200);
+          expect(await parts("SBL-A")).toEqual(before);
+        });
+
+        it("the activity log shows that counting was switched, and the stock items", async () => {
+          const v = await variant("SBL-A");
+          const entry = { action: "variant.update", entity_id: v.id };
+          const seen = (state: unknown) => {
+            const s = state as {
+              manage_inventory: boolean;
+              inventory_items?: { inventory_item_id: string }[];
+            };
+            return [s.manage_inventory, (s.inventory_items ?? []).map((i) => i.inventory_item_id)];
+          };
+          await count("SBL-A", false);
+          const [off] = await waitForAuditEntries(getContainer(), entry);
+          expect([seen(off!.before), seen(off!.after)]).toEqual([
+            [true, [items["SBL-A"]]],
+            [false, []],
+          ]);
+          await count("SBL-A", true);
+          const both = await waitForAuditEntries(getContainer(), entry, 2);
+          const on = both.find((e) => e.id !== off!.id)!;
+          expect([seen(on.before), seen(on.after)]).toEqual([
+            [false, []],
+            [true, [items["SBL-A"]]],
+          ]);
         });
       });
 

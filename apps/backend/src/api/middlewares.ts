@@ -1204,6 +1204,11 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [countAgainWithOwnItems],
     },
+    {
+      matcher: "/admin/products/:id/variants/batch",
+      methods: ["POST"],
+      middlewares: [countAgainWithOwnItems],
+    },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
     // A staff session or token from before the account's sessions were ended (issue 290).
     // … and one whose session is over; every staff token gets its session id (issue 288).
