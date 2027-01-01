@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 
 const port = Number(process.env.PORT ?? 4011);
@@ -51,6 +52,14 @@ const MEDIA = [
 ];
 let uploads = 0;
 let me = DEFAULT_ME;
+// GET /admin/login-brand (issue 2369), before sign-in; `/fake/brand` replaces it.
+const DEFAULT_BRAND = {
+  name: "Test Shop",
+  logo_url: null,
+  logo_dark_url: null,
+  password_min_length: 12,
+};
+let brand = DEFAULT_BRAND;
 let product = freshProduct();
 
 // --- Specifications (issue 2316): the attributes route and the details route. ---
@@ -142,6 +151,7 @@ function attributesAnswer() {
       value_bool: null,
       ...v,
     })),
+    version: attrVersion(), // Issue 2355: the stored values' version.
   };
 }
 
@@ -173,6 +183,9 @@ function setAttributes(values) {
   attrValues = next;
   return null;
 }
+// Issue 2355: the version of the stored values (as attribute-values-version.ts: a hash of the set).
+const attrVersion = () =>
+  createHash("sha256").update(JSON.stringify(attrValues)).digest("hex").slice(0, 16);
 // --- end specifications ---
 let gaps = { no_price: false, no_category: false, stock_not_counted: false };
 /** `/fake/slow {ms}`: each product write answers this much later. */
@@ -201,7 +214,12 @@ function newProductRoute(req, url, body) {
   if (req.method === "GET" && url.pathname === "/admin/shop-channel") {
     return [200, { sales_channel_id: SHOP_CHANNEL }];
   }
-  if (req.method === "GET" && url.pathname === "/admin/products-overview") {
+  // The SKU check names no tab; "Already in the shop?" (issue 2368) and the list do.
+  if (
+    req.method === "GET" &&
+    url.pathname === "/admin/products-overview" &&
+    !url.searchParams.has("tab")
+  ) {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
     const hit = (texts) => q && texts.some((t) => t.toLowerCase().includes(q));
     const rows = [...made.values()].map(madeRow).filter((r) => hit([r.handle, ...r.skus]));
@@ -303,6 +321,50 @@ function pick(fields) {
 }
 const rightPassword = "right-password";
 
+// --- One-step price saves (issue 2355) ---------------------------------------------------------
+// POST /admin/variants/:id/shop-price as set-variant-shop-price.ts: {amount, remove_region?,
+// call_for_price?: false, card_amount?: int > 0 | null}, nothing else. Refused while call for
+// price is on unless the save switches it off; a save that changes what customers pay must leave
+// the card price within 1–1.5 × it, or bring one that fits (or null). All or nothing.
+function setShopPrice(v, body) {
+  const bad = (message) => [400, { type: "invalid_data", message }];
+  const known = ["amount", "remove_region", "call_for_price", "card_amount"];
+  if (Object.keys(body).some((k) => !known.includes(k))) return bad("Unrecognized fields");
+  const { amount, card_amount: sent } = body;
+  if (!Number.isInteger(amount) || amount <= 0 || amount > MAX_SHOP_PRICE) {
+    return bad("The price must be a whole number of taka above 0.");
+  }
+  if (body.remove_region !== undefined && typeof body.remove_region !== "boolean") {
+    return bad("remove_region: a boolean");
+  }
+  if (body.call_for_price !== undefined && body.call_for_price !== false) {
+    return bad("call_for_price: only false");
+  }
+  if (sent !== undefined && sent !== null && !(Number.isInteger(sent) && sent > 0)) {
+    return bad("card_amount: a whole number above 0 or null");
+  }
+  if (v.cfp && body.call_for_price !== false) {
+    return [400, { type: "not_allowed", message: "Call for price is on for this variant." }];
+  }
+  // What customers pay now, as the server reads the prices (call for price aside).
+  const before = v.region ?? v.shop;
+  const after = (body.remove_region ? null : v.region) ?? amount;
+  const fits = (card) => card >= after && card <= after * 1.5;
+  if (
+    sent === undefined
+      ? v.card !== null && after !== before && !fits(v.card)
+      : sent !== null && !fits(sent)
+  ) {
+    return bad("This price leaves the card price outside 1 to 1.5 × the cash price.");
+  }
+  v.cfp = false;
+  if (sent !== undefined) v.card = sent;
+  v.shop = amount;
+  if (body.remove_region) v.region = null;
+  return null;
+}
+// --- end One-step price saves ----------------------------------------------------------------
+
 // --- Catalogue → Prices (issue 2319) -----------------------------------------------------------
 // Switched on with `/fake/prices`, so the other screens keep their overview. Each variant holds
 // "Price BDT" (shop), "Price Bangladesh" (region) and call for price, as #2311's rule reads them.
@@ -399,6 +461,9 @@ function priceTableRoute(req, url, body) {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
     const brand = url.searchParams.get("brand");
     const noPrice = (url.searchParams.get("also") ?? "").split(",").includes("no_price");
+    const variants = url.searchParams.get("variants") === "true";
+    if (variants && !has("prices.view"))
+      return [403, { message: "Your role does not allow this." }];
     const hit = priceCatalogue.filter(
       (p) =>
         (!q ||
@@ -412,27 +477,28 @@ function priceTableRoute(req, url, body) {
     return [
       200,
       {
-        products: hit
-          .slice(offset, offset + limit)
-          .map((p) => ({ id: p.id, title: p.title, thumbnail: null, brand_id: p.brand_id })),
+        products: hit.slice(offset, offset + limit).map((p) => ({
+          id: p.id,
+          title: p.title,
+          thumbnail: null,
+          brand_id: p.brand_id,
+          // `variants=true` (issue 2329): each variant and what customers pay.
+          ...(variants
+            ? {
+                variants: p.variants.map((v) => ({
+                  id: v.id,
+                  title: v.title,
+                  sku: v.sku,
+                  paid: v.cfp ? null : (v.region ?? v.shop),
+                  call_for_price: v.cfp,
+                })),
+              }
+            : {}),
+        })),
         count: hit.length,
         counts: { all: priceCatalogue.length },
         stock: false,
         prices: has("prices.view"),
-      },
-    ];
-  }
-  if (req.method === "GET" && url.pathname === "/admin/products") {
-    const ids = url.searchParams.getAll("id[]");
-    return [
-      200,
-      {
-        products: priceCatalogue
-          .filter((p) => ids.includes(p.id))
-          .map((p) => ({
-            id: p.id,
-            variants: p.variants.map(({ id, title, sku }) => ({ id, title, sku })),
-          })),
       },
     ];
   }
@@ -454,18 +520,8 @@ function priceTableRoute(req, url, body) {
   }
   if (m[2] === "shop-price" && req.method === "POST") {
     if (!has("prices.edit") || !has("catalogue.edit")) return [403, { message: "no" }];
-    const amount = body.amount;
-    if (!Number.isInteger(amount) || amount <= 0 || amount > 100_000_000) {
-      return [400, { message: "The price must be a whole number of taka above 0." }];
-    }
-    if (v.cfp) return [400, { message: "Call for price is on for this variant." }];
-    // #2307: the card price lies between the price and 1.5 × it.
-    if (v.card !== null && (v.card < amount || v.card > Math.floor(amount * 1.5))) {
-      return [400, { message: "The card price must be between the cash price and 1.5 × it." }];
-    }
-    v.shop = amount;
-    if (body.remove_region) v.region = null;
-    return [200, pricingOf(v)];
+    const refusal = setShopPrice(v, body);
+    return refusal ?? [200, pricingOf(v)];
   }
   return null;
 }
@@ -494,7 +550,8 @@ const products = [
     price_varies: false,
     call_for_price: false,
     stock_state: "in",
-    stock_total: 42,
+    // Selling locations only (the real overview): Agargaon 8 + WH 31; Repair does not sell.
+    stock_total: 39,
     stock_by_location: [
       at("sloc_a", "Agargaon", 8),
       at("sloc_w", "WH", 31),
@@ -590,6 +647,7 @@ const TABS = [
   "all",
   "published",
   "draft",
+  "in_stock",
   "low_stock",
   "out_of_stock",
   "stock_not_counted",
@@ -597,9 +655,13 @@ const TABS = [
   "missing_seo",
   "unique_content",
 ];
+// Only for roles with stock.view, as in the real route. "In stock" also lists products whose
+// stock is not counted, as the shop does (issue 2353, lead decision).
+const STOCK_TABS = ["in_stock", "low_stock", "out_of_stock"];
 const inTab = (p, tab) =>
   tab === "all" ||
   (tab === "published" || tab === "draft" ? p.status === tab : false) ||
+  (tab === "in_stock" && p.stock_state === "in") ||
   (tab === "low_stock" && p.stock_state === "low") ||
   (tab === "out_of_stock" && p.stock_state === "out") ||
   (tab === "unique_content" && p.content_status === "unique") ||
@@ -610,7 +672,7 @@ function overview(params) {
   const prices = me.permissions.includes("prices.view");
   const tab = params.get("tab") ?? "all";
   const also = (params.get("also") ?? "").split(",").filter(Boolean);
-  if (!stock && [tab, ...also].some((t) => t === "low_stock" || t === "out_of_stock")) {
+  if (!stock && [tab, ...also].some((t) => STOCK_TABS.includes(t))) {
     return [403, { message: "Your role does not allow this." }];
   }
   const q = (params.get("q") ?? "").trim().toLowerCase();
@@ -637,7 +699,7 @@ function overview(params) {
     if (!stock) for (const f of ["stock_state", "stock_total", "stock_by_location"]) delete row[f];
     return row;
   };
-  const tabs = TABS.filter((t) => stock || (t !== "low_stock" && t !== "out_of_stock"));
+  const tabs = TABS.filter((t) => stock || !STOCK_TABS.includes(t));
   return [
     200,
     {
@@ -677,6 +739,7 @@ const server = createServer(async (req, res) => {
     seenHeaders.clear();
     bodies.clear();
     me = DEFAULT_ME;
+    brand = DEFAULT_BRAND;
     product = freshProduct();
     attrValues = freshValues();
     doorProduct = false;
@@ -753,6 +816,10 @@ const server = createServer(async (req, res) => {
     attrValues[attrId] = value;
     return send(res, 204);
   }
+  if (req.method === "POST" && url.pathname === "/fake/brand") {
+    brand = { ...DEFAULT_BRAND, ...JSON.parse(raw) };
+    return send(res, 204);
+  }
   if (req.method === "POST" && url.pathname === "/fake/slow") {
     slowMs = JSON.parse(raw).ms;
     return send(res, 204);
@@ -820,6 +887,8 @@ const server = createServer(async (req, res) => {
     return send(res, 200, me);
   }
 
+  // No sign-in needed, as in lib/rbac/guard.ts PUBLIC_ADMIN_PATHS.
+  if (req.method === "GET" && url.pathname === "/admin/login-brand") return send(res, 200, brand);
   const bearer = (req.headers.authorization ?? "").startsWith("Bearer ");
   if (url.pathname.startsWith("/admin/") && !bearer) {
     return send(res, 401, { message: "unauthorized" });
@@ -918,6 +987,15 @@ const server = createServer(async (req, res) => {
   if (url.pathname === `/admin/products/${PRODUCT_ID}/attributes`) {
     if (req.method === "POST") {
       if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
+      // Issue 2355: values changed since the version the editor read.
+      if (body.expected_version !== undefined && body.expected_version !== attrVersion()) {
+        return send(res, 409, {
+          type: "conflict",
+          code: "attributes_changed",
+          message: "The specifications were changed meanwhile.",
+          version: attrVersion(),
+        });
+      }
       const refused = setAttributes(body.values ?? []);
       if (refused) return send(res, 400, { type: "invalid_data", message: refused });
     }
@@ -931,6 +1009,10 @@ const server = createServer(async (req, res) => {
     product.metadata = { ...product.metadata, ...body };
     touch();
     return send(res, 200, { details: body });
+  }
+  // The Bangla version card (issue 2371): the content route with the route table's rights.
+  if (req.method === "POST" && url.pathname === `/admin/products/${PRODUCT_ID}/content`) {
+    return send(res, ...contentRoute(body));
   }
   const other = url.pathname.match(/^\/admin\/products\/([\w-]+)$/);
   // A product id the fake does not hold, as Medusa: not found.
@@ -1052,14 +1134,10 @@ function pricesRoute(req, url, body, res) {
     if (!can("prices.edit") || !can("catalogue.edit")) {
       return (refused(res, ["catalogue.edit", "prices.edit"]), true);
     }
-    const a = body.amount;
-    if (!Number.isInteger(a) || a <= 0 || a > MAX_SHOP_PRICE) {
-      send(res, 400, { type: "invalid_data", message: "The price must be a whole number" });
-    } else if (v.cfp) {
-      send(res, 400, { type: "not_allowed", message: "Call for price is on" });
-    } else {
-      v.shop = a;
-      if (body.remove_region) v.region = null;
+    const refusal = setShopPrice(v, body);
+    if (refusal) send(res, ...refusal);
+    else {
+      v.updated = new Date().toISOString();
       send(res, 200, pricingView(id));
     }
     return true;
@@ -1071,6 +1149,30 @@ function pricesRoute(req, url, body, res) {
     return true;
   }
   return false;
+}
+
+// --- Product content (issue 2371): POST /admin/products/:id/content ---
+// Only the keys sent change; "" clears one. The warranty terms need `catalogue.edit`.
+const CONTENT_MAX = { title_bn: 200, description_bn: 10000, summary_bn: 600 };
+function contentRoute(body) {
+  const warranty = "warranty_text" in body || "warranty_text_bn" in body;
+  const mayWrite = warranty
+    ? can("catalogue.edit")
+    : can("catalogue.edit") || can("catalogue.edit_content");
+  if (!mayWrite) return [403, { type: "not_allowed", message: "Not allowed" }];
+  const meta = { ...product.metadata };
+  for (const [key, value] of Object.entries(body)) {
+    if (typeof value !== "string") return [400, { type: "invalid_data", message: key }];
+    const text = value.trim();
+    if (key in CONTENT_MAX && [...text].length > CONTENT_MAX[key]) {
+      return [400, { type: "invalid_data", message: `${key}: too long` }];
+    }
+    if (text) meta[key] = text;
+    else delete meta[key];
+  }
+  product.metadata = meta;
+  touch();
+  return [200, { content: body }];
 }
 
 server.listen(port, "127.0.0.1");

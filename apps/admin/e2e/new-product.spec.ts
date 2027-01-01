@@ -323,3 +323,86 @@ test("works at 1280 px and on a tablet", async ({ page }) => {
     await shot(page, `new-product-form-${name}`);
   }
 });
+
+// Issue 2368: "Already in the shop?" while the name or SKU is typed.
+test("already in the shop: up to 5 products with the name or SKU, opening in a new tab", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/catalogue/products/new");
+  const box = page.getByRole("region", { name: "Already in the shop?" });
+
+  // Under 3 characters: no search at all.
+  await page.getByLabel("Name").fill("Ac");
+  await page.waitForTimeout(700);
+  await expect(box).toHaveCount(0);
+  expect(await requests("GET /admin/products-overview")).toEqual([]);
+
+  await page.getByLabel("Name").fill("acme");
+  const links = box.getByRole("link");
+  await expect(links).toHaveText([
+    "Acme Dome 4MP (opens in a new tab)",
+    "Acme Bullet range (opens in a new tab)",
+  ]);
+  await expect(links.first()).toHaveAttribute(
+    "href",
+    "/catalogue/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B",
+  );
+  await expect(links.first()).toHaveAttribute("target", "_blank");
+  await expect(box.getByText("TN-CAM-0002 · TN-CAM-0003 · Active")).toBeVisible();
+  // One search for the pause, not one per key.
+  expect(await requests("GET /admin/products-overview")).toHaveLength(1);
+
+  // The SKU typed last is what is searched; at most five.
+  await page.getByLabel("SKU").fill("tn-pc");
+  await expect(links).toHaveCount(5);
+  await expect(links.first()).toHaveText("Patch cord 01 (opens in a new tab)");
+  await page.getByLabel("SKU").fill("TN-NVR-0016");
+  await expect(links).toHaveText(["Zenit Recorder 16 (opens in a new tab)"]);
+  await expect(box.getByText("TN-NVR-0016 · Draft")).toBeVisible();
+
+  // Nothing found: nothing shown.
+  await page.getByLabel("SKU").fill("DC-4MP-02");
+  await expect(box).toHaveCount(0);
+});
+
+test("already in the shop: silent when the search fails, and never blocks creating", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/catalogue/products/new");
+  await answer("GET", "/admin/products-overview", 500, { message: "boom" });
+  await page.getByLabel("Name").fill("Acme Dome");
+  await expect.poll(() => requests("GET /admin/products-overview")).toHaveLength(1);
+  await expect(page.getByRole("region", { name: "Already in the shop?" })).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+
+  // A match shown does not stop Create as draft.
+  await fill(page, { name: "Acme Dome" });
+  await page.getByLabel("Name").fill("Acme Dome 4MP");
+  await expect(
+    page.getByRole("region", { name: "Already in the shop?" }).getByRole("link"),
+  ).toHaveCount(1);
+  await create(page);
+  await expect(page).toHaveURL(`/catalogue/products/${MADE}?new=1`);
+});
+
+test("already in the shop: fits at 1440 and 390", async ({ page }) => {
+  await signIn(page);
+  for (const [width, height] of [
+    [1440, 960],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/catalogue/products/new");
+    await page.getByLabel("Name").fill("Acme");
+    await expect(
+      page.getByRole("region", { name: "Already in the shop?" }).getByRole("link"),
+    ).toHaveCount(2);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(overflow, String(width)).toBe(false);
+    await shot(page, `new-product-already-${width}`);
+  }
+});

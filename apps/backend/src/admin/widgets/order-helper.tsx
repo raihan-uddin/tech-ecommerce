@@ -56,6 +56,7 @@ import {
   isPickupOrder,
   isShowroomOrder,
   milestones,
+  orderCardKey,
   OTHER_COURIER,
   OWN_DELIVERY,
   OWN_DELIVERY_NAME,
@@ -161,7 +162,6 @@ function useSaveMetadata(orderId: string, okMessage: Pair) {
       apiPost(`/admin/orders/${orderId}`, { metadata }),
     onSuccess: () => {
       toast.success(t(okMessage));
-      qc.invalidateQueries({ queryKey: ["order-helper", orderId] });
       qc.invalidateQueries({ queryKey: ["orders"] });
     },
     onError: (e) => toast.error(t(errorText(e))),
@@ -182,7 +182,7 @@ function CodCallSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
       toast.success(t({ en: "Call saved", bn: "কলের তথ্য সেভ হয়েছে" }));
       setOutcome(null);
       setNote("");
-      qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
+      qc.invalidateQueries({ queryKey: orderCardKey(order.id, "helper") });
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
@@ -272,7 +272,7 @@ function StaffNotesSection({ data, canEdit }: { data: Loaded; canEdit: boolean }
     onSuccess: () => {
       toast.success(t({ en: "Note saved", bn: "নোট সেভ হয়েছে" }));
       setText("");
-      qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
+      qc.invalidateQueries({ queryKey: orderCardKey(order.id, "helper") });
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
@@ -408,7 +408,6 @@ function CourierForm({
           : { en: "Marked as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" },
       ),
     );
-    qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
     qc.invalidateQueries({ queryKey: ["orders"] });
   };
   const ship = useMutation({
@@ -424,7 +423,7 @@ function CourierForm({
     onError: (e) => {
       toast.error(t(errorText(e)));
       // The parcel may have changed since the page was opened: show what is asked for now.
-      qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
+      qc.invalidateQueries({ queryKey: orderCardKey(data.order.id, "helper") });
     },
   });
   // Courier API (#468, #471): the server books the parcel and fills in the tracking number.
@@ -441,7 +440,7 @@ function CourierForm({
     onError: (e) => {
       toast.error(t(errorText(e)));
       // A lost answer leaves a "check the portal first" marker on the parcel: show it.
-      qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
+      qc.invalidateQueries({ queryKey: orderCardKey(data.order.id, "helper") });
       qc.invalidateQueries({ queryKey: ["couriers"] });
     },
   });
@@ -664,7 +663,7 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
       }),
     onSuccess: () => {
       toast.success(t({ en: "Cancelled with the courier", bn: "কুরিয়ারে বাতিল করা হয়েছে" }));
-      qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
+      qc.invalidateQueries({ queryKey: orderCardKey(data.order.id, "helper") });
     },
     onError: (e) => toast.error(t(errorText(e))),
     // Also after an unclear answer: which parcel collects the cash may no longer be certain.
@@ -975,7 +974,6 @@ function GiveUpDelivery({ orderId, amount }: { orderId: string; amount: number }
     onError: (e) => toast.error(t(errorText(e))),
     // Also after an error: the amounts may be others now.
     onSettled: () => {
-      qc.invalidateQueries({ queryKey: ["order-helper", orderId] });
       qc.invalidateQueries({ queryKey: ["orders"] });
     },
   });
@@ -1088,7 +1086,6 @@ function CashSection({
     onError: (e) => toast.error(t(isRefusal(e) ? errorText(e) : cashUnsure(text.confirm.bn))),
     // Also after an error: the amounts may be others now.
     onSettled: () => {
-      qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
       qc.invalidateQueries({ queryKey: ["orders"] });
     },
   });
@@ -1193,7 +1190,6 @@ function AdvanceSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
     onError: (e) => toast.error(t(errorText(e))),
     // Also after an error: the amounts may be others now.
     onSettled: () => {
-      qc.invalidateQueries({ queryKey: ["order-helper", id] });
       qc.invalidateQueries({ queryKey: ["orders"] });
     },
   });
@@ -1359,7 +1355,7 @@ function TimelineSection({
       apiPost(`/admin/orders/${order.id}/tracking`, body),
     onSuccess: () => {
       toast.success(t({ en: "Delivery timeline saved", bn: "ডেলিভারি টাইমলাইন সেভ হয়েছে" }));
-      qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
+      qc.invalidateQueries({ queryKey: orderCardKey(order.id, "helper") });
       qc.invalidateQueries({ queryKey: ["orders", "detail", order.id, "parcel-events"] });
     },
     onError: (e) => toast.error(t(errorText(e))),
@@ -1611,7 +1607,7 @@ function StockShortSection({
     },
     onError: (e) => toast.error(t(errorText(e))),
     onSettled: () => {
-      qc.invalidateQueries({ queryKey: ["order-helper", orderId] });
+      qc.invalidateQueries({ queryKey: orderCardKey(orderId, "helper") });
       qc.invalidateQueries({ queryKey: ["order-queue"] });
       qc.invalidateQueries({ queryKey: ["unsettled-payments"] });
     },
@@ -1709,7 +1705,7 @@ function UseReservedSection({ orderId }: { orderId: string }) {
     },
     onError: (e) => toast.error(t(errorText(e))),
     onSettled: () => {
-      qc.invalidateQueries({ queryKey: ["order-helper", orderId] });
+      qc.invalidateQueries({ queryKey: ["orders", "detail", orderId] });
       qc.invalidateQueries({ queryKey: ["order-queue"] });
     },
   });
@@ -1845,7 +1841,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   const { t } = useLang();
   const { me, can } = usePermissions();
   const q = useQuery({
-    queryKey: ["order-helper", order.id],
+    queryKey: orderCardKey(order.id, "helper"),
     queryFn: () => load(order.id),
     enabled: can("orders.view"),
   });

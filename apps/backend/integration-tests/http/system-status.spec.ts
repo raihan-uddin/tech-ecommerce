@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import Redis from "ioredis";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -60,6 +61,8 @@ if (!realUrl) {
         await redis.hset("cloudflare-purge:last", { at });
         process.env.CF_ZONE_ID = "zone1";
         process.env.CF_PURGE_TOKEN = "token1";
+        const mfaBefore = process.env.AUTH_MFA_ENCRYPTION_KEY;
+        delete process.env.AUTH_MFA_ENCRYPTION_KEY;
         try {
           const up = await ask();
           expect(up.status).toBe(200);
@@ -80,7 +83,20 @@ if (!realUrl) {
             emails: { waiting: 0, failed: 0, failed_days: 7 },
             deleted_locations_linked: [],
             private_files: 0,
+            two_factor_key: false,
           });
+
+          // The key for two-factor sign-in (issue 2138): only whether it is there, and only the
+          // Owner is told, also from the same kept answer.
+          const mfaKey = randomUUID();
+          process.env.AUTH_MFA_ENCRYPTION_KEY = mfaKey;
+          const withKey = (await ask()).data;
+          expect(withKey.two_factor_key).toBe(true);
+          expect(JSON.stringify(withKey)).not.toContain(mfaKey);
+          const manager = await staffUser(container, "manager");
+          const theirs = await api.get(path, { ...any, headers: manager.headers });
+          expect(theirs.status).toBe(200);
+          expect(theirs.data).not.toHaveProperty("two_factor_key");
 
           // The saved email key was made with another encryption key.
           await container
@@ -111,6 +127,8 @@ if (!realUrl) {
         } finally {
           delete process.env.CF_ZONE_ID;
           delete process.env.CF_PURGE_TOKEN;
+          if (mfaBefore === undefined) delete process.env.AUTH_MFA_ENCRYPTION_KEY;
+          else process.env.AUTH_MFA_ENCRYPTION_KEY = mfaBefore;
         }
       });
     },

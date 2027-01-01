@@ -195,12 +195,16 @@ export async function stockAt(owner: APIRequestContext, itemId: string, location
   return inventory_levels.find((l) => l.location_id === locationId)?.stocked_quantity;
 }
 
-/** A cash-on-delivery order for one unit of `variantId`, placed through the Store API. */
+/**
+ * An order for one unit of `variantId`, placed through the Store API: cash on delivery, or with
+ * `pickup` collected and paid at the showroom.
+ */
 export async function placeOrder(
   owner: APIRequestContext,
   store: APIRequestContext,
   variantId: string,
   email = "shopper@e2e.invalid",
+  pickup = false,
 ) {
   const { regions } = await ok<{ regions: { id: string }[] }>(
     await owner.get("/admin/regions?limit=1"),
@@ -222,12 +226,15 @@ export async function placeOrder(
       },
     }),
   );
-  const { shipping_options } = await ok<{ shipping_options: { id: string }[] }>(
-    await store.get(`/store/shipping-options?cart_id=${cart.id}`),
-  );
+  const { shipping_options } = await ok<{
+    shipping_options: { id: string; type: { code: string } }[];
+  }>(await store.get(`/store/shipping-options?cart_id=${cart.id}`));
+  const option = pickup
+    ? shipping_options.find((o) => o.type.code === "store-pickup")
+    : shipping_options[0];
   await ok(
     await store.post(`/store/carts/${cart.id}/shipping-methods`, {
-      data: { option_id: shipping_options[0]!.id },
+      data: { option_id: option!.id },
     }),
   );
   const { payment_collection } = await ok<{ payment_collection: { id: string } }>(
@@ -235,7 +242,7 @@ export async function placeOrder(
   );
   await ok(
     await store.post(`/store/payment-collections/${payment_collection.id}/payment-sessions`, {
-      data: { provider_id: "pp_system_default" },
+      data: { provider_id: pickup ? "pp_showroom_default" : "pp_system_default" },
     }),
   );
   const done = await ok<{ type: string; order: { id: string; display_id: number } }>(
