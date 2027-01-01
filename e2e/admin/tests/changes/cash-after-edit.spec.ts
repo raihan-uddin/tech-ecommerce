@@ -113,6 +113,8 @@ test("total down, on a phone in Bangla: both choices fit and look the same", asy
   await page.setViewportSize({ width: 390, height: 844 });
   const { id } = await changedOnItsWay(2, 1);
   await page.goto(`/app/orders/${id}`, { waitUntil: "domcontentloaded" });
+  // No hover shade (issue 2354): the pointer rests away from both buttons.
+  await page.mouse.move(0, 0);
   const looks: string[] = [];
   for (const name of [/রিফান্ড করবেন$/, /রিফান্ড নেই$/]) {
     const button = page.getByRole("button", { name });
@@ -120,10 +122,19 @@ test("total down, on a phone in Bangla: both choices fit and look the same", asy
     const box = (await button.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);
-    const { fits, look } = await button.evaluate((el) => ({
-      fits: el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
-      look: getComputedStyle(el).backgroundColor,
-    }));
+    // The first button is enabled once the order's state has loaded, and its colour then fades
+    // from the disabled shade (issue 2354): read it once every transition on it has ended.
+    const { fits, look } = await button.evaluate(async (el) => {
+      let fades = el.getAnimations();
+      while (fades.length) {
+        await Promise.allSettled(fades.map((a) => a.finished));
+        fades = el.getAnimations();
+      }
+      return {
+        fits: el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+        look: getComputedStyle(el).backgroundColor,
+      };
+    });
     expect(fits).toBe(true);
     looks.push(look);
   }

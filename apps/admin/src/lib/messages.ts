@@ -41,6 +41,12 @@ export const SCREEN_STATES = {
 
 export type SignInError = keyof typeof SIGN_IN_ERRORS;
 
+/** The sign-in page (issue 2369). */
+export const LOGIN = {
+  title: "Sign in",
+  help: "Use the email your staff invite was sent to. Forgot your password? Ask the shop owner.",
+} as const;
+
 const KNOWN = new Set<string>(Object.values(SIGN_IN_ERRORS));
 
 export function signInError(code: string | undefined): string | null {
@@ -451,7 +457,6 @@ export const PRODUCTS = {
       out: "Out of stock",
       not_counted: "Not counted",
     },
-    noPrice: "No price only",
     clear: "Clear filters",
   },
   columns: {
@@ -471,6 +476,30 @@ export const PRODUCTS = {
   stock: {
     notCounted: "Not counted",
     notSold: (name: string, units: string) => `${name} ${units} (not for sale)`,
+  },
+  needs: {
+    label: "Needs work",
+    countsHelp: "Counts cover the search and filters, not the tab.",
+    chips: {
+      no_price: "No price",
+      no_category: "No category",
+      needs_photo: "Needs photo",
+      missing_content: "Missing content",
+      needs_check: "Needs check",
+      possible_duplicates: "Possible duplicates",
+      noindex: "Hidden from Google",
+      distributor_copy: "Distributor text",
+    },
+    help: {
+      no_price: "Customers cannot buy it: no price and not call for price.",
+      no_category: "In no category: shoppers find it only by search.",
+      needs_photo: "No photo yet, or marked as needing a better one.",
+      missing_content: "It has no description yet.",
+      needs_check: "Someone asked for its data to be checked.",
+      possible_duplicates: "Another product has the same model code or name.",
+      noindex: "Marked so that Google does not show it.",
+      distributor_copy: "Its text is the distributor's, not the shop's own.",
+    },
   },
   content: { unique: "Unique", distributor_copy: "Distributor copy", missing: "No text" },
   status: {
@@ -496,6 +525,96 @@ export const PRODUCTS = {
     next: "Next page",
     page: "Page",
     showing: (from: string, to: string, total: string) => `${from}–${to} of ${total}`,
+  },
+} as const;
+
+// --- The B · Modern shell and shared components (issue 2360) ---
+export const SHELL = {
+  skip: "Skip to content",
+  railLabel: "Admin",
+  more: "More",
+  menuTitle: "Menu",
+  newTab: " (opens in a new tab)",
+  palette: {
+    /** The top bar's search (149:2486). */
+    trigger: "Ask or jump anywhere",
+    shortcutMac: "⌘K",
+    shortcutOther: "Ctrl K",
+    title: "Jump to a page or product",
+    input: "Search pages and products",
+    placeholder: "Type a page, a product name or a SKU",
+    pages: "Pages",
+    products: "Products",
+    searching: "Searching products…",
+    noMatch: "Nothing matches.",
+    productsFailed: "Products could not be searched. Try again.",
+    hint: "↑ ↓ to move · Enter to open · Esc to close",
+    close: "Close",
+    recent: "Recent",
+    actionsGroup: "Actions",
+    actions: {
+      catalogue: "Catalogue",
+      products: "Products",
+      newProduct: "Add product",
+      noPrice: "Find products with no price",
+      drafts: "Show draft products",
+      outOfStock: "Show products out of stock",
+    },
+    sku: (sku: string) => `SKU ${sku}`,
+    tooShort: "Type 2 letters or more to search products.",
+  },
+  shop: {
+    open: "Open the shop",
+  },
+  user: {
+    button: "Account",
+    role: (role: string) => `Signed in as ${role}`,
+  },
+  toast: { region: "Notifications", close: "Dismiss" },
+} as const;
+
+export const HOME = {
+  title: "Home",
+  meta: (role: string) => `Signed in as ${role}`,
+  catalogue: {
+    title: "Catalogue",
+    description: "Products, prices, stock and photos.",
+    action: "Open products",
+  },
+  newProduct: {
+    title: "Add a product",
+    description: "A short form; the rest follows on the product's page.",
+    action: "Add product",
+  },
+  access: { title: "Your access", role: "Role", permissions: "Permissions" },
+  later: {
+    title: "More comes here",
+    description: "Orders, customers and the day's numbers move here as their screens are built.",
+  },
+} as const;
+
+/** Texts of the shared components in components/ui (issue 2360). */
+export const UI = {
+  save: "Save",
+  saving: "Saving…",
+  saved: "Saved",
+  unsaved: "Unsaved changes",
+  suggestions: "Suggestions",
+  combobox: {
+    noMatch: "Nothing matches.",
+    remove: (label: string) => `Remove ${label}`,
+    clear: "Clear",
+    recent: "Recent",
+    suggested: "Suggested",
+    all: "All",
+    create: (query: string) => `Create “${query}”`,
+    more: (shown: number) => `Showing the first ${shown}. Type to narrow.`,
+    selected: (n: number) => (n === 1 ? "1 chosen" : `${n} chosen`),
+  },
+  listEditor: {
+    add: "Add a row",
+    remove: (n: number) => `Remove row ${n}`,
+    row: (n: number) => `Row ${n}`,
   },
 } as const;
 

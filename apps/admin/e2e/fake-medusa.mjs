@@ -52,6 +52,14 @@ const MEDIA = [
 ];
 let uploads = 0;
 let me = DEFAULT_ME;
+// GET /admin/login-brand (issue 2369), before sign-in; `/fake/brand` replaces it.
+const DEFAULT_BRAND = {
+  name: "Test Shop",
+  logo_url: null,
+  logo_dark_url: null,
+  password_min_length: 12,
+};
+let brand = DEFAULT_BRAND;
 let product = freshProduct();
 
 // --- Specifications (issue 2316): the attributes route and the details route. ---
@@ -560,6 +568,8 @@ const products = [
     brand_id: ACME.id,
     category_paths: [`${SECURITY}.${CAMERAS}`],
     content_status: "distributor_copy",
+    needs_check: true,
+    possible_duplicates: true,
     missing_seo: true,
     no_price: false,
     stock_not_counted: false,
@@ -594,6 +604,8 @@ const products = [
     id: "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2E",
     title: "Zenit Cable",
     handle: "zenit-cable",
+    noindex: true,
+    possible_duplicates: true,
     status: "published",
     thumbnail: null,
     skus: ["TN-CBL-0001"],
@@ -646,6 +658,14 @@ const TABS = [
   "no_price",
   "missing_seo",
   "unique_content",
+  // "Needs work" chips (issue 2367).
+  "no_category",
+  "needs_photo",
+  "missing_content",
+  "needs_check",
+  "possible_duplicates",
+  "noindex",
+  "distributor_copy",
 ];
 // Only for roles with stock.view, as in the real route. "In stock" also lists products whose
 // stock is not counted, as the shop does (issue 2353, lead decision).
@@ -657,7 +677,13 @@ const inTab = (p, tab) =>
   (tab === "low_stock" && p.stock_state === "low") ||
   (tab === "out_of_stock" && p.stock_state === "out") ||
   (tab === "unique_content" && p.content_status === "unique") ||
-  (["stock_not_counted", "no_price", "missing_seo"].includes(tab) && p[tab] === true);
+  (["stock_not_counted", "no_price", "missing_seo"].includes(tab) && p[tab] === true) ||
+  // As lib/products-overview.ts: derived from the row, or flagged on it.
+  (tab === "no_category" && p.category_paths.length === 0) ||
+  (tab === "needs_photo" && !p.thumbnail) ||
+  (tab === "missing_content" && p.content_status === "missing") ||
+  (tab === "distributor_copy" && p.content_status === "distributor_copy") ||
+  (["needs_check", "possible_duplicates", "noindex"].includes(tab) && p[tab] === true);
 
 function overview(params) {
   const stock = me.permissions.includes("stock.view");
@@ -731,6 +757,7 @@ const server = createServer(async (req, res) => {
     seenHeaders.clear();
     bodies.clear();
     me = DEFAULT_ME;
+    brand = DEFAULT_BRAND;
     product = freshProduct();
     attrValues = freshValues();
     doorProduct = false;
@@ -807,6 +834,10 @@ const server = createServer(async (req, res) => {
     attrValues[attrId] = value;
     return send(res, 204);
   }
+  if (req.method === "POST" && url.pathname === "/fake/brand") {
+    brand = { ...DEFAULT_BRAND, ...JSON.parse(raw) };
+    return send(res, 204);
+  }
   if (req.method === "POST" && url.pathname === "/fake/slow") {
     slowMs = JSON.parse(raw).ms;
     return send(res, 204);
@@ -874,6 +905,8 @@ const server = createServer(async (req, res) => {
     return send(res, 200, me);
   }
 
+  // No sign-in needed, as in lib/rbac/guard.ts PUBLIC_ADMIN_PATHS.
+  if (req.method === "GET" && url.pathname === "/admin/login-brand") return send(res, 200, brand);
   const bearer = (req.headers.authorization ?? "").startsWith("Bearer ");
   if (url.pathname.startsWith("/admin/") && !bearer) {
     return send(res, 401, { message: "unauthorized" });

@@ -26,15 +26,18 @@ import {
   DELIVERY,
   exportUrl,
   itemsLine,
+  labelRows,
   NO_COURIER,
   NO_FILTERS,
   packable,
   pagerCount,
+  partlySentText,
   PAYMENT,
   QUEUE_TABS,
   RANGE_DAYS,
   ROW_CAP,
   STATUS,
+  toSendText,
   type QueueDelivery,
   type QueueFilters,
   type QueuePayment,
@@ -310,6 +313,7 @@ const OrderQueuePage = () => {
     bn: `পণ্য কম থাকায় বাদ রাখা হয়েছে: ${numbers}। পণ্য হাতে এলে প্রতিটি অর্ডার খুলে প্যাক করুন।`,
   };
   async function confirmPack() {
+    const partly = partlySentText(toPack);
     const ok = await prompt({
       variant: "confirmation",
       title: t({
@@ -321,6 +325,7 @@ const OrderQueuePage = () => {
           en: "Do this only when the products are packed. Each order then waits for its courier booking or pickup.",
           bn: "পণ্য প্যাক করা হলে তবেই করুন। এরপর প্রতিটি অর্ডার কুরিয়ার বুকিং বা পিকআপের অপেক্ষায় থাকবে।",
         }),
+        partly && t(partly),
         short.length ? t(leftOut) : "",
       ]
         .filter(Boolean)
@@ -418,7 +423,7 @@ const OrderQueuePage = () => {
               bn={`একবারে সর্বোচ্চ ${MAX_INVOICES}টি ইনভয়েস প্রিন্ট করা যায়।`}
             />
           )}
-          <PrintLabels rows={chosen} />
+          <PrintLabels rows={labelRows(chosen)} />
         </div>
         {q.isError ? (
           <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
@@ -498,6 +503,16 @@ const OrderQueuePage = () => {
                       <Badge size="2xsmall" color={STATUS[r.status].color}>
                         {t(STATUS[r.status].label)}
                       </Badge>
+                      {r.to_send && (
+                        <>
+                          <Badge size="2xsmall" color="orange" data-to-send>
+                            {t(toSendText(r).label)}
+                          </Badge>
+                          <Text size="xsmall" className="text-ui-fg-subtle">
+                            {t(toSendText(r).note)}
+                          </Text>
+                        </>
+                      )}
                       {r.stock_short && (
                         <Badge size="2xsmall" color="red">
                           {t({ en: "Products missing", bn: "পণ্য কম আছে" })}

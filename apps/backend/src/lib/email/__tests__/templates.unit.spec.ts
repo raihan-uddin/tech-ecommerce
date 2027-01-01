@@ -472,6 +472,48 @@ describe("order email templates (#487)", () => {
     expect(renderEmail("order-placed", data).text).not.toContain("600");
   });
 
+  it("a new order says how each package's installation is paid, in none of the amounts (issue 2106)", () => {
+    const label = { en: "CCTV package", bn: "সিসিটিভি প্যাকেজ" };
+    const mail = (
+      template: "order-placed" | "staff-new-order",
+      d: OrderEmailData,
+      price: "phone" | "survey" | "paid_there",
+      amount: number | null = null,
+    ) =>
+      renderEmail(template, {
+        ...d,
+        order: { ...d.order, installations: [{ label, price, amount }] },
+      }).text;
+    expect(mail("order-placed", base, "phone")).toContain(
+      "Installation (CCTV package): Price confirmed over the phone",
+    );
+    expect(mail("order-placed", bn(base), "phone")).toContain(
+      "ইনস্টলেশন (সিসিটিভি প্যাকেজ): দাম ফোনে নিশ্চিত করা হবে",
+    );
+    expect(mail("order-placed", base, "survey")).toContain(
+      "Installation (CCTV package): Quoted after a site survey",
+    );
+    expect(mail("order-placed", base, "paid_there", 2600)).toContain(
+      "Installation (CCTV package): ৳2,600 · Paid at installation. Not part of this order.",
+    );
+    expect(mail("order-placed", bn(base), "paid_there", 2600)).toContain(
+      "ইনস্টলেশন (সিসিটিভি প্যাকেজ): ৳2,600 · ইনস্টলেশনের সময় পেমেন্ট করবেন। এই অর্ডারের মধ্যে এটি ধরা নেই।",
+    );
+    expect(mail("order-placed", base, "paid_there")).toContain(
+      "Installation (CCTV package): Paid at installation. Not part of this order.",
+    );
+    // The staff alert is English whatever the customer reads.
+    expect(mail("staff-new-order", bn(base), "phone")).toContain(
+      "Installation (CCTV package): Price confirmed over the phone",
+    );
+    // The rest of the email, the totals too, is the same as without the line.
+    const line = /^Installation.*\n\n/m;
+    expect(mail("order-placed", base, "paid_there", 2600).replace(line, "").trim()).toBe(
+      renderEmail("order-placed", base).text.trim(),
+    );
+    for (const t of TEMPLATES) expect(renderEmail(t, base).text).not.toContain("Installation");
+  });
+
   it("staff emails read well without the customer's email, and after an erase (issue 2135)", () => {
     for (const t of TEMPLATES.filter((x) => x.startsWith("staff-"))) {
       const m = renderEmail(t, { ...base, order: { ...base.order, email: null } });

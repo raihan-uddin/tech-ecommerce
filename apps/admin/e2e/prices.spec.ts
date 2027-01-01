@@ -375,11 +375,11 @@ test("filters live in the URL; changing page with unsaved changes asks first; Di
   await expect(page).toHaveURL(/\/catalogue\/prices$/);
 
   await page.getByLabel("No price only").click();
-  await expect(page).toHaveURL(/noprice=1/);
+  await expect(page).toHaveURL(/needs=no_price/);
   await expect(price(page, "Clearview Cable")).toBeVisible();
   await expect(price(page, "Acme Dome 4MP")).toHaveCount(0);
   await page.getByLabel("No price only").click();
-  await expect(page).not.toHaveURL(/noprice/);
+  await expect(page).not.toHaveURL(/needs=/);
 
   await price(page, "Acme Dome 4MP").fill("5100");
   let asked = 0;

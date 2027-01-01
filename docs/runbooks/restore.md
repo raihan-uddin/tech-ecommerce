@@ -19,6 +19,7 @@ Take a fresh backup by hand at any time: `~/tech-ecommerce/infra/scripts/backup.
 1. **On your own machine:** download the dump you need from the backup bucket with a read-only R2 token (Cloudflare dashboard or any S3 client). Pick by timestamp (UTC).
 2. Copy the `.dump.age` file and the owner's age key file to the host **for the duration of the restore only**:
    `scp medusa.dump.age owner.key deploy@<host>:/tmp/`
+   The host decrypts with its own `age`, so the key must be a classic one (`AGE-SECRET-KEY-1…`, not `AGE-SECRET-KEY-PQ-1…`). A backup made for the other kind can only be decrypted with `age` 1.3.0 or newer.
 3. **On the host, stop the apps** (helper `dc`: [README.md](README.md)):
    ```sh
    dc stop medusa-server medusa-worker storefront
