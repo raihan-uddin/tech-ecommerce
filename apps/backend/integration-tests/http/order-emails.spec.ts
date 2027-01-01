@@ -171,6 +171,24 @@ medusaIntegrationTestRunner({
         expect(sent).toHaveLength(2);
       });
 
+      it("a web address typed as name or delivery address is in no email; the order is taken", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        alertEmails = ["staff@example.test"];
+        await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+          address: { first_name: "Pay https://other.test/pay", address_1: "www.other.test" },
+        });
+        await waitForNotifications(container, 2);
+        expect(sent).toHaveLength(2);
+        for (const { text } of sent) {
+          expect(text).not.toContain("other.test");
+          expect(text).toContain("Dhaka");
+        }
+        expect(sent.find((s) => s.to === "staff@example.test")!.text).toContain("01700000000");
+      });
+
       it("order without an email: the staff alert to every address, once; nothing to the customer", async () => {
         const container = getContainer();
         await configureEmail(container);

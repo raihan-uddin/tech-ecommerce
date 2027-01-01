@@ -1,3 +1,4 @@
+import { unlinked, withoutAddress } from "./typed-text";
 import { formatPrice } from "./format";
 import type { EmailMessage } from "./brevo";
 import type { OrderInstallation } from "../order-installation";
@@ -547,7 +548,7 @@ const NO_NUMBER = "No number yet";
 
 function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
   const items: [string, string][] = o.items.map((i) => [
-    `${i.title} × ${i.quantity}` +
+    `${unlinked(i.title)} × ${i.quantity}` +
       (i.returned ? ` (${t.returned}: ${i.returned} · ${t.remaining}: ${i.remaining})` : ""),
     formatPrice(i.total),
   ]);
@@ -634,14 +635,15 @@ function contact(t: Strings, store: OrderEmailData["store"], showroom: boolean):
 /** Order number, then courier, tracking number and link when the parcel has them. */
 function parcel(t: Strings, data: OrderEmailData): Block[] {
   const s = data.shipment;
+  const [courier, number] = [withoutAddress(s?.courier), withoutAddress(s?.tracking_number)];
   const href = safeUrl(s?.tracking_url);
   return [
     {
       rows: [
         [t.orderNumber, `#${data.order.display_id}`],
         ...(data.own_delivery ? ([[t.deliveredBy, t.ownDelivery]] as [string, string][]) : []),
-        ...(s?.courier ? ([[t.courier, s.courier]] as [string, string][]) : []),
-        ...(s ? ([[t.trackingNumber, s.tracking_number]] as [string, string][]) : []),
+        ...(courier ? ([[t.courier, courier]] as [string, string][]) : []),
+        ...(number ? ([[t.trackingNumber, number]] as [string, string][]) : []),
       ],
     },
     ...(href ? [{ link: { label: t.trackOrder, href } }] : []),
@@ -651,10 +653,10 @@ function parcel(t: Strings, data: OrderEmailData): Block[] {
 /** One changed line: the product, and what is different now. */
 function changeRow(t: Strings, c: LineChange): [string, string] {
   const { before, after } = c.quantity;
-  if (after === null) return [c.title, t.editRemoved];
-  if (before === null) return [c.title, t.editAdded(after)];
+  if (after === null) return [unlinked(c.title), t.editRemoved];
+  if (before === null) return [unlinked(c.title), t.editAdded(after)];
   return [
-    c.title,
+    unlinked(c.title),
     [
       before !== after && t.editQuantity(before, after),
       c.price && t.editPrice(formatPrice(c.price.before), formatPrice(c.price.after)),
@@ -871,7 +873,10 @@ export function renderEmail(
               : "Cancelled from the order page before it was packed. Its stock is back on sale; do not pack or send it.",
           },
           {
-            rows: [["Reason", o.customer_cancel?.reason ?? "None given"], ...customerRow(o)],
+            rows: [
+              ["Reason", unlinked(o.customer_cancel?.reason ?? "None given")],
+              ...customerRow(o),
+            ],
           },
           ...summary(t, o),
         ],
@@ -890,7 +895,10 @@ export function renderEmail(
           ...(o.stock_short?.length
             ? [
                 {
-                  rows: o.stock_short.map((m): [string, string] => [m.title, `${m.short} missing`]),
+                  rows: o.stock_short.map((m): [string, string] => [
+                    unlinked(m.title),
+                    `${m.short} missing`,
+                  ]),
                 },
               ]
             : []),
@@ -1197,7 +1205,7 @@ export function renderProductRequests(data: {
       },
       {
         rows: [
-          ...products.map((p): [string, string] => [p.title, `Quantity: ${p.quantity}`]),
+          ...products.map((p): [string, string] => [unlinked(p.title), `Quantity: ${p.quantity}`]),
           ...(more > 0 ? [[`and ${more} more`, ""] as [string, string]] : []),
         ],
       },
@@ -1285,7 +1293,8 @@ export function renderBackInStock(
 ): Pick<EmailMessage, "subject" | "html" | "text"> {
   const locale: Locale = data.locale === "bn" ? "bn" : "en";
   const t = T[locale];
-  const { title, price, url } = data.product;
+  const { price, url } = data.product;
+  const title = unlinked(data.product.title);
   return render(
     locale,
     t.backSubject(title),
@@ -1316,7 +1325,8 @@ export function renderPriceDrop(
 ): Pick<EmailMessage, "subject" | "html" | "text"> {
   const locale: Locale = data.locale === "bn" ? "bn" : "en";
   const t = T[locale];
-  const { title, price, target, url } = data.product;
+  const { price, target, url } = data.product;
+  const title = unlinked(data.product.title);
   return render(
     locale,
     t.dropSubject(title),
@@ -1403,7 +1413,7 @@ export function renderReviewRequest(
       { rows: [[t.orderNumber, `#${data.order.display_id}`]] },
       ...data.products.flatMap((p) => {
         const href = safeUrl(p.url);
-        return href ? [{ link: { label: t.reviewLink(p.title), href } }] : [];
+        return href ? [{ link: { label: t.reviewLink(unlinked(p.title)), href } }] : [];
       }),
       { p: t.reviewNote },
       ...contact(t, data.store, false),
