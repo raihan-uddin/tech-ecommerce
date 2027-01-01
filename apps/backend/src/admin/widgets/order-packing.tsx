@@ -14,6 +14,7 @@ import {
   type PackingGroups,
   type PackingLocations,
 } from "../lib/packing";
+import { orderCardKey } from "../lib/orders";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 
@@ -28,8 +29,7 @@ const OrderPackingWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   const { can } = usePermissions();
   const qc = useQueryClient();
   const q = useQuery({
-    // `updated_at` and the status: packed, edited or cancelled elsewhere on the page.
-    queryKey: ["order-packing", order.id, order.fulfillment_status, order.updated_at],
+    queryKey: orderCardKey(order.id, "packing"),
     queryFn: () => apiGet<PackingLocations>(`/admin/orders/${order.id}/packing-locations`),
     enabled: can("orders.view"),
   });
@@ -42,12 +42,7 @@ const OrderPackingWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
     onSuccess: () => toast.success(t({ en: "Marked as packed", bn: "প্যাক হয়েছে বলে মার্ক হয়েছে" })),
     onError: (e) => toast.error(t(errorText(e))),
     // Also after a refusal: the reservations may have changed meanwhile.
-    onSettled: () =>
-      Promise.all(
-        ["order-packing", "orders", "order-helper"].map((key) =>
-          qc.invalidateQueries({ queryKey: [key] }),
-        ),
-      ),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["orders"] }),
   });
   const open = q.data && order.status !== "canceled" ? q.data : null;
   const found = open && packingGroups(open);

@@ -1,6 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { contactLines, fulfilmentType, orderCoupon } from "../email/order-emails";
+import { contactLines, fulfilmentType } from "../email/order-emails";
 import type { Locale } from "../email/templates";
 import {
   exchangeMoneyOf,
@@ -8,6 +8,7 @@ import {
   type ExchangeMoney,
   type OrderExchange,
 } from "../order-exchange";
+import { NoOrderNumberError, placedAt, realOrderNumber } from "../order-number";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { orderAmounts } from "../settings/schemas";
 import { NO_VARIANT } from "../email/order-edit";
@@ -49,11 +50,14 @@ export type InvoiceData = {
     /** Units the customer still has to return for one. */
     to_return: number;
   }[];
-  /** The items as ordered, before the coupon; `discount` is what the coupon took off them. */
+  /** The items as ordered, before any discount; `discount` is all that promotions took off. */
   subtotal: number;
   discount: number;
-  /** The code the shopper typed (issue 1162): "Coupon (CODE)"; null prints "Discount". */
-  coupon: string | null;
+  /**
+   * `discount` as printed (issue 2045): what the code the shopper typed gave, "Coupon (CODE)"
+   * (issue 1162), and what came by itself, "Discount" (no code).
+   */
+  discounts: { code: string | null; amount: number }[];
   /** What the returned items took off the order (issue 2047); 0 without a return. */
   returned: number;
   /**
@@ -106,7 +110,7 @@ export type InvoiceOrder = {
     /** Before the coupon (issue 1162); `total` is after it. */
     original_total?: number | null;
     total: number;
-    adjustments?: { amount?: number | null }[] | null;
+    adjustments?: { code?: string | null; amount?: number | null }[] | null;
     detail?: {
       return_received_quantity?: number | null;
       return_dismissed_quantity?: number | null;
@@ -133,6 +137,7 @@ export const INVOICE_ORDER_FIELDS = [
   "shipping_total",
   "credit_line_total",
   "total",
+  "promotions.id",
   "promotions.code",
   "promotions.is_automatic",
   "items.id",
@@ -144,6 +149,9 @@ export const INVOICE_ORDER_FIELDS = [
   "items.unit_price",
   "items.original_total",
   "items.total",
+  "items.adjustments.code",
+  "items.adjustments.promotion_id",
+  "items.adjustments.is_tax_inclusive",
   "items.adjustments.amount",
   "items.detail.return_received_quantity",
   "items.detail.return_dismissed_quantity",
@@ -248,7 +256,7 @@ export function invoiceOf(
       })),
     subtotal: amounts.subtotal,
     discount: amounts.discount,
-    coupon: orderCoupon(order),
+    discounts: amounts.discounts,
     returned: amounts.returned,
     adjustment: amounts.adjustment,
     shipping: amounts.delivery,
@@ -259,9 +267,18 @@ export function invoiceOf(
   };
 }
 
+const noInvoice = (orders: InvoiceOrder[]) => {
+  const times = (locale: Locale) => orders.map((o) => placedAt(o.created_at, locale)).join("; ");
+  return (
+    `No invoice yet, because there is no order number yet. Order placed: ${times("en")}. / ` +
+    `অর্ডার নম্বর এখনো নেই, তাই ইনভয়েসও নেই। অর্ডারের সময়: ${times("bn")}।`
+  );
+};
+
 /**
  * Invoices for `orderIds`, in that order; an id with no order is left out. `customerId` limits
- * the result to that customer's own orders (store route).
+ * the result to that customer's own orders (store route). 409 when one of them has no number yet
+ * (issue 2271): the invoice number is the order number. They are named by the time of the order.
  */
 export async function buildInvoices(
   container: MedusaContainer,
@@ -277,6 +294,8 @@ export async function buildInvoices(
   const orders = (data as unknown as InvoiceOrder[]).filter(
     (o) => customerId === undefined || o.customer_id === customerId,
   );
+  const unnumbered = orders.filter((o) => realOrderNumber(o.display_id) === null);
+  if (unnumbered.length) throw new NoOrderNumberError(noInvoice(unnumbered));
   const settings = container.resolve<{ getSetting(key: string): Promise<unknown> }>(
     "shop_settings",
   );

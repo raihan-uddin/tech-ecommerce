@@ -4,7 +4,7 @@ import { newPdf } from "../../invoice/pdf";
 import { COD_PROVIDER } from "../../seed-store";
 import { labelsUrl, MAX_LABEL_ORDERS as SCREEN_MAX } from "../../../admin/lib/parcel-label";
 import { MAX_LABEL_ORDERS } from "../../../api/admin/parcel-labels/route";
-import { clip, labelsOf, MAX_TEXT, type LabelOrder } from "../data";
+import { clip, labelsOf, MAX_TEXT, parcelsToPrint, type LabelOrder } from "../data";
 import { drawLabel, LABEL_SIZES, pageCount, renderLabels, sheet } from "../pdf";
 
 // Test data only: an example shop and a made-up recipient.
@@ -49,6 +49,16 @@ const order = (
 const MM = 72 / 25.4;
 
 describe("parcel label data (issue 495)", () => {
+  it("an exchange: only the replacement is printed, not the parcel the customer has (issue 2090)", () => {
+    const old = parcel("ful_1", "2026-12-04", { delivered_at: "2026-12-06" });
+    const fresh = parcel("ful_2", "2026-12-08");
+    const ids = (...parcels: object[]) => [...parcelsToPrint(order(parcels))];
+    expect(ids(old, fresh)).toEqual(["ful_2"]);
+    // Everything arrived, or the replacement's parcel was cancelled: as before.
+    expect(ids(old, { ...fresh, delivered_at: "2026-12-10" })).toEqual(["ful_1", "ful_2"]);
+    expect(ids(old, { ...fresh, canceled_at: "2026-12-09" })).toEqual(["ful_1"]);
+  });
+
   it("has the sender from settings, the recipient, order number, parcel count and COD", () => {
     const [label] = labelsOf(order([parcel("ful_1", "2026-12-04")]), business, "en");
     expect(label).toEqual({

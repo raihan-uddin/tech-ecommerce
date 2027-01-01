@@ -45,7 +45,7 @@ The Owner does this with us, after the installation and before the shop opens. *
 11. [ ] **Stock.** A new warehouse says "Not sold in the shop" until it is linked to the sales channel. Count, and upload the count (chapter 2). Settings → Business & legal → Stock: the low-stock limit.
 12. [ ] **Staff.** Settings → Roles & staff, one role each, own email. A password has at least 12 characters and is not a common one; the invite page says why one is refused, and the link still works. No email? **Copy link** under **Waiting invites**.
 13. [ ] **Test orders,** both to the end: one **with** and one **without** a customer email. Both are in the Order queue, and the shop gets an alert email for both. (Releases without #2135 send no alert for an order without an email.) Then one showroom pickup, and one order in Bangla. Cancel them afterwards.
-14. [ ] Settings → System status: every part you use says **Works**, no email waits, the email service is not in test mode.
+14. [ ] Settings → System status: every part you use says **Works**, "Two-factor sign-in" says **Key is set** (only the Owner sees that line), no email waits, the email service is not in test mode.
 
 ### Promises a new shop makes by itself
 

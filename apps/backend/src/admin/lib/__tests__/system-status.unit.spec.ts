@@ -6,6 +6,7 @@ import {
   OLD_STATES,
   partBadge,
   partLines,
+  twoFactorKeyState,
   type SystemStatus,
 } from "../system-status";
 
@@ -102,6 +103,13 @@ describe("System status page (#1821)", () => {
     const line = checkedLine(status());
     expect(line.en).toMatch(/^Last checked: 24 Dec 2026, 19:05\./);
     expect(line.bn).toMatch(/^সর্বশেষ যাচাই: 24 ডিসেম্বর 2026, 19:05।/);
+  });
+
+  it("the key for two-factor sign-in: set, or tell the developer (issue 2138)", () => {
+    expect(twoFactorKeyState(true)).toMatchObject({ badge: { color: "green" }, lines: [] });
+    const missing = twoFactorKeyState(false);
+    expect(missing.badge).toMatchObject({ label: { en: "Key is missing" }, color: "orange" });
+    expect(en(missing.lines)).toEqual([expect.stringMatching(/Tell the developer\.$/)]);
   });
 
   it("a refusal says why itself", () => {

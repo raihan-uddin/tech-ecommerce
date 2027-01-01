@@ -14,6 +14,11 @@ export type CartPackageMeta = {
   /** How the package's installation is priced (the result's `installation.mode`); never a line. */
   install: string;
   /**
+   * What it costs in taka, put there just before the order (`keepInstallationAmounts`); null or
+   * missing: not known. Paid when the shop installs, in no total. Never with `install: "phone"`.
+   */
+  install_amount?: number | null;
+  /**
    * Security: locks the customer asked for that are not enough in stock, so in no line. They go
    * with the lines into the order, where staff read whom to call about them.
    */

@@ -94,12 +94,30 @@ describe("order email templates (#487)", () => {
   it("shows the coupon discount line only when the order has one (issue 912)", () => {
     const withCoupon: OrderEmailData = {
       ...base,
-      order: { ...base.order, discount: 500, total: base.order.total - 500 },
+      order: {
+        ...base.order,
+        discounts: [{ code: null, amount: 500 }],
+        total: base.order.total - 500,
+      },
     };
     expect(renderEmail("order-placed", withCoupon).text).toContain("Discount: − ৳500");
     expect(renderEmail("order-placed", bn(withCoupon)).text).toContain("ছাড়: − ৳500");
     expect(renderEmail("order-placed", base).text).not.toContain("Discount");
     expect(renderEmail("order-placed", base).text).not.toContain("Coupon");
+  });
+
+  it("an automatic discount and a coupon each have their own line (issue 2045)", () => {
+    const discounts = [
+      { code: null, amount: 450 },
+      { code: "SAVE500", amount: 500 },
+    ];
+    const order = { ...base.order, discounts };
+    expect(renderEmail("order-placed", { ...base, order }).text).toMatch(
+      /\nDiscount: − ৳450\nCoupon \(SAVE500\): − ৳500\n/,
+    );
+    expect(renderEmail("order-placed", bn({ ...base, order })).text).toMatch(
+      /\nছাড়: − ৳450\nকুপন \(SAVE500\): − ৳500\n/,
+    );
   });
 
   it("shows the lines as ordered, and what came back before delivery (issue 2047)", () => {
@@ -143,7 +161,11 @@ describe("order email templates (#487)", () => {
   it("names the coupon code, between the items and delivery (issue 1162)", () => {
     const withCode: OrderEmailData = {
       ...base,
-      order: { ...base.order, discount: 500, coupon: "FLAT500", total: base.order.total - 500 },
+      order: {
+        ...base.order,
+        discounts: [{ code: "FLAT500", amount: 500 }],
+        total: base.order.total - 500,
+      },
     };
     for (const [d, lines] of [
       [
@@ -448,6 +470,48 @@ describe("order email templates (#487)", () => {
     );
     expect(staff.html).not.toContain("<b>600");
     expect(renderEmail("order-placed", data).text).not.toContain("600");
+  });
+
+  it("a new order says how each package's installation is paid, in none of the amounts (issue 2106)", () => {
+    const label = { en: "CCTV package", bn: "সিসিটিভি প্যাকেজ" };
+    const mail = (
+      template: "order-placed" | "staff-new-order",
+      d: OrderEmailData,
+      price: "phone" | "survey" | "paid_there",
+      amount: number | null = null,
+    ) =>
+      renderEmail(template, {
+        ...d,
+        order: { ...d.order, installations: [{ label, price, amount }] },
+      }).text;
+    expect(mail("order-placed", base, "phone")).toContain(
+      "Installation (CCTV package): Price confirmed over the phone",
+    );
+    expect(mail("order-placed", bn(base), "phone")).toContain(
+      "ইনস্টলেশন (সিসিটিভি প্যাকেজ): দাম ফোনে নিশ্চিত করা হবে",
+    );
+    expect(mail("order-placed", base, "survey")).toContain(
+      "Installation (CCTV package): Quoted after a site survey",
+    );
+    expect(mail("order-placed", base, "paid_there", 2600)).toContain(
+      "Installation (CCTV package): ৳2,600 · Paid at installation. Not part of this order.",
+    );
+    expect(mail("order-placed", bn(base), "paid_there", 2600)).toContain(
+      "ইনস্টলেশন (সিসিটিভি প্যাকেজ): ৳2,600 · ইনস্টলেশনের সময় পেমেন্ট করবেন। এই অর্ডারের মধ্যে এটি ধরা নেই।",
+    );
+    expect(mail("order-placed", base, "paid_there")).toContain(
+      "Installation (CCTV package): Paid at installation. Not part of this order.",
+    );
+    // The staff alert is English whatever the customer reads.
+    expect(mail("staff-new-order", bn(base), "phone")).toContain(
+      "Installation (CCTV package): Price confirmed over the phone",
+    );
+    // The rest of the email, the totals too, is the same as without the line.
+    const line = /^Installation.*\n\n/m;
+    expect(mail("order-placed", base, "paid_there", 2600).replace(line, "").trim()).toBe(
+      renderEmail("order-placed", base).text.trim(),
+    );
+    for (const t of TEMPLATES) expect(renderEmail(t, base).text).not.toContain("Installation");
   });
 
   it("staff emails read well without the customer's email, and after an erase (issue 2135)", () => {
