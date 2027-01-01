@@ -437,12 +437,7 @@ function SaleEditor({
               inputMode="numeric"
               helper={
                 <span aria-live="polite">
-                  {[
-                    (open?.state === "current" ? SALE.normal : SALE.paid)(formatPrice(paid!)),
-                    previewOther,
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
+                  {[SALE.normal(formatPrice(paid!)), previewOther].filter(Boolean).join(" ")}
                 </span>
               }
               error={shown && errorField(shown) === "price" ? priceError : null}

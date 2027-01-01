@@ -516,9 +516,8 @@ export const SALE = {
   byPercent: "% off",
   amountField: "Sale price (whole taka)",
   percentField: "Percent off (1–90)",
-  isPercent: (pct: number) => `${pct}% off the price customers pay now`,
+  isPercent: (pct: number) => `${pct}% off the normal price`,
   isAmount: (amount: string) => `Sale price ${amount}`,
-  paid: (amount: string) => `Customers pay ${amount} now.`,
   normal: (amount: string) => `Normal price ${amount}.`,
   starts: "Starts (Bangladesh time)",
   ends: "Ends (Bangladesh time)",
@@ -528,7 +527,7 @@ export const SALE = {
   quantityHelp: "When this many are ordered, customers pay the normal price again.",
   errors: {
     price: "Enter the sale price in whole taka.",
-    above: "The sale price must be lower than the price customers pay now.",
+    above: "The sale price must be lower than the normal price.",
     percent: "Enter a whole percent from 1 to 90.",
     dates: "Enter a start and an end date and time.",
     order: "The sale must end after it starts.",
@@ -546,7 +545,7 @@ export const SALE = {
   needReason:
     "Not saved: this sale price is below cost plus the minimum margin. Write a reason below and save again.",
   refused400:
-    "The shop did not take this sale. The card now shows the price customers pay: check the sale price and the dates, then save again.",
+    "The shop did not take this sale. The card now shows the normal price: check the sale price and the dates, then save again.",
   listChanged:
     "This sale was changed in the old admin (other products or customer groups were added). Change it there.",
   busy: "Another price save of this product is still running. Try again in a moment.",
