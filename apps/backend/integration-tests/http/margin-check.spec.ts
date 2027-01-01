@@ -482,18 +482,20 @@ medusaIntegrationTestRunner({
 
         it("stays Draft when the log entry can't be written", async () => {
           const { id } = (await promotion(40)).data.promotion;
+          // Only the entry of switching it on: the one of creating it may still be on its way.
           const log = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
-          const write = log.createAuditEntries.bind(log) as (entries: object) => Promise<never>;
-          // Only this entry: the one of the new promotion may still be on its way.
-          const spy = jest
-            .spyOn(log, "createAuditEntries")
-            .mockImplementation(((e: object) =>
-              (e as { action?: string }).action === "promotions.activate"
-                ? Promise.reject(new Error("db down"))
-                : write(e)) as never);
+          const write = log.createAuditEntries.bind(log) as (rows: unknown) => Promise<never>;
+          let refused = 0;
+          const spy = jest.spyOn(log, "createAuditEntries").mockImplementation((async (
+            rows: unknown,
+          ) => {
+            if (!JSON.stringify(rows).includes('"promotions.activate"')) return write(rows);
+            refused++;
+            throw new Error("db down");
+          }) as never);
           const failed = await post(`promotions/${id}/activate`, { reason: "Clearance" });
-          expect(spy).toHaveBeenCalled();
           spy.mockRestore();
+          expect(refused).toBe(1);
           expect(failed.status).toBe(500);
           expect(await status(id)).toBe("draft");
           expect(await activations()).toHaveLength(0);
