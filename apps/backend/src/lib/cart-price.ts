@@ -10,6 +10,7 @@ import { z } from "@medusajs/framework/zod";
 import { refreshCartItemsWorkflow } from "@medusajs/medusa/core-flows";
 import { PRICING_EXTRAS_MODULE } from "../modules/pricing-extras";
 import type PricingExtrasModuleService from "../modules/pricing-extras/service";
+import { keepInstallationAmounts } from "./builder/cart-installation";
 import { itemsTotalWithoutFee } from "./payment-rule";
 import { isGatewayProvider } from "./payments/gateways";
 import { dropTakenCoupons, PRICES_CHANGED_TEXT, recheckDiscounts } from "./payments/kept-discount";
@@ -165,6 +166,8 @@ const Seen = z.object({
   items_total: z.number(),
   lines: z.record(z.string(), z.number()),
 });
+/** The installation amount the page showed per package id. Read on its own: it is no price. */
+const SeenInstallations = z.object({ installations: z.record(z.string(), z.number()) });
 export const CartPricesBody = z.object({ seen: z.unknown().optional() });
 
 /**
@@ -212,6 +215,9 @@ export async function checkCartPrices(container: MedusaContainer, cartId: string
         });
         cart = (await readCart(container, cartId))!;
       }
+      // For the order: the amount of a package's installation, which is in no price here.
+      const shown = SeenInstallations.safeParse(seen).data?.installations ?? {};
+      await keepInstallationAmounts(container, cart.items, shown);
       const told = Seen.safeParse(seen);
       const was = told.success
         ? { total: told.data.items_total, lines: new Map(Object.entries(told.data.lines)) }

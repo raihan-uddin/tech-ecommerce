@@ -13,6 +13,7 @@ Source: `infra/scripts/backup.sh`, `infra/scripts/backup-freshness.sh`, `infra/R
 - A nightly run that uploaded everything writes `/srv/<project>/backup.last-success`. That file's age is what the hourly check reads: the server's R2 token can only write, so it cannot list the bucket.
 - A pre-deploy or manual backup does not count, so a nightly job that stopped is not hidden by a deploy.
 - A new installation is not reported before its first night: with no `backup.last-success` yet, the 26 hours count from the check's first run.
+- The backup key must be a **classic** age key: `BACKUP_AGE_RECIPIENT` starts with `age1`, not `age1pq1`. The servers' `age` cannot use the newer kind, and then no backup is made. How to make one: `infra/README.md` §2 step 3.
 - One email per 24 hours while it stays stale. The mail goes the same way as the log alerts (`ALERT_*` in the env file, any SMTP account). Change the limit with `BACKUP_MAX_AGE_HOURS` in the env file.
 - The check runs on the server, so it says nothing when the whole server is down. That case is caught from outside: the uptime probes ([monitoring.md](monitoring.md)) and, if set, the `HEARTBEAT_URL` dead-man switch that `backup.sh` pings after each success.
 
@@ -39,6 +40,7 @@ To see the email once: `BACKUP_MAX_AGE_HOURS=1` in the env file, wait for the ne
 1. `tail -50 /srv/<project>/backup.log`. The last lines say why the nightly run stopped. Usual causes:
    - `postgres of <project> is not running`: the stack was down at 02:00 ([incident.md](incident.md)).
    - an `rclone` error: the backup token was rotated or deleted, or the bucket name or endpoint in the env file is wrong ([rotate-secrets.md](rotate-secrets.md), `BACKUP_R2_*`).
+   - an `age` error about the recipient: the key in `BACKUP_AGE_RECIPIENT` is not a classic one (it starts with `age1pq1`) or was copied wrongly. Make a new pair: [rotate-secrets.md](rotate-secrets.md), "Backup encryption".
    - `.env must be mode 600`: someone edited the env file and left other permissions (`chmod 600`).
    - nothing new in the log at all: the cron line is gone (`crontab -l`) or the host was off at 02:00.
 2. Fix the cause, then take a backup by hand: `~/tech-ecommerce/infra/scripts/backup.sh /srv/<project> manual`. It must end with `✔ backup …`.

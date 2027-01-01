@@ -91,6 +91,7 @@ Owner, Manager or Accounts:
 4. If the customer does not want the order, cancel it (see "Cancel" below).
 5. Pack the confirmed orders. Tick them in the queue and press **Mark packed**, or open an order and create the fulfilment. Do this only when the products are really packed.
    **The order shows the box "Pack this order here"?** Its products are kept at another location, or at more than one. Do not use Medusa's own form. Each location packs its own products with the button **Pack from …** in that box.
+   **Look in the tab Parcel to send too.** It lists orders whose status does not show that products must still leave: the new product after a replacement, or the rest of an order that was packed in part. **... left to pack**: pack the products, tick the row and press **Mark packed**, or open the order. **Packed, not sent yet**: send the parcel as usual. A pickup order is not sent: it says **Products to pack**, then **Waiting for pickup**.
 6. Print the invoices: tick the orders and press **Print invoices**. One file opens with an invoice per order, in English or Bangla as each order was placed. At most 50 orders at once.
    Print the parcel labels too: tick packed orders and press **Print labels (100 × 150 mm)** for label paper, or **Print labels (A4)** for normal paper. At most 50 orders at once. If the buttons are grey, one of the ticked orders is not packed yet, or already delivered. Untick it.
 7. Book each parcel with the courier on the **courier's own website or app** (booking from the admin is switched off at launch). Then open the order, go to **Courier booking (manual)**, pick the courier, type the tracking number, and press **Mark as shipped**. The customer gets an email with the tracking details.
@@ -130,6 +131,7 @@ Are there too few products left? The order says how many are short. Add stock fi
   2. In **Inventory → Stock by location**, raise the number by the products in the parcel. Pack the order again right away: that takes them out of stock again.
   3. Press **Mark as shipped** with the same courier and tracking number, then **Mark as delivered**.
   4. Ask the courier for the cash. Record it only when it is in the shop.
+  5. Does the order page ask for no cash, or for less than the courier collected? Record nothing and tell the Owner. The order's total went down earlier, so the old amount was taken off when you marked the parcel as lost. The Owner finds it in **Settings → Activity log**: the line `payment.cash_due_changed` of this order, under **Details**.
 
 ## When the parcel is delivered
 
@@ -145,7 +147,7 @@ First mark the order as delivered, then record the cash. The box for the cash ap
 
 With several parcels the box can appear before the money is here. Press only when you have counted it.
 
-**The total went up after the parcel left?** The button first shows the amount that was to be collected then. Record that amount. A second button then asks for the rest. Press it when the customer has paid the rest too.
+**The total went up after the parcel left?** The button first shows the amount that was to be collected then. Record that amount. Is a parcel still to come for an added product? Then the box says that the rest comes with that parcel, and the button is back after that delivery. No other parcel to come? Then a second button asks for the rest. Press it when the customer has paid the rest too.
 
 **The total went down after the parcel left?** This happens when products came back and you have received them. The box asks what the customer paid:
 
@@ -266,7 +268,9 @@ There is **no automatic refund**. The policy (owner, 18 Dec 2026) is the one on 
 2. Load the order page again. Does it now show an amount, or **Collect no cash**? Then print the label again and send the parcel as usual.
 3. Does it still say **check with the office**? With a dearer product that is normal. Work out the difference yourself, and write it in a note on the order.
 4. Book the parcel on the courier's own website or app with that amount, not from our admin. Your own people bring it? Tell them the amount.
-5. **Cash received** may already ask for the difference. Press it only when the replacement parcel has brought that money to the shop.
+5. The button **Cash received** asks for the difference only after the replacement parcel is delivered. Press it when the money is in the shop.
+
+**Did the customer pay the difference already?** Is the replacement parcel not sent yet, and not booked from our admin? Then record the money with **Record an advance**. Did you already book it on the courier's own website or app? Correct the amount there too, otherwise the courier collects the money again. Is it already booked from our admin, or on its way? Then call the courier or the person who delivers it, so that the money is not collected again. Press **Cash received** after the delivery.
 
 Example: the customer paid ৳5,080 for the first parcel: ৳5,000 for the camera and ৳80 for delivery. The new camera costs ৳7,000. First record the ৳5,080. Then collect ৳2,000 with the replacement parcel (৳7,000 less ৳5,000). The ৳80 was for the first delivery and is not taken off.
 

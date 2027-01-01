@@ -4,7 +4,8 @@ import { refuseCart } from "../../../../../lib/cart-owner";
 import { checkCartPrices, type CartPricesBody } from "../../../../../lib/cart-price";
 
 /**
- * POST /store/carts/:id/prices `{ seen?: { items_total, lines: { [line_id]: unit_price } } }`
+ * POST /store/carts/:id/prices `{ seen?: { items_total, lines: { [line_id]: unit_price },
+ * installations?: { [package_id]: amount } } }`
  * (issue 1814): puts today's prices on the cart just before an order, and compares them with what
  * the checkout page showed. 200 `{ items_total }` when it is the same; else 409 `price_changed`
  * or `lines_unavailable` (src/lib/cart-price.ts). 404 `no_open_cart`: unknown or ordered already. 409 `cart_paying`: the money is already taken.

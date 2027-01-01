@@ -52,6 +52,10 @@ export const TEXT = [
   // font's default instance). Digits, so Bangla keeps the same leading.
   { name: "display-md", figmaStyle: null, size: 75, leading: 87, weight: 700, bn: 87 },
   { name: "display-lg", figmaStyle: null, size: 121, leading: 145, weight: 700, bn: 145 },
+  // Admin B · Modern (142:2): page title 28 px extra bold (149:2606) and rail labels 10 px medium
+  // (149:2443). No Figma text styles.
+  { name: "title", figmaStyle: null, size: 28, leading: 34, weight: 800, bn: 40 },
+  { name: "nano", figmaStyle: null, size: 10, leading: 12, weight: 500, bn: 14 },
   // Auth style C (252:47619): the sign-in heading is 34/42. No Figma text style. Bangla leading 48.
   { name: "auth", figmaStyle: null, size: 34, leading: 42, weight: 700, bn: 48 },
   // Auth visual panel title (252:47619): 36/44. No Figma text style. Bangla leading 52.
@@ -74,6 +78,8 @@ export const RADIUS = {
   // Auth card (252:47619) is 24; the visual panel beside it is 28.
   auth: 24,
   panel: 28,
+  // Admin B · Modern icon rail (149:2436).
+  rail: 22,
   full: 9999,
 } as const;
 
@@ -98,6 +104,9 @@ export const SHADOW = {
   pressed: "inset 0 2px 4px rgb(0 0 0 / 0.22)",
   // Home promo banner photo circle (Figma 222:6803).
   promo: "0 8px 24px rgb(0 0 0 / 0.18)",
+  // Admin B · Modern cards, command bar and pills (149:2486, 149:2614): Figma #0F1733 at 6%,
+  // snapped like the others to text-primary light.
+  float: "0 8px 24px rgb(15 23 42 / 0.06)",
   // Auth field focus (252:47619): 4 px ring at 16% of the theme brand. The shared focus token stays 3 px / 18%.
   field: "0 0 0 4px color-mix(in srgb, var(--tn-brand-primary) 16%, transparent)",
   // Auth primary button (252:47619): 8 px 20 px, spread -6 px, at 28% of the theme brand.

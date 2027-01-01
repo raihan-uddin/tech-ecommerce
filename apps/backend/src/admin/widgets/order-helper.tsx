@@ -19,6 +19,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { missingLocks } from "../../lib/missing-locks";
+import { orderInstallations, type OrderInstallation } from "../../lib/order-installation";
 import { Help, PageHeader } from "../components/notices";
 import { ParcelEvents } from "../components/parcel-events";
 import { shortDate } from "../lib/dates";
@@ -28,6 +29,7 @@ import { ParcelNotArrived } from "../components/parcel-not-arrived";
 import { NOT_ARRIVED } from "../lib/not-arrived";
 import { NO_CUSTOMER_DETAILS, takaTyped } from "../lib/cod-cash";
 import { formatTaka, formatTakaExact } from "../lib/money";
+import { installationText } from "../lib/order-installation";
 import {
   bookingDestination,
   callBy,
@@ -54,6 +56,7 @@ import {
   isPickupOrder,
   isShowroomOrder,
   milestones,
+  orderCardKey,
   OTHER_COURIER,
   OWN_DELIVERY,
   OWN_DELIVERY_NAME,
@@ -159,7 +162,6 @@ function useSaveMetadata(orderId: string, okMessage: Pair) {
       apiPost(`/admin/orders/${orderId}`, { metadata }),
     onSuccess: () => {
       toast.success(t(okMessage));
-      qc.invalidateQueries({ queryKey: ["order-helper", orderId] });
       qc.invalidateQueries({ queryKey: ["orders"] });
     },
     onError: (e) => toast.error(t(errorText(e))),
@@ -180,7 +182,7 @@ function CodCallSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
       toast.success(t({ en: "Call saved", bn: "কলের তথ্য সেভ হয়েছে" }));
       setOutcome(null);
       setNote("");
-      qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
+      qc.invalidateQueries({ queryKey: orderCardKey(order.id, "helper") });
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
@@ -270,7 +272,7 @@ function StaffNotesSection({ data, canEdit }: { data: Loaded; canEdit: boolean }
     onSuccess: () => {
       toast.success(t({ en: "Note saved", bn: "নোট সেভ হয়েছে" }));
       setText("");
-      qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
+      qc.invalidateQueries({ queryKey: orderCardKey(order.id, "helper") });
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
@@ -406,7 +408,6 @@ function CourierForm({
           : { en: "Marked as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" },
       ),
     );
-    qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
     qc.invalidateQueries({ queryKey: ["orders"] });
   };
   const ship = useMutation({
@@ -422,7 +423,7 @@ function CourierForm({
     onError: (e) => {
       toast.error(t(errorText(e)));
       // The parcel may have changed since the page was opened: show what is asked for now.
-      qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
+      qc.invalidateQueries({ queryKey: orderCardKey(data.order.id, "helper") });
     },
   });
   // Courier API (#468, #471): the server books the parcel and fills in the tracking number.
@@ -439,7 +440,7 @@ function CourierForm({
     onError: (e) => {
       toast.error(t(errorText(e)));
       // A lost answer leaves a "check the portal first" marker on the parcel: show it.
-      qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
+      qc.invalidateQueries({ queryKey: orderCardKey(data.order.id, "helper") });
       qc.invalidateQueries({ queryKey: ["couriers"] });
     },
   });
@@ -662,7 +663,7 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
       }),
     onSuccess: () => {
       toast.success(t({ en: "Cancelled with the courier", bn: "কুরিয়ারে বাতিল করা হয়েছে" }));
-      qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
+      qc.invalidateQueries({ queryKey: orderCardKey(data.order.id, "helper") });
     },
     onError: (e) => toast.error(t(errorText(e))),
     // Also after an unclear answer: which parcel collects the cash may no longer be certain.
@@ -927,6 +928,17 @@ const changeText = (c: CashChange): ChangeText => {
     },
   };
 };
+/** All that the delivered parcels brought is recorded; the rest is for one still to come (issue 2100). */
+const comesLater = (amount: string, onItsWay: boolean): Pair =>
+  onItsWay
+    ? {
+        en: `${amount} is to be collected with a parcel that is booked or on its way. Record it here after that delivery. Did the customer pay it already? Then call the courier or the person who delivers it, so that it is not collected again. Record it here after the delivery all the same.`,
+        bn: `${amount} নেওয়ার কথা এমন একটি পার্সেলের সাথে, যেটি বুক করা হয়েছে বা পথে আছে। ওই ডেলিভারির পরে টাকাটি এখানে রেকর্ড করুন। গ্রাহক টাকাটি আগেই দিয়ে দিয়েছেন? তাহলে কুরিয়ারকে বা যিনি ডেলিভারি দিচ্ছেন তাঁকে কল করুন, যাতে টাকাটি আবার না নেওয়া হয়। এ ক্ষেত্রেও ডেলিভারির পরেই এখানে রেকর্ড করুন।`,
+      }
+    : {
+        en: `${amount} is to be collected with a parcel that has not been sent yet. Record it here after that delivery. Did the customer pay it already? Then record it above with “Record an advance” before the parcel is booked from our admin or sent.`,
+        bn: `${amount} নেওয়ার কথা এমন একটি পার্সেলের সাথে, যেটি এখনো পাঠানো হয়নি। ওই ডেলিভারির পরে টাকাটি এখানে রেকর্ড করুন। গ্রাহক টাকাটি আগেই দিয়ে দিয়েছেন? তাহলে পার্সেলটি আমাদের অ্যাডমিন থেকে বুক করার বা পাঠানোর আগে ওপরে “অগ্রিম রেকর্ড করুন” দিয়ে টাকাটি রেকর্ড করুন।`,
+      };
 /** The total went down and another parcel with cash is on its way: nobody can say yet what was paid. */
 const STILL_ON_ITS_WAY: Pair = {
   en: "Another parcel of this order is still on its way with cash to collect. Record the money after that parcel is delivered too.",
@@ -935,6 +947,11 @@ const STILL_ON_ITS_WAY: Pair = {
 const CLOSE_IT_FIRST: Pair = {
   en: 'If that parcel came back or is lost, first press "The parcel came back or is lost" above, under "Courier booking (manual)", and save what happened. After that you can record the money here.',
   bn: 'ওই পার্সেলটি ফেরত এলে বা হারিয়ে গেলে আগে ওপরে "কুরিয়ার বুকিং (হাতে)" অংশে "পার্সেল ফেরত এসেছে বা হারিয়ে গেছে" চাপুন এবং কী হয়েছে তা সেভ করুন। এরপর এখানে টাকা রেকর্ড করতে পারবেন।',
+};
+/** The same when the delivered parcels' cash is recorded already (`ahead`): nothing is left to record then. */
+const CLOSE_IT_ONLY: Pair = {
+  en: 'If that parcel came back or is lost, press "The parcel came back or is lost" above, under "Courier booking (manual)", and save what happened. Then there is nothing to record here any more. If the customer still has to pay something, it is collected with the next parcel.',
+  bn: 'ওই পার্সেলটি ফেরত এলে বা হারিয়ে গেলে ওপরে "কুরিয়ার বুকিং (হাতে)" অংশে "পার্সেল ফেরত এসেছে বা হারিয়ে গেছে" চাপুন এবং কী হয়েছে তা সেভ করুন। তখন এখানে আর কিছু রেকর্ড করতে হবে না। গ্রাহকের আরও টাকা দেওয়ার কথা থাকলে তা পরের পার্সেলের সাথে নেওয়া হবে।',
 };
 const NO_BUTTON: Pair = {
   en: "Don't have the button? Ask the Manager.",
@@ -973,7 +990,6 @@ function GiveUpDelivery({ orderId, amount }: { orderId: string; amount: number }
     onError: (e) => toast.error(t(errorText(e))),
     // Also after an error: the amounts may be others now.
     onSettled: () => {
-      qc.invalidateQueries({ queryKey: ["order-helper", orderId] });
       qc.invalidateQueries({ queryKey: ["orders"] });
     },
   });
@@ -1086,11 +1102,20 @@ function CashSection({
     onError: (e) => toast.error(t(isRefusal(e) ? errorText(e) : cashUnsure(text.confirm.bn))),
     // Also after an error: the amounts may be others now.
     onSettled: () => {
-      qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
       qc.invalidateQueries({ queryKey: ["orders"] });
     },
   });
   if (!due.length) return null;
+  if (cash?.record.kind === "ahead" && !cash.waiting) {
+    // Nothing is owed any more: nothing to collect either.
+    if (!cash.record.amount) return null;
+    return (
+      <div lang={lang} className="flex flex-col gap-y-2 px-6 py-4" data-testid="cash-ahead">
+        <Text weight="plus">{t(text.title)}</Text>
+        <Help {...comesLater(formatTaka(cash.record.amount), cash.on_its_way)} />
+      </div>
+    );
+  }
   async function confirm(p: CashDue, only?: { title: Pair; help: Pair }) {
     const amount = formatTaka(p.amount);
     const help = t(only?.help ?? changed?.askHelp ?? text.askHelp);
@@ -1113,7 +1138,9 @@ function CashSection({
         </Badge>
       </div>
       <Help {...(cash?.waiting ? STILL_ON_ITS_WAY : (changed?.help ?? text.help))} />
-      {canEdit && cash?.waiting && <Help {...CLOSE_IT_FIRST} />}
+      {canEdit && cash?.waiting && (
+        <Help {...(cash.record.kind === "ahead" ? CLOSE_IT_ONLY : CLOSE_IT_FIRST)} />
+      )}
       {canEdit && cash?.waiting && !can("orders.fulfil") && <Help {...NO_BUTTON} />}
       {changed?.choice && canChoose && (
         <Help
@@ -1191,7 +1218,6 @@ function AdvanceSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
     onError: (e) => toast.error(t(errorText(e))),
     // Also after an error: the amounts may be others now.
     onSettled: () => {
-      qc.invalidateQueries({ queryKey: ["order-helper", id] });
       qc.invalidateQueries({ queryKey: ["orders"] });
     },
   });
@@ -1357,7 +1383,7 @@ function TimelineSection({
       apiPost(`/admin/orders/${order.id}/tracking`, body),
     onSuccess: () => {
       toast.success(t({ en: "Delivery timeline saved", bn: "ডেলিভারি টাইমলাইন সেভ হয়েছে" }));
-      qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
+      qc.invalidateQueries({ queryKey: orderCardKey(order.id, "helper") });
       qc.invalidateQueries({ queryKey: ["orders", "detail", order.id, "parcel-events"] });
     },
     onError: (e) => toast.error(t(errorText(e))),
@@ -1541,6 +1567,30 @@ function MissingLocksSection({ locks }: { locks: ReturnType<typeof missingLocks>
   );
 }
 
+/** The installation of the order's builder packages (issue 2106): what the customer was told. */
+function InstallationSection({ list }: { list: OrderInstallation[] }) {
+  const { lang, t } = useLang();
+  return (
+    <div lang={lang} className="flex flex-col gap-y-1 px-6 py-4" data-testid="order-installation">
+      <Text weight="plus">{t({ en: "Installation", bn: "ইনস্টলেশন" })}</Text>
+      <ul className="flex flex-col gap-y-1">
+        {list.map((p, i) => (
+          <li key={i}>
+            <Text size="small" className="break-words text-ui-fg-subtle">
+              {t(p.label)}
+            </Text>
+            <Text size="small">{t(installationText(p))}</Text>
+          </li>
+        ))}
+      </ul>
+      <Help
+        en="Not in the order total, and not in the cash the courier collects."
+        bn="এটি অর্ডারের মোট টাকায় ধরা নেই, কুরিয়ার যে ক্যাশ নেবে তাতেও নেই।"
+      />
+    </div>
+  );
+}
+
 /**
  * The online-payment fee (issue 494): one order line without a product, already in the total
  * and paid at the gateway. Staff see what it is, so it is not packed or refunded as an item.
@@ -1585,7 +1635,7 @@ function StockShortSection({
     },
     onError: (e) => toast.error(t(errorText(e))),
     onSettled: () => {
-      qc.invalidateQueries({ queryKey: ["order-helper", orderId] });
+      qc.invalidateQueries({ queryKey: orderCardKey(orderId, "helper") });
       qc.invalidateQueries({ queryKey: ["order-queue"] });
       qc.invalidateQueries({ queryKey: ["unsettled-payments"] });
     },
@@ -1683,7 +1733,7 @@ function UseReservedSection({ orderId }: { orderId: string }) {
     },
     onError: (e) => toast.error(t(errorText(e))),
     onSettled: () => {
-      qc.invalidateQueries({ queryKey: ["order-helper", orderId] });
+      qc.invalidateQueries({ queryKey: ["orders", "detail", orderId] });
       qc.invalidateQueries({ queryKey: ["order-queue"] });
     },
   });
@@ -1819,7 +1869,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   const { t } = useLang();
   const { me, can } = usePermissions();
   const q = useQuery({
-    queryKey: ["order-helper", order.id],
+    queryKey: orderCardKey(order.id, "helper"),
     queryFn: () => load(order.id),
     enabled: can("orders.view"),
   });
@@ -1837,6 +1887,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   const note = d && customerNote(d.order.metadata);
   const cancelled = d && customerCancel(d.order.metadata);
   const locks = order.status !== "canceled" ? missingLocks(order.items) : [];
+  const installations = order.status !== "canceled" ? orderInstallations(order.items) : [];
   const missing = d && order.status !== "canceled" ? stockShort(d.order.metadata) : [];
   const fee = withoutPaymentFee(
     (order.items ?? []).map((i) => ({ metadata: i.metadata, total: Number(i.total) })),
@@ -1865,6 +1916,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
         <RefundByHandSection key={p.reference} payment={p} />
       ))}
       {locks.length > 0 && <MissingLocksSection locks={locks} />}
+      {installations.length > 0 && <InstallationSection list={installations} />}
       {note && <CustomerNoteSection note={note} />}
       {fee.fee > 0 && <PaymentFeeSection fee={fee.fee} percent={fee.percent} />}
       {d && d.cod && <CodCallSection data={d} canEdit={can("orders.edit")} />}

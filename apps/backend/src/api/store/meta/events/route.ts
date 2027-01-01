@@ -11,6 +11,7 @@ import {
   purchaseEventId,
   sendMetaEvents,
 } from "../../../../lib/meta-capi";
+import { realOrderNumber } from "../../../../lib/order-number";
 import { INTEGRATIONS_MODULE } from "../../../../modules/integrations";
 import type IntegrationsModuleService from "../../../../modules/integrations/service";
 
@@ -31,7 +32,7 @@ type OrderRow = {
  * - The storefront calls only for a visitor who accepted cookies while the banner named Meta, and
  *   must say so (`consent: "granted"`): a body without it is dropped, so a guest who rejected is
  *   never sent, hashed or not.
- * - A purchase must be a real order, placed in the last 7 days, under its own event id. Its value
+ * - A purchase must be a real order with its number (issue 2271), placed in the last 7 days, under its own event id. Its value
  *   and products are read from that order, never from the caller. Its email and phone go out as
  *   SHA-256 only; no other event carries either.
  * - The page address sent is the shop's own origin (STOREFRONT_URL) plus the path, without query.
@@ -80,6 +81,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
         const placed = order ? Math.floor(new Date(order.created_at).getTime() / 1000) : 0;
         ctx =
           order &&
+          realOrderNumber(order.display_id) !== null &&
           body.data.event_id === purchaseEventId(order.display_id) &&
           now - placed <= META_MAX_AGE_SECONDS
             ? {

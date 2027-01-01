@@ -154,6 +154,10 @@ export function ToastProvider({ children, regionLabel, closeLabel }: ToastProvid
         "max-md:[body:has([data-compare-tray])_&]:bottom-72",
         "md:max-lg:[body:has([data-compare-tray])_&]:bottom-52",
         "lg:[body:has([data-compare-tray])_&]:bottom-34",
+        // Admin (apps/admin, review of #2374): above the phone bottom bar (72 px plus the home
+        // indicator) and right of the desktop rail (16 + 88 + 20 px).
+        "max-md:[body:has([data-admin-phone-bar])_&]:bottom-[calc(--spacing(21)+env(safe-area-inset-bottom))]",
+        "md:[body:has([data-admin-rail])_&]:left-31",
         // Below lg a drawer or dialog fills the screen, and its header and footer hold Close and
         // Checkout: while one is open the toasts are announced but not drawn, and show again,
         // Undo and all (action toasts stay until closed), when it closes (review of #1003).

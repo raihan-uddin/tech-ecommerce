@@ -11,7 +11,10 @@ import {
   COURIER_WEBHOOKS,
   parcelCod,
   parcelFor,
+  parcelOf,
 } from "../booking";
+import { NOT_FINISHED } from "../../order-number";
+import { labelsOf } from "../../parcel-label/data";
 import { clearPathaoTokens, PATHAO_BASE, pathaoStatus } from "../pathao";
 import { COURIER_STATUSES, CourierError, MAX_RAW_STATUS, retry, type Parcel } from "../provider";
 import { STEADFAST_BASE, steadfastStatus } from "../steadfast";
@@ -558,6 +561,15 @@ describe("parcelFor: the parcel sent to a courier", () => {
     },
   });
 
+  it("an order without a number is never booked or labelled (issue 2271)", () => {
+    const one = f("ful_1");
+    const unnumbered = { ...order([one]), display_id: -12 };
+    expect(() => parcelFor(unnumbered, one)).toThrow(NOT_FINISHED);
+    expect(() => labelsOf(unnumbered as never, null, "en")).toThrow(NOT_FINISHED);
+    // The lists of staff do not break over it.
+    expect(parcelOf(unnumbered, one)).toEqual({ n: 1, count: 1 });
+  });
+
   it("takes the address, a normalised mobile number and the unpaid COD amount", () => {
     const one = f("ful_1");
     expect(parcelFor(order([one]), one)).toEqual({
@@ -610,7 +622,10 @@ describe("parcelFor: the parcel sent to a courier", () => {
       parcelFor(order([first, second], payments), second, sandbox).cod_amount;
 
     it.each([
-      ["cancelled", { metadata: booking({ status: "cancelled" }) }],
+      [
+        "cancelled at the courier after it left",
+        { metadata: booking({ status: "cancelled" }), shipped_at: "2026-12-02" },
+      ],
       ["returning", { metadata: booking({ status: "returning" }) }],
       ["returned", { metadata: booking({ status: "returned" }) }],
       ["without a clear answer", { metadata: pending }],
@@ -625,6 +640,12 @@ describe("parcelFor: the parcel sent to a courier", () => {
       const first = f("ful_1", extra);
       expect(() => book(first)).toThrow(COD_UNSURE);
       expect(book(first, [{ ...cod, captured_at: "2026-12-04" as never }])).toBe(0);
+    });
+
+    it("a booking cancelled while its parcel is in the shop: that parcel collects, or this one once that is cancelled here too", () => {
+      const metadata = booking({ status: "cancelled" });
+      expect(book(f("ful_1", { metadata }))).toBe(0);
+      expect(book(f("ful_1", { metadata, canceled_at: "2026-12-02" }))).toBe(5060);
     });
 
     it("the booking sends exactly what the label prints", () => {

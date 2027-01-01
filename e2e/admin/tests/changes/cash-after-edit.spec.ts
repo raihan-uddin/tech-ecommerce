@@ -3,7 +3,7 @@ import { createProduct, ok, placeOrder, staffApi, storeApi } from "../../api.ts"
 import { staffState } from "../../staff.ts";
 
 // "Cash received" on the order page when the order's total changed after the parcel left (issue
-// 1845). Up: first what was to be collected then, then the rest. Down: staff say what the customer paid.
+// 1845). Up: first what was to be collected then; the rest comes with the next parcel (#2100). Down: staff say what the customer paid.
 
 test.use({ storageState: staffState("owner") });
 // Each test places, packs and edits its own order first.
@@ -66,7 +66,9 @@ async function changedOnItsWay(quantity: number, to: number) {
 }
 const taka = (n: number) => n.toLocaleString("en-IN");
 
-test("total up: records what was to be collected first, then the rest", async ({ page }) => {
+test("total up: records what was to be collected, and the rest only as an advance before the next parcel", async ({
+  page,
+}) => {
   const { id, before, after, status } = await changedOnItsWay(1, 2);
   const amount = (n: number) => new RegExp(`Cash received \\(.*${taka(n)}\\)`);
   await page.goto(`/app/orders/${id}`, { waitUntil: "domcontentloaded" });
@@ -74,11 +76,15 @@ test("total up: records what was to be collected first, then the rest", async ({
   await page.getByRole("button", { name: amount(before) }).click();
   await expect(page.getByText("is recorded separately")).toBeVisible();
   await page.getByRole("button", { name: "Cash received", exact: true }).click();
-  await expect(page.getByText("It was added after the order left the shop.")).toBeVisible();
-  const rest = page.getByRole("button", { name: amount(after - before) });
-  await expect(rest).toBeVisible();
-  await rest.click();
-  await page.getByRole("button", { name: "Cash received", exact: true }).click();
+  // The added piece is not sent yet: its money is not here, unless the customer paid it before.
+  const later = page.getByTestId("cash-ahead");
+  await expect(later).toContainText(taka(after - before));
+  await expect(later).toContainText("a parcel that has not been sent yet");
+  await expect(page.getByRole("button", { name: /^Cash received/ })).toHaveCount(0);
+  await page.getByLabel("Advance received (৳)").fill(String(after - before));
+  const advance = page.getByRole("button", { name: "Record an advance", exact: true });
+  await advance.click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Record an advance" }).click();
   await expect(page.getByText("Cash on Delivery money")).toHaveCount(0);
   expect(await status()).toBe("captured");
 });
@@ -113,6 +119,8 @@ test("total down, on a phone in Bangla: both choices fit and look the same", asy
   await page.setViewportSize({ width: 390, height: 844 });
   const { id } = await changedOnItsWay(2, 1);
   await page.goto(`/app/orders/${id}`, { waitUntil: "domcontentloaded" });
+  // No hover shade (issue 2354): the pointer rests away from both buttons.
+  await page.mouse.move(0, 0);
   const looks: string[] = [];
   for (const name of [/রিফান্ড করবেন$/, /রিফান্ড নেই$/]) {
     const button = page.getByRole("button", { name });
@@ -120,10 +128,19 @@ test("total down, on a phone in Bangla: both choices fit and look the same", asy
     const box = (await button.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);
-    const { fits, look } = await button.evaluate((el) => ({
-      fits: el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
-      look: getComputedStyle(el).backgroundColor,
-    }));
+    // The first button is enabled once the order's state has loaded, and its colour then fades
+    // from the disabled shade (issue 2354): read it once every transition on it has ended.
+    const { fits, look } = await button.evaluate(async (el) => {
+      let fades = el.getAnimations();
+      while (fades.length) {
+        await Promise.allSettled(fades.map((a) => a.finished));
+        fades = el.getAnimations();
+      }
+      return {
+        fits: el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+        look: getComputedStyle(el).backgroundColor,
+      };
+    });
     expect(fits).toBe(true);
     looks.push(look);
   }
