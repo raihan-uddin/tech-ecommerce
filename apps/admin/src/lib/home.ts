@@ -39,21 +39,6 @@ export function oldAdminPage(storeHost: string, path: `/${string}`): Link | null
   return { href: `https://admin.${storeHost}/app${path}`, external: true };
 }
 
-/** Rail menus (lib/nav.ts) and the rights Home reads with under each. */
-const MENU_RIGHTS: Record<string, readonly string[]> = {
-  "/products": ["catalogue.view", "catalogue.edit"],
-  "/orders": ["orders.view"],
-};
-
-/**
- * The rights Home draws with. A part whose rail item the shop hid (`hidden_menu`) is hidden on
- * Home too, as ⌘K does: hiding is not a check, the API still answers for every read.
- */
-export function homeRights(permissions: readonly string[], hidden: readonly string[]): string[] {
-  const dropped = new Set(hidden.flatMap((menu) => MENU_RIGHTS[menu] ?? []));
-  return permissions.filter((p) => !dropped.has(p));
-}
-
 /** The shop's clock: Dhaka, UTC+6 all year. */
 function dhaka(now: Date): Date {
   return new Date(now.getTime() + 6 * 60 * 60 * 1000);
@@ -86,12 +71,10 @@ export type CodCash = { orders: { amount: number | null }[] };
 
 /**
  * The orders waiting at each step, over the queue's date range (not only today's: yesterday's
- * unpacked orders still wait), then cash to settle. `pickup` is the same queue for store pickups:
- * they are not handed to a courier, so they are left out of Packed. Without it, Packed is not shown.
+ * unpacked orders still wait), then cash to settle.
  */
 export function todayTiles(
   queue: Queue | null,
-  pickup: Queue | null,
   cod: CodCash | null,
   old: (path: `/${string}`) => Link | null,
 ): HomeItem[] {
@@ -117,17 +100,15 @@ export function todayTiles(
         tone: "info",
         link: orders,
       },
-    );
-    if (pickup) {
-      tiles.push({
+      {
         id: "packed",
         label: T.packed,
         hint: T.packedHint,
-        count: Math.max(0, (c.packed ?? 0) - (pickup.counts.packed ?? 0)),
+        count: c.packed ?? 0,
         tone: "success",
         link: orders,
-      });
-    }
+      },
+    );
   }
   if (cod) {
     const known = cod.orders.filter((o) => typeof o.amount === "number");
@@ -160,7 +141,10 @@ function shortDay(day: string): string {
   }).format(new Date(`${day}T00:00:00Z`));
 }
 
-/** What the counts cover: the date range the queue used (all dates when it had none), and its cap. */
+/**
+ * What the three order tiles cover (not cash to settle): the date range the queue used (all dates
+ * when it had none), and its cap.
+ */
 export function queueRange(queue: Queue): string {
   const T = HOME.today;
   const range =

@@ -127,15 +127,17 @@ test("⌘K finds no products when the shop hides the products menu", async ({ pa
   await as(page, OWNER, ["/products"]);
   await page.goto("/");
   await ready(page);
+  // What the palette asks, not what the page itself read on the server (Home's counts).
+  const before = ((await (await fetch(`${fake}/log`)).json()) as string[]).length;
   await page.keyboard.press("ControlOrMeta+k");
   await expect(palette(page).getByRole("option", { name: /Orders/ })).toBeVisible();
   await search(page).fill("TN-NVR");
   await expect(palette(page).getByRole("status")).toHaveText("Nothing matches.");
   await expect(palette(page).getByRole("option", { name: /Zenit Recorder 16/ })).toHaveCount(0);
   expect(
-    ((await (await fetch(`${fake}/log`)).json()) as string[]).filter((l) =>
-      l.startsWith("GET /admin/products-overview"),
-    ),
+    ((await (await fetch(`${fake}/log`)).json()) as string[])
+      .slice(before)
+      .filter((l) => l.startsWith("GET /admin/products-overview")),
   ).toEqual([]);
 });
 

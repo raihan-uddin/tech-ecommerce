@@ -14,7 +14,7 @@ import { CardSkeleton, TilesSkeleton } from "../../components/home/home-ui.tsx";
 import { PermissionCount } from "../../components/permission-count.tsx";
 import { pillClass } from "../../components/ui/classes.ts";
 import { PageHeader } from "../../components/ui/page-header.tsx";
-import { dayLine, greeting, homeRights } from "../../lib/home.ts";
+import { dayLine, greeting } from "../../lib/home.ts";
 import { HOME } from "../../lib/messages.ts";
 import { canCreateProducts } from "../../lib/new-product.ts";
 import { readStaff } from "../../lib/staff.ts";
@@ -44,8 +44,7 @@ export default async function HomePage() {
   if (staff.kind === "gone") redirect("/api/session/clear");
   // The layout says the API is down.
   if (staff.kind === "down") return null;
-  const { role, hidden_menu } = staff.permissions;
-  const permissions = homeRights(staff.permissions.permissions, hidden_menu);
+  const { role, permissions } = staff.permissions;
   const rights = new Set(permissions);
   const has = (key: string) => rights.has(key);
   const host = process.env.TN_ADMIN_STORE_HOST ?? "";

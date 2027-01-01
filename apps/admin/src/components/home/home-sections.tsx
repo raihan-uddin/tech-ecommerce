@@ -40,14 +40,13 @@ const old = (host: string) => (path: `/${string}`) => oldAdminPage(host, path);
 export async function TodaySection({ has, host }: { has: Has; host: string }) {
   const orders = has("orders.view");
   const cash = has("payments.mark_paid");
-  const [queue, pickup, cod] = await Promise.all([
+  const [queue, cod] = await Promise.all([
     orders ? readAdmin<Queue>("/admin/order-queue?limit=1") : null,
-    orders ? readAdmin<Queue>("/admin/order-queue?limit=1&delivery=pickup") : null,
     cash ? readAdmin<CodCash>("/admin/cod-cash") : null,
   ]);
-  const tiles = todayTiles(queue, pickup, cod, old(host));
+  const tiles = todayTiles(queue, cod, old(host));
   // A read the role may make that failed is said next to the tiles it has (never nothing).
-  const failed = (orders && (queue === null || pickup === null)) || (cash && cod === null);
+  const failed = (orders && queue === null) || (cash && cod === null);
   if (!tiles.length && !failed) return null;
   return (
     <section aria-label={HOME.today.title} className="flex flex-col gap-2.5">

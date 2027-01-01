@@ -806,11 +806,6 @@ function homeRoute(req, url) {
       offset: 0,
     },
   };
-  // Store pickups (`delivery=pickup`): one of the packed orders is collected at the shop.
-  if (url.pathname === "/admin/order-queue" && url.searchParams.get("delivery") === "pickup") {
-    const counts = { all: 1, new: 0, paid: 0, packed: 1, shipped: 0, delivered: 0, cancelled: 0 };
-    return [200, { ...answers[url.pathname], count: 1, counts: { ...counts, returns: 0 } }];
-  }
   return [200, answers[url.pathname]];
 }
 

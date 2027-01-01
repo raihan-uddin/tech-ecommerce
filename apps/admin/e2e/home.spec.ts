@@ -78,9 +78,8 @@ for (const width of [1440, 390]) {
     await expect(newOrders).toContainText("6");
     await expect(newOrders).toHaveAttribute("href", OLD("/order-queue"));
     await expect(newOrders).toHaveAttribute("target", "_blank");
-    // Packed leaves out the store pickup: 3 packed, 1 collected at the shop.
-    await expect(today.getByRole("link", { name: /Packed/ })).toContainText("2");
-    await expect(today).toContainText("Orders placed 2 Dec – 1 Jan");
+    await expect(today.getByRole("link", { name: /Packed/ })).toContainText("3");
+    await expect(today).toContainText("New, paid and packed: orders placed 2 Dec – 1 Jan");
     await expect(today.getByRole("link", { name: /Cash to settle/ })).toContainText(
       "At least ৳15,900",
     );
