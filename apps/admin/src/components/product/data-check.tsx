@@ -3,7 +3,7 @@
 import { Alert, Button, formatDate } from "@technova/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useContext, useId, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import {
@@ -24,7 +24,7 @@ import {
   type Twin,
 } from "../../lib/checks.ts";
 import { CHECKS as T, PRODUCT, SCREEN_STATES } from "../../lib/messages.ts";
-import { useProduct } from "./context.ts";
+import { CardScope, useProduct } from "./context.ts";
 import { useLeaveWarning } from "./use-leave-warning.ts";
 
 const TILE = "flex flex-col gap-3 rounded-tile border p-4 md:p-5";
@@ -354,6 +354,7 @@ function FlagForCheck({
 
 function Failed({ error }: { error: Error }) {
   const { reload } = useProduct();
+  const scope = useContext(CardScope);
   const state = error instanceof ApiError ? error.state : "error";
   if (state === "session") return null;
   if (state === "conflict") {
@@ -363,7 +364,7 @@ function Failed({ error }: { error: Error }) {
         live
         title={SCREEN_STATES.conflict.title}
         action={
-          <Button type="button" variant="secondary" onClick={() => void reload()}>
+          <Button type="button" variant="secondary" onClick={() => void reload(scope)}>
             {SCREEN_STATES.conflict.action}
           </Button>
         }

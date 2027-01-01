@@ -1,12 +1,20 @@
 "use client";
 
-import { Alert, Button, Checkbox, IconButton, Input, Modal } from "@technova/ui";
+import { Alert, Button, Checkbox, cx, Input, Modal } from "@technova/ui";
 import { IconCamera, IconChevronLeft, IconChevronRight, IconTrash } from "@technova/ui/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useDeferredValue, useEffect, useId, useRef, useState, type DragEvent } from "react";
+import {
+  useDeferredValue,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type DragEvent,
+  type ReactNode,
+} from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
-import { PHOTOS, SCREEN_STATES } from "../../lib/messages.ts";
+import { PHOTOS, PRODUCT, SCREEN_STATES } from "../../lib/messages.ts";
 import {
   appendBody,
   move,
@@ -25,8 +33,10 @@ import {
 import { productPath, SECTION } from "../../lib/product.ts";
 import { uploadPhoto } from "../../lib/upload.ts";
 import { QueryView } from "../screen-state.tsx";
-import { Card } from "./card.tsx";
+import { pillClass } from "../ui/index.ts";
+import { SaveProblem } from "./card.tsx";
 import { useProduct } from "./context.ts";
+import { useLeaveWarning } from "./use-leave-warning.ts";
 
 const T = PHOTOS;
 type Answer = { product: PhotoProduct };
@@ -44,15 +54,16 @@ type Upload = {
   failure?: UploadFailure;
 };
 
+/** B06's photo strip (149:2618): 4:3 tiles on the soft tile colour. */
 const TILE =
-  "relative flex size-32 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line-default bg-surface-page";
+  "relative flex h-24 w-32 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-line-default bg-surface-tile";
 
 /**
- * The product's photos (B06 Basics card, photo row): in order, the first the main photo. Staff
+ * The photo strip of B06's Basics card (149:2617): in order, the first the main photo. Staff
  * upload (or drop) files, pick from the Media library, reorder by drag or by the arrows, remove,
  * and save the new order once. Without a product photo right the row is read-only.
  */
-export function PhotosCard() {
+export function PhotoStrip() {
   const { product, rights, save } = useProduct();
   const qc = useQueryClient();
   const key = ["product", product.id, "photos"];
@@ -104,6 +115,7 @@ export function PhotosCard() {
   const shown = draft ?? saved;
   const dirty = draft !== null && !sameOrder(draft, saved);
   const busy = uploads.some((u) => u.state !== "failed");
+  useLeaveWarning(dirty);
 
   const order = useMutation({
     mutationFn: async () => {
@@ -123,7 +135,9 @@ export function PhotosCard() {
   }
 
   function change(next: Photo[]) {
-    setDraft(next);
+    // Back to the saved order (Undo) is no draft: a kept copy would go stale after an upload,
+    // and "Save photos" would then send it and remove the new photo.
+    setDraft(sameOrder(next, saved) ? null : next);
     setNotice("");
     if (order.isSuccess || order.isError) order.reset();
   }
@@ -211,6 +225,7 @@ export function PhotosCard() {
       }),
   });
 
+  const headingId = useId();
   const canEdit = rights.text;
   const addLocked = dirty || order.isPending;
   const orderLocked = busy || order.isPending;
@@ -223,27 +238,66 @@ export function PhotosCard() {
   }
 
   return (
-    <Card
+    <section
       id={SECTION.photos}
-      title={T.title}
-      save={{ ...order, saved: order.isSuccess }}
-      onSave={canEdit ? () => dirty && order.mutate() : undefined}
+      aria-labelledby={headingId}
+      className="flex flex-col gap-2.5 md:scroll-mt-24"
     >
+      <div className="flex min-h-8 flex-wrap items-center gap-2">
+        <h3 id={headingId} className="text-body-sm font-semibold text-fg-secondary">
+          {T.title}
+        </h3>
+        {shown.length ? (
+          <span className="text-caption text-fg-muted">{T.library.count(shown.length)}</span>
+        ) : null}
+        {canEdit ? (
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {dirty ? (
+              <button type="button" className={pillClass("ghost")} onClick={() => change(saved)}>
+                {T.undo}
+              </button>
+            ) : null}
+            {dirty || order.isPending || order.isError ? (
+              <button
+                type="button"
+                aria-busy={order.isPending || undefined}
+                disabled={order.isPending}
+                className={pillClass("primary")}
+                onClick={() => dirty && order.mutate()}
+              >
+                {order.isPending ? PRODUCT.saving : T.saveOrder}
+              </button>
+            ) : canPick ? (
+              <button
+                type="button"
+                className={pillClass("secondary")}
+                // An upload in progress saves the photos as they were: no library add meanwhile.
+                disabled={addLocked || busy}
+                onClick={() => setPicking(true)}
+              >
+                {T.pick}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
       <QueryView query={query}>
         {(data) => (
           <>
-            <p className="text-body-sm text-fg-secondary">{T.help}</p>
             {shown.length === 0 && !canEdit ? <NoPhotos /> : null}
             <ol
               ref={list}
               tabIndex={-1}
-              className="flex flex-wrap gap-3 focus-visible:outline-2 focus-visible:outline-focus-ring"
+              className="flex flex-wrap gap-3 rounded-xl focus-visible:outline-2 focus-visible:outline-focus-ring"
               aria-label={T.title}
             >
               {shown.map((photo, i) => (
                 <li
                   key={photo.id ?? photo.url}
-                  className="flex flex-col gap-1.5"
+                  className={cx(
+                    "group flex flex-col gap-1.5",
+                    canEdit && !orderLocked && "cursor-grab active:cursor-grabbing",
+                  )}
                   draggable={canEdit && !orderLocked}
                   onDragStart={() => (dragFrom.current = i)}
                   onDragOver={(e) => dragFrom.current !== null && e.preventDefault()}
@@ -257,32 +311,35 @@ export function PhotosCard() {
                       draggable={false}
                     />
                     {i === 0 ? (
-                      <span className="absolute inset-x-0 bottom-0 bg-brand-primary px-1 py-0.5 text-center text-caption text-brand-on-primary">
+                      <span className="absolute top-1.5 left-1.5 rounded-full bg-brand-primary px-2 py-0.5 text-micro text-brand-on-primary">
                         {T.main}
                       </span>
                     ) : null}
                   </div>
                   {canEdit ? (
-                    <div className="flex items-center justify-between gap-1">
-                      <IconButton
+                    <div className="flex items-center justify-between">
+                      <TileButton
                         label={T.moveLeft(i + 1)}
-                        icon={<IconChevronLeft size={16} />}
                         disabled={i === 0 || orderLocked}
                         onClick={() => change(move(shown, i, i - 1))}
-                      />
-                      <IconButton
+                      >
+                        <IconChevronLeft size={16} />
+                      </TileButton>
+                      <TileButton
                         label={T.remove(i + 1)}
-                        icon={<IconTrash size={16} />}
+                        danger
                         disabled={orderLocked}
-                        data-remove=""
                         onClick={() => setRemoving(i)}
-                      />
-                      <IconButton
+                      >
+                        <IconTrash size={16} />
+                      </TileButton>
+                      <TileButton
                         label={T.moveRight(i + 1)}
-                        icon={<IconChevronRight size={16} />}
                         disabled={i === shown.length - 1 || orderLocked}
                         onClick={() => change(move(shown, i, i + 1))}
-                      />
+                      >
+                        <IconChevronRight size={16} />
+                      </TileButton>
                     </div>
                   ) : null}
                 </li>
@@ -293,33 +350,16 @@ export function PhotosCard() {
                 </li>
               ) : null}
             </ol>
-            {canEdit && shown.length === 0 ? (
-              <p className="text-body text-fg-muted">{T.none}</p>
-            ) : null}
             {canEdit ? (
-              <div className="flex flex-col gap-2">
-                <p className="text-caption text-fg-muted">
-                  {addLocked ? T.finishOrder : T.dropHelp}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {canPick ? (
-                    <Button
-                      variant="secondary"
-                      // An upload in progress saves the photos as they were: no library add meanwhile.
-                      disabled={addLocked || busy}
-                      onClick={() => setPicking(true)}
-                    >
-                      {T.pick}
-                    </Button>
-                  ) : null}
-                  {dirty ? (
-                    <Button variant="ghost" onClick={() => change(saved)}>
-                      {T.undo}
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
+              <p className="text-caption text-fg-muted">
+                {addLocked
+                  ? T.finishOrder
+                  : shown.length === 0
+                    ? `${T.none}. ${T.dropHelp}`
+                    : `${T.help} ${T.dropHelp}`}
+              </p>
             ) : null}
+            <SaveProblem error={order.error} />
             {uploads.length ? (
               <ul className="flex flex-col gap-2" aria-label={T.title}>
                 {uploads.map((u) => (
@@ -332,8 +372,8 @@ export function PhotosCard() {
                 ))}
               </ul>
             ) : null}
-            <p role="status" className="text-body-sm text-status-success-text">
-              {notice}
+            <p role="status" className="text-body-sm text-status-success-text empty:hidden">
+              {order.isSuccess && !dirty ? PRODUCT.saved : notice}
             </p>
             {firstAdded && needsPhoto(data.product) ? (
               <Alert
@@ -413,7 +453,43 @@ export function PhotosCard() {
           }}
         />
       ) : null}
-    </Card>
+    </section>
+  );
+}
+
+/** A small round button under a photo: move it, or remove it. */
+function TileButton({
+  label,
+  danger,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  danger?: boolean;
+  disabled: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      // The remove button takes focus after a confirmed remove (focusAt).
+      data-remove={danger ? "" : undefined}
+      onClick={onClick}
+      className={cx(
+        "inline-flex size-8 items-center justify-center rounded-full text-fg-muted transition-colors",
+        "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring disabled:opacity-40",
+        danger
+          ? "hover:bg-status-danger-soft hover:text-status-danger-text"
+          : "hover:bg-surface-tile hover:text-fg-primary",
+      )}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -463,16 +539,23 @@ function DropTile({
           e.preventDefault();
           onFiles(e.dataTransfer.files);
         }}
-        className={
-          "flex size-32 items-center justify-center rounded-lg border border-dashed text-body-sm font-semibold text-brand-primary-text " +
-          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-50 " +
-          (over
+        className={cx(
+          "flex h-24 w-32 flex-col items-center justify-center gap-1 rounded-xl border border-dashed text-caption font-semibold text-brand-primary-text transition-colors",
+          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-50",
+          over
             ? "border-brand-primary bg-brand-primary-soft"
-            : "border-line-strong bg-brand-primary-soft")
-        }
+            : "border-line-default bg-surface-tile hover:border-brand-primary hover:bg-brand-primary-soft",
+        )}
       >
-        {T.drop}
-        <span className="sr-only">{T.dropHint}</span>
+        <IconCamera size={18} aria-hidden />
+        <span>
+          {/* Nothing is dropped on a phone: it says what it does there. */}
+          <span className="md:hidden">{T.dropPhone}</span>
+          <span className="max-md:hidden">
+            {T.drop}
+            <span className="sr-only">{T.dropHint}</span>
+          </span>
+        </span>
       </button>
       <input
         ref={input}

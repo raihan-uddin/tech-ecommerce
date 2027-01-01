@@ -17,6 +17,7 @@ export function ListEditor({
   placeholder,
   max,
   maxLength,
+  disabled,
 }: {
   label: string;
   items: readonly string[];
@@ -25,6 +26,8 @@ export function ListEditor({
   /** At most this many rows. */
   max?: number;
   maxLength?: number;
+  /** Read-only: the rows show, without add and remove. */
+  disabled?: boolean;
 }) {
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
   const focusNext = useRef<number | null>(null);
@@ -78,6 +81,7 @@ export function ListEditor({
               value={item}
               maxLength={maxLength}
               placeholder={placeholder}
+              disabled={disabled}
               aria-label={`${label}: ${UI.listEditor.row(i + 1)}`}
               onChange={(e) => onChange(items.map((v, k) => (k === i ? e.target.value : v)))}
               onKeyDown={(e) => onKey(e, i)}
@@ -85,6 +89,7 @@ export function ListEditor({
             />
             <button
               type="button"
+              hidden={disabled}
               aria-label={UI.listEditor.remove(i + 1)}
               onClick={() => apply(removeRow(items, i))}
               className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-status-danger-soft hover:text-status-danger-text focus-visible:outline-2 focus-visible:outline-focus-ring"
@@ -94,7 +99,7 @@ export function ListEditor({
           </li>
         ))}
       </ol>
-      {full ? null : (
+      {full || disabled ? null : (
         <button
           type="button"
           onClick={() => apply(insertRow(items, items.length - 1))}

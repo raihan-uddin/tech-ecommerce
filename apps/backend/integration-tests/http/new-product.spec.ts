@@ -245,6 +245,29 @@ medusaIntegrationTestRunner({
         });
         expect(data).toEqual([]);
       });
+
+      // Issue 2360 review: what the new admin reads to name a taken page address at its field
+      // (apps/admin/src/lib/new-product.ts, handleTaken).
+      it("a page address another product has: 400 naming the handle, nothing created", async () => {
+        const manager = await staffUser(getContainer(), "manager");
+        const first = await api.post(
+          "/admin/products",
+          body(seeded.salesChannelId, "DC-H1", { handle: "dome-taken" }),
+          { headers: manager.headers, ...ok },
+        );
+        expect(first.status).toBe(200);
+        const again = await api.post(
+          "/admin/products",
+          body(seeded.salesChannelId, "DC-H2", { handle: "dome-taken" }),
+          { headers: manager.headers, ...ok },
+        );
+        expect({ status: again.status, type: again.data?.type }).toEqual({
+          status: 400,
+          type: "invalid_data",
+        });
+        expect(again.data.message).toMatch(/\bhandle: dome-taken, already exists/i);
+        expect(await find("DC-H2")).toBeUndefined();
+      });
     });
   },
 });

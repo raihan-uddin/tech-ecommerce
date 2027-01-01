@@ -113,11 +113,9 @@ test("reorder by keyboard, then save once: ranks and the main photo follow", asy
     additional_data: { expected_updated_at: "2026-12-30T10:00:00.000Z" },
   });
   expect((await requests()).filter((l) => l.startsWith("POST"))).toEqual([`POST ${path}`]);
-  // The Basics card shows the new main photo too.
-  await expect(page.getByRole("img", { name: "Photo of Dome Camera 4MP" })).toHaveAttribute(
-    "src",
-    photo("photo-back"),
-  );
+  // Saved: the strip's Save goes until the next change, and the new first photo is the main one.
+  await expect(card.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await expect(photos(page).getByRole("listitem").first()).toContainText("Main photo");
 });
 
 test("reorder by drag", async ({ page }) => {
@@ -304,7 +302,7 @@ test("library: changed meanwhile, nothing is attached", async ({ page }) => {
   await dialog.getByRole("checkbox", { name: "dome-box.png" }).check();
   await fakePost("/fake/product/touch");
   await dialog.getByRole("button", { name: "Add to this product" }).click();
-  await expect(dialog.getByText("Changed meanwhile, check and save again")).toBeVisible();
+  await expect(dialog.getByText("Someone else changed this meanwhile")).toBeVisible();
   expect(await requests()).not.toContain("POST /admin/media/attach");
 });
 
@@ -412,4 +410,18 @@ test("a refused product save after the upload is not called a wrong file", async
   await expect(card.getByText("Not a photo we take", { exact: false })).toHaveCount(0);
   await card.getByRole("button", { name: "Retry" }).click();
   await expect(tiles(page)).toHaveCount(3);
+});
+
+test("Undo, then an upload: the new photo stays and there is nothing to save", async ({ page }) => {
+  // Review of PR 2409: a kept copy of the old order made "Save photos" remove the new photo.
+  await open(page);
+  const items = photos(page).getByRole("listitem");
+  await items.nth(1).dragTo(items.nth(0));
+  await photos(page).getByRole("button", { name: "Undo changes" }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await photos(page).getByRole("button", { name: "+ Drop or choose photos" }).click();
+  await (await chooser).setFiles([png("front.png")]);
+  await expect(tiles(page)).toHaveCount(3);
+  await expect(photos(page).getByRole("button", { name: "Save photos" })).toHaveCount(0);
+  expect(await srcs(page)).toEqual([photo("photo"), photo("photo-back"), photo("upload-1")]);
 });

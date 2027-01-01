@@ -19,7 +19,6 @@ import {
 import { BANGLA as T, PRODUCT } from "../../lib/messages.ts";
 import { Card } from "./card.tsx";
 import { useProduct } from "./context.ts";
-import { useLeaveWarning } from "./use-leave-warning.ts";
 
 /**
  * Figma B06 "বাংলা version" (issue 2371): the name, description and short summary on the Bangla
@@ -37,7 +36,6 @@ export function BanglaCard() {
   };
   const changes = banglaChanges(saved, form);
   const dirty = Object.keys(changes).length > 0;
-  useLeaveWarning(dirty);
 
   const mutation = useMutation({
     mutationFn: async (sent: Partial<Bangla>) => {
@@ -76,11 +74,11 @@ export function BanglaCard() {
           <span lang="bn">{T.titleBn}</span> {T.titleEn}
         </>
       }
-      save={{ ...mutation, saved: false }}
-      // Save appears only with changes (owner, 1 Jan 2027), and stays while it runs or failed.
-      onSave={canEdit && (dirty || mutation.isPending || mutation.isError) ? onSave : undefined}
+      save={{ ...mutation, saved: mutation.isSuccess }}
+      dirty={dirty}
+      onSave={canEdit ? onSave : undefined}
     >
-      <div className="-mt-2 flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-body-sm text-fg-secondary">{T.help}</p>
         {showCopy ? (
           <button
@@ -131,10 +129,6 @@ export function BanglaCard() {
         error={tooLong("summary_bn")}
         helper={`${T.summaryHelp} ${count("summary_bn")}`}
       />
-      {/* The card's Save row leaves with the changes: "Saved" is said here instead. */}
-      <p role="status" className="text-body-sm text-status-success-text empty:hidden">
-        {mutation.isSuccess && !dirty ? PRODUCT.saved : ""}
-      </p>
     </Card>
   );
 }

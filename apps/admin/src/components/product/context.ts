@@ -15,6 +15,8 @@ export type Rights = {
   audit: boolean;
   /** Hide from Google (`seo_noindex`): catalogue.edit, or catalogue.edit_content with content.publish. */
   noindex: boolean;
+  /** The Owner: may save a sale below the minimum margin, with a reason (issue 2390). */
+  owner?: boolean;
 };
 
 export type ProductScreenContext = {
@@ -27,11 +29,19 @@ export type ProductScreenContext = {
    * meanwhile" check, then reads the product again; throws ApiError.
    */
   send: <T>(path: `/admin/products/${string}`, body: Record<string, unknown>) => Promise<T>;
-  /** Reads the product again and fills every card anew. */
-  reload: () => Promise<void>;
+  /**
+   * Reads the product again and fills anew the card named `scope` (its "Load again"), else every
+   * card. The other cards keep what was typed in them (review of #2409).
+   */
+  reload: (scope?: string) => Promise<void>;
+  /** A part of the card named `scope` has unsaved changes (on), or no longer (off). */
+  markDirty: (scope: string, on: boolean) => void;
 };
 
 export const ProductContext = createContext<ProductScreenContext | null>(null);
+
+/** The card a part of the screen belongs to, for its own "Load again". */
+export const CardScope = createContext<string | undefined>(undefined);
 
 export function useProduct(): ProductScreenContext {
   const ctx = useContext(ProductContext);

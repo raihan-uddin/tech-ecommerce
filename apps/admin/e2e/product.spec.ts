@@ -56,6 +56,19 @@ async function open(page: Page, as: Record<string, unknown> = editor, target = i
 }
 
 const card = (page: Page, name: string) => page.getByRole("region", { name });
+/** The line under the title: the status pill and the SKUs. */
+const meta = (page: Page) => page.locator("main header h1 + p");
+
+/** Picks an option of a card's type-ahead picker. */
+async function choose(page: Page, cardName: string, typed: string, option: string) {
+  const box = card(page, cardName).getByRole("combobox");
+  await box.click();
+  await box.fill(typed);
+  await page
+    .getByRole("listbox", { name: cardName === "Brand" ? "Search brands" : "Search categories" })
+    .getByRole("option", { name: option })
+    .click();
+}
 
 async function shot(page: Page, name: string) {
   const dir = process.env.SHOTS_DIR;
@@ -71,13 +84,15 @@ test("shows photo, name, SKU, status, brand and category, with Preview and the o
 }) => {
   await open(page);
   await expect(page.getByRole("heading", { level: 1, name: "Dome Camera 4MP" })).toBeVisible();
-  await expect(page.getByText("Draft · SKU: DC-4MP-01")).toBeVisible();
-  await expect(page.getByRole("img", { name: "Photo of Dome Camera 4MP" })).toBeVisible();
+  await expect(meta(page)).toHaveText(/^Draft\s*SKU: DC-4MP-01$/);
+  await expect(card(page, "Photos").getByRole("img", { name: /^Photo 1 of \d$/ })).toBeVisible();
   await expect(card(page, "Status").getByRole("radio", { name: "Draft" })).toBeChecked();
-  await expect(card(page, "Brand").getByRole("radio", { name: "Acme Vision" })).toBeChecked();
+  await expect(card(page, "Brand").getByRole("combobox")).toHaveValue("Acme Vision");
   await expect(
-    card(page, "Categories").getByRole("checkbox", { name: "Security › Cameras › Dome" }),
-  ).toBeChecked();
+    card(page, "Categories").getByRole("button", { name: "Remove Security › Cameras › Dome" }),
+  ).toBeVisible();
+  // Nothing changed yet: no card shows a Save.
+  await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
   // A draft has no live page: no Preview.
   await expect(page.getByRole("link", { name: /^Preview/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open in the old admin" })).toHaveAttribute(
@@ -169,7 +184,7 @@ test("publishing with something missing asks first and names it", async ({ page 
   await page.getByRole("button", { name: "Publish anyway" }).click();
   await expect(status.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
   expect(await posted()).toEqual({ status: "published", additional_data: version() });
-  await expect(page.getByText("Published · SKU: DC-4MP-01")).toBeVisible();
+  await expect(meta(page)).toHaveText(/^Published\s*SKU: DC-4MP-01$/);
   // Published: Preview opens the live page in a new tab.
   const preview = page.getByRole("link", { name: "Preview (opens in a new tab)" });
   await expect(preview).toHaveAttribute("href", /^https:\/\/[a-z0-9.-]+\/dome-camera-4mp$/);
@@ -206,14 +221,14 @@ test("two cards saved back to back are not changed meanwhile", async ({ page }) 
   const basics = card(page, "Basics");
   const brand = card(page, "Brand");
   await basics.getByLabel("Name").fill("Dome Camera 4MP v2");
-  await brand.getByRole("radio", { name: "Clearview" }).check();
+  await choose(page, "Brand", "clear", "Clearview");
   // The second Save is clicked while the first one's write is still on its way.
   await fakePost("/fake/slow", { ms: 800 });
   await basics.getByRole("button", { name: "Save" }).click();
   await brand.getByRole("button", { name: "Save" }).click();
   await expect(basics.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
   await expect(brand.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-  await expect(page.getByText("Changed meanwhile, check and save again")).toHaveCount(0);
+  await expect(page.getByText("Someone else changed this meanwhile")).toHaveCount(0);
   const state = (await (await fetch(`${fake}/fake/state`)).json()) as {
     title: string;
     brand: { name: string };
@@ -239,7 +254,7 @@ test("a status Medusa has besides these two counts as Draft", async ({ page }) =
     },
   });
   await open(page);
-  await expect(page.getByText("Draft · SKU: No SKU yet")).toBeVisible();
+  await expect(meta(page)).toHaveText(/^Draft\s*SKU: No SKU yet$/);
   await expect(card(page, "Status").getByRole("radio", { name: "Draft" })).toBeChecked();
 });
 
@@ -259,17 +274,26 @@ test("publishing with nothing missing saves at once; draft never asks", async ({
 test("brand: search, pick, and no brand", async ({ page }) => {
   await open(page);
   const brand = card(page, "Brand");
-  await brand.getByLabel("Search brands").fill("bolt");
-  await expect(brand.getByRole("radio", { name: "Clearview" })).toHaveCount(0);
-  await brand.getByRole("radio", { name: "Bolt Networks" }).check();
+  await brand.getByRole("combobox").click();
+  await brand.getByRole("combobox").fill("bolt");
+  const list = page.getByRole("listbox", { name: "Search brands" });
+  await expect(list.getByRole("option", { name: "Clearview" })).toHaveCount(0);
+  await list.getByRole("option", { name: "Bolt Networks" }).click();
+  await expect(brand.getByRole("combobox")).toHaveValue("Bolt Networks");
+  await expect(brand.getByTestId("unsaved-dot")).toBeVisible();
+  await shot(page, "product-brand-picked");
   await brand.getByRole("button", { name: "Save" }).click();
   await expect(brand.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
   expect(await posted()).toEqual({
     additional_data: { brand_id: "brand_01JG3Z8Q4W5E6R7T8Y9W0V1B02", ...version() },
   });
-  await brand.getByLabel("Search brands").fill("zzz");
-  await expect(brand.getByText("No brand matches.")).toBeVisible();
-  await brand.getByRole("radio", { name: "No brand" }).check();
+  await brand.getByRole("combobox").fill("zzz");
+  await expect(brand.getByText("No brand matches.").first()).toBeVisible();
+  await brand.getByRole("combobox").press("Escape");
+  await brand.getByRole("button", { name: "Clear" }).click();
+  await expect(brand.getByRole("combobox")).toHaveValue("");
+  // Clearing opens the list to pick another; Esc closes it.
+  await brand.getByRole("combobox").press("Escape");
   await brand.getByRole("button", { name: "Save" }).click();
   await expect(brand.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
   expect(await posted()).toEqual({ additional_data: { brand_id: null, ...version() } });
@@ -278,11 +302,16 @@ test("brand: search, pick, and no brand", async ({ page }) => {
 test("categories: a searchable tree, several allowed", async ({ page }) => {
   await open(page);
   const cats = card(page, "Categories");
-  await cats.getByLabel("Search categories").fill("netw");
-  await expect(cats.getByRole("checkbox")).toHaveCount(1);
-  await cats.getByRole("checkbox", { name: "Networking" }).check();
-  await cats.getByLabel("Search categories").fill("");
-  await expect(cats.getByText("2 chosen")).toBeVisible();
+  await cats.getByRole("combobox").fill("netw");
+  // The best match comes first, its letters marked.
+  const list = page.getByRole("listbox", { name: "Search categories" });
+  await expect(list.getByRole("option").first()).toHaveText("Networking");
+  await list.getByRole("option", { name: "Networking" }).click();
+  await expect(cats.getByRole("button", { name: /^Remove / })).toHaveCount(2);
+  await expect(cats.getByRole("button", { name: "Remove Networking" })).toBeVisible();
+  // The list stays open for more picks; Esc closes it.
+  await cats.getByRole("combobox").press("Escape");
+  await shot(page, "product-categories-picked");
   await cats.getByRole("button", { name: "Save" }).click();
   await expect(cats.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
   expect(await posted()).toEqual({
@@ -301,6 +330,7 @@ test("without the rights: read-only and no Save buttons", async ({ page }) => {
   await expect(card(page, "Basics").getByLabel("Name")).toBeDisabled();
   await expect(card(page, "Brand").getByText("Acme Vision")).toBeVisible();
   await expect(card(page, "Categories").getByText("Dome")).toBeVisible();
+  await expect(card(page, "Brand").getByRole("combobox")).toHaveCount(0);
   await shot(page, "product-read-only");
 });
 
@@ -310,8 +340,8 @@ test("a content role saves texts only: the address, status, brand and categories
   await open(page, writer);
   const basics = card(page, "Basics");
   await expect(basics.getByLabel("Page address")).toBeDisabled();
-  // Basics, Photos (issue 2315) and the two specifications cards (issue 2316): all content.
-  await expect(page.getByRole("button", { name: "Save" })).toHaveCount(4);
+  await expect(card(page, "Status").getByRole("radio", { name: "Published" })).toBeDisabled();
+  await expect(card(page, "Brand").getByRole("combobox")).toHaveCount(0);
   await basics.getByLabel("Name").fill("Dome Camera");
   await basics.getByRole("button", { name: "Save" }).click();
   await expect(basics.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
@@ -327,7 +357,7 @@ test("changed meanwhile: nothing is written, Load again shows the other change",
   await basics.getByLabel("Description").fill("Mine.");
   await fakePost("/fake/product/touch", {});
   await basics.getByRole("button", { name: "Save" }).click();
-  await expect(basics.getByText("Changed meanwhile, check and save again")).toBeVisible();
+  await expect(basics.getByText("Someone else changed this meanwhile")).toBeVisible();
   expect(await writes()).toEqual([]);
   await shot(page, "product-changed-meanwhile");
   await basics.getByRole("button", { name: "Load again" }).click();
@@ -349,7 +379,7 @@ test("the API refuses a save made from an older version: nothing is written", as
   const basics = card(page, "Basics");
   await basics.getByLabel("Name").fill("Mine");
   await basics.getByRole("button", { name: "Save" }).click();
-  await expect(basics.getByText("Changed meanwhile, check and save again")).toBeVisible();
+  await expect(basics.getByText("Someone else changed this meanwhile")).toBeVisible();
   const res = await fetch(`${fake}/fake/state`);
   expect(((await res.json()) as { title: string }).title).toBe("Dome Camera 4MP (changed)");
 });
@@ -358,9 +388,9 @@ test("a 409 from the API is the same state", async ({ page }) => {
   await open(page);
   await fakePost("/fake/answer", { method: "POST", path, status: 409, body: { message: "x" } });
   const brand = card(page, "Brand");
-  await brand.getByRole("radio", { name: "Clearview" }).check();
+  await choose(page, "Brand", "clear", "Clearview");
   await brand.getByRole("button", { name: "Save" }).click();
-  await expect(brand.getByText("Changed meanwhile, check and save again")).toBeVisible();
+  await expect(brand.getByText("Someone else changed this meanwhile")).toBeVisible();
 });
 
 test("an API error keeps the input and says so", async ({ page }) => {
@@ -397,7 +427,7 @@ test("loading first, then the product", async ({ page }) => {
   await open(page);
   await expect(page.getByRole("status").filter({ hasText: "Loading…" })).toBeAttached();
   await expect(page.getByRole("heading", { level: 1, name: "Slow" })).toBeVisible();
-  await expect(page.getByText("No photo yet")).toBeVisible();
+  await expect(card(page, "Basics").getByLabel("Name")).toHaveValue("Slow");
 });
 
 test("not found, or not a product address: a way back to the list", async ({ page }) => {
@@ -418,7 +448,8 @@ test("not found, or not a product address: a way back to the list", async ({ pag
 test("the keyboard reaches every field and Save", async ({ page }) => {
   await open(page);
   const name = card(page, "Basics").getByLabel("Name");
-  await name.focus();
+  // Save shows once something changed.
+  await name.fill("Dome Camera 4MP v3");
   await page.keyboard.press("Tab");
   await expect(card(page, "Basics").getByLabel("Description")).toBeFocused();
   await page.keyboard.press("Tab");
@@ -427,11 +458,73 @@ test("the keyboard reaches every field and Save", async ({ page }) => {
   await expect(card(page, "Basics").getByRole("button", { name: "Save" })).toBeFocused();
 });
 
+test("B06 layout at 1440, 768 and 390: sticky header, no sideways scroll", async ({ page }) => {
+  await open(page, {
+    role: "owner",
+    permissions: [
+      "catalogue.view",
+      "catalogue.edit",
+      "prices.view",
+      "prices.edit",
+      "cost.view",
+      "cost.edit",
+    ],
+    hidden_menu: [],
+  });
+  await expect(card(page, "Basics").getByText("Cash price", { exact: true })).toBeVisible();
+  for (const [width, height] of [
+    [1440, 1000],
+    [768, 1024],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await shot(page, `product-b06-${width}`);
+    const scroll = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(scroll).toBeLessThanOrEqual(width);
+  }
+  // From md the title stays in view while the cards scroll.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await card(page, "Model, warranty and key specs").scrollIntoViewIfNeeded();
+  await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
+  await page.screenshot({
+    path: `${process.env.SHOTS_DIR ?? "test-results"}/product-b06-1440-scrolled.png`,
+  });
+});
+
+test("leaving with unsaved changes asks first, in the app too", async ({ page }) => {
+  await open(page);
+  await card(page, "Basics").getByLabel("Name").fill("Not saved yet");
+  let asked = "";
+  page.once("dialog", (d) => {
+    asked = d.message();
+    void d.dismiss();
+  });
+  await page.getByRole("link", { name: "Catalogue" }).click();
+  expect(asked).toBe("You have changes that are not saved. Leave this page and lose them?");
+  await expect(page).toHaveURL(new RegExp(`/catalogue/products/${id}$`));
+  await expect(card(page, "Basics").getByLabel("Name")).toHaveValue("Not saved yet");
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("link", { name: "Catalogue" }).click();
+  await expect(page).toHaveURL(/\/catalogue$/);
+});
+
+test("a refused address is named next to the field, not as a failed read", async ({ page }) => {
+  await open(page);
+  await fakePost("/fake/answer", { method: "POST", path, status: 400, body: { message: "x" } });
+  const basics = card(page, "Basics");
+  await basics.getByLabel("Page address").fill("Bad Address!");
+  await basics.getByRole("button", { name: "Save" }).click();
+  await expect(basics.getByText(/^This address cannot be used/)).toBeVisible();
+  await expect(basics.getByLabel("Page address")).toBeFocused();
+  await expect(basics.getByText("could not be loaded", { exact: false })).toHaveCount(0);
+});
+
 test("long brand and category lists keep one readable row per option", async ({ page }) => {
   // A real catalogue has dozens of each (owner's preview, review of #2374): the rows must not
   // shrink to fit the scrolling list.
   const many = Array.from({ length: 40 }, (_, i) => i + 1);
-  await fakePost("/fake/answer", {
+  const brands = {
     method: "GET",
     path: "/admin/brands",
     status: 200,
@@ -439,7 +532,10 @@ test("long brand and category lists keep one readable row per option", async ({ 
       brands: many.map((n) => ({ id: `brand_many_${n}`, name: `Brand ${n}` })),
       count: 60,
     },
-  });
+  };
+  // Twice: the Brand card reads the list and, for its suggestion, the brands named in the title.
+  await fakePost("/fake/answer", brands);
+  await fakePost("/fake/answer", brands);
   await fakePost("/fake/answer", {
     method: "GET",
     path: "/admin/product-categories",
@@ -454,18 +550,174 @@ test("long brand and category lists keep one readable row per option", async ({ 
     },
   });
   await open(page);
-  for (const [name, role, last] of [
-    ["Brand", "radio", "Brand 40"],
-    ["Categories", "checkbox", "Category 40"],
+  // The pickers' lists (B06 Comboboxes) replace the long radio and checkbox lists.
+  for (const [name, list, last] of [
+    ["Brand", "Search brands", "Brand 40"],
+    ["Categories", "Search categories", "Category 40"],
   ] as const) {
-    const region = card(page, name);
-    await expect(region.getByRole(role, { name: last })).toBeAttached();
-    const rows = region.locator("fieldset label");
+    await card(page, name).getByRole("combobox").click();
+    const listbox = page.getByRole("listbox", { name: list });
+    await expect(listbox.getByRole("option", { name: last })).toBeAttached();
+    const rows = listbox.getByRole("option");
     expect(await rows.count()).toBeGreaterThan(30);
     const [first, second] = [await rows.nth(0).boundingBox(), await rows.nth(1).boundingBox()];
     expect(first!.height, `${name} row height`).toBeGreaterThanOrEqual(24);
     expect(second!.height, `${name} row height`).toBeGreaterThanOrEqual(24);
     expect(second!.y, `${name} rows overlap`).toBeGreaterThanOrEqual(first!.y + first!.height);
+    await card(page, name).getByRole("combobox").press("Escape");
   }
   await shot(page, "product-long-lists");
+});
+
+test("⌘K to another product asks first while a card has changes", async ({ page }) => {
+  await open(page);
+  const name = card(page, "Basics").getByLabel("Name");
+  await name.fill("Not saved yet");
+  await page.getByRole("button", { name: /Ask or jump anywhere/ }).click();
+  const palette = page.getByRole("dialog");
+  await palette.getByRole("combobox").fill("TN-NVR");
+  const other = palette.getByRole("option", { name: /Zenit Recorder 16/ });
+  page.once("dialog", (d) => void d.dismiss());
+  await other.click();
+  await expect(page).toHaveURL(new RegExp(`/catalogue/products/${id}$`));
+  await expect(name).toHaveValue("Not saved yet");
+  page.once("dialog", (d) => void d.accept());
+  await other.click();
+  await expect(page).toHaveURL(/\/catalogue\/products\/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2D$/);
+});
+
+/** Every question the page asks, of any kind, answered with `answer`. */
+function questions(page: Page, answer: "accept" | "dismiss") {
+  const asked: string[] = [];
+  page.on("dialog", (d) => {
+    asked.push(d.type());
+    void (answer === "accept" ? d.accept() : d.dismiss());
+  });
+  return asked;
+}
+
+test("Back to a page of this app asks first, once", async ({ page }) => {
+  await open(page);
+  await page.getByRole("link", { name: "Catalogue" }).click();
+  await expect(page).toHaveURL(/\/catalogue$/);
+  await page.evaluate(() => history.back());
+  const name = card(page, "Basics").getByLabel("Name");
+  await name.fill("Not saved yet");
+  const asked = questions(page, "dismiss");
+  await page.evaluate(() => history.forward());
+  await expect.poll(() => asked.length).toBe(1);
+  await expect(page).toHaveURL(new RegExp(`/catalogue/products/${id}$`));
+  await expect(name).toHaveValue("Not saved yet");
+});
+
+test("Forward, and several steps at once, ask first too", async ({ page }) => {
+  await open(page);
+  await page.getByRole("link", { name: "Catalogue" }).click();
+  await page.getByRole("link", { name: "Zenit Cable" }).click();
+  await expect(page).toHaveURL(/\/catalogue\/products\/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2E$/);
+  await page.evaluate(() => history.go(-2));
+  await expect(page).toHaveURL(new RegExp(`/catalogue/products/${id}$`));
+  const name = card(page, "Basics").getByLabel("Name");
+  await name.fill("Not saved yet");
+  const asked = questions(page, "dismiss");
+  await page.evaluate(() => history.go(2));
+  await expect.poll(() => asked.length).toBe(1);
+  await page.evaluate(() => history.forward());
+  await expect.poll(() => asked.length).toBe(2);
+  await expect(page).toHaveURL(new RegExp(`/catalogue/products/${id}$`));
+  await expect(name).toHaveValue("Not saved yet");
+});
+
+test("Back to a page loaded on its own asks once, with the browser's question", async ({
+  page,
+}) => {
+  await open(page);
+  await page.goto("/catalogue");
+  await page.goto(`/catalogue/products/${id}`);
+  const name = card(page, "Basics").getByLabel("Name");
+  await name.click();
+  await name.fill("Not saved yet");
+  const asked = questions(page, "dismiss");
+  await page.evaluate(() => history.back());
+  await expect.poll(() => asked.length).toBe(1);
+  await page.waitForTimeout(300);
+  expect(asked).toEqual(["beforeunload"]);
+  await expect(page).toHaveURL(new RegExp(`/catalogue/products/${id}$`));
+});
+
+test("a rail link asks once", async ({ page }) => {
+  await open(page);
+  await card(page, "Basics").getByLabel("Name").fill("Not saved yet");
+  const asked = questions(page, "accept");
+  await page.getByRole("link", { name: "Catalogue" }).click();
+  await expect(page).toHaveURL(/\/catalogue$/);
+  await page.waitForTimeout(300);
+  expect(asked).toEqual(["confirm"]);
+});
+
+test("a step on this same page (Photos) asks nothing", async ({ page }) => {
+  await open(page, editor, `${id}?new=1`);
+  await card(page, "Basics").getByLabel("Name").fill("Not saved yet");
+  const asked = questions(page, "dismiss");
+  await page
+    .getByRole("region", { name: "Next steps" })
+    .getByRole("link", { name: "Add photos" })
+    .click();
+  await expect(page).toHaveURL(/#photos$/);
+  await page.waitForTimeout(300);
+  expect(asked).toEqual([]);
+});
+
+test("Load again on one card: a card with typing stops instead of writing over the change", async ({
+  page,
+}) => {
+  // Review of PR 2409: the shared version moved on and Basics then wrote over a colleague.
+  await open(page);
+  const basics = card(page, "Basics");
+  await basics.getByLabel("Name").fill("My name");
+  await fakePost("/fake/product/touch", {});
+  const brand = card(page, "Brand");
+  await choose(page, "Brand", "clear", "Clearview");
+  await brand.getByRole("button", { name: "Save" }).click();
+  await brand.getByRole("button", { name: "Load again" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dome Camera 4MP (changed)");
+  await expect(basics.getByLabel("Name")).toHaveValue("My name");
+  await basics.getByRole("button", { name: "Save" }).click();
+  await expect(basics.getByText("Someone else changed this meanwhile")).toBeVisible();
+  expect(await writes()).toEqual([]);
+  const res = await fetch(`${fake}/fake/state`);
+  expect(((await res.json()) as { title: string }).title).toBe("Dome Camera 4MP (changed)");
+  // Its own Load again then shows the change.
+  await basics.getByRole("button", { name: "Load again" }).click();
+  await expect(card(page, "Basics").getByLabel("Name")).toHaveValue("Dome Camera 4MP (changed)");
+});
+
+test("Load again fills only its own card: typing in the others stays", async ({ page }) => {
+  await open(page);
+  await card(page, "Basics").getByLabel("Description").fill("Still mine.");
+  await fakePost("/fake/answer", { method: "POST", path, status: 409, body: { message: "x" } });
+  const brand = card(page, "Brand");
+  await choose(page, "Brand", "clear", "Clearview");
+  await brand.getByRole("button", { name: "Save" }).click();
+  await brand.getByRole("button", { name: "Load again" }).click();
+  await expect(brand.getByRole("combobox")).toHaveValue("Acme Vision");
+  await expect(card(page, "Basics").getByLabel("Description")).toHaveValue("Still mine.");
+});
+
+test("brands that cannot be read: said so, with Retry", async ({ page }) => {
+  const down = { method: "GET", path: "/admin/brands", status: 503, body: { message: "down" } };
+  // The list and the suggestion read both fail.
+  await fakePost("/fake/answer", down);
+  await fakePost("/fake/answer", down);
+  await open(page);
+  const brand = card(page, "Brand");
+  await expect(
+    brand.getByText("The brands could not be read. Try again in a moment."),
+  ).toBeVisible();
+  await brand.getByRole("button", { name: "Retry" }).click();
+  await expect(brand.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await brand.getByRole("combobox").click();
+  await expect(
+    page.getByRole("listbox", { name: "Search brands" }).getByRole("option").first(),
+  ).toBeVisible();
 });

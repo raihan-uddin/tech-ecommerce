@@ -27,13 +27,11 @@ export type RailItem = {
  */
 export const RAIL: readonly RailItem[] = [
   { id: "home", label: "Home", href: "/" },
-  // The old admin's daily order list (as on Home), hidden with it (issue 384 review).
   {
     id: "orders",
     label: "Orders",
     href: "/orders",
     menu: "/order-queue",
-    old: "/order-queue",
   },
   { id: "catalogue", label: "Catalogue", href: "/catalogue", menu: "/products" },
   {
@@ -43,12 +41,14 @@ export const RAIL: readonly RailItem[] = [
     menu: "/products",
     permissions: ["prices.view", "catalogue.view"],
   },
+  // Campaigns and flash deals are price lists: prices.view with cost.view, as on the API. Coupons,
+  // Owner only, are a tab of it.
   {
     id: "promotions",
     label: "Promotions",
     href: "/promotions",
-    menu: "/promotions",
-    old: "/promotions",
+    menu: "/price-lists",
+    permissions: ["prices.view", "cost.view"],
   },
   { id: "automations", label: "Automations", href: "/automations" },
   { id: "site-editor", label: "Site editor", href: "/site-editor" },
@@ -58,7 +58,6 @@ export const RAIL: readonly RailItem[] = [
     label: "Customers",
     href: "/customers",
     menu: "/customers",
-    old: "/customers",
   },
   { id: "insights", label: "Insights", href: "/insights" },
   {
@@ -198,6 +197,26 @@ const EXTRAS: readonly Extra[] = [
     icon: "catalogue",
     parent: "catalogue",
     requires: ["catalogue.view", "stock.view"],
+  },
+  {
+    id: "new-campaign",
+    label: A.newCampaign,
+    href: "/promotions/campaigns/new",
+    section: A.promotions,
+    kind: "action",
+    icon: "promotions",
+    parent: "promotions",
+    requires: ["prices.edit", "cost.view"],
+  },
+  {
+    id: "flash-deals",
+    label: A.flashDeals,
+    href: "/promotions?tab=flash",
+    section: A.promotions,
+    kind: "page",
+    icon: "promotions",
+    parent: "promotions",
+    requires: ["prices.view", "cost.view"],
   },
 ];
 

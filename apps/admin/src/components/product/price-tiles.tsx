@@ -27,10 +27,11 @@ import {
   type PricingAnswer,
 } from "../../lib/price.ts";
 import { statusOf } from "../../lib/product.ts";
+import { StatTile } from "../ui/index.ts";
 import { useProduct } from "./context.ts";
+import { saleKey, saleLine, useSale } from "./sale-card.tsx";
 
 const T = PRICES;
-const TILE = "flex min-w-0 flex-col gap-1 rounded-lg bg-surface-page p-3";
 const LINK =
   "self-start rounded-xs text-body-sm font-medium text-brand-primary-text underline-offset-2 outline-none hover:underline focus-visible:shadow-focus";
 
@@ -85,6 +86,9 @@ function VariantPrices({
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+  // The sale line under the cash price, from the Sale card's query (issue 2390).
+  const sale = useSale(variant.id, r.view);
+  const onSale = sale.data ? saleLine(sale.data.sale) : null;
   const [editing, setEditing] = useState<Editing>(null);
   const [saved, setSaved] = useState(false);
   const [ask, setAsk] = useState<"on" | "off" | null>(null);
@@ -137,7 +141,11 @@ function VariantPrices({
   }
 
   const p = query.data.pricing;
+  // The Sale card reads the price customers pay and the margin: it follows every price read and
+  // write here (review of #2412).
+  const saleFollows = () => void qc.invalidateQueries({ queryKey: saleKey(variant.id) });
   const reload = async () => {
+    saleFollows();
     await query.refetch();
   };
   /**
@@ -148,7 +156,10 @@ function VariantPrices({
     const now = await adminFetch<PricingAnswer>(pricingPath(variant.id));
     if (pricingChanged(p, now.pricing)) throw new ApiError(409);
     await write().then(async (answer) => {
+      saleFollows();
       qc.setQueryData(key, answer ?? (await adminFetch<PricingAnswer>(pricingPath(variant.id))));
+      // The quantity prices card checks its rows against the price of one piece (#2366).
+      void qc.invalidateQueries({ queryKey: ["variant-quantity-prices", variant.id] });
     });
   };
   const done = (which: Editing = editing) => {
@@ -190,10 +201,12 @@ function VariantPrices({
 
   return (
     <VariantBlock title={title}>
-      <div className={`grid gap-3 ${r.costView ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
+      <div className={`grid grid-cols-2 gap-3 ${r.costView ? "md:grid-cols-3" : ""}`}>
         <Tile
           label={T.cash}
           value={cash}
+          hint={onSale ?? undefined}
+          unset={!p.call_for_price && p.amount === null}
           change={r.shop && !p.call_for_price ? () => start("cash") : undefined}
           changeLabel={T.changeLabel(T.cash, name)}
           buttonRef={(b) => {
@@ -203,6 +216,7 @@ function VariantPrices({
         <Tile
           label={T.card}
           value={card}
+          unset={p.card_amount === null}
           change={r.card && !p.call_for_price ? () => start("card") : undefined}
           changeLabel={T.changeLabel(T.card, name)}
           buttonRef={(b) => {
@@ -213,6 +227,10 @@ function VariantPrices({
           <Tile
             label={T.costMargin}
             value={costText}
+            unset={cost === null}
+            hint={T.costMarginHelp}
+            // "৳1,04,200 · margin 12.1%" needs the whole row on a phone.
+            className="col-span-2 md:col-span-1"
             change={r.costEdit ? () => start("cost") : undefined}
             changeLabel={T.changeLabel(T.cost, name)}
             buttonRef={(b) => {
@@ -357,23 +375,34 @@ function VariantBlock({ title, children }: { title: string | null; children: Rea
   );
 }
 
+/** A B06 stat tile (149:2625) with its "Change" link; an unset price shows muted. */
 function Tile({
   label,
   value,
+  unset,
   change,
   changeLabel,
   buttonRef,
+  className,
+  hint,
 }: {
   label: string;
   value: string;
+  unset: boolean;
+  className?: string;
+  hint?: string;
   change: (() => void) | undefined;
   changeLabel: string;
   buttonRef: (button: HTMLButtonElement | null) => void;
 }) {
   return (
-    <div className={TILE}>
-      <p className="text-caption text-fg-muted">{label}</p>
-      <p className="text-price break-words text-fg-primary">{value}</p>
+    <StatTile
+      label={label}
+      value={value}
+      hint={hint}
+      tone={unset ? "muted" : "normal"}
+      className={className}
+    >
       {change ? (
         <button
           ref={buttonRef}
@@ -385,7 +414,7 @@ function Tile({
           {T.change}
         </button>
       ) : null}
-    </div>
+    </StatTile>
   );
 }
 

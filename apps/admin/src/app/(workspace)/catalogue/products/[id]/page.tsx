@@ -41,6 +41,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
         noindex:
           has.has("catalogue.edit") ||
           (has.has("catalogue.edit_content") && has.has("content.publish")),
+        owner: staff.permissions.role === "owner",
       }}
       storeHost={process.env.TN_ADMIN_STORE_HOST ?? ""}
     />

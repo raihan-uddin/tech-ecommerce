@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { allowedRoute, refuse } from "../src/lib/admin-api.ts";
 import {
   DEFAULTS,
+  batchBody,
   categoryTree,
   isFiltered,
   needChips,
@@ -9,10 +10,14 @@ import {
   parseParams,
   priceCell,
   statusOf,
+  stepRow,
+  stockPillOf,
+  tabShown,
   stockCell,
   toSearch,
   toggleNeed,
   type OverviewRow,
+  publishGaps,
 } from "../src/lib/products-list.ts";
 
 const row: OverviewRow = {
@@ -29,7 +34,7 @@ const row: OverviewRow = {
 const parse = (qs: string, stock = true) => parseParams(new URLSearchParams(qs), stock);
 
 describe("the list's paths through the pass-through (issue 382)", () => {
-  it("allows the overview, brands and categories lists, GET only", () => {
+  it("allows the overview, brands and categories lists (POST: issue 2360's pickers)", () => {
     for (const path of ["/admin/products-overview", "/admin/brands", "/admin/product-categories"]) {
       expect(allowedRoute("GET", path), path).not.toBeNull();
       expect(
@@ -211,14 +216,28 @@ describe("stockCell", () => {
   });
 });
 
-describe("statusOf", () => {
-  it("is Draft, then the stock state, else Active", () => {
+describe("statusOf and stockPillOf (issue 2400: publishing and stock apart)", () => {
+  it("Status is publishing only", () => {
     expect(statusOf({ ...row, status: "draft", stock_state: "out" })).toBe("draft");
-    expect(statusOf({ ...row, stock_state: "out" })).toBe("out");
-    expect(statusOf({ ...row, stock_state: "low" })).toBe("low");
-    expect(statusOf({ ...row, stock_state: "in" })).toBe("active");
+    expect(statusOf({ ...row, stock_state: "out" })).toBe("active");
     expect(statusOf(row)).toBe("active");
     expect(statusOf({ ...row, status: "proposed" })).toBe("other");
+  });
+  it("the stock pill is low or out, else none", () => {
+    expect(stockPillOf({ ...row, status: "draft", stock_state: "out" })).toBe("out");
+    expect(stockPillOf({ ...row, stock_state: "low" })).toBe("low");
+    expect(stockPillOf({ ...row, stock_state: "in" })).toBeNull();
+    expect(stockPillOf(row)).toBeNull();
+  });
+});
+
+describe("tabShown (issue 2400)", () => {
+  it("hides Missing SEO when it holds every product, unless it is open", () => {
+    expect(tabShown("missing_seo", { all: 1177, missing_seo: 1177 }, "all")).toBe(false);
+    expect(tabShown("missing_seo", { all: 1177, missing_seo: 1177 }, "missing_seo")).toBe(true);
+    expect(tabShown("missing_seo", { all: 60, missing_seo: 2 }, "all")).toBe(true);
+    expect(tabShown("missing_seo", { all: 0, missing_seo: 0 }, "all")).toBe(true);
+    expect(tabShown("draft", { all: 5, draft: 5 }, "all")).toBe(true);
   });
 });
 
@@ -238,5 +257,48 @@ describe("categoryTree", () => {
       "1:IP cameras",
       "0:Orphan",
     ]);
+  });
+});
+
+describe("B · Modern list (issue 2360, slice 3)", () => {
+  it("j and k move one row and stop at the ends; the first press lands on the first row", () => {
+    expect(stepRow(-1, "j", 3)).toBe(0);
+    expect(stepRow(-1, "k", 3)).toBe(0);
+    expect(stepRow(0, "j", 3)).toBe(1);
+    expect(stepRow(2, "j", 3)).toBe(2);
+    expect(stepRow(1, "k", 3)).toBe(0);
+    expect(stepRow(0, "k", 3)).toBe(0);
+    expect(stepRow(-1, "j", 0)).toBe(-1);
+  });
+
+  it("the bulk bar sends only each product's id and status", () => {
+    expect(batchBody(["prod_a", "prod_b"], "draft")).toEqual({
+      update: [
+        { id: "prod_a", status: "draft" },
+        { id: "prod_b", status: "draft" },
+      ],
+    });
+  });
+});
+
+describe("publishGaps (bulk Publish asks first)", () => {
+  it("counts each gap over the drafts about to go live", () => {
+    const draft = { ...row, status: "draft" };
+    expect(
+      publishGaps([
+        { ...draft, id: "a", no_price: true, no_category: true },
+        { ...draft, id: "b", no_price: true },
+        { ...draft, id: "c", no_price: false },
+        // Already live: publishing changes nothing for it.
+        { ...row, id: "d", status: "published", no_price: true },
+      ]),
+    ).toEqual([
+      { gap: "no_price", count: 2 },
+      { gap: "no_category", count: 1 },
+    ]);
+  });
+
+  it("is empty when nothing is missing", () => {
+    expect(publishGaps([{ ...row, status: "draft", no_price: false }])).toEqual([]);
   });
 });

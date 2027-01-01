@@ -100,7 +100,7 @@ test("403: the role does not allow this, naming no internals", async ({ page }) 
 test("409: changed meanwhile, then load again", async ({ page }) => {
   await answer({ status: 409, body: { message: "conflict" } });
   await openHome(page);
-  await expect(page.getByText("Changed meanwhile, check and save again")).toBeVisible();
+  await expect(page.getByText("Someone else changed this meanwhile")).toBeVisible();
   await page.getByRole("button", { name: "Load again" }).click();
   // The fake's own answer again.
   await expect(page.getByRole("region", { name: "Your access" })).toContainText(/Permissions\s*1/);
@@ -148,7 +148,9 @@ test("outside the allow-list, or from another site: 403 and nothing sent", async
   await signedIn(page.context());
   const own = { "sec-fetch-site": "same-origin" };
   const refused: [string, Record<string, string>][] = [
-    ["/api/admin/orders", own],
+    ["/api/admin/order-queue/export", own],
+    ["/api/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000/invoice.pdf", own],
+    ["/api/admin/draft-orders", own],
     ["/api/admin/users/me", own],
     ["/api/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/../../users", own],
     ["/api/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B%2F..%2F..%2Fusers", own],

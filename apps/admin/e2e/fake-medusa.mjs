@@ -1,5 +1,11 @@
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
+import {
+  promotionsRoute,
+  promotionsState,
+  resetPromotions,
+  setPromotionsFake,
+} from "./fake-promotions.mjs";
 
 const port = Number(process.env.PORT ?? 4011);
 const log = [];
@@ -209,8 +215,9 @@ const attrVersion = () =>
   createHash("sha256").update(JSON.stringify(attrValues)).digest("hex").slice(0, 16);
 // --- end specifications ---
 let gaps = { no_price: false, no_category: false, stock_not_counted: false };
-/** `/fake/slow {ms}`: each product write answers this much later. */
+/** `/fake/slow {ms}`: each product write answers this much later; `{listMs}` the list. */
 let slowMs = 0;
+let slowListMs = 0;
 
 // --- Add a new product (issue 2318) ---
 const SHOP_CHANNEL = "sc_01JG3Z8Q4W5E6R7T8Y9W0V1S01";
@@ -231,7 +238,27 @@ function madeRow(p) {
   };
 }
 /** Answers for made products and the SKU search; undefined lets the request go on. */
+// Brands and categories added from a New product picker (issue 2360); /log/reset drops them.
+const SEEDED = { brands: BRANDS.length, categories: CATEGORIES.length };
+
 function newProductRoute(req, url, body) {
+  if (req.method === "POST" && url.pathname === "/admin/brands") {
+    if (!me.permissions.includes("catalogue.edit")) return [403, { message: "no" }];
+    const brand = { id: madeId("brand", BRANDS.length + 1), name: body.name };
+    BRANDS.push(brand);
+    return [201, { brand }];
+  }
+  if (req.method === "POST" && url.pathname === "/admin/product-categories") {
+    if (!me.permissions.includes("catalogue.edit")) return [403, { message: "no" }];
+    const made = {
+      id: madeId("pcat", CATEGORIES.length + 1),
+      name: body.name,
+      parent_category_id: null,
+      is_active: false,
+    };
+    CATEGORIES.push(made);
+    return [200, { product_category: made }];
+  }
   if (req.method === "GET" && url.pathname === "/admin/shop-channel") {
     return [200, { sales_channel_id: SHOP_CHANNEL }];
   }
@@ -259,11 +286,19 @@ function newProductRoute(req, url, body) {
         { type: "invalid_data", message: `Product variant with sku: ${sku}, already exists.` },
       ];
     }
+    // Medusa 2.25 answers a taken address with 400 invalid_data (backend new-product.spec.ts).
+    const handle = body.handle ?? body.title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    if ([product.handle, ...[...made.values()].map((p) => p.handle)].includes(handle)) {
+      return [
+        400,
+        { type: "invalid_data", message: `Product with handle: ${handle}, already exists.` },
+      ];
+    }
     const n = made.size + 1;
     const created = {
       id: madeId("prod", n),
       title: body.title,
-      handle: body.title.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      handle,
       status: body.status,
       description: body.description ?? null,
       thumbnail: null,
@@ -688,6 +723,8 @@ const products = [
     };
   }),
 ];
+// The bulk bar (issue 2360) changes statuses; /log/reset puts them back.
+const STATUSES = new Map(products.map((p) => [p.id, p.status]));
 const TABS = [
   "all",
   "published",
@@ -773,6 +810,103 @@ function overview(params) {
   ];
 }
 
+// --- Home, B01 Command Center (issue 2360): the reads of its tiles, answered as the real routes
+// shape them, with fixed numbers. Each refuses a role without its right, as route-table.ts does.
+const HOME_RIGHTS = {
+  "/admin/order-queue": "orders.view",
+  "/admin/unsettled-payments": "orders.view",
+  "/admin/cod-cash": "payments.mark_paid",
+  "/admin/system-status": "settings.view",
+  "/admin/reviews": "reviews.moderate",
+  "/admin/questions": "reviews.moderate",
+  "/admin/demand/summary": "demand.view",
+  "/admin/reorder-points/report": "stock.view",
+  "/admin/audit": "audit.view",
+};
+function homeRoute(req, url) {
+  const right = HOME_RIGHTS[url.pathname];
+  if (req.method !== "GET" || !right) return undefined;
+  // Home reads the queue's counts only (limit=1) and the whole log. The Orders and Customers
+  // screens' lists and histories answer for themselves.
+  const q = url.searchParams;
+  if (url.pathname === "/admin/order-queue" && q.get("limit") !== "1") return undefined;
+  if (url.pathname === "/admin/audit" && q.has("entity_id")) return undefined;
+  if (!me.permissions.includes(right)) return [403, { message: "Your role does not allow this." }];
+  const answers = {
+    "/admin/order-queue": {
+      orders: [],
+      from: "2026-12-02",
+      to: "2027-01-01",
+      capped: false,
+      count: 21,
+      counts: {
+        all: 21,
+        new: 6,
+        paid: 2,
+        packed: 3,
+        shipped: 4,
+        delivered: 5,
+        cancelled: 1,
+        returns: 0,
+      },
+    },
+    "/admin/unsettled-payments": { payments: [{}], unclear_refunds: [], notes: [{}] },
+    "/admin/cod-cash": {
+      orders: [{ amount: 12500 }, { amount: 3400 }, { amount: null }],
+      paid_less: [],
+    },
+    "/admin/system-status": {
+      checked_at: "2027-01-01T06:00:00.000Z",
+      parts: {
+        database: "ok",
+        redis: "ok",
+        search: "ok",
+        email: "ok",
+        storage: "ok",
+        purge: "not_configured",
+      },
+      purge: { last_at: null, last_failed_at: null },
+      email_test_mode: false,
+      email_key_unreadable: false,
+      order_alerts: true,
+      emails: { waiting: 0, failed: 0, failed_days: 0 },
+      deleted_locations_linked: [],
+      private_files: 0,
+    },
+    "/admin/reviews": { reviews: [], count: 3, limit: 1, offset: 0 },
+    "/admin/questions": { questions: [], count: 1, limit: 1, offset: 0 },
+    "/admin/demand/summary": {
+      alerts_active: 4,
+      requests_open: 2,
+      requests_called: 1,
+      created_last_7d: 5,
+    },
+    "/admin/reorder-points/report": { generated_at: null, count: 0, items: [] },
+    "/admin/audit": {
+      entries: [
+        {
+          id: "audit_1",
+          action: "price.update",
+          entity_type: "variant",
+          actor_email: "owner@example.com",
+          created_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+        },
+        {
+          id: "audit_2",
+          action: "order.cancel",
+          entity_type: "order",
+          actor_email: null,
+          created_at: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+        },
+      ],
+      count: 2,
+      limit: 6,
+      offset: 0,
+    },
+  };
+  return [200, answers[url.pathname]];
+}
+
 function token(claims) {
   const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
   return `${part({ alg: "none", typ: "JWT" })}.${part(claims)}.sig`;
@@ -806,11 +940,18 @@ const server = createServer(async (req, res) => {
     uploads = 0;
     gaps = { no_price: false, no_category: false, stock_not_counted: false };
     slowMs = 0;
+    slowListMs = 0;
     made = new Map(); // Add a new product (issue 2318)
     resetChecks(); // Data check banner (issue 2365)
     resetPrices();
+    quantity = freshQuantity();
     pricesOn = false;
     priceCatalogue = freshPriceCatalogue();
+    customers = freshCustomers();
+    for (const p of products) p.status = STATUSES.get(p.id);
+    BRANDS.length = SEEDED.brands;
+    CATEGORIES.length = SEEDED.categories;
+    resetPromotions(); // Promotions (issue 2391)
     return send(res, 204);
   }
   if (req.method === "GET" && url.pathname === "/fake/headers") {
@@ -825,6 +966,9 @@ const server = createServer(async (req, res) => {
     return res.end(PNG);
   }
   if (req.method === "GET" && url.pathname === "/fake/state") return send(res, 200, product);
+  if (req.method === "GET" && url.pathname === "/fake/promotions") {
+    return send(res, 200, promotionsState());
+  }
   if (req.method === "GET" && url.pathname === "/fake/made")
     return send(res, 200, [...made.values()]);
   // A product without any photo, flagged "No real photo yet" (#297).
@@ -851,6 +995,10 @@ const server = createServer(async (req, res) => {
     me = JSON.parse(raw);
     return send(res, 204);
   }
+  if (req.method === "POST" && url.pathname === "/fake/promotions") {
+    setPromotionsFake(JSON.parse(raw || "{}"));
+    return send(res, 204);
+  }
   // Catalogue → Prices (issue 2319): its own catalogue, and a look at a variant's prices.
   if (req.method === "POST" && url.pathname === "/fake/prices") {
     pricesOn = true;
@@ -861,6 +1009,18 @@ const server = createServer(async (req, res) => {
     const { id: vid, shop } = JSON.parse(raw);
     const v = allVariants().find((x) => x.id === vid);
     if (v) v.shop = shop;
+    return send(res, 204);
+  }
+  // Put on sale (issue 2390). Someone else changes a variant's open sale meanwhile: `{id, amount?,
+  // sold_out?}`; `/fake/sale/warn` makes the next save answer with a warning.
+  if (req.method === "POST" && url.pathname === "/fake/sale/touch") {
+    const { id: vid, ...change } = JSON.parse(raw);
+    const x = (sales.get(vid) ?? []).at(-1);
+    if (x) Object.assign(x, change, { updated_at: saleStamp() });
+    return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/sale/warn") {
+    saleWarn = true;
     return send(res, 204);
   }
   if (req.method === "GET" && url.pathname === "/fake/prices/variant") {
@@ -882,7 +1042,9 @@ const server = createServer(async (req, res) => {
     return send(res, 204);
   }
   if (req.method === "POST" && url.pathname === "/fake/slow") {
-    slowMs = JSON.parse(raw).ms;
+    const slow = JSON.parse(raw);
+    slowMs = slow.ms ?? 0;
+    slowListMs = slow.listMs ?? 0;
     return send(res, 204);
   }
   // The product's stock: `manage_inventory` and `allow_backorder`, `kit`, `missed` (no row), `own`
@@ -980,13 +1142,35 @@ const server = createServer(async (req, res) => {
     uploads += 1;
     return send(res, 200, { files: [{ id: `file_${uploads}`, url: photo(`upload-${uploads}`) }] });
   }
+  const homeAnswer = homeRoute(req, url); // Home, B01 (issue 2360)
+  if (homeAnswer) return send(res, ...homeAnswer);
   if (req.method === "POST") bodies.set(url.pathname, body);
+  // The list's bulk bar (issue 2360): as the route table, catalogue.edit changes a status.
+  if (req.method === "POST" && url.pathname === "/admin/products/batch") {
+    if (!me.permissions.includes("catalogue.edit")) {
+      return send(res, 403, { message: "Your role does not allow this." });
+    }
+    if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
+    const updated = [];
+    for (const change of body?.update ?? []) {
+      const p = products.find((x) => x.id === change.id);
+      if (p && change.status) p.status = change.status;
+      if (p) updated.push({ id: p.id, status: p.status });
+    }
+    return send(res, 200, { created: [], updated, deleted: { ids: [] } });
+  }
+  const promoted = promotionsRoute(req, url, body, { me, catalogue: products });
+  if (promoted) return send(res, promoted[0], promoted[1]);
   const priced = priceTableRoute(req, url, body);
   if (priced) return send(res, priced[0], priced[1]);
+  const orderAnswer = ordersRoute(req, url); // Orders (issue 2360)
+  if (orderAnswer) return send(res, ...orderAnswer);
   const madeAnswer = newProductRoute(req, url, body); // Add a new product (issue 2318)
   if (madeAnswer) return send(res, ...madeAnswer);
   if (pricesRoute(req, url, body, res)) return;
   if (await seoRoute(req, url, body, res)) return;
+  const saleAnswer = await saleRoute(req, url, body);
+  if (saleAnswer) return send(res, ...saleAnswer);
   if (url.pathname === `/admin/products/${PRODUCT_ID}`) {
     if (req.method === "POST") {
       if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
@@ -1043,9 +1227,11 @@ const server = createServer(async (req, res) => {
     if (added.length) touch();
     return send(res, 200, { product_id: PRODUCT_ID, added: added.map((m) => m.id) });
   }
+  if (customersRoute(req, url, res)) return;
   if (req.method === "GET" && url.pathname === "/admin/products-overview") {
     // The products list (issue 382) always names a tab; the product screen's check does not.
     if (url.searchParams.has("tab")) {
+      if (slowListMs) await new Promise((r) => setTimeout(r, slowListMs));
       const [status, answer] = overview(url.searchParams);
       return send(res, status, answer);
     }
@@ -1112,7 +1298,12 @@ const server = createServer(async (req, res) => {
   const other = url.pathname.match(/^\/admin\/products\/([\w-]+)$/);
   // A product id the fake does not hold, as Medusa: not found.
   if (other && other[1].endsWith("404")) return send(res, 404, { message: "not found" });
-  if (other && req.method === "GET") return send(res, 200, { product: { id: other[1] } });
+  if (other && req.method === "GET") {
+    // The products list's catalogue has titles (the Promotions product picker, issue 2391).
+    const listed =
+      url.searchParams.get("fields")?.includes("title") && products.find((p) => p.id === other[1]);
+    return send(res, 200, { product: { id: other[1], ...(listed && { title: listed.title }) } });
+  }
   if (other && req.method === "POST") {
     return send(res, 200, { product: { id: other[1], title: body.title } });
   }
@@ -1228,6 +1419,12 @@ function stockRoutes(method, url, body) {
 const VARIANT_2 = "variant_01JG3Z8Q4W5E6R7T8Y9W0V1V02";
 const MAX_SHOP_PRICE = 100_000_000;
 let prices = new Map();
+// Put on sale (issue 2390): the variant's own sales, oldest first, as variant-sale.ts keeps them.
+let sales = new Map();
+/** `/fake/sale/warn`: the next save answers with the sold-out check's warning. */
+let saleWarn = false;
+let saleVersion = 0;
+const saleStamp = () => new Date(Date.UTC(2027, 0, 1, 0, 0, ++saleVersion)).toISOString();
 
 function freshPrices() {
   return {
@@ -1241,6 +1438,8 @@ function freshPrices() {
 }
 
 function resetPrices() {
+  sales = new Map();
+  saleWarn = false;
   prices = new Map([
     [VARIANT_ID, freshPrices()],
     [VARIANT_2, { ...freshPrices(), shop: 24000, card: null, cost: null }],
@@ -1296,6 +1495,7 @@ function pricesRoute(req, url, body, res) {
     send(res, 204);
     return true;
   }
+  if (quantityPricesRoute(req, url, body, res)) return true;
   const m = url.pathname.match(/^\/admin\/variants\/([\w-]+)\/(pricing|shop-price|cost)$/);
   if (!m) return false;
   const [, id, what] = m;
@@ -1421,6 +1621,201 @@ async function seoRoute(req, url, body, res) {
   touch();
   send(res, 200, { seo: body });
   return true;
+}
+
+// --- Quantity prices of the product screen (issue 2366) ---
+// GET/POST /admin/variants/:id/quantity-prices as the real route (issue 905): `enabled` is the
+// shop's flag, tiers are checked as assertSaneTiers against the variant's own shop price.
+// `/fake/quantity-prices {enabled?, variant?, tiers?}` sets them (someone else changes them).
+let quantity = freshQuantity();
+function freshQuantity() {
+  return {
+    enabled: true,
+    delayMs: 0,
+    tiers: new Map([[VARIANT_ID, [{ min_quantity: 5, amount: 18000 }]]]),
+  };
+}
+function quantityView(id) {
+  const v = prices.get(id);
+  return {
+    quantity_prices: {
+      enabled: quantity.enabled,
+      amount: v.shop,
+      tiers: quantity.tiers.get(id) ?? [],
+    },
+  };
+}
+function saneTiers(tiers, base) {
+  if (!Array.isArray(tiers) || tiers.length > 4) return "tiers";
+  let q = 1;
+  let a = base;
+  for (const t of tiers) {
+    const keys = Object.keys(t ?? {})
+      .sort()
+      .join();
+    if (keys !== "amount,min_quantity") return "shape";
+    if (!Number.isInteger(t.min_quantity) || t.min_quantity < 2 || t.min_quantity > 100_000)
+      return "quantity";
+    if (!Number.isInteger(t.amount) || t.amount < 1) return "amount";
+    if (a === null) return "Bulk prices need a normal price. Set the price first.";
+    if (t.min_quantity <= q) return "Each bulk price must start at a higher quantity.";
+    if (t.amount >= a) return "Each bulk price must be lower than the one before it.";
+    q = t.min_quantity;
+    a = t.amount;
+  }
+  return null;
+}
+function quantityPricesRoute(req, url, body, res) {
+  if (req.method === "POST" && url.pathname === "/fake/quantity-prices") {
+    if (typeof body.enabled === "boolean") quantity.enabled = body.enabled;
+    if (typeof body.delayMs === "number") quantity.delayMs = body.delayMs;
+    if (body.tiers) quantity.tiers.set(body.variant ?? VARIANT_ID, body.tiers);
+    send(res, 204);
+    return true;
+  }
+  const m = url.pathname.match(/^\/admin\/variants\/([\w-]+)\/quantity-prices$/);
+  if (!m) return false;
+  const id = m[1];
+  if (!prices.has(id)) return (send(res, 404, { message: "Variant not found" }), true);
+  if (req.method === "GET") {
+    if (!can("prices.view")) refused(res, ["prices.view"]);
+    else send(res, 200, quantityView(id));
+    return true;
+  }
+  if (req.method === "POST") {
+    if (!can("prices.edit")) return (refused(res, ["prices.edit"]), true);
+    if (!quantity.enabled) {
+      return (send(res, 400, { type: "not_allowed", message: "Bulk prices are off." }), true);
+    }
+    const sorted = [...(body.tiers ?? [])].sort((x, y) => x.min_quantity - y.min_quantity);
+    const bad = saneTiers(sorted, prices.get(id).shop);
+    if (bad) return (send(res, 400, { type: "invalid_data", message: bad }), true);
+    quantity.tiers.set(id, sorted);
+    const answer = quantityView(id);
+    setTimeout(() => send(res, 200, answer), quantity.delayMs);
+    return true;
+  }
+  return false;
+}
+
+// --- Put on sale (issue 2390): GET/POST/DELETE /admin/variants/:id/sale, as the server answers.
+// Dates without an offset are Dhaka times; below cost plus the 10% minimum margin only the Owner,
+// with a reason (409 below_margin otherwise).
+const dhaka = (s) => new Date(/[Zz]|[+-]\d{2}:\d{2}$/.test(s) ? s : `${s}:00+06:00`);
+function saleState(x, now) {
+  if (x.status !== "active") return "cancelled";
+  if (new Date(x.ends_at) <= now) return "ended";
+  if (new Date(x.starts_at) > now) return "upcoming";
+  return "current";
+}
+function saleView(id) {
+  const v = prices.get(id);
+  const paid = v.cfp ? null : (v.region ?? v.shop);
+  const now = new Date();
+  const out = {
+    variant_id: id,
+    paid_amount: paid,
+    call_for_price: v.cfp,
+    sales: [...(sales.get(id) ?? [])].reverse().map((x) => ({
+      price_list_id: x.id,
+      updated_at: x.updated_at,
+      state: saleState(x, now),
+      starts_at: x.starts_at,
+      ends_at: x.ends_at,
+      amount: x.amount,
+      percent: paid ? Math.round(((paid - x.amount) / paid) * 1000) / 10 : null,
+      flash: x.flash ? { quantity: x.flash.quantity, sold_out: x.sold_out === true } : null,
+    })),
+    other_sales: [],
+  };
+  if (can("cost.view")) {
+    out.margin = {
+      cost_amount: v.cost,
+      min_margin_pct: 10,
+      lowest_allowed_amount: v.cost === null ? null : Math.ceil((v.cost * 100) / 90),
+    };
+  }
+  return { sale: out };
+}
+async function saleRoute(req, url, body) {
+  const m = url.pathname.match(/^\/admin\/variants\/([\w-]+)\/sale$/);
+  if (!m) return null;
+  const id = m[1];
+  const v = prices.get(id);
+  if (!v) return [404, { message: "Variant not found" }];
+  if (req.method === "GET") {
+    return can("prices.view") ? [200, saleView(id)] : [403, { message: "Not allowed" }];
+  }
+  if (!can("prices.edit")) return [403, { type: "not_allowed", message: "Not allowed" }];
+  // A save is checked against the margin: it needs cost.view as well (as the real route table).
+  if (req.method === "POST" && !can("cost.view")) {
+    return [403, { type: "not_allowed", message: "Not allowed" }];
+  }
+  if (req.method === "POST" && "below_margin_reason" in body && me.role !== "owner") {
+    return [403, { type: "not_allowed", message: "Not allowed" }];
+  }
+  if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
+  const list = sales.get(id) ?? [];
+  const now = new Date();
+  const open = list.find((x) => ["current", "upcoming"].includes(saleState(x, now)));
+  // The editor's `expected` (POST body, DELETE query) must still name the open sale.
+  const expected =
+    req.method === "DELETE"
+      ? url.searchParams.has("price_list_id")
+        ? {
+            price_list_id: url.searchParams.get("price_list_id") || null,
+            updated_at: url.searchParams.get("updated_at") || null,
+          }
+        : undefined
+      : body.expected;
+  if (req.method === "DELETE") bodies.set(`${url.pathname}#delete`, expected ?? null);
+  if (
+    expected &&
+    (expected.price_list_id !== (open?.id ?? null) ||
+      expected.updated_at !== (open?.updated_at ?? null))
+  ) {
+    return [409, { type: "not_allowed", code: "sale_changed", message: "changed" }];
+  }
+  if (req.method === "DELETE") {
+    if (open) {
+      if (saleState(open, now) === "current") open.ends_at = now.toISOString();
+      else open.status = "draft";
+      open.updated_at = saleStamp();
+    }
+    return [200, saleView(id)];
+  }
+  if (req.method !== "POST") return null;
+  const paid = v.cfp ? null : (v.region ?? v.shop);
+  const bad = (message) => [400, { type: "invalid_data", message }];
+  if ((body.sale_amount === undefined) === (body.percent === undefined)) return bad("one of");
+  if (v.cfp) return bad("This variant is call for price.");
+  const amount = body.sale_amount ?? Math.round((paid * (100 - body.percent)) / 100);
+  if (amount < 1 || amount >= paid) return bad("The sale price must be lower.");
+  const starts = dhaka(body.starts_at);
+  const ends = dhaka(body.ends_at);
+  if (Number.isNaN(starts.getTime()) || Number.isNaN(ends.getTime()) || ends <= starts) {
+    return bad("dates");
+  }
+  if (ends <= now) return bad("The end must be in the future.");
+  if (v.cost !== null && amount * 90 < v.cost * 100 && !body.below_margin_reason) {
+    return [409, { type: "not_allowed", code: "below_margin", message: "below margin" }];
+  }
+  const fields = {
+    status: "active",
+    starts_at: starts.toISOString(),
+    ends_at: ends.toISOString(),
+    amount,
+    flash: body.flash ?? null,
+    sold_out: false,
+    updated_at: saleStamp(),
+  };
+  if (open) Object.assign(open, fields);
+  else sales.set(id, [...list, { id: `plist_${list.length + 1}`, ...fields }]);
+  if (saleWarn) {
+    saleWarn = false;
+    return [200, { ...saleView(id), warning: "Saved. The sold-out check did not run." }];
+  }
+  return [200, saleView(id)];
 }
 
 // --- Product content (issue 2371): POST /admin/products/:id/content ---
@@ -1564,4 +1959,605 @@ const AUDIT = [
   audit(1, "products.create", null, "2026-12-29T08:00:00.000Z", null, null),
 ];
 
+// --- Orders (issue 2360): the shapes of GET /admin/order-queue (apps/backend/src/api/admin/
+// order-queue/route.ts and lib/order-queue.ts toRow), Medusa's GET /admin/orders (list and one
+// order) and GET /admin/audit. The queue filters, counts and pages here as the route does.
+const QUEUE_NOW = Date.now();
+const NAMES = [
+  "Arif Hossain",
+  "Mitu Akter",
+  "Rahim Uddin",
+  "Nusrat Jahan",
+  "Karim Traders",
+  "Sadia Islam",
+  "Imran Khan",
+  "Tania Rahman",
+];
+const DISTRICTS = ["Khulna", "Chattogram", "Sylhet", "Rajshahi"];
+const STAGES = [
+  "new",
+  "new",
+  "paid",
+  "packed",
+  "shipped",
+  "delivered",
+  "delivered",
+  "returns",
+  "cancelled",
+];
+const ORDER_PRODUCTS = [
+  ["4MP Dome Camera", 3690],
+  ["8-Port PoE Switch", 6800],
+  ["2TB Surveillance Disk", 7400],
+  ["Coaxial Cable 90 m", 2450],
+];
+const orderId = (i) => `order_01JG3Z8Q4W5E6R7T8Y9W0V${String(1000 + i)}`;
+function freshOrders() {
+  return Array.from({ length: 64 }, (_, i) => {
+    const status = STAGES[i % STAGES.length];
+    const payment = i % 4 === 3 ? "other" : i % 7 === 5 ? "showroom" : "cod";
+    const delivery = i % 6 === 4 ? "pickup" : i % 3 === 0 ? "outside_dhaka" : "inside_dhaka";
+    const sent =
+      ["shipped", "delivered", "returns"].includes(status) || (status === "packed" && i % 2 === 0);
+    // #1095 goes with the shop's own people (no tracking number).
+    const courier =
+      delivery !== "pickup" && sent
+        ? i === 5
+          ? "Own delivery"
+          : i % 2
+            ? "Pathao"
+            : "Steadfast"
+        : null;
+    const count = 1 + (i % 3);
+    const items = Array.from({ length: count }, (_, k) => {
+      const [title, price] = ORDER_PRODUCTS[(i + k) % ORDER_PRODUCTS.length];
+      return { id: `ordli_${i}_${k}`, title, quantity: 1 + ((i + k) % 2), unit_price: price };
+    });
+    // #1097 has a ৳100 coupon on its first line.
+    const coupon = i === 3 ? 100 : 0;
+    const total =
+      items.reduce((t, it) => t + it.quantity * it.unit_price, 0) -
+      coupon +
+      (delivery === "pickup" ? 0 : 120);
+    const name = NAMES[i % NAMES.length];
+    const district =
+      delivery === "pickup"
+        ? null
+        : delivery === "inside_dhaka"
+          ? "Dhaka"
+          : DISTRICTS[i % DISTRICTS.length];
+    return {
+      id: orderId(i),
+      display_id: 1100 - i,
+      // Newest first: 12 minutes, then about 3 hours apart.
+      created_at: new Date(QUEUE_NOW - (12 + i * 190) * 60_000).toISOString(),
+      customer: name,
+      phone: `0171${String(1000000 + i * 7919).slice(-7)}`,
+      district,
+      address: district ? `House ${i + 3}, Road ${i % 9}, ${district}` : null,
+      items: items.map(({ title, quantity }) => ({ title, quantity })),
+      total,
+      payment,
+      paid: payment !== "cod" ? status !== "new" && status !== "cancelled" : status === "delivered",
+      cod_call:
+        payment === "cod" && status === "new" ? [null, "confirmed", "no_answer"][i % 3] : null,
+      delivery,
+      courier,
+      tracking_number: courier && courier !== "Own delivery" ? `DX${String(50000 + i)}` : null,
+      status,
+      stock_short: status === "paid" && i % 2 === 0,
+      to_pack: ["new", "paid"].includes(status)
+        ? items.map(({ id, quantity }) => ({ id, quantity }))
+        : [],
+      _items: items,
+      _coupon: coupon,
+    };
+  });
+}
+// #20140 is the Customers screen's (issue 2397) Rahim Ahmed's newest order: the screen links
+// to it, so it is in the queue too. Older than the 64 above, so it comes last.
+const RAHIM_ORDER = {
+  id: "order_01JG3Z8Q4W5E6R7T8Y9W0V0001",
+  display_id: 20140,
+  created_at: new Date(QUEUE_NOW - 9 * 86_400_000).toISOString(),
+  customer: "Rahim Ahmed",
+  phone: "01711000001",
+  district: "Dhaka",
+  address: "House 12, Road 4, Dhanmondi, Dhaka",
+  items: [{ title: "8-camera package", quantity: 1 }],
+  total: 68500,
+  payment: "cod",
+  paid: false,
+  cod_call: null,
+  delivery: "inside_dhaka",
+  courier: null,
+  tracking_number: null,
+  status: "new",
+  stock_short: false,
+  to_pack: [{ id: "ordli_rahim_0", quantity: 1 }],
+  _items: [{ id: "ordli_rahim_0", title: "8-camera package", quantity: 1, unit_price: 68380 }],
+  _coupon: 0,
+};
+const ORDERS_LIST = [...freshOrders(), RAHIM_ORDER];
+const QUEUE_TABS = ["all", "new", "paid", "packed", "shipped", "delivered", "cancelled", "returns"];
+const publicRow = (row) =>
+  Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith("_")));
+const dhakaDay = (ms) => new Date(ms + 6 * 3600_000).toISOString().slice(0, 10);
+
+function queueMatches(r, q) {
+  if (q.get("payment") && r.payment !== q.get("payment")) return false;
+  if (q.get("delivery") && r.delivery !== q.get("delivery")) return false;
+  if (q.get("district") && r.district !== q.get("district")) return false;
+  const call = q.get("cod_call");
+  if (call && (r.payment !== "cod" || (r.cod_call ?? "none") !== call)) return false;
+  const courier = q.get("courier");
+  if (courier) {
+    if (r.delivery === "pickup") return false;
+    if (r.courier !== (courier === "none" ? null : courier)) return false;
+  }
+  return true;
+}
+
+function detailOf(r) {
+  const [first_name, ...rest] = (r.customer ?? "").split(" ");
+  const sent = !!r.courier || ["shipped", "delivered"].includes(r.status);
+  const packed = sent || r.status === "packed";
+  const at = (min) => new Date(Date.parse(r.created_at) + min * 60_000).toISOString();
+  return {
+    id: r.id,
+    display_id: r.display_id,
+    created_at: r.created_at,
+    email: `${first_name.toLowerCase()}@example.com`,
+    total: r.total,
+    // Medusa's amounts: item_total is after the discount (VAT inside); orderAmounts adds it back.
+    item_total: r.total - (r.delivery === "pickup" ? 0 : 120),
+    item_discount_total: r._coupon,
+    shipping_total: r.delivery === "pickup" ? 0 : 120,
+    credit_line_total: 0,
+    promotions: r._coupon ? [{ id: "promo_1", code: "SAVE100", is_automatic: false }] : [],
+    shipping_methods: [{ tax_lines: [] }],
+    metadata: {
+      staff_notes:
+        r.display_id % 2 === 0
+          ? [
+              {
+                text: "Customer asked for an evening delivery.",
+                staff_id: "user_1",
+                staff_name: "Sabbir",
+                at: at(20),
+              },
+            ]
+          : [],
+      ...(r.payment === "cod" && r.cod_call
+        ? {
+            cod_call: [
+              {
+                outcome: r.cod_call,
+                note: "Called from the shop phone.",
+                staff_id: "user_1",
+                staff_email: "staff@example.com",
+                at: at(30),
+              },
+            ],
+          }
+        : {}),
+    },
+    items: r._items.map((it, k) => ({
+      ...it,
+      product_title: it.title,
+      variant_title: "Default variant",
+      variant_sku: `SKU-${it.id.slice(-3)}`,
+      thumbnail: null,
+      original_total: it.quantity * it.unit_price,
+      total: it.quantity * it.unit_price - (k === 0 ? r._coupon : 0),
+      adjustments:
+        k === 0 && r._coupon
+          ? [
+              {
+                code: "SAVE100",
+                promotion_id: "promo_1",
+                is_tax_inclusive: true,
+                amount: r._coupon,
+              },
+            ]
+          : [],
+      tax_lines: [],
+      detail: { return_received_quantity: 0, return_dismissed_quantity: 0 },
+    })),
+    shipping_address:
+      r.delivery === "pickup"
+        ? { first_name, last_name: rest.join(" "), phone: r.phone }
+        : {
+            first_name,
+            last_name: rest.join(" "),
+            phone: r.phone,
+            address_1: `House ${r.display_id % 40}`,
+            address_2: null,
+            city: r.district,
+            province: null,
+            postal_code: null,
+          },
+    fulfillments: packed
+      ? [
+          {
+            id: `ful_${r.display_id}`,
+            created_at: at(120),
+            shipped_at: sent ? at(240) : null,
+            delivered_at: r.status === "delivered" ? at(2000) : null,
+            canceled_at: null,
+            // The parcel keeps the courier's code, as the shipment hook writes it.
+            metadata: r.courier
+              ? { courier: r.courier === "Own delivery" ? "own_delivery" : r.courier.toLowerCase() }
+              : {},
+            labels: r.tracking_number ? [{ tracking_number: r.tracking_number }] : [],
+          },
+        ]
+      : [],
+  };
+}
+
+function ordersRoute(req, url) {
+  if (req.method !== "GET") return null;
+  const q = url.searchParams;
+  if (url.pathname === "/admin/order-queue") {
+    if (!can("orders.view")) return [403, { type: "not_allowed", message: "Not allowed" }];
+    const tab = q.get("tab") ?? "all";
+    if (!QUEUE_TABS.includes(tab)) return [400, { type: "invalid_data", message: "tab" }];
+    const limit = Number(q.get("limit") ?? 50);
+    const offset = Number(q.get("offset") ?? 0);
+    const limited = !can("customers.export");
+    // query.ts: a role without customers.export reads the first 200 rows, 31 days at a time.
+    if (limited && offset + limit > 200) {
+      return [
+        403,
+        {
+          type: "not_allowed",
+          message: "Your role sees the first 200 rows of this list only. Use the filters.",
+        },
+      ];
+    }
+    // The date range (Dhaka days, both included), as loadQueue reads it.
+    const inRange = (r) => {
+      const day = dhakaDay(Date.parse(r.created_at));
+      return (!q.get("from") || day >= q.get("from")) && (!q.get("to") || day <= q.get("to"));
+    };
+    const filtered = ORDERS_LIST.filter((r) => inRange(r) && queueMatches(r, q));
+    const rows = tab === "all" ? filtered : filtered.filter((r) => r.status === tab);
+    const counts = Object.fromEntries(QUEUE_TABS.map((t) => [t, 0]));
+    counts.all = filtered.length;
+    for (const r of filtered) counts[r.status] += 1;
+    const names = (key) => [...new Set(ORDERS_LIST.map((r) => r[key]).filter(Boolean))].sort();
+    return [
+      200,
+      {
+        orders: rows.slice(offset, offset + limit).map(publicRow),
+        count: rows.length,
+        offset,
+        limit,
+        counts,
+        districts: names("district"),
+        couriers: names("courier"),
+        capped: false,
+        from: limited ? dhakaDay(QUEUE_NOW - 30 * 86_400_000) : (q.get("from") ?? undefined),
+        to: limited ? dhakaDay(QUEUE_NOW) : (q.get("to") ?? undefined),
+      },
+    ];
+  }
+  if (url.pathname === "/admin/orders") {
+    // A customer's orders are the Customers screen's (issue 2397).
+    if (q.has("customer_id")) return null;
+    if (!can("orders.view")) return [403, { type: "not_allowed", message: "Not allowed" }];
+    const text = (q.get("q") ?? "").trim().toLowerCase();
+    const limit = Number(q.get("limit") ?? 20);
+    const hits = ORDERS_LIST.filter(
+      (r) =>
+        !text ||
+        String(r.display_id) === text ||
+        r.customer.toLowerCase().includes(text) ||
+        r.phone.includes(text),
+    );
+    return [
+      200,
+      {
+        orders: hits.slice(0, limit).map((r) => {
+          const d = detailOf(r);
+          return {
+            id: d.id,
+            display_id: d.display_id,
+            created_at: d.created_at,
+            total: d.total,
+            shipping_address: {
+              first_name: d.shipping_address.first_name,
+              last_name: d.shipping_address.last_name,
+              city: d.shipping_address.city ?? null,
+            },
+          };
+        }),
+        count: hits.length,
+        offset: 0,
+        limit,
+      },
+    ];
+  }
+  const one = url.pathname.match(/^\/admin\/orders\/(order_\w+)$/);
+  if (one) {
+    if (!can("orders.view")) return [403, { type: "not_allowed", message: "Not allowed" }];
+    const r = ORDERS_LIST.find((o) => o.id === one[1]);
+    return r
+      ? [200, { order: detailOf(r) }]
+      : [404, { type: "not_found", message: "Order not found" }];
+  }
+  if (url.pathname === "/admin/audit") {
+    // Only an order's history; other screens answer for theirs.
+    if (!(q.get("entity_id") ?? "").startsWith("order_")) return null;
+    if (!can("audit.view")) return [403, { type: "not_allowed", message: "Not allowed" }];
+    const r = ORDERS_LIST.find((o) => o.id === q.get("entity_id"));
+    const entries = r
+      ? [
+          {
+            id: "aud_2",
+            actor_user_id: "user_1",
+            actor_email: "staff@example.com",
+            actor_role: "owner",
+            breakglass: false,
+            action: "order.note",
+            entity_type: "order",
+            entity_id: r.id,
+            created_at: r.created_at,
+          },
+          {
+            id: "aud_1",
+            actor_user_id: null,
+            actor_email: null,
+            actor_role: null,
+            breakglass: false,
+            action: "order.placed",
+            entity_type: "order",
+            entity_id: r.id,
+            created_at: r.created_at,
+          },
+        ]
+      : [];
+    return [200, { entries, count: entries.length }];
+  }
+  return null;
+}
+
 server.listen(port, "127.0.0.1");
+
+// --- Customers (issue 422): Medusa's customer list and one customer, with its summary, orders,
+// quotations and audit entries, in the shapes the real routes answer with. ---
+const CUS = (n) => `cus_01JG3Z8Q4W5E6R7T8Y9W0V${String(n).padStart(4, "0")}`;
+/** Rahim Ahmed: an account with orders, an address, a quotation and activity. */
+const RAHIM = CUS(1);
+/** A guest who ordered once without an account. */
+const GUEST = CUS(2);
+const FIRST = [
+  "Rahim",
+  "Karim",
+  "Sadia",
+  "Nusrat",
+  "Imran",
+  "Mitu",
+  "Arif",
+  "Tania",
+  "Sabbir",
+  "Farhana",
+];
+const LAST = ["Ahmed", "Hossain", "Islam", "Rahman", "Chowdhury", "Khan", "Akter", "Uddin"];
+const DAY = 24 * 60 * 60 * 1000;
+let customers = freshCustomers();
+function freshCustomers() {
+  const now = Date.now();
+  const list = [
+    {
+      id: RAHIM,
+      email: "rahim@example.com",
+      first_name: "Rahim",
+      last_name: "Ahmed",
+      company_name: null,
+      phone: "01711000001",
+      has_account: true,
+      created_at: new Date(now - 2 * DAY).toISOString(),
+      addresses: [
+        {
+          id: "cuaddr_01JG3Z8Q4W5E6R7T8Y9W0VA001",
+          address_name: "Home",
+          first_name: "Rahim",
+          last_name: "Ahmed",
+          company: null,
+          address_1: "House 12, Road 5",
+          address_2: null,
+          city: "Mirpur",
+          province: "Dhaka",
+          postal_code: "1216",
+          country_code: "bd",
+          phone: "01711000001",
+          is_default_shipping: true,
+          is_default_billing: true,
+        },
+      ],
+    },
+    {
+      id: GUEST,
+      email: "guest.buyer@example.com",
+      first_name: "Karim",
+      last_name: "Traders",
+      company_name: "Karim Traders",
+      phone: "01811000002",
+      has_account: false,
+      created_at: new Date(now - 20 * DAY).toISOString(),
+      addresses: [],
+    },
+  ];
+  for (let n = 3; n <= 230; n += 1) {
+    list.push({
+      id: CUS(n),
+      email: n % 7 === 0 ? null : `customer${n}@example.com`,
+      first_name: n % 11 === 0 ? null : FIRST[n % FIRST.length],
+      last_name: n % 11 === 0 ? null : LAST[n % LAST.length],
+      company_name: null,
+      phone: n % 5 === 0 ? null : `0171${String(n).padStart(7, "0")}`,
+      has_account: n % 3 !== 0,
+      created_at: new Date(now - (n * 3 + 40) * DAY).toISOString(),
+      addresses: [],
+    });
+  }
+  return list;
+}
+
+const RAHIM_ORDERS = Array.from({ length: 23 }, (_, i) => ({
+  id: `order_01JG3Z8Q4W5E6R7T8Y9W0V${String(i + 1).padStart(4, "0")}`,
+  display_id: 20140 + i,
+  status: i === 1 || i === 5 ? "canceled" : i === 0 ? "pending" : "completed",
+  payment_status: i === 0 ? "authorized" : i === 1 || i === 5 ? "canceled" : "captured",
+  fulfillment_status: i === 0 ? "not_fulfilled" : i === 1 || i === 5 ? "canceled" : "delivered",
+  total: 68500 - i * 1000,
+  currency_code: "bdt",
+  created_at: new Date(Date.now() - (i + 1) * 5 * DAY).toISOString(),
+})).sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+function customerFields(c, fields) {
+  const wanted = (fields ?? "").split(",").filter(Boolean);
+  if (!wanted.length) {
+    const rest = { ...c };
+    delete rest.addresses;
+    return rest;
+  }
+  const out = {};
+  for (const f of wanted) {
+    if (f === "*addresses") out.addresses = c.addresses;
+    else if (f in c) out[f] = c[f];
+  }
+  return out;
+}
+
+function customersRoute(req, url, res) {
+  if (req.method !== "GET") return false;
+  const q = url.searchParams;
+  if (url.pathname === "/admin/customers") {
+    if (!can("customers.view")) return (refused(res, ["customers.view"]), true);
+    const limit = Number(q.get("limit") ?? 50);
+    const offset = Number(q.get("offset") ?? 0);
+    // As the guard (lib/rbac/guard.ts): without customers.export, 50 a page and 200 rows deep.
+    if (!can("customers.export") && (limit > 50 || offset + limit > 200)) {
+      return (refused(res, ["customers.export"]), true);
+    }
+    const text = (q.get("q") ?? "").toLowerCase();
+    const kind = q.get("has_account");
+    const since = q.get("created_at[$gte]");
+    const found = customers
+      .filter(
+        (c) =>
+          !text ||
+          [c.first_name, c.last_name, c.company_name, c.email, c.phone].some((v) =>
+            (v ?? "").toLowerCase().includes(text),
+          ),
+      )
+      .filter((c) => kind === null || String(c.has_account) === kind)
+      .filter((c) => !since || c.created_at >= since)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    send(res, 200, {
+      customers: found.slice(offset, offset + limit).map((c) => customerFields(c, q.get("fields"))),
+      count: found.length,
+      offset,
+      limit,
+    });
+    return true;
+  }
+  const one = url.pathname.match(/^\/admin\/customers\/(cus_\w+)(\/summary)?$/);
+  if (one) {
+    if (!can("customers.view")) return (refused(res, ["customers.view"]), true);
+    const c = customers.find((x) => x.id === one[1]);
+    if (!c) return (send(res, 404, { type: "not_found", message: "Customer not found" }), true);
+    if (!one[2]) return (send(res, 200, { customer: customerFields(c, q.get("fields")) }), true);
+    const mine = c.id === RAHIM ? RAHIM_ORDERS : [];
+    const live = mine.filter((o) => o.status !== "canceled");
+    const spent = live.reduce((sum, o) => sum + o.total, 0);
+    send(res, 200, {
+      summary: {
+        customer_id: c.id,
+        reviews_count: c.id === RAHIM ? 2 : 0,
+        wishlist_count: c.id === RAHIM ? 3 : 0,
+        orders: can("orders.view")
+          ? {
+              count: mine.length,
+              cancelled_count: mine.length - live.length,
+              last_order_at: mine[0]?.created_at ?? null,
+              returns_count: c.id === RAHIM ? 2 : 0,
+              total_spent: spent,
+              paid_total: spent - (live[0]?.total ?? 0),
+              average_order_value: live.length ? Math.round(spent / live.length) : null,
+              currency_code: "bdt",
+            }
+          : null,
+        demand: can("demand.view")
+          ? {
+              open_quotations: c.id === RAHIM ? 1 : 0,
+              open_leads: 0,
+              active_alerts: c.id === RAHIM ? 1 : 0,
+              deletion_requested_at: null,
+            }
+          : null,
+      },
+    });
+    return true;
+  }
+  if (url.pathname === "/admin/orders") {
+    if (!can("orders.view")) return (refused(res, ["orders.view"]), true);
+    const mine = q.get("customer_id") === RAHIM ? RAHIM_ORDERS : [];
+    const limit = Number(q.get("limit") ?? 50);
+    send(res, 200, { orders: mine.slice(0, limit), count: mine.length, offset: 0, limit });
+    return true;
+  }
+  if (url.pathname === "/admin/quotations") {
+    if (!can("demand.view")) return (refused(res, ["demand.view"]), true);
+    const mine =
+      q.get("customer_id") === RAHIM
+        ? [
+            {
+              id: "quo_01",
+              number: "Q-2027-0012",
+              title: "4-camera package, Mirpur office",
+              source: "staff",
+              status: "quoted",
+              total: 48500,
+              currency_code: "bdt",
+              quoted_at: new Date(Date.now() - 3 * DAY).toISOString(),
+              expires_at: new Date(Date.now() + 4 * DAY).toISOString(),
+              customer_id: RAHIM,
+            },
+          ]
+        : [];
+    send(res, 200, { quotations: mine, count: mine.length, limit: 10, offset: 0 });
+    return true;
+  }
+  // A customer's history; an order's and a product's are answered with their screens.
+  if (url.pathname === "/admin/audit" && q.get("entity_id")?.startsWith("cus_")) {
+    if (!can("audit.view")) return (refused(res, ["audit.view"]), true);
+    const mine =
+      q.get("entity_id") === RAHIM
+        ? [
+            {
+              id: "audit_02",
+              action: "customers.addresses",
+              entity_type: "customers",
+              entity_id: RAHIM,
+              actor_email: "manager@example.com",
+              created_at: new Date(Date.now() - DAY).toISOString(),
+            },
+            {
+              id: "audit_01",
+              action: "customer.password_changed",
+              entity_type: "customer",
+              entity_id: RAHIM,
+              actor_email: null,
+              created_at: new Date(Date.now() - 2 * DAY).toISOString(),
+            },
+          ]
+        : [];
+    send(res, 200, { entries: mine, count: mine.length, limit: 20, offset: 0 });
+    return true;
+  }
+  return false;
+}

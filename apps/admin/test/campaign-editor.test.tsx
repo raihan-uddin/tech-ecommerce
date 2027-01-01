@@ -1,0 +1,375 @@
+// @vitest-environment jsdom
+import "./dom-setup.ts";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ToastProvider } from "@technova/ui";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../src/lib/api-state.ts";
+import { promotionRights } from "../src/lib/promotions.ts";
+
+// A fake API for one campaign (issue 2391 review): every write, and a failed fill's undo,
+// moves `updated_at`, as Medusa's does.
+type List = {
+  id: string;
+  title: string;
+  description: string;
+  type: string;
+  status: string;
+  starts_at: string | null;
+  ends_at: string | null;
+  updated_at: string;
+  metadata: Record<string, unknown>;
+};
+let list: List;
+let flash: {
+  enabled: boolean;
+  showing: boolean;
+  products: { id: string; title: string; quantity: number | null }[];
+};
+let calls: { method: string; path: string; body: Record<string, unknown> }[];
+/** Runs once at the next failed fill: someone else's change during the save. */
+let meanwhile: (() => void) | null = null;
+const flags = {
+  failFill: false,
+  fillWarn: false,
+  flashWarn: false,
+  failOn: false,
+  loseAnswer: false,
+};
+let v = 0;
+const bump = () => {
+  list.updated_at = `v${++v}`;
+};
+
+async function fakeFetch(path: string, init?: { method?: string; body?: unknown }) {
+  const method = init?.method ?? "GET";
+  const body = (init?.body ?? {}) as Record<string, unknown>;
+  const clean = path.split("?")[0]!;
+  if (method === "POST" && clean.startsWith("/admin/price-lists")) {
+    calls.push({ method, path: clean, body });
+  }
+  if (clean === "/admin/brands") return { brands: [{ id: "b1", name: "Acme" }] };
+  if (clean === "/admin/product-categories") return { product_categories: [] };
+  if (clean === "/admin/price-campaigns/preview") {
+    return {
+      campaign: {
+        products: 1,
+        variants: 1,
+        lines: [],
+        lines_cut: false,
+        skipped: { call_for_price: 0, no_price: 0, too_big: 0, sold_out: 0, below_margin: 0 },
+      },
+    };
+  }
+  if (clean === "/admin/price-lists" && method === "POST") {
+    list = {
+      ...list,
+      id: "plist_01JG3Z8Q4W5E6R7T8Y9W0V0999",
+      title: body.title as string,
+      description: body.description as string,
+      status: body.status as string,
+      starts_at: (body.starts_at as string | null) ?? null,
+      ends_at: (body.ends_at as string | null) ?? null,
+      metadata: {},
+    };
+    bump();
+    return { price_list: structuredClone(list) };
+  }
+  if (clean === `/admin/price-lists/${list.id}/campaign`) {
+    if (flags.failFill) {
+      meanwhile?.();
+      meanwhile = null;
+      bump();
+      throw new ApiError(500);
+    }
+    bump();
+    list.metadata = {
+      ...list.metadata,
+      price_campaign: { ...(body.campaign as object), include_below_margin: false },
+    };
+    return flags.fillWarn ? { warning: "x" } : {};
+  }
+  if (clean === `/admin/price-lists/${list.id}/flash-deal`) {
+    if (method === "POST") {
+      bump();
+      flash.enabled = body.flash_deal as boolean;
+      list.metadata = { ...list.metadata, flash_deal: flash.enabled };
+      return { flash_deal: flash, ...(flags.flashWarn ? { warning: "x" } : {}) };
+    }
+    return { flash_deal: structuredClone(flash) };
+  }
+  if (clean === `/admin/price-lists/${list.id}`) {
+    if (method === "POST") {
+      if (flags.failOn && body.status === "active") throw new ApiError(500);
+      Object.assign(list, body);
+      bump();
+      if (flags.loseAnswer) {
+        flags.loseAnswer = false;
+        throw new ApiError(503);
+      }
+    }
+    return { price_list: structuredClone(list) };
+  }
+  throw new ApiError(404);
+}
+
+vi.mock("../src/lib/admin-fetch.ts", () => ({
+  adminFetch: (path: string, init?: { method?: string; body?: unknown }) => fakeFetch(path, init),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+}));
+
+const { CampaignEditor } = await import("../src/components/promotions/campaign-editor.tsx");
+
+const manager = promotionRights({
+  role: "manager",
+  permissions: ["prices.view", "prices.edit", "cost.view"],
+});
+
+function open(id: string | null = list.id) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={qc}>
+      <ToastProvider regionLabel="Notifications" closeLabel="Close">
+        <CampaignEditor id={id} rights={manager} />
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+}
+
+const saveButton = () => screen.getByRole("button", { name: "Save campaign" });
+const sleep = (ms: number) => act(() => new Promise((r) => setTimeout(r, ms)));
+
+/** Save when it can be, confirm if asked, then let the steps and the reading again run. */
+async function go2() {
+  await waitFor(() => expect(saveButton()).toBeEnabled(), { timeout: 3000 });
+  fireEvent.click(saveButton());
+  const dialog = screen.queryByRole("dialog");
+  if (dialog) {
+    const confirm = screen.getAllByRole("button", { name: "Save" }).at(-1)!;
+    await waitFor(() => expect(confirm).toBeEnabled(), { timeout: 3000 });
+    fireEvent.click(confirm);
+  }
+  await sleep(150);
+}
+
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByRole("textbox", { name: label }), { target: { value } });
+const toggle = (label: string) =>
+  fireEvent.click(screen.getByRole("switch", { name: new RegExp(`^${label}`) }));
+const percent = (value: string) => type("Percent off (1–90)", value);
+const alerts = () =>
+  screen.queryAllByRole("alert").filter((a) => a.textContent && !a.id.startsWith("__next"));
+
+beforeEach(() => {
+  v = 0;
+  calls = [];
+  meanwhile = null;
+  Object.assign(flags, {
+    failFill: false,
+    fillWarn: false,
+    flashWarn: false,
+    failOn: false,
+    loseAnswer: false,
+  });
+  list = {
+    id: "plist_01JG3Z8Q4W5E6R7T8Y9W0V0001",
+    title: "Eid sale",
+    description: "Eid sale",
+    type: "sale",
+    status: "active",
+    starts_at: null,
+    ends_at: "2099-01-01T00:00:00.000Z",
+    updated_at: "v0",
+    metadata: {
+      price_campaign: {
+        brand_ids: ["b1"],
+        category_ids: [],
+        product_ids: [],
+        type: "percentage",
+        value: 5,
+        include_below_margin: false,
+      },
+    },
+  };
+  flash = { enabled: false, showing: false, products: [] };
+});
+
+async function loaded() {
+  open();
+  await screen.findByRole("textbox", { name: "Name" });
+}
+
+describe("campaign saves after one that stopped part way (issue 2391 review)", () => {
+  it("N2: a failed fill of a draft being switched on, then a retry, switches it on", async () => {
+    list.status = "draft";
+    flags.failFill = true;
+    await loaded();
+    toggle("Switched on");
+    await go2();
+    flags.failFill = false;
+    await go2();
+    await waitFor(() => expect(list.status).toBe("active"));
+    expect(screen.queryByText(/Someone changed/)).toBeNull();
+  });
+
+  it("N3: a pause whose answer is lost: the retry finishes at 10%", async () => {
+    await loaded();
+    percent("10");
+    flags.loseAnswer = true;
+    await go2();
+    await go2();
+    await waitFor(() => expect(list.status).toBe("active"));
+    expect((list.metadata.price_campaign as { value: number }).value).toBe(10);
+    expect(screen.queryByText(/Someone changed/)).toBeNull();
+  });
+
+  it("N7: a flash deal switched on by a failed save is switched off again when asked", async () => {
+    list.starts_at = "2020-01-01T00:00:00.000Z";
+    flash.products = [{ id: "prod_1", title: "Dome", quantity: null }];
+    flags.failOn = true;
+    await loaded();
+    toggle("Show as flash deal");
+    percent("10");
+    await go2();
+    expect(flash.enabled).toBe(true);
+    flags.failOn = false;
+    toggle("Show as flash deal");
+    await go2();
+    await waitFor(() => expect(list.status).toBe("active"));
+    const off = calls.findIndex(
+      (c) => c.path.endsWith("/flash-deal") && c.body.flash_deal === false,
+    );
+    const on = calls.findLastIndex((c) => c.body.status === "active");
+    expect(off).toBeGreaterThan(-1);
+    expect(off).toBeLessThan(on);
+    expect(flash.enabled).toBe(false);
+  });
+
+  it("N8: switched off by a failed save, put back as it was: shows Off, Save stays on", async () => {
+    flags.failFill = true;
+    await loaded();
+    toggle("Switched on");
+    percent("10");
+    await go2();
+    expect(list.status).toBe("draft");
+    toggle("Switched on");
+    percent("5");
+    await waitFor(() => expect(screen.queryByText(/· Running/)).toBeNull());
+    expect(screen.getByText(/· Off/)).toBeInTheDocument();
+    await waitFor(() => expect(saveButton()).toBeEnabled(), { timeout: 3000 });
+  });
+
+  it.each(["fillWarn", "flashWarn"] as const)("N9: the %s warning is shown", async (flag) => {
+    flash.enabled = true;
+    list.starts_at = "2020-01-01T00:00:00.000Z";
+    list.metadata.flash_deal = true;
+    flash.products = [{ id: "prod_1", title: "Dome", quantity: 20 }];
+    flags[flag] = true;
+    await loaded();
+    percent("10");
+    await go2();
+    await screen.findByText(/sold-out check could not run/);
+  });
+
+  it("N10: a warning, then a failed last step: both are shown", async () => {
+    flags.fillWarn = true;
+    flags.failOn = true;
+    await loaded();
+    percent("10");
+    await go2();
+    await screen.findByText(/sold-out check could not run/);
+    expect(alerts().length).toBeGreaterThan(0);
+  });
+
+  it("two good saves in a row", async () => {
+    await loaded();
+    percent("10");
+    await go2();
+    await waitFor(() => expect(list.status).toBe("active"));
+    percent("12");
+    await go2();
+    await waitFor(() => expect((list.metadata.price_campaign as { value: number }).value).toBe(12));
+    expect(screen.queryByText(/Someone changed/)).toBeNull();
+  });
+
+  it("an old tab's rename of a campaign switched off elsewhere is refused, nothing sent", async () => {
+    await loaded();
+    list.status = "draft";
+    bump();
+    type("Name", "Eid sale 2");
+    await go2();
+    await screen.findByText(/Someone changed/);
+    expect(calls).toEqual([]);
+  });
+
+  it("M2: a change made by someone else during a failed save is not saved over", async () => {
+    await loaded();
+    percent("10");
+    flags.failFill = true;
+    meanwhile = () => {
+      list.title = "Renamed elsewhere";
+      bump();
+    };
+    await go2();
+    await screen.findByText(/Someone changed this campaign/);
+    expect(saveButton()).toBeDisabled();
+    expect(list.title).toBe("Renamed elsewhere");
+  });
+});
+
+/** A new campaign: name, the Acme brand, 10% off. */
+async function newCampaign() {
+  open(null);
+  await screen.findByRole("textbox", { name: "Name" });
+  type("Name", "New sale");
+  await userEvent.click(screen.getByRole("combobox", { name: "Brands" }));
+  await userEvent.click(await screen.findByRole("option", { name: /Acme/ }));
+  percent("10");
+}
+const date = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+describe("a new campaign whose first save stops part way goes on as that list's page", () => {
+  it("M1a: dates cleared after a failed fill are cleared on the list", async () => {
+    await newCampaign();
+    date("Starts (Dhaka time)", "2030-01-01T00:00");
+    date("Ends (Dhaka time)", "2030-02-01T23:59");
+    flags.failFill = true;
+    await go2();
+    expect(list.starts_at).not.toBeNull();
+    flags.failFill = false;
+    date("Starts (Dhaka time)", "");
+    date("Ends (Dhaka time)", "");
+    await go2();
+    await waitFor(() => expect(list.status).toBe("active"));
+    expect([list.starts_at, list.ends_at]).toEqual([null, null]);
+  });
+
+  it("M1b: a flash deal switched on by a failed first save is switched off when asked", async () => {
+    await newCampaign();
+    date("Starts (Dhaka time)", "2020-01-01T00:00");
+    date("Ends (Dhaka time)", "2099-02-01T23:59");
+    toggle("Show as flash deal");
+    flags.failOn = true;
+    await go2();
+    expect(flash.enabled).toBe(true);
+    flags.failOn = false;
+    toggle("Show as flash deal");
+    await go2();
+    await waitFor(() => expect(list.status).toBe("active"));
+    expect(flash.enabled).toBe(false);
+  });
+
+  it("M1c: switched on though its answer was lost, then switched off: it is off", async () => {
+    await newCampaign();
+    flags.loseAnswer = true;
+    await go2();
+    expect(list.status).toBe("active");
+    toggle("Switched on");
+    await go2();
+    await waitFor(() => expect(list.status).toBe("draft"));
+  });
+});

@@ -1,5 +1,5 @@
 import { lengthCheck } from "@technova/clients/content-rules";
-import { MAX_PRICE } from "./price.ts";
+import { MAX_PRICE, parseTaka } from "./price.ts";
 import { DESCRIPTION_MAX, NAME_MAX, OVERVIEW_Q_MAX } from "./product.ts";
 
 /**
@@ -17,6 +17,8 @@ export type NewProduct = {
   price: string;
   callForPrice: boolean;
   description: string;
+  /** The page address; empty lets the shop make one from the name. */
+  handle: string;
 };
 
 export const EMPTY: NewProduct = {
@@ -27,6 +29,7 @@ export const EMPTY: NewProduct = {
   price: "",
   callForPrice: false,
   description: "",
+  handle: "",
 };
 
 /** The overview's search finds a SKU by up to this many characters. */
@@ -34,19 +37,18 @@ export const SKU_MAX = OVERVIEW_Q_MAX;
 
 export type NewProductErrors = Partial<
   Record<
-    "title" | "sku" | "categoryId" | "price" | "description",
-    "required" | "too_long" | "not_whole" | "too_high" | "taken"
+    "title" | "sku" | "categoryId" | "price" | "description" | "handle",
+    "required" | "too_long" | "not_whole" | "too_high" | "taken" | "bad"
   >
 >;
 
-const WHOLE = /^[0-9]+$/;
-
-/** The price in whole taka, or null when it is not a whole number from 1 to MAX_PRICE. */
+/**
+ * The price in whole taka, or null when it is not a whole number from 1 to MAX_PRICE. Grouping
+ * commas are fine ("1,18,500"), the same rule as the price tile (parseTaka, issue 2400).
+ */
 export function takaOf(price: string): number | null {
-  const text = price.trim();
-  if (!WHOLE.test(text)) return null;
-  const amount = Number(text);
-  return amount > 0 && amount <= MAX_PRICE ? amount : null;
+  const amount = parseTaka(price);
+  return typeof amount === "number" && amount > 0 ? amount : null;
 }
 
 /** What the form refuses before anything is sent. Brand and description may stay empty. */
@@ -59,13 +61,17 @@ export function newProductErrors(form: NewProduct): NewProductErrors {
   if (!form.categoryId) errors.categoryId = "required";
   if (!form.callForPrice) {
     if (!form.price.trim()) errors.price = "required";
-    else if (!WHOLE.test(form.price.trim()) || Number(form.price.trim()) <= 0) {
-      errors.price = "not_whole";
-    } else if (takaOf(form.price) === null) errors.price = "too_high";
+    else if (takaOf(form.price) === null) {
+      // Digits (and commas) that make too big a number; anything else is not whole taka.
+      const digits = /^\d[\d,]*$/.test(form.price.trim());
+      const amount = Number(form.price.trim().replace(/,/g, ""));
+      errors.price = digits && amount > MAX_PRICE ? "too_high" : "not_whole";
+    }
   }
   if (lengthCheck(form.description, { max: DESCRIPTION_MAX }).tone === "error") {
     errors.description = "too_long";
   }
+  if (form.handle.trim() && !handleOk(form.handle.trim())) errors.handle = "bad";
   return errors;
 }
 
@@ -116,6 +122,7 @@ export function newProductBody(form: NewProduct, salesChannelId: string) {
   const amount = form.callForPrice ? null : takaOf(form.price);
   return {
     title: form.title.trim(),
+    ...(form.handle.trim() ? { handle: form.handle.trim() } : {}),
     ...(form.description.trim() ? { description: form.description } : {}),
     status: "draft",
     sales_channels: [{ id: salesChannelId }],
@@ -166,3 +173,66 @@ export const matchPath = (q: string) =>
   `/admin/products-overview?tab=all&q=${encodeURIComponent(q)}&limit=${MATCH_LIMIT}` as const;
 
 export type Match = { id: string; title: string; status: string; skus?: string[] | null };
+
+// --- Suggestions from the name (issue 2360, slice 4) ---
+
+/**
+ * "Make from name", and the address the shop makes when none is given: Medusa's own `toHandle`
+ * (@medusajs/utils), so both are the same. "Dome Camera 4MP IR" → "dome-camera-4mp-ir". Empty
+ * when nothing is left (the shop then makes a random one).
+ */
+export function handleFrom(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/ß/g, "ss")
+    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
+    .replace(/[\s_]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+/** The shop's rule for a typed address (Medusa's `isValidHandle`): lower case, single hyphens. */
+export function handleOk(handle: string): boolean {
+  return (
+    !/[A-Z]/.test(handle) &&
+    /^[\p{Ll}\p{Lo}\p{Lm}\p{N}]+(?:-[\p{Ll}\p{Lo}\p{Lm}\p{N}]+)*$/u.test(handle)
+  );
+}
+
+/** A text's words, lower case, a plural "s" dropped: "Dome Cameras" → ["dome", "camera"]. */
+const words = (text: string) =>
+  (text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).map((w) =>
+    w.length > 3 && w.endsWith("s") ? w.slice(0, -1) : w,
+  );
+
+/** Whether every word of `name` is in `title`: "Acme Vision" in "Acme Vision Dome 4MP". */
+export function namedIn(name: string, title: string): boolean {
+  const have = new Set(words(title));
+  const need = words(name);
+  return need.length > 0 && need.every((w) => have.has(w));
+}
+
+/** Brands named in the product's name, longest name first ("Acme Vision" before "Acme"). */
+export function brandsNamedIn(title: string, brands: readonly { id: string; name: string }[]) {
+  return brands
+    .filter((b) => namedIn(b.name, title))
+    .sort((a, b) => b.name.length - a.name.length)
+    .slice(0, 3)
+    .map((b) => b.id);
+}
+
+/**
+ * Categories whose own name (the last part of "Security › Cameras › Dome") is in the product's
+ * name, deepest first.
+ */
+export function categoriesNamedIn(
+  title: string,
+  options: readonly { id: string; label: string }[],
+) {
+  const depth = (label: string) => label.split(" › ").length;
+  return options
+    .filter((o) => namedIn(o.label.split(" › ").at(-1) ?? "", title))
+    .sort((a, b) => depth(b.label) - depth(a.label))
+    .slice(0, 5)
+    .map((o) => o.id);
+}

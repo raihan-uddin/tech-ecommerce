@@ -2,7 +2,16 @@
 
 import { Alert, Badge, Button, Checkbox, Input, Select, Skeleton, Toggle } from "@technova/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useDeferredValue, useId, useRef, useState, type ReactNode, type Ref } from "react";
+import { IconPlus, IconX } from "@technova/ui/icons";
+import {
+  useDeferredValue,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { DETAILS, PRODUCT, SCREEN_STATES, SPECS } from "../../lib/messages.ts";
@@ -17,10 +26,15 @@ import {
   fieldError,
   fieldsOf,
   isDoorKey,
-  isEmptyField,
+  isUnfilled,
   mayEditDoorFields,
   refusedAttribute,
   safetyWords,
+  specLine,
+  specLinesOf,
+  specRowsError,
+  splitSpecLine,
+  storedWithoutList,
   unlisted,
   type AttributeDef,
   type Attributes,
@@ -29,7 +43,7 @@ import {
   type FieldError,
   type FieldValue,
 } from "../../lib/specs.ts";
-import { TextArea } from "./basics-card.tsx";
+import { boxClass, ListEditor } from "../ui/index.ts";
 import { Card } from "./card.tsx";
 import { useProduct } from "./context.ts";
 
@@ -45,6 +59,9 @@ export function SpecsCard({ oldAdmin }: { oldAdmin: string | null }) {
   const categories = (product.categories ?? []).map((c) => c.id).sort();
   // A new category brings other attributes: read them again.
   const key = ["product-attributes", product.id, categories.join(",")];
+  // Unsaved values, kept when a category save brings a new form (review of #2409): an attribute
+  // the new categories still have keeps what was typed.
+  const typed = useRef<Record<string, FieldValue>>({});
   const query = useQuery({
     queryKey: key,
     queryFn: () => adminFetch<Attributes>(attributesPath(product.id)),
@@ -102,21 +119,36 @@ export function SpecsCard({ oldAdmin }: { oldAdmin: string | null }) {
     );
   }
   // Another category brings other attributes: a new form. A save's answer fills it in place.
-  return <SpecsForm key={key.join("|")} data={query.data} queryKey={key} oldAdmin={oldAdmin} />;
+  return (
+    <SpecsForm
+      key={key.join("|")}
+      data={query.data}
+      queryKey={key}
+      oldAdmin={oldAdmin}
+      typed={typed}
+    />
+  );
 }
 
 function SpecsForm({
   data,
   queryKey,
   oldAdmin,
+  typed,
 }: {
   data: Attributes;
   queryKey: string[];
   oldAdmin: string | null;
+  typed: RefObject<Record<string, FieldValue>>;
 }) {
   const { product, rights, send } = useProduct();
   const qc = useQueryClient();
-  const [fields, setFields] = useState(() => fieldsOf(data));
+  const [fields, setFields] = useState(() => {
+    const kept = Object.entries(typed.current).filter(([id]) =>
+      data.attributes.some((d) => d.id === id),
+    );
+    return { ...fieldsOf(data), ...Object.fromEntries(kept) };
+  });
   const [refused, setRefused] = useState<string | null>(null);
   /** A refused stored value this card does not draw (a door field): named under the card. */
   const [refusedHidden, setRefusedHidden] = useState<AttributeDef | null>(null);
@@ -141,9 +173,14 @@ function SpecsForm({
       const fresh = fieldsOf(answer);
       setFields((now) => {
         const next = { ...fresh };
+        const still: Record<string, FieldValue> = {};
         for (const id of Object.keys(now)) {
-          if (JSON.stringify(now[id]) !== JSON.stringify(sent[id])) next[id] = now[id] ?? null;
+          if (JSON.stringify(now[id]) !== JSON.stringify(sent[id])) {
+            next[id] = now[id] ?? null;
+            still[id] = now[id] ?? null;
+          }
         }
+        typed.current = still;
         return next;
       });
     },
@@ -159,6 +196,7 @@ function SpecsForm({
 
   function change(id: string, value: FieldValue) {
     setFields((f) => ({ ...f, [id]: value }));
+    typed.current = { ...typed.current, [id]: value };
     if (refused === id) setRefused(null);
     if (mutation.isSuccess) mutation.reset();
   }
@@ -174,7 +212,11 @@ function SpecsForm({
     mutation.mutate(fields);
   }
 
-  const empty = shown.filter((d) => isEmptyField(fields[d.id] ?? null)).length;
+  const empty = shown.filter((d) => isUnfilled(d, fields[d.id] ?? null)).length;
+  const stored = fieldsOf(data);
+  const dirty = shown.some(
+    (d) => JSON.stringify(fields[d.id] ?? null) !== JSON.stringify(stored[d.id] ?? null),
+  );
   // A refusal placed next to its field needs no second message under the card.
   const placed =
     mutation.error instanceof ApiError &&
@@ -189,6 +231,7 @@ function SpecsForm({
         error: placed ? null : mutation.error,
         saved: mutation.isSuccess,
       }}
+      dirty={dirty}
       onSave={rights.text && shown.length ? onSave : undefined}
     >
       <p className="text-body-sm text-fg-secondary">
@@ -289,7 +332,7 @@ function AttributeField({
   onChange: (value: FieldValue) => void;
 }) {
   const id = fieldId(def);
-  const label = <LabelText def={def} empty={isEmptyField(value)} />;
+  const label = <LabelText def={def} empty={isUnfilled(def, value)} />;
   const helper = readOnly ? `${typeText(def)}. ${SPECS.readOnlyField}` : typeText(def);
   const message = error ? errorText(error) : undefined;
 
@@ -315,7 +358,10 @@ function AttributeField({
           ]
         : [
             ...(def.options ?? []).map((o) => ({ value: o.value, label: o.label.en })),
-            ...unlisted(def, value).map((v) => ({ value: v, label: SPECS.notInList(v) })),
+            ...[...unlisted(def, value), ...storedWithoutList(def, value)].map((v) => ({
+              value: v,
+              label: SPECS.notInList(v),
+            })),
           ];
     return (
       <Select
@@ -370,7 +416,10 @@ function MultiField({
   const id = fieldId(def);
   const choices = [
     ...(def.options ?? []).map((o) => ({ value: o.value, label: o.label.en })),
-    ...unlisted(def, value).map((v) => ({ value: v, label: SPECS.notInList(v) })),
+    ...[...unlisted(def, value), ...storedWithoutList(def, value)].map((v) => ({
+      value: v,
+      label: SPECS.notInList(v),
+    })),
   ];
   return (
     <fieldset
@@ -421,11 +470,14 @@ export function DetailsCard() {
   const [form, setForm] = useState<DetailsForm>(saved);
   const [showErrors, setShowErrors] = useState(false);
   const lists = {
-    features: useRef<HTMLTextAreaElement>(null),
-    key_specs: useRef<HTMLTextAreaElement>(null),
+    features: useRef<HTMLDivElement>(null),
+    key_specs: useRef<HTMLDivElement>(null),
   };
   const patch = detailsPatch(saved, form);
-  const errors = detailsErrors(patch);
+  const rowsError = specRowsError(form.key_specs);
+  const errors = rowsError
+    ? { ...detailsErrors(patch), key_specs: rowsError }
+    : detailsErrors(patch);
   const mutation = useMutation({
     mutationFn: async () => {
       await send(detailsPath(product.id), patch!);
@@ -435,7 +487,7 @@ export function DetailsCard() {
 
   function set(next: Partial<DetailsForm>) {
     setForm((f) => ({ ...f, ...next }));
-    if (mutation.isSuccess) mutation.reset();
+    if (mutation.isSuccess || mutation.isError) mutation.reset();
   }
 
   function onSave() {
@@ -443,8 +495,9 @@ export function DetailsCard() {
     const first = (["model_number", "mpn", "warranty", "features", "key_specs"] as const).find(
       (k) => errors[k],
     );
-    if (first === "features" || first === "key_specs") lists[first].current?.focus();
-    else if (first) document.getElementById(`details-${first}`)?.focus();
+    if (first === "features" || first === "key_specs") {
+      lists[first].current?.querySelector<HTMLInputElement>("input")?.focus();
+    } else if (first) document.getElementById(`details-${first}`)?.focus();
     if (first) return;
     if (patch) mutation.mutate();
   }
@@ -475,6 +528,7 @@ export function DetailsCard() {
     <Card
       title={DETAILS.title}
       save={{ ...mutation, saved: mutation.isSuccess }}
+      dirty={patch !== null}
       onSave={rights.text ? onSave : undefined}
     >
       <p className="text-body-sm text-fg-secondary">{DETAILS.help}</p>
@@ -484,24 +538,26 @@ export function DetailsCard() {
       </div>
       <p className="text-caption text-fg-muted">{DETAILS.modelHelp}</p>
       {text("warranty", DETAILS.warranty, { helper: DETAILS.warrantyHelp, edit: true })}
-      <ListField
-        fieldRef={lists.features}
-        label={DETAILS.features}
-        helper={DETAILS.featuresHelp(DETAILS_LIMITS.features)}
-        value={form.features}
-        disabled={!rights.text}
-        error={error("features")}
-        onChange={(features) => set({ features })}
-      />
-      <ListField
-        fieldRef={lists.key_specs}
-        label={DETAILS.specs}
-        helper={DETAILS.specsHelp}
-        value={form.key_specs}
-        disabled={!rights.text}
-        error={error("key_specs")}
-        onChange={(key_specs) => set({ key_specs })}
-      />
+      <div ref={lists.features} className="flex flex-col gap-1">
+        <ListEditor
+          label={DETAILS.features}
+          items={form.features.split("\n")}
+          max={DETAILS_LIMITS.features}
+          disabled={!rights.text}
+          onChange={(items) => set({ features: items.join("\n") })}
+        />
+        <Note helper={DETAILS.featuresHelp(DETAILS_LIMITS.features)} error={error("features")} />
+        <SafetyNote text={form.features} />
+      </div>
+      <div ref={lists.key_specs} className="flex flex-col gap-1">
+        <SpecRows
+          value={form.key_specs}
+          disabled={!rights.text}
+          onChange={(key_specs) => set({ key_specs })}
+        />
+        <Note helper={DETAILS.specsHelp} error={error("key_specs")} />
+        <SafetyNote text={form.key_specs} />
+      </div>
       <Switch
         label={DETAILS.needsPhoto}
         help={DETAILS.needsPhotoHelp}
@@ -544,42 +600,131 @@ function detailsErrorText(e: DetailsError): string {
       return T.spec_value(e.name);
     case "mpn":
       return T.mpn;
+    case "spec_no_name":
+      return T.spec_no_name(e.value);
+    case "spec_duplicate":
+      return T.spec_duplicate(e.name);
     case "check":
       return T.check;
   }
 }
 
-/** A multi-line text (one item per line) with the safety note under it. */
-function ListField({
-  fieldRef,
-  label,
-  helper,
+/** The help under a list, and its error once Save found one. */
+function Note({ helper, error }: { helper: string; error: string | undefined }) {
+  return (
+    <>
+      <p className="text-caption text-fg-muted">{helper}</p>
+      {error ? (
+        <p role="alert" className="text-caption text-status-danger-text">
+          {error}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+type Row = { name: string; value: string };
+
+/** The form's spec lines as rows. */
+const rowsOf = (text: string): Row[] => specLinesOf(text).map(splitSpecLine);
+
+/** Rows back to the form's lines; a row left empty is dropped. */
+const textOf = (rows: readonly Row[]) =>
+  rows
+    .filter((r) => r.name.trim() || r.value.trim())
+    .map((r) => specLine(r.name, r.value))
+    .join("\n");
+
+/**
+ * The extra spec rows as name / value pairs (B · Modern), stored as `{name: value}` as the Medusa
+ * card writes them; the rows being typed stay here until they have text.
+ */
+function SpecRows({
   value,
   disabled,
-  error,
   onChange,
 }: {
-  fieldRef: Ref<HTMLTextAreaElement>;
-  label: string;
-  helper: string;
   value: string;
   disabled: boolean;
-  error: string | undefined;
   onChange: (value: string) => void;
 }) {
+  // Filled once: Load again draws the card anew.
+  const [rows, setRows] = useState<Row[]>(() => rowsOf(value));
+  const focusLast = useRef(false);
+  const last = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!focusLast.current) return;
+    focusLast.current = false;
+    last.current?.focus();
+  }, [rows.length]);
+  function put(next: Row[]) {
+    setRows(next);
+    onChange(textOf(next));
+  }
+
+  const T = DETAILS.rows;
   return (
-    <div className="flex flex-col gap-1">
-      <TextArea
-        label={label}
-        ref={fieldRef}
-        value={value}
-        helper={helper}
-        error={error}
-        disabled={disabled}
-        onChange={onChange}
-      />
-      <SafetyNote text={value} />
-    </div>
+    <fieldset className="flex min-w-0 flex-col gap-2">
+      <legend className="mb-1.5 text-body-sm font-semibold text-fg-secondary">
+        {DETAILS.specs}
+      </legend>
+      {rows.length ? (
+        <ul className="flex flex-col gap-2">
+          {rows.map((row, i) => (
+            <li key={i} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] gap-2">
+              <input
+                ref={i === rows.length - 1 ? last : undefined}
+                aria-label={T.name(i + 1)}
+                placeholder={T.namePlaceholder}
+                value={row.name}
+                disabled={disabled}
+                onChange={(e) =>
+                  put(rows.map((r, k) => (k === i ? { ...r, name: e.target.value } : r)))
+                }
+                className={`${boxClass(false)} py-2`}
+              />
+              <input
+                aria-label={T.value(i + 1)}
+                placeholder={T.valuePlaceholder}
+                value={row.value}
+                disabled={disabled}
+                onChange={(e) =>
+                  put(rows.map((r, k) => (k === i ? { ...r, value: e.target.value } : r)))
+                }
+                className={`${boxClass(false)} py-2`}
+              />
+              {disabled ? (
+                <span />
+              ) : (
+                <button
+                  type="button"
+                  aria-label={T.remove(i + 1)}
+                  onClick={() => put(rows.filter((_, k) => k !== i))}
+                  className="inline-flex size-9 shrink-0 items-center justify-center self-center rounded-full text-fg-muted transition-colors hover:bg-status-danger-soft hover:text-status-danger-text focus-visible:outline-2 focus-visible:outline-focus-ring"
+                >
+                  <IconX size={16} />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-body-sm text-fg-muted">{T.none}</p>
+      )}
+      {disabled ? null : (
+        <button
+          type="button"
+          onClick={() => {
+            focusLast.current = true;
+            setRows([...rows, { name: "", value: "" }]);
+          }}
+          className="inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-1.5 text-body-sm font-semibold text-brand-primary-text transition-colors hover:bg-brand-primary-soft focus-visible:outline-2 focus-visible:outline-focus-ring"
+        >
+          <IconPlus size={16} />
+          {T.add}
+        </button>
+      )}
+    </fieldset>
   );
 }
 

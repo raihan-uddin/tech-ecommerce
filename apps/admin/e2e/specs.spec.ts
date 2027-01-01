@@ -157,7 +157,7 @@ test("changed meanwhile: 409 keeps the input and Load again reads the product", 
   await fakePost("/fake/product/touch");
   await card.getByRole("textbox", { name: "Housing" }).fill("Plastic");
   await card.getByRole("button", { name: "Save" }).click();
-  await expect(card.getByText("Changed meanwhile, check and save again")).toBeVisible();
+  await expect(card.getByText("Someone else changed this meanwhile")).toBeVisible();
   await expect(card.getByRole("textbox", { name: "Housing" })).toHaveValue("Plastic");
   expect(await writes()).toEqual([]);
   await shot(page, "specs-409");
@@ -230,25 +230,37 @@ test("model, warranty and key specs: the Medusa card's fields and limits", async
   const card = facts(page);
   await expect(card.getByRole("textbox", { name: "Model number" })).toHaveValue("DC-4MP");
   await expect(card.getByRole("textbox", { name: "Warranty (months)" })).toHaveValue("12");
-  await expect(card.getByRole("textbox", { name: "Key features" })).toHaveValue("Night vision");
+  const feature = (n: number) => card.getByRole("textbox", { name: `Key features: Row ${n}` });
+  await expect(feature(1)).toHaveValue("Night vision");
+  // Nothing changed yet: no Save.
+  await expect(card.getByRole("button", { name: "Save" })).toHaveCount(0);
 
   await card.getByRole("textbox", { name: "Warranty (months)" }).fill("1.5");
-  const eleven = Array.from({ length: 11 }, (_, i) => `Feature ${i + 1}`).join("\n");
-  await card.getByRole("textbox", { name: "Key features" }).fill(eleven);
-  await card.getByRole("textbox", { name: "Extra spec rows" }).fill("Resolution 4MP");
+  // One feature per row, at most ten: Enter adds the next row.
+  await feature(1).press("End");
+  for (let n = 2; n <= 10; n++) {
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(`Feature ${n}`);
+  }
+  await expect(card.getByRole("button", { name: "Add a row" })).toHaveCount(0);
+  await card.getByRole("button", { name: "Add row" }).click();
+  await expect(card.getByRole("textbox", { name: "Spec row 1 name" })).toBeFocused();
+  await card.getByRole("textbox", { name: "Spec row 1 name" }).fill("Resolution");
   await card.getByRole("button", { name: "Save" }).click();
   await expect(
     card.getByText("Write whole months from 1 to 120, or leave it empty."),
   ).toBeVisible();
-  await expect(card.getByText("At most 10 lines.", { exact: true })).toBeVisible();
-  await expect(card.getByText("“Resolution 4MP”: write a value after the colon.")).toBeVisible();
+  await expect(card.getByText("“Resolution”: write its value.")).toBeVisible();
   await expect(card.getByRole("textbox", { name: "Warranty (months)" })).toBeFocused();
   expect(await writes()).toEqual([]);
   await shot(page, "details-errors");
 
   await card.getByRole("textbox", { name: "Warranty (months)" }).fill("24");
-  await card.getByRole("textbox", { name: "Key features" }).fill("Night vision\nIP67");
-  await card.getByRole("textbox", { name: "Extra spec rows" }).fill("Resolution: 4MP");
+  for (let n = 10; n >= 3; n--) {
+    await card.getByRole("button", { name: `Remove row ${n}`, exact: true }).click();
+  }
+  await feature(2).fill("IP67");
+  await card.getByRole("textbox", { name: "Spec row 1 value" }).fill("4MP");
   await card.getByRole("switch", { name: "Show first in Featured on the home page" }).check();
   await card.getByRole("button", { name: "Save" }).click();
   await expect(card.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
@@ -258,16 +270,16 @@ test("model, warranty and key specs: the Medusa card's fields and limits", async
     key_specs: { Resolution: "4MP" },
     featured: true,
   });
-  // Nothing changed since: a second Save sends nothing.
-  const before = (await writes()).length;
-  await card.getByRole("button", { name: "Save" }).click();
-  expect((await writes()).length).toBe(before);
+  // Nothing changed since: the Save is gone.
+  await expect(card.getByRole("button", { name: "Save" })).toHaveCount(0);
 });
 
 test("safety words: the orange note, and the save still goes", async ({ page }) => {
   await open(page);
   const card = facts(page);
-  await card.getByRole("textbox", { name: "Key features" }).fill("Fail-safe lock for fire doors");
+  await card
+    .getByRole("textbox", { name: "Key features: Row 1" })
+    .fill("Fail-safe lock for fire doors");
   await expect(card.getByText("This text says:", { exact: false })).toBeVisible();
   await shot(page, "details-safety");
   await card.getByRole("button", { name: "Save" }).click();
@@ -324,6 +336,9 @@ test("after a 409, Load again shows the values someone else saved meanwhile", as
   // Read from the API anew, not the copy from before: the next save keeps "Steel".
   await expect(card.getByRole("textbox", { name: "Housing" })).toHaveValue("Steel");
   await expect(card.getByRole("textbox", { name: "IR range" })).toHaveValue("30");
+  // Nothing typed since: no Save until something changes.
+  await expect(card.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await card.getByRole("textbox", { name: "IR range" }).fill("35");
   await card.getByRole("button", { name: "Save" }).click();
   await expect(card.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
   expect(await posted(attributes)).toMatchObject({
@@ -341,7 +356,9 @@ test("values changed meanwhile (the product itself not): 409, nothing written ov
   await fakePost("/fake/attribute", { id: "attr_housing", value: { value_text: "Steel" } });
   await card.getByRole("textbox", { name: "IR range" }).fill("50");
   await card.getByRole("button", { name: "Save" }).click();
-  await expect(card.getByRole("status").filter({ hasText: "Changed meanwhile" })).toBeVisible();
+  await expect(
+    card.getByRole("status").filter({ hasText: "changed this meanwhile" }),
+  ).toBeVisible();
   expect(await posted(attributes)).toMatchObject({ expected_version: expect.any(String) });
   const stored = (await (
     await fetch(`${fake}${attributes}`, { headers: { authorization: "Bearer x" } })
@@ -370,6 +387,7 @@ test("a refused value of a field the card does not draw is named under the card"
     status: 400,
     body: { message: 'Attribute "door_part" (enum): "lock" is not one of bracket' },
   });
+  await card.getByRole("textbox", { name: "Housing" }).fill("Metal");
   await card.getByRole("button", { name: "Save" }).click();
   await expect(card.getByText("Nothing was saved")).toBeVisible();
   await expect(card.getByText("stored for “Door part”", { exact: false })).toBeVisible();
@@ -383,7 +401,45 @@ test("what is typed while a save runs is kept", async ({ page }) => {
   await card.getByRole("textbox", { name: "Housing" }).fill("Metal");
   await card.getByRole("button", { name: "Save" }).click();
   await card.getByRole("textbox", { name: "IR range" }).fill("45");
-  await expect(card.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await expect.poll(async () => JSON.stringify(await posted(attributes))).toContain("Metal");
+  // The typing after Save is kept, and still to be saved: Save stays.
+  await expect(card.getByRole("button", { name: "Save" })).toBeEnabled();
   await expect(card.getByRole("textbox", { name: "IR range" })).toHaveValue("45");
   await expect(card.getByRole("textbox", { name: "Housing" })).toHaveValue("Metal");
+});
+
+test("a spec row name with a colon is refused as typed, not split", async ({ page }) => {
+  // Review of PR 2409: "Ratio 16:9" = "Yes" was stored as "Ratio 16" = "9: Yes". The shop's
+  // schema allows no colon in a name, so it is named next to the rows and nothing is written.
+  await open(page);
+  const card = facts(page);
+  await card.getByRole("button", { name: "Add row" }).click();
+  await card.getByRole("textbox", { name: "Spec row 1 name" }).fill("Ratio 16:9");
+  await card.getByRole("textbox", { name: "Spec row 1 value" }).fill("Yes");
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(
+    card.getByText(/^“Ratio 16:9”: write a name of up to 60 characters, without a colon/),
+  ).toBeVisible();
+  expect(await writes()).toEqual([]);
+  await card.getByRole("textbox", { name: "Spec row 1 name" }).fill("Ratio 16-9");
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(card.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  expect(await posted(details)).toMatchObject({ key_specs: { "Ratio 16-9": "Yes" } });
+});
+
+test("saving the categories keeps what was typed in the specifications", async ({ page }) => {
+  await open(page);
+  const card = specs(page);
+  await card.getByRole("textbox", { name: "IR range" }).fill("45");
+  const cats = page.getByRole("region", { name: "Categories" });
+  await cats.getByRole("combobox").fill("Networking");
+  await page
+    .getByRole("listbox", { name: "Search categories" })
+    .getByRole("option", { name: "Networking" })
+    .click();
+  await cats.getByRole("combobox").press("Escape");
+  await cats.getByRole("button", { name: "Save" }).click();
+  await expect(cats.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await expect(card.getByRole("textbox", { name: "IR range" })).toHaveValue("45");
+  await expect(card.getByRole("button", { name: "Save" })).toBeVisible();
 });

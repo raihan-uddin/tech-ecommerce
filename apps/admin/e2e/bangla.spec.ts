@@ -129,7 +129,7 @@ test("changed meanwhile: nothing is sent and the typing stays", async ({ page })
   await c.getByLabel("Name in Bangla").fill("নতুন নাম");
   await fakePost("/fake/product/touch", {});
   await c.getByRole("button", { name: "Save" }).click();
-  await expect(c.getByText("Changed meanwhile, check and save again")).toBeVisible();
+  await expect(c.getByText("Someone else changed this meanwhile")).toBeVisible();
   await expect(c.getByLabel("Name in Bangla")).toHaveValue("নতুন নাম");
   expect(await writes()).toEqual([]);
 });

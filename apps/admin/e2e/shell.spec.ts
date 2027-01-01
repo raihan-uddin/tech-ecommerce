@@ -51,7 +51,9 @@ test("⌘K opens the palette; typing ranks pages and Enter jumps", async ({ page
   await page.setViewportSize({ width: 1440, height: 900 });
   await as(page, OWNER);
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)$/ }),
+  ).toBeVisible();
   await shot(page, "home-1440");
   await ready(page);
   await page.keyboard.press("ControlOrMeta+k");
@@ -125,15 +127,17 @@ test("⌘K finds no products when the shop hides the products menu", async ({ pa
   await as(page, OWNER, ["/products"]);
   await page.goto("/");
   await ready(page);
+  // What the palette asks, not what the page itself read on the server (Home's counts).
+  const before = ((await (await fetch(`${fake}/log`)).json()) as string[]).length;
   await page.keyboard.press("ControlOrMeta+k");
   await expect(palette(page).getByRole("option", { name: /Orders/ })).toBeVisible();
   await search(page).fill("TN-NVR");
   await expect(palette(page).getByRole("status")).toHaveText("Nothing matches.");
   await expect(palette(page).getByRole("option", { name: /Zenit Recorder 16/ })).toHaveCount(0);
   expect(
-    ((await (await fetch(`${fake}/log`)).json()) as string[]).filter((l) =>
-      l.startsWith("GET /admin/products-overview"),
-    ),
+    ((await (await fetch(`${fake}/log`)).json()) as string[])
+      .slice(before)
+      .filter((l) => l.startsWith("GET /admin/products-overview")),
   ).toEqual([]);
 });
 
@@ -173,9 +177,9 @@ test("on a phone the rail is a bottom bar and search opens full screen", async (
 
   await nav.getByRole("button", { name: "More" }).click();
   const menu = page.getByRole("dialog", { name: "Menu" });
-  await expect(menu.getByRole("link", { name: "Settings" })).toBeVisible();
-  // Customers is still in the old admin (issue 384): a new tab, this one stays.
-  await expect(menu.getByRole("link", { name: /^Customers/ })).toHaveAttribute("target", "_blank");
+  // Settings is still in the old admin (issue 384): a new tab, this one stays.
+  await expect(menu.getByRole("link", { name: /^Settings/ })).toBeVisible();
+  await expect(menu.getByRole("link", { name: /^Settings/ })).toHaveAttribute("target", "_blank");
   await menu.getByRole("link", { name: "Automations" }).click();
   await expect(page).toHaveURL(/\/automations$/);
 

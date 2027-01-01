@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Modal, Radio } from "@technova/ui";
+import { Button, cx, Modal } from "@technova/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
@@ -70,26 +70,49 @@ export function StatusCard() {
       id={SECTION.status}
       title={T.title}
       save={{ ...mutation, saved: mutation.data === true }}
+      dirty={value !== saved}
       onSave={rights.edit ? () => value !== saved && mutation.mutate(false) : undefined}
     >
-      <fieldset className="flex flex-col gap-3">
+      <fieldset className="flex flex-col gap-2">
         <legend className="sr-only">{T.title}</legend>
-        {(["published", "draft"] as const).map((option) => (
-          <div key={option} className="flex flex-col gap-0.5">
-            <Radio
-              name="status"
-              value={option}
-              checked={value === option}
-              disabled={!rights.edit}
-              onChange={() => pick(option)}
-              label={option === "published" ? T.published : T.draft}
-              aria-describedby={`status-${option}-help`}
-            />
-            <p id={`status-${option}-help`} className="pl-7 text-caption text-fg-muted">
-              {option === "published" ? T.publishedHelp : T.draftHelp}
-            </p>
-          </div>
-        ))}
+        {/* A segmented control over real radios: arrows move between them, as with any group. */}
+        <div className="grid grid-cols-2 gap-1 rounded-full bg-surface-tile p-1">
+          {(["published", "draft"] as const).map((option) => (
+            <label
+              key={option}
+              className={cx(
+                "relative flex min-h-9 items-center justify-center gap-1.5 rounded-full px-3 text-body-sm font-semibold transition-colors",
+                "has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-focus-ring",
+                value === option
+                  ? "bg-surface-card text-fg-primary shadow-card"
+                  : "text-fg-secondary hover:text-fg-primary",
+                rights.edit ? "cursor-pointer" : "cursor-not-allowed opacity-70",
+              )}
+            >
+              <input
+                type="radio"
+                name="status"
+                value={option}
+                checked={value === option}
+                disabled={!rights.edit}
+                onChange={() => pick(option)}
+                aria-describedby="status-help"
+                className="absolute inset-0 cursor-[inherit] appearance-none rounded-full opacity-0"
+              />
+              <span
+                aria-hidden
+                className={cx(
+                  "size-2 rounded-full",
+                  option === "published" ? "bg-status-success" : "bg-fg-muted",
+                )}
+              />
+              {option === "published" ? T.published : T.draft}
+            </label>
+          ))}
+        </div>
+        <p id="status-help" className="text-caption text-fg-muted">
+          {value === "published" ? T.publishedHelp : T.draftHelp}
+        </p>
       </fieldset>
       <Modal
         open={ask !== null}

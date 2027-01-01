@@ -813,6 +813,66 @@ describe("Notifications (issue 368)", () => {
   });
 });
 
+describe("Sale campaigns (issue 2391)", () => {
+  const need = (method: string, path: string, body?: unknown) => {
+    const rule = findRule(method, path)!;
+    return resolveNeed(rule.need, ctx(body, paramsOf(rule.path, path)));
+  };
+  const can = async (r: string, method: string, path: string, body?: unknown) =>
+    satisfies(role(r), await need(method, path, body));
+  const fill = "/admin/price-lists/plist_1/campaign";
+
+  it("previews with prices.view, fills with prices.edit, below the margin only as the Owner", async () => {
+    expect(await need("POST", "/admin/price-campaigns/preview", {})).toEqual({
+      all: ["prices.view", "cost.view"],
+    });
+    expect(await need("POST", fill, { campaign: {} })).toEqual({
+      all: ["prices.edit", "cost.view"],
+    });
+    // Prices without costs: neither (order manager, showroom, stock, content, support).
+    for (const r of [
+      "order_manager",
+      "sales_showroom",
+      "warehouse_stock",
+      "content_seo",
+      "support_readonly",
+    ]) {
+      expect(await can(r, "POST", "/admin/price-campaigns/preview", {})).toBe(false);
+    }
+    for (const r of ["owner", "manager", "developer"]) {
+      expect(await can(r, "POST", "/admin/price-campaigns/preview", {})).toBe(true);
+      expect(await can(r, "POST", fill, { campaign: {} })).toBe(true);
+    }
+    expect(await can("accounts", "POST", fill, { campaign: {} })).toBe(false);
+    expect(await can("manager", "POST", fill, { campaign: {} })).toBe(true);
+    expect(await can("manager", "POST", fill, { below_margin_reason: "clear old stock" })).toBe(
+      false,
+    );
+    expect(await can("owner", "POST", fill, { below_margin_reason: "clear old stock" })).toBe(true);
+    expect(await can("writer", "POST", "/admin/price-campaigns/preview", {})).toBe(false);
+    expect(await can("sales_showroom", "POST", fill, { campaign: {} })).toBe(false);
+    // The preview of the Owner's override is Owner only too (review of #2393).
+    const preview = "/admin/price-campaigns/preview";
+    expect(await can("manager", "POST", preview, { include_below_margin: true })).toBe(false);
+    expect(await can("manager", "POST", preview, { include_below_margin: false })).toBe(true);
+    expect(await can("owner", "POST", preview, { include_below_margin: true })).toBe(true);
+  });
+
+  it("shortened log entries follow the same field rules", () => {
+    const entry = { after: { _truncated: true, _size: 20000, head: '{"margin":{"below":4}' } };
+    expect(stripCost(entry)).toEqual({ after: { _truncated: true, _size: 20000 } });
+    // Text elsewhere is kept.
+    expect(stripCost({ after: { head: "plain" } })).toEqual({ after: { head: "plain" } });
+  });
+
+  it("keeps a campaign's settings out of answers for roles without cost.view", () => {
+    const list = { id: "plist_1", metadata: { flash_deal: true, price_campaign: { value: 10 } } };
+    expect(stripCost({ price_list: list })).toEqual({
+      price_list: { id: "plist_1", metadata: { flash_deal: true } },
+    });
+  });
+});
+
 describe("sorting by a cost field follows the role's cost.view", () => {
   it.each(Object.keys(MATRIX.roles))("%s", (r) => {
     const keys = MATRIX.roles[r]!.permissions;

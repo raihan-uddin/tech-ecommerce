@@ -516,6 +516,39 @@ test("counted before: switching on brings its numbers back; backorder is said", 
   await expect(tile(page)).toContainText("10 in 2 locations");
 });
 
+test("Load again here keeps what was typed in the other cards, and they do not save over the change", async ({
+  page,
+}) => {
+  await fakePost("/fake/stock", { manage_inventory: false, items: "never" });
+  await open(page, {
+    ...manager,
+    permissions: [...new Set([...manager.permissions, "catalogue.edit", "catalogue.edit_content"])],
+  });
+  const gtin = page.getByRole("textbox", { name: "GTIN (barcode)" });
+  const name = page.getByRole("textbox", { name: "Name in Bangla" });
+  await gtin.fill("4006381333931");
+  await name.fill("ডোম ক্যামেরা");
+  await page.getByRole("button", { name: "Flag for check" }).click();
+  const note = page.getByRole("region", { name: "Flag for check" }).getByLabel("Note");
+  await note.fill("Is it a pair?");
+
+  await fakePost("/fake/product/touch", {});
+  await card(page).getByRole("button", { name: "Count stock" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Count stock" }).click();
+  await card(page).getByRole("button", { name: "Load again" }).click();
+  await expect(card(page).getByRole("button", { name: "Load again" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("(changed)");
+  await expect(gtin).toHaveValue("4006381333931");
+  await expect(name).toHaveValue("ডোম ক্যামেরা");
+  await expect(note).toHaveValue("Is it a pair?");
+
+  const seo = page.getByRole("region", { name: "Advanced SEO" });
+  await seo.getByRole("button", { name: "Save" }).click();
+  await expect(seo.getByText("Someone else changed this meanwhile")).toBeVisible();
+  await expect(gtin).toHaveValue("4006381333931");
+  expect((await log()).filter((l) => l.startsWith("POST /admin/"))).toEqual([]);
+});
+
 test("switching on is refused: it says what to do, the note stays", async ({ page }) => {
   await fakePost("/fake/stock", { manage_inventory: false, items: "never" });
   await fakePost("/fake/answer", {
