@@ -1,6 +1,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import {
+  inShop,
   PARCEL_COD_FIELDS,
   parcelCod,
   sentCod,
@@ -29,7 +30,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
         id: f.id,
         cod_amount: parcelCod(order, f),
         test_cod_amount: parcelCod(order, f, true),
-        sent: sentCod(f),
+        sent: sentCod(inShop(f)),
       })),
     uncollected: uncollectedCod(order),
   });

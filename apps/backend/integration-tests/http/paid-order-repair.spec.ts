@@ -22,6 +22,7 @@ import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { BKASH_KEYS, mockBkash } from "../helpers/bkash-mock";
 import { loadAllClients } from "../helpers/clients";
 import { gatewayCart, orderPayments } from "../helpers/gateway-cart";
+import { orderNumbers } from "../helpers/order-numbers";
 import { mockSslcommerz, SSL_KEYS } from "../helpers/sslcommerz-mock";
 import { staffUser } from "../helpers/staff";
 
@@ -194,6 +195,12 @@ medusaIntegrationTestRunner({
         expect(data.order.payment_status).toBe("captured");
         expect(placed).toEqual(ids);
         expect(await actions()).toEqual(["order.late_payment_found", "order.finished_late"]);
+        // A shop without the switch of issue 2271: both entries have the number.
+        const [numbered] = await rows(`select display_id from "order"`);
+        expect(Number(numbered!.display_id)).toBeGreaterThan(0);
+        for (const { after } of await audit().listAuditEntries({ entity_id: ids[0]! })) {
+          expect(after).toMatchObject({ order: numbered!.display_id });
+        }
         expect(await finishPaidOrder(container, cart)).toBe("complete");
         return ids[0]!;
       };
@@ -290,6 +297,39 @@ medusaIntegrationTestRunner({
         await stopAt(cart, container.resolve(Modules.ORDER), "addOrderTransactions");
         expect(await finishPaidOrder(container, cart)).toBe("repaired");
         await finished(cart);
+      });
+
+      it("an order without a number yet: the activity log never gets the one below 0 (issue 2271)", async () => {
+        const numbers = orderNumbers(getContainer);
+        await numbers.on();
+        try {
+          const cart = await sslStopped();
+          const [id] = await orderIds();
+          expect(await numbers.numberOf(id!)).toBeLessThan(0);
+          await rows(
+            `update "order" set metadata = '{"stock_short": [{"title": "Camera", "short": 1}]}'
+              where id = ?`,
+            id!,
+          );
+          cart.pay();
+          expect(await finishPaidOrder(container, cart)).toBe("repaired");
+          await wait(20);
+          while (listening.size) await Promise.all(listening);
+          expect((await actions()).sort()).toEqual([
+            "order.finished_late",
+            "order.late_payment_found",
+            "order.paid_without_stock",
+          ]);
+          for (const { action, after } of await audit().listAuditEntries({ entity_id: id! })) {
+            expect([action, after]).toEqual([
+              action,
+              expect.objectContaining({ gateway: "sslcommerz" }),
+            ]);
+            expect(after).not.toHaveProperty("order");
+          }
+        } finally {
+          await numbers.asBefore();
+        }
       });
 
       it.each([

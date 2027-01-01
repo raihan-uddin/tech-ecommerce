@@ -221,6 +221,26 @@ medusaIntegrationTestRunner({
           const packed = await close();
           expect([packed.status, packed.data.code]).toEqual([409, "not_sent"]);
           expect(packed.data.message).toContain("Then cancel its parcel first.");
+          // Booked with a courier and cancelled there: it is still in the shop (issue 1925).
+          const { fulfillments } = await graph<{
+            fulfillments: { id: string; shipped_at: string | null }[];
+          }>("order", ["fulfillments.id", "fulfillments.shipped_at"], o.id);
+          await container
+            .resolve(Modules.FULFILLMENT)
+            .updateFulfillment(fulfillments.find((f) => !f.shipped_at)!.id, {
+              metadata: {
+                courier_booking: {
+                  courier: "pathao",
+                  consignment_id: "OLD-0001",
+                  tracking_number: "OLD-0001",
+                  status: "cancelled",
+                  booked_at: "2026-01-01T00:00:00.000Z",
+                  status_at: "2026-01-01T00:00:00.000Z",
+                },
+              },
+            });
+          const back = await close();
+          expect([back.status, back.data.code]).toEqual([409, "not_sent"]);
           await parcel.ship();
           // The email about the new parcel is queued a moment later: wait, or it looks like ours.
           for (let i = 0; i < 100 && (await mails()).length < 4; i++) {

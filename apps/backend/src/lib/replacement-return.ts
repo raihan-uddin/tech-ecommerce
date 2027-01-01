@@ -5,6 +5,7 @@ import { closeReplacementReturnWorkflow } from "../workflows/orders/close-replac
 import { type AuditActor, recordAuditWithRetry } from "./audit/record";
 import {
   canHoldCash,
+  inShop,
   carriedBy,
   deliveryToCome,
   type FulfilmentRow,
@@ -220,7 +221,11 @@ export async function replacementReturns(
 function toSend(order: OrderRow): { packed: boolean } | null {
   const packed = (order.fulfillments ?? []).some(
     (f) =>
-      !f.canceled_at && canHoldCash(order, f) && !f.shipped_at && !f.delivered_at && !carriedBy(f),
+      !f.canceled_at &&
+      canHoldCash(order, f) &&
+      !f.shipped_at &&
+      !f.delivered_at &&
+      !carriedBy(inShop(f)),
   );
   return packed || deliveryToCome(order) ? { packed } : null;
 }

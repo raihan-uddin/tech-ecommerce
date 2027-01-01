@@ -62,11 +62,14 @@ export function CategoriesCard() {
           <QueryView query={categories}>
             {() => {
               const shown = options.filter((o) => matches(o.label, search));
+              // Rows keep their height in the scrolling list (shrink-0): from md a choice has no
+              // min height, so 40 categories squashed into 288 px (review of #2374); 24 px rows.
               return (
-                <fieldset className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+                <fieldset className="flex max-h-72 flex-col gap-1 overflow-y-auto *:shrink-0">
                   <legend className="sr-only">{T.title}</legend>
                   {shown.map((o) => (
                     <Checkbox
+                      className="py-0.5"
                       key={o.id}
                       checked={chosen.includes(o.id)}
                       onChange={(e) => toggle(o.id, e.target.checked)}
