@@ -259,7 +259,9 @@ medusaIntegrationTestRunner({
         ]);
         expect(settled).toContain("Nothing was saved and no money was sent now");
         expect(refused.status).toBe(400);
-        expect(refused.data.message).toContain("Nothing was sent");
+        expect(refused.data.message).toContain(
+          "The keys of this payment gateway are being changed",
+        );
         expect(sentFor(other)).toBe(0);
         end();
         await Promise.all(running);

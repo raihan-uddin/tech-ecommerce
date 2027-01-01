@@ -250,8 +250,8 @@ class SettleBusy extends MedusaError {
   constructor() {
     super(
       MedusaError.Types.NOT_ALLOWED,
-      "Other payments are being saved right now. Nothing was saved and no money was sent now. If you already sent this money from the merchant panel, do not send it again: only save it again shortly. / " +
-        "এখন অন্য পেমেন্ট সেভ হচ্ছে। এখন কিছু সেভ হয়নি এবং কোনো টাকা পাঠানো হয়নি। মার্চেন্ট প্যানেল থেকে টাকা আগেই পাঠিয়ে থাকলে আবার পাঠাবেন না: একটু পরে শুধু আবার সেভ করুন।",
+      "Other payments are being saved right now. Nothing was saved and no money was sent now from here. If you already sent this money from the merchant panel, do not send it again: only save it here again shortly. / " +
+        "এখন অন্য পেমেন্ট সেভ হচ্ছে। আপনারটি সেভ হয়নি, আর এখান থেকে কোনো টাকা পাঠানো হয়নি। মার্চেন্ট প্যানেল থেকে টাকা আগেই পাঠিয়ে থাকলে আবার পাঠাবেন না: একটু পরে এখানে শুধু আবার সেভ করুন।",
     );
   }
 }

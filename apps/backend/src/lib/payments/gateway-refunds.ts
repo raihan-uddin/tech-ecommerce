@@ -59,8 +59,13 @@ export type RefundRow = {
 
 /** Refunds of other payments were first; this one was never started. */
 const OTHERS_FIRST =
-  "Other refunds are still being sent. Nothing was refunded now: nothing was sent or recorded. Try again shortly. / " +
-  "অন্য রিফান্ড এখনো পাঠানো হচ্ছে। এখন কোনো রিফান্ড হয়নি: কিছু পাঠানো বা রেকর্ড করা হয়নি। একটু পরে আবার চেষ্টা করুন।";
+  "Refunds of other payments are still being sent. Nothing was refunded now: nothing was sent from here or recorded. Try again shortly. If you already gave this money back by hand, do not give it again: only record it. / " +
+  "অন্য পেমেন্টের রিফান্ড এখনো পাঠানো হচ্ছে। আপনার অনুরোধে এখন কোনো রিফান্ড হয়নি: এখান থেকে কোনো টাকা পাঠানো হয়নি, কিছু রেকর্ডও হয়নি। একটু পরে আবার চেষ্টা করুন। টাকা আগেই হাতে ফেরত দিয়ে থাকলে আবার দেবেন না: শুধু রেকর্ড করুন।";
+
+/** The gateway's keys were being changed (`whileNoRefundIsOpen`); this one was never sent. */
+const KEYS_FIRST =
+  "The keys of this payment gateway are being changed right now. Nothing was refunded now: nothing was sent from here or recorded. Try again shortly. If you already gave this money back by hand, do not give it again: only record it. / " +
+  "এই পেমেন্ট গেটওয়ের কী এখন বদলানো হচ্ছে। আপনার অনুরোধে এখন কোনো রিফান্ড হয়নি: এখান থেকে কোনো টাকা পাঠানো হয়নি, কিছু রেকর্ডও হয়নি। একটু পরে আবার চেষ্টা করুন। টাকা আগেই হাতে ফেরত দিয়ে থাকলে আবার দেবেন না: শুধু রেকর্ড করুন।";
 
 /** Another refund of the same payment held the lock for too long; nothing was sent. */
 export class RefundBusy extends MedusaError {
@@ -69,8 +74,8 @@ export class RefundBusy extends MedusaError {
       // Not CONFLICT: Medusa replaces the text of a conflict with its own.
       MedusaError.Types.NOT_ALLOWED,
       message ??
-        "Another refund of this payment is still being sent. Nothing was sent; try again shortly. / " +
-          "এই পেমেন্টের আরেকটি রিফান্ড এখনো পাঠানো হচ্ছে। কিছু পাঠানো হয়নি; একটু পরে আবার চেষ্টা করুন।",
+        "Another refund of this payment is still being sent. Nothing was sent or recorded for yours. It may be the same refund: wait a minute, reload the order and check what is already refunded. Try again only if a refund is still missing. If you already gave this money back by hand, do not give it again: only record it. / " +
+          "এই পেমেন্টের আরেকটি রিফান্ড এখনো পাঠানো হচ্ছে। আপনার রিফান্ডের জন্য কিছু পাঠানো বা রেকর্ড করা হয়নি। দুটি একই রিফান্ড হতে পারে: এক মিনিট অপেক্ষা করে অর্ডারটি রিলোড করুন, আর দেখুন কত টাকা আগেই রিফান্ড হয়েছে। এরপরও রিফান্ড বাকি থাকলে তবেই আবার চেষ্টা করুন। টাকা আগেই হাতে ফেরত দিয়ে থাকলে আবার দেবেন না: শুধু রেকর্ড করুন।",
     );
   }
 }
@@ -160,18 +165,20 @@ export async function withRefundLock<T>(
 ): Promise<T> {
   const until = Date.now() + LOCK_WAIT_MS;
   return (requestTrx.getStore() ?? pg()).transaction(async (trx) => {
+    let waitsFor: string | undefined = KEYS_FIRST;
     try {
       await trx.raw(lockTimeout(until));
       await trx.raw(
         `select pg_advisory_xact_lock_shared(hashtext('technova.gateway_keys'), hashtext(?))`,
         [slug],
       );
+      waitsFor = undefined; // another refund of this payment
       await trx.raw(
         `select pg_advisory_xact_lock(hashtext('technova.gateway_refund'), hashtext(?))`,
         [reference],
       );
     } catch {
-      throw new RefundBusy();
+      throw new RefundBusy(waitsFor);
     }
     return fn();
   });
