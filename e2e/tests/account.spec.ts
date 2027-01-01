@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { accountGreeting, axeViolations, lowContrast, holdScripts, typeArea } from "./helpers.ts";
 
 // The account area (#220-#224, #238) on the mock Store API (E2E_MOCK=1): dashboard, my orders
@@ -888,6 +888,68 @@ test("checkout starts from the default saved address", async ({ page, request, i
   await expect(page.getByLabel("Full address")).toHaveValue("Level 9, Agrabad");
   // Outside Dhaka: that fee is already in the total.
   await expect(page.locator("main")).toContainText("৳3,320");
+});
+
+// Issue 2503: a long address of an import or the API was cut to 200 characters without a word.
+test("a saved address or a name that is too long: an error at its field, nothing cut", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  const phone = newPhone();
+  const token = await customer(request, phone);
+  const line = "বাড়ি ".repeat(30).trimEnd().padEnd(201, "১");
+  await request.post(`${MOCK}/store/customers/me/addresses`, {
+    headers: { ...PK, authorization: `Bearer ${token}` },
+    data: {
+      address_name: "home",
+      first_name: "রহিমা ".repeat(11).trim(),
+      phone,
+      address_1: line,
+      address_2: "Sadar",
+      city: "Chattogram",
+      province: "Chattogram",
+      country_code: "bd",
+      is_default_shipping: true,
+    },
+  });
+  await signIn(page, phone, "/account");
+  await addToCart(page, isMobile);
+
+  const errorOf = async (field: Locator, text: string) => {
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(field).toHaveAccessibleDescription(text);
+  };
+  await page.goto("/checkout");
+  await page.getByRole("radio", { name: /Home delivery/ }).check();
+  await page.getByLabel(/I agree to the/).check();
+  await page.getByRole("button", { name: "Place Order" }).click();
+  const name = page.getByLabel("Full name");
+  const address = page.getByLabel("Full address");
+  await expect(name).toBeFocused();
+  await errorOf(name, "Please use at most 60 characters.");
+  await errorOf(address, "Please use at most 200 characters.");
+  await expect(address).toHaveValue(line);
+  expect(new URL(page.url()).pathname).toBe("/checkout");
+
+  await page.goto("/bn/account/addresses");
+  const main = page.locator("main");
+  await main.getByTestId("address-card").getByRole("link").first().click();
+  const book = main.locator("form").filter({ has: page.locator('[name="address.line"]') });
+  await book.locator('button[type="submit"]').click();
+  await errorOf(book.locator('[name="name"]'), "সর্বোচ্চ 60 অক্ষর লিখতে পারবেন।");
+  await errorOf(book.locator('[name="address.line"]'), "সর্বোচ্চ 200 অক্ষর লিখতে পারবেন।");
+  await expect(book.locator('[name="address.line"]')).toHaveValue(line);
+
+  // Shortened: saved as it stands.
+  await book.locator('[name="name"]').fill("রহিমা বেগম");
+  await book.locator('[name="address.line"]').fill(line.slice(0, 200));
+  await settleAddress(
+    page,
+    () => book.locator('button[type="submit"]').click({ noWaitAfter: true }),
+    true,
+  );
+  await expect(main.getByTestId("address-card")).toContainText(line.slice(0, 200));
 });
 
 /** The product in the cart (the cart drawer has opened). */

@@ -62,6 +62,21 @@ describe("parseAddress", () => {
     });
   });
 
+  it("longer than the checkout takes: refused at its field, never cut (issue 2503)", () => {
+    const name = "রহিমা ".repeat(10).trim();
+    const text = "বাড়ি ".repeat(30).trimEnd().padEnd(200, "১");
+    const most = { name: `${name}র`, "address.area": text, "address.line": text };
+    expect(parseAddress(form({ ...valid, ...most }))).toMatchObject({
+      ok: true,
+      value: { name: `${name}র`, area: text, line: text },
+    });
+    const over = Object.fromEntries(Object.entries(most).map(([k, v]) => [k, `${v}া`]));
+    expect(parseAddress(form({ ...valid, ...over }))).toEqual({
+      ok: false,
+      errors: { name: "long", area: "long", line: "long" },
+    });
+  });
+
   it("falls back to Home for an unknown label and to not-default", () => {
     const parsed = parseAddress(form({ ...valid, label: "<script>", default: "" }));
     expect(parsed.ok && [parsed.value.label, parsed.value.isDefault]).toEqual(["home", false]);
