@@ -1,3 +1,5 @@
+import { EventEmitter } from "node:events";
+import { PassThrough, Writable } from "node:stream";
 import { originAllowed } from "../admin-write-guard";
 import {
   MAX_DOCUMENT_BYTES,
@@ -129,14 +131,7 @@ describe("upload size (issue 2337)", () => {
     expect(bigCsv.body?.message).toMatch(/product CSV may have at most 10 MB/);
   });
 
-  it("refuses a multipart body without a length; leaves other requests alone", () => {
-    for (const length of [null, "abc", "-1"]) {
-      const headers =
-        length === null ? multipart(null) : { ...multipart(null), "content-length": length };
-      expect(run(uploadSizeGuard, { url: "/admin/uploads", headers })).toMatchObject({
-        status: 411,
-      });
-    }
+  it("leaves other requests alone", () => {
     const huge = multipart(MAX_UPLOAD_REQUEST_BYTES * 10);
     expect(run(uploadSizeGuard, { url: "/admin/media", headers: huge }).passed).toBe(true);
     expect(
@@ -144,6 +139,91 @@ describe("upload size (issue 2337)", () => {
     ).toBe(true);
     const json = { "content-type": "application/json", "content-length": "999999999" };
     expect(run(uploadSizeGuard, { url: "/admin/uploads", headers: json }).passed).toBe(true);
+  });
+
+  describe("a body without a length is counted as it streams", () => {
+    /** A request stream without Content-Length, and the answer written to it. */
+    const streamed = () => {
+      const req = Object.assign(new PassThrough(), {
+        method: "POST",
+        originalUrl: "/admin/uploads",
+        url: "/admin/uploads",
+        get: (name: string) =>
+          name.toLowerCase() === "content-type" ? "multipart/form-data; boundary=x" : undefined,
+      });
+      const answer: { status?: number; body?: { code?: string }; headers: Record<string, string> } =
+        { headers: {} };
+      const res = Object.assign(new EventEmitter(), {
+        headersSent: false,
+        writableFinished: false,
+        setHeader: (k: string, v: string) => (answer.headers[k] = v),
+        status(code: number) {
+          answer.status = code;
+          return this;
+        },
+        json(body: { code?: string }) {
+          answer.body = body;
+          this.headersSent = true;
+          return this;
+        },
+      });
+      let passed = false;
+      uploadSizeGuard(req as never, res as never, () => {
+        passed = true;
+      });
+      // Multer's part: it pipes the request into its parser.
+      const got: Buffer[] = [];
+      const parser = new Writable({
+        write(chunk: Buffer, _enc, done) {
+          got.push(chunk);
+          done();
+        },
+      });
+      return { req, res, answer, parsed: () => Buffer.concat(got).length, passed, parser };
+    };
+    const cap = MAX_UPLOAD_REQUEST_BYTES + MULTIPART_OVERHEAD_BYTES;
+    const MB = Buffer.alloc(1024 * 1024);
+    const tick = () => new Promise((r) => setImmediate(r));
+
+    it("nothing is lost before multer pipes it, and a body up to the limit goes through whole", async () => {
+      const s = streamed();
+      expect(s.passed).toBe(true);
+      s.req.write(Buffer.from("first"));
+      await tick();
+      s.req.pipe(s.parser);
+      for (let i = 0; i < 20; i += 1) s.req.write(MB);
+      s.req.end();
+      await new Promise((r) => s.parser.on("finish", r));
+      expect(s.parsed()).toBe(5 + 20 * MB.length);
+      expect(s.answer.status).toBeUndefined();
+    });
+
+    it("past the limit: 413 once, multer gets at most one chunk more, and the connection closes after it", async () => {
+      const s = streamed();
+      s.req.pipe(s.parser);
+      const destroyed = new Promise((r) => s.req.on("close", r));
+      // A socket gives chunks of at most 64 KB.
+      const chunk = Buffer.alloc(64 * 1024);
+      while (s.answer.status === undefined) {
+        s.req.write(chunk);
+        await tick();
+      }
+      expect(s.answer).toMatchObject({
+        status: 413,
+        body: { code: "file_too_large" },
+        headers: { Connection: "close" },
+      });
+      const atRefusal = s.parsed();
+      expect(atRefusal).toBeLessThanOrEqual(cap + 2 * chunk.length);
+      for (let i = 0; i < 10; i += 1) {
+        s.req.write(chunk);
+        await tick();
+      }
+      expect(s.parsed()).toBeLessThanOrEqual(atRefusal + chunk.length);
+      s.res.emit("finish");
+      await destroyed;
+      expect(s.req.destroyed).toBe(true);
+    });
   });
 
   it("refuses one photo over 5 MB after multer, also when the request is within its limit", () => {

@@ -81,10 +81,19 @@ medusaIntegrationTestRunner({
         expect(res.data.message).toMatch(/product CSV may have at most 10 MB/);
       });
 
-      it("a multipart body without a length is not read: 411", async () => {
-        const writer = await staffUser(getContainer(), "writer");
+      /**
+       * A multipart upload sent chunked, without Content-Length, as a proxy may forward it.
+       * Resolves with the answer; a connection the server closes after answering is fine.
+       */
+      const chunked = (headers: Record<string, string>, file: Buffer) => {
         const base = new URL(api.defaults.baseURL ?? "");
-        const status = await new Promise<number>((resolve, reject) => {
+        const head = Buffer.from(
+          '--x\r\nContent-Disposition: form-data; name="files"; filename="a.png"\r\n' +
+            "Content-Type: image/png\r\n\r\n",
+        );
+        const body = Buffer.concat([head, file, Buffer.from("\r\n--x--\r\n")]);
+        return new Promise<{ status: number; data: Record<string, unknown> }>((resolve, reject) => {
+          let answered = false;
           const req = httpRequest(
             {
               host: base.hostname,
@@ -92,21 +101,48 @@ medusaIntegrationTestRunner({
               path: "/admin/uploads",
               method: "POST",
               headers: {
-                ...(writer.headers as Record<string, string>),
+                ...headers,
                 "content-type": "multipart/form-data; boundary=x",
                 "transfer-encoding": "chunked",
               },
             },
             (res) => {
-              res.resume();
-              resolve(res.statusCode ?? 0);
+              answered = true;
+              let text = "";
+              res.setEncoding("utf8");
+              res.on("data", (c) => (text += c));
+              res.on("end", () =>
+                resolve({ status: res.statusCode ?? 0, data: JSON.parse(text || "{}") }),
+              );
             },
           );
-          req.on("error", reject);
-          req.write("--x\r\n");
-          req.end();
+          req.on("error", (err) => {
+            if (!answered) reject(err);
+          });
+          void (async () => {
+            for (let at = 0; at < body.length && !req.destroyed; at += 64 * 1024) {
+              if (!req.write(body.subarray(at, at + 64 * 1024))) {
+                await new Promise((r) => req.once("drain", r));
+              }
+            }
+            req.end();
+          })();
         });
-        expect(status).toBe(411);
+      };
+
+      it("without a declared size: a small photo uploads, a body over 20 MB is stopped with 413", async () => {
+        const writer = await staffUser(getContainer(), "writer");
+        const headers = writer.headers as Record<string, string>;
+        const small = await chunked(headers, png(2000));
+        expect(small.status).toBe(200);
+        expect(String((small.data.files as { url: string }[])[0]!.url)).toMatch(/\.png$/);
+
+        const big = await chunked(headers, png(MAX_UPLOAD_REQUEST_BYTES + 1024 * 1024));
+        expect(big.status).toBe(413);
+        expect(big.data).toMatchObject({
+          code: "file_too_large",
+          max_bytes: MAX_UPLOAD_REQUEST_BYTES,
+        });
       });
 
       it("a role without the right gets 403, not the size answer", async () => {

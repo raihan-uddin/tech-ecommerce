@@ -54,14 +54,12 @@ type MulterFile = { buffer: Buffer; mimetype: string; originalname: string };
  * `code` and `max_bytes` are for the new admin and other clients.
  */
 function tooLarge(res: MedusaResponse, maxBytes: number, en: string, bn: string) {
-  res
-    .status(413)
-    .json({
-      type: "invalid_data",
-      code: "file_too_large",
-      max_bytes: maxBytes,
-      message: `${en} / ${bn}`,
-    });
+  res.status(413).json({
+    type: "invalid_data",
+    code: "file_too_large",
+    max_bytes: maxBytes,
+    message: `${en} / ${bn}`,
+  });
 }
 
 const PHOTO_TOO_LARGE = [
@@ -82,8 +80,9 @@ const MULTIPART_LIMITS: Record<string, { max: number; words: readonly [string, s
 
 /**
  * Before Medusa's multer reads a multipart body into memory (issue 2337): a body larger than its
- * route allows is refused by its Content-Length, and one without a length is not read at all.
- * Runs in the `/admin/*` chain, which Medusa places before the routes' own middlewares.
+ * route allows is refused by its Content-Length at once. A body without a length (HTTP/2 makes it
+ * optional, and a proxy may send the body chunked) is counted as it arrives and stopped at the
+ * same limit. Runs in the `/admin/*` chain, which Medusa places before the routes' own middlewares.
  */
 export function uploadSizeGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const mime = (req.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
@@ -91,18 +90,38 @@ export function uploadSizeGuard(req: MedusaRequest, res: MedusaResponse, next: M
   const path = (req.originalUrl ?? req.url).split("?")[0]!.toLowerCase().replace(/\/+$/, "");
   const limit = MULTIPART_LIMITS[path];
   if (req.method !== "POST" || mime !== "multipart/form-data" || !limit) return next();
+  const cap = limit.max + MULTIPART_OVERHEAD_BYTES;
   const length = req.get("content-length");
-  if (length === undefined || !/^\d{1,15}$/.test(length)) {
-    res.status(411).json({
-      type: "invalid_data",
-      message: "Send the file with its size (a Content-Length header).",
-    });
-    return;
+  if (length !== undefined && /^\d{1,15}$/.test(length)) {
+    if (Number(length) > cap) return tooLarge(res, limit.max, ...limit.words);
+    return next();
   }
-  if (Number(length) > limit.max + MULTIPART_OVERHEAD_BYTES) {
-    return tooLarge(res, limit.max, ...limit.words);
-  }
+  stopPast(req, res, cap, () => tooLarge(res, limit.max, ...limit.words));
   next();
+}
+
+/**
+ * Counts a body as it streams and stops it past `cap`: multer gets nothing more, the answer is
+ * 413 (once, if none was sent yet), and the connection is closed after it. The stream is paused
+ * right after the counter is added, so no chunk flows before multer pipes it; from then on every
+ * chunk reaches both.
+ */
+export function stopPast(req: MedusaRequest, res: MedusaResponse, cap: number, refuse: () => void) {
+  let seen = 0;
+  const count = (chunk: Buffer) => {
+    seen += chunk.length;
+    if (seen <= cap) return;
+    req.off("data", count);
+    req.unpipe();
+    if (!res.headersSent) {
+      res.setHeader("Connection", "close");
+      refuse();
+    }
+    if (res.writableFinished) req.destroy();
+    else res.once("finish", () => req.destroy());
+  };
+  req.on("data", count);
+  req.pause();
 }
 
 /** After Medusa's multer on `POST /admin/uploads`: refuse non-images and photos over the limit, fix type and name. */
