@@ -437,9 +437,12 @@ medusaIntegrationTestRunner({
         ).toEqual(SAVED);
         expect(await stored()).toHaveLength(4);
 
-        // On purpose, as the text says: call for price on and off, then the normal price.
-        const info = (call_for_price: boolean) =>
-          post(`/admin/variants/${camera}/pricing`, { card_amount: null, call_for_price }, manager);
+        // On purpose, as the staff guide says: call for price on and off, then the normal price.
+        const info = (call_for_price: boolean, card_amount: number | null = null) =>
+          post(`/admin/variants/${camera}/pricing`, { card_amount, call_for_price }, manager);
+        expect(answer(await info(false, 1600))).toEqual(SAVED);
+        expect((await info(true, 1600)).status).toBe(400); // the card price goes first
+        expect(await stored()).toHaveLength(4);
         expect(answer(await info(true))).toEqual(SAVED);
         expect(await stored()).toEqual([]);
         expect(answer(await info(false))).toEqual(SAVED);
