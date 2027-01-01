@@ -115,6 +115,19 @@ describe("allowedRoute", () => {
     expect(allowedRoute("GET", `/admin/variants/${v}/cost`)).toBeNull();
   });
 
+  it("forwards the Bangla version save (issue 2371), POST on a product id only", () => {
+    const p = "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B";
+    expect(allowedRoute("POST", `/admin/products/${p}/content`)).not.toBeNull();
+    expect(allowedRoute("GET", `/admin/products/${p}/content`)).toBeNull();
+    expect(
+      allowedRoute("POST", "/admin/products/variant_01JG3Z8Q4W5E6R7T8Y9W0V1A2C/content"),
+    ).toBeNull();
+    expect(allowedRoute("POST", `/admin/products/${p}/content/x`)).toBeNull();
+    expect(
+      allowedRoute("POST", "/admin/categories/pcat_01JG3Z8Q4W5E6R7T8Y9W0V1C01/content"),
+    ).toBeNull();
+  });
+
   it("refuses Medusa's own routes that share a prefix with an allowed one", () => {
     for (const [method, path] of [
       ["POST", "/admin/products/batch"],

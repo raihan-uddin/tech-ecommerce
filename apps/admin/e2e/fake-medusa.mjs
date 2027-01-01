@@ -52,6 +52,14 @@ const MEDIA = [
 ];
 let uploads = 0;
 let me = DEFAULT_ME;
+// GET /admin/login-brand (issue 2369), before sign-in; `/fake/brand` replaces it.
+const DEFAULT_BRAND = {
+  name: "Test Shop",
+  logo_url: null,
+  logo_dark_url: null,
+  password_min_length: 12,
+};
+let brand = DEFAULT_BRAND;
 let product = freshProduct();
 
 // --- Specifications (issue 2316): the attributes route and the details route. ---
@@ -749,6 +757,7 @@ const server = createServer(async (req, res) => {
     seenHeaders.clear();
     bodies.clear();
     me = DEFAULT_ME;
+    brand = DEFAULT_BRAND;
     product = freshProduct();
     attrValues = freshValues();
     doorProduct = false;
@@ -825,6 +834,10 @@ const server = createServer(async (req, res) => {
     attrValues[attrId] = value;
     return send(res, 204);
   }
+  if (req.method === "POST" && url.pathname === "/fake/brand") {
+    brand = { ...DEFAULT_BRAND, ...JSON.parse(raw) };
+    return send(res, 204);
+  }
   if (req.method === "POST" && url.pathname === "/fake/slow") {
     slowMs = JSON.parse(raw).ms;
     return send(res, 204);
@@ -892,6 +905,8 @@ const server = createServer(async (req, res) => {
     return send(res, 200, me);
   }
 
+  // No sign-in needed, as in lib/rbac/guard.ts PUBLIC_ADMIN_PATHS.
+  if (req.method === "GET" && url.pathname === "/admin/login-brand") return send(res, 200, brand);
   const bearer = (req.headers.authorization ?? "").startsWith("Bearer ");
   if (url.pathname.startsWith("/admin/") && !bearer) {
     return send(res, 401, { message: "unauthorized" });
@@ -1012,6 +1027,10 @@ const server = createServer(async (req, res) => {
     product.metadata = { ...product.metadata, ...body };
     touch();
     return send(res, 200, { details: body });
+  }
+  // The Bangla version card (issue 2371): the content route with the route table's rights.
+  if (req.method === "POST" && url.pathname === `/admin/products/${PRODUCT_ID}/content`) {
+    return send(res, ...contentRoute(body));
   }
   const other = url.pathname.match(/^\/admin\/products\/([\w-]+)$/);
   // A product id the fake does not hold, as Medusa: not found.
@@ -1148,6 +1167,30 @@ function pricesRoute(req, url, body, res) {
     return true;
   }
   return false;
+}
+
+// --- Product content (issue 2371): POST /admin/products/:id/content ---
+// Only the keys sent change; "" clears one. The warranty terms need `catalogue.edit`.
+const CONTENT_MAX = { title_bn: 200, description_bn: 10000, summary_bn: 600 };
+function contentRoute(body) {
+  const warranty = "warranty_text" in body || "warranty_text_bn" in body;
+  const mayWrite = warranty
+    ? can("catalogue.edit")
+    : can("catalogue.edit") || can("catalogue.edit_content");
+  if (!mayWrite) return [403, { type: "not_allowed", message: "Not allowed" }];
+  const meta = { ...product.metadata };
+  for (const [key, value] of Object.entries(body)) {
+    if (typeof value !== "string") return [400, { type: "invalid_data", message: key }];
+    const text = value.trim();
+    if (key in CONTENT_MAX && [...text].length > CONTENT_MAX[key]) {
+      return [400, { type: "invalid_data", message: `${key}: too long` }];
+    }
+    if (text) meta[key] = text;
+    else delete meta[key];
+  }
+  product.metadata = meta;
+  touch();
+  return [200, { content: body }];
 }
 
 server.listen(port, "127.0.0.1");

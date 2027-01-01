@@ -1,6 +1,26 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 30 Dec 2026, night. Read this first in any new session, then `docs/WORKFLOW.md`. Start with §0-dec30, then §0-dec27 and §0-dec24; the older §0 sections hold rules that still apply, by date. What each release brought: `gh release view <tag>`.
+**Last updated:** 1 Jan 2027. Read this first in any new session, then `docs/WORKFLOW.md`. Start with §0-dec31, then §0-dec30, §0-dec27 and §0-dec24; the older §0 sections hold rules that still apply, by date. What each release brought: `gh release view <tag>`.
+
+## 0-dec31. New admin R1, prices and CI (31 Dec 2026)
+
+**Released:** v0.42.0 (31 Dec). A release job that fails with GHCR "blob unknown to registry" on push is transient: re-run the failed job (it happened to the backend image of v0.42.0).
+
+**New admin (`apps/admin`, epic 374, milestone "Admin R1")**
+- **Hosting (#2308, PR 2321):** at `panel.<domain>`, public, with **no Cloudflare Access** (owner, 31 Dec). Runbook: `docs/runbooks/new-admin.md`. The Compose service `admin` is in the profile `admin` and stays off until the pilot (the owner plus 1–2 staff).
+- **API pass-through:** the app calls `/admin/*` from its server only through the typed `ALLOWED` list in `apps/admin/src/lib/admin-api.ts`; a new backend route the new admin needs goes there first.
+- **Product screen (#2313, PR 2323):** every card saves through one shared save queue in `product-screen.tsx`: one save at a time, each checked against the `updated_at` the previous save left.
+- **Specs and details cards (#2316, PR 2346):** the new admin does not draw the Security builder's door fields; Save sends their values back unchanged. `DOOR_KEYS` (`apps/admin/src/lib/specs.ts`) mirrors the backend's `DOOR_ATTRIBUTES` (a test keeps them equal).
+- **Price tiles (#2314, PR 2341):** switching call for price off is two requests (call for price off, then the price) until #2355.
+- **R1 decisions (owner, 31 Dec):** English first (বাংলা later, #378). Adding new products and the bulk Prices & stock table (#2319) are in R1. Screens without a drawing follow the drawn B06/A04/A10 style. No two-factor yet (#2309, deferred until after the pilot). Stock work is paused: #2317 and #2335 are in "P4 · Admin growth". Price columns show `paid`, labelled "Price".
+
+**Prices and products (backend)**
+- **Shop price (#2311, PR 2326):** `POST /admin/variants/:id/shop-price {amount, remove_region?}` (`catalogue.edit` + `prices.edit`), at most 100,000,000 (`MAX_SHOP_PRICE`); it answers like `GET /admin/variants/:id/pricing`. It sets "Price BDT" and keeps every other price; refused while call for price is on. The Medusa admin's Price box (#2303) now saves through it too.
+- **What customers pay (#2312, #2329):** `paid` = the region price "Price Bangladesh" when set, else "Price BDT" (`readShopPrice().paid`, `lib/shop-price.ts`). The products overview's price is `paid`; `variants=true` adds each variant's `paid` (`prices.view`, 403 without). There is an `in_stock` tab. A kit's `stock_total` counts only the locations the shop sells from.
+- **Stale writes (#2325, PR 2327):** `POST /admin/products/:id` with `additional_data.expected_updated_at` answers 409 (with the current `updated_at`) when the product changed meanwhile; without it, it writes as before.
+- **Widget zones (#2330, PR 2331):** a hunk in `patches/@medusajs__dashboard@2.25.5.patch` makes Medusa 2.25 respect `.before` zones again: a `.before` widget goes under its section's title card (the Price box under the product title). `.after` is unchanged. Re-check it on every Medusa upgrade.
+
+**CI (PR 2345):** the backend integration suite runs in 12 shards, and the heavy jobs (still chosen by area) now start beside lint · typecheck · test · build. The required `backend integration tests` check is green after about 13 minutes.
 
 ## 0-dec30. Online payments tried in the sandboxes; checkout fixes (30 Dec 2026)
 

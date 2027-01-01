@@ -12,6 +12,7 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { BY_HAND, closeSession, openByHand } from "../../lib/cash-payment";
+import { realOrderNumber } from "../../lib/order-number";
 import { JOB_ALERT } from "../../lib/job-alerts";
 
 type OpenPayment = {
@@ -164,8 +165,9 @@ const keepPayableStep = createStep(
         logger.error(
           `${JOB_ALERT} order cannot be paid after an undone cancel: ids=${undo.order_id}`,
         );
+        const number = realOrderNumber(undo.display_id);
         logger.error(
-          `[order cancel] ORDER #${undo.display_id} CANNOT BE PAID: its cancel failed and was undone, ` +
+          `[order cancel] ORDER ${number === null ? undo.order_id : `#${number}`} CANNOT BE PAID: its cancel failed and was undone, ` +
             `but its payment could not be opened again (${undo.order_id}): ${(err as Error).message}`,
         );
         return;

@@ -389,7 +389,7 @@ medusaIntegrationTestRunner({
         const booked = await o.book("steadfast");
         expect(booked.status).toBe(200);
         expect(courier.calls[0]!.body).toMatchObject({
-          invoice: String(o.order.display_id),
+          invoice: String(o.order.display_id), // also: a shop without the switch of issue 2271
           recipient_phone: "01700000000",
         });
         let f = await o.fulfilment();
