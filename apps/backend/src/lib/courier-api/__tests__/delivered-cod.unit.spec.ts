@@ -353,11 +353,18 @@ describe("deliveredCash: what delivered parcels brought while more is to come (i
     expect(deliveredCod(toCome(order([first(0)])))).toBeNull();
   });
   it.each([
-    ["is coming back", "returning", AT],
-    ["has a booking that was cancelled in the shop", "cancelled", undefined],
+    [
+      "is coming back: check, never certain",
+      "returning",
+      AT,
+      { parcel: { id: "1" }, amount: null },
+    ],
+    ["was cancelled at the courier after it left: the same", "cancelled", AT, { amount: null }],
+    // As one that was never booked: the first one's cash is recorded, and this one is still to go.
+    ["has a booking that was cancelled in the shop: not listed", "cancelled", undefined, null],
   ])(
-    "a next parcel with the same amount that %s: check, never certain",
-    (_, status, shipped_at) => {
+    "the first one's cash is recorded; a next parcel with the same amount %s",
+    (_, status, shipped_at, expected) => {
       const second = parcel("2", { ...booked(2000, { status }), shipped_at });
       const recorded = {
         amount: 2000,
@@ -367,7 +374,10 @@ describe("deliveredCash: what delivered parcels brought while more is to come (i
       const o = withPayments(order([first(2000), second]) as Order, [
         { ...recorded, provider_id: COD_PROVIDER },
       ]);
-      expect(deliveredCod(o)).toMatchObject({ parcel: { id: "1" }, amount: null });
+      if (expected) expect(deliveredCod(o)).toMatchObject(expected);
+      else expect(deliveredCod(o)).toBeNull();
+      // Its cash is not recorded: always listed.
+      expect(deliveredCod(order([first(2000), second]))).toMatchObject({ parcel: { id: "1" } });
     },
   );
 });

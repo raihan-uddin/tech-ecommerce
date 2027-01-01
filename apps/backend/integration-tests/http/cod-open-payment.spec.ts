@@ -1751,8 +1751,8 @@ medusaIntegrationTestRunner({
             await post(`/admin/orders/${id}/fulfillments/${parcel}/courier-booking/cancel`, {
               reason: "Customer changed mind",
             });
-            // The cash list says "Check" while something is open.
-            await lowered(id, off, off < 2000 ? [[id, null]] : []);
+            // Still in the shop: as never booked. Cancelled after it left: the cash list says "Check".
+            await lowered(id, off, shipped ? [[id, null]] : []);
           },
         );
 
@@ -1888,14 +1888,18 @@ medusaIntegrationTestRunner({
         });
       });
 
-      it.each(["returning", "cancelled"])(
+      it.each([
+        ["returning", "returning", true, "check"],
+        ["cancelled after it left", "cancelled", true, "check"],
+        ["cancelled in the shop", "cancelled", false, "nothing_open"],
+      ] as const)(
         "a replacement that costs as much as the first parcel brought, %s: the cash list cannot record it (#2100)",
-        async (status) => {
+        async (_, status, shipped, result) => {
           // 5,080 recorded, and 5,080 more for the replacement.
           const id = await paidOrder("after", 1);
           const x = await exchange(id, 1, 10080);
           const parcel = await packLine(id, x.added, 1);
-          if (status === "returning") await shipLine(id, parcel, x.added);
+          if (shipped) await shipLine(id, parcel, x.added);
           await getContainer()
             .resolve(Modules.FULFILLMENT)
             .updateFulfillment(parcel, {
@@ -1904,9 +1908,9 @@ medusaIntegrationTestRunner({
                 courier_booking: { courier: "test", consignment_id: "C2", status },
               },
             });
-          expect(await cashRows()).toEqual([[id, null]]);
+          expect(await cashRows()).toEqual(shipped ? [[id, null]] : []);
           const list = await post("/admin/cod-cash", { orders: [{ order_id: id, amount: 5080 }] });
-          expect(list.results[0].result).toBe("check");
+          expect(list.results[0].result).toBe(result);
           expect(await money(id)).toMatchObject({ open: [5080], recorded: 5080 });
         },
       );

@@ -5,7 +5,7 @@ import { INTEGRATIONS_MODULE } from "../modules/integrations";
 import type IntegrationsModuleService from "../modules/integrations/service";
 import { sendBrevoEmail, type BrevoConfig } from "./email/brevo";
 import { storeInfo } from "./email/order-emails";
-import { renderLoginAddedNotice } from "./email/templates";
+import { renderLoginAddedNotice, renderLoginRemovedNotice } from "./email/templates";
 import { credentialsTime, isRevoked } from "./session-revocation";
 
 /**
@@ -94,7 +94,19 @@ export async function checkConnectGrant(
 }
 
 /** Tells the account's email that Google sign-in was connected; never fails the connect. */
-export async function notifyLoginAdded(scope: MedusaContainer, customerId: string) {
+export const notifyLoginAdded = (scope: MedusaContainer, customerId: string) =>
+  loginNotice(scope, customerId, renderLoginAddedNotice, "customer-login-added");
+
+/** Tells the account's email that a password reset removed Google sign-in; never fails it. */
+export const notifyLoginRemoved = (scope: MedusaContainer, customerId: string) =>
+  loginNotice(scope, customerId, renderLoginRemovedNotice, "customer-login-removed");
+
+async function loginNotice(
+  scope: MedusaContainer,
+  customerId: string,
+  render: typeof renderLoginAddedNotice,
+  tag: string,
+) {
   const logger = scope.resolve(ContainerRegistrationKeys.LOGGER);
   try {
     const [customer] = await scope
@@ -110,10 +122,10 @@ export async function notifyLoginAdded(scope: MedusaContainer, customerId: strin
     const store = await storeInfo(scope, locale);
     await sendBrevoEmail(config.values as unknown as BrevoConfig, {
       to: [{ email: to }],
-      ...renderLoginAddedNotice(locale, { store }),
-      tags: ["customer-login-added"],
+      ...render(locale, { store }),
+      tags: [tag],
     });
   } catch (err) {
-    logger.warn(`google connect notice failed: ${(err as Error).message}`);
+    logger.warn(`${tag} notice failed: ${(err as Error).message}`);
   }
 }

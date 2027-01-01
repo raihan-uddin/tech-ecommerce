@@ -12,6 +12,7 @@ import {
   activeProvider,
   bookingOf,
   bookingUnderWay,
+  saysLost,
   type FulfilmentRow,
 } from "./courier-api/booking";
 import { JOB_ALERT } from "./job-alerts";
@@ -135,8 +136,7 @@ async function reserve(
 async function courierStillBrings(container: MedusaContainer, f: Pick<FulfilmentRow, "metadata">) {
   const booking = bookingOf(f);
   if (!booking || ["returning", "returned", "cancelled"].includes(booking.status)) return false;
-  // No courier's status list has "lost": it stays in the courier's own words.
-  if (/lost|damage|missing/i.test(booking.raw_status ?? "")) return false;
+  if (saysLost(booking.raw_status)) return false;
   return !!(await activeProvider(container, booking.courier));
 }
 
@@ -172,7 +172,8 @@ export const notLowered = (orderId: string) =>
  * down while it was out with more to collect. That amount stayed open; now the next parcel collects what
  * is owed. Not while another parcel is out with cash, or brought cash that is not recorded yet: then staff
  * say what came in. Is the amount still too high after it (our records or an online payment are not clear,
- * or an error), then the owner gets an email. The caller holds the order's lock. Never throws: the change before it is saved by now.
+ * or an error), then the owner gets an email. The caller holds the order's lock. Never throws: the
+ * change before it is saved by now.
  */
 export async function openWhatNextParcelCollects(
   container: MedusaContainer,

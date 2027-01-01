@@ -137,9 +137,10 @@ When no amount was saved for a delivered parcel, the open payment still knows it
 cash was recorded before the change). An order paid at the showroom counter keeps its button. Not covered:
 the cash of the first parcel is not recorded, a dearer exchange is accepted, and then the total goes down. The
 lower of the two amounts that staff can choose then also has the difference in it (#2291, with cash in more
-than one parcel). A parcel that is coming back, or whose booking was cancelled in the shop, brought nothing
-either (`stillToDeliver`); the cash list says "Check" for it, also when its amount is the same as that of the
-delivered parcel.
+than one parcel). A parcel that is coming back brought nothing either (`stillToDeliver`); the cash list says
+"Check" for it, also when its amount is the same as that of the delivered parcel. One whose booking was
+cancelled while it was in the shop (`inShop`) counts as never booked: the cash list shows the order only while
+the delivered parcel's cash is not recorded.
 
 **The total goes down while that parcel is out** (2,000 open, 1,500 owed), and it then brings nothing. Neither
 amount can be recorded: "Cash received" refuses both (409 `not_delivered`). While the parcel is on its way only

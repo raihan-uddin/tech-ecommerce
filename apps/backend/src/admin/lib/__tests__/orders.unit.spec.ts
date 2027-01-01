@@ -12,6 +12,7 @@ import {
   COURIER_STATUS,
   courierName,
   courierStatus,
+  sandboxNumber,
   courierToSave,
   defaultCourier,
   earlierParcel,
@@ -304,6 +305,16 @@ describe("courier API booking (order page)", () => {
         metadata: { courier_booking: { status: "in_transit", raw_status: "In_Transit" } },
       }),
     ).toEqual({ label: COURIER_STATUS.in_transit, raw: "In_Transit" });
+  });
+  it("shows nothing of a booking that was cancelled before the parcel left by hand (issue 1925)", () => {
+    const at = "2026-12-20T05:00:00.000Z";
+    const booking = { status: "cancelled", status_at: at, sandbox: true, tracking_number: "T1" };
+    const f = { id: "f1", metadata: { courier: "Sundarban Courier", courier_booking: booking } };
+    const left = { ...f, shipped_at: "2026-12-21T05:00:00.000Z" };
+    expect([courierStatus(left), sandboxNumber(left)]).toEqual([null, null]);
+    const before = { ...f, shipped_at: "2026-12-19T05:00:00.000Z" };
+    expect(courierStatus(before)).toMatchObject({ label: COURIER_STATUS.cancelled });
+    expect(sandboxNumber(before)).toBe("T1");
   });
 });
 

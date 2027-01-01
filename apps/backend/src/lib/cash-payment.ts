@@ -24,6 +24,7 @@ import {
   cashMayBeOut,
   cashOnItsWay,
   cashParcels,
+  inShop,
   type FulfilmentRow,
   otherMoneyUnsure,
   PARCEL_COD_FIELDS,
@@ -242,7 +243,7 @@ export function cashOutBefore(cash: Cash): number | null {
     (f) => !f.canceled_at && !(f.delivered_at && +new Date(f.delivered_at as string) <= settled),
   );
   if (!unsettled.length) return 0;
-  const sent = unsettled.map(sentCod);
+  const sent = unsettled.map((f) => sentCod(inShop(f)));
   if (sent.some((amount) => amount === null)) return null;
   const out = sent.reduce<number>((sum, amount) => sum + amount!, 0);
   // Online money that came since changes what is owed, not what the parcel left to collect.
