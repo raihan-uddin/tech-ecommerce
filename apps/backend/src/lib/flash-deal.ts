@@ -1,5 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { MAX_SHOP_PRICE } from "./shop-price";
 
 /**
  * Flash deals (issue 1073, owner decision 7 Dec 2026). A flash deal is a Medusa **sale price
@@ -101,14 +102,28 @@ export type StoredPrice = {
 /** As Medusa makes them. */
 const VARIANT_ID = /^variant_[0-9A-Z]{26}$/;
 
+/** A quantity limit: a number, or none. */
+const isLimit = (v: unknown) => v == null || Number.isFinite(v);
+
+/** Our own writers (the sold-out check, a campaign's fill) store plain numbers, never texts. */
 const isStoredPrice = (row: unknown): row is StoredPrice => {
-  const { variant_id, amount } = (row ?? {}) as Partial<StoredPrice>;
-  return typeof variant_id === "string" && VARIANT_ID.test(variant_id) && Number.isFinite(amount);
+  const p = (row ?? {}) as Partial<StoredPrice>;
+  return (
+    typeof p.variant_id === "string" &&
+    VARIANT_ID.test(p.variant_id) &&
+    typeof p.currency_code === "string" &&
+    p.currency_code.trim() !== "" &&
+    Number.isFinite(p.amount) &&
+    p.amount! >= 0 &&
+    p.amount! <= MAX_SHOP_PRICE &&
+    isLimit(p.min_quantity) &&
+    isLimit(p.max_quantity)
+  );
 };
 
 /**
  * The sold-out products of the list with their saved prices. Metadata can be written by hand: rows
- * without a variant's id and a number as amount are dropped, and products left without any.
+ * that could not be put back as a price are dropped, and products left without any.
  */
 export function soldOutPrices(metadata: FlashList["metadata"]): Record<string, StoredPrice[]> {
   const raw = metadata?.[SOLD_OUT_KEY];

@@ -2,6 +2,9 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { CURRENCY } from "./seed-store";
 
+/** The highest shop price staff can save (a typo guard: ৳10 crore). */
+export const MAX_SHOP_PRICE = 100_000_000;
+
 /**
  * The shop's cash price of a variant (issue 2312; the shared rule of #2311): the variant's own
  * plain BDT price, "Price BDT" in the Medusa admin. Not a price list's price (flash deals, bulk
