@@ -42,8 +42,12 @@ async function answer(script: Record<string, unknown>) {
  * admin run's health check or a late read of Home's tiles is not something these tests sent.
  */
 const SENT = /^[A-Z]+ \/admin\/(products\/|orders\/|order-queue\/|users|draft-orders|uploads)/;
+// Any write counts too, wherever it went; the test helpers' own (/log, /fake) do not.
+const WRITE = /^(POST|PUT|PATCH|DELETE) (?!\/log\b|\/fake\/)/;
 async function sent(): Promise<string[]> {
-  return ((await (await fetch(`${fake}/log`)).json()) as string[]).filter((l) => SENT.test(l));
+  return ((await (await fetch(`${fake}/log`)).json()) as string[]).filter(
+    (l) => SENT.test(l) || WRITE.test(l),
+  );
 }
 
 async function seen(path: string): Promise<Record<string, string> | null> {
