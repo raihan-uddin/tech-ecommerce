@@ -54,10 +54,26 @@ export function BrandCard() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <fieldset className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+          {/* Rows keep their height in the scrolling list (shrink-0): from md a choice has no
+              min height, so 40 brands squashed into 288 px (review of #2374); 24 px rows. */}
+          <fieldset className="flex max-h-72 flex-col gap-1 overflow-y-auto *:shrink-0">
             <legend className="sr-only">{T.title}</legend>
-            <Radio name="brand" checked={!value} onChange={() => pick(null)} label={T.none} />
-            {value ? <Radio name="brand" checked onChange={() => {}} label={value.name} /> : null}
+            <Radio
+              className="py-0.5"
+              name="brand"
+              checked={!value}
+              onChange={() => pick(null)}
+              label={T.none}
+            />
+            {value ? (
+              <Radio
+                className="py-0.5"
+                name="brand"
+                checked
+                onChange={() => {}}
+                label={value.name}
+              />
+            ) : null}
             <QueryView query={brands}>
               {(data) => {
                 const others = data.brands.filter((b) => b.id !== value?.id);
@@ -65,6 +81,7 @@ export function BrandCard() {
                   <>
                     {others.map((b) => (
                       <Radio
+                        className="py-0.5"
                         key={b.id}
                         name="brand"
                         checked={false}

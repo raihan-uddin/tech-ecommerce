@@ -5,7 +5,13 @@ import type { PriceRights } from "../../lib/price.ts";
 import type { Product } from "../../lib/product.ts";
 
 /** What the screen draws as editable. The API decides what is saved. */
-export type Rights = { text: boolean; edit: boolean; price: PriceRights };
+export type Rights = {
+  text: boolean;
+  edit: boolean;
+  price: PriceRights;
+  /** The activity card (issue 2364): `audit.view`. */
+  audit: boolean;
+};
 
 export type ProductScreenContext = {
   product: Product;
