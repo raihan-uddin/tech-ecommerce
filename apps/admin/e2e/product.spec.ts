@@ -586,24 +586,110 @@ test("⌘K to another product asks first while a card has changes", async ({ pag
   await expect(page).toHaveURL(/\/catalogue\/products\/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2D$/);
 });
 
-test("Back asks first while a card has changes", async ({ page }) => {
+/** Every question the page asks, of any kind, answered with `answer`. */
+function questions(page: Page, answer: "accept" | "dismiss") {
+  const asked: string[] = [];
+  page.on("dialog", (d) => {
+    asked.push(d.type());
+    void (answer === "accept" ? d.accept() : d.dismiss());
+  });
+  return asked;
+}
+
+test("Back to a page of this app asks first, once", async ({ page }) => {
+  await open(page);
+  await page.getByRole("link", { name: "Catalogue" }).click();
+  await expect(page).toHaveURL(/\/catalogue$/);
+  await page.evaluate(() => history.back());
+  const name = card(page, "Basics").getByLabel("Name");
+  await name.fill("Not saved yet");
+  const asked = questions(page, "dismiss");
+  await page.evaluate(() => history.forward());
+  await expect.poll(() => asked.length).toBe(1);
+  await expect(page).toHaveURL(new RegExp(`/catalogue/products/${id}$`));
+  await expect(name).toHaveValue("Not saved yet");
+});
+
+test("Forward, and several steps at once, ask first too", async ({ page }) => {
+  await open(page);
+  await page.getByRole("link", { name: "Catalogue" }).click();
+  await page.getByRole("link", { name: "Zenit Cable" }).click();
+  await expect(page).toHaveURL(/\/catalogue\/products\/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2E$/);
+  await page.evaluate(() => history.go(-2));
+  await expect(page).toHaveURL(new RegExp(`/catalogue/products/${id}$`));
+  const name = card(page, "Basics").getByLabel("Name");
+  await name.fill("Not saved yet");
+  const asked = questions(page, "dismiss");
+  await page.evaluate(() => history.go(2));
+  await expect.poll(() => asked.length).toBe(1);
+  await page.evaluate(() => history.forward());
+  await expect.poll(() => asked.length).toBe(2);
+  await expect(page).toHaveURL(new RegExp(`/catalogue/products/${id}$`));
+  await expect(name).toHaveValue("Not saved yet");
+});
+
+test("Back to a page loaded on its own asks once, with the browser's question", async ({
+  page,
+}) => {
   await open(page);
   await page.goto("/catalogue");
   await page.goto(`/catalogue/products/${id}`);
   const name = card(page, "Basics").getByLabel("Name");
+  await name.click();
   await name.fill("Not saved yet");
-  let asked = 0;
-  page.once("dialog", (d) => {
-    asked++;
-    void d.dismiss();
-  });
+  const asked = questions(page, "dismiss");
   await page.evaluate(() => history.back());
-  await expect.poll(() => asked).toBe(1);
+  await expect.poll(() => asked.length).toBe(1);
+  await page.waitForTimeout(300);
+  expect(asked).toEqual(["beforeunload"]);
   await expect(page).toHaveURL(new RegExp(`/catalogue/products/${id}$`));
-  await expect(name).toHaveValue("Not saved yet");
-  page.once("dialog", (d) => void d.accept());
-  await page.evaluate(() => history.back());
+});
+
+test("a rail link asks once", async ({ page }) => {
+  await open(page);
+  await card(page, "Basics").getByLabel("Name").fill("Not saved yet");
+  const asked = questions(page, "accept");
+  await page.getByRole("link", { name: "Catalogue" }).click();
   await expect(page).toHaveURL(/\/catalogue$/);
+  await page.waitForTimeout(300);
+  expect(asked).toEqual(["confirm"]);
+});
+
+test("a step on this same page (Photos) asks nothing", async ({ page }) => {
+  await open(page, editor, `${id}?new=1`);
+  await card(page, "Basics").getByLabel("Name").fill("Not saved yet");
+  const asked = questions(page, "dismiss");
+  await page
+    .getByRole("region", { name: "Next steps" })
+    .getByRole("link", { name: "Add photos" })
+    .click();
+  await expect(page).toHaveURL(/#photos$/);
+  await page.waitForTimeout(300);
+  expect(asked).toEqual([]);
+});
+
+test("Load again on one card: a card with typing stops instead of writing over the change", async ({
+  page,
+}) => {
+  // Review of PR 2409: the shared version moved on and Basics then wrote over a colleague.
+  await open(page);
+  const basics = card(page, "Basics");
+  await basics.getByLabel("Name").fill("My name");
+  await fakePost("/fake/product/touch", {});
+  const brand = card(page, "Brand");
+  await choose(page, "Brand", "clear", "Clearview");
+  await brand.getByRole("button", { name: "Save" }).click();
+  await brand.getByRole("button", { name: "Load again" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dome Camera 4MP (changed)");
+  await expect(basics.getByLabel("Name")).toHaveValue("My name");
+  await basics.getByRole("button", { name: "Save" }).click();
+  await expect(basics.getByText("Someone else changed this meanwhile")).toBeVisible();
+  expect(await writes()).toEqual([]);
+  const res = await fetch(`${fake}/fake/state`);
+  expect(((await res.json()) as { title: string }).title).toBe("Dome Camera 4MP (changed)");
+  // Its own Load again then shows the change.
+  await basics.getByRole("button", { name: "Load again" }).click();
+  await expect(card(page, "Basics").getByLabel("Name")).toHaveValue("Dome Camera 4MP (changed)");
 });
 
 test("Load again fills only its own card: typing in the others stays", async ({ page }) => {

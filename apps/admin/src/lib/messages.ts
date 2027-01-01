@@ -291,6 +291,8 @@ export const DETAILS = {
     spec_name: (name: string, max: number) =>
       `“${name}”: write a name of up to ${max} characters, without a colon, < or > (for example Ratio 16-9).`,
     spec_value: (name: string) => `“${name}”: write its value.`,
+    spec_no_name: (value: string) => `A row has the value “${value}” but no name: write its name.`,
+    spec_duplicate: (name: string) => `Two rows are named “${name}”: give each its own name.`,
     check: "Check this value.",
   },
   safety: (words: string[]) =>

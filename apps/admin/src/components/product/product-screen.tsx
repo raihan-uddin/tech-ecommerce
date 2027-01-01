@@ -78,29 +78,53 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
   });
   // "Load again" fills the cards anew; a save of one card leaves the others' unsaved input alone.
   const [round, setRound] = useState(0);
-  // A card's own "Load again" fills only that card anew (review of #2409).
+  /*
+   * A card's own "Load again" (review of #2409) reads the product and fills that card anew, and
+   * every other card without unsaved changes. A card with unsaved changes keeps what was typed
+   * and the version it was filled from: it is "stale", and its own save stops with "changed
+   * meanwhile" instead of writing over the change it has not seen.
+   */
   const [rounds, setRounds] = useState<Record<string, number>>({});
+  const scopes = useRef(new Set<string>());
+  const dirtyParts = useRef(new Map<string, number>());
+  const stale = useRef(new Set<string>());
+  const markDirty = useCallback((scope: string, on: boolean) => {
+    const n = (dirtyParts.current.get(scope) ?? 0) + (on ? 1 : -1);
+    if (n > 0) dirtyParts.current.set(scope, n);
+    else dirtyParts.current.delete(scope);
+  }, []);
 
   const reload = useCallback(
     async (scope?: string) => {
       await query.refetch();
-      if (scope) setRounds((r) => ({ ...r, [scope]: (r[scope] ?? 0) + 1 }));
-      else setRound((r) => r + 1);
+      if (!scope) {
+        stale.current.clear();
+        setRound((r) => r + 1);
+        return;
+      }
+      const refill = [scope];
+      stale.current.delete(scope);
+      for (const name of scopes.current) {
+        if (name === scope) continue;
+        if (dirtyParts.current.has(name)) stale.current.add(name);
+        else refill.push(name);
+      }
+      setRounds((r) => {
+        const next = { ...r };
+        for (const name of refill) next[name] = (next[name] ?? 0) + 1;
+        return next;
+      });
     },
     [query],
-  );
-  const scoped = (name: string, card: ReactNode) => (
-    <CardScope.Provider key={`${name}-${rounds[name] ?? 0}`} value={name}>
-      {card}
-    </CardScope.Provider>
   );
 
   // One save at a time: each one's check reads the version after the previous save's answer, so
   // two cards saved back to back are not "changed meanwhile".
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const queued = useCallback(
-    <T,>(write: (now: string) => Promise<T>) => {
+    <T,>(write: (now: string) => Promise<T>, scope?: string) => {
       const run = queue.current.then(async () => {
+        if (scope && stale.current.has(scope)) throw new ApiError(409);
         const now = await adminFetch<Answer>(productPath(id, "id,updated_at"));
         if (now.product.updated_at !== base.current) throw new ApiError(409);
         return write(now.product.updated_at);
@@ -112,7 +136,7 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
     [id],
   );
   const save = useCallback(
-    (body: Record<string, unknown>) =>
+    (body: Record<string, unknown>, scope?: string) =>
       queued(async (now) => {
         // The route table counts `additional_data` as more than text, so a text-only role (no
         // catalogue.edit) sends the bare body until it allows the version there too.
@@ -120,19 +144,19 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
         const answer = await adminFetch<Answer>(productPath(id), { method: "POST", body: sent });
         base.current = answer.product.updated_at;
         qc.setQueryData(key, answer);
-      }),
+      }, scope),
     [id, key, qc, queued, rights.edit],
   );
   // The product's own routes answer without the product: read it again for the new version.
   const send = useCallback(
-    <T,>(path: `/admin/products/${string}`, body: Record<string, unknown>) =>
+    <T,>(path: `/admin/products/${string}`, body: Record<string, unknown>, scope?: string) =>
       queued(async () => {
         const answer = await adminFetch<T>(path, { method: "POST", body });
         const fresh = await adminFetch<Answer>(productPath(id));
         base.current = fresh.product.updated_at;
         qc.setQueryData(key, fresh);
         return answer;
-      }),
+      }, scope),
     [id, key, qc, queued],
   );
 
@@ -149,8 +173,27 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
   const skus = skusOf(product);
   const published = statusOf(product.status) === "published";
 
+  const screen = { product, rights, save, send, reload, markDirty };
+  // Each card's saves carry its name, for the "stale" check above.
+  const scoped = (name: string, card: ReactNode) => {
+    scopes.current.add(name);
+    return (
+      <CardScope.Provider key={`${name}-${rounds[name] ?? 0}`} value={name}>
+        <ProductContext.Provider
+          value={{
+            ...screen,
+            save: (body) => save(body, name),
+            send: (path, body) => send(path, body, name),
+          }}
+        >
+          {card}
+        </ProductContext.Provider>
+      </CardScope.Provider>
+    );
+  };
+
   return (
-    <ProductContext.Provider value={{ product, rights, save, send, reload }}>
+    <ProductContext.Provider value={screen}>
       <main className="flex flex-col gap-4">
         {/* B06 149:2604, kept in view while the cards scroll (from md: on a phone it would
             take half the screen). */}
