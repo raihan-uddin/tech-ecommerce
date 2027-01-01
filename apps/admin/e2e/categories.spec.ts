@@ -280,6 +280,28 @@ test("a colleague's text is not overwritten; Load again shows it", async ({ page
   await expect(intro).toHaveValue("A colleague's text");
 });
 
+test("another save still running: try again, the text stays, no Load again", async ({ page }) => {
+  await open(page);
+  const text = card(page, "Page content");
+  const intro = text.getByLabel("Intro (English)");
+  await intro.fill("My text");
+  // As the API answers when the lock is not free in time: a 409 without a code.
+  const save = /\/admin\/(product-)?categories\/pcat_/;
+  await page.route(save, (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 409, json: { message: "busy" } })
+      : route.fallback(),
+  );
+  await text.getByRole("button", { name: "Save" }).click();
+  await expect(text.getByText(/is still running\. Nothing was saved/)).toBeVisible();
+  await expect(text.getByRole("button", { name: "Load again" })).toHaveCount(0);
+  await expect(intro).toHaveValue("My text");
+  await page.unroute(save);
+  await text.getByRole("button", { name: "Save" }).click();
+  await expect(text.getByText(/is still running/)).toHaveCount(0);
+  await expect.poll(async () => (await state()).tree[0].description).toBe("My text");
+});
+
 test("unsaved text: another category asks first, a move keeps it", async ({ page }) => {
   await open(page);
   const intro = card(page, "Page content").getByLabel("Intro (English)");
