@@ -1217,14 +1217,25 @@ function freshOrders() {
     const delivery = i % 6 === 4 ? "pickup" : i % 3 === 0 ? "outside_dhaka" : "inside_dhaka";
     const sent =
       ["shipped", "delivered", "returns"].includes(status) || (status === "packed" && i % 2 === 0);
-    const courier = delivery !== "pickup" && sent ? (i % 2 ? "Pathao" : "Steadfast") : null;
+    // #1095 goes with the shop's own people (no tracking number).
+    const courier =
+      delivery !== "pickup" && sent
+        ? i === 5
+          ? "Own delivery"
+          : i % 2
+            ? "Pathao"
+            : "Steadfast"
+        : null;
     const count = 1 + (i % 3);
     const items = Array.from({ length: count }, (_, k) => {
       const [title, price] = ORDER_PRODUCTS[(i + k) % ORDER_PRODUCTS.length];
       return { id: `ordli_${i}_${k}`, title, quantity: 1 + ((i + k) % 2), unit_price: price };
     });
+    // #1097 has a ৳100 coupon on its first line.
+    const coupon = i === 3 ? 100 : 0;
     const total =
-      items.reduce((t, it) => t + it.quantity * it.unit_price, 0) +
+      items.reduce((t, it) => t + it.quantity * it.unit_price, 0) -
+      coupon +
       (delivery === "pickup" ? 0 : 120);
     const name = NAMES[i % NAMES.length];
     const district =
@@ -1250,19 +1261,21 @@ function freshOrders() {
         payment === "cod" && status === "new" ? [null, "confirmed", "no_answer"][i % 3] : null,
       delivery,
       courier,
-      tracking_number: courier ? `DX${String(50000 + i)}` : null,
+      tracking_number: courier && courier !== "Own delivery" ? `DX${String(50000 + i)}` : null,
       status,
       stock_short: status === "paid" && i % 2 === 0,
       to_pack: ["new", "paid"].includes(status)
         ? items.map(({ id, quantity }) => ({ id, quantity }))
         : [],
       _items: items,
+      _coupon: coupon,
     };
   });
 }
 const ORDERS_LIST = freshOrders();
 const QUEUE_TABS = ["all", "new", "paid", "packed", "shipped", "delivered", "cancelled", "returns"];
-const publicRow = (row) => Object.fromEntries(Object.entries(row).filter(([k]) => k !== "_items"));
+const publicRow = (row) =>
+  Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith("_")));
 const dhakaDay = (ms) => new Date(ms + 6 * 3600_000).toISOString().slice(0, 10);
 
 function queueMatches(r, q) {
@@ -1290,10 +1303,13 @@ function detailOf(r) {
     created_at: r.created_at,
     email: `${first_name.toLowerCase()}@example.com`,
     total: r.total,
+    // Medusa's amounts: item_total is after the discount (VAT inside); orderAmounts adds it back.
     item_total: r.total - (r.delivery === "pickup" ? 0 : 120),
+    item_discount_total: r._coupon,
     shipping_total: r.delivery === "pickup" ? 0 : 120,
-    discount_total: 0,
-    tax_total: 0,
+    credit_line_total: 0,
+    promotions: r._coupon ? [{ id: "promo_1", code: "SAVE100", is_automatic: false }] : [],
+    shipping_methods: [{ tax_lines: [] }],
     metadata: {
       staff_notes:
         r.display_id % 2 === 0
@@ -1320,13 +1336,27 @@ function detailOf(r) {
           }
         : {}),
     },
-    items: r._items.map((it) => ({
+    items: r._items.map((it, k) => ({
       ...it,
       product_title: it.title,
       variant_title: "Default variant",
       variant_sku: `SKU-${it.id.slice(-3)}`,
       thumbnail: null,
-      total: it.quantity * it.unit_price,
+      original_total: it.quantity * it.unit_price,
+      total: it.quantity * it.unit_price - (k === 0 ? r._coupon : 0),
+      adjustments:
+        k === 0 && r._coupon
+          ? [
+              {
+                code: "SAVE100",
+                promotion_id: "promo_1",
+                is_tax_inclusive: true,
+                amount: r._coupon,
+              },
+            ]
+          : [],
+      tax_lines: [],
+      detail: { return_received_quantity: 0, return_dismissed_quantity: 0 },
     })),
     shipping_address:
       r.delivery === "pickup"
@@ -1349,7 +1379,10 @@ function detailOf(r) {
             shipped_at: sent ? at(240) : null,
             delivered_at: r.status === "delivered" ? at(2000) : null,
             canceled_at: null,
-            metadata: r.courier ? { courier: r.courier.toLowerCase() } : {},
+            // The parcel keeps the courier's code, as the shipment hook writes it.
+            metadata: r.courier
+              ? { courier: r.courier === "Own delivery" ? "own_delivery" : r.courier.toLowerCase() }
+              : {},
             labels: r.tracking_number ? [{ tracking_number: r.tracking_number }] : [],
           },
         ]
@@ -1377,7 +1410,12 @@ function ordersRoute(req, url) {
         },
       ];
     }
-    const filtered = ORDERS_LIST.filter((r) => queueMatches(r, q));
+    // The date range (Dhaka days, both included), as loadQueue reads it.
+    const inRange = (r) => {
+      const day = dhakaDay(Date.parse(r.created_at));
+      return (!q.get("from") || day >= q.get("from")) && (!q.get("to") || day <= q.get("to"));
+    };
+    const filtered = ORDERS_LIST.filter((r) => inRange(r) && queueMatches(r, q));
     const rows = tab === "all" ? filtered : filtered.filter((r) => r.status === tab);
     const counts = Object.fromEntries(QUEUE_TABS.map((t) => [t, 0]));
     counts.all = filtered.length;

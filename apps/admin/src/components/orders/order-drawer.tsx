@@ -9,7 +9,10 @@ import { ORDERS, SHELL } from "../../lib/messages.ts";
 import {
   actionText,
   addressLines,
+  amountRows,
+  courierLabel,
   dateTime,
+  dayQueuePath,
   detailPath,
   historyPath,
   notesOf,
@@ -17,6 +20,7 @@ import {
   personName,
   type AuditEntry,
   type OrderDetail,
+  type QueueResponse,
   type QueueRow,
 } from "../../lib/orders.ts";
 import { oldAdminHref } from "../../lib/product.ts";
@@ -49,7 +53,7 @@ export function OrderDrawer({
 }: {
   /** The order to show, or "" when closed. */
   id: string;
-  /** Its queue row when it is in the list: the stage and payment come from the queue. */
+  /** Its queue row when it is in the list; otherwise the drawer asks the queue itself. */
   row: QueueRow | null;
   permissions: readonly string[];
   storeHost: string;
@@ -67,6 +71,13 @@ export function OrderDrawer({
     enabled: !!id && canSeeHistory,
   });
   const o = order.data?.order;
+  // Opened from the search or a link: the stage and payment come from the queue's day.
+  const day = useQuery({
+    queryKey: ["order-queue", o ? dayQueuePath(o.created_at) : ""],
+    queryFn: () => adminFetch<QueueResponse>(dayQueuePath(o!.created_at)),
+    enabled: !!o && !row,
+  });
+  const state = row ?? day.data?.orders.find((r) => r.id === id) ?? null;
   const number = o ? orderNumber(o.display_id) : row ? orderNumber(row.display_id) : "";
 
   return (
@@ -86,9 +97,8 @@ export function OrderDrawer({
         <LoadingState />
       ) : (
         <div className="flex flex-col gap-5">
-          <Head order={o} row={row} />
-          <Actions id={o.id} row={row} permissions={permissions} storeHost={storeHost} />
-          <Items order={o} />
+          <Head order={o} row={state} />
+          <Actions id={o.id} row={state} permissions={permissions} storeHost={storeHost} />
           <Amounts order={o} />
           <div className="grid gap-5 sm:grid-cols-2">
             <Section title={D.customer}>
@@ -113,7 +123,7 @@ export function OrderDrawer({
               )}
             </Section>
           </div>
-          <Parcels order={o} courier={row?.courier ?? null} />
+          <Parcels order={o} courier={state?.courier ?? null} />
           <Notes order={o} />
           {canSeeHistory ? <History query={history} /> : null}
         </div>
@@ -162,7 +172,8 @@ function Actions({
 }) {
   const href = oldAdminHref(storeHost, id, "orders");
   const shown = ACTIONS.filter(
-    (a) => permissions.includes(a.right) && !("cod" in a && row && row.payment !== "cod"),
+    // A COD step only for an order the queue says is COD.
+    (a) => permissions.includes(a.right) && (!("cod" in a) || row?.payment === "cod"),
   );
   return (
     <section className="flex flex-col gap-2.5 rounded-xl bg-surface-tile p-3.5">
@@ -200,40 +211,6 @@ function Actions({
   );
 }
 
-function Items({ order }: { order: OrderDetail }) {
-  const items = order.items ?? [];
-  return (
-    <Section title={D.items}>
-      <ul className="flex flex-col divide-y divide-line-default">
-        {items.map((i) => (
-          <li key={i.id} className="flex items-start gap-3 py-2.5">
-            <Thumb src={i.thumbnail ?? null} />
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span className="text-body font-semibold text-fg-primary">
-                {i.product_title ?? i.title}
-              </span>
-              <span className="text-body-sm text-fg-secondary">
-                {[
-                  i.variant_title && i.variant_title !== "Default variant" ? i.variant_title : null,
-                  i.variant_sku ? D.sku(i.variant_sku) : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-              <span className="text-body-sm text-fg-secondary">
-                {D.itemLine(formatNumber(i.quantity), formatPrice(i.unit_price))}
-              </span>
-            </div>
-            <span className="text-body font-bold whitespace-nowrap text-fg-primary">
-              {formatPrice(i.total ?? i.unit_price * i.quantity)}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </Section>
-  );
-}
-
 function Thumb({ src }: { src: string | null }) {
   const box = "size-10 shrink-0 rounded-md border border-line-default bg-surface-page";
   if (!src || !/^(https:\/\/|\/)/.test(src)) return <span aria-hidden className={box} />;
@@ -241,32 +218,65 @@ function Thumb({ src }: { src: string | null }) {
   return <img src={src} alt="" loading="lazy" className={`${box} object-contain`} />;
 }
 
+/** Items and amounts as the invoice shows them (orderAmounts): lines as ordered, then the sums. */
 function Amounts({ order }: { order: OrderDetail }) {
-  const lines: [string, number | null | undefined][] = [
-    [D.subtotal, order.item_total],
-    [D.shipping, order.shipping_total],
-    [D.discount, order.discount_total ? -order.discount_total : 0],
-    [D.tax, order.tax_total],
-  ];
+  const { items, rows, vat, total } = amountRows(order);
   return (
-    <Section title={D.amounts}>
-      <dl className="flex flex-col gap-1 text-body">
-        {lines
-          .filter(([, v]) => typeof v === "number" && v !== 0)
-          .map(([label, v]) => (
+    <>
+      <Section title={D.items}>
+        <ul className="flex flex-col divide-y divide-line-default">
+          {items.map(({ line: i, returned, ordered }) => (
+            <li key={i.id} className="flex items-start gap-3 py-2.5">
+              <Thumb src={i.thumbnail ?? null} />
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="text-body font-semibold text-fg-primary">
+                  {i.product_title ?? i.title}
+                </span>
+                <span className="text-body-sm text-fg-secondary">
+                  {[
+                    i.variant_title && i.variant_title !== "Default variant"
+                      ? i.variant_title
+                      : null,
+                    i.variant_sku ? D.sku(i.variant_sku) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+                <span className="text-body-sm text-fg-secondary">
+                  {D.itemLine(formatNumber(Number(i.quantity)), formatPrice(Number(i.unit_price)))}
+                  {returned > 0 ? ` · ${D.returnedUnits(formatNumber(returned))}` : ""}
+                </span>
+              </div>
+              <span className="text-body font-bold whitespace-nowrap text-fg-primary">
+                {formatPrice(ordered)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Section title={D.amounts}>
+        <dl className="flex flex-col gap-1 text-body">
+          {rows.map(({ label, amount }) => (
             <div key={label} className="flex justify-between gap-4">
               <dt className="text-fg-secondary">{label}</dt>
-              <dd className="text-fg-primary tabular-nums">{formatPrice(v!)}</dd>
+              <dd className="text-fg-primary tabular-nums">
+                {amount < 0 ? `− ${formatPrice(-amount)}` : formatPrice(amount)}
+              </dd>
             </div>
           ))}
-        <div className="flex justify-between gap-4 border-t border-line-default pt-1.5">
-          <dt className="font-bold text-fg-primary">{D.total}</dt>
-          <dd className="font-extrabold text-fg-primary tabular-nums">
-            {formatPrice(order.total)}
-          </dd>
-        </div>
-      </dl>
-    </Section>
+          <div className="flex justify-between gap-4 border-t border-line-default pt-1.5">
+            <dt className="font-bold text-fg-primary">{D.total}</dt>
+            <dd className="font-extrabold text-fg-primary tabular-nums">{formatPrice(total)}</dd>
+          </div>
+          {vat.map(({ label, amount }) => (
+            <div key={label} className="flex justify-between gap-4 text-caption text-fg-secondary">
+              <dt>{label}</dt>
+              <dd className="tabular-nums">{formatPrice(amount)}</dd>
+            </div>
+          ))}
+        </dl>
+      </Section>
+    </>
   );
 }
 
@@ -281,7 +291,7 @@ function Parcels({ order, courier: named }: { order: OrderDetail; courier: strin
           {parcels.map((f, n) => {
             // The queue names the courier (Pathao); the parcel keeps its code (pathao).
             const code = typeof f.metadata?.courier === "string" ? f.metadata.courier : null;
-            const courier = code && named?.toLowerCase() === code.toLowerCase() ? named : code;
+            const courier = courierLabel(code, named);
             const tracking = (f.labels ?? []).map((l) => l.tracking_number).filter(Boolean);
             return (
               <li

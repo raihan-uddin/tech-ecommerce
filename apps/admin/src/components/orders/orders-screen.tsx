@@ -25,6 +25,7 @@ import {
   NO_COURIER,
   PAGE_SIZE,
   PAYMENTS,
+  ROW_CAP,
   SEARCH_LIMIT,
   TABS,
   ageText,
@@ -61,8 +62,9 @@ const LINK =
 
 /**
  * Orders (issue 2360, B05 Order Pipeline 149:2125): the stages as tabs with their counts, the
- * queue's filters, and a drawer with the whole order. The tab, the filters, the search, the page
- * and the open order live in the URL, so a link shows the same. Read only: every step that changes
+ * queue's filters, and a drawer with the whole order. The tab, the filters, the page and the open
+ * order live in the URL, so a link shows the same. The search text does not: it holds names and
+ * phone numbers, which would stay in the browser's history. Read only: every step that changes
  * an order opens the old admin (OrderDrawer).
  */
 export function OrdersScreen({
@@ -89,16 +91,20 @@ export function OrdersScreen({
     router[how](qs ? `${BASE}?${qs}` : BASE, { scroll: false });
   };
 
+  const [q, setQ] = useState("");
+  // A page the server refuses this role (past the first 200 rows) is not asked for.
+  const beyondCap = limited && params.page * PAGE_SIZE > ROW_CAP;
   const path = queuePath(params);
   const queue = useQuery({
     queryKey: ["order-queue", path],
     queryFn: () => adminFetch<QueueResponse>(path),
     placeholderData: keepPreviousData,
+    enabled: !beyondCap,
   });
   const found = useQuery({
-    queryKey: ["order-search", params.q],
-    queryFn: () => adminFetch<{ orders: SearchHit[]; count: number }>(searchPath(params.q)),
-    enabled: params.q.length > 0,
+    queryKey: ["order-search", q],
+    queryFn: () => adminFetch<{ orders: SearchHit[]; count: number }>(searchPath(q)),
+    enabled: q.length > 0,
   });
 
   // The queue refuses the whole list: one sentence, no table, no filters.
@@ -126,6 +132,19 @@ export function OrdersScreen({
   };
 
   const body = () => {
+    if (beyondCap) {
+      return (
+        <EmptyState
+          title={ORDERS.beyondCap.title}
+          description={ORDERS.beyondCap.description}
+          action={
+            <Button variant="secondary" onClick={() => go({ page: 1 })}>
+              {ORDERS.beyondCap.action}
+            </Button>
+          }
+        />
+      );
+    }
     if (queue.isError) {
       const state = queue.error instanceof ApiError ? queue.error.state : "error";
       return <ErrorState state={state} onRetry={() => void queue.refetch()} />;
@@ -203,15 +222,15 @@ export function OrdersScreen({
         aria-label={ORDERS.filters.label}
         className={`${cardClass} md:flex-row md:flex-wrap md:items-end`}
       >
-        <FindOrder params={params} go={go} />
-        <Filters params={params} couriers={data?.couriers ?? []} go={go} />
+        <FindOrder value={q} onChange={setQ} />
+        <Filters params={params} couriers={data?.couriers ?? []} disabled={q.length > 0} go={go} />
       </section>
 
-      {params.q ? (
+      {q ? (
         <SearchResults
           query={found}
           hrefFor={(id) => hrefFor({ order: id })}
-          onClear={() => go({ q: "" })}
+          onClear={() => setQ("")}
         />
       ) : (
         <>
@@ -239,7 +258,8 @@ export function OrdersScreen({
         row={drawerRow}
         permissions={permissions}
         storeHost={storeHost}
-        onClose={() => go({ order: "" }, "replace")}
+        // Back to the same list and page.
+        onClose={() => router.replace(hrefFor({ order: "" }), { scroll: false })}
       />
     </Main>
   );
@@ -361,27 +381,21 @@ function columns(showStage: boolean, hrefFor: (id: string) => string): Column<Qu
   return list.filter((c): c is Column<QueueRow> => c !== null);
 }
 
-/** Search: the URL follows 300 ms after the last key; back/forward bring their own text. */
-function FindOrder({
-  params,
-  go,
-}: {
-  params: ListParams;
-  go: (next: Partial<ListParams>, how?: "push" | "replace") => void;
-}) {
-  const [text, setText] = useState(params.q);
-  const [urlQ, setUrlQ] = useState(params.q);
-  if (params.q !== urlQ) {
-    setUrlQ(params.q);
-    if (params.q !== text.trim()) setText(params.q);
+/** Search: the text is sent 300 ms after the last key, and kept in this page only. */
+function FindOrder({ value, onChange }: { value: string; onChange: (q: string) => void }) {
+  const [text, setText] = useState(value);
+  const [shown, setShown] = useState(value);
+  // "Back to the list" empties it from outside.
+  if (value !== shown) {
+    setShown(value);
+    if (value !== text.trim()) setText(value);
   }
   useEffect(() => {
-    const wanted = text.trim();
-    if (wanted === params.q) return;
-    const timer = setTimeout(() => go({ q: wanted }, "replace"), 300);
+    const wanted = text.trim().slice(0, 100);
+    if (wanted === value) return;
+    const timer = setTimeout(() => onChange(wanted), 300);
     return () => clearTimeout(timer);
-    // `go` reads the URL itself; only the text and the URL's search matter here.
-  }, [text, params.q]);
+  }, [text, value, onChange]);
   return (
     <Input
       className="w-full md:w-72"
@@ -398,10 +412,13 @@ function FindOrder({
 function Filters({
   params,
   couriers,
+  disabled,
   go,
 }: {
   params: ListParams;
   couriers: readonly string[];
+  /** While a search is shown. */
+  disabled: boolean;
   go: (next: Partial<ListParams>) => void;
 }) {
   const T = ORDERS.filters;
@@ -412,7 +429,6 @@ function Filters({
       ...(params.courier && params.courier !== NO_COURIER ? [params.courier] : []),
     ]),
   ];
-  const disabled = params.q.length > 0;
   // Phones: the filters fold away behind one button (B05's "Filters" pill).
   const [open, setOpen] = useState(false);
   const chosen = [params.payment, params.delivery, params.courier, params.codCall].filter(

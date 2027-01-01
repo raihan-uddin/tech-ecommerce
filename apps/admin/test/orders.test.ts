@@ -3,6 +3,9 @@ import {
   DEFAULTS,
   actionText,
   addressLines,
+  amountRows,
+  courierLabel,
+  dayQueuePath,
   ageText,
   courierCell,
   detailPath,
@@ -20,7 +23,7 @@ import {
 const ORDER = "order_01JG3Z8Q4W5E6R7T8Y9W0V1000";
 
 describe("orders URL state", () => {
-  it("reads known values and drops everything else", () => {
+  it("reads known values and drops everything else, the search text too", () => {
     const p = parseParams(
       new URLSearchParams(
         `tab=packed&payment=cod&delivery=pickup&courier=Pathao&cod_call=no_answer&q=%231042&page=3&order=${ORDER}`,
@@ -32,7 +35,6 @@ describe("orders URL state", () => {
       delivery: "pickup",
       courier: "Pathao",
       codCall: "no_answer",
-      q: `${"#"}1042`,
       page: 3,
       order: ORDER,
     });
@@ -59,8 +61,12 @@ describe("orders URL state", () => {
     });
   });
 
-  it("counts filters, not the tab, the search or the open order", () => {
-    expect(isFiltered({ ...DEFAULTS, tab: "new", q: "x", order: ORDER })).toBe(false);
+  it("never writes a search text, so no name or phone lands in the history", () => {
+    expect(toSearch({ ...DEFAULTS, q: "01711000000" } as typeof DEFAULTS)).toBe("");
+  });
+
+  it("counts filters, not the tab or the open order", () => {
+    expect(isFiltered({ ...DEFAULTS, tab: "new", order: ORDER })).toBe(false);
     expect(isFiltered({ ...DEFAULTS, courier: "none" })).toBe(true);
   });
 
@@ -79,11 +85,20 @@ describe("orders requests", () => {
     expect(url.searchParams.get("limit")).toBe("20");
   });
 
-  it("reads one order with its items, parcels and notes, and its history by id", () => {
+  it("reads one order with what orderAmounts needs, its parcels and notes, and its history", () => {
     const url = new URL(detailPath(ORDER), "http://x");
     expect(url.pathname).toBe(`/admin/orders/${ORDER}`);
     expect(url.searchParams.get("fields")?.split(",")).toEqual(
-      expect.arrayContaining(["metadata", "*items", "*shipping_address", "*fulfillments.labels"]),
+      expect.arrayContaining([
+        "metadata",
+        "item_discount_total",
+        "credit_line_total",
+        "promotions.code",
+        "items.adjustments.amount",
+        "items.tax_lines.rate",
+        "shipping_methods.tax_lines.total",
+        "fulfillments.labels.tracking_number",
+      ]),
     );
     const h = new URL(historyPath(ORDER), "http://x");
     expect(h.pathname).toBe("/admin/audit");
@@ -91,7 +106,64 @@ describe("orders requests", () => {
   });
 });
 
+describe("the drawer's amounts (orderAmounts, as the invoice)", () => {
+  // ৳1,000 with a ৳100 coupon, 5% VAT inside, ৳120 delivery and ৳50 of store credit.
+  const order = {
+    id: ORDER,
+    display_id: 1042,
+    created_at: "2027-01-01T04:00:00Z",
+    total: 970,
+    item_total: 900,
+    item_discount_total: 100,
+    shipping_total: 120,
+    credit_line_total: 50,
+    promotions: [{ id: "promo_1", code: "SAVE100", is_automatic: false }],
+    items: [
+      {
+        id: "ordli_1",
+        title: "Dome",
+        quantity: 1,
+        unit_price: 1000,
+        original_total: 1000,
+        total: 900,
+        adjustments: [{ code: "SAVE100", promotion_id: "promo_1", amount: 100 }],
+        tax_lines: [{ rate: 5, total: 42.86 }],
+      },
+    ],
+  };
+
+  it("shows the products before the discount, the coupon, delivery and the credit once", () => {
+    const a = amountRows(order);
+    expect(a.rows).toEqual([
+      { label: "Products", amount: 1000 },
+      { label: "Coupon SAVE100", amount: -100 },
+      { label: "Delivery", amount: 120 },
+      { label: "Adjustment", amount: -50 },
+    ]);
+    expect(a.rows.reduce((t, r) => t + r.amount, 0)).toBe(a.total);
+    expect(a.total).toBe(970);
+    // The VAT is inside the total, shown after it.
+    expect(a.vat).toEqual([{ label: "Includes VAT 5%", amount: 42.86 }]);
+    // The line as ordered: before the discount, VAT inside.
+    expect(a.items.map((i) => i.ordered)).toEqual([1000]);
+  });
+
+  it("asks the queue for the day the order was placed, in Dhaka", () => {
+    const url = new URL(dayQueuePath("2026-12-31T19:00:00Z"), "http://x");
+    expect(url.searchParams.get("from")).toBe("2027-01-01");
+    expect(url.searchParams.get("to")).toBe("2027-01-01");
+    expect(url.searchParams.get("limit")).toBe("200");
+  });
+});
+
 describe("how a row reads", () => {
+  it("names a parcel's courier", () => {
+    expect(courierLabel("own_delivery", "Own delivery")).toBe("Own delivery");
+    expect(courierLabel("pathao", "Pathao")).toBe("Pathao");
+    expect(courierLabel("redx", "Pathao")).toBe("redx");
+    expect(courierLabel(null, "Pathao")).toBeNull();
+  });
+
   it("says how old an order is in minutes, hours or days", () => {
     const now = Date.parse("2027-01-01T12:00:00Z");
     expect(ageText("2027-01-01T11:48:00Z", now)).toBe("12m");

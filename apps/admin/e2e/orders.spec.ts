@@ -9,6 +9,9 @@ const client = process.env.CLIENT ?? "client";
 // Order 1100: the newest, a new COD order not called yet. Order 1087: shipped with Pathao.
 const FIRST = "order_01JG3Z8Q4W5E6R7T8Y9W0V1000";
 const SHIPPED = "order_01JG3Z8Q4W5E6R7T8Y9W0V1013";
+// Order 1097: packed, paid another way, with a ৳100 coupon. Order 1095: own delivery.
+const COUPON = "order_01JG3Z8Q4W5E6R7T8Y9W0V1003";
+const OWN = "order_01JG3Z8Q4W5E6R7T8Y9W0V1005";
 
 const MANAGER = [
   "orders.view",
@@ -165,8 +168,10 @@ test("finds an order by number anywhere, and opens it", async ({ page }) => {
   await as(page, MANAGER);
   await page.goto("/orders");
   await page.getByRole("searchbox", { name: "Find an order" }).fill(no(1097));
-  await expect(page).toHaveURL(/q=%231097/);
   await expect(page.getByRole("heading", { name: "Orders found: 1" })).toBeVisible();
+  // The text stays on the page: no number, name or phone in the address or the history.
+  expect(page.url()).not.toContain("1097");
+  expect(page.url()).not.toContain("q=");
   // While searching, the stage filters are off.
   await expect(page.getByRole("combobox", { name: "Payment" })).toBeDisabled();
   await page.getByRole("link", { name: `Open order ${no(1097)}` }).click();
@@ -178,6 +183,48 @@ test("finds an order by number anywhere, and opens it", async ({ page }) => {
 
   await page.getByRole("searchbox", { name: "Find an order" }).fill("nobody at all");
   await expect(page.getByText("No order matches.", { exact: false })).toBeVisible();
+});
+
+test("opened from a link: stage and payment from the queue, no COD step on a non-COD order", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await as(page, MANAGER);
+  // #1097 is packed and not COD; the New tab does not list it, so the drawer asks the queue.
+  await page.goto(`/orders?tab=new&order=${COUPON}`);
+  const d = drawer(page);
+  await expect(d.getByRole("heading", { name: `Order ${no(1097)}` })).toBeVisible();
+  await expect(d.getByText("Packed", { exact: true })).toBeVisible();
+  await expect(d).toContainText("Other: Another way of paying");
+  await expect(d.getByRole("link", { name: /^Pack \(opens/ })).toBeVisible();
+  await expect(d.getByRole("link", { name: /^Record a COD call/ })).toHaveCount(0);
+  expect(await apiLog()).toContain("GET /admin/order-queue");
+  // Amounts as the invoice: products before the coupon, the coupon once, the total.
+  const amounts = d.getByRole("definition");
+  await expect(d).toContainText("Coupon SAVE100");
+  await expect(amounts.filter({ hasText: "− ৳100" })).toHaveCount(1);
+  await expect(d).toContainText("৳4,900");
+  await expect(d).toContainText("৳4,920");
+});
+
+test("own delivery is named, and closing the drawer keeps the page", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await as(page, MANAGER);
+  await page.goto(`/orders?page=2`);
+  await page.goto(`/orders?page=2&order=${OWN}`);
+  await expect(drawer(page)).toContainText("Parcel 1 · Own delivery");
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/orders\?page=2$/);
+});
+
+test("Warehouse past the first 200 orders: a hint, not a refusal", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await as(page, WAREHOUSE);
+  await page.goto("/orders?page=5");
+  await expect(page.getByText("Your role sees the first 200 orders of a list")).toBeVisible();
+  expect(await apiLog()).not.toContain("GET /admin/order-queue");
+  await page.getByRole("button", { name: "Back to the first page" }).click();
+  await expect(page.locator("table tbody tr")).toHaveCount(50);
 });
 
 test("Warehouse: 31 days, its own steps only, no history", async ({ page }) => {

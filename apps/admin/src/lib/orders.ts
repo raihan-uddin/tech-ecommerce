@@ -1,4 +1,5 @@
 import { formatNumber } from "@technova/ui";
+import { orderAmounts, type AmountsLine, type AmountsOrder } from "@technova/clients/order-amounts";
 import { isOrderId } from "./admin-api.ts";
 import { ORDERS } from "./messages.ts";
 
@@ -84,8 +85,6 @@ export type ListParams = {
   delivery: Delivery | "";
   courier: string;
   codCall: (typeof COD_CALLS)[number] | "";
-  /** Find an order by number, name or phone. */
-  q: string;
   page: number;
   /** The order open in the drawer. */
   order: string;
@@ -97,7 +96,6 @@ export const DEFAULTS: ListParams = {
   delivery: "",
   courier: "",
   codCall: "",
-  q: "",
   page: 1,
   order: "",
 };
@@ -105,7 +103,10 @@ export const DEFAULTS: ListParams = {
 const oneOf = <T extends string>(list: readonly T[], value: string | null): T | "" =>
   list.find((v) => v === value) ?? "";
 
-/** The list's state from the page's URL; anything unknown is the default. */
+/**
+ * The list's state from the page's URL; anything unknown is the default. The search text is not
+ * in it: names and phone numbers would stay in the browser's history and in a sign-in `next`.
+ */
 export function parseParams(search: URLSearchParams): ListParams {
   const page = Number(search.get("page"));
   const courier = (search.get("courier") ?? "").trim().slice(0, 100);
@@ -116,7 +117,6 @@ export function parseParams(search: URLSearchParams): ListParams {
     delivery: oneOf(DELIVERIES, search.get("delivery")),
     courier,
     codCall: oneOf(COD_CALLS, search.get("cod_call")),
-    q: (search.get("q") ?? "").trim().slice(0, 100),
     page: Number.isInteger(page) && page > 1 && page <= 10_000 ? page : 1,
     order: isOrderId(order) ? order : "",
   };
@@ -130,7 +130,6 @@ export function toSearch(p: ListParams): string {
   if (p.delivery) out.set("delivery", p.delivery);
   if (p.courier) out.set("courier", p.courier);
   if (p.codCall) out.set("cod_call", p.codCall);
-  if (p.q) out.set("q", p.q);
   if (p.page > 1) out.set("page", String(p.page));
   if (p.order) out.set("order", p.order);
   return out.toString();
@@ -198,20 +197,103 @@ const DETAIL_FIELDS = [
   "display_id",
   "created_at",
   "email",
+  "metadata",
+  // What orderAmounts reads (packages/clients), as the invoice asks it (lib/invoice/data.ts).
   "total",
   "item_total",
+  "item_discount_total",
   "shipping_total",
-  "discount_total",
-  "tax_total",
-  "metadata",
-  "*items",
-  "*shipping_address",
-  "*fulfillments",
-  "*fulfillments.labels",
+  "credit_line_total",
+  "promotions.id",
+  "promotions.code",
+  "promotions.is_automatic",
+  "items.id",
+  "items.title",
+  "items.product_title",
+  "items.variant_title",
+  "items.variant_sku",
+  "items.thumbnail",
+  "items.quantity",
+  "items.unit_price",
+  "items.original_total",
+  "items.total",
+  "items.adjustments.code",
+  "items.adjustments.promotion_id",
+  "items.adjustments.is_tax_inclusive",
+  "items.adjustments.amount",
+  "items.detail.return_received_quantity",
+  "items.detail.return_dismissed_quantity",
+  "items.tax_lines.rate",
+  "items.tax_lines.total",
+  "items.metadata",
+  "shipping_methods.tax_lines.rate",
+  "shipping_methods.tax_lines.total",
+  "shipping_address.first_name",
+  "shipping_address.last_name",
+  "shipping_address.phone",
+  "shipping_address.address_1",
+  "shipping_address.address_2",
+  "shipping_address.city",
+  "shipping_address.province",
+  "shipping_address.postal_code",
+  "fulfillments.id",
+  "fulfillments.created_at",
+  "fulfillments.shipped_at",
+  "fulfillments.delivered_at",
+  "fulfillments.canceled_at",
+  "fulfillments.metadata",
+  "fulfillments.labels.tracking_number",
 ].join(",");
 
 export const detailPath = (id: string): `/admin/${string}` =>
   `/admin/orders/${id}?fields=${encodeURIComponent(DETAIL_FIELDS)}`;
+
+/**
+ * The queue's rows of the day an order was placed (Dhaka): its stage and payment as the queue
+ * works them out, for an order opened from the search or a link. One day fits in one page; a
+ * role without customers.export may read it too (200 rows, 1 day).
+ */
+export function dayQueuePath(createdAt: string): `/admin/${string}` {
+  const day = new Date(Date.parse(createdAt) + 6 * 3600_000).toISOString().slice(0, 10);
+  const out = new URLSearchParams({ tab: "all", from: day, to: day, limit: "200", offset: "0" });
+  return `/admin/order-queue?${out.toString()}`;
+}
+
+export type AmountRow = { label: string; amount: number };
+
+/**
+ * The drawer's amounts, the same as the invoice and the customer's order page (orderAmounts,
+ * issue 2122): products before the discount, each discount, what came back, delivery, the
+ * payment fee, an adjustment (a credit line), then the total. The VAT is inside the total.
+ */
+export function amountRows(order: OrderDetail) {
+  const a = orderAmounts(order);
+  const D = ORDERS.drawer;
+  const rows: AmountRow[] = [
+    { label: D.subtotal, amount: a.subtotal },
+    ...a.discounts.map((d) => ({
+      label: d.code ? D.coupon(d.code) : D.discount,
+      amount: -d.amount,
+    })),
+    ...(a.returned > 0 ? [{ label: D.returned, amount: -a.returned }] : []),
+    { label: D.shipping, amount: a.delivery },
+    ...(a.fee ? [{ label: D.fee(formatNumber(a.fee.percent)), amount: a.fee.amount }] : []),
+    ...(a.adjustment ? [{ label: D.adjustment, amount: a.adjustment }] : []),
+  ];
+  return {
+    items: a.items,
+    rows,
+    vat: a.vat.map((v) => ({ label: D.vat(formatNumber(v.rate_pct)), amount: v.amount })),
+    total: a.total,
+  };
+}
+
+/** A parcel's courier: the queue's name for it, "Own delivery", or the code as stored. */
+export function courierLabel(code: string | null, named: string | null): string | null {
+  if (!code) return null;
+  if (code === "own_delivery") return ORDERS.courier.own;
+  return named && named.toLowerCase() === code.toLowerCase() ? named : code;
+}
 
 export const historyPath = (id: string): `/admin/${string}` =>
   `/admin/audit?${new URLSearchParams({ entity_id: id, limit: "20", offset: "0" }).toString()}`;
@@ -227,28 +309,25 @@ export type OrderAddress = {
   postal_code?: string | null;
 };
 
-export type OrderDetail = {
+export type OrderItem = AmountsLine & {
+  id: string;
+  title: string;
+  product_title?: string | null;
+  variant_title?: string | null;
+  variant_sku?: string | null;
+  thumbnail?: string | null;
+  quantity: number;
+  unit_price: number;
+};
+
+export type OrderDetail = Omit<AmountsOrder<OrderItem>, "items" | "total"> & {
   id: string;
   display_id: number;
   created_at: string;
   email?: string | null;
   total: number;
-  item_total?: number | null;
-  shipping_total?: number | null;
-  discount_total?: number | null;
-  tax_total?: number | null;
   metadata?: Record<string, unknown> | null;
-  items?: {
-    id: string;
-    title: string;
-    product_title?: string | null;
-    variant_title?: string | null;
-    variant_sku?: string | null;
-    thumbnail?: string | null;
-    quantity: number;
-    unit_price: number;
-    total?: number | null;
-  }[];
+  items?: OrderItem[];
   shipping_address?: OrderAddress | null;
   fulfillments?: {
     id: string;
