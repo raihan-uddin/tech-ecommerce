@@ -2,7 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
-import { recordAudit } from "../../../../../lib/audit/record";
+import { recordAudit, recordAudits, type AuditActor } from "../../../../../lib/audit/record";
 import {
   hasRules,
   isFlash,
@@ -22,15 +22,19 @@ import { BULK_KEY } from "../../../../../lib/quantity-prices";
 import { can, staffAccess } from "../../../../../lib/rbac/guard";
 import { CURRENCY } from "../../../../../lib/seed-store";
 import { revalidateStorefront } from "../../../../../lib/settings/revalidate";
-import { CAP_WARNING } from "../flash-deal/route";
 import {
   soldOutLock,
   syncFlashDealSoldOutWorkflow,
 } from "../../../../../workflows/pricing/sync-flash-deal-sold-out";
 import {
+  AUDIT_PRICES_PER_ENTRY,
   campaignAudit,
   fillPriceCampaignWorkflow,
 } from "../../../../../workflows/pricing/fill-price-campaign";
+
+/** After a fill, the caps could not be checked: the new deal prices are already live. */
+export const CAMPAIGN_CAP_WARNING =
+  "Saved, but the sold-out check could not run. A sold-out product may be on sale at the deal price. Save again in a moment.";
 
 export const FillCampaignBody = z
   .object({
@@ -114,19 +118,8 @@ export async function POST(
     try {
       await fillPriceCampaignWorkflow(req.scope).run({ input });
     } catch (err) {
-      // The workflow undid its steps: the log says so beside "started".
-      await recordAudit(req.scope, {
-        action: "price_list.campaign.failed",
-        entity_type: "price_list",
-        entity_id: list.id,
-        before: null,
-        after: { changed: false, error: (err as Error).name },
-        actor: input.actor,
-      }).catch((auditErr: Error) =>
-        req.scope
-          .resolve(ContainerRegistrationKeys.LOGGER)
-          .error(`[price-campaign] failed-fill entry not written: ${auditErr.name}`),
-      );
+      // The workflow undoes its steps, but an undo can fail too: the log says what is there now.
+      await logFailedFill(req, list, input.was, keptBefore, err as Error);
       throw err;
     }
     return { answer, flash: isFlash(list) };
@@ -143,7 +136,7 @@ export async function POST(
       });
     } catch (err) {
       logger.error(`[price-campaign] cap check after a fill failed: ${(err as Error).message}`);
-      warning = CAP_WARNING;
+      warning = CAMPAIGN_CAP_WARNING;
     }
   }
   void revalidateStorefront(["listing"], logger);
@@ -207,4 +200,76 @@ async function withListLock<T>(
     // The flash deal's sold-out sync writes the same prices and copy: never at the same time.
     return container.resolve(Modules.LOCKING).execute(soldOutLock(listId), fn, { timeout: 10 });
   });
+}
+
+type PriceRow = { variant_id: string; amount: number };
+const priceKey = (rows: PriceRow[]) =>
+  rows
+    .map((r) => `${r.variant_id}:${r.amount}`)
+    .sort()
+    .join(",");
+
+/**
+ * `price_list.campaign.failed`, checked, not assumed: the list's prices, campaign settings and
+ * kept sold-out prices are read again and compared with those from before the fill. Changed (or
+ * unreadable): `changed: true`, and the prices there now in parts of 100
+ * (`price_list.campaign.prices`, `state: "after_failed_fill"`). A failure here is logged only:
+ * the fill's own error is the answer.
+ */
+async function logFailedFill(
+  req: MedusaRequest,
+  list: FlashList,
+  was: PriceRow[],
+  keptBefore: Record<string, StoredPrice[]>,
+  error: Error,
+) {
+  const actor: AuditActor = auditActor(req);
+  let now: PriceRow[] | null = null;
+  let changed = true;
+  try {
+    now = (await listDealPrices(req.scope, list.id)).map((p) => ({
+      variant_id: p.variant_id,
+      amount: p.amount,
+    }));
+    const [fresh] = (await req.scope
+      .resolve(Modules.PRICING)
+      .listPriceLists({ id: [list.id] }, { select: LIST_FIELDS, take: 1 })) as FlashList[];
+    changed =
+      !fresh ||
+      priceKey(now) !== priceKey(was) ||
+      JSON.stringify(fresh.metadata?.[CAMPAIGN_KEY] ?? null) !==
+        JSON.stringify(list.metadata?.[CAMPAIGN_KEY] ?? null) ||
+      JSON.stringify(soldOutPrices(fresh.metadata)) !== JSON.stringify(keptBefore);
+  } catch {
+    // Unreadable: counted as changed (set above).
+  }
+  const base = { entity_type: "price_list", entity_id: list.id } as const;
+  const rows =
+    changed && now ? [...now].sort((x, y) => x.variant_id.localeCompare(y.variant_id)) : [];
+  const parts = Math.ceil(rows.length / AUDIT_PRICES_PER_ENTRY);
+  try {
+    await recordAudits(req.scope, actor, [
+      {
+        ...base,
+        action: "price_list.campaign.failed",
+        before: null,
+        after: { changed, readable: now !== null, prices: now?.length ?? null, error: error.name },
+      },
+      ...Array.from({ length: parts }, (_, i) => ({
+        ...base,
+        action: "price_list.campaign.prices",
+        before: null,
+        after: {
+          state: "after_failed_fill",
+          part: i + 1,
+          of: parts,
+          prices: rows.slice(i * AUDIT_PRICES_PER_ENTRY, (i + 1) * AUDIT_PRICES_PER_ENTRY),
+        },
+      })),
+    ]);
+  } catch (auditErr) {
+    req.scope
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .error(`[price-campaign] failed-fill entry not written: ${(auditErr as Error).name}`);
+  }
 }

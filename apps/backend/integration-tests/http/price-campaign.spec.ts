@@ -384,6 +384,65 @@ medusaIntegrationTestRunner({
         }
       });
 
+      it("a failed fill logs what is there now, checked, not assumed", async () => {
+        const id = await newList();
+        expect((await post(`price-lists/${id}/campaign`, { campaign: scope() })).status).toBe(200);
+        const before = await listPrices(id);
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const pricing = container.resolve(Modules.PRICING);
+        // The fill's own log entry (its last step) fails: the workflow undoes its steps.
+        const real = audit.createAuditEntries.bind(audit);
+        let calls = 0;
+        const write = jest.spyOn(audit, "createAuditEntries").mockImplementation(((
+          data: unknown,
+        ) => {
+          calls += 1;
+          if (calls === 2) return Promise.reject(new Error("audit down"));
+          return real(data as never);
+        }) as never);
+        const failed = async () =>
+          (
+            await audit.listAuditEntries({ entity_id: id, action: "price_list.campaign.failed" })
+          ).map((e) => (e.after as { changed: boolean }).changed);
+        try {
+          const other = { campaign: { ...scope(), value: 10 } };
+          // Undone cleanly: nothing changed.
+          expect((await post(`price-lists/${id}/campaign`, other)).status).toBeGreaterThanOrEqual(
+            400,
+          );
+          expect(await listPrices(id)).toEqual(before);
+          expect(await failed()).toEqual([false]);
+
+          // An undo fails too: the removed prices cannot come back. Logged as changed, with
+          // what is there now.
+          calls = 0;
+          const restore = jest
+            .spyOn(pricing, "restorePrices")
+            .mockRejectedValue(new Error("restore failed") as never);
+          try {
+            expect((await post(`price-lists/${id}/campaign`, other)).status).toBeGreaterThanOrEqual(
+              400,
+            );
+          } finally {
+            restore.mockRestore();
+          }
+          expect(await listPrices(id)).not.toEqual(before);
+          expect((await failed()).sort()).toEqual([false, true]);
+          const after = await audit.listAuditEntries({
+            entity_id: id,
+            action: "price_list.campaign.prices",
+          });
+          const now = await listPrices(id);
+          if (now.length) {
+            expect(
+              after.some((e) => (e.after as { state?: string }).state === "after_failed_fill"),
+            ).toBe(true);
+          }
+        } finally {
+          write.mockRestore();
+        }
+      });
+
       it("never touches the bulk prices, a customer group's prices or a hand-priced list", async () => {
         const pricing = container.resolve(Modules.PRICING);
         const made = async (title: string, more: object) => {
