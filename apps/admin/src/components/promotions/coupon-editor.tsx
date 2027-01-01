@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Select, Toggle, cx } from "@technova/ui";
+import { Select, Toggle } from "@technova/ui";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
@@ -16,6 +16,7 @@ import {
   fromDhakaInput,
   isSimpleCoupon,
   minimumBatch,
+  minimumOf,
   newCouponBody,
   type CouponDraft,
   type Promotion,
@@ -25,6 +26,7 @@ import { useLeaveWarning } from "../product/use-leave-warning.ts";
 import { ErrorState, LoadingState } from "../screen-state.tsx";
 import { Card, PageHeader, TextField, pillClass, useToast } from "../ui/index.ts";
 import { StatePill } from "./promotions-screen.tsx";
+import { RadioPills } from "./radio-pills.tsx";
 import { useNow } from "./use-now.ts";
 
 const T = PROMOTIONS.coupon;
@@ -49,6 +51,9 @@ export function CouponEditor({ id }: { id: string | null }) {
   return <Editor key={JSON.stringify(loaded.data)} saved={loaded.data} />;
 }
 
+/** Where a save stopped: making the coupon, changing it, or switching it on or off. */
+type Stage = "create" | "change" | "status";
+
 /** What went wrong, in words for the person; `below` offers "Switch on anyway". */
 type Failure = { text: string; below?: boolean };
 
@@ -60,13 +65,30 @@ function Editor({ saved }: { saved: Promotion | null }) {
   const initial = useMemo(() => (saved ? draftOfCoupon(saved) : emptyCoupon()), [saved]);
   const [draft, setDraft] = useState<CouponDraft>(initial);
   const [showErrors, setShowErrors] = useState(false);
-  // A new coupon refused at switch-on comes here saved as a draft, with `?below=1`.
-  const cameBelow = useSearchParams().get("below") === "1";
+  // A new coupon whose later step failed comes here saved, with `?failed=below|partly`.
+  const failedBefore = useSearchParams().get("failed");
   const [failure, setFailure] = useState<Failure | null>(
-    cameBelow && saved ? { text: T.belowMargin, below: true } : null,
+    saved && failedBefore === "below"
+      ? { text: T.belowMargin, below: true }
+      : saved && failedBefore === "partly"
+        ? { text: T.partly }
+        : null,
   );
   const [reason, setReason] = useState("");
   const simple = !saved || isSimpleCoupon(saved);
+  // The dates live in a Medusa campaign: changed here only when this coupon is its only one.
+  const campaignId = saved?.campaign?.id ?? null;
+  const sharing = useQuery({
+    queryKey: ["coupon-campaign", campaignId],
+    queryFn: () =>
+      adminFetch<{ campaign: { id: string; promotions?: { id: string }[] | null } }>(
+        `/admin/campaigns/${campaignId}?fields=id,promotions.id`,
+      ),
+    enabled: campaignId !== null,
+  });
+  const datesLocked =
+    campaignId !== null &&
+    (!sharing.isSuccess || (sharing.data.campaign.promotions ?? []).length > 1);
   const dirty = isDirty(initial, draft);
   useLeaveWarning(dirty);
   const errors = checkCoupon(draft, T.checks);
@@ -86,64 +108,83 @@ function Editor({ saved }: { saved: Promotion | null }) {
   const save = useMutation({
     mutationFn: async (): Promise<string> => {
       let promotion = saved;
-      if (!promotion) {
-        // Made as a draft first: switching on is the last step, where the margin check answers.
-        const made = await adminFetch<{ promotion: Promotion }>("/admin/promotions", {
-          method: "POST",
-          body: { ...newCouponBody(draft, CURRENCY), status: "draft" },
-        });
-        promotion = made.promotion;
-      } else {
-        await adminFetch(`/admin/promotions/${promotion.id}`, {
-          method: "POST",
-          body: {
-            code: draft.code.trim(),
-            application_method: {
-              type: draft.type,
-              value: Number(draft.value),
-              currency_code: CURRENCY,
+      let stage: Stage = saved ? "change" : "create";
+      try {
+        const batch = minimumBatch(saved, draft.minimum);
+        const writeMinimum = async () => {
+          if (batch) {
+            await adminFetch(`/admin/promotions/${promotion!.id}/rules/batch`, {
+              method: "POST",
+              body: batch,
+            });
+          }
+        };
+        if (!promotion) {
+          // Made as a draft first: switching on is the last step, where the margin check answers.
+          const made = await adminFetch<{ promotion: Promotion }>("/admin/promotions", {
+            method: "POST",
+            body: { ...newCouponBody(draft, CURRENCY), status: "draft" },
+          });
+          promotion = made.promotion;
+          stage = "change";
+          await writeMinimum();
+        } else {
+          // A stricter minimum goes first, so a bigger discount never meets the old minimum.
+          const before = minimumOf(promotion);
+          const after = draft.minimum.trim() ? Number(draft.minimum.trim()) : null;
+          const stricter = after !== null && (before === null || after > before);
+          if (stricter) await writeMinimum();
+          await adminFetch(`/admin/promotions/${promotion.id}`, {
+            method: "POST",
+            body: {
+              code: draft.code.trim(),
+              application_method: {
+                type: draft.type,
+                value: Number(draft.value),
+                currency_code: CURRENCY,
+              },
+              metadata: { ...(promotion.metadata ?? {}), show_on_offers: draft.offersPage },
             },
-            metadata: { ...(promotion.metadata ?? {}), show_on_offers: draft.offersPage },
-          },
-        });
-        await saveDates(promotion, draft);
-      }
-      const batch = minimumBatch(saved, draft.minimum);
-      if (batch) {
-        await adminFetch(`/admin/promotions/${promotion.id}/rules/batch`, {
-          method: "POST",
-          body: batch,
-        });
-      }
-      if (draft.status !== (saved?.status ?? "draft")) {
-        try {
+          });
+          if (!stricter) await writeMinimum();
+          if (!datesLocked) await saveDates(promotion, draft);
+        }
+        if (draft.status !== (saved?.status ?? "draft")) {
+          stage = "status";
           await adminFetch(`/admin/promotions/${promotion.id}`, {
             method: "POST",
             body: { status: draft.status },
           });
-        } catch (err) {
-          throw Object.assign(err instanceof Error ? err : new Error(String(err)), {
-            savedId: promotion.id,
-          });
         }
+        return promotion.id;
+      } catch (err) {
+        throw Object.assign(err instanceof Error ? err : new Error(String(err)), {
+          savedId: promotion?.id,
+          stage,
+        });
       }
-      return promotion.id;
     },
     onSuccess: done,
-    onError: (err: Error & { savedId?: string }) => {
-      if (err instanceof ApiError && err.status === 409 && "savedId" in err) {
-        setFailure({ text: T.belowMargin, below: true });
-      } else if (
-        err instanceof ApiError &&
-        err.status === 400 &&
-        /exist|unique/i.test(err.detail ?? "")
-      ) {
-        setFailure({ text: T.taken });
-      } else setFailure({ text: T.failed });
-      const below = err instanceof ApiError && err.status === 409;
-      if (err.savedId && !saved) {
-        router.replace(`/promotions/coupons/${err.savedId}${below ? "?below=1" : ""}`);
+    onError: (err: Error & { savedId?: string; stage?: Stage }) => {
+      const status = err instanceof ApiError ? err.status : 0;
+      const taken =
+        status === 422 ||
+        (status === 400 && err instanceof ApiError && /exist|unique/i.test(err.detail ?? ""));
+      const below = status === 409 && err.stage === "status";
+      // A new coupon that exists already: its own page, saying what went wrong.
+      if (!saved && err.savedId) {
+        router.replace(`/promotions/coupons/${err.savedId}?failed=${below ? "below" : "partly"}`);
+        return;
       }
+      setFailure(
+        taken
+          ? { text: T.taken }
+          : below
+            ? { text: T.belowMargin, below: true }
+            : status === 409
+              ? { text: T.belowMarginEdit }
+              : { text: T.failed },
+      );
     },
   });
 
@@ -241,25 +282,15 @@ function Editor({ saved }: { saved: Promotion | null }) {
             autoCapitalize="characters"
             className="font-mono"
           />
-          <div role="radiogroup" aria-label={T.kind} className="flex flex-wrap gap-2">
-            {(["percentage", "fixed"] as const).map((type) => (
-              <button
-                key={type}
-                type="button"
-                role="radio"
-                aria-checked={draft.type === type}
-                onClick={() => set("type", type)}
-                className={cx(
-                  "rounded-full px-3.5 py-1.5 text-body-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
-                  draft.type === type
-                    ? "bg-brand-primary text-brand-on-primary"
-                    : "border border-line-default bg-surface-card text-fg-primary",
-                )}
-              >
-                {type === "percentage" ? T.percent : T.amount}
-              </button>
-            ))}
-          </div>
+          <RadioPills
+            label={T.kind}
+            value={draft.type}
+            options={[
+              { value: "percentage", label: T.percent },
+              { value: "fixed", label: T.amount },
+            ]}
+            onChange={(type) => set("type", type)}
+          />
           <TextField
             label={T.value(draft.type)}
             inputMode="numeric"
@@ -278,23 +309,23 @@ function Editor({ saved }: { saved: Promotion | null }) {
           <p className="text-caption text-fg-muted">{T.noLimit}</p>
         </Card>
         <Card title={T.status}>
-          <div className="grid gap-3 md:grid-cols-2">
-            <TextField
-              label={T.starts}
-              type="datetime-local"
-              value={draft.starts}
-              onValueChange={(v) => set("starts", v)}
-              error={shown.starts}
-            />
-            <TextField
-              label={T.ends}
-              type="datetime-local"
-              value={draft.ends}
-              onValueChange={(v) => set("ends", v)}
-              error={shown.ends}
-            />
-          </div>
-          <p className="text-caption text-fg-muted">{T.datesHelp}</p>
+          <fieldset disabled={datesLocked} className="grid min-w-0 gap-3 md:grid-cols-2">
+            {(["starts", "ends"] as const).map((k) => (
+              <TextField
+                key={k}
+                label={T[k]}
+                type="datetime-local"
+                // A saved time with seconds (23:59:59) keeps them.
+                step={draft[k].length > 16 ? 1 : 60}
+                value={draft[k]}
+                onValueChange={(v) => set(k, v)}
+                error={shown[k]}
+              />
+            ))}
+          </fieldset>
+          <p className="text-caption text-fg-muted">
+            {datesLocked && sharing.isSuccess ? T.sharedDates : T.datesHelp}
+          </p>
           <Select
             label={T.status}
             helper={T.statusHelp}

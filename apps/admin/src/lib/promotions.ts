@@ -7,18 +7,23 @@
 /** Dhaka has no daylight saving: always UTC+6. */
 const DHAKA_OFFSET_MS = 6 * 3_600_000;
 
-/** An ISO time as a `datetime-local` value in Dhaka ("2027-01-05T10:00"), or "". */
+/**
+ * An ISO time as a `datetime-local` value in Dhaka ("2027-01-05T10:00"), or "". Seconds are kept
+ * when there are any ("…T23:59:59"), so saving an unchanged end does not move it.
+ */
 export function toDhakaInput(iso: string | null | undefined): string {
   if (!iso) return "";
   const t = new Date(iso).getTime();
   if (Number.isNaN(t)) return "";
-  return new Date(t + DHAKA_OFFSET_MS).toISOString().slice(0, 16);
+  const local = new Date(t + DHAKA_OFFSET_MS).toISOString();
+  return local.slice(17, 19) === "00" ? local.slice(0, 16) : local.slice(0, 19);
 }
 
 /** A `datetime-local` value typed in Dhaka time, as an ISO time; null for "" or nonsense. */
 export function fromDhakaInput(value: string): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
-  const t = Date.parse(`${value}:00+06:00`);
+  const m = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(:\d{2})?$/.exec(value);
+  if (!m) return null;
+  const t = Date.parse(`${m[1]}${m[2] ?? ":00"}+06:00`);
   return Number.isNaN(t) ? null : new Date(t).toISOString();
 }
 
@@ -184,13 +189,16 @@ export function checkCampaign(draft: CampaignDraft, T: CampaignCheckTexts): Camp
   return e;
 }
 
-/** The body of POST /admin/price-lists(/:id): the list's own fields. */
-export function listBody(draft: CampaignDraft) {
+/**
+ * The body of POST /admin/price-lists(/:id): the list's own fields. `active` is the status to
+ * write now (switching on is the last step of a save, see campaignSteps).
+ */
+export function listBody(draft: CampaignDraft, active = draft.active) {
   return {
     title: draft.title.trim(),
     // Medusa requires a description; the shop shows neither.
     description: draft.title.trim(),
-    status: draft.active ? "active" : "draft",
+    status: active ? "active" : "draft",
     starts_at: draft.starts ? fromDhakaInput(draft.starts) : null,
     ends_at: draft.ends ? fromDhakaInput(draft.ends) : null,
   };
@@ -213,12 +221,28 @@ export const emptyCampaign = (): CampaignDraft => ({
   quantity: "",
 });
 
+/**
+ * The one quantity the form shows for the products' deal quantities: "" for no limit. `mixed`
+ * when they differ (or some have one and some not): the form then shows "" and sends nothing
+ * unless staff type one, so saving never drops the caps set per product.
+ */
+export function flashQuantity(quantities: readonly (number | null)[]): {
+  value: string;
+  mixed: boolean;
+} {
+  const kinds = [...new Set(quantities.map((q) => q ?? "none"))];
+  if (!kinds.length || (kinds.length === 1 && kinds[0] === "none")) {
+    return { value: "", mixed: false };
+  }
+  if (kinds.length === 1) return { value: String(kinds[0]), mixed: false };
+  return { value: "", mixed: true };
+}
+
 export function draftOfList(
   list: PriceList,
-  flash: { enabled: boolean; quantities: number[] } | null,
+  flash: { enabled: boolean; quantities: readonly (number | null)[] } | null,
 ): CampaignDraft {
   const c = campaignOf(list);
-  const quantities = [...new Set(flash?.quantities ?? [])];
   return {
     title: list.title,
     active: list.status === "active",
@@ -231,9 +255,64 @@ export function draftOfList(
       product_ids: c?.product_ids ?? [],
     },
     flash: flash?.enabled ?? false,
-    // One number for all: shown only when every product has the same one.
-    quantity: quantities.length === 1 ? String(quantities[0]) : "",
+    quantity: flashQuantity(flash?.quantities ?? []).value,
   };
+}
+
+/**
+ * Whether a save must fill the list again (replace its prices): a new or still empty campaign, or
+ * another scope, discount or below-margin choice. Otherwise the fill is skipped, so a change of
+ * name or dates never drops the products the Owner included below the margin.
+ */
+export function needsFill(
+  saved: CampaignMeta | null,
+  draft: CampaignDraft,
+  includeBelowMargin: boolean,
+): boolean {
+  const body = scopeBody(draft);
+  if (!saved || !body) return true;
+  const same = (a: readonly string[], b: readonly string[]) =>
+    a.length === b.length && a.every((x, i) => x === b[i]);
+  return !(
+    same(saved.brand_ids, body.brand_ids) &&
+    same(saved.category_ids, body.category_ids) &&
+    same(saved.product_ids, body.product_ids) &&
+    saved.type === body.type &&
+    saved.value === body.value &&
+    (saved.include_below_margin === true) === includeBelowMargin
+  );
+}
+
+export type CampaignStep = "create" | "fields" | "fill" | "flash" | "on";
+
+/**
+ * The order of a campaign's writes, so the shop never sells at a price staff did not confirm:
+ * a new list is made switched off; the prices are filled before anything switches it on; the
+ * flash deal comes after the prices; switching on is last. Switching off is first and never
+ * waits for the fill.
+ */
+export function campaignSteps(o: {
+  /** No list yet (a failed first save keeps the list it made: then false). */
+  isNew: boolean;
+  wasActive: boolean;
+  active: boolean;
+  /** Name or dates changed (or the list made by a failed first save). */
+  fields: boolean;
+  fill: boolean;
+  flash: boolean;
+}): CampaignStep[] {
+  const then = (...steps: (CampaignStep | false)[]) =>
+    steps.filter((x): x is CampaignStep => x !== false);
+  if (o.isNew) return then("create", o.fill && "fill", o.flash && "flash", o.active && "on");
+  // Switching off: at once, with the other fields; what follows can fail without selling.
+  if (o.wasActive && !o.active) return then("fields", o.fill && "fill", o.flash && "flash");
+  // Otherwise the new prices come first: new dates never run the old prices longer.
+  return then(
+    o.fill && "fill",
+    o.fields && "fields",
+    o.flash && "flash",
+    o.active && !o.wasActive && "on",
+  );
 }
 
 /** What the preview and the fill answer (apps/backend/src/lib/price-campaign.ts). */
@@ -307,7 +386,11 @@ export function isSimpleCoupon(p: Promotion): boolean {
     p.type === "standard" &&
     m?.target_type === "order" &&
     (m.type === "percentage" || m.type === "fixed") &&
-    others.length === 0
+    others.length === 0 &&
+    // A usage limit or a budget is not shown here (chapter 6: none for now): old admin.
+    (p.limit ?? null) === null &&
+    (p.campaign?.budget?.limit ?? null) === null &&
+    !p.campaign?.budget
   );
 }
 
@@ -463,12 +546,13 @@ export function oldAdminLink(
 export function promotionRights(staff: { role: string; permissions: readonly string[] }) {
   const owner = staff.role === "owner";
   const has = (k: string) => owner || staff.permissions.includes(k);
+  // Campaigns need cost.view too, as on the API.
+  const cost = has("cost.view");
   return {
-    view: has("prices.view"),
-    edit: has("prices.edit"),
+    view: has("prices.view") && cost,
+    edit: has("prices.edit") && cost,
     owner,
-    /** Margins and the names of products below them come only with cost.view. */
-    cost: has("cost.view"),
+    cost,
   };
 }
 

@@ -25,6 +25,7 @@ describe("promotions pass-through", () => {
       ["POST", `/admin/promotions/${PROMO}/activate`],
       ["POST", "/admin/campaigns"],
       ["POST", `/admin/campaigns/${CAMP}`],
+      ["GET", `/admin/campaigns/${CAMP}`],
     ] as const) {
       expect([method, path, allowedRoute(method, path) !== null]).toEqual([method, path, true]);
     }

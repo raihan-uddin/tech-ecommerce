@@ -70,7 +70,8 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["POST"], path: "/admin/promotions/:promotion/rules/batch" },
   { methods: ["POST"], path: "/admin/promotions/:promotion/activate" },
   { methods: ["POST"], path: "/admin/campaigns" },
-  { methods: ["POST"], path: "/admin/campaigns/:campaign" },
+  // GET: how many coupons share the dates (only then are they read-only here).
+  { methods: ["GET", "POST"], path: "/admin/campaigns/:campaign" },
 ];
 
 /** Plain segments only: no dots, no percent-encoding, no empty segment, no trailing slash. */

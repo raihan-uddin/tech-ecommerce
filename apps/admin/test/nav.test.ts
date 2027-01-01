@@ -11,7 +11,8 @@ describe("visibleRail", () => {
   });
 
   it("keeps every item when nothing is hidden", () => {
-    expect(visibleRail([])).toHaveLength(11);
+    // Prices and Promotions need rights; the others only their menu.
+    expect(visibleRail([])).toHaveLength(10);
   });
 
   it("shows Prices only with prices.view and catalogue.view, under the Catalogue menu (issue 2319)", () => {
@@ -27,22 +28,30 @@ describe("visibleRail", () => {
 });
 
 describe("Promotions (issue 2391)", () => {
-  it("follows the price-lists menu, which is open to prices.view; coupons are a tab of it", () => {
-    const labels = (hidden: string[]) => visibleRail(hidden).map((item) => item.label);
+  const SEES = ["prices.view", "cost.view"];
+  it("follows the price-lists menu and needs prices.view with cost.view; coupons are a tab", () => {
+    const labels = (hidden: string[], rights = SEES) =>
+      visibleRail(hidden, rights).map((item) => item.label);
     // Medusa's own promotions menu is Owner only: it no longer hides the item.
     expect(labels(["/promotions"])).toContain("Promotions");
     expect(labels(["/price-lists"])).not.toContain("Promotions");
-    expect(currentItem(visibleRail([]), "/promotions/campaigns/new")).toBe("promotions");
+    // Campaigns need cost.view too, as on the API.
+    expect(labels([], ["prices.view"])).not.toContain("Promotions");
+    expect(currentItem(visibleRail([], SEES), "/promotions/campaigns/new")).toBe("promotions");
   });
 
   it("offers a new campaign in ⌘K with prices.edit, flash deals with prices.view", () => {
     const ids = (rights: string[]) =>
       paletteEntries(visibleRail([], rights), rights).map((e) => e.id);
-    expect(ids(["prices.view"])).toContain("flash-deals");
-    expect(ids(["prices.view"])).not.toContain("new-campaign");
-    expect(ids(["prices.view", "prices.edit"])).toContain("new-campaign");
+    expect(ids(SEES)).toContain("flash-deals");
+    expect(ids(SEES)).not.toContain("new-campaign");
+    expect(ids([...SEES, "prices.edit"])).toContain("new-campaign");
+    expect(ids(["prices.view", "prices.edit"])).not.toContain("new-campaign");
     expect(
-      paletteEntries(visibleRail(["/price-lists"]), ["prices.edit"]).map((e) => e.id),
+      paletteEntries(visibleRail(["/price-lists"], [...SEES, "prices.edit"]), [
+        ...SEES,
+        "prices.edit",
+      ]).map((e) => e.id),
     ).not.toContain("new-campaign");
   });
 });

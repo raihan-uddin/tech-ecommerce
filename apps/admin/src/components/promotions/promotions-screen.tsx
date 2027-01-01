@@ -41,12 +41,27 @@ const T = PROMOTIONS;
 export type PromotionRights = ReturnType<typeof promotionRights>;
 type FlashAnswer = { flash_deal: { enabled: boolean; showing: boolean; products: FlashProduct[] } };
 
+/** The most the screen reads of each list; past it, a note says so. */
+const PAGE = 200;
+
+type SaleLists = { lists: PriceList[]; fetched: number; total: number };
+
 /** Sale price lists staff can run as campaigns: not the bulk-price list, not for a customer group. */
-async function loadSaleLists(): Promise<PriceList[]> {
-  const { price_lists } = await adminFetch<{ price_lists: PriceList[] }>(
-    "/admin/price-lists?limit=200&order=-created_at",
+async function loadSaleLists(): Promise<SaleLists> {
+  const { price_lists, count } = await adminFetch<{ price_lists: PriceList[]; count?: number }>(
+    `/admin/price-lists?limit=${PAGE}&order=-created_at`,
   );
-  return price_lists.filter(isSaleForEveryone);
+  return {
+    lists: price_lists.filter(isSaleForEveryone),
+    fetched: price_lists.length,
+    total: count ?? price_lists.length,
+  };
+}
+
+/** "The newest 200 of 240 are shown", when a list stops at the page size. */
+function ListCut({ fetched, total }: { fetched: number; total: number }) {
+  if (total <= fetched) return null;
+  return <p className="text-caption text-fg-muted">{T.listCut(fetched, total)}</p>;
 }
 
 const TONE: Record<RunState, string> = {
@@ -91,10 +106,13 @@ export function PromotionsScreen({
   const lists = useQuery({ queryKey: ["sale-lists"], queryFn: loadSaleLists });
   const coupons = useQuery({
     queryKey: ["coupons"],
-    queryFn: () => adminFetch<{ promotions: Promotion[] }>("/admin/promotions?limit=200"),
+    queryFn: () =>
+      adminFetch<{ promotions: Promotion[]; count?: number }>(
+        `/admin/promotions?limit=${PAGE}&order=-created_at`,
+      ),
     enabled: rights.owner,
   });
-  const flashLists = (lists.data ?? []).filter(isFlashList);
+  const flashLists = (lists.data?.lists ?? []).filter(isFlashList);
   const flash = useQueries({
     queries: flashLists.map((l) => ({
       queryKey: ["flash-deal", l.id],
@@ -102,7 +120,7 @@ export function PromotionsScreen({
     })),
   });
 
-  const states = (lists.data ?? []).map((l) => runState(l, now));
+  const states = (lists.data?.lists ?? []).map((l) => runState(l, now));
   const live = states.filter((s) => s === "live").length;
   const upcoming = states.filter((s) => s === "upcoming").length;
   const showing = flashLists.find((_, i) => flash[i]?.data?.flash_deal.showing);
@@ -206,7 +224,7 @@ function CampaignsPanel({
   rights,
   storeHost,
 }: {
-  query: ReturnType<typeof useQuery<PriceList[]>>;
+  query: ReturnType<typeof useQuery<SaleLists>>;
   now: number;
   rights: PromotionRights;
   storeHost: string;
@@ -276,7 +294,7 @@ function CampaignsPanel({
   ];
   return (
     <QueryView query={query}>
-      {(lists) =>
+      {({ lists, fetched, total }) =>
         lists.length === 0 ? (
           <EmptyCard
             title={C.emptyTitle}
@@ -297,6 +315,7 @@ function CampaignsPanel({
               rows={lists}
               rowKey={(l) => l.id}
             />
+            <ListCut fetched={fetched} total={total} />
           </section>
         )
       }
@@ -311,7 +330,7 @@ function FlashPanel({
   flash,
   now,
 }: {
-  query: ReturnType<typeof useQuery<PriceList[]>>;
+  query: ReturnType<typeof useQuery<SaleLists>>;
   flash: { list: PriceList; answer: FlashAnswer | undefined }[];
   now: number;
 }) {
@@ -429,7 +448,7 @@ function CouponsPanel({
   now,
   storeHost,
 }: {
-  query: ReturnType<typeof useQuery<{ promotions: Promotion[] }>>;
+  query: ReturnType<typeof useQuery<{ promotions: Promotion[]; count?: number }>>;
   now: number;
   storeHost: string;
 }) {
@@ -489,7 +508,7 @@ function CouponsPanel({
   ];
   return (
     <QueryView query={query}>
-      {({ promotions }) =>
+      {({ promotions, count }) =>
         promotions.length === 0 ? (
           <EmptyCard
             icon={<IconGift size={20} />}
@@ -509,6 +528,7 @@ function CouponsPanel({
               rows={promotions}
               rowKey={(p) => p.id}
             />
+            <ListCut fetched={promotions.length} total={count ?? promotions.length} />
           </section>
         )
       }

@@ -796,6 +796,8 @@ export const PROMOTIONS = {
       "A flash deal is a campaign with a countdown on the home page. Switch on “Show as flash deal” in a campaign to make one.",
     groups: { live: "Running", upcoming: "Scheduled", ended: "Ended", draft: "Off" },
   },
+  listCut: (shown: number, total: number) =>
+    `The newest ${shown} of ${total} are shown. Open the old admin for the others.`,
   coupons: {
     caption: "Coupons",
     code: "Code",
@@ -889,7 +891,20 @@ export const PROMOTIONS = {
     fixFirst: "Check the fields marked in red.",
     nothing: "No product in this campaign can get the discount, so nothing was saved.",
     failed: "The campaign could not be saved. Nothing in it was lost; try again.",
-    partly: "The campaign is saved, but its prices could not be set. Save again to finish.",
+    partly:
+      "Only part of the change was saved. Nothing was switched on that you did not confirm. Save again to finish.",
+    needPreview: "Wait for the preview: saving needs the prices worked out for what you chose.",
+    confirmTitle: "Save this campaign?",
+    confirmBody: (products: number, discount: string) =>
+      `${products === 1 ? "1 product gets" : `${products} products get`} ${discount}.`,
+    confirmOff: "It stays switched off until you switch it on.",
+    confirmSave: "Save",
+    confirmCancel: "Go back",
+    close: "Close",
+    overrideLost:
+      "The Owner included products below the margin in this campaign. Saving a new scope or discount leaves them out. Ask the Owner to save it instead, or go on.",
+    mixedQuantity:
+      "The products have different deal quantities now. Leave this empty to keep them, or type one number for all.",
     notSale:
       "This price list is not a campaign made here (for example the bulk prices or a customer group's prices), so it can't be changed here. Use the old admin.",
     readOnly: "Your role can see campaigns but not change them.",
@@ -937,5 +952,10 @@ export const PROMOTIONS = {
     anyway: "Switch on anyway",
     anywayReason: "Why (goes to the activity log)",
     failed: "The coupon could not be saved. Try again.",
+    partly: "The coupon is saved, but not all of the change. Save again to finish.",
+    belowMarginEdit:
+      "Not saved: with this change the running coupon would sell products below cost plus your minimum margin. Make the discount smaller or the minimum order higher, or set it to Draft first.",
+    sharedDates:
+      "These dates belong to a campaign other coupons use too, so they can't be changed here. Change them in the old admin.",
   },
 } as const;

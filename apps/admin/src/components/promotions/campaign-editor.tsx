@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Checkbox, Toggle, cx, formatPrice } from "@technova/ui";
+import { Checkbox, Modal, Toggle, formatPrice } from "@technova/ui";
 import { IconBolt } from "@technova/ui/icons";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
@@ -10,12 +10,15 @@ import { ApiError } from "../../lib/api-state.ts";
 import { PROMOTIONS } from "../../lib/messages.ts";
 import {
   campaignOf,
-  isSaleForEveryone,
+  campaignSteps,
   categoryOptions,
   checkCampaign,
   draftOfList,
   emptyCampaign,
+  flashQuantity,
+  isSaleForEveryone,
   listBody,
+  needsFill,
   runState,
   scopeBody,
   type CampaignAnswer,
@@ -36,7 +39,8 @@ import {
   useToast,
 } from "../ui/index.ts";
 import { useLeaveWarning } from "../product/use-leave-warning.ts";
-import { StatePill } from "./promotions-screen.tsx";
+import { StatePill, discountText } from "./promotions-screen.tsx";
+import { RadioPills } from "./radio-pills.tsx";
 import { useNow } from "./use-now.ts";
 
 const T = PROMOTIONS.editor;
@@ -85,26 +89,40 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
   const qc = useQueryClient();
   const toast = useToast();
   const now = useNow();
+  const saved = loaded ? campaignOf(loaded.list) : null;
+  const savedOverride = saved?.include_below_margin === true;
+  const quantities = useMemo(
+    () => (loaded?.flash?.products ?? []).map((p) => p.quantity),
+    [loaded],
+  );
+  const mixed = flashQuantity(quantities).mixed;
   const initial = useMemo(
     () =>
       loaded
-        ? draftOfList(loaded.list, {
-            enabled: loaded.flash?.enabled ?? false,
-            quantities: (loaded.flash?.products ?? []).map((p) => p.quantity ?? 0),
-          })
+        ? draftOfList(loaded.list, { enabled: loaded.flash?.enabled ?? false, quantities })
         : emptyCampaign(),
-    [loaded],
+    [loaded, quantities],
   );
   const [draft, setDraft] = useState<CampaignDraft>(initial);
   const [showErrors, setShowErrors] = useState(false);
-  const [override, setOverride] = useState(false);
+  const [override, setOverride] = useState(savedOverride);
   const [reason, setReason] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
-  // Bulk prices, a customer group's prices and lists made by hand are never campaigns here.
-  const madeElsewhere =
-    loaded !== null && (!campaignOf(loaded.list) || !isSaleForEveryone(loaded.list));
+  const [confirming, setConfirming] = useState(false);
+  // A first save that failed half way keeps the (switched off, empty) list it made: used again.
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  // An empty list without a campaign yet (such a first save) is a campaign still to fill: the
+  // server fills an empty list. Bulk prices, a customer group's prices and lists priced by hand
+  // are never campaigns here.
+  const empty = loaded !== null && !saved && (loaded.flash?.products.length ?? 0) === 0;
+  const madeElsewhere = loaded !== null && (!isSaleForEveryone(loaded.list) || (!saved && !empty));
   const canEdit = rights.edit && !madeElsewhere;
-  const dirty = isDirty(initial, draft) || (override && reason.trim().length > 0);
+  // What the fill would do with products below the margin: the Owner chooses; anybody else's
+  // fill leaves them out (warned in the confirmation).
+  const includeBelow = rights.owner && override;
+  const fill = needsFill(saved, draft, rights.owner ? override : savedOverride);
+  const losesOverride = fill && savedOverride && !rights.owner;
+  const dirty = isDirty(initial, draft) || override !== savedOverride;
   useLeaveWarning(dirty);
 
   const errors = checkCampaign(draft, T.checks);
@@ -159,8 +177,9 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
   }, [chosen, found.data]);
 
   // Live preview: asked again a moment after the scope or the discount stops changing.
-  const body = scopeBody(draft);
+  const scope = scopeBody(draft);
   const hasScope = !errors.scope;
+  const body = scope && { ...scope, ...(includeBelow ? { include_below_margin: true } : {}) };
   const bodyKey = JSON.stringify(body);
   const [debouncedKey, setDebouncedKey] = useState(bodyKey);
   useEffect(() => {
@@ -179,65 +198,102 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
     refetchOnWindowFocus: false,
   });
   const answer = body && hasScope ? preview.data?.campaign : undefined;
+  // The save fills from what staff saw: the preview must be the one of the form as it is.
+  const fresh =
+    debouncedKey === bodyKey &&
+    preview.isSuccess &&
+    !preview.isPlaceholderData &&
+    !preview.isFetching;
   const below = answer?.skipped.below_margin ?? 0;
-  const reasonOk = !override || reason.trim().length >= 3;
+  const reasonOk = !(includeBelow && fill) || reason.trim().length >= 3;
+  // A valid form saves from a preview of itself; an invalid one may be sent to show its errors.
+  const valid = !Object.keys(errors).length;
+  const waitsForPreview = valid && fill && !fresh;
 
+  const wasActive = loaded?.list.status === "active";
   const save = useMutation({
     mutationFn: async () => {
-      let id = loaded?.list.id ?? null;
-      if (id) {
-        await adminFetch(`/admin/price-lists/${id}`, { method: "POST", body: listBody(draft) });
-      } else {
-        const made = await adminFetch<{ price_list: PriceList }>("/admin/price-lists", {
-          method: "POST",
-          body: { ...listBody(draft), type: "sale" },
-        });
-        id = made.price_list.id;
-      }
+      let id = loaded?.list.id ?? createdId;
+      let wrote = false;
+      const steps = campaignSteps({
+        isNew: id === null,
+        wasActive,
+        active: draft.active,
+        fields:
+          createdId !== null ||
+          draft.title !== initial.title ||
+          draft.starts !== initial.starts ||
+          draft.ends !== initial.ends,
+        fill,
+        flash:
+          draft.flash !== initial.flash || (draft.flash && draft.quantity !== initial.quantity),
+      });
       try {
-        await adminFetch(`/admin/price-lists/${id}/campaign`, {
-          method: "POST",
-          body: {
-            campaign: scopeBody(draft),
-            ...(override && rights.owner ? { below_margin_reason: reason.trim() } : {}),
-          },
-        });
-        if (draft.flash || initial.flash) {
-          const deal = await adminFetch<FlashAnswer>(`/admin/price-lists/${id}/flash-deal`);
-          const quantity = draft.quantity.trim() ? Number(draft.quantity.trim()) : null;
-          await adminFetch(`/admin/price-lists/${id}/flash-deal`, {
-            method: "POST",
-            body: {
-              flash_deal: draft.flash,
-              ...(draft.flash
-                ? {
-                    quantities: Object.fromEntries(
-                      deal.flash_deal.products.map((p) => [p.id, quantity]),
-                    ),
-                  }
-                : {}),
-            },
-          });
+        for (const step of steps) {
+          if (step === "create") {
+            // Switched off and empty: nothing a shopper sees until the last step.
+            const made = await adminFetch<{ price_list: PriceList }>("/admin/price-lists", {
+              method: "POST",
+              body: { ...listBody(draft, false), type: "sale" },
+            });
+            id = made.price_list.id;
+            setCreatedId(id);
+          } else if (step === "fields") {
+            await adminFetch(`/admin/price-lists/${id}`, {
+              method: "POST",
+              body: listBody(draft, wasActive && draft.active),
+            });
+            wrote = true;
+          } else if (step === "fill") {
+            await adminFetch(`/admin/price-lists/${id}/campaign`, {
+              method: "POST",
+              body: {
+                campaign: scope,
+                ...(includeBelow ? { below_margin_reason: reason.trim() } : {}),
+              },
+            });
+            wrote = true;
+          } else if (step === "flash") {
+            // Quantities only when staff typed one: caps set per product stay otherwise.
+            let quantities: Record<string, number | null> | undefined;
+            if (draft.flash && draft.quantity !== initial.quantity) {
+              const q = draft.quantity.trim() ? Number(draft.quantity.trim()) : null;
+              const deal = await adminFetch<FlashAnswer>(`/admin/price-lists/${id}/flash-deal`);
+              quantities = Object.fromEntries(deal.flash_deal.products.map((p) => [p.id, q]));
+            }
+            await adminFetch(`/admin/price-lists/${id}/flash-deal`, {
+              method: "POST",
+              body: { flash_deal: draft.flash, ...(quantities ? { quantities } : {}) },
+            });
+            wrote = true;
+          } else {
+            await adminFetch(`/admin/price-lists/${id}`, {
+              method: "POST",
+              body: { status: "active" },
+            });
+            wrote = true;
+          }
         }
       } catch (err) {
-        // The list exists; its prices or deal did not go through.
-        throw Object.assign(err instanceof Error ? err : new Error(String(err)), { savedId: id });
+        throw Object.assign(err instanceof Error ? err : new Error(String(err)), { wrote });
       }
-      return id;
+      return id!;
     },
     onSuccess: async (id) => {
       toast({ variant: "success", message: T.saved });
-      setOverride(false);
       setReason("");
       await qc.invalidateQueries({ queryKey: ["sale-lists"] });
       if (!loaded) router.replace(`/promotions/campaigns/${id}`);
       else await qc.invalidateQueries({ queryKey: ["campaign", id] });
     },
-    onError: (err: Error & { savedId?: string }) => {
+    // The form stays as typed, on this page, with what went wrong.
+    onError: (err: Error & { wrote?: boolean }) => {
       const nothing =
-        err instanceof ApiError && err.status === 400 && /No product/.test(err.detail ?? "");
-      setFailure(nothing ? T.nothing : err.savedId ? T.partly : T.failed);
-      if (err.savedId && !loaded) router.replace(`/promotions/campaigns/${err.savedId}`);
+        !err.wrote &&
+        err instanceof ApiError &&
+        err.status === 400 &&
+        /No product/.test(err.detail ?? "");
+      setFailure(nothing ? T.nothing : err.wrote ? T.partly : T.failed);
     },
   });
 
@@ -247,7 +303,8 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
       setFailure(T.fixFirst);
       return;
     }
-    save.mutate();
+    if (fill) setConfirming(true);
+    else save.mutate();
   }
 
   const state = loaded ? runState(loaded.list, now) : null;
@@ -273,7 +330,7 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
             <button
               type="button"
               onClick={submit}
-              disabled={!dirty || save.isPending}
+              disabled={!dirty || save.isPending || waitsForPreview}
               aria-busy={save.isPending || undefined}
               className={pillClass("primary")}
             >
@@ -289,6 +346,11 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
       ) : !rights.edit ? (
         <p role="note" className="rounded-xl bg-surface-tile px-3.5 py-2.5 text-body-sm">
           {T.readOnly}
+        </p>
+      ) : null}
+      {canEdit && dirty && waitsForPreview ? (
+        <p role="status" className="text-body-sm text-fg-muted">
+          {T.needPreview}
         </p>
       ) : null}
       {failure ? (
@@ -370,25 +432,15 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
             />
           </Card>
           <Card title={T.discount}>
-            <div role="radiogroup" aria-label={T.discountKind} className="flex gap-2">
-              {(["percentage", "amount"] as const).map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  role="radio"
-                  aria-checked={draft.discount.type === type}
-                  onClick={() => set("discount", { ...draft.discount, type })}
-                  className={cx(
-                    "rounded-full px-3.5 py-1.5 text-body-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
-                    draft.discount.type === type
-                      ? "bg-brand-primary text-brand-on-primary"
-                      : "border border-line-default bg-surface-card text-fg-primary",
-                  )}
-                >
-                  {type === "percentage" ? T.percent : T.amount}
-                </button>
-              ))}
-            </div>
+            <RadioPills
+              label={T.discountKind}
+              value={draft.discount.type}
+              options={[
+                { value: "percentage", label: T.percent },
+                { value: "amount", label: T.amount },
+              ]}
+              onChange={(type) => set("discount", { ...draft.discount, type })}
+            />
             <TextField
               label={T.value(draft.discount.type)}
               inputMode="numeric"
@@ -414,7 +466,9 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
             {draft.flash ? (
               <TextField
                 label={T.quantity}
-                helper={T.quantityHelp}
+                helper={
+                  mixed && draft.quantity === initial.quantity ? T.mixedQuantity : T.quantityHelp
+                }
                 inputMode="numeric"
                 value={draft.quantity}
                 onValueChange={(v) => set("quantity", v)}
@@ -430,7 +484,7 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
             failed={preview.isError}
             ready={body !== null && hasScope}
           />
-          {below > 0 && rights.owner && canEdit ? (
+          {rights.owner && canEdit && (below > 0 || override) ? (
             <section className={cardClass} aria-label={T.override}>
               <Checkbox
                 label={T.override}
@@ -452,6 +506,45 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
           ) : null}
         </aside>
       </div>
+      <Modal
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        title={T.confirmTitle}
+        closeLabel={T.close}
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              className={pillClass("secondary")}
+              onClick={() => setConfirming(false)}
+            >
+              {T.confirmCancel}
+            </button>
+            <button
+              type="button"
+              className={pillClass("primary")}
+              onClick={() => {
+                setConfirming(false);
+                save.mutate();
+              }}
+            >
+              {T.confirmSave}
+            </button>
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-3 text-body text-fg-primary">
+          {answer && scope ? (
+            <p>{T.confirmBody(answer.products, discountText(scope.type, scope.value))}</p>
+          ) : null}
+          {!draft.active ? <p className="text-fg-secondary">{T.confirmOff}</p> : null}
+          {losesOverride ? (
+            <p className="rounded-xl bg-status-warning-soft px-3.5 py-2.5 text-body-sm">
+              {T.overrideLost}
+            </p>
+          ) : null}
+        </div>
+      </Modal>
     </main>
   );
 }
@@ -471,6 +564,8 @@ function DateField({
     <TextField
       label={label}
       type="datetime-local"
+      // A saved time with seconds (23:59:59) keeps them.
+      step={value.length > 16 ? 1 : 60}
       value={value}
       onValueChange={onChange}
       error={error ?? null}

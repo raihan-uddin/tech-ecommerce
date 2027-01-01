@@ -20,6 +20,10 @@ import {
   toDhakaInput,
   type Promotion,
   isSaleForEveryone,
+  campaignSteps,
+  flashQuantity,
+  needsFill,
+  promotionRights,
 } from "../src/lib/promotions.ts";
 
 const CHECKS = PROMOTIONS.editor.checks;
@@ -253,5 +257,123 @@ describe("which price lists are campaigns (issue 2391 review)", () => {
     expect(isSaleForEveryone({ ...sale, price_list_rules: [{}] })).toBe(false);
     expect(isSaleForEveryone({ ...sale, rules_count: 1 })).toBe(false);
     expect(isSaleForEveryone({ ...sale, type: "override" })).toBe(false);
+  });
+});
+
+describe("saving a campaign (review of PR 2396)", () => {
+  const meta = {
+    brand_ids: ["b1"],
+    category_ids: [],
+    product_ids: [],
+    type: "percentage" as const,
+    value: 10,
+  };
+  const draft = {
+    title: "Eid",
+    active: true,
+    starts: "",
+    ends: "",
+    discount: { type: "percentage" as const, value: "10" },
+    scope: { brand_ids: ["b1"], category_ids: [], product_ids: [] },
+    flash: false,
+    quantity: "",
+  };
+
+  it("keeps one quantity for all, no limit as empty, and says when they differ", () => {
+    expect(flashQuantity([])).toEqual({ value: "", mixed: false });
+    expect(flashQuantity([null, null])).toEqual({ value: "", mixed: false });
+    expect(flashQuantity([20, 20])).toEqual({ value: "20", mixed: false });
+    expect(flashQuantity([20, 5])).toEqual({ value: "", mixed: true });
+    expect(flashQuantity([20, null])).toEqual({ value: "", mixed: true });
+  });
+
+  it("fills again only for another scope, discount or below-margin choice", () => {
+    expect(needsFill(null, draft, false)).toBe(true);
+    expect(needsFill(meta, draft, false)).toBe(false);
+    expect(needsFill(meta, { ...draft, title: "Other", ends: "2027-02-01T10:00" }, false)).toBe(
+      false,
+    );
+    expect(
+      needsFill(meta, { ...draft, discount: { type: "percentage", value: "50" } }, false),
+    ).toBe(true);
+    expect(
+      needsFill(meta, { ...draft, scope: { ...draft.scope, product_ids: ["p1"] } }, false),
+    ).toBe(true);
+    // The Owner's override is part of what was saved.
+    expect(needsFill({ ...meta, include_below_margin: true }, draft, true)).toBe(false);
+    expect(needsFill({ ...meta, include_below_margin: true }, draft, false)).toBe(true);
+    expect(needsFill(meta, draft, true)).toBe(true);
+  });
+
+  it("writes prices before switching on, and switches off first", () => {
+    const base = {
+      isNew: false,
+      wasActive: true,
+      active: true,
+      fields: true,
+      fill: true,
+      flash: true,
+    };
+    expect(campaignSteps({ ...base, isNew: true, wasActive: false })).toEqual([
+      "create",
+      "fill",
+      "flash",
+      "on",
+    ]);
+    expect(campaignSteps({ ...base, isNew: true, wasActive: false, active: false })).toEqual([
+      "create",
+      "fill",
+      "flash",
+    ]);
+    // Running, 50% → 10% with new dates: the new prices first.
+    expect(campaignSteps(base)).toEqual(["fill", "fields", "flash"]);
+    // Switching off never waits for the fill.
+    expect(campaignSteps({ ...base, active: false })).toEqual(["fields", "fill", "flash"]);
+    // Switching on is last.
+    expect(campaignSteps({ ...base, wasActive: false })).toEqual(["fill", "fields", "flash", "on"]);
+    expect(campaignSteps({ ...base, fields: false, fill: false, flash: false })).toEqual([]);
+  });
+
+  it("keeps the seconds of a saved time", () => {
+    expect(toDhakaInput("2027-02-10T17:59:59.000Z")).toBe("2027-02-10T23:59:59");
+    expect(fromDhakaInput("2027-02-10T23:59:59")).toBe("2027-02-10T17:59:59.000Z");
+    expect(toDhakaInput("2027-02-10T17:59:00.000Z")).toBe("2027-02-10T23:59");
+  });
+
+  it("shows campaigns only with cost.view, as the API", () => {
+    expect(promotionRights({ role: "sales_showroom", permissions: ["prices.view"] }).view).toBe(
+      false,
+    );
+    expect(
+      promotionRights({ role: "accounts", permissions: ["prices.view", "cost.view"] }),
+    ).toMatchObject({ view: true, edit: false });
+    expect(
+      promotionRights({
+        role: "manager",
+        permissions: ["prices.view", "prices.edit", "cost.view"],
+      }),
+    ).toMatchObject({ view: true, edit: true, owner: false });
+    expect(promotionRights({ role: "owner", permissions: [] })).toMatchObject({
+      view: true,
+      edit: true,
+      owner: true,
+    });
+  });
+
+  it("leaves coupons with a usage limit or a budget to the old admin", () => {
+    const coupon = {
+      id: "promo_1",
+      code: "A10",
+      status: "draft",
+      type: "standard",
+      is_automatic: false,
+      application_method: { type: "percentage", value: 10, target_type: "order" },
+      rules: [],
+    };
+    expect(isSimpleCoupon(coupon)).toBe(true);
+    expect(isSimpleCoupon({ ...coupon, limit: 100 })).toBe(false);
+    expect(
+      isSimpleCoupon({ ...coupon, campaign: { id: "procamp_1", budget: { limit: 5000 } } }),
+    ).toBe(false);
   });
 });

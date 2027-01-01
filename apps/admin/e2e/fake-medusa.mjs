@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { promotionsRoute, promotionsState, resetPromotions } from "./fake-promotions.mjs";
+import {
+  promotionsRoute,
+  promotionsState,
+  resetPromotions,
+  setPromotionsFake,
+} from "./fake-promotions.mjs";
 
 const port = Number(process.env.PORT ?? 4011);
 const log = [];
@@ -793,6 +798,10 @@ const server = createServer(async (req, res) => {
   // Until the next reset: who is signed in, and what the overview says is missing.
   if (req.method === "POST" && url.pathname === "/fake/me") {
     me = JSON.parse(raw);
+    return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/promotions") {
+    setPromotionsFake(JSON.parse(raw || "{}"));
     return send(res, 204);
   }
   // Catalogue → Prices (issue 2319): its own catalogue, and a look at a variant's prices.

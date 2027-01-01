@@ -19,9 +19,19 @@ let lists = [];
 let promotions = [];
 let campaigns = [];
 let made = 0;
+/** Writes in the order they came ("POST /admin/price-lists/…/campaign"), for the e2e. */
+let writes = [];
+/** `/fake/promotions {failFill: true}`: the next campaign fills answer 500. */
+let failFill = false;
+
+export function setPromotionsFake(body) {
+  if ("failFill" in body) failFill = !!body.failFill;
+}
 
 export function resetPromotions() {
   made = 0;
+  writes = [];
+  failFill = false;
   lists = [
     {
       id: ulid("plist", 1),
@@ -289,6 +299,9 @@ export function promotionsRoute(req, url, body, { me, catalogue }) {
   const owner = me.role === "owner";
   const can = (k) => owner || (me.permissions ?? []).includes(k);
   const path = url.pathname;
+  if (req.method === "POST" && /^\/admin\/(price-lists|promotions|campaigns)/.test(path)) {
+    writes.push(`POST ${path}`);
+  }
   const m = path.match(/^\/admin\/price-lists(?:\/(plist_\w+))?(?:\/(flash-deal|campaign))?$/);
   if (m) {
     const [, id, sub] = m;
@@ -340,9 +353,20 @@ export function promotionsRoute(req, url, body, { me, catalogue }) {
       }
       return [200, flashAnswer(list, catalogue)];
     }
-    // POST …/campaign
+    // POST …/campaign: prices.edit with cost.view; the below-margin reason Owner only.
     if (req.method !== "POST") return notFound;
+    if (!can("cost.view")) return forbidden;
     if ("below_margin_reason" in body && !owner) return forbidden;
+    if (failFill) return [500, { message: "fill failed" }];
+    const meta = list.metadata ?? {};
+    if (
+      meta.bulk_pricing ||
+      meta.single_sale ||
+      Object.keys(list.rules ?? {}).length ||
+      (!meta.campaign && list.products.length)
+    ) {
+      return invalid("This price list cannot be a campaign.");
+    }
     const problem = validScope(body.campaign);
     if (problem) return invalid(problem);
     if (list.type !== "sale") return invalid("Only a Sale price list can be a campaign.");
@@ -357,10 +381,14 @@ export function promotionsRoute(req, url, body, { me, catalogue }) {
     return [200, { campaign: answer(p, can("cost.view")) }];
   }
   if (path === "/admin/price-campaigns/preview" && req.method === "POST") {
-    if (!can("prices.view")) return forbidden;
+    if (!can("prices.view") || !can("cost.view")) return forbidden;
+    if (body.include_below_margin === true && !owner) return forbidden;
     const problem = validScope(body);
     if (problem) return invalid(problem);
-    return [200, { campaign: answer(plan(body, catalogue, false), can("cost.view")) }];
+    return [
+      200,
+      { campaign: answer(plan(body, catalogue, body.include_below_margin === true), true) },
+    ];
   }
 
   const p = path.match(/^\/admin\/promotions(?:\/(promo_\w+))?(?:\/(rules\/batch|activate))?$/);
@@ -368,6 +396,12 @@ export function promotionsRoute(req, url, body, { me, catalogue }) {
   if (!p && !c) return null;
   if (!owner) return forbidden;
   if (c) {
+    if (req.method === "GET" && c[1]) {
+      const found = campaigns.find((x) => x.id === c[1]);
+      if (!found) return notFound;
+      const uses = promotions.filter((x) => x.campaign?.id === found.id).map((x) => ({ id: x.id }));
+      return [200, { campaign: { ...found, promotions: uses } }];
+    }
     if (req.method !== "POST") return notFound;
     if (!c[1]) {
       const made = { id: ulid("procamp", 100 + campaigns.length), ...body };
@@ -444,4 +478,4 @@ export function promotionsRoute(req, url, body, { me, catalogue }) {
 }
 
 /** For the e2e: a list or a promotion as the fake holds it now. */
-export const promotionsState = () => ({ lists, promotions, campaigns });
+export const promotionsState = () => ({ lists, promotions, campaigns, writes });

@@ -29,8 +29,15 @@ export const RAIL: readonly RailItem[] = [
     menu: "/products",
     permissions: ["prices.view", "catalogue.view"],
   },
-  // Campaigns and flash deals are price lists (prices.view); coupons, Owner only, are a tab of it.
-  { id: "promotions", label: "Promotions", href: "/promotions", menu: "/price-lists" },
+  // Campaigns and flash deals are price lists: prices.view with cost.view, as on the API. Coupons,
+  // Owner only, are a tab of it.
+  {
+    id: "promotions",
+    label: "Promotions",
+    href: "/promotions",
+    menu: "/price-lists",
+    permissions: ["prices.view", "cost.view"],
+  },
   { id: "automations", label: "Automations", href: "/automations" },
   { id: "site-editor", label: "Site editor", href: "/site-editor" },
   { id: "seo", label: "SEO & growth", href: "/seo", menu: "/seo" },
@@ -150,7 +157,7 @@ const EXTRAS: readonly Extra[] = [
     kind: "action",
     icon: "promotions",
     parent: "promotions",
-    requires: ["prices.edit"],
+    requires: ["prices.edit", "cost.view"],
   },
   {
     id: "flash-deals",
@@ -160,7 +167,7 @@ const EXTRAS: readonly Extra[] = [
     kind: "page",
     icon: "promotions",
     parent: "promotions",
-    requires: ["prices.view"],
+    requires: ["prices.view", "cost.view"],
   },
 ];
 
