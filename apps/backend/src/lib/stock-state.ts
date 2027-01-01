@@ -127,7 +127,7 @@ export const VARIANT_QTY_FIELDS = [
   "inventory_items.inventory.location_levels.reserved_quantity",
 ];
 
-type VariantRow = VariantLevels & {
+export type VariantRow = VariantLevels & {
   id: string;
   product_id: string;
   product?: { metadata?: Record<string, unknown> | null } | null;
@@ -197,12 +197,17 @@ export async function variantAvailability(
   return Object.fromEntries((data as VariantRow[]).map((v) => [v.id, variantQty(v, locations)]));
 }
 
-/** Stock state of each product (variants summed) and of each of its variants. */
-export async function getStockState(
+/** What the stock of these products is worked out from: one read of their variants' levels. */
+export type VariantStock = {
+  min: number;
+  locations: SellableLocations;
+  variants: VariantRow[];
+};
+
+export async function loadVariantStock(
   container: MedusaContainer,
   productIds: string[],
-): Promise<Record<string, ProductStock>> {
-  if (!productIds.length) return {};
+): Promise<VariantStock> {
   const [min, locations, { data }] = await Promise.all([
     inStockMin(container),
     sellableLocations(container),
@@ -212,11 +217,28 @@ export async function getStockState(
       filters: { product_id: productIds },
     }),
   ]);
+  return { min, locations, variants: data as VariantRow[] };
+}
+
+/** Stock state of each product (variants summed) and of each of its variants. */
+export async function getStockState(
+  container: MedusaContainer,
+  productIds: string[],
+): Promise<Record<string, ProductStock>> {
+  if (!productIds.length) return {};
+  return stockStates(await loadVariantStock(container, productIds), productIds);
+}
+
+/** `getStockState` from a read already made. */
+export function stockStates(
+  { min, locations, variants }: VariantStock,
+  productIds: string[],
+): Record<string, ProductStock> {
   const out: Record<string, ProductStock> = {};
   const totals: Record<string, number | null> = {};
   // A product's own level (issue 817) wins over the shop's.
   const mins: Record<string, number> = {};
-  for (const v of data as VariantRow[]) {
+  for (const v of variants) {
     const own = (mins[v.product_id] ??= productInStockMin(v.product?.metadata) ?? min);
     const qty = variantQty(v, locations);
     out[v.product_id] ??= { stock_state: "out", variants: {} };
@@ -229,4 +251,33 @@ export async function getStockState(
     out[id] = { ...stockOf(id in totals ? totals[id]! : 0, mins[id] ?? min), variants };
   }
   return out;
+}
+
+/**
+ * A product's units by location (issue 2312), its variants summed: stocked minus reserved, and a
+ * kit or bundle counts as many as its scarcest part allows there. `total` is the sum of the
+ * locations the shop sells from, so it never exceeds what the listed locations add up to (a kit's
+ * parts at two locations make no kit; issue 2329). Only locations where a variant has a level are
+ * listed. null when a variant's stock is not counted (managed inventory off).
+ */
+export function productStockByLocation(
+  variants: readonly VariantLevels[],
+  locations: SellableLocations,
+): { total: number; by_location: Record<string, number> } | null {
+  if (variants.some((v) => v.manage_inventory === false)) return null;
+  const byLocation: Record<string, number> = {};
+  for (const v of variants) {
+    const items = v.inventory_items ?? [];
+    const at = new Set(
+      items.flatMap((it) => (it.inventory?.location_levels ?? []).map((l) => l.location_id ?? "")),
+    );
+    for (const id of at) {
+      const units = Math.max(0, Math.min(...items.map((it) => partQty(it, (l) => l === id))));
+      byLocation[id] = (byLocation[id] ?? 0) + units;
+    }
+  }
+  const total = Object.entries(byLocation)
+    .filter(([id]) => !locations || locations.has(id))
+    .reduce((sum, [, units]) => sum + units, 0);
+  return { total, by_location: byLocation };
 }

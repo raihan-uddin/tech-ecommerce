@@ -84,6 +84,39 @@ smoke_admin() { # <version>
   return $ok
 }
 
+admin_panel_on() { [[ ",${COMPOSE_PROFILES:-}," == *,admin,* ]]; }
+
+# panel.<domain>, the new admin (issue 2308), with the admin profile only. Public, no Access step
+# (owner decision, 31 Dec 2026): its sign-in page answers, and robots.txt disallows everything.
+# Uses the caller's expect(), compose() and log().
+smoke_panel() { # <version>
+  local v=$1 ok=0
+  admin_panel_on || return 0
+  expect "$v" 200 "panel.$DOMAIN" /login || ok=1
+  if compose "$v" exec -T caddy wget -qO- --header "Host: panel.$DOMAIN" \
+    http://127.0.0.1:8080/robots.txt 2>/dev/null | grep -qx 'Disallow: /'; then
+    log "  ✔ panel.$DOMAIN/robots.txt disallows everything"
+  else
+    log "  ✖ panel.$DOMAIN/robots.txt does not disallow everything"; ok=1
+  fi
+  return $ok
+}
+
+# The new admin switched off (no `admin` in COMPOSE_PROFILES): a container left from when it was
+# on is removed, so it no longer answers on panel. and does not start again after a reboot. Starts
+# nothing, and says nothing when there is none.
+admin_stop_off() {
+  local ids
+  admin_panel_on && return 0
+  if ids=$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" \
+    --filter label=com.docker.compose.service=admin) \
+    && { [ -z "$ids" ] || xargs docker rm -f <<< "$ids" > /dev/null; }; then
+    if [ -n "$ids" ]; then log "  ✔ the new admin is switched off: its container is removed (docs/runbooks/new-admin.md)"; fi
+  else
+    log "  ⚠⚠⚠ the new admin is switched off, but its container may still run: docker ps"
+  fi
+}
+
 # Before ADMIN_ACCESS=off is deployed (security review of #1474, M1c, L3 and its re-check):
 # prints why it must not go ahead and returns 1, else returns 0 (printing a warning, if any).
 # <cms users>: how many CMS accounts exist; <no mfa>: how many staff accounts have no two-factor

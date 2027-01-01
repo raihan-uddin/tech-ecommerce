@@ -46,6 +46,11 @@ export async function signIn(
   if (res.status === 429) return { ok: false, error: "rate" };
   if (res.status === 401 || res.status === 400) return { ok: false, error: "credentials" };
   if (res.status < 200 || res.status >= 300) return { ok: false, error: "unavailable" };
+  // Two-factor on: Medusa answers with a token for the second step only, which is not a session.
+  // The second step is not in this app yet (issue 2309).
+  if ((res.body as { mfa_required?: unknown } | null)?.mfa_required === true) {
+    return { ok: false, error: "incomplete" };
+  }
   const token = tokenOf(res.body);
   if (!token) return { ok: false, error: "incomplete" };
   return { ok: true, token };

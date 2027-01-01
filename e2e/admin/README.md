@@ -38,6 +38,9 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   overview's "Distributor's copy" filter and count, and the Bangla labels (issue 303).
   `tests/changes/safety-words.spec.ts`: the warning on safety promises in product and category
   texts, which never stops a save (issue 1881).
+  `tests/changes/product-price.spec.ts`: the Price box on the product page: a new price saved
+  there with a conflicting "Price Bangladesh" removed and audited, read-only for Accounts, and the
+  warning on a published product without a price (issue 2303).
   `tests/changes/promotion-problem.spec.ts`: the notice on a promotion saved in another currency; the
   server's answer is played in the browser (issue 2051).
   `tests/changes/promotion-subcategories.spec.ts`: a promotion's page names the subcategories its
