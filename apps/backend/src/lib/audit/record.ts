@@ -267,11 +267,11 @@ export async function auditRowsWithRetry(
     return "minimal";
   } catch (err) {
     // infra/scripts/log-alerts.sh emails this line (at most hourly): the action, the record id
-    // and the number of entries only. An id that does not look like one (it can come from the path) is left out. The rest
+    // (when all entries are about one record) and the number of entries only. An id that does not look like one (it can come from the path) is left out. The rest
     // is for the server log. Nothing here needs the database, so it cannot fail for the same
     // reason or loop.
     const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
-    const id = (inputs.length === 1 && input.entity_id) || "";
+    const id = (inputs.every((i) => i.entity_id === input.entity_id) && input.entity_id) || "";
     logger.error(
       `[audit] ALERT: entry lost after ${delays.length + 2} attempts: action=${input.action} ` +
         `id=${id.split(":").every((part) => RECORD_ID.test(part)) ? id : "none"} ` +
