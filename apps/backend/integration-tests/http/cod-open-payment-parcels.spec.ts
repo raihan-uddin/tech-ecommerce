@@ -624,6 +624,7 @@ medusaIntegrationTestRunner({
           const batch = async () =>
             (await post("/admin/cod-cash", { orders: [{ order_id: id, amount: 5080 }] })).results;
           const unsure = async () => {
+            expect((await parcelCash(id)).uncollected).toBe(5080);
             expect(await cashRows()).toEqual([[id, null]]);
             expect(await batch()).toMatchObject([{ order_id: id, result: "check" }]);
             expect(await money(id)).toMatchObject({ open: [5080], recorded: 5080 });
@@ -634,7 +635,19 @@ medusaIntegrationTestRunner({
           // Staff who know that this money came in record it on the order's page.
           expect((await collected(id, 5080)).status).toBe(200);
           expect(await money(id)).toMatchObject({ open: [], recorded: 10160 });
+          expect((await parcelCash(id)).uncollected).toBe(0);
           expect(await cashRows()).toEqual([]);
+        });
+
+        it("the first parcel's cash is recorded and a unit is added: no warning while its parcel is to come", async () => {
+          const id = await paidOrder("after", 1);
+          await edit(id, 2);
+          expect(await money(id)).toMatchObject({ open: [5000] });
+          expect((await parcelCash(id)).uncollected).toBe(0);
+          const parcel = await pack(id, 1);
+          expect((await parcelCash(id)).uncollected).toBe(0);
+          await parcel.ship();
+          expect((await parcelCash(id)).uncollected).toBe(0);
         });
 
         it("the design doc's query lists the orders whose replacement went out with 0 by mistake", async () => {
