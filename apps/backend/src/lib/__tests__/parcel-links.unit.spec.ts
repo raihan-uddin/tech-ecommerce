@@ -75,9 +75,7 @@ describe("what staff type for one parcel", () => {
     for (const number of ["https://other.test", "other.test/PA-1234", "redx.test/1"]) {
       expect(await problem([label("", "", number)])).toBe(PARCEL_NUMBER_ADDRESS);
     }
-    expect(await problem([label()], { courier: "Van, see www.other.test" })).toBe(
-      COURIER_NAME_ADDRESS,
-    );
+    expect(await problem([label()], { courier: "M/S other.test" })).toBe(COURIER_NAME_ADDRESS);
     for (const courier of [
       "pathao",
       "S. A. Paribahan",

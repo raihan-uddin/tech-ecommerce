@@ -1,7 +1,12 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { orderAlertRecipients, queueEmail } from "./email/order-emails";
-import { escapeHtml, STAFF_BUILDER_LEAD, STAFF_CONTACT_MESSAGE } from "./email/templates";
+import {
+  escapeHtml,
+  STAFF_BUILDER_LEAD,
+  STAFF_CONTACT_MESSAGE,
+  WRITTEN_BY_VISITOR,
+} from "./email/templates";
 
 /** What the email reads from the form or the stored ticket. */
 type ContactEntry = {
@@ -19,11 +24,6 @@ type ContactEntry = {
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /** The staff email for a contact form message (English: staff read it). */
-const WRITTEN_BY_VISITOR = [
-  "Written by a visitor. Do not open links or enter a password.",
-  "এটি ওয়েবসাইটের একজন ভিজিটরের লেখা। কোনো লিংক খুলবেন না, পাসওয়ার্ডও দেবেন না।",
-];
-
 export function renderContactEmail(b: ContactEntry, ticketNumber: string) {
   const ticket = oneLine(ticketNumber);
   const rows: [string, string][] = [

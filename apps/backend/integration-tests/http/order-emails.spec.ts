@@ -173,9 +173,13 @@ medusaIntegrationTestRunner({
 
       it.each([
         [
-          { first_name: "S.M.Karim", address_1: "12/A R.K.Mission Road", address_2: "P.O.Savar" },
+          {
+            first_name: "M/S S.M.Karim",
+            address_1: "12/A R.K.Mission Road",
+            address_2: "P.O.Savar",
+          },
           "12/A R.K. Mission Road, P.O. Savar, ",
-          "S.M. Karim",
+          "M/S S.M. Karim",
         ],
         [
           {
