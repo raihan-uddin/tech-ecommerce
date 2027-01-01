@@ -1,4 +1,5 @@
 import { formatPrice } from "@technova/ui";
+import { oldAdminHref } from "./product.ts";
 
 /**
  * The product screen's activity card (issue 2364): the last changes recorded for the product,
@@ -97,11 +98,10 @@ const WHEN = new Intl.DateTimeFormat("en-GB", {
 /** "30 Dec 2026, 16:00", Dhaka time. */
 export const whenOf = (iso: string): string => WHEN.format(new Date(iso));
 
-const HOST = /^[a-z0-9.-]+$/;
-
 /** The old admin's Activity log filtered to this record, or null without a valid host. */
 export function activityLogHref(storeHost: string, entityId: string): string | null {
-  if (!HOST.test(storeHost) || storeHost.includes("..")) return null;
+  // The same host check as the product's own old-admin link.
+  if (!oldAdminHref(storeHost, entityId)) return null;
   const q = new URLSearchParams({ entity_id: entityId });
   return `https://admin.${storeHost}/app/settings/activity-log?${q}`;
 }
