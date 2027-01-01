@@ -1971,3 +1971,41 @@ export const QUANTITY_PRICES = {
   restricted:
     "At least one of these prices is for one customer group or one region only, so they cannot be changed here. To keep that price, or if you are not sure which one it is, remove nothing and ask the Owner or our support. To remove it, in the old admin: open “Bulk pricing” under Price Lists and press “Edit prices” in the Products box. Press the small icon in the price cell of the variant, remove the row with its X and press “Save”, then save the page too. After that you can change the prices here again. Prices in this card are for every customer: do not type the price of one group here.",
 } as const;
+
+/**
+ * A customer with an account but no email who forgot the password (issue 2000): the Owner has the
+ * shop send a link that adds the address. Texts as in the old admin's card.
+ */
+export const EMAIL_RECOVERY = {
+  title: "Forgot the password, no email",
+  intro:
+    "This account has no email, so the customer cannot get a new password. After the two checks below, the shop sends a link to the customer's email address. The address is added only when the customer opens that link and enters the mobile number they sign in with. After that, they press “Forgot password?” on the login page of the shop.",
+  called: "I called the number of this account myself and spoke to the customer",
+  proof: "Second check",
+  proofs: {
+    recent_order: "They described a recent order",
+    id_with_name: "They showed an ID with the name on this account in the showroom",
+  },
+  checkHelp:
+    "Someone who calls you is not enough: call the number yourself. Let the customer describe the order, and do not give any details yourself. Do not send a link if the account has no orders and no name, or if the customer no longer has the number. They can order without an account, or make a new account with another mobile number. This number cannot be used to register again.",
+  address: "The customer's email address",
+  addressHelp: "Read the address back to the customer, letter by letter.",
+  invalidAddress: "Enter a full email address, like name@example.com.",
+  language: "Language of the email",
+  languages: { en: "English", bn: "বাংলা" },
+  send: "Send the link",
+  sending: "Sending…",
+  sent: "The link is sent. Tell the customer: open it within 30 minutes and enter the mobile number you sign in with. If it is not in the inbox, look in the spam folder. When the email shows on this page, call the customer's number once more and tell them. Did they not add it themselves? Tell our support at once.",
+  errors: {
+    has_email:
+      "This account has an email now. The customer can press “Forgot password?” on the login page of the shop.",
+    no_password: "This account signs in with Google only, so it has no password to reset.",
+    email_in_use: "Another account uses this email address.",
+    not_found: "This customer has no account any more. Reload the page.",
+    too_many:
+      "The link was not sent: a limit for this hour or today is reached (links you sent, links to this address or wrong numbers entered). Try again later.",
+    forbidden: "Only the Owner can send this link.",
+    invalid: "Check the email address and both checks.",
+    unavailable: "The link was not sent. Try again later. If it happens again, tell the developer.",
+  },
+} as const;
