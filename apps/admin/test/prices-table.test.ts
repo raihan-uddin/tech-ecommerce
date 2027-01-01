@@ -14,7 +14,6 @@ import {
   saveRequests,
   saveRow,
   toSearch,
-  variantsPath,
   type Pricing,
   type Row,
 } from "../src/lib/prices-table.ts";
@@ -79,14 +78,11 @@ describe("URL state", () => {
     expect(q.get("tab")).toBe("all");
   });
 
-  it("reads the variants of a whole page in one request the pass-through lets through", () => {
-    const ids = Array.from(
-      { length: PAGE_SIZE },
-      (_, i) => `prod_01JG3Z8Q4W5E6R7T8Y9W0V${String(i).padStart(4, "0")}`,
-    );
-    const path = variantsPath(ids);
+  it("reads the page's products with their variants in one request (issue 2353)", () => {
+    const path = overviewPath({ ...DEFAULTS, page: 2 });
     const [pathname, search] = path.split("?");
-    expect(new URLSearchParams(search).getAll("id[]")).toEqual(ids);
+    expect(pathname).toBe("/admin/products-overview");
+    expect(new URLSearchParams(search).get("variants")).toBe("true");
     expect(
       refuse({
         method: "GET",

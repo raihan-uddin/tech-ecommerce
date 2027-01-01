@@ -36,7 +36,6 @@ import {
   parseParams,
   saveRow,
   toSearch,
-  variantsPath,
   type Change,
   type Draft,
   type Failure,
@@ -64,15 +63,13 @@ type Pending = { row: Row; change: Change }[];
 /** The page's rows: the overview (filters, paging), the products' variants, each one's pricing. */
 async function loadPage(path: `/admin/${string}`): Promise<Page> {
   const overview = await adminFetch<{
-    products: OverviewProduct[];
+    products: (OverviewProduct & ProductVariants)[];
     count: number;
     counts?: Partial<Record<string, number>>;
   }>(path);
   const all = overview.counts?.all;
   if (overview.products.length === 0) return { rows: [], count: overview.count, all };
-  const { products } = await adminFetch<{ products: ProductVariants[] }>(
-    variantsPath(overview.products.map((p) => p.id)),
-  );
+  const products = overview.products;
   const ids = products.flatMap((p) => (p.variants ?? []).map((v) => v.id));
   const answers = await inPool(ids, PARALLEL, (id) => adminFetch<PricingAnswer>(pricingPath(id)));
   const pricing = new Map(answers.map((a, i) => [ids[i]!, a.pricing]));

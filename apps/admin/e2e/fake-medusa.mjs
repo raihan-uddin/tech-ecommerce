@@ -399,6 +399,9 @@ function priceTableRoute(req, url, body) {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
     const brand = url.searchParams.get("brand");
     const noPrice = (url.searchParams.get("also") ?? "").split(",").includes("no_price");
+    const variants = url.searchParams.get("variants") === "true";
+    if (variants && !has("prices.view"))
+      return [403, { message: "Your role does not allow this." }];
     const hit = priceCatalogue.filter(
       (p) =>
         (!q ||
@@ -412,27 +415,28 @@ function priceTableRoute(req, url, body) {
     return [
       200,
       {
-        products: hit
-          .slice(offset, offset + limit)
-          .map((p) => ({ id: p.id, title: p.title, thumbnail: null, brand_id: p.brand_id })),
+        products: hit.slice(offset, offset + limit).map((p) => ({
+          id: p.id,
+          title: p.title,
+          thumbnail: null,
+          brand_id: p.brand_id,
+          // `variants=true` (issue 2329): each variant and what customers pay.
+          ...(variants
+            ? {
+                variants: p.variants.map((v) => ({
+                  id: v.id,
+                  title: v.title,
+                  sku: v.sku,
+                  paid: v.cfp ? null : (v.region ?? v.shop),
+                  call_for_price: v.cfp,
+                })),
+              }
+            : {}),
+        })),
         count: hit.length,
         counts: { all: priceCatalogue.length },
         stock: false,
         prices: has("prices.view"),
-      },
-    ];
-  }
-  if (req.method === "GET" && url.pathname === "/admin/products") {
-    const ids = url.searchParams.getAll("id[]");
-    return [
-      200,
-      {
-        products: priceCatalogue
-          .filter((p) => ids.includes(p.id))
-          .map((p) => ({
-            id: p.id,
-            variants: p.variants.map(({ id, title, sku }) => ({ id, title, sku })),
-          })),
       },
     ];
   }
