@@ -8,6 +8,7 @@ import {
 } from "../../src/lib/courier-api/__tests__/fake-connector";
 import { syncCourierStatuses } from "../../src/lib/courier-api/booking";
 import { CourierError } from "../../src/lib/courier-api/provider";
+import type { courierPerformance } from "../../src/lib/courier-performance";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import {
   COD_PROVIDER,
@@ -18,6 +19,8 @@ import {
 import type { codToCollect, ShipmentRow } from "../../src/lib/shipments-list";
 import { CONNECTORS } from "../../src/modules/integrations/catalog";
 import { prepareValues } from "../../src/modules/integrations/service";
+import { SHIPPING_MODULE } from "../../src/modules/shipping";
+import type ShippingModuleService from "../../src/modules/shipping/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
@@ -352,6 +355,119 @@ medusaIntegrationTestRunner({
           courier: "Own delivery",
           tracking_number: null,
         });
+      });
+
+      it("performance: the same parcels as the list, counted per courier (issue 581)", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager");
+        const figures = async (staff: Staff) =>
+          (await api.get("/admin/shipments/performance", opts(staff.headers))) as {
+            status: number;
+            data: ReturnType<typeof courierPerformance> & {
+              capped: boolean;
+              from: string;
+              to: string;
+              own_location: boolean;
+            };
+          };
+        const post = async (path: string, body: object) => {
+          const res = await api.post(path, body, opts(manager.headers));
+          expect([path, res.status, res.data]).toEqual([path, 200, expect.anything()]);
+        };
+        const send = (p: Awaited<ReturnType<typeof packed>>, courier: string) =>
+          post(`/admin/orders/${p.order.id}/fulfillments/${p.id}/shipments`, {
+            items: p.lines,
+            labels:
+              courier === "own_delivery"
+                ? []
+                : [{ tracking_number: `T-${p.id.slice(-5)}`, tracking_url: "", label_url: "" }],
+            additional_data: { courier },
+          });
+        const deliver = (p: Awaited<ReturnType<typeof packed>>) =>
+          post(`/admin/orders/${p.order.id}/fulfillments/${p.id}/mark-as-delivered`, {});
+
+        const arrived = await packed(container, manager);
+        const lost = await packed(container, manager);
+        const out = await packed(container, manager);
+        const own = await packed(container, manager);
+        await packed(container, manager); // waits for a courier
+        await packed(container, manager, true); // a pickup
+        for (const p of [arrived, lost, out]) await send(p, "Sundarban Courier");
+        await send(own, "own_delivery");
+
+        // A failed attempt stays on record after the parcel was delivered; a withdrawn one does not.
+        const attempt = async (p: typeof arrived) => {
+          await post(`/admin/orders/${p.order.id}/fulfillments/${p.id}/events`, {
+            key: crypto.randomUUID(),
+            status: "failed_attempt",
+          });
+        };
+        await attempt(arrived);
+        await attempt(own);
+        const shipping = container.resolve<ShippingModuleService>(SHIPPING_MODULE);
+        const [wrong] = await shipping.listShipmentEvents({ fulfillment_id: own.id });
+        await shipping.softDeleteShipmentEvents([wrong!.id]);
+        await deliver(arrived);
+        await deliver(own);
+        await container.resolve(Modules.FULFILLMENT).updateFulfillment(arrived.id, {
+          shipped_at: new Date(Date.now() - 2 * 86_400_000),
+        });
+        await post(`/admin/orders/${lost.order.id}/fulfillments/${lost.id}/not-arrived`, {
+          result: "lost",
+          note: "Test: the courier lost it",
+        });
+
+        const { status, data } = await figures(manager);
+        expect(status).toBe(200);
+        expect(data).toMatchObject({ tests: 0, capped: false, own_location: false });
+        expect(data.couriers).toEqual([
+          {
+            courier: "Sundarban Courier",
+            parcels: 3,
+            open: 1,
+            booked: 0,
+            delivered: 1,
+            returned: 1,
+            lost: 1,
+            failed: 1,
+            by_api: 0,
+            days: 2,
+            timed: 1,
+          },
+          expect.objectContaining({
+            courier: "Own delivery",
+            parcels: 1,
+            delivered: 1,
+            failed: 0,
+            timed: 1,
+          }),
+        ]);
+        // Each figure is what the list shows for the same courier and days.
+        for (const c of data.couriers) {
+          const q = `?courier=${encodeURIComponent(c.courier!)}&from=${data.from}&to=${data.to}`;
+          expect((await list(manager, q)).data.counts).toMatchObject({
+            all: c.parcels,
+            delivered: c.delivered,
+            returning: c.returned,
+          });
+        }
+        expect(JSON.stringify(data)).not.toMatch(/01700000000|Shopper|cod_amount/);
+
+        expect((await figures({ headers: {} })).status).toBe(401);
+        expect((await figures(await staffUser(container, "writer"))).status).toBe(403);
+        // Staff of one location: the parcels packed there.
+        const warehouse = await staffUser(container, "warehouse_stock");
+        const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+        await rbac.setUserRole(warehouse.user.id, "warehouse_stock", arrived.location);
+        expect((await figures(warehouse)).data).toMatchObject({
+          couriers: [{ parcels: 3 }, { parcels: 1 }],
+          own_location: true,
+        });
+        const elsewhere = await container
+          .resolve(Modules.STOCK_LOCATION)
+          .createStockLocations({ name: "Another branch" });
+        await rbac.setUserRole(warehouse.user.id, "warehouse_stock", elsewhere.id);
+        expect((await figures(warehouse)).data).toMatchObject({ couriers: [], own_location: true });
       });
 
       it("permissions: no orders.view is refused; no customers.view hides the phone; limits", async () => {

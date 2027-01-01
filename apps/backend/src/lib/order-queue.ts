@@ -356,6 +356,12 @@ export function limitRange(
   return { from: range.from && range.from > earliest ? range.from : earliest, to };
 }
 
+/** The last `days` days in Dhaka, today included. */
+export function lastDays(days: number, now = new Date()): { from: string; to: string } {
+  const to = dhakaDate(now);
+  return { from: shiftDay(to, 1 - days), to };
+}
+
 /** The newest orders placed in the date range (Dhaka days, both included), as queue rows. */
 export async function loadQueue(
   container: MedusaContainer,

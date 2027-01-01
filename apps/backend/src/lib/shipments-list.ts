@@ -55,6 +55,9 @@ export type ShipmentRow = {
   /** Parcel `n` of the order's `count`. */
   parcel: { n: number; count: number };
   packed_at: string;
+  /** Marked as sent, or booked by API; null while it waits, or when staff marked it delivered only. */
+  sent_at: string | null;
+  delivered_at: string | null;
   updated_at: string;
   customer: string | null;
   phone: string | null;
@@ -68,6 +71,8 @@ export type ShipmentRow = {
   raw_status: string | null;
   /** It left and no courier API reports on it: staff keep its status. */
   by_hand: boolean;
+  /** A courier's API reports on it: only its newest status is kept. */
+  by_api: boolean;
   /** The shop's own people bring it (issue 483): no courier has it, and it has no number. */
   own_delivery: boolean;
   /** Who brings an own delivery, when staff wrote it down. For staff only. */
@@ -125,6 +130,8 @@ const GROUP: Record<CourierStatus, ShipmentGroup> = {
   cancelled: "returning",
 };
 
+const iso = (at: At | undefined) => (at ? new Date(at).toISOString() : null);
+
 /** The order's cash is with one parcel; the others say what they were sent out with. */
 function cashOf(order: ShipmentOrder, f: ParcelRow): number | null {
   const got = f.delivered_at ? deliveredCod(order) : null;
@@ -165,6 +172,8 @@ export function toShipment(
     display_id: order.display_id,
     parcel: { n, count },
     packed_at: new Date(f.created_at).toISOString(),
+    sent_at: iso(f.shipped_at),
+    delivered_at: iso(f.delivered_at),
     updated_at: new Date(Math.max(...times)).toISOString(),
     customer: [a.first_name, a.last_name].filter(Boolean).join(" ") || null,
     phone: a.phone || null,
@@ -177,6 +186,7 @@ export function toShipment(
     not_arrived,
     raw_status: raw,
     by_hand: !booking && !!f.shipped_at,
+    by_api: !!booking,
     own_delivery: view.own_delivery,
     carried_by: carrier && typeof carrier === "string" ? carrier : null,
     sandbox: !!booking?.sandbox,
