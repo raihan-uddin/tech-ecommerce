@@ -8,7 +8,7 @@ export function ShopStatus({ host }: { host: string }) {
       href={`https://${host}`}
       rel="noreferrer"
       title={SHELL.shop.open}
-      className="hidden min-h-11 shrink-0 items-center gap-2 rounded-full bg-surface-card px-3.5 py-2.5 text-body-sm font-semibold text-fg-primary shadow-float transition-shadow hover:shadow-dropdown hover:ring-1 hover:ring-line-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring sm:inline-flex"
+      className="hidden min-h-11 shrink-0 items-center gap-2 rounded-full bg-surface-card px-3.5 py-2.5 text-body-sm font-semibold text-fg-primary shadow-float transition-shadow hover:shadow-dropdown hover:ring-1 hover:ring-line-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring md:inline-flex"
     >
       <span aria-hidden className="size-2 rounded-full bg-status-success" />
       {SHELL.shop.live(host)}

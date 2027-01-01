@@ -149,7 +149,7 @@ function Palette({
     queryKey: ["palette-products", debounced],
     queryFn: () =>
       adminFetch<Overview>(
-        `/admin/products-overview?q=${encodeURIComponent(debounced)}&limit=${PRODUCT_LIMIT}`,
+        `/admin/products-overview?tab=all&q=${encodeURIComponent(debounced)}&limit=${PRODUCT_LIMIT}`,
       ),
     enabled: searching,
     staleTime: 30_000,
@@ -261,111 +261,114 @@ function Palette({
       fullscreen
       size="lg"
       header={(titleId) => (
-        <div className="flex items-center gap-2.5 border-b border-line-default pb-3 max-md:px-4 max-md:pt-4">
-          <h2 id={titleId} className="sr-only">
-            {T.title}
-          </h2>
-          <IconSearch size={20} className="text-fg-secondary" />
-          <input
-            ref={input}
-            role="combobox"
-            aria-expanded="true"
-            aria-controls={`${id}-list`}
-            aria-autocomplete="list"
-            aria-activedescendant={rows[active] ? `${id}-opt-${active}` : undefined}
-            aria-label={T.input}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={T.placeholder}
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setActive(0);
-            }}
-            onKeyDown={onKeyDown}
-            className="min-w-0 flex-1 bg-transparent py-1.5 text-body-lg text-fg-primary outline-none placeholder:text-fg-muted"
-          />
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={T.close}
-            className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-fg-secondary hover:bg-surface-page hover:text-fg-primary focus-visible:outline-2 focus-visible:outline-focus-ring"
+        <div className="flex min-h-0 flex-col gap-2 max-md:flex-1">
+          <div className="flex items-center gap-2.5 border-b border-line-default pb-3 max-md:px-4 max-md:pt-4">
+            <h2 id={titleId} className="sr-only">
+              {T.title}
+            </h2>
+            <IconSearch size={20} className="text-fg-secondary" />
+            <input
+              ref={input}
+              role="combobox"
+              aria-expanded="true"
+              aria-controls={`${id}-list`}
+              aria-autocomplete="list"
+              aria-activedescendant={rows[active] ? `${id}-opt-${active}` : undefined}
+              aria-label={T.input}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={T.placeholder}
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setActive(0);
+              }}
+              onKeyDown={onKeyDown}
+              className="min-w-0 flex-1 bg-transparent py-1.5 text-body-lg text-fg-primary outline-none placeholder:text-fg-muted"
+            />
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={T.close}
+              className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-fg-secondary hover:bg-surface-page hover:text-fg-primary focus-visible:outline-2 focus-visible:outline-focus-ring"
+            >
+              <IconX size={18} />
+            </button>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto max-md:px-2 md:max-h-100">
+            <ul id={`${id}-list`} role="listbox" aria-label={T.title}>
+              {rows.map((row, i) => {
+                const heading = row.group !== lastGroup ? row.group : null;
+                lastGroup = row.group;
+                const key = row.kind === "entry" ? `e:${row.entry.id}` : `p:${row.product.id}`;
+                return (
+                  <li key={`${row.group}:${key}`} role="presentation">
+                    {heading ? (
+                      <p
+                        aria-hidden
+                        className="px-3 pt-3 pb-1 text-micro tracking-wide text-fg-muted uppercase"
+                      >
+                        {heading}
+                      </p>
+                    ) : null}
+                    <div
+                      id={`${id}-opt-${i}`}
+                      role="option"
+                      aria-selected={i === active}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseMove={() => setActive(i)}
+                      onClick={() => go(row)}
+                      className={cx(
+                        "flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-body text-fg-primary",
+                        i === active && "bg-surface-tile ring-1 ring-line-default",
+                      )}
+                    >
+                      <RowIcon row={row} />
+                      {row.kind === "entry" ? (
+                        <>
+                          <span className="min-w-0 flex-1 truncate">
+                            <Highlighted text={row.entry.label} ranges={row.match.ranges} />
+                            {row.entry.external ? (
+                              <span className="sr-only">{SHELL.newTab}</span>
+                            ) : null}
+                          </span>
+                          {row.entry.section ? (
+                            <span className="shrink-0 text-caption text-fg-muted">
+                              {row.entry.section}
+                            </span>
+                          ) : null}
+                        </>
+                      ) : (
+                        <>
+                          <span className="min-w-0 flex-1 truncate">
+                            <Highlighted text={row.product.title} ranges={row.match.ranges} />
+                          </span>
+                          {row.product.sku ? (
+                            <span className="shrink-0 text-caption text-fg-muted">
+                              {T.sku(row.product.sku)}
+                            </span>
+                          ) : null}
+                        </>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            <p role="status" className="px-3 py-2 text-body-sm text-fg-muted empty:hidden">
+              {status}
+            </p>
+          </div>
+          <p
+            aria-hidden
+            className="hidden border-t border-line-default pt-3 text-caption text-fg-muted md:block"
           >
-            <IconX size={18} />
-          </button>
+            {T.hint}
+          </p>
         </div>
       )}
     >
-      <div className="flex flex-col overflow-y-auto max-md:px-2 md:max-h-100">
-        <ul id={`${id}-list`} role="listbox" aria-label={T.title}>
-          {rows.map((row, i) => {
-            const heading = row.group !== lastGroup ? row.group : null;
-            lastGroup = row.group;
-            const key = row.kind === "entry" ? `e:${row.entry.id}` : `p:${row.product.id}`;
-            return (
-              <li key={`${row.group}:${key}`} role="presentation">
-                {heading ? (
-                  <p
-                    aria-hidden
-                    className="px-3 pt-3 pb-1 text-micro tracking-wide text-fg-muted uppercase"
-                  >
-                    {heading}
-                  </p>
-                ) : null}
-                <div
-                  id={`${id}-opt-${i}`}
-                  role="option"
-                  aria-selected={i === active}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onMouseMove={() => setActive(i)}
-                  onClick={() => go(row)}
-                  className={cx(
-                    "flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-body text-fg-primary",
-                    i === active && "bg-surface-tile ring-1 ring-line-default",
-                  )}
-                >
-                  <RowIcon row={row} />
-                  {row.kind === "entry" ? (
-                    <>
-                      <span className="min-w-0 flex-1 truncate">
-                        <Highlighted text={row.entry.label} ranges={row.match.ranges} />
-                        {row.entry.external ? (
-                          <span className="sr-only">{SHELL.newTab}</span>
-                        ) : null}
-                      </span>
-                      {row.entry.section ? (
-                        <span className="shrink-0 text-caption text-fg-muted">
-                          {row.entry.section}
-                        </span>
-                      ) : null}
-                    </>
-                  ) : (
-                    <>
-                      <span className="min-w-0 flex-1 truncate">
-                        <Highlighted text={row.product.title} ranges={row.match.ranges} />
-                      </span>
-                      {row.product.sku ? (
-                        <span className="shrink-0 text-caption text-fg-muted">
-                          {T.sku(row.product.sku)}
-                        </span>
-                      ) : null}
-                    </>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-        <p role="status" className="px-3 py-2 text-body-sm text-fg-muted empty:hidden">
-          {status}
-        </p>
-      </div>
-      <p
-        aria-hidden
-        className="hidden border-t border-line-default pt-3 text-caption text-fg-muted md:block"
-      >
-        {T.hint}
-      </p>
+      {null}
     </Modal>
   );
 }

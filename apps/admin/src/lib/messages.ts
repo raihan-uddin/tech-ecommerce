@@ -539,6 +539,7 @@ export const HOME = {
     description: "A short form; the rest follows on the product's page.",
     action: "Add product",
   },
+  access: { title: "Your access", role: "Role", permissions: "Permissions" },
   later: {
     title: "More comes here",
     description: "Orders, customers and the day's numbers move here as their screens are built.",

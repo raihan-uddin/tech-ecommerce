@@ -40,7 +40,7 @@ export function Shell({
           entries={paletteEntries(items, permissions)}
           canSearchProducts={permissions.includes("catalogue.view")}
         />
-        <div id="content" className="min-w-0">
+        <div id="content" tabIndex={-1} className="min-w-0 outline-none">
           {children}
         </div>
       </div>
