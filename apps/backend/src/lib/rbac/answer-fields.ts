@@ -8,6 +8,14 @@ import { GraphQLUtils } from "@medusajs/framework/utils";
  * a time. A type that is not listed here, and a name that no type has, is for the Owner only.
  */
 
+/**
+ * Response fields that carry cost price or margin. They are removed from every admin response
+ * (at any depth) for a role without `cost.view` (#285, rbac/guard.ts stripCost), and lists are
+ * not filtered or sorted by them for such a role (maySelectBy). Core Medusa never returns them
+ * (cost has no module link); this is the safety net for our own routes and anything added later.
+ */
+export const COST_FIELDS = new Set(["cost_amount", "margin_pct", "margin", "variant_cost"]);
+
 /** Any one of these keys shows the type; an empty list: everyone signed in. */
 type Keys = readonly string[];
 
@@ -261,7 +269,7 @@ const NOT_FILTERS = new Set(["fields", "order", "limit", "offset", "q", "with_de
 
 /**
  * Whether the list may be filtered and sorted this way: by a plain name of its own, or by a path
- * inside what the role may view.
+ * inside what the role may view; never by a cost field (COST_FIELDS) without `cost.view`.
  */
 export function maySelectBy(
   path: string,
@@ -270,6 +278,8 @@ export function maySelectBy(
 ): boolean {
   const fine = (names: string[]) => {
     if (names.some((name) => name.startsWith("$"))) return false; // an operator nobody knows
+    // Sorting and filtering follow the same field rules as the answer.
+    if (!can("cost.view") && names.some((name) => COST_FIELDS.has(name))) return false;
     const verdict = judgePath(path, names, can);
     return verdict === "yes" || (verdict === "unknown" && names.length < 2);
   };

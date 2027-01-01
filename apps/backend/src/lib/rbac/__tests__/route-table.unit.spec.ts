@@ -4,6 +4,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { BigNumber } from "@medusajs/framework/utils";
 import { settingsLanding } from "../../../admin/lib/permissions";
 import { privateKeyFromUrl, requestPath, satisfies, stripCost, stripFiles } from "../guard";
+import { maySelectBy } from "../answer-fields";
 import { MATRIX } from "../matrix";
 import { hiddenMenu, MENU_PAGES } from "../menu";
 import { KEYS_WITHOUT_BACKEND_ROUTE } from "./keys-without-route";
@@ -809,5 +810,13 @@ describe("Notifications (issue 368)", () => {
     // Removing it is a change too.
     expect(await post({})).toEqual({ owner: true });
     stored = null;
+  });
+});
+
+describe("sorting by a cost field follows the role's cost.view", () => {
+  it.each(Object.keys(MATRIX.roles))("%s", (r) => {
+    const keys = MATRIX.roles[r]!.permissions;
+    const may = (k: string) => r === "owner" || keys.includes(k);
+    expect(maySelectBy("/admin/products", { order: "-cost_amount" }, may)).toBe(may("cost.view"));
   });
 });
