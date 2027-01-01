@@ -7,6 +7,10 @@ import { loadAllClients } from "../helpers/clients";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { staffUser } from "../helpers/staff";
+import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
+import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 
 jest.setTimeout(180 * 1000);
 
@@ -516,9 +520,32 @@ medusaIntegrationTestRunner({
           (withVariants.data.products as { title: string; variants: { sku: string }[] }[])
             .find((p) => p.title === title)!
             .variants.sort((a, b) => a.sku.localeCompare(b.sku));
+        // The Owner has cost.view: the cost fields too (issue 2385); no cost saved here.
+        const noCost = { cost_amount: null, margin_pct: null, min_margin_pct: 0 };
+        const unchanged = { card_amount: null, price_updated_at: null };
         expect(variantsOf("Echo kit")).toEqual([
-          { id: expect.any(String), title: "4", sku: "SKU-E4", paid: 4000, call_for_price: false },
-          { id: expect.any(String), title: "8", sku: "SKU-E8", paid: 6000, call_for_price: false },
+          {
+            id: expect.any(String),
+            title: "4",
+            sku: "SKU-E4",
+            paid: 4000,
+            call_for_price: false,
+            shop_amount: 5000,
+            region_amount: 4000,
+            ...unchanged,
+            ...noCost,
+          },
+          {
+            id: expect.any(String),
+            title: "8",
+            sku: "SKU-E8",
+            paid: 6000,
+            call_for_price: false,
+            shop_amount: 6000,
+            region_amount: null,
+            ...unchanged,
+            ...noCost,
+          },
         ]);
         expect(variantsOf("Charlie recorder")).toEqual([
           {
@@ -527,13 +554,17 @@ medusaIntegrationTestRunner({
             sku: "SKU-C",
             paid: null,
             call_for_price: true,
+            shop_amount: null,
+            region_amount: null,
+            card_amount: null,
+            price_updated_at: expect.any(String),
+            ...noCost,
           },
         ]);
-        // Paging stays by product; never the cost.
+        // Paging stays by product.
         const paged = await get("?variants=true&limit=2&offset=1");
         expect(titles(paged)).toEqual(["Bravo camera", "Charlie recorder"]);
         expect(paged.data.count).toBe(5);
-        expect(JSON.stringify(withVariants.data)).not.toMatch(/cost|margin/);
 
         // Writer: catalogue.view only. Neither prices nor stock leave the server.
         expect((await get("?variants=true", writer)).status).toBe(403);
@@ -596,6 +627,106 @@ medusaIntegrationTestRunner({
         expect((await get("", none)).status).toBe(403);
       });
 
+      it("variants=true: each variant's prices as GET /admin/variants/:id/pricing answers them (issue 2385)", async () => {
+        const container = getContainer();
+        const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+        const role = await rbac.createRoles({
+          key: "custom_prices_2385",
+          name: { en: "p", bn: "p" },
+          description: { en: "", bn: "" },
+          base_role_key: "support_readonly",
+        });
+        for (const permission_key of ["catalogue.view", "prices.view"]) {
+          await rbac.createRolePermissions({ role_id: role.id, permission_key });
+        }
+        const pricesOnly = (await staffUser(container, "custom_prices_2385")).headers;
+        // A region price is a price with a rule (as echoPrices above).
+        const f8Prices = [
+          { currency_code: "bdt", amount: 5000 },
+          { currency_code: "bdt", amount: 4800, rules: { region_id: seeded.regionId } },
+        ];
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Foxtrot switch",
+                status: ProductStatus.PUBLISHED,
+                options: [{ title: "Ports", values: ["8", "16"] }],
+                sales_channels: [{ id: seeded.salesChannelId }],
+                variants: [
+                  {
+                    title: "8",
+                    sku: "SKU-F8",
+                    options: { Ports: "8" },
+                    prices: f8Prices,
+                  },
+                  {
+                    title: "16",
+                    sku: "SKU-F16",
+                    options: { Ports: "16" },
+                    prices: [{ currency_code: "bdt", amount: 9000 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        const [f8, f16] = ["SKU-F8", "SKU-F16"].map(
+          (sku) => result[0]!.variants.find((v) => v.sku === sku)!.id,
+        );
+        // A card price on F8, costs on both, a minimum margin for the shop.
+        expect(
+          (
+            await api.post(
+              `/admin/variants/${f8}/pricing`,
+              { card_amount: 5200, call_for_price: false },
+              { headers: owner, ...ok },
+            )
+          ).status,
+        ).toBe(200);
+        const extras = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
+        await extras.createVariantCosts([
+          { variant_id: f8!, cost_amount: 4000, source: "manual" },
+          { variant_id: f16!, cost_amount: 7000, source: "manual" },
+        ]);
+        await container
+          .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
+          .createShopSettings({ key: "pricing", value: { min_margin_pct: 10 } });
+
+        for (const headers of [owner, pricesOnly]) {
+          const res = await get("?variants=true&q=Foxtrot", headers);
+          expect(res.status).toBe(200);
+          const listed = res.data.products[0].variants as Record<string, unknown>[];
+          expect(listed).toHaveLength(2);
+          for (const v of listed) {
+            const { pricing } = (
+              await api.get(`/admin/variants/${v.id}/pricing`, { headers, ...ok })
+            ).data;
+            // Every field of the pricing answer, with the same value; `amount` is `paid`.
+            const { variant_id, amount, ...same } = pricing as Record<string, unknown>;
+            expect(variant_id).toBe(v.id);
+            expect(v).toMatchObject({ ...same, paid: amount });
+          }
+        }
+        const owned = (await get("?variants=true&q=Foxtrot")).data.products[0].variants;
+        expect(owned.find((v: { id: string }) => v.id === f8)).toMatchObject({
+          paid: 4800,
+          shop_amount: 5000,
+          region_amount: 4800,
+          card_amount: 5200,
+          price_updated_at: expect.any(String),
+          cost_amount: 4000,
+          margin_pct: 16.7,
+          min_margin_pct: 10,
+        });
+        const seen = await get("?variants=true&q=Foxtrot", pricesOnly);
+        expect(seen.data.products[0].variants).toHaveLength(2);
+        expect(JSON.stringify(seen.data)).not.toMatch(/cost|margin/);
+        expect((await get("?variants=true&q=Foxtrot", writer)).status).toBe(403);
+        // Validation: `variants` takes true or false only.
+        expect((await get("?variants=yes")).status).toBe(400);
+      });
+
       it("stock.view without prices.view, and the reverse: each gets only its own fields (issue 2329)", async () => {
         const container = getContainer();
         const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
@@ -629,6 +760,8 @@ medusaIntegrationTestRunner({
 
         const p = await get("?variants=true", pricesOnly);
         expect(p.status).toBe(200);
+        // No cost.view: no cost, margin or minimum margin (issue 2385).
+        expect(JSON.stringify(p.data)).not.toMatch(/cost|margin/);
         expect(p.data).toMatchObject({ stock: false, prices: true });
         expect(p.data.counts).not.toHaveProperty("in_stock");
         for (const row of p.data.products) {
