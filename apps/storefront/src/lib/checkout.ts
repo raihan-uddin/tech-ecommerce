@@ -212,8 +212,9 @@ export function groupPayments<T extends { code: PaymentCode }>(
 const MAX_NOTE = 500;
 const MAX_TEXT = 200;
 /**
- * The most characters a field takes, counted as the backend does (`length`: a Bangla vowel sign
- * counts too). Longer text is refused at its field ("long"), never cut (issue 2503).
+ * The most characters a field takes (`length`: a Bangla vowel sign counts too). Checked in the
+ * browser and again by this app's server action. Longer text is refused at its field ("long"),
+ * never cut (issue 2503).
  */
 export const MAX_LENGTH = { name: 60, area: MAX_TEXT, line: MAX_TEXT } as const;
 /** The message arguments of a field's "long" error; text, so that no locale changes the digits. */
