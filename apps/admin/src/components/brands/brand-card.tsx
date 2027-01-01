@@ -83,7 +83,8 @@ function SaveProblem({ error, onReload }: { error: Error | null; onReload?: Relo
   const state = error instanceof ApiError ? error.state : error ? "error" : null;
   // The page is already leaving for the sign-in page.
   if (!state || state === "session") return null;
-  if (state === "conflict" && onReload) {
+  const changed = error instanceof ApiError && error.code === "brand_changed";
+  if (changed && onReload) {
     return (
       <>
         <Alert
@@ -114,7 +115,13 @@ function SaveProblem({ error, onReload }: { error: Error | null; onReload?: Relo
     );
   }
   // A refused or failed save is not a failed read: "could not be loaded" would mislead.
-  const text = state === "error" || state === "conflict" ? PRODUCT.saveError : SCREEN_STATES[state];
+  // Any other 409 comes without a code of ours: the save before this one holds the brand's lock.
+  const text =
+    state === "conflict"
+      ? BRANDS.busy
+      : state === "error"
+        ? PRODUCT.saveError
+        : SCREEN_STATES[state];
   return (
     <Alert variant="error" live title={text.title}>
       {text.body}

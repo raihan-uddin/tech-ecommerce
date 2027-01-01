@@ -29,10 +29,12 @@ const FIELDS = `jsonb_strip_nulls(to_jsonb(brand) - 'updated_at'
 
 /**
  * The two writes of a brand (issue 394), one at a time per brand: the page text is read, merged
- * and written whole, so two at once would lose one change. With `expected`, `write` runs only
- * while the brand is still the one the caller read (as lib/product-stale-write.ts); else nothing
- * is written, the answer is 409 `brand_changed` and this returns null. Without it (the Medusa
- * admin's brand page) the write goes ahead, after the one before it.
+ * and written whole, so two at once would lose one change. That holds for the two admin routes
+ * only: `scripts/import-page-content.ts` writes the page text without this lock. With `expected`,
+ * `write` runs only while the brand is still the one the caller read (as
+ * lib/product-stale-write.ts); else nothing is written, the answer is 409 `brand_changed` and
+ * this returns null. Without it (the Medusa admin's brand page) the write goes ahead, after the
+ * one before it.
  *
  * A write that fails and is undone gets its old `updated_at` back, so the same save can be sent
  * again.

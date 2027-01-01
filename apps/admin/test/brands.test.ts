@@ -46,6 +46,10 @@ describe("the list's URL", () => {
   });
 });
 
+it("one brand is “1 brand”", () => {
+  expect([BRANDS.summary("1"), BRANDS.summary("1,001")]).toEqual(["1 brand", "1,001 brands"]);
+});
+
 describe("rights", () => {
   it("text needs catalogue.edit, or edit_content with content.publish (route table)", () => {
     const of = (...has: string[]) => brandRights(new Set(has));
