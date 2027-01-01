@@ -22,6 +22,7 @@ import { BULK_KEY } from "../../../../../lib/quantity-prices";
 import { SINGLE_SALE_KEY } from "../../../../../lib/variant-sale";
 import { can, staffAccess } from "../../../../../lib/rbac/guard";
 import { CURRENCY } from "../../../../../lib/seed-store";
+import { withVariantPriceLock } from "../../../../../lib/variant-price-lock";
 import { revalidateStorefront } from "../../../../../lib/settings/revalidate";
 import {
   soldOutLock,
@@ -169,39 +170,22 @@ export function refuseList(list: FlashList, prices: number) {
   }
 }
 
-type Knex = {
-  transaction<T>(
-    fn: (trx: {
-      raw(sql: string, b?: unknown[]): Promise<{ rows: { locked: boolean }[] }>;
-    }) => Promise<T>,
-  ): Promise<T>;
-};
-
 /**
- * One fill of a list at a time (plan + fill): a second one while the first runs answers 409,
- * nothing changed, instead of both deleting the same prices.
+ * One save of a list at a time (plan + fill), with Medusa's own price list routes. A second one
+ * waits, and answers 409 with nothing changed when the first takes too long.
  */
-async function withListLock<T>(
+const withListLock = <T>(
   container: MedusaRequest["scope"],
   listId: string,
   fn: () => Promise<T>,
-): Promise<T> {
-  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Knex;
-  return pg.transaction(async (trx) => {
-    const { rows } = await trx.raw(
-      "select pg_try_advisory_xact_lock(hashtext('technova.price_campaign'), hashtext(?)) as locked",
-      [listId],
-    );
-    if (!rows[0]?.locked) {
-      throw new MedusaError(
-        MedusaError.Types.CONFLICT,
-        "This campaign is being saved by someone else. Load it again and retry.",
-      );
-    }
+): Promise<T> =>
+  withVariantPriceLock(
+    container,
+    listId,
     // The flash deal's sold-out sync writes the same prices and copy: never at the same time.
-    return container.resolve(Modules.LOCKING).execute(soldOutLock(listId), fn, { timeout: 10 });
-  });
-}
+    () => container.resolve(Modules.LOCKING).execute(soldOutLock(listId), fn, { timeout: 10 }),
+    "This campaign is being saved by someone else. Load it again and retry.",
+  );
 
 type PriceRow = { variant_id: string; amount: number };
 const priceKey = (rows: PriceRow[]) =>

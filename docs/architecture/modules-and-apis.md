@@ -53,10 +53,12 @@
 ### 1.2aa Selling prices below the minimum margin · issue 2435
 
 - A selling price that is new, or lower than before, and below cost plus `pricing.min_margin_pct` is saved only by the Owner, with `below_margin_reason` (3 to 500 letters) in the body. Anyone else gets 409 `below_margin`, and nothing is saved. One check for every route: `checkMargin` in `apps/backend/src/lib/price-margin-guard.ts`; Medusa's own routes call it from `price-margin-routes.ts`.
-- "Lower" is what some customer pays at some quantity, before and after the save: taking "Price Bangladesh" away from over a lower "Price BDT" counts; sending back a price that is already below does not.
+- "Lower" is what some customer pays at some quantity, before and after the save: taking "Price Bangladesh" away from over a lower "Price BDT" counts; sending back a price that is already below does not. When a save removes "Price Bangladesh" (the Price box, or a Medusa form), the new "Price BDT" is compared with the lower of the two, so raising what customers pay is no lower price.
 - Routes: `variants/:id/shop-price`, `variants/:id/quantity-prices`; products and variants (one and batch); product import (both confirms); price lists: made or switched on, prices changed in one that is on (also one that starts later), and a longer run, other customer groups or another type. "Put on sale", campaigns and promotions have their own check.
 - A role without `cost.view` gets 409 `needs_cost_view` for any new or lower price of a product with a cost price, whatever the amount. So the answer never tells how high the cost is.
 - No cost price, or a minimum margin of 0: no check (the screens still ask below cost). New products and variants have no cost price yet. Workflows run by scripts and jobs (the one-time import) are not checked. An import's check has no lock: its prices are written in the background.
+- All price saves of a variant, or of a price list, run one at a time: `withVariantPriceLock` (`src/lib/variant-price-lock.ts`), on Medusa's locking module (Redis), not a Postgres lock, which would hold a database connection while the save needs more of them. 409 after 3 seconds, and while Redis is away.
+- A save names only its own prices: `price-lists/:id/prices/batch` with a price of another list or of a variant, or a product save with another variant's price, gets 400. One variant has at most 50 prices in one place (400).
 - The reason is in the activity log entry of the save (`after.below_margin_reason`), only when it was needed, and is hidden from roles without `cost.view`.
 
 ### 1.2b Flash deals (no module: a marked sale price list) · issue 1073

@@ -34,6 +34,20 @@ describe("newOrLower (issue 2435)", () => {
     expect(change([p(100), p(100, region)], [p(40), p(100, region)])).toEqual([40]);
   });
 
+  it("the shop price saved over a removed region price: against the lower of the two", () => {
+    const both = [p(150), p(95, region)];
+    expect(change(both, [p(96)])).toEqual([]);
+    expect(change(both, [p(95)])).toEqual([]);
+    expect(change(both, [p(94)])).toEqual([94]);
+    expect(change([p(95, region)], [p(96)])).toEqual([]);
+    // The region's price stays: the others would pay less than before.
+    expect(change(both, [p(96), p(95, region)])).toEqual([96]);
+    expect(change([p(90), p(150, region)], [p(90)])).toEqual([90]);
+    // A customer group without a price of its own in the region.
+    const group = p(140, { rules: { "customer.groups.id": "g" } });
+    expect(change([...both, group], [p(96), group])).toEqual([]);
+  });
+
   it("quantity prices: from which quantity the customer pays less than before", () => {
     const tier = (amount: number, min_quantity: number, max_quantity: number | null = null) =>
       p(amount, { min_quantity, max_quantity });
@@ -44,5 +58,15 @@ describe("newOrLower (issue 2435)", () => {
     expect(change(before, [p(100), tier(80, 5)])).toEqual([80]);
     expect(change(before, [p(100), tier(80, 10, 19), tier(70, 20)])).toEqual([70]);
     expect(change(before, [p(100)])).toEqual([]);
+  });
+
+  it("fifty prices of every kind, before and after, are compared quickly", () => {
+    const many = (from: number) =>
+      Array.from({ length: 50 }, (_, i) =>
+        p(from + i, { min_quantity: i + 1, rules: i % 2 ? { region_id: `r${i}`, group: i } : {} }),
+      );
+    const start = Date.now();
+    for (let i = 0; i < 20; i++) change(many(1000), many(900));
+    expect(Date.now() - start).toBeLessThan(2000);
   });
 });

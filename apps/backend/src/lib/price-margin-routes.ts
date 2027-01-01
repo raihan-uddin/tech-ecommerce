@@ -1,6 +1,6 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { isDeepStrictEqual } from "node:util";
-import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { listDealPrices, soldOutPrices, type FlashList } from "./flash-deal";
 import {
   checkMargin,
@@ -8,6 +8,7 @@ import {
   type PriceChange,
   type SellingPrice,
 } from "./price-margin-guard";
+import { PRICE_NOT_HERE } from "./price-margin-text";
 import { deny, requestPath, staffAccess } from "./rbac/guard";
 import { OWNER_ROLE } from "./rbac/matrix";
 import { waitingImport } from "./rbac/product-import";
@@ -107,6 +108,8 @@ async function decideLocked(
   }
 }
 
+const notHere = () => new MedusaError(MedusaError.Types.INVALID_DATA, PRICE_NOT_HERE);
+
 const number = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 /** A price as sent. One that does not say what it costs, or in what, counts as free. */
@@ -139,6 +142,14 @@ async function variantChanges(
       (v) => [v.id, (v.price_set?.prices ?? []).filter((p) => p && !p.price_list_id)],
     ),
   );
+  // A row belongs to one variant: named under another one in the same save, Medusa moves it there,
+  // and the prices below it here are the ones charged.
+  const ownerOf = new Map([...stored].flatMap(([id, own]) => own.map((p) => [p.id, id])));
+  for (const { id, prices } of sent) {
+    for (const { id: row } of prices as { id?: string }[]) {
+      if (row && ownerOf.has(row) && ownerOf.get(row) !== id) throw notHere();
+    }
+  }
   return sent.map(({ id, prices }) => {
     const own = stored.get(id) ?? [];
     return {
@@ -216,13 +227,14 @@ const sentLine = (p: Record<string, unknown>): ListLine => ({
 });
 
 function listChanges(before: ListLine[], after: ListLine[]): PriceChange[] {
-  const of = (lines: ListLine[], id: string) =>
-    lines.filter((l) => l.variant_id === id).map((l) => l.price);
-  return [...new Set(after.map((l) => l.variant_id))].map((variant_id) => ({
-    variant_id,
-    before: of(before, variant_id),
-    after: of(after, variant_id),
-  }));
+  const byVariant = new Map<string, PriceChange>();
+  for (const { variant_id, price } of after) {
+    const change = byVariant.get(variant_id);
+    if (change) change.after.push(price);
+    else byVariant.set(variant_id, { variant_id, before: [], after: [price] });
+  }
+  for (const { variant_id, price } of before) byVariant.get(variant_id)?.before.push(price);
+  return [...byVariant.values()];
 }
 
 async function savedList(req: MedusaRequest): Promise<SavedList | undefined> {
@@ -316,7 +328,11 @@ export async function priceListMarginGuard(
   });
 }
 
-/** POST /admin/price-lists/:id/prices/batch on a list that is switched on. */
+/**
+ * POST /admin/price-lists/:id/prices/batch: the prices of a list that is switched on. Medusa
+ * changes or deletes any price it is given the id of, so one that is not in this list is refused,
+ * also on a draft.
+ */
 export async function priceListPricesMarginGuard(
   req: MedusaRequest,
   res: MedusaResponse,
@@ -329,7 +345,16 @@ export async function priceListPricesMarginGuard(
   };
   await decideLocked(req, res, next, [req.params.id!], async () => {
     const saved = await savedList(req);
-    if (!saved || !isOn(saved, Date.now())) return [];
+    if (!saved) return []; // Medusa answers 404
+    const named = [...(body.delete ?? []), ...(body.update ?? []).map((p) => String(p.id))];
+    if (named.length) {
+      const here = await req.scope
+        .resolve(Modules.PRICING)
+        .listPrices({ price_list_id: [saved.id] }, { select: ["id"], take: null });
+      const ids = new Set(here.map((p) => p.id));
+      if (named.some((id) => !ids.has(id))) throw notHere();
+    }
+    if (!isOn(saved, Date.now())) return [];
     const lines = await savedLines(req);
     const byId = new Map(lines.map((l) => [l.id, l]));
     const gone = new Set([...(body.delete ?? []), ...(body.update ?? []).map((p) => p.id)]);

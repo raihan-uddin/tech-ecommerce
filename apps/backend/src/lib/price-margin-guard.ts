@@ -1,12 +1,17 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { PRICING_EXTRAS_MODULE } from "../modules/pricing-extras";
 import type PricingExtrasModuleService from "../modules/pricing-extras/service";
 import type { StaffAccess } from "../modules/staff-rbac/service";
 import { minMarginPct } from "./margin-check";
 import { belowMinMargin, lowestAllowedPrice } from "./pricing-guard";
-import { belowMarginMessage, NEEDS_COST_VIEW } from "./price-margin-text";
+import {
+  belowMarginMessage,
+  MAX_PRICES,
+  NEEDS_COST_VIEW,
+  TOO_MANY_PRICES,
+} from "./price-margin-text";
 import { can } from "./rbac/guard";
 import { OWNER_ROLE } from "./rbac/matrix";
 import { CURRENCY } from "./seed-store";
@@ -42,19 +47,29 @@ const inForce = (p: SellingPrice, quantity: number) =>
 const rulesOf = (p: SellingPrice) =>
   Object.entries(p.rules ?? {}).filter(([, v]) => v !== null && v !== undefined);
 
+/** The prices a customer can get at all, whatever the quantity. */
+const open = (prices: SellingPrice[], who: Map<string, string>) =>
+  prices
+    .map((p) => ({ p, rules: rulesOf(p) }))
+    .filter(({ rules }) => rules.every(([k, v]) => who.get(k) === JSON.stringify(v)))
+    .map(({ p, rules }) => ({ p, rules: rules.length }));
+
 /** As Medusa chooses: the price with the most rules that fit the customer, then the lowest. */
-function charged(prices: SellingPrice[], who: Map<string, string>, quantity: number) {
-  const fit = prices.filter(
-    (p) => inForce(p, quantity) && rulesOf(p).every(([k, v]) => who.get(k) === JSON.stringify(v)),
-  );
-  const most = Math.max(...fit.map((p) => rulesOf(p).length));
-  const amounts = fit.filter((p) => rulesOf(p).length === most).map((p) => p.amount);
+function charged(prices: ReturnType<typeof open>, quantity: number) {
+  const fit = prices.filter(({ p }) => inForce(p, quantity));
+  const most = Math.max(...fit.map((f) => f.rules));
+  const amounts = fit.filter((f) => f.rules === most).map(({ p }) => p.amount);
   return amounts.length ? Math.min(...amounts) : null;
 }
+
+const regionOf = (p: SellingPrice) => p.rules?.region_id;
 
 /**
  * The prices some customer would pay, at some quantity, that are new or lower than before. Taking
  * a price away counts too, when it uncovers a lower one ("Price Bangladesh" over "Price BDT").
+ * Saving the shop price over a removed region price moves what the region paid to everyone, so the
+ * lower of the two is what it is compared with: 1500 with a region price of 950, saved as 960, is
+ * a raise (the shop sells in one region).
  */
 export function newOrLower({ before, after }: PriceChange): number[] {
   const own = (p: SellingPrice) => p.currency_code.toLowerCase() === CURRENCY;
@@ -70,13 +85,20 @@ export function newOrLower({ before, after }: PriceChange): number[] {
     1,
     ...both.flatMap((p) => [p.min_quantity ?? 1, (p.max_quantity ?? 0) + 1]),
   ]);
+  const removed = new Set(
+    was.map(regionOf).filter((r) => r != null && !now.some((p) => regionOf(p) === r)),
+  );
   const found = new Set<number>();
   for (const who of customers.values()) {
+    const places = who.has("region_id")
+      ? []
+      : [...removed].map((r) => new Map(who).set("region_id", JSON.stringify(r)));
+    const [nowOpen, wasOpen] = [open(now, who), [who, ...places].map((w) => open(was, w))];
     for (const quantity of quantities) {
-      const amount = charged(now, who, quantity);
+      const amount = charged(nowOpen, quantity);
       if (amount === null) continue;
-      const old = charged(was, who, quantity);
-      if (old === null || amount < old) found.add(amount);
+      const old = wasOpen.map((w) => charged(w, quantity)).filter((a) => a !== null);
+      if (!old.length || amount < Math.min(...old)) found.add(amount);
     }
   }
   return [...found];
@@ -114,17 +136,27 @@ export async function checkMargin(
   reason?: string | null,
 ): Promise<{ refusal: MarginRefusal | null; approved: boolean }> {
   const fine = { refusal: null, approved: false };
-  const lower = changes
-    .map((c) => ({ id: c.variant_id, amounts: newOrLower(c) }))
-    .filter((c) => c.amounts.length);
-  if (!lower.length) return fine;
+  if (changes.some((c) => c.after.length > MAX_PRICES)) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, TOO_MANY_PRICES);
+  }
+  if (!changes.length) return fine;
   const minimum = await minMarginPct(container);
   if (!minimum) return fine;
   const costs = await container
     .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
-    .listVariantCosts({ variant_id: [...new Set(lower.map((c) => c.id))] }, { take: null });
+    .listVariantCosts(
+      { variant_id: [...new Set(changes.map((c) => c.variant_id))] },
+      { take: null },
+    );
   const costOf = new Map(costs.map((c) => [c.variant_id, Number(c.cost_amount)]));
-  const known = lower.filter((c) => (costOf.get(c.id) ?? 0) > 0);
+  const known = changes
+    .filter((c) => (costOf.get(c.variant_id) ?? 0) > 0)
+    .map((c) => ({
+      id: c.variant_id,
+      // More than can be compared (made by a script or in a draft): all prices count as new.
+      amounts: newOrLower(c.before.length > MAX_PRICES ? { ...c, before: [] } : c),
+    }))
+    .filter((c) => c.amounts.length);
   if (!known.length) return fine;
   if (!can(access, "cost.view")) {
     return {

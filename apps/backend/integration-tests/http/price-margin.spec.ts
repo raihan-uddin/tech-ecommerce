@@ -1,6 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { PRICE_NOT_HERE, TOO_MANY_PRICES } from "../../src/lib/price-margin-text";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -259,6 +260,49 @@ medusaIntegrationTestRunner({
         );
       });
 
+      it("Price Bangladesh under a higher Price BDT: a raise, or the same, with it removed", async () => {
+        const path = `/admin/products/${productId}/variants/${camera}`;
+        const box = `/admin/variants/${camera}/shop-price`;
+        const bdt = (amount: number) => ({ currency_code: "bdt", amount });
+        const inRegion = (amount: number) => ({ ...bdt(amount), rules: { region_id: regionId } });
+        const set = async (shop: number, region: number) => {
+          const body = { prices: [bdt(shop), inRegion(region)], below_margin_reason: REASON };
+          expect(answer(await post(path, body, owner))).toEqual(SAVED);
+        };
+        const remove = (amount: number) => ({ amount, remove_region: true });
+        const whole = `/admin/products/${productId}`;
+        const batch = `/admin/products/${productId}/variants/batch`;
+
+        // The Price box, and Medusa's forms with the region cell emptied.
+        for (const save of [
+          (amount: number, by: Headers) => post(box, remove(amount), by),
+          (amount: number, by: Headers) => post(path, { prices: [bdt(amount)] }, by),
+          (amount: number, by: Headers) =>
+            post(whole, { variants: [{ id: camera, prices: [bdt(amount)] }, { id: other }] }, by),
+          (amount: number, by: Headers) =>
+            post(batch, { update: [{ id: camera, prices: [bdt(amount)] }] }, by),
+        ]) {
+          await set(1500, 950);
+          expect(answer(await save(940, manager))).toEqual(BELOW);
+          expect(answer(await save(960, manager))).toEqual(SAVED);
+          expect(await amounts()).toEqual([960]);
+          await set(5000, 4500);
+          expect(answer(await save(4499, pricer))).toEqual(HIDDEN);
+          expect(answer(await save(4500, pricer))).toEqual(SAVED);
+          await set(5000, 4500);
+          expect(answer(await save(4600, pricer))).toEqual(SAVED);
+          // From over a low price: what customers pay goes down.
+          await set(900, 1500);
+          expect(answer(await save(900, manager))).toEqual(BELOW);
+          expect(answer(await save(950, manager))).toEqual(BELOW);
+          expect(answer(await save(1400, pricer))).toEqual(HIDDEN);
+          expect(await amounts()).toHaveLength(2);
+        }
+        // It stays: everyone else would pay less than now.
+        await set(1500, 950);
+        expect(answer(await post(box, { amount: 960 }, manager))).toEqual(BELOW);
+      });
+
       it("a new product or variant has no cost price yet: free", async () => {
         const variant = {
           title: "C",
@@ -345,6 +389,153 @@ medusaIntegrationTestRunner({
           expect(answer(await post(batch, change(950), manager))).toEqual(SAVED);
           expect(answer(await post(batch, { create: [line(1, other)] }, pricer))).toEqual(SAVED);
         });
+      });
+
+      it("only the prices of the list itself can be changed or deleted through it", async () => {
+        const path = `/admin/products/${productId}/variants/${camera}`;
+        const bdt = (amount: number) => ({ currency_code: "bdt", amount });
+        const region = { ...bdt(1500), rules: { region_id: regionId } };
+        const low = { prices: [bdt(900), region], below_margin_reason: REASON };
+        expect(answer(await post(path, low, owner))).toEqual(SAVED);
+        const regionRow = (await prices()).find((p) => p.rules_count)!.id;
+        const list = (status: string) => ({
+          title: status,
+          description: status,
+          type: "sale",
+          status,
+          prices: [{ variant_id: camera, ...bdt(1400) }],
+        });
+        const idOf = async (status: string) =>
+          (await post("/admin/price-lists", list(status), manager)).data.price_list.id as string;
+        const [draft, live] = [await idOf("draft"), await idOf("active")];
+        const rowOf = async (id: string) =>
+          (
+            await getContainer()
+              .resolve(Modules.PRICING)
+              .listPrices({ price_list_id: [id] })
+          ).map((p) => p.id);
+        const [liveRow] = await rowOf(live);
+        for (const list of [draft, live]) {
+          for (const body of [
+            { delete: [regionRow] },
+            { update: [{ id: regionRow, variant_id: camera, amount: 1500 }] },
+            { create: [{ variant_id: camera, ...bdt(1300) }], delete: ["price_none"] },
+          ]) {
+            const res = await post(`/admin/price-lists/${list}/prices/batch`, body, manager);
+            expect([res.status, res.data.message]).toEqual([400, PRICE_NOT_HERE]);
+          }
+        }
+        const moved = { update: [{ id: liveRow, variant_id: camera, amount: 1 }] };
+        const batch = `/admin/price-lists/${draft}/prices/batch`;
+        expect((await post(batch, moved, manager)).status).toBe(400);
+        expect(await rowOf(live)).toEqual([liveRow]);
+        expect((await amounts()).sort()).toEqual([1500, 900]);
+        // Its own.
+        const [own] = await rowOf(draft);
+        expect(answer(await post(batch, { delete: [own] }, manager))).toEqual(SAVED);
+        const missing = "/admin/price-lists/plist_none/prices/batch";
+        expect((await post(missing, { delete: [regionRow] }, manager)).status).toBe(404);
+
+        // The same through a save of two variants: the row would move to the other one.
+        const rows = await prices();
+        const update = [
+          { id: camera, prices: rows.map((p) => ({ id: p.id })) },
+          { id: other, prices: [{ id: regionRow, ...bdt(1500) }] },
+        ];
+        const whole = `/admin/products/${productId}`;
+        // A new product does not take it: Medusa leaves the id out.
+        const made = await post(
+          "/admin/products",
+          {
+            title: "New",
+            options: [{ title: "Size", values: ["A"] }],
+            variants: [
+              { title: "A", options: { Size: "A" }, prices: [{ id: regionRow, ...bdt(1) }] },
+            ],
+          },
+          manager,
+        );
+        expect(made.status).toBe(200);
+        for (const [to, body] of [
+          [`${whole}/variants/batch`, { update }],
+          [whole, { variants: update }],
+          ["/admin/products/batch", { update: [{ id: productId, variants: update }] }],
+        ] as [string, object][]) {
+          const res = await post(to, body, manager);
+          expect([res.status, res.data.message]).toEqual([400, PRICE_NOT_HERE]);
+        }
+        expect((await amounts()).sort()).toEqual([1500, 900]);
+      });
+
+      it("more prices than one variant can have: 400 at once", async () => {
+        const path = `/admin/products/${productId}/variants/${camera}`;
+        const many = (n: number) =>
+          Array.from({ length: n }, (_, i) => ({
+            currency_code: "bdt",
+            amount: 2000 - i,
+            min_quantity: i + 1,
+          }));
+        for (const minimum of [20, 0]) {
+          await setMinimum(minimum);
+          const res = await post(path, { prices: many(51) }, manager);
+          expect([res.status, res.data.message]).toEqual([400, TOO_MANY_PRICES]);
+          expect(answer(await post(path, { prices: many(50) }, manager))).toEqual(SAVED);
+        }
+      });
+
+      it("many saves at once: none waits for another variant, and the shop still answers", async () => {
+        const { result } = await createProductsWorkflow(getContainer()).run({
+          input: {
+            products: [
+              {
+                title: "Many",
+                status: ProductStatus.PUBLISHED,
+                options: [{ title: "N", values: Array.from({ length: 30 }, (_, i) => `n${i}`) }],
+                variants: Array.from({ length: 30 }, (_, i) => ({
+                  title: `n${i}`,
+                  options: { N: `n${i}` },
+                  manage_inventory: false,
+                  prices: [{ currency_code: "bdt", amount: 1500 }],
+                })),
+              },
+            ],
+          },
+        });
+        const ids = result[0]!.variants.map((v) => v.id);
+        // More than the connections of the pool, through both kinds of route.
+        const save = (id: string, i: number) =>
+          i % 2
+            ? post(`/admin/variants/${id}/shop-price`, { amount: 1600 }, manager)
+            : post(
+                `/admin/products/${result[0]!.id}/variants/${id}`,
+                { prices: [{ currency_code: "bdt", amount: 1600 }] },
+                manager,
+              );
+        const start = Date.now();
+        const saves = Promise.all(ids.map(save));
+        await new Promise((r) => setTimeout(r, 50));
+        const other = await api.get(`/admin/products/${productId}?fields=id`, {
+          headers: owner,
+          ...ok,
+        });
+        expect(other.status).toBe(200);
+        expect((await saves).map((r) => r.status)).toEqual(ids.map(() => 200));
+        expect(Date.now() - start).toBeLessThan(20_000);
+      });
+
+      it("two saves of one variant at once: the second one is checked against the first", async () => {
+        const path = `/admin/products/${productId}/variants/${camera}`;
+        const box = `/admin/variants/${camera}/shop-price`;
+        const body = (amount: number) => ({ prices: [{ currency_code: "bdt", amount }] });
+        // Alone, each of them is a raise for a role without the cost; after the higher one the
+        // lower one is not.
+        const all = await Promise.all([
+          post(path, body(1600), pricer),
+          post(box, { amount: 1700 }, pricer),
+        ]);
+        const now = await amounts();
+        expect(now).toEqual([1700]);
+        expect(all.map(answer)).toEqual(all[0]!.status === 200 ? [SAVED, SAVED] : [HIDDEN, SAVED]);
       });
 
       it("two saves at once: a list switched on while a low price goes in", async () => {
