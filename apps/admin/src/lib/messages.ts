@@ -2208,8 +2208,69 @@ export const RETURNS = {
     received: "Everything received",
     actions: "What you can do",
     oldAdmin:
-      "Accepting, receiving products, refunds and replacements are done on the order in the old admin for now.",
+      "Refunds are made on the order in the old admin for now, where the amount is checked against each payment.",
     openOld: "Open the order in the old admin",
+    accept: {
+      title: "Accept the request",
+      help: "The customer sees that the return is accepted. Nothing is refunded; the product still has to come back.",
+      button: "Accept return",
+      done: "Accepted. It is now on its way back.",
+    },
+    receive: {
+      title: "Receive the products",
+      help: "Count what arrived. Good pieces go back to stock at the return's location; damaged ones do not. Leave a line at 0 if it has not arrived.",
+      good: (title: string) => `${title}: good pieces`,
+      damaged: (title: string) => `${title}: damaged pieces`,
+      left: (n: string) => `${n} still to come`,
+      tooMany: "More than is still to come, or not a whole number.",
+      nothing: "Count at least one piece.",
+      button: "Receive",
+      done: "Received.",
+      forbidden:
+        "Not received: you can receive only at your own stock locations, and this return's location is not one of them.",
+      halfDone:
+        "Not received. A receive was begun and could not be dropped: finish or cancel it on the order in the old admin.",
+    },
+    notComing: {
+      title: "The old product will not come back",
+      help: "Closes this return. No product is added to the stock and the new product stays on the order. Nothing is collected or refunded by itself. This cannot be undone.",
+      owed: (amount: string) =>
+        `After this, the order says the customer still has to pay ${amount}.`,
+      nothingOwed: "After this, the customer has nothing left to pay.",
+      sentBack:
+        "The parcel with the old product is marked as sent back to us. Ask the courier where it is first; only “It was lost on the way”, with a note, can close it.",
+      reason: "Why does it not come back?",
+      reasons: {
+        customer_keeps: "The customer keeps it",
+        lost: "It was lost on the way",
+        unreachable: "We cannot reach the customer",
+        other: "Another reason",
+      },
+      note: "What did the courier say? (only staff see this note)",
+      choose: "Choose a reason",
+      button: "Close the return",
+      done: "The return is closed.",
+    },
+    finishPart: {
+      title: "The rest will not come back",
+      help: "Some of the old products arrived. Mark our work as finished: nothing more is added to the stock, and no money is moved.",
+      button: "Mark as finished",
+      done: "Marked as finished.",
+    },
+    notCharged: {
+      title: "The customer does not pay for it",
+      help: (amount: string) =>
+        `The order says ${amount} is still to pay for the old product. If the customer must pay it, do nothing here. This takes ${amount} off what they owe; no money goes back. Once only, and it cannot be undone.`,
+      reason: "Why does the customer not pay?",
+      reasons: {
+        faulty: "The product is faulty or wrong",
+        lost: "It was lost on the way",
+        agreed: "Agreed with the customer",
+        other: "Another reason",
+      },
+      button: (amount: string) => `Take off ${amount}`,
+      done: (amount: string) => `${amount} was taken off.`,
+    },
     decline: {
       title: "Decline the request",
       help: "The customer sees that we could not accept it, and your message if you write one.",
@@ -2243,6 +2304,8 @@ export const RETURNS = {
       conflict: "This return changed meanwhile. It has been read again; check it and try again.",
       other: "That did not work. Nothing was changed. Try again.",
     },
+    confirmLabel: "Yes, go ahead",
+    goBack: "Go back",
     working: "Saving…",
   },
 } as const;

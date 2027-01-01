@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Button, Drawer, formatNumber } from "@technova/ui";
+import { Button, Drawer, Select, formatNumber, formatPrice } from "@technova/ui";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
@@ -10,16 +10,32 @@ import { RETURNS, SHELL } from "../../lib/messages.ts";
 import { dateTime, orderNumber } from "../../lib/orders.ts";
 import { oldAdminHref } from "../../lib/product.ts";
 import {
+  NOTE_MAX,
+  NOT_CHARGED,
+  NOT_COMING,
   RETURN_MESSAGE_MAX,
+  acceptPath,
   cancelPath,
-  cardAction,
+  cardSteps,
   declinePath,
+  dismissItemsPath,
   messageBody,
+  notChargedBody,
+  notChargedPath,
+  notComingBody,
+  notComingPath,
+  notComingReasons,
   noticePath,
+  receiveBodies,
+  receiveConfirmPath,
+  receiveItemsPath,
+  receivePath,
   type Card,
+  type NotCharged,
+  type NotComing,
 } from "../../lib/returns.ts";
 import { LoadingState } from "../screen-state.tsx";
-import { Textarea, pillClass, useToast } from "../ui/index.ts";
+import { TextField, Textarea, pillClass, useToast } from "../ui/index.ts";
 import { Pill } from "../orders/pill.tsx";
 
 const D = RETURNS.drawer;
@@ -151,16 +167,52 @@ function Actions({
 }) {
   const href = oldAdminHref(storeHost, card.orderId, "orders");
   const canWrite = permissions.includes("refunds.create");
-  const action = canWrite ? cardAction(card) : null;
+  const steps = canWrite ? cardSteps(card) : [];
+  const repl = card.replacement;
   return (
     <section className="flex flex-col gap-2.5 rounded-xl bg-surface-tile p-3.5">
       <h3 className="text-body font-bold text-fg-primary">{D.actions}</h3>
-      {action === "decline" || action === "cancel" ? (
-        <EndForm card={card} action={action} onEnded={onEnded} />
-      ) : null}
-      {action === "finish" || action === "reopen" ? (
-        <FinishForm key={action} card={card} action={action} />
-      ) : null}
+      {steps.map((step) => {
+        switch (step) {
+          case "accept":
+            return (
+              <OneStep
+                key={step}
+                card={card}
+                text={D.accept}
+                primary
+                send={() => adminFetch(acceptPath(card.id), { method: "POST", body: {} })}
+              />
+            );
+          case "decline":
+          case "cancel":
+            return <EndForm key={step} card={card} action={step} onEnded={onEnded} />;
+          case "receive":
+            return <ReceiveForm key={step} card={card} />;
+          case "finish":
+          case "reopen":
+            return (
+              <OneStep
+                key={step}
+                card={card}
+                text={D[step]}
+                primary={step === "finish"}
+                send={() =>
+                  adminFetch(noticePath(card.id), {
+                    method: "POST",
+                    body: { finished: step === "finish" },
+                  })
+                }
+              />
+            );
+          case "finish_part":
+            return <FinishPartForm key={step} card={card} />;
+          case "not_coming":
+            return repl ? <NotComingForm key={step} card={card} repl={repl} /> : null;
+          case "not_charged":
+            return repl ? <NotChargedForm key={step} card={card} amount={repl.notCharged} /> : null;
+        }
+      })}
       {canWrite ? <p className="text-body-sm text-fg-secondary">{D.oldAdmin}</p> : null}
       {canWrite && href ? (
         <a
@@ -269,35 +321,342 @@ function EndForm({
   );
 }
 
-/** "Our work is finished", and taking that back. It refunds nothing. */
-function FinishForm({ card, action }: { card: Card; action: "finish" | "reopen" }) {
-  const T = D[action];
+const Box = ({ children }: { children: ReactNode }) => (
+  <div className="flex flex-col gap-2.5 rounded-xl border border-line-default bg-surface-card p-3.5">
+    {children}
+  </div>
+);
+
+/** One button, one call: accepting, "finished" and taking it back. */
+function OneStep({
+  card,
+  text,
+  primary,
+  send,
+}: {
+  card: Card;
+  text: { title: string; help: string; button: string; done: string };
+  primary?: boolean;
+  send: () => Promise<unknown>;
+}) {
+  const reread = useAfterWrite(card);
+  const toast = useToast();
+  const save = useMutation({
+    mutationFn: send,
+    onSuccess: () => toast({ variant: "success", tone: "dark", message: text.done }),
+    onSettled: reread,
+  });
+  return (
+    <Box>
+      <h4 className="text-body font-semibold text-fg-primary">{text.title}</h4>
+      <p className="text-body-sm text-fg-secondary">{text.help}</p>
+      <Failure error={save.error} />
+      <div className="flex justify-end">
+        <Button
+          variant={primary ? "primary" : "secondary"}
+          disabled={save.isPending}
+          onClick={() => save.mutate()}
+        >
+          {save.isPending ? D.working : text.button}
+        </Button>
+      </div>
+    </Box>
+  );
+}
+
+const R = D.receive;
+/** "" is 0; anything but a whole number of up to 3 digits is NaN (refused by receiveBodies). */
+const countOf = (text: string) =>
+  text.trim() === "" ? 0 : /^\d{1,3}$/.test(text.trim()) ? Number(text.trim()) : Number.NaN;
+
+/**
+ * Receiving, as Medusa's own receive form does it: begin, the good pieces (back to stock at the
+ * return's location), the damaged ones (not), confirm. The server allows each step only at the
+ * staff member's own stock locations. If a later step fails, the begun receive is dropped, so the
+ * order is not left with an open change; if even that fails, staff are sent to the old admin.
+ * Every count starts at 0: nothing goes back to stock unless staff count it.
+ */
+function ReceiveForm({ card }: { card: Card }) {
+  const lines = card.items.filter((i) => i.remaining > 0);
+  const [typed, setTyped] = useState<Record<string, { good: string; damaged: string }>>({});
+  const counts = Object.fromEntries(
+    lines.map((l) => [
+      l.itemId,
+      {
+        good: countOf(typed[l.itemId]?.good ?? ""),
+        damaged: countOf(typed[l.itemId]?.damaged ?? ""),
+      },
+    ]),
+  );
+  const bodies = receiveBodies(lines, counts);
+  const counted = Object.values(counts).some((c) => c.good || c.damaged);
+  const reread = useAfterWrite(card);
+  const toast = useToast();
+  const save = useMutation({
+    mutationFn: async (): Promise<"done" | "half"> => {
+      if (!bodies) return "done";
+      await adminFetch(receivePath(card.id), { method: "POST", body: {} });
+      try {
+        if (bodies.receive) {
+          await adminFetch(receiveItemsPath(card.id), { method: "POST", body: bodies.receive });
+        }
+        if (bodies.dismiss) {
+          await adminFetch(dismissItemsPath(card.id), { method: "POST", body: bodies.dismiss });
+        }
+        await adminFetch(receiveConfirmPath(card.id), { method: "POST", body: {} });
+        return "done";
+      } catch (e) {
+        try {
+          await adminFetch(receivePath(card.id), { method: "DELETE" });
+        } catch {
+          return "half";
+        }
+        throw e;
+      }
+    },
+    onSuccess: (outcome) => {
+      if (outcome === "done") {
+        setTyped({});
+        toast({ variant: "success", tone: "dark", message: R.done });
+      }
+    },
+    onSettled: reread,
+  });
+  const error = save.error;
+  const failed =
+    save.data === "half"
+      ? R.halfDone
+      : error instanceof ApiError && error.status === 403
+        ? R.forbidden
+        : error
+          ? failure(error)
+          : null;
+  const set = (id: string, key: "good" | "damaged", v: string) => {
+    setTyped((t) => ({ ...t, [id]: { good: "", damaged: "", ...t[id], [key]: v } }));
+    save.reset();
+  };
+  return (
+    <Box>
+      <h4 className="text-body font-semibold text-fg-primary">{R.title}</h4>
+      <p className="text-body-sm text-fg-secondary">{R.help}</p>
+      {lines.map((l) => {
+        const c = counts[l.itemId]!;
+        const bad =
+          Number.isNaN(c.good) || Number.isNaN(c.damaged) || c.good + c.damaged > l.remaining;
+        const title = l.title || RETURNS.noProduct;
+        return (
+          <fieldset key={l.itemId} className="flex flex-col gap-2">
+            <legend className="text-body-sm font-semibold text-fg-primary">
+              {`${title} · ${R.left(formatNumber(l.remaining))}`}
+            </legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <TextField
+                label={R.good(title)}
+                inputMode="numeric"
+                value={typed[l.itemId]?.good ?? ""}
+                onValueChange={(v) => set(l.itemId, "good", v)}
+                error={bad ? R.tooMany : undefined}
+              />
+              <TextField
+                label={R.damaged(title)}
+                inputMode="numeric"
+                value={typed[l.itemId]?.damaged ?? ""}
+                onValueChange={(v) => set(l.itemId, "damaged", v)}
+              />
+            </div>
+          </fieldset>
+        );
+      })}
+      {failed ? (
+        <p role="alert" className="text-body-sm text-status-danger-text">
+          {failed}
+        </p>
+      ) : null}
+      {!counted ? <p className="text-body-sm text-fg-muted">{R.nothing}</p> : null}
+      <div className="flex justify-end">
+        <Button disabled={!bodies || save.isPending} onClick={() => save.mutate()}>
+          {save.isPending ? D.working : R.button}
+        </Button>
+      </div>
+    </Box>
+  );
+}
+
+/** Asks once more before a step that cannot be undone, in place (no second dialog). */
+function Confirmed({
+  label,
+  question,
+  disabled,
+  pending,
+  onGo,
+}: {
+  label: string;
+  question: string;
+  disabled: boolean;
+  pending: boolean;
+  onGo: () => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) {
+    return (
+      <div className="flex justify-end">
+        <Button variant="secondary" disabled={disabled || pending} onClick={() => setAsking(true)}>
+          {label}
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div role="group" aria-label={label} className="flex flex-col gap-2">
+      <p className="text-body-sm font-semibold text-fg-primary">{question}</p>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="secondary" disabled={pending} onClick={() => setAsking(false)}>
+          {D.goBack}
+        </Button>
+        <Button
+          disabled={disabled || pending}
+          onClick={() => {
+            onGo();
+            setAsking(false);
+          }}
+        >
+          {pending ? D.working : D.confirmLabel}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+const NC = D.notComing;
+
+/** A replacement's old product will not come back (the old admin's replacement card). */
+function NotComingForm({ card, repl }: { card: Card; repl: NonNullable<Card["replacement"]> }) {
+  const reasons = notComingReasons(repl.sentBack);
+  const [reason, setReason] = useState<NotComing | "">(reasons.length === 1 ? reasons[0]! : "");
+  const [note, setNote] = useState("");
+  const asksNote = repl.sentBack && reason === "lost";
+  const body = notComingBody(reason, repl.owed, asksNote ? note : "", repl.sentBack);
+  const reread = useAfterWrite(card);
+  const toast = useToast();
+  const save = useMutation({
+    mutationFn: () => adminFetch(notComingPath(card.id), { method: "POST", body: body! }),
+    onSuccess: () => toast({ variant: "success", tone: "dark", message: NC.done }),
+    onSettled: reread,
+  });
+  const owed = repl.owed ? NC.owed(formatPrice(repl.owed)) : NC.nothingOwed;
+  return (
+    <Box>
+      <h4 className="text-body font-semibold text-fg-primary">{NC.title}</h4>
+      <p className="text-body-sm text-fg-secondary">{NC.help}</p>
+      {repl.sentBack ? (
+        <p className="text-body-sm text-status-warning-text">{NC.sentBack}</p>
+      ) : null}
+      <Select
+        label={NC.reason}
+        placeholder={NC.choose}
+        value={reason}
+        options={reasons.map((r) => ({ value: r, label: NC.reasons[r] }))}
+        onChange={(e) => {
+          setReason(e.target.value as NotComing | "");
+          save.reset();
+        }}
+      />
+      {asksNote ? (
+        <Textarea
+          label={NC.note}
+          minRows={2}
+          maxLength={NOTE_MAX}
+          value={note}
+          onValueChange={(v) => {
+            setNote(v);
+            save.reset();
+          }}
+        />
+      ) : null}
+      <Failure error={save.error} />
+      <Confirmed
+        label={NC.button}
+        question={`${NC.help} ${owed}`}
+        disabled={!body}
+        pending={save.isPending}
+        onGo={() => save.mutate()}
+      />
+    </Box>
+  );
+}
+
+/** Part of a replacement's old products came back, and the rest will not. */
+function FinishPartForm({ card }: { card: Card }) {
+  const [reason, setReason] = useState<NotComing | "">("");
   const reread = useAfterWrite(card);
   const toast = useToast();
   const save = useMutation({
     mutationFn: () =>
-      adminFetch(noticePath(card.id), {
-        method: "POST",
-        body: { finished: action === "finish" },
-      }),
-    onSuccess: () => toast({ variant: "success", tone: "dark", message: T.done }),
+      adminFetch(noticePath(card.id), { method: "POST", body: { finished: true, reason } }),
+    onSuccess: () => toast({ variant: "success", tone: "dark", message: D.finishPart.done }),
     onSettled: reread,
   });
   return (
-    <div className="flex flex-col gap-2.5 rounded-xl border border-line-default bg-surface-card p-3.5">
-      <h4 className="text-body font-semibold text-fg-primary">{T.title}</h4>
-      <p className="text-body-sm text-fg-secondary">{T.help}</p>
+    <Box>
+      <h4 className="text-body font-semibold text-fg-primary">{D.finishPart.title}</h4>
+      <p className="text-body-sm text-fg-secondary">{D.finishPart.help}</p>
+      <Select
+        label={NC.reason}
+        placeholder={NC.choose}
+        value={reason}
+        options={NOT_COMING.map((r) => ({ value: r, label: NC.reasons[r] }))}
+        onChange={(e) => {
+          setReason(e.target.value as NotComing | "");
+          save.reset();
+        }}
+      />
       <Failure error={save.error} />
       <div className="flex justify-end">
-        <Button
-          variant={action === "finish" ? "primary" : "secondary"}
-          disabled={save.isPending}
-          onClick={() => save.mutate()}
-        >
-          {save.isPending ? D.working : T.button}
+        <Button disabled={!reason || save.isPending} onClick={() => save.mutate()}>
+          {save.isPending ? D.working : D.finishPart.button}
         </Button>
       </div>
-    </div>
+    </Box>
+  );
+}
+
+const NP = D.notCharged;
+
+/** The customer does not pay for the old product: the server's figure, sent back unchanged. */
+function NotChargedForm({ card, amount }: { card: Card; amount: number }) {
+  const [reason, setReason] = useState<NotCharged | "">("");
+  const body = notChargedBody(reason, amount);
+  const taka = formatPrice(amount);
+  const reread = useAfterWrite(card);
+  const toast = useToast();
+  const save = useMutation({
+    mutationFn: () => adminFetch(notChargedPath(card.id), { method: "POST", body: body! }),
+    onSuccess: () => toast({ variant: "success", tone: "dark", message: NP.done(taka) }),
+    onSettled: reread,
+  });
+  return (
+    <Box>
+      <h4 className="text-body font-semibold text-fg-primary">{NP.title}</h4>
+      <p className="text-body-sm text-fg-secondary">{NP.help(taka)}</p>
+      <Select
+        label={NP.reason}
+        placeholder={NC.choose}
+        value={reason}
+        options={NOT_CHARGED.map((r) => ({ value: r, label: NP.reasons[r] }))}
+        onChange={(e) => {
+          setReason(e.target.value as NotCharged | "");
+          save.reset();
+        }}
+      />
+      <Failure error={save.error} />
+      <Confirmed
+        label={NP.button(taka)}
+        question={NP.help(taka)}
+        disabled={!body}
+        pending={save.isPending}
+        onGo={() => save.mutate()}
+      />
+    </Box>
   );
 }
 
