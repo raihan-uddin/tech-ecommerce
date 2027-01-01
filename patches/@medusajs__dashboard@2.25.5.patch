@@ -355,6 +355,38 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..32e1f99ab9e287ba16d5468b6a15efd5
              });
            });
          }
+diff --git a/dist/chunk-7EKD7Z5W.mjs b/dist/chunk-7EKD7Z5W.mjs
+index 5d2b74e63da2349c79e7f7cb3a68b61ca899e678..efa672844bd749395107a70bc366320d8bee137c 100644
+--- a/dist/chunk-7EKD7Z5W.mjs
++++ b/dist/chunk-7EKD7Z5W.mjs
+@@ -452,9 +452,26 @@ var useCreateProduct = (options) => {
+     ...options
+   });
+ };
++// technova patch (issue 2482): a save of photos sends the whole list. `photosSeen` is the product the
++// person was looking at: with the same photos there now, the save goes with the version of now (so a
++// change of something else is no reason to refuse it). With other photos it goes with a version the
++// product never had, and the server refuses it.
++var photosOf = (product) => JSON.stringify([
++  product.thumbnail || null,
++  ...(product.images || []).map((i) => `${i.rank} ${i.id} ${i.url}`).sort()
++]);
++var withPhotoVersion = async ({ photosSeen, ...payload }) => {
++  if (!photosSeen) return payload;
++  const { product: now } = await sdk.admin.product.retrieve(photosSeen.id, {
++    fields: "updated_at,thumbnail,*images"
++  });
++  const same = photosOf(now) === photosOf(photosSeen);
++  const expected_updated_at = same ? now.updated_at : (/* @__PURE__ */ new Date(0)).toISOString();
++  return { ...payload, additional_data: { expected_updated_at } };
++};
+ var useUpdateProduct = (id, options) => {
+   return useMutation3({
+-    mutationFn: (payload) => sdk.admin.product.update(id, payload, {
++    mutationFn: async (payload) => sdk.admin.product.update(id, await withPhotoVersion(payload), {
+       fields: "-type,-collection,-options,-tags,-images,-variants,-sales_channels"
+     }),
+     onSuccess: async (data, variables, onMutateResult, context) => {
 diff --git a/dist/chunk-JCUTJ2WQ.mjs b/dist/chunk-JCUTJ2WQ.mjs
 index 5a83a0f87d65d2645bfcd84f0cbdb9fefbb97ccc..1041af0e4ef63659a19ef568285d93d27fde65ab 100644
 --- a/dist/chunk-JCUTJ2WQ.mjs
@@ -927,6 +959,61 @@ index 1b39b5ea0c2b7fa194f574f3d232de0f41f1b9dc..74d70e60258113511d0b8d6b33c2f42e
          return;
        }
        if (preview.order_change) {
+diff --git a/dist/product-detail-ILLGTU5L.mjs b/dist/product-detail-ILLGTU5L.mjs
+index cb45f9a249daf5bc618f834d5e6b213cb5e0ba0d..9a3bac3cdae29da5dbeb81aa6d99bfb98691bddd 100644
+--- a/dist/product-detail-ILLGTU5L.mjs
++++ b/dist/product-detail-ILLGTU5L.mjs
+@@ -394,7 +394,8 @@ var ProductMediaSection = ({ product }) => {
+     await mutateAsync(
+       {
+         images: mediaToKeep,
+-        thumbnail: includingThumbnail ? "" : void 0
++        thumbnail: includingThumbnail ? "" : void 0,
++        photosSeen: product // technova patch (issue 2482)
+       },
+       {
+         onSuccess: () => {
+diff --git a/dist/product-media-ORB4UZEQ.mjs b/dist/product-media-ORB4UZEQ.mjs
+index 73838c4e3346d0f37eeb4a667b1e31625529a6b2..3ab3ee64c8ab20cab95f737dc5f79cb815ef1019 100644
+--- a/dist/product-media-ORB4UZEQ.mjs
++++ b/dist/product-media-ORB4UZEQ.mjs
+@@ -73,6 +73,7 @@ var EditProductMediaForm = ({ product }) => {
+   const [selection, setSelection] = useState({});
+   const { t } = useTranslation();
+   const { handleSuccess } = useRouteModal();
++  const [photosSeen] = useState(product); // technova patch (issue 2482): as the form was opened, not as read again later
+   const form = useForm({
+     defaultValues: {
+       media: getDefaultValues(product.images, product.thumbnail)
+@@ -138,7 +139,8 @@ var EditProductMediaForm = ({ product }) => {
+     await mutateAsync(
+       {
+         images: withUpdatedUrls.map((file) => ({ url: file.url, id: file.id })),
+-        thumbnail: thumbnail || null
++        thumbnail: thumbnail || null,
++        photosSeen // technova patch (issue 2482)
+       },
+       {
+         onSuccess: () => {
+@@ -479,7 +481,8 @@ var ProductMediaGallery = ({ product }) => {
+     }
+     await mutateAsync({
+       images: mediaToKeep,
+-      thumbnail: current.isThumbnail ? "" : void 0
++      thumbnail: current.isThumbnail ? "" : void 0,
++      photosSeen: product // technova patch (issue 2482)
+     });
+   };
+   useEffect(() => {
+@@ -710,6 +713,8 @@ var ProductMedia = () => {
+   const { product, isLoading, isError, error } = useProduct(id, {
+     // TODO: Remove exclusion once we avoid including unnecessary relations by default in the query config
+     fields: "-type,-collection,-options,-tags,-variants,-sales_channels"
++  }, {
++    gcTime: 0 // technova patch (issue 2482): read again at each opening, the form keeps what it starts with
+   });
+   const ready = !isLoading && product;
+   if (isError) {
 diff --git a/dist/reset-password-64RJ65HF.mjs b/dist/reset-password-64RJ65HF.mjs
 index 38fd7f0c9b5974a2689a4d08426e27cc7630011f..b2d7e4bf60ab85fd350422fbd3cf1f5fc031b3fb 100644
 --- a/dist/reset-password-64RJ65HF.mjs

@@ -8,7 +8,7 @@ import { useLang } from "../lib/i18n";
 import { SOURCE_LABEL, type MediaItem } from "../lib/media";
 import { useReachablePage } from "../lib/paging";
 import { usePermissions } from "../lib/permissions";
-import { apiGet, apiPost, errorText } from "../lib/sdk";
+import { apiGet, apiPost, errorText, isMarginRefusal } from "../lib/sdk";
 
 const PAGE = 36;
 
@@ -66,7 +66,10 @@ const ProductMediaPicker = ({ data: product }: DetailWidgetProps<AdminProduct>) 
       qc.invalidateQueries({ queryKey: ["products"] });
       qc.invalidateQueries({ queryKey: ["media"] });
     },
-    onError: (e) => toast.error(t(errorText(e))),
+    // The photos are busy: the Price box on this page says it (lib/margin-refusal.ts).
+    onError: (e) => {
+      if (!isMarginRefusal(e)) toast.error(t(errorText(e)));
+    },
   });
 
   if (!allowed) return null;

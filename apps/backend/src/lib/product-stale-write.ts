@@ -2,18 +2,16 @@ import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusaj
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { BRAND_MODULE } from "../modules/brand";
 import type BrandModuleService from "../modules/brand/service";
+import { PRODUCT_CHANGED_MESSAGE } from "./price-margin-text";
 
 type Pg = { raw: (sql: string, bindings?: readonly unknown[]) => Promise<{ rows: Row[] }> };
 type Row = { updated_at: Date };
-
-export const PRODUCT_CHANGED_MESSAGE =
-  "This product changed while you were editing. Load it again, check and save again.";
 
 /**
  * Stale-write check for `POST /admin/products/:id` (issue 2325). The caller sends the product's
  * `updated_at` it last saw as `additional_data.expected_updated_at`; when the product has moved
  * on, nothing is written and the answer is 409 with the `updated_at` there is now. Without it the
- * route writes as before (Medusa's own admin).
+ * route writes as before. Medusa's own admin sends it with photos only (issue 2482, our patch of it).
  *
  * Check and claim are one statement: `updated_at` is moved on only while it is still the expected
  * value, so of two saves sent with the same value exactly one gets through, however close

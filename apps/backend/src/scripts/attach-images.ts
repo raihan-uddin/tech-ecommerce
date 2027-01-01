@@ -29,7 +29,12 @@ export default async function attachImagesScript({ container, args }: ExecArgs) 
     `${dryRun ? "[dry run] " : ""}photos: ${counts.attached} attached, ${counts.unchanged} ` +
       `unchanged, ${counts.kept} kept (staff images), ${counts.missing} not in the store`,
   );
-  for (const r of rows.filter((r) => r.action === "missing" || r.action === "kept")) {
+  if (counts.busy) {
+    logger.warn(
+      `${counts.busy} skipped: somebody else was changing their photos. Run import:images again.`,
+    );
+  }
+  for (const r of rows.filter((r) => ["missing", "kept", "busy"].includes(r.action))) {
     logger.info(`  ${r.action}: ${r.external_id}${r.product_id ? ` (${r.product_id})` : ""}`);
   }
 }

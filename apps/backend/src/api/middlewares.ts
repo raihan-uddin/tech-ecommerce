@@ -139,6 +139,7 @@ import {
   requireSessionOfOrder,
   stepOfOpenChange,
 } from "../lib/order-route-guards";
+import { holdPhotoLock } from "../lib/product-photo-lock";
 import { checkProductBrand, checkProductStaleWrite } from "../lib/product-stale-write";
 import { countAgainWithOwnItems } from "../lib/count-again";
 import { checkStockEdit } from "../lib/stock-edit-check";
@@ -1522,7 +1523,12 @@ export default defineMiddlewares({
     {
       matcher: "/admin/products/batch",
       methods: ["POST"],
-      middlewares: [guardSuccessorMetadataBatch, guardProductText, productBatchMarginGuard],
+      middlewares: [
+        guardSuccessorMetadataBatch,
+        guardProductText,
+        productBatchMarginGuard,
+        holdPhotoLock,
+      ],
     },
     {
       matcher: "/admin/products/:id",
@@ -1535,6 +1541,7 @@ export default defineMiddlewares({
         guardProductText,
         productMarginGuard,
         checkProductBrand,
+        holdPhotoLock,
         checkProductStaleWrite,
       ],
     },
