@@ -1032,21 +1032,21 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify(front.data)).not.toContain("motion_multiplier");
       });
 
-      it("couriers: seeded empty; settings.edit sets https tracking templates (#624)", async () => {
+      it("couriers: seeded empty; the Owner sets https tracking templates (#624)", async () => {
         const container = getContainer();
         expect(await settings.getSetting("couriers")).toEqual({ tracking_url_templates: {} });
-        const developer = await staffUser(container, "developer", ["settings.edit"]);
+        const owner = await staffUser(container, "owner");
         const orders = await staffUser(container, "order_manager");
         const value = {
           tracking_url_templates: { pathao: "https://track.example.test/p?id={tracking_number}" },
         };
         expect((await postSetting("couriers", value, orders.headers)).status).toBe(403);
-        expect((await postSetting("couriers", value, developer.headers)).status).toBe(200);
+        expect((await postSetting("couriers", value, owner.headers)).status).toBe(200);
         expect(await settings.getSetting("couriers")).toEqual(value);
         const bad = await postSetting(
           "couriers",
           { tracking_url_templates: { pathao: "http://track.example.test/p" } },
-          developer.headers,
+          owner.headers,
         );
         expect(bad.status).toBe(400);
         const [entry] = await container
@@ -1054,7 +1054,7 @@ medusaIntegrationTestRunner({
           .listAuditEntries({ action: "settings.couriers.update" });
         // The audit log strips query strings from URLs (#663 A1).
         expect(entry).toMatchObject({
-          actor_user_id: developer.user.id,
+          actor_user_id: owner.user.id,
           after: { tracking_url_templates: { pathao: "https://track.example.test/p" } },
         });
       });
